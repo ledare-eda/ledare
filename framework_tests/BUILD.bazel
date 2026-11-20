@@ -613,27 +613,40 @@ py_test(
     ],
 )
 
-# The voltage divider's pictures (blocks/voltage_divider), a picture of
-# each chain that its targets declare on each PDK, gf180mcuD's with two
-# overlays. Small: each draws in one lowering, in milliseconds, and the
-# edits of its eight pictures, a few thousand tries, take about 7 s.
+# The voltage divider, which draws from its own stick diagram: the
+# counterparts on Stick of what its pictures' test held
+# (voltage_divider_stick_test.py), each draw in the test's process, of its
+# diagram or of a copy changed in memory. Small: its twelve draws take a few
+# seconds, each in one lowering of a fraction of a second.
 py_test(
-    name = "voltage_divider_picture_test",
+    name = "voltage_divider_stick_test",
     size = "small",
-    srcs = ["voltage_divider_picture_test.py"],
+    srcs = ["voltage_divider_stick_test.py"],
+    args = [
+        "--diagram=$(rlocationpath //blocks/voltage_divider:voltage_divider_diagram)",
+        "--descriptors=$(rlocationpath :voltage_divider_code_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = [
+        ":voltage_divider_code_descriptors",
+        "//blocks/voltage_divider:voltage_divider_diagram",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
     deps = [
         "//blocks/voltage_divider",
         "//blocks/voltage_divider:voltage_divider_parameters",
         "//blocks/voltage_divider:voltage_divider_py_pb2",
         "//blocks/voltage_divider:voltage_divider_units2_2_parameters",
         "//ledare/layout",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:renaming",
-        "//ledare/layout/routing/pictures",
-        "//ledare/layout/routing/pictures:testing",
+        "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -680,9 +693,6 @@ py_library(
         "//blocks/strongarm",
         "//blocks/strongarm:strongarm_four_tracks_parameters",
         "//blocks/strongarm:strongarm_parameters",
-        "//blocks/voltage_divider",
-        "//blocks/voltage_divider:voltage_divider_parameters",
-        "//blocks/voltage_divider:voltage_divider_units2_2_parameters",
         "//ledare/layout",
         "//ledare/layout/routing",
         "//ledare/layout/routing/lowering",
@@ -1315,9 +1325,8 @@ layout_golden_test(
 # sizes no golden test varies, from their parameters on each PDK, given
 # here: the layout generator, blocks.<package>.<package>_layout's
 # <package>_layout, and the built parameters of <name> on each PDK, a PDK
-# a shard. Sized alike: in the same runs, the inverter's and the voltage
-# dividers' took 1 to 2 s, so they are small;
-# and the folded cascode's 105 s, so it is large.
+# a shard: the folded cascode's alone now, whose took 105 s, so it is
+# large.
 [
     py_test(
         name = name + "_proof_soundness_test",
@@ -1363,13 +1372,6 @@ layout_golden_test(
             "//blocks/folded_cascode:folded_cascode_library",
             ["gf180mcuD"],
             "large",
-        ),
-        "voltage_divider": ("voltage_divider", "//blocks/voltage_divider", _PDKS, "small"),
-        "voltage_divider_units2_2": (
-            "voltage_divider",
-            "//blocks/voltage_divider",
-            _PDKS,
-            "small",
         ),
     }.items()
 ]
@@ -1563,6 +1565,54 @@ py_test(
     ] + ["//ledare/pdk:" + pdk + "_descriptor" for pdk in _PDKS],
 )
 
+# And of the voltage divider and its even chain, drawn from its stick
+# diagram in the test's process, as the buck stage's: a PDK a shard. Small:
+# its pictures' took 1 to 2 s, and its diagram's draws take a fraction of a
+# second.
+[
+    rules_for_tests.golden_arguments(
+        name = name + "_proof_soundness_arguments",
+        testonly = True,
+        block = "//blocks/voltage_divider:" + name,
+        processes = _PDKS,
+        source = "",
+        tags = ["manual"],
+        target = "//framework_tests:%s_proof_soundness_test" % name,
+    )
+    for name in ("voltage_divider", "voltage_divider_units2_2")
+]
+
+[
+    py_test(
+        name = name + "_proof_soundness_test",
+        size = "small",
+        srcs = ["proof_soundness_test.py"],
+        args = ["@$(rlocationpath :%s_proof_soundness_arguments)" % name],
+        data = [":%s_proof_soundness_arguments" % name],
+        main = "proof_soundness_test.py",
+        shard_count = len(_PDKS),
+        deps = [
+            "//blocks/voltage_divider",
+            "//ledare:arguments",
+            "//ledare:parameters",
+            "//ledare/layout",
+            "//ledare/layout:block_golden",
+            "//ledare/layout:cells",
+            "//ledare/layout:golden",
+            "//ledare/layout:references",
+            "//ledare/layout:statements",
+            "//ledare/layout/routing",
+            "//ledare/layout/routing:ir",
+            "//ledare/layout/routing/lowering",
+            "//ledare/layout/routing/lowering:array_conformance_py",
+            "//ledare/pdk",
+            "//tools/python:protobuf",
+            "@rules_python//python/runfiles",
+        ] + ["//ledare/pdk:" + pdk + "_descriptor" for pdk in _PDKS],
+    )
+    for name in ("voltage_divider", "voltage_divider_units2_2")
+]
+
 # The arguments that a golden test's rule writes of a variant, from its
 # LedareBlockInfo, as of a block: its block's layout generator and its own
 # parameters, which choose the layout's other technique (the four tracks'
@@ -1633,18 +1683,6 @@ picture_explain_test(
 
 # The divider's pictures, each at the parameters of the target whose chain
 # it draws.
-picture_explain_test(
-    name = "voltage_divider_picture_explain_test",
-    layout_py = "voltage_divider_layout:voltage_divider_layout",
-    parameters = "//blocks/voltage_divider:voltage_divider_parameters",
-)
-
-picture_explain_test(
-    name = "voltage_divider_units2_2_picture_explain_test",
-    layout_py = "voltage_divider_layout:voltage_divider_layout",
-    parameters = "//blocks/voltage_divider:voltage_divider_units2_2_parameters",
-)
-
 # The StrongARM's pictures, each at the parameters of the target whose
 # crossing it draws.
 picture_explain_test(
@@ -1898,6 +1936,7 @@ _STICK_FILES = {
     "ota": "//blocks/ota:ota_diagram",
     "power_switch": "//blocks/power_switch:power_switch_diagram",
     "preamp": "//blocks/preamp:preamp_diagram",
+    "voltage_divider": "//blocks/voltage_divider:voltage_divider_diagram",
 }
 
 # The blocks whose layout is still their picture, which the tests that hold
@@ -1907,7 +1946,7 @@ _STICK_FILES = {
 _STICK_PICTURE_BLOCKS = [
     block
     for block in _STICK_DIAGRAMS
-    if block not in ("buck_stage", "current_dac", "current_mirror", "inverter", "miller_ota", "mirror_bank", "ota", "power_switch", "preamp")
+    if block not in ("buck_stage", "current_dac", "current_mirror", "inverter", "miller_ota", "mirror_bank", "ota", "power_switch", "preamp", "voltage_divider")
 ]
 
 [
@@ -2216,9 +2255,6 @@ py_test(
         "//blocks/strongarm",
         "//blocks/strongarm:strongarm_four_tracks_parameters",
         "//blocks/strongarm:strongarm_parameters",
-        "//blocks/voltage_divider",
-        "//blocks/voltage_divider:voltage_divider_parameters",
-        "//blocks/voltage_divider:voltage_divider_units2_2_parameters",
         "//ledare/layout",
         "//ledare/layout/rows:declared",
         "//ledare/layout/rows:inputs",
@@ -2918,13 +2954,13 @@ py_test(
     srcs = ["stick_draw_report_voltage_divider_test.py"],
     args = [
         "--program=$(rlocationpath :stick_draw_report)",
-        "--diagram=$(rlocationpath stick/voltage_divider.stk)",
+        "--diagram=$(rlocationpath //blocks/voltage_divider:voltage_divider_diagram)",
         "--magic=$(rlocationpath //tools/magic)",
         "--netgen=$(rlocationpath //tools/netgen)",
     ],
     data = [
-        "stick/voltage_divider.stk",
         ":stick_draw_report",
+        "//blocks/voltage_divider:voltage_divider_diagram",
         "//tools/magic",
         "//tools/netgen",
     ],
@@ -3003,11 +3039,11 @@ py_test(
     srcs = ["stick_search_voltage_divider_test.py"],
     args = [
         "--search=$(rlocationpath :stick_search)",
-        "--diagram=$(rlocationpath stick/voltage_divider.stk)",
+        "--diagram=$(rlocationpath //blocks/voltage_divider:voltage_divider_diagram)",
     ],
     data = [
-        "stick/voltage_divider.stk",
         ":stick_search",
+        "//blocks/voltage_divider:voltage_divider_diagram",
     ],
     deps = [
         "//ledare/layout/stick/search:search_report_py_pb2",

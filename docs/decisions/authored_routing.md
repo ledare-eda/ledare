@@ -5474,13 +5474,14 @@ via at one cut, needs the diagram edited, or gets what the solve leaves.
 `cuts(1, nets=)` (its `1` is its only value); for a strap's landing on a rail, a
 word of its own, `landing(rail, cuts = )` (a strap's joins read `via(rail)` as
 the rail already, and `via` is the word for a join's own via), the strap's or
-the rail's `cuts` alone (neither tells the landing from a column's via, and the
-voltage divider keeps one cut at its landing while its column's via chooses),
-and a rail's `cuts` reaching the straps that land on it (it says what the rail
-joins, and a landing is the strap's join); the table matching the expansion's
-fixed reason (a string kept in step between Rust and Python); the BUILD's
-reasons written into the layout (an edit of a reason would rerun the layout's
-actions).
+the rail's `cuts` alone (neither tells the landing from a column's via, and a
+block may state one room at a landing and another at the strap's column via, as
+the voltage divider's gf180mcuD diagram states `two_x` at its body landing while
+its column's via chooses), and a rail's `cuts` reaching the straps that land on
+it (it says what the rail joins, and a landing is the strap's join); the table
+matching the expansion's fixed reason (a string kept in step between Rust and
+Python); the BUILD's reasons written into the layout (an edit of a reason would
+rerun the layout's actions).
 
 **A diagram's orders narrow the lowering's choices and never keep a layout
 legal; a frame's tracks keep their written order strictly, top to bottom; the

@@ -131,7 +131,6 @@ def _cpu_deadline(seconds: int) -> Iterator[None]:
 GENERATORS = {
     "folded_cascode": "folded_cascode.folded_cascode_layout:folded_cascode_layout",
     "strongarm": "strongarm.strongarm_layout:strongarm_layout",
-    "voltage_divider": "voltage_divider.voltage_divider_layout:voltage_divider_layout",
 }
 
 # The schematic generator, module:attribute of blocks, of each block that
@@ -147,6 +146,7 @@ SCHEMATICS = {
     "ota": "ota.ota:ota",
     "power_switch": "power_switch.power_switch:power_switch",
     "preamp": "preamp.preamp:preamp",
+    "voltage_divider": "voltage_divider.voltage_divider:voltage_divider",
 }
 
 

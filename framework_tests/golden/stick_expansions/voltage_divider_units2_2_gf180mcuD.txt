@@ -57,54 +57,54 @@ withins:
   left_end(chain), out_pin, right_end(chain)/out_pin/bottom-chain: out_pin/bottom-chain within row.chain, by its points, labelled left_end(chain), out_pin, right_end(chain)
 statements:
   widened [bottom1, out, top1, vin, vss] 460 nm
-  single cuts [vss] at [strap.vss.body-vss_pin/body]: the block's stick diagram states it; the block's BUILD gives the reason
+  two cuts along x at [strap.bottom1.chain/chain.R2.b.via, strap.bottom1.chain/chain.R3.a.via, strap.out.chain-out_pin/chain.R1.b.via, strap.out.chain-out_pin/chain.R2.a.via, strap.top1.chain/chain.R0.b.via, strap.top1.chain/chain.R1.a.via, strap.vin.vin_pin-chain/chain.R0.a.via, strap.vss.body-vss_pin/body, strap.vss.chain-vss_pin/chain.R3.b.via]
 provenance:
-  vin_pin.top: voltage_divider.stk:11:17: the end of `vin_pin` at the cell's top edge
-  vin_pin.bottom: voltage_divider.stk:11:17: the end of `vin_pin` at the cell's bottom edge
-  out_pin.bottom: voltage_divider.stk:13:17: the end of `out_pin` at the cell's bottom edge
-  vss_pin.top: voltage_divider.stk:20:17: the end of `vss_pin` at the cell's top edge
-  vss_pin.bottom: voltage_divider.stk:20:17: the end of `vss_pin` at the cell's bottom edge
-  chain.R0.a: voltage_divider.stk:30:39: one of `chain`'s terminals of "vin"
-  strap.vin.vin_pin-chain/chain.R0.a.via: voltage_divider.stk:30:39: the via of the strap strap.vin.vin_pin-chain on one of `chain`'s terminals of "vin"
-  vin_pin@strap.vin.vin_pin-chain: voltage_divider.stk:30:30: the junction where `vin_pin` joins the strap strap.vin.vin_pin-chain
-  chain.R0.b: voltage_divider.stk:31:31: one of `chain`'s terminals of "top1"
-  strap.top1.chain/chain.R0.b.via: voltage_divider.stk:31:31: the via of the strap strap.top1.chain on one of `chain`'s terminals of "top1"
-  chain.R1.a: voltage_divider.stk:31:31: one of `chain`'s terminals of "top1"
-  strap.top1.chain/chain.R1.a.via: voltage_divider.stk:31:31: the via of the strap strap.top1.chain on one of `chain`'s terminals of "top1"
-  chain.R1.b: voltage_divider.stk:32:31: one of `chain`'s terminals of "out"
-  strap.out.chain-out_pin/chain.R1.b.via: voltage_divider.stk:32:31: the via of the strap strap.out.chain-out_pin on one of `chain`'s terminals of "out"
-  chain.R2.a: voltage_divider.stk:32:31: one of `chain`'s terminals of "out"
-  strap.out.chain-out_pin/chain.R2.a.via: voltage_divider.stk:32:31: the via of the strap strap.out.chain-out_pin on one of `chain`'s terminals of "out"
-  out_pin@strap.out.chain-out_pin: voltage_divider.stk:32:55: the landing of `out_pin` on the strap strap.out.chain-out_pin among the sets in its brackets
-  chain.R2.b: voltage_divider.stk:33:34: one of `chain`'s terminals of "bottom1"
-  strap.bottom1.chain/chain.R2.b.via: voltage_divider.stk:33:34: the via of the strap strap.bottom1.chain on one of `chain`'s terminals of "bottom1"
-  chain.R3.a: voltage_divider.stk:33:34: one of `chain`'s terminals of "bottom1"
-  strap.bottom1.chain/chain.R3.a.via: voltage_divider.stk:33:34: the via of the strap strap.bottom1.chain on one of `chain`'s terminals of "bottom1"
-  chain.R3.b: voltage_divider.stk:34:30: one of `chain`'s terminals of "vss"
-  strap.vss.chain-vss_pin/chain.R3.b.via: voltage_divider.stk:34:30: the via of the strap strap.vss.chain-vss_pin on one of `chain`'s terminals of "vss"
-  vss_pin@strap.vss.chain-vss_pin: voltage_divider.stk:34:54: the junction where `vss_pin` joins the strap strap.vss.chain-vss_pin
-  strap.vss.body-vss_pin/body.pin: voltage_divider.stk:35:17: the pin where the strap strap.vss.body-vss_pin lands on `body`
-  strap.vss.body-vss_pin/body: voltage_divider.stk:35:17: the via where the strap strap.vss.body-vss_pin lands on `body`
-  vss_pin@strap.vss.body-vss_pin: voltage_divider.stk:38:21: the via where `vss_pin` joins the strap strap.vss.body-vss_pin
-  vin_pin/chain-top: voltage_divider.stk:11:17: a piece of `vin_pin`
-  vin_pin/bottom-chain: voltage_divider.stk:11:17: a piece of `vin_pin`
-  out_pin/bottom-chain: voltage_divider.stk:13:17: a piece of `out_pin`
-  vss_pin/chain-top: voltage_divider.stk:20:17: a piece of `vss_pin`
-  vss_pin/body-chain: voltage_divider.stk:20:17: a piece of `vss_pin`
-  vss_pin/bottom-body: voltage_divider.stk:20:17: a piece of `vss_pin`
-  strap.vin.vin_pin-chain/vin_pin-chain.R0.a: voltage_divider.stk:30:17: a piece of the strap strap.vin.vin_pin-chain
-  strap.top1.chain/chain.R0.b-chain.R1.a: voltage_divider.stk:31:17: a piece of the strap strap.top1.chain
-  strap.out.chain-out_pin/chain.R1.b-chain.R2.a: voltage_divider.stk:32:17: a piece of the strap strap.out.chain-out_pin
-  strap.bottom1.chain/chain.R2.b-chain.R3.a: voltage_divider.stk:33:17: a piece of the strap strap.bottom1.chain
-  strap.vss.chain-vss_pin/chain.R3.b-vss_pin: voltage_divider.stk:34:17: a piece of the strap strap.vss.chain-vss_pin
-  strap.vss.body-vss_pin/body-vss_pin: voltage_divider.stk:35:17: a piece of the strap strap.vss.body-vss_pin
-  left_of(vin_pin, out_pin)/vin_pin/chain-top/out_pin/bottom-chain: voltage_divider.stk:13:17: the order of `vin_pin` left of `out_pin`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(vin_pin, vss_pin)/vin_pin/chain-top/vss_pin/chain-top: voltage_divider.stk:20:17: the order of `vin_pin` left of `vss_pin`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(out_pin, vss_pin)/out_pin/bottom-chain/vss_pin/chain-top: voltage_divider.stk:20:17: the order of `out_pin` left of `vss_pin`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(vin_pin, chain)/vin_pin/chain-top/row.chain: voltage_divider.stk:11:17: the order of `vin_pin` left of the left end of `chain`, as `columns` writes them
-  left_of(chain, vss_pin)/row.chain/vss_pin/chain-top: voltage_divider.stk:20:17: the order of `vss_pin` right of the right end of `chain`, as `columns` writes them
-  width(["bottom1", "out", "top1", "vin", "vss"] if two_below else ["out", "top1", "vin", "vss"], p().wire_width, when = gf180): voltage_divider.stk:45:9: the statement width(["bottom1", "out", "top1", "vin", "vss"] if two_below else ["out", "top1", "vin", "vss"], p().wire_width, when = gf180)
-  right_end(body)/strap.vss.body-vss_pin/body: voltage_divider.stk:35:17: the landing strap.vss.body-vss_pin/body held at `body`'s right end, as the rows place it
-  left_end(chain), out_pin, right_end(chain)/out_pin/bottom-chain: voltage_divider.stk:13:17: the hold of `out_pin` within the width of `chain`, as `columns` writes it between the band's ends
-  native.chain.rail: voltage_divider.stk:23:17: the rail of `chain`, as the rows place it
-  row.chain: voltage_divider.stk:23:17: the bound of `chain`, as the rows place it
+  vin_pin.top: voltage_divider.stk:13:17: the end of `vin_pin` at the cell's top edge
+  vin_pin.bottom: voltage_divider.stk:13:17: the end of `vin_pin` at the cell's bottom edge
+  out_pin.bottom: voltage_divider.stk:15:17: the end of `out_pin` at the cell's bottom edge
+  vss_pin.top: voltage_divider.stk:22:17: the end of `vss_pin` at the cell's top edge
+  vss_pin.bottom: voltage_divider.stk:22:17: the end of `vss_pin` at the cell's bottom edge
+  chain.R0.a: voltage_divider.stk:35:21: one of `chain`'s terminals of "vin"
+  strap.vin.vin_pin-chain/chain.R0.a.via: voltage_divider.stk:35:21: the via of the strap strap.vin.vin_pin-chain on one of `chain`'s terminals of "vin"
+  vin_pin@strap.vin.vin_pin-chain: voltage_divider.stk:34:21: the junction where `vin_pin` joins the strap strap.vin.vin_pin-chain
+  chain.R0.b: voltage_divider.stk:38:31: one of `chain`'s terminals of "top1"
+  strap.top1.chain/chain.R0.b.via: voltage_divider.stk:38:31: the via of the strap strap.top1.chain on one of `chain`'s terminals of "top1"
+  chain.R1.a: voltage_divider.stk:38:31: one of `chain`'s terminals of "top1"
+  strap.top1.chain/chain.R1.a.via: voltage_divider.stk:38:31: the via of the strap strap.top1.chain on one of `chain`'s terminals of "top1"
+  chain.R1.b: voltage_divider.stk:41:22: one of `chain`'s terminals of "out"
+  strap.out.chain-out_pin/chain.R1.b.via: voltage_divider.stk:41:22: the via of the strap strap.out.chain-out_pin on one of `chain`'s terminals of "out"
+  chain.R2.a: voltage_divider.stk:41:22: one of `chain`'s terminals of "out"
+  strap.out.chain-out_pin/chain.R2.a.via: voltage_divider.stk:41:22: the via of the strap strap.out.chain-out_pin on one of `chain`'s terminals of "out"
+  out_pin@strap.out.chain-out_pin: voltage_divider.stk:41:67: the landing of `out_pin` on the strap strap.out.chain-out_pin among the sets in its brackets
+  chain.R2.b: voltage_divider.stk:46:21: one of `chain`'s terminals of "bottom1"
+  strap.bottom1.chain/chain.R2.b.via: voltage_divider.stk:46:21: the via of the strap strap.bottom1.chain on one of `chain`'s terminals of "bottom1"
+  chain.R3.a: voltage_divider.stk:46:21: one of `chain`'s terminals of "bottom1"
+  strap.bottom1.chain/chain.R3.a.via: voltage_divider.stk:46:21: the via of the strap strap.bottom1.chain on one of `chain`'s terminals of "bottom1"
+  chain.R3.b: voltage_divider.stk:52:21: one of `chain`'s terminals of "vss"
+  strap.vss.chain-vss_pin/chain.R3.b.via: voltage_divider.stk:52:21: the via of the strap strap.vss.chain-vss_pin on one of `chain`'s terminals of "vss"
+  vss_pin@strap.vss.chain-vss_pin: voltage_divider.stk:53:21: the junction where `vss_pin` joins the strap strap.vss.chain-vss_pin
+  strap.vss.body-vss_pin/body.pin: voltage_divider.stk:56:17: the pin where the strap strap.vss.body-vss_pin lands on `body`
+  strap.vss.body-vss_pin/body: voltage_divider.stk:56:17: the via where the strap strap.vss.body-vss_pin lands on `body`
+  vss_pin@strap.vss.body-vss_pin: voltage_divider.stk:59:21: the via where `vss_pin` joins the strap strap.vss.body-vss_pin
+  vin_pin/chain-top: voltage_divider.stk:13:17: a piece of `vin_pin`
+  vin_pin/bottom-chain: voltage_divider.stk:13:17: a piece of `vin_pin`
+  out_pin/bottom-chain: voltage_divider.stk:15:17: a piece of `out_pin`
+  vss_pin/chain-top: voltage_divider.stk:22:17: a piece of `vss_pin`
+  vss_pin/body-chain: voltage_divider.stk:22:17: a piece of `vss_pin`
+  vss_pin/bottom-body: voltage_divider.stk:22:17: a piece of `vss_pin`
+  strap.vin.vin_pin-chain/vin_pin-chain.R0.a: voltage_divider.stk:32:17: a piece of the strap strap.vin.vin_pin-chain
+  strap.top1.chain/chain.R0.b-chain.R1.a: voltage_divider.stk:38:17: a piece of the strap strap.top1.chain
+  strap.out.chain-out_pin/chain.R1.b-chain.R2.a: voltage_divider.stk:39:17: a piece of the strap strap.out.chain-out_pin
+  strap.bottom1.chain/chain.R2.b-chain.R3.a: voltage_divider.stk:44:17: a piece of the strap strap.bottom1.chain
+  strap.vss.chain-vss_pin/chain.R3.b-vss_pin: voltage_divider.stk:50:17: a piece of the strap strap.vss.chain-vss_pin
+  strap.vss.body-vss_pin/body-vss_pin: voltage_divider.stk:56:17: a piece of the strap strap.vss.body-vss_pin
+  left_of(vin_pin, out_pin)/vin_pin/chain-top/out_pin/bottom-chain: voltage_divider.stk:15:17: the order of `vin_pin` left of `out_pin`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vin_pin, vss_pin)/vin_pin/chain-top/vss_pin/chain-top: voltage_divider.stk:22:17: the order of `vin_pin` left of `vss_pin`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(out_pin, vss_pin)/out_pin/bottom-chain/vss_pin/chain-top: voltage_divider.stk:22:17: the order of `out_pin` left of `vss_pin`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vin_pin, chain)/vin_pin/chain-top/row.chain: voltage_divider.stk:13:17: the order of `vin_pin` left of the left end of `chain`, as `columns` writes them
+  left_of(chain, vss_pin)/row.chain/vss_pin/chain-top: voltage_divider.stk:22:17: the order of `vss_pin` right of the right end of `chain`, as `columns` writes them
+  width(["bottom1", "out", "top1", "vin", "vss"] if two_below else ["out", "top1", "vin", "vss"], p().wire_width, when = gf180): voltage_divider.stk:66:9: the statement width(["bottom1", "out", "top1", "vin", "vss"] if two_below else ["out", "top1", "vin", "vss"], p().wire_width, when = gf180)
+  right_end(body)/strap.vss.body-vss_pin/body: voltage_divider.stk:56:17: the landing strap.vss.body-vss_pin/body held at `body`'s right end, as the rows place it
+  left_end(chain), out_pin, right_end(chain)/out_pin/bottom-chain: voltage_divider.stk:15:17: the hold of `out_pin` within the width of `chain`, as `columns` writes it between the band's ends
+  native.chain.rail: voltage_divider.stk:25:17: the rail of `chain`, as the rows place it
+  row.chain: voltage_divider.stk:25:17: the bound of `chain`, as the rows place it

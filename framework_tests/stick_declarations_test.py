@@ -97,7 +97,6 @@ class Variant:
 _GENERATORS = {
     "folded_cascode": "folded_cascode.folded_cascode_layout:folded_cascode_layout",
     "strongarm": "strongarm.strongarm_layout:strongarm_layout",
-    "voltage_divider": "voltage_divider.voltage_divider_layout:voltage_divider_layout",
 }
 
 

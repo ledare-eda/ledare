@@ -336,8 +336,8 @@ sweeps, even though the blocks’ declared targets still work:
   contain the guards. A collector of one side of a bundle
   ([routing pictures, gap 20][picture-gaps]) and structural picture editing
   ([framework feedback][feedback], deferred) remain gaps.
-- **Divider lengths:** the default picture draws only the two declared chains, 2
-  \+ 1 and 2 + 2. A chain of any length is drawn by a block of its own,
+- **Divider lengths:** the stick diagram draws only the two declared chains, 2 +
+  1 and 2 + 2. A chain of any length is drawn by a block of its own,
   `voltage_divider_procedural`, whose [procedural layout][divider-procedural]
   draws any; a sweep of it can visit other chains.
   [The divider’s guard][divider] names it.
@@ -432,7 +432,7 @@ implemented.
 [dac-comparator]: ../blocks/dac_comparator/dac_comparator_layout.py
 [dc-states]: decisions/specs.md#hooks-dc-states-and-activities
 [direction]: concepts.md#where-layout-is-going-techniques-stated-not-drawn
-[divider]: ../blocks/voltage_divider/voltage_divider_layout.py
+[divider]: ../blocks/voltage_divider/voltage_divider.stk
 [divider-procedural]: ../blocks/voltage_divider/voltage_divider_procedural_layout.star
 [double-tail]: ../blocks/double_tail/double_tail_layout.py
 [double-tail-parameters]: ../blocks/double_tail/double_tail.proto

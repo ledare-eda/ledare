@@ -1,35 +1,49 @@
-"""The divider's own rules for its layout, its pictures on each PDK, at
-the sizes that its targets declare: the parameter files' chain of three
-units (UNITS2_1_*), and `voltage_divider_units2_2`'s even chain
-(UNITS2_2_*), which turns the first unit over: its m3 pins, which a
-parent's connect joins from m4 where the block leaves m3 and m4 open to
-it; and the chains that it refuses. The tests of
-Ledare on the pictures are
-//framework_tests:voltage_divider_picture_test."""
+"""The divider's own rules for its layout, drawn from its stick diagram
+(voltage_divider.stk) at the sizes that its targets declare: the parameter
+files' chain of three units, and `voltage_divider_units2_2`'s even chain,
+which turns the first unit over: its m3 pins, where the diagram exports
+them, which a parent's connect joins from m4 where the block leaves m3 and
+m4 open to it; the widths that its parameters state; and the chains that
+its diagram refuses. Each is drawn in the test's process as a tool draws
+the block (ledare/layout/stick/diagram.py, `DiagramLayout`), in a fraction
+of a second. What its layout actions draw is pinned by the block's layout
+golden; the tests of Ledare on its diagram are
+//framework_tests:voltage_divider_stick_test.
 
+    voltage_divider_layout_test --diagram=<rlocation>
+        --descriptors=<rlocation> --stick-declarations=<rlocation>
+        --stick-expand=<rlocation> --pdk-descriptors=<rlocation>
+"""
+
+from __future__ import annotations
+
+import argparse
 import itertools
+import re
+import sys
 import unittest
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from unittest import mock
+
+from python.runfiles import runfiles
 
 from blocks.voltage_divider import (
     voltage_divider_parameters,
     voltage_divider_units2_2_parameters,
 )
 from blocks.voltage_divider.voltage_divider import voltage_divider
-from blocks.voltage_divider.voltage_divider_layout import (
-    draw_divider,
-    routing,
-    techniques,
-    voltage_divider_layout,
-)
 from blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
 from ledare.layout import child_cells
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, LayoutError, NativeRow, layout
-from ledare.layout.routing.pictures import width
+from ledare.layout.layout import Layout, NativeRow
+from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
 from ledare.schematic.schematic import Netlist, generator, ground, inp, out
 
 _PDKS = voltage_divider_parameters.PROCESSES
+_BLOCK = "//blocks/voltage_divider:voltage_divider"
 
 # The targets whose parameters the test reads, from their parameters
 # libraries.
@@ -39,8 +53,55 @@ _TARGETS = {
 }
 
 
+def _runfile(rlocation: str) -> Path:
+    files = runfiles.Create()
+    located = files.Rlocation(rlocation) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(f"{rlocation} is not in the runfiles")
+    return Path(located)
+
+
+class _Files:
+    """The test's files, from its arguments."""
+
+    diagram: Path
+    descriptors: Path
+    programs: diagram.Programs
+
+
 def params(target: str, pdk: str) -> VoltageDividerParameters:
     return _TARGETS[target](pdk)
+
+
+def _layout() -> diagram.DiagramLayout:
+    """What draws the block from its diagram, afresh: a `DiagramLayout`
+    keeps each cell that it draws."""
+    return diagram.DiagramLayout(
+        voltage_divider,
+        diagram.Diagram(_Files.diagram, _Files.descriptors, tuple(_PDKS), _BLOCK),
+        _Files.programs,
+    )
+
+
+def _drawn(target: str, pdk_name: str) -> Layout:
+    """The block drawn from its diagram at `target`'s parameters."""
+    return _layout().draw(params(target, pdk_name), pdks.load(pdk_name))
+
+
+@contextmanager
+def _open_to_parent() -> Iterator[None]:
+    """The divider's diagram drawn leaving m3 and m4 open, as a block that
+    a parent's connect routes over does: the parent's wires on m4, their
+    vias' pads on m3 (Layout.leave_open), which no diagram states, so the
+    test states it once the graph is lowered, before the layout finishes."""
+    mark = diagram.mark
+
+    def marked(layout: Layout, expanded: diagram.expansion_pb2.Expanded) -> None:
+        mark(layout, expanded)
+        layout.leave_open("m3", "m4", why="the test's parent joins its pins from m4")
+
+    with mock.patch.object(diagram, "mark", marked):
+        yield
 
 
 @generator(
@@ -53,15 +114,6 @@ def parent(p: VoltageDividerParameters, pdk: pdks.Pdk, netlist: Netlist) -> None
     netlist.add("X", child, **{port: port for port in child.pins})
 
 
-@layout(schematic=voltage_divider)
-def under_parent(p: VoltageDividerParameters, layout: Layout) -> None:
-    """The divider's pictures, leaving m3 and m4 open, as a block that a
-    parent's connect routes over does: its wires on m4, their vias' pads
-    on m3 (Layout.leave_open)."""
-    draw_divider(p, layout)
-    layout.leave_open("m3", "m4", why="the test's parent joins its pins from m4")
-
-
 def at(row: NativeRow, unit: str, end: str) -> Rect:
     """The m1 of terminal ``end`` of ``unit`` in ``row``."""
     contact = row.terminal(unit, end)
@@ -72,33 +124,31 @@ def at(row: NativeRow, unit: str, end: str) -> Rect:
 class DividerLayoutTest(unittest.TestCase):
     def test_every_unit_drawn_with_m3_pins(self) -> None:
         for pdk_name in _PDKS:
-            pdk = pdks.load(pdk_name)
             for target in _TARGETS:
                 with self.subTest(pdk=pdk_name, target=target):
                     p = params(target, pdk_name)
-                    drawn = voltage_divider_layout.draw(p, pdk)
+                    layout = _drawn(target, pdk_name)
+                    native = layout.native_rows
+                    assert native is not None
                     units = p.top_units + p.bottom_units
-                    self.assertEqual(drawn.drawn, {f"R{i}": 1 for i in range(units)})
+                    self.assertEqual(native.strips, {f"R{i}": 1 for i in range(units)})
                     self.assertEqual(
-                        {(pin.net, pin.layer) for pin in drawn.cell.pins},
+                        {(pin.net, pin.layer) for pin in layout.cell.pins},
                         {("vin", "m3"), ("out", "m3"), ("vss", "m3")},
                     )
 
-    def test_pins_are_where_the_pictures_export_them(self) -> None:
-        """vin's and vss's straps beside the row, from the bottom edge to
+    def test_pins_are_where_the_diagram_exports_them(self) -> None:
+        """vin's and vss's columns beside the row, from the bottom edge to
         the top, vin's left of the first unit and vss's right of the last;
-        out's column from the joint where the legs meet, over the two
-        terminals that it joins, to the nearer edge.
-        The last unit is upright, and the first is turned over, its input
-        at the bottom, if the chain is even."""
+        out's column over the joint where the legs meet, to the nearer
+        edge. The last unit is upright, and the first is turned over, its
+        input at the bottom, if the chain is even."""
         for pdk_name in _PDKS:
-            pdk = pdks.load(pdk_name)
             for target in _TARGETS:
                 with self.subTest(pdk=pdk_name, target=target):
                     p = params(target, pdk_name)
-                    layout = Layout(voltage_divider_layout.schematic(p, pdk), pdk)
-                    draw_divider(p, layout)
-                    cell = layout.finish()
+                    layout = _drawn(target, pdk_name)
+                    cell = layout.cell
                     native = layout.native_rows
                     assert native is not None
                     (row,) = native.rows
@@ -131,54 +181,50 @@ class DividerLayoutTest(unittest.TestCase):
 
     def test_a_parent_joins_every_pin(self) -> None:
         # A parent's connect lands a via stack on each pin, whose pad fits
-        # the m3 pins: the straps anywhere along the cell, out's column
-        # within its reach of the edge. Every order of the calls joins
-        # them: on sky130A, at voltage_divider_units2_2, vin's wire, joined
-        # before out's, stands where out's short column holds out's wire,
-        # until out's call moves it.
+        # the m3 pins: vin's and vss's columns anywhere along the cell,
+        # out's within its reach of the edge. Every order of the calls
+        # joins them.
         for pdk_name in _PDKS:
             pdk = pdks.load(pdk_name)
             for target in _TARGETS:
+                p = params(target, pdk_name)
+                block = parent(p, pdk)
+                with _open_to_parent():
+                    cells = child_cells.drawn(block, pdk, [_layout()])
                 for order in itertools.permutations(("vin", "out", "vss")):
                     with self.subTest(pdk=pdk_name, target=target, order=order):
-                        p = params(target, pdk_name)
-                        block = parent(p, pdk)
-                        enclosing = Layout(
-                            block, pdk, child_cells.drawn(block, pdk, [under_parent])
-                        )
+                        enclosing = Layout(block, pdk, cells)
                         enclosing.instance("X")
                         for net in order:
                             enclosing.connect(net)
                         enclosing.finish()
 
     def test_other_chains_are_refused_by_name(self) -> None:
-        # A picture names each unit, so it draws one chain; the error names
-        # the parameter that chooses the authored construction instead.
+        # The diagram writes the targets' chains, 2 + 1 and 2 + 2: its
+        # `require`, which its front end checks in the variant before it
+        # declares the row, refuses another, and names the block that draws
+        # any.
         for pdk_name in _PDKS:
             pdk = pdks.load(pdk_name)
-            for top, bottom in ((1, 1), (1, 2), (3, 1), (4, 3), (0, 2), (2, 0)):
+            for top, bottom in ((1, 1), (1, 2), (3, 1), (4, 3)):
                 with self.subTest(pdk=pdk_name, chain=(top, bottom)):
                     p = params("voltage_divider", pdk_name)
                     p.top_units, p.bottom_units = top, bottom
-                    layout = Layout(voltage_divider_layout.schematic(p, pdk), pdk)
-                    with self.assertRaisesRegex(
-                        LayoutError,
-                        rf"draw the chains of its targets, 2 \+ 1 units .* and "
-                        rf"2 \+ 2 .*, but the parameters' is {top} \+ {bottom}.* or "
-                        r"use voltage_divider_procedural, whose procedural "
-                        r"layout draws any chain$",
-                    ):
-                        draw_divider(p, layout)
+                    with self.assertRaises(diagram.DiagramError) as raised:
+                        _layout().draw(p, pdk)
+                    self.assertEqual(raised.exception.stage, "declarations")
+                    self.assertRegex(
+                        str(raised.exception),
+                        re.escape("the chains are written for 2 + 1 and 2 + 2 units")
+                        + r"(.|\n)*voltage_divider_procedural",
+                    )
 
-    def test_a_width_sizes_the_nets_that_each_pdks_pictures_draw_above_m1(
-        self,
-    ) -> None:
-        # gf180mcuD's pictures draw every net of the chain on m2 and m3;
-        # sky130A's draw its joints on m1, which a width doesn't size, so
-        # there it sizes the straps, out's column and the rail's feed, and
-        # the straps' pins are as wide. On gf180mcuD the width is 570 nm, the
-        # widest whose pads in the joints' row keep G13's relaxed space on
-        # m2 between the units' pins (600 nm at the least space).
+    def test_a_width_sizes_the_nets_that_the_diagram_draws_above_m1(self) -> None:
+        # On gf180mcuD the diagram runs every net of the chain on m2 and
+        # m3; on sky130A its joints are m1, which a width doesn't size, so
+        # there it sizes the straps, out's column and the rail's feed. Its
+        # `width` statements give each the parameters' width, and the
+        # columns' pins are as wide.
         widths = {"gf180mcuD": 570, "sky130A": 600}
         for target in _TARGETS:
             for pdk_name in _PDKS:
@@ -186,37 +232,29 @@ class DividerLayoutTest(unittest.TestCase):
                     p = params(target, pdk_name)
                     w = widths[pdk_name]
                     p.wire_width.nm = w
-                    nets = ["out", "vin", "vss"]
-                    if pdk_name == "gf180mcuD":
-                        nets += [f"top{k}" for k in range(1, p.top_units)]
-                        nets += [f"bottom{k}" for k in range(1, p.bottom_units)]
-                    chain = voltage_divider(p, pdks.load(pdk_name)).module.netlist.nets
-                    self.assertEqual(
-                        techniques(p, pdk_name, chain), (width(tuple(sorted(nets)), w),)
-                    )
-                    drawn = voltage_divider_layout.draw(p, pdks.load(pdk_name))
-                    pins = {pin.net: pin.rect for pin in drawn.cell.pins}
+                    layout = _layout().draw(p, pdks.load(pdk_name))
+                    pins = {pin.net: pin.rect for pin in layout.cell.pins}
                     self.assertEqual((pins["vin"].width, pins["vss"].width), (w, w))
-        p = params("voltage_divider", "sky130A")
-        self.assertEqual(techniques(p, "sky130A", ["out", "top1", "vin", "vss"]), ())
 
-    def test_a_width_that_isnt_positive_is_refused(self) -> None:
-        p = params("voltage_divider", "gf180mcuD")
-        p.wire_width.nm = 0
-        with self.assertRaisesRegex(
-            LayoutError, "^wire_width is 0 nm; unset, it is the least$"
-        ):
-            techniques(p, "gf180mcuD", ["out", "top1", "vin", "vss"])
 
-    def test_another_pdk_is_refused_by_name(self) -> None:
-        p = params("voltage_divider", "gf180mcuD")
-        with self.assertRaisesRegex(
-            LayoutError,
-            "^the divider's pictures are drawn for gf180mcuD and sky130A, not "
-            "ihp-sg13g2$",
-        ):
-            routing(p, "ihp-sg13g2")
+def main(argv: list[str]) -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument("--diagram", required=True)
+    p.add_argument("--descriptors", required=True)
+    p.add_argument("--stick-declarations", required=True)
+    p.add_argument("--stick-expand", required=True)
+    p.add_argument("--pdk-descriptors", required=True)
+    args, rest = p.parse_known_args(argv[1:])
+    _Files.diagram = _runfile(args.diagram)
+    _Files.descriptors = _runfile(args.descriptors)
+    _Files.programs = diagram.Programs(
+        _runfile(args.stick_declarations),
+        _runfile(args.stick_expand),
+        _runfile(args.pdk_descriptors),
+    )
+    ran = unittest.main(argv=[argv[0], *rest], exit=False)
+    sys.exit(not ran.result.wasSuccessful())
 
 
 if __name__ == "__main__":
-    unittest.main()
+    main(sys.argv)

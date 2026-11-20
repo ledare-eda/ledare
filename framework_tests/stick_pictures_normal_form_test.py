@@ -425,14 +425,15 @@ class NormalFormTest(unittest.TestCase):
     ) -> None:
         # Two cuts along x at a via, which EXPECTED pins for the folded
         # cascode on gf180mcuD alone ("its two cuts"), stated on the
-        # voltage divider on sky130A.
-        label = "voltage_divider on sky130A"
+        # StrongARM on sky130A, at the first via of its picture's graph.
+        label = "strongarm on sky130A"
         asked = _picture(label)
+        via = next(n.name for n in asked.request.graph.nodes if isinstance(n, Via))
 
         def cut(request: Request) -> Request:
             return dataclasses.replace(
                 request,
-                stated=(*request.stated, TwoCuts(("chain.landing",), along="x")),
+                stated=(*request.stated, TwoCuts((via,), along="x")),
             )
 
         added = _said(label, _changed(asked, cut)) - _said(label, asked)

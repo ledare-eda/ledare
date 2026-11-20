@@ -49,7 +49,7 @@ It shows:
   chooses no layer, detour or topology: those are the construction's.
 
 Its one choice that depends on the parameters is the voltage divider's
-layout's too, which units turn over (`turned`, in voltage_divider_layout.py):
+layout's too, which units turn over (`turned`), which its stick diagram writes:
 the last unit is upright for every chain length, and an even chain turns
 the first unit over, so that every wire, the ground return down to the
 rail among them, is straight at every size. The PDK chooses the layer of
@@ -68,7 +68,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from blocks.voltage_divider.voltage_divider import voltage_divider
-from blocks.voltage_divider.voltage_divider_layout import turned, units
 from blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
 from ledare import units as lengths
 from ledare.layout.layout import Layout, LayoutError, NativeRows, layout, resistors
@@ -82,6 +81,19 @@ from ledare.layout.routing import (
     lower,
     objects_of,
 )
+
+
+def units(p: VoltageDividerParameters) -> list[str]:
+    """The unit resistors in the order of the chain, from vin to vss, as
+    the schematic names them."""
+    return [f"R{k}" for k in range(p.top_units + p.bottom_units)]
+
+
+def turned(names: Sequence[str]) -> tuple[str, ...]:
+    """The units turned over: every other one, so that each meets the next
+    at the end they share, and the last upright, its ground end at the
+    bottom, above the tap's rail; an even chain turns the first."""
+    return tuple(names[len(names) % 2 :: 2])
 
 
 @dataclass(frozen=True)
