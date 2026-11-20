@@ -2146,7 +2146,8 @@ dimension, a measure's result's field's, and a statistic's figure's, a
 sensitivity's over its gradient's, and `pi()` is the constant, a number; so a
 limit's unit is the run's where it reads no name but constants, numbers and the
 condition's own figures, which the runner gives in their fields' dimensions, vdd
-in V, or where `to(..., "<unit>")` states it, and
+in V, or where `to(..., "<unit>")` states it, itself or through a formula, which
+keeps the unit that its expression has in place, and
 `within(gain, q("0 V/V"), q("0.05 dB"))` and
 `within(v, condition().vdd / 2, q("10 mV"))` are refused in the run's words,
 where a limit that reads a file's field or a measure's figure, whose unit its

@@ -1337,6 +1337,38 @@ fn a_limits_units_are_held_as_the_run_holds_them_where_they_are_known() {
             "spec:23:69: level: a tolerance about a target in V is in V, the unit of its differences, not in mV"
         ]
     );
+    // So is a formula of them, which keeps the unit that its expression has
+    // in place, as the runner evaluates it there.
+    let with_formula = |formula: &str, tolerance: &str| {
+        let spec = replaced(
+            SPEC,
+            "spec(\n",
+            &format!("reference = {formula}\n\nspec(\n"),
+        );
+        diagnostics(
+            BENCH,
+            &replaced(
+                &spec,
+                "condition().vdd / 2, r().max_offset",
+                &format!("reference, {tolerance}"),
+            ),
+        )
+    };
+    assert_eq!(
+        with_formula("condition().vdd / 2", "q(\"10 mV\")"),
+        [
+            "spec:25:59: level: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    assert_eq!(
+        with_formula("condition().vdd / 2", "q(\"0.01 V\")"),
+        Vec::<String>::new()
+    );
+    // A formula of a requirement is in its file's unit, which the run holds.
+    assert_eq!(
+        with_formula("r().max_offset", "q(\"10 mV\")"),
+        Vec::<String>::new()
+    );
     // A requirement is typed in its field's dimension, whose unit its file
     // states, which the run holds: one stated in mV takes a tolerance in mV.
     assert_eq!(

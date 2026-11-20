@@ -411,14 +411,16 @@ enum Scope<'f> {
 enum Kind {
     /// A value: its unit, whether it is a number, the word that a spec's
     /// expectations alone read that it reads, the gradients, `process()`,
-    /// or the PDK's descriptor, `pdk()`, if any, and, of a constant, its
-    /// value where it evaluates.
+    /// or the PDK's descriptor, `pdk()`, if any, of a constant, its value
+    /// where it evaluates, and whether the run gives it in `unit` itself,
+    /// as its expression written in place (`TypedExpression::known`).
     Value {
         unit: String,
         number: bool,
         process: Option<&'static str>,
         constant: Option<Value>,
         axes: Vec<String>,
+        fixed: bool,
     },
     /// A product of conditions.
     Conditions,
@@ -496,6 +498,15 @@ struct TypedExpression {
     sigma: bool,
     process: Option<&'static str>,
     constants: BTreeMap<String, Value>,
+}
+
+impl TypedExpression {
+    /// Whether the run gives its value in its checked unit itself: where
+    /// that unit is fixed, or where `to(..., "<unit>")` states it,
+    /// whatever its operand's.
+    fn known(&self) -> bool {
+        self.fixed || matches!(self.tree.node, Node::Convert(..))
+    }
 }
 
 /// A bound of an expectation's limit, checked: its unit, and whether the
@@ -738,7 +749,7 @@ impl Checker<'_> {
         }
         Some(Bound {
             unit: typed.checked.unit().to_string(),
-            exact: typed.fixed || matches!(typed.tree.node, Node::Convert(..)),
+            exact: typed.known(),
         })
     }
 
@@ -816,6 +827,7 @@ impl Checker<'_> {
                 process,
                 constant,
                 axes,
+                fixed,
             } => Ok(Named {
                 unit: unit.clone(),
                 number: *number,
@@ -823,7 +835,7 @@ impl Checker<'_> {
                 constant: constant.clone(),
                 axes: axes.clone(),
                 via: Some(root.to_string()),
-                fixed: false,
+                fixed: *fixed,
             }),
         })
     }
@@ -1290,6 +1302,7 @@ impl Checker<'_> {
                     match checked {
                         Some(typed) => Kind::Value {
                             axes: axes.into_iter().collect(),
+                            fixed: typed.known(),
                             unit: typed.checked.unit().to_string(),
                             number: analysis(&typed.tree, &BTreeSet::new(), &typed.numbers)
                                 .is_ok_and(|found| found.operand == Operand::Number),
