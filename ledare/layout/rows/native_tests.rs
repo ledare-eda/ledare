@@ -83,6 +83,7 @@ mod rows_of_cells {
 
     use super::*;
     use crate::declarations::Transistors;
+    use crate::declarations::{Half, Pins};
     use crate::fixtures::{cell_modules, descriptor, inverter, libraries};
 
     /// Each placement's own digest, so that none lends another its
@@ -121,27 +122,34 @@ mod rows_of_cells {
     }
 
     /// `place` called with what the placement is given on `pdk`: the
-    /// fixtures' cells and modules, and an inverter's MOSFETs, MP and MN.
+    /// fixtures' cells and modules, top's instances, and an inverter's
+    /// MOSFETs, MP and MN.
     fn given<T>(pdk: &str, place: impl FnOnce(&Given<'_>) -> T) -> T {
-        given_changed(pdk, |_| {}, place)
+        given_changed(pdk, "top", |_| {}, place)
     }
 
-    /// [`given`]'s, the fixtures' cells changed by `change`.
+    /// `place` called as [`given`] calls it, but with `module`'s instances.
+    fn given_in<T>(pdk: &str, module: &str, place: impl FnOnce(&Given<'_>) -> T) -> T {
+        given_changed(pdk, module, |_| {}, place)
+    }
+
+    /// [`given_in`]'s, the fixtures' cells changed by `change`.
     fn given_changed<T>(
         pdk: &str,
+        module: &str,
         change: impl FnOnce(&mut BTreeMap<String, cell_rust_proto::ledare::Library>),
         place: impl FnOnce(&Given<'_>) -> T,
     ) -> T {
         let tech = tech(pdk);
         let modules = cell_modules();
         let instances: BTreeMap<String, circuit_rust_proto::ledare::Instance> =
-            match &modules["top"].body {
+            match &modules[module].body {
                 Some(circuit_rust_proto::ledare::module::Body::Netlist(netlist)) => netlist
                     .instances
                     .iter()
                     .map(|i| (i.name.clone(), i.clone()))
                     .collect(),
-                _ => panic!("top has a netlist"),
+                _ => panic!("{module} has a netlist"),
             };
         let mut libraries = libraries(pdk);
         change(&mut libraries);
@@ -169,7 +177,7 @@ mod rows_of_cells {
 
     /// `rows` placed on `pdk` as one frame ([`given`]).
     fn placed(pdk: &str, rows: &[Native]) -> Placing<Placement> {
-        given(pdk, |given| super::place(given, rows, &[], None, &[]))
+        given(pdk, |given| super::place(given, rows, &[], None, &[], &[]))
     }
 
     #[test]
@@ -451,6 +459,7 @@ mod rows_of_cells {
         let every: Vec<String> = sky.conducting().map(str::to_string).collect();
         let found = given_changed(
             "sky130A",
+            "top",
             |libraries| {
                 let unit = libraries.get_mut("unit").expect("unit's cells");
                 let Some(cell_rust_proto::ledare::cell::Body::Geometry(geometry)) =
@@ -460,7 +469,7 @@ mod rows_of_cells {
                 };
                 geometry.open_layers[0].layers = every.clone();
             },
-            |given| super::place(given, &[cells_row(&["X1", "X2"])], &[], None, &[]),
+            |given| super::place(given, &[cells_row(&["X1", "X2"])], &[], None, &[], &[]),
         )
         .expect("placed");
         // The bound stays, its box the cells', standing for no layer, which
@@ -514,6 +523,7 @@ mod rows_of_cells {
                 &[],
                 None,
                 None,
+                &[],
             )
         });
         let Err(Failure::Error(Error::Rows(words))) = found else {
@@ -521,6 +531,431 @@ mod rows_of_cells {
         };
         assert!(
             words.starts_with("place_frames: frame 'left' holds a row of cells"),
+            "{words}"
+        );
+    }
+
+    /// The DAC's rows: its comparator, XC, over its arrays, XP | XN, XP
+    /// mirrored.
+    fn dac_rows() -> Vec<Native> {
+        vec![
+            Native::Instances(Instances {
+                left: vec!["XC".into()],
+                right: None,
+                name: Value::from("comparator"),
+                mirrored: Vec::new(),
+                turned: Vec::new(),
+                source: Some("dac.stk:3".into()),
+            }),
+            Native::Instances(Instances {
+                left: vec!["XP".into()],
+                right: Some(vec!["XN".into()]),
+                name: Value::from("arrays"),
+                mirrored: vec!["XP".into()],
+                turned: Vec::new(),
+                source: Some("dac.stk:4".into()),
+            }),
+        ]
+    }
+
+    /// The DAC's meets: each array's top under the comparator's input of
+    /// its net.
+    fn dac_meets() -> Vec<Meet> {
+        let pins = |row: &str, half: Half, net: &str| Pins {
+            row: row.to_string(),
+            half,
+            net: net.to_string(),
+        };
+        [("topp", Half::Left), ("topn", Half::Right)]
+            .into_iter()
+            .map(|(net, half)| Meet {
+                a: pins("comparator", Half::Whole, net),
+                b: pins("arrays", half, net),
+                source: Some("dac.stk:9".into()),
+            })
+            .collect()
+    }
+
+    /// `rows` of the DAC placed on `pdk`, `gaps` between them, with
+    /// `meets`.
+    fn dac(pdk: &str, rows: &[Native], gaps: &[StatedGap], meets: &[Meet]) -> Placing<Placement> {
+        given_in(pdk, "dac", |given| {
+            super::place(given, rows, gaps, None, &[], meets)
+        })
+    }
+
+    #[test]
+    fn rows_of_cells_that_meet_stand_edge_to_edge_their_pins_touching() {
+        for pdk in ["gf180mcuD", "sky130A"] {
+            let found = dac(pdk, &dac_rows(), &[StatedGap::Nm(0)], &dac_meets()).expect("placed");
+            let [comparator, arrays] = found.rows.as_slice() else {
+                panic!("two rows");
+            };
+            // The comparator on its own axis, the arrays' top at its bottom.
+            assert_eq!(comparator.placements[0].transform.x, 0, "{pdk}");
+            assert_eq!(arrays.envelope.y1, comparator.envelope.y0, "{pdk}");
+            // The least that the lowering keeps the rows' offsets apart, the
+            // arrays' height: no gap.
+            assert_eq!(found.least, [arrays.envelope.height()], "{pdk}");
+            // Each array's top pin under the comparator's input of its net,
+            // touching it.
+            let contact = |row: &Row, name: &str| {
+                row.contacts
+                    .iter()
+                    .find(|c| c.name == name)
+                    .unwrap_or_else(|| panic!("{name}"))
+                    .shape
+                    .rect
+            };
+            for (input, top) in [
+                ("comparator.XC.inp", "arrays.XP.top"),
+                ("comparator.XC.inn", "arrays.XN.top"),
+            ] {
+                let (a, b) = (contact(comparator, input), contact(arrays, top));
+                assert!(a.touches(&b), "{pdk} {a} {b}");
+                assert_eq!(a.x0 + a.x1, b.x0 + b.x1, "{pdk} {a} {b}");
+            }
+            // Without the meets, the arrays' columns keep m3's space across
+            // a seam from the inputs' facing them, whatever their widths
+            // (`seams`: sky130A's m3.3c, 400 nm, and on gf180mcuD the relaxed
+            // space at which the layout draws m3, 310): a gap pinned at 0 is
+            // then as far as the rules ask.
+            let apart = dac(pdk, &dac_rows(), &[StatedGap::Nm(0)], &[]).expect("placed");
+            let space = crate::seams::space(
+                &tech(pdk),
+                LeastRows::default(),
+                "m3",
+                "m3",
+                &["m1", "m2", "m3"].into(),
+            )
+            .expect("m3's");
+            assert_eq!(space, if pdk == "sky130A" { 400 } else { 310 }, "{pdk}");
+            assert_eq!(
+                apart.rows[0].envelope.y0 - apart.rows[1].envelope.y1,
+                space,
+                "{pdk}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_meet_across_a_gap_not_pinned_between_rows_not_neighbours_or_whose_pins_don_t_touch_is_refused()
+     {
+        let opening = "dac.stk:9: meet(contact_set(comparator, \"topp\"), \
+                       contact_set(left(arrays), \"topp\")): ";
+        let refusal =
+            |rows: &[Native], gaps: &[StatedGap]| match dac("sky130A", rows, gaps, &dac_meets()) {
+                Err(Failure::Error(Error::Rows(words))) => words,
+                found => panic!("{found:?}"),
+            };
+        assert_eq!(
+            refusal(&dac_rows(), &[StatedGap::AtLeast(0)]),
+            format!(
+                "{opening}the gap between rows comparator and arrays is auto, which a lowering \
+                 may widen: a meet's pins join by touching, so pin that gap at 0"
+            )
+        );
+        assert_eq!(
+            refusal(&dac_rows(), &[StatedGap::Nm(100)]),
+            format!(
+                "{opening}XC's pin of topp and XP's of topp don't touch: rows comparator and \
+                 arrays stand 100 nm apart, as the gap stated between them or the rules between \
+                 their other shapes ask"
+            )
+        );
+        let mut between = dac_rows();
+        between.insert(1, tap("ground", "vss"));
+        assert_eq!(
+            refusal(&between, &[StatedGap::Nm(0), StatedGap::Nm(0)]),
+            format!(
+                "{opening}rows comparator and arrays aren't neighbours, so their pins can't \
+                 touch: a meet joins the pins of two neighbouring rows"
+            )
+        );
+        // Frames side by side, which place no rows of cells, place no meet.
+        let found = given_in("sky130A", "dac", |given| {
+            place_frames(
+                given,
+                &[
+                    Some(Frame {
+                        name: "left".to_string(),
+                        rows: vec![tap("ground", "vss"), mos("nmos", "MN", "up")],
+                        gaps: Vec::new(),
+                    }),
+                    Some(Frame {
+                        name: "right".to_string(),
+                        rows: vec![tap("tie", "vss"), mos("other", "MN", "up")],
+                        gaps: Vec::new(),
+                    }),
+                ],
+                &[],
+                &Value::from("top"),
+                &[],
+                None,
+                None,
+                &dac_meets(),
+            )
+        });
+        let Err(Failure::Error(Error::Rows(words))) = found else {
+            panic!("frames side by side with a meet are refused: {found:?}");
+        };
+        assert!(
+            words.starts_with(&format!(
+                "{opening}frames side by side don't place a meet yet"
+            )),
+            "{words}"
+        );
+    }
+
+    #[test]
+    fn a_frame_of_cells_ties_its_substrate_with_a_tap_row_across_its_cells() {
+        for pdk in ["gf180mcuD", "sky130A"] {
+            let found =
+                placed(pdk, &[cells_row(&["X1", "X2"]), tap("ground", "vss")]).expect("placed");
+            let [cells, ground] = found.rows.as_slice() else {
+                panic!("two rows");
+            };
+            assert!(cells.envelope.y0 >= ground.envelope.y1, "{pdk}");
+            // Its tap and its rail across the cells.
+            let rail = ground.rail.as_ref().expect("its rail").shape.rect;
+            for spans in [ground.active, rail] {
+                assert!(
+                    spans.x0 <= cells.envelope.x0 && cells.envelope.x1 <= spans.x1,
+                    "{pdk} {spans} {}",
+                    cells.envelope
+                );
+            }
+        }
+        // A tap row of no transistor's bulk is a tie, on a ground port.
+        let found = placed("sky130A", &[cells_row(&["X1"]), tap("top", "vdd")]);
+        let Err(Failure::Problems { problems, .. }) = found else {
+            panic!("a tap row of no ground beside cells is refused: {found:?}");
+        };
+        assert!(
+            problems
+                .iter()
+                .any(|p| p.wrong == "vdd is the bulk of no transistor in the rows"),
+            "{problems:?}"
+        );
+    }
+
+    /// The geometry of `libraries`' cell `name`, its Library's first.
+    fn geometry_of<'a>(
+        libraries: &'a mut BTreeMap<String, cell_rust_proto::ledare::Library>,
+        name: &str,
+    ) -> &'a mut cell_rust_proto::ledare::Geometry {
+        let library = libraries.get_mut(name).expect("its cells");
+        let Some(cell_rust_proto::ledare::cell::Body::Geometry(geometry)) =
+            library.cells[0].body.as_mut()
+        else {
+            panic!("{name}'s geometry");
+        };
+        geometry
+    }
+
+    /// An m3 shape of `net` from (x0, y0) to (x1, y1).
+    fn m3(net: &str, x0: i64, y0: i64, x1: i64, y1: i64) -> cell_rust_proto::ledare::Shape {
+        cell_rust_proto::ledare::Shape {
+            layer: "m3".to_string(),
+            net: net.to_string(),
+            rect: buffa::MessageField::some(cell_rust_proto::ledare::Rect {
+                x0,
+                y0,
+                x1,
+                y1,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    /// A rectangle from (x0, y0) to (x1, y1) of cell.proto's.
+    fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> cell_rust_proto::ledare::Rect {
+        cell_rust_proto::ledare::Rect {
+            x0,
+            y0,
+            x1,
+            y1,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_meet_of_pins_that_no_metal_backs_is_refused_at_its_source() {
+        // The arrays' top pins and the comparator's inputs, their m3
+        // columns gone, are pins alone: they touch, but no metal joins
+        // them, which the meet's check reads on each of its pins' layers.
+        let found = given_changed(
+            "gf180mcuD",
+            "dac",
+            |libraries: &mut BTreeMap<String, cell_rust_proto::ledare::Library>| {
+                geometry_of(libraries, "half")
+                    .shapes
+                    .retain(|s| s.net != "top");
+                geometry_of(libraries, "latch")
+                    .shapes
+                    .retain(|s| s.net != "inp" && s.net != "inn");
+            },
+            |given| {
+                super::place(
+                    given,
+                    &dac_rows(),
+                    &[StatedGap::Nm(0)],
+                    None,
+                    &[],
+                    &dac_meets(),
+                )
+            },
+        );
+        let Err(Failure::Error(Error::Rows(words))) = found else {
+            panic!("{found:?}");
+        };
+        assert_eq!(
+            words,
+            "dac.stk:9: meet(contact_set(comparator, \"topp\"), \
+             contact_set(left(arrays), \"topp\")): the metal of topp on m3 within the pins of \
+             rows comparator and arrays doesn't join where they meet: neither row's cells draw \
+             metal of it within the pins there, and pins join only by their metal"
+        );
+    }
+
+    #[test]
+    fn a_meet_whose_pins_metal_joins_merged_on_each_layer_is_placed() {
+        // Each array's column holds a rectangle of its own net within its
+        // pin that stops 100 nm short of the seam, which the column covers:
+        // merged, the metal joins, and the rectangle adds nothing. Taken
+        // alone, it would stand under m3's space from the comparator's.
+        let placed = given_changed(
+            "gf180mcuD",
+            "dac",
+            |libraries: &mut BTreeMap<String, cell_rust_proto::ledare::Library>| {
+                geometry_of(libraries, "half")
+                    .shapes
+                    .push(m3("top", 250, 850, 450, 1100));
+            },
+            |given| {
+                super::place(
+                    given,
+                    &dac_rows(),
+                    &[StatedGap::Nm(0)],
+                    None,
+                    &[],
+                    &dac_meets(),
+                )
+            },
+        );
+        assert!(placed.is_ok(), "{placed:?}");
+    }
+
+    #[test]
+    fn a_meet_whose_pins_metal_doesn_t_join_at_the_seam_is_refused() {
+        let opening = "dac.stk:9: meet(contact_set(comparator, \"topp\"), \
+                       contact_set(left(arrays), \"topp\")): ";
+        let refusal = |change: &dyn Fn(&mut BTreeMap<String, cell_rust_proto::ledare::Library>)| {
+            match given_changed("gf180mcuD", "dac", change, |given| {
+                super::place(
+                    given,
+                    &dac_rows(),
+                    &[StatedGap::Nm(0)],
+                    None,
+                    &[],
+                    &dac_meets(),
+                )
+            }) {
+                Err(Failure::Error(Error::Rows(words))) => words,
+                found => panic!("{found:?}"),
+            }
+        };
+        // Each array's top pin reaches its top edge, but its metal stops
+        // 200 nm short of it: the pins touch, their metal doesn't, a gap
+        // under m3's space in the net that the meet joins.
+        let words = refusal(&|libraries| {
+            let half = geometry_of(libraries, "half");
+            let column = half
+                .shapes
+                .iter_mut()
+                .find(|s| s.net == "top")
+                .expect("the top column");
+            column.rect.get_or_insert_default().y1 = 1000;
+        });
+        let unjoined = format!(
+            "{opening}the metal of topp on m3 within the pins of rows comparator and arrays \
+             doesn't join where they meet: comparator's at "
+        );
+        assert!(words.starts_with(&unjoined), "{words}");
+        assert!(
+            words.contains("stand 200 nm apart, under m3's space of"),
+            "{words}"
+        );
+        // The pins wider, and each array's metal within its pin a column to
+        // the seam and a bar across the pin stopping 100 nm short of it,
+        // under the comparator's inputs' metal as wide as the pins: the
+        // metal joins at the column, but leaves a notch either side of it,
+        // 100 nm tall, under m3's space.
+        fn widened(libraries: &mut BTreeMap<String, cell_rust_proto::ledare::Library>) {
+            let half = geometry_of(libraries, "half");
+            half.shapes.push(m3("top", 100, 900, 600, 1100));
+            let pin = half
+                .pins
+                .iter_mut()
+                .find(|p| p.net == "top")
+                .expect("its pin");
+            *pin.rect.get_or_insert_default() = rect(100, 800, 600, 1200);
+            let latch = geometry_of(libraries, "latch");
+            latch.shapes.push(m3("inp", -800, 0, -300, 400));
+            latch.shapes.push(m3("inn", 300, 0, 800, 400));
+            for (net, x0, x1) in [("inp", -800, -300), ("inn", 300, 800)] {
+                let pin = latch
+                    .pins
+                    .iter_mut()
+                    .find(|p| p.net == net)
+                    .expect("its pin");
+                *pin.rect.get_or_insert_default() = rect(x0, 0, x1, 400);
+            }
+        }
+        let words = refusal(&widened);
+        assert!(words.starts_with(&unjoined), "{words}");
+        assert!(
+            words.contains("stand 100 nm apart, under m3's space of"),
+            "{words}"
+        );
+        // The same with the bar reaching the seam: one piece, which joins.
+        let placed = given_changed(
+            "gf180mcuD",
+            "dac",
+            |libraries: &mut BTreeMap<String, cell_rust_proto::ledare::Library>| {
+                widened(libraries);
+                let half = geometry_of(libraries, "half");
+                let bar = half.shapes.last_mut().expect("the bar");
+                bar.rect.get_or_insert_default().y1 = 1200;
+            },
+            |given| {
+                super::place(
+                    given,
+                    &dac_rows(),
+                    &[StatedGap::Nm(0)],
+                    None,
+                    &[],
+                    &dac_meets(),
+                )
+            },
+        );
+        assert!(placed.is_ok(), "{placed:?}");
+        // A bar on each array's top stem, within its pin but past it either
+        // side, stopping 200 nm short of the seam, under the comparator's
+        // inputs' wider metal: the exception is the pins' metal alone, so
+        // the rest of the bar keeps its space, and the pins can't touch.
+        let words = refusal(&|libraries| {
+            geometry_of(libraries, "half")
+                .shapes
+                .push(m3("top", 0, 900, 700, 1000));
+            let latch = geometry_of(libraries, "latch");
+            latch.shapes.push(m3("inp", -900, 0, -200, 300));
+            latch.shapes.push(m3("inn", 200, 0, 900, 300));
+        });
+        assert!(words.starts_with(opening), "{words}");
+        assert!(
+            words.contains("don't touch: rows comparator and arrays stand"),
             "{words}"
         );
     }

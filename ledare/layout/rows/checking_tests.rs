@@ -45,7 +45,7 @@ fn devices(items: &[(&str, Mosfet)]) -> Devices {
 }
 
 fn problems(rows: &[CellRow], devices: &Devices) -> Vec<(String, String, String)> {
-    native_problems(rows, devices, &BTreeSet::new(), &BTreeSet::new())
+    native_problems(rows, devices, &BTreeSet::new(), &BTreeSet::new(), false)
         .into_iter()
         .map(|p| (p.path, p.wrong, p.valid))
         .collect()
@@ -59,6 +59,31 @@ fn rows_without_transistors_are_one_problem_of_them_all() {
             String::new(),
             "no row has transistors".to_string(),
             "list the schematic's MOSFETs in rows".to_string()
+        )]
+    );
+}
+
+#[test]
+fn beside_cells_a_tap_row_of_no_transistors_is_a_substrate_tie() {
+    let beside = |rows: &[CellRow], grounds: &[&str]| -> Vec<(String, String, String)> {
+        let grounds: Grounds = grounds.iter().map(|g| g.to_string()).collect();
+        native_problems(rows, &Devices::new(), &grounds, &BTreeSet::new(), true)
+            .into_iter()
+            .map(|p| (p.path, p.wrong, p.valid))
+            .collect()
+    };
+    // On a ground port, a tie; none at all is no problem either.
+    assert_eq!(beside(&[taps("vss")], &["vss"]), []);
+    assert_eq!(beside(&[], &["vss"]), []);
+    // On another net, a tap of no transistor's bulk.
+    assert_eq!(
+        beside(&[taps("vdd")], &["vss"]),
+        [(
+            "rows[0]".to_string(),
+            "vdd is the bulk of no transistor in the rows".to_string(),
+            "the rows have no transistors; a tap row of no transistor's bulk ties the substrate, \
+             on a ground port of the module that no NMOS transistor's bulk differs from"
+                .to_string()
         )]
     );
 }
@@ -176,7 +201,7 @@ fn grounded(
     grounds: &[&str],
 ) -> Vec<(String, String, String)> {
     let grounds: Grounds = grounds.iter().map(|g| g.to_string()).collect();
-    native_problems(rows, devices, &grounds, &BTreeSet::new())
+    native_problems(rows, devices, &grounds, &BTreeSet::new(), false)
         .into_iter()
         .map(|p| (p.path, p.wrong, p.valid))
         .collect()

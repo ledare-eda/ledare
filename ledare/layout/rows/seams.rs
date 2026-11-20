@@ -26,12 +26,17 @@
 //! scoping by `when` then holds for the cells' own shapes. A parent draws no
 //! marker over its children, only its wires.
 //!
+//! Rows one above the other, where a row of cells is one of them or stands
+//! between them, keep the same spaces between their shapes where they face
+//! ([`clearance_above`]), a row of transistors' or taps' implant and well
+//! among them as drawn, but the metal within a meet's pins, which joins.
+//!
 //! The via arrays' reach is the cuts' own fixed point
-//! (`instances::clear_of_arrays`), past these.
+//! (`stacking::clear_of_arrays`), past these.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use devices::Shape;
+use devices::{Rect, Shape};
 use tech::{LeastRows, Tech};
 
 use crate::Result;
@@ -286,45 +291,111 @@ pub fn space(
 /// search keeps to. 0 where none asks for more; refused past
 /// [`crate::stacking::REACH`].
 pub fn clearance(tech: &Tech, least: LeastRows, left: &[Shape], right: &[Shape]) -> Result<i64> {
-    let present: BTreeSet<&str> = left.iter().chain(right).map(|s| s.layer.as_str()).collect();
+    apart(tech, least, left, right, false, &|_, _| false)
+}
+
+/// How far `above` must move up, from where it stands, for each of its
+/// shapes to stand above each of `below`'s that it faces, nearer across
+/// than that space, the [`space`] between their layers, as [`clearance`]
+/// holds cells side by side: rows one above the other where a row of cells
+/// is one of them or stands between them (`stacking::cells_gap`), `below`
+/// and `above` each a row's shapes, a row of transistors' or taps' with its
+/// implant and well as drawn, so that the layers that either draws are
+/// those present. But a shape of `below` and one of `above` that `joined`
+/// takes for one conductor, by their indices, keep none, as the metal
+/// within a meet's pins, which the meet's own check holds where the rows
+/// meet (`native::touching`). 0 where none asks for more; refused past
+/// [`crate::stacking::REACH`].
+pub fn clearance_above(
+    tech: &Tech,
+    least: LeastRows,
+    below: &[Shape],
+    above: &[Shape],
+    joined: &dyn Fn(usize, usize) -> bool,
+) -> Result<i64> {
+    apart(tech, least, below, above, true, joined)
+}
+
+/// How far `second` must move right, or where `up`, up, from where it
+/// stands, for each of its shapes to stand the [`space`] between their
+/// layers from each of `first`'s that it faces, nearer across the way that
+/// it moves than that space, but those that `joined` takes for one
+/// conductor ([`clearance`], [`clearance_above`]). Only the shapes within
+/// the largest such space of the seam's two sides can ask for anything,
+/// which the search keeps to.
+fn apart(
+    tech: &Tech,
+    least: LeastRows,
+    first: &[Shape],
+    second: &[Shape],
+    up: bool,
+    joined: &dyn Fn(usize, usize) -> bool,
+) -> Result<i64> {
+    let present: BTreeSet<&str> = first
+        .iter()
+        .chain(second)
+        .map(|s| s.layer.as_str())
+        .collect();
     let mut spaces: BTreeMap<(&str, &str), i64> = BTreeMap::new();
-    let before: BTreeSet<&str> = left.iter().map(|s| s.layer.as_str()).collect();
-    let after: BTreeSet<&str> = right.iter().map(|s| s.layer.as_str()).collect();
+    let before: BTreeSet<&str> = first.iter().map(|s| s.layer.as_str()).collect();
+    let after: BTreeSet<&str> = second.iter().map(|s| s.layer.as_str()).collect();
     for a in &before {
         for b in &after {
             spaces.insert((a, b), space(tech, least, a, b, &present)?);
         }
     }
     let w = i128::from;
+    // A rectangle's ends along the way that `second` moves, and across it.
+    let along = |r: &Rect| {
+        if up {
+            (w(r.y0), w(r.y1))
+        } else {
+            (w(r.x0), w(r.x1))
+        }
+    };
+    let across = |r: &Rect| {
+        if up {
+            (w(r.x0), w(r.x1))
+        } else {
+            (w(r.y0), w(r.y1))
+        }
+    };
     let most = w(spaces.values().copied().max().unwrap_or(0));
     let (Some(edge), Some(start)) = (
-        left.iter().map(|s| s.rect.x1).max(),
-        right.iter().map(|s| s.rect.x0).min(),
+        first.iter().map(|s| along(&s.rect).1).max(),
+        second.iter().map(|s| along(&s.rect).0).min(),
     ) else {
         return Ok(0);
     };
-    let near_left: Vec<&Shape> = left
+    let near_first: Vec<(usize, &Shape)> = first
         .iter()
-        .filter(|s| w(s.rect.x1) + most > w(start))
+        .enumerate()
+        .filter(|(_, s)| along(&s.rect).1 + most > start)
         .collect();
-    let near_right: Vec<&Shape> = right
+    let near_second: Vec<(usize, &Shape)> = second
         .iter()
-        .filter(|s| w(s.rect.x0) < w(edge) + most)
+        .enumerate()
+        .filter(|(_, s)| along(&s.rect).0 < edge + most)
         .collect();
     let mut need: i128 = 0;
-    for a in &near_left {
-        for b in &near_right {
+    for &(i, a) in &near_first {
+        for &(j, b) in &near_second {
             let s = w(spaces[&(a.layer.as_str(), b.layer.as_str())]);
-            if s == 0 {
+            if s == 0 || joined(i, j) {
                 continue;
             }
-            let (a, b) = (a.rect, b.rect);
-            if w(b.y0) < w(a.y1) + s && w(a.y0) < w(b.y1) + s {
-                need = need.max(w(a.x1) + s - w(b.x0));
+            let ((a0, a1), (b0, b1)) = (across(&a.rect), across(&b.rect));
+            if b0 < a1 + s && a0 < b1 + s {
+                need = need.max(along(&a.rect).1 + s - along(&b.rect).0);
             }
         }
     }
-    reached(need, "a cell clear of the shapes before it")
+    let what = if up {
+        "a row clear of the shapes below it"
+    } else {
+        "a cell clear of the shapes before it"
+    };
+    reached(need, what)
 }
 
 #[cfg(test)]

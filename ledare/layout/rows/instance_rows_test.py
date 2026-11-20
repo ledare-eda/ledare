@@ -1,13 +1,16 @@
 """Rows of cells in native placement (`native.instances`, Stick's `cells`):
 what the declaration refuses and writes as its code; the cells that their
-blocks' own layouts drew (testdata/cells.txtpb, of
-testdata/cells_circuit.txtpb's modules) placed side by side, each
-mirrored and turned as the row says, centred on the axis; their pins as
+blocks' own layouts drew (testdata/cells.txtpb, latch.txtpb and half.txtpb,
+of testdata/cells_circuit.txtpb's modules) placed side by side, each
+mirrored and turned as the row says, centred on the axis, a lone cell with
+an axis of its own on it, and a mirrored row's halves mirror images about
+it; rows that a meet joins edge to edge, their pins touching; their pins as
 the row's contacts, on the layout's nets, rails where they span their cells
 edge to edge; their bound by layer and their shapes on the layers that they
 leave open; their placements; their place among the rows, outside wells;
-the row read from its message; and a layout's request of them, which
-carries its children's cells and the modules below its own (inputs.py)."""
+the row read from its message, but a message's meet refused; and a
+layout's request of them, which carries its children's cells and the
+modules below its own (inputs.py)."""
 
 from __future__ import annotations
 
@@ -22,6 +25,7 @@ from ledare.layout import cell_pb2
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.rows import declarations_pb2, from_message, inputs, native, testing
 from ledare.layout.rows.declarations import RowsError, row, tap
+from ledare.layout.rows.placed import Gap
 from ledare.layout.tech import Tech
 
 _TESTDATA = os.path.join(os.path.dirname(__file__), "testdata")
@@ -34,7 +38,8 @@ def _text(name: str, message: cell_pb2.Library | circuit_pb2.Package) -> None:
 
 def _libraries(pdk: str) -> list[cell_pb2.Library]:
     """testdata/cells.txtpb's Library, of double, unit and wide, on
-    ``pdk``, and unit's and wide's own, each of its cell."""
+    ``pdk``, and unit's and wide's own, each of its cell; and latch.txtpb's
+    and half.txtpb's."""
     double = cell_pb2.Library()
     _text("cells.txtpb", double)
     double.pdk = pdk
@@ -43,6 +48,11 @@ def _libraries(pdk: str) -> list[cell_pb2.Library]:
         alone = cell_pb2.Library(pdk=pdk, top=name)
         alone.cells.extend(c for c in double.cells if c.name == name)
         found.append(alone)
+    for file in ("latch.txtpb", "half.txtpb"):
+        library = cell_pb2.Library()
+        _text(file, library)
+        library.pdk = pdk
+        found.append(library)
     return found
 
 
@@ -60,18 +70,34 @@ def _place(
     tech: Tech,
     rows: Sequence[native.Native],
     cells: Sequence[cell_pb2.Library] | None = None,
+    *,
+    module: str = "top",
+    gaps: Sequence[Gap] = (),
+    meets: Sequence[declarations_pb2.Meet] = (),
 ) -> native.NativeRows:
-    """``rows`` placed on ``tech``, an inverter's MOSFETs and
-    testdata/cells_circuit.txtpb's top's instances among them, with
-    ``cells``, the fixtures' where None."""
+    """``rows`` placed on ``tech``, ``gaps`` between them, an inverter's
+    MOSFETs and testdata/cells_circuit.txtpb's ``module``'s instances among
+    them, with ``cells``, the fixtures' where None, and ``meets``."""
     modules = _modules()
     return testing.place(
         tech,
         rows,
         testing.inverter(tech.pdk),
-        instances=list(modules["top"].netlist.instances),
+        gaps=gaps,
+        instances=list(modules[module].netlist.instances),
         cells=_libraries(tech.pdk.name) if cells is None else cells,
-        modules=[m for name, m in modules.items() if name != "top"],
+        modules=[m for name, m in modules.items() if name != module],
+        meets=meets,
+    )
+
+
+def _meet(net: str, half: declarations_pb2.PinSet.Half) -> declarations_pb2.Meet:
+    """The DAC's meet of ``net``: the comparator's pins of it over the
+    arrays' ``half``'s, written at its diagram's line 9."""
+    return declarations_pb2.Meet(
+        a=declarations_pb2.PinSet(row="comparator", net=net),
+        b=declarations_pb2.PinSet(row="arrays", half=half, net=net),
+        source="dac.stk:9",
     )
 
 
@@ -135,6 +161,19 @@ class DeclarationTest(unittest.TestCase):
         )
         assert isinstance(stages, native.Instances)
         self.assertEqual(stages.source, "buffer.stk:5")
+
+    def test_a_message_with_a_meet_is_refused_until_a_layout_draws_cells(
+        self,
+    ) -> None:
+        message = declarations_pb2.Declarations()
+        message.frames.add().rows.add().instances.left.append("XC")
+        message.meets.append(_meet("topp", declarations_pb2.PinSet.LEFT))
+        with self.assertRaisesRegex(
+            RowsError,
+            "dac.stk:9: a meet of rows 'comparator' and 'arrays': a layout's "
+            "declarations hold no meet yet",
+        ):
+            from_message.declared(message)
 
 
 class PlacementTest(unittest.TestCase):
@@ -340,6 +379,77 @@ class PlacementTest(unittest.TestCase):
         self.assertEqual(found.object_layers.get("row.stages", ()), ())
         self.assertEqual(found.objects["row.stages"], found.row(stages).envelope)
 
+    def test_a_mirrored_rows_halves_are_mirror_images_about_the_axis(self) -> None:
+        for pdk in testing.PDKS:
+            with self.subTest(pdk=pdk):
+                arrays = native.instances(
+                    "XP | XN",
+                    name="arrays",
+                    mirrored=("XP",),
+                    turned={"XP": 270, "XN": 90},
+                )
+                placed = _place(testing.tech(pdk), (arrays,), module="dac").row(arrays)
+                xp, xn = placed.placements
+                self.assertEqual((xp.name, xn.name), ("XP", "XN"))
+                self.assertEqual(
+                    (xp.transform.mirror, xp.transform.rotation), (True, 90)
+                )
+                self.assertEqual(
+                    (xn.transform.mirror, xn.transform.rotation), (False, 90)
+                )
+                self.assertEqual(xp.transform.x, -xn.transform.x)
+                self.assertGreater(xn.transform.x, 0)
+                box = placed.envelope
+                self.assertEqual(box.x0, -box.x1)
+
+    def test_a_lone_cell_with_an_axis_of_its_own_stands_on_it(self) -> None:
+        tech = testing.tech("sky130A")
+        comparator = native.instances("XC", name="comparator")
+        placed = _place(tech, (comparator,), module="dac").row(comparator)
+        (placement,) = placed.placements
+        # Its x = 0 on the axis, its box not centred.
+        self.assertEqual(placement.transform.x, 0)
+        self.assertEqual((placed.envelope.x0, placed.envelope.x1), (-1500, 2000))
+
+    def test_rows_that_meet_stand_edge_to_edge_their_pins_touching(self) -> None:
+        for pdk in testing.PDKS:
+            with self.subTest(pdk=pdk):
+                comparator = native.instances("XC", name="comparator")
+                arrays = native.instances("XP | XN", name="arrays", mirrored=("XP",))
+                found = _place(
+                    testing.tech(pdk),
+                    (comparator, arrays),
+                    module="dac",
+                    gaps=(0,),
+                    meets=(
+                        _meet("topp", declarations_pb2.PinSet.LEFT),
+                        _meet("topn", declarations_pb2.PinSet.RIGHT),
+                    ),
+                )
+                above, below = found.row(comparator), found.row(arrays)
+                self.assertEqual(below.envelope.y1, above.envelope.y0)
+                contacts = {
+                    c.name: c.shape.rect for c in above.contacts + below.contacts
+                }
+                for pin, top in (
+                    ("comparator.XC.inp", "arrays.XP.top"),
+                    ("comparator.XC.inn", "arrays.XN.top"),
+                ):
+                    a, b = contacts[pin], contacts[top]
+                    self.assertEqual((a.y0, a.x0 + a.x1), (b.y1, b.x0 + b.x1))
+                # Across a gap that a lowering may widen, refused.
+                with self.assertRaisesRegex(
+                    RowsError,
+                    "dac.stk:9: meet.*: the gap between rows comparator and arrays is "
+                    "auto, which a lowering may widen",
+                ):
+                    _place(
+                        testing.tech(pdk),
+                        (comparator, arrays),
+                        module="dac",
+                        meets=(_meet("topp", declarations_pb2.PinSet.LEFT),),
+                    )
+
     def test_what_it_cant_place_is_refused(self) -> None:
         tech = testing.tech("sky130A")
         for rows, message in (
@@ -350,7 +460,7 @@ class PlacementTest(unittest.TestCase):
             ),
             (
                 (native.instances("X1 | X2", name="stages"),),
-                r"a row of cells with an axis, \"\|\", isn't placed yet",
+                "X1 and X2 stand at mirrored places, but neither is mirrored",
             ),
             (
                 (
@@ -406,7 +516,7 @@ class LayoutsRequestTest(unittest.TestCase):
         stages = native.instances("X1 X2", name="stages")
         package = _package()
         top = _modules()["top"]
-        double, unit, wide = _libraries(tech.pdk.name)
+        double, unit, wide = _libraries(tech.pdk.name)[:3]
         other = cell_pb2.Library()
         other.CopyFrom(wide)
         other.cells[0].geometry.shapes.pop()

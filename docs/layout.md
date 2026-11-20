@@ -607,39 +607,54 @@ the cell that its block's own layout drew, which the placement's request carries
 `modules`). The rows' placement puts each cell mirrored left to right where
 `mirrored` names it, then turned counterclockwise by `turned`'s 90, 180 or 270
 degrees, the cells side by side from left to right as near as the rules between
-their shapes allow, their boxes' bottoms level, the row's middle on the axis;
-the row stacks among the others by its cells' shapes and is outside wells, as a
-passive row is. Its contacts are its cells' pins, `stages.X1.y`, on the layout's
-nets, each a `rail` where it spans its cell edge to edge and else a `terminal`,
-several pins of one port `stages.X1.a.0`, `stages.X1.a.1`, in the cell's order.
-A cell leaves open the layers that it states with `leave_open` and each cut that
-joins only those. The row's bound stands for the layers that a cell of it
-doesn't leave open, or for none where every cell leaves every layer open
-(`native.no_layers`); its cells' shapes on the layers that they leave open are
-objects of their layer and net (`metal.stages.X1.0`), a metal's with the space
-that other shapes keep from it as its own (`native.object_spaces`, more from a
-piece of wide metal); and its `placements` are where the layout places them.
-Where the PDK holds an array's cuts further apart (GF180MCU's V\*.2b), two
-cells' cuts stand more than the arrays' reach apart where, nearer, they would
-join into an array, each cut layer checked again wherever that moves a cell, and
-a cluster taken for an array by its count and span alone, which spaces some that
-the decks wouldn't read as one: more than they ask, never less. Each pair of
-shapes across a seam keeps the largest space that any rule asks between their
-layers, whatever their widths, nets or merging (`rows/seams.rs`: the
-descriptor's figures and a table of what the decks ask beyond them, `licon.9`'s
-poly contact to p+ implant among them), and a marker keeps the other cell's
-shapes that it could mark at the marked rule's space, so that it marks none of
-them; a parent draws no marker over its cells. What no seam can promise, other
-checks catch: the block's DRC of the composed cell, a dummy row needed beside a
-large resistor marker (gf180mcuD's DCF.8b) and notches that the parent's wires
-make between two cells; Ledare's own flat tap-distance check (`tap_distance`),
-the latch-up tap distances that another cell's well can shorten (gf180mcuD's
-LU.3, LU.4); and the whole die's verification, gf180mcuD's density, which the
-block's DRC leaves out. No shape of its cells is among `native.shapes`. A row
-with an axis, a row of cells in frames side by side or in a guard ring, aren't
+their shapes allow, their boxes' bottoms level, the row's middle on the axis. A
+lone cell whose module declares pairs stands with its own x = 0, its axis, on
+the row's instead, unless it is turned a quarter. A mirrored row,
+`instances("XP | XN", name="arrays", mirrored=("XP",))`, has halves that are
+mirror images about the axis: each two cells at mirrored places one cell, one of
+them in `mirrored`, the left one turned the other way (`turned={"XP": 270}`
+where XN turns by 90), each pair as near the axis as the rules between a cell
+and its image allow. A stick diagram's `meet` moves a row, or a mirrored row's
+half with its image, across so that its pins on a net stand at a neighbouring
+row's, which the rows' placement refuses where it can't (`Declarations.meets`;
+Python has no meet, and `Layout` refuses a message that holds one). The row
+stacks among the others by the rules between its cells' shapes and theirs where
+they face, a meet's pins' metal keeping no space, and is outside wells, as a
+passive row is; a frame of rows of cells may hold tap rows and no transistors,
+each a substrate tie spanning the cells. Its contacts are its cells' pins,
+`stages.X1.y`, on the layout's nets, each a `rail` where it spans its cell edge
+to edge and else a `terminal`, several pins of one port `stages.X1.a.0`,
+`stages.X1.a.1`, in the cell's order. A cell leaves open the layers that it
+states with `leave_open` and each cut that joins only those. The row's bound
+stands for the layers that a cell of it doesn't leave open, or for none where
+every cell leaves every layer open (`native.no_layers`); its cells' shapes on
+the layers that they leave open are objects of their layer and net
+(`metal.stages.X1.0`), a metal's with the space that other shapes keep from it
+as its own (`native.object_spaces`, more from a piece of wide metal); and its
+`placements` are where the layout places them. Where the PDK holds an array's
+cuts further apart (GF180MCU's V\*.2b), two cells' cuts stand more than the
+arrays' reach apart where, nearer, they would join into an array, each cut layer
+checked again wherever that moves a cell, and a cluster taken for an array by
+its count and span alone, which spaces some that the decks wouldn't read as one:
+more than they ask, never less. Each pair of shapes across a seam keeps the
+largest space that any rule asks between their layers, whatever their widths,
+nets or merging (`rows/seams.rs`: the descriptor's figures and a table of what
+the decks ask beyond them, `licon.9`'s poly contact to p+ implant among them),
+and a marker keeps the other cell's shapes that it could mark at the marked
+rule's space, so that it marks none of them; a parent draws no marker over its
+cells. Rows of cells one above the other, and a row of cells and another row,
+keep the same table between their shapes where they face, the other row's
+implants and wells among them, but the metal within a meet's pins. What no seam
+can promise, other checks catch: the block's DRC of the composed cell, a dummy
+row needed beside a large resistor marker (gf180mcuD's DCF.8b) and notches that
+the parent's wires make between two cells; Ledare's own flat tap-distance check
+(`tap_distance`), the latch-up tap distances that another cell's well can
+shorten (gf180mcuD's LU.3, LU.4); and the whole die's verification, gf180mcuD's
+density, which the block's DRC leaves out. No shape of its cells is among
+`native.shapes`. A row of cells in frames side by side or in a guard ring isn't
 placed
 ([decisions/routing.md, Native rows and frames](decisions/routing.md#native-rows-and-frames),
-"A row of cells places the schematic's instances ...").
+"A row of cells places the schematic's instances ..." and the entries after it).
 
 `Layout.place_rows` places each cell of a row of cells as an instance of the
 layout's cell, as `Layout.instance` places a block, at its placement

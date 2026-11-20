@@ -335,9 +335,9 @@ fn row_names<'a>(placed: &Rows, names: &'a [String]) -> &'a [String] {
 /// The relations of the native rows whose offsets the solve decides, in
 /// the discovery problem (`discovered`), which the keep-off reads, as the
 /// orders' candidates and the arrays' selection do: a stack's gaps, or each
-/// frame's, at least the least that placement gives them with no statement
-/// (`gap_rows`), and frames side by side related as `frame_rows` relates
-/// them; none where the solve decides no row's offset (`placed` None).
+/// frame's, at least their least (`gap_rows`), and frames side by side
+/// related as `frame_rows` relates them; none where the solve decides no
+/// row's offset (`placed` None).
 pub fn discovered<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     placed: Option<&Rows>,
@@ -398,11 +398,13 @@ fn frame_rows<S: Solver + Clone>(
 }
 
 /// The relations between the rows' offsets, `names`, of a stack or of each
-/// frame, in the discovery problem: each gap at least the least that
-/// placement gives it with no statement (`Rows.least`); each transistor row
-/// within the latch-up distance of the tap rows that hold it, measured with
-/// every gap at its least (`Rows.reaches`); each set of `alike` equal
-/// (`held_alike`).
+/// frame, in the discovery problem: each gap at least its least
+/// (`Rows.least`), as placement places the rows with no statement, or as
+/// placed where a row of cells keeps the rules from a row beyond its
+/// neighbour, which no pass narrows, the single-cut one among them; each
+/// transistor row within the latch-up distance of the tap rows that hold
+/// it, measured with every gap at its least (`Rows.reaches`); each set of
+/// `alike` equal (`held_alike`).
 fn gap_rows<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     placed: &Rows,

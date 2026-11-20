@@ -3,7 +3,9 @@
 `Layout.place_declarations` places as `place_rows` or `place_frames`
 places those that a layout writes: a row of transistors and of taps, a
 ring's taps, a row of resistors, of a capacitor or of cells, a frame, the
-gaps and the alignment. A stick diagram's declarations are such a message, which
+gaps and the alignment, but no meet between rows of cells, which
+Python's declarations don't hold yet. A stick diagram's declarations are
+such a message, which
 Stick's expansion writes (`stick_declarations`), and which the rows'
 placement reads in place of a layout's Python
 (proposals/stick_blocks.md, step 1).
@@ -28,6 +30,7 @@ from ledare.layout.rows.declarations import (
     Sd,
     Taps,
     Transistors,
+    located,
 )
 from ledare.layout.rows.native import (
     Capacitors,
@@ -58,7 +61,18 @@ def declared(message: declarations_pb2.Declarations) -> Declared:
     """The rows that ``message`` declares, as Python's API makes them: one
     frame of no name is `place_rows`'s, every other frame
     `place_frames`'s, with its name. A `RowsError` for what Python's
-    declarations can't hold."""
+    declarations can't hold: among it, a meet between rows of cells, which
+    only the rows' placement places, and which Python's declarations, and
+    so a layout's, don't hold yet (proposals/stick_hierarchy.md, step 5)."""
+    if message.meets:
+        meet = message.meets[0]
+        raise RowsError(
+            located(
+                meet.source if meet.HasField("source") else None,
+                f"a meet of rows {meet.a.row!r} and {meet.b.row!r}: a layout's "
+                "declarations hold no meet yet, so it places none between them",
+            )
+        )
     frames = list(message.frames)
     gaps = tuple(_gap(g, "the frames' gaps") for g in message.gaps)
     if len(frames) == 1 and not frames[0].name and not frames[0].other:

@@ -1,8 +1,9 @@
 //! The rows' declarations, as rows/declarations.py and rows/native.py make
 //! them: their values ([`Transistors`], [`Taps`], [`Resistors`],
-//! [`Capacitors`], and [`Instances`], a row of cells), a row's pattern
-//! ([`parse_row`]), what each constructor refuses, and each declaration
-//! written as the code that makes it.
+//! [`Capacitors`], and [`Instances`], a row of cells, with the [`Meet`]s
+//! between rows of cells that only a stick diagram states), a row's
+//! pattern ([`parse_row`]), what each constructor refuses, and each
+//! declaration written as the code that makes it.
 //!
 //! A check returns what is wrong, its [`Wrong`], which the caller puts
 //! after what it called: Python's `row` and `tap` after the call and the
@@ -216,6 +217,63 @@ impl Instances {
             .cloned()
             .collect()
     }
+}
+
+/// Which of a row of cells' cells a meet's pins are of: the whole row's,
+/// or a mirrored row's left or right half's (declarations.proto's
+/// `PinSet.Half`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Half {
+    Whole,
+    Left,
+    Right,
+}
+
+/// The pins of a row of cells, or of a half of a mirrored one, on one of
+/// the layout's nets (declarations.proto's `PinSet`, Stick's
+/// `contact_set(row, net)`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pins {
+    pub row: String,
+    pub half: Half,
+    pub net: String,
+}
+
+/// Two sets of pins of neighbouring rows of cells that stand at one place
+/// across and join by touching (declarations.proto's `Meet`, Stick's
+/// `meet(a, b)`): `b`'s row, or its half, is moved across to `a`'s pins.
+/// It has no Python of its own: only a stick diagram states one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Meet {
+    pub a: Pins,
+    pub b: Pins,
+    /// Where it was written, which its refusals stand after.
+    pub source: Source,
+}
+
+/// A set of a meet's pins as the diagram writes it:
+/// `contact_set(left(arrays), "topp")`.
+fn pins_repr(pins: &Pins) -> String {
+    let row = match pins.half {
+        Half::Whole => pins.row.clone(),
+        Half::Left => format!("left({})", pins.row),
+        Half::Right => format!("right({})", pins.row),
+    };
+    format!("contact_set({row}, {})", quote(&pins.net))
+}
+
+/// A meet as the stick diagram that states it writes it, its rows by
+/// their names: `meet(contact_set(comparator, "topp"),
+/// contact_set(left(arrays), "topp"))`.
+pub fn meet_repr(meet: &Meet) -> String {
+    format!("meet({}, {})", pins_repr(&meet.a), pins_repr(&meet.b))
+}
+
+/// Each instance of a mirrored row of cells and its mirror image, the one
+/// at the mirrored place of the other half, as a row of resistors'
+/// ([`resistor_images`]); none for a row without an axis.
+pub fn instance_images(row: &Instances) -> Vec<(String, String)> {
+    images(&row.left, row.right.as_deref())
 }
 
 // --- Patterns ---------------------------------------------------------------
@@ -940,11 +998,18 @@ pub fn resistors_flipped(names: &[String], flipped: &[String]) -> Result<(), Wro
 /// Each resistor of a mirrored row and its mirror image, in the order of a
 /// dict that Python fills from the axis out (`Resistors.images`).
 pub fn resistor_images(row: &Resistors) -> Vec<(String, String)> {
-    let Some(right) = &row.right else {
+    images(&row.left, row.right.as_deref())
+}
+
+/// Each name of a mirrored row of sides `left` and `right` and the name at
+/// its mirrored place, `left`'s first and `right`'s last, and so on, each
+/// pair both ways round, in `left`'s order; none without `right`.
+fn images(left: &[String], right: Option<&[String]>) -> Vec<(String, String)> {
+    let Some(right) = right else {
         return Vec::new();
     };
     let mut found = InOrder::default();
-    for (a, b) in row.left.iter().zip(right.iter().rev()) {
+    for (a, b) in left.iter().zip(right.iter().rev()) {
         found.insert(a.clone(), b.clone());
         found.insert(b.clone(), a.clone());
     }

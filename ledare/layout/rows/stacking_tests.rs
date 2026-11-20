@@ -505,14 +505,14 @@ fn no_rows_need_a_gap_none_has() {
     let refused = Err(Error::value(
         "one gap is required between each pair of native rows",
     ));
-    assert_eq!(least_apart(&tech, LeastRows::default(), &[]), refused);
+    assert_eq!(least_apart(&tech, LeastRows::default(), &[], &[]), refused);
     assert_eq!(
         native_offsets(&tech, LeastRows::default(), &[], &[]),
         refused
     );
     let one = [Stacked::Row(bare("nmos", r(0, 0, 1000, 1000)))];
     assert_eq!(
-        least_apart(&tech, LeastRows::default(), &one),
+        least_apart(&tech, LeastRows::default(), &one, &[0]),
         Ok(Vec::new())
     );
 }
@@ -1061,4 +1061,496 @@ fn a_well_ring_around_a_substrate_ring_draws_an_annulus() {
         assert_drawn_alone(&tech, &placed, &[over_low, over_high]);
     }
     assert!(drew > 0);
+}
+
+/// A row of cells made for a test: its shapes, its box, and of its shapes
+/// by index the meets that join them, as (shape, meet).
+fn cells(shapes: Vec<Shape>, bbox: Rect, joins: &[(usize, usize)]) -> Stacked {
+    let mut joined: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
+    for &(shape, meet) in joins {
+        joined.entry(shape).or_default().insert(meet);
+    }
+    Stacked::Cells(Cells {
+        floors: vec![0; shapes.len()],
+        shapes,
+        bbox,
+        joins: joined,
+    })
+}
+
+#[test]
+fn rows_of_cells_stack_by_their_shapes_where_they_face_but_a_meets_pins_join() {
+    for pdk in PDKS {
+        let tech = tech(pdk);
+        // m3's space across a seam, whatever the shapes' widths: sky130A's
+        // m3.3c, 400 nm, and on gf180mcuD the relaxed space at which the
+        // layout draws m3, 310, past Mn.2b's 300.
+        let space = seams::space(&tech, LeastRows::default(), "m3", "m3", &["m3"].into())
+            .expect("m3's space");
+        assert_eq!(space, if pdk == "sky130A" { 400 } else { 310 }, "{pdk}");
+        // A row of cells with m3 at its top on the left, and one with m3 at
+        // its bottom, at `x0`, each 1 um tall.
+        let lower = |joins: &[(usize, usize)]| {
+            cells(
+                vec![Shape::new("m3", r(0, 700, 300, 1000), "p")],
+                r(0, 0, 2000, 1000),
+                joins,
+            )
+        };
+        let upper = |x0: i64, joins: &[(usize, usize)]| {
+            cells(
+                vec![Shape::new("m3", r(x0, 0, x0 + 300, 300), "p")],
+                r(0, 0, 2000, 1000),
+                joins,
+            )
+        };
+        let offsets = |a: Stacked, b: Stacked| {
+            native_offsets(&tech, LeastRows::default(), &[a, b], &[0]).expect("placed")
+        };
+        // Apart across, they don't face: the upper stands on the lower.
+        assert_eq!(offsets(lower(&[]), upper(1500, &[])), [0, 1000], "{pdk}");
+        // Facing, m3's space apart.
+        assert_eq!(
+            offsets(lower(&[]), upper(0, &[])),
+            [0, 1000 + space],
+            "{pdk}"
+        );
+        // A meet's pins join, and the rows stand edge to edge; the pins of
+        // two meets don't.
+        assert_eq!(
+            offsets(lower(&[(0, 4)]), upper(0, &[(0, 4)])),
+            [0, 1000],
+            "{pdk}"
+        );
+        assert_eq!(
+            offsets(lower(&[(0, 4)]), upper(0, &[(0, 5)])),
+            [0, 1000 + space],
+            "{pdk}"
+        );
+        // Passive rows' drawings of those shapes stand apart by each layer's
+        // extremes, wherever the shapes are across.
+        let drawing = |rect: Rect| {
+            Stacked::Drawing(Drawing {
+                shapes: vec![Shape::new("m3", rect, "p")],
+                terminals: Vec::new(),
+                turnable: false,
+                clearance: 0,
+            })
+        };
+        let found = offsets(
+            drawing(r(0, 700, 300, 1000)),
+            drawing(r(1500, 0, 1800, 300)),
+        );
+        assert!(found[1] > 1000, "{pdk} {found:?}");
+    }
+}
+
+#[test]
+fn a_rows_implant_and_well_stay_out_of_a_row_of_cells_box() {
+    for pdk in PDKS {
+        let tech = tech(pdk);
+        // A PMOS row below a row of cells of one shape far across: its well
+        // and its implant reach past its envelope, which keeps them out.
+        let pmos = bare("pmos", r(0, 0, 1000, 500));
+        let reach = enclosure(&tech, "nwell", "diff").max(implant_reach(&tech, &pmos).unwrap().1);
+        let above = cells(
+            vec![Shape::new("m3", r(5000, 0, 5300, 300), "p")],
+            r(4000, 0, 6000, 1000),
+            &[],
+        );
+        let found = native_offsets(
+            &tech,
+            LeastRows::default(),
+            &[Stacked::Row(pmos.clone()), above],
+            &[0],
+        )
+        .expect("placed");
+        assert_eq!(
+            found[1],
+            tech.snap_up(pmos.active.y1 + reach).unwrap(),
+            "{pdk}"
+        );
+    }
+}
+
+#[test]
+fn facing_cuts_keep_an_array_s_reach_across_a_row_of_cells_seam() {
+    // GF180MCU holds an array's vias further apart (V*.2b): two rows of
+    // cells, each with via2 at the edge that faces the other, `wide` by
+    // `tall` cuts at the ordinary space, stand more than the reach at which
+    // its decks join two cuts into one cluster apart, by a grid step,
+    // whether or not those that face would make an array, as a lowering
+    // may widen the seam and so widen a cluster into one. Cells side by
+    // side, which nothing widens, keep the ordinary space where they
+    // wouldn't (instances_tests.rs).
+    let tech = tech("gf180mcuD");
+    let cut = tech.cut("via2").expect("via2").clone();
+    assert!(cut.array_space_nm > 0 && cut.array_reach_nm > 0);
+    let (size, space) = (cut.size_nm, cut.space_nm);
+    let pitch = size + space;
+    let block = |wide: i64, tall: i64, top: bool| -> Stacked {
+        let mut vias = Vec::new();
+        for i in 0..wide {
+            for j in 0..tall {
+                let y0 = if top {
+                    2000 - size - j * pitch
+                } else {
+                    j * pitch
+                };
+                vias.push(Shape::new(
+                    "via2",
+                    r(i * pitch, y0, i * pitch + size, y0 + size),
+                    "n",
+                ));
+            }
+        }
+        cells(vias, r(0, 0, 4000, 2000), &[])
+    };
+    let apart = |wide: i64, tall: i64| {
+        let found = native_offsets(
+            &tech,
+            LeastRows::default(),
+            &[block(wide, tall, true), block(wide, tall, false)],
+            &[0],
+        )
+        .expect("placed");
+        found[1] - 2000
+    };
+    // The decks join two vias into one cluster where, each grown by 0.20 um,
+    // they touch (drc/gf180mcuD/sections/cuts.drc, `missed_via_array_space`):
+    // 400 nm apart or nearer, which the descriptor gives as the reach. So the
+    // rows stand a grid step past it, 405 nm, where via2's own space is 260.
+    assert_eq!((cut.array_reach_nm, tech.grid(), space), (400, 5, 260));
+    assert_eq!(apart(4, 4), 405);
+    assert_eq!(apart(1, 2), 405);
+}
+
+#[test]
+fn rows_one_above_the_other_keep_the_seam_s_spaces_where_they_face() {
+    // Each gap between the facing shapes as the decks ask it, which the
+    // rules' readings per shape (`spacing`) fall short of.
+    let least = LeastRows::default();
+    let gap_of = |tech: &Tech, built: &[Stacked], below: Rect, above: Rect| -> i64 {
+        let found = native_offsets(tech, least, built, &[0; 2][..built.len() - 1]).expect("placed");
+        let n = built.len();
+        (found[n - 1] + above.y0) - (found[n - 2] + below.y1)
+    };
+    // sky130A: a MIM capacitor's bottom plate, split, its strip beside the
+    // plate under no top plate, at the row's top, under another cell's m3
+    // pad: the decks measure the bottom plate merged, 1.2 um from other
+    // metal3 (capm.2b), where `spacing` gives the strip m3's own space.
+    let sky = tech("sky130A");
+    let strip = r(0, 4000, 4000, 4400);
+    let pad = r(1000, 0, 1300, 300);
+    let mim = cells(
+        vec![
+            Shape::new("m3", r(0, 0, 4000, 4000), "bottom"),
+            Shape::new("capm", r(500, 500, 3500, 3500), "top"),
+            Shape::new("m3", strip, "bottom"),
+        ],
+        r(0, 0, 4000, 4400),
+        &[],
+    );
+    let above = cells(vec![Shape::new("m3", pad, "n")], r(0, 0, 4000, 1000), &[]);
+    assert_eq!(gap_of(&sky, &[mim, above.clone()], strip, pad), 1200);
+    // sky130A: a cell's poly contact over a tap row's p+ implant, as
+    // `edged` draws it across the frame's wider row: 0.11 um apart (licon.9,
+    // which the descriptor's rules lack), not merely out of the cells' box.
+    let wide = bare("nmos", r(-5000, 0, 5000, 500));
+    let tap = bare("ptap", r(-300, 0, 300, 300));
+    let contact = r(3000, 0, 3170, 170);
+    let licon = cells(
+        vec![Shape::new("contact", contact, "n")],
+        r(2000, 0, 4000, 1000),
+        &[],
+    );
+    let built = [Stacked::Row(wide), Stacked::Row(tap.clone()), licon];
+    let across = Across::of(&sky, &built).expect("rows").expect("their span");
+    let band = drawn_reach(&sky, &tap, &across)
+        .expect("drawn")
+        .into_iter()
+        .find(|s| s.layer == "pplus")
+        .expect("its implant")
+        .rect;
+    assert!(band.x0 < contact.x0 && contact.x1 < band.x1);
+    let found = native_offsets(&sky, least, &built, &[0, 0]).expect("placed");
+    assert_eq!((found[2] + contact.y0) - (found[1] + band.y1), 110);
+    // gf180mcuD: a 12 um MetalTop plate whose 1 um stub reaches its row's
+    // edge, under or over another cell's pad: MT.2b's 0.6 um, as wide metal,
+    // either way, where `spacing` sizes the stub as narrow metal.
+    let gf = tech("gf180mcuD");
+    let m5 = |rects: &[Rect], bbox: Rect| -> Stacked {
+        cells(
+            rects
+                .iter()
+                .map(|&rect| Shape::new("m5", rect, "n"))
+                .collect(),
+            bbox,
+            &[],
+        )
+    };
+    let (stub, pad) = (r(5500, 12000, 6500, 13000), r(5750, 0, 6250, 500));
+    let plate = m5(&[r(0, 0, 12000, 12000), stub], r(0, 0, 12000, 13000));
+    let over = m5(&[pad], r(0, 0, 12000, 1000));
+    assert_eq!(gap_of(&gf, &[plate, over], stub, pad), 600);
+    let (pad, stub) = (r(5750, 500, 6250, 1000), r(5500, 0, 6500, 1000));
+    let under = m5(&[pad], r(0, 0, 12000, 1000));
+    let plate = m5(&[stub, r(0, 1000, 12000, 13000)], r(0, 0, 12000, 13000));
+    assert_eq!(gap_of(&gf, &[under, plate], pad, stub), 600);
+    // sky130A: an m3 plate exactly 3 um square, which Magic's deck holds
+    // wide (m3.3d: 0.4 um from other metal3, magic_metal.drc), under a pad.
+    let (plate, pad) = (r(0, 0, 3000, 3000), r(1350, 0, 1650, 300));
+    let below = cells(vec![Shape::new("m3", plate, "n")], plate, &[]);
+    let above = cells(vec![Shape::new("m3", pad, "n")], r(0, 0, 3000, 1000), &[]);
+    assert_eq!(gap_of(&sky, &[below, above], plate, pad), 400);
+}
+
+#[test]
+fn a_meets_pins_join_on_one_layer_and_keep_the_rules_between_two() {
+    // sky130A: a meet's pins of both rows on m3 and on capm, each layer's
+    // edge to edge with the other row's, and each row's m3 beside its capm,
+    // 300 nm across from the other row's: the parts of one layer join, but
+    // an m3 part and the other row's capm part keep capm.11's 0.5 um, a rule
+    // between the two layers, which the meet's exemption doesn't lift.
+    let sky = tech("sky130A");
+    let least = LeastRows::default();
+    let row = |y0: i64| {
+        cells(
+            vec![
+                Shape::new("m3", r(0, y0, 300, y0 + 300), "n"),
+                Shape::new("capm", r(600, y0, 900, y0 + 300), "n"),
+            ],
+            r(0, 0, 2000, 1000),
+            &[(0, 0), (1, 0)],
+        )
+    };
+    let found = native_offsets(&sky, least, &[row(700), row(0)], &[0]).expect("placed");
+    assert_eq!(
+        seams::space(&sky, least, "m3", "capm", &["m3", "capm"].into()),
+        Ok(500)
+    );
+    assert_eq!(found, [0, 1000 + 500]);
+    // Each layer alone, the pins join edge to edge.
+    let one = |layer: &str, y0: i64| {
+        cells(
+            vec![Shape::new(layer, r(0, y0, 300, y0 + 300), "n")],
+            r(0, 0, 2000, 1000),
+            &[(0, 0)],
+        )
+    };
+    assert_eq!(
+        native_offsets(&sky, least, &[one("capm", 700), one("capm", 0)], &[0]),
+        Ok(vec![0, 1000])
+    );
+}
+
+#[test]
+fn rows_of_transistors_alone_read_no_implants_enclosures_of_taps_they_don_t_draw() {
+    // A descriptor without n+ implant's enclosure of a tap: two NMOS rows
+    // stack, as neither draws a tap; only a row of cells, which faces the
+    // frame's implants as drawn, past every enclosure (`Across`), reads it.
+    let tech = varied("sky130A", |pdk| {
+        for rule in pdk
+            .layout
+            .get_or_insert_default()
+            .rules
+            .iter_mut()
+            .filter(|r| r.layer == "nplus" && r.other == "tap")
+        {
+            rule.enclosure_nm = None;
+        }
+    });
+    assert!(tech.enclosure("nplus", "tap").is_err());
+    let rows = [
+        bare("nmos", r(0, 0, 1000, 500)),
+        bare("nmos", r(0, 0, 1000, 500)),
+    ];
+    assert!(native_offsets(&tech, LeastRows::default(), &stacked(&rows), &[0]).is_ok());
+    let mut built = stacked(&rows);
+    built.push(cells(
+        vec![Shape::new("m3", r(0, 0, 300, 300), "n")],
+        r(0, 0, 1000, 1000),
+        &[],
+    ));
+    assert!(native_offsets(&tech, LeastRows::default(), &built, &[0, 0]).is_err());
+}
+
+/// The space that gf180mcuD's m5 keeps across a seam between two cells'
+/// shapes, whatever their widths: MT.2b's 0.600 um for wide metal
+/// (drc/gf180mcuD/sections/metal.drc), more than MT.2a's 0.460.
+fn m5_at_a_seam(tech: &Tech) -> i64 {
+    let space =
+        seams::space(tech, LeastRows::default(), "m5", "m5", &["m5"].into()).expect("m5's space");
+    assert_eq!(space, 600);
+    space
+}
+
+#[test]
+fn a_row_of_cells_keeps_the_rules_from_rows_below_its_neighbour() {
+    // Three gf180mcuD rows of cells 440 nm tall: m5 in one place across in
+    // the first and the third, and far across in the middle. Each gap 0
+    // would leave the first's and the third's m5 440 nm apart, under the
+    // 600 nm that m5 keeps across a seam (MT.2b, `seams`).
+    let tech = tech("gf180mcuD");
+    let space = m5_at_a_seam(&tech);
+    let row = |x0: i64| {
+        cells(
+            vec![Shape::new("m5", r(x0, 0, x0 + 500, 440), "n")],
+            r(0, 0, 6000, 440),
+            &[],
+        )
+    };
+    let found = native_offsets(
+        &tech,
+        LeastRows::default(),
+        &[row(0), row(5000), row(0)],
+        &[0, 0],
+    )
+    .expect("placed");
+    assert_eq!(found[1], 440);
+    assert_eq!(found[2], tech.snap_up(440 + space).unwrap());
+}
+
+#[test]
+fn bounds_beyond_neighbours_hold_where_the_lowering_moves_the_rows() {
+    // The three gf180mcuD rows of cells above, 440 nm tall, m5 in one place
+    // across in the first and the third, the middle 160 nm above the first
+    // as stated, and the third on the middle, its gap pinned at 0 as a meet
+    // pins it: the m5 then stands 600 nm apart, as m5 keeps across a seam,
+    // which holds. Folded into one gap, the bound would charge the pinned
+    // gap, with no gap asked for: the third 600 nm above the middle, 160
+    // more than its height, which the lowering's discovery then holds
+    // against the pin (row_places_tests.rs's
+    // `each_gaps_least_as_placed_holds_a_pinned_gap_and_every_sum_of_gaps`).
+    let tech = tech("gf180mcuD");
+    let least_rows = LeastRows::default();
+    let space = m5_at_a_seam(&tech);
+    let row = |x0: i64| {
+        cells(
+            vec![Shape::new("m5", r(x0, 0, x0 + 500, 440), "n")],
+            r(0, 0, 6000, 440),
+            &[],
+        )
+    };
+    let built = [row(0), row(5000), row(0)];
+    assert!(beyond_neighbours(&built));
+    let placed = native_offsets(&tech, least_rows, &built, &[160, 0]).expect("placed");
+    assert_eq!(placed, [0, 600, 1040]);
+    let folded = native_offsets(&tech, least_rows, &built, &[0, 0]).expect("placed");
+    assert_eq!(folded, [0, 440, 1040]);
+    // The least of each gap is as placed: the pinned gap's is its own, and
+    // every sum of them holds the bound.
+    let least = least_apart(&tech, least_rows, &built, &placed).expect("the least");
+    assert_eq!(least, [600, 440]);
+    assert!(least[0] + least[1] - 440 >= space);
+    // Placed again at the least, the narrowest that a lowering's pass may
+    // choose, the rows stand where those gaps put them, no row moved up
+    // past its gap, and the bound holds; wider gaps only part them more.
+    let gaps: Vec<i64> = least.iter().map(|l| l - 440).collect();
+    assert_eq!(
+        native_offsets(&tech, least_rows, &built, &gaps),
+        Ok(placed.clone())
+    );
+    let wider = native_offsets(&tech, least_rows, &built, &[160, 35]).expect("placed");
+    assert_eq!(wider, [0, 600, 1075]);
+    // Two rows, or rows of no cells, keep their least with no gap asked
+    // for, whatever their places.
+    assert!(!beyond_neighbours(&built[..2]));
+    assert_eq!(
+        least_apart(&tech, least_rows, &built[..2], &[0, 700]),
+        Ok(vec![440])
+    );
+}
+
+#[test]
+fn a_row_of_cells_keeps_the_rules_from_the_wells_and_implants_as_drawn() {
+    // A narrow PMOS row ends a run of a wider one, and a row of cells above
+    // it has an n-well near its bottom that faces only the wider row's
+    // width: the well drawn across both rows faces it, not the narrow
+    // row's own.
+    for pdk in PDKS {
+        let tech = tech(pdk);
+        let wide = bare("pmos", r(-2000, 0, 2000, 500));
+        let narrow = bare("pmos", r(-200, 0, 200, 500));
+        let well = cells(
+            vec![Shape::new("nwell", r(1500, 0, 1900, 300), "")],
+            r(-2000, 0, 2000, 1000),
+            &[],
+        );
+        let built = [Stacked::Row(wide), Stacked::Row(narrow.clone()), well];
+        let found = native_offsets(&tech, LeastRows::default(), &built, &[0, 0]).expect("placed");
+        let reach = enclosure(&tech, "nwell", "diff");
+        let drawn_top = found[1] + narrow.active.y1 + reach;
+        let space = tech.space("nwell", None).expect("the wells' space");
+        assert!(found[2] - drawn_top >= space, "{pdk} {found:?}");
+    }
+}
+
+#[test]
+fn rows_of_cells_keep_every_cut_layer_clear_of_an_array_where_they_stand() {
+    // Two gf180mcuD rows of cells with via2 and via3 at the edges that face
+    // each other: a 4 by 4 via2 array a side, and via3 2 by 4 a side 15 nm
+    // further from the seam, which make an array across it. Placed, no cut
+    // layer asks for more where the rows stand, each checked again after
+    // the others moved them.
+    let tech = tech("gf180mcuD");
+    let via2 = tech.cut("via2").expect("via2").clone();
+    let via3 = tech.cut("via3").expect("via3").clone();
+    let block = |cut: &Cut, wide: i64, tall: i64, top: bool, inset: i64, x: i64| {
+        let pitch = cut.size_nm + cut.space_nm;
+        let mut vias = Vec::new();
+        for i in 0..wide {
+            for j in 0..tall {
+                let y0 = if top {
+                    3000 - inset - cut.size_nm - j * pitch
+                } else {
+                    inset + j * pitch
+                };
+                vias.push(Shape::new(
+                    &cut.name,
+                    r(
+                        x + i * pitch,
+                        y0,
+                        x + i * pitch + cut.size_nm,
+                        y0 + cut.size_nm,
+                    ),
+                    "n",
+                ));
+            }
+        }
+        vias
+    };
+    let row = |top: bool| {
+        let mut shapes = block(&via2, 4, 4, top, 0, 0);
+        shapes.extend(block(&via3, 2, 4, top, 15, 4000));
+        cells(shapes, r(0, 0, 6000, 3000), &[])
+    };
+    let (below, above) = (row(true), row(false));
+    let found = native_offsets(
+        &tech,
+        LeastRows::default(),
+        &[below.clone(), above.clone()],
+        &[0],
+    )
+    .expect("placed");
+    let shapes = |c: &Stacked, dy: i64| match c {
+        Stacked::Cells(c) => c.raised(dy).shapes,
+        _ => unreachable!(),
+    };
+    assert_eq!(
+        array_pass(
+            &tech,
+            &shapes(&below, 0),
+            &shapes(&above, found[1]),
+            true,
+            false
+        )
+        .expect("a pass"),
+        0
+    );
+    // The via2 array, nearest the seam, keeps the decks' reach by a grid
+    // step, 405 nm (cuts.drc's `missed_via_array_space` grows each via by
+    // 0.20 um); the via3 cuts, 30 nm further apart, keep it then too.
+    assert_eq!((via2.array_reach_nm, via3.array_reach_nm), (400, 400));
+    assert_eq!(found[1] - 3000, 405, "{found:?}");
 }

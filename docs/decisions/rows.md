@@ -74,11 +74,16 @@ symmetric, and passed the symmetry test. A device that the schematic pairs, in a
 passive row without an axis, as a row of a capacitor always is, is refused
 whatever the other rows: a passive row names each device once, so one without an
 axis mirrors no pair, and whether a device is refused doesn't depend on rows
-that don't draw it. *Rejected:* filling in a row's right half from the pairs (a
-row is a drawing of the layout, to be read); allowing undeclared mirroring where
-it is no symmetry, as the first version did (nothing was compared for such
-rows); refusing a device in a passive row only where another row has an axis, as
-the check first did (!216's `capacitor_terminals_test` added a mirrored row of
+that don't draw it. A row of cells is checked as a row of resistors: an instance
+that the schematic pairs stands in a row with an axis, its image the other of
+its pair, and is refused in one without, whatever the other rows; instances that
+a row mirrors and the schematic doesn't pair are to be declared, as transistors
+are (routing.md, "A mirrored row of cells' halves are mirror images about the
+axis, ..."). *Rejected:* filling in a row's right half from the pairs (a row is
+a drawing of the layout, to be read); allowing undeclared mirroring where it is
+no symmetry, as the first version did (nothing was compared for such rows);
+refusing a device in a passive row only where another row has an axis, as the
+check first did (!216's `capacitor_terminals_test` added a mirrored row of
 transistors to see the refusal).
 
 **The rows' pairs are completed into a symmetry.** The rows draw the
@@ -238,12 +243,18 @@ ties the substrate to its net as `Layout.substrate_tap` does, where no NMOS
 transistor of the module has another bulk net, which the tie would short to it
 (`checking::substrate_tie`): so a block whose transistors are all PMOS states
 its substrate's tie as a row, as the power switch's diagram does (`vss_tie`);
-any other tap row of no transistor's bulk is refused, naming the bulks. The
-rows' checks require every transistor row to have a tap of its bulk within the
-PDK's latch-up distance (in its well, for PMOS), and implants and wells follow
-from the rows. Tap rows span the rows, so they also shield rows from each other.
-A well is drawn over each run of rows in one, and joins their bulks, so the rows
-in a well must share a bulk net, as must the rows outside wells, which share the
+any other tap row of no transistor's bulk is refused, naming the bulks. A frame
+of rows of cells and no transistors may hold tap rows, each such a tie, its tap
+spanning the rows of cells as a tap row spans the transistors' diffusion: the
+rows' refusal of a frame where no row has transistors holds where no row of
+cells stands, as among passive rows alone, whose resistors tie their own
+substrate, but a parent's cells stand on a substrate that it may tie beside them
+(proposals/stick_hierarchy.md, "What the placement does"). The rows' checks
+require every transistor row to have a tap of its bulk within the PDK's latch-up
+distance (in its well, for PMOS), and implants and wells follow from the rows.
+Tap rows span the rows, so they also shield rows from each other. A well is
+drawn over each run of rows in one, and joins their bulks, so the rows in a well
+must share a bulk net, as must the rows outside wells, which share the
 substrate; a passive row, outside wells, ends a well's run (routing.md, "A
 passive row is outside wells, ..."). The tie as a row is what a stick diagram
 can state, which draws nothing after the lowering (proposals/stick_blocks.md,

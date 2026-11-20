@@ -737,6 +737,48 @@ mod rows_of_cells {
              counterclockwise, 90, 180 or 270"
         );
     }
+
+    #[test]
+    fn a_meet_comes_back_from_its_message_and_reaches_the_placement() {
+        let pins = |row: &str, half: Half| Pins {
+            row: row.to_string(),
+            half,
+            net: "mid".to_string(),
+        };
+        for (a, b, source) in [
+            (Half::Whole, Half::Left, Some("dac.stk:9".to_string())),
+            (Half::Right, Half::Whole, None),
+        ] {
+            let meet = Meet {
+                a: pins("above", a),
+                b: pins("below", b),
+                source,
+            };
+            assert_eq!(meet_of(&meet_message(&meet)), meet);
+        }
+        // The request's meets are the placement's, which refuses one that
+        // names no row of cells.
+        let mut found = request(&["X1", "X2"], vec![unit("gf180mcuD"), cells("gf180mcuD")]);
+        found
+            .declarations
+            .get_or_insert_default()
+            .meets
+            .push(meet_message(&Meet {
+                a: pins("above", Half::Whole),
+                b: pins("stages", Half::Whole),
+                source: Some("dac.stk:9".to_string()),
+            }));
+        let Some(message::place_result::Result::Problems(problems)) = place(&found).result else {
+            panic!("a meet of no row of cells is refused");
+        };
+        assert_eq!(
+            problems.failure.as_option().map(|f| f.words.as_str()),
+            Some(
+                "dac.stk:9: meet(contact_set(above, \"mid\"), contact_set(stages, \"mid\")): \
+                 'above' is no row of cells of the frame: a meet joins cells' pins"
+            )
+        );
+    }
 }
 
 #[test]
@@ -771,6 +813,7 @@ fn a_bound_of_no_layer_says_so_in_its_message() {
         }),
         circuit: MessageField::some(modules["top"].clone()),
         cells: vec![unit],
+        modules: modules.into_values().filter(|m| m.name != "top").collect(),
         ..Default::default()
     };
     let Some(message::place_result::Result::Placed(placed)) = place(&request).result else {

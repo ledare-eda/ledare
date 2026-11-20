@@ -1,0 +1,71 @@
+# proto-file: ledare/layout/cell.proto
+# proto-message: ledare.Library
+#
+# A cell with an axis of its own, for the rows of cells' tests
+# (instances_tests.rs, native_tests.rs, place_rows_tests.rs,
+# instance_rows_test.py), drawn by hand as cells.txtpb's are, of
+# cells_circuit.txtpb's module latch, which declares a pair and so has its
+# axis at its x = 0; a test sets `pdk` to the PDK that it places on.
+#
+# latch, from x = -1500 to 2000 and 2000 nm tall: its vss and vdd m1 rails
+# along its bottom and its top, from its left edge to its right, each a
+# pin, rails; an m3 column of each input, inp left of the axis and inn its
+# mirror image right of it, from its bottom edge up, each pinned at the
+# bottom edge, 400 nm up, more than either PDK's m3 space, so that the rest
+# of its column keeps that from a pin below, where a meet joins a row below
+# to them; and an m2 square of
+# its own net x on its right, which leaves its box off its axis, as a
+# column on one side does. It fills every layer.
+
+cells {
+  name: "latch"
+  geometry {
+    shapes {
+      layer: "m1"
+      net: "vss"
+      rect { x0: -1500 y0: 0 x1: 2000 y1: 300 }
+    }
+    shapes {
+      layer: "m1"
+      net: "vdd"
+      rect { x0: -1500 y0: 1700 x1: 2000 y1: 2000 }
+    }
+    shapes {
+      layer: "m3"
+      net: "inp"
+      rect { x0: -700 y0: 0 x1: -400 y1: 900 }
+    }
+    shapes {
+      layer: "m3"
+      net: "inn"
+      rect { x0: 400 y0: 0 x1: 700 y1: 900 }
+    }
+    shapes {
+      layer: "m2"
+      net: "x"
+      rect { x0: 1400 y0: 800 x1: 1900 y1: 1100 }
+    }
+    pins {
+      net: "vss"
+      layer: "m1"
+      rect { x0: -1500 y0: 0 x1: 2000 y1: 300 }
+    }
+    pins {
+      net: "vdd"
+      layer: "m1"
+      rect { x0: -1500 y0: 1700 x1: 2000 y1: 2000 }
+    }
+    pins {
+      net: "inp"
+      layer: "m3"
+      rect { x0: -700 y0: 0 x1: -400 y1: 400 }
+    }
+    pins {
+      net: "inn"
+      layer: "m3"
+      rect { x0: 400 y0: 0 x1: 700 y1: 400 }
+    }
+  }
+}
+top: "latch"
+pdk: "sky130A"

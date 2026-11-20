@@ -1667,24 +1667,28 @@ the seam at that place make a cluster that the PDK reads as an array
 its cuts more than the reach at which the PDK's decks join two cuts into one
 cluster (`array_reach_nm`) from the cells' before it, by a grid step, corner to
 corner too, snapped to the grid, every cut layer checked again at each place
-that this moves the cell to, until none asks for more (`clear_of_arrays`: a move
-widens the clusters that it doesn't part, as a 15 nm move that a via3 array asks
-for widens a 16-cut via2 cluster from 1.81 um to 1.825, an array then, whose
-cuts face 375 nm apart); a cluster counted and spanned as it stands, without the
-decks' closing that holds a cluster with narrow parts an array only in its
-cores, so that a one-cut-wide L of 16 cuts, which has no core, is kept the reach
-too, more than the decks ask: DRC-safe and simple before exact, as over-spacing
-is safe and under-spacing isn't; and the row's box's middle on the axis, as a
-row of resistors' strips' is. It stacks among the rows as a passive row's
-drawing does, by the rules between every shape of its cells and the other rows'
-shapes, with no clearance of its own, and is outside wells ("A passive row is
-outside wells, ..."). Each pin of its cells is a contact,
-`<row>.<instance>.<port>`, `.<k>` after it where a port has several, on the
-layout's net that the instance joins the port to, its window the pin's metal: a
-rail where it spans its cell from its left edge to its right in the cell's own
-coordinates, as a tap row's rail drawn to both edges does, and so from bottom to
-top after a quarter turn, else a terminal. A cell leaves open the layers that it
-states (`Layout.leave_open`) and each cut that joins only those
+that this moves the cell to, until none asks for more
+(`stacking::clear_of_arrays`: a move widens the clusters that it doesn't part,
+as a 15 nm move that a via3 array asks for widens a 16-cut via2 cluster from
+1.81 um to 1.825, an array then, whose cuts face 375 nm apart); a cluster
+counted and spanned as it stands, without the decks' closing that holds a
+cluster with narrow parts an array only in its cores, so that a one-cut-wide L
+of 16 cuts, which has no core, is kept the reach too, more than the decks ask:
+DRC-safe and simple before exact, as over-spacing is safe and under-spacing
+isn't; and the row's box's middle on the axis, as a row of resistors' strips'
+is; a mirrored row's halves, and a lone cell with an axis of its own, stand
+about the axis as the next entry but one says, and a meet moves a row across ("A
+meet places its `b` row, ..."). It stacks among the rows by the rules between
+its cells' shapes and the other rows' where they stand across, the seam's spaces
+among them ("A row of cells stacks by the rules between its cells' shapes and
+the other rows' where they face, ..."), with no clearance of its own, and is
+outside wells ("A passive row is outside wells, ..."). Each pin of its cells is
+a contact, `<row>.<instance>.<port>`, `.<k>` after it where a port has several,
+on the layout's net that the instance joins the port to, its window the pin's
+metal: a rail where it spans its cell from its left edge to its right in the
+cell's own coordinates, as a tap row's rail drawn to both edges does, and so
+from bottom to top after a quarter turn, else a terminal. A cell leaves open the
+layers that it states (`Layout.leave_open`) and each cut that joins only those
 (`instances::open_layers`), one set for its row's bound and its objects. The
 bound, `row.<name>`, is the box of the row's cells and stands for each conductor
 and cut that a cell of the row doesn't leave open, so that the routing passes
@@ -1724,48 +1728,48 @@ rows hold them all the same (`routing.lowered.rows_of`, from the snapshot's
 `cell_shapes`), each among their shapes and owned by its row, so that a pass
 that moves the rows, the single-cut pass's or the decision's, moves a cell's
 metal with its pins, which a native access on a pin, whose window is that metal,
-needs. Not placed yet, each refused where a row states it: a row with an axis,
-whose halves would be mirror images; a row of cells in frames side by side,
-whose facing reads the rows' shapes; a row of cells or a passive row between a
-guard ring's tap rows, an outer ring's of a ring around a ring among them, after
-the row's own source (rows.md, under "What a ring surrounds";
-proposals/stick_hierarchy.md, step 2); cells edge to edge where both abut there,
-a lone cell's own axis, `meet` and the pairs' check of a row of cells are step
-2's to come. *Rejected:* the placements in placed.proto's `Row` (the lowering
-never looks inside a cell, and its input holds nothing that only the placement's
-caller reads: proposals/done/rows_in_rust.md, "Not chosen"); the cells' shapes
-among the rows', as a passive row's are (a cell is drawn once, in its own cell,
-which the parent places; the drawing step would draw them again in the
-parent's); a bound that stands for every layer, as an object of no layers does
-(a parent's wire couldn't pass over a block on a layer that it leaves open, as
-the buffer's joins pass over the inverters' `m3` and `m4`), and a bound of no
-layers as empty `layers` (every layer to the lowering, a keep-out of the whole
-row) or as no bound (an order that names the row would name nothing); a cut open
-only where a cell names it (`leave_open` names the layers that a block fills,
-and a cut between two that it leaves open would be in neither its bound nor its
-objects); a box of each net's metal on the open layers, as a passive row's
-`metal.<row>.<net>` (an L-shaped wire's box would keep the routing off where
-nothing is drawn); only the arrays' space between two cells' cuts (a cluster at
-the ordinary space within the reach of another cell's array joins it, and its
-cuts are then held to the arrays' space, at which no cell drew them); the array
-rule in `spacing::clearance` (`Layout.side_by_side` would move the blocks that
-parents in Python place, which go at the proposal's step 9); an object's wide
-metal by the merged metal in `spacing` (its other callers' layouts, Python's
-`Layout.side_by_side` goldens among them, would move) or by the merged metal's
-own width (a reading of its own, which could fall short of the decks'), or by
-each cell's widest shape (wide metal of several rectangles would read as
-narrow); the arrays' reach wherever two cells' cuts face (two facing pairs of
-cuts, which can't make an array, would stand 385 nm apart where 310 nm holds);
-one check at the ordinary place (the move that it asks for can make an array on
-another layer, its cuts then under the arrays' space); the decks' closing
-modelled (a reading of the cores of its own, which could fall short of the
-decks' wherever it read them otherwise, for a few nanometres on clusters that
-cells rarely draw); finding a cell by its generator and parameters, as
-`Layout.instance` does (a diagram's chain has neither, and the module names the
-cell); a pin's net as the child's own port (the routing joins the layout's
-nets); `turned` as a proto map (its entries' order is no message's, where a
-mapping is a repeated field of entries in its order, as placed.proto keeps
-them).
+needs. Not placed yet, each refused where a row states it: a row of cells in
+frames side by side, whose facing reads the rows' shapes, and a meet there; a
+row of cells or a passive row between a guard ring's tap rows, an outer ring's
+of a ring around a ring among them, after the row's own source (rows.md, under
+"What a ring surrounds"); and a meet that a declarations' message holds in
+`Layout`, whose Python declarations hold no meet yet
+(proposals/stick_hierarchy.md, steps 2 and 5); cells edge to edge where both
+abut there are step 2's to come. *Rejected:* the placements in placed.proto's
+`Row` (the lowering never looks inside a cell, and its input holds nothing that
+only the placement's caller reads: proposals/done/rows_in_rust.md, "Not
+chosen"); the cells' shapes among the rows', as a passive row's are (a cell is
+drawn once, in its own cell, which the parent places; the drawing step would
+draw them again in the parent's); a bound that stands for every layer, as an
+object of no layers does (a parent's wire couldn't pass over a block on a layer
+that it leaves open, as the buffer's joins pass over the inverters' `m3` and
+`m4`), and a bound of no layers as empty `layers` (every layer to the lowering,
+a keep-out of the whole row) or as no bound (an order that names the row would
+name nothing); a cut open only where a cell names it (`leave_open` names the
+layers that a block fills, and a cut between two that it leaves open would be in
+neither its bound nor its objects); a box of each net's metal on the open
+layers, as a passive row's `metal.<row>.<net>` (an L-shaped wire's box would
+keep the routing off where nothing is drawn); only the arrays' space between two
+cells' cuts (a cluster at the ordinary space within the reach of another cell's
+array joins it, and its cuts are then held to the arrays' space, at which no
+cell drew them); the array rule in `spacing::clearance` (`Layout.side_by_side`
+would move the blocks that parents in Python place, which go at the proposal's
+step 9); an object's wide metal by the merged metal in `spacing` (its other
+callers' layouts, Python's `Layout.side_by_side` goldens among them, would move)
+or by the merged metal's own width (a reading of its own, which could fall short
+of the decks'), or by each cell's widest shape (wide metal of several rectangles
+would read as narrow); the arrays' reach wherever two cells' cuts face (two
+facing pairs of cuts, which can't make an array, would stand 385 nm apart where
+310 nm holds); one check at the ordinary place (the move that it asks for can
+make an array on another layer, its cuts then under the arrays' space); the
+decks' closing modelled (a reading of the cores of its own, which could fall
+short of the decks' wherever it read them otherwise, for a few nanometres on
+clusters that cells rarely draw); finding a cell by its generator and
+parameters, as `Layout.instance` does (a diagram's chain has neither, and the
+module names the cell); a pin's net as the child's own port (the routing joins
+the layout's nets); `turned` as a proto map (its entries' order is no message's,
+where a mapping is a repeated field of entries in its order, as placed.proto
+keeps them).
 
 **At a seam between two cells, each pair of their shapes keeps the largest space
 that any rule asks between their layers, whatever their widths, nets, overlaps
@@ -1865,6 +1869,209 @@ their layouts and goldens would move); the decks' derived layers read exactly (a
 reading of its own per rule, which could fall short where it read one
 otherwise); a marker's rules always (poly 0.48 um from poly at every seam on
 sky130A, 0.6 um on gf180mcuD).
+
+**A mirrored row of cells' halves are mirror images about the axis, each two
+cells at mirrored places one cell, one of them mirrored and each turned the
+other's way; a lone cell whose module declares pairs stands with its own x = 0
+on the axis, unless it is turned a quarter.** rows/instances.rs places a
+mirrored row's right half from the axis out: each cell first where the one
+before it ends, or at the axis, then as near the cells placed before it as the
+rules allow, as cells side by side stand (`spacing::clearance`, and an array's
+reach between their cuts), then as near the axis as the rules between it and its
+image allow, half of their clearance each, snapped up to the grid; and then
+against the cells before it and its own image together, as the finished row has
+them, further where their cuts would only then join into an array, a whole move,
+again until no cut layer asks for more: four cells of a column of four via2
+cuts, two a half, would each see 8 or 12 cuts as they were placed, and the
+finished row a 4 by 4 array whose seams stood under gf180mcuD's arrays' space
+(the review of !907). Its image, the left half's cell at the mirrored place, is
+the same cell placed by its own orientation at the mirrored place. The row
+states both orientations, and the placement holds them to mirror images: of the
+two, one in `mirrored`, and the left turned by 360 degrees less the right's
+turn, as a mirror image turns the other way; it refuses a pair of other cells,
+both or neither mirrored, or turns that aren't each the other's ("XP and XN
+stand at mirrored places, but neither is mirrored: ..."). So the rows' pairs'
+check reads it as it reads a row of resistors (rows.md, "A row's axis mirrors
+the schematic's pairs."). A row without `|` of one cell whose module declares
+pairs, symmetric or mirrored, has its axis at its x = 0, where the fill takes a
+block's axis to be (fill/fill.py mirrors a block's fill about it); it stands
+with that x = 0 on the frame's axis, not its box's middle, which differs where
+the cell has a column or a frame on one side, so that its own symmetry holds
+about its parent's axis. Turned a quarter, its axis lies across, and it is
+centred as any other cell; a request that doesn't give its module is refused, as
+its pairs can't be read. *Rejected:* the image drawn as the right cell's shapes
+mirrored, whatever the row states (the row writes what the drawing step places,
+and which of a pair is mirrored is the diagram's to state, as a row of
+resistors' `flipped` is); refusing halves that aren't mirror images only in the
+pairs' check (it reads the schematic's pairs, which the DAC comparator's arrays
+are, but a wrong half is wrong whatever the pairs); halves at a stated distance
+from the axis (the rules give it, as for resistors); a lone cell's axis found
+from its shapes (a cell symmetric about another x, as one with a column on a
+side, would stand off its own axis, which only its module's pairs state); a cell
+with an axis in a row of several standing on it (a row has one axis, and a cell
+on it between two halves is an open question of proposals/stick_hierarchy.md).
+
+**A meet places its `b` row, or that row's half with its image, across so that
+the middles of its pins on its net stand at those of its `a` row's, and joins
+them by touching across a pinned gap, its exception from the rules the metal
+within its pins alone; the placement refuses a meet that can't be met, or that
+it can't prove legal.** `Declarations.meets` holds a stick diagram's
+`meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"))`
+(proposals/stick_hierarchy.md, "The DAC comparator"), each set the pins of a row
+of cells, or of a mirrored row's half, on one of the layout's nets.
+rows/instances.rs's `met` places each row that meets move once the rows that its
+meets read stand, by the one move that puts each of `b`'s pins, left to right,
+with its middle across at the middle of `a`'s, as the DAC comparator's Python
+placed its arrays under the comparator's inputs, pins at one place paired by
+their layers whatever order their cells record them in; a row without an axis
+moves whole, and a mirrored row's half moves with its image the other way, so
+that the two meets of its halves, as the DAC comparator's, must move them as
+mirror images. It refuses, after the meet's source and its code: a row that is
+no row of cells of the frame, a meet of a row with itself, two nets (touching
+would short them), a half of a row without an axis, a mirrored row whole as `b`
+(it would leave the axis), a lone cell standing on its own axis moved off it
+(the axis holds the cell's symmetry about its parent's, so the meet moves the
+other row), meets that place rows each by another, sets of no pins or of unlike
+numbers, pins on two layers (touching joins one layer's metal), pins spaced
+unlike, middles an odd number of grid steps apart, two meets that move one row
+or half differently, a mirrored row's halves moved other than as mirror images,
+and halves moved nearer than their boxes or the rules between their shapes
+allow, as the Python refused arrays that overlapped; then rows that aren't
+neighbours, a gap between them that the layout doesn't pin, which a lowering
+could widen, and, once the rows are stacked, pins that don't touch, as where a
+pin doesn't reach its cell's edge or the rules between the rows' other shapes
+keep them apart, and metal within the pins that doesn't join the other row's,
+read merged on each layer alone, as the decks merge a layer's metal
+(`instances::seam`): on each layer of the meet's pins the two rows' metal within
+them joins, pins that no metal backs joining nothing, and leaves no gap under
+the layer's space between them that nothing of either fills, a notch, corner to
+corner too, the space the most of each shape's own and the seam's table's for
+the layer; metal of two layers keeps no space between them, and a rectangle that
+another of its row's covers adds nothing. The stacking keeps no space between
+the metal of the meet's pins within their windows, and cuts a shape that a pin
+overlaps into that part and the rest, each piece keeping the whole shape's space
+("A row of cells stacks by the rules between its cells' shapes and the other
+rows' where they face, ..."), so that `exact_gap(comparator, arrays, 0)` can
+hold and the rest of a pin's shape, as a bar on its stem, keeps its space from
+the other row. A meet has no Python of its own: only a diagram states one, and
+`Layout` refuses a message that holds one until it draws rows of cells.
+*Rejected:* `aligned` (Stick joins only what is written, and the pins join by
+touching: proposals/stick_hierarchy.md, "The DAC comparator"); a meet that moves
+`a` too, or both rows towards each other (one row stands first, which the meet
+names); the pins' edges aligned rather than their middles (an input pin and an
+array's column of other widths stand centred, as the Python placed them); a move
+rounded to the grid (a mirrored row's two meets could round apart, the pins off
+each other's middles); the gap implied by a meet (the diagram states each gap,
+`exact_gap`, which the refusal asks for); a meet checked only once drawn (the
+drawing step checks the drawn pins too, but the placement refuses before a
+solve, with the meet's source); the exception for every shape that a pin
+overlaps (a bar on a pin's stem that stops short of the seam, facing wider metal
+of the other row, would leave a notch under the space: the review of !907 found
+one of 200 nm against gf180mcuD's 280); each pair of rectangles taken alone (it
+refused a legal meet whose m2 and m3 pins joined but stood 50 nm apart across
+the layers, and a rectangle within a pin that another covers, stopping short of
+the seam: the re-check of !907); a piece of the merged metal joined, or a space
+apart, alone (a column that joins, a bar beside it stopping short of the seam,
+leaves a notch within one piece); a closing of the merged metal by a square of
+the space (a square slips past a diagonal gap, which the decks' Euclidean checks
+find).
+
+**A row of cells stacks by the rules between its cells' shapes and the other
+rows' where they face, each pair at least the seam's largest space between their
+layers, against every row below from which a row of cells may leave it nearer
+than its neighbour, with no space between the metal within the pins that a meet
+joins.** Rows of transistors and taps and passive rows stack by each layer's
+highest and lowest edges whatever their place across ("A row of resistors is
+centred on the axis, ..."): safe, and near for rows of one outline, but a cell's
+metal near its top at one side would keep the whole row above apart, and the DAC
+comparator's arrays, whose top plates' columns reach their top edges, couldn't
+stand at the comparator's bottom edge, where its Python placed them, unchecked
+(proposals/stick_hierarchy.md, "What the code does today"). So where a row of
+cells is either of two rows or stands between them, the stacking
+(`stacking::cells_gap`, `faced`) places the upper as near as
+`spacing::clearance_above` allows, the vertical twin of the clearance that
+stands cells side by side, from each such row below it, not its neighbour's
+alone, as a thin row of cells leaves the rows either side of it as near each
+other as its height (three gf180mcuD rows of cells 440 nm tall, m5 in one place
+in the first and the third, would have left those 440 nm apart against the 600
+nm that m5 keeps across a seam, MT.2b's):
+
+- shapes of the two rows nearer each other across than a rule's space keep it
+  upwards, a piece of a shape cut up keeping the whole shape's space
+  (`Cells::floors`);
+- each pair of their shapes that face keeps the largest space that any rule asks
+  between their layers, the seam's table that cells side by side keep ("At a
+  seam between two cells, each pair of their shapes keeps the largest space
+  ..."), the layers present those that either row draws, a row of transistors'
+  or taps' implant and well among them (`seams::clearance_above`): a split MIM
+  bottom plate's strip at a row's top keeps sky130A's capm.2b, 1.2 µm, from the
+  next row's metal3, a poly contact keeps licon.9's 0.11 µm from a tap row's p+
+  implant below it, and a wide plate's stub MT.2b's 0.6 µm, either way;
+- a row of transistors' or taps' implant and well among them as `edged` draws
+  them, across every row of transistors and taps of the frame, which is wider
+  than a narrow row's own at the end of a wider run, and kept out of the cells'
+  boxes, as no rule spaces n+ from p+ and the row of cells is outside wells;
+- cuts that face across the seam on a layer whose PDK holds an array's cuts
+  further apart keep more than the array's reach, whether or not they would join
+  into an array (`stacking::clear_of_arrays`, ungated, as cells side by side
+  take it gated), every cut layer checked again where each move puts the row, on
+  the grid, until none asks for more: a lowering may widen the seam, and a wider
+  seam widens a cluster that it doesn't part, which can make an array of one
+  that a gate passed (R2a's re-check: a 15 nm move widened a 16-cut via2 cluster
+  from 1.81 to 1.825 µm, an array then); parted past the reach, no widening
+  joins them;
+- a passive row's drawing keeps its clearance from its box as before; and a gap
+  below 0 is none, as the rows' envelopes, a row of cells' its cells' boxes,
+  mustn't overlap.
+
+The metal within a meet's pins in the two rows keeps no space from the other
+row's on its layer, as one conductor, and the rules between two layers from the
+other row's on the other (`Cells::joined`: touching joins one layer's metal
+alone), so that the rows stand edge to edge where only those face; the rest of a
+shape that a pin overlaps is a piece of its own, which keeps its space, and the
+meet's check refuses the joined metal where it doesn't join ("A meet places its
+`b` row, ..."). The lowering widens the gaps and keeps each at least its least,
+which in a stack where a row keeps the rules from one beyond its neighbour is
+the gap as placed (the next entry): wider, the rules still hold, and the cuts
+across a seam only part. *Rejected:* each layer's extremes for a row of cells
+too (the DAC comparator's arrays could never meet its inputs); the clearance
+between every two rows (it would move the goldens of rows of transistors that no
+row of cells stands beside); the neighbour alone (above); a row's own width for
+its implant and well (a child's well facing only the wider row's part of the
+drawn well came within gf180mcuD's 1.4 µm well space: the review of !907); a
+meet's net counted as one conductor throughout (the net's other metal, nearer
+than the space, would notch: DRC measures space between shapes, not nets, as
+layout_library.md's "Blocks side by side are as close as the rules between their
+shapes allow." says); one pass over the cut layers (a move that parts one
+layer's cuts may leave another's joined under its array's space); the array gate
+across rows, as cells side by side keep it (above: no bound of the lowering's
+could say "this near, or past the reach"); cells edge to edge where both abut,
+one above the other (a follow-up of step 2 reads where a cell records that it
+abuts, `Geometry.abutting`, R1's, which merged after this was placed).
+
+**Where a row keeps the rules from a row beyond its neighbour, each gap's least
+is the gap as placed.** A bound between two rows that aren't neighbours, which a
+row of cells among three rows or more keeps ("A row of cells stacks by the rules
+between its cells' shapes and the other rows' where they face, ..."), bounds a
+sum of gaps, which no least of one gap holds. So `Rows.least`, which the
+lowering keeps of each gap in its discovery and in every pass after it, the
+single-cut pass, which frees the statements, among them (row_places.rs's
+`gap_rows`), is then each gap as the placement put it (`stacking::least_apart`),
+where every bound held: a lowering that widens the gaps and never narrows one
+below its least keeps every sum at least as placed, more than the rules ask
+where the rows could trade one gap for another, never less. Elsewhere it is as
+placement places the rows with no gap stated, as before, and no golden moves.
+*Rejected:* the bound folded into the least of the gap below the upper row,
+where the stacking, placing each row as low as it can, widens it (three
+gf180mcuD rows of cells 440 nm tall, m5 in one place in the first and the third,
+the middle stated 160 nm above the first and the third on it, its gap pinned at
+0 by a meet: the folded least asked 160 nm of the pinned gap, which the
+discovery held against the pin, though the rows as placed stood legal, and with
+no statement each gap held at its least can trade with the others where only
+their sum held the bound: the re-check of !907); the bound itself as one of the
+lowering's between the two rows' places (exact, and the gaps could trade, but a
+field of its own through placed.proto, Python's rows and the lowering, for what
+each gap as placed holds, more than asked, never less).
 
 **Frames of rows stand side by side, each placed as one frame's rows, aligned at
 their top or bottom rows or at named rows' rails, each as near the frames before

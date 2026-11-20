@@ -25,6 +25,39 @@ message Declarations {
   // Where the frames are aligned, as stated: "top", "bottom" or a tuple of
   // rows' names; unset for `place_rows`.
   Value align = 3;
+  // The meets between rows of cells (Stick's `meet`), as stated, each
+  // placing its `b` row across so that its pins stand at its `a` row's.
+  repeated Meet meets = 4;
+}
+
+// Two sets of pins of neighbouring rows of cells that stand at one place
+// across and join by touching (Stick's `meet(a, b)`): the rows' placement
+// moves `b`'s row, or `b`'s half of a mirrored row with its image, across
+// so that each of `b`'s pins stands under or over `a`'s, their middles
+// across at one place, and refuses it, after its source, where they can't
+// so stand and touch.
+message Meet {
+  PinSet a = 1;
+  PinSet b = 2;
+  // The place that wrote it, "dac_comparator.stk:42"; unset for nowhere.
+  optional string source = 3;
+}
+
+// The pins of a row of cells, or of one half of a mirrored one, on one of
+// the layout's nets, which the instances' connections give them (Stick's
+// `contact_set(row, net)` and `contact_set(left(row), net)`).
+message PinSet {
+  enum Half {
+    // The whole row.
+    WHOLE = 0;
+    LEFT = 1;
+    RIGHT = 2;
+  }
+
+  // The row's name.
+  string row = 1;
+  Half half = 2;
+  string net = 3;
 }
 
 message DeclaredFrame {

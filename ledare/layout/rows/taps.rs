@@ -92,7 +92,7 @@ pub fn drawing(tech: &Tech, placed: &[Stacked]) -> Result<Drawing> {
         .iter()
         .filter_map(|r| match r {
             Stacked::Row(r) => Some(r),
-            Stacked::Drawing(_) => None,
+            Stacked::Drawing(_) | Stacked::Cells(_) => None,
         })
         .collect();
     Ok(Drawing {

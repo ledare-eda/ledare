@@ -203,10 +203,77 @@ pub fn clearance(
     right: &[Shape<'_>],
     least: LeastRows,
 ) -> Result<i64, Error> {
+    apart(tech, left, right, least, false, &|_, _| false, &[], &[])
+}
+
+/// How far `above` must move up for its shapes to keep the rules' space
+/// from those of `below`, as [`clearance`] keeps them across: shapes closer
+/// together across than a rule's space keep it upwards. But a shape of
+/// `below` and one of `above` that `joined` takes for one conductor, by
+/// their indices among those given, keep none, as two pins that join by
+/// touching (the rows' placement's `meet`). Each shape keeps at least the
+/// space of `floors`, by its index (`below`'s, then `above`'s; none where a
+/// slice is shorter), from other shapes of its layer: a piece of a shape
+/// cut up keeps the space that the whole asked, as wide metal's.
+pub fn clearance_above(
+    tech: &Tech,
+    below: &[Shape<'_>],
+    above: &[Shape<'_>],
+    least: LeastRows,
+    joined: &dyn Fn(usize, usize) -> bool,
+    floors: (&[i64], &[i64]),
+) -> Result<i64, Error> {
+    apart(tech, below, above, least, true, joined, floors.0, floors.1)
+}
+
+/// `o`, a shape's obstacle, keeping at least its floor's space of
+/// `floors`, by the shape's index, where it isn't a top plate's projection.
+fn floored<'a>(o: Obstacle<'a>, floors: &[i64]) -> Obstacle<'a> {
+    match floors.get(o.of) {
+        Some(&floor) if !o.plate => Obstacle {
+            space: o.space.max(floor),
+            ..o
+        },
+        _ => o,
+    }
+}
+
+/// How far `second` must move from `first`, right or, where `up`, up, for
+/// their shapes to keep the rules' space ([`clearance`],
+/// [`clearance_above`]), each at least its floor's from its layer's other
+/// shapes, but between those that `joined` takes for one conductor.
+#[allow(clippy::too_many_arguments)]
+fn apart(
+    tech: &Tech,
+    first: &[Shape<'_>],
+    second: &[Shape<'_>],
+    least: LeastRows,
+    up: bool,
+    joined: &dyn Fn(usize, usize) -> bool,
+    first_floors: &[i64],
+    second_floors: &[i64],
+) -> Result<i64, Error> {
+    // A rectangle's ends along the way that `second` moves, and across it.
+    let along = |r: &Rect| -> (i128, i128) {
+        if up {
+            (i128::from(r.y0), i128::from(r.y1))
+        } else {
+            (i128::from(r.x0), i128::from(r.x1))
+        }
+    };
+    let across = |r: &Rect| -> (i128, i128) {
+        if up {
+            (i128::from(r.x0), i128::from(r.x1))
+        } else {
+            (i128::from(r.y0), i128::from(r.y1))
+        }
+    };
+    let (left, right) = (first, second);
     // The right's obstacles by layer, the layers in the order of their
     // first obstacle, as Python's dict kept them.
     let mut by_layer: Vec<(&str, Vec<Obstacle<'_>>)> = Vec::new();
     for o in obstacles_of(tech, right, least)? {
+        let o = floored(o, second_floors);
         match by_layer.iter_mut().find(|(layer, _)| *layer == o.layer) {
             Some((_, obstacles)) => obstacles.push(o),
             None => by_layer.push((o.layer, vec![o])),
@@ -217,6 +284,7 @@ pub fn clearance(
     let mut spaces: Vec<(&str, Vec<i64>)> = Vec::new();
     let mut need: i128 = 0;
     for o in obstacles_of(tech, left, least)? {
+        let o = floored(o, first_floors);
         let a = o.rect;
         let at = match spaces.iter().position(|(layer, _)| *layer == o.layer) {
             Some(at) => at,
@@ -235,13 +303,16 @@ pub fn clearance(
                 continue;
             }
             for other in obstacles {
+                if joined(o.of, other.of) {
+                    continue;
+                }
                 if o.plate || other.plate {
                     if !same || (o.plate && other.plate) {
                         continue;
                     }
                     let (projection, metal) = if o.plate { (&o, other) } else { (other, &o) };
                     if !projection.clears(&metal.rect, 0) {
-                        need = need.max(i128::from(a.x1) - i128::from(other.rect.x0));
+                        need = need.max(along(&a).1 - along(&other.rect).0);
                     }
                     continue;
                 }
@@ -255,10 +326,10 @@ pub fn clearance(
                 }
                 let b = other.rect;
                 let space = i128::from(space);
-                let (ay0, ay1) = (i128::from(a.y0), i128::from(a.y1));
-                let (by0, by1) = (i128::from(b.y0), i128::from(b.y1));
-                if by0 < ay1 + space && ay0 < by1 + space {
-                    need = need.max(i128::from(a.x1) + space - i128::from(b.x0));
+                let (a0, a1) = across(&a);
+                let (b0, b1) = across(&b);
+                if b0 < a1 + space && a0 < b1 + space {
+                    need = need.max(along(&a).1 + space - along(&b).0);
                 }
             }
         }

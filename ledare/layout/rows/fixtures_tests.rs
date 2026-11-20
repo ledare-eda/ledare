@@ -4,7 +4,7 @@
 //! whose pictures and transistors these copy), the geometry that tests
 //! compare drawn shapes with, Python's random numbers, as CPython draws
 //! them, and the cells and modules that rows of cells place
-//! (testdata/cells.txtpb, testdata/cells_circuit.txtpb).
+//! (testdata/cells.txtpb, latch.txtpb, half.txtpb and cells_circuit.txtpb).
 
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
@@ -72,17 +72,42 @@ pub fn unit(pdk: &str) -> Library {
     alone(pdk, "unit")
 }
 
-/// The fixtures' Libraries on `pdk`, by the module that each lays out:
-/// double's, unit's and wide's.
-pub fn libraries(pdk: &str) -> BTreeMap<String, Library> {
-    [cells(pdk), unit(pdk), alone(pdk, "wide")]
-        .into_iter()
-        .map(|l| (l.top.clone(), l))
-        .collect()
+/// The Library of testdata's `variable`'s file, drawn on PDK `pdk`.
+fn library(variable: &str, pdk: &str) -> Library {
+    let mut found = Library::decode_from_slice(&runfile(variable)).expect("the cells decode");
+    found.pdk = pdk.to_string();
+    found
 }
 
-/// testdata/cells_circuit.txtpb's modules, double, top, unit and wide, by
-/// name.
+/// testdata/latch.txtpb's Library, a cell with an axis of its own at its
+/// x = 0, drawn on PDK `pdk`.
+pub fn latch(pdk: &str) -> Library {
+    library("LATCH", pdk)
+}
+
+/// testdata/half.txtpb's Library, one of the pair that a mirrored row
+/// places, drawn on PDK `pdk`.
+pub fn half(pdk: &str) -> Library {
+    library("HALF", pdk)
+}
+
+/// The fixtures' Libraries on `pdk`, by the module that each lays out:
+/// double's, unit's, wide's, latch's and half's.
+pub fn libraries(pdk: &str) -> BTreeMap<String, Library> {
+    [
+        cells(pdk),
+        unit(pdk),
+        alone(pdk, "wide"),
+        latch(pdk),
+        half(pdk),
+    ]
+    .into_iter()
+    .map(|l| (l.top.clone(), l))
+    .collect()
+}
+
+/// testdata/cells_circuit.txtpb's modules, double, top, unit and wide, and
+/// dac, half and latch, by name.
 pub fn cell_modules() -> BTreeMap<String, Module> {
     Package::decode_from_slice(&runfile("CELLS_CIRCUIT"))
         .expect("the circuit decodes")

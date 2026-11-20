@@ -8,6 +8,14 @@
 # top, the layout, which places unit as X1, from in to mid, and as X2, from
 # mid to out, double as X3, from in to out, and wide as X4, from in to out.
 # A test adds top's devices that its rows of transistors draw.
+#
+# And those of latch.txtpb's and half.txtpb's cells and a layout that places
+# them as the DAC comparator places its comparator and its arrays: latch, of
+# ports inp, inn, vdd and vss, which declares its MOSFETs a symmetric pair,
+# and so has an axis of its own; half, of ports top and vss and a net n of
+# its own; and dac, the layout, which places latch as XC, its inputs on topp
+# and topn, and half as XP and XN, their tops on topp and topn, a symmetric
+# pair.
 
 modules {
   name: "double"
@@ -92,5 +100,64 @@ modules {
   ports { name: "a" direction: INPUT role: SIGNAL }
   ports { name: "y" direction: OUTPUT role: SIGNAL }
   netlist { nets: [ "a", "y" ] }
+}
+modules {
+  name: "half"
+  kind: MANUFACTURABLE
+  ports { name: "top" direction: INOUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist { nets: [ "n", "top", "vss" ] }
+}
+modules {
+  name: "latch"
+  kind: MANUFACTURABLE
+  ports { name: "inp" direction: INPUT role: SIGNAL }
+  ports { name: "inn" direction: INPUT role: SIGNAL }
+  ports { name: "vdd" direction: INOUT role: SUPPLY }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: [ "inn", "inp", "vdd", "vss", "x", "y" ]
+    devices {
+      name: "M1"
+      mosfet { d: "x" g: "inp" s: "vss" b: "vss" }
+    }
+    devices {
+      name: "M2"
+      mosfet { d: "y" g: "inn" s: "vss" b: "vss" }
+    }
+    intents { symmetry { a: "M1" b: "M2" } }
+  }
+}
+modules {
+  name: "dac"
+  kind: MANUFACTURABLE
+  ports { name: "topp" direction: INOUT role: SIGNAL }
+  ports { name: "topn" direction: INOUT role: SIGNAL }
+  ports { name: "vdd" direction: INOUT role: SUPPLY }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: [ "topn", "topp", "vdd", "vss" ]
+    instances {
+      name: "XC"
+      module: "latch"
+      connections { port: "inn" net: "topn" }
+      connections { port: "inp" net: "topp" }
+      connections { port: "vdd" net: "vdd" }
+      connections { port: "vss" net: "vss" }
+    }
+    instances {
+      name: "XN"
+      module: "half"
+      connections { port: "top" net: "topn" }
+      connections { port: "vss" net: "vss" }
+    }
+    instances {
+      name: "XP"
+      module: "half"
+      connections { port: "top" net: "topp" }
+      connections { port: "vss" net: "vss" }
+    }
+    intents { symmetry { a: "XP" b: "XN" } }
+  }
 }
 top: "top"

@@ -19,9 +19,11 @@
 //! transistors or taps, nor to another butted row; and each guard ring's
 //! taps around rows on its net, or around one ring alone.
 //!
-//! Native placement's passive rows, of resistors or of a capacitor, which
-//! aren't among the rows here, are outside wells, as NMOS rows are, and so
-//! end a well's run where they stand (`breaks`).
+//! Native placement's passive rows, of resistors or of a capacitor, and
+//! its rows of cells, which aren't among the rows here, are outside wells,
+//! as NMOS rows are, and so end a well's run where they stand (`breaks`).
+//! Beside a row of cells, rows of no transistors are no problem: each of
+//! their tap rows is a substrate tie.
 //!
 //! The taps and bulks are checked only once every row names devices, a
 //! mirrored row as many on each side, all core MOSFETs of the schematic, a
@@ -123,11 +125,17 @@ fn once<'a>(names: impl Iterator<Item = &'a String>) -> Vec<&'a String> {
 /// is, and so end a run of rows in a well, as they are drawn: a well's taps
 /// reach only the rows in their well, and a substrate tap the NMOS rows
 /// across them.
+///
+/// `cells` says that the rows stand beside a row of cells, whose blocks'
+/// own rows a tap row may stand beside as a substrate tie: then rows of no
+/// transistors are no problem, and each tap row of theirs is checked as a
+/// tie (decisions/rows.md, "Taps are rows.").
 pub fn native_problems(
     rows: &[CellRow],
     devices: &Devices,
     grounds: &Grounds,
     breaks: &BTreeSet<usize>,
+    cells: bool,
 ) -> Vec<Problem> {
     let mut problems = Vec::new();
     let transistors: Vec<(usize, &Transistors)> = rows
@@ -138,7 +146,7 @@ pub fn native_problems(
             CellRow::Taps(_) => None,
         })
         .collect();
-    if transistors.is_empty() {
+    if transistors.is_empty() && !cells {
         problems.push(Problem::new(
             "",
             "no row has transistors",
@@ -200,7 +208,7 @@ pub fn native_problems(
     }
     problems.extend(fingers(&transistors, devices));
     problems.extend(mirrored(&transistors, devices));
-    if drawable && !transistors.is_empty() {
+    if drawable && (!transistors.is_empty() || cells) {
         problems.extend(taps(rows, devices, grounds, breaks));
     }
     problems
@@ -529,13 +537,17 @@ fn taps(
             continue;
         }
         if here.is_empty() {
+            let theirs = if polarities.is_empty() {
+                "the rows have no transistors".to_string()
+            } else {
+                bulks_written(&polarities)
+            };
             problems.push(Problem::new(
                 path(k),
                 format!("{} is the bulk of no transistor in the rows", row.net),
                 format!(
-                    "{}; a tap row of no transistor's bulk ties the substrate, on a ground port \
-                     of the module that no NMOS transistor's bulk differs from",
-                    bulks_written(&polarities)
+                    "{theirs}; a tap row of no transistor's bulk ties the substrate, on a ground \
+                     port of the module that no NMOS transistor's bulk differs from"
                 ),
             ));
         } else if here.len() > 1 {
