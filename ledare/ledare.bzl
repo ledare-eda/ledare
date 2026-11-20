@@ -52,7 +52,6 @@ _FRAMEWORK_DEPS = [
     "//ledare/schematic",
     "//ledare/schematic:parts",
     "//ledare/sim:simulator",
-    "//ledare/spec",
     "//tools/python:protobuf",
     "@pypi//numpy",
 ]

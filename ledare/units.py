@@ -46,8 +46,9 @@ def nm_to_m(value: int) -> float:
     dividing by 1e9 gives, as 1e9 is exact. Multiplying by 1e-9, which
     isn't, may not: 37575 nm is 37.575e-6 here, as its literal in meters
     is, but 37575 * 1e-9 is 3.7575000000000005e-05. The layout's size that
-    a spec measures (`Spec.layout_size`) is converted here, so that a cell
-    exactly as wide as a limit of 37.575 um meets it."""
+    a spec reads (`layout().area`, ledare/spec/dut's `layout_size`) is
+    converted here, so that a cell exactly as wide as a limit of 37.575 um
+    meets it."""
     return value / _NM_PER_M
 
 

@@ -883,7 +883,7 @@ def _stress(
                 "of the stress, which the PDK's subcircuits would take as 0, its "
                 "models without the estimate, whatever the block chose: give the "
                 "extracted block the block's choice (Block.stress_scale; "
-                "ledare/spec/runner.py, `with_stress`)"
+                "ledare/spec/dut/block.py, `with_stress`)"
             )
         words.append(f"{stress.PARAMETER}={_number(scale)}")
         instances += 1

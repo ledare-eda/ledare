@@ -647,7 +647,7 @@ not yet ported, would have to agree to the bit through the blocks' port; so one
 implementation serves both (proposals/done/measurements.md, "The runner, in Rust
 from the start", and step 3, which lists the slices). Each Python module's crate
 and extension stand beside it, and its programs carry them and no other's:
-spec.py is block code's spec library, which every check of a layout that reads a
+spec.py is the checks' spec library, which every check of a layout that reads a
 spec's hooks carries, as the electromigration check's program does, so
 `_expectations` links no message of spec_report.proto, and a field of the report
 reruns no layout and no check of one (verification.md, "A report is in a file

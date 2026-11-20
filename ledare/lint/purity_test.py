@@ -112,12 +112,19 @@ class PurityTest(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertTrue(check_source(source, "b.py"))
         self.assertEqual(
-            check_source(
-                "from ledare.spec.conditions import monte_carlo\nfrom ledare.spec.bench import measurement, Simulation\n",
-                "b.py",
-            ),
+            check_source("from ledare.spec.conditions import monte_carlo\n", "b.py"),
             [],
         )
+
+    def test_the_spec_library_is_no_block_codes(self) -> None:
+        """A block's bench and spec are data, so its code imports neither
+        the Python spec nor the sign-off checks' benches."""
+        for module in ("ledare.spec.bench", "ledare.spec.spec"):
+            with self.subTest(module=module):
+                self.assertEqual(
+                    check_source(f"import {module}\n", "b.py"),
+                    [f"b.py:1: block code may not import {module}"],
+                )
 
     def test_forbidden_names(self) -> None:
         problems = check_source("data = open('f').read()\n", "b.py")
@@ -130,7 +137,7 @@ class PurityTest(unittest.TestCase):
         )
 
     def test_reexported_modules(self) -> None:
-        problems = check_source("from ledare.spec.spec import os\n", "b.py")
+        problems = check_source("from ledare.spec.conditions import os\n", "b.py")
         self.assertIn("the operating system", problems[0])
 
     def test_outside_world_through_attributes(self) -> None:

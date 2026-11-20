@@ -309,11 +309,11 @@ publicly, so that code that reads every check's report, the tests' programs
 (signoff/reading.py and signoff/answers_reading.py) and the sweep, finds each as
 before, `verification_pb2.SymmetryReport`. A spec check's report is
 spec_report.proto's, which only the spec checks' programs and the readers of
-reports import; what block code's spec library writes into it, each measurement
-at its condition against its limit, is measurement.proto's, which
-spec_report.proto imports, so that a field of the report, as `ChosenMismatch`'s,
-reruns no layout and no check of one (!322). Each check's program loads its own
-report alone and holds no other check's code: DRC's action runs
+reports import; each measurement at its condition against its limit is
+measurement.proto's, which spec_report.proto imports, so that a field of the
+report, as `ChosenMismatch`'s, reruns no layout and no check of one (!322), and
+block code carries neither, as it carries no spec library. Each check's program
+loads its own report alone and holds no other check's code: DRC's action runs
 signoff/drc/drc_check.py, LVS's signoff/lvs/lvs.py, through
 signoff/lvs/lvs_check.py, the symmetry check's signoff/symmetry/check.py, the
 matching check's signoff/matching/matching.py, the electromigration check's its

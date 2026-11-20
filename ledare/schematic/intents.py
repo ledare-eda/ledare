@@ -28,7 +28,8 @@ class Intent:
 
 @dataclass(frozen=True)
 class Sensitive(Intent):
-    """Select a net as a victim for Spec.coupling; its Spec supplies any limit."""
+    """Select a net as a victim of the wiring's coupling, which a spec reads
+    after layout (`layout().coupling`) and holds to any limit."""
 
     net: str
 
