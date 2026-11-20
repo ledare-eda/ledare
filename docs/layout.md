@@ -10,14 +10,14 @@ A block's transistors are placed in named rows (`layout.place_rows`), or in
 frames of rows side by side (`layout.place_frames`), and routed from
 [routing pictures](pictures.md): drawings of the wires on the placed rows, which
 expand into [authored routing](routing.md). That is a block's default layout
-wherever a picture can state its routing; the inverter's
-(`blocks/inverter/inverter_layout.py`) is the example that
-[writing_a_block.md](writing_a_block.md#layout-generator) walks through. A block
-can mix the ways to draw:
+wherever a picture can state its routing, until the blocks are ported to stick
+diagrams; the inverter's diagram (`blocks/inverter/inverter.stk`) is the example
+that [writing_a_block.md](writing_a_block.md#layout) walks through. A block can
+mix the ways to draw:
 
 |  | For | How |
 | -- | -- | -- |
-| A stick diagram, which the block's BUILD names, `layout = "<block>.stk"` | The rows and routing of a leaf block, in a text that people and agents read and write, with no Python of the block's | The diagram ([stick_format.md](stick_format.md)) declares the rows and the routing; the framework's build actions place, expand, lower and finish it ([Drawing a block from its stick diagram](#drawing-a-block-from-its-stick-diagram)). Ledare's fixture, the mirror bank, the current DAC, the power switch, the current mirror, the preamplifier and the OTA draw so; diagrams replace the pictures as the blocks are ported ([proposals/stick_blocks.md](proposals/stick_blocks.md)) |
+| A stick diagram, which the block's BUILD names, `layout = "<block>.stk"` | The rows and routing of a leaf block, in a text that people and agents read and write, with no Python of the block's | The diagram ([stick_format.md](stick_format.md)) declares the rows and the routing; the framework's build actions place, expand, lower and finish it ([Drawing a block from its stick diagram](#drawing-a-block-from-its-stick-diagram)). Ledare's fixture, the mirror bank, the current DAC, the power switch, the current mirror, the preamplifier, the OTA and the inverter draw so; diagrams replace the pictures as the blocks are ported ([proposals/stick_blocks.md](proposals/stick_blocks.md)) |
 | `layout.place_rows` or `place_frames`, then a picture's `parse`, `expand` and `draw` | Transistors: amplifiers, comparators, mirrors, logic-like cells; and resistors and capacitors among them, or alone | Rows placed from named declarations ([Rows](#rows)), with explicit orientations, and gaps normally `auto`, which the lowering widens to the room that the routing needs ([routing.md](routing.md#native-transistor-rows)); rows of resistors and of a capacitor among them (`resistors("R1 \| R2", name="loads")`, `capacitors("CC", name="cc", contacts="left")`); frames of such rows side by side, aligned at their top or bottom rows or at named rows' rails, the gaps between them `auto` too unless stated (`frame`, [routing.md](routing.md#frames-side-by-side)); the picture states the routing, which the lowering sizes and places ([pictures.md](pictures.md)) |
 | A procedural layout, which the block's BUILD names, `layout = "<block>_layout.star"` | The rows and routing of a leaf block that a diagram can't state, as routes that the sizes choose between, with no Python of the block's | A Starlark script ([procedural_layouts.md](procedural_layouts.md)) declares the rows with Stick's words, places them, reads them and the PDK's rules, and states the routing IR; the framework's build actions evaluate it and draw it as they draw a diagram's. Ledare's fixture (`//ledare/tests/script_layout_test:drawn`) draws so |
 | `Design` calls ([routing.md](routing.md)) | Routing that a picture can't state | Typed wires, vias, paths and orders on placed terminals, lowered alike |
@@ -604,13 +604,14 @@ def buffer_layout(p: BufferParameters, layout: Layout) -> None:
   layout actions drew, from the targets that it names in `children`; a tool or a
   test that draws a parent in its process, at sizes that no target declares,
   draws the children first with their own layout generators and gives their
-  cells to it, as `child_cells.draw(buffer_layout, p, pdk, [inverter_layout])`
-  does; a sweep and a golden test that draws in its process draw them so with
-  the layouts of the children that the block's target declares, and theirs
-  (`--child-layout`). The matching check draws none: it reads the cells that the
-  children's layout actions drew. An instance whose cells aren't given fails,
-  naming the instance and the fix. A layout drawn on trial, to see what fits, is
-  given the same: `Layout(layout.schematic, layout.pdk, layout.children)`.
+  cells to it, as `child_cells.draw(buffer_layout, p, pdk, [inverter])` does,
+  `inverter` the inverter's diagram's layout (`DiagramLayout`); a sweep and a
+  golden test that draws in its process draw them so with the layouts of the
+  children that the block's target declares, and theirs (`--child-layout`). The
+  matching check draws none: it reads the cells that the children's layout
+  actions drew. An instance whose cells aren't given fails, naming the instance
+  and the fix. A layout drawn on trial, to see what fits, is given the same:
+  `Layout(layout.schematic, layout.pdk, layout.children)`.
 - `side_by_side(*instances)` places them left to right, bottoms level, as close
   as the rules between their shapes allow (e.g. their wells' space).
 - `connect(net)` joins the instances' pins on `net` with a horizontal `m4` wire

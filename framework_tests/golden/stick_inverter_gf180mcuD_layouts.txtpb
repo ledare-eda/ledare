@@ -1,0 +1,42 @@
+# proto-file: ledare/layout/golden.proto
+# proto-message: ledare.GoldenFile
+#
+# Golden hashes of what layout code draws, an entry per line: the
+# SHA-256 of the whole drawing and its pins, shapes and other data,
+# facts about it,
+# and the SHA-256 of its rows' description; or why it can't be
+# drawn. Written by
+#   //framework_tests:stick_inverter_check_test_gf180mcuD
+# After a change to what layout code draws, update every golden
+# file with
+#   bazel run //ledare/layout:golden_update
+# See "Changing what layout code draws" in docs/layout.md.
+
+entries {
+  name: "inverter gf180mcuD"
+  drawn {
+    sha256: "97b75cd0f2a948c19c872c5a7d3e5bf56bb8c6c89a06faca2446afeb7cee34f1"
+    shapes: 156
+    pins: 4
+    cells: 1
+    bbox { x0: -1.905 y0: -0.16 x1: 1.855 y1: 7.28 }
+    description_sha256: "1d0758732a16800d25f204fdf2349418b2e99960a91ec5f01aacb730ea5c748b"
+    pins_sha256: "fa886b933a83fad6975e660eba64f9d7a36cae3a99ba6e727d699ba1049ae1d8"
+    shapes_sha256: "e1fe5d4db04f31e39bf766c49ac194576fa7f0e31aad292346595eb21e0bcde2"
+    other_sha256: "d18deef86bc3584e9e62ea1ba9fd7e4488ca3966ced22dc716fe61097b132596"
+  }
+}
+entries {
+  name: "inverter_x3 gf180mcuD"
+  drawn {
+    sha256: "16de6b9c7ac8e87e44ce9f177cd45dede0e854a70dc51c226d2ac5b3c1fc0911"
+    shapes: 186
+    pins: 4
+    cells: 1
+    bbox { x0: -1.905 y0: -0.16 x1: 1.855 y1: 14.32 }
+    description_sha256: "9d105b2600bf8b8a4ab1426ead83835202bdb32c6d89459924d3bdeac1bdb7d4"
+    pins_sha256: "06ba878c0dcd21aacc342d9a61ded72a6c0b8c208149edf793c9784474dc9e6c"
+    shapes_sha256: "6e340f4d3e665e6ab622a75bbb15890c383eecc69eb888fa5a5d9af69137c48e"
+    other_sha256: "4db53e1632c3830259b2e26c208ac9700e5d970a8fd2ff88e4268260df07f4df"
+  }
+}

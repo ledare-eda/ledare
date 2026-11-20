@@ -81,6 +81,7 @@ PDKS = {
     "current_dac": ("gf180mcuD", "sky130A"),
     "current_mirror": ("gf180mcuD", "sky130A"),
     "folded_cascode": ("gf180mcuD",),
+    "inverter": ("gf180mcuD", "sky130A"),
     "miller_ota": ("gf180mcuD", "sky130A"),
     "mirror_bank": ("gf180mcuD", "sky130A"),
     "ota": ("gf180mcuD", "sky130A"),
@@ -104,6 +105,7 @@ VARIANTS = {
         "current_mirror_width4p4",
     ),
     "folded_cascode": ("folded_cascode",),
+    "inverter": ("inverter", "inverter_x3"),
     "miller_ota": ("miller_ota",),
     "mirror_bank": ("mirror_bank",),
     "ota": ("ota", "ota_fast"),
@@ -466,15 +468,15 @@ def draw(
     text = path.read_text()
     # The block's parameters message, by its full name, as its schema types
     # the diagram's formulas.
-    descriptor = stick_layouts.parameters(
-        stick_layouts.Variant(block, name, pdk, "", "", "", "", "", "")
-    ).DESCRIPTOR
+    variant = stick_layouts.Variant(block, name, pdk, "", "", "", "", "", "")
+    descriptor = stick_layouts.parameters(variant).DESCRIPTOR
     assert descriptor is not None
     message = descriptor.full_name
+    package = stick_layouts.package(variant)
     files = [
-        find(f"blocks/{block}/{name}_{pdk}_parameters.binpb"),
-        find(f"blocks/{block}/{name}_{pdk}_schematic_circuit.binpb"),
-        find(f"blocks/{block}/{name}_{pdk}_net_images.binpb"),
+        find(f"blocks/{package}/{name}_{pdk}_parameters.binpb"),
+        find(f"blocks/{package}/{name}_{pdk}_schematic_circuit.binpb"),
+        find(f"blocks/{package}/{name}_{pdk}_net_images.binpb"),
         find(f"ledare/pdk/{pdk}.binpb"),
     ]
     pdk_descriptors = find("ledare/layout/stick/frontend/pdk_descriptors.binpb")

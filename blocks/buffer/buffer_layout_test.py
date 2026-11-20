@@ -9,24 +9,38 @@ and sky130A's 6 um: the pins meet whatever the stages' heights. The buffer
 joins the stages by two cuts at each via where every wire has room for
 them, and by one where any hasn't. A second stage at the first's own widths
 with the well tap is the first's module with another layout, which one
-cell's hierarchy can't hold.
+cell's hierarchy can't hold. The stages are drawn from the inverter's
+stick diagram in the test's process, as a sweep draws them.
+
+    buffer_layout_test --diagram=<rlocation> --descriptors=<rlocation>
+        --stick-declarations=<rlocation> --stick-expand=<rlocation>
+        --pdk-descriptors=<rlocation>
 """
 
 from __future__ import annotations
 
+import argparse
+import sys
 import unittest
+from pathlib import Path
+
+from python.runfiles import runfiles
 
 from blocks.buffer import buffer_parameters
 from blocks.buffer.buffer_layout import buffer_layout
 from blocks.buffer.buffer_pb2 import BufferParameters
-from blocks.inverter.inverter_layout import inverter_layout
+from blocks.inverter.inverter import inverter
 from ledare.layout import child_cells
 from ledare.layout.layout import LayoutError
+from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
+
+_INVERTER = "//blocks/inverter:inverter"
+_PDKS = ("gf180mcuD", "sky130A")
 
 # The narrowest second stage that the inverter draws, as a multiple of the
 # first's widths (sky130A's least NMOS width; on gf180mcuD, the narrowest
-# whose picture fits), and the widest that its rows draw.
+# whose diagram lowers), and the widest that its rows draw.
 _RANGE = {"gf180mcuD": (0.6, 7.8), "sky130A": (0.35, 4.4)}
 
 # The narrowest second stage beyond the range, on the grid of 0.05 that it
@@ -36,6 +50,21 @@ _BEYOND = {
     "gf180mcuD": (7.85, "from the contacts of the nearest tap rows that reach it"),
     "sky130A": (4.45, "from the contacts of the nearest tap rows that reach it"),
 }
+
+
+def _runfile(rlocation: str) -> Path:
+    files = runfiles.Create()
+    located = files.Rlocation(rlocation) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(f"{rlocation} is not in the runfiles")
+    return Path(located)
+
+
+class _Files:
+    """What draws the inverter from its diagram in the test's process, from
+    the test's arguments."""
+
+    inverter: diagram.DiagramLayout
 
 
 def _params(pdk: str, k: float) -> BufferParameters:
@@ -51,10 +80,10 @@ def _params(pdk: str, k: float) -> BufferParameters:
 def _draw(pdk: str, k: float) -> None:
     """Draws the buffer at `_params(pdk, k)`, as a test of its layout
     generator at sizes that no target declares: its stages' cells drawn
-    first, in this process, by the inverter's layout, as a sweep draws
+    first, in this process, from the inverter's diagram, as a sweep draws
     them."""
     child_cells.draw(
-        buffer_layout, _params(pdk, k), pdk_lib.load(pdk), [inverter_layout]
+        buffer_layout, _params(pdk, k), pdk_lib.load(pdk), [_Files.inverter]
     )
 
 
@@ -75,6 +104,31 @@ class JoinTest(unittest.TestCase):
             ):
                 _draw(pdk, k)
 
+    def test_the_joins_run_over_the_stages_on_the_layers_they_leave_open(
+        self,
+    ) -> None:
+        # Each stage's cell, drawn from the inverter's diagram, leaves m3 and
+        # m4 open (`leave_open`), and the buffer's own wires, `connect`'s,
+        # run over both stages there: its shapes on m3 and m4 stand over
+        # each stage's box. On a layer that a stage fills, beyond the ring
+        # at its edge, its `finish` refuses any.
+        for pdk in _RANGE:
+            with self.subTest(pdk=pdk):
+                layout = child_cells.draw(
+                    buffer_layout,
+                    buffer_parameters.parameters(pdk),
+                    pdk_lib.load(pdk),
+                    [_Files.inverter],
+                )
+                cell = layout.cell
+                self.assertEqual(len(cell.instances), 2)
+                for instance in cell.instances:
+                    self.assertEqual(instance.cell.opened(), {"m3", "m4"})
+                    over = {
+                        s.layer for s in cell.shapes if s.rect.overlaps(instance.bbox)
+                    }
+                    self.assertLessEqual({"m3", "m4"}, over)
+
     def test_not_at_the_first_stages_widths_with_a_well_tap(self) -> None:
         # Cells are named after their schematic's module, and the well tap
         # doesn't change the circuit: a second stage at the first's widths
@@ -83,5 +137,30 @@ class JoinTest(unittest.TestCase):
             _draw("sky130A", 1.0)
 
 
+def main(argv: list[str]) -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument("--diagram", required=True)
+    p.add_argument("--descriptors", required=True)
+    p.add_argument("--stick-declarations", required=True)
+    p.add_argument("--stick-expand", required=True)
+    p.add_argument("--pdk-descriptors", required=True)
+    args, rest = p.parse_known_args(argv[1:])
+    _Files.inverter = diagram.DiagramLayout(
+        inverter,
+        diagram.Diagram(
+            _runfile(args.diagram),
+            _runfile(args.descriptors),
+            _PDKS,
+            _INVERTER,
+        ),
+        diagram.Programs(
+            _runfile(args.stick_declarations),
+            _runfile(args.stick_expand),
+            _runfile(args.pdk_descriptors),
+        ),
+    )
+    unittest.main(argv=[argv[0], *rest])
+
+
 if __name__ == "__main__":
-    unittest.main()
+    main(sys.argv)

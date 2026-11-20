@@ -447,6 +447,26 @@ against their blocks.
      `derived_gaps_test` draws it from its diagram, and it left the comparisons
      with its Python.
 
+   - Built, the inverter: `blocks/inverter/inverter.stk`, written from its two
+     pictures, `ROUTING` and `WELL_TAP`, and held to them before it moved to the
+     block's package as its `layout`, its layout module and `picture_explain`
+     gone, and its parameters' single cuts the diagram's `single_cuts`, the
+     field reserved. It needed two things of Stick first, each an MR of its own:
+     `leave_open`, the layers that the buffer routes over it on (!833), and a
+     via shared by two rows' facing gate straps (!839). Its cells are 1.5 %
+     larger on gf180mcuD (0.055 µm wider) and 18 % and 10 % smaller on sky130A,
+     inverter_x3's and the buffer's with them; its spec and its parents' after
+     layout move by at most about 1.1 % (the inverter's energy budget on
+     sky130A, to 80.3 % of its limit), and their checks pass with the same
+     shortfalls, but `a`'s second single via2 with the well tap and, on
+     gf180mcuD, `y`'s contested end pads, which the relaxed cut enclosure (G13)
+     rates Not OK too, which !801 takes up. Its MR gives the tables.
+     `inverter_stick_test` holds the counterparts of its pictures' test, the
+     buffer's layout test draws its stages from the diagram and checks that the
+     buffer routes over them on m3 and m4, and `derived_gaps_test`, the sweep,
+     `mismatch_units_test` and its proof's soundness test draw it from its
+     diagram.
+
 6. **Reports in the diagram's names,** after lowering.md's step 6: each open
    choice's value, and the conflicts, by the diagram's labels and places.
 

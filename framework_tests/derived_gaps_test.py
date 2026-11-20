@@ -106,7 +106,6 @@ def _diagrams(package: str, *names: str, pdks: tuple[str, ...] = ()) -> list[Tar
     ]
 
 
-_INVERTER = "inverter.inverter_layout:inverter_layout"
 _STRONGARM = "strongarm.strongarm_layout:strongarm_layout"
 _DOUBLE_TAIL = "double_tail.double_tail_layout:double_tail_layout"
 
@@ -114,8 +113,9 @@ _DOUBLE_TAIL = "double_tail.double_tail_layout:double_tail_layout"
 # cascode's, whose open draw against its pinned one is a shard of its own
 # (`DerivedGapsFoldedCascode`): drawn four times, as these are, it would take
 # a group's time twice over. The blocks that draw from their stick diagrams,
-# the current DAC, the current mirror, the mirror bank, the OTA, the power
-# switch and the preamplifier, are here too (`_diagrams`): their
+# the current DAC, the current mirror, the inverter, the mirror bank, the
+# OTA, the power switch and the preamplifier, are here too (`_diagrams`),
+# inverter_x3 among the inverter's, the buffer's: their
 # rows are placed by `place_rows`, as a Python layout's are, which `stated`
 # pins the gaps in, and the test's arguments in BUILD.bazel give their
 # diagrams. The buffer's and the
@@ -129,8 +129,11 @@ LAYOUTS: dict[str, list[Target]] = {
         *_diagrams("current_dac", "current_dac", pdks=("gf180mcuD",)),
         *_diagrams("preamp", "preamp", pdks=("gf180mcuD",)),
         *_diagrams("power_switch", "power_switch"),
-        *_layouts("inverter", _INVERTER, "inverter"),
-        *_layouts("buffer", _INVERTER, "inverter_x3"),
+        *_diagrams("inverter", "inverter"),
+        *(
+            replace(t, diagram="inverter")
+            for t in _layouts("buffer", "inverter.inverter:inverter", "inverter_x3")
+        ),
     ],
     "B": [
         *_layouts(

@@ -6,13 +6,15 @@ load("//blocks:butted_taps.bzl", "unbutted")
 load("//blocks:hot_carriers.bzl", "with_least_lengths")
 load("//blocks:voltages.bzl", "LOGIC_TRANSIENT_FIGURES", "excursions")
 load("//ledare:layout_check_test.bzl", "check_arguments_test")
-load("//ledare:ledare.bzl", "ledare_block", "picture_explain", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
 package(default_visibility = ["//blocks:users"])
 
-# The routing parameters state why these single cuts remain; the BUILD
-# pins each guideline item and count for sign-off review.
+# Why the single cuts that its stick diagram states remain
+# (`single_cuts`, inverter.stk), each with its item's exact count, which
+# the sign-off table gives as the reason (decisions/authored_routing.md, "A
+# stick diagram states cuts in the forms of today's statements, ...").
 _REDUNDANT_CUT_DECLINES = {
     "gf180mcuD": {
         "vdd: via1": {
@@ -124,9 +126,7 @@ ledare_block(
         pdk: {"voltages": voltages}
         for pdk, voltages in excursions(_EXCURSIONS, "gates").items()
     },
-    layout_deps = ["//ledare/layout/routing/pictures"],
-    layout_py = "inverter_layout:inverter_layout",
-    layout_py_srcs = ["inverter_layout.py"],
+    layout = "inverter.stk",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.inverter.InverterParameters",
     requirements_files = {
@@ -160,30 +160,51 @@ check_arguments_test(
     target_under_test = ":inverter_gf180mcuD_drc_arguments",
 )
 
-# What each element of the routing picture expands to, for reading it:
-# `bazel run //blocks/inverter:inverter_picture_explain`.
-picture_explain(
-    name = "inverter_picture_explain",
-    layout_py = "inverter_layout:inverter_layout",
-    parameters = ":inverter_parameters",
-)
-
 # The well tap between the rows, which no target of the inverter's own
-# draws, on each PDK, and on sky130A the plain picture refused at
-# inverter_x3's widths: inverter_x3 sets it there alone (the buffer's
-# BUILD.bazel), whose sign-off test holds it to sky130A's 6 um.
+# draws, on each PDK, drawn from its stick diagram in the test's process,
+# and on sky130A the diagram without it refused at inverter_x3's widths:
+# inverter_x3 sets it there alone (the buffer's BUILD.bazel), whose sign-off
+# test holds it to sky130A's 6 um.
 py_test(
     name = "inverter_layout_test",
     size = "small",
     srcs = ["inverter_layout_test.py"],
+    args = [
+        "--diagram=$(rlocationpath inverter.stk)",
+        "--descriptors=$(rlocationpath :inverter_parameters_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = [
+        "inverter.stk",
+        ":inverter_parameters_descriptors",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
     deps = [
         ":inverter",
         ":inverter_parameters",
-        "//ledare/layout",
+        "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/signoff",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The diagram, which the buffer's layout test draws its stages from in its
+# process, and which Ledare's tests in framework_tests take as a specimen:
+# the stick harness draws it, and inverter_stick_test holds what its
+# pictures' test held on it (framework_tests/README.md).
+filegroup(
+    name = "inverter_diagram",
+    srcs = ["inverter.stk"],
+    visibility = [
+        "//blocks/buffer:__pkg__",
+        "//framework_tests:__pkg__",
     ],
 )
 

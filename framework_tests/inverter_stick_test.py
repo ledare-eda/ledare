@@ -1,0 +1,237 @@
+"""Ledare's stick diagrams, their expansion and the lowering on the inverter
+(blocks/inverter), which draws from its own diagram, inverter.stk, at its
+own parameters and at inverter_x3's (blocks/buffer), with the well tap
+between its rows on sky130A: the counterparts on Stick of what its
+pictures' test held (proposals/stick_blocks.md, "A port, steps 4 and 5"),
+each drawn in the test's process as a tool draws the block
+(ledare/layout/stick/diagram.py, `DiagramLayout`), from the diagram or from
+a copy changed in memory:
+
+- its rows, the PMOS and the NMOS between their taps, and the well tap
+  between them where the parameters ask, placed natively, which draw none
+  of the routing's layers;
+- both rows' gates on one via between the rows, which their gate straps,
+  facing each other on one wire, share; with the well tap between them,
+  each row's gates on a via of their own, as the tap's rail stands between
+  them;
+- the cell leaving m3 and m4 open, with the diagram's reason, for the
+  buffer's wires over it;
+- its labels renamed, so that their names sort the other way round, which
+  draws the same cell.
+
+Its pictures' test held what the edit tools accept on its two pictures,
+which go with the pictures (Acceptance, "The pictures' removal, step 7").
+What it says elsewhere is held elsewhere: the points that its symmetry
+statements leave without an image, none, by stick_diagrams_test
+(stick/inverter_unpaired.txt); its routing as expanded by
+stick_expansions_golden; the cells that the harness lowers, with DRC and
+LVS, by its check tests; its cells at their derived gaps against those gaps
+stated by derived_gaps_test; its layouts drawn with the order completion
+perturbed by its proof's soundness test; the well tap's reach by the
+block's own layout test; and its layouts' cells by the blocks' goldens.
+
+    inverter_stick_test --diagram=<rlocation> --descriptors=<rlocation>
+        --stick-declarations=<rlocation> --stick-expand=<rlocation>
+        --pdk-descriptors=<rlocation>
+"""
+
+from __future__ import annotations
+
+import argparse
+import functools
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from python.runfiles import runfiles
+
+from blocks.buffer import inverter_x3_parameters
+from blocks.inverter import inverter_parameters
+from blocks.inverter.inverter import inverter
+from blocks.inverter.inverter_pb2 import InverterParameters
+from ledare.layout.layout import Layout
+from ledare.layout.stick import diagram
+from ledare.pdk import pdk as pdks
+
+_PDKS = ("gf180mcuD", "sky130A")
+_BLOCK = "//blocks/inverter:inverter"
+_WHY = (
+    "a chain of inverters, the buffer's, runs its supplies and its stages' "
+    "joins over them on m3 and m4"
+)
+
+# Each variant by its name, the inverter's and inverter_x3's.
+_VARIANTS = {
+    "inverter": inverter_parameters,
+    "inverter_x3": inverter_x3_parameters,
+}
+
+
+def _runfile(rlocation: str) -> Path:
+    files = runfiles.Create()
+    located = files.Rlocation(rlocation) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(f"{rlocation} is not in the runfiles")
+    return Path(located)
+
+
+class _Files:
+    """The test's files, from its arguments, and a directory for the
+    diagram's changed copies."""
+
+    diagram: Path
+    descriptors: Path
+    programs: diagram.Programs
+    copies: Path
+
+
+def _params(name: str, pdk: str) -> InverterParameters:
+    found = _VARIANTS[name].parameters(pdk)
+    assert isinstance(found, InverterParameters)
+    return found
+
+
+def _text() -> str:
+    """The block's diagram."""
+    return _Files.diagram.read_text()
+
+
+def _layout(text: str | None = None) -> diagram.DiagramLayout:
+    """What draws the block from its diagram, or from `text` in its place,
+    saved under the diagram's name, which its diagnostics name."""
+    path = _Files.diagram
+    if text is not None:
+        directory = Path(tempfile.mkdtemp(dir=_Files.copies))
+        path = directory / "inverter.stk"
+        path.write_text(text)
+    return diagram.DiagramLayout(
+        inverter,
+        diagram.Diagram(path, _Files.descriptors, _PDKS, _BLOCK),
+        _Files.programs,
+    )
+
+
+@functools.cache
+def _drawn(name: str, pdk: str) -> Layout:
+    """The variant `name` drawn from the block's diagram on `pdk`."""
+    return _layout().draw(_params(name, pdk), pdks.load(pdk))
+
+
+def _variants() -> list[tuple[str, str]]:
+    return [(name, pdk) for name in _VARIANTS for pdk in _PDKS]
+
+
+class InverterRowsTest(unittest.TestCase):
+    def test_drawn_on_native_rows(self) -> None:
+        # One finger each, a pin of each port, the well tap where the
+        # parameters ask for it, and the routing lowered from the
+        # expansion: the native placement draws none of the routing's
+        # layers.
+        for name, pdk in _variants():
+            with self.subTest(variant=name, pdk=pdk):
+                layout = _drawn(name, pdk)
+                native = layout.native_rows
+                assert native is not None
+                self.assertEqual(native.fingers, {"MN": 1, "MP": 1})
+                self.assertEqual(
+                    {pin.net for pin in layout.cell.pins}, {"a", "y", "vdd", "vss"}
+                )
+                well = _params(name, pdk).well_tap_between_rows
+                self.assertEqual('tap("vdd", name="well")' in layout.describe(), well)
+                self.assertFalse(
+                    any(s.layer in ("m2", "m3", "via1", "via2") for s in native.shapes)
+                )
+
+    def test_the_gates_share_one_via_between_the_rows(self) -> None:
+        # Both rows' gate straps face each other on a's one wire between
+        # the rows and share its via (`gate(pmos, "a"), gate(nmos, "a")`),
+        # as the picture strapped both to one via: one via1 of a's, of one
+        # cut or two. With the well tap between the rows, whose rail stands
+        # between the gates, each row's gates have their own via and wire
+        # to a's column: two, the tap's rail between them.
+        for name, pdk in _variants():
+            with self.subTest(variant=name, pdk=pdk):
+                heights = sorted(
+                    s.rect.cy
+                    for s in _drawn(name, pdk).cell.shapes
+                    if s.net == "a" and s.layer == "via1"
+                )
+                # A via's cuts stand within a pad of each other; two vias
+                # with the tap's rail between them, microns apart.
+                vias = 1 + sum(b - a > 1000 for a, b in zip(heights, heights[1:]))
+                well = _params(name, pdk).well_tap_between_rows
+                self.assertEqual(vias, 2 if well else 1, heights)
+
+    def test_the_cell_leaves_m3_and_m4_open(self) -> None:
+        # Its `leave_open`, which the buffer's wires over it need.
+        for name, pdk in _variants():
+            with self.subTest(variant=name, pdk=pdk):
+                opened = [(s.layers, s.why) for s in _drawn(name, pdk).cell.open_layers]
+                self.assertEqual(opened, [(("m3", "m4"), _WHY)])
+
+
+# A label, `name :=`, outside the diagram's strings.
+_LABEL = re.compile(r"\b([A-Za-z_]\w*)\s*:=")
+
+# A string of the diagram's: a net, a layer, a pattern or a reason.
+_STRING = re.compile(r'"""[\s\S]*?"""|"[^"]*"')
+
+
+def _relabelled(text: str) -> str:
+    """`text` with each of its labels renamed, wherever it names one
+    outside a string, so that the names sort the other way round."""
+    labels = sorted(set(_LABEL.findall(text)))
+    renamed = {label: f"z{len(labels) - k:03d}" for k, label in enumerate(labels)}
+    word = re.compile(r"\b(" + "|".join(map(re.escape, labels)) + r")\b")
+    parts = []
+    start = 0
+    for string in _STRING.finditer(text):
+        parts.append(word.sub(lambda m: renamed[m[1]], text[start : string.start()]))
+        parts.append(string[0])
+        start = string.end()
+    parts.append(word.sub(lambda m: renamed[m[1]], text[start:]))
+    return "".join(parts)
+
+
+class InverterNamesTest(unittest.TestCase):
+    def test_relabelled_diagram_draws_the_same(self) -> None:
+        # The diagram's labels renamed so that their names sort the other
+        # way round, which names every object of the graph otherwise, draw
+        # the same cell in every variant, as the pictures' names reversed
+        # did.
+        relabelled = _relabelled(_text())
+        self.assertNotEqual(relabelled, _text())
+        layout = _layout(relabelled)
+        for name, pdk in _variants():
+            with self.subTest(variant=name, pdk=pdk):
+                drawn = layout.draw(_params(name, pdk), pdks.load(pdk))
+                self.assertEqual(
+                    drawn.cell.fingerprint(), _drawn(name, pdk).cell.fingerprint()
+                )
+
+
+def main(argv: list[str]) -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument("--diagram", required=True)
+    p.add_argument("--descriptors", required=True)
+    p.add_argument("--stick-declarations", required=True)
+    p.add_argument("--stick-expand", required=True)
+    p.add_argument("--pdk-descriptors", required=True)
+    args, rest = p.parse_known_args(argv[1:])
+    _Files.diagram = _runfile(args.diagram)
+    _Files.descriptors = _runfile(args.descriptors)
+    _Files.programs = diagram.Programs(
+        _runfile(args.stick_declarations),
+        _runfile(args.stick_expand),
+        _runfile(args.pdk_descriptors),
+    )
+    with tempfile.TemporaryDirectory() as copies:
+        _Files.copies = Path(copies)
+        ran = unittest.main(argv=[argv[0], *rest], exit=False)
+    sys.exit(not ran.result.wasSuccessful())
+
+
+if __name__ == "__main__":
+    main(sys.argv)

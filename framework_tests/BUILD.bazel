@@ -251,23 +251,40 @@ py_test(
     ],
 )
 
-# The inverter's two pictures (blocks/inverter), ROUTING at its widths
-# and WELL_TAP at inverter_x3's, with the well tap. Small: it expands each
-# again for each edit that the edit tools accept on it, in about a second.
+# The inverter, which draws from its own stick diagram: the counterparts
+# on Stick of what its pictures' test held (inverter_stick_test.py), each
+# draw in the test's process, of its diagram or of a copy changed in
+# memory, at its and inverter_x3's parameters. Small: its eight draws are
+# of cells of two transistors.
 py_test(
-    name = "inverter_picture_test",
+    name = "inverter_stick_test",
     size = "small",
-    srcs = ["inverter_picture_test.py"],
+    srcs = ["inverter_stick_test.py"],
+    args = [
+        "--diagram=$(rlocationpath //blocks/inverter:inverter_diagram)",
+        "--descriptors=$(rlocationpath :inverter_code_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = [
+        ":inverter_code_descriptors",
+        "//blocks/inverter:inverter_diagram",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
     deps = [
+        "//blocks/buffer:inverter_x3_parameters",
         "//blocks/inverter",
         "//blocks/inverter:inverter_parameters",
         "//blocks/inverter:inverter_py_pb2",
         "//ledare/layout",
-        "//ledare/layout/routing/pictures",
-        "//ledare/layout/routing/pictures:testing",
+        "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -478,22 +495,24 @@ py_test(
 )
 
 # That real blocks' Monte Carlo samples deal the same units before and
-# after layout, the buffer's inverters and the preamplifier's quads, the
-# preamplifier drawn from its stick diagram in the test's process, which
-# its arguments give.
+# after layout, the buffer's inverters, drawn from the inverter's stick
+# diagram, and the preamplifier's quads, drawn from its stick diagram, in
+# the test's process, which its arguments give.
 py_test(
     name = "mismatch_units_test",
     size = "small",
     srcs = ["mismatch_units_test.py"],
     args = [
-        "--diagram=$(rlocationpath //blocks/preamp:preamp_diagram)",
-        "--descriptors=$(rlocationpath :preamp_code_descriptors)",
+        "--diagram=inverter:$(rlocationpath //blocks/inverter:inverter_diagram):$(rlocationpath :inverter_code_descriptors)",
+        "--diagram=preamp:$(rlocationpath //blocks/preamp:preamp_diagram):$(rlocationpath :preamp_code_descriptors)",
         "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
         "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
     ],
     data = [
+        ":inverter_code_descriptors",
         ":preamp_code_descriptors",
+        "//blocks/inverter:inverter_diagram",
         "//blocks/preamp:preamp_diagram",
         "//ledare/layout/stick:stick_declarations",
         "//ledare/layout/stick:stick_expand",
@@ -748,9 +767,9 @@ py_test(
 # at least a value, ..."): each block's and variant's layout whose rows'
 # gaps derive (derived_gaps_test.py's LAYOUTS, which says why the folded
 # cascode's isn't among them), the current DAC's, the current mirror's,
-# the mirror bank's, the OTA's, the power switch's and the preamplifier's
-# from their stick diagrams in the test's process, which its arguments give,
-# drawn, then again with the gaps that its
+# the inverter's, the mirror bank's, the OTA's, the power switch's and the
+# preamplifier's from their stick diagrams in the test's process, which its
+# arguments give, drawn, then again with the gaps that its
 # lowerings reported pinned, with its rooms and open orders too, as
 # reported, and with its rooms alone; and the folded cascode's open draw
 # against its pinned one. It
@@ -770,6 +789,7 @@ py_test(
     args = [
         "--diagram=current_dac:$(rlocationpath //blocks/current_dac:current_dac_diagram):$(rlocationpath :current_dac_code_descriptors)",
         "--diagram=current_mirror:$(rlocationpath //blocks/current_mirror:current_mirror_diagram):$(rlocationpath :current_mirror_code_descriptors)",
+        "--diagram=inverter:$(rlocationpath //blocks/inverter:inverter_diagram):$(rlocationpath :inverter_code_descriptors)",
         "--diagram=mirror_bank:$(rlocationpath //blocks/mirror_bank:mirror_bank_diagram):$(rlocationpath :mirror_bank_code_descriptors)",
         "--diagram=ota:$(rlocationpath //blocks/ota:ota_diagram):$(rlocationpath :ota_code_descriptors)",
         "--diagram=power_switch:$(rlocationpath //blocks/power_switch:power_switch_diagram):$(rlocationpath :power_switch_code_descriptors)",
@@ -781,12 +801,14 @@ py_test(
     data = [
         ":current_dac_code_descriptors",
         ":current_mirror_code_descriptors",
+        ":inverter_code_descriptors",
         ":mirror_bank_code_descriptors",
         ":ota_code_descriptors",
         ":power_switch_code_descriptors",
         ":preamp_code_descriptors",
         "//blocks/current_dac:current_dac_diagram",
         "//blocks/current_mirror:current_mirror_diagram",
+        "//blocks/inverter:inverter_diagram",
         "//blocks/mirror_bank:mirror_bank_diagram",
         "//blocks/ota:ota_diagram",
         "//blocks/power_switch:power_switch_diagram",
@@ -1328,7 +1350,6 @@ layout_golden_test(
             ["gf180mcuD"],
             "large",
         ),
-        "inverter": ("inverter", "//blocks/inverter", _PDKS, "small"),
         "voltage_divider": ("voltage_divider", "//blocks/voltage_divider", _PDKS, "small"),
         "voltage_divider_units2_2": (
             "voltage_divider",
@@ -1487,6 +1508,47 @@ py_test(
     ] + ["//ledare/pdk:" + pdk + "_descriptor" for pdk in _PDKS],
 )
 
+# And of the inverter, drawn from its stick diagram in the test's process,
+# as the buck stage's is, a PDK a shard. Small: its cells are of two
+# transistors, which its picture drew in 1 to 2 s.
+rules_for_tests.golden_arguments(
+    name = "inverter_proof_soundness_arguments",
+    testonly = True,
+    block = "//blocks/inverter",
+    processes = _PDKS,
+    source = "",
+    tags = ["manual"],
+    target = "//framework_tests:inverter_proof_soundness_test",
+)
+
+py_test(
+    name = "inverter_proof_soundness_test",
+    size = "small",
+    srcs = ["proof_soundness_test.py"],
+    args = ["@$(rlocationpath :inverter_proof_soundness_arguments)"],
+    data = [":inverter_proof_soundness_arguments"],
+    main = "proof_soundness_test.py",
+    shard_count = len(_PDKS),
+    deps = [
+        "//blocks/inverter",
+        "//ledare:arguments",
+        "//ledare:parameters",
+        "//ledare/layout",
+        "//ledare/layout:block_golden",
+        "//ledare/layout:cells",
+        "//ledare/layout:golden",
+        "//ledare/layout:references",
+        "//ledare/layout:statements",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:ir",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/routing/lowering:array_conformance_py",
+        "//ledare/pdk",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ] + ["//ledare/pdk:" + pdk + "_descriptor" for pdk in _PDKS],
+)
+
 # The arguments that a golden test's rule writes of a variant, from its
 # LedareBlockInfo, as of a block: its block's layout generator and its own
 # parameters, which choose the layout's other technique (the four tracks'
@@ -1539,12 +1601,6 @@ picture_explain_test(
     name = "double_tail_picture_explain_test",
     layout_py = "double_tail_layout:double_tail_layout",
     parameters = "//blocks/double_tail:double_tail_parameters",
-)
-
-picture_explain_test(
-    name = "inverter_picture_explain_test",
-    layout_py = "inverter_layout:inverter_layout",
-    parameters = "//blocks/inverter:inverter_parameters",
 )
 
 picture_explain_test(
@@ -1618,6 +1674,7 @@ py_test(
         "//blocks/inverter",
         "//blocks/inverter:inverter_parameters",
         "//blocks/inverter:inverter_py_pb2",
+        "//ledare/layout:references",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:gf180mcuD_signoff",
@@ -1711,8 +1768,8 @@ check_arguments_test(
         "--child-use=first|ledare.spec.data_spec:_main/blocks/inverter/inverter_hooks_spec.binpb|_main/blocks/inverter/inverter_gf180mcuD_requirements.txtpb",
         "--child=second|//blocks/buffer:inverter_x3|blocks.inverter.inverter:inverter|_main/blocks/buffer/inverter_x3_gf180mcuD_parameters.txtpb",
         "--child-use=second|ledare.spec.data_spec:_main/blocks/inverter/inverter_hooks_spec.binpb|_main/blocks/buffer/inverter_x3_gf180mcuD_requirements.txtpb",
-        "--other=//blocks/inverter:inverter|blocks.inverter.inverter:inverter|blocks.inverter.inverter_layout,blocks.inverter.inverter",
-        "--other=//blocks/buffer:inverter_x3|blocks.inverter.inverter:inverter|blocks.inverter.inverter_layout,blocks.inverter.inverter",
+        "--other=//blocks/inverter:inverter|blocks.inverter.inverter:inverter|blocks.inverter.inverter",
+        "--other=//blocks/buffer:inverter_x3|blocks.inverter.inverter:inverter|blocks.inverter.inverter",
     ],
     files = [
         "--child",
@@ -1798,6 +1855,9 @@ _STICK_DIAGRAMS = {
         "blocks.folded_cascode.FoldedCascodeParameters",
         ["gf180mcuD"],
     ),
+    # Written from its pictures for its port (proposals/stick_blocks.md,
+    # step 5), as the block had no diagram; in its package since.
+    "inverter": ("blocks.inverter.InverterParameters", _PDKS),
     "miller_ota": ("blocks.miller_ota.MillerOtaParameters", _PDKS),
     "mirror_bank": ("blocks.mirror_bank.MirrorBankParameters", _PDKS),
     "ota": ("blocks.ota.OtaParameters", _PDKS),
@@ -1822,6 +1882,7 @@ _STICK_FILES = {
     "buck_stage": "//blocks/buck_stage:buck_stage_diagram",
     "current_dac": "//blocks/current_dac:current_dac_diagram",
     "current_mirror": "//blocks/current_mirror:current_mirror_diagram",
+    "inverter": "//blocks/inverter:inverter_diagram",
     "mirror_bank": "//blocks/mirror_bank:mirror_bank_diagram",
     "ota": "//blocks/ota:ota_diagram",
     "power_switch": "//blocks/power_switch:power_switch_diagram",
@@ -1835,7 +1896,7 @@ _STICK_FILES = {
 _STICK_PICTURE_BLOCKS = [
     block
     for block in _STICK_DIAGRAMS
-    if block not in ("buck_stage", "current_dac", "current_mirror", "mirror_bank", "ota", "power_switch", "preamp")
+    if block not in ("buck_stage", "current_dac", "current_mirror", "inverter", "mirror_bank", "ota", "power_switch", "preamp")
 ]
 
 [
@@ -1848,8 +1909,8 @@ _STICK_PICTURE_BLOCKS = [
 ]
 
 # Each diagram's block's declared variants, by their targets' names in the
-# block's package: the block and its ledare_variants, each on the block's
-# PDKs. No other package declares a variant of these blocks.
+# block's package, or in the package that `_STICK_VARIANT_PACKAGES` gives:
+# the block and its ledare_variants, each on the block's PDKs.
 _STICK_VARIANTS = {
     "buck_stage": ["buck_stage"],
     "current_dac": ["current_dac"],
@@ -1862,6 +1923,10 @@ _STICK_VARIANTS = {
         "current_mirror_width4p4",
     ],
     "folded_cascode": ["folded_cascode"],
+    "inverter": [
+        "inverter",
+        "inverter_x3",
+    ],
     "miller_ota": ["miller_ota"],
     "mirror_bank": ["mirror_bank"],
     "ota": [
@@ -1880,11 +1945,28 @@ _STICK_VARIANTS = {
     ],
 }
 
+# The package of each variant that another package than its block's
+# declares, by its name: the inverter's second stage in the buffer, which
+# draws it at its widths, with the well tap between the rows on sky130A.
+_STICK_VARIANT_PACKAGES = {"inverter_x3": "buffer"}
+
 _STICK_VARIANT_FILES = {
     (block, variant, pdk): [
-        "//blocks/%s:%s_%s_parameters_binary" % (block, variant, pdk),
-        "//blocks/%s:%s_%s_schematic_circuit.binpb" % (block, variant, pdk),
-        "//blocks/%s:%s_%s_net_images.binpb" % (block, variant, pdk),
+        "//blocks/%s:%s_%s_parameters_binary" % (
+            _STICK_VARIANT_PACKAGES.get(variant, block),
+            variant,
+            pdk,
+        ),
+        "//blocks/%s:%s_%s_schematic_circuit.binpb" % (
+            _STICK_VARIANT_PACKAGES.get(variant, block),
+            variant,
+            pdk,
+        ),
+        "//blocks/%s:%s_%s_net_images.binpb" % (
+            _STICK_VARIANT_PACKAGES.get(variant, block),
+            variant,
+            pdk,
+        ),
         "//ledare/pdk:%s_descriptor_binpb" % pdk,
     ]
     for block, (_, pdks) in _STICK_DIAGRAMS.items()
@@ -2187,7 +2269,10 @@ _STICK_BLOCK_DEPS = {
     block: [
         "//blocks/folded_cascode:folded_cascode_library" if block == "folded_cascode" else "//blocks/" + block,
     ] + [
-        "//blocks/%s:%s_parameters" % (block, variant)
+        "//blocks/%s:%s_parameters" % (
+            _STICK_VARIANT_PACKAGES.get(variant, block),
+            variant,
+        )
         for variant in _STICK_VARIANTS[block]
     ]
     for block in _STICK_DIAGRAMS
@@ -2252,6 +2337,8 @@ _STICK_CHECK_SIZES = {
     # large's 900 s holds at a low load, so that one that no longer
     # finishes fails its variant within the test.
     "folded_cascode": "large",
+    # Its four variants on a PDK, DRC and LVS included, are small cells.
+    "inverter": "small",
     # Its lowering took 54 s once its correspondence's pairs stood at their
     # contacts' mirror places, which four times holds in medium's 300 s.
     "miller_ota": "medium",
@@ -2548,7 +2635,11 @@ py_test(
             variant,
             pdk,
             ":".join(["$(rlocationpath %s)" % f for f in _STICK_LAYOUT_FILES[(block, variant, pdk)][:2] + [
-                "//blocks/%s:%s_%s_parameters" % (block, variant, pdk),
+                "//blocks/%s:%s_%s_parameters" % (
+                    _STICK_VARIANT_PACKAGES.get(variant, block),
+                    variant,
+                    pdk,
+                ),
             ] + _STICK_LAYOUT_FILES[(block, variant, pdk)][2:]]),
         )
         for (block, variant, pdk) in _STICK_LAYOUT_FILES
@@ -2572,8 +2663,12 @@ py_test(
         for files in _STICK_LAYOUT_FILES.values()
         for f in files
     ] + [
-        "//blocks/%s:%s_%s_parameters" % key
-        for key in _STICK_LAYOUT_FILES
+        "//blocks/%s:%s_%s_parameters" % (
+            _STICK_VARIANT_PACKAGES.get(variant, block),
+            variant,
+            pdk,
+        )
+        for (block, variant, pdk) in _STICK_LAYOUT_FILES
     ]).to_list(),
     deps = [
         "//ledare:parameters_py_pb2",

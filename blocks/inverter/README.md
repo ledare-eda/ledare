@@ -6,8 +6,8 @@ that Ledare works on every PDK.
 - `inverter.schi`: the schematic, drawn
   ([schematic_format.md](../../docs/schematic_format.md)). A parent joins the
   input and the output at the cell's top edge (`edge = "top"`). The build writes
-  `inverter.py` from it, whose `inverter` is the generator that the layout and
-  the buffer import.
+  `inverter.py` from it, whose `inverter` is the generator that the buffer and
+  the tests import.
 - `inverter.bench`: the bench as data
   ([bench_format.md](../../docs/bench_format.md)): its fixtures, the input at a
   source that the transfer curve sweeps, the input's ideal edges of one cycle,
@@ -15,10 +15,11 @@ that Ledare works on every PDK.
   `driver(dut())`; a LogicTransfer of the input swept from ground to the supply,
   and a PropagationDelay and an EnergyPerCycle of the cycle, which plan one
   request.
-- `inverter_layout.py`: the layout, the PMOS above the NMOS, placed with
-  `Layout.place_rows` and routed from its
-  [routing picture](../../docs/pictures.md), `ROUTING`, or, where the parameters
-  ask for a well tap between the rows, `WELL_TAP` (see [Layout](#layout)).
+- `inverter.stk`: the layout, its [stick diagram](../../docs/stick_format.md),
+  which its BUILD names (`layout = "inverter.stk"`) and the framework's build
+  actions draw, with no Python of the block's: the PMOS above the NMOS, with a
+  well tap between the rows where the parameters ask for one (see
+  [Layout](#layout)).
 - `inverter.spec`: the spec as data: output levels, switching threshold and gain
   over corners, temperatures and supply; delay, the mean of the two edges',
   driving 10 fF over corners, and the energy that a cycle of the input, a rising
@@ -45,24 +46,29 @@ that Ledare works on every PDK.
 
 ## Layout
 
-The gates strap on m1 to one via between the rows, from which the input steps
+The layout is its stick diagram, `inverter.stk`, written from the two routing
+pictures that drew it before
+([The diagram against the picture](#the-diagram-against-the-picture)). Both
+rows' gates share one via between the rows, their gate straps facing each other
+on one wire (`gate(pmos, "a"), gate(nmos, "a")`), from which the input steps
 left on m2 to an m3 column from the bottom edge to the top, the whole column its
-pin (`@a↕`). The drains join on an m3 column that goes on up to the top edge as
-the output's pin. Both reach the top so that a parent joins one inverter's
-output to the next one's input where their pins overlap, as the buffer does with
-`Layout.connect`: for any second stage that the inverter draws, up to 7.8 times
-as wide as the first on gf180mcuD and, with the well tap below, 4.4 times on
-sky130A, where the rows' reach rule refuses it ([buffer](../buffer)). The
-input's pin spans its column so that they overlap whatever height each stage's
-rows take: with the rows' gaps in the lowering's one solve, the least span
-before the wires' length (decisions/authored_routing.md, "The lowering's
-objective is lexicographic: ..."), a second stage 4.3 times the first on sky130A
-stood its input's pin, at the top edge alone, above the first's output's, and
-the join had no overlap. `vdd`'s strap stands between the two pins, which keeps
-the input's column from running beside the output's: they couple 0.10 fF on
-sky130A and 0.05 fF on gf180mcuD (decisions/blocks.md, "Inverter").
+pin (`pin = True`). The drains join on an m3 column that goes on up to the top
+edge as the output's pin. Both reach the top so that a parent joins one
+inverter's output to the next one's input where their pins overlap, as the
+buffer does with `Layout.connect`: for any second stage that the inverter draws,
+up to 7.8 times as wide as the first on gf180mcuD and, with the well tap below,
+4.4 times on sky130A, where the rows' reach rule refuses it
+([buffer](../buffer)). The input's pin spans its column so that they overlap
+whatever height each stage's rows take: with the rows' gaps in the lowering's
+one solve, the least span before the wires' length
+(decisions/authored_routing.md, "The lowering's objective is lexicographic:
+..."), a second stage 4.3 times the first on sky130A stood its input's pin, at
+the top edge alone, above the first's output's, and the join had no overlap.
+`vdd`'s strap stands between the two pins, which keeps the input's column from
+running beside the output's: they coupled 0.10 fF on sky130A and 0.05 fF on
+gf180mcuD as the picture drew them (decisions/blocks.md, "Inverter").
 
-It leaves m3 and m4 open (`Layout.leave_open`), where the buffer runs its
+It leaves m3 and m4 open (its diagram's `leave_open`), where the buffer runs its
 supplies and its stages' joins over it: its own fill draws no squares and no
 mark there, the buffer's fills them around its wires, and its sign-off says that
 its results leave out what a parent draws there.
@@ -76,17 +82,14 @@ same height, and the cell's other shapes keep their margins from those edges
 yet. The margins take 0.26 µm of the cell's width on sky130A and 1.26 µm on
 gf180mcuD, whose n-well keeps 0.7 µm from each edge, half its spacing. Each
 supply has a strap, an m3 column from the bottom edge to the top, which lands on
-its tap's rail: `vdd`'s on the left, beyond the end of `vdd`'s rail, and `vss`'s
-on the right, beyond the end of `vss`'s, each on the rail's m1 taken on to it
-([pictures.md](../../docs/pictures.md#landings-on-a-rail)). The rails span only
-the rows, and the straps stand a column's pitch from the output's column, on the
-drains: beyond the rails' ends, but for `vdd`'s on gf180mcuD. That one stands
-0.185 µm within the end of its rail, as far within as a landing drawn beyond the
-bracket may (half the rail's height, less a grid step), and 0.075 µm beyond it
-on sky130A; `vss`'s stands 0.38 µm (gf180mcuD) and 0.505 µm (sky130A) beyond the
-end of its rail. The straps are the supplies' pins, not the rails: `connect`
-joins every pin of a net at one height, and the rails of two inverters of
-different sizes, as the buffer's are, stand at different heights.
+its tap's rail: `vdd`'s on the left and `vss`'s on the right. The rails span the
+rows, the taps' ends standing at one place, and `vss`'s strap stands beyond
+their right end, on the rail's m1 taken on to it; `vdd`'s stands within their
+left end on gf180mcuD, where the picture drew it 0.185 µm within its rail's end,
+and beyond it on sky130A, its column written once for each PDK (`when`). The
+straps are the supplies' pins, not the rails: `connect` joins every pin of a net
+at one height, and the rails of two inverters of different sizes, as the
+buffer's are, stand at different heights.
 
 Until pictures could land a strap there (proposals/routing_pictures.md, gap 2),
 each strap was fed on m2 from its transistor's source, and on sky130A the NMOS
@@ -106,24 +109,24 @@ tap, which sky130A holds blocks to at 6 µm (proposals/done/signoff.md, decision
 sky130A and 2.99 µm on gf180mcuD. A PMOS too wide for its one tap row to hold
 within it needs a tap on each side: at 6 µm the rows hold one up to 5.67 µm wide
 on sky130A, 2.7 times the parameters' widths, and refuse one of 5.78 µm, 6.055
-µm from its tap at its furthest. With `well_tap_between_rows` set, the layout
-draws its second picture, `WELL_TAP`, `ROUTING` with a well tap between the rows
-(`well`), its rail landing on `vdd`'s strap. The PMOS's gates strap to a via
-above it, an m2 column crosses its rail to the via below, to which the NMOS's
-gates strap, and the input's column, crossing the rail on m3, reaches down to
-there, so that its pin starts by the NMOS's gates, as in `ROUTING`. The buffer's
-second stage, `inverter_x3`, sets it on sky130A, where its 6.3 µm PMOS was 6.575
-µm from its tap, and is 3.715 µm with it, in a cell 0.525 µm taller
-([buffer](../buffer#its-stages)). It is a parameter, set by the parent that
-needs it on the PDK that needs it, rather than a picture chosen by the
+µm from its tap at its furthest. With `well_tap_between_rows` set, the diagram
+draws a well tap between the rows (`well`, `when = well_tap`), its rail landing
+on `vdd`'s strap. The rail stands between the two rows' gates, so they face each
+other on no wire: each row's gates have their own via and m2 wire to the input's
+column, which crosses the rail on m3, so that its pin reaches down to the NMOS's
+gates, as without it. The buffer's second stage, `inverter_x3`, sets it on
+sky130A, where its 6.3 µm PMOS was 6.575 µm from its tap, and is 3.715 µm with
+it ([buffer](../buffer#its-stages)). It is a parameter, set by the parent that
+needs it on the PDK that needs it, rather than a construction chosen by the
 descriptor's tap distance, which the layout would have to ask the rows before
 placing them (decisions/blocks.md, "The inverter draws a well tap between its
 rows where its parameters ask, ..."). At the inverter's own widths it would cost
 9.7 % of the cell on sky130A and 20 % on gf180mcuD, for a row that neither
-needs. `inverter_layout_test` draws it on both PDKs, at three times the widths,
-as no target draws it on gf180mcuD, and checks that sky130A's rows refuse the
-plain picture there. `//framework_tests:inverter_picture_test` checks that the
-edit tools keep both pictures' routing.
+needs. `inverter_layout_test` draws it from the diagram on both PDKs, at three
+times the widths, as no target draws it on gf180mcuD, and checks that sky130A's
+rows refuse the diagram without it there.
+`//framework_tests:inverter_stick_test` holds the rows, the gates' shared via,
+the open layers and the diagram's labels renamed drawing the same cell.
 
 The layout passes DRC and LVS on both PDKs. Its current spec results, before and
 after layout, are in its qualification table, which this renders from the spec
@@ -143,6 +146,44 @@ leaves 20 % of each limit after layout; on sky130A, its NMOS 1.3 µm wide since
 (see [Switching threshold](#switching-threshold)), 43.6 ps, 40 %. As the
 buffer's first stage it drives more than 10 fF, and the buffer judges its delay
 there by this limit scaled to that load ([buffer](../buffer#its-stages)).
+
+## The diagram against the picture
+
+`inverter.stk` was written from `ROUTING` and `WELL_TAP`, the two routing
+pictures of the layout module that drew the block before
+(proposals/stick_blocks.md, step 5), and held to them by
+`//framework_tests:stick_pictures_test` until it became the layout. It states
+what the module stated beside its pictures: `abut("left", "right")`,
+`leave_open("m3", "m4", ...)`, and the parameters' single cuts, which its
+`single_cuts` states now, as a diagram's block's parameters state none: `vdd`'s
+on gf180mcuD, where the lowering keeps one cut at the supply's landing beside
+the PMOS's output access unstated too, and `a`'s and `vdd`'s with the well tap
+on sky130A, inverter_x3's, whose second cuts would make its cell 32.05 and 31.94
+µm² rather than 30.96 µm².
+
+It differs from the pictures where a diagram can't say what they drew:
+
+- With the well tap, the picture took the PMOS's gates across the tap's rail to
+  the NMOS's via by an m2 link. The diagram can't write the link, and the rail
+  stands between the rows' gates, so each row's gates have their own wire to the
+  input's column, and `a`'s via2 holds two single cuts on sky130A, where it held
+  one.
+- The picture's brackets stood the input's column and `vdd`'s strap within the
+  transistor rows and `vss`'s tap but beyond `vdd`'s tap. The rows place both
+  taps' ends at one place and the NMOS's within them, so the input's column and
+  `vss`'s strap stand beyond every row's end, and `vdd`'s strap within them on
+  gf180mcuD and beyond them on sky130A.
+
+| Cell | Picture | Diagram |
+| -- | -: | -: |
+| inverter, gf180mcuD | 3.705 × 7.44 µm, 27.57 µm² | 3.76 × 7.44 µm, 27.97 µm² |
+| inverter, sky130A | 3.42 × 6.545 µm, 22.38 µm² | 2.70 × 6.80 µm, 18.36 µm² |
+| inverter_x3, gf180mcuD | 3.705 × 14.48 µm, 53.65 µm² | 3.76 × 14.48 µm, 54.44 µm² |
+| inverter_x3, sky130A | 2.92 × 11.81 µm, 34.49 µm² | 2.595 × 11.93 µm, 30.96 µm² |
+
+The spec after layout moves by at most about 1.1 %: the energy budget on
+sky130A, 52.02 against 51.44 fJ, which takes it from 79.4 % to 80.3 % of its
+64.8 fJ limit; its delay there moves 0.9 %. Every expectation passes as before.
 
 ## Switching threshold
 
@@ -357,18 +398,23 @@ what checked it and what came of it, is in its sign-off table, which
 
 ### End pads
 
-On gf180mcuD, 10 of the 14 cuts that go without the end pads that DMF.5 asks for
+On gf180mcuD, 8 of the 15 cuts that go without the end pads that DMF.5 asks for
 (the sign-off's "Route end pads", a guideline for manufacturing yield) are at
-`y`'s two vias on the drains, and so are 8 of `inverter_x3`'s 9: 18 of the
-buffer's 36, whose stages these are. The lowering stands each via's two cuts
-along y, along the drain's strip, as its pads' line ends prefer
-(decisions/authored_routing.md), so that each cut is the end of a narrow line on
-`m1` and `m2`; the two cuts' pads then stand nearer each other than the layer's
-space, a notch that a fill of `y`'s metal would close, but the fill would stand
-over the transistor's gate beside the strip, so neither pad is drawn. The layout
-states nothing for it, as each remedy trades something else for a line that was
-not OK before either (4 cuts went without, against 14): one cut at each of the
-two vias (`single_cuts`) leaves 1 without, 1 in `inverter_x3` and 11 in the
+`y`'s two vias on the drains, and so are 8 of `inverter_x3`'s 13: 16 of the
+buffer's 28, whose stages these are. Since the diagram draws the block, each of
+those cuts' pads on m2 wants the room of its neighbour's, and neither takes it,
+so that the relaxed cut enclosure (G13) rates them Not OK too, 8 cuts in each
+stage; as the picture drew them, a pad's fill stood over the gate (the notch
+below). It is gf180mcuD's room for end pads, which !801, in review, takes up,
+not the diagram's, so the diagram states nothing for it. The lowering stands
+each via's two cuts along y, along the drain's strip, as its pads' line ends
+prefer (decisions/authored_routing.md), so that each cut is the end of a narrow
+line on `m1` and `m2`; the two cuts' pads then stand nearer each other than the
+layer's space, a notch that a fill of `y`'s metal would close, but the fill
+would stand over the transistor's gate beside the strip, so neither pad is
+drawn. As the picture drew it, each remedy traded something else for a line that
+was not OK before either (4 cuts went without, against 14): one cut at each of
+the two vias (`single_cuts`) leaves 1 without, 1 in `inverter_x3` and 11 in the
 buffer, at no area, but makes each a connection by one cut, which the redundant
 cuts' guideline counts; two cuts along x leaves 6, 5 and 22, in cells 8 to 9 %
 larger.

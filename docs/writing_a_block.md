@@ -10,9 +10,9 @@ blocks/inverter/
   README.md               what it is
   inverter.proto          the types of its parameters and requirements
   inverter.schi           schematic, drawn
-  inverter_layout.py      layout generator
+  inverter.stk            layout, a stick diagram
   inverter_layout_golden.txtpb
-                          hashes of what the layout generator draws
+                          hashes of what its layout draws
   inverter.bench          measurements, as data
   inverter.spec           what it must do, as tests, as data
   inverter_format_test.rs holds the bench and the spec to their format
@@ -253,7 +253,7 @@ schematic(
 ```
 
 The build reads the file in a build action and writes the block's generator from
-it, `inverter.py`, which the layout and the tests import
+it, `inverter.py`, which the tests and other blocks' code import
 ([schematic_format.md, The Python that imports its generator](schematic_format.md#the-python-that-imports-its-generator)).
 
 - The drawing syntax is in [schematic_syntax.md](schematic_syntax.md). Ports are
@@ -1001,128 +1001,125 @@ expect(drop, "drop_budget", holds=SUPPLY_WIRING).at_most(budget)
 A floor that checks a cost's measurement has the measurement's plain name, as
 `supply_current` checks the OTA's bias: `energy`, `capacitance`.
 
-## Layout generator
+## Layout
 
-A function from the block's parameters to its layout, drawn with
-`ledare.layout.layout`. The transistors are placed in rows, written in Python
-from the top down, and routed from a [routing picture](pictures.md), a drawing
-of the wires on the placed rows, in `ledare.layout.routing.pictures`. Block code
-may also import the routing package, `ledare.layout.routing` (see
-[routing.md](routing.md)), but no other layout module:
+A leaf block's layout is its [stick diagram](stick_format.md), `<block>.stk`: a
+text of its rows and routing, which its BUILD names (`layout = "inverter.stk"`)
+and the framework's build actions draw, with no Python of the block's
+([layout.md](layout.md#drawing-a-block-from-its-stick-diagram)). A block that
+places other blocks, as the buffer does, has a layout generator in Python, a
+function from its parameters to its layout drawn with `ledare.layout.layout`
+(see [Blocks of blocks](#blocks-of-blocks)), and so do the blocks that still
+draw from a [routing picture](pictures.md), until they are ported
+([proposals/stick_blocks.md](proposals/stick_blocks.md)). The inverter's
+diagram:
 
 ```python
-# The gates strap on m1 to one via between the rows, from which a steps
-# left on m2, under vdd's strap, to its pin (A), up to the top edge. The
-# drains join on y's column (Y), which goes on up to the top edge as its
-# pin. So a parent joins both at the top, with vdd's strap between them.
-# Each source straps on m1 to the rail of its tap, and each supply's strap
-# (V for vdd, W for vss), from the bottom edge to the top, lands on its
-# rail. The rails span only the rows, and the straps stand a column's pitch
-# from y's column, on the drains, beyond the rails' ends but for vdd's on
-# gf180mcuD, so each lands beyond its tap's bracket, on the rail's m1
-# taken on to it (pictures.md, "Landings on a rail"). The rails go on to
-# the left and right edges, to meet a neighbour's.
-ROUTING = """
-                A     V            Y         W
-top             ↑     ↑            ↑         ↑
-                ║@a   ║@vdd↕       ║@y  @vss↕║
-vdd          ←──║─────•─[─ vdd ────║─────────║─]→
-pmos          [ ║     ║ vdd.sd↑    ║         ║ ]  # MP
-              [ ║     ║      y.sd↓ •         ║ ]
-              [ ║     ║  a.g       ║         ║ ]
-                ║     ║   │        ║         ║
-                •━━━━━║━━━•        ║         ║
-                      ║   │        ║         ║
-nmos          [       ║  a.g       ║         ║ ]  # MN
-              [       ║      y.sd↓ •         ║ ]
-              [       ║ vss.sd↓              ║ ]
-vss          ←[───────║── vss ─────────────]─•──→
-                      ║                      ║
-bottom                ↓                      ↓
-"""
+gf180 = pdk() == "gf180mcuD"
+sky130 = pdk() == "sky130A"
+well_tap = p().well_tap_between_rows
 
-
-# The rows' gaps, top to bottom, auto but on gf180mcuD, where the PMOS
-# stands at least 180 nm below its tap, 20 nm more than the rules ask,
-# which the buffer needs and no lowering of the inverter derives: in a
-# wide NMOS, the drain's via, which y's column pulls up, pushes the gates'
-# via up (by 20 nm at 4.95 times the parameters' widths), and with it the
-# bottom of a's pin; the 20 nm kept the buffer's stages' pins overlapping
-# for a second stage up to 4.95 times as wide as the first, rather than
-# 4.9, when the gates' heads held one contact; with two, up to 5.5 times
-# (decisions/blocks.md, "Inverter"). Elsewhere the routing
-# fits as near as the rules let the rows be.
-_GAPS: dict[str, list[Gap]] = {"gf180mcuD": [at_least(180), auto, auto]}
-
-
-@layout(schematic=inverter)
-def inverter_layout(p: InverterParameters, layout: Layout) -> None:
-    """The PMOS above the NMOS, each beside the tap of its bulk, drawn so
-    that a parent may abut it on the left and right."""
-    native = layout.place_rows(
-        tap("vdd", name="vdd"),
-        row("MP", name="pmos", sd="up"),
-        row("MN", name="nmos", sd="down"),
-        tap("vss", name="vss"),
-        gaps=_GAPS.get(layout.pdk.name, ()),
-    )
-    layout.abut("left", "right")
-    draw(layout, expand(parse(ROUTING), native, name="inverter"), native)
+layout(
+    frames = [
+        frame(
+            columns = [
+                a_pin := column("a", to = ["top", "bottom"], pin = True),
+                vdd_pin := column("vdd", to = ["top", "bottom"], pin = True, when = sky130),
+                left_end(vdd, pmos, well, nmos, vss),
+                vdd_pin := column("vdd", to = ["top", "bottom"], pin = True, when = gf180),
+                y_pin := column("y", to = "top", pin = "top"),
+                right_end(vdd, pmos, well, nmos, vss),
+                vss_pin := column("vss", to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                vdd := rail("vdd", contacts(pmos, "vdd"), vdd_pin, to = ["left", "right"]),
+                pmos := row(
+                    "MP",
+                    below = [
+                        t_y_pmos := track(wire("y", [contacts(pmos, "y"), y_pin])),
+                        t_a_pmos := track(wire("a", a_pin, gate(pmos, "a")), when = well_tap),
+                    ],
+                    sd = "up",
+                ),
+                t_a := track(
+                    wire("a", a_pin, gate(pmos, "a"), gate(nmos, "a")),
+                    when = not well_tap,
+                ),
+                well := rail("vdd", vdd_pin, to = ["left", "right"], when = well_tap),
+                nmos := row(
+                    "MN",
+                    above = [t_a_nmos := track(wire("a", a_pin, gate(nmos, "a")), when = well_tap)],
+                    below = [t_y_nmos := track(wire("y", [contacts(nmos, "y"), y_pin]))],
+                    sd = "down",
+                ),
+                vss := rail("vss", contacts(nmos, "vss"), vss_pin, to = ["left", "right"]),
+            ],
+        ),
+    ],
+    statements = [
+        abut("left", "right"),
+        leave_open(
+            "m3",
+            "m4",
+            why = """
+                a chain of inverters, the buffer's, runs its supplies and its stages' joins over
+                them on m3 and m4
+            """,
+        ),
+        single_cuts(["vdd"], when = gf180),
+        single_cuts(["a", "vdd"], when = sky130 and well_tap),
+    ],
+)
 ```
 
-- `place_rows` places the schematic's devices, at its sizes, and their contacts,
-  with no wires. Each row string names its devices left to right, and `|` makes
-  two halves that are mirror images (`row("M1 | M2")`). `sd` names the side of
-  the row away from its gate contacts: `sd="up"` puts them below the row. `tap`
-  rows tie the bulks. `gaps` say how far apart the rows stand, top to bottom:
-  normally `auto`, as near as the rules let them and as far apart as the routing
-  needs, which the lowering derives, and which omitting `gaps` means. State one
-  only where something else sets it, such as a parent's pins: `at_least(n)` for
-  a least, as the inverter's 180 nm on gf180mcuD keep the buffer's stages' pins
-  overlapping, which the routing may widen, and a number of nm to pin it; say
-  why, as the comment above `_GAPS` does (see
-  [routing.md](routing.md#native-transistor-rows)).
-- The picture draws the routing on those rows, and its comment says what it
-  draws: a band `name [ ... ]` per row, labels for a row's contacts (`y.sd`, the
-  sources and drains on `y`; `a.g`, the gates on `a`), each with an arrow for
-  the way its `m1` leaves the contacts to what the label touches (`y.sd↓ •`:
-  down to that via; `vdd.sd↑`, touching nothing: up to the tap's rail), a line
-  style per layer (`│` m1, `━` m2, `║` m3), vias `•`, and ports `@y`. A via
-  beside a rail lands on it, and the rail drawn beyond its tap's bracket is
-  taken on to the landings there (`]─•──→`). Positions say only what is above,
-  below, left or right of what. An arrow at the picture's edge takes a run on to
-  the cell's edge: each pin reaches the edge where the schematic says a parent
-  joins its port, each rail goes on to the cell's sides, and each supply is a
-  strap from the bottom edge to the top (`@vdd↕`). It is a constant of the
-  module, where `bazel run //:format` finds it: write it in ASCII if you like,
-  and the formatter keeps it in Unicode.
-- `draw` sizes and places the wires by the PDK's rules on the placed rows; a
-  picture that doesn't fit fails, naming its cells. `:inverter_picture_explain`
-  prints what each element became, and the edit tool inserts and moves columns
-  and lines (see [Reading and editing](pictures.md#reading-and-editing)).
-- The inverter's module keeps a second picture, `WELL_TAP`, `ROUTING` with a
-  well tap between the rows, which the file's function draws instead where its
-  parameters ask (`well_tap_between_rows`), as the buffer's second stage does on
-  sky130A, whose tap distance its PMOS needs it for; the quote above leaves out
-  that branch and `place_inverter`, into which the file moves the rows. Rows are
-  Python values, which a parameter can choose between, and so is the picture
-  that routes them (see [layout.md](layout.md#rows)).
-- `layout.abut("left", "right")` keeps the boundary rule at those sides: every
-  shape but the rails keeps its margin from them, so that a parent may abut the
-  cell there, and the rails of cells abutted there meet where they stand at one
-  height (see
-  [Cells that abut their neighbours](layout.md#cells-that-abut-their-neighbours)).
-  The buffer below places its inverters side by side instead.
+- `rows` are read from the top down. `rail(net, ...)` is a row of taps with its
+  metal 1 rail, and `contacts(pmos, "vdd")` straps that row's `vdd` contacts to
+  it; `row("MP", sd = "up")` a row of transistors, its pattern naming its
+  devices left to right (`|` makes two halves that are mirror images,
+  `row("M1 | M2")`), `sd` the side of the row away from its gate contacts. The
+  schematic and the parameters size the devices and count their fingers.
+- `track(wire(...))` is a horizontal wire, on m2 unless `layer` says otherwise,
+  between the rows where `rows` lists it, or over a row's outline where the
+  row's `above` or `below` lists it. A wire lists what it joins left to right: a
+  column (`a_pin`), a row's contacts of a net (`contacts(pmos, "y")`), its gate
+  straps (`gate(pmos, "a")`); brackets hold a column among the contacts
+  (`[contacts(pmos, "y"), y_pin]`: `y_pin` lands on the drain). Two rows'
+  contacts, or gate straps, that face each other on one wire share a via, as the
+  inverter's gates do.
+- `columns` are read left to right: `column(net)` is a vertical wire on m3, run
+  on to the cell's edges by `to` and made its net's pin by `pin`; `left_end` and
+  `right_end` are the rows' ends, which a column stands within or beyond as
+  written. A rail lands each column that it lists, and its metal 1 runs on to
+  one beyond its ends, and on to the cell's sides by `to`.
+- `when` makes an entry exist only in the variants where its condition holds, a
+  formula bound at the top from the parameters (`p()`) and the PDK (`pdk()`):
+  the well tap between the rows that `well_tap_between_rows` asks for, and
+  `vdd`'s strap within the rows' ends on gf180mcuD and beyond them on sky130A,
+  one label written for each, as at most one exists in a variant.
+- `statements` state what the layout needs of the lowering and the cell:
+  `abut("left", "right")` keeps the boundary rule at those sides, so that a
+  parent may abut the cell there, and the rails of cells abutted there meet
+  where they stand at one height (see
+  [Cells that abut their neighbours](layout.md#cells-that-abut-their-neighbours));
+  `leave_open("m3", "m4", why = ...)` leaves those layers to a parent, its own
+  fill drawing none there, as the buffer routes over it (see
+  [Fill](layout.md#fill)); `single_cuts` keeps one cut at the vias of those
+  nets, whose reasons the BUILD gives. [stick_format.md](stick_format.md)
+  defines every word.
+
+The lowering sizes and places the wires by the PDK's rules on the placed rows,
+and a diagram that it can't draw fails at the diagram's places.
+`:inverter_<pdk>_stick` shows each build step's outputs, and
+`:inverter_stick_edit` edits the diagram's tracks
+([layout.md](layout.md#drawing-a-block-from-its-stick-diagram)).
+
 - `layout.instance` and `layout.connect` place and join other blocks' layouts
   (see [Blocks of blocks](#blocks-of-blocks)); `layout.resistors` and
   `layout.capacitor` draw PDK resistors and MIM capacitors (see
   [blocks/rc_lowpass](../blocks/rc_lowpass)), and a row of resistors or of a
-  capacitor among the rows of `place_rows`
-  (`resistors("R1 | R2", name="loads")`,
-  `capacitors("CC", name="cc", contacts="left")`) draws them where a picture
-  routes their terminals (see
-  [Passive terminals](pictures.md#passive-terminals)); `layout.add`, `via` and
-  `pin` draw shapes directly.
+  capacitor among a diagram's rows (`resistors(...)`, `capacitors(...)`), or of
+  `place_rows`', draws them where the routing takes their terminals;
+  `layout.add`, `via` and `pin` draw shapes directly.
 - A layout error names the nets of a short or an open, and shows the rows'
   description; see [When a layout fails](layout.md#when-a-layout-fails).
 - The layout is one cell named after the schematic's module, with the cells of
@@ -1130,8 +1127,8 @@ def inverter_layout(p: InverterParameters, layout: Layout) -> None:
   extracted netlist has the schematic's net names; extraction checks them: each
   extracted transistor must be on the nets its schematic device is on.
 
-[layout.md](layout.md) describes all of it, and [pictures.md](pictures.md) the
-pictures.
+[layout.md](layout.md) describes all of it, [stick_format.md](stick_format.md)
+the diagrams, and [pictures.md](pictures.md) the pictures.
 
 ### Looking at a layout
 
@@ -1202,9 +1199,7 @@ _SPEC_OF_DATA = spec_of_data(
 ledare_block(
     name = "inverter",
     srcs = [],
-    layout_deps = ["//ledare/layout/routing/pictures"],
-    layout_py = "inverter_layout:inverter_layout",
-    layout_py_srcs = ["inverter_layout.py"],
+    layout = "inverter.stk",
     schematic = "inverter.schi",
     parameters_type = "blocks.inverter.InverterParameters",
     spec = _SPEC_OF_DATA,
@@ -1226,17 +1221,18 @@ its bench instantiates and the descriptors of its messages, `spec_of_data(...)`
 for the inverter. A block not yet ported names its Python spec's class instead,
 `spec = "<block>_spec:<Block>Spec"`, its bench and its spec among `srcs`.
 
-The layout's code is apart from the rest: `layout_py_srcs` are its files, the
-layout generator's module and any that only it imports, and `layout_deps` what
-only they import, as the routing pictures. The programs of the block's checks
-that draw nothing, as the spec checks' planners, depend on the rest alone
-(`:inverter_schematic`), so that an edit of the layout's code reruns none of
-them; a generator, bench or spec that imports the layout's code, or a library of
-`layout_deps`, fails its type check ([decisions/blocks.md](decisions/blocks.md),
-"A block's layout code is apart from its other code, ..."). A leaf block drawn
-from a stick diagram names it with `layout = "<block>.stk"` instead of
-`layout_py`, and has no layout code
+`layout` names the block's stick diagram, and the block has no layout code
 ([layout.md, Drawing a block from its stick diagram](layout.md#drawing-a-block-from-its-stick-diagram)).
+A block whose layout is Python's names it with `layout_py` instead, as the
+buffer does (`layout_py = "buffer_layout:buffer_layout"`), and its code apart
+from the rest: `layout_py_srcs` are its files, the layout generator's module and
+any that only it imports, and `layout_deps` what only they import, as the
+routing pictures. The programs of the block's checks that draw nothing, as the
+spec checks' planners, depend on the rest alone (`:<block>_schematic`), so that
+an edit of the layout's code reruns none of them; a generator, bench or spec
+that imports the layout's code, or a library of `layout_deps`, fails its type
+check ([decisions/blocks.md](decisions/blocks.md), "A block's layout code is
+apart from its other code, ...").
 
 This creates `:inverter`, the block, which other blocks depend on to use its
 code, a spec test per PDK (`:inverter_sky130A`, `:inverter_gf180mcuD`) and
@@ -1272,13 +1268,13 @@ lists (DRC's test prints it instead), as textproto to its outputs,
 `<check>_report.txtpb` in
 `bazel-testlogs/blocks/inverter/inverter_sky130A_<check>/test.outputs/`. So a
 change to what the block lists reruns only its tests, and a check runs once for
-its test and whatever else reads its report. `picture_explain`, from the same
-file, makes `:inverter_picture_explain`, which prints what each element of the
-block's picture became (`blocks/inverter/BUILD.bazel`). The test that it
-explains on every PDK checks Ledare rather than the block, so
-`picture_explain_test` declares it in `framework_tests`
-(`:inverter_picture_explain_test`), with the other tests of Ledare that use real
-blocks (see its [README](../framework_tests/README.md)).
+its test and whatever else reads its report. Of a block that draws from a
+routing picture, `picture_explain`, from the same file, makes
+`:<block>_picture_explain`, which prints what each element of the picture became
+(`blocks/strongarm/BUILD.bazel`). The test that it explains on every PDK checks
+Ledare rather than the block, so `picture_explain_test` declares it in
+`framework_tests` (`:strongarm_picture_explain_test`), with the other tests of
+Ledare that use real blocks (see its [README](../framework_tests/README.md)).
 
 A block's spec is optional, as work before its spec: leave out `spec`
 (`blocks/dac_comparator`, which has no spec yet of what the DAC and the
@@ -1633,8 +1629,8 @@ checks. So if you judge the column wrong for a block at 125 °C, override it. A
 variant's are its own, and a parent's spec follows the parent's alone, also for
 its children's devices.
 
-Once for all PDKs, `:inverter_layout_golden` checks that what the layout
-generator draws from the parameters on each PDK has the hashes in
+Once for all PDKs, `:inverter_layout_golden` checks that what the layout draws
+from the parameters on each PDK has the hashes in
 `inverter_layout_golden.txtpb`, an entry per PDK: the block's own parameters
 only, as a size that no target declares needn't draw (what the picture layouts
 draw at other sizes is Ledare's, in `framework_tests`). It draws nothing itself:
@@ -1707,8 +1703,8 @@ takes an optional flag for them (`double_tail_inspection`'s
 `--parameters-file`). A test in `framework_tests` reads a block's parameters
 alike, from `//blocks/<block>:<block>_parameters`. A library's label also gives
 a block's parameters to `picture_explain`
-(`parameters = ":inverter_parameters"`), or a variant's, as the StrongARM's four
-tracks' explain binary takes `:strongarm_four_tracks_parameters`.
+(`parameters = ":strongarm_parameters"`), or a variant's, as the StrongARM's
+four tracks' explain binary takes `:strongarm_four_tracks_parameters`.
 
 A block states its parameters and requirements per process in four attributes of
 `ledare_block`, each keyed by the PDK's name: `parameters_files` and

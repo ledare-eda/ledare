@@ -3232,18 +3232,19 @@ stand 0.07 µm apart on sky130A, where `m3` needs 0.3 µm).
 inverter_x3 does on sky130A, so that its PMOS has a tap on each side.**
 inverter_x3's PMOS, 6.3 µm wide on sky130A, is 6.575 µm from its one tap row at
 its furthest, beyond sky130A's 6 µm (proposals/done/signoff.md, decision 4), and
-the buffer's with it, which places it. The second picture, `WELL_TAP`, is
-`ROUTING` with a well tap between the PMOS and the NMOS (`well`), its rail
-landing on `vdd`'s strap: the PMOS's gates strap to a via above it, an `m2`
-column crosses its rail to the via below, to which the NMOS's gates strap, as a
-join's `m1` straps can't cross it, and the input's column, crossing the rail on
-`m3`, reaches down to there, so that its pin starts by the NMOS's gates as
-`ROUTING`'s does. inverter_x3's PMOS is then 3.715 µm from its taps, 0.62 of 6
-µm, in a cell 0.525 µm taller, 29.76 µm² rather than 28.44 (4.7 %), and the
-buffer's cell is 61.18 µm² rather than 58.46. After layout inverter_x3's delay
-is 0.6 % longer, the buffer's slower edge 1.1 %, and its cycle takes 0.3 % more
-energy. The choice is a field of `InverterParameters`, `well_tap_between_rows`,
-which the inverter exposes to variants in other packages and inverter_x3 sets on
+the buffer's with it, which places it. Its stick diagram draws a well tap
+between the PMOS and the NMOS where the parameters ask (`well`,
+`when = well_tap`), its rail landing on `vdd`'s strap; the rail stands between
+the rows' gates, which then face each other on no wire, so each row's gates have
+their own via and wire to the input's column, which crosses the rail on `m3`, so
+that its pin reaches down to the NMOS's gates as without the tap ("The
+inverter's layout is its stick diagram, ...", below). inverter_x3's PMOS is then
+3.715 µm from its taps, 0.62 of 6 µm. As its picture drew it when this was
+decided, the cell was 0.525 µm taller, 29.76 µm² rather than 28.44 (4.7 %), the
+buffer's 61.18 µm² rather than 58.46, and after layout inverter_x3's delay 0.6 %
+longer, the buffer's slower edge 1.1 %, and its cycle took 0.3 % more energy.
+The choice is a field of `InverterParameters`, `well_tap_between_rows`, which
+the inverter exposes to variants in other packages and inverter_x3 sets on
 sky130A alone (All blocks, "Where one picture draws a block on both PDKs, ..."):
 it is the parent's, by its use's PDK and the stage's widths, and the layout
 doesn't take it from the descriptor's tap distance, which that entry rejects.
@@ -3270,6 +3271,43 @@ the buffer's spec before layout too, and `ROUTING` doesn't take it: the drains'
 contacts no longer stand in one column); a bound on `wp` in the layout that
 chose the picture (a figure of one PDK's in a layout that draws both, which a
 parent couldn't override).
+
+**The inverter's layout is its stick diagram, `inverter.stk`, which shares one
+via between its two rows' gates, states the layers that it leaves open, and with
+the well tap gives each row's gates a wire of its own.** It is written from its
+two pictures, `ROUTING` and `WELL_TAP`, and held to them by
+`stick_pictures_test` before it became the layout (proposals/stick_blocks.md,
+step 5). Two of the pictures' constructions needed Stick to say more: the layers
+left open for the buffer's wires over it, `leave_open("m3", "m4", ...)`
+(authored_routing.md, "A stick diagram states the layers that its block leaves
+open, ..."), and the one via between the rows on which both rows' gates join,
+which their gate straps, facing each other on `a`'s wire, share
+(authored_routing.md, "Two rows' contacts, or two rows' gate straps, that face
+each other on one wire share one via, ..."); without the second, a track for
+each row's gates made gf180mcuD's cells 0.295 µm taller, inverter_x3's 95.9 % of
+its area limit. Two it can't say: `WELL_TAP`'s `m2` link from the PMOS's gates
+across the tap's rail, which a diagram can't write beside the gates' via of an
+`m2` wire, so the PMOS's gates take a wire of their own to the input's column,
+on sky130A a second single via2 of `a`'s; and the brackets that stood the
+input's column and `vdd`'s strap beyond `vdd`'s tap but within the transistor
+rows and `vss`'s tap, where the rows place both taps' ends at one place and the
+NMOS's within them, so the input's column and `vss`'s strap stand beyond every
+row's end, and `vdd`'s strap within them on gf180mcuD, where the picture's stood
+0.185 µm within its rail's end, and beyond them on sky130A, its column written
+for each PDK under `when`. The cells: on gf180mcuD 3.76 × 7.44 µm, 27.97 µm²
+(+1.5 %, 0.055 µm wider), and inverter_x3's 54.44 µm², 94.1 % of its 57.875 µm²
+limit, against the picture's 92.7 %; on sky130A 18.36 µm² (−18 %) and 30.96 µm²
+(−10 %, 87.2 % of 35.5 µm², against 97.2 %). The single cuts that the parameters
+stated are the diagram's `single_cuts`: on gf180mcuD the lowering keeps `vdd`'s
+one cut unstated too, and on sky130A inverter_x3's second cuts would cost its
+cell 3.2 % for `vdd`'s and 3.5 % for `a`'s. The spec after layout moves by at
+most about 1.1 % (sky130A's energy budget, 79.4 % to 80.3 % of its limit); on
+gf180mcuD, `y`'s two cuts at each drain now contest their pads' room (DMF.5's
+route end pads, already Not OK, and the relaxed cut enclosure, G13, Not OK, 8
+cuts each), the end pads' room that the lowering's change in review (!801) takes
+up. *Rejected:* a track for each row's gates (above); two cuts along x at `y`'s
+vias, or single cuts there, which the README weighs ("End pads"), as the port
+changes no technique of the picture's.
 
 ## Power switch
 
@@ -3301,17 +3339,18 @@ gf180mcuD's 384 µm² and its 300 µm alternative, for a second picture of the s
 rows and routing, every later edit made twice and explain's comparison of the
 PDKs filled with their differences, where the 10 % leaves gf180mcuD 12 % of its
 area limit (that entry); a second picture that a parameter chooses on sky130A,
-as the inverter's is (that entry): the inverter keeps its plain picture for its
-own sizes, which need no tap row between its rows, but every size and use of the
-switch needs these tap rows on sky130A, so the plain picture would be there only
-for gf180mcuD's area, the picture per PDK above under another name; W on `m3` at
-the net's width, 1.5 µm, as this entry first had it (its ends the cell's top and
-bottom edges: 0.97 µm of sky130A's height and 0.82 µm of gf180mcuD's, 23 and 20
-µm² more than on `m4`, where its landings' pads on `m3` still set 0.22 µm of
-sky130A's); V going on down to land on all three rails (its landings stood
-beside G's via to each row's gate contact, which held the tap row 15 nm further
-from the row than sky130A's 6 µm let the lowering move it, so the cell didn't
-draw; at 15 µm it was 0.40 µm taller than with W on `m3`, 0.85 µm on gf180mcuD).
+as the inverter's was (that entry): the inverter keeps its plain construction
+for its own sizes, which need no tap row between its rows, but every size and
+use of the switch needs these tap rows on sky130A, so the plain picture would be
+there only for gf180mcuD's area, the picture per PDK above under another name; W
+on `m3` at the net's width, 1.5 µm, as this entry first had it (its ends the
+cell's top and bottom edges: 0.97 µm of sky130A's height and 0.82 µm of
+gf180mcuD's, 23 and 20 µm² more than on `m4`, where its landings' pads on `m3`
+still set 0.22 µm of sky130A's); V going on down to land on all three rails (its
+landings stood beside G's via to each row's gate contact, which held the tap row
+15 nm further from the row than sky130A's 6 µm let the lowering move it, so the
+cell didn't draw; at 15 µm it was 0.40 µm taller than with W on `m3`, 0.85 µm on
+gf180mcuD).
 
 **The power switch's layout is its stick diagram, which ties its substrate to
 `vss` with a row of the substrate's taps above its rows, `vss_tie`, and lands

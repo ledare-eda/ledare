@@ -9,6 +9,12 @@ load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
+# Why the single cuts that the inverter's stick diagram states remain
+# (`single_cuts`, blocks/inverter/inverter.stk), in inverter_x3 and in the
+# buffer, which places it, each with its item's exact count: on sky130A
+# each net's cost is inverter_x3's cell as the diagram draws it without
+# that net's `single_cuts`, the other's kept, measured on 2026-11-20; on
+# gf180mcuD the lowering keeps vdd's one cut there unstated too.
 _SINGLE_CUT_DECLINES = {
     "buffer": {
         "gf180mcuD": {"redundant_cuts": {
@@ -24,23 +30,23 @@ _SINGLE_CUT_DECLINES = {
         "sky130A": {"redundant_cuts": {
             "mid: mcon": {
                 "at_most": 2,
-                "why": "two contacts on the gates' heads and two cuts on a's vias make the cell 40.49 um^2, past the 35.5 um^2 that inverter_x3's requirements allow",
+                "why": "two contacts on the gates' heads and two cuts on a's vias make inverter_x3's cell on sky130A 32.05 um^2 rather than 30.96 um^2, its stick diagram drawn without a's `single_cuts`",
             },
             "mid: via1": {
                 "at_most": 2,
-                "why": "two contacts on the gates' heads and two cuts on a's vias make the cell 40.49 um^2, past the 35.5 um^2 that inverter_x3's requirements allow",
+                "why": "two contacts on the gates' heads and two cuts on a's vias make inverter_x3's cell on sky130A 32.05 um^2 rather than 30.96 um^2, its stick diagram drawn without a's `single_cuts`",
             },
             "mid: via2": {
-                "at_most": 1,
-                "why": "two contacts on the gates' heads and two cuts on a's vias make the cell 40.49 um^2, past the 35.5 um^2 that inverter_x3's requirements allow",
+                "at_most": 2,
+                "why": "two contacts on the gates' heads and two cuts on a's vias make inverter_x3's cell on sky130A 32.05 um^2 rather than 30.96 um^2, its stick diagram drawn without a's `single_cuts`",
             },
             "vdd: via1": {
                 "at_most": 2,
-                "why": "the supply's landing stands between native pins that the rows fix, with no room for a second cut's pad",
+                "why": "two cuts on the supply's landings make inverter_x3's cell on sky130A 31.94 um^2 rather than 30.96 um^2, its stick diagram drawn without vdd's `single_cuts`",
             },
             "vdd: via2": {
                 "at_most": 2,
-                "why": "the supply's landing stands between native pins that the rows fix, with no room for a second cut's pad",
+                "why": "two cuts on the supply's landings make inverter_x3's cell on sky130A 31.94 um^2 rather than 30.96 um^2, its stick diagram drawn without vdd's `single_cuts`",
             },
         }},
     },
@@ -58,23 +64,23 @@ _SINGLE_CUT_DECLINES = {
         "sky130A": {"redundant_cuts": {
             "a: mcon": {
                 "at_most": 2,
-                "why": "two contacts on the gates' heads and two cuts on a's vias make the cell 40.49 um^2, past the 35.5 um^2 that inverter_x3's requirements allow",
+                "why": "two contacts on the gates' heads and two cuts on a's vias make inverter_x3's cell on sky130A 32.05 um^2 rather than 30.96 um^2, its stick diagram drawn without a's `single_cuts`",
             },
             "a: via1": {
                 "at_most": 2,
-                "why": "two contacts on the gates' heads and two cuts on a's vias make the cell 40.49 um^2, past the 35.5 um^2 that inverter_x3's requirements allow",
+                "why": "two contacts on the gates' heads and two cuts on a's vias make inverter_x3's cell on sky130A 32.05 um^2 rather than 30.96 um^2, its stick diagram drawn without a's `single_cuts`",
             },
             "a: via2": {
-                "at_most": 1,
-                "why": "two contacts on the gates' heads and two cuts on a's vias make the cell 40.49 um^2, past the 35.5 um^2 that inverter_x3's requirements allow",
+                "at_most": 2,
+                "why": "two contacts on the gates' heads and two cuts on a's vias make inverter_x3's cell on sky130A 32.05 um^2 rather than 30.96 um^2, its stick diagram drawn without a's `single_cuts`",
             },
             "vdd: via1": {
                 "at_most": 2,
-                "why": "the supply's landing stands between native pins that the rows fix, with no room for a second cut's pad",
+                "why": "two cuts on the supply's landings make inverter_x3's cell on sky130A 31.94 um^2 rather than 30.96 um^2, its stick diagram drawn without vdd's `single_cuts`",
             },
             "vdd: via2": {
                 "at_most": 2,
-                "why": "the supply's landing stands between native pins that the rows fix, with no room for a second cut's pad",
+                "why": "two cuts on the supply's landings make inverter_x3's cell on sky130A 31.94 um^2 rather than 30.96 um^2, its stick diagram drawn without vdd's `single_cuts`",
             },
         }},
     },
@@ -261,19 +267,10 @@ ledare_variant(
             "wp": {"um": 7.5},
         },
         "sky130A": {
-            # The nets whose connections keep one cut at its sizes, each
-            # with what a second cut would cost, measured (routing.md,
-            # "Single cuts"); the inverter's own keep none here.
-            "single_cuts": [
-                {
-                    "nets": ["a"],
-                    "why": "two contacts on the gates' heads and two cuts on a's vias make the cell 40.49 um^2, past the 35.5 um^2 that inverter_x3's requirements allow",
-                },
-                {
-                    "nets": ["vdd"],
-                    "why": "the supply's landing stands between native pins that the rows fix, with no room for a second cut's pad",
-                },
-            ],
+            # Its single cuts at these sizes, with the well tap, a's and
+            # vdd's, are the inverter's stick diagram's (`single_cuts`,
+            # blocks/inverter/inverter.stk), and their reasons
+            # `_SINGLE_CUT_DECLINES`'.
             "well_tap_between_rows": True,
             "wn": {"um": 2.52},
             "wp": {"um": 6.3},
@@ -390,15 +387,31 @@ py_test(
     name = "buffer_layout_test",
     size = "small",
     srcs = ["buffer_layout_test.py"],
+    args = [
+        "--diagram=$(rlocationpath //blocks/inverter:inverter_diagram)",
+        "--descriptors=$(rlocationpath :buffer_parameters_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = [
+        ":buffer_parameters_descriptors",
+        "//blocks/inverter:inverter_diagram",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
     deps = [
         ":buffer",
         ":buffer_parameters",
         ":buffer_py_pb2",
         "//blocks/inverter",
         "//ledare/layout",
+        "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "@rules_python//python/runfiles",
     ],
 )
 
