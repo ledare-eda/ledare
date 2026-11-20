@@ -1,0 +1,306 @@
+"""A block's procedural layout drawn in the test's process as a tool draws
+it (script_layout.py, `ScriptLayout`): the host's program run on the
+variant's files, and the drawing step's script mode, on one transistor
+below the tap of its source and body, which copies no block, and the
+scripts of drawing/:
+
+- the script draws, its ports' pins those that it exports, and the
+  parameters' single cuts, which a script's block states, are stated, not
+  refused as a diagram's block's are;
+- a script that the host refuses fails at its places, its error shown with
+  the call of the script's function that made it (drawing/refused.star);
+- a conflict of the lowering's names each of the script's things with its
+  place, and shows each place's line and its callers, `called here`, the
+  orders' among them, made by a function of the script's
+  (drawing/conflict.star);
+- the pins' places that the parameters state are held to the script's
+  `pins_at` (drawing/pinned.star), and a script that places none where the
+  parameters state some is refused in a script's words;
+- a schematic that places blocks is refused, as a script draws a leaf;
+- a reference reads as the build writes it, and fails naming what it
+  lacks; and the host's errors name the script by its path in the source
+  tree.
+
+    script_test --host=<rlocation> --descriptors=<rlocation>
+        --script=<rlocation> ...
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+import unittest
+from pathlib import Path
+from typing import Any
+
+from python.runfiles import runfiles
+
+from ledare.layout.errors import LayoutError
+from ledare.layout.layout_test_pb2 import Pinned, Stated
+from ledare.layout.procedural import script_layout
+from ledare.layout.routing.lowering.metric import ConstraintError
+from ledare.layout.stick import diagram
+from ledare.parameters_pb2 import EdgePin, NoParameters, SingleCuts
+from ledare.pdk import pdk as pdk_lib
+from ledare.pdk.pdk import Pdk
+from ledare.schematic.schematic import (
+    Generator,
+    Netlist,
+    generator,
+    ground,
+    inout,
+    inp,
+)
+from ledare.tests.script_layout_test.drawn import drawn
+from ledare.units import nm
+
+_BLOCK = "//ledare/layout/procedural:transistor"
+
+# Where the parameters state the drain's pin, along the top edge: over the
+# drain's contact, from which its column rises straight.
+_PIN_NM = 400
+
+
+def _runfile(rlocation: str) -> Path:
+    files = runfiles.Create()
+    located = files.Rlocation(rlocation) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(f"{rlocation} is not in the runfiles")
+    return Path(located)
+
+
+class _Files:
+    """The test's files, from its arguments."""
+
+    host: Path
+    descriptors: Path
+    scripts: dict[str, Path]
+
+
+def _transistor(pdk: Pdk, netlist: Netlist) -> None:
+    """The transistor, its source and body on s."""
+    core = pdk.device_class("core")
+    nmos = core.nmos(w=2 * core.min_length_nm, l=core.min_length_nm)
+    netlist.add("M1", nmos, d="d", g="g", s="s", b="s")
+
+
+@generator(parameters=Stated, ports=[inout("d"), inp("g"), ground("s")])
+def stated(p: Stated, pdk: Pdk, netlist: Netlist) -> None:
+    """The transistor, at parameters that may state single cuts."""
+    _transistor(pdk, netlist)
+
+
+@generator(
+    parameters=Pinned,
+    ports=[inout("d", edge="top"), inp("g", edge="bottom"), ground("s")],
+)
+def pinned(p: Pinned, pdk: Pdk, netlist: Netlist) -> None:
+    """The transistor, at parameters that may state its pins' places."""
+    _transistor(pdk, netlist)
+
+
+@generator(parameters=NoParameters, ports=[inout("d"), inp("g"), ground("s")])
+def placing(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
+    """A block that places the transistor's block."""
+    netlist.add("X1", stated(Stated(), pdk), d="d", g="g", s="s")
+
+
+def _layout(
+    name: str, schematic: Generator[Any] = stated
+) -> script_layout.ScriptLayout:
+    """The script drawing/`name`.star as the block's procedural layout,
+    laying out `schematic`, its parameters read by layout_test.proto's
+    descriptors."""
+    return script_layout.ScriptLayout(
+        schematic,
+        diagram.Diagram(
+            _Files.scripts[name],
+            _Files.descriptors,
+            ("gf180mcuD",),
+            _BLOCK,
+            script=True,
+        ),
+        _Files.host,
+    )
+
+
+def _gf180() -> Pdk:
+    return pdk_lib.load("gf180mcuD")
+
+
+class DrawTest(unittest.TestCase):
+    def test_the_block_draws_from_its_script(self) -> None:
+        layout = _layout("transistor").draw(Stated(), _gf180())
+        self.assertEqual(sorted(p.net for p in layout.cell.pins), ["d", "g", "s"])
+
+    def test_the_parameters_single_cuts_are_stated(self) -> None:
+        """A script's block states its single cuts in its parameters, which
+        the host states before the script runs and the drawing states with
+        the rows' statements, as a layout generator states a Python
+        layout's: the cell records them, where a diagram's parameters that
+        state them are refused."""
+        given = Stated(single_cuts=[SingleCuts(nets=["d"], why="narrow")])
+        layout = _layout("transistor").draw(given, _gf180())
+        self.assertEqual(
+            [(list(s.nets), s.why) for s in layout.cell.single_cuts],
+            [(["d"], "narrow")],
+        )
+
+    def test_a_refusal_of_the_hosts_is_reported_at_its_place(self) -> None:
+        with self.assertRaises(script_layout.ScriptError) as raised:
+            _layout("refused").draw(Stated(), _gf180())
+        self.assertEqual(
+            str(raised.exception),
+            "//ledare/layout/procedural:transistor: its procedural layout fails in "
+            "the variant:\n"
+            "ledare/layout/procedural/refused.star:12:12: `width` is -1: a "
+            "segment's width is a whole number of nm from 0, 0 for its layer's "
+            "least\n"
+            "    return segment(\n"
+            "           ^^^^^^^^\n"
+            "ledare/layout/procedural/refused.star:23:1: called here\n"
+            '_column("d_column", drain.landing, -1)\n'
+            "^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+        )
+
+    def test_a_lowering_conflict_names_the_scripts_places_and_callers(self) -> None:
+        """The drain's and the gate's columns, made by a function of the
+        script's, ordered both ways round by another: each thing in the
+        conflict is named with its place, and after the notes each place's
+        line is shown with the call of the function that made it, `called
+        here`, the orders' among them, which the lowering's rows name as
+        their source."""
+        with self.assertRaises(ConstraintError) as raised:
+            _layout("conflict").draw(Stated(), _gf180())
+        said = str(raised.exception)
+        self.assertIn(
+            "order there: d_column (conflict.star:15:12) left of g_column "
+            "(conflict.star:15:12) on m3",
+            said,
+        )
+        column = 'segment(name, start, edge, layer = "m3", direction = direction)'
+        d_call = '_column("d_column", drain.landing, "top", "up")'
+        both = "_both_ways(d_column, g_column)"
+
+        self.assertIn(
+            "Where the script writes them:\n"
+            "conflict.star:15:12: d_column: the segment `d_column` on m3, from "
+            "`d_reach.via` up to `d_column_edge`\n"
+            f"    return {column}\n"
+            f"           {'^' * len(column)}\n"
+            "conflict.star:26:12: called here\n"
+            f"d_column = {d_call}\n"
+            f"           {'^' * len(d_call)}\n"
+            "conflict.star:15:12: g_column: the segment `g_column` on m3, from "
+            "`g_reach.via` down to `g_column_edge`\n",
+            said,
+        )
+        for name, line, call in (
+            ("there", 19, 'left_of(one, other, layers = ["m3"], name = "there")'),
+            ("back", 20, 'left_of(other, one, layers = ["m3"], name = "back")'),
+        ):
+            with self.subTest(order=name):
+                self.assertIn(
+                    f"conflict.star:{line}:5: {name}: the order `{name}` of ",
+                    said,
+                )
+                self.assertIn(
+                    f"    {call}\n"
+                    f"    {'^' * len(call)}\n"
+                    "conflict.star:35:1: called here\n"
+                    f"{both}\n"
+                    f"{'^' * len(both)}",
+                    said,
+                )
+
+    def test_the_stated_pins_are_held_to_the_scripts(self) -> None:
+        """The parameters' pins' places, which the script gives to
+        `pins_at`, are those that the drawing places; a script that places
+        no pins where the parameters state some is refused, in a script's
+        words."""
+        pdk = _gf180()
+        given = Pinned(pins=[EdgePin(port="d", at=nm(_PIN_NM))])
+        layout = _layout("pinned", pinned).draw(given, pdk)
+        (pin,) = [p for p in layout.cell.pins if p.net == "d"]
+        self.assertEqual(pin.rect.cx, _PIN_NM)
+        with self.assertRaisesRegex(
+            LayoutError,
+            r"//ledare/layout/procedural:transistor: the parameters state where "
+            r"its pins stand, but its procedural layout, transistor.star, doesn't "
+            r"place them there \(`pins_at`\): give the parameters' pins to the "
+            r"script's `pins_at`",
+        ):
+            _layout("transistor", pinned).draw(given, pdk)
+
+    def test_a_script_draws_a_leaf(self) -> None:
+        with self.assertRaisesRegex(
+            LayoutError, "a procedural layout draws a leaf block, which places no"
+        ):
+            _layout("transistor", placing).draw(NoParameters(), _gf180())
+
+    def test_the_cell_is_drawn_once(self) -> None:
+        layout = _layout("transistor")
+        pdk = _gf180()
+        self.assertIs(layout(Stated(), pdk), layout(Stated(), pdk))
+
+
+class ReferenceTest(unittest.TestCase):
+    def test_a_reference_reads_as_the_build_writes_it(self) -> None:
+        reference = (
+            "script:generator=ledare.tests.script_layout_test.drawn:drawn;"
+            "block=//blocks/x:x;script=x_layout.star;descriptors=p.binpb;"
+            "pdks=gf180mcuD,sky130A;host=script_layout"
+        )
+        found = script_layout.ScriptLayout.of(reference, lambda p: Path("/r") / p)
+        self.assertIs(found.schematic, drawn)
+        self.assertEqual(
+            found.script,
+            diagram.Diagram(
+                Path("/r/x_layout.star"),
+                Path("/r/p.binpb"),
+                ("gf180mcuD", "sky130A"),
+                "//blocks/x:x",
+                script=True,
+            ),
+        )
+        self.assertEqual(found.host, Path("/r/script_layout"))
+        self.assertEqual(found.name, "//blocks/x:x's x_layout.star")
+
+    def test_a_reference_that_lacks_a_field_fails(self) -> None:
+        with self.assertRaisesRegex(ValueError, "lacks descriptors, pdks"):
+            script_layout.ScriptLayout.of(
+                "script:generator=ledare.tests.script_layout_test.drawn:drawn;"
+                "block=b;script=s;host=h"
+            )
+        with self.assertRaisesRegex(ValueError, "'colour=red' is no field of it"):
+            script_layout.ScriptLayout.of("script:colour=red")
+        with self.assertRaisesRegex(ValueError, "is no procedural layout's"):
+            script_layout.ScriptLayout.of("stick:block=b")
+
+    def test_the_hosts_errors_name_the_script_by_its_path(self) -> None:
+        """The host names the script as the build's action names it, its
+        block's package and its file's name, wherever a tool finds it."""
+        for block, name in (
+            ("//blocks/x:x", "blocks/x/x_layout.star"),
+            ("@other//a/b:x", "a/b/x_layout.star"),
+        ):
+            script = diagram.Diagram(
+                Path("/runfiles/_main/x_layout.star"), Path("d"), (), block, script=True
+            )
+            self.assertEqual(script_layout.name_of(script), name)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    for flag in ("--host", "--descriptors"):
+        parser.add_argument(flag, required=True)
+    parser.add_argument("--script", action="append", default=[])
+    args, rest = parser.parse_known_args()
+    _Files.host = _runfile(args.host)
+    _Files.descriptors = _runfile(args.descriptors)
+    _Files.scripts = {Path(f).stem: _runfile(f) for f in args.script}
+    unittest.main(argv=[sys.argv[0], *rest])
+
+
+if __name__ == "__main__":
+    main()

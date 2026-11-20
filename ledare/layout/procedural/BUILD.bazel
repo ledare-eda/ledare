@@ -1,4 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/pdk:pdks.bzl", "PDKS")
@@ -93,6 +95,79 @@ rust_binary(
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
+    ],
+)
+
+# A block's procedural layout drawn (script_layout.py): the drawing step's
+# script mode, which the build's drawing action, Stick's own
+# (//ledare/layout/stick:stick_layout), calls, and `ScriptLayout`, which
+# runs the host's program on the variant's files and the drawing in a
+# tool's or a test's process. The host is given to it by its path, never
+# found by it.
+py_library(
+    name = "script",
+    srcs = ["script_layout.py"],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:cells",
+        "//ledare/layout:errors",
+        "//ledare/layout:statements",
+        "//ledare/layout:statements_py_pb2",
+        "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick/expansion:expansion_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/schematic",
+        "//tools/python:protobuf",
+    ],
+)
+
+# The descriptors of the parameters of ScriptLayout's test's schematics, as
+# a block on a script gets its code's (`name_parameters_descriptors`).
+descriptor_set(
+    name = "stated_descriptors",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = ["//ledare/layout:layout_test_proto"],
+)
+
+# ScriptLayout run in the test's process, as a tool runs it, on one
+# transistor below its tap and the scripts of drawing/: the block draws,
+# the parameters' single cuts are stated, a refusal of the host's and a
+# conflict of the lowering's stand at the script's places with their
+# callers, the parameters' pins are held to the script's, a script draws a
+# leaf, and the reference reads (script_test.py). Small: its draws take a
+# few seconds.
+py_test(
+    name = "script_test",
+    size = "small",
+    srcs = ["script_test.py"],
+    args = [
+        "--host=$(rlocationpath :script_layout)",
+        "--descriptors=$(rlocationpath :stated_descriptors)",
+    ] + [
+        "--script=$(rlocationpath %s)" % f
+        for f in glob(["drawing/*.star"])
+    ],
+    data = glob(["drawing/*.star"]) + [
+        ":script_layout",
+        ":stated_descriptors",
+    ],
+    deps = [
+        ":script",
+        "//ledare:parameters_py_pb2",
+        "//ledare:units",
+        "//ledare/layout:errors",
+        "//ledare/layout:layout_test_py_pb2",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/schematic",
+        "//ledare/tests/script_layout_test:drawn",
+        "@rules_python//python/runfiles",
     ],
 )
 

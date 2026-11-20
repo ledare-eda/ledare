@@ -46,8 +46,15 @@ proto_library(
     ],
 )
 
+# Visible to the procedural layouts' package too, whose `ScriptLayout`
+# reads the host's `Expanded` to draw it, as the drawing step reads a
+# diagram's, and none of the expansion's code.
 py_proto_library(
     name = "expansion_py_pb2",
+    visibility = [
+        ":users",
+        "//ledare/layout/procedural:__pkg__",
+    ],
     deps = [":expansion_proto"],
 )
 

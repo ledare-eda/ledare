@@ -195,10 +195,12 @@ def _generator(reference: str) -> Generator[Message]:
 
 class Drawer(Protocol):
     """What draws a block's layout in a tool's or a test's process: a
-    layout generator of Python's (`LayoutGenerator`), or a block's stick
+    layout generator of Python's (`LayoutGenerator`), a block's stick
     diagram drawn by the framework's chain of programs
-    (ledare/layout/stick/diagram.py, `DiagramLayout`). `name` names it in
-    errors, and `schematic` is the schematic generator that it lays out."""
+    (ledare/layout/stick/diagram.py, `DiagramLayout`), or a block's
+    procedural layout drawn so (ledare/layout/procedural/script_layout.py,
+    `ScriptLayout`). `name` names it in errors, and `schematic` is the
+    schematic generator that it lays out."""
 
     @property
     def name(self) -> str: ...
@@ -242,7 +244,7 @@ def child_layouts(
     for a child of the child in `first`) and its target's layout generator.
     A ValueError for a path given twice, or a child's child whose parent
     isn't given. Each reference is found by `resolve`, which a tool gives
-    so that a child drawn from its stick diagram is found too
+    so that a child drawn from its stick diagram or its script is found too
     (ledare/layout/references.py); by default a layout generator of
     Python's alone."""
     found: dict[str, Drawer] = {}

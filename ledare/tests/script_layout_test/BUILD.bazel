@@ -1,0 +1,428 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:block_info_test.bzl", "block_info_test")
+load("//ledare:layout_check_test.bzl", "layout_action_test")
+load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule")
+load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
+load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
+
+package(default_testonly = True)
+
+# Its pair's sources on their body at their row's ends, which no tap butts:
+# a fixture whose subject isn't the butted taps (gf180mcuD's LU.8,
+# ledare/signoff/butted_taps/butted_taps.py).
+_UNBUTTED = {
+    "butted_taps": {
+        device: {"why": "a fixture whose subject isn't the butted taps"}
+        for device in ("M1", "M2")
+    },
+}
+
+# Why the variant's narrow fingers keep one cut where its drains and its
+# sources connect, which its parameters state (`single_cuts`), as a
+# script's block states its single cuts; and so its listing of them, by
+# the PDK's contact: each drain's contact and the vias that the lowering
+# draws up from it to m3, the sources' three contacts, and the vias of the
+# ground's column on the rail's extension, one each.
+_NARROW = "the variant's narrow fingers hold one contact each"
+
+_NARROW_CUTS = {
+    pdk: {
+        "%s: %s" % (net, layer): {
+            "at_most": 3 if (net, layer) == ("vss", contact) else 1,
+            "why": _NARROW,
+        }
+        for net in ("outn", "outp", "vss")
+        for layer in (contact, "via1", "via2")
+    }
+    for pdk, contact in (
+        ("gf180mcuD", "contact"),
+        ("sky130A", "mcon"),
+    )
+}
+
+# The checks that have nothing to read in it: its spec declares no DC state
+# and no activity.
+_UNCHECKED = {
+    check: "a fixture of the procedural layouts' actions, which simulates nothing: its spec declares no DC state and no activity"
+    for check in ("electromigration", "hot_carriers", "narrow_poly", "poly_currents", "voltages")
+}
+
+proto_library(
+    name = "drawn_proto",
+    srcs = ["drawn.proto"],
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare:units_proto",
+    ],
+)
+
+py_proto_library(
+    name = "drawn_py_pb2",
+    deps = [":drawn_proto"],
+)
+
+# A block drawn from its procedural layout, drawn_layout.star, which its
+# BUILD names (`layout`): Ledare's own fixture of the framework's actions
+# that draw a block from its script (ledare/layout/procedural/
+# script_layout.py), whose layout, checks, golden, spec and sweep read and
+# draw it as a block's, with no Python of its own that draws.
+ledare_block(
+    name = "drawn",
+    srcs = [
+        "drawn.py",
+        "drawn_spec.py",
+    ],
+    generator = "drawn:drawn",
+    guideline_declines = {"gf180mcuD": _UNBUTTED},
+    layout = "drawn_layout.star",
+    parameters_files = {
+        "gf180mcuD": "parameters/gf180mcuD.txtpb",
+        "sky130A": "parameters/sky130A.txtpb",
+    },
+    spec = "drawn_spec:DrawnSpec",
+    unchecked = _UNCHECKED,
+    visibility = [
+        "//framework_tests:__pkg__",
+        "//ledare/layout/procedural:__pkg__",
+    ],
+    deps = [":drawn_py_pb2"],
+)
+
+# A declared variant of the block, which its script draws at the variant's
+# own parameters, in the variant's own actions: two narrow fingers a
+# transistor, whose one drain contact the script reaches by an access, the
+# other branch of its choice by the sizes; and its single cuts, which its
+# parameters state, the host states before the script runs, and the
+# drawing states with the rows' statements.
+ledare_variant(
+    name = "drawn_variant",
+    block = ":drawn",
+    guideline_declines = {
+        "gf180mcuD": _UNBUTTED | {"redundant_cuts": _NARROW_CUTS["gf180mcuD"]},
+        "sky130A": {"redundant_cuts": _NARROW_CUTS["sky130A"]},
+    },
+    parameters = {
+        pdk: {
+            "fingers": 2,
+            "single_cuts": [{
+                "nets": [
+                    "outn",
+                    "outp",
+                    "vss",
+                ],
+                "why": _NARROW,
+            }],
+            "w": {"um": w},
+        }
+        for pdk, w in (
+            ("gf180mcuD", 1.12),
+            ("sky130A", 0.84),
+        )
+    },
+    unchecked = _UNCHECKED,
+)
+
+# What the block's and its variant's `name` return of the script: its file,
+# which a variant takes from its block, and no layout generator.
+[
+    block_info_test(
+        name = name + "_block_info_test",
+        block = "//ledare/tests/script_layout_test:" + name,
+        generator = "ledare.tests.script_layout_test.drawn:drawn",
+        layout = "ledare/tests/script_layout_test/drawn_layout.star",
+        layout_script = "ledare/tests/script_layout_test/drawn_layout.star",
+        parameters_files = {
+            pdk: "ledare/tests/script_layout_test/%s_%s_parameters.txtpb" % (name, pdk)
+            for pdk in ("gf180mcuD", "sky130A")
+        },
+        processes = [
+            "gf180mcuD",
+            "sky130A",
+        ],
+        requirements_files = {
+            pdk: "ledare/tests/script_layout_test/%s_%s_requirements.txtpb" % (name, pdk)
+            for pdk in ("gf180mcuD", "sky130A")
+        },
+        simulations = json.encode(simulation_schedule()),
+        sources = ["ledare/tests/script_layout_test/drawn.py"],
+        spec = "ledare.tests.script_layout_test.drawn_spec:DrawnSpec",
+        symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
+        target_under_test = ":" + name,
+        unchecked = _UNCHECKED,
+    )
+    for name in ("drawn", "drawn_variant")
+]
+
+# The build's two actions of the script's block on a process: the host's,
+# which reads the script and the variant's files and writes what the
+# drawing reads; and the drawing, Stick's own step in its script mode,
+# `--script=` in place of `--diagram=`, which reads the script, to place a
+# conflict at its lines, and neither the nets' images nor pdk.proto's
+# descriptors, which only Stick's front end reads.
+layout_action_test(
+    name = "drawn_script_action_test",
+    arguments = ["--name=ledare/tests/script_layout_test/drawn_layout.star"],
+    block = "//ledare/tests/script_layout_test:drawn",
+    environment = {},
+    executable = "ledare/layout/procedural/script_layout",
+    inputs = {
+        "--circuit": "ledare/tests/script_layout_test/drawn_gf180mcuD_schematic_circuit.binpb",
+        "--descriptors": "ledare/tests/script_layout_test/drawn_parameters_descriptors.binpb",
+        "--parameters": "ledare/tests/script_layout_test/drawn_gf180mcuD_parameters.binpb",
+        "--parameters-text": "ledare/tests/script_layout_test/drawn_gf180mcuD_parameters.txtpb",
+        "--pdk-descriptor": "ledare/pdk/gf180mcuD.binpb",
+        "--script": "ledare/tests/script_layout_test/drawn_layout.star",
+    },
+    mnemonic = "LedareScriptLayout",
+    outputs = {
+        "--declarations": "ledare/tests/script_layout_test/drawn_gf180mcuD_layout_script_declarations.binpb",
+        "--expanded": "ledare/tests/script_layout_test/drawn_gf180mcuD_layout_script_expanded.binpb",
+        "--rows": "ledare/tests/script_layout_test/drawn_gf180mcuD_layout_script_rows.binpb",
+        "--rows-statements": "ledare/tests/script_layout_test/drawn_gf180mcuD_layout_script_rows_statements.binpb",
+        "--text": "ledare/tests/script_layout_test/drawn_gf180mcuD_layout_script_outputs.txt",
+    },
+    pdk = "gf180mcuD",
+    target_under_test = ":drawn_gf180mcuD_layout",
+)
+
+layout_action_test(
+    name = "drawn_layout_action_test",
+    absent = [
+        "--diagram",
+        "--images",
+        "--pdk-descriptors",
+    ],
+    arguments = [
+        "draw",
+        "--block=//ledare/tests/script_layout_test:drawn",
+        "--pdk=gf180mcuD",
+        "--pdks=gf180mcuD,sky130A",
+    ],
+    block = "//ledare/tests/script_layout_test:drawn",
+    environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
+    executable = "ledare/layout/stick/stick_layout",
+    gds = "ledare/tests/script_layout_test/drawn_gf180mcuD.gds",
+    inputs = {
+        "--circuit-in": "ledare/tests/script_layout_test/drawn_gf180mcuD_schematic_circuit.binpb",
+        "--declarations": "ledare/tests/script_layout_test/drawn_gf180mcuD_layout_script_declarations.binpb",
+        "--expanded": "ledare/tests/script_layout_test/drawn_gf180mcuD_layout_script_expanded.binpb",
+        "--rows": "ledare/tests/script_layout_test/drawn_gf180mcuD_layout_script_rows.binpb",
+        "--script": "ledare/tests/script_layout_test/drawn_layout.star",
+        "--statements": "ledare/tests/script_layout_test/drawn_gf180mcuD_layout_script_rows_statements.binpb",
+    },
+    mnemonic = "LedareLayout",
+    outputs = {
+        "--cells": "ledare/tests/script_layout_test/drawn_gf180mcuD_cells.binpb",
+        "--circuit": "ledare/tests/script_layout_test/drawn_gf180mcuD_circuit.binpb",
+        "--drawing": "ledare/tests/script_layout_test/drawn_gf180mcuD_drawing.binpb",
+        "--gds": "ledare/tests/script_layout_test/drawn_gf180mcuD_drawn.gds",
+        "--spice": "ledare/tests/script_layout_test/drawn_gf180mcuD.spice",
+    },
+    pdk = "gf180mcuD",
+    target_under_test = ":drawn_gf180mcuD_layout",
+    unread = [
+        "ledare/tests/script_layout_test/drawn_gf180mcuD_net_images.binpb",
+        "ledare/layout/stick/frontend/pdk_descriptors.binpb",
+    ],
+)
+
+# A block whose layout is both a script and Python, one whose layout is
+# both a script and a diagram, and a script's block that places children,
+# which fail to build, saying why and what to do: their `name`s alone,
+# made by the rule that a block's is.
+rules_for_tests.block(
+    name = "both",
+    block = "//ledare/tests/script_layout_test:both",
+    diagram_descriptors = ":drawn_parameters_descriptors",
+    layout = "ledare.tests.script_layout_test.drawn:drawn",
+    layout_script = "drawn_layout.star",
+    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
+    processes = ["gf180mcuD"],
+    tags = ["manual"],
+    deps = [":drawn_code"],
+)
+
+fails_to_build_test(
+    name = "both_test",
+    message = "//ledare/tests/script_layout_test:both: its layout is both a procedural layout, `layout = \"drawn_layout.star\"`, and Python, `layout_py = \"ledare.tests.script_layout_test.drawn:drawn\"`, but a block's layout is one or the other: keep `layout` and remove `layout_py` and `layout_py_srcs`",
+    target_under_test = ":both",
+)
+
+# A stick diagram's file, empty, which the block refuses before anything
+# reads it.
+genrule(
+    name = "script_and_diagram_stk",
+    outs = ["script_and_diagram.stk"],
+    cmd = "touch $@",
+    tags = ["manual"],
+)
+
+rules_for_tests.block(
+    name = "script_and_diagram",
+    block = "//ledare/tests/script_layout_test:script_and_diagram",
+    diagram = ":script_and_diagram.stk",
+    diagram_descriptors = ":drawn_parameters_descriptors",
+    layout_script = "drawn_layout.star",
+    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
+    processes = ["gf180mcuD"],
+    tags = ["manual"],
+    deps = [":drawn_code"],
+)
+
+fails_to_build_test(
+    name = "script_and_diagram_test",
+    message = "//ledare/tests/script_layout_test:script_and_diagram: its layout is both a stick diagram, `script_and_diagram.stk`, and a procedural layout, `drawn_layout.star`, but a block's layout is one of them",
+    target_under_test = ":script_and_diagram",
+)
+
+rules_for_tests.block(
+    name = "parent_drawn",
+    block = "//ledare/tests/script_layout_test:parent_drawn",
+    children = {"drawn": ":drawn"},
+    diagram_descriptors = ":drawn_parameters_descriptors",
+    layout_script = "drawn_layout.star",
+    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
+    processes = ["gf180mcuD"],
+    tags = ["manual"],
+    deps = [":drawn_code"],
+)
+
+fails_to_build_test(
+    name = "parent_drawn_test",
+    message = "//ledare/tests/script_layout_test:parent_drawn: it places other blocks (`children`), but its layout is a procedural layout, `layout = \"drawn_layout.star\"`, which draws a leaf block alone: draw it in Python with `layout_py` and `layout_py_srcs`",
+    target_under_test = ":parent_drawn",
+)
+
+proto_library(
+    name = "placing_proto",
+    srcs = ["placing.proto"],
+    deps = [":drawn_proto"],
+)
+
+py_proto_library(
+    name = "placing_py_pb2",
+    deps = [":placing_proto"],
+)
+
+# A block of Python's that places the block drawn from its script, whose
+# layout action places the cells that the child's own actions drew, given
+# to it as data (ledare/layout/child_cells.py). On gf180mcuD alone: on
+# sky130A the child's own fill is on m3 and m4, where `connect` would join
+# its pins, and a script draws nothing directly, so it leaves no layer open
+# (`Layout.leave_open`).
+ledare_block(
+    name = "placing",
+    srcs = [
+        "placing.py",
+        "placing_spec.py",
+    ],
+    children = {"drawn": ":drawn"},
+    generator = "placing:placing",
+    # Its own single cuts, which `connect` draws, one at each of the
+    # child's pins: two of `in` and of `out`, one of `vss`.
+    guideline_declines = {"gf180mcuD": {"redundant_cuts": {
+        "%s: via3" % net: {
+            "at_most": 1 if net == "vss" else 2,
+            "why": "connect joins the ports by one cut, as the fixture draws it",
+        }
+        for net in ("in", "out", "vss")
+    }}},
+    layout_py = "placing:placing_layout",
+    # None of its own: its child's are all its parameters.
+    parameters = {"gf180mcuD": {}},
+    spec = "placing_spec:PlacingSpec",
+    unchecked = _UNCHECKED,
+    deps = [":placing_py_pb2"],
+)
+
+# The parent's matching action reads the cells that the child's own
+# actions drew, which the parent's layout action placed, rather than
+# drawing the child again, its lowering's solve included: it is given
+# neither the child's layout nor its script.
+layout_action_test(
+    name = "placing_matching_report_test",
+    absent = [
+        "--child-layout",
+        "--known",
+    ],
+    arguments = [
+        "report",
+        "--layout=ledare.tests.script_layout_test.placing:placing_layout",
+        "--pdk=gf180mcuD",
+    ],
+    environment = SINGLE_CPU_ENV,
+    executable = "ledare/tests/script_layout_test/placing_gf180mcuD_matching_tool",
+    files = ["--tested=ledare/tests/script_layout_test/drawn_gf180mcuD_cells.binpb"],
+    inputs = {
+        "--cells": "ledare/tests/script_layout_test/placing_gf180mcuD_cells.binpb",
+        "--parameters-file": "ledare/tests/script_layout_test/placing_gf180mcuD_parameters.txtpb",
+    },
+    mnemonic = "LedareMatchingReport",
+    outputs = {"--report": "ledare/tests/script_layout_test/placing_gf180mcuD_matching_report.binpb"},
+    target_under_test = ":placing_gf180mcuD_matching_report",
+    unread = ["ledare/tests/script_layout_test/drawn_layout.star"],
+)
+
+# A golden test of the parent drawn in the test's process, as a sweep draws
+# it: the child drawn first, from its script, by the framework's steps run
+# in the process (`--child-layout`, ledare/layout/references.py), and its
+# cells given to the parent's layout. Its entries are the parent's own
+# golden's, as its layout actions drew it.
+layout_golden_test(
+    name = "placing_drawn_golden",
+    block = ":placing",
+    processes = ["gf180mcuD"],
+)
+
+# Golden tests of the block and its variant drawn in the test's process, as
+# a sweep draws them, which hold the drawings to those that their build's
+# actions drew: their entries are the block's and the variant's own
+# goldens'.
+layout_golden_test(
+    name = "drawn_drawn_golden",
+    block = ":drawn",
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+)
+
+layout_golden_test(
+    name = "drawn_variant_drawn_golden",
+    block = ":drawn_variant",
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+)
+
+# A sweep of the block (ledare/sweep), its script drawn at sizes that no
+# target declares, through layout, DRC, LVS and post-layout simulation of
+# its spec (drawn_sweep_test.py). Medium: two variants, each through
+# extraction.
+py_test(
+    name = "drawn_sweep_test",
+    size = "medium",
+    srcs = ["drawn_sweep_test.py"],
+    args = ["$(rlocationpath :drawn_sweep_arguments)"],
+    data = [
+        ":drawn_sweep",
+        ":drawn_sweep_arguments",
+    ],
+    deps = [
+        "//ledare/sweep",
+        "//ledare/sweep:sweep_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# A test of further scripts at the block's schematic draws each through
+# `ScriptLayout` (ledare/layout/procedural/script_layout.py) in its process: a
+# `ScriptLayout(drawn, Diagram(<script>, <descriptors>, <pdks>, <label>,
+# script = True), <host>)`, given the script's file, this block's
+# descriptor set (`:drawn_parameters_descriptors`) and the host
+# (`//ledare/layout/procedural:script_layout`) by their rlocation paths, as
+# //ledare/layout/procedural:script_test draws its own.

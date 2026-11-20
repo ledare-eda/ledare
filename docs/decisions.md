@@ -26,28 +26,33 @@ library must work with blocks in other projects. The DRC package lives in
 any of its users, Ledare included. Ledare's visibility is its users' package
 group, which enforces that direction. [Details](decisions/blocks.md#all-blocks).
 
-**Python for block code, but a schematic in code is a Starlark script, and a
-drawn schematic, a bench and a spec are data.** Layouts and measurement types
-share one language; tools that work only on protos may use another. A schematic
-in code is a script, `<block>.star`, which a Rust host evaluates in a build
-action, and a drawn schematic a file, `<block>.schi`, which a Rust front end
-reads in one; Python that imports either file's generator imports a module that
-the build writes; a block's code makes no generator in Python, which the guides
-teach and no check enforces. A block's bench and spec are files in the format of
-benches and specs (`<block>.bench`, `<spec>.spec`), which the runner, in Rust,
-reads and checks, and checks the block against, each type's program answering
-its calls: the OTA's since step 5 of proposals/measurements.md, every other
-block's at its port, its Python bench and spec until then. A block's stick
-diagram is no Python either: a `.stk` file, which people and agents read and
-write and Stick's front end, in Rust, types and checks. A drawn schematic's
-file, a diagram, a bench and a spec are written in Python's syntax, with none of
-Python's meaning. [Details](decisions/blocks.md#all-blocks);
+**Python for block code, but a schematic or a layout in code is a Starlark
+script, and a drawn schematic, a bench and a spec are data.** Layouts of
+Python's and measurement types share one language; tools that work only on
+protos may use another. A schematic in code is a script, `<block>.star`, which a
+Rust host evaluates in a build action, and a drawn schematic a file,
+`<block>.schi`, which a Rust front end reads in one; a layout in code is a
+procedural layout, a script, `<block>_layout.star`, which a Rust host evaluates
+in a build action, writing the layout's IR, which the drawing step lowers as it
+lowers a stick diagram's; Python that imports either file's generator imports a
+module that the build writes; a block's code makes no generator in Python, which
+the guides teach and no check enforces. A block's bench and spec are files in
+the format of benches and specs (`<block>.bench`, `<spec>.spec`), which the
+runner, in Rust, reads and checks, and checks the block against, each type's
+program answering its calls: the OTA's since step 5 of
+proposals/measurements.md, every other block's at its port, its Python bench and
+spec until then. A block's stick diagram is no Python either: a `.stk` file,
+which people and agents read and write and Stick's front end, in Rust, types and
+checks. A drawn schematic's file, a diagram, a bench and a spec are written in
+Python's syntax, with none of Python's meaning.
+[Details](decisions/blocks.md#all-blocks);
 [scripts](decisions/schematics.md#scripts), "A schematic in code is a script,
 ..." and "A block's code makes no generator in code, ...";
 [drawn schematics' files](decisions/schematics.md#drawn-schematics-files);
 [benches and specs](decisions/specs.md#the-format-of-benches-and-specs),
 [the runner](decisions/specs.md#the-runner);
-[stick diagrams](decisions/authored_routing.md#stick-diagrams).
+[stick diagrams](decisions/authored_routing.md#stick-diagrams);
+[procedural layouts](decisions/authored_routing.md#procedural-layouts).
 
 **Strict scope, enforced by the build.** Block code has no side effects, and
 generators never simulate: simulation is declared to the framework, and sizing
@@ -55,9 +60,10 @@ searches live outside block code. A purity test (an import allowlist, which
 admits the public routing packages and no other layout module beside
 `layout.layout`, and banned calls), a determinism test and ty enforce it. A
 schematic script's purity is its host's, which gives it no file, clock or
-environment, so it has no purity test, nor has a drawn schematic's file, data
-that calls nothing. [Details](decisions/blocks.md#all-blocks), "Strict scope,
-..." and "Optimizers live outside generators".
+environment, so it has no purity test, nor has a procedural layout, whose host
+gives it no more, nor a drawn schematic's file, data that calls nothing.
+[Details](decisions/blocks.md#all-blocks), "Strict scope, ..." and "Optimizers
+live outside generators".
 
 **Protobuf for Ledare's own data formats.** Text, named `.txtpb`, where people
 read or write the file, and binary, named `.binpb`, where only programs do.
@@ -68,8 +74,9 @@ binary, private to their package, and a block's parameters and requirements
 merged, so that an edit that changes no value, as a comment's, reruns that
 action alone. A block's stick diagram, `<block>.stk`, isn't protobuf: people and
 agents read and write it, as a text in Python's expression syntax; nor is a
-schematic script, `<block>.star`, Starlark that its host evaluates, nor a drawn
-schematic's file, `<block>.schi`, in Python's syntax, which its front end reads.
+schematic script, `<block>.star`, or a procedural layout, `<block>_layout.star`,
+Starlark that its host evaluates, nor a drawn schematic's file, `<block>.schi`,
+in Python's syntax, which its front end reads.
 [Details](decisions/blocks.md#all-blocks), "Ledare's own data formats are
 protobuf, ..." and "Block parameters and requirements use protobuf editions,
 ..."; [compiled](decisions/pdks_and_tools.md#pdks);
@@ -341,12 +348,15 @@ rebuilt on top of it.** Pictures are the default where they can state the
 construction; Python routing complements them. Stick diagrams, texts of a leaf
 block's rows and routing, which its BUILD names as its layout and the
 framework's build actions draw, are to replace the pictures as the blocks are
-ported; a block's layout is a diagram or Python, never both. The lowering sizes
-and places it by the PDK's rules without choosing a topology, layer or detour.
-It preserves stated orders and moves only within the placement freedoms that the
-layout declares. A block adopts it once qualified against its unchanged spec.
+ported; a procedural layout, a script that builds the same IR by a program,
+which the same actions draw, complements them where Python did; a block's layout
+is a diagram, a script or Python, one of them. The lowering sizes and places it
+by the PDK's rules without choosing a topology, layer or detour. It preserves
+stated orders and moves only within the placement freedoms that the layout
+declares. A block adopts it once qualified against its unchanged spec.
 [Details](decisions/authored_routing.md#authored-routing);
-[stick diagrams](decisions/authored_routing.md#stick-diagrams).
+[stick diagrams](decisions/authored_routing.md#stick-diagrams);
+[procedural layouts](decisions/authored_routing.md#procedural-layouts).
 
 **The lowering's input, the IR and the statements, and its objective are a
 stable contract.** A block states what its specs need, as the lowering models no

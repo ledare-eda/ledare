@@ -1,0 +1,291 @@
+# Procedural layouts
+
+A leaf block whose layout needs a program states it as a Starlark file,
+`<block>_layout.star`, which a Rust host evaluates in a build action: the
+block's parameters, its schematic's circuit and the PDK's rules in, the rows'
+declarations and the routing IR out, with no Python of the block's. The script
+declares its rows, places them once, reads the placed rows and the PDK's rules,
+and states its routing on them; the framework's drawing step lowers it, as it
+lowers a stick diagram's. This guide says how to write one. Why scripts are as
+they are is in
+[decisions/authored_routing.md, Procedural layouts](decisions/authored_routing.md#procedural-layouts).
+
+## When a layout is a script
+
+A leaf block's layout is a stick diagram ([stick_format.md](stick_format.md))
+wherever a diagram can state it: the diagram is data, which a reader reviews and
+the edit tools and the routing view read. A script is for what a diagram can't
+state: routes that the sizes choose between, read from the placed rows and the
+PDK's figures, and constructions that a loop or a function says better than a
+text that writes every thing out, as an image of one side made from the other. A
+block that places other blocks, draws passives or shapes directly, or needs
+`leave_open`, stays Python's (`layout_py`) until a level of its own says it.
+
+**A current limit: a parent can't route over a script's block on a layer that
+the block fills.** A block carries its own fill on every layer that its PDK
+fills, m3 and m4 among them on sky130A, and a script draws nothing directly, so
+it can't leave a layer open for a parent's routing (`Layout.leave_open`). A
+Python parent whose `connect` crosses such a child there fails `finish`, which
+names both; Ledare's fixture's parent is on gf180mcuD alone for it. A block that
+a parent routes over is checked with that parent on each of its PDKs before its
+layout becomes a script.
+
+## The file and its BUILD
+
+The script is `<block>_layout.star` in the block's package. Its first statement
+is a docstring that says what it draws. The BUILD names it as the block's
+`layout`, told from a diagram by its extension:
+
+```starlark
+ledare_block(
+    name = "drawn",
+    srcs = [
+        "drawn.py",
+        "drawn_spec.py",
+    ],
+    generator = "drawn:drawn",
+    layout = "drawn_layout.star",
+    ...
+    deps = [":drawn_py_pb2"],
+)
+```
+
+A block's layout is its diagram, its script or Python, one of them: a block
+whose BUILD names a script beside `layout_py`, or beside `children`, which a
+script can't place, fails to build, saying why. The build gathers the descriptor
+set of the protos of the block's code (`name_parameters_descriptors`), by which
+the host reads the parameters, so the BUILD names the script alone. A variant of
+the block (`ledare_variant`) draws with the block's script at its own
+parameters. `//ledare/tests/script_layout_test:drawn` is Ledare's own fixture: a
+matched pair over its tap, on both PDKs, with a variant, a Python parent that
+places it, and a sweep.
+
+## What it reads
+
+- **`p()`** and **`value_in`**, the block's parameters, read as a schematic
+  script reads them
+  ([schematic_scripts.md](schematic_scripts.md#what-it-reads)): a
+  `ledare.Length` as an int of nm, a field that isn't required and is unset as
+  None.
+- **`pdk()`**, the PDK's name, as a stick diagram's `pdk()`.
+- **`rules()`**, the PDK's rules as Ledare draws by them: `grid`, in nm, and
+  `width(layer)`, `area(layer)` in nm², `space(layer, other = None)`,
+  `drawn_space(layer, other = None)`, `enclosure(layer, other)`, of `sides` and
+  `ends`, `cut_between(below, above)`, of `name` and `size_nm`, and
+  `snap_up(nm)` and `snap_down(nm)`. A layer that the PDK lacks fails at the
+  call.
+- **`matched_nets(net)`**, the schematic's pair of `net` and its image, of `a`,
+  `b`, `capacitance` and `resistance`, as routing/assistance.py's `MatchedNets`
+  finds and checks it.
+- **The placed rows**, the value that `place_rows` gives, and the attributes of
+  the handles that the routing's words give (below).
+
+Nothing else: no file, clock or environment, no circuit beyond `matched_nets`,
+and no result of the lowering, which runs after the script, in the drawing's
+action. Starlark's own functions are there; f-strings, `print`, `struct`, `json`
+and `load` aren't.
+
+## The rows
+
+Before the rows are placed, a script declares them with Stick's words, each
+giving a value that states nothing until `place_rows` takes it. A row's name
+comes first, as Starlark can't see the name of the variable that holds it:
+
+| Word | By position | By keyword |
+| -- | -- | -- |
+| `row` | the row's name, its pattern | `sd`, `dummies = 0`, `butted = False` |
+| `rail` | the row's name, its net | `contact_rows = 1`, `width = None`, `ring = None` |
+| `resistors` | the row's name, its pattern | `turned = []` |
+| `capacitors` | the row's name, its pattern | `contacts` |
+| `least_gap`, `exact_gap` | two neighbouring rows' names, nm or None |  |
+| `place_rows` | a list of the rows, from the top down | `gaps = []` |
+
+A pattern is the rows' own, `"M1 | M2"`, `|` the axis, as Python's and a
+diagram's; a row's name is a name as Python reads one. **The rows are placed
+once:** `place_rows` places them by the rows' own placement, with the inputs
+that the schematic's intents and the statements before it give, checks their
+pairs against the schematic's, and gives the placed rows, whose `pins` are every
+pin of them by name, a contact's (`pair.outn.sd.2`), a tap row's rail
+(`ground.rail`) or a passive terminal (`chain.R0.a`), each with `name`, `net`,
+`layer` and `rect`, `rect` one of `x0`, `y0`, `x1`, `y1`, `cx` and `cy` in nm. A
+word that reads the rows before it, a row's word after it, a row that no
+`place_rows` takes and a second `place_rows` are errors at their calls.
+`least_spaces` of `"poly"` or `"diff"`, which the rows draw by, comes before it.
+
+## The routing
+
+After the rows are placed, each word makes things of the routing IR on them and
+writes them into the graph in the order of its calls, which the lowering breaks
+its ties by:
+
+| Word | By position | By keyword | Gives |
+| -- | -- | -- | -- |
+| `terminal` | its name | `source`, `native_area = False` | a node at a placed pin |
+| `contacts` | a row's name, a net |  | the row's contacts of the net, left to right |
+| `gate` | a row's name, a net |  | the row's gate straps of the net, left to right |
+| `bound` | a row's name |  | the row's bound, `row.<name>`, for orders |
+| `junction` | its name | `layer`, `reaching = False` | a junction |
+| `boundary` | its name | `layer`, `side` | a point at the cell's edge |
+| `via` | its name | `bottom`, `top`, `at = None`, `cuts = None` | a via |
+| `land` | its name, a collector | `top`, `cuts = None` | a via on the collector's track |
+| `segment` | its name, its start, its end | `layer`, `direction`, `width = 0`, `continues = False` | a straight segment |
+| `access` | its name, a terminal | `layer`, `side`, `cuts = None` | `landing`, its via, and `escape` |
+| `collect` | its name, a list of terminals | `layer`, `side`, `spine = None`, `spine_layer = None`, `cuts = None` | `taps`, `spine`, `accesses` and `buses` |
+| `image` | its name, a list of things | `kind`, `attach`, `about`, `free = []` | an image, whose `counterpart(thing)` is a thing's |
+| `export` | a port's net, a segment or a terminal | `run = False` | None |
+| `left_of`, `above` | two things or more | `layers = []`, `name = None` | None |
+
+- **A thing is a handle:** a word takes the handles that others give, so a
+  misspelt variable fails as a name that nothing binds, and a composite's parts
+  are its attributes, `reach.landing`, `track.taps[0]`. A handle compares and
+  hashes by its thing, so it keys a dict.
+- **Each thing that the graph names takes its name first,** any string that
+  doesn't begin with `$`, once: the IR is keyed by names, which statements,
+  tests and the lowering's reports read. A composite names its parts after its
+  own, an access's `<name>.via` and `<name>.escape`, a collector's
+  `<name>.via<i>`, `.escape<i>`, `.access<i>` and `.bus<i>`, an image's copies
+  `<image>.<thing>`.
+- **`image`** is the image of its things under `kind`, `"mirror_x"`,
+  `"mirror_y"` or `"half_turn"`, each of their terminals attached to its image
+  (`attach`, a dict), about the centre of two terminals (`about`), free on the
+  axes in `free`: one side is made from the other.
+- **`left_of` and `above`** are one order of their things, left to right or from
+  the top down, named `name` or else by their text. A graph's order from the
+  bottom up is `above` of its items reversed.
+- **A record is a dict,** and a function that gives a few things gives a tuple.
+
+The fixture's script, its pair's routing one side and its image:
+
+```python
+place_rows([
+    row("pair", "M1 | M2", sd = "down"),
+    rail("ground", "vss"),
+])
+
+[inp] = gate("pair", "inp")
+[inn] = gate("pair", "inn")
+outn = contacts("pair", "outn")
+outp = contacts("pair", "outp")
+
+def _drain(net, drains):
+    """The drain's contacts `drains`, of `net`, left below the row.
+
+    A drain of several contacts is collected on m2 and landed up to m3 on
+    its track, one of a contact is reached on m3: a choice by the sizes.
+    """
+    if len(drains) > 1:
+        track = collect(net + "_track", drains, layer = "m2", side = "down")
+        foot = land(net + "_foot", track, top = "m3")
+        made = [track, foot]
+    else:
+        reach = access(net + "_reach", drains[0], layer = "m3", side = "down")
+        foot = reach.landing
+        made = [reach]
+    bottom = boundary(net + "_bottom", layer = "m3", side = "bottom")
+    column = segment(net + "_column", foot, bottom, layer = "m3", direction = "down")
+    return made + [column], foot, column
+
+drain_made, foot, drain_column = _drain("outn", outn)
+side = image(
+    "outp_side",
+    drain_made,
+    kind = "mirror_x",
+    attach = dict(zip(outn, reversed(outp))),
+    about = (inp, inn),
+)
+export("outn", drain_column)
+export("outp", side.counterpart(drain_column))
+```
+
+## Statements
+
+A script states the layout's other statements with Stick's words, each checked
+at its call as `Layout.state` checks it: `spacing`, `width`, `same_metal`,
+`least_spaces`, `clear`, `shield`, `allow_unrelated_conductors`, `abut`,
+`pins_at` (`pins_at(p().pins)`, the parameters' `ledare.EdgePin`s), and
+`cut_choices`; and the values of choices that the lowering leaves open,
+`order(first, second, relation, layers = [])` and
+`side(via, other, relation, layer =, shape = None)`. A via's room for two cuts
+is `cuts = "two_x"` or `"two_y"` on the words that make vias. **Single cuts are
+the parameters':** a script's block states them in its parameters' one top-level
+repeated `ledare.SingleCuts` field, with their reasons, as a Python layout's do,
+and its BUILD lists them in `guideline_declines`' `redundant_cuts`; the host
+states them, and the matched devices' least enclosures
+(`ledare.NoMatchedEnclosures`), before the script runs.
+
+A statement's image under the schematic's symmetry, as a net's relaxation and
+its image's, may be stated by a later call: the host checks the images after the
+script has run, and the drawing step states the statements together.
+
+## Errors and bounds
+
+An error stands at the call that made it, rendered with the script's path, line
+and column, the line and carets under the call, and each call of the script's
+own functions that made it, `called here`, as a schematic script's
+([schematic_scripts.md](schematic_scripts.md#errors-and-bounds)). Each word
+checks its arguments and what `Design` checked of them; the rows' own problems
+stand at their row's word; after the run, the host checks that the rows were
+placed, that `place_rows` took every row, that something meets every terminal,
+and the statements' images. A conflict of the lowering's names each of the
+script's things with its place, and shows each place's line with its callers:
+
+```text
+contradictory geometry constraints: these 2 can't all hold, ...:
+  order there: d_column (conflict.star:14:12) left of g_column (conflict.star:14:12) on m3, ...
+Where the script writes them:
+conflict.star:14:12: d_column: the segment `d_column` on m3, from `d_reach.via` up to `d_column_edge`
+    return segment(name, start, edge, layer = "m3", direction = direction)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+conflict.star:20:12: called here
+d_column = _column("d_column", drain.landing, "top", "up")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+```
+
+A script's orders carry no label, so a conflict names one `order <name>`, and
+shows its place and callers after the others. The host bounds a script's work as
+a schematic script's: its calls nest 49 deep and it takes 1,000,000 steps at
+most.
+
+## What the build does with it
+
+The framework draws the script on each of the block's processes, and each
+variant's at the variant's own parameters, in two build actions
+(ledare/layout/layout.bzl, `_script_actions`):
+
+1. **the host's** (`LedareScriptLayout`), `script_layout`
+   (ledare/layout/procedural/), evaluates the script and writes the rows'
+   declarations, the statements that they draw by, the rows placed and the
+   routing IR, Stick's `Expanded`, which
+   `bazel build :<block>_<pdk>_layout_script` shows, with them all as text
+   (`<block>_<pdk>_layout_script_outputs.txt`);
+2. **the drawing** (`LedareLayout`), Stick's own step in its script mode, places
+   the rows again, states the statements, lowers the graph once and finishes,
+   and writes what a Python layout's action writes, which the block's checks,
+   golden, tables and parents read.
+
+`bazel build :<block>_<pdk>_layout` draws it. A sweep, a standalone golden test
+or a parent's tool that draws the block at parameters that no target declares
+runs the same two steps in its process (ledare/layout/procedural/
+script_layout.py, `ScriptLayout`), given the block's reference, `script:`; a
+test draws a script of its own so too, as script_test.py in that package does.
+To try a piece of a script outside its block, run the host as the block's action
+does:
+`bazel aquery 'mnemonic(LedareScriptLayout, //blocks/<block>:<block>_<pdk>_layout)'`
+prints its command line, which takes a script in `scratch/` in place of the
+block's.
+
+## Formatting
+
+`bazel run //:format` formats a `.star` file with Buildifier, and
+`bazel run //:format.check` holds it to that form and to Buildifier's lint at
+every warning, as a schematic script
+([schematic_scripts.md](schematic_scripts.md#formatting)). The lint asks a
+public function's docstring for `Args:` and `Returns:`, so a script's functions
+are private, `_drain`, each docstring opening with a summary line.
+
+## Starlark is not Python
+
+Python fails to parse in a script where it uses what Starlark lacks: `**`, `*`
+in a list or a tuple, a generator expression, an f-string, `while`, a class,
+`import` and `raise` (`fail(...)`). An integer division that rounds up is
+`-(-a // b)`.

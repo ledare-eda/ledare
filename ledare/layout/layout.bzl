@@ -269,6 +269,101 @@ def _stick_actions(ctx, info, pdk, drawn):
     )
     return [declarations, statements, rows, expanded, text]
 
+def _script_actions(ctx, info, pdk, drawn):
+    """The actions that draw a block's layout from its procedural layout.
+
+    Two, each a program's run on build outputs, as a diagram's steps are
+    (`_stick_actions`): the host's, `script_layout`, a program of Rust's
+    that runs no Python, which evaluates the script in the variant and
+    writes what Stick's first three steps write of a diagram, the rows'
+    declarations, the statements that they draw by, the rows placed and
+    the `Expanded`, with its outputs as text; and the drawing, Stick's own
+    step, `stick_layout draw` with `--script=` in place of `--diagram=`,
+    which places the rows again, fails where they differ from the host's,
+    states the statements, lowers the graph once and finishes
+    (decisions/authored_routing.md, "A block's procedural layout is drawn
+    by two build actions, ...").
+
+    Args:
+      ctx: The rule's context.
+      info: The block's LedareBlockInfo, whose `layout_script` is set.
+      pdk: The process.
+      drawn: The File of the drawn GDS, which the fill action fills.
+
+    Returns:
+      The Files of what the host's action wrote, which the layout's
+      `layout_script` output group gives.
+    """
+    script = info.layout_script
+    prefix = ctx.label.name.removesuffix("_layout") + "_layout_script_"
+    declarations = ctx.actions.declare_file(prefix + "declarations.binpb")
+    statements = ctx.actions.declare_file(prefix + "rows_statements.binpb")
+    rows = ctx.actions.declare_file(prefix + "rows.binpb")
+    expanded = ctx.actions.declare_file(prefix + "expanded.binpb")
+    text = ctx.actions.declare_file(prefix + "outputs.txt")
+    parameters_text = info.parameters_files[pdk]
+    parameters = ctx.file.parameters_binary
+    circuit = _single(ctx.attr.schematic_circuit, "_schematic_circuit.binpb")
+    descriptor = ctx.file.pdk_descriptor
+    variant = [script.descriptors, parameters_text, parameters, circuit, descriptor]
+    ctx.actions.run(
+        executable = ctx.attr._script_layout[DefaultInfo].files_to_run,
+        arguments = [
+            "--script=" + script.file.path,
+            # The path that its errors name, the script's in the source
+            # tree, as a block's targets name it wherever they build.
+            "--name=" + script.file.short_path,
+            "--descriptors=" + script.descriptors.path,
+            "--parameters-text=" + parameters_text.path,
+            "--parameters=" + parameters.path,
+            "--circuit=" + circuit.path,
+            "--pdk-descriptor=" + descriptor.path,
+            "--declarations=" + declarations.path,
+            "--rows-statements=" + statements.path,
+            "--rows=" + rows.path,
+            "--expanded=" + expanded.path,
+            "--text=" + text.path,
+        ],
+        inputs = [script.file] + variant,
+        outputs = [declarations, statements, rows, expanded, text],
+        mnemonic = "LedareScriptLayout",
+        progress_message = "Evaluating the procedural layout of %{label}",
+    )
+    ctx.actions.run(
+        executable = ctx.attr._stick_layout[DefaultInfo].files_to_run,
+        arguments = [
+            "draw",
+            "--block=" + info.block,
+            "--variant=" + info.block.rpartition(":")[2],
+            "--pdk=" + pdk,
+            "--script=" + script.file.path,
+            "--descriptors=" + script.descriptors.path,
+            "--pdks=" + ",".join(script.pdks),
+            "--parameters-text=" + parameters_text.path,
+            "--parameters=" + parameters.path,
+            "--circuit-in=" + circuit.path,
+            "--pdk-descriptor=" + descriptor.path,
+            "--declarations=" + declarations.path,
+            "--statements=" + statements.path,
+            "--rows=" + rows.path,
+            "--expanded=" + expanded.path,
+            "--gds=" + drawn.path,
+            "--cells=" + ctx.outputs.cells.path,
+            "--drawing=" + ctx.outputs.drawing.path,
+            "--spice=" + ctx.outputs.spice.path,
+            "--circuit=" + ctx.outputs.circuit.path,
+        ],
+        # The script too, which it reads to place a conflict of the
+        # lowering's at its lines, as a diagram's drawing reads the diagram.
+        inputs = [script.file, declarations, statements, rows, expanded] + variant,
+        outputs = [drawn, ctx.outputs.cells, ctx.outputs.drawing, ctx.outputs.spice, ctx.outputs.circuit],
+        # With the PATH that genrules have, as a Python layout's action.
+        use_default_shell_env = True,
+        mnemonic = "LedareLayout",
+        progress_message = "Drawing the layout of %{label} from its procedural layout",
+    )
+    return [declarations, statements, rows, expanded, text]
+
 def _block_layout_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     pdk = ctx.attr.pdk
@@ -280,19 +375,21 @@ def _block_layout_impl(ctx):
     drawn = ctx.actions.declare_file(ctx.outputs.gds.basename.removesuffix(".gds") + "_drawn.gds")
     outputs = [ctx.outputs.gds, ctx.outputs.cells, ctx.outputs.drawing, ctx.outputs.spice, ctx.outputs.circuit]
     stick = _stick_actions(ctx, info, pdk, drawn) if info.diagram else []
+    script = _script_actions(ctx, info, pdk, drawn) if info.layout_script else []
 
     # A parent's children, as the cells that their own layout actions drew,
     # which it places rather than drawing them (child_cells.py): each by its
     # field, its target, its schematic generator and its parameters, which
-    # find its cells (`_python_action`). A diagram's block places none.
-    if not info.diagram:
+    # find its cells (`_python_action`). A diagram's or a script's block
+    # places none.
+    if not info.diagram and not info.layout_script:
         _python_action(ctx, info, pdk, parameters_file, drawn, outputs)
     _fill(ctx, pdk, drawn)
     return [
         # In the runfiles of what has it in its `data`, as a genrule's
         # outputs are.
         DefaultInfo(files = depset(outputs), data_runfiles = ctx.runfiles(files = outputs)),
-        OutputGroupInfo(stick = depset(stick)),
+        OutputGroupInfo(stick = depset(stick), layout_script = depset(script)),
         LedareLayoutInfo(
             block = info.block,
             cells = ctx.outputs.cells,
@@ -363,7 +460,9 @@ def _fill(ctx, pdk, drawn):
     )
 
 # The layout of `block` on `pdk`, `name_<pdk>_layout`, drawn by the block's
-# layout generator from its parameters there (ledare/layout/generate.py),
+# layout generator from its parameters there (ledare/layout/generate.py), or
+# by the framework's actions from its stick diagram (`_stick_actions`) or its
+# procedural layout (`_script_actions`),
 # all of which it reads from the block's LedareBlockInfo: its GDS, its cells,
 # its golden test's Drawing, LVS's netlist and its circuit. A parent's
 # layout action is given its children's cells, which their own layout
@@ -389,7 +488,8 @@ block_layout = rule(
         # The block's parameters on the process in binary, its circuit from
         # its schematic alone with its nets' images, and the PDK's
         # descriptor in binary: what the actions that draw a block from its
-        # stick diagram read of the variant, as Stick's programs read it.
+        # stick diagram or its procedural layout read of the variant, as
+        # Stick's programs and the host read it.
         "parameters_binary": attr.label(allow_single_file = [".binpb"]),
         "pdk": attr.string(mandatory = True),
         "pdk_descriptor": attr.label(allow_single_file = [".binpb"]),
@@ -401,6 +501,8 @@ block_layout = rule(
         # Stick's programs and the actions' own (_stick_actions).
         "_pdk_descriptors": attr.label(default = "//ledare/layout/stick/frontend:pdk_descriptors", allow_single_file = True),
         "_place_rows": attr.label(default = "//ledare/layout/rows:place_rows", executable = True, cfg = "exec"),
+        # The procedural layouts' host (_script_actions).
+        "_script_layout": attr.label(default = "//ledare/layout/procedural:script_layout", executable = True, cfg = "exec"),
         "_stick_declarations": attr.label(default = "//ledare/layout/stick:stick_declarations", executable = True, cfg = "exec"),
         "_stick_expand": attr.label(default = "//ledare/layout/stick:stick_expand", executable = True, cfg = "exec"),
         "_stick_layout": attr.label(default = "//ledare/layout/stick:stick_layout", executable = True, cfg = "exec"),

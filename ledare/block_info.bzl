@@ -123,14 +123,26 @@ after layout `postlayout`.""",
         "layout": """The block's layout: its layout generator,
 "module:function" as `generator`; for a block drawn from its stick
 diagram, the diagram's short path, "blocks/mirror_bank/mirror_bank.stk",
-with `diagram` set; or None for a block without a layout. A tool that
-draws it in its process gets the reference that `_drawer_reference`
-(ledare/ledare.bzl) makes of either.""",
+with `diagram` set; for one drawn from its procedural layout, the
+script's short path, with `layout_script` set; or None for a block
+without a layout. A tool that draws it in its process gets the reference
+that `_drawer_reference` (ledare/ledare.bzl) makes of any of them.""",
         "layout_generator": """The FilesToRunProvider of the binary that
 draws the layout from a parameter file on a process
 (`name_layout_generator`; ledare/layout/generate.py), in the exec
 configuration, which `block_layout` runs (ledare/layout/layout.bzl), or
 None for a block without a layout of Python's.""",
+        "layout_script": """For a block whose layout is its procedural
+layout (`ledare_block`'s `layout`, a `.star` file), a struct of what draws
+it: `file`, the script; `descriptors`, the descriptor set of the protos of
+the block's code, by which its parameters are read
+(`name_parameters_descriptors`); `pdks`, the block's processes, as a
+tuple; `block`, the block's label; and `host`, the File of the host's
+program, `script_layout`, in the configuration of the tools that draw it
+in their process (ledare/ledare.bzl, `_drawer_reference`).
+`block_layout` draws it in its own actions. None for a block whose layout
+is a stick diagram or Python's, or that has none; a variant's is its
+block's.""",
         "owner": """The label of the block whose code and parameters
 message these are, as `block` is written: a block's own `block`, and a
 variant's block's `owner`, also for a variant of a variant. Whether a

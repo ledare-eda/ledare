@@ -1,0 +1,35 @@
+"""transistor.star, its drain's and gate's columns made by a function of
+the script's and ordered both ways round on m3 by another, which the
+lowering can't hold: its conflict names each of the script's things with
+its place, the orders among them, and shows each place with the call of
+the function that made it."""
+
+place_rows([
+    rail("ground", "s"),
+    row("m1", "M1", sd = "up"),
+])
+
+def _column(name, start, side, direction):
+    """A column on m3 from `start` to the cell's edge on `side`."""
+    edge = boundary(name + "_edge", layer = "m3", side = side)
+    return segment(name, start, edge, layer = "m3", direction = direction)
+
+def _both_ways(one, other):
+    """`one` left of `other` on m3, and `other` left of `one`."""
+    left_of(one, other, layers = ["m3"], name = "there")
+    left_of(other, one, layers = ["m3"], name = "back")
+
+[d] = contacts("m1", "d")
+[g] = gate("m1", "g")
+[s] = contacts("m1", "s")
+drain = access("d_reach", d, layer = "m3", side = "up")
+d_column = _column("d_column", drain.landing, "top", "up")
+reach = access("g_reach", g, layer = "m3", side = "down")
+g_column = _column("g_column", reach.landing, "bottom", "down")
+rail_pin = terminal("s_rail", source = "ground.rail")
+segment("s_strap", s, rail_pin, layer = "m1", direction = "up")
+export("d", d_column)
+export("g", g_column)
+export("s", rail_pin)
+above(bound("ground"), drain.landing, bound("m1"), name = "drain_lane")
+_both_ways(d_column, g_column)

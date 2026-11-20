@@ -27,6 +27,7 @@ read:
 | Write, edit or expand a routing picture | [pictures.md](docs/pictures.md) | [Authored routing, Routing pictures](docs/decisions/authored_routing.md#routing-pictures) |
 | Place native rows or frames | [routing.md, Native transistor rows](docs/routing.md#native-transistor-rows) | [Authored routing, Native rows and frames](docs/decisions/authored_routing.md#native-rows-and-frames) |
 | Write or edit a stick diagram, or draw a block from one | [stick_format.md](docs/stick_format.md), [layout.md, Drawing a block from its stick diagram](docs/layout.md#drawing-a-block-from-its-stick-diagram) | [Authored routing, Stick diagrams](docs/decisions/authored_routing.md#stick-diagrams), [blocks.md, All blocks](docs/decisions/blocks.md#all-blocks) for the BUILD's `layout` |
+| Write or edit a procedural layout, or draw a block from one | [procedural_layouts.md](docs/procedural_layouts.md) | [Authored routing, Procedural layouts](docs/decisions/authored_routing.md#procedural-layouts), [blocks.md, All blocks](docs/decisions/blocks.md#all-blocks) for the BUILD's `layout` |
 | Write or lower authored routing in Python | [routing.md](docs/routing.md) | [Authored routing](docs/decisions/authored_routing.md) |
 | Change the rows' placement: row and tap declarations, fingers, taps, dummies | [layout.md, Rows](docs/layout.md#rows) | [Rows' placement](docs/decisions/rows.md) |
 | Change DRC, LVS, extraction or matching checks | [layout.md, Checks](docs/layout.md#checks) | [Verification](docs/decisions/verification.md) |

@@ -1,15 +1,17 @@
 """What draws a block's layout in a tool's or a test's process, from the
 reference to it that the build gives: a layout generator of Python's,
-"module:attribute", or a block's stick diagram, drawn by the framework's
+"module:attribute"; a block's stick diagram, drawn by the framework's
 steps in the process (ledare/layout/stick/diagram.py, `DiagramLayout`),
-whose reference starts `stick:` (ledare/ledare.bzl, `_drawer_reference`).
+whose reference starts `stick:`; or a block's procedural layout, drawn so
+too (ledare/layout/procedural/script_layout.py, `ScriptLayout`), whose
+reference starts `script:` (ledare/ledare.bzl, `_drawer_reference`).
 
 The sweep, the spec runner, a standalone golden test and the layouts of a
 parent's children (child_cells.py, `child_layouts`) find their layouts
-here, so that a block drawn from its diagram, or a diagram child of a
-Python parent, draws at parameters that no target declares as one of
-Python's does; the matching check finds its block's schematic generator
-here, and draws nothing.
+here, so that a block drawn from its diagram or its script, or such a
+child of a Python parent, draws at parameters that no target declares as
+one of Python's does; the matching check finds its block's schematic
+generator here, and draws nothing.
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ from typing import Any
 
 from ledare.layout.child_cells import Drawer
 from ledare.layout.layout import LayoutGenerator
+from ledare.layout.procedural import script_layout
 from ledare.layout.stick import diagram
 
 
@@ -38,6 +41,8 @@ def resolve(reference: str, locate: Callable[[str], Path] = Path) -> Drawer:
 def _resolved(reference: str, locate: Callable[[str], Path]) -> Drawer:
     if reference.startswith(diagram.PREFIX):
         return diagram.DiagramLayout.of(reference, locate)
+    if reference.startswith(script_layout.PREFIX):
+        return script_layout.ScriptLayout.of(reference, locate)
     module, _, attribute = reference.partition(":")
     imported: Any = getattr(importlib.import_module(module), attribute)
     if not isinstance(imported, LayoutGenerator):

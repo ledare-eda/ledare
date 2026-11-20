@@ -49,7 +49,13 @@ def _block_info_test_impl(ctx):
     if info.diagram:
         asserts.equals(env, info.diagram.file.short_path, info.layout, "a diagram's block's layout is its diagram")
         asserts.equals(env, tuple(info.processes), info.diagram.pdks, "a diagram is typed by its block's processes")
-    asserts.equals(env, bool(ctx.attr.layout) and not ctx.attr.diagram, info.layout_generator != None, "a block has a layout generator if it has a layout of Python's")
+    asserts.equals(env, ctx.attr.layout_script or None, info.layout_script.file.short_path if info.layout_script else None)
+    if info.layout_script:
+        asserts.equals(env, info.layout_script.file.short_path, info.layout, "a script's block's layout is its script")
+        asserts.equals(env, tuple(info.processes), info.layout_script.pdks, "a script is evaluated on its block's processes")
+        asserts.true(env, info.layout_script.descriptors.short_path.endswith("_parameters_descriptors.binpb"), "a script's parameters are read by its block's descriptor set")
+        asserts.equals(env, "script_layout", info.layout_script.host.basename, "a script's block draws through the host")
+    asserts.equals(env, bool(ctx.attr.layout) and not ctx.attr.diagram and not ctx.attr.layout_script, info.layout_generator != None, "a block has a layout generator if it has a layout of Python's")
     asserts.true(env, info.parameters_merger != None, "every block has its parameters merger")
     asserts.true(env, info.parameters_encoder != None, "every block has its parameters encoder")
     asserts.equals(env, ctx.attr.script or None, info.script.file.short_path if info.script else None)
@@ -120,6 +126,9 @@ block_info_test = analysistest.make(
         "known_violations": attr.string(default = "{}"),
         # The layout generator, "module:function", or none.
         "layout": attr.string(),
+        # The short path of the block's procedural layout, or none; a
+        # variant's is its block's, and its `layout` too.
+        "layout_script": attr.string(),
         "parameters_files": attr.string_dict(mandatory = True),
         # The full name of a schematic file's parameters message, checked
         # where `script` is set.

@@ -1,22 +1,29 @@
 # Proposal: procedural layouts in Starlark
 
-Status: proposed, decided; steps 1, 2, 3 and 5a are built: what the hosts share,
-the crate `procedural_host` (ledare/procedural/), on which the schematic's host
-runs; the rows' request and pairs' check in Rust, the crate `rows_inputs`
-(ledare/layout/rows/inputs.rs), which rows/inputs.py calls; `Layout.state`'s
-check, `statements::state_problem` (ledare/layout/state.rs), which
-`Layout.state` and `Snapshot.state` call through `_core`; Stick's rows step,
-`place_rows` (ledare/layout/rows/place_rows.rs), a program of Rust's; and the
-`Expanded`'s side of the host's output, `Origin.callers` in expansion.proto and
-the crate `expanded_text` (ledare/layout/stick/expansion/expanded_text.rs), its
-text's writer; and the host, the crate `procedural_layout` and its program
+Status: proposed, decided; steps 1, 2, 3, 4, 5a and 7 are built: what the hosts
+share, the crate `procedural_host` (ledare/procedural/), on which the
+schematic's host runs; the rows' request and pairs' check in Rust, the crate
+`rows_inputs` (ledare/layout/rows/inputs.rs), which rows/inputs.py calls;
+`Layout.state`'s check, `statements::state_problem` (ledare/layout/state.rs),
+which `Layout.state` and `Snapshot.state` call through `_core`; Stick's rows
+step, `place_rows` (ledare/layout/rows/place_rows.rs), a program of Rust's; and
+the `Expanded`'s side of the host's output, `Origin.callers` in expansion.proto
+and the crate `expanded_text` (ledare/layout/stick/expansion/expanded_text.rs),
+its text's writer; and the host, the crate `procedural_layout` and its program
 `script_layout` (ledare/layout/procedural/), with the reading, the rows' words
 and `place_rows` ([As built (3b)](#as-built-3b)), and the routing's words,
 `image`, the orders, the statements and their checks, the checks after the run
-and the provenance with its callers ([As built (3c)](#as-built-3c)); and the
-voltage divider's authored construction on a row of resistors, in Python, its
-graph the worked script's ([The ports in detail](#the-ports-in-detail)). The
-user settled every question that the proposal left open on 2026-11-19, as
+and the provenance with its callers ([As built (3c)](#as-built-3c)); a block's
+layout a script in the build, `ledare_block(layout = "<block>_layout.star")`,
+drawn by the host's action and the drawing step's script mode, `ScriptLayout`
+and the reference `script:`, the fixture block
+`//ledare/tests/script_layout_test:drawn`, the decisions' section "Procedural
+layouts" and the guide, docs/procedural_layouts.md
+([As built (4)](#as-built-4)); the voltage divider's authored construction on a
+row of resistors, in Python, its graph the worked script's
+([The ports in detail](#the-ports-in-detail)); and Ledare's tests off `Design`
+([Ledare's tests](#ledares-tests), As built (7)). The user settled every
+question that the proposal left open on 2026-11-19, as
 [The user's decisions](#the-users-decisions) records, each with its reason.
 
 ## Why
@@ -1599,7 +1606,8 @@ outputs hold no reading but the rows' declarations.
 - **`block_layout`** makes `_script_actions` where `info.layout_script` is set,
   as it makes `_stick_actions` for a diagram, and the drawing step's action with
   `--script=` in place of `--diagram=`; stick_layout.py's `draw` takes either,
-  and diagram.py's `place` its script mode.
+  its script mode a function of its own, script_layout.py's `drawn_from`, rather
+  than a mode of diagram.py's `place` ([As built (4)](#as-built-4)).
 - **The drawing side of 3a's provenance:** diagram.py's `located` renders each
   place's callers after it, `called here`, which a diagram's places, without
   callers, render as before.
@@ -1624,6 +1632,69 @@ outputs hold no reading but the rows' declarations.
   step 4; `docs/procedural_layouts.md`, the format's guide, as
   schematic_scripts.md is a schematic script's; and AGENTS.md's row, "Write or
   edit a procedural layout", with the guide and that section.
+
+### As built (4)
+
+- **`ledare_block`'s `layout` names a diagram or a script, told apart by its
+  extension when the BUILD file loads,** which fails for a file of neither, as
+  before for a non-`.stk` file, or for a script that is the block's `schematic`
+  too; `_block` takes either as an attribute of its own, `diagram` or
+  `layout_script`, and fails at analysis for a script beside `layout_py`,
+  `children` or a diagram. LedareBlockInfo's `layout_script` holds the script,
+  the descriptor set of the block's code's protos (`diagram_descriptors`,
+  `name_parameters_descriptors`, a diagram's), the block's PDKs, its label and
+  the host's program, in the tools' configuration, as `diagram` holds Stick's.
+- **The drawing's action reads the host's outputs, the script, the parameters as
+  text and in binary, the descriptor set, the circuit and the PDK's descriptor,
+  and neither the nets' images nor pdk.proto's descriptors,** which only Stick's
+  front end reads: stick_layout.py's `--images`, `--pdk-descriptors` and
+  `--diagram` became optional, required of a diagram's every step, and
+  `--script` takes the diagram's place in `draw` alone. The diagram's actions
+  pass them as before, but every diagram's actions rerun once, as
+  stick_layout.py and diagram.py are their program's.
+- **The script mode is a function of its own, script_layout.py's `drawn_from`,
+  which `stick_layout draw --script=` calls, not a mode of diagram.py's
+  `place`,** so that Stick's files, which Stick's own MRs change often, keep
+  their code: its `placed` places the rows as `place` does, stating the host's
+  rows' statements, the parameters' among them, in one call, and nothing of the
+  parameters besides, and refuses no single cuts; `drawn_on` holds the rows to
+  the host's and draws by diagram.py's `draw`. diagram.py gains only what words
+  and places read: `Diagram.script`, whose `kind` and `writer` word the errors,
+  "its procedural layout, drawn_layout.star", "Where the script writes them",
+  and `Place.callers`, which `shown` renders after a place, `called here`.
+- **`name_<pdk>_layout_script` holds the host's outputs and their text as the
+  host writes it, `describe` of them all**
+  (`<block>_<pdk>_layout_script_outputs.txt`), the program's `--text` of step 3,
+  rather than the `Expanded`'s text alone.
+- **`ScriptLayout` writes the variant's files as `DiagramLayout` does, and the
+  parameters as text beside them,** their header naming the message, which the
+  host reads its name from, and names the script to the host by its block's
+  package and its file's name (`name_of`), as the build's action names it by its
+  short path, so that an error reads alike in a tool and in a build.
+- **A conflict's order is named by its rows' source, which the lowering now
+  gives the rows of each of the graph's orders, its name (graph_rows.rs's
+  `graph_orders`), and `located` shows the place and callers of an order without
+  a label, as a script's are:** the host writes them without a label, as
+  `Design` did, which the graphs' parity needs, and the rows named the order
+  only in their reason before, which `located` doesn't read. A diagram's orders
+  are labelled by their text, which their reasons quote, and show no place, as
+  before. It changes the lowering, which every block's drawing reruns once for,
+  its drawings the same: a row's source changes no solve, only a conflict's
+  words.
+- **The fixture's Python parent is on gf180mcuD alone, and joins the pair's
+  gates as `in` and its drains as `out`:** `connect` joins each net by a wire
+  the width of the cell at its pins' height, and a net and its image stand at
+  one height in the child; on sky130A the child's own fill is on m3 and m4,
+  where `connect` would join its pins, and a script leaves no layer open. Its
+  drawing in a test's process and the sweep's draw the child through
+  `ScriptLayout`, the parent's `--child-layout` a `script:` reference. The
+  fixture's choice by the sizes is its drains': a drain of several contacts
+  collected on m2 and landed on its track, one of a contact reached by an
+  access; its variant, of two narrow fingers a transistor, takes the second, and
+  states its single cuts in its parameters, which the host and the drawing
+  state.
+- **The purity allowlist admits the fixture's package,** as Stick's fixture's,
+  whose parameters' module its code and its parent's import.
 
 ## The ports in detail
 
@@ -1835,6 +1906,16 @@ the pictures.
 
 ## Risks
 
+- **A script's block can't leave a layer open for a parent's routing.** A block
+  carries its own fill on every layer that its PDK fills, m3 and m4 among them
+  on sky130A, and a script draws nothing directly, so it has no
+  `Layout.leave_open`; a Python parent whose `connect` crosses such a child
+  there fails `finish`, as step 4's review reproduced, which is why the
+  fixture's parent is on gf180mcuD alone. A port whose block has a parent that
+  routes over it checks that composition on each of the parent's PDKs before it
+  splits the block; where it fails, the parent routes otherwise, or the block's
+  layout stays Python's until a level that draws directly can leave a layer open
+  (the user's decision 1).
 - **The preparatory MRs' goldens.** 5a's change, which a level-2 port can't
   avoid; 6a's matched gates, the two feedback-gate pairs each in the other
   order. The lowering's tie rules make a moved tie possible, and its MR reviews
