@@ -14,9 +14,10 @@ reference current, and from their own arguments; each preparation names a
 fixture and its analyses; and each reader reads its measurement's
 parameters and its data alone, its `self` an `object`, so that ty refuses
 any reading of the bench. The reference current, against which the readers
-take the outputs' ratios and spans, and the supply, to which the output
-curve is kept, are parameters of the measurements that read them, which the
-bench's configuration fixes, so each is private, `_operating_point` and
+take the outputs' ratios and spans, the outputs' weights, read from the
+DUT's circuit (`outputs`), and the supply, to which the output curve is
+kept, are parameters of the measurements that read them, which the bench's
+configuration fixes, so each is private, `_operating_point` and
 `_output_curve`, and the bench's method of its name, the call that a spec
 declares, binds them.
 """
@@ -28,7 +29,6 @@ from collections.abc import Mapping, Sequence
 
 import numpy as np
 
-from blocks.mirror_bank.mirror_bank import OUTPUTS
 from blocks.mirror_bank.mirror_bank_pb2 import (
     OperatingPoint,
     OutputCurve,
@@ -54,9 +54,36 @@ from ledare.spec.conditions import Condition
 # The 0 V source that measures each output's current, by output net.
 _AMMETERS = {"outa": "AA", "outb": "AB", "outc": "AC", "outd": "AD"}
 
+# The schematic's reference, the diode-connected M0, and its outputs' transistors,
+# in the outputs' order, outa to outd.
+_REFERENCE = "M0"
+_OUTPUT_TRANSISTORS = ("M1", "M2", "M3", "M4")
+
 # The step of the output voltage in a sweep, in volts: the compliance is
 # interpolated between steps, to well within a millivolt.
 _SWEEP_STEP = 10e-3
+
+
+def outputs(dut: Block) -> tuple[tuple[str, int], ...]:
+    """The bank's outputs, outa to outd, each its net and its weight, read
+    from `dut`'s circuit, an extracted block's from its source schematic's
+    (decisions/schematics.md, "Python imports the generator of a schematic
+    file from a module that the build writes, ..."): M1 to M4's drains'
+    nets, and each one's multiplier over M0's, a whole number, as every
+    transistor is copies of one unit."""
+    module = (dut.schematic or dut).module
+    devices = {device.name: device.mosfet for device in module.netlist.devices}
+    reference = devices[_REFERENCE].multiplier
+    found: list[tuple[str, int]] = []
+    for name in _OUTPUT_TRANSISTORS:
+        weight, rest = divmod(devices[name].multiplier, reference)
+        if rest:
+            raise ValueError(
+                f"{name}'s multiplier, {devices[name].multiplier}, is no whole "
+                f"number of {_REFERENCE}'s, {reference}"
+            )
+        found.append((devices[name].d, weight))
+    return tuple(found)
 
 
 def _ramp_end(rise_s: float) -> float:
@@ -182,10 +209,13 @@ class MirrorBankBench(Bench):
         return netlist
 
     def _prepare_operating_point(
-        self, output_voltage: float, reference: float
+        self,
+        output_voltage: float,
+        reference: float,
+        weights: tuple[tuple[str, int], ...],
     ) -> Simulation:
         """The operating point with every output at `output_voltage`;
-        `reference` is the reader's alone."""
+        `reference` and `weights` are the reader's alone."""
         return Simulation(
             bench=self.testbench(output_voltage),
             condition=self.condition,
@@ -194,10 +224,16 @@ class MirrorBankBench(Bench):
 
     @measurement(prepare=_prepare_operating_point, result=OperatingPoint)
     def _operating_point(
-        self: object, data: MeasurementData, output_voltage: float, reference: float
+        self: object,
+        data: MeasurementData,
+        output_voltage: float,
+        reference: float,
+        weights: tuple[tuple[str, int], ...],
     ) -> OperatingPoint:
         """The outputs' currents with every output at `output_voltage`, and
-        their ratios to `reference`, the reference current, in amperes."""
+        their ratios to `reference`, the reference current, in amperes, and
+        to their nominal currents, each output's weight in `weights`, net and
+        weight in the outputs' order, times the reference current."""
         (result,) = data.sessions[0]
         currents = {net: result.scalar_i(source) for net, source in _AMMETERS.items()}
         return OperatingPoint(
@@ -209,7 +245,7 @@ class MirrorBankBench(Bench):
             },
             normalized_ratios={
                 net: Quantity(value=currents[net] / (weight * reference), unit="1")
-                for net, weight in OUTPUTS.values()
+                for net, weight in weights
             },
             total_current=Quantity(value=reference + sum(currents.values()), unit="A"),
         )
@@ -218,10 +254,10 @@ class MirrorBankBench(Bench):
         self, output_voltage: float
     ) -> MeasurementCall[MirrorBankBench, OperatingPoint]:
         """`_operating_point` with every output at `output_voltage`, which
-        the spec gives, against the bench's reference current, which it
-        binds: the call that a spec declares."""
+        the spec gives, against the bench's reference current and the DUT's
+        outputs' weights, which it binds: the call that a spec declares."""
         return MirrorBankBench._operating_point.call(
-            output_voltage, reference=self.reference
+            output_voltage, reference=self.reference, weights=outputs(self.dut)
         )
 
     def _prepare_output_curve(
@@ -230,10 +266,12 @@ class MirrorBankBench(Bench):
         *,
         fraction: float | None = None,
         reference: float,
+        weights: tuple[tuple[str, int], ...],
         supply: float,
     ) -> Simulation:
         """The outputs swept from 0 to `supply`, or to `stop` if that is
-        higher; `fraction` and `reference` are the reader's alone."""
+        higher; `fraction`, `reference` and `weights` are the reader's
+        alone."""
         return Simulation(
             bench=self.testbench(0.0),
             condition=self.condition,
@@ -248,12 +286,14 @@ class MirrorBankBench(Bench):
         *,
         fraction: float | None = None,
         reference: float,
+        weights: tuple[tuple[str, int], ...],
         supply: float,
     ) -> OutputCurve:
         """The outputs' currents with every output swept from 0 to
         `supply`, in volts, and with a `fraction`, the voltages between
-        which each sinks within it of its nominal current, its weight times
-        `reference`, the reference current, in amperes. The simulation
+        which each sinks within it of its nominal current, its weight in
+        `weights`, net and weight in the outputs' order, times `reference`,
+        the reference current, in amperes. The simulation
         sweeps them to `stop` volts if that is higher: the bench has no
         supply, so conditions that differ only in the supply then simulate
         the same deck, which the simulator runs once."""
@@ -262,7 +302,7 @@ class MirrorBankBench(Bench):
         kept = result.x <= supply + _SWEEP_STEP / 2
         voltage = result.x[kept]
         curve = OutputCurve(voltage=voltage)
-        for net, weight in OUTPUTS.values():
+        for net, weight in weights:
             current = np.real(result.i(_AMMETERS[net])).astype(np.float64)[kept]
             span = OutputSpan(current=current)
             if fraction is not None:
@@ -276,12 +316,14 @@ class MirrorBankBench(Bench):
         self, stop: float | None = None, *, fraction: float | None = None
     ) -> MeasurementCall[MirrorBankBench, OutputCurve]:
         """`_output_curve` to `stop` and with `fraction`, which the spec
-        gives, from the bench's reference current to its supply, the
-        condition's, which it binds: the call that a spec declares."""
+        gives, from the bench's reference current, with the DUT's outputs'
+        weights, to its supply, the condition's, which it binds: the call
+        that a spec declares."""
         return MirrorBankBench._output_curve.call(
             stop,
             fraction=fraction,
             reference=self.reference,
+            weights=outputs(self.dut),
             supply=self.condition.vdd,
         )
 

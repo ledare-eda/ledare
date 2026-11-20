@@ -9,9 +9,12 @@ the outputs two, two, four and eight. The layout puts a dummy finger at each end
 of its rows, the rows' own, all its terminals on `vss`, which the schematic
 doesn't have (see [Dummies and turning](#dummies-and-turning)).
 
-- `mirror_bank.py`: the schematic, with (M1, M2) as symmetric pairs: swapping
-  the two unit outputs, with their ports, maps the circuit to itself; and its
-  matched groups (see [Matching](#matching)).
+- `mirror_bank.schi`: the schematic
+  ([schematic_format.md](../../docs/schematic_format.md)), with (M1, M2) as
+  symmetric pairs: swapping the two unit outputs, with their ports, maps the
+  circuit to itself; and its matched groups (see [Matching](#matching)). The
+  bench and the spec read each output's net and weight from the circuit: M1 to
+  M4's drains' nets, and each one's multiplier over M0's.
 - `mirror_bank_bench.py`: an ideal current source into `ibias`, and every output
   held at one voltage through a 0 V source of its own that measures its current:
   the operating point, and a DC sweep of the outputs from 0 to the supply.
@@ -570,7 +573,7 @@ with that layout, as did `ibias_shield`, as the layout states its shield (see
 
 ## Matching
 
-The schematic's matched groups (`intents=` in `mirror_bank.py`; see "Matching
+The schematic's matched groups (`intents` in `mirror_bank.schi`; see "Matching
 helpers and overrides" in
 [intents.md](../../docs/intents.md#matching-helpers-and-overrides) and "Blocks
 declare their groups at the levels their targets ask for" in

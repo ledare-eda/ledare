@@ -41,7 +41,8 @@ names it as the block's layout, and the block has no layout code:
 ledare_block(
     name = "mirror_bank",
     srcs = [...],
-    generator = "mirror_bank:mirror_bank",
+    parameters_type = "blocks.mirror_bank.MirrorBankParameters",
+    schematic = "mirror_bank.schi",
     layout = "mirror_bank.stk",
     guideline_declines = {"gf180mcuD": {"redundant_cuts": {
         "vss: via1": {"at_most": 2, "why": "..."},

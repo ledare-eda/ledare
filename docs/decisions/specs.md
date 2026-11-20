@@ -954,12 +954,12 @@ in an order that differs from one process to the next (its hash seed moves with
 ASLR), so `each(headroom.voltages)` would record a report's measurements in
 another order at every run. So a test gives `each` and `every` the map sorted by
 key, `dict(sorted(m.items()))`, or, where the block already lists the keys in an
-order of its own, as the mirror bank's `OUTPUTS`, in that list's order.
-*Rejected:* named fields in place of a map (the proposal's operating point gives
-its figures by name, and a dict's keys stay data); a list of keys stated only
-for the spec to read (a second statement of the keys beside the map's); sorting
-in `each` (a Python dict keeps the order in which a spec builds it, which
-reports record today).
+order of its own, as the mirror bank's outputs, which its bench reads from its
+circuit, in that list's order. *Rejected:* named fields in place of a map (the
+proposal's operating point gives its figures by name, and a dict's keys stay
+data); a list of keys stated only for the spec to read (a second statement of
+the keys beside the map's); sorting in `each` (a Python dict keeps the order in
+which a spec builds it, which reports record today).
 
 **A margin is the signed distance from the value to the bound that applies,
 positive on a pass, in the limit's unit, a difference, in dB of a level and in K
