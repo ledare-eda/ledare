@@ -252,10 +252,10 @@ any decision in [decisions/](../decisions); git keeps this list's history.
   room (`lowering.cuts.contact_cuts`); the two blocks still draw their two
   landings.
 
-- **A spec fixes its Monte Carlo sample count** (`MonteCarlo(bench, samples)` in
-  `@spec`, !192). No sweep or command line can scale it, so an 800-sample
-  comparison took scratch code. *Proposal:* a sweep option that scales every
-  Monte Carlo bench's samples.
+- **A spec fixes its Monte Carlo sample count** (`samples` of a test's
+  `monte_carlo(bench().offset, samples = 50)`, !192). No sweep or command line
+  can scale it, so an 800-sample comparison took scratch code. *Proposal:* a
+  sweep option that scales every Monte Carlo bench's samples.
 
 - **Nothing checks a PDK descriptor against its deck's rules** (!188). GF180's
   rule for large via arrays was missing until !188. `tech_test.py` checks that
@@ -289,13 +289,14 @@ any decision in [decisions/](../decisions); git keeps this list's history.
 - **A spec can't measure the extraction without simulating** (!281). A fixture
   of a listed post-layout shortfall needs an expectation that falls short after
   layout alone, and the spec measures nothing of the extracted netlist without a
-  bench: `layout_size` is the same before and after layout, and `coupling` reads
-  extracted capacitances only between nets that the schematic classifies. So the
-  unfinished block and the variant `sized_unfinished` ask whether the block
-  under test is the extracted netlist (`Block.schematic`), which tests the
-  listing but no layout. *Proposal:* `Spec.wiring_capacitance(net)`, a net's
-  extracted capacitance to all others, 0 before layout, which a fixture, and a
-  block's own estimate of a load, could read.
+  bench: `layout().area` and `layout().width` are the same before and after
+  layout, and `layout().coupling` reads extracted capacitances only between nets
+  that the schematic classifies. So the unfinished block and the variant
+  `sized_unfinished` ask whether the block under test is the extracted netlist
+  (`Block.schematic`), which tests the listing but no layout. *Proposal:*
+  `Spec.wiring_capacitance(net)`, a net's extracted capacitance to all others, 0
+  before layout, which a fixture, and a block's own estimate of a load, could
+  read.
 
 - **A use's supplies are fractions of the core class's alone** (!282).
   `Lifetime.supply_scales` scales the nominal supply of the condition's
@@ -1062,13 +1063,14 @@ any decision in [decisions/](../decisions); git keeps this list's history.
   block's own that measures what its results and its simulations become, and the
   tool goes.
 
-- **A hook declares one case a method** (!254). The comparators declare four
+- **A hook declares one case an entry** (!254). The comparators declare four
   activities each, the smallest input of either sign at either end of their
-  input range, as four one-line methods calling one helper, and the current DAC
-  three DC states alike (!233): a hook takes no arguments, where a `@spec` test
-  is run at each of its conditions, `sweep("common_mode", 0.5, 0.8)` among them.
-  *Proposal:* a hook declared over values, as a test is over its conditions,
-  each case named by its method and its values.
+  input range, as four entries of `activities`, each an `activity(...)` of one
+  fixture with its own `difference` and `common_mode`, and the current DAC three
+  DC states alike (!233): a hook sweeps no condition, where a test is run at
+  each of its conditions, `sweep("common_mode", q("0.5 1"), q("0.8 1"))` among
+  them. *Proposal:* a hook declared over values, as a test is over its
+  conditions, each case named by its entry and its values.
 
 - **Each check that reads a block's children widens its struct** (!256).
   `_children_of` copies what each reader needs of a child's LedareBlockInfo into

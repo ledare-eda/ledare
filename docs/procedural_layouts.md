@@ -50,10 +50,7 @@ extension:
 ```starlark
 ledare_block(
     name = "drawn",
-    srcs = [
-        "drawn.py",
-        "drawn_spec.py",
-    ],
+    srcs = ["drawn.py"],
     generator = "drawn:drawn",
     layout = "drawn.stk.star",
     ...

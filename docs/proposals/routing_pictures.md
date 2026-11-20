@@ -1600,27 +1600,27 @@ proposal is built.
   the fingers in its cells and circuit; the matching test reads the cells
   (`cell.from_library`) and builds the schematic; the spec checks and the
   planning of their simulations, before layout too, take the cells as an input
-  of their actions, for `layout_size` and `places.attach`. What no layout action
-  draws is still drawn in process: the layouts kept beside a block's (the
-  StrongARM's four tracks, the double tail's authored construction), the size
-  variants, Ledare's picture tests, a sweep's variants and explain; and so are a
-  parent's children's cells in its matching test. The choice was the user's: a
-  layout that can't be drawn fails its layout action, and with it the golden,
-  matching and spec checks and their planning, which fail to build, rather than
-  only the tests that measure it (decisions/specs.md, "Area, power and delay"),
-  so as not to draw the layout again in the usual case, where it draws. After a
-  comment's change to the folded cascode's layout file, back to back at a load
-  average of 4 to 19, its matching and spec checks took 0.9 to 1.1 s each rather
-  than 29 to 36 s, and its golden test, which reads files that the change left
-  as they were, was a cache hit rather than 32 s; the first rounds of their
-  planning took 1.6 and 1.9 s rather than 32 s, and the four checks 30 s from
-  the change, the layout action's 26 s among them, rather than 105 s. A
-  `bazel test //...` after a comment's change to `layout.py`, which every
-  layout, check and planning action depends on, run so that neither side could
-  reuse the other's actions, took 6,403 s of its actions' CPU rather than 7,777
-  s (its planning 1,762 s rather than 2,784 s), and 463 s of wall time rather
-  than 495 s, as its critical path is the folded cascode's picture test, which
-  draws in process.
+  of their actions, for the layout's size (`layout().area`) and `places.attach`.
+  What no layout action draws is still drawn in process: the layouts kept beside
+  a block's (the StrongARM's four tracks, the double tail's authored
+  construction), the size variants, Ledare's picture tests, a sweep's variants
+  and explain; and so are a parent's children's cells in its matching test. The
+  choice was the user's: a layout that can't be drawn fails its layout action,
+  and with it the golden, matching and spec checks and their planning, which
+  fail to build, rather than only the tests that measure it (decisions/specs.md,
+  "Area, power and delay"), so as not to draw the layout again in the usual
+  case, where it draws. After a comment's change to the folded cascode's layout
+  file, back to back at a load average of 4 to 19, its matching and spec checks
+  took 0.9 to 1.1 s each rather than 29 to 36 s, and its golden test, which
+  reads files that the change left as they were, was a cache hit rather than 32
+  s; the first rounds of their planning took 1.6 and 1.9 s rather than 32 s, and
+  the four checks 30 s from the change, the layout action's 26 s among them,
+  rather than 105 s. A `bazel test //...` after a comment's change to
+  `layout.py`, which every layout, check and planning action depends on, run so
+  that neither side could reuse the other's actions, took 6,403 s of its
+  actions' CPU rather than 7,777 s (its planning 1,762 s rather than 2,784 s),
+  and 463 s of wall time rather than 495 s, as its critical path is the folded
+  cascode's picture test, which draws in process.
 
   **Done** too (!205): the lowerings that `draw` repeated. At `auto`, the folded
   cascode's rows were placed six times, each placement lowered again for each

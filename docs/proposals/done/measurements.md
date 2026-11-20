@@ -2092,10 +2092,10 @@ requests and rerun simulations (the user's decision of 2026-11-18).
       each entry with its tolerance and why
       ([decisions/specs.md](../../decisions/specs.md#the-runner), "A port holds
       each check of its spec of data to its Python spec's, ...";
-      [bench_format.md](../../bench_format.md#a-port-until-its-switch)). A
-      choice of the Python that the typed format refuses, as a ratio of voltages
-      in `1`, is changed in the Python first, where its figures move and are
-      named, so that the comparison holds the data to it.
+      [bench_format.md](../../bench_format.md)). A choice of the Python that the
+      typed format refuses, as a ratio of voltages in `1`, is changed in the
+      Python first, where its figures move and are named, so that the comparison
+      holds the data to it.
    2. **The switch.** The block names its spec of data,
       `ledare_block(spec = spec_of_data(...))`; its Python bench and spec, and
       the comparison's uses, go, with every reference to them; its reports and

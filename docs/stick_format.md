@@ -1482,9 +1482,9 @@ its matched groups with their presets' properties, `ParasiticSymmetry`,
 diagram neither states nor weakens one. Its symmetry statements say how the
 construction is drawn: they pair its points, which the lowering holds at mirror
 places, and say nothing of the schematic's pairs. The matching test reads the
-drawn cell, and the symmetry test and the spec's checks, `Spec.coupling` of the
-`Sensitive` and `Aggressor` nets among them, read its extraction; they hold the
-intents whatever the diagram says
+drawn cell, and the symmetry test and the spec's checks, `layout().coupling` of
+the `Sensitive` and `Aggressor` nets among them, read its extraction; they hold
+the intents whatever the diagram says
 ([decisions/schematics.md, Symmetry and matching](decisions/schematics.md#symmetry-and-matching),
 [decisions/verification.md](decisions/verification.md)). The lowering reads some
 intents itself, as today: it keeps other nets' routing off the gates of a
