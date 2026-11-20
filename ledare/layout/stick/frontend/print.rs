@@ -346,6 +346,7 @@ fn frame(frame: &Frame) -> P {
             RowsEntry::Row(row) => labelled(&row.label, self::row(&row.thing)),
             RowsEntry::Resistors(row) => labelled(&row.label, resistors(&row.thing)),
             RowsEntry::Capacitors(row) => labelled(&row.label, capacitors(&row.thing)),
+            RowsEntry::Cells(row) => labelled(&row.label, cells(&row.thing)),
             RowsEntry::Rail(rail) => labelled(&rail.label, self::rail(&rail.thing)),
             RowsEntry::Track(track) => labelled(&track.label, self::track(&track.thing)),
         })
@@ -440,6 +441,19 @@ fn capacitors(row: &Capacitors) -> P {
         vec![P::Formula(row.pattern.node.clone())],
         Keywords::new()
             .required("contacts", &row.contacts)
+            .entry(&row.entry),
+    )
+}
+
+fn cells(row: &Cells) -> P {
+    call(
+        "cells",
+        vec![P::Formula(row.pattern.node.clone())],
+        Keywords::new()
+            .formula("mirrored", &row.mirrored)
+            .p("turned", row.turned.as_ref().map(turned))
+            .entries("above", tracks(&row.above), false)
+            .entries("below", tracks(&row.below), false)
             .entry(&row.entry),
     )
 }

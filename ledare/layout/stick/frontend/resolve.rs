@@ -103,6 +103,7 @@ fn built(
         things: Vec::new(),
         rings: Vec::new(),
         bodies: BTreeSet::new(),
+        placed: BTreeMap::new(),
         frame_exists: true,
         diagnostics: Vec::new(),
     };
@@ -154,6 +155,9 @@ struct Builder<'a> {
     rings: Vec<(Id, Id, Span)>,
     /// The rows of resistors' bodies of the frame being built.
     bodies: BTreeSet<Id>,
+    /// The instances that the rows of cells built so far place, each with
+    /// its row's pattern's place.
+    placed: BTreeMap<String, Span>,
     /// Whether the frame that the first pass is in exists: one that
     /// doesn't takes every entry of its lists with it.
     frame_exists: bool,
@@ -278,6 +282,13 @@ impl<'a> Builder<'a> {
                     doc::RowsEntry::Capacitors(row) => {
                         let exists = self.exists(&row.thing.entry);
                         self.slot(Kind::Capacitors, &row.label, row.range, exists, Some(index));
+                    }
+                    doc::RowsEntry::Cells(row) => {
+                        let exists = self.exists(&row.thing.entry);
+                        self.slot(Kind::Cells, &row.label, row.range, exists, Some(index));
+                        for track in row.thing.above.iter().chain(&row.thing.below) {
+                            self.collect_track(track, exists, index);
+                        }
                     }
                     doc::RowsEntry::Rail(rail) => {
                         let exists = self.exists(&rail.thing.entry);
@@ -612,8 +623,9 @@ impl<'a> Builder<'a> {
     /// checks `place_rows`' rows ("Intents, and where each statement is
     /// checked"), which its crate does here: a row's pattern as `row` reads
     /// it, its marks and its halves; a row of resistors' as `resistors`
-    /// does, its axis and its halves; and a row of capacitors' one
-    /// capacitor, as `capacitors` does. Where the rows' crate refuses a
+    /// does, its axis and its halves; a row of capacitors' one capacitor,
+    /// as `capacitors` does; and a row of cells' instances, its axis and
+    /// its halves, as `instances` does. Where the rows' crate refuses a
     /// pattern, the pattern holds the words left and right of its first
     /// `|`, without the marks, for the checks that read it after.
     fn pattern(&mut self, formula: &doc::Formula<types::Pattern>, kind: DeviceKind) -> Pattern {
@@ -627,6 +639,7 @@ impl<'a> Builder<'a> {
         let row = match kind {
             DeviceKind::Mosfet => "a row's",
             DeviceKind::Resistor => "a row of resistors'",
+            DeviceKind::Instance => "a row of cells'",
             _ => "a row of capacitors'",
         };
         let words = rows::text::split(&text);
@@ -647,6 +660,7 @@ impl<'a> Builder<'a> {
                         match kind {
                             DeviceKind::Mosfet => "MOSFETs",
                             DeviceKind::Resistor => "resistors",
+                            DeviceKind::Instance => "instances of blocks",
                             _ => "one capacitor",
                         }
                     ),
@@ -662,6 +676,17 @@ impl<'a> Builder<'a> {
                     Ok((left, right))
                 })
             }
+            DeviceKind::Instance => declarations::instances(&text).and_then(|(left, right)| {
+                declarations::check_instances(&declarations::Instances {
+                    left: left.clone(),
+                    right: right.clone(),
+                    name: Value::None,
+                    mirrored: Vec::new(),
+                    turned: Vec::new(),
+                    source: None,
+                })?;
+                Ok((left, right))
+            }),
             _ => declarations::capacitor_words(&text).and_then(|names| {
                 declarations::one_capacitor(&names)?;
                 Ok((names, None))
@@ -742,6 +767,94 @@ impl<'a> Builder<'a> {
             }
         }
         found
+    }
+
+    /// A row of cells, `id`, in frame `index`: its pattern's words
+    /// instances of the schematic, each placed by no row of cells before
+    /// it; its own tracks; and the instances that it mirrors and turns,
+    /// its own, each once, as the rows' crate checks them
+    /// (`instances_mirrored`, `instances_turned`), a turn's angle at its
+    /// place.
+    fn cells(&mut self, r: &doc::Cells, id: Id, index: usize) -> Cells {
+        let pattern = self.pattern(&r.pattern, DeviceKind::Instance);
+        let range = r.pattern.node.range;
+        for name in pattern.devices() {
+            if !matches!(
+                self.facts.devices.get(name.as_str()),
+                Some(d) if d.kind == DeviceKind::Instance
+            ) {
+                continue;
+            }
+            if let Some(&first) = self.placed.get(name) {
+                if first != range {
+                    self.fail(
+                        range,
+                        format!(
+                            "{name:?} stands in a row of cells before this one: a row of cells \
+                             places each instance, and an instance stands in one row"
+                        ),
+                    );
+                }
+            } else {
+                self.placed.insert(name.clone(), range);
+            }
+        }
+        let above = r
+            .above
+            .iter()
+            .filter_map(|t| self.track(t, index, Some((id, Side::Up))))
+            .collect();
+        let below = r
+            .below
+            .iter()
+            .filter_map(|t| self.track(t, index, Some((id, Side::Down))))
+            .collect();
+        let names: Vec<String> = pattern.devices().cloned().collect();
+        let mut mirrored: Vec<String> = Vec::new();
+        if let Some(formula) = &r.mirrored {
+            let range = formula.node.range;
+            let written = self.value(formula).flatten().unwrap_or_default();
+            for name in self.devices(written, range) {
+                // Only a computed list gets here with a name twice:
+                // reading refuses a literal one's at the repeat.
+                if mirrored.contains(&name) {
+                    self.fail(
+                        range,
+                        format!(
+                            "`cells`' `mirrored` names {name:?} twice: it mirrors each name once"
+                        ),
+                    );
+                    continue;
+                }
+                mirrored.push(name);
+            }
+            if let Err(wrong) = declarations::instances_mirrored(&names, &mirrored) {
+                self.fail(
+                    range,
+                    format!("a row of cells' pattern {:?}: {wrong}", pattern.text),
+                );
+            }
+        }
+        let turned: Turned = self
+            .turns(&r.turned, "cells")
+            .into_iter()
+            .map(|(name, angle, _)| (name, angle))
+            .collect();
+        if let (Some(written), Err(wrong)) =
+            (&r.turned, declarations::instances_turned(&names, &turned))
+        {
+            self.fail(
+                written.range(),
+                format!("a row of cells' pattern {:?}: {wrong}", pattern.text),
+            );
+        }
+        Cells {
+            pattern,
+            above,
+            below,
+            mirrored,
+            turned,
+        }
     }
 
     fn build(&mut self, document: &Document) -> Variant {
@@ -904,6 +1017,15 @@ impl<'a> Builder<'a> {
                         _ => Edge::Left,
                     };
                     self.define(id, Def::Capacitors(Capacitors { pattern, contacts }));
+                    rows.push(id);
+                }
+                doc::RowsEntry::Cells(row) => {
+                    if !self.exists(&row.thing.entry) {
+                        continue;
+                    }
+                    let id = self.defined(row.range);
+                    let cells = self.cells(&row.thing, id, index);
+                    self.define(id, Def::Cells(cells));
                     rows.push(id);
                 }
                 doc::RowsEntry::Rail(rail) => {

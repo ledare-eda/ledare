@@ -1125,3 +1125,169 @@ fn a_name_of_file_formats_is_one_that_the_reader_reads_as_itself() {
         );
     }
 }
+
+/// A diagram's net layers where it lands on a row of cells' pins: the
+/// route's own layer for certain, and the via stack from a pin of a
+/// child's, on a layer that the front end doesn't know, maybe, down to m1,
+/// as the via rises to the route; a row of transistors' contacts land from
+/// m1, certain.
+#[test]
+fn a_landing_on_a_cells_pins_holds_only_the_routes_layer() {
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stages, pair),
+                right_end(stages, pair),
+            ],
+            rows = [
+                stages := cells(
+                    \"X1\",
+                    above = [t_a := track(wire(\"a\", contacts(stages, \"a\"), layer = \"m4\"))],
+                ),
+                pair := row(\"M1\", sd = \"up\"),
+                t_s := track(wire(\"s\", contacts(pair, \"s\"), layer = \"m3\")),
+            ],
+        ),
+    ],
+)
+";
+    let document = read(text, &schema()).unwrap();
+    let terminals = |pairs: &[(&str, &str)]| {
+        pairs
+            .iter()
+            .map(|(t, n)| (t.to_string(), n.to_string()))
+            .collect()
+    };
+    let devices = [
+        (
+            "X1".to_string(),
+            Device {
+                kind: DeviceKind::Instance,
+                terminals: terminals(&[("a", "a"), ("y", "s")]),
+            },
+        ),
+        (
+            "M1".to_string(),
+            Device {
+                kind: DeviceKind::Mosfet,
+                terminals: terminals(&[("d", "a"), ("g", "a"), ("s", "s"), ("b", "s")]),
+            },
+        ),
+    ];
+    let metals: Vec<String> = ["m1", "m2", "m3", "m4"].map(String::from).to_vec();
+    let mut facts = Facts {
+        nets: ["a", "s"].map(String::from).into(),
+        devices: devices.into(),
+        ports: Default::default(),
+        groups: Vec::new(),
+        images: Default::default(),
+        pdk: PdkLayers::default(),
+    };
+    // Its PDK's metals, whatever else a PDK's layers hold.
+    facts.pdk.layers = metals.iter().cloned().collect();
+    facts.pdk.metals = metals;
+    let pdk = Pdk::new("sky130A");
+    let values = evaluate(&document, &unset(), pdk.clone()).unwrap();
+    let switches = switches(&document, &unset(), pdk);
+    let variant = resolve(&document, &switches, &values, &facts).unwrap();
+    let index = crate::checks::Index::new(&variant, &facts);
+    let layers =
+        |net: &str| -> Vec<&str> { index.layers[net].iter().map(String::as_str).collect() };
+    assert_eq!(
+        layers("a"),
+        ["m4"],
+        "not m1 to m4, as a pin needn't be on m1"
+    );
+    assert_eq!(
+        layers("s"),
+        ["m1", "m2", "m3"],
+        "a transistor's contact is on m1"
+    );
+    let maybe = |net: &str| -> Vec<&str> { index.maybe[net].iter().map(String::as_str).collect() };
+    assert_eq!(
+        maybe("a"),
+        ["m1", "m2", "m3", "m4"],
+        "a pin's via rises to the route from any layer below it"
+    );
+    assert_eq!(maybe("s"), layers("s"), "a contact's layers are certain");
+}
+
+/// A track edit in a row of cells' own lists, `above` and `below`: a move
+/// and a merge, each kept in its list, the row's `mirrored` and `turned`
+/// kept, the edited text read again.
+#[test]
+fn a_track_edit_in_a_row_of_cells_keeps_its_list_and_the_rows_turns() {
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stages),
+                right_end(stages),
+            ],
+            rows = [
+                stages := cells(
+                    \"X1 | X2\",
+                    mirrored = [\"X1\"],
+                    turned = {\"X1\": 90, \"X2\": 270},
+                    above = [
+                        ua1 := track(wire(\"a\", contacts(stages, \"a\"))),
+                        ua2 := track(wire(\"y\", contacts(stages, \"y\"))),
+                    ],
+                    below = [
+                        ub1 := track(wire(\"vdd\", contacts(stages, \"vdd\"))),
+                        ub2 := track(wire(\"vss\", contacts(stages, \"vss\"), layer = \"m3\")),
+                    ],
+                ),
+            ],
+        ),
+    ],
+)
+";
+    let moved = edit_text(
+        text,
+        &Edit::Move {
+            track: "ua2".to_string(),
+            to: Place::Above("ua1".to_string()),
+        },
+    )
+    .unwrap();
+    let merged = edit_text(
+        &moved,
+        &Edit::Merge {
+            upper: "ub1".to_string(),
+            lower: "ub2".to_string(),
+            order: vec![Which::Upper, Which::Lower],
+        },
+    )
+    .unwrap();
+    let document = read(&merged, &schema()).unwrap();
+    let [RowsEntry::Cells(stages)] = &document.layout.frames[0].thing.rows[..] else {
+        panic!("one row of cells: {merged}");
+    };
+    let labels = |tracks: &[Labelled<Track>]| -> Vec<String> {
+        tracks
+            .iter()
+            .map(|t| t.label.as_ref().unwrap().value.clone())
+            .collect()
+    };
+    assert_eq!(labels(&stages.thing.above), ["ua2", "ua1"], "{merged}");
+    assert_eq!(labels(&stages.thing.below), ["ub1"], "{merged}");
+    assert_eq!(stages.thing.below[0].thing.wires.len(), 2, "{merged}");
+    assert!(
+        merged.contains(
+            "mirrored = [\"X1\"],
+                    turned = {\"X1\": 90, \"X2\": 270},"
+        ),
+        "{merged}"
+    );
+    // A move refuses to take a track out of the row's own list.
+    let refused = edit_text(
+        text,
+        &Edit::Move {
+            track: "ua1".to_string(),
+            to: Place::Below("ub2".to_string()),
+        },
+    );
+    assert!(refused.is_err(), "{refused:?}");
+}

@@ -1,0 +1,35 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(arrays),
+                right_end(arrays),
+            ],
+            rows = [
+                arrays := cells(
+                    "XP | XN",
+                    mirrored = ["XP"],
+                    above = [
+                        t_top := track(
+                            wire("topp", contacts(left(arrays), "topp"), layer = "m3"),
+                            wire("topn", contacts(right(arrays), "topn"), layer = "m3"),
+                        ),
+                    ],
+                    below = [
+                        t_bottom := track(
+                            wire("bp0", contacts(left(arrays), "bp0"), layer = "m3"),
+                            wire("bn0", contacts(right(arrays), "bn0"), layer = "m1"),
+                        ),
+                    ],
+                ),
+            ],
+            symmetry = [
+                mirror_x(nets = {"topp": "topn", "bp0": "bn0"}),
+            ],
+        ),
+    ],
+    statements = [
+        width(["topp"], 400),
+        width(["bp0"], 400),
+    ],
+)

@@ -40,7 +40,7 @@ f += 1
 ^^^^^^
 
 == bare_name_at_a_definition.stk
-bare_name_at_a_definition.stk:11:17: a bare name at a definition position: `rows` takes `row(...)`, `resistors(...)`, `capacitors(...)`, `rail(...)` or `track(...)`, and `vss` would be a thing defined elsewhere
+bare_name_at_a_definition.stk:11:17: a bare name at a definition position: `rows` takes `row(...)`, `resistors(...)`, `capacitors(...)`, `cells(...)`, `rail(...)` or `track(...)`, and `vss` would be a thing defined elsewhere
                 vss,
                 ^^^
 bare_name_at_a_definition.stk:16:9: a bare name at a definition position: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `leave_open(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)` or `cut_choices(...)`, and `top` would be a thing defined elsewhere
@@ -62,6 +62,17 @@ capacitors_turned.stk:10:69: `capacitors` takes no `turned`: a row of capacitors
 capacitors_turned.stk:11:72: `capacitors` takes no `turned`: a row of capacitors chooses the side of its bottom plate's cuts by `contacts`, and doesn't turn its units yet
                 other := capacitors("C2", contacts = "right", turned = None),
                                                                        ^^^^
+
+== cells.stk
+reads, and prints back to itself
+
+== cells_refused.stk
+cells_refused.stk:9:75: unknown keyword: `cells` has no `sd`
+                arrays := cells("XP | XN", mirrored = ["XP", "XN", "XP"], sd = "up"),
+                                                                          ^^^^^^^^^
+cells_refused.stk:10:52: `chain` is a resistors, and this position takes a Row | Cells
+                t := track(wire("x", contacts(left(chain), "x"))),
+                                                   ^^^^^
 
 == comment.stk
 comment.stk:1:18: a comment: a stick diagram has none, as the formatter couldn't keep it in place; a note is a `why`, which stays with its entry
@@ -281,7 +292,7 @@ joins.stk:13:65: `end(...)` can't stand here: a rail's joins takes `via(...)`, `
 joins.stk:16:30: `end(...)` can't stand here: a strap's joins takes `via(...)`, `contacts(...)` or `gate(...)`
                 strap("vss", end(), contacts(left(top), "vss")),
                              ^^^^^
-joins.stk:16:51: `top` is a rail, and this position takes a Row
+joins.stk:16:51: `top` is a rail, and this position takes a Row | Cells
                 strap("vss", end(), contacts(left(top), "vss")),
                                                   ^^^
 
@@ -851,7 +862,7 @@ when_not_switches.stk:14:51: `missing` is bound nowhere
                                                   ^^^^^^^
 
 == word_out_of_place.stk
-word_out_of_place.stk:11:22: `column(...)` can't stand here: `rows` takes `row(...)`, `resistors(...)`, `capacitors(...)`, `rail(...)` or `track(...)`
+word_out_of_place.stk:11:22: `column(...)` can't stand here: `rows` takes `row(...)`, `resistors(...)`, `capacitors(...)`, `cells(...)`, `rail(...)` or `track(...)`
                 c := column("vss"),
                      ^^^^^^^^^^^^^
 word_out_of_place.stk:14:17: `wire(...)` can't stand here: `straps` takes `strap(...)`

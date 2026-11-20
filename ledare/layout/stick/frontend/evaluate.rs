@@ -163,14 +163,17 @@ impl Walker<'_, '_> {
                     if self.exists(&row.entry) {
                         self.formula(&row.pattern);
                         self.rail(&row.body.thing);
-                        match &row.turned {
-                            Some(Turned::Halves(formula)) => self.formula(formula),
-                            Some(Turned::Angles { turns, .. }) => {
-                                for (_, angle) in turns {
-                                    self.formula(angle);
-                                }
-                            }
-                            None => {}
+                        self.turned(&row.turned);
+                    }
+                }
+                RowsEntry::Cells(row) => {
+                    let row = &row.thing;
+                    if self.exists(&row.entry) {
+                        self.formula(&row.pattern);
+                        self.optional(&row.mirrored);
+                        self.turned(&row.turned);
+                        for track in row.above.iter().chain(&row.below) {
+                            self.track(&track.thing);
                         }
                     }
                 }
@@ -197,6 +200,19 @@ impl Walker<'_, '_> {
                 self.contact_set(&about.a);
                 self.contact_set(&about.b);
             }
+        }
+    }
+
+    /// A row's `turned`: a list's formula, or each of a dict's turns.
+    fn turned(&mut self, turned: &Option<Turned>) {
+        match turned {
+            Some(Turned::Halves(formula)) => self.formula(formula),
+            Some(Turned::Angles { turns, .. }) => {
+                for (_, angle) in turns {
+                    self.formula(angle);
+                }
+            }
+            None => {}
         }
     }
 
@@ -383,6 +399,12 @@ fn walk_whens(layout: &Layout, visit: &mut impl FnMut(&When)) {
                     entry(&row.thing.body.thing.entry);
                 }
                 RowsEntry::Capacitors(row) => entry(&row.thing.entry),
+                RowsEntry::Cells(row) => {
+                    entry(&row.thing.entry);
+                    for t in row.thing.above.iter().chain(&row.thing.below) {
+                        track(&t.thing, &mut entry);
+                    }
+                }
                 RowsEntry::Rail(rail) => entry(&rail.thing.entry),
                 RowsEntry::Track(t) => track(&t.thing, &mut entry),
             }

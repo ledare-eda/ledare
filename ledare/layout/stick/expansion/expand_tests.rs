@@ -660,3 +660,58 @@ fn a_whole_frames_mirror_y_marks_the_drawing_its_own_image_top_to_bottom() {
     .unwrap();
     assert!(!two.top_to_bottom);
 }
+
+/// Until the expansion takes a row of cells' pins and its own tracks
+/// (proposals/stick_hierarchy.md, step 4), it refuses the row at its
+/// definition, before it reads the placed rows, rather than expand the rest
+/// without them.
+#[test]
+fn a_row_of_cells_is_refused_at_its_definition_until_its_pins_are_taken() {
+    let pool = Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
+    let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+    let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+    let mut facts = Facts::decode(
+        &runfile("FIXTURE_CIRCUIT"),
+        &runfile("FIXTURE_IMAGES"),
+        layers,
+    )
+    .unwrap();
+    // The fixtures' block has no instance: one of a child block, on its
+    // nets.
+    facts.devices.insert(
+        "X1".to_string(),
+        stick_frontend::Device {
+            kind: stick_frontend::DeviceKind::Instance,
+            terminals: [("a", "inp"), ("y", "outp"), ("vss", "vss")]
+                .map(|(port, net)| (port.to_string(), net.to_string()))
+                .into(),
+        },
+    );
+    let text = layout(
+        "stages",
+        "                stages := cells(
+                    \"X1\",
+                    above = [t := track(wire(\"outp\", contacts(stages, \"outp\"), layer = \"m3\"))],
+                ),
+",
+    );
+    let pdk = Pdk::new("gf180mcuD");
+    let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).unwrap();
+    let document = read(&text, &schema).unwrap();
+    let parameters = DynamicMessage::new_by_name(pool.clone(), MESSAGE).unwrap();
+    let values = evaluate(&document, &parameters, pdk.clone()).unwrap();
+    let switches = switches(&document, &parameters, pdk);
+    let variant = resolve(&document, &switches, &values, &facts).unwrap();
+    let rows = placed_rust_proto::ledare::rows::Rows::default();
+    let found = super::expand(&variant, &rows, &facts).unwrap_err();
+    assert_eq!(found.len(), 1, "{found:?}");
+    let range = found[0].range;
+    let at = &text[range.start as usize..range.end as usize];
+    assert!(at.starts_with("stages := cells("), "{at:?}");
+    assert!(at.ends_with(')'), "{at:?}");
+    assert!(
+        found[0].message.contains("a row of cells"),
+        "{}",
+        found[0].message
+    );
+}

@@ -18,10 +18,13 @@
 //!   and states none of a tap row's options, as the front end refuses
 //!   them, and a `capacitors` a row
 //!   of one capacitor (`capacitors(...)`), with the side of its contacts
-//!   and no turning, which the front end refuses.
-//!   Tracks are no rows. A row and a
-//!   rail are named by their labels, "" where they have none, as Python's
-//!   are where no `name` is given.
+//!   and no turning, which the front end refuses, and a `cells` a row of
+//!   cells (`instances(...)`, declarations.proto's `Instances`: Stick's
+//!   word is `cells`, the crates' `CellRow` being a row of transistors or
+//!   of taps), its halves, the instances that it mirrors and each turn,
+//!   in the order written. Tracks are no rows, a row of cells' own
+//!   neither. A row and a rail are named by their labels, "" where they
+//!   have none, as Python's are where no `name` is given.
 //! - A rail whose `ring` names another is the bottom of a guard ring whose
 //!   top is that rail, as `ring(...)` makes it: both taps state the ring,
 //!   named by the top rail's label, which every ring has, as `ring` names
@@ -48,7 +51,7 @@
 //! and check theirs, so that a diagram's declaration and Python's agree by
 //! construction: a row's pattern by `row`, a ring by `ring`, a row of
 //! resistors' sides by `resistors`, a row of a capacitor's by
-//! `capacitors`. What it refuses, the front end has refused already
+//! `capacitors`, a row of cells' by `instances`. What it refuses, the front end has refused already
 //! in a variant that resolves, but for what no check of the front end's
 //! reads: a frame's name and rows, and the frames' alignment.
 //!
@@ -61,7 +64,8 @@ use std::collections::BTreeSet;
 use buffa::MessageField;
 use placement_rust_proto::ledare::rows as message;
 use rows::declarations::{
-    self as rows_declarations, Capacitors, CellRow, Item, Resistors, Taps, Transistors, Wrong,
+    self as rows_declarations, Capacitors, CellRow, Instances, Item, Resistors, Taps, Transistors,
+    Wrong,
 };
 use rows::messages::{gap_message, row_message, value_message};
 use rows::native::{Native, StatedGap};
@@ -223,6 +227,7 @@ impl Expansion<'_> {
                 Def::Rail(rail) => self.taps(id, rail),
                 Def::Resistors(row) => self.resistors(id, row),
                 Def::Capacitors(row) => self.capacitors(id, row),
+                Def::Cells(row) => self.instances(id, row),
                 _ => continue,
             };
             found.bands.push(id);
@@ -342,6 +347,29 @@ impl Expansion<'_> {
             self.refused(id, &rows_declarations::capacitors_repr(&found), wrong);
         }
         Native::Capacitors(found)
+    }
+
+    /// `cells(...)`: its halves as `instances` reads them, the instances
+    /// that it mirrors and each turn, as `Instances` holds them.
+    fn instances(&mut self, id: Id, row: &stick_frontend::variant::Cells) -> Native {
+        let name = Value::Str(self.label(id));
+        let text = &row.pattern.text;
+        let (left, right) = rows_declarations::instances(text).unwrap_or_else(|wrong| {
+            self.refused(id, &rows_declarations::instances_call(text, &name), wrong);
+            (row.pattern.left.clone(), row.pattern.right.clone())
+        });
+        let found = Instances {
+            left,
+            right,
+            name,
+            mirrored: row.mirrored.clone(),
+            turned: row.turned.clone(),
+            source: self.source(id),
+        };
+        if let Err(wrong) = rows_declarations::check_instances(&found) {
+            self.refused(id, &rows_declarations::instances_repr(&found), wrong);
+        }
+        Native::Instances(found)
     }
 
     /// The guard rings of `rows`, as `ring(...)` states them on their

@@ -206,6 +206,24 @@ pub fn expand_freeing(
             return Err(unknown);
         }
     }
+    // A row of cells is declared and placed, but its pins aren't taken
+    // yet (proposals/stick_hierarchy.md, step 4): refused at its place,
+    // rather than expanded without them.
+    let cells: Vec<Diagnostic> = variant
+        .things
+        .iter()
+        .filter(|t| matches!(t.def, Def::Cells(_)))
+        .map(|t| {
+            Diagnostic::new(
+                t.range,
+                "a row of cells is declared and placed, but the expansion doesn't take its pins \
+                 and its tracks yet (proposals/stick_hierarchy.md, step 4)",
+            )
+        })
+        .collect();
+    if !cells.is_empty() {
+        return Err(cells);
+    }
     let placed = Placed::new(rows);
     let lines = Lines::new(variant);
     let mut expander = Expander {

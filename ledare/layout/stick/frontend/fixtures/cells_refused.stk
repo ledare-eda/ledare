@@ -1,0 +1,15 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(arrays, chain, body),
+                right_end(arrays, chain, body),
+            ],
+            rows = [
+                arrays := cells("XP | XN", mirrored = ["XP", "XN", "XP"], sd = "up"),
+                t := track(wire("x", contacts(left(chain), "x"))),
+                chain := resistors("R1 | R2", body := rail("vss")),
+            ],
+        ),
+    ],
+)

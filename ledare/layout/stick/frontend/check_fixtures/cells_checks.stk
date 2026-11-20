@@ -1,0 +1,25 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stages, comparator, arrays, bottom),
+                right_end(stages, comparator, arrays, bottom),
+            ],
+            rows = [
+                stages := cells(
+                    "X1 X2",
+                    above = [t_in := track(wire("topp", contacts(stages, "topp")))],
+                    below = [t_far := track(wire("vss", contacts(arrays, "vss")))],
+                ),
+                comparator := cells("XC"),
+                t_half := track(wire("vss", contacts(left(comparator), "vss"))),
+                t_gate := track(wire("topp", gate(left(arrays), "topp"))),
+                arrays := cells("XP | XN", mirrored = ["XP"]),
+                bottom := rail("vss", contacts(left(arrays), "vss")),
+            ],
+        ),
+    ],
+    statements = [
+        clear(arrays),
+    ],
+)

@@ -58,6 +58,7 @@ const WORDS: &[&str] = &[
     "row",
     "resistors",
     "capacitors",
+    "cells",
     "rail",
     "track",
     "wire",
@@ -1041,7 +1042,7 @@ impl<'t> Reader<'t> {
     fn rows_entry(&mut self, expr: &Py) -> Option<RowsEntry> {
         let (label, call, word) = self.definition(
             expr,
-            &["row", "resistors", "capacitors", "rail", "track"],
+            &["row", "resistors", "capacitors", "cells", "rail", "track"],
             "`rows`",
         )?;
         let range = span(expr.range());
@@ -1067,6 +1068,14 @@ impl<'t> Reader<'t> {
                 RowsEntry::Capacitors(Labelled {
                     label,
                     thing: self.capacitors(call)?,
+                    range,
+                })
+            }
+            "cells" => {
+                let label = self.always(label, Kind::Cells, range);
+                RowsEntry::Cells(Labelled {
+                    label,
+                    thing: self.cells(call)?,
                     range,
                 })
             }
@@ -1151,6 +1160,68 @@ impl<'t> Reader<'t> {
         })
     }
 
+    /// `cells(...)`: a row of cells, its instances that it mirrors and
+    /// turns, and its own tracks, as a row of transistors has them.
+    fn cells(&mut self, call: &ExprCall) -> Option<Cells> {
+        const SIG: Sig = sig(
+            &["pattern"],
+            None,
+            &[
+                ("mirrored", false),
+                ("turned", false),
+                ("above", false),
+                ("below", false),
+            ],
+            true,
+        );
+        let args = self.bind(call, "cells", &SIG)?;
+        let pattern = self.formula(args.positional[0], "`cells`' `pattern`");
+        let mirrored = self.mirrored(&args);
+        let turned = self.turned(&args);
+        let above = self.tracks(args.keyword("above"), "`cells`' `above`");
+        let below = self.tracks(args.keyword("below"), "`cells`' `below`");
+        let entry = self.entry(&args);
+        Some(Cells {
+            pattern: pattern?,
+            mirrored,
+            turned,
+            above,
+            below,
+            entry,
+            range: args.range,
+        })
+    }
+
+    /// A row of cells' `mirrored`: a formula of a list of names, a literal
+    /// list's each once, as a list in `turned` names each once.
+    fn mirrored(&mut self, args: &Args) -> Option<Formula<Option<types::List<types::Device>>>> {
+        let expr = args.keyword("mirrored")?;
+        let what = format!("`{}`' `mirrored`", args.word);
+        self.once(expr, &what, "mirrors");
+        self.formula(expr, &what)
+    }
+
+    /// Refuses a name that `expr`, a literal list, writes twice, at the
+    /// repeat: a computed list's is refused where each variant resolves
+    /// it. `what` is the keyword and `verb` what it does to each name.
+    fn once(&mut self, expr: &Py, what: &str, verb: &str) {
+        let Py::List(list) = expr else {
+            return;
+        };
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        for element in &list.elts {
+            if let Py::StringLiteral(literal) = element {
+                let name = literal.value.to_str().to_string();
+                if !seen.insert(name.clone()) {
+                    self.error(
+                        span(literal.range),
+                        format!("{what} names {name:?} twice: it {verb} each name once"),
+                    );
+                }
+            }
+        }
+    }
+
     /// A row's `turned`: a literal dict of names, string literals, each
     /// once, and their turns, formulas of an `Int`, or else a formula of a
     /// list of names, each a half turn, a literal list's each once.
@@ -1158,22 +1229,7 @@ impl<'t> Reader<'t> {
         let expr = args.keyword("turned")?;
         let what = format!("`{}`' `turned`", args.word);
         let Py::Dict(dict) = expr else {
-            // A literal list's name written twice is refused at the
-            // repeat; a computed list's, where each variant resolves it.
-            if let Py::List(list) = expr {
-                let mut seen: BTreeSet<String> = BTreeSet::new();
-                for element in &list.elts {
-                    if let Py::StringLiteral(literal) = element {
-                        let name = literal.value.to_str().to_string();
-                        if !seen.insert(name.clone()) {
-                            self.error(
-                                span(literal.range),
-                                format!("{what} names {name:?} twice: it turns each name once"),
-                            );
-                        }
-                    }
-                }
-            }
+            self.once(expr, &what, "turns");
             return self.formula(expr, &what).map(Turned::Halves);
         };
         let mut turns: Vec<(Spanned<String>, Formula<types::Int>)> = Vec::new();

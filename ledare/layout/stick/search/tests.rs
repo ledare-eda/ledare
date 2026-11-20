@@ -131,6 +131,110 @@ fn a_rows_own_tracks_go_with_the_channels_around_it() {
     );
 }
 
+/// A row of cells' own tracks are lists of its channels, as a row of
+/// transistors' are, and a freed lowering's heights are written back into
+/// them, the row's `mirrored` and `turned` kept.
+#[test]
+fn a_row_of_cells_own_tracks_are_written_back_in_their_lists() {
+    let text = diagram(
+        "                stages := cells(
+                    \"X1 X2\",
+                    mirrored = [\"X1\"],
+                    turned = {\"X2\": 90},
+                    above = [
+                        ua1 := track(wire(\"a\", c1, c2)),
+                        ua2 := track(wire(\"a\", c3, c4)),
+                    ],
+                    below = [
+                        ub1 := track(wire(\"a\", c1, c2)),
+                        ub2 := track(wire(\"a\", c5, c6)),
+                    ],
+                ),
+",
+    )
+    .replace("left_end(top, bottom)", "left_end(top, stages, bottom)")
+    .replace("right_end(top, bottom)", "right_end(top, stages, bottom)");
+    let document = document(&text);
+    let list = |place: channels::Place, tracks: &[&str]| List {
+        place,
+        tracks: tracks.iter().map(|t| t.to_string()).collect(),
+    };
+    let found = channels::channels(&document);
+    assert_eq!(
+        found.into_iter().map(|c| c.lists).collect::<Vec<_>>(),
+        [
+            vec![list(
+                channels::Place::Above("stages".to_string()),
+                &["ua1", "ua2"]
+            )],
+            vec![list(
+                channels::Place::Below("stages".to_string()),
+                &["ub1", "ub2"]
+            )],
+        ]
+    );
+    // Each own track's wire, as the draw report gives it.
+    let RowsEntry::Cells(stages) = &document.layout.frames[0].thing.rows[1] else {
+        panic!("the second entry is the row of cells");
+    };
+    let report_of = |track: &stick_frontend::Labelled<stick_frontend::Track>, y: i64| {
+        let wire = &track.thing.wires[0];
+        TrackReport {
+            label: track.label.as_ref().unwrap().value.clone(),
+            wires: vec![WireReport {
+                start: wire.range.start,
+                end: wire.range.end,
+                y,
+                x_low: 0,
+                x_high: 100,
+                layer: "m2".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+    };
+    // The lowering stood each list's second track above its first.
+    let (above, below) = (&stages.thing.above, &stages.thing.below);
+    let report = DrawReport {
+        frames: vec![FrameReport {
+            tracks: vec![
+                report_of(&above[0], 400),
+                report_of(&above[1], 500),
+                report_of(&below[0], 100),
+                report_of(&below[1], 200),
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let edits = write_back(&document, &report, |_| true);
+    assert_eq!(
+        labelled(&edits),
+        ["move ua2 --above=ua1", "move ub2 --above=ub1"]
+    );
+    let mut edited = document.clone();
+    for one in &edits {
+        edited = apply(&edited, one).expect("each edit applies");
+    }
+    let printed = print(&edited);
+    let reread = read(&printed, &schema()).expect("the edited text reads");
+    let RowsEntry::Cells(after) = &reread.layout.frames[0].thing.rows[1] else {
+        panic!("the second entry is still the row of cells: {printed}");
+    };
+    let labels = |tracks: &[stick_frontend::Labelled<stick_frontend::Track>]| -> Vec<String> {
+        tracks
+            .iter()
+            .map(|t| t.label.as_ref().unwrap().value.clone())
+            .collect()
+    };
+    assert_eq!(labels(&after.thing.above), ["ua2", "ua1"], "{printed}");
+    assert_eq!(labels(&after.thing.below), ["ub2", "ub1"], "{printed}");
+    assert!(
+        printed.contains("mirrored = [\"X1\"],\n                    turned = {\"X2\": 90},"),
+        "{printed}"
+    );
+}
+
 #[test]
 fn tracks_are_moved_to_the_order_of_their_heights() {
     let edits = list_edits(

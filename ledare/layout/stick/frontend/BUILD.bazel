@@ -222,6 +222,8 @@ descriptor_set(
         ("circuit", "ledare.Package", "ledare/circuit/circuit.proto"),
         ("net_images", "ledare.NetImages", "ledare/circuit/net_images.proto"),
         ("pdk", "ledare.Pdk", "ledare/pdk/pdk.proto"),
+        ("cells_circuit", "ledare.Package", "ledare/circuit/circuit.proto"),
+        ("cells_net_images", "ledare.NetImages", "ledare/circuit/net_images.proto"),
     ]
 ]
 
@@ -249,8 +251,14 @@ _CHECK_FIXTURES = [
     for fixture in _CHECK_FIXTURES
 ]
 
+# The block of the check fixtures of rows of cells, cells_*.stk, which has
+# instances, apart from circuit.txtpb's, so that the other fixtures check
+# as they did.
+_CELLS_BLOCK = ":$(rlocationpath check_fixtures/cells_circuit.binpb):$(rlocationpath check_fixtures/cells_net_images.binpb)"
+
 # Ledare's check fixtures, each checked in its variant on gf180mcuD and
-# sky130A, a diagram of the block of check_fixtures/circuit.txtpb: each
+# sky130A, a diagram of the block of check_fixtures/circuit.txtpb, or of
+# check_fixtures/cells_circuit.txtpb for a row of cells' fixture: each
 # check that it fails, with its diagnostics at their places, or the points
 # that its symmetry statements leave without an image, as
 # check_fixtures_golden.txt holds them. After a change that is meant to
@@ -268,10 +276,13 @@ rust_test(
         "--pdk=$(rlocationpath check_fixtures/pdk.binpb)",
         "--golden=$(rlocationpath check_fixtures_golden.txt)",
     ] + [
-        "$(rlocationpath %s.stk):$(rlocationpath %s.binpb)" % (fixture, fixture)
+        "$(rlocationpath %s.stk):$(rlocationpath %s.binpb)" % (fixture, fixture) +
+        (_CELLS_BLOCK if fixture.startswith("check_fixtures/cells_") else "")
         for fixture in _CHECK_FIXTURES
     ],
     data = [
+        "check_fixtures/cells_circuit.binpb",
+        "check_fixtures/cells_net_images.binpb",
         "check_fixtures/circuit.binpb",
         "check_fixtures/net_images.binpb",
         "check_fixtures/pdk.binpb",

@@ -22,6 +22,24 @@ arithmetic_that_fails.stk:16:51: `-` gives an integer beyond 64 bits (in gf180mc
                 top := rail("vss", vss, width = -(p().count - 9223372036854775807 - 4)),
                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== cells.stk
+evaluates on gf180mcuD:
+  mirrored = ["XP"], computed
+  12:21 "XP | XN" if p().doubled else "XP XN" = "XP | XN", computed
+  13:32 mirrored = ["XP"], computed
+  14:37 90 if p().doubled else 270 = 90, computed
+  14:71 180 = 180, a literal
+  16:32 "X1" = "X1", a literal
+  16:47 ["X1"] if p().doubled else None = ["X1"], computed
+evaluates on sky130A:
+  mirrored = ["XP"], computed
+  12:21 "XP | XN" if p().doubled else "XP XN" = "XP | XN", computed
+  13:32 mirrored = ["XP"], computed
+  14:37 90 if p().doubled else 270 = 90, computed
+  14:71 180 = 180, a literal
+  16:32 "X1" = "X1", a literal
+  16:47 ["X1"] if p().doubled else None = ["X1"], computed
+
 == entries_that_do_not_exist.stk
 evaluates on gf180mcuD:
   gf180 = True, computed

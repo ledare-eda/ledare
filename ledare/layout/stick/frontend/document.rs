@@ -164,6 +164,8 @@ pub enum RowsEntry {
     Resistors(Labelled<Resistors>),
     /// A row of capacitors.
     Capacitors(Labelled<Capacitors>),
+    /// A row of cells.
+    Cells(Labelled<Cells>),
     /// A rail.
     Rail(Labelled<Rail>),
     /// A track in the channel between rows.
@@ -239,6 +241,26 @@ pub struct Capacitors {
     pub pattern: Formula<types::Pattern>,
     /// The side of its top plates on which its bottom plate's cuts stand.
     pub contacts: Formula<types::HEdge>,
+    /// Its `why` and `when`.
+    pub entry: Entry,
+    /// The call.
+    pub range: Span,
+}
+
+/// `cells(...)`: a row of cells, the schematic's instances, each placed as
+/// the cell that its block's own target drew.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cells {
+    /// The row's pattern: the instances, left to right, `|` the axis.
+    pub pattern: Formula<types::Pattern>,
+    /// The instances that it mirrors left to right, before it turns them.
+    pub mirrored: Option<Formula<Option<types::List<types::Device>>>>,
+    /// The instances that it turns.
+    pub turned: Option<Turned>,
+    /// Tracks that may lie over the row, above its middle, top to bottom.
+    pub above: Vec<Labelled<Track>>,
+    /// Tracks that may lie over the row, below its middle, top to bottom.
+    pub below: Vec<Labelled<Track>>,
     /// Its `why` and `when`.
     pub entry: Entry,
     /// The call.
@@ -429,22 +451,23 @@ pub enum Of {
     Half(Half),
 }
 
-/// A row, a half of one, or a passive row: whose contacts.
+/// A row, a half of one, a passive row or a row of cells: whose contacts.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ContactsOf {
-    /// A row or a passive row.
+    /// A row, a passive row or a row of cells.
     Whole(Ref<kinds::Contacted>),
     /// `left(row)` or `right(row)`.
     Half(Half),
 }
 
-/// `left(row)` or `right(row)`: the part of a row on one side of its `|`.
+/// `left(row)` or `right(row)`: the part of a row, or of a row of cells, on
+/// one side of its `|`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Half {
     /// Which side.
     pub side: Side,
     /// The row.
-    pub row: Ref<kinds::Row>,
+    pub row: Ref<kinds::Halved>,
     /// The call.
     pub range: Span,
 }
@@ -803,6 +826,8 @@ pub mod kinds {
         Resistors,
         /// `capacitors(...)`.
         Capacitors,
+        /// `cells(...)`.
+        Cells,
         /// `rail(...)`.
         Rail,
         /// `track(...)`.
@@ -827,6 +852,7 @@ pub mod kinds {
                 Kind::Row => "row",
                 Kind::Resistors => "resistors",
                 Kind::Capacitors => "capacitors",
+                Kind::Cells => "cells",
                 Kind::Rail => "rail",
                 Kind::Track => "track",
                 Kind::Column => "column",
@@ -884,10 +910,10 @@ pub mod kinds {
         Column, "Column", [Column]);
     ref_kind!(
         /// What `left_end`, `right_end`, `clear` and the gaps name.
-        Band, "Band", [Row, Resistors, Capacitors, Rail]);
+        Band, "Band", [Row, Resistors, Capacitors, Cells, Rail]);
     ref_kind!(
         /// What `within` names.
-        Line, "Line", [Row, Resistors, Capacitors, Rail, Track]);
+        Line, "Line", [Row, Resistors, Capacitors, Cells, Rail, Track]);
     ref_kind!(
         /// What `left_of` and `above` name.
         Orderable, "Orderable", [Column, Track, Wire, Via]);
@@ -896,10 +922,13 @@ pub mod kinds {
         Released, "Via | Join", [Via, Join]);
     ref_kind!(
         /// What the gaps name.
-        GapEnd, "GapEnd", [Row, Resistors, Capacitors, Rail, Frame]);
+        GapEnd, "GapEnd", [Row, Resistors, Capacitors, Cells, Rail, Frame]);
     ref_kind!(
         /// Whose contacts `contacts` and `contact_set` name.
-        Contacted, "Row | Resistors | Capacitors", [Row, Resistors, Capacitors]);
+        Contacted, "Row | Resistors | Capacitors | Cells", [Row, Resistors, Capacitors, Cells]);
+    ref_kind!(
+        /// What `left` and `right` take the halves of.
+        Halved, "Row | Cells", [Row, Cells]);
     ref_kind!(
         /// A strap's join by name.
         ColumnOrRail, "Column | Rail", [Column, Rail]);

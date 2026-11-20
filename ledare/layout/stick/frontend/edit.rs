@@ -541,6 +541,12 @@ fn ranges(document: &Document) -> Vec<Span> {
                     rail(&mut found, &r.thing.body);
                 }
                 RowsEntry::Capacitors(c) => found.push(c.range),
+                RowsEntry::Cells(c) => {
+                    found.push(c.range);
+                    for t in c.thing.above.iter().chain(&c.thing.below) {
+                        track(&mut found, t);
+                    }
+                }
                 RowsEntry::Rail(r) => rail(&mut found, r),
                 RowsEntry::Track(t) => track(&mut found, t),
             }
@@ -796,6 +802,12 @@ fn definitions(document: &Document) -> Vec<(String, Kind, Span)> {
                     rail(&mut found, &r.thing.body);
                 }
                 RowsEntry::Capacitors(c) => add(&mut found, &c.label, Kind::Capacitors, c.range),
+                RowsEntry::Cells(c) => {
+                    add(&mut found, &c.label, Kind::Cells, c.range);
+                    for t in c.thing.above.iter().chain(&c.thing.below) {
+                        track(&mut found, t);
+                    }
+                }
                 RowsEntry::Rail(r) => rail(&mut found, r),
                 RowsEntry::Track(t) => track(&mut found, t),
             }
@@ -817,13 +829,13 @@ fn tracks(document: &Document, list: List) -> Vec<&Labelled<Track>> {
                 _ => None,
             })
             .collect(),
-        List::Above { frame, row } | List::Below { frame, row } => match &rows(frame)[row] {
-            RowsEntry::Row(r) if matches!(list, List::Above { .. }) => {
-                r.thing.above.iter().collect()
+        List::Above { frame, row } | List::Below { frame, row } => {
+            match own_tracks(&rows(frame)[row]) {
+                Some((above, _)) if matches!(list, List::Above { .. }) => above.iter().collect(),
+                Some((_, below)) => below.iter().collect(),
+                None => Vec::new(),
             }
-            RowsEntry::Row(r) => r.thing.below.iter().collect(),
-            _ => Vec::new(),
-        },
+        }
     }
 }
 
@@ -838,14 +850,30 @@ fn set_tracks(document: &mut Document, list: List, new: Vec<Labelled<Track>>) {
                 .splice(first..first + length, new.into_iter().map(RowsEntry::Track));
         }
         List::Above { frame, row } | List::Below { frame, row } => {
-            if let RowsEntry::Row(r) = &mut document.layout.frames[frame].thing.rows[row] {
-                if matches!(list, List::Above { .. }) {
-                    r.thing.above = new;
-                } else {
-                    r.thing.below = new;
-                }
+            let (above, below) = match &mut document.layout.frames[frame].thing.rows[row] {
+                RowsEntry::Row(r) => (&mut r.thing.above, &mut r.thing.below),
+                RowsEntry::Cells(c) => (&mut c.thing.above, &mut c.thing.below),
+                _ => return,
+            };
+            if matches!(list, List::Above { .. }) {
+                *above = new;
+            } else {
+                *below = new;
             }
         }
+    }
+}
+
+/// A list of tracks of a document.
+type Tracks<'d> = &'d [Labelled<Track>];
+
+/// A row's own tracks, `above` and `below`, a row of cells' too; `None`
+/// for an entry that has none.
+fn own_tracks(entry: &RowsEntry) -> Option<(Tracks<'_>, Tracks<'_>)> {
+    match entry {
+        RowsEntry::Row(r) => Some((&r.thing.above, &r.thing.below)),
+        RowsEntry::Cells(c) => Some((&c.thing.above, &c.thing.below)),
+        _ => None,
     }
 }
 
@@ -910,17 +938,18 @@ fn find<'d>(
                     }
                     continue;
                 }
-                RowsEntry::Row(row) => {
-                    for (list, own) in [
-                        (List::Above { frame: f, row: i }, &row.thing.above),
-                        (List::Below { frame: f, row: i }, &row.thing.below),
-                    ] {
-                        if let Some(at) = own.iter().position(|t| label(&t.label) == name) {
-                            return Ok((Spot { list, at }, &own[at]));
+                _ => {
+                    if let Some((above, below)) = own_tracks(entry) {
+                        for (list, own) in [
+                            (List::Above { frame: f, row: i }, above),
+                            (List::Below { frame: f, row: i }, below),
+                        ] {
+                            if let Some(at) = own.iter().position(|t| label(&t.label) == name) {
+                                return Ok((Spot { list, at }, &own[at]));
+                            }
                         }
                     }
                 }
-                _ => {}
             }
             first = None;
         }
@@ -938,6 +967,7 @@ fn describe(document: &Document, list: List) -> String {
         Some(RowsEntry::Row(r)) => format!("`{}`", label(&r.label)),
         Some(RowsEntry::Resistors(r)) => format!("`{}`", label(&r.label)),
         Some(RowsEntry::Capacitors(c)) => format!("`{}`", label(&c.label)),
+        Some(RowsEntry::Cells(c)) => format!("`{}`", label(&c.label)),
         Some(RowsEntry::Rail(r)) => format!("`{}`", label(&r.label)),
         _ => "the frame's edge".to_string(),
     };
@@ -1000,6 +1030,11 @@ fn lines(frame: &Frame) -> Vec<(String, Span)> {
             }
             RowsEntry::Resistors(r) => lines.push(line(r)),
             RowsEntry::Capacitors(c) => lines.push(line(c)),
+            RowsEntry::Cells(c) => {
+                lines.extend(c.thing.above.iter().map(line));
+                lines.push(line(c));
+                lines.extend(c.thing.below.iter().map(line));
+            }
             RowsEntry::Rail(r) => lines.push(line(r)),
             RowsEntry::Track(t) => lines.push(line(t)),
         }
@@ -1046,13 +1081,11 @@ fn tracks_named(document: &Document) -> BTreeMap<String, (BTreeSet<Span>, bool)>
         for entry in &frame.thing.rows {
             match entry {
                 RowsEntry::Track(track) => add(track),
-                RowsEntry::Row(row) => row
-                    .thing
-                    .above
-                    .iter()
-                    .chain(&row.thing.below)
-                    .for_each(&mut add),
-                _ => {}
+                _ => {
+                    if let Some((above, below)) = own_tracks(entry) {
+                        above.iter().chain(below).for_each(&mut add);
+                    }
+                }
             }
         }
     }

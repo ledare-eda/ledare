@@ -1,0 +1,7 @@
+# proto-file: ledare/circuit/net_images.proto
+# proto-message: ledare.NetImages
+# The images of cells_circuit.txtpb's nets under its pairs, XP and XN.
+images { net: "bn0" image: "bp0" }
+images { net: "bp0" image: "bn0" }
+images { net: "topn" image: "topp" }
+images { net: "topp" image: "topn" }

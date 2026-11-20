@@ -253,6 +253,7 @@ fn sets(ix: &Index, of: Of, gate: bool) -> Vec<Node> {
     let halves = match &ix.variant.thing(of.band).def {
         Def::Row(row) => row.pattern.right.is_some(),
         Def::Resistors(r) => r.pattern.right.is_some(),
+        Def::Cells(c) => c.pattern.right.is_some(),
         _ => false,
     };
     let mut nodes = vec![Node::Set(of, gate)];

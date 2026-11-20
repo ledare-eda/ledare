@@ -21,6 +21,114 @@ body_options.stk:12:46: `body2` is a row of resistors' body, its own tap, which 
                 bottom := rail("vss", ring = body2),
                                              ^^^^^
 
+== cells_checks.stk
+passes on: 
+cells_checks.stk:11:57: `stages` has no contact of "topp" (in gf180mcuD, sky130A)
+                    above = [t_in := track(wire("topp", contacts(stages, "topp")))],
+                                                        ^^^^^^^^^^^^^^^^^^^^^^^^
+cells_checks.stk:12:57: `t_far` names `arrays`, which `t_far` can't: a wire on it may name its row, the nearest row beyond it on its side, or for a track in `rows` the nearest row above or below it, with only tracks between, and a passive row of a neighbouring frame (in gf180mcuD, sky130A)
+                    below = [t_far := track(wire("vss", contacts(arrays, "vss")))],
+                                                        ^^^^^^^^^^^^^^^^^^^^^^^
+cells_checks.stk:15:45: `comparator` has no halves, as its pattern "XC" has no `|` (in gf180mcuD, sky130A)
+                t_half := track(wire("vss", contacts(left(comparator), "vss"))),
+                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+cells_checks.stk:16:46: `arrays` is a row of cells, which has no gate straps: its instances' pins are its contacts, `contacts(row, net)` (in gf180mcuD, sky130A)
+                t_gate := track(wire("topp", gate(left(arrays), "topp"))),
+                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^
+cells_checks.stk:18:39: `bottom` names `arrays`, a row of cells: a rail joins a row of transistors' contacts on m1, and a cell's pins are joined by a wire on a track or by a strap (in gf180mcuD, sky130A)
+                bottom := rail("vss", contacts(left(arrays), "vss")),
+                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+cells_checks.stk:23:9: `arrays` is a row of cells, which a `clear` keeps none of (in gf180mcuD, sky130A)
+        clear(arrays),
+        ^^^^^^^^^^^^^
+cells_checks.stk:23:9: a `clear` keeps a row of transistors clear, and names none (in gf180mcuD, sky130A)
+        clear(arrays),
+        ^^^^^^^^^^^^^
+
+== cells_layers.stk
+passes on: 
+cells_layers.stk:26:9: a list of this `spacing` has no metal from m2 up in the diagram, which it would keep apart (in gf180mcuD, sky130A)
+        spacing(["a"], ["vss"], times = 2),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+cells_layers.stk:27:9: "a" has no metal from m2 up in the diagram for a width to size (in gf180mcuD, sky130A)
+        width(["a"], 400),
+        ^^^^^^^^^^^^^^^^^
+cells_layers.stk:29:9: the two lists of this `spacing` have metal on no layer from m2 up alike, where it would keep them apart (in gf180mcuD, sky130A)
+        spacing(["y"], ["clk"], times = 2),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+cells_layers.stk:30:9: a list of this `spacing` has no metal from m2 up in the diagram, which it would keep apart (in gf180mcuD, sky130A)
+        spacing(["vdd"], ["y"], times = 2),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_passes.stk
+passes on: gf180mcuD, sky130A
+unpaired: cells_passes.stk:6:17: `a_col`'s end at the bottom edge has no image under the symmetry statement at line 56 that compares it (in gf180mcuD, sky130A)
+                a_col := column("a", to = "bottom", pin = "bottom"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+unpaired: cells_passes.stk:9:17: `y_col`'s end at the bottom edge has no image under the symmetry statement at line 56 that compares it (in gf180mcuD, sky130A)
+                y_col := column("y", to = "bottom", pin = "bottom"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+unpaired: cells_passes.stk:29:39: "a" at `a_col` on `t_a` has no image under the symmetry statement at line 56 that compares it (in gf180mcuD, sky130A)
+                            wire("a", a_col, contacts(stages, "a"), layer = "m4"),
+                                      ^^^^^
+unpaired: cells_passes.stk:29:46: "a" at `stages`'s contacts of "a" on `t_a` has no image under the symmetry statement at line 56 that compares it (in gf180mcuD, sky130A)
+                            wire("a", a_col, contacts(stages, "a"), layer = "m4"),
+                                             ^^^^^^^^^^^^^^^^^^^^^
+unpaired: cells_passes.stk:30:39: "y" at `stages`'s contacts of "y" on `t_a` has no image under the symmetry statement at line 56 that compares it (in gf180mcuD, sky130A)
+                            wire("y", contacts(stages, "y"), y_col, layer = "m4"),
+                                      ^^^^^^^^^^^^^^^^^^^^^
+unpaired: cells_passes.stk:30:62: "y" at `y_col` on `t_a` has no image under the symmetry statement at line 56 that compares it (in gf180mcuD, sky130A)
+                            wire("y", contacts(stages, "y"), y_col, layer = "m4"),
+                                                             ^^^^^
+
+== cells_refused.stk
+passes on: 
+cells_refused.stk:9:33: "M1" in a row of cells' pattern "X1 X2 X9 M1" is a MOSFET, where the row's devices are instances of blocks (in gf180mcuD, sky130A)
+                stages := cells("X1 X2 X9 M1", mirrored = ["X3"], turned = {"X1": 45, "X4": 90}),
+                                ^^^^^^^^^^^^^
+cells_refused.stk:9:33: "X9" in a row of cells' pattern "X1 X2 X9 M1" is no device of the schematic (in gf180mcuD, sky130A)
+                stages := cells("X1 X2 X9 M1", mirrored = ["X3"], turned = {"X1": 45, "X4": 90}),
+                                ^^^^^^^^^^^^^
+cells_refused.stk:9:59: "X3" is no device of the schematic (in gf180mcuD, sky130A)
+                stages := cells("X1 X2 X9 M1", mirrored = ["X3"], turned = {"X1": 45, "X4": 90}),
+                                                          ^^^^^^
+cells_refused.stk:9:59: a row of cells' pattern "X1 X2 X9 M1": mirrors X3, which it doesn't name (in gf180mcuD, sky130A)
+                stages := cells("X1 X2 X9 M1", mirrored = ["X3"], turned = {"X1": 45, "X4": 90}),
+                                                          ^^^^^^
+cells_refused.stk:9:76: a row of cells' pattern "X1 X2 X9 M1": turns X4, which it doesn't name (in gf180mcuD, sky130A)
+                stages := cells("X1 X2 X9 M1", mirrored = ["X3"], turned = {"X1": 45, "X4": 90}),
+                                                                           ^^^^^^^^^^^^^^^^^^^^
+cells_refused.stk:9:83: `cells`' `turned` turns X1 45 degrees; a turn is counterclockwise, 90, 180 or 270 (in gf180mcuD, sky130A)
+                stages := cells("X1 X2 X9 M1", mirrored = ["X3"], turned = {"X1": 45, "X4": 90}),
+                                                                                  ^^
+cells_refused.stk:9:87: "X4" is no device of the schematic (in gf180mcuD, sky130A)
+                stages := cells("X1 X2 X9 M1", mirrored = ["X3"], turned = {"X1": 45, "X4": 90}),
+                                                                                      ^^^^
+cells_refused.stk:10:32: "X2" stands in a row of cells before this one: a row of cells places each instance, and an instance stands in one row (in gf180mcuD, sky130A)
+                again := cells("X2", turned = ["X2", "X5"]),
+                               ^^^^
+cells_refused.stk:10:47: "X5" is no device of the schematic (in gf180mcuD, sky130A)
+                again := cells("X2", turned = ["X2", "X5"]),
+                                              ^^^^^^^^^^^^
+cells_refused.stk:10:47: a row of cells' pattern "X2": turns X5, which it doesn't name (in gf180mcuD, sky130A)
+                again := cells("X2", turned = ["X2", "X5"]),
+                                              ^^^^^^^^^^^^
+cells_refused.stk:11:29: "XC" in a row's pattern "XC" is an instance of a block, where the row's devices are MOSFETs (in gf180mcuD, sky130A)
+                pair := row("XC", sd = "up"),
+                            ^^^^
+cells_refused.stk:12:33: a row of cells' pattern "XP | XN | XC": it has 2 axes; a row has at most one "|" (in gf180mcuD, sky130A)
+                arrays := cells("XP | XN | XC", mirrored = ["XP", "XP"] if p().doubled else []),
+                                ^^^^^^^^^^^^^^
+cells_refused.stk:12:60: `cells`' `mirrored` names "XP" twice: it mirrors each name once (in gf180mcuD, sky130A)
+                arrays := cells("XP | XN | XC", mirrored = ["XP", "XP"] if p().doubled else []),
+                                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_widths.stk
+passes on: 
+cells_widths.stk:32:9: "topp"'s partner under mirror_x, "topn", isn't sized alike: state a `width` of it of the same value and layers (in gf180mcuD, sky130A)
+        width(["topp"], 400),
+        ^^^^^^^^^^^^^^^^^^^^
+
 == clear_inside.stk
 passes on: 
 clear_inside.stk:15:41: this wire on "bias" runs within the rows' ends over the bands that a `clear` keeps clear of other nets (in gf180mcuD, sky130A)

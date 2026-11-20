@@ -1,0 +1,60 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stages, comparator, arrays),
+                a_col := column("a", to = "bottom", pin = "bottom"),
+                vss_left := column("vss", over = contact_set(left(arrays), "vss")),
+                vss_right := column("vss", over = contact_set(right(arrays), "vss")),
+                y_col := column("y", to = "bottom", pin = "bottom"),
+                right_end(stages, comparator, arrays),
+            ],
+            rows = [
+                stages := cells(
+                    "X1 X2",
+                    above = [
+                        t_vdd := track(
+                            wire(
+                                "vdd",
+                                contacts(stages, "vdd"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                        t_mid := track(wire("mid", contacts(stages, "mid"), layer = "m4")),
+                    ],
+                    below = [
+                        t_a := track(
+                            wire("a", a_col, contacts(stages, "a"), layer = "m4"),
+                            wire("y", contacts(stages, "y"), y_col, layer = "m4"),
+                        ),
+                    ],
+                ),
+                t_out := track(wire("outp", contacts(comparator, "outp"), layer = "m4")),
+                comparator := cells("XC", turned = {"XC": 180}),
+                t_top := track(
+                    wire("topp", contacts(comparator, "topp"), contacts(left(arrays), "topp")),
+                    wire("topn", contacts(comparator, "topn"), contacts(right(arrays), "topn")),
+                ),
+                arrays := cells(
+                    "XP | XN",
+                    mirrored = ["XP"],
+                    below = [
+                        t_vss := track(
+                            wire(
+                                "vss",
+                                [contacts(left(arrays), "vss"), vss_left],
+                                [contacts(right(arrays), "vss"), vss_right],
+                                layer = "m1",
+                            ),
+                        ),
+                    ],
+                ),
+            ],
+            symmetry = [
+                mirror_x(nets = {"topp": "topn", "bp0": "bn0"}, columns = {vss_left: vss_right}),
+            ],
+        ),
+    ],
+)

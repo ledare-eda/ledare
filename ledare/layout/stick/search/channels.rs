@@ -97,17 +97,22 @@ pub fn channels(document: &Document) -> Vec<Channel> {
                     }
                     continue;
                 }
-                RowsEntry::Row(row) => {
-                    let name = label(row);
+                RowsEntry::Row(_) | RowsEntry::Cells(_) => {
+                    // A row's own tracks, a row of cells' too.
+                    let (name, own_above, own_below) = match entry {
+                        RowsEntry::Row(row) => (label(row), &row.thing.above, &row.thing.below),
+                        RowsEntry::Cells(c) => (label(c), &c.thing.above, &c.thing.below),
+                        _ => unreachable!("a row or a row of cells"),
+                    };
                     lists.push(List {
                         place: Place::Above(name.clone()),
-                        tracks: labels(&row.thing.above),
+                        tracks: labels(own_above),
                     });
                     let band = format!("`{name}`");
                     close(&mut lists, &above, &band, &mut found);
                     lists.push(List {
                         place: Place::Below(name),
-                        tracks: labels(&row.thing.below),
+                        tracks: labels(own_below),
                     });
                     above = band;
                     continue;

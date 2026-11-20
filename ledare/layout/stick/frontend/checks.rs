@@ -46,9 +46,22 @@ pub(crate) struct Index<'v> {
     /// frame joins and that reaches no edge.
     pub span: BTreeMap<Id, (isize, isize)>,
     /// The layers that each net has metal on, as written: its wires',
-    /// columns' and straps', m1 for its rails, and at each of its columns'
-    /// landings every layer from the one that it lands on to its own.
+    /// columns' and straps', m1 for its rails, at each of its columns'
+    /// landings every layer from the one that it lands on to its own, and
+    /// at a row's or a passive row's contacts every layer from m1 to the
+    /// wire's or the strap's. Of a landing on a row of cells' pins, only
+    /// the wire's or the strap's own layer: the pins are the children's,
+    /// on layers that the front end doesn't know, so the via stack from a
+    /// pin is in [`Index::maybe`] and not here.
     pub layers: BTreeMap<String, BTreeSet<String>>,
+    /// The layers that each net may have metal on: its `layers`, and of
+    /// each landing on a row of cells' pins every layer from m1 to the
+    /// wire's or the strap's, as the via from a pin, on a layer that the
+    /// front end doesn't know, rises to the route and never falls to it
+    /// (the expansion refuses a pin above its route's layer). A verdict
+    /// that these and `layers` settle alike is the front end's; one that
+    /// they don't, a pin's layer decides.
+    pub maybe: BTreeMap<String, BTreeSet<String>>,
     /// The PDK's metals, bottom up.
     pub metals: Vec<String>,
 }
@@ -65,6 +78,7 @@ impl<'v> Index<'v> {
             landings: BTreeMap::new(),
             span: BTreeMap::new(),
             layers: BTreeMap::new(),
+            maybe: BTreeMap::new(),
             metals: facts.pdk.metals.clone(),
         };
         for (f, &frame) in variant.frames.iter().enumerate() {
@@ -73,10 +87,10 @@ impl<'v> Index<'v> {
             let mut bands = Vec::new();
             for &id in &frame.rows {
                 match &variant.thing(id).def {
-                    Def::Row(row) => {
-                        lines.extend(&row.above);
+                    Def::Row(Row { above, below, .. }) | Def::Cells(Cells { above, below, .. }) => {
+                        lines.extend(above);
                         lines.push(id);
-                        lines.extend(&row.below);
+                        lines.extend(below);
                         bands.push(id);
                     }
                     Def::Track(_) => lines.push(id),
@@ -124,7 +138,11 @@ impl<'v> Index<'v> {
                                 index.land(variant.via(*via).column, wire.track, *via, &wire.layer);
                             }
                             // Contacts and gate straps land through every
-                            // layer from m1 to the wire's.
+                            // layer from m1 to the wire's; a cell's pin
+                            // through layers that its child knows.
+                            Join::Contacts(c) if index.cells(c.of) => {
+                                index.pinned(&wire.net, &wire.layer);
+                            }
                             Join::Contacts(_) | Join::Gate(_) => {
                                 for layer in index.between("m1", &wire.layer) {
                                     index.metal(&wire.net, &layer);
@@ -148,12 +166,15 @@ impl<'v> Index<'v> {
         }
         for strap in all_straps(variant) {
             index.metal(&strap.net, &strap.layer);
-            if strap
-                .joins
-                .iter()
-                .flat_map(Item::joins)
-                .any(|j| matches!(j, StrapJoin::Contacts(_) | StrapJoin::Gate(_)))
-            {
+            let joins = || strap.joins.iter().flat_map(Item::joins);
+            if joins().any(|j| matches!(j, StrapJoin::Contacts(c) if index.cells(c.of))) {
+                index.pinned(&strap.net, &strap.layer);
+            }
+            if joins().any(|j| match j {
+                StrapJoin::Contacts(c) => !index.cells(c.of),
+                StrapJoin::Gate(_) => true,
+                _ => false,
+            }) {
                 for layer in index.between("m1", &strap.layer) {
                     index.metal(&strap.net, &layer);
                 }
@@ -196,11 +217,37 @@ impl<'v> Index<'v> {
         index
     }
 
+    /// Whether `of` is a row of cells', or a half of one, whose contacts
+    /// are its instances' pins.
+    fn cells(&self, of: Of) -> bool {
+        matches!(self.variant.thing(of.band).def, Def::Cells(_))
+    }
+
     fn metal(&mut self, net: &str, layer: &str) {
         self.layers
             .entry(net.to_string())
             .or_default()
             .insert(layer.to_string());
+        self.maybe
+            .entry(net.to_string())
+            .or_default()
+            .insert(layer.to_string());
+    }
+
+    /// Records a landing of `net`'s route on `layer` on a row of cells'
+    /// pins: the route's layer for certain, and every layer below it to m1
+    /// maybe, as the via from a pin rises to the route (the expansion's
+    /// `run.rs` refuses a pin above its route's layer). If the expansion
+    /// ever lands a route on a pin above it, by a via down (S4 or later),
+    /// the layers above the route are maybe too, the route's layers no
+    /// longer settle a `width`'s checks ([`Checker::routed`]), and that
+    /// change must add a check of a net's and its partner's widths on the
+    /// placed pins' layers, which no later stage makes today.
+    fn pinned(&mut self, net: &str, layer: &str) {
+        self.metal(net, layer);
+        for below in self.between("m1", layer) {
+            self.maybe.entry(net.to_string()).or_default().insert(below);
+        }
     }
 
     /// Records that `via` joins `column` to what stands on `line`, on
@@ -1099,11 +1146,25 @@ impl<'a> Checker<'a> {
     /// Checks whose contacts or gate straps: a half only of a row whose
     /// pattern has a `|`, and a net that the devices there have such a
     /// terminal on (`gate`: gates, and the row's bulk where it has dummies).
+    /// A row of cells' contacts are its instances' pins, on the nets of
+    /// their connections, whatever the port, and it has no gate straps.
     fn set(&mut self, of: Of, net: &str, gate: bool, range: Span) {
         let (pattern, dummies) = match &self.v.thing(of.band).def {
             Def::Row(row) => (&row.pattern, row.dummies),
             Def::Resistors(r) => (&r.pattern, 0),
             Def::Capacitors(c) => (&c.pattern, 0),
+            Def::Cells(_) if gate => {
+                self.fail(
+                    range,
+                    format!(
+                        "{} is a row of cells, which has no gate straps: its instances' pins \
+                         are its contacts, `contacts(row, net)`",
+                        self.name(of.band)
+                    ),
+                );
+                return;
+            }
+            Def::Cells(c) => (&c.pattern, 0),
             _ => return,
         };
         if of.half.is_some() && pattern.right.is_none() {
@@ -1122,9 +1183,11 @@ impl<'a> Checker<'a> {
             (false, Def::Row(_)) => &["d", "s"],
             (false, _) => &["a", "b"],
         };
+        let cells = matches!(self.v.thing(of.band).def, Def::Cells(_));
         let found = pattern.half(of.half).iter().any(|device| {
             self.facts.devices.get(device.as_str()).is_some_and(|d| {
-                terminals.iter().any(|t| d.net(t) == Some(net))
+                (cells && d.nets().contains(&net))
+                    || terminals.iter().any(|t| d.net(t) == Some(net))
                     || (gate && dummies > 0 && d.net("b") == Some(net))
             })
         });
@@ -1206,7 +1269,9 @@ impl<'a> Checker<'a> {
                 let id = *lines.get(usize::try_from(i).ok()?)?;
                 match &self.v.thing(id).def {
                     Def::Track(_) => continue,
-                    Def::Row(_) | Def::Resistors(_) | Def::Capacitors(_) => return Some(id),
+                    Def::Row(_) | Def::Resistors(_) | Def::Capacitors(_) | Def::Cells(_) => {
+                        return Some(id);
+                    }
                     _ => return None,
                 }
             }
@@ -1231,8 +1296,23 @@ impl<'a> Checker<'a> {
 
     /// Checks that a wire or a rail on `line` may name `band`'s contacts or
     /// gate straps: a row that `nameable` gives, or a passive row of a
-    /// neighbouring frame, for a wire.
+    /// neighbouring frame, for a wire. A row of cells is named as a row of
+    /// transistors is, its own tracks lying over it, by a wire alone: a
+    /// rail's joins are the rows' contacts on m1, which a cell's pins
+    /// needn't be.
     fn names_row(&mut self, line: Id, band: Id, wire: bool, range: Span) {
+        if !wire && matches!(self.v.thing(band).def, Def::Cells(_)) {
+            self.fail(
+                range,
+                format!(
+                    "{} names {}, a row of cells: a rail joins a row of transistors' contacts \
+                     on m1, and a cell's pins are joined by a wire on a track or by a strap",
+                    self.name(line),
+                    self.name(band)
+                ),
+            );
+            return;
+        }
         let here = self.ix.height(line).map(|(f, _)| f);
         let there = self.ix.height(band).map(|(f, _)| f);
         let passive = matches!(
@@ -1857,6 +1937,10 @@ impl<'a> Checker<'a> {
                             );
                         }
                         widths.insert(net, range);
+                        // Settled by the route's layers, as a landing on a
+                        // cell's pins rises to its route ([`Index::pinned`]):
+                        // nothing after the front end checks a width's net
+                        // or its partner's.
                         if !self.routed(net) {
                             self.fail(
                                 range,
@@ -1903,21 +1987,34 @@ impl<'a> Checker<'a> {
                             format!("times = {times}: a whole number of each layer's least spacing, at least 2"),
                         );
                     }
-                    let layers = |nets: &[String]| -> BTreeSet<String> {
+                    let layers = |of: &BTreeMap<String, BTreeSet<String>>,
+                                  nets: &[String]|
+                     -> BTreeSet<String> {
                         nets.iter()
-                            .flat_map(|n| self.ix.layers.get(n).into_iter().flatten())
+                            .flat_map(|n| of.get(n).into_iter().flatten())
                             .filter(|l| routed.contains(l.as_str()))
                             .cloned()
                             .collect()
                     };
-                    let (la, lb) = (layers(a), layers(b));
-                    if la.is_empty() || lb.is_empty() {
+                    // Each list's metal from m2 up that may be, as a
+                    // landing on a cell's pins may hold the layers below its
+                    // route: a list that has none maybe has none, as its
+                    // routes are below m2, and two lists that share no layer
+                    // maybe share none. Where they share one maybe and none
+                    // for certain, a pin's layer decides, which the front end
+                    // doesn't know: it leaves the spacing to the lowering
+                    // (routing/lowering/spacings.rs), which counts each via
+                    // stack's metal, keeps the two apart on each layer that
+                    // they share, and refuses the spacing where the drawn
+                    // metal shares no layer, as `Layout.finish` does.
+                    let (ma, mb) = (layers(&self.ix.maybe, a), layers(&self.ix.maybe, b));
+                    if ma.is_empty() || mb.is_empty() {
                         self.fail(
                             range,
                             "a list of this `spacing` has no metal from m2 up in the diagram, which \
                              it would keep apart",
                         );
-                    } else if la.is_disjoint(&lb) {
+                    } else if ma.is_disjoint(&mb) {
                         self.fail(
                             range,
                             "the two lists of this `spacing` have metal on no layer from m2 up alike, \
@@ -2222,7 +2319,9 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Whether `net` has metal from m2 up in the diagram.
+    /// Whether `net` has metal from m2 up in the diagram. Its layers
+    /// settle it: a landing on a cell's pins may add only layers below its
+    /// route's, which has m2 up where they have ([`Index::pinned`]).
     fn routed(&self, net: &str) -> bool {
         let routed: BTreeSet<&str> = self
             .facts
@@ -2403,6 +2502,15 @@ impl<'a> Checker<'a> {
                         range,
                         format!(
                             "{} is a passive row, which a `clear` keeps none of",
+                            self.name(line)
+                        ),
+                    );
+                }
+                Def::Cells(_) => {
+                    self.fail(
+                        range,
+                        format!(
+                            "{} is a row of cells, which a `clear` keeps none of",
                             self.name(line)
                         ),
                     );

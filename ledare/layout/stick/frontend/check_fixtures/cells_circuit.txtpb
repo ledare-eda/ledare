@@ -1,0 +1,94 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+# The block that the check fixtures of rows of cells (cells_*.stk) are of,
+# a parent of child blocks, kept apart from circuit.txtpb so that the other
+# fixtures check as they did: two inverters X1 and X2 in a chain, a
+# comparator XC, and two capacitor arrays XP and XN on its inputs, a
+# symmetric pair; and a MOSFET M1, which no row of cells takes. Only the
+# top module is given: the front end reads its instances' connections and
+# no child's module.
+top: "cells_fixture"
+modules {
+  name: "cells_fixture"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: INPUT role: SIGNAL edge: BOTTOM }
+  ports { name: "y" direction: OUTPUT role: SIGNAL edge: BOTTOM }
+  ports { name: "clk" direction: INPUT role: CLOCK }
+  ports { name: "outp" direction: OUTPUT role: SIGNAL edge: TOP }
+  ports { name: "outn" direction: OUTPUT role: SIGNAL edge: TOP }
+  ports { name: "vdd" direction: INOUT role: SUPPLY }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: [
+      "a",
+      "bn0",
+      "bp0",
+      "clk",
+      "mid",
+      "outn",
+      "outp",
+      "topn",
+      "topp",
+      "vdd",
+      "vss",
+      "y"
+    ]
+    devices {
+      name: "M1"
+      mosfet {
+        d: "y"
+        g: "a"
+        s: "vss"
+        b: "vss"
+        cell: "nfet"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    instances {
+      name: "X1"
+      module: "inverter"
+      connections { port: "a" net: "a" }
+      connections { port: "vdd" net: "vdd" }
+      connections { port: "vss" net: "vss" }
+      connections { port: "y" net: "mid" }
+    }
+    instances {
+      name: "X2"
+      module: "inverter"
+      connections { port: "a" net: "mid" }
+      connections { port: "vdd" net: "vdd" }
+      connections { port: "vss" net: "vss" }
+      connections { port: "y" net: "y" }
+    }
+    instances {
+      name: "XC"
+      module: "comparator"
+      connections { port: "clk" net: "clk" }
+      connections { port: "inn" net: "topn" }
+      connections { port: "inp" net: "topp" }
+      connections { port: "outn" net: "outn" }
+      connections { port: "outp" net: "outp" }
+      connections { port: "vdd" net: "vdd" }
+      connections { port: "vss" net: "vss" }
+    }
+    instances {
+      name: "XN"
+      module: "cdac"
+      connections { port: "b0" net: "bn0" }
+      connections { port: "top" net: "topn" }
+      connections { port: "vss" net: "vss" }
+    }
+    instances {
+      name: "XP"
+      module: "cdac"
+      connections { port: "b0" net: "bp0" }
+      connections { port: "top" net: "topp" }
+      connections { port: "vss" net: "vss" }
+    }
+  }
+}

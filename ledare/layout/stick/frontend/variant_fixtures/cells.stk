@@ -1,0 +1,20 @@
+mirrored = ["XP"] if p().doubled else []
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(arrays, again),
+                right_end(arrays, again),
+            ],
+            rows = [
+                arrays := cells(
+                    "XP | XN" if p().doubled else "XP XN",
+                    mirrored = mirrored,
+                    turned = {"XP": 90 if p().doubled else 270, "XN": 180},
+                ),
+                again := cells("X1", turned = ["X1"] if p().doubled else None),
+            ],
+        ),
+    ],
+)
