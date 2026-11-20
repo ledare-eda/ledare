@@ -1,5 +1,5 @@
 //! Places the rows of a stick diagram in one variant of its block, Stick's
-//! rows step (proposals/procedural_layouts.md, "2c: Stick's rows step";
+//! rows step (proposals/done/procedural_layouts.md, "2c: Stick's rows step";
 //! decisions/routing.md, "A block's stick diagram is drawn by a
 //! chain of build actions, ..."): reads the rows' declarations and the
 //! statements that the rows draw by, which `stick_declarations` wrote, the

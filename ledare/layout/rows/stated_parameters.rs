@@ -4,7 +4,7 @@
 //! and diagram.py's `stated_pins` find them, for the Rust programs that
 //! place a block's rows without Python: Stick's rows step (place_rows.rs)
 //! and the procedural layout's host (ledare/layout/procedural/), which
-//! state them before the rows are placed (proposals/procedural_layouts.md,
+//! state them before the rows are placed (proposals/done/procedural_layouts.md,
 //! "The placement").
 //!
 //! - [`message_of`]: the full name of the parameters' message, from the

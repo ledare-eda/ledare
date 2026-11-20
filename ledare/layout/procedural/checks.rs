@@ -1,5 +1,5 @@
 //! The checks after the run, on what a run that completes recorded
-//! (proposals/procedural_layouts.md, "The rows are placed once", "The
+//! (proposals/done/procedural_layouts.md, "The rows are placed once", "The
 //! host", "Statements"): the rows placed, and each row's and gap's value
 //! that a word gave taken by `place_rows`; every terminal met by something
 //! of the graph, a segment's end, an access, a via that stands at it or an

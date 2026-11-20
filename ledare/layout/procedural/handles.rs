@@ -1,11 +1,11 @@
-//! The handles that the routing's words give (proposals/procedural_layouts.md,
-//! "Names, handles and records"): a value of the host's type for each kind
-//! of thing, `terminal`, `junction`, `via`, `boundary`, `segment`,
-//! `access`, `collector`, `bound` and `image`, which holds its thing as the
-//! word recorded it, so that its attributes are its parts and what the IR
-//! holds of it (`get_attr`), and which compares and hashes by its thing
-//! (`equals`, `write_hash`), so that it keys a dict. An image's
-//! `counterpart` is a method of its type's.
+//! The handles that the routing's words give
+//! (proposals/done/procedural_layouts.md, "Names, handles and records"): a
+//! value of the host's type for each kind of thing, `terminal`, `junction`,
+//! `via`, `boundary`, `segment`, `access`, `collector`, `bound` and `image`,
+//! which holds its thing as the word recorded it, so that its attributes are
+//! its parts and what the IR holds of it (`get_attr`), and which compares and
+//! hashes by its thing (`equals`, `write_hash`), so that it keys a dict. An
+//! image's `counterpart` is a method of its type's.
 
 use std::fmt;
 use std::hash::Hash;

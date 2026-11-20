@@ -12,7 +12,7 @@
 //! It reads the message alone, so it is a crate of its own beside Stick's
 //! expansion, which links it, as the procedural layouts' host does, which
 //! writes an `Expanded` too and links no code of the expansion's
-//! (proposals/procedural_layouts.md, "The output's contract (3a)").
+//! (proposals/done/procedural_layouts.md, "The output's contract (3a)").
 
 #![deny(missing_docs)]
 

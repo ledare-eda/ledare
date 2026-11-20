@@ -150,30 +150,30 @@ against their blocks.
    (decisions.md, "A block at other sizes, or for another use, is a variant of
    it; another block only where its measurements or layout differ"), whose
    layout is a procedural layout, its construction as a Starlark script
-   ([procedural_layouts.md](procedural_layouts.md), steps 5b and 6b), and the
-   block itself draws from its diagram; the `routing` parameter goes, and the
-   authored variants with it. Whichever of the two proposals' ports reaches the
-   block first splits it, and neither splits it again nor keeps the construction
-   on `layout_py`, Python's alone: its Python is the block's test code, which a
-   parity test holds the script's graph to until procedural_layouts.md's step 8
-   deletes `Design` (its user's decision 14). The build needs no change for it:
-   a block's `layout` beside `layout_py` fails at analysis today, which this
-   keeps. *Rejected:* a variant that draws with its own layout, Python beside
-   its block's diagram (two layouts behind one block's name, which the macros
-   refuse and Decided 7 rules out); the authored constructions removed with the
-   pictures (the API would lose its examples, and a block that Stick can't say
-   its escape). Done for the voltage divider: `voltage_divider_procedural` and
-   its variant `voltage_divider_units2_2_procedural`, named for
-   procedural_layouts.md's kind, the divider's schematic, spec, parameters'
-   message and files named in their BUILD, and `routing` gone; their layout
-   `voltage_divider.stk.star` since procedural_layouts.md's step 5b, the
-   authored construction test code. Done for the double tail:
-   `double_tail_procedural`, the double tail's schematic, spec, parameters'
-   message, files and requirements named in its BUILD, and `routing` gone; its
-   layout `double_tail.stk.star` since procedural_layouts.md's step 6b, the
-   authored construction test code. The double tail's port here splits no block:
-   `double_tail` draws from its diagram, and `double_tail_procedural` stays as
-   it is.
+   ([done/procedural_layouts.md](done/procedural_layouts.md), steps 5b and 6b),
+   and the block itself draws from its diagram; the `routing` parameter goes,
+   and the authored variants with it. Whichever of the two proposals' ports
+   reaches the block first splits it, and neither splits it again nor keeps the
+   construction on `layout_py`, Python's alone: its Python is the block's test
+   code, which a parity test holds the script's graph to until
+   done/procedural_layouts.md's step 8 deletes `Design` (its user's decision
+   14). The build needs no change for it: a block's `layout` beside `layout_py`
+   fails at analysis today, which this keeps. *Rejected:* a variant that draws
+   with its own layout, Python beside its block's diagram (two layouts behind
+   one block's name, which the macros refuse and Decided 7 rules out); the
+   authored constructions removed with the pictures (the API would lose its
+   examples, and a block that Stick can't say its escape). Done for the voltage
+   divider: `voltage_divider_procedural` and its variant
+   `voltage_divider_units2_2_procedural`, named for done/procedural_layouts.md's
+   kind, the divider's schematic, spec, parameters' message and files named in
+   their BUILD, and `routing` gone; their layout `voltage_divider.stk.star`
+   since done/procedural_layouts.md's step 5b, the authored construction test
+   code. Done for the double tail: `double_tail_procedural`, the double tail's
+   schematic, spec, parameters' message, files and requirements named in its
+   BUILD, and `routing` gone; its layout `double_tail.stk.star` since
+   done/procedural_layouts.md's step 6b, the authored construction test code.
+   The double tail's port here splits no block: `double_tail` draws from its
+   diagram, and `double_tail_procedural` stays as it is.
 
 ## Steps
 
@@ -191,11 +191,12 @@ against their blocks.
      to its Python's. One difference stays, which it pins: the buck stage's
      rings are named by their top rails, as a diagram names no ring. The voltage
      divider's authored variants were compared from when their Python placed the
-     pictures' row of resistors ([procedural_layouts.md](procedural_layouts.md),
-     step 5a), where it had drawn its units with `layout.resistors` and declared
-     no rows, until they became a block of their own (Decided, 8). The Miller
-     OTA on sky130A wasn't compared until its diagram held that PDK's
-     construction too (step 5), and its rows are equal to its Python's there.
+     pictures' row of resistors
+     ([done/procedural_layouts.md](done/procedural_layouts.md), step 5a), where
+     it had drawn its units with `layout.resistors` and declared no rows, until
+     they became a block of their own (Decided, 8). The Miller OTA on sky130A
+     wasn't compared until its diagram held that PDK's construction too (step
+     5), and its rows are equal to its Python's there.
 
    1b. **The side of a capacitor's contacts**, a small MR of its own, before 2c,
    which settles the side and builds it. Proposed:
@@ -323,8 +324,9 @@ against their blocks.
    5. the seven without a diagram (current_mirror, double_tail, inverter, ota,
       power_switch, preamp, resistor_preamp); the double tail's authored variant
       is a block of its own already, `double_tail_procedural`, drawn from its
-      procedural layout ([procedural_layouts.md](procedural_layouts.md), step
-      6b; Decided, 8), which this port leaves alone.
+      procedural layout
+      ([done/procedural_layouts.md](done/procedural_layouts.md), step 6b;
+      Decided, 8), which this port leaves alone.
 
    - Built: the buck stage, `blocks/buck_stage/buck_stage.stk`, moved from
      `framework_tests/stick/`, as the block's `layout`, its layout module and

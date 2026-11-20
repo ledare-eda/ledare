@@ -1366,9 +1366,9 @@ proposal is built.
   ground joints of straps at one x, which join. *Proposal:* not designed yet.
   The authored construction stays beside the double tail's picture, a procedural
   layout since its port, the block `double_tail_procedural`
-  ([procedural_layouts.md](procedural_layouts.md), step 6b), as the example of
-  such routes, and Ledare's tests pin them: the golden of its size variants, and
-  DRC and LVS at the variants that take their other sides.
+  ([done/procedural_layouts.md](done/procedural_layouts.md), step 6b), as the
+  example of such routes, and Ledare's tests pin them: the golden of its size
+  variants, and DRC and LVS at the variants that take their other sides.
 
 - **Gap 18: Two shapes of one net in one row that the proof needs apart.** The
   lowering's proof asks for every two shapes on a layer that the routing graph

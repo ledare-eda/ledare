@@ -39,7 +39,7 @@ places through one call on messages (rows.md, "The rows' placement is a package
 of its own, ..."): its stages' tests move into the crate beside it, and its
 Python keeps only the calls that callers outside the crate need. Then its inputs
 moved, so that a program that places rows calls no Python
-(proposals/procedural_layouts.md, step 2a): the request's derivation from a
+(proposals/done/procedural_layouts.md, step 2a): the request's derivation from a
 layout's module and statements and the rows' pairs' check (the crate
 `rows_inputs`, which rows/inputs.py calls), and the rows' problems' words
 (`rows::messages::rendered`, which `DeclarationError` calls). Then
@@ -1345,8 +1345,8 @@ parent places one, pins that don't overlap, saying where each runs, while
 and whose pins reach one edge each; the blocks that draw one, the power switch's
 `sleep`, `vdd` and `vvdd` and the divider's `out`, no parent places, and the
 divider's two pictures take `out` to opposite edges from where its legs meet,
-while its authored construction, of the same schematic, reaches none; and the
-edge is a parent's intent, which a block without a parent would make up, where a
+while its procedural layout, of the same schematic, reaches none; and the edge
+is a parent's intent, which a block without a parent would make up, where a
 block whose parent is known declares it in one word.
 
 **`finish` checks the pins from the drawn cell.** `pinning.unreached` checks
@@ -1803,8 +1803,8 @@ units and its switches. The current mirror and the inverter are sized by
 `Length`s and numbers, so the changes have nothing to vary, and a test of size
 variants of parameters without `MosfetSize` fields fails, as it would pin
 nothing; the mirror's declared variants pin its other sizes. The voltage
-divider's pictures, and its authored construction, are of resistors only, sized
-by a `Length` and numbers too. The folded cascode's picture has none: it refuses
+divider's diagram, and its procedural layout, are of resistors only, sized by a
+`Length` and numbers too. The folded cascode's picture has none: it refuses
 other finger counts than its parameter file's (proposals/routing_pictures.md,
 gap 20), which leaves twice the length, and of that, a probe found the input
 pair's, the sinks' and the mirror's contacts moved past the picture's orders,

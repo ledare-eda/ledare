@@ -1,6 +1,6 @@
 //! What the hosts of procedural scripts share, the schematic's
 //! (ledare/schematic/procedural/) and the layout's
-//! (proposals/procedural_layouts.md, "The host"): a host evaluates a
+//! (proposals/done/procedural_layouts.md, "The host"): a host evaluates a
 //! Starlark script in one variant of its block with the `starlark` crate,
 //! and gives what its words recorded, or its errors at their places.
 //!

@@ -1,7 +1,7 @@
 //! The values that the layout's host gives a script, of its own types
 //! beside the parameters' that every host gives (`procedural_host`): a
 //! row's and a gap's, which `place_rows` takes, and the PDK's rules, whose
-//! methods are `rules.rs`' (proposals/procedural_layouts.md, "The
+//! methods are `rules.rs`' (proposals/done/procedural_layouts.md, "The
 //! interpreter"). Each holds Rust data, which a word reads back by
 //! downcasting the value that it is given, and lives on the module's heap.
 //! The placed rows, a pin, an enclosure and a pair of matched nets are

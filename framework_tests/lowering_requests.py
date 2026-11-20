@@ -42,7 +42,7 @@ class Target:
 # which their stick diagrams draw in the build's actions
 # (proposals/stick_blocks.md, steps 4 and 5); voltage_divider_procedural's
 # four, its block's and its variant's, which its procedural layout draws
-# there, its graph written as a message (proposals/procedural_layouts.md,
+# there, its graph written as a message (proposals/done/procedural_layouts.md,
 # step 5b); and the procedural double tail's two, which its script draws
 # there (step 6b). The buffer's, the DAC comparator's, the CDAC's and the
 # RC lowpass's own cells lower none.

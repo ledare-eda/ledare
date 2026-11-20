@@ -4,12 +4,12 @@ load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
 package(default_visibility = ["//ledare:users"])
 
-# The crate `procedural_host`: what the hosts of procedural scripts share,
-# the schematic's (ledare/schematic/procedural/) and the layout's: the
-# dialect, the bounds and the run, with the host's state as the evaluator's
-# `extra`, the places, the diagnostics, and `p()`'s and `value_in`'s reading
-# and values (proposals/procedural_layouts.md, "The host", step 1). It knows
-# no circuit, schematic or layout: it depends on none of their crates.
+# The crate `procedural_host`: what the hosts of procedural scripts share, the
+# schematic's (ledare/schematic/procedural/) and the layout's: the dialect, the
+# bounds and the run, with the host's state as the evaluator's `extra`, the
+# places, the diagnostics, and `p()`'s and `value_in`'s reading and values
+# (proposals/done/procedural_layouts.md, "The host", step 1). It knows no
+# circuit, schematic or layout: it depends on none of their crates.
 rust_library(
     name = "procedural_host",
     srcs = [

@@ -1,49 +1,33 @@
 # Proposal: procedural layouts in Starlark
 
-Status: proposed, decided; steps 1 to 8 are built: what the hosts share, the
-crate `procedural_host` (ledare/procedural/), on which the schematic's host
-runs; the rows' request and pairs' check in Rust, the crate `rows_inputs`
-(ledare/layout/rows/inputs.rs), which rows/inputs.py calls; `Layout.state`'s
-check, `statements::state_problem` (ledare/layout/state.rs), which
-`Layout.state` and `Snapshot.state` call through `_core`; Stick's rows step,
-`place_rows` (ledare/layout/rows/place_rows.rs), a program of Rust's; and the
-`Expanded`'s side of the host's output, `Origin.callers` in expansion.proto and
-the crate `expanded_text` (ledare/layout/stick/expansion/expanded_text.rs), its
-text's writer; and the host, the crate `procedural_layout` and its program
-`script_layout` (ledare/layout/procedural/), with the reading, the rows' words
-and `place_rows` ([As built (3b)](#as-built-3b)), and the routing's words,
-`image`, the orders, the statements and their checks, the checks after the run
-and the provenance with its callers ([As built (3c)](#as-built-3c)); a block's
-layout a script in the build, `ledare_block(layout = "<block>.stk.star")`, drawn
-by the host's action and the drawing step's script mode, `ScriptLayout` and the
-reference `script:`, the fixture block
-`//ledare/tests/script_layout_test:drawn`, the decisions' section "Procedural
-layouts" and the guide, docs/procedural_layouts.md
-([As built (4)](#as-built-4)); the voltage divider's authored construction on a
-row of resistors, in Python, its graph the worked script's, and its port, a
-block of its own, `voltage_divider_procedural`, drawn from the script
-([The ports in detail](#the-ports-in-detail), As built (5b)); the double tail's
-authored construction prepared for its port, its orders from the top down and
-its outputs' gates a bundle of each net's (6a), and its port, the block
-`double_tail_procedural`, whose layout is the script `double_tail.stk.star`, its
-cells the variant's byte for byte, the `routing` parameter gone
-([As built (6b)](#as-built-6b)); and Ledare's tests off `Design`
-([Ledare's tests](#ledares-tests), As built (7)); and `Design` deleted, what the
-pictures' expansion uses of it their package's private builder,
-`pictures/_design.py`, and the ports' Python and parity tests gone
-([As built (8)](#as-built-8)). What a layout draws directly stays Python's; the
-user's direction is that passives and composition go into the IR, through
-Stick's leaf rows and a hierarchy discussed elsewhere, with a block's layout as
-a `.gds` file a possible last resort, none of which this proposal designs. The
-user settled every question that the proposal left open on 2026-11-19, as
+Status: built, steps 1 to 10: what the hosts share, the crate `procedural_host`
+(1); the rows' request and pairs' check, `Layout.state`'s check and Stick's rows
+step in Rust (2a to 2c); the host, the crate `procedural_layout` and its program
+`script_layout`, with the whole of its output's contract (3a to 3c); the build,
+`ledare_block(layout = "<block>.stk.star")`, its fixture block and the guide,
+docs/procedural_layouts.md (4); the two ports, each a block of its own whose
+layout is a script, `voltage_divider_procedural` and `double_tail_procedural`
+(5a to 6b); Ledare's tests off `Design`, then `Design` deleted, what the
+pictures use of it their package's private builder (7, 8); the scripts'
+extensions, `.schi.star` and `.stk.star`, and the rename of "authored routing"
+to "procedural layout", with decisions/routing.md and docs/lowering.md (9a, 9b);
+and the decisions and guides that the code still contradicted (10). Steps 2 to
+4, the ports and Ledare's tests are detailed below as they were before they were
+built, each with what its code settled ("As built"), and steps 8 to 10 by what
+they built (As built (8) to (10)); [What stays open](#what-stays-open) lists
+what this proposal leaves and doesn't design. What a layout draws directly stays
+Python's; the user's direction is that passives and composition go into the IR,
+through Stick's leaf rows and a hierarchy discussed elsewhere, with a block's
+layout as a `.gds` file a possible last resort. The user settled every question
+that the proposal left open on 2026-11-19 and 2026-11-20, as
 [The user's decisions](#the-users-decisions) records, each with its reason.
 
 ## Why
 
 - **A leaf block's layout has two levels over one IR, the second an escape hatch
   for the first.** A stick diagram states a leaf block's rows and routing as
-  data, which [stick_blocks.md](stick_blocks.md) moves every block that draws a
-  picture onto. A procedural layout builds the layout IR, the rows'
+  data, which [stick_blocks.md](../stick_blocks.md) moves every block that draws
+  a picture onto. A procedural layout builds the layout IR, the rows'
   declarations, the routing graph and the layout's statements, by a program,
   which the lowering then sizes and places: what a diagram can't state, as
   routes that a size chooses between. This proposal is the second level.
@@ -73,8 +57,8 @@ user settled every question that the proposal left open on 2026-11-19, as
 - **The user's direction:** "eventually eliminate most of the Python in Ledare,
   and only keep it as a block API surface when necessary". A schematic in code
   became a Starlark script that a Rust host evaluates
-  ([done/procedural_schematics.md](done/procedural_schematics.md)); a layout in
-  code that writes the IR is the same kind of program.
+  ([procedural_schematics.md](procedural_schematics.md)); a layout in code that
+  writes the IR is the same kind of program.
 - **It is built now, though its two users are examples (the user's reasons of
   2026-11-19).** A most powerful interface to the lowering spares Stick every
   feature that some block may need: Stick is to say about 95 % of blocks, and
@@ -257,7 +241,7 @@ writes the rows' declarations of one frame of no name, holding one `Resistors`
 graph.proto's `Pin`s (each `native_area` OFF), `Via`s with `at`, `Segment`s with
 `width`, `SpatialOrder`s left to right with their `layers`, and `Export`s, of a
 segment or of a pin, as the lowering takes them
-([Export a native terminal as a port without a wire](../decisions/routing.md#routing-statements)).
+([Export a native terminal as a port without a wire](../../decisions/routing.md#routing-statements)).
 The row's sources are the rows' names of its terminals, `chain.R0.a`, and of its
 tap's rail, `chain.rail`, which `place_rows` gives
 ([The rows' value](#the-rows-value)).
@@ -559,8 +543,8 @@ Python.
 ### What a script reads
 
 - **`p()`,** the block's parameters, read as a schematic script reads them
-  ([done/procedural_schematics.md](done/procedural_schematics.md), "The reading
-  of `p()`, `value_in` and `child`"), by the same code ([Step 1](#steps)); and
+  ([procedural_schematics.md](procedural_schematics.md), "The reading of `p()`,
+  `value_in` and `child`"), by the same code ([Step 1](#steps)); and
   **`value_in`**, alike.
 - **`pdk()`,** the PDK's name, as a stick diagram's `pdk()`.
 - **`rules()`,** the PDK's rules as Ledare draws by them: a value whose `grid`
@@ -1408,8 +1392,7 @@ don't read.
 
 ### The interpreter
 
-The schematic host's
-([done/procedural_schematics.md](done/procedural_schematics.md), "The
+The schematic host's ([procedural_schematics.md](procedural_schematics.md), "The
 interpreter"), from step 1's crate: the same dialect, the standard's functions
 and none of the crate's extensions, `print`, `struct` and `json` among them; the
 host's state, its inputs and its recorder, held by the run's `Host`, the
@@ -2065,6 +2048,52 @@ the pictures.
   modules' docstrings, the hosts' fixtures' goldens, and the double tail's size
   variants' golden, whose failures' words name the script.
 
+### As built (9b)
+
+- **The names:** docs/decisions/authored_routing.md is
+  docs/decisions/routing.md, the routing IR and its clients, its sections
+  "Routing on placed terminals" (the principles, "Authored routing" less what
+  was `Design`'s), "Native rows and frames", "The lowering", "Routing
+  statements", "Routing pictures", "Stick diagrams" and "Procedural layouts",
+  into which "Adoption and assistance" folded, its assistance `matched_nets` and
+  the inspection. docs/routing.md is docs/lowering.md, the lowering for every
+  client, its account of `Design` gone, as docs/procedural_layouts.md is the
+  guide to a construction in code; its "Native transistor rows" joined
+  layout.md's "Rows". "Authored routing" as the kind of a layout is the client's
+  name, a picture's, a diagram's or a script's; the principle, routing authored
+  on placed terminals, keeps its words.
+- **Every link and mention followed,** in the docs, AGENTS.md's table, the
+  finished proposals' citations, and the Python, `.bzl`, BUILD, proto,
+  textproto, Rust and C++ comments, the Rust and C++ ones with each file's line
+  count kept, so that the lowering's program and every Rust binary are the same
+  bytes. Four files of the `_core` extension's crates keep their citations of
+  decisions/authored_routing.md, core_extension.rs, end_pads.rs, rows/facing.rs
+  and tech.rs: the extension's build isn't byte-reproducible, and every drawing
+  loads it, so an edit of them draws every layout again.
+
+### As built (10)
+
+- **The decisions and guides:** concepts.md's "Layout" says what the layout IR
+  is and the kinds of a block's layout over it, Python's direct drawing among
+  them, and its table of a block's parts names the part "Layout"; decisions.md's
+  generated module is a schematic's, and a procedural layout complements
+  diagrams where they can't state a construction; layout.md opens with the three
+  kinds, of which a Python layout alone mixes `Layout`'s ways to draw, and
+  writing_a_block.md's "Layout" and "BUILD" name procedural layouts; and
+  lowering.md's examples, blocks.md's voltage divider's entry and its default
+  layout's rejected alternatives, and layout_library.md's two mentions call the
+  ported constructions procedural layouts, not authored constructions.
+  routing.md's specimen of assistance no longer claims an equivalence of
+  explicit and assisted construction, which went with `Design` at step 7, and
+  its first entry of procedural layouts leaves a layer open by a diagram's
+  `leave_open` too, not by Python's alone. Every other entry that
+  [What it changes of the decisions](#what-it-changes-of-the-decisions) names
+  was edited at its step, as the MR's description lists entry by entry.
+- **The proposal is in proposals/done/,** and its citations follow, but in the
+  sources whose edit would draw layouts again
+  ([What stays open](#what-stays-open)): every Rust binary, cdylib and extension
+  is the same bytes, and no layout's drawing ran again.
+
 ## The rename
 
 - **What it names.** "Authored routing" names two things today: the principle,
@@ -2159,6 +2188,30 @@ the pictures.
   check refused it.
 - **The rename's reach,** above.
 
+## What stays open
+
+Not designed here, each for a change of its own:
+
+- **Old citations in sources whose edit would draw layouts again,** which an MR
+  that edits them for another reason updates: decisions/authored_routing.md in
+  four files of `_core`'s crates, core_extension.rs, end_pads.rs, rows/facing.rs
+  and tech.rs (9b); this proposal's old path in three of the extensions'
+  sources, rows/inputs.rs, rows/placement_extension.rs and state.rs, in
+  pictures/\_design.py, which a picture's drawing loads, in
+  procedural/script_layout.py, the drawing step's for a diagram or a script, and
+  in double_tail.stk.star, which the double tail's procedural block's actions
+  and tests read (10); and "authored construction" in voltage_divider.stk's
+  `require`, a diagram's words.
+- **A script has no `leave_open`,** so a Python parent whose `connect` crosses a
+  script's child on a layer that the child fills fails `finish`, which is why a
+  composition over a script's child fails on sky130A, which fills m3 and m4, and
+  the fixture's parent is on gf180mcuD alone ([Risks](#risks), the first; the
+  user's decision 1).
+- **No bound on the counts that a word asks for.** The host bounds a script's
+  steps and the depth of its calls, but `row(..., dummies = 10000)` is one step,
+  and the rows' declarations take any whole number from 0, so a script that asks
+  for 10,000 dummies hangs in the placement, which no bound stops.
+
 ## What it changes of the decisions
 
 No entry is edited by this proposal; each step edits those that it changes, in
@@ -2166,7 +2219,7 @@ place, in the MR that changes what the entry governs (AGENTS.md, "Recording
 decisions").
 
 - Step 2a:
-  - [decisions/rows.md](../decisions/rows.md#rows), "The rows' placement is a
+  - [decisions/rows.md](../../decisions/rows.md#rows), "The rows' placement is a
     package of its own, its stages modules of the Rust library, ...": its "What
     stays Python's" loses inputs.py's logic, whose derivation and pairs' check
     are `rows_inputs_rust`'s, leaving the wrappers that `Layout` calls; and its
@@ -2176,12 +2229,12 @@ decisions").
     placement's problems are plain data, which `DeclarationError` renders." (the
     Rust renders them, which `DeclarationError` calls). "A row's declaration
     records the line of code that made it." (a passive row's too).
-  - [decisions/layout_library.md](../decisions/layout_library.md#the-layout-library),
+  - [decisions/layout_library.md](../../decisions/layout_library.md#the-layout-library),
     "The layout's geometric core moves to Rust in stages, ..." (the rows' inputs
     and their problems' words are further stages, and the rows' checks' problems
     are rendered in Rust), and "A ported piece's Python holds its Rust value and
     keeps its API, ...", where it says what rows/inputs.py gathers.
-  - [decisions/schematics.md](../decisions/schematics.md#circuits-and-drawings),
+  - [decisions/schematics.md](../../decisions/schematics.md#circuits-and-drawings),
     "The circuit's library is Python's and Rust's: the crates `circuit` and
     `pdk_classes` copy what a script's finish calls of it, ...": the copies
     reach what the layout's placement calls too, `circuit::intents`'
@@ -2192,46 +2245,47 @@ decisions").
   Python holds its Rust value and keeps its API, ..." (the check reads its
   statements through `statements::Given`, Python's own answers of them, and
   every check against the others of the call reads their typed records).
-- Step 2c: [decisions/routing.md](../decisions/routing.md#stick-diagrams), "A
+- Step 2c: [decisions/routing.md](../../decisions/routing.md#stick-diagrams), "A
   block's stick diagram is drawn by a chain of build actions, ...": the rows
   step runs a Rust program, and its rejected alternative's reason that "the
   rows' placement are Python's" goes.
 - Step 3: schematics.md's "The circuit's library is Python's and Rust's, ..."
   (`circuit::electrical` copies `covers` for `matched_nets`);
-  [decisions/routing.md](../decisions/routing.md#stick-diagrams), "The expansion
-  names what it makes of the graph ..." (`Origin.callers`, 3a) and "Stick's
-  expansion depends on its front end, never the reverse, ..." (the host sees the
-  expansion's message and the text's crate, never its code, 3a).
+  [decisions/routing.md](../../decisions/routing.md#stick-diagrams), "The
+  expansion names what it makes of the graph ..." (`Origin.callers`, 3a) and
+  "Stick's expansion depends on its front end, never the reverse, ..." (the host
+  sees the expansion's message and the text's crate, never its code, 3a).
 - Step 4:
-  - [decisions.md](../decisions.md): "Python for block code, but a schematic in
-    code is a Starlark script, ..." (a layout in code is a script too); "Strict
-    scope, enforced by the build" (a script's purity is its host's); "Protobuf
-    for Ledare's own data formats" (a layout script is no protobuf); "Routing is
-    authored on placed terminals, ..." (a block's layout is a diagram, a script
-    or Python; a procedural layout complements diagrams where Python did).
-  - [decisions/blocks.md](../decisions/blocks.md#all-blocks): those four's
+  - [decisions.md](../../decisions.md): "Python for block code, but a schematic
+    in code is a Starlark script, ..." (a layout in code is a script too);
+    "Strict scope, enforced by the build" (a script's purity is its host's);
+    "Protobuf for Ledare's own data formats" (a layout script is no protobuf);
+    "Routing is authored on placed terminals, ..." (a block's layout is a
+    diagram, a script or Python; a procedural layout complements diagrams where
+    Python did).
+  - [decisions/blocks.md](../../decisions/blocks.md#all-blocks): those four's
     entries; "A block's layout is its stick diagram or Python, never both: ..."
     (or its script, `layout_script`); "A block's layout code is apart from its
     other code, ..." (a script's block has no layout code, as a diagram's); "A
     block's default layout is a routing picture wherever pictures can draw it;
     authored routing is a complement, kept as examples." (the complement, where
     a diagram can't state a construction, is a procedural layout).
-  - [decisions/routing.md](../decisions/routing.md#routing-on-placed-terminals):
+  - [decisions/routing.md](../../decisions/routing.md#routing-on-placed-terminals):
     "Routing is authored on placed terminals, ..." (a script names the things
     that layout Python named); a new section, "Procedural layouts"; "A tool that
     draws a diagram block ..." and "What fails in a diagram is reported at the
     diagram's places, ..." (a script's alike, `located` rendering callers).
-  - [decisions/rows.md](../decisions/rows.md#rows), "Blocks write their rows in
-    Python." (a script writes them with Stick's words, as a diagram does), as
+  - [decisions/rows.md](../../decisions/rows.md#rows), "Blocks write their rows
+    in Python." (a script writes them with Stick's words, as a diagram does), as
     scripts are supported from this step.
 - Step 5a: blocks.md's "A block's default layout is a routing picture ..." (the
   divider's example is on a row of resistors, no longer "without rows") and
-  [Voltage divider](../decisions/blocks.md#voltage-divider), "The voltage
+  [Voltage divider](../../decisions/blocks.md#voltage-divider), "The voltage
   divider's layout is its picture, ...; its authored construction stays beside
   it, ..." (its construction places its units on a row, not by
   `Layout.resistors`).
 - Steps 5b and 6b: those two entries, and
-  [StrongARM and double tail](../decisions/blocks.md#strongarm-and-double-tail),
+  [StrongARM and double tail](../../decisions/blocks.md#strongarm-and-double-tail),
   "The double tail keeps its authored construction beside its picture, ...":
   each example a block of its own whose layout is a script, no longer "beside"
   its block's pictures, the default layout's entry rejecting no longer "one
@@ -2241,19 +2295,19 @@ decisions").
   5, which then neither repeat the split nor keep the construction on
   `layout_py` (the user's decision 14).
 - Step 8:
-  [decisions/routing.md](../decisions/routing.md#routing-on-placed-terminals),
+  [decisions/routing.md](../../decisions/routing.md#routing-on-placed-terminals),
   "Allow block authors to import the public routing package." (removed, with the
   allowlist's admission) and "Block code imports the pictures package as it
   imports the routing package." (the pictures alone, until they go);
-  [Routing statements](../decisions/routing.md#routing-statements), "Export a
+  [Routing statements](../../decisions/routing.md#routing-statements), "Export a
   native terminal as a port without a wire." and "An authored transform frees
   any axis that it reflects." (`export` and `image`);
-  [Adoption and assistance](../decisions/routing.md#procedural-layouts), "Keep
-  intent assistance optional and bound to the authoring context."
+  [Adoption and assistance](../../decisions/routing.md#procedural-layouts),
+  "Keep intent assistance optional and bound to the authoring context."
   (`matched_nets`).
 - Step 9: the file's name and its sections, AGENTS.md's table, and every link.
-- Step 10: [concepts.md](../concepts.md), "Layout"; decisions.md's entries that
-  steps 4 and 8 left.
+- Step 10: [concepts.md](../../concepts.md), "Layout"; decisions.md's entries
+  that steps 4 and 8 left.
 
 ## Not chosen
 

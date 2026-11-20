@@ -441,7 +441,7 @@ rust_test(
 # The crate `rows_inputs`: the placement's request derived from the
 # declarations, the schematic's module, the layout's statements and the
 # PDK's rules, and the rows' pairs checked against the schematic's symmetry
-# (inputs.rs; proposals/procedural_layouts.md, step 2a), which inputs.py
+# (inputs.rs; proposals/done/procedural_layouts.md, step 2a), which inputs.py
 # calls through placement_extension and a program that places rows
 # without Python links. A crate of its own beside rows_rust, as inputs.py
 # is beside the placement, so that the rows' crate depends on neither the
@@ -483,7 +483,7 @@ rust_test(
 # devices' least enclosures and the pins' places, and the message that
 # their text's head names (stated_parameters.rs), for the programs that
 # place a block's rows without Python: Stick's rows step and the
-# procedural layouts' host (proposals/procedural_layouts.md, "The
+# procedural layouts' host (proposals/done/procedural_layouts.md, "The
 # placement"), which state them before the rows are placed.
 rust_library(
     name = "stated_parameters",
@@ -516,7 +516,7 @@ rust_test(
     deps = ["@rules_rust//rust/runfiles"],
 )
 
-# Stick's rows step (place_rows.rs; proposals/procedural_layouts.md, "2c:
+# Stick's rows step (place_rows.rs; proposals/done/procedural_layouts.md, "2c:
 # Stick's rows step"), which `block_layout` runs (`LedareStickRows`,
 # ledare/layout/layout.bzl): a diagram's rows placed from the declarations
 # and the statements that `stick_declarations` wrote, the variant's

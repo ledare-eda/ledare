@@ -32,7 +32,7 @@ parts have separate responsibilities:
 | Requirements | State a use's conditions and limits, per PDK |
 | Bench | Measure a configured circuit through declared simulations |
 | Spec | Check bench measurements against the requirements |
-| Layout generator | Draw the schematic's circuit from the same parameters |
+| Layout | Draw the schematic's circuit from the same parameters, as a stick diagram, a procedural layout or Python |
 
 Parameters describe a design; requirements judge it. A sweep varies parameters
 while keeping requirements fixed. A bench can be reused by specs or other
@@ -140,19 +140,24 @@ or gives its own figure in its place, with a reason, which its results name too.
 
 ## Layout
 
-A layout draws the circuit that its schematic declares. Native placement
-provides device terminals; routing pictures state wires, layers, connections and
-local orders on them. A stick diagram states the same in a text of its own, the
-rows and the routing of every variant of a leaf block, which people and agents
-read and write; the block's BUILD names it, and the framework draws it in build
-actions, with no Python of the block's, as data that the block's checks and its
-parents read. Diagrams are to replace the pictures. A procedural layout, a
-script that builds the same IR by a program, complements what a picture or a
-diagram cannot state. The lowering sizes and places that construction by the
-PDK's rules, preserving its topology. [Pictures](pictures.md),
-[stick diagrams](stick_format.md), [procedural layouts](procedural_layouts.md),
-[the lowering](lowering.md) and the [layout guide](layout.md) describe the
-respective APIs.
+A layout draws the circuit that its schematic declares. A leaf block's rows and
+routing are the layout IR: the rows' declarations, which native placement turns
+into device terminals, and the routing on those terminals, wires, layers,
+connections and local orders, with the statements of techniques. A stick diagram
+states the IR in a text of its own, for every variant of a leaf block, which
+people and agents read and write. A procedural layout, a Starlark script, builds
+the same IR by a program, for what a diagram cannot state, as routes that the
+sizes choose between. The block's BUILD names either, and the framework draws it
+in build actions, with no Python of the block's, as data that the block's checks
+and its parents read. Routing pictures, drawings of the routing in a block's
+Python, expand into the same IR, and diagrams are to replace them. The lowering
+sizes and places the IR by the PDK's rules, preserving its topology. What the IR
+doesn't state, children placed and joined, passives and shapes drawn directly, a
+layout generator in Python draws on a `Layout`, which a picture's block has too;
+a block's layout is a diagram, a script or Python, one of them.
+[Pictures](pictures.md), [stick diagrams](stick_format.md),
+[procedural layouts](procedural_layouts.md), [the lowering](lowering.md) and the
+[layout guide](layout.md) describe the respective APIs.
 
 Every shape has a net. Connection checks catch shorts, opens and conductors that
 connect nothing while a layout is made; DRC, LVS, geometric matching, extracted

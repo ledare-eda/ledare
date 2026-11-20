@@ -1,5 +1,5 @@
 //! A script's outputs as text, a line each, which the fixtures' golden
-//! file holds (proposals/procedural_layouts.md, "The crate and its
+//! file holds (proposals/done/procedural_layouts.md, "The crate and its
 //! program"): each row's declaration as the code that makes it, with its
 //! source, and the frame's gaps; each statement that the rows draw by; each
 //! placed row and each of the rows' pins; and the `Expanded`, as its text's

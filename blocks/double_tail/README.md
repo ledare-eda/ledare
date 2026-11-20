@@ -610,7 +610,7 @@ and orders. It was the authored construction, `route_authored` in
 its parameters chose it (`routing: AUTHORED`), as the variant
 `double_tail_authored` did, until its port made it a block of its own, its cells
 the same, byte for byte, and `routing` went from the parameters
-(proposals/procedural_layouts.md, step 6b; decisions/blocks.md, "The double
+(proposals/done/procedural_layouts.md, step 6b; decisions/blocks.md, "The double
 tail's procedural layout is a block of its own, ..."). Its Python was test code
 after it, to which a parity test held the script's graph, rows' declarations and
 statements, byte for byte but for the rows' sources, at its sizes and every size

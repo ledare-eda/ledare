@@ -53,7 +53,7 @@ chains follow from the parameters
   the layout until the pictures (step 3 of
   [proposals/done/composition.md](../../docs/proposals/done/composition.md)),
   and then `voltage_divider_procedural`'s until its script
-  ([proposals/procedural_layouts.md](../../docs/proposals/procedural_layouts.md),
+  ([proposals/done/procedural_layouts.md](../../docs/proposals/done/procedural_layouts.md),
   step 5b), and test code after it, to which a parity test held the script's
   graph, rows and statements, byte for byte, until that proposal's step 8
   deleted it with the routing-construction API, `Design`. The script is the

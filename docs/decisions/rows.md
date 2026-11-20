@@ -1018,9 +1018,9 @@ cuts), and checks the rows' pairs against the schematic's symmetry
 intents and symmetry, `circuit`'s copies of the Python's (schematics.md, "The
 circuit's library is Python's and Rust's, ..."), and the statements' crate, so
 that a program that places rows calls no Python
-(proposals/procedural_layouts.md, step 2a). `rows:inputs` (inputs.py) calls it
-through `_placement`, the module, the statements and the declarations as their
-messages' bytes.
+(proposals/done/procedural_layouts.md, step 2a). `rows:inputs` (inputs.py) calls
+it through `_placement`, the module, the statements and the declarations as
+their messages' bytes.
 
 The crates, each a `rust_library` with its tests beside it:
 
@@ -1086,7 +1086,7 @@ and objects would add state to follow without hiding any); the tap checks in
 one extension (the lowering would carry the placement); the stages crossing the
 extension one by one (each row converted at each crossing, where the message
 crosses once); the request's inputs and the pairs' check in Python, as they were
-until proposals/procedural_layouts.md's step 2a (a program that places rows
+until proposals/done/procedural_layouts.md's step 2a (a program that places rows
 without Python, a procedural layout's host or Stick's rows step, would need them
 again in Rust, two to keep alike; they were Python's while the circuit's
 symmetry was Python's alone, which the procedural schematics' step 7c copied
@@ -1112,17 +1112,17 @@ turning that is none of "up" and "down", and dummies that aren't a whole number
 from 0: a `DeclarationError`, which `place_rows` and `place_frames` turn into a
 `LayoutError` that names the block. `resistors` and `capacitors` refuse after
 theirs (a `RowsError`), and so do the placement and the pairs' check of a
-passive row, as of a row of transistors: until proposals/procedural_layouts.md's
-step 2a, a passive row had no source, and its refusals named it by its
-declaration alone. What a declaration refuses, its pattern and its code are the
-rows' crate's (rows/declarations.rs), which the constructors call after taking
-their source from the stack, and which the Stick front end checks a diagram's
-rows with. *Rejected:* rows named only by their content (the line is cheap and
-says where to change the layout); `source` as each declaration's last positional
-field (an argument too many would be taken for it); a passive row's place found
-by a procedural layout's host alone, from a problem's path (a passive row's
-refusals carry no path, and a source on the declaration serves Python's and
-Stick's errors too).
+passive row, as of a row of transistors: until
+proposals/done/procedural_layouts.md's step 2a, a passive row had no source, and
+its refusals named it by its declaration alone. What a declaration refuses, its
+pattern and its code are the rows' crate's (rows/declarations.rs), which the
+constructors call after taking their source from the stack, and which the Stick
+front end checks a diagram's rows with. *Rejected:* rows named only by their
+content (the line is cheap and says where to change the layout); `source` as
+each declaration's last positional field (an argument too many would be taken
+for it); a passive row's place found by a procedural layout's host alone, from a
+problem's path (a passive row's refusals carry no path, and a source on the
+declaration serves Python's and Stick's errors too).
 
 **Native placement's problems are plain data, which the rows' crate says in
 words and `DeclarationError` raises.** The rows' checks
@@ -1153,7 +1153,7 @@ would need the rows' sources and their listing); numbering the problems among
 the rows of transistors and taps only (the numbers would skip the passive rows);
 the result carrying the rendered words (another caller's rows would be written
 as Python writes them); rendering them in Python, as `DeclarationError` did
-until proposals/procedural_layouts.md's step 2a (a program that places rows
+until proposals/done/procedural_layouts.md's step 2a (a program that places rows
 without Python would write them again).
 
 **The placement computes as another language can, to the bit: lengths and their
@@ -1191,9 +1191,9 @@ stay within 64 bits and none ends in a panic.** The rows' crate is built with
 overflow checks, so that a length past what its ints hold panics rather than
 wraps; but a declaration's gaps, rails' heights and taps' rows of contacts have
 no upper bound, whether a script, a diagram or Python states them, and a gap
-near 64 bits panicked in the stacking (proposals/procedural_layouts.md's step
-3b, its review). `stacking::REACH`, 2^53 nm, far beyond any layout, bounds each
-row's and each frame's offset, which the stacking and the frames' placement
+near 64 bits panicked in the stacking (proposals/done/procedural_layouts.md's
+step 3b, its review). `stacking::REACH`, 2^53 nm, far beyond any layout, bounds
+each row's and each frame's offset, which the stacking and the frames' placement
 compute exactly (`stacking::reached`), and each row's top, a `RowsError` past
 it; a rail stated taller is refused at its declaration, and a tap whose rows of
 contacts span more, in the tap's words. The stages after the stacking add a few

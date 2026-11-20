@@ -1,6 +1,6 @@
 //! The schematic's pair of a net and its image, `matched_nets(net)`, as
 //! routing/assistance.py's `MatchedNets` finds and checks it
-//! (proposals/procedural_layouts.md, "What a script reads"), in its words:
+//! (proposals/done/procedural_layouts.md, "What a script reads"), in its words:
 //! from validated flat symmetry, `circuit::symmetry`'s `pairs` and
 //! `mirror`, and a direct parasitic scope over the pair,
 //! `circuit::electrical::covers`. Matched groups alone establish no pair.
