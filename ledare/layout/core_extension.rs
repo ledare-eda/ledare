@@ -2346,7 +2346,9 @@ mod _core {
     }
 
     /// A value that a check gives back to Python: Python's own object, an
-    /// exact str's too, or one made of the crate's.
+    /// exact str's too, or one made of the crate's, a tuple and a list
+    /// among them, as the rows' figures of `state_problem` compare a
+    /// statement's layers with a tuple of the crate's.
     fn python_of<'py>(py: Python<'py>, value: &statements::Value) -> PyResult<Bound<'py, PyAny>> {
         use statements::Value;
         Ok(match value {
@@ -2364,10 +2366,20 @@ mod _core {
                 Some(held) => held.object.bind(py).clone(),
                 None => return Err(PyValueError::new_err("a value of no Python's")),
             },
-            Value::Tuple(_) | Value::List(_) => {
-                return Err(PyValueError::new_err("a value of no Python's"));
-            }
+            // A tuple or a list of the crate's own, which only the crate
+            // makes, of strs, or of tuples of strs (a typed record's gaps),
+            // and never of a value of Python's: its depth is the crate's.
+            Value::Tuple(items) => PyTuple::new(py, python_items(py, items)?)?.into_any(),
+            Value::List(items) => PyList::new(py, python_items(py, items)?)?.into_any(),
         })
+    }
+
+    /// `items`, each as `python_of` gives it back.
+    fn python_items<'py>(
+        py: Python<'py>,
+        items: &[statements::Value],
+    ) -> PyResult<Vec<Bound<'py, PyAny>>> {
+        items.iter().map(|item| python_of(py, item)).collect()
     }
 
     /// Python's `sorted(values)`, each as the checks read it.
@@ -2405,8 +2417,8 @@ mod _core {
         }
     }
 
-    /// statements.py's classes of statements but `Cleared`, which it gives
-    /// once as it is imported (`statement_classes`).
+    /// statements.py's classes of statements, `Cleared` last, which it
+    /// gives once as it is imported (`statement_classes`).
     static STATEMENT_CLASSES: pyo3::sync::PyOnceLock<Py<PyTuple>> = pyo3::sync::PyOnceLock::new();
 
     /// Keeps statements.py's `classes`, in the order in which the Python's
@@ -2971,6 +2983,325 @@ mod _core {
             statements::generated_problem(&tech.get().tech, &module, name, &shapes(&read)[0])
                 .unwrap_or_default(),
         )
+    }
+
+    /// A schematic's package, from circuit_pb2's message.
+    fn package_of(package: &Bound<'_, PyAny>) -> PyResult<circuit_rust_proto::ledare::Package> {
+        let bytes: Vec<u8> = package
+            .call_method0(intern!(package.py(), "SerializeToString"))?
+            .extract()?;
+        circuit_rust_proto::ledare::Package::decode_from_slice(&bytes)
+            .map_err(|e| PyValueError::new_err(format!("the package doesn't decode: {e}")))
+    }
+
+    /// The statements of a call of `state_problem`, those stated before
+    /// first, each with its kind, its class's (`exact_kind`), of which the
+    /// check asks Python's own answers (`statements::Given`): what Python
+    /// raises is the answer's failure, which the crate gives back.
+    struct Stating<'py> {
+        stated: Vec<Bound<'py, PyAny>>,
+        kinds: Vec<Option<statements::Kind>>,
+    }
+
+    impl<'py> Stating<'py> {
+        /// Statement `i`, which the check asks of its places alone.
+        fn at(&self, i: usize) -> Result<&Bound<'py, PyAny>, statements::Failure> {
+            (self.stated.get(i))
+                .ok_or_else(|| statements::Failure::Value(format!("no statement at {i}")))
+        }
+    }
+
+    /// What Python raised, kept for the crate to give back.
+    fn kept_error(error: PyErr) -> statements::Failure {
+        statements::Failure::Raised(Box::new(error))
+    }
+
+    impl statements::Given for Stating<'_> {
+        fn count(&self) -> usize {
+            self.stated.len()
+        }
+
+        fn kind(&self, i: usize) -> Option<statements::Kind> {
+            self.kinds.get(i).copied().flatten()
+        }
+
+        fn written(&self, i: usize) -> Result<statements::Written, statements::Failure> {
+            written(self.at(i)?).map_err(kept_error)
+        }
+
+        /// The statement's own `format`, its text in UTF-8, a surrogate
+        /// that no UTF-8 holds replaced (U+FFFD), as a refusal's words are
+        /// the crate's.
+        fn text(&self, i: usize) -> Result<String, statements::Failure> {
+            let text = formatted(self.at(i)?).map_err(kept_error)?;
+            Ok(text.to_string_lossy().into_owned())
+        }
+
+        fn identical(&self, i: usize, j: usize) -> bool {
+            match (self.stated.get(i), self.stated.get(j)) {
+                (Some(a), Some(b)) => a.is(b),
+                _ => false,
+            }
+        }
+
+        fn equal(&self, i: usize, j: usize) -> Result<bool, statements::Failure> {
+            self.at(i)?.eq(self.at(j)?).map_err(kept_error)
+        }
+
+        fn same_layers(&self, i: usize, j: usize) -> Result<bool, statements::Failure> {
+            let (a, b) = (self.at(i)?, self.at(j)?);
+            let layers = intern!(a.py(), "layers");
+            let ours = a.getattr(layers).map_err(kept_error)?;
+            let theirs = b.getattr(layers).map_err(kept_error)?;
+            ours.eq(theirs).map_err(kept_error)
+        }
+
+        fn holds(
+            &self,
+            spacing: usize,
+            b: bool,
+            shield: usize,
+            by: bool,
+        ) -> Result<bool, statements::Failure> {
+            let (spacing, shield) = (self.at(spacing)?, self.at(shield)?);
+            let py = spacing.py();
+            let net = if by {
+                intern!(py, "by")
+            } else {
+                intern!(py, "net")
+            };
+            let side = if b {
+                intern!(py, "b")
+            } else {
+                intern!(py, "a")
+            };
+            let net = shield.getattr(net).map_err(kept_error)?;
+            let side = spacing.getattr(side).map_err(kept_error)?;
+            side.contains(net).map_err(kept_error)
+        }
+    }
+
+    /// The kind of `statement`'s class, where it is one of statements.py's
+    /// classes itself, not a subclass of one; None of any other.
+    fn exact_kind(statement: &Bound<'_, PyAny>) -> PyResult<Option<statements::Kind>> {
+        let py = statement.py();
+        let classes = STATEMENT_CLASSES
+            .get(py)
+            .ok_or_else(|| PyRuntimeError::new_err("statements.py gives its classes"))?;
+        let class = statement.get_type();
+        for known in classes.bind(py).iter() {
+            if class.is(&known) {
+                return Ok(statements::Kind::named(class.name()?.to_str()?));
+            }
+        }
+        Ok(None)
+    }
+
+    /// The fields of a statement of `kind`, as `written_as` reads them.
+    fn fields_of(kind: statements::Kind) -> &'static [&'static str] {
+        use statements::Kind;
+        match kind {
+            Kind::Shielded => &["net", "by"],
+            Kind::Cleared => &["rows"],
+            Kind::Alike => &["gaps", "why"],
+            Kind::Spaced => &["a", "b", "times"],
+            Kind::Widened => &["nets", "nm", "layers"],
+            Kind::SameMetal => &["members", "coverage"],
+            Kind::SingleCuts => &["nets", "why", "at"],
+            Kind::Relaxation(_) => &["nets", "layers", "why"],
+            Kind::NoMatchedEnclosures => &["devices", "why"],
+            Kind::AllowUnrelatedConductors => &["members", "why"],
+            Kind::Ordered => &["first", "second", "relation", "layers"],
+            Kind::TwoCuts => &["at", "along"],
+            Kind::CutChoices => &["mode"],
+            Kind::Sided => &["via", "other", "relation", "layer", "shape"],
+        }
+    }
+
+    /// That `statement`, of `kind` where its class is one of statements.py's
+    /// itself (`exact_kind`), is a statement that `Layout.state` takes: of
+    /// one of those classes, which are final, and with plain strs, `str`
+    /// itself, in its fields and in the items of a field that is a tuple, a
+    /// list or a set, and of their items (a gap's rows); a TypeError that
+    /// says what it is else. What is no str nor such a collection is the
+    /// statement's own check's to read.
+    fn plain(statement: &Bound<'_, PyAny>, kind: Option<statements::Kind>) -> PyResult<()> {
+        let class = statement.get_type();
+        let Some(kind) = kind else {
+            let named = class.name()?;
+            let found = kind_of(statement)?;
+            return Err(pyo3::exceptions::PyTypeError::new_err(
+                if found.is_empty() {
+                    format!(
+                        "{named} is no statement: Layout.state takes statements of statements.py's \
+                     classes"
+                    )
+                } else {
+                    format!(
+                        "{named} subclasses {found}: Layout.state takes statements of statements.py's \
+                     classes themselves, which are final"
+                    )
+                },
+            ));
+        };
+        for field in fields_of(kind) {
+            held_plain(&statement.getattr(*field)?, &class, field, 0)?;
+        }
+        Ok(())
+    }
+
+    /// That `value`, in field `field` of a statement of class `class`, is no
+    /// str of a subclass of `str`, nor holds one, `depth` items deep within
+    /// the field: a tuple's, a list's or a set's items, two deep at most,
+    /// which iterate as they are, with nothing of the value's own.
+    fn held_plain(
+        value: &Bound<'_, PyAny>,
+        class: &Bound<'_, PyType>,
+        field: &str,
+        depth: usize,
+    ) -> PyResult<()> {
+        use pyo3::types::{PyFrozenSet, PySet, PyString};
+        if value.is_instance_of::<PyString>() {
+            if value.is_exact_instance_of::<PyString>() {
+                return Ok(());
+            }
+            return Err(pyo3::exceptions::PyTypeError::new_err(format!(
+                "{}.{field} holds a {}, a subclass of str: Layout.state takes a statement's strs \
+                 as str itself",
+                class.name()?,
+                value.get_type().name()?
+            )));
+        }
+        let collection = value.is_exact_instance_of::<PyTuple>()
+            || value.is_exact_instance_of::<PyList>()
+            || value.is_exact_instance_of::<PySet>()
+            || value.is_exact_instance_of::<PyFrozenSet>();
+        if collection && depth < 2 {
+            for item in value.try_iter()? {
+                held_plain(&item?, class, field, depth + 1)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// A row's kind, as techniques.py's `row_kind` writes it.
+    fn row_kind(word: &str) -> PyResult<statements::RowKind> {
+        statements::RowKind::named(word)
+            .ok_or_else(|| PyValueError::new_err(format!("no kind of row {word:?}")))
+    }
+
+    /// Why the statements of `call` can't be stated of a layout of the
+    /// module `module` of `package` on `tech`: finished where `frozen`; its
+    /// native rows `rows`, each its name, its frame's name and its kind
+    /// (techniques.py's `row_kind`), None before they are placed; nothing
+    /// drawn in it where `bare`; `before` stated of it already; and
+    /// `lowerings` routing lowerings drawn in it; in the words that
+    /// `Layout.state` raises; "" if they can (`statements::state_problem`).
+    /// Each statement of the call is of one of statements.py's classes
+    /// itself, which are final, its strs plain `str`, or a TypeError says
+    /// what it is (`plain`), so that the check's semantics are the crate's
+    /// on plain values; each is read where the check reads it (`Stating`),
+    /// and what the check raises raises: a statement's value's exception,
+    /// the rules' (`tech`'s), an IndexError of a PDK of no metals, and a
+    /// KeyError or a ValueError of the circuit's symmetry.
+    #[pyfunction]
+    #[allow(clippy::too_many_arguments)]
+    fn state_problem(
+        package: &Bound<'_, PyAny>,
+        module: &Bound<'_, PyAny>,
+        tech: &Bound<'_, Tech>,
+        frozen: bool,
+        rows: Option<Vec<(String, String, String)>>,
+        bare: bool,
+        before: &Bound<'_, PyAny>,
+        lowerings: usize,
+        call: &Bound<'_, PyAny>,
+    ) -> PyResult<String> {
+        let py = tech.py();
+        let package = package_of(package)?;
+        let module = module_of(module)?;
+        let rows = match rows {
+            None => None,
+            Some(rows) => Some(
+                rows.into_iter()
+                    .map(|(name, frame, kind)| {
+                        let kind = row_kind(&kind)?;
+                        Ok(statements::Row { name, frame, kind })
+                    })
+                    .collect::<PyResult<Vec<_>>>()?,
+            ),
+        };
+        let mut stated = Vec::new();
+        for statement in before.try_iter()? {
+            stated.push(statement?);
+        }
+        let count = stated.len();
+        for statement in call.try_iter()? {
+            stated.push(statement?);
+        }
+        let mut kinds = Vec::new();
+        for (i, statement) in stated.iter().enumerate() {
+            let kind = exact_kind(statement)?;
+            if i >= count {
+                plain(statement, kind)?;
+            }
+            kinds.push(kind);
+        }
+        let given = Stating { stated, kinds };
+        let rules = tech.get();
+        let layout = statements::Layout {
+            package: &package,
+            module: &module,
+            tech: &rules.tech,
+            frozen,
+            rows: rows.as_deref(),
+            bare,
+            lowerings,
+        };
+        match statements::state_problem(&layout, &given, count) {
+            Ok(found) => Ok(found.unwrap_or_default()),
+            Err(statements::Raised::Value(failure)) => Err(reraised(failure)),
+            Err(statements::Raised::Rules(failure)) => Err(rules.fail(py, failure)),
+            Err(statements::Raised::Index(words)) => Err(PyIndexError::new_err(words)),
+            Err(statements::Raised::Missing(missing)) => Err(PyKeyError::new_err(missing.0)),
+            Err(statements::Raised::Unsupported(unsupported)) => {
+                Err(PyValueError::new_err(unsupported.0))
+            }
+        }
+    }
+
+    /// The first and last of `rows`, each a row's name and kind
+    /// (techniques.py's `row_kind`), from the top down, that `statement`
+    /// keeps clear, or why it can't, after the statement's text
+    /// (`statements::cleared_rows`); an IndexError where it names none. Its
+    /// rows are read as given, each a str, as the Python's helper read them:
+    /// a statement's own check is `Layout.state`'s, before.
+    #[pyfunction]
+    fn cleared_rows<'py>(
+        statement: &Bound<'py, PyAny>,
+        rows: Vec<(String, String)>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let py = statement.py();
+        let rows = (rows.into_iter())
+            .map(|(name, kind)| {
+                let kind = row_kind(&kind)?;
+                Ok(statements::Row {
+                    name,
+                    frame: String::new(),
+                    kind,
+                })
+            })
+            .collect::<PyResult<Vec<_>>>()?;
+        // Its rows as given, which no check of the statement's own reads.
+        let names = (statement.getattr(intern!(py, "rows"))?.try_iter()?)
+            .map(|name| name?.extract::<String>())
+            .collect::<PyResult<Vec<_>>>()?;
+        let cleared = statements::Cleared { rows: names };
+        match statements::cleared_rows(&cleared, &rows) {
+            Ok(Ok(held)) => Ok(held.into_pyobject(py)?.into_any()),
+            Ok(Err(words)) => formatted(statement)?.add(": ")?.add(words),
+            Err(statements::NoRows) => Err(PyIndexError::new_err(statements::NoRows::WORDS)),
+        }
     }
 
     /// Channels by member, a mapping of names to `Rect`s, as the shares

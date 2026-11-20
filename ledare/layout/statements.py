@@ -664,9 +664,11 @@ Stated = (
 )
 
 # The classes by which `_core` tells a statement's kind, in the order in
-# which the Python's `stated_problem` asked `isinstance`: a subclass's
-# instance is of its class's kind, and any other value is read as a
-# `Cleared`, by its `rows`.
+# which the Python's `stated_problem` asked `isinstance`, `Cleared` last, of
+# which it asked none: a subclass's instance is of its class's kind, and any
+# other value, of no kind, is read as a `Cleared` too, by its `rows`, as the
+# Python's check read it, but `Layout.state`'s check tells it apart, as the
+# Python's `isinstance` did.
 _core.statement_classes(
     (
         Spaced,
@@ -682,6 +684,7 @@ _core.statement_classes(
         *RELAXATIONS,
         Alike,
         Shielded,
+        Cleared,
     )
 )
 

@@ -1278,5 +1278,45 @@ class RingsTest(unittest.TestCase):
                 self.assertEqual(len([s for s in placed.shapes if s.layer == "tap"]), 2)
 
 
+class ClearedRowsTest(unittest.TestCase):
+    """The rows that a statement keeps clear (`cleared_rows`, the crate
+    `statements`'), which `uncleared_rows` reads of a cell's statements: its
+    rows read as given, with no check of the statement's own, which
+    `Layout.state` made before, as the Python's helper read them."""
+
+    ROWS = (
+        tap("vdd", name="top"),
+        row("M1 | M2", name="pair", sd="down"),
+        tap("vss", name="bottom"),
+        resistors("R1", name="loads"),
+    )
+
+    def test_the_first_and_last_rows_that_it_names(self) -> None:
+        cleared = statements.Cleared(("bottom", "pair"))
+        self.assertEqual(techniques.cleared_rows(cleared, self.ROWS), (1, 2))
+
+    def test_a_refusal_follows_the_statements_text(self) -> None:
+        self.assertEqual(
+            techniques.cleared_rows(statements.Cleared(("loads",)), self.ROWS),
+            'clear("loads"): loads is a row of resistors; it keeps rows of '
+            "transistors and taps clear",
+        )
+
+    def test_a_statement_is_read_as_given(self) -> None:
+        # What the statement's own check would refuse, which the wrapper
+        # doesn't make: a row named twice, a blank name, and no rows.
+        self.assertEqual(
+            techniques.cleared_rows(statements.Cleared(("pair", "pair")), self.ROWS),
+            (1, 1),
+        )
+        self.assertEqual(
+            techniques.cleared_rows(statements.Cleared(("", "pair")), self.ROWS),
+            'clear("", "pair"): no row named ; the rows are top, pair, bottom, loads',
+        )
+        with self.assertRaises(IndexError) as raised:
+            techniques.cleared_rows(statements.Cleared(()), self.ROWS)
+        self.assertEqual(str(raised.exception), "list index out of range")
+
+
 if __name__ == "__main__":
     unittest.main()

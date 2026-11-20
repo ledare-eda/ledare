@@ -36,7 +36,7 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable, Mapping, Sequence
 
 from ledare.circuit import circuit_pb2
-from ledare.layout import fingers
+from ledare.layout import _core, fingers
 from ledare.layout.cell import Shape
 from ledare.layout.devices import mos, primitives
 from ledare.layout.geometry import Rect, covered, encloses, union_area
@@ -99,6 +99,7 @@ from ledare.layout.tech import Tech, TechError
 # that callers import from here, which statements.py holds.
 __all__ = [
     "cleared_rows",
+    "row_kind",
     "bands",
     "undummied",
     "unbutted",
@@ -161,41 +162,23 @@ def cleared_rows(statement: Cleared, rows: Sequence[Native]) -> tuple[int, int] 
     """The first and last of `rows` (from the top down) that `statement`
     names, or why it can't name them: each is one of `rows`, a row of
     transistors or taps, they stand next to each other, as a group's rows
-    do, and one is a row of transistors, whose diffusion the span is of."""
-    names = [r.name for r in rows]
-    unknown = [n for n in statement.rows if n not in names]
-    if unknown:
-        return (
-            f"{statement}: no row named {' or '.join(unknown)}; the rows are "
-            + ", ".join(names)
-        )
-    for kind, one, several in (
-        (Resistors, "a row of resistors", "rows of resistors"),
-        (Capacitors, "a row of a capacitor", "rows of a capacitor each"),
-    ):
-        passive = [n for n in statement.rows if isinstance(rows[names.index(n)], kind)]
-        if passive:
-            return (
-                f"{statement}: {' and '.join(passive)} "
-                f"{'is ' + one if len(passive) == 1 else 'are ' + several}; it "
-                "keeps rows of transistors and taps clear"
-            )
-    held = sorted(names.index(n) for n in statement.rows)
-    first, last = held[0], held[-1]
-    between = [
-        names[k] for k in range(first, last + 1) if names[k] not in statement.rows
-    ]
-    if between:
-        return (
-            f"{statement}: its rows aren't next to each other, as "
-            f"{' and '.join(between)} {'is' if len(between) == 1 else 'are'} "
-            "between them; name every row from the first to the last"
-        )
-    if not any(isinstance(rows[k], Transistors) for k in range(first, last + 1)):
-        return (
-            f"{statement}: its rows hold no transistors, whose diffusion it keeps clear"
-        )
-    return first, last
+    do, and one is a row of transistors, whose diffusion the span is of.
+    The crate `statements`' (state.rs's `cleared_rows`), which
+    `Layout.state`'s check calls too."""
+    return _core.cleared_rows(statement, [(r.name, row_kind(r)) for r in rows])
+
+
+def row_kind(row: Native) -> str:
+    """The kind of `row` as the statements' checks read it
+    (`_core.cleared_rows`, `_core.state_problem`): "transistors",
+    "resistors", "capacitors", or "taps" of any other."""
+    if isinstance(row, Transistors):
+        return "transistors"
+    if isinstance(row, Resistors):
+        return "resistors"
+    if isinstance(row, Capacitors):
+        return "capacitors"
+    return "taps"
 
 
 def bands(shapes: Collection[Shape], rows: Rect) -> list[tuple[int, int]]:

@@ -1,10 +1,12 @@
 # Proposal: procedural layouts in Starlark
 
-Status: proposed, decided; steps 1 and 2a are built: what the hosts share, the
-crate `procedural_host` (ledare/procedural/), on which the schematic's host
-runs, and the rows' request and pairs' check in Rust, the crate `rows_inputs`
-(ledare/layout/rows/inputs.rs), which rows/inputs.py calls. The user settled
-every question that the proposal left open on 2026-11-19, as
+Status: proposed, decided; steps 1, 2a and 2b are built: what the hosts share,
+the crate `procedural_host` (ledare/procedural/), on which the schematic's host
+runs; the rows' request and pairs' check in Rust, the crate `rows_inputs`
+(ledare/layout/rows/inputs.rs), which rows/inputs.py calls; and `Layout.state`'s
+check, `statements::state_problem` (ledare/layout/state.rs), which
+`Layout.state` and `Snapshot.state` call through `_core`. The user settled every
+question that the proposal left open on 2026-11-19, as
 [The user's decisions](#the-users-decisions) records, each with its reason.
 
 ## Why
@@ -1229,17 +1231,61 @@ through the Rust after 2a, so the goldens hold the move.
 
 ### 2b: `Layout.state`'s check
 
-`_state_problem` and its helpers move into the statements' crate
-(ledare/layout/statements.rs), `statements::state_problem`, which takes what the
-Python reads of the layout as data: the circuit's package and module, the rules,
-whether the cell is finished, the rows as placed or none, whether anything is
-drawn, the statements before, the statements stated and the lowerings drawn.
-`Layout.state` and `Snapshot.state` call it through `_core`; the check is Rust's
-alone, as `block_width_problem`, `spaced_from_shield` and
-`block_same_metal_problem` are already. The symmetry that its images' checks
-read is `circuit::symmetry::partial`'s. Done when every test of `Layout.state`'s
-refusals passes with its words unchanged, every golden is unchanged, and `//...`
-passes.
+`_state_problem` and its helpers move into the statements' crate, its module
+`state` (ledare/layout/state.rs), `statements::state_problem`, which takes what
+the Python reads of the layout as data (`statements::Layout`): the circuit's
+package and module, the rules, whether the cell is finished, the rows as placed
+or none, whether anything is drawn and the lowerings drawn; and the statements
+before and those stated. `Layout.state` and `Snapshot.state` call it through
+`_core`; the check is Rust's alone, as `block_width_problem`,
+`spaced_from_shield` and `block_same_metal_problem` are already. The symmetry
+that its images' checks read is `circuit::symmetry::partial`'s. Done when every
+test of `Layout.state`'s refusals passes with its words unchanged, every golden
+is unchanged, and `//...` passes.
+
+As built:
+
+- **The rows as placed** are what the check reads of them, each row's name, its
+  frame's and its kind (`statements::Row`), not the rows' message: the gaps
+  alike read the rows' adjacency (`placed::adjacent`, of their frames), and the
+  rows kept clear their kinds. techniques.py's `cleared_rows`, which
+  `_state_problem` called and the drawn cell's check (`uncleared_rows`) calls
+  too, moves with it (`statements::cleared_rows`), its Python a wrapper.
+- **The check's semantics are the crate's, on plain values,** as it is the one
+  implementation (the user's decision 16): the statements' classes are final and
+  their strs plain, so `_core.state_problem` refuses, with a TypeError that says
+  what it is, a statement of no class of statements.py's itself, a subclass's
+  among them, and a str of a subclass of `str` in a statement's fields or their
+  items, where the Python's `isinstance`, `type(...) is` and a str subclass's
+  own equality and hash would have read them otherwise.
+- **The statements cross through a trait, `statements::Given`,** of the
+  statements by their places, before first: each one's kind, its values as
+  written (`Written`), its text, and the comparisons by `is`, `==` and `in` that
+  the Python made of them. A slice of `Stated` can't say what the Python
+  compared of plain values: two widths' layers by `==`, a tuple apart from a
+  list and two sets of one value alike (`StatedValuesTest`), and another
+  statement of matched devices' least enclosures by `is`. `_core` answers of
+  Python's objects, and a host's records by `statements::Typed`. The rows'
+  figures, read before a statement's own check, are read as written, by Python's
+  sets, as the Python read them.
+- **The checks against the other statements read their typed records,** each
+  where the check first reads their values, as `block_width_problem` and
+  `spaced_from_shield` did already (proposals/done/lowering_in_rust.md,
+  Exactness): where a later statement of a call fails its own check, the call is
+  refused in that statement's words, where the Python read its values in an
+  earlier statement's check, which could raise there. Two checks read no values
+  of another statement, and so read one that its own check would refuse by its
+  kind, as the Python did: a second cuts' mode, by its text, and another
+  statement of matched devices' least enclosures beside one of every matched
+  device.
+- **`cleared_rows` reads its statement's rows as given,** each a str, with no
+  check of the statement's own, as the Python's helper did: `Layout.state`
+  checks a statement before `uncleared_rows` reads it.
+- **What the check raises,** `statements::Raised`: a statement's value's
+  failure, the rules' error of the matched cuts' figure, the IndexError of a PDK
+  of no metals, and the circuit's symmetry's lookup of what the package lacks,
+  which `_core` raises as the Python's classes; a symmetry that is no symmetry
+  is none, as the Python caught its `SymmetryError`.
 
 ### 2c: Stick's rows step
 
@@ -1617,7 +1663,10 @@ decisions").
     `matched_members`, `resistance_critical`, `enclosed_as_matched` and
     `asking`, which the parity's cases hold.
 - Step 2b: layout_library.md's "The layout's geometric core moves to Rust in
-  stages, ..." (`Layout.state`'s check is a stage of it).
+  stages, ..." (`Layout.state`'s check is a stage of it), and "A ported piece's
+  Python holds its Rust value and keeps its API, ..." (the check reads its
+  statements through `statements::Given`, Python's own answers of them, and
+  every check against the others of the call reads their typed records).
 - Step 2c:
   [decisions/authored_routing.md](../decisions/authored_routing.md#stick-diagrams),
   "A block's stick diagram is drawn by a chain of build actions, ...": the rows
@@ -1733,9 +1782,11 @@ decisions").
 
 ## The user's decisions
 
-Of 2026-11-19. The first seven set the proposal's scope and form before it was
-written; the eight after them settle the questions that it left open, each as it
-recommended, after the independent review of !803.
+Of 2026-11-19, but the sixteenth, of 2026-11-20. The first seven set the
+proposal's scope and form before it was written; the eight after them settle the
+questions that it left open, each as it recommended, after the independent
+review of !803; the sixteenth settles what the independent review of !834, step
+2b, found.
 
 01. **Level 2 only:** procedural layouts that write the layout IR. Raw geometry,
     children, passives drawn directly and direct drawing such as `leave_open`,
@@ -1807,3 +1858,8 @@ recommended, after the independent review of !803.
     Stick's `wire`, a track's run with its joins, and its `pin`, which makes a
     pin of a net, keep their meanings across the vocabulary that the two formats
     share.
+16. **`Layout.state`'s check defines its semantics, on plain values,** as the
+    one implementation, rather than reproducing Python's dynamic semantics: the
+    statements' classes are used as they are, with no subclassing, and names are
+    plain `str`; a statement of another class, or with a str of a subclass of
+    `str`, is refused.
