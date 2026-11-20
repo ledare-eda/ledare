@@ -243,14 +243,15 @@ listing_bzl_test_suite(name = "listing_bzl")
 layout_file_bzl_test_suite(name = "layout_file_bzl")
 
 # A parent's child, as BUILD passes it to the merger and the children test.
+# Its use, which the children test alone reads, is children.py's, so that
+# what reads a child alone, as a stick or procedural layout's drawing does,
+# carries no spec library.
 py_library(
     name = "child",
     srcs = ["child.py"],
     deps = [
         ":parameters",
-        ":requirements",
         "//ledare/schematic",
-        "//ledare/spec",
         "//tools/python:protobuf",
     ],
 )

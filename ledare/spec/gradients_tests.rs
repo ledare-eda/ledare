@@ -146,6 +146,61 @@ fn a_part_is_odd_in_its_gradient_per_unit_of_it() {
 }
 
 #[test]
+fn a_part_even_in_its_gradient_drops_out() {
+    // A second order, the same at a case's two signs, as a term in the
+    // gradient's square is, drops out with the common shift: the parts are
+    // the first order's alone, to the bit, as without it. Each figure is a
+    // sum of powers of two, so that no sum rounds.
+    let part = |parameter: Parameter, polarity: &str, axis: &str| {
+        let base = if parameter == Parameter::Threshold {
+            20.0
+        } else {
+            2.0
+        };
+        match (polarity, axis) {
+            ("nmos", "x") => base,
+            ("nmos", "y") => -base,
+            ("pmos", "x") => 2.0 * base,
+            _ => 0.0,
+        }
+    };
+    let second = |parameter: Parameter, polarity: &str, axis: &str| {
+        let scale = if parameter == Parameter::Threshold {
+            1.0
+        } else {
+            4.0
+        };
+        scale
+            * match (polarity, axis) {
+                ("nmos", "x") => 0.5,
+                ("nmos", "y") => 1.25,
+                ("pmos", "x") => 0.75,
+                _ => 2.0,
+            }
+    };
+    let first = measured(3.0, part);
+    let mut numbers = first;
+    for (number, &(parameter, polarity, axis, _)) in numbers.iter_mut().zip(CASES) {
+        let parameter = if parameter == "threshold" {
+            Parameter::Threshold
+        } else {
+            Parameter::CurrentFactor
+        };
+        *number += second(parameter, polarity, axis);
+    }
+    assert!(
+        numbers
+            .iter()
+            .zip(first)
+            .all(|(with, without)| *with != without)
+    );
+    assert_eq!(
+        sensitivity(&numbers, "V").unwrap(),
+        sensitivity(&first, "V").unwrap()
+    );
+}
+
+#[test]
 fn a_part_is_the_difference_over_twice_the_size_in_ieees_order() {
     // (rise - fall) / 20, as spec.py divided, which rounds otherwise than
     // (rise - fall) * 0.05.
