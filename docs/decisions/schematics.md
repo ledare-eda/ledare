@@ -564,13 +564,16 @@ with competing grades (explicit properties combine unambiguously instead).
 
 **A family's preset choices are typed parameters that expand into intents.** The
 OTA's `input_matching` and `load_matching` use `ledare.MatchGroup.Level` in the
-parameter message. Its `intents=` function maps each valid enum to a matching
-helper; unknown and unspecified values fail. The circuit stores the expanded
-properties, not the parameter enum. Each parameter file states its choices and
-why its use needs them. *Rejected:* string choices (misspellings surface late);
-a second enum of identical choices (duplicates the preset vocabulary); implicit
-defaults (a new variant could inherit a contract its use never chose); member
-lists in parameters (which parts form a group belongs to the schematic).
+parameter message. Its schematic, `ota.schi`, states each group's level as
+`preset_match(members, level = p().input_matching)`, which maps each valid enum
+to its preset; an unspecified value fails ("The preset that a parameter chooses
+is `preset_match(members, level = ...)`, ...", below). The circuit stores the
+expanded properties, not the parameter enum. Each parameter file states its
+choices and why its use needs them. *Rejected:* string choices (misspellings
+surface late); a second enum of identical choices (duplicates the preset
+vocabulary); implicit defaults (a new variant could inherit a contract its use
+never chose); member lists in parameters (which parts form a group belongs to
+the schematic).
 
 ## Circuits and drawings
 

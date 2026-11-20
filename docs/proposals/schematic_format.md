@@ -13,16 +13,17 @@ holds to a `@schematic`'s circuit, the same bytes (3b), and reads `copies` and
 built: the build of a `.schi` file, its formatter's hookup, a fixture package,
 the guide, [schematic_format.md](../schematic_format.md), and the decisions.
 Step 5 has begun: the inverter, the current mirror, the preamplifier, the buck
+Step 5 is built: the inverter, the current mirror, the preamplifier, the buck
 stage, the RC low-pass, the folded cascode, the Miller OTA, the buffer, the
-mirror bank, the StrongARM and the resistor preamplifier are ported, the mirror
-bank's Python bench and spec reading its outputs' nets and weights from its
-circuit; the RC low-pass was the trial of the guide, ported from it and the
-first two files in one round. Step 6 is built: `when` on parts, intents and
-sheets, a drawing in sheets, and an optional message's test and the path through
-one where a `when` says that it is set ([Step 6 in detail](#step-6-in-detail)).
-Step 7 is built: the double tail, its dummy switches' parts, intents and sheet
-each with `when = dummies`. The other steps are outlined, each with what it is
-done by; a step's MR may detail it first, as the other proposals' steps were.
+mirror bank, the StrongARM, the resistor preamplifier and the OTA are ported,
+the mirror bank's Python bench and spec reading its outputs' nets and weights
+from its circuit, and the OTA's two blocks sharing one file; the RC low-pass was
+the trial of the guide, ported from it and the first two files in one round.
+Step 6 is built: `when` on parts, intents and sheets, a drawing in sheets, and
+an optional message's test and the path through one where a `when` says that it
+is set ([Step 6 in detail](#step-6-in-detail)). Step 7 is built: the double
+tail, its dummy switches' parts, intents and sheet each with `when = dummies`.
+Step 8 is outlined, with what it is done by.
 
 ## Why
 
@@ -118,7 +119,8 @@ diagram, a bench and a spec are. It binds its formulas at its top and then calls
 file := formula_binding* schematic(...)
 ```
 
-The OTA's (`blocks/ota/ota.py` today), with the drawing cut short:
+The OTA's (`blocks/ota/ota.schi`, which step 5 ported), with the drawing and its
+`doc` cut short:
 
 ```python
 schematic(

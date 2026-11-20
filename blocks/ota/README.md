@@ -6,7 +6,9 @@ differential current into a single-ended output, and an NMOS tail (M5) that
 mirrors the bias current fed into `ibias` through the diode-connected M6,
 `tail_ratio` times. `out` rises when `inp` rises above `inn`.
 
-- `ota.py`: the schematic. The load's diode is on one side, so the OTA isn't
+- `ota.schi`: the schematic
+  ([schematic_format.md](../../docs/schematic_format.md)), which `ota` and
+  `ota_low_offset` share. The load's diode is on one side, so the OTA isn't
   symmetric, but the input pair and the load are mirrored pairs, which the
   layout mirrors to match them. They are matched groups too, at levels that each
   block's parameters set (see [Matching](#matching)); `ota_test.py` checks that
@@ -756,7 +758,7 @@ polarities (gf180mcuD / sky130A):
 
 ## Matching
 
-The three blocks share the schematic's matched groups (`intents=` in `ota.py`;
+The three blocks share the schematic's matched groups (`intents` in `ota.schi`;
 see "Matching helpers and overrides" in
 [intents.md](../../docs/intents.md#matching-helpers-and-overrides) and "Blocks
 declare their groups at the levels their targets ask for" in

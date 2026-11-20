@@ -319,12 +319,17 @@ and `ledare.schematic.intents`, are theirs; a file's are its words
   can overlap. They do not imply structural symmetry. Choose presets according
   to the group's role and document the choice in the block's README, including
   deliberate refinements.
-- `intents=` can be a function of parameters, as in `blocks/ota/ota.py`. Its
-  existing `MatchGroup.Level` parameter fields choose helper functions; the
-  circuit stores the expanded intents, not those grades. A script states them as
-  one list, `intents([precise_match(members), ...])`, as the CDAC and current
-  DAC do. Inspect `block.intents` or print `block.describe_intents()` to see
-  exactly what the declarations require and where each intent came from. See
+- A drawn schematic's intent that only some variants have takes a `when`, as the
+  double tail's dummy switches do (`blocks/double_tail/double_tail.schi`;
+  [schematic_format.md, What only some variants have](schematic_format.md#what-only-some-variants-have)).
+  Where `MatchGroup.Level` parameter fields choose the presets, a drawn
+  schematic's file states `preset_match(members, level = p().input_matching)`,
+  as `blocks/ota/ota.schi` does
+  ([schematic_format.md, Intents](schematic_format.md#intents)); the circuit
+  stores the expanded intents, not those grades. A script states them as one
+  list, `intents([precise_match(members), ...])`, as the CDAC and current DAC
+  do. Inspect `block.intents` or print `block.describe_intents()` to see exactly
+  what the declarations require and where each intent came from. See
   [Schematic intents](intents.md).
 - Geometry checks measure the declared properties from the drawn layout.
   Electrical checks measure the declared parasitic properties after extraction;
