@@ -149,6 +149,61 @@ fn a_driver_chains_copies_of_a_gate_as_its_interface_states() {
     );
 }
 
+#[test]
+fn a_drivers_gate_is_the_block_or_a_child_that_it_places() {
+    // A child by its instance's name, `dut("X1")`, whose module the chain
+    // copies, as the block's own is the block's.
+    let port = |name: &str, direction: port::Direction, role: port::Role| Port {
+        name: name.to_string(),
+        direction: buffa::EnumValue::from(direction),
+        role: buffa::EnumValue::from(role),
+        ..Default::default()
+    };
+    let ports = vec![
+        port("a", port::Direction::INPUT, port::Role::SIGNAL),
+        port("y", port::Direction::OUTPUT, port::Role::SIGNAL),
+        port("vdd", port::Direction::INOUT, port::Role::SUPPLY),
+        port("vss", port::Direction::INOUT, port::Role::GROUND),
+    ];
+    let module = |name: &str, instances: Vec<Instance>| Module {
+        name: name.to_string(),
+        kind: buffa::EnumValue::from(module::Kind::MANUFACTURABLE),
+        ports: ports.clone(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            instances,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let parent = Package {
+        top: "parent".to_string(),
+        modules: vec![
+            module("gate", Vec::new()),
+            module(
+                "parent",
+                vec![Instance {
+                    name: "X1".to_string(),
+                    module: "gate".to_string(),
+                    ..Default::default()
+                }],
+            ),
+        ],
+        ..Default::default()
+    };
+    let gate = |child: &str| crate::testbench::gate_module(&parent, child);
+    assert_eq!(gate(""), Ok("parent".to_string()));
+    assert_eq!(gate("X1"), Ok("gate".to_string()));
+    assert_eq!(
+        gate("X9"),
+        Err("the block under test places no child X9: its children are X1".to_string())
+    );
+    let chain = crate::testbench::driver(&parent, "gate").expect("a chain");
+    let Some(module::Body::Netlist(copies)) = &chain.body else {
+        panic!("a chain of no netlist");
+    };
+    assert!(copies.instances.iter().all(|copy| copy.module == "gate"));
+}
+
 /// The block under test: a module of ports inp, out, vdd and vss.
 pub(crate) fn dut() -> protocol::Fixture {
     let ports = ["inp", "out", "vdd", "vss"].map(|name| Port {

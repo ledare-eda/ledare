@@ -1469,7 +1469,14 @@ impl Maker {
             4 => element::Kind::Capacitor(Box::new(passive(self))),
             5 => element::Kind::Inductor(Box::new(passive(self))),
             _ => element::Kind::Driver(Box::new(Driver {
-                gate: MessageField::some(Dut::default()),
+                gate: MessageField::some(Dut {
+                    child: if self.chance(50) {
+                        self.element_name(names)
+                    } else {
+                        String::new()
+                    },
+                    ..Default::default()
+                }),
                 ..Default::default()
             })),
         };

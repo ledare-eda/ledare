@@ -73,8 +73,8 @@ pub use print::{WIDTH, format, print_bench, print_spec};
 pub use read::{MOST_LENGTH, MOST_NESTING, MOST_OPERATORS, read_bench, read_spec};
 pub use roles::{Binds, DRIVER_INTERFACE, DRIVER_PINS, ElementKind, ROLES, Role, port_words, role};
 pub use schema::{
-    ELEMENT_NAME, FieldType, Integer, LENGTH, MeasurementType, NANOMETRES, Schema, TypeRole,
-    field_type, is_nanometres, named_elements,
+    ELEMENT_NAME, FieldType, Integer, LENGTH, MeasurementType, NANOMETRES, PortKinds, Schema,
+    TypeRole, field_type, is_nanometres, named_elements,
 };
 pub use transient::{PULSE, PULSE_TIMES, TRANSIENTS, pulse_levels, pulse_times, source_values};
 

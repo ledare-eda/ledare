@@ -23,15 +23,6 @@ py_library(
     srcs = ["process.py"],
 )
 
-# What drives a logic block's input in its activity, in place of the driver
-# that no use states: copies of the gate that the input drives, which the
-# inverter's and the buffer's specs place in their activities' testbenches.
-py_library(
-    name = "drivers",
-    srcs = ["drivers.py"],
-    deps = ["//ledare/schematic"],
-)
-
 # The entries that `excursions` makes of the nodes that the switching
 # blocks list, one for each cause that a node bounds, with its reason by
 # PDK, cause and stimulus (voltages_test.bzl).

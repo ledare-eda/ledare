@@ -1093,12 +1093,23 @@ fn element(element: &Element) -> P {
             vec![expression(&passive.value)],
             Keywords::new(),
         ),
-        // Its gate, the block under test.
-        Some(element::Kind::Driver(_)) => (
-            "driver",
-            vec![call("dut", Vec::new(), Vec::new())],
-            Keywords::new(),
-        ),
+        // Its gate, the block under test, or a child of it by its name.
+        Some(element::Kind::Driver(driver)) => {
+            let child = driver
+                .gate
+                .as_option()
+                .map_or("", |gate| gate.child.as_str());
+            let named = if child.is_empty() {
+                Vec::new()
+            } else {
+                vec![string(child)]
+            };
+            (
+                "driver",
+                vec![call("dut", named, Vec::new())],
+                Keywords::new(),
+            )
+        }
         None => return P::Text("None".to_string()),
     };
     call(word, args, keywords.doc(&element.doc))

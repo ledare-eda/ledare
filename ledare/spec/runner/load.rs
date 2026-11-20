@@ -7,11 +7,11 @@
 use std::sync::Arc;
 
 use buffa_descriptor::DescriptorPool;
-use circuit_rust_proto::ledare::Port;
+use circuit_rust_proto::ledare::{Package, Port, module};
 use spec_format::model::{Bench, Spec};
 use spec_format::{
-    Diagnostic, File, FileDescriptorSet, Formulas, MeasurementType, Schema, check, read_bench,
-    read_spec,
+    Diagnostic, File, FileDescriptorSet, Formulas, MeasurementType, PortKinds, Schema, check,
+    read_bench, read_spec,
 };
 
 use crate::BlockUnderTest;
@@ -106,6 +106,13 @@ pub fn loaded(bench: Text, spec: Text, block: Block) -> Result<Loaded, Vec<Strin
         top.into_iter()
             .flat_map(|top| top.ports.iter().map(port_kind)),
     );
+    // An extracted block's SPICE text places no children that a schema
+    // can name: a driver of a child of it the checker leaves to the
+    // runner, as its activities are its schematic's.
+    let schema = match children(package) {
+        Some(found) => schema.with_children(found),
+        None => schema,
+    };
     let diagnostics = check(&read, &specified, &schema);
     if !diagnostics.is_empty() {
         return Err(rendered(&diagnostics, bench, spec));
@@ -150,4 +157,28 @@ pub fn port_kind(port: &Port) -> (String, String, String) {
         name(port.direction.as_known().map(|found| format!("{found:?}"))),
         name(port.role.as_known().map(|found| format!("{found:?}"))),
     )
+}
+
+/// The children of `package`'s top module, the instances that it places,
+/// each by its name with its module's ports, each a port's name, direction
+/// and role (`port_kind`), as a schema carries them
+/// (`Schema::with_children`); none of a module of SPICE text, an extracted
+/// block's, which names none.
+pub fn children(package: &Package) -> Option<Vec<(String, PortKinds)>> {
+    let module = |name: &str| package.modules.iter().find(|found| found.name == name);
+    let top = module(&package.top)?;
+    let Some(module::Body::Netlist(netlist)) = &top.body else {
+        return None;
+    };
+    let found = netlist
+        .instances
+        .iter()
+        .map(|instance| {
+            let ports = module(&instance.module)
+                .map(|found| found.ports.iter().map(port_kind).collect())
+                .unwrap_or_default();
+            (instance.name.clone(), ports)
+        })
+        .collect();
+    Some(found)
 }

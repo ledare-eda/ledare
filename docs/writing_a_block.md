@@ -699,11 +699,10 @@ class BuckStageSpec(
   the children test checks the blocks that every activity's testbench places. A
   logic input, which a use drives from a gate, is driven in the activity by
   gates, `COPIES` copies of the gate that it drives, between the bench's ideal
-  source and the input: in a fixture of data `driver(dut())`, as the inverter's
-  `cycling` places it, and in a Python bench
-  `drive(netlist, "VIN", source, "in", gate, "vdd")` of blocks/drivers.py, as
-  the buffer's `cycling` places it; the tests' benches keep their ideal edges,
-  from which their limits are stated
+  source and the input, a fixture's element `driver(dut())`, as the inverter's
+  `cycling` places it, or of a child of the block that the input drives,
+  `driver(dut("X1"))`, as the buffer's places its first stage's; the tests'
+  benches keep their ideal edges, from which their limits are stated
   ([decisions/specs.md](decisions/specs.md#hooks-dc-states-and-activities), "A
   logic block's activity drives its input from gates, ...").
 

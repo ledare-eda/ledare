@@ -1,0 +1,168 @@
+edge = q("20e-12 s")
+cycle = q("8e-9 s")
+
+transfer = fixture(
+    drawing = r"""
+   [vdd]     [in]     [out]
+     |        |         |
+     p        p         a
+    VDD      VIN        CL
+     n        n         b
+     |        |         |
+   [vss]    [vss]     [vss]
+
+      DUT(a y [vdd] [vss])
+          | |
+       [in] [out]
+""",
+    ground = "vss",
+    elements = {
+        "VDD": vsource(condition().vdd),
+        "VIN": vsource(q("0 V"), doc = "The input, which the transfer curve's DC analysis sweeps."),
+        "DUT": dut(),
+        "CL": capacitor(q("0 F"), doc = "No load: the output unloaded."),
+    },
+    doc = "The buffer's input at a source of 0 V, which its transfer curve sweeps.",
+)
+
+cycled = fixture(
+    drawing = r"""
+   [vdd]     [in]     [out]
+     |        |         |
+     p        p         a
+    VDD      VIN        CL
+     n        n         b
+     |        |         |
+   [vss]    [vss]     [vss]
+
+      DUT(a y [vdd] [vss])
+          | |
+       [in] [out]
+""",
+    ground = "vss",
+    elements = {
+        "VDD": vsource(condition().vdd),
+        "VIN": vsource(
+            q("0 V"),
+            transient = pulse(
+                q("0 V"),
+                condition().vdd,
+                delay = q("1e-9 s"),
+                rise = edge,
+                fall = edge,
+                width = q("4e-9 s"),
+                period = q("10e-9 s"),
+            ),
+            doc = """
+                Ideal edges of edge from ground to the supply, rising at 1 ns and falling at 5 ns,
+                from which the requirements state the delay.
+            """,
+        ),
+        "DUT": dut(),
+        "CL": capacitor(r().load, doc = "The use's load."),
+    },
+    doc = "The buffer driving the use's load, its input a source's ideal edges.",
+)
+
+cycling = fixture(
+    parameters = {"period": "s"},
+    drawing = r"""
+   [vdd]   [insource]  [out]
+     |         |         |
+     p         p         a
+    VDD       VIN        CL
+     n         n         b
+     |         |         |
+   [vss]     [vss]     [vss]
+
+      XDRIVER(a y [vdd] [vss])
+              | |
+              | *---[in]
+              |
+              [insource]
+
+      DUT(a y [vdd] [vss])
+          | |
+       [in] [out]
+""",
+    ground = "vss",
+    elements = {
+        "VDD": vsource(condition().vdd),
+        "VIN": vsource(
+            q("0 V"),
+            transient = pulse(
+                q("0 V"),
+                condition().vdd,
+                delay = period / 4,
+                rise = edge,
+                fall = edge,
+                width = period / 2 - edge,
+                period = period,
+            ),
+            doc = """
+                The bench's ideal edges of edge, rising a quarter into each period and falling three
+                quarters in, without pause.
+            """,
+        ),
+        "XDRIVER": driver(
+            dut("X1"),
+            doc = """
+                Copies of the buffer's first stage, the inverter that its input drives, which the
+                source's edges drive, so that the buffer sees a gate's edge, the bench's stand-in
+                for the driver that no use states.
+            """,
+        ),
+        "DUT": dut(),
+        "CL": capacitor(r().load, doc = "The use's load."),
+    },
+    doc = """
+        The buffer driving the use's load, its input cycling without pause every period, driven by
+        copies of its first stage.
+    """,
+)
+
+bench(
+    measurements = {
+        "transfer_curve": logic_transfer(
+            transfer,
+            source = "VIN",
+            output = "out",
+            supply = condition().vdd,
+            points = 400,
+            inverting = False,
+            level = condition().vdd / 2,
+            doc = """
+                The output's levels, the threshold where the output crosses half the supply, and the
+                steepest gain, the input swept from ground to the supply in 400 steps.
+            """,
+        ),
+        "propagation_delay": propagation_delay(
+            cycled,
+            input = "in",
+            output = "out",
+            level = condition().vdd / 2,
+            inverting = False,
+            step = q("1e-12 s"),
+            stop = cycle,
+            max_step = q("5e-12 s"),
+            doc = "The delays driving the load, each edge timed at half the supply.",
+        ),
+        "energy_per_cycle": energy_per_cycle(
+            cycled,
+            source = "VDD",
+            supply = condition().vdd,
+            start = q("0 s"),
+            end = cycle,
+            step = q("1e-12 s"),
+            stop = cycle,
+            max_step = q("5e-12 s"),
+            doc = """
+                The energy that a cycle of the input, a rising and a falling edge, takes from the
+                supply, driving the load: the load's charge, and the buffer's own: the second
+                inverter's gates, which the first charges, both inverters' drains, and the current
+                through each inverter's two transistors while its input passes between their
+                thresholds.
+            """,
+        ),
+    },
+)

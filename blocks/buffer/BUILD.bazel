@@ -1,11 +1,13 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//blocks:butted_taps.bzl", "unbutted")
 load("//blocks:hot_carriers.bzl", "with_least_lengths")
 load("//blocks:voltages.bzl", "LOGIC_TRANSIENT_FIGURES", "excursions")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
-load("//ledare:ledare.bzl", "ledare_block", "ledare_variant")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "spec_of_data")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
 _SINGLE_CUT_DECLINES = {
     "buffer": {
@@ -304,12 +306,27 @@ _BUFFER_HOT_CARRIERS = {
     },
 }
 
+# The buffer's bench and spec as data (docs/bench_format.md), which the
+# runner checks it against (ledare/spec/runner): a LogicTransfer of its input swept from ground to
+# the supply, a PropagationDelay and an EnergyPerCycle of one cycle of its
+# input's ideal edges, which plan one request, and its activity, its input
+# driven by copies of its first stage (`driver(dut("X1"))`).
+_SPEC_OF_DATA = spec_of_data(
+    bench = "buffer.bench",
+    descriptors = ":buffer_format_descriptors",
+    parameters_type = "blocks.buffer.BufferParameters",
+    requirements_type = "blocks.buffer.BufferRequirements",
+    spec = "buffer.spec",
+    types = [
+        "//ledare/spec/measurements:energy_per_cycle",
+        "//ledare/spec/measurements:logic_transfer",
+        "//ledare/spec/measurements:propagation_delay",
+    ],
+)
+
 ledare_block(
     name = "buffer",
-    srcs = [
-        "buffer_bench.py",
-        "buffer_spec.py",
-    ],
+    srcs = [],
     # Its stages, whose parameters the build fills in from these targets,
     # so that each cell placed is one that its target's suite checks. The
     # first is the inverter at its own sizes and requirements, which the
@@ -352,14 +369,13 @@ ledare_block(
         "sky130A": "requirements/sky130A.txtpb",
     },
     schematic = "buffer.schi",
-    spec = "buffer_spec:BufferSpec",
+    spec = _SPEC_OF_DATA,
     # The logic blocks' own figure for its core devices' transients, its
     # stages' among them, flat, in place of those that hold DC, with why
     # (blocks/voltages.bzl).
     transient_figures = LOGIC_TRANSIENT_FIGURES,
     deps = [
         ":buffer_py_pb2",
-        "//blocks:drivers",
         "//ledare/quantity",
     ],
 )
@@ -407,5 +423,51 @@ py_test(
         ":inverter_x3_parameters",
         "//blocks/inverter:inverter_parameters",
         "//ledare/quantity",
+    ],
+)
+
+# The descriptors of the buffer's messages and the condition's.
+descriptor_set(
+    name = "buffer_format_descriptors",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":buffer_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# Its bench and spec read and checked against those descriptors, its
+# types' descriptions and the ports and children of its schematic, each its
+# canonical text, and what the port holds refused where it would fail.
+rust_test(
+    name = "buffer_format_test",
+    size = "small",
+    srcs = ["buffer_format_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "buffer.bench",
+        "buffer.spec",
+        ":buffer_format_descriptors",
+        ":buffer_gf180mcuD_schematic_circuit.binpb",
+        "//ledare/spec/measurements:energy_per_cycle_description",
+        "//ledare/spec/measurements:logic_transfer_description",
+        "//ledare/spec/measurements:propagation_delay_description",
+    ],
+    env = {
+        "BENCH": "$(rlocationpath buffer.bench)",
+        "CIRCUIT": "$(rlocationpath :buffer_gf180mcuD_schematic_circuit.binpb)",
+        "DESCRIPTORS": "$(rlocationpath :buffer_format_descriptors)",
+        "ENERGY_PER_CYCLE": "$(rlocationpath //ledare/spec/measurements:energy_per_cycle_description)",
+        "LOGIC_TRANSFER": "$(rlocationpath //ledare/spec/measurements:logic_transfer_description)",
+        "PROPAGATION_DELAY": "$(rlocationpath //ledare/spec/measurements:propagation_delay_description)",
+        "SPEC": "$(rlocationpath buffer.spec)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
     ],
 )

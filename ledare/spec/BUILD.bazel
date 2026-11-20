@@ -1397,6 +1397,8 @@ py_test(
         "//ledare/tests/data_spec_test:loaded.bench",
         "//ledare/tests/data_spec_test:loaded.spec",
         "//ledare/tests/data_spec_test:loaded_descriptors",
+        "//ledare/tests/data_spec_test:pair.bench",
+        "//ledare/tests/data_spec_test:pair.spec",
     ],
     # The program that writes a spec's hooks, whose file it holds to the
     # whole spec's.

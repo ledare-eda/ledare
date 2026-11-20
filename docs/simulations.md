@@ -68,15 +68,15 @@ either sign, `@activity(steered="inp")` and `@activity(steered="inn")`
 ([writing_a_block.md](writing_a_block.md#spec)).
 
 Each name declares one measurement, so a test that reads several declares a name
-for each, in any order, as the buffer's delays and its cycle's energy, each
-name's call made by a factory (below):
+for each, in any order, as a test of both of the buck stage's drops would, each
+name's call made by a factory (below; its spec holds each in a test of its own):
 
 ```python
-@spec(corners(), delays=_delays_bench, energy=_energy_bench)
-def test_delay(self, condition: Condition, delays: Delays, energy: Quantity) -> None:
-    limit = self.requirements.max_delay
-    expect(delays.rising, "rising_delay").at_most(limit)
-    expect(delays.falling, "falling_delay").at_most(limit)
+@spec(pvt, high=_high_side_drop, low=_low_side_drop)
+def test_drops(self, condition: Condition, high: Quantity, low: Quantity) -> None:
+    budget = self._drop_budget(condition)
+    expect(high, "high_side_drop").at_most(budget)
+    expect(low, "low_side_drop").at_most(budget)
 ```
 
 The test's parameters after `condition` must be the declared names, which
@@ -91,8 +91,8 @@ share its simulation, as the pool runs each request once.
 When measurement arguments depend on the condition, the parameters or the
 requirements (a load), or a bench's method gives the call (a call builder,
 below), use a factory returning `BenchUse` of one call instead of evaluating
-them in the decorator, as the double tail's common mode and inputs and the
-buffer's load:
+them in the decorator, as the double tail's common mode and inputs and the buck
+stage's converter, which its requirements give:
 
 ```python
 # DoubleTailSpec's:
@@ -106,11 +106,12 @@ def _late_clkb_bench(self, condition: Condition) -> BenchUse[DoubleTailBench]:
     bench = self._bench(condition, delay)
     return use(bench, bench.cycles(sequence, common_mode))
 
-# BufferSpec's:
-def _delays_bench(self, condition: Condition) -> BenchUse[BufferBench]:
-    """The bench driving the requirements' load: its delays."""
+# BuckStageSpec's:
+def _switching(self, condition: Condition) -> BenchUse[BuckStageBench]:
+    """The converter's last period, from the condition's supply and of
+    the bench's converter, which the bench binds."""
     bench = self._bench(condition)
-    return use(bench, bench.delays(value_in(self.requirements.load, "F")))
+    return use(bench, bench.switching())
 ```
 
 The results are read before the test runs, so a reader that raises fails the
@@ -158,31 +159,19 @@ class BuckStageBench(Bench):
 What a reader needs beside its results is a parameter of its measurement, which
 its preparation takes, and ignores where only the reader reads it; what the
 simulation holds, as a sweep's x values, it reads of its data. A parameter that
-the spec chooses, as a load, its call passes. One that the bench's configuration
-fixes, as the supply below which the buck stage's drop above is taken, or at
-which the buffer's delays are timed, the bench binds: the measurement is
-private, and a method of the bench of its name, a call builder, returns its call
-with the value bound from the configuration, which the spec declares and never
-states:
+the spec chooses, as the switch that conducts, its call passes. One that the
+bench's configuration fixes, as the supply below which the buck stage's drop
+above is taken, the bench binds: the measurement is private, and a method of the
+bench of its name, a call builder, returns its call with the value bound from
+the configuration, which the spec declares and never states:
 
 ```python
-class BufferBench(Bench):
-    def _prepare_cycle(self, load_farads: float, supply: float) -> Simulation:
-        """The cycle's transient into `load_farads`; `supply` is the
-        readers' alone."""
-        return Simulation(
-            bench=self.cycle_testbench(load_farads),
-            condition=self.condition,
-            analyses=(Tran(1e-12, _CYCLE_S, max_step_s=5e-12),),
-        )
-
-    @measurement(prepare=_prepare_cycle, result=Delays)
-    def _delays(
-        self: object, data: MeasurementData, load_farads: float, supply: float
-    ) -> Delays: ...
-
-    def delays(self, load_farads: float) -> MeasurementCall[BufferBench, Delays]:
-        return BufferBench._delays.call(load_farads, supply=self.condition.vdd)
+class BuckStageBench(Bench):
+    def drop(self, high_side: bool) -> MeasurementCall[BuckStageBench, Quantity]:
+        """`_drop` of the high side or the low side, which the spec chooses,
+        from the condition's supply, which it binds: the call that a spec
+        declares."""
+        return BuckStageBench._drop.call(high_side=high_side, supply=self.condition.vdd)
 ```
 
 A test gives `expect` each figure as a quantity (`ledare.Quantity`), without a
@@ -219,13 +208,13 @@ another analysis too, since each sample simulates its measurement's analyses
 again ([decisions/specs.md](decisions/specs.md), "A test of Monte Carlo samples
 or gradients reads ..."). A bench may give each figure its own measurement at no
 cost in sessions: measurements that prepare the same request read one simulation
-of it, as the buffer's `_delays` and `_energy_per_cycle` do, both prepared by
-`_prepare_cycle`, and the requests of a testbench's operating points and AC
-analyses that differ only in those analyses and its own sources' DC values
-simulate in one session, a Monte Carlo chunk's seed by seed
-([Bazel ownership and caching](#bazel-ownership-and-caching)). So a bench
-needn't set sources between operating points to share a session: the current
-DAC's transfer prepares each code's own testbench.
+of it, as the inverter's and the buffer's `_delays` and `_energy_per_cycle` did,
+both prepared by `_prepare_cycle`, before their ports, and the requests of a
+testbench's operating points and AC analyses that differ only in those analyses
+and its own sources' DC values simulate in one session, a Monte Carlo chunk's
+seed by seed ([Bazel ownership and caching](#bazel-ownership-and-caching)). So a
+bench needn't set sources between operating points to share a session: the
+current DAC's transfer prepares each code's own testbench.
 
 `Simulation`, `MeasurementData`, `Bench`, `BenchUse`, `use`, `measurement`,
 `dimension`, `Step` and `Done` live in `ledare.spec.bench`. Typed analyses and

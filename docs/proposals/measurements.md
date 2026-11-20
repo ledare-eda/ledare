@@ -57,9 +57,9 @@ decision of 2026-11-19, 10;
 [decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs), "A
 bench or a spec binds formulas at its top, ..."). Step 6 is under way: the
 voltage divider's, the current mirror's, the RC low-pass's, the power switch's,
-the folded cascode's, the preamplifiers', the Miller OTA's and the inverter's
-benches and specs are data, each port's checks compared with its Python's check
-by check (`spec_comparison`) before its switch.
+the folded cascode's, the preamplifiers', the Miller OTA's, the inverter's and
+the buffer's benches and specs are data, each port's checks compared with its
+Python's check by check (`spec_comparison`) before its switch.
 
 ## Why
 
@@ -258,9 +258,9 @@ DAC's testbench its code. Some fixtures repeat: the CDAC's source on each bottom
 plate, the current DAC's six controls, the mirror bank's four ammeters; some
 drive a PWL source from a list, as the comparators' input differences; and the
 inverter's and buffer's activities drive their input through copies of the DUT's
-first stage (`blocks/drivers.py`). A fixed count of parts is drawn, a stimulus
-is the type's, and fixtures that a program generates and stimuli from files come
-later (the user's decisions, 1).
+first stage (`driver(dut())` and `driver(dut("X1"))` since their ports). A fixed
+count of parts is drawn, a stimulus is the type's, and fixtures that a program
+generates and stimuli from files come later (the user's decisions, 1).
 
 ### Benches: data
 
@@ -1845,6 +1845,26 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    to the buffer's port: the buffer's driver chains its first stage, its child
    `X1`, `driver(dut("X1"))`, and its delays are each held, as PropagationDelay
    gives them.
+
+   Ported: the buffer, its bench and spec as data, compared check by check with
+   its Python's before the switch, all 4 checks, on both PDKs before layout and
+   after it, every record the Python's, none moved, each check's requests the
+   Python check's. Its bench is the inverter's but for its transfer curve, a
+   LogicTransfer of 400 points, not inverting, its threshold where its output
+   crosses half the supply, and its driver, which chains its first stage, the
+   inverter that its input drives, `driver(dut("X1"))`; its spec holds each
+   delay. At the switch its reports were the same bytes and no solver action
+   reran; its sky130A sign-off table moved in one reason's words alone, the
+   logic blocks' stimulus's (blocks/voltages.bzl), which named
+   blocks/drivers.py, gone with the buffer's Python bench, the last that
+   imported it, and now names a bench's `driver(...)`. Built at its port: a
+   driver's gate a child of the block under test, `dut("X1")`, which only a
+   driver's gate names, which the checker holds to a child that the block places
+   and to a logic gate's interface, where its schema carries the block's
+   children, as the runner's does but of an extracted block, whose SPICE text
+   names none
+   ([decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs),
+   "A logic block's driver is an element of its fixture, ...").
 
    A port is two MRs, the data files and then the switch, each keeping every
    report's figures or naming each that it moves:

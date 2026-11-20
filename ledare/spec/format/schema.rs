@@ -167,7 +167,15 @@ pub struct Schema {
     /// Each port's direction and role, by its name, where the schema's
     /// maker gives them (`with_port_kinds`).
     pub(crate) port_kinds: BTreeMap<String, (String, String)>,
+    /// The block's children, each its instance's name and its module's
+    /// ports, each a port's name, direction and role, where the schema's
+    /// maker gives them (`with_children`).
+    pub(crate) children: Option<BTreeMap<String, PortKinds>>,
 }
+
+/// A module's ports, each its name, its direction and its role, by
+/// circuit.proto's names (`Schema::with_port_kinds`).
+pub type PortKinds = Vec<(String, String, String)>;
 
 const QUANTITY: &str = "ledare.Quantity";
 
@@ -233,7 +241,23 @@ impl Schema {
             types: by_name,
             ports: ports.to_vec(),
             port_kinds: BTreeMap::new(),
+            children: None,
         })
+    }
+
+    /// This schema with the block's children, the instances that its
+    /// circuit's top module places, each by its name with its module's
+    /// ports, each a port's name, direction and role, as `with_port_kinds`
+    /// takes them, of which a driver's gate may be one, `dut("X1")`: the
+    /// checker refuses a child that the block doesn't place, and holds one
+    /// to a logic gate's interface; without them it leaves a child to the
+    /// runner, which holds it to the same as it builds the chain.
+    pub fn with_children(
+        mut self,
+        children: impl IntoIterator<Item = (String, PortKinds)>,
+    ) -> Schema {
+        self.children = Some(children.into_iter().collect());
+        self
     }
 
     /// This schema with each port's direction and role, by its name, as

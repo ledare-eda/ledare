@@ -1484,7 +1484,7 @@ check_arguments_test(
         "--generator=blocks.buffer.buffer:buffer",
         "--pdk=gf180mcuD",
         "--parameters-file=_main/blocks/buffer/buffer_gf180mcuD_parameters.txtpb",
-        "--spec=blocks.buffer.buffer_spec:BufferSpec",
+        "--spec=ledare.spec.data_spec:_main/blocks/buffer/buffer_hooks_spec.binpb",
         "--requirements-file=_main/blocks/buffer/buffer_gf180mcuD_requirements.txtpb",
         "--child=first|//blocks/inverter:inverter|blocks.inverter.inverter:inverter|_main/blocks/inverter/inverter_gf180mcuD_parameters.txtpb",
         "--child-use=first|ledare.spec.data_spec:_main/blocks/inverter/inverter_hooks_spec.binpb|_main/blocks/inverter/inverter_gf180mcuD_requirements.txtpb",
