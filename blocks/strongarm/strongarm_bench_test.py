@@ -21,7 +21,7 @@ from blocks.strongarm.strongarm import strongarm
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.sim.simulator import Tran
-from ledare.spec import data_spec
+from ledare.spec import data_run, data_spec
 from ledare.spec.conditions import Condition
 from ledare.spec.measurements import program
 from ledare.spec.measurements.protocol import fixture_of
@@ -87,13 +87,13 @@ class ThresholdStepTest(unittest.TestCase):
             "test_systematic_offset",
             Condition(pdk, values=(("common_mode", 0.5, "1"),)),
         )
-        refined = bench_calls.parameters_of(requests, DecisionThresholdParameters)
+        refined = data_run.parameters_of(requests, DecisionThresholdParameters)
         refined.max_step.CopyFrom(Quantity(value=period / 1600, unit="s"))
         refined.gear = True
         cases = [
             (requests, Tran(period / 400, period * 42, max_step_s=period / 400)),
             (
-                bench_calls.with_parameters(requests, refined),
+                data_run.with_parameters(requests, refined),
                 Tran(
                     period / 1600, period * 42, max_step_s=period / 1600, method="gear"
                 ),

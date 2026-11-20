@@ -3566,22 +3566,24 @@ check finds it at each. `call` picks a test's one call at the nominal corner and
 temperature, a supply's scale, a sample and the block's own axes,
 `parameters_of` and `with_parameters` read and change its parameters, and
 `measured` gives its result or raises its error, which the current DAC's bench
-tests used first and the mirror bank's since. So a block's bench tests and its
-scripts measure the fixtures that its spec checks, at a finer step or with
-another integration, as the current DAC's bench tests and its characterization
-do (blocks/current_dac), rather than a description of the testbench in Python
-that could drift from the bench's. *Rejected:* a testbench built in Python
-beside the bench's (a Python bench's, which a port removes, and a second
-description of each fixture); a bench and spec of the script's own (each
-fixture's drawing copied); instances of the bench's own that only a script reads
-(a bench holds what its spec checks); the type's program run through the harness
-on the calls (`measurements/harness.py`, which runs a type on a fixture of its
-own, a process for each file of calls, where the class answers in process as a
-sweep answers it); the calls merged and simulated as a round (a script varies
-one call, which shares no session with another, and a test reads one call's
-result without the spec's expectations); a search's call refused, its advances
-left to the runner (`run`, which runs every condition of a test, where a script
-measures one, and reads its figures through the spec's expectations).
+tests used first and the mirror bank's and the StrongARM's since; the StrongARM
+picks its call itself, at a condition's own temperature and gradient, which its
+bench's one fixture allows (blocks/strongarm/bench_calls.py). So a block's bench
+tests and its scripts measure the fixtures that its spec checks, at a finer step
+or with another integration, as the current DAC's bench tests and its
+characterization do (blocks/current_dac), rather than a description of the
+testbench in Python that could drift from the bench's. *Rejected:* a testbench
+built in Python beside the bench's (a Python bench's, which a port removes, and
+a second description of each fixture); a bench and spec of the script's own
+(each fixture's drawing copied); instances of the bench's own that only a script
+reads (a bench holds what its spec checks); the type's program run through the
+harness on the calls (`measurements/harness.py`, which runs a type on a fixture
+of its own, a process for each file of calls, where the class answers in process
+as a sweep answers it); the calls merged and simulated as a round (a script
+varies one call, which shares no session with another, and a test reads one
+call's result without the spec's expectations); a search's call refused, its
+advances left to the runner (`run`, which runs every condition of a test, where
+a script measures one, and reads its figures through the spec's expectations).
 
 ## A spec's class
 

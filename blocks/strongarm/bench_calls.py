@@ -1,7 +1,8 @@
 """The StrongARM's bench's instances as its spec's tests call them
 (strongarm.bench, strongarm.spec), on a block under test, each picked at
-one condition and run alone by its type (ledare/spec/data_run.py, `calls`
-and `answered_alone`), its parameters as the spec calls it or changed: for
+one condition (`call`) and run alone by its type (ledare/spec/data_run.py,
+`calls` and `measured`), its parameters as the spec calls it or changed
+(`data_run.parameters_of` and `with_parameters`): for
 the tests that measure the bench beyond its spec
 (strongarm_offsets_test.py, strongarm_history_test.py,
 strongarm_bench_test.py) and the characterization of a sweep's variants
@@ -13,13 +14,15 @@ A test calls an instance at the corner and the common mode at which the
 spec measures it, and at a temperature and under a gradient of its own:
 the bench's one fixture, `clocked`, depends on the condition's supply and
 common mode alone, so that a call at another temperature, or under a
-gradient, is the spec's call there with its condition changed.
+gradient, is the spec's call there with its condition changed. So it picks
+its call itself, where `data_run.call` picks one at the nominal corner and
+temperature, as the spec makes it.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TypeVar, cast
+from typing import cast
 
 from google.protobuf.message import Message
 
@@ -37,9 +40,7 @@ from ledare.spec.conditions import Condition
 from ledare.spec.dut import dut as dut_lib
 from ledare.spec.dut import dut_pb2
 from ledare.spec.measurements import protocol_pb2
-from ledare.spec.measurements.protocol import condition_proto, pack, unpack
-
-M = TypeVar("M", bound=Message)
+from ledare.spec.measurements.protocol import condition_proto
 
 # The comparator's spec of data, by its path in the runfiles, which a test
 # reads; a script is given it (`--spec`).
@@ -143,38 +144,3 @@ def _at(
         and {found.name: value_in(found.quantity, "1") for found in message.swept}
         == swept
     )
-
-
-def parameters_of(requests: protocol_pb2.Requests, kind: type[M]) -> M:
-    """The parameters, of type `kind`, of `requests`, one call (`call`)."""
-    (request,) = requests.requests
-    return unpack(request.parameters, kind)
-
-
-def with_parameters(
-    requests: protocol_pb2.Requests, parameters: Message
-) -> protocol_pb2.Requests:
-    """`requests`, one call (`call`), with its parameters `parameters`."""
-    changed = protocol_pb2.Requests()
-    changed.CopyFrom(requests)
-    (request,) = changed.requests
-    request.parameters.CopyFrom(pack(parameters))
-    return changed
-
-
-def measured(
-    made: data_run.Made,
-    requests: protocol_pb2.Requests,
-    pdk: pdk_lib.Pdk,
-    kind: type[M],
-    *,
-    timeout: int = 3600,
-) -> M:
-    """The result, of type `kind`, of `requests`, one call (`call`) of the
-    type whose class is `made`, on `pdk`, run alone, a search through its
-    advances, each session at most `timeout` seconds; raises ValueError
-    with the error that its type gives instead."""
-    (response,) = data_run.answered_alone(made, requests, pdk, timeout=timeout).values()
-    if response.WhichOneof("outcome") != "result":
-        raise ValueError(f"{response.id}: {response.error}")
-    return unpack(response.result, kind)
