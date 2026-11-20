@@ -1074,15 +1074,16 @@ impl<'a> Builder<'a> {
             }
         }
         self.ends(frame, &rows);
-        let straps = frame
+        let straps: Vec<Strap> = frame
             .straps
             .iter()
             .filter_map(|s| self.strap(s, Some(index)))
             .collect();
+        let nets = self.frame_nets(index, &straps);
         let symmetry = frame
             .symmetry
             .iter()
-            .filter_map(|s| self.symmetry(s))
+            .filter_map(|s| self.symmetry(s, &nets))
             .collect();
         Frame {
             columns,
@@ -1090,6 +1091,39 @@ impl<'a> Builder<'a> {
             straps,
             symmetry,
         }
+    }
+
+    /// The nets of frame `index`, whose things the second pass has built,
+    /// and of its `straps`: those of its rows' devices' terminals, a row of
+    /// cells' instances' connections among them, and of its rails, tracks'
+    /// wires and columns.
+    fn frame_nets(&self, index: usize, straps: &[Strap]) -> BTreeSet<String> {
+        let mut nets: BTreeSet<String> = straps.iter().map(|s| s.net.clone()).collect();
+        let devices = |pattern: &Pattern| -> Vec<String> {
+            pattern
+                .devices()
+                .filter_map(|d| self.facts.devices.get(d.as_str()))
+                .flat_map(|d| d.terminals.values().cloned())
+                .collect()
+        };
+        for (_, _, frame, def) in &self.things {
+            if *frame != Some(index) {
+                continue;
+            }
+            match def {
+                Some(Def::Row(Row { pattern, .. }))
+                | Some(Def::Resistors(Resistors { pattern, .. }))
+                | Some(Def::Capacitors(Capacitors { pattern, .. }))
+                | Some(Def::Cells(Cells { pattern, .. })) => nets.extend(devices(pattern)),
+                Some(Def::Rail(Rail { net, .. }))
+                | Some(Def::Wire(Wire { net, .. }))
+                | Some(Def::Column(Column { net, .. })) => {
+                    nets.insert(net.clone());
+                }
+                _ => {}
+            }
+        }
+        nets
     }
 
     /// The counted references of a frame's ends: each band of the frame
@@ -1639,7 +1673,12 @@ impl<'a> Builder<'a> {
         })
     }
 
-    fn symmetry(&mut self, symmetry: &doc::Symmetry) -> Option<Symmetry> {
+    /// A symmetry statement of the frame whose nets are `frame_nets`.
+    fn symmetry(
+        &mut self,
+        symmetry: &doc::Symmetry,
+        frame_nets: &BTreeSet<String>,
+    ) -> Option<Symmetry> {
         if !self.exists(&symmetry.entry) {
             return None;
         }
@@ -1659,10 +1698,13 @@ impl<'a> Builder<'a> {
                 ..
             } => (SymmetryKind::HalfTurn, nets, Some(columns), within),
         };
-        let nets = nets
-            .iter()
-            .map(|(a, b)| (self.net(a), self.net(b)))
-            .collect();
+        let nets = match nets {
+            doc::Nets::Pairs(pairs) => pairs
+                .iter()
+                .map(|(a, b)| (self.net(a), self.net(b)))
+                .collect(),
+            doc::Nets::Schematic(range) => self.schematic_nets(frame_nets, *range),
+        };
         let mut pairs = Vec::new();
         let mut named: BTreeMap<Id, Span> = BTreeMap::new();
         for (a, b) in columns.into_iter().flatten() {
@@ -1720,6 +1762,75 @@ impl<'a> Builder<'a> {
             text: crate::print::symmetry_text(symmetry),
             judged: Judged::default(),
         })
+    }
+
+    /// `nets = schematic()` at `range`, of a frame whose nets are
+    /// `frame_nets`: each net whose image under the schematic's pairs is
+    /// another, with that image, where either of the two is a net of the
+    /// frame, each pair once, the lesser net first, sorted. A net of the
+    /// frame whose image stands elsewhere keeps its image, so its points
+    /// are listed as a written pair's would be, rather than taken as their
+    /// own images. Refused where it gives no pair, as it would say nothing.
+    fn schematic_nets(
+        &mut self,
+        frame_nets: &BTreeSet<String>,
+        range: Span,
+    ) -> Vec<(String, String)> {
+        let mut pairs: BTreeSet<(String, String)> = BTreeSet::new();
+        for (net, image) in &self.facts.images {
+            if net == image || !(frame_nets.contains(net) || frame_nets.contains(image)) {
+                continue;
+            }
+            let pair = if net < image {
+                (net.clone(), image.clone())
+            } else {
+                (image.clone(), net.clone())
+            };
+            pairs.insert(pair);
+        }
+        if pairs.is_empty() {
+            self.fail(
+                range,
+                "`schematic()` gives no pair here: the schematic's pairs give no net of this \
+                 statement's frame an image other than itself, so every net is its own partner \
+                 and `nets` can be left out",
+            );
+        }
+        pairs.into_iter().collect()
+    }
+
+    /// The ports that `pass_through` of `rows` passes, sorted: each port of
+    /// the schematic that no wire, column or rail of the variant pins and
+    /// that an instance of `rows` joins.
+    fn passed(&self, rows: &[Id]) -> Vec<String> {
+        let mut pinned: BTreeSet<&str> = BTreeSet::new();
+        for (_, _, _, def) in &self.things {
+            let (net, pin) = match def {
+                Some(Def::Wire(w)) => (&w.net, &w.pin),
+                Some(Def::Column(c)) => (&c.net, &c.pin),
+                Some(Def::Rail(r)) => (&r.net, &r.pin),
+                _ => continue,
+            };
+            if pin.is_some() {
+                pinned.insert(net);
+            }
+        }
+        let mut joined: BTreeSet<&str> = BTreeSet::new();
+        for &row in rows {
+            if let Some(Def::Cells(cells)) = &self.things[row.index()].3 {
+                for name in cells.pattern.devices() {
+                    if let Some(device) = self.facts.devices.get(name.as_str()) {
+                        joined.extend(device.nets());
+                    }
+                }
+            }
+        }
+        self.facts
+            .ports
+            .keys()
+            .filter(|port| joined.contains(port.as_str()) && !pinned.contains(port.as_str()))
+            .cloned()
+            .collect()
     }
 
     fn statement(&mut self, statement: &doc::Statement) -> Option<Statement> {
@@ -1893,6 +2004,30 @@ impl<'a> Builder<'a> {
             K::CutChoices { mode } => StatementKind::CutChoices {
                 mode: mode.value.clone(),
             },
+            K::Meet { a, b } => {
+                let a = self.contact_set(a);
+                let b = self.contact_set(b);
+                StatementKind::Meet { a: a?, b: b? }
+            }
+            K::PassThrough { rows } => {
+                let rows = rows
+                    .iter()
+                    .map(|r| self.reference(r))
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .collect::<Option<Vec<Id>>>()?;
+                let ports = self.passed(&rows);
+                StatementKind::PassThrough { rows, ports }
+            }
+            K::ExcludeFill { rows } => {
+                let rows = rows
+                    .iter()
+                    .map(|r| self.reference(r))
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .collect::<Option<Vec<Id>>>()?;
+                StatementKind::ExcludeFill { rows }
+            }
         };
         Some(Statement {
             kind,

@@ -372,6 +372,48 @@ fn a_row_of_cells_declares_its_instances_halves_mirrors_and_turns() {
     assert_eq!(arrays.source.as_deref(), Some("test.stk:14"));
 }
 
+/// A row of cells' statements: `meet`, which the front end reads and
+/// checks, is refused until the rows' placement takes meets (the seam that
+/// declarations.proto's `Declarations.meets` closes), and `pass_through` and
+/// `exclude_fill`, which the rows don't read, change no declaration.
+#[test]
+fn a_meet_waits_for_the_rows_placement_and_the_other_statements_declare_nothing() {
+    let frame = frame(
+        "",
+        "stages, arrays",
+        "                stages := cells(\"X1 X2\"),
+                arrays := cells(\"XP | XN\", mirrored = [\"XP\"]),
+",
+        "",
+    );
+    let plain = expanded(&layout(std::slice::from_ref(&frame), "")).unwrap();
+    let stated = expanded(&layout(
+        std::slice::from_ref(&frame),
+        "    statements = [
+        pass_through(stages, arrays),
+        exclude_fill(arrays, why = \"the arrays keep the fill out\"),
+    ],
+",
+    ))
+    .unwrap();
+    assert_eq!(plain, stated);
+    let met = expanded(&layout(
+        &[frame],
+        "    statements = [
+        exact_gap(stages, arrays, 0),
+        meet(contact_set(stages, \"outp\"), contact_set(left(arrays), \"outp\")),
+    ],
+",
+    ));
+    assert_eq!(
+        met,
+        Err(vec![
+            "`meet` is read and checked, and placed once the rows' placement takes meets"
+                .to_string()
+        ])
+    );
+}
+
 #[test]
 fn a_capacitors_contacts_stand_on_the_side_that_it_states() {
     for side in ["left", "right"] {

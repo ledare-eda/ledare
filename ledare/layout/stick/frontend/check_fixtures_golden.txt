@@ -60,6 +60,21 @@ cells_layers.stk:30:9: a list of this `spacing` has no metal from m2 up in the d
         spacing(["vdd"], ["y"], times = 2),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== cells_meet_frames_refused.stk
+passes on: 
+cells_meet_frames_refused.stk:25:9: a `meet` in a layout of 2 frames: the rows' placement doesn't place rows of cells in frames side by side, so a meet stands in a layout of one frame (in gf180mcuD, sky130A)
+        meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp")),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_meet_gap_refused.stk
+passes on: 
+cells_meet_gap_refused.stk:17:9: this `meet`'s rows, `stages` and `comparator`, abut, which a diagram writes out: write `exact_gap(stages, comparator, 0)`, as the rows' placement places a meet only where that gap is pinned at 0 (in gf180mcuD, sky130A)
+        meet(contact_set(stages, "vss"), contact_set(comparator, "vss")),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+cells_meet_gap_refused.stk:18:9: this `meet`'s rows, `comparator` and `arrays`, abut, which a diagram writes out: write `exact_gap(comparator, arrays, 0)`, as the rows' placement places a meet only where that gap is pinned at 0 (in gf180mcuD, sky130A)
+        meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp")),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == cells_passes.stk
 passes on: gf180mcuD, sky130A
 unpaired: cells_passes.stk:6:17: `a_col`'s end at the bottom edge has no image under the symmetry statement at line 56 that compares it (in gf180mcuD, sky130A)
@@ -122,6 +137,60 @@ cells_refused.stk:12:33: a row of cells' pattern "XP | XN | XC": it has 2 axes; 
 cells_refused.stk:12:60: `cells`' `mirrored` names "XP" twice: it mirrors each name once (in gf180mcuD, sky130A)
                 arrays := cells("XP | XN | XC", mirrored = ["XP", "XP"] if p().doubled else []),
                                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_schematic_nets_refused.stk
+passes on: 
+cells_schematic_nets_refused.stk:15:33: `schematic()` gives no pair here: the schematic's pairs give no net of this statement's frame an image other than itself, so every net is its own partner and `nets` can be left out (in gf180mcuD, sky130A)
+                mirror_x(nets = schematic()),
+                                ^^^^^^^^^^^
+
+== cells_statements.stk
+passes on: gf180mcuD, sky130A
+unpaired: cells_statements.stk:40:17: `arrays`'s contacts of "vss" in its left half has no image under the symmetry statement at line 47 that compares it (in gf180mcuD, sky130A)
+                arrays := cells("XP | XN", mirrored = ["XP"]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+unpaired: cells_statements.stk:40:17: `arrays`'s contacts of "vss" in its right half has no image under the symmetry statement at line 47 that compares it (in gf180mcuD, sky130A)
+                arrays := cells("XP | XN", mirrored = ["XP"]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+unpaired: cells_statements.stk:43:62: "vss" at `vss_left` on `arrays` has no image under the symmetry statement at line 47 that compares it (in gf180mcuD, sky130A)
+                strap("vss", [contacts(left(arrays), "vss"), vss_left], layer = "m4"),
+                                                             ^^^^^^^^
+unpaired: cells_statements.stk:44:63: "vss" at `vss_right` on `arrays` has no image under the symmetry statement at line 47 that compares it (in gf180mcuD, sky130A)
+                strap("vss", [contacts(right(arrays), "vss"), vss_right], layer = "m4"),
+                                                              ^^^^^^^^^
+
+== cells_statements_refused.stk
+passes on: 
+cells_statements_refused.stk:33:9: `arrays` stands below `comparator`: `meet`'s `a` is the row above, so write `comparator`'s set first (in gf180mcuD, sky130A)
+        meet(contact_set(left(arrays), "topp"), contact_set(comparator, "topp")),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+cells_statements_refused.stk:34:9: this `meet` joins pins of "outp" to pins of "topp": two sets that touch are of one net (in gf180mcuD, sky130A)
+        meet(contact_set(comparator, "outp"), contact_set(left(arrays), "topp")),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+cells_statements_refused.stk:35:9: `stages` and `comparator` don't abut: `meet`'s rows are next to each other in one frame's `rows`, with no track or band between, their own tracks aside (in gf180mcuD, sky130A)
+        meet(contact_set(stages, "vss"), contact_set(comparator, "vss")),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+cells_statements_refused.stk:37:14: the pins of "topn" of `comparator` meet others already: a set meets one other (in gf180mcuD, sky130A)
+        meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn")),
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+cells_statements_refused.stk:37:47: the pins of "topn" of the right half of `arrays` meet others already: a set meets one other (in gf180mcuD, sky130A)
+        meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn")),
+                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+cells_statements_refused.stk:38:42: `pair` is a row and no row of cells: `meet` joins the pins of rows of cells by touching (in gf180mcuD, sky130A)
+        meet(contact_set(arrays, "vss"), contact_set(pair, "vss")),
+                                         ^^^^^^^^^^^^^^^^^^^^^^^^
+cells_statements_refused.stk:39:46: `meet`'s `b` is a whole row with an axis, `arrays`: the rows' placement moves a half of a mirrored row with its image, so name a half, `left(arrays)` or `right(arrays)` (in gf180mcuD, sky130A)
+        meet(contact_set(comparator, "vss"), contact_set(arrays, "vss")),
+                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^
+cells_statements_refused.stk:41:9: this `pass_through` passes no port: its rows' cells join no port of the schematic that the diagram leaves unpinned, and a row passed through joins one at least (a pinned port keeps its own pin) (in gf180mcuD, sky130A)
+        pass_through(arrays),
+        ^^^^^^^^^^^^^^^^^^^^
+cells_statements_refused.stk:42:9: `comparator` is passed through twice: name each row of cells once, in one `pass_through` (in gf180mcuD, sky130A)
+        pass_through(comparator, stages),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+cells_statements_refused.stk:43:9: `arrays` is excluded from the fill twice: name each row of cells once, in one `exclude_fill` (in gf180mcuD, sky130A)
+        exclude_fill(arrays, arrays, why = "the arrays keep the fill out"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_widths.stk
 passes on: 

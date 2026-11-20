@@ -628,14 +628,18 @@ fn strap(strap: &Strap) -> P {
     )
 }
 
-fn nets(nets: &[(Spanned<String>, Spanned<String>)]) -> Option<P> {
-    (!nets.is_empty()).then(|| {
-        P::Dict(
-            nets.iter()
-                .map(|(a, b)| (quote(&a.value), string(b)))
-                .collect(),
-        )
-    })
+fn nets(nets: &Nets) -> Option<P> {
+    match nets {
+        Nets::Pairs(pairs) => (!pairs.is_empty()).then(|| {
+            P::Dict(
+                pairs
+                    .iter()
+                    .map(|(a, b)| (quote(&a.value), string(b)))
+                    .collect(),
+            )
+        }),
+        Nets::Schematic(_) => Some(call("schematic", Vec::new(), Vec::new())),
+    }
 }
 
 fn columns(columns: &[(Ref<kinds::Column>, Ref<kinds::Column>)]) -> Option<P> {
@@ -797,6 +801,9 @@ fn statement(statement: &Statement) -> P {
             ("exact_gap", vec![name(a), name(b), f(length)], k)
         }
         StatementKind::CutChoices { mode } => ("cut_choices", vec![string(mode)], k),
+        StatementKind::Meet { a, b } => ("meet", vec![contact_set(a), contact_set(b)], k),
+        StatementKind::PassThrough { rows } => ("pass_through", rows.iter().map(name).collect(), k),
+        StatementKind::ExcludeFill { rows } => ("exclude_fill", rows.iter().map(name).collect(), k),
     };
     call(word, args, keywords.entry(&statement.entry))
 }

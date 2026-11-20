@@ -1,0 +1,64 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(arrays),
+                vss_left := column("vss", over = contact_set(left(arrays), "vss"), layer = "m5"),
+                left_end(comparator),
+                right_end(comparator),
+                vss_right := column("vss", over = contact_set(right(arrays), "vss"), layer = "m5"),
+                right_end(arrays),
+            ],
+            rows = [
+                comparator := cells(
+                    "XC",
+                    above = [
+                        t_vdd := track(
+                            wire(
+                                "vdd",
+                                contacts(comparator, "vdd"),
+                                layer = "m1",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                    ],
+                    below = [
+                        t_vss := track(
+                            wire(
+                                "vss",
+                                vss_left,
+                                contacts(comparator, "vss"),
+                                vss_right,
+                                layer = "m1",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                    ],
+                ),
+                arrays := cells("XP | XN", mirrored = ["XP"]),
+            ],
+            straps = [
+                strap("vss", [contacts(left(arrays), "vss"), vss_left], layer = "m4"),
+                strap("vss", [contacts(right(arrays), "vss"), vss_right], layer = "m4"),
+            ],
+            symmetry = [
+                mirror_x(nets = schematic(), columns = {vss_left: vss_right}),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(comparator, arrays, 0),
+        meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp")),
+        meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn")),
+        pass_through(comparator, arrays),
+        exclude_fill(
+            arrays,
+            why = """
+                the arrays keep the fill out, and their areas, nearer each other than the layer's
+                space, merge over the gap between them
+            """,
+        ),
+    ],
+)

@@ -145,6 +145,7 @@ impl Expansion<'_> {
             self.rings(rows);
         }
         let (own, between) = self.gaps(&frames);
+        self.meets();
         let several = variant.frames.len() > 1;
         let mut declared = message::Declarations::default();
         let mut named: BTreeSet<String> = BTreeSet::new();
@@ -416,6 +417,26 @@ impl Expansion<'_> {
                     let code = rows_declarations::ring_call(&items, &name);
                     self.refused(rows.bands[bottom], &code, wrong);
                 }
+            }
+        }
+    }
+
+    /// A `meet`, which the front end reads and checks, refused here.
+    ///
+    /// SEAM (proposals/stick_hierarchy.md, step 2): declarations.proto's
+    /// `Declarations.meets` (`Meet`, `PinSet`) comes with the rows'
+    /// placement of meets (the plan's R2b, !907). Once it is on main, this
+    /// writes each `meet` as a `Meet` of two `PinSet`s, its row's label, its
+    /// half and its net, with its source, as the plan's section 3 sketches,
+    /// in place of the refusal.
+    fn meets(&mut self) {
+        let variant = self.variant;
+        for statement in &variant.statements {
+            if let StatementKind::Meet { .. } = statement.kind {
+                self.fail(
+                    statement.range,
+                    "`meet` is read and checked, and placed once the rows' placement takes meets",
+                );
             }
         }
     }

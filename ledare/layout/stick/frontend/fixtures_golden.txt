@@ -43,7 +43,7 @@ f += 1
 bare_name_at_a_definition.stk:11:17: a bare name at a definition position: `rows` takes `row(...)`, `resistors(...)`, `capacitors(...)`, `cells(...)`, `rail(...)` or `track(...)`, and `vss` would be a thing defined elsewhere
                 vss,
                 ^^^
-bare_name_at_a_definition.stk:16:9: a bare name at a definition position: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `leave_open(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)` or `cut_choices(...)`, and `top` would be a thing defined elsewhere
+bare_name_at_a_definition.stk:16:9: a bare name at a definition position: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `leave_open(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `cut_choices(...)`, `meet(...)`, `pass_through(...)` or `exclude_fill(...)`, and `top` would be a thing defined elsewhere
         top,
         ^^^
 
@@ -73,6 +73,35 @@ cells_refused.stk:9:75: unknown keyword: `cells` has no `sd`
 cells_refused.stk:10:52: `chain` is a resistors, and this position takes a Row | Cells
                 t := track(wire("x", contacts(left(chain), "x"))),
                                                    ^^^^^
+
+== cells_statements.stk
+reads, and prints back to itself
+
+== cells_statements_refused.stk
+cells_statements_refused.stk:13:43: `schematic` takes 0 positional arguments
+                mirror_x(nets = schematic("a")),
+                                          ^^^
+cells_statements_refused.stk:14:33: `mirror_y`'s `nets` is a literal dict, `{"a": "b"}`, or `schematic()`, the images that the schematic's pairs give
+                mirror_y(nets = images()),
+                                ^^^^^^^^
+cells_statements_refused.stk:19:14: `meet`'s `a` is a set whole, `contact_set(of, net)`: two sets meet pin for pin, every pin of one at one of the other's
+        meet(inner(contact_set(left(pair), "topp")), contact_set(left(arrays), "topp")),
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+cells_statements_refused.stk:20:14: `meet`'s `a` is a reference to contacts, `contact_set(of, net)`, or a part of one, `inner(set, n)` or `outer(set, n)`
+        meet(arrays, contact_set(right(arrays), "topn")),
+             ^^^^^^
+cells_statements_refused.stk:21:9: this `pass_through` names no row of cells
+        pass_through(),
+        ^^^^^^^^^^^^^^
+cells_statements_refused.stk:22:22: `pair` is a row, and this position takes a Cells
+        pass_through(pair, arrays),
+                     ^^^^
+cells_statements_refused.stk:23:9: `exclude_fill` takes `why = `, which is left out
+        exclude_fill(arrays),
+        ^^^^^^^^^^^^^^^^^^^^
+cells_statements_refused.stk:24:22: `exclude_fill`'s `rows` is a reference, a name: a thing is defined where it stands, and named everywhere else
+        exclude_fill(contacts(arrays, "vss"), why = "a row"),
+                     ^^^^^^^^^^^^^^^^^^^^^^^
 
 == comment.stk
 comment.stk:1:18: a comment: a stick diagram has none, as the formatter couldn't keep it in place; a note is a `why`, which stays with its entry
@@ -584,7 +613,7 @@ pins_and_lists.stk:8:40: `column`'s `pin = [a, b]` names two things, the ends of
 pins_and_lists.stk:9:40: `column`'s `pin` is of type `(Bool | VEdge)?`, and this formula is of type `List["top"]`
                 c := column("c", pin = ["top"]),
                                        ^^^^^^^
-pins_and_lists.stk:16:33: `mirror_x`'s `nets` is a literal dict, `{"a": "b"}`
+pins_and_lists.stk:16:33: `mirror_x`'s `nets` is a literal dict, `{"a": "b"}`, or `schematic()`, the images that the schematic's pairs give
                 mirror_x(nets = ["a"], columns = {vss: "vss"}, within = [top]),
                                 ^^^^^
 pins_and_lists.stk:16:56: a column in `mirror_x`'s `columns` is a reference: the name of a Column
@@ -868,6 +897,6 @@ word_out_of_place.stk:11:22: `column(...)` can't stand here: `rows` takes `row(.
 word_out_of_place.stk:14:17: `wire(...)` can't stand here: `straps` takes `strap(...)`
                 wire("vss", vss),
                 ^^^^^^^^^^^^^^^^
-word_out_of_place.stk:19:9: `mirror_x(...)` can't stand here: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `leave_open(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)` or `cut_choices(...)`
+word_out_of_place.stk:19:9: `mirror_x(...)` can't stand here: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `leave_open(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `cut_choices(...)`, `meet(...)`, `pass_through(...)` or `exclude_fill(...)`
         mirror_x(),
         ^^^^^^^^^^

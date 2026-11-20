@@ -608,7 +608,7 @@ pub enum SymmetryKind {
     /// `mirror_x(...)`: swaps left and right.
     MirrorX {
         /// Partner nets.
-        nets: Vec<(Spanned<String>, Spanned<String>)>,
+        nets: Nets,
         /// Partner columns.
         columns: Vec<(Ref<kinds::Column>, Ref<kinds::Column>)>,
         /// The lines between which it speaks.
@@ -617,7 +617,7 @@ pub enum SymmetryKind {
     /// `mirror_y(...)`: swaps up and down.
     MirrorY {
         /// Partner nets.
-        nets: Vec<(Spanned<String>, Spanned<String>)>,
+        nets: Nets,
         /// The lines between which it speaks.
         within: Option<Within>,
         /// The track that the axis lies on.
@@ -626,7 +626,7 @@ pub enum SymmetryKind {
     /// `half_turn(...)`: both.
     HalfTurn {
         /// Partner nets.
-        nets: Vec<(Spanned<String>, Spanned<String>)>,
+        nets: Nets,
         /// Partner columns.
         columns: Vec<(Ref<kinds::Column>, Ref<kinds::Column>)>,
         /// The lines between which it speaks.
@@ -634,6 +634,23 @@ pub enum SymmetryKind {
         /// Two sets of contacts, midway between whose first the centre is.
         about: Option<Box<About>>,
     },
+}
+
+/// A symmetry statement's `nets`: the pairs written, or the schematic's.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Nets {
+    /// `nets = {"a": "b"}`: partner nets, as written; none where `nets` is
+    /// left out.
+    Pairs(Vec<(Spanned<String>, Spanned<String>)>),
+    /// `nets = schematic()`: the nets' images that the schematic's pairs
+    /// give, of the statement's frame; the call.
+    Schematic(Span),
+}
+
+impl Default for Nets {
+    fn default() -> Nets {
+        Nets::Pairs(Vec::new())
+    }
 }
 
 /// `within = [first, last]`.
@@ -664,8 +681,8 @@ pub struct Statement {
     /// Which, and its arguments.
     pub kind: StatementKind,
     /// Its `why` and `when`. `least_spaces`, `no_end_pads`,
-    /// `allow_unrelated_conductors`, `leave_open` and `require` always have a
-    /// `why`.
+    /// `allow_unrelated_conductors`, `leave_open`, `require` and
+    /// `exclude_fill` always have a `why`.
     pub entry: Entry,
     /// The call.
     pub range: Span,
@@ -811,6 +828,27 @@ pub enum StatementKind {
         /// The mode, `"heuristic"`.
         mode: Spanned<String>,
     },
+    /// `meet(a, b)`: two sets of pins of rows of cells that abut, `a`'s row
+    /// above `b`'s, which stand at one place across and are joined by
+    /// touching.
+    Meet {
+        /// The pins of the row above.
+        a: ContactSet,
+        /// The pins of the row below.
+        b: ContactSet,
+    },
+    /// `pass_through(row, ...)`: each port that nothing in the diagram pins
+    /// takes the pins of its net of these rows of cells' cells.
+    PassThrough {
+        /// The rows of cells.
+        rows: Vec<Ref<kinds::Cells>>,
+    },
+    /// `exclude_fill(row, ..., why = ...)`: these rows of cells' cells
+    /// stated as `Layout.exclude_fill` states placed blocks.
+    ExcludeFill {
+        /// The rows of cells.
+        rows: Vec<Ref<kinds::Cells>>,
+    },
 }
 
 /// The kinds of things, and the unions of them that references name.
@@ -905,6 +943,9 @@ pub mod kinds {
     ref_kind!(
         /// A track.
         Track, "Track", [Track]);
+    ref_kind!(
+        /// A row of cells.
+        Cells, "Cells", [Cells]);
     ref_kind!(
         /// A column.
         Column, "Column", [Column]);

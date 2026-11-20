@@ -1,0 +1,20 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stages, comparator, arrays),
+                right_end(stages, comparator, arrays),
+            ],
+            rows = [
+                stages := cells("X1 X2"),
+                comparator := cells("XC"),
+                arrays := cells("XP | XN", mirrored = ["XP"]),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(comparator, arrays, 100),
+        meet(contact_set(stages, "vss"), contact_set(comparator, "vss")),
+        meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp")),
+    ],
+)

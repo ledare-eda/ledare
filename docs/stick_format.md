@@ -267,7 +267,7 @@ may be a formula, and what says which thing or which join is a literal:
   or `contact_set`. A thing on another net in some variants is another entry,
   under `when`;
 - every reference;
-- the dicts of the symmetry statements;
+- the dicts of the symmetry statements, and `schematic()`;
 - `why` and the mode of `cut_choices`;
 - `when`, which names switches (see
   [Entries and conditions](#entries-and-conditions)).
@@ -837,12 +837,61 @@ whose tracks of `vdd`, `y`, `mid`, `a` and `vss` all lie over its two stages. A
 wire names a row of cells' pins as it names a row of transistors' contacts (see
 [Wires and joins](#wires-and-joins)), and a `clear` keeps none.
 
+Three statements of the layout's `statements` speak of rows of cells alone (see
+[Other statements](#other-statements)):
+
+```
+meet(a: ContactSet, b: ContactSet) -> Statement
+pass_through(*rows: Ref<Cells>) -> Statement
+exclude_fill(*rows: Ref<Cells>, why: Text) -> Statement
+```
+
+- **`meet(a, b)`** joins two sets of pins by touching, where no wire joins them:
+  the pins of `a` and those of `b` stand at one place across, and the metal of
+  each pin of one touches a pin of the other. `a` and `b` are whole sets,
+  `contact_set(of, net)`, of a row of cells or a half of one, of one net, and
+  `a`'s row stands right above `b`'s, the two neighbours in their frame's `rows`
+  with no track or band between them, their own tracks aside. The rows abut
+  there, which the diagram writes out beside the meet,
+  `exact_gap(upper, lower, 0)`: a meet without its rows' gap pinned at 0 is
+  refused, and the refusal says what to write. `b` is a half where its row has
+  an axis, `left(arrays)` or `right(arrays)`, never the whole row, as the rows'
+  placement moves a mirrored row's half with its image. The rows' placement
+  moves `b`'s cells so that their pins stand under `a`'s, as Python's
+  `_place_under` placed the DAC comparator's arrays under its comparator, and
+  the drawing step checks that they touch. A set meets one other. A meet stands
+  in a layout of one frame: the rows' placement doesn't place rows of cells in
+  frames side by side, so it is refused in a layout of several.
+- **`pass_through(row, ...)`** gives each port of this block that nothing in the
+  diagram pins, by no wire's, column's or rail's `pin`, the pins of its net of
+  the rows' cells, where they stand, as its own. A port that the diagram pins
+  keeps its own pin, and none of its cells' pins is passed. In the DAC
+  comparator, `pass_through(comparator, arrays)` passes `clk`, both pins of
+  `clkb`, `outp`, `outn`, the top plates' pins at the arrays' bottom edge and
+  each bottom plate's, whatever their number, and not `vdd` and `vss`, which its
+  wires pin. Each row is passed through once, and a `pass_through` passes a port
+  at least.
+- **`exclude_fill(row, ..., why = ...)`** is `Layout.exclude_fill` of the rows'
+  cells, for the reason that `why` gives, as it states blocks that a Python
+  parent places: each cell's member is the areas that its own layout states,
+  which the statement merges with the others' over the gaps between them where
+  the PDK asks it. Each row is named once.
+
+| Written | Says |
+| -- | -- |
+| `meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"))` | The left array's top plate pins stand under the comparator's `topp` pins, touching them. |
+| `pass_through(comparator, arrays)` | Every port that the diagram doesn't pin takes its pins in those rows' cells. |
+| `exclude_fill(arrays, why = "...")` | The arrays' areas, merged over the gap between them, kept from the fill. |
+
 Not placed yet: the rows' placement refuses a row of cells with an axis until it
 places the halves as mirror images, so `"XP | XN"` is read and checked but not
-yet drawn; and the expansion takes no row of cells' pins yet, so a diagram with
-a row of cells is checked and declared, and the expansion refuses it at its
-place ([proposals/stick_hierarchy.md](proposals/stick_hierarchy.md), "Steps",
-steps 2 and 4).
+yet drawn; the rows' declarations take no `meet` yet, so a diagram with one is
+checked and refused where it is declared; and the expansion takes no row of
+cells' pins yet, so a diagram with a row of cells is checked and declared, and
+the expansion refuses it at its place, and with it the pins that a
+`pass_through` passes and the cells that an `exclude_fill` names
+([proposals/stick_hierarchy.md](proposals/stick_hierarchy.md), "Steps", steps 2
+and 4).
 
 #### Rails
 
@@ -1285,21 +1334,21 @@ between the wire's other joins and the next wire of the track.
 ```
 mirror_x(
     *,
-    nets: {Net: Net} = {},
+    nets: {Net: Net} | schematic() = {},
     columns: {Ref<Column>: Ref<Column>} = {},
     within: [Ref<Line>, Ref<Line>]? = None,
 ) -> Symmetry
 
 mirror_y(
     *,
-    nets: {Net: Net} = {},
+    nets: {Net: Net} | schematic() = {},
     within: [Ref<Line>, Ref<Line>]? = None,
     about: Ref<Track>? = None,
 ) -> Symmetry
 
 half_turn(
     *,
-    nets: {Net: Net} = {},
+    nets: {Net: Net} | schematic() = {},
     columns: {Ref<Column>: Ref<Column>} = {},
     within: [Ref<Line>, Ref<Line>]? = None,
     about: [ContactSet, ContactSet]? = None,
@@ -1386,7 +1435,18 @@ along the line:
   `M2 M2 M0 | M0 M1 M1` under `mirror_y`). The front end, which knows no place,
   compares the sets; the expansion pairs their contacts on the placed rows.
 
-- `nets` pairs nets. A net not written is its own partner.
+- `nets` pairs nets. A net not written is its own partner. `nets = schematic()`
+  pairs the nets that the schematic's pairs make each other's images
+  (`symmetric("XP", "XN")`), where a diagram can't list them, as the DAC
+  comparator's bottom plates, whose number follows the arrays' `bits`: each net
+  whose image is another, with its image, where either of the two is a net of
+  the statement's frame (a net of a device of its rows, a row of cells'
+  instances' connections among them, or of its rails, wires, columns or straps),
+  as a written pair would. It is written, never a default: a net that the
+  schematic's pairs give no other image is its own partner, as without `nets`,
+  so a `mirror_y()` in a block that declares pairs keeps its meaning. Each
+  variant refuses a `schematic()` that gives its frame no pair. `nets` is either
+  the dict or `schematic()`, not both.
 
 - The image of `end()` is `end()`, or a join with a column that the statement
   doesn't pair (the end then stands at that column's mirror place), and the
@@ -1491,6 +1551,9 @@ abut(*edges: F<Edge>) -> Statement
 pins_at(pins: F<Pins>) -> Statement
 leave_open(*layers: F<PdkLayer>, why: Text) -> Statement
 require(test: F<Bool>, *, why: Text) -> Statement
+meet(a: ContactSet, b: ContactSet) -> Statement
+pass_through(*rows: Ref<Cells>) -> Statement
+exclude_fill(*rows: Ref<Cells>, why: Text) -> Statement
 ```
 
 | Statement | Means |
@@ -1508,10 +1571,14 @@ require(test: F<Bool>, *, why: Text) -> Statement
 | `pins_at(p().pins)` | Today's `layout.pins_at`: the parameters say where each pin stands along its edge. |
 | `leave_open("m3", "m4", why = "...")` | Today's `layout.leave_open`: the block leaves those layers open for what places it, so that a parent may route and fill over it there. Its own fill draws no squares and no mark over its box on them, and a layer whose fill a PDK's mark keeps out with another's opens with it (SKY130's li1 with m1). |
 | `require(formula, why = "...")` | The diagram is for parameters that make the formula true. For others the front end refuses, with `why` and the values of the parameters that the formula reads, and reports every `require` that fails. |
+| `meet(contact_set(upper, net), contact_set(lower, net))` | Two whole sets of pins of one net, of rows of cells that abut, `upper` right above `lower` with `exact_gap(upper, lower, 0)` written, stand at one place across and are joined by touching (see [Rows of cells](#rows-of-cells)). |
+| `pass_through(row, ...)` | Each port that nothing in the diagram pins takes the pins of its net of those rows of cells' cells, where they stand. |
+| `exclude_fill(row, ..., why = "...")` | Today's `Layout.exclude_fill` of those rows of cells' cells: the areas that they state, kept from the fill. |
 
 `nets`, `devices` and `layers` in these statements are always lists, of one name
 too, but `leave_open`'s layers, which are written one by one, as `abut`'s edges
-are. (In a symmetry statement `nets` and `columns` are dicts.)
+and the rows of `pass_through` and `exclude_fill` are. (In a symmetry statement
+`nets` and `columns` are dicts, and `nets` may be `schematic()`.)
 
 ### Stating a choice
 
@@ -1777,6 +1844,25 @@ today, as below.
   of the cell's own squares and marks on them. A parent's `finish`: none of its
   shapes over the block on a layer that the block doesn't leave open.
 - **`require(test, why = ...)`.** `resolve` alone.
+- **`meet(a, b)`.** Reading: whole sets. `resolve`: each set of a row of cells
+  or a half of one, and each exists; `b` a half of a row with an axis; one net;
+  a layout of one frame; the rows neighbours in it, `a`'s above, their gap
+  pinned at 0 by an `exact_gap`; each set in one meet. The rows' declarations:
+  refused until the rows' placement takes meets. The rows' placement, to come:
+  `b`'s cells moved so that its pins stand under `a`'s, or refused where they
+  can't. The drawing step, to come: the pins' metal touching, on one net, in the
+  drawn cell.
+- **`pass_through(row, ...)`.** Reading: a row at least, each a row of cells.
+  `resolve`: each row passed through once, and the ports that it passes, a port
+  at least. The expansion, to come: the pins of those ports' nets of the rows'
+  cells, as placed. The drawing step, to come: a copy of each pin's metal in the
+  cell, its pin, as Python's parents draw it. `finish`: a pin on its own net's
+  metal, as for any pin.
+- **`exclude_fill(row, ..., why = ...)`.** Reading: its `why`, and a row at
+  least, each a row of cells. `resolve`: each row named once. The drawing step,
+  to come: it states the rows' cells as `Layout.exclude_fill` states placed
+  blocks. The fill: the areas that they state kept from the fill, merged where
+  the PDK asks it.
 
 ### The symmetry statements and their listed points
 
@@ -1857,7 +1943,11 @@ those checks in some variants.
   straps, where it is of a half's (see [Halves](#halves)); a part of anything
   but `contact_set`, `contacts`, `gate` or a part, and a part among a rail's or
   a strap's joins; an `above` that names contacts; a `left_of` between two sets
-  of contacts, or with `layers` and a set.
+  of contacts, or with `layers` and a set;
+- a `meet` of other than two whole sets, `contact_set(of, net)`; a
+  `pass_through` or an `exclude_fill` that names no row, or names other than
+  rows of cells; a symmetry statement's `nets` that is neither a literal dict
+  nor `schematic()`, which takes no argument.
 
 ### Each variant checks
 
@@ -1931,6 +2021,17 @@ These need the variant's parameters, its PDK and its schematic:
   least its layer's least width and a multiple of twice the PDK's grid; two
   columns that a symmetry statement pairs are drawn as wide as each other.
 - **Gaps:** `a` and `b` are neighbours.
+- **Rows of cells' statements:** a `meet`'s sets are of rows of cells or halves
+  of them, each of which exists, of one net, `b` a half where its row has an
+  axis, the layout of one frame, `a`'s row right above `b`'s in its `rows`, with
+  nothing between but their own tracks, the two rows' gap pinned at 0 by an
+  `exact_gap(upper, lower, 0)`, and each set is in one `meet`; a row is passed
+  through once, and each `pass_through` passes a port, one that the diagram pins
+  nowhere and that a cell of its rows joins; a row is named by one
+  `exclude_fill`, once.
+- **The schematic's nets:** a symmetry statement's `nets = schematic()` gives a
+  pair of which either net is its frame's, the other's net standing in its frame
+  or not.
 - **Open layers:** a `leave_open` names a layer at least, each a layer that the
   PDK draws, and no layer is left open twice, by one statement or two.
 - **Orders:** a `left_of` or `above` against what the written order binds is

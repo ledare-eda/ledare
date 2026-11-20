@@ -640,6 +640,12 @@ impl<'a> Checker<'a> {
         self.v.name(id)
     }
 
+    /// The label of `id`, as a diagram writes it; "" where it has none, as
+    /// a band never has.
+    fn label(&self, id: Id) -> String {
+        self.v.thing(id).label.clone().unwrap_or_default()
+    }
+
     fn run(&mut self) {
         for (id, thing) in self.v.things.iter().enumerate() {
             let id = Id(id as u32);
@@ -1888,6 +1894,11 @@ impl<'a> Checker<'a> {
         let mut shields: BTreeMap<&str, &str> = BTreeMap::new();
         let mut cut_choices = 0;
         let mut opened: BTreeSet<&str> = BTreeSet::new();
+        // The sets that meet, the rows passed through and the rows that
+        // the fill keeps out of, each once.
+        let mut met: BTreeSet<(Of, &str)> = BTreeSet::new();
+        let mut passed: BTreeSet<Id> = BTreeSet::new();
+        let mut excluded: BTreeSet<Id> = BTreeSet::new();
         let metals = &self.facts.pdk.metals;
         let routed: BTreeSet<&str> = metals.iter().skip(1).map(String::as_str).collect();
         for s in statements {
@@ -2266,6 +2277,59 @@ impl<'a> Checker<'a> {
                     self.gap(*a, *b, range);
                 }
                 StatementKind::Abut { .. } => {}
+                StatementKind::Meet { a, b } => {
+                    if self.meet(a, b, range) {
+                        for set in [a, b] {
+                            if !met.insert((set.of, set.net.as_str())) {
+                                self.fail(
+                                    set.range,
+                                    format!(
+                                        "the pins of {:?} of {} meet others already: a set meets \
+                                         one other",
+                                        set.net,
+                                        self.whose(set.of)
+                                    ),
+                                );
+                            }
+                        }
+                    }
+                }
+                StatementKind::PassThrough { rows, ports } => {
+                    for &row in rows {
+                        if !passed.insert(row) {
+                            self.fail(
+                                range,
+                                format!(
+                                    "{} is passed through twice: name each row of cells once, in \
+                                     one `pass_through`",
+                                    self.name(row)
+                                ),
+                            );
+                        }
+                    }
+                    if ports.is_empty() {
+                        self.fail(
+                            range,
+                            "this `pass_through` passes no port: its rows' cells join no port of \
+                             the schematic that the diagram leaves unpinned, and a row passed \
+                             through joins one at least (a pinned port keeps its own pin)",
+                        );
+                    }
+                }
+                StatementKind::ExcludeFill { rows } => {
+                    for &row in rows {
+                        if !excluded.insert(row) {
+                            self.fail(
+                                range,
+                                format!(
+                                    "{} is excluded from the fill twice: name each row of cells \
+                                     once, in one `exclude_fill`",
+                                    self.name(row)
+                                ),
+                            );
+                        }
+                    }
+                }
                 StatementKind::LeaveOpen { layers } => {
                     if layers.is_empty() {
                         self.fail(range, "this `leave_open` names no layer");
@@ -2647,6 +2711,125 @@ impl<'a> Checker<'a> {
             })
             .collect();
         extent(&items)
+    }
+
+    /// Checks a `meet(a, b)` (stick_format.md, "Rows of cells"): two sets
+    /// of rows of cells, each of which exists, of one net, `b` no whole row
+    /// with an axis, in a layout of one frame, the rows neighbours in its `rows` with nothing
+    /// between, `a`'s above `b`'s, and their gap pinned at 0 by an
+    /// `exact_gap(a_row, b_row, 0)`. Whether the two sets' pins can stand at one place across and
+    /// touch is the rows' placement's, which knows the cells. Whether it
+    /// passes, so that its sets count as met.
+    fn meet(&mut self, a: &ContactSet, b: &ContactSet, range: Span) -> bool {
+        let mut cells = true;
+        for set in [a, b] {
+            let def = &self.v.thing(set.of.band).def;
+            if !matches!(def, Def::Cells(_)) {
+                self.fail(
+                    set.range,
+                    format!(
+                        "{} is a {} and no row of cells: `meet` joins the pins of rows of cells \
+                         by touching",
+                        self.name(set.of.band),
+                        def.word()
+                    ),
+                );
+                cells = false;
+            }
+        }
+        if !cells {
+            return false;
+        }
+        let before = self.diagnostics.len();
+        self.contact_set(a);
+        self.contact_set(b);
+        // The rows' placement moves a mirrored row's half with its image,
+        // so a whole row with an axis can't be moved under `a`'s pins.
+        if let Def::Cells(cells) = &self.v.thing(b.of.band).def
+            && b.of.half.is_none()
+            && cells.pattern.right.is_some()
+        {
+            let label = self.label(b.of.band);
+            self.fail(
+                b.range,
+                format!(
+                    "`meet`'s `b` is a whole row with an axis, {}: the rows' placement moves a \
+                     half of a mirrored row with its image, so name a half, `left({label})` or \
+                     `right({label})`",
+                    self.name(b.of.band)
+                ),
+            );
+        }
+        if a.net != b.net {
+            self.fail(
+                range,
+                format!(
+                    "this `meet` joins pins of {:?} to pins of {:?}: two sets that touch are of \
+                     one net",
+                    a.net, b.net
+                ),
+            );
+        }
+        // The rows' placement places rows of cells in a layout of one
+        // frame alone: it doesn't place them in frames side by side.
+        if self.v.frames.len() > 1 {
+            self.fail(
+                range,
+                format!(
+                    "a `meet` in a layout of {} frames: the rows' placement doesn't place rows of \
+                     cells in frames side by side, so a meet stands in a layout of one frame",
+                    self.v.frames.len()
+                ),
+            );
+            return false;
+        }
+        let place = |band: Id| {
+            self.v.frames.iter().enumerate().find_map(|(f, &frame)| {
+                let rows = &self.v.frame(frame).rows;
+                rows.iter().position(|&r| r == band).map(|k| (f, k))
+            })
+        };
+        let (upper, lower) = (a.of.band, b.of.band);
+        match (place(upper), place(lower)) {
+            (Some((f, x)), Some((g, y))) if f == g && x + 1 == y => {
+                let pinned = self.v.statements.iter().any(|s| {
+                    matches!(s.kind, StatementKind::ExactGap { a: x, b: y, length: 0 }
+                        if (x, y) == (upper, lower) || (y, x) == (upper, lower))
+                });
+                if !pinned {
+                    let (u, l) = (self.label(upper), self.label(lower));
+                    self.fail(
+                        range,
+                        format!(
+                            "this `meet`'s rows, {} and {}, abut, which a diagram writes out: \
+                             write `exact_gap({u}, {l}, 0)`, as the rows' placement places a meet \
+                             only where that gap is pinned at 0",
+                            self.name(upper),
+                            self.name(lower)
+                        ),
+                    );
+                }
+            }
+            (Some((f, x)), Some((g, y))) if f == g && y + 1 == x => self.fail(
+                range,
+                format!(
+                    "{} stands below {}: `meet`'s `a` is the row above, so write {}'s set first",
+                    self.name(upper),
+                    self.name(lower),
+                    self.name(lower)
+                ),
+            ),
+            _ => self.fail(
+                range,
+                format!(
+                    "{} and {} don't abut: `meet`'s rows are next to each other in one frame's \
+                     `rows`, with no track or band between, their own tracks aside",
+                    self.name(upper),
+                    self.name(lower)
+                ),
+            ),
+        }
+        self.diagnostics.len() == before
     }
 
     fn gap(&mut self, a: Id, b: Id, range: Span) {

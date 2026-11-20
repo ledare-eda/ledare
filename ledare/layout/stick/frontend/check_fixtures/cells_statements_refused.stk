@@ -1,0 +1,45 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stages, comparator, arrays, pair),
+                right_end(stages, comparator, arrays, pair),
+            ],
+            rows = [
+                stages := cells("X1 X2"),
+                t_mid := track(wire("mid", contacts(stages, "mid"))),
+                comparator := cells("XC"),
+                arrays := cells(
+                    "XP | XN",
+                    mirrored = ["XP"],
+                    below = [
+                        t_vss := track(
+                            wire(
+                                "vss",
+                                contacts(left(arrays), "vss"),
+                                contacts(right(arrays), "vss"),
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                    ],
+                ),
+                pair := row("M1", sd = "up"),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(comparator, arrays, 0),
+        meet(contact_set(left(arrays), "topp"), contact_set(comparator, "topp")),
+        meet(contact_set(comparator, "outp"), contact_set(left(arrays), "topp")),
+        meet(contact_set(stages, "vss"), contact_set(comparator, "vss")),
+        meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn")),
+        meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn")),
+        meet(contact_set(arrays, "vss"), contact_set(pair, "vss")),
+        meet(contact_set(comparator, "vss"), contact_set(arrays, "vss")),
+        pass_through(comparator),
+        pass_through(arrays),
+        pass_through(comparator, stages),
+        exclude_fill(arrays, arrays, why = "the arrays keep the fill out"),
+    ],
+)
