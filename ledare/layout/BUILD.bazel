@@ -801,9 +801,10 @@ rust_test(
 # outside the package"): the crate `statements`, canonical, on records that
 # mirror statements.py's `Stated`, decoded from statements.proto's messages
 # or read of Python's dataclasses as written, which the lowering's crates
-# read and statements.py calls through `_core` for layout.py, techniques.py,
-# the routing's authoring and the pictures; with `Layout.state`'s check of
-# statements against the layout (state.rs), on the circuit's library.
+# read and statements.py calls through `_core` for layout.py, techniques.py
+# and the pictures, their private builder among them; with `Layout.state`'s
+# check of statements against the layout (state.rs), on the circuit's
+# library.
 rust_library(
     name = "statements_rust",
     srcs = [

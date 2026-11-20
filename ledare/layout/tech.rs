@@ -646,7 +646,7 @@ impl Tech {
     /// end of a narrow line of `layer` reaches past the line's sides, and
     /// past the cut along the line: the cut's end enclosure by `layer`,
     /// which G13 draws (`relaxed_rules.end_pad_candidates_at_cut`) and the
-    /// lowering keeps room for (decisions/authored_routing.md, "The
+    /// lowering keeps room for (decisions/routing.md, "The
     /// lowering keeps the room of the end pad ..."). None where the
     /// guideline asks for no pad on `layer` at `cut` (`end_pad_layers`).
     pub fn end_pad_reach(&self, layer: &str, cut: &str) -> Result<Option<i64>> {
@@ -657,7 +657,7 @@ impl Tech {
     }
 
     /// How far the lowering's room of an end pad on `layer` reaches past the
-    /// pad on every side (decisions/authored_routing.md, "The lowering keeps
+    /// pad on every side (decisions/routing.md, "The lowering keeps
     /// the room of the end pad ..."): as far as G13's width pass widens each
     /// edge of another net's least-wide line of `layer` toward the pad, as it
     /// gives a line's free edges equal shares, half the relaxed width's

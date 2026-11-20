@@ -14,7 +14,7 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Literal
 
-from ledare.layout.cell import Shape
+from ledare.layout.cell import CellError, Shape
 from ledare.layout.devices import primitives
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import (
@@ -26,12 +26,12 @@ from ledare.layout.layout import (
     single_cuts,
     two_cuts,
 )
+from ledare.layout.native_ports import vertical_window
 from ledare.layout.routing import graph as core
 from ledare.layout.routing import graph_texts, segment_cases
 from ledare.layout.routing.lowered import DrawnGraph, apply_lowering
 from ledare.layout.routing.lowering import Object, Unproven
 from ledare.layout.routing.lowering.metric import UnspecifiedGeometry
-from ledare.layout.routing.native_ports import vertical_window
 from ledare.layout.routing.orders import bottom_to_top
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
@@ -194,7 +194,7 @@ class NativeAccessTest(unittest.TestCase):
         self.assertTrue(support.contains(window.rect))
         self.assertEqual((window.rect.y0, window.rect.y1), (0, 2000))
         for shapes in ([], [replace(native, net="b0")], [replace(native, layer="m2")]):
-            with self.assertRaisesRegex(LayoutError, "port: no covered"):
+            with self.assertRaisesRegex(CellError, "port: no covered"):
                 vertical_window("port", nominal, shapes, tech)
 
     def test_collector_bounds_equal_explicit_orders_and_follow_moved_native_metal(

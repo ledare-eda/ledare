@@ -39,12 +39,11 @@ from ledare.layout.layout import (
     Layout,
     NativeRows,
     capacitors,
-    layout,
     resistors,
     row,
     tap,
 )
-from ledare.layout.routing.pictures import Picture, draw, expand, parse
+from ledare.layout.routing.pictures import Picture, parse
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import (
     Block,
@@ -101,16 +100,6 @@ def guarded_input(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> No
     cap = pdk.capacitor_class("mim").capacitor(w=p, l=p)
     netlist.add("MN", device, d="out", g="inp", s="vss", b="vss")
     netlist.add("CC", cap, a="out", b="inp")
-
-
-@layout(schematic=guarded_input)
-def guarded_input_layout(p: units_pb2.Length, drawing: Layout) -> None:
-    """GUARDED's rows, routed by its picture on GF180MCU, so that a parent
-    can place it."""
-    del p
-    native = drawing.place_rows(*GUARDED_ROWS)
-    picture = parse(GUARDED_GF180MCUD)
-    draw(drawing, expand(picture, native, name="guarded"), native)
 
 
 def guarded(pdk: pdk_lib.Pdk) -> Block:

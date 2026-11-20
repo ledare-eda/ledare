@@ -1404,10 +1404,9 @@ the drawing step and the pictures' `draw` do. The pictures' private builder,
 `pictures/_design.py`, is a path below the package, which the boundary refuses,
 as it refuses internal layout imports and filesystem I/O. *Rejected:* allowing
 all layout internals; keeping `ledare.layout.routing` admitted, with its
-`MatchedNets` and `lower`, for a block's Python (no block calls them, and a
-construction in code is a script); re-exporting the pictures from
-`ledare.layout.routing`, which would make the IR package depend on its own front
-end.
+`lower`, for a block's Python (no block calls it, and a construction in code is
+a script); re-exporting the pictures from `ledare.layout.routing`, which would
+make the IR package depend on its own front end.
 
 ## Native rows and frames
 
@@ -6854,8 +6853,8 @@ didn't use).
 **Keep intent assistance optional and bound to the authoring context.**
 `MatchedNets` validates full flat circuit symmetry and directly scoped parasitic
 requirements, including additive capacitance exclusions, for the inspection, and
-a script's `matched_nets` as it does. Both public construction forms validate;
-device matching alone cannot manufacture a net pair. A script selects each net's
+a script's `matched_nets` as it does. The query validates as it is made; device
+matching alone cannot manufacture a net pair. A script selects each net's
 contacts itself, by the pair's names (`MatchedNets.terminals`, which selected
 one atomic bundle of both through `Layout.native_rows`, went with `Design`,
 proposals/done/procedural_layouts.md, step 8). Layers, escape sides, topology,

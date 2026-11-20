@@ -2055,14 +2055,6 @@ _STICK_FAILURES = {}
 # stick/<block>_unpaired.txt pins. After a change that is meant to change
 # them, update the golden files with
 # `bazel run //framework_tests:stick_diagrams_test -- --update`.
-#
-# The voltage divider's `*_authored` variants are checked as every other:
-# the diagram's `require` admits their units, so it is a diagram of them,
-# though their layout is drawn by the authored construction in Python, not
-# from a picture that it describes (proposals/stick_blocks.md, "Open
-# questions", blocks that draw a picture and authored routing). The test
-# holds what the front end checks of them, not that the layout drawn is the
-# diagram's.
 rust_test(
     name = "stick_diagrams_test",
     size = "small",

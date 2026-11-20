@@ -76,8 +76,8 @@ layout(
         require(
             p().top_units == 2 and (p().bottom_units == 1 or two_below),
             why = """
-                the chains are written for 2 + 1 and 2 + 2 units; voltage_divider_procedural's
-                authored construction draws any
+                the chains are written for 2 + 1 and 2 + 2 units; the procedural layout of
+                voltage_divider_procedural draws any
             """,
         ),
     ],

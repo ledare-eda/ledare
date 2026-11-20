@@ -2,7 +2,7 @@
 //! the space that placement keeps between them across ([`facing`]):
 //! rows/facing.py's, which calls it, what the rows' placement reads to
 //! place a frame beside the frames before it, and the routing lowering to
-//! hold the frames apart in its solve (decisions/authored_routing.md,
+//! hold the frames apart in its solve (decisions/routing.md,
 //! "Frames side by side are placed in the one solve, ..."). It reads of
 //! each frame's rows only what [`Frame`] holds.
 

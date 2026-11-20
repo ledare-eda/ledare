@@ -1321,13 +1321,6 @@ mod _core {
         found.map_err(|e| drawn(tech, None, None, e))
     }
 
-    /// Whether a pad on `layer` runs along x by default
-    /// (`primitives::default_horizontal`).
-    #[pyfunction]
-    fn default_horizontal(tech: &Bound<'_, Tech>, layer: &str) -> bool {
-        devices::primitives::default_horizontal(&tech.get().tech, layer)
-    }
-
     /// The pad on `layer` around one `cut` in a wire
     /// (`primitives::via_pad`).
     #[pyfunction]
@@ -2349,7 +2342,7 @@ mod _core {
             wide = Some(negative);
         }
         // A str's contents, where they are UTF-8: one that isn't is of no
-        // type that the checks take (decisions/authored_routing.md), told
+        // type that the checks take (decisions/routing.md), told
         // by the error of encoding it, the binding's own, which no check of
         // the Python's made.
         let text = match value.cast::<PyString>() {
@@ -2968,25 +2961,6 @@ mod _core {
     #[pyfunction]
     fn pin_grid_problem(port: &str, nm: i64, grid: i64) -> String {
         statements::pin_grid_problem(port, nm, grid).unwrap_or_default()
-    }
-
-    /// Why a same metal isn't stated of block `name`, whose module is
-    /// `module`, finished where `frozen`; "" if it can be
-    /// (`statements::block_same_metal_problem`).
-    #[pyfunction]
-    fn block_same_metal_problem(
-        module: &Bound<'_, PyAny>,
-        name: &str,
-        frozen: bool,
-        statement: &Bound<'_, PyAny>,
-    ) -> PyResult<String> {
-        Ok(statements::block_same_metal_problem(
-            &module_of(module)?,
-            name,
-            frozen,
-            &same_metal(statement)?,
-        )
-        .unwrap_or_default())
     }
 
     /// Why the lowering can't keep a spacing in block `name`'s layout with

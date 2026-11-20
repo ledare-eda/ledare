@@ -151,7 +151,6 @@ py_library(
         "__init__.py",
         "assistance.py",
         "lowered.py",
-        "native_ports.py",
         "runs.py",
     ],
     data = ["//ledare/layout/routing/lowering:lower"],
@@ -325,7 +324,7 @@ py_test(
         ["testdata/*.txtpb"],
         exclude = [
             "testdata/graph.txtpb",
-            "testdata/assisted_pair*.txtpb",
+            "testdata/assisted_pair.txtpb",
             "testdata/native_*.txtpb",
         ],
     ),
@@ -473,7 +472,6 @@ py_library(
     srcs = ["assistance_case.py"],
     data = [
         "testdata/assisted_pair.txtpb",
-        "testdata/assisted_pair_reversed.txtpb",
     ],
     deps = [
         ":graph_texts",

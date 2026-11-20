@@ -4,7 +4,7 @@ package.
 
 What the pictures' expansion and the eight tests of the pictures that
 compare with a ``Design`` use of the authored routing's Python, which
-procedural layouts replaced (docs/proposals/procedural_layouts.md, step 8,
+procedural layouts replaced (docs/proposals/done/procedural_layouts.md, step 8,
 and the user's decision 10). It goes with the pictures
 (docs/proposals/stick_blocks.md, step 7); no block or other code imports it.
 

@@ -168,7 +168,6 @@ from ledare.layout.spacing import clearance as _clearance
 from ledare.layout.spacing import obstacles_of as _obstacles
 from ledare.layout.spacing import plate_obstacles as _plate_obstacles
 from ledare.layout.spacing import plate_problems as _plate_problems
-from ledare.layout.statements import block_same_metal_problem as _same_metal_problem
 from ledare.layout.statements import generated_problem as _generated_problem
 from ledare.layout.statements import mosfets as _mosfets
 from ledare.layout.statements import single_nets as _single_nets
@@ -1717,16 +1716,6 @@ class Layout:
             raise LayoutError(f"{name}: {error}") from error
         self._place_again(moved)
         return moved
-
-    def _same_metal_problem(self, statement: SameMetal) -> str:
-        """Why `statement` isn't stated of the schematic: a member that
-        isn't its MOSFET, or members that aren't one of its matched groups
-        that asks for the same metal (`EqualMetalCoverage`, which the
-        moderate and precise presets include), the intent that it serves;
-        "" if it can be stated."""
-        return _same_metal_problem(
-            self.schematic.module, self.schematic.name, self.cell.frozen, statement
-        )
 
     def _keep_routed_spacings(
         self, statements: Sequence[Spaced | Widened | SameMetal]

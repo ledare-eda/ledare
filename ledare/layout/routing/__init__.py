@@ -1,10 +1,10 @@
 """The routing IR's lowering on placed native geometry, as its clients call
-it, and the intent query that the inspection reads.
+it. The intent query that the inspection reads is assistance.py's
+`MatchedNets`.
 
 See docs/lowering.md for the supported boundary.
 """
 
-from ledare.layout.routing.assistance import MatchedNets as MatchedNets
 from ledare.layout.routing.lowered import DrawnGraph as DrawnGraph
 from ledare.layout.routing.lowered import lower as lower
 from ledare.layout.routing.lowered import objects_of as objects_of

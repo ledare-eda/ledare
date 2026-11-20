@@ -12,8 +12,8 @@ With them, the pure functions on them, which read no rows, no cell and no
 * what is wrong with a statement as written (`stated_problem`); with one
   stated in a block, from its schematic's module and its name, the PDK's
   rules (`Tech`) and what the block states already (`block_width_problem`,
-  `block_same_metal_problem`, `spaced_from_shield`,
-  `routed_width_problem`, `routed_spacing_problem`); and with a shape
+  `spaced_from_shield`, `routed_width_problem`,
+  `routed_spacing_problem`); and with a shape
   drawn as the block's routing (`generated_problem`);
 * what a block's statements state: the nets and the vias that keep single
   cuts, the vias that stand two and the mode of the cuts' choices
@@ -779,17 +779,6 @@ def mosfets(module: circuit_pb2.Module) -> dict[str, circuit_pb2.Mosfet]:
     """The MOSFETs of a schematic's `module`, by name."""
     devices = module.netlist.devices
     return {name: devices[i].mosfet for name, i in _core.mosfets(module)}
-
-
-def block_same_metal_problem(
-    module: circuit_pb2.Module, name: str, frozen: bool, statement: SameMetal
-) -> str:
-    """Why `statement` isn't stated of block `name`, whose schematic's module
-    is `module`, finished where `frozen`: a member that isn't its MOSFET, or
-    members that aren't one of its matched groups that asks for the same
-    metal (`EqualMetalCoverage`, which the moderate and precise presets
-    include), the intent that it serves; "" if it can be stated."""
-    return _core.block_same_metal_problem(module, name, frozen, statement)
 
 
 def routed_spacing_problem(

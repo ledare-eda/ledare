@@ -16,9 +16,8 @@ from ledare.schematic.schematic import Block
 class MatchedNets:
     """An intended pair from validated flat symmetry and direct parasitic scope.
 
-    Both construction forms validate: ``MatchedNets(block, net)`` and
-    ``MatchedNets.from_schematic(block, net)``. Matching groups alone do not
-    establish a pair. Partial mirrored-device intent and hierarchy are rejected.
+    ``MatchedNets(block, net)`` validates as it is made. Matching groups alone
+    do not establish a pair. Partial mirrored-device intent and hierarchy are rejected.
     Capacitance/resistance flags describe why the pair is eligible, not a claim
     that its geometry or parasitics match. Excluded capacitances stay excluded
     from electrical verification; this helper does not infer a routing technique.
@@ -80,7 +79,3 @@ class MatchedNets:
             ("images", MappingProxyType(images)),
         ):
             object.__setattr__(self, name, value)
-
-    @classmethod
-    def from_schematic(cls, block: Block, net: str) -> "MatchedNets":
-        return cls(block, net)

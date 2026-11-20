@@ -3,9 +3,9 @@
 //! number names one of `GEOMETRY`'s or `ELECTRICAL`'s properties, whose
 //! display names the Rust doesn't need; and what the rows' placement reads
 //! of them, which its request's derivation calls (rows/inputs.rs):
-//! `matched_members`, `resistance_critical`, `enclosed_as_matched` and
-//! `asking`, which sign-off reads in Python too, held alike by the
-//! circuit's parity test.
+//! `matched_members`, `resistance_critical` and `enclosed_as_matched`,
+//! which sign-off reads in Python too, held alike by the circuit's parity
+//! test, and `asking`, which no Python reads, held by this crate's tests.
 //!
 //! What the layout and sign-off read of intents.py besides
 //! (`speed_critical`, `forward_biased`, `aging_critical`), its presets,
@@ -24,7 +24,7 @@ use crate::devices::{self, Kind};
 use crate::modules::{intents, netlist};
 
 /// `GEOMETRY`'s properties, in its order.
-pub const GEOMETRY: [Geometry; 18] = [
+const GEOMETRY: [Geometry; 18] = [
     Geometry::UNIT_DEVICES,
     Geometry::GATE_DIRECTION,
     Geometry::PROXIMITY,

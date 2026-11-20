@@ -30,8 +30,8 @@ use circuit::{canonical, electrical, images, symmetry, validate};
 use circuit_rust_proto::ledare::{Device, NetPair, Package, Polarity, device, intent, module};
 use declarations_rust_proto::ledare::procedural::{Declarations, part};
 use parity_rust_proto::ledare::parity::{
-    Answers, Asked, Canonical, Carried, Covers, Encoded, Ending, Excluded, Exclusions, Expanded,
-    Images, KindFacts, Made, Members, ModuleHash, ModuleIntents, ModuleSymmetry, Problems, Sourced,
+    Answers, Canonical, Carried, Covers, Encoded, Ending, Excluded, Exclusions, Expanded, Images,
+    KindFacts, Made, ModuleHash, ModuleIntents, ModuleSymmetry, Problems, Sourced,
 };
 use pdk_classes::{MosfetSize, Pdk, PdkError};
 use procedural_finish::intents as declared;
@@ -280,8 +280,7 @@ fn made(declarations: &Declarations, pdks: &[Pdk]) -> Vec<Made> {
 /// port; each of its nets, in their order, with the devices that carry its
 /// current; and each dummy switch's ratio, in the intents' order. And what
 /// the rows' placement reads: its matched members, its resistance-critical
-/// nets and the devices enclosed as matched, sorted, and the groups that
-/// ask for each geometric property, in `GEOMETRY`'s order.
+/// nets and the devices enclosed as matched, sorted.
 fn module_intents(package: &Package) -> Vec<ModuleIntents> {
     let mut answers = Vec::new();
     for module in &package.modules {
@@ -328,20 +327,6 @@ fn module_intents(package: &Package) -> Vec<ModuleIntents> {
             matched_members: named(intents::matched_members(module)),
             resistance_critical: named(intents::resistance_critical(module)),
             enclosed_as_matched: named(intents::enclosed_as_matched(module)),
-            asking: intents::GEOMETRY
-                .iter()
-                .map(|&geometry| Asked {
-                    geometry: geometry as i32,
-                    groups: intents::asking(module, geometry)
-                        .into_iter()
-                        .map(|members| Members {
-                            members: named(members),
-                            ..Default::default()
-                        })
-                        .collect(),
-                    ..Default::default()
-                })
-                .collect(),
             ..Default::default()
         });
     }
