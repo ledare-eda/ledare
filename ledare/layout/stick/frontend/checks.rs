@@ -2018,7 +2018,7 @@ impl<'a> Checker<'a> {
                         }
                     }
                 }
-                StatementKind::NoEndPads { nets, layers } => {
+                StatementKind::NoEndPads { nets, layers, at } => {
                     for layer in layers {
                         if !metals.contains(layer) {
                             self.fail(range, format!("{layer:?} is none of the PDK's metals"));
@@ -2028,11 +2028,22 @@ impl<'a> Checker<'a> {
                         if std::ptr::eq(o, s) {
                             break;
                         }
-                        let StatementKind::NoEndPads { nets: n, layers: l } = &o.kind else {
+                        let StatementKind::NoEndPads {
+                            nets: n,
+                            layers: l,
+                            at: a,
+                        } = &o.kind
+                        else {
                             continue;
                         };
-                        let nets_meet =
-                            nets.is_empty() || n.is_empty() || nets.iter().any(|x| n.contains(x));
+                        // Two that name joins meet at a join that both name;
+                        // one that names joins meets one of nets at their
+                        // nets, as it releases the vias of its joins' nets.
+                        let nets_meet = if !at.is_empty() && !a.is_empty() {
+                            at.iter().any(|x| a.contains(x))
+                        } else {
+                            nets.is_empty() || n.is_empty() || nets.iter().any(|x| n.contains(x))
+                        };
                         let layers_meet = layers.is_empty()
                             || l.is_empty()
                             || layers.iter().any(|x| l.contains(x));
@@ -2050,7 +2061,7 @@ impl<'a> Checker<'a> {
                             continue;
                         }
                         let covered = statements.iter().any(|o| {
-                            matches!(&o.kind, StatementKind::NoEndPads { nets: n, layers: l }
+                            matches!(&o.kind, StatementKind::NoEndPads { nets: n, layers: l, .. }
                                 if same_layers(l) == same_layers(layers)
                                     && (n.is_empty() || n.iter().any(|x| x == image)))
                         });

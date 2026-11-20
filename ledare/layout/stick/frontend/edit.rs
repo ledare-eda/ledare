@@ -741,8 +741,11 @@ fn definitions(document: &Document) -> Vec<(String, Kind, Span)> {
     fn wire(found: &mut Vec<(String, Kind, Span)>, wire: &Labelled<Wire>) {
         add(found, &wire.label, Kind::Wire, wire.range);
         for join in wire.thing.joins.iter().flat_map(joins) {
-            if let Join::Via(via) = join {
-                add(found, &via.label, Kind::Via, via.range);
+            match join {
+                Join::Via(via) => add(found, &via.label, Kind::Via, via.range),
+                Join::Contacts(c) => add(found, &c.label, Kind::Join, c.range),
+                Join::Gate(g) => add(found, &g.label, Kind::Join, g.range),
+                Join::Column(_) | Join::End(_) => {}
             }
         }
     }
@@ -763,8 +766,11 @@ fn definitions(document: &Document) -> Vec<(String, Kind, Span)> {
     fn straps(found: &mut Vec<(String, Kind, Span)>, straps: &[Strap]) {
         for strap in straps {
             for join in strap.joins.iter().flat_map(joins) {
-                if let StrapJoin::Via(via) = join {
-                    add(found, &via.label, Kind::Via, via.range);
+                match join {
+                    StrapJoin::Via(via) => add(found, &via.label, Kind::Via, via.range),
+                    StrapJoin::Contacts(c) => add(found, &c.label, Kind::Join, c.range),
+                    StrapJoin::Gate(g) => add(found, &g.label, Kind::Join, g.range),
+                    StrapJoin::Name(_) => {}
                 }
             }
         }

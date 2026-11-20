@@ -64,6 +64,11 @@ struct Found {
     /// states, by the part's words and counts, innermost first, with the
     /// join's place.
     parts: BTreeMap<Words, (Option<Cuts>, Span)>,
+    /// Of each join at it, the whole's by no words and a part's by its
+    /// words and counts, the metals on which the `no_end_pads` that name it
+    /// (`at`) release its vias' rooms, together, or `None` where none names
+    /// it, with the join's place.
+    released: BTreeMap<Words, (Option<BTreeSet<String>>, Span)>,
     pin_end: bool,
 }
 
@@ -75,6 +80,12 @@ type Words = Vec<(PartEnd, i64)>;
 struct Points<'a> {
     ix: &'a Index<'a>,
     points: BTreeMap<Key, Found>,
+    /// The metals on which the `no_end_pads` whose `at` names a join
+    /// release its vias' rooms, by the join's place: the union of their
+    /// layers, a statement's every metal where it writes none.
+    released: BTreeMap<Span, BTreeSet<String>>,
+    /// The PDK's metals, a `no_end_pads`' layers where it writes none.
+    metals: BTreeSet<String>,
 }
 
 impl<'a> Points<'a> {
@@ -99,6 +110,7 @@ impl<'a> Points<'a> {
             what: what(),
             cuts: None,
             parts: BTreeMap::new(),
+            released: BTreeMap::new(),
             pin_end: false,
         });
         point.layers.extend(layers.iter().map(|l| l.to_string()));
@@ -106,6 +118,24 @@ impl<'a> Points<'a> {
         if cuts.is_some() {
             point.cuts = cuts;
             point.range = range;
+        }
+    }
+
+    /// Records at `key`'s point whether a `no_end_pads` releases the vias
+    /// of its join at `range`, a part's by its `words`. Two joins at one
+    /// point by the same words, as a wire's and a strap's on one set,
+    /// release the metals that either's statements do.
+    fn release(&mut self, key: &Key, words: Words, range: Span) {
+        let layers = self.released.get(&range).cloned();
+        let Some(point) = self.points.get_mut(key) else {
+            return;
+        };
+        match (point.released.get_mut(&words), layers) {
+            (Some((Some(had), _)), Some(layers)) => had.extend(layers),
+            (Some(_), None) => {}
+            (_, layers) => {
+                point.released.insert(words, (layers, range));
+            }
         }
     }
 
@@ -216,9 +246,34 @@ fn opposite(dir: Dir) -> Dir {
 /// The points of the variant.
 fn points<'a>(ix: &'a Index<'a>, facts: &'a Facts) -> Points<'a> {
     let v = ix.variant;
+    // A join that two statements name, on other metals, is released on
+    // both's, as G13 reads them together.
+    let metals: BTreeSet<String> = facts.pdk.metals.iter().cloned().collect();
+    let mut released: BTreeMap<Span, BTreeSet<String>> = BTreeMap::new();
+    for statement in &v.statements {
+        if let StatementKind::NoEndPads { layers, at, .. } = &statement.kind {
+            let layers: BTreeSet<String> = if layers.is_empty() {
+                metals.clone()
+            } else {
+                layers.iter().cloned().collect()
+            };
+            for join in at {
+                let range = match join {
+                    Released::Via(via) => v.thing(*via).range,
+                    Released::Join { range, .. } => *range,
+                };
+                released
+                    .entry(range)
+                    .or_default()
+                    .extend(layers.iter().cloned());
+            }
+        }
+    }
     let mut p = Points {
         ix,
         points: BTreeMap::new(),
+        released,
+        metals,
     };
     // Every row's contacts and gate straps, by net and half.
     for (f, lines) in ix.lines.iter().enumerate() {
@@ -395,6 +450,7 @@ fn wire_points(p: &mut Points, id: Id, wire: &Wire) {
                     || format!("{:?} at {} {on}", wire.net, v.name(column)),
                     Some(v.via(*via).cuts),
                 );
+                p.release(&key, Vec::new(), v.thing(*via).range);
                 key
             }
             Join::Contacts(Contacts {
@@ -436,12 +492,13 @@ fn wire_points(p: &mut Points, id: Id, wire: &Wire) {
                     || what,
                     whole,
                 );
+                let words = words(parts);
                 if !parts.is_empty()
                     && let Some(point) = p.points.get_mut(&key)
                 {
-                    let words = parts.iter().map(|part| (part.end, part.n)).collect();
-                    point.parts.insert(words, (*cuts, *range));
+                    point.parts.insert(words.clone(), (*cuts, *range));
                 }
+                p.release(&key, words, *range);
                 for dir in toward {
                     p.reach_row(*of, net, gate, opposite(dir));
                 }
@@ -633,6 +690,7 @@ fn rail_points(p: &mut Points, id: Id, rail: &Rail) {
                     || format!("{:?} at {} on {}", rail.net, v.name(column), v.name(id)),
                     Some(v.via(*via).cuts),
                 );
+                p.release(&key, Vec::new(), v.thing(*via).range);
                 keys.push(key);
             }
             RailJoin::Contacts(_) | RailJoin::Gate(_) => {
@@ -703,9 +761,40 @@ fn rail_points(p: &mut Points, id: Id, rail: &Rail) {
     });
 }
 
+/// The point of a row's set of contacts, or of gate straps, on the row's
+/// own line.
+fn set_key(of: Of, net: &str, gate: bool) -> Key {
+    (
+        Line::Line(of.band),
+        Place::Set(Set {
+            of,
+            net: net.to_string(),
+            gate,
+        }),
+    )
+}
+
+/// A part's words and counts, innermost first; none for a whole set.
+fn words(parts: &[Part]) -> Words {
+    parts.iter().map(|part| (part.end, part.n)).collect()
+}
+
 fn strap_points(p: &mut Points, strap: &Strap) {
     let v = p.ix.variant;
     let joins: Vec<&StrapJoin> = strap.joins.iter().flat_map(Item::joins).collect();
+    // A strap's join on contacts or gate straps makes a via at each, in its
+    // row, whatever the strap's line: a `no_end_pads` that names it releases
+    // them at the set's point, whose image's join it compares.
+    for join in &joins {
+        let (of, net, gate, parts, range) = match join {
+            StrapJoin::Contacts(c) => (c.of, &c.net, false, &c.parts, c.range),
+            StrapJoin::Gate(g) => (g.of, &g.net, true, &g.parts, g.range),
+            _ => continue,
+        };
+        for of in p.row_sets(of) {
+            p.release(&set_key(of, net, gate), words(parts), range);
+        }
+    }
     if Index::vertical(strap) {
         // Each contact and the thing facing it: upper first.
         let mut previous: Option<(Of, bool)> = None;
@@ -748,14 +837,15 @@ fn strap_points(p: &mut Points, strap: &Strap) {
             dirs.push(Dir::Right);
         }
         match join {
-            StrapJoin::Rail(Landing { rail, cuts, .. }) => {
+            StrapJoin::Rail(Landing { rail, cuts, range }) => {
                 // The front end refuses a landing that has no end.
                 let Some(side) = strap.landing_end(i) else {
                     continue;
                 };
                 let word = if side == Half::Left { "left" } else { "right" };
+                let key = (Line::Line(*rail), Place::RailEnd(*rail, side));
                 p.add(
-                    (Line::Line(*rail), Place::RailEnd(*rail, side)),
+                    key.clone(),
                     f,
                     &strap.net,
                     &[strap.layer.as_str(), "m1"],
@@ -764,13 +854,15 @@ fn strap_points(p: &mut Points, strap: &Strap) {
                     || format!("{:?} at {}'s {word} end", strap.net, v.name(*rail)),
                     Some(*cuts),
                 );
+                p.release(&key, Vec::new(), *range);
             }
             StrapJoin::Via(via) => {
                 let column = v.via(*via).column;
                 dirs.extend(p.vertical(column, line));
                 let c = v.column(column);
+                let key = (Line::Line(line), Place::Column(column));
                 p.add(
-                    (Line::Line(line), Place::Column(column)),
+                    key.clone(),
                     f,
                     &strap.net,
                     &[strap.layer.as_str(), c.layer.as_str()],
@@ -779,17 +871,11 @@ fn strap_points(p: &mut Points, strap: &Strap) {
                     || format!("{:?} at {} on {}", strap.net, v.name(column), v.name(line)),
                     Some(v.via(*via).cuts),
                 );
+                p.release(&key, Vec::new(), v.thing(*via).range);
             }
             StrapJoin::Contacts(c) => {
                 for of in p.row_sets(c.of) {
-                    let key = (
-                        Line::Line(of.band),
-                        Place::Set(Set {
-                            of,
-                            net: c.net.clone(),
-                            gate: false,
-                        }),
-                    );
+                    let key = set_key(of, &c.net, false);
                     if let Some(point) = p.points.get_mut(&key) {
                         point.dirs.extend(&dirs);
                         point.layers.insert(strap.layer.clone());
@@ -1014,6 +1100,63 @@ fn part_cuts(
     found
 }
 
+/// Of a point and its image under `s`, a diagnostic at each join of
+/// `point`'s whose vias a `no_end_pads` releases (`at`) where its image's
+/// join doesn't release them on the same layers: G13 pads mirror images
+/// alike or not at all, so a via and its image say the same of their end
+/// pads, as of their cuts, a part's image the image set's part of the same
+/// words and counts, as [`part_cuts`] reads it; under a `half_turn` about
+/// two sets, whose parts the text can't pair, a part's alone isn't
+/// compared, which the lowering's mirror groups hold.
+fn released_alike(
+    s: &Symmetry,
+    point: &Found,
+    other: &Found,
+    metals: &BTreeSet<String>,
+) -> Vec<Diagnostic> {
+    let mut found = Vec::new();
+    let say = |layers: &BTreeSet<String>| -> String {
+        if layers == metals {
+            "on every metal".to_string()
+        } else {
+            let layers: Vec<&str> = layers.iter().map(String::as_str).collect();
+            format!("on {}", layers.join(", "))
+        }
+    };
+    for (words, (layers, range)) in &point.released {
+        let Some(layers) = layers else {
+            continue;
+        };
+        if s.about.is_some() && !words.is_empty() {
+            continue;
+        }
+        let theirs = other.released.get(words);
+        if let Some((Some(l), _)) = theirs
+            && l == layers
+        {
+            continue;
+        }
+        let image = match theirs {
+            Some((Some(l), _)) => format!("whose vias it releases {}", say(l)),
+            Some((None, _)) => "whose vias no `no_end_pads` names".to_string(),
+            None if words.is_empty() => "which is joined in parts".to_string(),
+            None => "which doesn't join that part".to_string(),
+        };
+        found.push(Diagnostic::new(
+            *range,
+            format!(
+                "`no_end_pads` releases this join's vias {}, where its image under {}, {}, \
+                 {image}: G13 pads a via and its image alike, so a `no_end_pads` that names one \
+                 names the other, on the same layers",
+                say(layers),
+                s.kind.word(),
+                other.what
+            ),
+        ));
+    }
+    found
+}
+
 fn check_points(ix: &Index, facts: &Facts) -> Checked {
     let v = ix.variant;
     let p = points(ix, facts);
@@ -1052,6 +1195,7 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
                         None => "no `cuts`".to_string(),
                     };
                     diagnostics.extend(part_cuts(s, point, other, say));
+                    diagnostics.extend(released_alike(s, point, other, &p.metals));
                     if let (Some(mine), Some(theirs)) = (point.cuts, other.cuts)
                         && mine.is_some()
                         && mine != theirs

@@ -131,22 +131,42 @@ layout(
                     "M1 | M2",
                     above = [
                         t_M1_d_M10_d_pair := track(
-                            wire("M1.d", [contacts(left(pair), "M1.d"), m1d_trunk]),
-                            wire("M10.d", [contacts(right(pair), "M10.d"), m10d_trunk]),
+                            wire(
+                                "M1.d",
+                                [m1d_outer := outer(contacts(left(pair), "M1.d")), m1d_trunk],
+                                outer(inner(contacts(left(pair), "M1.d"), -1), -1),
+                                m1d_inner := inner(inner(contacts(left(pair), "M1.d"), -1)),
+                            ),
+                            wire(
+                                "M10.d",
+                                m10d_inner := inner(inner(contacts(right(pair), "M10.d"), -1)),
+                                outer(inner(contacts(right(pair), "M10.d"), -1), -1),
+                                [m10d_outer := outer(contacts(right(pair), "M10.d")), m10d_trunk],
+                            ),
                         ),
-                        t_tail_pair := track(wire("tail", [contacts(pair, "tail"), tail_trunk])),
+                        t_tail_pair := track(
+                            wire(
+                                "tail",
+                                [contacts(pair, "tail"), tail_pair_end := via(tail_trunk)],
+                            ),
+                        ),
                     ],
                     sd = "up",
                 ),
                 t_clk_tail := track(wire("clk", clk_left, gate(tail, "clk"), clk_right)),
                 t_inp_inn_pair := track(
-                    wire("inp", gate(pair, "inp"), inp),
-                    wire("inn", inn, gate(pair, "inn")),
+                    wire("inp", gate(pair, "inp"), inp_end := via(inp)),
+                    wire("inn", inn_end := via(inn), gate(pair, "inn")),
                 ),
                 tail := row(
                     "M0 | M0",
                     below = [
-                        t_tail_tail := track(wire("tail", [contacts(tail, "tail"), tail_trunk])),
+                        t_tail_tail := track(
+                            wire(
+                                "tail",
+                                [contacts(tail, "tail"), tail_tail_end := via(tail_trunk)],
+                            ),
+                        ),
                     ],
                     sd = "down",
                 ),
@@ -212,8 +232,8 @@ layout(
             when = gf180,
         ),
         no_end_pads(
-            nets = ["inn", "inp", "tail"],
             layers = ["m3"],
+            at = [tail_pair_end, tail_tail_end, inp_end, inn_end],
             why = """
                 inp's, the tail's and inn's m3 lines end between the inputs' pins, 1.18 um apart,
                 with no room for their end pads
@@ -221,8 +241,8 @@ layout(
             when = gf180,
         ),
         no_end_pads(
-            nets = ["M1.d", "M10.d"],
             layers = ["m2"],
+            at = [m1d_outer, m1d_inner, m10d_outer, m10d_inner],
             why = """
                 M1's and M10's drain collectors' ends stand over the tail's collector, whose second
                 cuts need their rooms with the pair at the least from vss2

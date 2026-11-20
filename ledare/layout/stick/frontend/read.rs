@@ -1263,6 +1263,7 @@ impl<'t> Reader<'t> {
                 let (of, net, cuts, range) = self.contacts_args(call)?;
                 let of = self.of(of, "`contacts`' `of` on a rail")?;
                 Some(RailJoin::Contacts(Contacts {
+                    label: None,
                     of,
                     net,
                     cuts,
@@ -1285,15 +1286,10 @@ impl<'t> Reader<'t> {
         const SIG: Sig = sig(&["column"], None, &[("cuts", false)], false);
         let args = self.bind(call, "via", &SIG)?;
         let cuts = self.optional(&args, "cuts");
-        // A labelled via is a column's, which a statement names: no
-        // statement names a strap's landing on a rail.
-        let column: Ref<K> = if label.is_some() {
-            let column: Ref<kinds::Column> =
-                self.reference(args.positional[0], "`via`'s `column`")?;
-            Ref::new(column.name, column.range)
-        } else {
-            self.reference(args.positional[0], "`via`'s `column`")?
-        };
+        // A labelled via is a statement's to name: a column's, or in a
+        // strap's joins a landing on a rail too, whose via `no_end_pads`'
+        // `at` names.
+        let column: Ref<K> = self.reference(args.positional[0], "`via`'s `column`")?;
         if label.is_none() && cuts.is_none() {
             return Some(Err(column));
         }
@@ -1556,20 +1552,20 @@ impl<'t> Reader<'t> {
         let range = span(expr.range());
         match word {
             "inner" | "outer" => {
-                self.unlabelled(&label, word);
-                self.part_join(call)
+                let join = self.part_join(call)?;
+                Some(self.join_labelled(label, join))
             }
             "via" => Some(match self.via(label, call, range)? {
                 Ok(via) => Join::Via(via),
                 Err(column) => Join::Column(column),
             }),
             "contacts" => {
-                self.unlabelled(&label, word);
-                Some(Join::Contacts(self.contacts(call)?))
+                let join = Join::Contacts(self.contacts(call)?);
+                Some(self.join_labelled(label, join))
             }
             "gate" => {
-                self.unlabelled(&label, word);
-                Some(Join::Gate(self.gate(call)?))
+                let join = Join::Gate(self.gate(call)?);
+                Some(self.join_labelled(label, join))
             }
             _ => {
                 self.unlabelled(&label, word);
@@ -1579,10 +1575,23 @@ impl<'t> Reader<'t> {
         }
     }
 
+    /// `join`, a `contacts` or `gate` join or a part of one, with `label`,
+    /// a join's, which a statement names (`no_end_pads`' `at`).
+    fn join_labelled(&mut self, label: Option<Spanned<String>>, mut join: Join) -> Join {
+        let label = self.label(label, Kind::Join);
+        match &mut join {
+            Join::Contacts(c) => c.label = label,
+            Join::Gate(g) => g.label = label,
+            _ => unreachable!("a join on contacts or gate straps"),
+        }
+        join
+    }
+
     fn contacts(&mut self, call: &ExprCall) -> Option<Contacts> {
         let (of, net, cuts, range) = self.contacts_args(call)?;
         let of = self.contacts_of(of, "`contacts`' `of`")?;
         Some(Contacts {
+            label: None,
             of,
             net,
             cuts,
@@ -1595,6 +1604,7 @@ impl<'t> Reader<'t> {
         let (of, net, cuts, range) = self.contacts_args(call)?;
         let of = self.of(of, "`gate`'s `of`")?;
         Some(Gate {
+            label: None,
             of,
             net,
             cuts,
@@ -1738,17 +1748,54 @@ impl<'t> Reader<'t> {
                 },
             ),
             "contacts" => {
-                self.unlabelled(&label, word);
-                Some(StrapJoin::Contacts(self.contacts(call)?))
+                let join = Join::Contacts(self.contacts(call)?);
+                Some(match self.join_labelled(label, join) {
+                    Join::Contacts(c) => StrapJoin::Contacts(c),
+                    _ => unreachable!("a `contacts` join"),
+                })
             }
             _ => {
-                self.unlabelled(&label, word);
-                Some(StrapJoin::Gate(self.gate(call)?))
+                let join = Join::Gate(self.gate(call)?);
+                Some(match self.join_labelled(label, join) {
+                    Join::Gate(g) => StrapJoin::Gate(g),
+                    _ => unreachable!("a `gate` join"),
+                })
             }
         }
     }
 
     // Statements.
+
+    /// `no_end_pads`' `at`, a list of the labels of joins whose vias it
+    /// releases, `via(...)` joins or joins on contacts or gate straps; with
+    /// `nets` too, `with_nets`, refused, as `at` gives its nets.
+    fn released(&mut self, at: &Py, with_nets: bool) -> Option<Vec<Ref<kinds::Released>>> {
+        let what = "`no_end_pads`' `at`";
+        let Py::List(list) = at else {
+            return self.fail(
+                span(at.range()),
+                format!("{what} is a list of labels of joins, `[a, b]`"),
+            );
+        };
+        if list.elts.is_empty() {
+            return self.fail(
+                span(list.range),
+                format!("{what} names no join: leave it out to release every via of the nets"),
+            );
+        }
+        if with_nets {
+            self.error(
+                span(list.range),
+                "`no_end_pads` with `at` releases the vias of the joins that it names, whose \
+                 nets are its: write `nets` or `at`, not both",
+            );
+        }
+        let mut found = Vec::new();
+        for elt in &list.elts {
+            found.push(self.reference(elt, what)?);
+        }
+        Some(found)
+    }
 
     fn nets(&mut self, expr: Option<&Py>, word: &str) -> Vec<(Spanned<String>, Spanned<String>)> {
         let Some(expr) = expr else {
@@ -1947,9 +1994,13 @@ impl<'t> Reader<'t> {
         self.unlabelled(&label, word);
         let signature = match word {
             "spacing" => sig(&["a", "b"], None, &[("times", true)], true),
-            "least_spaces" | "no_end_pads" => {
-                sig(&[], None, &[("nets", false), ("layers", false)], true)
-            }
+            "least_spaces" => sig(&[], None, &[("nets", false), ("layers", false)], true),
+            "no_end_pads" => sig(
+                &[],
+                None,
+                &[("nets", false), ("layers", false), ("at", false)],
+                true,
+            ),
             "clear" => Sig {
                 required: 1,
                 ..sig(&["first", "last"], None, &[], true)
@@ -2000,10 +2051,18 @@ impl<'t> Reader<'t> {
                 nets: self.optional(&args, "nets"),
                 layers: self.optional(&args, "layers"),
             },
-            "no_end_pads" => StatementKind::NoEndPads {
-                nets: self.optional(&args, "nets"),
-                layers: self.optional(&args, "layers"),
-            },
+            "no_end_pads" => {
+                let nets = self.optional(&args, "nets");
+                let at = match args.keyword("at") {
+                    Some(at) => self.released(at, nets.is_some())?,
+                    None => Vec::new(),
+                };
+                StatementKind::NoEndPads {
+                    nets,
+                    layers: self.optional(&args, "layers"),
+                    at,
+                }
+            }
             "clear" => {
                 let first = self.reference(p[0], &what("first"));
                 let last = match given(p.get(1).copied()) {

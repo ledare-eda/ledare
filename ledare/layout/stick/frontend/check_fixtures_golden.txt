@@ -666,6 +666,60 @@ rail_gates.stk:13:39: `bottom` names `pair`, which `bottom` can't: a rail's cont
                 bottom := rail("vss", gate(pair, "vss")),
                                       ^^^^^^^^^^^^^^^^^
 
+== released.stk
+passes on: 
+released.stk:28:35: `no_end_pads` releases this join's vias on m2, where its image under mirror_x, "tail" at `pair`'s contacts of "tail" in its right half on `t_missing`, whose vias no `no_end_pads` names: G13 pads a via and its image alike, so a `no_end_pads` that names one names the other, on the same layers (in gf180mcuD, sky130A)
+                        tail_l := inner(contacts(left(pair), "tail")),
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+released.stk:37:44: `no_end_pads` releases this join's vias on m2, where its image under mirror_x, "outp" at `pair`'s contacts of "outp" in its right half on `t_unlike`, whose vias it releases on m3: G13 pads a via and its image alike, so a `no_end_pads` that names one names the other, on the same layers (in gf180mcuD, sky130A)
+                    wire("outp", outp_l := contacts(left(pair), "outp")),
+                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+released.stk:38:44: `no_end_pads` releases this join's vias on m3, where its image under mirror_x, "outp" at `pair`'s contacts of "outp" in its left half on `t_unlike`, whose vias it releases on m2: G13 pads a via and its image alike, so a `no_end_pads` that names one names the other, on the same layers (in gf180mcuD, sky130A)
+                    wire("outp", outp_r := contacts(right(pair), "outp")),
+                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+released.stk:42:33: `no_end_pads` releases this join's vias on m2, where its image under mirror_x, "inp" at `inp_r` on `t_gate`, whose vias no `no_end_pads` names: G13 pads a via and its image alike, so a `no_end_pads` that names one names the other, on the same layers (in gf180mcuD, sky130A)
+                    wire("inp", inp_l_via := via(inp_l), gate(left(pair), "inp")),
+                                ^^^^^^^^^^^^^^^^^^^^^^^
+released.stk:53:9: "inp"'s image under the schematic's pairs, "inn", needs the same `no_end_pads` on the same layers (in gf180mcuD, sky130A)
+        no_end_pads(
+        ^^^^^^^^^^^^
+released.stk:58:9: "outp"'s image under the schematic's pairs, "outn", needs the same `no_end_pads` on the same layers (in gf180mcuD, sky130A)
+        no_end_pads(layers = ["m3"], at = [outp_r], why = "on another layer"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+released.stk:59:9: another `no_end_pads` covers some of the same nets on the same layers: a line's end pads are released by one statement (in gf180mcuD, sky130A)
+        no_end_pads(nets = ["outn"], layers = ["m2"], why = "outn's every via"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== released_landing.stk
+passes on: 
+released_landing.stk:20:20: `landing` is a strap's landing on a rail, which the rail's end holds: `left_of` orders no landing (in gf180mcuD, sky130A)
+        left_of(a, landing),
+                   ^^^^^^^
+
+== released_terminal.stk
+passes on: 
+released_terminal.stk:14:43: `no_end_pads` releases this join's vias on m2, where its image under mirror_y, `lower`'s contacts of "mid", whose vias no `no_end_pads` names: G13 pads a via and its image alike, so a `no_end_pads` that names one names the other, on the same layers (in gf180mcuD, sky130A)
+                strap("mid", upper_mid := contacts(upper, "mid"), mid_col, layer = "m2"),
+                                          ^^^^^^^^^^^^^^^^^^^^^^
+
+== released_terminal_vertical.stk
+passes on: 
+released_terminal_vertical.stk:15:34: `no_end_pads` releases this join's vias on m2, where its image under mirror_y, `lower`'s contacts of "mid", whose vias no `no_end_pads` names: G13 pads a via and its image alike, so a `no_end_pads` that names one names the other, on the same layers (in gf180mcuD, sky130A)
+                    upper_mid := contacts(upper, "mid"),
+                                 ^^^^^^^^^^^^^^^^^^^^^^
+
+== released_union.stk
+passes on: gf180mcuD, sky130A
+
+== released_union_refused.stk
+passes on: 
+released_union_refused.stk:14:35: `no_end_pads` releases this join's vias on m2, m3, where its image under mirror_x, "tail" at `pair`'s contacts of "tail" in its right half on `t_tail`, whose vias it releases on m3: G13 pads a via and its image alike, so a `no_end_pads` that names one names the other, on the same layers (in gf180mcuD, sky130A)
+                        tail_l := inner(contacts(left(pair), "tail")),
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+released_union_refused.stk:18:35: `no_end_pads` releases this join's vias on m3, where its image under mirror_x, "tail" at `pair`'s contacts of "tail" in its left half on `t_tail`, whose vias it releases on m2, m3: G13 pads a via and its image alike, so a `no_end_pads` that names one names the other, on the same layers (in gf180mcuD, sky130A)
+                        tail_r := inner(contacts(right(pair), "tail")),
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == rows.stk
 passes on: 
 rows.stk:12:36: `pair` has no contact of "vdd" (in gf180mcuD, sky130A)

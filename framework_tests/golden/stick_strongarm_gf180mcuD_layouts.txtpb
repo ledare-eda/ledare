@@ -15,28 +15,28 @@
 entries {
   name: "strongarm gf180mcuD"
   drawn {
-    sha256: "e7a2cfd5f55783692e7df17813e23fe214e129cae7f7cf58c3fa1e73747875a7"
-    shapes: 1289
+    sha256: "a77784d836a08796fa1efe6f1aa239f7ee8c397c14b1c511448f42983590bde7"
+    shapes: 1301
     pins: 11
     cells: 1
     bbox { x0: -7.5 y0: -0.36 x1: 7.5 y1: 20.575 }
     description_sha256: "1b52d8f3ceac50bc8db2d6dca53f31da133afe67900e9835fc30f1d26c5b2259"
     pins_sha256: "2254ac04839edecbc7a9f378677d36a8d018024354ea38eba26cbd3e24fc589c"
-    shapes_sha256: "4e4b43f6e0da0b2acecf2c4c9da7928a91f26d8dd4c159cee6d698ae11734834"
-    other_sha256: "0fd7acfbdcc5083a5bd21bc204b4b69b153b833f327748765a628b2471c60989"
+    shapes_sha256: "69ce157b7b3689056d852bffeb65a555765a70d33278d4a2c14e22b59178539a"
+    other_sha256: "303595ed48f097c5a97d08b221b923b228658abb998c1e2cf16d7e169deb45e9"
   }
 }
 entries {
   name: "strongarm_four_tracks gf180mcuD"
   drawn {
-    sha256: "368a61dc9b608db93f81179fd32479b71327c963d282e45a95017625bf78c9f1"
-    shapes: 1341
+    sha256: "500e1e133834e2ad207b97e9ccc547932676966d8ffb80a53ba61040d5439967"
+    shapes: 1353
     pins: 11
     cells: 1
     bbox { x0: -7.5 y0: -0.36 x1: 7.5 y1: 21.255 }
     description_sha256: "1b52d8f3ceac50bc8db2d6dca53f31da133afe67900e9835fc30f1d26c5b2259"
     pins_sha256: "ddce8cd7f5e9ddf36461ebd57dd577df08af2d71c37b5cef49aebb5908bfb64f"
-    shapes_sha256: "bb20d0922f4fbf4bc57fd72ac36d4b00f715bc27151a43526d055b8579d6584a"
-    other_sha256: "1cf0be49720d1f65eb4fafdbffefb1db9460b291b8ea8a380c10d89a8d96a1ba"
+    shapes_sha256: "f4103d787779c361a28342e8b768449a1d30a416f01c10e42c19028a8bdd7dac"
+    other_sha256: "b2448946d4cfd7aa2c3e45536c2c7327362f1e27ae5632a3d9b9a5c676857d67"
   }
 }

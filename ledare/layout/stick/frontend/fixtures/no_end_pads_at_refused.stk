@@ -1,0 +1,22 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair),
+                a := column("inp"),
+                right_end(pair),
+            ],
+            rows = [
+                t := track(wire("inp", gates := gate(pair, "inp"), inp_via := via(a))),
+                pair := row("M1 M2", sd = "up"),
+            ],
+        ),
+    ],
+    statements = [
+        no_end_pads(layers = ["m2"], at = inp_via, why = "not a list"),
+        no_end_pads(layers = ["m2"], at = [], why = "no join"),
+        no_end_pads(nets = ["inp"], layers = ["m2"], at = [gates], why = "nets and at"),
+        no_end_pads(layers = ["m2"], at = [a, t], why = "a column and a track"),
+        no_end_pads(layers = ["m2"], at = [via(a)], why = "a definition"),
+    ],
+)

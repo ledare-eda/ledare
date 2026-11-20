@@ -1,0 +1,41 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, pair, bottom),
+                right_end(top, pair, bottom),
+            ],
+            rows = [
+                top := rail("vdd"),
+                t_tail := track(
+                    wire(
+                        "tail",
+                        tail_out_l := outer(contacts(left(pair), "tail"), -1),
+                        tail_in_l := inner(contacts(left(pair), "tail")),
+                    ),
+                    wire(
+                        "tail",
+                        tail_in_r := inner(contacts(right(pair), "tail")),
+                        tail_out_r := outer(contacts(right(pair), "tail"), -1),
+                    ),
+                ),
+                pair := row("M1 M2 | M2 M1", sd = "up"),
+                bottom := rail("vss"),
+            ],
+            symmetry = [
+                mirror_x(),
+            ],
+        ),
+    ],
+    statements = [
+        no_end_pads(layers = ["m2"], at = [tail_in_l], why = "one statement on m2"),
+        no_end_pads(layers = ["m3"], at = [tail_in_l], why = "another on m3"),
+        no_end_pads(layers = ["m3", "m2"], at = [tail_in_r], why = "its image on both"),
+        no_end_pads(at = [tail_out_l], why = "every metal"),
+        no_end_pads(
+            layers = ["m1", "m2", "m3", "m4", "m5"],
+            at = [tail_out_r],
+            why = "every metal, listed",
+        ),
+    ],
+)

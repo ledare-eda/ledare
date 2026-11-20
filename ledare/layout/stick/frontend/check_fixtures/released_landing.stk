@@ -1,0 +1,22 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                a := column("vss"),
+                left_end(pair, ground),
+                right_end(pair, ground),
+            ],
+            rows = [
+                pair := row("M1 M2", sd = "down"),
+                ground := rail("vss"),
+            ],
+            straps = [
+                strap("vss", a, landing := via(ground), layer = "m2"),
+            ],
+        ),
+    ],
+    statements = [
+        no_end_pads(layers = ["m2"], at = [landing], why = "the landing's end stands near a"),
+        left_of(a, landing),
+    ],
+)

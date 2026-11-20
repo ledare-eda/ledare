@@ -455,6 +455,7 @@ _LOWERED = [
     "order_unpassing",
     "mirror_x",
     "mirror_y",
+    "no_end_pads_at",
     "over",
     "over_shared",
     "part_cuts_lowered",

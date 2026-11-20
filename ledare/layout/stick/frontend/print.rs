@@ -464,24 +464,30 @@ fn contacts_of(of: &ContactsOf) -> P {
 }
 
 fn contacts<O>(contacts: &Contacts<O>, of: impl Fn(&O) -> P) -> P {
-    parts(
-        call(
-            "contacts",
-            vec![of(&contacts.of), string(&contacts.net)],
-            Keywords::new().formula("cuts", &contacts.cuts).done(),
+    labelled(
+        &contacts.label,
+        parts(
+            call(
+                "contacts",
+                vec![of(&contacts.of), string(&contacts.net)],
+                Keywords::new().formula("cuts", &contacts.cuts).done(),
+            ),
+            &contacts.parts,
         ),
-        &contacts.parts,
     )
 }
 
 fn gate(gate: &Gate) -> P {
-    parts(
-        call(
-            "gate",
-            vec![of(&gate.of), string(&gate.net)],
-            Keywords::new().formula("cuts", &gate.cuts).done(),
+    labelled(
+        &gate.label,
+        parts(
+            call(
+                "gate",
+                vec![of(&gate.of), string(&gate.net)],
+                Keywords::new().formula("cuts", &gate.cuts).done(),
+            ),
+            &gate.parts,
         ),
-        &gate.parts,
     )
 }
 
@@ -698,10 +704,14 @@ fn statement(statement: &Statement) -> P {
             Vec::new(),
             k.formula("nets", nets).formula("layers", layers),
         ),
-        StatementKind::NoEndPads { nets, layers } => (
+        StatementKind::NoEndPads { nets, layers, at } => (
             "no_end_pads",
             Vec::new(),
-            k.formula("nets", nets).formula("layers", layers),
+            k.formula("nets", nets).formula("layers", layers).entries(
+                "at",
+                at.iter().map(name).collect(),
+                false,
+            ),
         ),
         StatementKind::Clear { first, last } => {
             let mut args = vec![name(first)];

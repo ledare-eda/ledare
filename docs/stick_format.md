@@ -219,6 +219,7 @@ Composite:
 | `Column` | `column(...)` | always |
 | `Wire` | `wire(...)` | where a statement names it |
 | `Via` | `via(...)` | where a statement names it |
+| `Join` | `contacts(...)`, `gate(...)` or a part of one, as a wire's or a strap's join | where a statement names it |
 | `Frame` | `frame(...)` | where a statement names it |
 
 Unions of kinds that the signatures use:
@@ -229,6 +230,7 @@ Unions of kinds that the signatures use:
 - `Orderable` = `Column` | `Track` | `Wire` | `Via`: what `left_of` and `above`
   name.
 - `GapEnd` = `Band` | `Frame`.
+- `Via | Join`: what `no_end_pads`' `at` names, joins whose vias it releases.
 
 ### References made by reference words
 
@@ -421,9 +423,13 @@ A switch is a formula of type `Bool`. `when` names switches and nothing else.
 | `n = formula` | a formula | at the top of the file | below its binding | once | at least once |
 | `n := row(...)`, `resistors`, `capacitors`, `rail`, `track`, `column` | a thing | at its definition | in the whole file | always | any number of times |
 | `n := wire(...)`, `via`, `frame` | a thing | at its definition | in the whole file | only where a statement names it | at least once |
+| `n := contacts(...)`, `gate`, `inner`, `outer`, as a wire's or a strap's join | a join | at its definition | in the whole file | only where a statement names it | at least once |
 
 Nothing else is bound: not statements, straps, `left_end` or `right_end`
-entries, sets of contacts, `contacts` or `gate` joins.
+entries, sets of contacts, a rail's `contacts` or `gate` joins. A join's label
+names the vias that it makes, and only `no_end_pads`' `at` names one (see
+[Other statements](#other-statements)); on a part of a set it stands on the
+outermost word, `m1d_inner := inner(inner(contacts(left(pair), "M1.d"), -1))`.
 
 - All bound names share one namespace, so a name's kind follows from its
   binding. A thing is known above its label too: `left_end(pair)` in `columns`
@@ -849,7 +855,7 @@ join to its rightmost. The joins:
 | -- | -- |
 | a column of the wire's net | The column is joined to the wire where they cross. |
 | `contacts(row, net)` | Every source/drain contact of `net` in `row`. Each is strapped on metal 1 straight up or down to the wire. |
-| `via(column, cuts = )` | The same join with a column of the wire's net, written so where it says something of its own via or where a statement names it (`tail_via := via(tail_left)`). Without either it is written as the column's bare name, and reads as it. |
+| `via(column, cuts = )` | The same join with a column of the wire's net, written so where it says something of its own via or where a statement names it (`tail_via := via(tail_left)`, which `left_of`, `above` and `no_end_pads`' `at` name). Without either it is written as the column's bare name, and reads as it. |
 | `gate(row, net)` | One via on each gate strap of `net` in `row`. A gate strap is what a `net.g` label counts as one gate contact today; neighbouring gates on one net share one strap. |
 | `inner(contacts(left(row), net), n)`, `outer(gate(...), n)` | The part's contacts or gate straps alone, beside its complement (see [Joins on parts](#joins-on-parts)). |
 | `end()` | The wire ends here at nothing (see [Free ends](#free-ends)). |
@@ -1130,8 +1136,9 @@ says something of its own via, the room for its cuts, as `via(column, cuts = )`
 is a join with a column (see [Stating a choice](#stating-a-choice)): the voltage
 divider's vss strap lands on its row's body with two cuts side by side on
 gf180mcuD, `via(body, cuts = "two_x" if gf180 else None)`. Without `cuts` it is
-written as the rail's bare name, and reads as it. It takes no label: no
-statement names a landing, which its end holds already.
+written as the rail's bare name, and reads as it. It takes a label where
+`no_end_pads`' `at` names its via (see [Other statements](#other-statements)),
+and `left_of` and `above` name no landing, which its end holds already.
 
 ### Edges and pins
 
@@ -1348,7 +1355,13 @@ What follows from the statements:
 ```
 spacing(a: F<List[Net]>, b: F<List[Net]>, *, times: F<Int>) -> Statement
 least_spaces(*, nets: F<List[Net]>? = [], layers: F<List[PdkLayer]>? = [], why: Text) -> Statement
-no_end_pads(*, nets: F<List[Net]>? = [], layers: F<List[PdkLayer]>? = [], why: Text) -> Statement
+no_end_pads(
+    *,
+    nets: F<List[Net]>? = [],
+    layers: F<List[PdkLayer]>? = [],
+    at: [Ref<Via | Join>] = [],
+    why: Text,
+) -> Statement
 clear(first: Ref<Band>, last: Ref<Band>? = None) -> Statement
 same_metal(devices: F<List[Device]>, *, coverage: F<Coverage>) -> Statement
 width(nets: F<List[Net]>, value: F<Int?>, *, layers: F<List[Layer]>? = None) -> Statement
@@ -1364,7 +1377,8 @@ require(test: F<Bool>, *, why: Text) -> Statement
 | -- | -- |
 | `spacing(nets, nets, times = k)` | Wires of the first nets stand at least `k` times each metal's least space from those of the second, from m2 up: today's technique. |
 | `least_spaces(nets = [...], layers = [...], why = "...")` | Today's technique of that name: two nets' metal on the named layers may stand at the PDK's least space, where the layout draws it at Ledare's relaxed space otherwise; with `nets`, only where one of the two is of those nets. `"poly"` or `"diff"`, with no nets and no metal, keeps the rows' own figures at the least. |
-| `no_end_pads(nets = [...], layers = [...], why = "...")` | Today's statement of that name, of nets and layers: G13 draws no end pad at the cuts of those nets' lines on those metals, and the lowering keeps no room for one ([decisions/routing.md](decisions/routing.md#routing-statements), "The lowering keeps the room of the end pad ..."). A diagram can't yet name the vias of a join, as today's `no_end_pads(..., at = ...)` names a routing's: a keyword of its own on a join, as `cuts` is, is to come. |
+| `no_end_pads(nets = [...], layers = [...], why = "...")` | Today's statement of that name, of nets and layers: G13 draws no end pad at the cuts of those nets' lines on those metals, and the lowering keeps no room for one ([decisions/routing.md](decisions/routing.md#routing-statements), "The lowering keeps the room of the end pad ..."). |
+| `no_end_pads(layers = [...], at = [a, b], why = "...")` | The same at the vias of the joins that it names alone, today's `no_end_pads(..., at = ...)`: the vias that each join makes, which its `cuts` would name (see [Stating a choice](#stating-a-choice)), a `via` join's on its column, a strap's landing's on its rail, and a `contacts` or `gate` join's, or a part's, at each of its contacts or gate straps, the station of a column that rises from one among them. Its nets are its joins', so it takes no `nets`. G13 pads every other end of those nets, and the lowering keeps their rooms. A join and its image under a symmetry statement are named alike, on the same layers: G13 pads mirror images alike or not at all. |
 | `clear(row)`, `clear(first, last)` | No wire or column passes over the row except those of nets that its own transistors (dummies too) are on. With two names: over everything from `first` to `last` in `rows`, rails and channels too, except those of nets that the transistors and rails from `first` to `last` are on. |
 | `same_metal(devices, coverage = "none")` | Today's technique of that name, for the members of one matched group of the schematic's that asks for the same metal (`EqualMetalCoverage`): no metal over their gates (`"none"`), or the same share of each one's gates under each metal, within 1 % (`"equal"`). |
 | `width(nets, value, layers = [...])` | Wires, columns and straps of those nets have that width, more than 0 nm, on the metals from m2 up that `layers` names, or without `layers` on all of them. |
@@ -1594,11 +1608,15 @@ today, as below.
   Not OK with each statement's count and `why` where there are some. A statement
   of `"poly"` or `"diff"` is rated Not OK on a line of its own, with its cells
   and `why`.
-- **`no_end_pads(nets = [...], layers = [...], why = ...)`.** `resolve`: the
-  layers, two statements over one line, and images. The lowering: it keeps no
-  room for the end pads of the cuts of those nets' lines on those metals. G13:
-  it draws none there. Sign-off: their DMF.5 findings show as
-  `Accepts no_end_pads (count): <why>`.
+- **`no_end_pads(nets = [...], layers = [...], at = [...], why = ...)`.**
+  `resolve`: the layers, two statements over one line, and images, of the
+  schematic's pairs and, of the joins that `at` names, of the symmetry
+  statements. The expansion: the vias of the joins that `at` names, by their
+  names in the graph, and a join that makes none refused. The lowering: it keeps
+  no room for the end pads of the cuts of those nets' lines on those metals, or
+  of those vias alone with `at`, and refuses a via named without its mirror
+  images, or released on other metals than they are. G13: it draws none there.
+  Sign-off: their DMF.5 findings show as `Accepts no_end_pads (count): <why>`.
 - **`single_cuts(nets)` and `cuts = `.** `resolve`: the nets, no join of theirs
   with `cuts`, and partners and images alike. The lowering: it states them
   before it draws, makes no room for a second cut on those nets or at a `"one"`
@@ -1701,20 +1719,22 @@ those checks in some variants.
   `why`'s block that holds a `\`, or is raw, `r"""` (see
   [Formatting](#formatting));
 - what the signatures exclude: a row, passive row, rail, track or column without
-  its label; a label on what makes no thing (a strap, a statement, `contacts`,
-  `left_end`, ...); `end()` inside brackets; brackets inside brackets, or among
-  a rail's joins; `pin = [...]` of other than two names; a positional parameter
-  written as a keyword; `turned` on a row of capacitors, which says why (see
-  [Passive rows](#passive-rows));
+  its label; a label on what makes no thing (a strap, a statement, a rail's
+  `contacts`, `left_end`, ...); `end()` inside brackets; brackets inside
+  brackets, or among a rail's joins; `pin = [...]` of other than two names; a
+  positional parameter written as a keyword; `turned` on a row of capacitors,
+  which says why (see [Passive rows](#passive-rows));
+- a `no_end_pads`' `at` that isn't a list of labels, or is empty, or written
+  with `nets`;
 - strings written side by side, which Python joins, and an escape of a lone
   surrogate (`\ud800` to `\udfff`), which a string can't hold;
 - an integer literal beyond 64 bits, and a number that isn't an integer;
 - `p()` alone, and a field read through a message field that may be unset;
 - a part, `inner(...)` or `outer(...)`, of a whole row's contacts or gate
   straps, where it is of a half's (see [Halves](#halves)); a part of anything
-  but `contact_set`, `contacts`, `gate` or a part, a labelled one, and a part
-  among a rail's or a strap's joins; an `above` that names contacts; a `left_of`
-  between two sets of contacts, or with `layers` and a set.
+  but `contact_set`, `contacts`, `gate` or a part, and a part among a rail's or
+  a strap's joins; an `above` that names contacts; a `left_of` between two sets
+  of contacts, or with `layers` and a set.
 
 ### Each variant checks
 
@@ -1868,8 +1888,14 @@ These need the variant's parameters, its PDK and its schematic:
   lets pass; a list of layers is read as a set; a net's image under the
   schematic's pairs is covered on the same layers.
 - **No end pads:** a `no_end_pads`' `layers` are the PDK's metals; no two of
-  them cover one net on one layer; a net's image under the schematic's pairs is
-  covered on the same layers.
+  them cover one net on one layer, or with `at` one join, or one that names
+  joins and one of nets a join's net; a net's image under the schematic's pairs
+  is covered on the same layers; a join that `at` names exists, and its image
+  under each symmetry statement that gives it one, the image set's part of the
+  same words and counts for a part, is named on the same layers, a join's layers
+  being those of every statement that names it, a statement's every metal where
+  it writes none, a strap's joins on a row's terminals included; `left_of` and
+  `above` name no strap's landing.
 
 A diagram that passes these can still be refused where a statement needs the
 placed rows or the PDK's figures, by the expansion, the lowering or `finish`

@@ -535,6 +535,26 @@ against their blocks.
      `stick_pictures_test` pins that difference no longer; its heads' two
      landings stay pinned, as `cuts` is room in one via.
 
+   - Built, before the StrongARM's port: a diagram's `no_end_pads` of the vias
+     of joins that it names by their labels, `at = [...]`, today's `at` of the
+     routing's vias (stick_format.md, "Other statements"; decisions/routing.md,
+     "A stick diagram's `no_end_pads` names the vias that it releases by the
+     labels of joins, ..."): a join on contacts or gate straps, or a part of
+     one, takes a label where a statement names it, and so does a strap's
+     landing on a rail, `via(rail)`. `resolve` holds a named join's image under
+     the symmetry statements named alike, on the same layers, and the expansion
+     names the joins' vias. The StrongARM's diagram releases its four m3 ends
+     between the inputs' pins and the ends of M1's and M10's drain collectors,
+     the folded cascode's the facing ends of f1's and f2's, and the low-offset
+     OTA's its four m3 landings between its pair's gates and the six collector
+     ends over its upper pair row, where they had released every via of those
+     nets on those layers, and `stick_pictures_test` compares `at`, stack by
+     stack, which all three meet with no difference pinned. The fixtures
+     no_end_pads_at (read, and refused), released and released_landing
+     (checked), and the expansion's no_end_pads_at, which the lowered test draws
+     on gf180mcuD, the rooms released at the named vias and kept at their wires'
+     other ends.
+
    - Built, the voltage divider: `blocks/voltage_divider/voltage_divider.stk`,
      moved from `framework_tests/stick/`, as the block's `layout`, its layout
      module and `picture_explain` gone, and its parameters' single cuts gone:
@@ -1828,6 +1848,7 @@ direct drawing, and routing lowered together with the diagram's (Decided, 7).
 | A blank line that stands as a track's image under `mirror_y` | `about = ` the track on the axis |
 | A list of vias with `two_cuts(..., along = )` stated to pin the solve | Not written: the solve chooses them again |
 | `two_cuts(at, along = )`, `single_cuts(nets, at = )` for some vias | `cuts = "two_x"`, `"two_y"` or `"one"` on those joins; `via(column, ...)` for a join with a column |
+| `no_end_pads(nets, layers = , at = )` for some vias | `no_end_pads(layers = [...], at = [a, b], why = ...)`, its joins labelled, `a := via(column)`, `b := inner(contacts(left(row), net))`; a part for the end contacts of a set |
 | `single_cuts(nets)` in the parameters | `single_cuts([...])`, under a formula where it is some variants' |
 | `order(first, second, relation)` | `left_of(a, b)`, `above(a, b)` |
 | `cut_choices("heuristic")` | `cut_choices("heuristic")` |

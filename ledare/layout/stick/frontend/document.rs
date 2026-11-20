@@ -357,6 +357,9 @@ pub struct Via<K = kinds::Column> {
 /// or `outer(...)`, the words nested.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Contacts<O = ContactsOf> {
+    /// Its label, where a statement names its vias (`no_end_pads`' `at`):
+    /// a wire's or a strap's join, a part's on its outermost word.
+    pub label: Option<Spanned<String>>,
     /// Whose contacts.
     pub of: O,
     /// Their net.
@@ -376,6 +379,9 @@ pub struct Contacts<O = ContactsOf> {
 /// `outer(...)`, the words nested.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Gate {
+    /// Its label, where a statement names its vias, as a `contacts`
+    /// join's.
+    pub label: Option<Spanned<String>>,
     /// Whose gate straps.
     pub of: Of,
     /// Their net.
@@ -633,12 +639,15 @@ pub enum StatementKind {
         /// The layers that use their least spaces.
         layers: Option<Formula<Option<types::List<types::PdkLayer>>>>,
     },
-    /// `no_end_pads(nets = [...], layers = [...], why = ...)`.
+    /// `no_end_pads(nets = [...], layers = [...], at = [...], why = ...)`.
     NoEndPads {
         /// The nets whose cuts take no end pads, every net where none.
         nets: Option<Formula<Option<types::List<types::Net>>>>,
         /// The layers, every metal where none.
         layers: Option<Formula<Option<types::List<types::PdkLayer>>>>,
+        /// The joins whose vias alone it releases, by their labels: none
+        /// where it releases its nets' every via.
+        at: Vec<Ref<kinds::Released>>,
     },
     /// `clear(first, last)`.
     Clear {
@@ -776,6 +785,9 @@ pub mod kinds {
         Wire,
         /// `via(...)`.
         Via,
+        /// A join on contacts or gate straps, `contacts(...)` or `gate(...)`,
+        /// or a part of one.
+        Join,
         /// `frame(...)`.
         Frame,
     }
@@ -792,6 +804,7 @@ pub mod kinds {
                 Kind::Column => "column",
                 Kind::Wire => "wire",
                 Kind::Via => "via",
+                Kind::Join => "join",
                 Kind::Frame => "frame",
             }
         }
@@ -799,7 +812,7 @@ pub mod kinds {
         /// Whether its label is bound only where a statement names it, so
         /// that a label that nothing names is refused.
         pub fn labelled_where_named(self) -> bool {
-            matches!(self, Kind::Wire | Kind::Via | Kind::Frame)
+            matches!(self, Kind::Wire | Kind::Via | Kind::Join | Kind::Frame)
         }
     }
 
@@ -850,6 +863,9 @@ pub mod kinds {
     ref_kind!(
         /// What `left_of` and `above` name.
         Orderable, "Orderable", [Column, Track, Wire, Via]);
+    ref_kind!(
+        /// What `no_end_pads`' `at` names: a join's vias.
+        Released, "Via | Join", [Via, Join]);
     ref_kind!(
         /// What the gaps name.
         GapEnd, "GapEnd", [Row, Resistors, Capacitors, Rail, Frame]);

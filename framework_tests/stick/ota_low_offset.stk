@@ -37,8 +37,8 @@ layout(
                     contact_rows = outer_rows,
                     pin = True,
                 ),
-                out_top := track(wire("out", [contacts(load1, "out"), O])),
-                x_top := track(wire("x", [contacts(load1, "x"), X])),
+                out_top := track(wire("out", [contacts(load1, "out"), out_top_end := via(O)])),
+                x_top := track(wire("x", [contacts(load1, "x"), x_top_end := via(X)])),
                 load1 := row("M3 M4 | M3 M4", sd = "up"),
                 vdd_load := rail("vdd", V, W),
                 load2 := row("M4 M3 | M4 M3", sd = "down"),
@@ -67,9 +67,21 @@ layout(
                     wire("inn", [gate(right(pair1), "inn"), U]),
                 ),
                 pair1 := row("M1 M2 | M1 M2", sd = "down"),
-                x1 := track(wire("x", [contacts(pair1, "x"), X])),
-                out1 := track(wire("out", [contacts(pair1, "out"), O])),
-                tail1 := track(wire("tail", [contacts(pair1, "tail"), K, Q])),
+                x1 := track(wire("x", [x1_ends := contacts(pair1, "x"), X])),
+                out1 := track(wire("out", [out1_ends := contacts(pair1, "out"), O])),
+                tail1 := track(
+                    wire(
+                        "tail",
+                        [
+                            tail1_left := outer(contacts(left(pair1), "tail")),
+                            inner(contacts(left(pair1), "tail"), -1),
+                            inner(contacts(right(pair1), "tail"), -1),
+                            tail1_right := outer(contacts(right(pair1), "tail")),
+                            K,
+                            Q,
+                        ],
+                    ),
+                ),
                 vss_pair := rail("vss", S, R),
                 feed1 := track(
                     wire("inp", E, gate(left(pair2), "inp", cuts = access_cuts)),
@@ -80,8 +92,8 @@ layout(
                     wire("inp", P, gate(right(pair2), "inp", cuts = access_cuts)),
                 ),
                 pair2 := row("M2 M1 | M2 M1", sd = "down"),
-                out2 := track(wire("out", [contacts(pair2, "out"), O])),
-                x2 := track(wire("x", [contacts(pair2, "x"), X])),
+                out2 := track(wire("out", [contacts(pair2, "out"), out2_end := via(O)])),
+                x2 := track(wire("x", [contacts(pair2, "x"), x2_end := via(X)])),
                 tail2 := track(wire("tail", [contacts(pair2, "tail"), K, T, Q])),
                 bias := row(
                     "M5 M6 | M6 M5",
@@ -150,8 +162,8 @@ layout(
             when = gf180,
         ),
         no_end_pads(
-            nets = ["out", "x"],
             layers = ["m3"],
+            at = [out_top_end, x_top_end, out2_end, x2_end],
             why = """
                 x's and out's m3 columns stand at the least space between M1's and M2's gates, with
                 no room for their end pads
@@ -159,8 +171,8 @@ layout(
             when = gf180,
         ),
         no_end_pads(
-            nets = ["out", "tail", "x"],
             layers = ["m2"],
+            at = [x1_ends, out1_ends, tail1_left, tail1_right],
             why = """
                 the ends of the collectors stacked over the upper pair row, whose end pads' rooms
                 stand the pair's rows past the 5 um that its matching allows; matching wins in a
