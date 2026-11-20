@@ -80,8 +80,8 @@ The bench and spec are data, `cdac.bench` and `cdac.spec`
 ([bench_format.md](../../docs/bench_format.md)), ported from the Python's, whose
 checks they recorded the same, record by record, before layout and after it on
 both PDKs, and on the same solver requests
-([proposals/measurements.md](../../docs/proposals/measurements.md), step 6). Its
-instance is of the array's own type, CapacitorWeights
+([proposals/done/measurements.md](../../docs/proposals/done/measurements.md),
+step 6). Its instance is of the array's own type, CapacitorWeights
 (`measurements/capacitor_weights.py`): one AC point of a fixture that drives the
 top plate and holds each bottom plate by a source of its own, LSB first, then
 the dummy's. Its DNL is by the code, code 0's 0, as no step reaches it, so that

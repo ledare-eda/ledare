@@ -154,7 +154,7 @@ py_proto_library(
     deps = [":current_dac_proto"],
 )
 
-# The DAC's own measurement types (proposals/measurements.md, "Custom
+# The DAC's own measurement types (proposals/done/measurements.md, "Custom
 # types"): its code transfer, a testbench each code (measurements/code_transfer.py),
 # and an update of its code into its receiver (measurements/code_transition.py), each
 # driving its controls by code.

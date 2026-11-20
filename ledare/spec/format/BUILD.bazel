@@ -3,7 +3,7 @@ load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
-# The file format that benches and specs share (proposals/measurements.md,
+# The file format that benches and specs share (proposals/done/measurements.md,
 # "Where the code lives"; decisions/specs.md, "The format of benches and
 # specs"): the model's protos, the reader of a file into them, their type
 # checker and their printer, as Stick's front end is in

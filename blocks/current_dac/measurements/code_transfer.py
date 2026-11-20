@@ -10,7 +10,7 @@ and at 0 V where it doesn't, its complement the other, one operating point
 a code, which differ only in their controls' sources, so that a merge
 simulates every code's in one session (decisions/specs.md, "A source's
 waveform in a transient that its bench fixes is its fixture's, ..."). One
-user (proposals/measurements.md, "Custom types").
+user (proposals/done/measurements.md, "Custom types").
 """
 
 from __future__ import annotations

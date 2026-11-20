@@ -4,9 +4,9 @@ A measurement type is the Python that a kind of measurement needs: what it
 simulates of a fixture, and how it reads its figures from the results. A bench
 in data is its fixtures and its instances of types, each a type, a fixture, the
 bindings of the type's roles to the fixture's nets and elements, and the type's
-parameters ([proposals/measurements.md](proposals/measurements.md)). Ledare's
-library of types is in `ledare/spec/measurements`; a block's own types are in
-its `measurements/` directory, as the OTA's AmplifierSwing
+parameters ([proposals/done/measurements.md](proposals/done/measurements.md)).
+Ledare's library of types is in `ledare/spec/measurements`; a block's own types
+are in its `measurements/` directory, as the OTA's AmplifierSwing
 (`blocks/ota/measurements/amplifier_swing.py`) and the RC low-pass's
 InputCapacitance (`blocks/rc_lowpass/measurements/input_capacitance.py`), and
 declared in its package (below). A type follows the decisions of
@@ -329,8 +329,8 @@ a latch of gf180mcuD's transistors, `comparator_cycles_test.py` and
 held to the bench while both exist: its requests, made from the bench's own
 fixtures, are the bench's preparation's to the byte, and its figures, from the
 bench's own results, its readers' to the bit, as the OTA's four were held to its
-Python bench until its port (proposals/measurements.md, step 5), or the port's
-MR says which moved and why, as the comparators' types were held to the
+Python bench until its port (proposals/done/measurements.md, step 5), or the
+port's MR says which moved and why, as the comparators' types were held to the
 StrongARM's and the double tail's benches until their switches. A port holds
 every check of its spec of data to its Python spec's, record by record, with
 `spec_comparison` until its switch

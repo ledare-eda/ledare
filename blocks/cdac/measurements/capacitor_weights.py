@@ -12,7 +12,7 @@ ground, which one AC simulation gives for every bit, with the same Monte
 Carlo values for all of them. Its fixture drives the top plate, a source
 of an AC magnitude and phase 0, and holds each bottom plate, a source of
 its own of no AC, which its parameters name, LSB first, then the dummy's.
-One user (proposals/measurements.md, "Custom types").
+One user (proposals/done/measurements.md, "Custom types").
 """
 
 from __future__ import annotations

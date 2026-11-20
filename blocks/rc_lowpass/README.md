@@ -47,7 +47,8 @@ capacitor.
   Python check's, record by record, none moved; its Python bench read the
   passband gain of the cutoff's analysis first, as the type does, rather than of
   an analysis of its own, so that both planned the same requests
-  ([proposals/measurements.md](../../docs/proposals/measurements.md), step 6).
+  ([proposals/done/measurements.md](../../docs/proposals/done/measurements.md),
+  step 6).
 - `requirements/`: what a use requires on each PDK, which the spec reads: the
   limits on the cutoff's error, the capacitance and the area
   (`RcLowpassRequirements`), with where each comes from. The passband's 0 dB

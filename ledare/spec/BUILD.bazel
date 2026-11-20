@@ -704,7 +704,7 @@ buffa_rust_library(
     ],
 )
 
-# The expectation core in Rust (proposals/measurements.md, step 3;
+# The expectation core in Rust (proposals/done/measurements.md, step 3;
 # decisions/specs.md, "The expectation core is the crate `expectations`,
 # ..."): the crate `expectations`, on measurement.proto's messages, which
 # the Rust runner of specs as data is to use as it is, and which Python
@@ -816,7 +816,7 @@ descriptor_set(
 )
 
 # The expectation core's part of what a spec check's report holds beside
-# its measurements, the crate `reports` (proposals/measurements.md, step 3;
+# its measurements, the crate `reports` (proposals/done/measurements.md, step 3;
 # decisions/specs.md, "The expectation core is the crate `expectations`,
 # ..."): a report's summaries and the check of a label's units, and the
 # report written in protobuf's text format as Python's protobuf writes it,

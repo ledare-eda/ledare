@@ -1,4 +1,4 @@
-//! The expectation core (proposals/measurements.md, "The runner, in Rust
+//! The expectation core (proposals/done/measurements.md, "The runner, in Rust
 //! from the start", step 3; decisions/specs.md, "The expectation core is the
 //! crate `expectations`, ..."): what a spec's expectations mean, on
 //! measurement.proto's messages, which the spec framework in Python reaches

@@ -876,13 +876,13 @@ a program of its own (specs.md, "The runner plans a spec check as calls on its
 types' programs, ..." and "A measurement type is a program of its own, ..."). So
 a bench and a spec are typed before anything simulates, and a measurement that
 several blocks make is one type of the library, the user's decisions of
-2026-11-16 and 2026-11-18 (proposals/measurements.md, "Why"). The OTA's are data
-since step 5 of proposals/measurements.md; every other block keeps its Python
-bench and spec, a block's `<block>_bench.py` and its spec's class, until its
-port (step 6). Tools that only work on Ledare's data (protos in and out) needn't
-be Python: the schematic parser, the merging of a stage's plan, the copy of a
-planning round whose work is done (netlists_and_simulation.md, "Merging is a
-Rust program, ..." and "A planning round whose previous plan has every
+2026-11-16 and 2026-11-18 (proposals/done/measurements.md, "Why"). The OTA's are
+data since step 5 of proposals/done/measurements.md; every other block keeps its
+Python bench and spec, a block's `<block>_bench.py` and its spec's class, until
+its port (step 6). Tools that only work on Ledare's data (protos in and out)
+needn't be Python: the schematic parser, the merging of a stage's plan, the copy
+of a planning round whose work is done (netlists_and_simulation.md, "Merging is
+a Rust program, ..." and "A planning round whose previous plan has every
 invocation complete is copied by a Rust program, ...") and the solver kernel ("A
 solver action runs the kernel alone, ...") are Rust. A block's stick diagram,
 `<block>.stk`, states its rows and routing in Python's expression syntax with
@@ -893,17 +893,17 @@ is written in Python's expression syntax with none of Python's meaning, ...").
 *Rejected:* Rust for block code (strong typing, but no layout ecosystem and
 heavy for circuit authoring); benches and specs in Python for good (typed only
 as they run, so that a limit of the wrong dimension fails at the end of its
-pool, and much of each bench written twice, proposals/measurements.md, "Why");
-drawn schematics in Python until the format with geometry (thirteen blocks would
-keep their Python until its editor, and all of a `.schi` file but its drawing is
-what that format states too, proposals/done/schematic_format.md, "Not chosen").
-A layout in code is a script too, a procedural layout, `<block>.stk.star`,
-Starlark that a Rust host evaluates in a build action, data in and data out,
-which writes the layout's IR, as a diagram's expansion does, for the drawing
-step to lower (routing.md, "A layout in code is a procedural layout, ...", the
-user's direction "eventually eliminate most of the Python in Ledare, and only
-keep it as a block API surface when necessary" and decision 7 of
-proposals/done/procedural_layouts.md): pure by construction, as a schematic
+pool, and much of each bench written twice, proposals/done/measurements.md,
+"Why"); drawn schematics in Python until the format with geometry (thirteen
+blocks would keep their Python until its editor, and all of a `.schi` file but
+its drawing is what that format states too, proposals/done/schematic_format.md,
+"Not chosen"). A layout in code is a script too, a procedural layout,
+`<block>.stk.star`, Starlark that a Rust host evaluates in a build action, data
+in and data out, which writes the layout's IR, as a diagram's expansion does,
+for the drawing step to lower (routing.md, "A layout in code is a procedural
+layout, ...", the user's direction "eventually eliminate most of the Python in
+Ledare, and only keep it as a block API surface when necessary" and decision 7
+of proposals/done/procedural_layouts.md): pure by construction, as a schematic
 script, with the schematic scripts' conventions; the drawing step that lowers
 it, `Layout` and its finish, stays Ledare's Python, shared with a diagram.
 

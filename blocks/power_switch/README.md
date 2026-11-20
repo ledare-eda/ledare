@@ -42,7 +42,8 @@ Its stick diagram states the width of `vdd`'s and `vvdd`'s wires, and the rail's
   check of the switch on each PDK, before layout and after it, 201 records each,
   was its Python check's, record by record, none moved, and at it no report or
   table moved
-  ([proposals/measurements.md](../../docs/proposals/measurements.md), step 6).
+  ([proposals/done/measurements.md](../../docs/proposals/done/measurements.md),
+  step 6).
 - `power_switch.stk`: the layout, a [stick diagram](../../docs/stick_format.md)
   that the BUILD names (`layout = "power_switch.stk"`) and the framework's build
   actions draw, with no Python of the block's: the switch's fingers in two rows

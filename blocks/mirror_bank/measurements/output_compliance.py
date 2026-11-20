@@ -8,7 +8,7 @@ below and its output impedance's limit above.
 Its fixture holds the outputs, each through a 0 V source on its net, which
 its parameters name in the outputs' order with each one's weight, and the
 source that holds them all, which the type sweeps. It names each output by
-its ammeter's `n`, the output's net. One user (proposals/measurements.md,
+its ammeter's `n`, the output's net. One user (proposals/done/measurements.md,
 "Custom types").
 """
 

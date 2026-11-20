@@ -3479,7 +3479,7 @@ fn a_conditions_values_are_finite_in_a_proto_too() {
 }
 
 // ---------------------------------------------------------------------------
-// What the voltage divider's port added (proposals/measurements.md, step
+// What the voltage divider's port added (proposals/done/measurements.md, step
 // 6): what a limit holds, the PDK's descriptor, exact lengths, and a
 // statistic of an expression of its population's figures.
 // ---------------------------------------------------------------------------

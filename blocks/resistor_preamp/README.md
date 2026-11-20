@@ -103,7 +103,8 @@ least and greatest of each over its transient, `each(recovery.least)` and
 `each(recovery.greatest)`, by their names in the labels, `tail_voltage` and
 `tail_recovery_min`. Before the switch, the runner's check on sky130A, before
 layout and after it, was its Python check's, record by record
-([proposals/measurements.md](../../docs/proposals/measurements.md), step 6).
+([proposals/done/measurements.md](../../docs/proposals/done/measurements.md),
+step 6).
 
 ## Verification
 

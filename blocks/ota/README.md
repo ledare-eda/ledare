@@ -85,14 +85,15 @@ bench added it, and its values in the units in which it computed them, so that a
 testbench's netlist is the one that it built.
 
 They replaced the OTA's Python bench and specs in step 5 of
-[proposals/measurements.md](../../docs/proposals/measurements.md), every report
-and table the same bytes. What a use requires, the load and the limits, are the
-requirements (`requirements/<pdk>.txtpb`). The low-offset OTA is a unity-gain
-buffer for the reference of a ratiometric 8-bit ADC, half the supply,
-`condition().vdd / 2`, which every limit that is a fraction of the reference
-multiplies, in parentheses, as the Python spec multiplied the reference that it
-computed first (see [ota_low_offset](#ota_low_offset)). `ota_format_test` reads
-and checks the files and holds them to their canonical text.
+[proposals/done/measurements.md](../../docs/proposals/done/measurements.md),
+every report and table the same bytes. What a use requires, the load and the
+limits, are the requirements (`requirements/<pdk>.txtpb`). The low-offset OTA is
+a unity-gain buffer for the reference of a ratiometric 8-bit ADC, half the
+supply, `condition().vdd / 2`, which every limit that is a fraction of the
+reference multiplies, in parentheses, as the Python spec multiplied the
+reference that it computed first (see [ota_low_offset](#ota_low_offset)).
+`ota_format_test` reads and checks the files and holds them to their canonical
+text.
 
 ## Layout
 

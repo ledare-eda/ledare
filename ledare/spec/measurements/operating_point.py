@@ -1,7 +1,7 @@
 """OperatingPoint: the generic type, a fixture's DC state as named node
 voltages and source currents, which a bench's expressions combine into its
 figures, a drop, a ratio, a total current or an offset's drift
-(proposals/measurements.md, "Granularity").
+(proposals/done/measurements.md, "Granularity").
 
 A current is the source's current into the circuit, out of its p terminal,
 ngspice's negated, as the OTA's `supply_current` reads its supply's

@@ -11,7 +11,7 @@ of twenty ramps, the complements `skew` later, and the final code's
 operating point at its levels, so that the drive and the reading can't
 disagree on when the edges end (decisions/specs.md, "A source's waveform in
 a transient that its bench fixes is its fixture's, ..."). One user
-(proposals/measurements.md, "Custom types"; decisions/specs.md,
+(proposals/done/measurements.md, "Custom types"; decisions/specs.md,
 "CurrentSettling is no library type, ...").
 """
 

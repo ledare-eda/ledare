@@ -6,7 +6,7 @@ There the input's admittance, its current per volt, is the capacitance's
 alone, j 2 pi f C, so that its imaginary part over 2 pi f is C: of the RC
 low-pass, the capacitor's, with the wiring's, through the resistor, which
 is what a driver charges every time that it moves the input. One user
-(proposals/measurements.md, "Custom types").
+(proposals/done/measurements.md, "Custom types").
 """
 
 from __future__ import annotations

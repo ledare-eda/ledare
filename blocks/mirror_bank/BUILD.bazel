@@ -28,7 +28,7 @@ py_proto_library(
     deps = [":mirror_bank_proto"],
 )
 
-# The bank's own measurement types (proposals/measurements.md, "Custom
+# The bank's own measurement types (proposals/done/measurements.md, "Custom
 # types"), in measurements/, each reading its outputs by their ammeters,
 # with their weights: its operating point, each output's ratio to the
 # reference and to its weight (measurements/output_ratios.py); its outputs'

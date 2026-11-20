@@ -37,7 +37,8 @@ transistor `ratio` times as large.
   `to(..., "1")`, as its Python spec's `.stated("1")` stated it. Before the
   switch, the runner's check of each target on each PDK, before layout and after
   it, was the Python check's, record by record, none moved
-  ([proposals/measurements.md](../../docs/proposals/measurements.md), step 6).
+  ([proposals/done/measurements.md](../../docs/proposals/done/measurements.md),
+  step 6).
 - `requirements/`: what a use requires on each PDK, which the spec reads: the
   limits on the ratio's error and spread, the output's current and the area
   (`CurrentMirrorRequirements`), with where each comes from. The input currents

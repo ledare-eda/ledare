@@ -1,5 +1,5 @@
 //! `ledare.spec._expectations`: the expectation core, of the crate
-//! `expectations` (proposals/measurements.md, step 3), an extension of its
+//! `expectations` (proposals/done/measurements.md, step 3), an extension of its
 //! own, which spec.py imports, so that specs import neither the layout's
 //! `_core` nor the quantities' extension through it, nor carry the report's
 //! types, which `ledare.spec._reports` reads. A quantity crosses as

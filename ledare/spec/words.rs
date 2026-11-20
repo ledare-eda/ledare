@@ -1,5 +1,5 @@
 //! The words in which the spec test and the tables describe a report
-//! (proposals/measurements.md, step 3, the seventh slice): a measurement's
+//! (proposals/done/measurements.md, step 3, the seventh slice): a measurement's
 //! value, margin and limit, a condition, the cap on the supplies, the
 //! mismatches and the stress of Ledare's choosing that a report rests on,
 //! what fails a report, and the summary that the spec test prints, as
