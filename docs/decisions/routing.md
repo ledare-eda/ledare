@@ -1547,24 +1547,27 @@ as a row of transistors states `sd`, with no default: native placement takes
 orientations stated ("Expose native rows before authored routing, with explicit
 spacing"), and neither side is the natural one, as the side that terminal b
 leaves from is the routing's choice. That side is the orientation that a row of
-capacitors supports: it has no turning, as a row of resistors' `flipped`, for a
-capacitor's terminals stand side by side, a over its top plates and b over the
-cuts, and turning it over would swap neither, as it swaps a resistor's ends at
-its top and its bottom. A capacitor turned through 180 degrees isn't the same
-geometry as its mirror image, as gf180mcuD's `MIM_L_MK` marker then stands at
-the top (passives_test.py's rotation test), but no block needs that rotation,
-and a row doesn't draw it. So Stick's `capacitors` and a procedural layout's
-refuse `turned` where it is written, as Python's `capacitors` takes none. The
-middle of its top plates' span stands at x = 0, on the grid, as a row of
-resistors centres its strips: the top plates are where its capacitance is, and
-the bottom plate reaches past them on its contacts' side. Its terminals are the
-rows' contacts of the terminal kind, `{row}.{device}.{a or b}`, their windows
-its metal above the bottom plate as drawn (`m4` on SKY130, `m5` on GF180MCU), a
-over the top plates and b over the cuts; it has no rail. It stacks as a row of
-resistors does ("A row of resistors is centred on the axis, ..."), its drawing's
-clearance the space that the capacitor rules ask between its bottom plate and
-other metal (`space_nm`: MIMTM.1, capm.11), which every other row's shapes keep
-from its box, as `Devices.clearance` asks of other devices: more than the rows'
+capacitors supports: the row chooses the side of its bottom plate's cuts by
+`contacts` and doesn't turn its units yet. A half turn would move the cuts, and
+so terminal b, to the other side (a half turn of `contacts = "left"` stands them
+right), and it isn't the same geometry as a mirror image, as gf180mcuD's
+`MIM_L_MK` marker then stands at the top (passives_test.py's rotation test); a
+quarter turn would stand the cuts above or below and the marker on a vertical
+edge; no block needs it, and turned capacitors, a quarter turn's swapped width
+and length in the LVS reference among them, are planned with resistors' quarter
+turns (proposals/stick_hierarchy.md). So Stick's `capacitors` and a procedural
+layout's refuse `turned` where it is written, in the rows' crate's words
+(`CAPACITORS_TURNED`), as Python's `capacitors` takes none. The middle of its
+top plates' span stands at x = 0, on the grid, as a row of resistors centres its
+strips: the top plates are where its capacitance is, and the bottom plate
+reaches past them on its contacts' side. Its terminals are the rows' contacts of
+the terminal kind, `{row}.{device}.{a or b}`, their windows its metal above the
+bottom plate as drawn (`m4` on SKY130, `m5` on GF180MCU), a over the top plates
+and b over the cuts; it has no rail. It stacks as a row of resistors does ("A
+row of resistors is centred on the axis, ..."), its drawing's clearance the
+space that the capacitor rules ask between its bottom plate and other metal
+(`space_nm`: MIMTM.1, capm.11), which every other row's shapes keep from its
+box, as `Devices.clearance` asks of other devices: more than the rows'
 diffusion, poly and `m1` need, but the descriptors give no rules between the
 capacitor's layers and theirs, which the clearance stands for;
 `capacitor_cases.py`'s fixtures pass DRC and LVS so. `NativeRows.plates` gives
@@ -1577,14 +1580,16 @@ one: `Layout.capacitor` draws one, and arrays place their units one by one,
 layout_library.md, "Capacitor arrays place their units one at a time"); a
 default side, as `Layout.capacitor` has; centring its box (its capacitance would
 stand off the axis by half the cuts' reach); a turning, `flipped` or a diagram's
-`turned` (it would move no terminal, so a diagram would state nothing by it),
-and Stick's `turned` read and dropped before the placement, as its expansion
-dropped it (a written option whose effect disappears is worse than a refusal);
-growing terminal b's metal to hold any via's pad, as a row of resistors' heads
-are (it would reach towards the top plate's, which the cuts' space keeps apart,
-and a via lands on a capacitor's terminal from above only, "A passive row's
-labels are its devices' terminals, ..."; so no via lands on terminal b, which
-`expand` refuses, and a picture runs from it on its metal).
+`turned`, a list or a dict ("`turned` turns a row's units counterclockwise,
+..."), before the rows draw a turned capacitor (`contacts` states the side of
+its cuts already, and a turn the rows drew as a flip would say one thing and
+draw another), and Stick's `turned` read and dropped before the placement, as
+its expansion dropped it (a written option whose effect disappears is worse than
+a refusal); growing terminal b's metal to hold any via's pad, as a row of
+resistors' heads are (it would reach towards the top plate's, which the cuts'
+space keeps apart, and a via lands on a capacitor's terminal from above only, "A
+passive row's labels are its devices' terminals, ..."; so no via lands on
+terminal b, which `expand` refuses, and a picture runs from it on its metal).
 
 **A row of a capacitor's bound keeps other metal of its bottom plate's layer the
 plate's space, and the proof keeps unrelated metal that far from the plate.**
@@ -5343,6 +5348,37 @@ can't say); `row` for passive rows, with `turned` and no `sd` (the schematic
 would decide which keywords it takes); `cuts = 1` or `2` with `along =` exactly
 where it is 2 (two keywords that constrain each other); labels as values (a
 thing could stand in two places).
+
+**`turned` turns a row's units counterclockwise, by a dict of each name's angle,
+90, 180 or 270, or a list whose names each turn a half; a row of resistors takes
+half turns only, and a row of capacitors no `turned`.** It is one word with one
+meaning for every row kind, so that a row of cells
+([proposals/stick_hierarchy.md](../proposals/stick_hierarchy.md)) takes the word
+and the evaluated type of a row of resistors (`variant::Turned`, each name and
+its angle, in the order written, each once). A list stays valid, `["R1"]`
+meaning `{"R1": 180}`, so that every diagram keeps its meaning, and the
+formatter keeps a list a list. A dict's keys are string literals, each once, as
+`nets`' are, and its values formulas; a list names each unit once too, and a
+name written twice is refused, never merged, so that what is declared is what is
+written. A row of resistors refuses a quarter turn, saying why: its unit stands
+upright, its ends at its top and its bottom, and a unit lying across (its box,
+its terminals and the row's height and clearance) isn't drawn yet. Its half
+turns are its declaration's `flipped`, unchanged: a resistor's half turn is the
+same geometry as its flip top to bottom only because its strip is symmetric left
+to right, and for a cell, whose shapes needn't be, the two differ, which is why
+the word names the turn. A row of capacitors refuses `turned` in any form ("A
+row of a capacitor is drawn as `Layout.capacitor` draws one, ..."). The angles
+and the resistors' refusal are the rows' crate's (`check_turn`,
+`resistors_turned`), which a procedural script's `resistors` calls too, so that
+both formats read the word alike. *Rejected:* a second keyword for quarter
+turns, or `rotated` beside `turned` (two words for one transform, which a reader
+would have to combine); a list that means a flip, top to bottom (it is a turn
+only for a unit symmetric left to right); refusing a list (every diagram would
+change for no new meaning); clockwise angles (GDS's rotations are
+counterclockwise); a map sorted by name (the declaration's `flipped` keeps the
+order written, so that no golden moves); merging a name written twice in a list
+into one (it would change what a list declared before, which named it in
+`flipped` twice, and hide a slip).
 
 **Everything in a stick diagram is written out, with no shorthand for a mirrored
 half or a crossing; a symmetry is a statement, which `resolve` checks, and a

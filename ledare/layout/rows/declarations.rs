@@ -823,6 +823,51 @@ pub fn resistor_sides(left: &[String], right: Option<&[String]>) -> Result<(), W
     Ok(())
 }
 
+/// The turns that `turned` gives a unit or an instance, counterclockwise in
+/// degrees: a list's names are each turned 180.
+pub const TURNS: [i64; 3] = [90, 180, 270];
+
+/// What is wrong with turning `name` through `angle`: an angle other than
+/// [`TURNS`]'.
+pub fn check_turn(name: &str, angle: i64) -> Result<(), Wrong> {
+    if TURNS.contains(&angle) {
+        return Ok(());
+    }
+    wrong(format!(
+        "turns {name} {angle} degrees; a turn is counterclockwise, 90, 180 or 270"
+    ))
+}
+
+/// Why a row of capacitors takes no `turned`, in any form: a diagram's
+/// `capacitors` and a procedural script's say it alike.
+pub const CAPACITORS_TURNED: &str = "`capacitors` takes no `turned`: a row of capacitors \
+     chooses the side of its bottom plate's cuts by `contacts`, and doesn't turn its units yet";
+
+/// A row of resistors' `turned`, each name and its turn in the order
+/// written, as its `flipped` names: the units that a half turn stands
+/// upside down, which for a resistor's strip is its flip top to bottom, as
+/// a strip is symmetric left to right. A name written twice is wrong, as
+/// is a turn other than [`TURNS`]' and a quarter turn: a row of resistors'
+/// unit stands upright, its ends at its top and its bottom.
+pub fn resistors_turned(turned: &[(String, i64)]) -> Result<Vec<String>, Wrong> {
+    let mut flipped: Vec<String> = Vec::new();
+    for (name, angle) in turned {
+        if flipped.contains(name) {
+            return wrong(format!("turns {name} twice; name each unit once"));
+        }
+        check_turn(name, *angle)?;
+        if *angle != 180 {
+            return wrong(format!(
+                "turns {name} {angle} degrees, a quarter turn; a row of resistors' unit stands \
+                 upright, its ends at its top and its bottom, so it turns only a half, 180, \
+                 which stands it upside down, and a unit lying across is not drawn yet"
+            ));
+        }
+        flipped.push(name.clone());
+    }
+    Ok(flipped)
+}
+
 /// What is wrong with a row of resistors' units that stand upside down:
 /// one that isn't the row's, of `names`.
 pub fn resistors_flipped(names: &[String], flipped: &[String]) -> Result<(), Wrong> {

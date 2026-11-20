@@ -1,0 +1,14 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(listed, body1, angles, body2),
+                right_end(listed, body1, angles, body2),
+            ],
+            rows = [
+                listed := resistors("R1", body1 := rail("vss"), turned = ["R1"]),
+                angles := resistors("R2", body2 := rail("vss"), turned = {"R2": 180}),
+            ],
+        ),
+    ],
+)

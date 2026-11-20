@@ -198,12 +198,38 @@ pub struct Resistors {
     pub pattern: Formula<types::Pattern>,
     /// The rail of its own tap, the units' body.
     pub body: Box<Labelled<Rail>>,
-    /// The units that stand upside down.
-    pub turned: Option<Formula<Option<types::List<types::Device>>>>,
+    /// The units that it turns.
+    pub turned: Option<Turned>,
     /// Its `why` and `when`.
     pub entry: Entry,
     /// The call.
     pub range: Span,
+}
+
+/// A row's `turned`: the units or instances that it turns, each
+/// counterclockwise, as a list or a dict.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Turned {
+    /// `turned = ["R1"]`, a formula: each name a half turn, 180.
+    Halves(Formula<Option<types::List<types::Device>>>),
+    /// `turned = {"R1": 180}`, a literal dict: each name, a string, and its
+    /// turn, 90, 180 or 270, a formula.
+    Angles {
+        /// Each name and its turn, in the order written.
+        turns: Vec<(Spanned<String>, Formula<types::Int>)>,
+        /// The dict.
+        range: Span,
+    },
+}
+
+impl Turned {
+    /// Where it is written.
+    pub fn range(&self) -> Span {
+        match self {
+            Turned::Halves(formula) => formula.node.range,
+            Turned::Angles { range, .. } => *range,
+        }
+    }
 }
 
 /// `capacitors(...)`: a row of one capacitor.

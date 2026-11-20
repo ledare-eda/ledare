@@ -415,9 +415,22 @@ fn resistors(row: &Resistors) -> P {
             labelled(&row.body.label, rail(&row.body.thing)),
         ],
         Keywords::new()
-            .formula("turned", &row.turned)
+            .p("turned", row.turned.as_ref().map(turned))
             .entry(&row.entry),
     )
+}
+
+/// A row's `turned` as written: a list as a list, a dict as a dict.
+fn turned(turned: &Turned) -> P {
+    match turned {
+        Turned::Halves(formula) => P::Formula(formula.node.clone()),
+        Turned::Angles { turns, .. } => P::Dict(
+            turns
+                .iter()
+                .map(|(name, angle)| (quote(&name.value), P::Formula(angle.node.clone())))
+                .collect(),
+        ),
+    }
 }
 
 fn capacitors(row: &Capacitors) -> P {

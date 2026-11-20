@@ -698,16 +698,50 @@ impl<'a> Builder<'a> {
         value
     }
 
-    /// A row of resistors' units that stand upside down, devices of the
-    /// schematic; that they are the row's own, the rows' crate checks where
-    /// the row is read.
-    fn turned(
-        &mut self,
-        formula: &Option<doc::Formula<Option<types::List<types::Device>>>>,
-    ) -> Vec<String> {
-        let turned = self.keyword(formula).unwrap_or_default();
-        let range = formula.as_ref().map_or(Span::default(), |f| f.node.range);
-        self.devices(turned, range)
+    /// The units or instances that a row, `word`, turns, devices of the
+    /// schematic, in the order written, a name written twice refused, with its turn and where
+    /// it is written: a list's names a half turn, 180, each, and a dict's
+    /// each its own, which is one of [`declarations::TURNS`]. That they are
+    /// the row's own, and the turns that its kind takes, the rows' crate
+    /// checks where the row is read.
+    fn turns(&mut self, turned: &Option<doc::Turned>, word: &str) -> Vec<(String, i64, Span)> {
+        let mut found: Vec<(String, i64, Span)> = Vec::new();
+        match turned {
+            None => {}
+            Some(doc::Turned::Halves(formula)) => {
+                let range = formula.node.range;
+                let names = self.value(formula).flatten().unwrap_or_default();
+                for name in self.devices(names, range) {
+                    // Only a computed list gets here with a name twice:
+                    // reading refuses a literal one's at the repeat.
+                    if found.iter().any(|(n, _, _)| *n == name) {
+                        self.fail(
+                            range,
+                            format!(
+                                "`{word}`' `turned` names {name:?} twice: it turns each name once"
+                            ),
+                        );
+                        continue;
+                    }
+                    found.push((name, 180, range));
+                }
+            }
+            Some(doc::Turned::Angles { turns, .. }) => {
+                for (name, angle) in turns {
+                    self.devices(vec![name.value.clone()], name.range);
+                    let range = angle.node.range;
+                    let Some(angle) = self.value(angle) else {
+                        continue;
+                    };
+                    if let Err(wrong) = declarations::check_turn(&name.value, angle) {
+                        self.fail(range, format!("`{word}`' `turned` {wrong}"));
+                        continue;
+                    }
+                    found.push((name.value.clone(), angle, range));
+                }
+            }
+        }
+        found
     }
 
     fn build(&mut self, document: &Document) -> Variant {
@@ -810,16 +844,28 @@ impl<'a> Builder<'a> {
                     let id = self.defined(row.range);
                     let r = &row.thing;
                     let pattern = self.pattern(&r.pattern, DeviceKind::Resistor);
-                    let turned = self.turned(&r.turned);
-                    if let (Some(formula), Err(wrong)) = (
+                    // A row of resistors turns its units a half each:
+                    // the rows' crate says why it takes no quarter turn.
+                    let mut turned: Turned = Vec::new();
+                    for (name, angle, range) in self.turns(&r.turned, "resistors") {
+                        let turn = [(name, angle)];
+                        match declarations::resistors_turned(&turn) {
+                            Ok(_) => turned.extend(turn),
+                            Err(wrong) => {
+                                self.fail(range, format!("`resistors`' `turned` {wrong}"))
+                            }
+                        }
+                    }
+                    let flipped: Vec<String> = turned.iter().map(|(n, _)| n.clone()).collect();
+                    if let (Some(written), Err(wrong)) = (
                         &r.turned,
                         declarations::resistors_flipped(
                             &pattern.devices().cloned().collect::<Vec<_>>(),
-                            &turned,
+                            &flipped,
                         ),
                     ) {
                         self.fail(
-                            formula.node.range,
+                            written.range(),
                             format!("a row of resistors' pattern {:?}: {wrong}", pattern.text),
                         );
                     }
