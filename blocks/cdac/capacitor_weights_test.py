@@ -1,0 +1,193 @@
+"""CapacitorWeights (capacitor_weights.py): its arithmetic, the DNL and INL
+of an array's bits' weights, and the weights, run as its program on an
+ideal array of its own: `_C` and `2 * _C` for its two bits and `_C` for
+its dummy LSB, from `top` to each bottom plate, and `_CP` from `top` to
+ground, its top plate driven by a source of `_AC` volts of AC.
+
+A bit's weight is C_k / (4 C + C_P), the array's capacitance 4 C and the
+top plate's parasitic C_P, so that the gain is 4 C / (4 C + C_P); and the
+bits, a binary array's, step alike, so that every DNL and INL is 0.
+"""
+
+from __future__ import annotations
+
+import unittest
+
+import numpy as np
+
+from blocks.cdac.capacitor_weights import CapacitorWeights, nonlinearity
+from blocks.cdac.capacitor_weights_pb2 import (
+    CapacitorWeightsParameters,
+    CapacitorWeightsResult,
+)
+from ledare.circuit import circuit_pb2
+from ledare.pdk import pdk as pdk_lib
+from ledare.quantity.quantity import Quantity, value_in
+from ledare.schematic import parts
+from ledare.schematic.schematic import Block, Netlist, ground
+from ledare.sim import kernel
+from ledare.sim.simulator import Ac, _ngspice
+from ledare.spec.conditions import nominal
+from ledare.spec.measurements import protocol_pb2
+from ledare.spec.measurements.harness import program, run
+from ledare.spec.measurements.measurement_type import Fixture, RoleError
+from ledare.spec.measurements.protocol import (
+    condition_proto,
+    fixture_proto,
+    pack,
+    simulation_result,
+    unpack,
+)
+from ledare.spec.measurements.roles_pb2 import Source
+
+_PDK = pdk_lib.load("gf180mcuD")
+_PROGRAM = "_main/blocks/cdac/capacitor_weights_program"
+
+_C = 50e-15
+_CP = 20e-15
+_AC = 2.0
+_FREQUENCY_HZ = 1e6
+
+
+def _array(*, ac: float = _AC, plate_ac: float = 0.0) -> Block:
+    """The ideal array, its top plate driven by VTOP at 0 V and `ac` of
+    AC, its first bit's plate held by a source of `plate_ac`."""
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("VTOP", parts.vsource(0.0, ac=ac), p="top", n="gnd")
+    for name, capacitance in (("b0", _C), ("b1", 2 * _C), ("bd", _C)):
+        netlist.add(f"C{name.upper()}", parts.capacitor(capacitance), a="top", b=name)
+        netlist.add(
+            f"V{name.upper()}",
+            parts.vsource(0.0, ac=plate_ac if name == "b0" else 0.0),
+            p=name,
+            n="gnd",
+        )
+    netlist.add("CP", parts.capacitor(_CP), a="top", b="gnd")
+    return netlist.build("array", [ground("gnd")])
+
+
+def _parameters(
+    plates: tuple[str, ...] = ("VB0", "VB1", "VBD"),
+) -> CapacitorWeightsParameters:
+    return CapacitorWeightsParameters(
+        top=Source(name="VTOP"),
+        plates=[Source(name=name) for name in plates],
+        frequency=Quantity(value=_FREQUENCY_HZ, unit="Hz"),
+    )
+
+
+def _call(testbench: Block, request: protocol_pb2.Request) -> protocol_pb2.Response:
+    """The program's response to `request`, of `testbench` as the fixture."""
+    (response,) = run(
+        program(_PROGRAM),
+        protocol_pb2.Requests(
+            pdk=_PDK.descriptor,
+            fixtures={"array": fixture_proto(testbench)},
+            requests=[request],
+        ),
+    ).responses
+    return response
+
+
+def _measured(testbench: Block) -> CapacitorWeightsResult:
+    """The program planning its simulation, the solver simulating it and
+    the program extracting the result from its."""
+    (condition,) = nominal.resolve(_PDK)
+    planned = _call(
+        testbench,
+        protocol_pb2.Request(
+            id="plan",
+            parameters=pack(_parameters()),
+            fixture="array",
+            plan=protocol_pb2.Plan(condition=condition_proto(condition)),
+        ),
+    )
+    ngspice, environment = _ngspice()
+    results = [
+        simulation_result(
+            simulation.session,
+            kernel.execute(
+                simulation.request,
+                pdk_lib.models_root(_PDK),
+                ngspice,
+                environment,
+                timeout=60,
+            ),
+        )
+        for simulation in planned.planned.simulations
+    ]
+    extracted = _call(
+        testbench,
+        protocol_pb2.Request(
+            id="extract",
+            parameters=pack(_parameters()),
+            fixture="array",
+            extract=protocol_pb2.Extract(results=results),
+        ),
+    )
+    assert extracted.WhichOneof("outcome") == "result", extracted
+    return unpack(extracted.result, CapacitorWeightsResult)
+
+
+class NonlinearityTest(unittest.TestCase):
+    def test_a_binary_array_steps_alike(self) -> None:
+        dnl, inl = nonlinearity([1.0, 2.0, 4.0])
+        np.testing.assert_allclose(dnl, np.zeros(7), atol=1e-15)
+        np.testing.assert_allclose(inl, np.zeros(8), atol=1e-15)
+
+    def test_a_heavier_msb_makes_its_step_and_the_levels_above_it_err(self) -> None:
+        # Bits of 1, 2 and 4.7: the levels 0, 1, 2, 3, 4.7, 5.7, 6.7, 7.7,
+        # the endpoint line's step 1.1, the average step 1.1.
+        dnl, inl = nonlinearity([1.0, 2.0, 4.7])
+        steps = np.array([1, 1, 1, 1.7, 1, 1, 1])
+        np.testing.assert_allclose(dnl, steps / 1.1 - 1)
+        levels = np.array([0, 1, 2, 3, 4.7, 5.7, 6.7, 7.7])
+        np.testing.assert_allclose(inl, levels / 1.1 - np.arange(8), atol=1e-14)
+
+
+class CapacitorWeightsTest(unittest.TestCase):
+    def test_its_plan_is_one_point_at_its_frequency(self) -> None:
+        (condition,) = nominal.resolve(_PDK)
+        planned = CapacitorWeights().plan(_parameters(), Fixture(_array()), condition)
+        self.assertEqual(planned.analyses, (Ac(_FREQUENCY_HZ, _FREQUENCY_HZ, 1),))
+        self.assertEqual((planned.drives, planned.probes), ((), ()))
+
+    def test_the_weights_of_an_ideal_array(self) -> None:
+        found = _measured(_array())
+        total = 4 * _C + _CP
+        np.testing.assert_allclose(list(found.bits), [_C / total, 2 * _C / total])
+        self.assertAlmostEqual(found.dummy / (_C / total), 1.0, places=9)
+        # Per volt of the top plate's drive.
+        self.assertAlmostEqual(value_in(found.array, "F") / (4 * _C), 1.0, places=9)
+        self.assertAlmostEqual(value_in(found.parasitic, "F") / _CP, 1.0, places=6)
+        self.assertAlmostEqual(value_in(found.gain, "V/V"), 4 * _C / total, places=9)
+        self.assertAlmostEqual(value_in(found.capacitance, "F") / total, 1.0, places=9)
+        # Its DNL by the code, code 0's 0, which no step reaches; its INL
+        # by the code too.
+        self.assertEqual(len(found.dnl), 4)
+        self.assertEqual(len(found.inl), 4)
+        self.assertEqual(found.dnl[0], Quantity(value=0.0, unit="LSB"))
+        for figures in (found.dnl, found.dnl_magnitude, found.inl, found.inl_magnitude):
+            for figure in figures:
+                self.assertEqual(figure.unit, "LSB")
+                self.assertAlmostEqual(figure.value, 0.0, places=9)
+
+    def test_its_roles_are_refused_where_they_mean_nothing(self) -> None:
+        (condition,) = nominal.resolve(_PDK)
+        for testbench, parameters, why in (
+            (_array(ac=0.0), _parameters(), "VTOP drives no AC analysis of phase 0"),
+            (_array(plate_ac=1.0), _parameters(), "VB0 drives an AC analysis"),
+            (_array(), _parameters(("VB0",)), "at least two, and there are 1"),
+        ):
+            with self.subTest(why=why):
+                with self.assertRaisesRegex(RoleError, why):
+                    CapacitorWeights().plan(parameters, Fixture(testbench), condition)
+        # A frequency of none.
+        parameters = _parameters()
+        parameters.frequency.value = 0.0
+        with self.assertRaisesRegex(ValueError, "an AC analysis at 0 Hz"):
+            CapacitorWeights().plan(parameters, Fixture(_array()), condition)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -27,10 +27,7 @@ full name of the block's parameters message:
 ```starlark
 ledare_block(
     name = "cdac",
-    srcs = [
-        "cdac_bench.py",
-        "cdac_spec.py",
-    ],
+    srcs = [],
     parameters_type = "blocks.cdac.CdacParameters",
     schematic = "cdac.star",
     ...
@@ -39,9 +36,9 @@ ledare_block(
 ```
 
 The message is in a proto of the block's own, whose `py_proto_library` stays in
-`deps`, as the bench, the spec and the layout import it: the build finds the
-message in the descriptors that it gathers from `deps`, and fails, saying that
-it has no such message, where it isn't there. The generated module
+`deps`, as the layout imports it, and a Python bench or spec would: the build
+finds the message in the descriptors that it gathers from `deps`, and fails,
+saying that it has no such message, where it isn't there. The generated module
 ([The Python that imports its generator](#the-python-that-imports-its-generator))
 looks among the `deps` of other packages and the proto libraries of the block's
 own package declared above it in the BUILD file, as the proto's usually are.

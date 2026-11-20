@@ -11,30 +11,28 @@ substrate, which the top plate's parasitic capacitance is to.
   ([schematic_scripts.md](../../docs/schematic_scripts.md)), a capacitor of
   multiplier 2^k per bit. The number of bits sets the ports, so the schematic is
   code. The build writes its generator, `blocks.cdac.cdac`, which the layout and
-  the DAC comparator import; they, and the bench, read the bottom plates from
-  the circuit, the ports but `top` and `vss`, in their order, and each plate's
-  capacitor as the one whose `b` is on it. The capacitors are a matched group at
-  the precise level, as a DAC's are: their ratios set its linearity (see
-  "Matching helpers and overrides" in `docs/intents.md` and "Blocks declare
-  their groups at the levels their targets ask for" in
-  `docs/decisions/blocks.md`).
-- `cdac_bench.py`: each bit's weight, the fraction of a step on its bottom plate
-  that reaches the floating top plate, C_k / (C_total + C_parasitic), and from
-  the weights the DAC's DNL and INL (from the line through the end points) and
-  gain. One AC simulation gives every weight: with the top plate driven and the
-  bottom plates at AC ground, a bit's weight is the ratio of its bottom plate's
-  current to the top plate's, which by reciprocity is the divider's ratio.
-  Measured bit by bit as a divider (one bottom plate driven, the top plate to
-  ground through an inductor), the weights agree within 2e-11, before and after
-  layout. Gain is a quantity in V/V, capacitances in F, and DNL and INL are
-  tuples of quantities in LSB, with separate magnitudes for systematic limits.
-  Its fixture, its preparation and its reader stand apart, as
-  `docs/decisions/specs.md` ("A bench holds its fixtures, its preparations and
-  its readers apart, ...") asks.
-- `cdac_spec.py`: without mismatch, |DNL| and |INL| at most 0.05 LSB and a gain
-  of at least 0.97; with mismatch, the 3-sigma spread of DNL and INL, at the
-  code where it is largest over 50 Monte Carlo samples, at most 0.25 LSB. Only
-  at the nominal condition: the PDKs' corners vary only transistors, and the
+  the DAC comparator import; they read the bottom plates from the circuit, the
+  ports but `top` and `vss`, in their order, and each plate's capacitor as the
+  one whose `b` is on it, and the bench's fixture draws them in that order. The
+  capacitors are a matched group at the precise level, as a DAC's are: their
+  ratios set its linearity (see "Matching helpers and overrides" in
+  `docs/intents.md` and "Blocks declare their groups at the levels their targets
+  ask for" in `docs/decisions/blocks.md`).
+- `cdac.bench` and its type, CapacitorWeights (`capacitor_weights.py`): each
+  bit's weight, the fraction of a step on its bottom plate that reaches the
+  floating top plate, C_k / (C_total + C_parasitic), and from the weights the
+  DAC's DNL and INL (from the line through the end points) and gain. One AC
+  simulation gives every weight: with the top plate driven and the bottom plates
+  at AC ground, a bit's weight is the ratio of its bottom plate's current to the
+  top plate's, which by reciprocity is the divider's ratio. Measured bit by bit
+  as a divider (one bottom plate driven, the top plate to ground through an
+  inductor), the weights agree within 2e-11, before and after layout. Gain is a
+  quantity in V/V, capacitances in F, and DNL and INL are lists of quantities in
+  LSB, by the code, with separate magnitudes for systematic limits.
+- `cdac.spec`: without mismatch, |DNL| and |INL| at most 0.05 LSB and a gain of
+  at least 0.97; with mismatch, the 3-sigma spread of DNL and INL, at the code
+  where it is largest over 50 Monte Carlo samples, at most 0.25 LSB. Only at the
+  nominal condition: the PDKs' corners vary only transistors, and the
   capacitors' temperature coefficients scale every unit alike. And what the
   array costs: it has no supply, so its cost is its capacitance, which the
   switched-capacitor stage in front of the converter charges every sample and
@@ -76,6 +74,22 @@ block's own parameter files, which `BUILD.bazel` exports for it.
 Both PDKs have 5 bits. The units are 3 µm square on sky130A (20 fF, 640 fF in
 all) and 5 µm square on gf180mcuD (54.5 fF, the smallest the PDK allows; 1.74 pF
 in all); the parameter files say why.
+
+The bench and spec are data, `cdac.bench` and `cdac.spec`
+([bench_format.md](../../docs/bench_format.md)), ported from the Python's, whose
+checks they recorded the same, record by record, before layout and after it on
+both PDKs, and on the same solver requests
+([proposals/measurements.md](../../docs/proposals/measurements.md), step 6). Its
+instance is of the array's own type, CapacitorWeights (`capacitor_weights.py`):
+one AC point of a fixture that drives the top plate and holds each bottom plate
+by a source of its own, LSB first, then the dummy's. Its DNL is by the code,
+code 0's 0, as no step reaches it, so that `every(weights.dnl_magnitude[1:])`
+holds every step, each by the code that it reaches, as the Python's
+`every(..., start=1)` named them, and `every(3 * sigma(weights.dnl[1:]))` each
+step's spread. Its fixture draws the five bits that both PDKs' parameters have,
+`DUT([top] [b0] ... [bd] [vss])`, where the Python bench bound the plates from
+the DUT's pins: a variant of other `bits` is refused by its check, its DUT's
+ports not the drawing's, until its drawing and its plates change.
 
 ## Layout
 

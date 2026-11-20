@@ -58,9 +58,9 @@ decision of 2026-11-19, 10;
 bench or a spec binds formulas at its top, ..."). Step 6 is under way: the
 voltage divider's, the current mirror's, the RC low-pass's, the power switch's,
 the folded cascode's, the preamplifiers', the Miller OTA's, the inverter's, the
-buffer's, the buck stage's and the current DAC's benches and specs are data,
-each port's checks compared with its Python's check by check (`spec_comparison`)
-before its switch.
+buffer's, the buck stage's, the current DAC's and the CDAC's benches and specs
+are data, each port's checks compared with its Python's check by check
+(`spec_comparison`) before its switch.
 
 ## Why
 
@@ -1960,6 +1960,26 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    the StrongARM's port builds a piecewise linear waveform,
    `transient = pwl(...)`, its activities' inputs' (the user's decision of
    2026-11-20).
+
+   Ported: the CDAC, its bench and spec as data, compared check by check with
+   its Python's before the switch, on both PDKs before layout and after it,
+   every record the Python's, none moved, its requests the Python's, each merged
+   session alike, one nominal and seven of Monte Carlo samples. Its instance is
+   of its own type, CapacitorWeights, the bits' weights by reciprocity from one
+   AC point of a fixture that drives the top plate and holds each bottom plate,
+   and the DNL, INL and gain that they make (Custom types, above), its DNL by
+   the code, code 0's 0, so that `every(weights.dnl_magnitude[1:])` and
+   `every(3 * sigma(weights.dnl[1:]))` read every step by the code that it
+   reaches, as its Python's `every(..., start=1)` named them; the Python's
+   `each` of a dict of two `every`s is two expectations, which the report
+   records alike. What it lacked, built at the port: a bracketed pin's label
+   with digits after its first letter, `DUT([top] [b0] ... [bd] [vss])`, as a
+   net's name takes them
+   ([decisions/schematics.md](../decisions/schematics.md#circuits-and-drawings),
+   "A bracketed pin's label is a lower-case letter, then lower-case letters and
+   digits, ..."). At the switch its reports and tables were the same bytes, and
+   no solver action reran; the docs' examples of a Python bench's fixture,
+   preparation, reader and call builder, which were its, are the double tail's.
 
    A port is two MRs, the data files and then the switch, each keeping every
    report's figures or naming each that it moves:
