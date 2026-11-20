@@ -40,10 +40,8 @@ have takes a `when`, and a preset that a parameter chooses is `preset_match`
 `preset_match(members, level = ...)`, ..."), so no block states its intents as a
 function of its parameters. Python that builds a module with a `Netlist`, as
 Ledare's fixtures and a bench's testbench do, calls `Netlist.add_intents`; the
-verb makes its mutation explicit. `@schematic(intents=...)`, a list or a
-function of the parameters, stays a declarative argument for Ledare's tests and
-fixtures, which alone use the decorator (proposals/done/schematic_format.md,
-"Out of scope"). *Rejected:* `Netlist.intents`, which reads like an accessor.
+verb makes its mutation explicit. *Rejected:* `Netlist.intents`, which reads
+like an accessor.
 
 The expanded declarations are called intents too. A declaration's `expand()`
 gives the circuit's `Intent` messages (`circuit_pb2.Netlist.intents`), always
@@ -617,12 +615,12 @@ cells).
 **Rust for the ASCII schematic parser.** It is a self-contained, compiler-like
 component that will grow, which is where strong typing pays off most. A drawn
 schematic's front end, in Rust, links it as a crate; Python calls it as a
-subprocess with protos in and out, for a bench's testbench and, in Ledare's
-tests and fixtures, a `@schematic`; the parse result depends only on the
-drawing, so it is cached per drawing. *Rejected:* a Python port (weaker typing
-for the most algorithmic code); keeping retone's C++ (depends on retone's
-`common/` and Abseil); a PyO3 extension (more build complexity, and ty would
-need hand-written stubs).
+subprocess with protos in and out, for a bench's testbench and the drawings of
+Ledare's tests (`draw`); the parse result depends only on the drawing, so it is
+cached per drawing. *Rejected:* a Python port (weaker typing for the most
+algorithmic code); keeping retone's C++ (depends on retone's `common/` and
+Abseil); a PyO3 extension (more build complexity, and ty would need hand-written
+stubs).
 
 **A diode's pins are `a`, its anode, and `c`, its cathode, which a drawing
 labels.** A drawing's unlabelled connections fill an element's pins in the order
@@ -1126,27 +1124,25 @@ given and the finish's `Fraction` reduces: Starlark has no fraction, and
 Python's `DummySwitch` takes an exact `Fraction` or an int and refuses a float.
 Its size is a word, `dummy_switch_size(size, ratio)` at its `size`, from its
 switch's `ledare.MosfetSize` and a ratio written alike, of the shared vocabulary
-(below, "The words of a schematic are one crate's, ..."), which a test holds to
-Python's `dummy_switch_size`, results and refusals' words
-(ledare/schematic/words/dummy_switch_size_parity_test.py), as Python keeps its
-own for the routing pictures' cases and intents.md: its rule, more fingers where
-that is a whole number and narrower ones otherwise, is a conditional over an
-exact fraction, which each script and each drawn schematic would state again
-(the user's decisions 04 and 11 of proposals/done/schematic_format.md). A
-MOSFET's `size` takes `copies = n` beside it, that many of the size in parallel,
-its multiplier the size's times `n`, so that a size scaled by a ratio, a
-mirror's output, is said in one; a part that takes its four sizes by keyword
-says it with `multiplier`. Ports and intents are each one list of the values
-that their words give, and devices and instances bare calls: a reader finds a
-module's intents in one place, in the shape of a drawn schematic's
-`intents = [...]`. No intent needs to be a statement of its own: the five
-scripts state their seven intents at the top level, after the parts, none in a
-`for` or an `if`, and the five generators that they replaced each called
-`add_intents` once or twice, at the end. *Rejected:* intents as statements under
-`intent.`, `intent.symmetric("XP", "XN")` (it bought an intent in a `for` or an
-`if`, which no script, generator or drawing uses, and gave scripts a second
-shape beside drawings'; a comprehension or a function of the script's builds the
-list where intents follow from the parameters); a word for each of intents.py's
+(below, "The words of a schematic are one crate's, ..."), whose tests pin its
+results and its refusals' words: its rule, more fingers where that is a whole
+number and narrower ones otherwise, is a conditional over an exact fraction,
+which each script and each drawn schematic would state again (the user's
+decisions 04 and 11 of proposals/done/schematic_format.md). A MOSFET's `size`
+takes `copies = n` beside it, that many of the size in parallel, its multiplier
+the size's times `n`, so that a size scaled by a ratio, a mirror's output, is
+said in one; a part that takes its four sizes by keyword says it with
+`multiplier`. Ports and intents are each one list of the values that their words
+give, and devices and instances bare calls: a reader finds a module's intents in
+one place, in the shape of a drawn schematic's `intents = [...]`. No intent
+needs to be a statement of its own: the five scripts state their seven intents
+at the top level, after the parts, none in a `for` or an `if`, and the five
+generators that they replaced each called `add_intents` once or twice, at the
+end. *Rejected:* intents as statements under `intent.`,
+`intent.symmetric("XP", "XN")` (it bought an intent in a `for` or an `if`, which
+no script, generator or drawing uses, and gave scripts a second shape beside
+drawings'; a comprehension or a function of the script's builds the list where
+intents follow from the parameters); a word for each of intents.py's
 declarations as a block needs it (a block in code couldn't state the others
 until then, once scripts are the only schematics in code); one word for every
 group property, `group(members, "common_centroid")` (a name in a string where
@@ -1395,23 +1391,25 @@ wrote `@generator` ported (proposals/done/procedural_schematics.md, step 6), and
 every one that wrote `@schematic` (proposals/done/schematic_format.md, steps 5
 and 7), a third way would bring back what the files removed, a block's Python in
 the path from its parameters to its circuit, pure by a lint's word. The guides
-teach the two files alone. `@schematic` stays in Ledare for its tests and
-fixtures (ledare/schematic/schematic_test.py, the simulator's and the combined
-spec's tests, and ledare/tests/schi_test, which holds a `.schi` file to one),
-and `@generator`, with the `Generator` that it builds, stays as it is, for its
-tests and fixtures: Ledare's fixture blocks, its tests of the finish, which
-compare a script with a `@generator`, and a test of a block that makes a parent
-of its own to place the block in, as the voltage divider's and the resistor
-preamplifier's layout tests do. Nothing refuses it in a block's code: Python
-that a block's author may write is being narrowed as a whole, so a check of one
-spelling of it isn't worth keeping. *Rejected:* a scanner of block code's
-sources, an aspect that refused the decorator and the class by their imports and
-as the module's attributes (!776's review evaded it with a helper module whose
-generator the block imported, an alias bound again in a function's scope, and
-the class re-exported by `ledare.layout.layout`; closing those is writing a
-resolver of Python's names); `@generator` moved into a `testonly` library, which
-Bazel would refuse a block's code to depend on (the imports of 55 files changed,
-to enforce a rule that the guides already teach).
+teach the two files alone. Ledare has no `@schematic` either (the user's
+decision of 2026-11-20): its tests build a drawing with `draw` and
+`Netlist.build`, as a bench's testbench does. Only `@generator`, with the
+`Generator` that it builds, stays, for Ledare's tests and fixtures: Ledare's
+fixture blocks, its tests of the finish, which compare a script with a
+`@generator`, and a test of a block that makes a parent of its own to place the
+block in, as the voltage divider's and the resistor preamplifier's layout tests
+do. Nothing refuses it in a block's code: Python that a block's author may write
+is being narrowed as a whole, so a check of one spelling of it isn't worth
+keeping. *Rejected:* a scanner of block code's sources, an aspect that refused
+the decorator and the class by their imports and as the module's attributes
+(!776's review evaded it with a helper module whose generator the block
+imported, an alias bound again in a function's scope, and the class re-exported
+by `ledare.layout.layout`; closing those is writing a resolver of Python's
+names); `@generator` moved into a `testonly` library, which Bazel would refuse a
+block's code to depend on (the imports of 55 files changed, to enforce a rule
+that the guides already teach); `@schematic` kept for Ledare's tests (a third
+way to state a drawing's module, beside a `.schi` file and `draw`, which only
+its own tests and three fixtures used).
 
 ## Drawn schematics' files
 
@@ -1443,19 +1441,20 @@ instance's child's ports, checks the module, at the drawing's places, and writes
 that the build's action and the generated module run it in the host's place
 ("Python imports the generator of a schematic file from a module that the build
 writes, ...", above), and the finish, which holds the nets' rule and validates
-the module again, is unchanged. So a ported block's circuit is the bytes that
-its `@schematic` built, which ledare/tests/schi_test holds of one file at two
-sizes on both PDKs. *Rejected:* waiting for the format with geometry, for a GUI
-editor (thirteen blocks would keep their Python until then, and all of a file
-but its drawing is what that format states too); a script for each drawn
-schematic (a connection list is what a drawing is for, "ASCII drawings for
-hand-designed cells, ...", above); a textproto (people read and write the file,
-with formulas and a drawing, as a stick diagram, a bench and a spec are in
-Python's syntax); the drawing in a file of its own, beside the parts (each is
-checked against the other, and one file keeps them together, as a bench's
-fixture does); a bench's `fixture` for both (its elements are ideal, with
-quantities; a schematic's are the PDK's devices, with exact sizes); the front
-end on Stick's crate for the formulas (a layout's checks in a schematic's
+the module again, is unchanged. So a ported block's circuit was the bytes that
+its `@schematic` built (proposals/done/schematic_format.md, steps 3 to 7), and
+ledare/tests/schi_test pins one file's circuit and its nets' images, at two
+sizes on both PDKs, in a golden. *Rejected:* waiting for the format with
+geometry, for a GUI editor (thirteen blocks would keep their Python until then,
+and all of a file but its drawing is what that format states too); a script for
+each drawn schematic (a connection list is what a drawing is for, "ASCII
+drawings for hand-designed cells, ...", above); a textproto (people read and
+write the file, with formulas and a drawing, as a stick diagram, a bench and a
+spec are in Python's syntax); the drawing in a file of its own, beside the parts
+(each is checked against the other, and one file keeps them together, as a
+bench's fixture does); a bench's `fixture` for both (its elements are ideal,
+with quantities; a schematic's are the PDK's devices, with exact sizes); the
+front end on Stick's crate for the formulas (a layout's checks in a schematic's
 program: the formulas are a crate of their own, `formulas`, which both link);
 the module's checks shared with the scripts' host (the host's stand at a
 script's calls, a drawn schematic's at the drawing's elements, and the finish
@@ -1542,7 +1541,7 @@ message, read `p().dummy_switches.precharge` under `when = dummies`,
 be unset is refused when the file is read. A port takes no `when`: no drawn
 block's ports follow from its parameters, and a block whose ports do is a
 script. The drawing's text is no part of the circuit, so a variant drawn on
-sheets names the module that the same parts drawn once would. This replaces
+sheets names the module that the same parts drawn once would. This replaced
 `@schematic(drawing=...)`'s function from the parameters to the drawing, which
 the double tail and, until their pictures became their layouts, the mirror
 bank's schematic dummy and the resistor-load preamplifier's replica used.

@@ -248,7 +248,7 @@ fn a_dummy_switch_size_is_its_switchs_at_its_ratio() {
 }
 
 #[test]
-fn a_dummy_switch_size_is_refused_in_the_pythons_words() {
+fn a_dummy_switch_size_is_refused_in_the_vocabularys_words() {
     for (call, message) in [
         (
             "dummy_switch_size(p().header, (0, 1))",

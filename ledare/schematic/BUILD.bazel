@@ -35,8 +35,6 @@ py_library(
     deps = [
         ":drawing",
         ":parts",
-        "//ledare:parameters_py_pb2",
-        "//ledare:units",
         "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
@@ -70,7 +68,6 @@ py_test(
     srcs = ["dummy_switch_test.py"],
     deps = [
         ":schematic",
-        "//ledare:parameters_py_pb2",
         "//ledare:units",
         "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",

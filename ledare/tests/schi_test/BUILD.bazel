@@ -8,12 +8,12 @@ load("//ledare/schematic/procedural:script.bzl", "generated_module")
 package(default_testonly = True)
 
 # A fixture of Ledare's own: one circuit as a drawn schematic's file,
-# alike.schi, and as a `@schematic`, alike_python.py, whose packages
-# alike_test holds byte for byte the same (proposals/done/schematic_format.md,
-# step 3). The build writes the file's generator as alike.py, by the rule
-# that writes a block's (`generated_module`, script.bzl), whose
-# `ScriptGenerator` runs the front end's program, `schi_declarations`, and
-# the finish, as the build's actions do.
+# alike.schi, whose package and nets' images alike_test holds to
+# alike_golden.txt (proposals/done/schematic_format.md, step 3). The build
+# writes the file's generator as alike.py, by the rule that writes a block's
+# (`generated_module`, script.bzl), whose `ScriptGenerator` runs the front
+# end's program, `schi_declarations`, and the finish, as the build's actions
+# do.
 proto_library(
     name = "alike_proto",
     srcs = ["alike.proto"],
@@ -55,28 +55,22 @@ py_library(
     ],
 )
 
-py_library(
-    name = "alike_python",
-    srcs = ["alike_python.py"],
-    deps = [
-        ":alike_py_pb2",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk",
-        "//ledare/schematic",
-    ],
-)
-
+# The circuit that alike.schi builds, at two sizes on both PDKs, as
+# alike_golden.txt holds it. After a change that is meant to change it,
+# update the golden file with
+# `bazel run //ledare/tests/schi_test:alike_test -- --update`.
 py_test(
     name = "alike_test",
     size = "small",
     srcs = ["alike_test.py"],
+    args = ["--golden=$(rlocationpath alike_golden.txt)"],
+    data = ["alike_golden.txt"],
     # The front end's program and the finish's, which it runs as the build's
     # actions do, are in the runfiles of :alike, the generated module, which
     # names them.
     deps = [
         ":alike",
         ":alike_py_pb2",
-        ":alike_python",
         "//ledare:descriptor_set",
         "//ledare:parameters_py_pb2",
         "//ledare:schematic_circuit",
@@ -86,6 +80,8 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic",
+        "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )

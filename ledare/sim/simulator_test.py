@@ -20,7 +20,6 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import stress_estimates
 from ledare.pdk.pdk import Pdk
 from ledare.schematic import parts
-from ledare.schematic.parts import Part
 from ledare.schematic.schematic import (
     GROUND,
     Block,
@@ -30,7 +29,6 @@ from ledare.schematic.schematic import (
     inout,
     inp,
     out,
-    schematic,
     supply,
     testbench,
 )
@@ -607,30 +605,16 @@ class IdealCircuitTest(unittest.TestCase):
             result.v("missing")
 
 
-_INVERTER = """
-               [vdd]
-                |
-                s
-          *---gMPb---[vdd]
-          |     d
-   [a]----*     *----[y]
-          |     d
-          *---gMNb---[vss]
-                s
-                |
-               [vss]
-"""
-
 _PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
 
 
-@schematic(parameters=NoParameters, ports=_PORTS, drawing=_INVERTER)
-def inverter(p: NoParameters, pdk: Pdk) -> dict[str, Part]:
+@generator(parameters=NoParameters, ports=_PORTS)
+def inverter(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
     core = pdk.device_class("core")
-    return {
-        "MP": core.pmos(w=4 * core.min_width_nm, l=core.min_length_nm),
-        "MN": core.nmos(w=2 * core.min_width_nm, l=core.min_length_nm),
-    }
+    pmos = core.pmos(w=4 * core.min_width_nm, l=core.min_length_nm)
+    nmos = core.nmos(w=2 * core.min_width_nm, l=core.min_length_nm)
+    netlist.add("MP", pmos, d="y", g="a", s="vdd", b="vdd")
+    netlist.add("MN", nmos, d="y", g="a", s="vss", b="vss")
 
 
 @generator(parameters=NoParameters, ports=_PORTS)

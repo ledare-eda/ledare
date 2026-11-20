@@ -7,8 +7,7 @@
 //! checks and normalizations of the declarations' classes that a script's
 //! intents reach: the other classes take their values as given.
 //! `describe` and `EffectiveIntent` stay Python's; `dummy_switch_size` is a
-//! word of the vocabulary, `schematic_words`, which a test holds to
-//! Python's.
+//! word of the vocabulary, `schematic_words`.
 //!
 //! The group properties, by their words, with each one's class and
 //! property, are the vocabulary's, `schematic_words::GROUP_WORDS`, which a

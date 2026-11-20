@@ -447,9 +447,9 @@ file's, which two blocks of a package that name the file share
 (proposals/done/procedural_schematics.md, step 4;
 proposals/done/schematic_format.md, "The build").** Every block's is a file
 (proposals/done/schematic_format.md, steps 5 and 7; schematics.md, "A block's
-code makes no generator in code, ..."); only Ledare's fixture blocks state
-theirs in Python, with `@generator`, and its tests with `@schematic`. The
-attribute tells the two kinds of file by their extension, `SCHEMATIC_KINDS` in
+code makes no generator in code, ..."); only Ledare's fixture blocks and tests
+state theirs in Python, with `@generator`. The attribute tells the two kinds of
+file by their extension, `SCHEMATIC_KINDS` in
 ledare/schematic/procedural/script.bzl, which gives each its front end, the
 program that writes a variant's declarations of it: a drawn schematic's
 `schi_declarations` (schematics.md, "A drawn schematic is a file,

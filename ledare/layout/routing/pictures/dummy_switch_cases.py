@@ -3,8 +3,9 @@ own, drawn from routing pictures (`CASES`):
 
 - "switch": an NMOS switch M1 of two fingers 1 um wide, from a to y,
   clocked by clk, and its dummy switch MD1 on y, half as wide: half as
-  many fingers, as wide as the switch's (`dummy_switch_size`), its drain
-  and source both on y, gated by clkb, clk's complement. The row
+  many fingers, as wide as the switch's, as a schematic's word
+  `dummy_switch_size` sizes it, its drain and source both on y, gated by
+  clkb, clk's complement. The row
   `MD1 M1` puts the dummy at the switch's left end, the two sharing the
   diffusion on y between them, as fingers of one width do.
 - "stepped": M1 of one finger 1 um wide, and MD1 half as wide, a finger
@@ -31,7 +32,7 @@ from ledare import parameters_pb2, units
 from ledare.layout.layout import Layout, NativeRows, row, tap
 from ledare.layout.routing.pictures import Picture, parse
 from ledare.pdk import pdk as pdk_lib
-from ledare.schematic.intents import DummySwitch, dummy_switch_size
+from ledare.schematic.intents import DummySwitch
 from ledare.schematic.schematic import Block, Netlist, clock, ground, inout
 
 # The dummy switch's width, as a fraction of its switch's.
@@ -41,14 +42,26 @@ RATIO = Fraction(1, 2)
 def switch(pdk: pdk_lib.Pdk, fingers: int = 2) -> Block:
     """M1, an NMOS of `fingers` fingers 1 um wide, of the least length,
     from a to y, gated by clk, and MD1, its dummy switch on y, RATIO as
-    wide, gated by clkb, clk's complement."""
+    wide, gated by clkb, clk's complement: `fingers` / 2 fingers 1 um
+    wide where `fingers` is even, else `fingers` fingers 0.5 um wide."""
     core = pdk.device_class("core")
+    least = units.nm(core.min_length_nm)
     size = parameters_pb2.MosfetSize(
-        w=units.nm(1000 * fingers), l=units.nm(core.min_length_nm), fingers=fingers
+        w=units.nm(1000 * fingers), l=least, fingers=fingers
+    )
+    # The dummy's size, RATIO as wide as the switch, as a schematic's
+    # `dummy_switch_size` gives it: half as many fingers, each as wide as
+    # the switch's, where that is a whole number, so that the two share
+    # their diffusion at one width; else as many, each half as wide.
+    halved = fingers % 2 == 0
+    dummy_size = parameters_pb2.MosfetSize(
+        w=units.nm(500 * fingers),
+        l=least,
+        fingers=fingers // 2 if halved else fingers,
     )
     netlist = Netlist()
     netlist.add("M1", core.nmos_of(size), d="y", g="clk", s="a", b="vss")
-    dummy = core.nmos_of(dummy_switch_size(size, RATIO))
+    dummy = core.nmos_of(dummy_size)
     netlist.add("MD1", dummy, d="y", g="clkb", s="y", b="vss")
     netlist.add_intents(DummySwitch("MD1", switch="M1", node="y", ratio=RATIO))
     ports = [

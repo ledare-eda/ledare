@@ -1,8 +1,7 @@
 //! The size of a dummy switch from its switch's: the word
 //! `dummy_switch_size`, which stands at a MOSFET's `size`, and what it
-//! computes, Python's `intents.dummy_switch_size`
-//! (ledare/schematic/intents.py) in Rust, which a test holds to it
-//! (dummy_switch_size_parity_test.py): its results and its refusals' words.
+//! computes, its results and its refusals' words, which its tests pin
+//! (dummy_switch_size_tests.rs).
 
 use std::fmt;
 
@@ -88,9 +87,7 @@ impl fmt::Display for Fraction {
     }
 }
 
-/// Why [`dummy_switch_size`] makes no size: in the words of Python's
-/// `dummy_switch_size`, but where the declarations can't hold the size,
-/// which Python's protobuf refuses.
+/// Why [`dummy_switch_size`] makes no size, in its words.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DummySizeRefused(String);
 
@@ -109,10 +106,11 @@ impl std::error::Error for DummySizeRefused {}
 /// as the switch's, each `ratio` as wide. The PDK holds the size to its
 /// grid and its least width, as any other.
 ///
-/// Refuses, in the Python's words, a ratio that isn't positive, a switch
-/// whose fingers aren't, and fingers that would be no whole number of nm
-/// wide; and, as the declarations can't hold them, fingers beyond 32 bits
-/// and a width beyond 64. A written ratio whose denominator is 0 is no
+/// Refuses a ratio that isn't positive, a switch whose fingers aren't, and
+/// fingers that would be no whole number of nm wide, each width written
+/// as Python's `:g` writes the float of the exact fraction; and, as the
+/// declarations can't hold them, fingers beyond 32 bits and a width beyond
+/// 64. A written ratio whose denominator is 0 is no
 /// [`Ratio`] ([`Ratio::new`]), and one read from the parameters whose
 /// denominator isn't positive neither ([`Ratio::read`]).
 pub fn dummy_switch_size(switch: MosfetSize, ratio: Ratio) -> Result<MosfetSize, DummySizeRefused> {

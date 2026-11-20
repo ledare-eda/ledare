@@ -1,11 +1,11 @@
 """Building circuits: blocks, netlists, drawings and schematic generators.
 
 A schematic generator is a pure function from a block's parameters (a proto
-message) and a PDK to a `Block`. Most generators are written with the
-`@schematic` decorator: an ASCII drawing for the topology, and a function that
-returns the parts placed in it. Structure that follows from parameters, such as
-arrays, and wiring that only connects pins to named nets are written with
-`@generator` and a `Netlist`.
+message) and a PDK to a `Block`. A block's own schematic is a drawn schematic's
+file, `<block>.schi`, or a script, `<block>.star`, whose generator the build
+writes (ledare/schematic/procedural/script.py); Ledare's tests and fixtures
+write theirs with `@generator` and a `Netlist`. A bench's testbench is an ASCII
+drawing and its parts (`testbench`, or `draw` and `Netlist.build`).
 """
 
 from __future__ import annotations
@@ -671,8 +671,9 @@ class Generator(Generic[P]):
         self.name = name
         # The message type of the generator's parameters.
         self.parameters_type = parameters_type
-        # The module that defines the generator's function, as the
-        # decorators give it ("blocks.inverter.inverter"), by which a
+        # The module that defines the generator's function, as `@generator`
+        # gives it, or the module that the build writes of a block's
+        # schematic file ("blocks.inverter.inverter"), by which a
         # parent's children test tells the parent's own code from another
         # block's (ledare/children.py); None for one made otherwise.
         self.module = module
@@ -714,45 +715,6 @@ class Generator(Generic[P]):
             block = self.build_uncached(parameters, pdk)
             self._cache[key] = block
         return block
-
-
-def schematic(
-    *,
-    parameters: type[P],
-    ports: Sequence[PortSpec],
-    drawing: str | Callable[[P], str],
-    intents: Sequence[Intent] | Callable[[P], Sequence[Intent]] = (),
-) -> Callable[[Callable[[P, Pdk], Mapping[str, Part]]], Generator[P]]:
-    """Declares a schematic generator drawn as ASCII art.
-
-    `parameters` is the message type of the generator's parameters. The
-    decorated function returns the parts placed in the drawing, by element
-    name. The drawing is one for every variant, or a function from the
-    parameters to it, for variants that have parts that others don't (the
-    mirror bank's schematic dummy, which its layout may draw without). The
-    ports are labeled nets in the drawing. `intents` states what must hold
-    for a valid implementation, checked by validation and verification. It
-    is a sequence of typed declarations and expanded presets, or a function
-    of the parameters returning them. Structural, geometric and electrical
-    intents are explicit and independently inspectable through
-    `Block.intents`.
-    """
-
-    def decorator(function: Callable[[P, Pdk], Mapping[str, Part]]) -> Generator[P]:
-        name = _function_name(function)
-
-        def build(params: P, pdk: Pdk) -> Block:
-            text = drawing if isinstance(drawing, str) else drawing(params)
-            netlist = draw(text, function(params, pdk))
-            if isinstance(intents, Sequence):
-                netlist.add_intents(*intents)
-            else:
-                netlist.add_intents(*intents(params))
-            return netlist.build(name, ports)
-
-        return Generator(name, parameters, build, function.__module__)
-
-    return decorator
 
 
 def generator(

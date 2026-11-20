@@ -1,6 +1,5 @@
-// The parameters of the circuit that alike.schi and alike.py state alike,
-// as a drawn schematic's file and as a `@schematic`: the sizes, a count and
-// a level that both read.
+// The parameters of the circuit that alike.schi states: the sizes, a count
+// and a level that it reads.
 
 edition = "2023";
 
