@@ -1,7 +1,7 @@
-"""The reports of a target whose spec checks leave out its Monte Carlo and
-gradients' tests (`unsimulated`), as its check's action wrote them: the
-nominal test's results alone, where the block's own report, of the same
-spec, has every test's."""
+"""The reports of a target whose spec checks leave out its Monte Carlo
+tests (`unsimulated`), as its check's action wrote them: the nominal
+test's results alone, where the block's own report, of the same spec, has
+every test's."""
 
 import sys
 import unittest
@@ -25,10 +25,7 @@ class NominalReportTest(unittest.TestCase):
             {m.test for m in report.measurements},
             {
                 "test_conditions",
-                "test_gradient",
-                "test_gradient_grouped",
                 "test_keyed_statistic",
-                "test_shared_gradient",
                 "test_shared_statistic",
                 "test_statistic",
             },

@@ -1,0 +1,30 @@
+biased = fixture(
+    drawing = r"""
+   [vdd]     [vin]
+    |          |
+    p          p
+   VDD        VIN
+    n          n
+    |          |
+  [vss]      [vss]
+
+      DUT([vin] [vout] [vdd] [vss])
+""",
+    ground = "vss",
+    elements = {
+        "DUT": dut(),
+        "VDD": vsource(condition().vdd),
+        "VIN": vsource(condition().vdd / 2, doc = "The first stage's input at half the supply."),
+    },
+    doc = "The two stages on the supply, the first one's input at half of it.",
+)
+
+bench(
+    measurements = {
+        "supply": operating_point(
+            biased,
+            currents = ["VDD"],
+            doc = "The current that the supply gives the two stages.",
+        ),
+    },
+)

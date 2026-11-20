@@ -2,7 +2,8 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
-load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "simulation_schedule")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "simulation_schedule", "spec_of_data")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
 package(default_testonly = True)
 
@@ -31,7 +32,6 @@ py_proto_library(
 
 ledare_block(
     name = "scripted",
-    srcs = ["scripted_spec.py"],
     parameters = {
         pdk: {
             "length": {"um": 10},
@@ -41,11 +41,15 @@ ledare_block(
     },
     parameters_type = "ledare.tests.script_block_test.ScriptedParameters",
     schematic = "scripted.schi.star",
-    spec = "scripted_spec:ScriptedSpec",
-    deps = [
-        ":script_block_py_pb2",
-        "//ledare/quantity",
-    ],
+    spec = spec_of_data(
+        bench = "chain.bench",
+        descriptors = ":script_block_descriptors",
+        parameters_type = "ledare.tests.script_block_test.ScriptedParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "scripted.spec",
+        types = ["//ledare/spec/measurements:operating_point"],
+    ),
+    deps = [":script_block_py_pb2"],
 )
 
 # The block's script at other parameters, as a variant has its block's
@@ -59,16 +63,19 @@ ledare_variant(
 
 ledare_block(
     name = "placing",
-    srcs = ["placing_spec.py"],
     children = {"scripted": ":scripted"},
     parameters = {pdk: {"copies": 2} for pdk in _PDKS},
     parameters_type = "ledare.tests.script_block_test.PlacingParameters",
     schematic = "placing.schi.star",
-    spec = "placing_spec:PlacingSpec",
-    deps = [
-        ":script_block_py_pb2",
-        "//ledare/quantity",
-    ],
+    spec = spec_of_data(
+        bench = "chain.bench",
+        descriptors = ":script_block_descriptors",
+        parameters_type = "ledare.tests.script_block_test.PlacingParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "placing.spec",
+        types = ["//ledare/spec/measurements:operating_point"],
+    ),
+    deps = [":script_block_py_pb2"],
 )
 
 # A variant of the parent, which takes its children's circuits from the
@@ -99,9 +106,9 @@ block_info_test(
     simulations = json.encode(simulation_schedule()),
     sources = [
         "ledare/tests/script_block_test/scripted.py",
-        "ledare/tests/script_block_test/scripted_spec.py",
     ],
-    spec = "ledare.tests.script_block_test.scripted_spec:ScriptedSpec",
+    # Its spec of data's hooks.
+    spec = "ledare.spec.data_spec:_main/ledare/tests/script_block_test/scripted_hooks_spec.binpb",
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":scripted",
 )
@@ -120,10 +127,10 @@ block_info_test(
     simulations = json.encode(simulation_schedule()),
     sources = [
         "ledare/tests/script_block_test/placing.py",
-        "ledare/tests/script_block_test/placing_spec.py",
         "ledare/tests/script_block_test/scripted.py",
     ],
-    spec = "ledare.tests.script_block_test.placing_spec:PlacingSpec",
+    # Its spec of data's hooks, a variant's its block's.
+    spec = "ledare.spec.data_spec:_main/ledare/tests/script_block_test/placing_hooks_spec.binpb",
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":placing",
 )
@@ -142,9 +149,9 @@ block_info_test(
     simulations = json.encode(simulation_schedule()),
     sources = [
         "ledare/tests/script_block_test/placing.py",
-        "ledare/tests/script_block_test/placing_spec.py",
     ],
-    spec = "ledare.tests.script_block_test.placing_spec:PlacingSpec",
+    # Its spec of data's hooks, a variant's its block's.
+    spec = "ledare.spec.data_spec:_main/ledare/tests/script_block_test/placing_hooks_spec.binpb",
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":placing_three",
 )
@@ -178,6 +185,35 @@ py_test(
     ],
 )
 
+# The chain's circuits, the block's and its variant's, as their actions
+# wrote them: a resistor a unit, in series from vin to out, which the
+# block's spec doesn't hold.
+py_test(
+    name = "scripted_circuit_test",
+    size = "small",
+    srcs = ["scripted_circuit_test.py"],
+    args = [
+        "--circuit=%s:%d:$(rlocationpath :%s_%s_schematic_circuit.binpb)" % (pdk, units, block, pdk)
+        for block, units in [
+            ("scripted", 2),
+            ("scripted_long", 5),
+        ]
+        for pdk in _PDKS
+    ],
+    data = [
+        ":%s_%s_schematic_circuit.binpb" % (block, pdk)
+        for block in [
+            "scripted",
+            "scripted_long",
+        ]
+        for pdk in _PDKS
+    ],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # The variant's circuit, which its actions wrote from the block's script at
 # its parameters, is the one that the generated module builds there, as the
 # block's own test holds the block's.
@@ -197,4 +233,15 @@ py_test(
         ":scripted_long_parameters",
         "//ledare/schematic/procedural:generated_module_circuits",
     ] + ["//ledare/pdk:%s_descriptor" % pdk for pdk in _PDKS],
+)
+
+# The descriptors of the blocks' messages and the condition's, which their
+# specs of data are checked against (docs/bench_format.md).
+descriptor_set(
+    name = "script_block_descriptors",
+    deps = [
+        ":script_block_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
 )

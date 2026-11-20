@@ -26,11 +26,14 @@ def _passed(argv, lead, path):
     ]
 
 def _reads(env, target, action, flag, path):
-    """Asserts that `action` reads the file at `path`, a short path, and
-    passes it once as `flag`."""
+    """Asserts that `action` reads the file at `path`, a short path, or
+    "<prefix>|<short path>" for a flag that passes it after a prefix, as
+    `--type=<name>=` passes a type's description, and passes it once as
+    `flag`."""
+    prefix, _, path = path.rpartition("|")
     inputs = [file.short_path for file in action.inputs.to_list()]
     asserts.true(env, path in inputs, "%s's %s reads %s" % (target.label, action.mnemonic, path))
-    asserts.equals(env, 1, len(_passed(action.argv, flag + "=", path)), "%s's %s passes %s as %s" % (target.label, action.mnemonic, path, flag))
+    asserts.equals(env, 1, len(_passed(action.argv, flag + "=" + prefix, path)), "%s's %s passes %s as %s" % (target.label, action.mnemonic, path, flag))
 
 def _reads_hooks(env, target, action, path):
     """Asserts that `action`, of a block whose spec is data, reads its
@@ -176,6 +179,8 @@ def _runner_simulations_test_impl(ctx):
     asserts.true(env, built in plan.inputs.to_list(), "%s plans from its block under test" % target.label)
     asserts.true(env, "--block=" + built.path in plan.argv, "%s plans with --block=%s" % (target.label, built.short_path))
     asserts.true(env, "--stages=%d" % ctx.attr.stages in plan.argv, "%s plans in %d stages" % (target.label, ctx.attr.stages))
+    for argument in ctx.attr.plan_arguments:
+        asserts.true(env, argument in plan.argv, "%s plans with %s" % (target.label, argument))
     for flag, path in ctx.attr.data.items():
         _reads(env, target, plan, flag, path)
 
@@ -209,9 +214,11 @@ def _runner_simulations_test_impl(ctx):
 # data, the runner's (ledare/spec/simulation.bzl, `_runner_pool`), builds
 # its block under test with `arguments` and `files`, a dict from flag to
 # the short path of the file that it names, and none of the flags of
-# `absent`; plans from it and from `data`, the same of the bench, the spec
-# and their descriptors, in `stages`; advances between them where the spec
-# `measures`; and extracts every stage's results.
+# `absent`; plans from it and from `data`, the same of the bench, the spec,
+# their descriptors and the types' descriptions ("<prefix>|<short path>"
+# for one passed after a prefix), with `plan_arguments`, in `stages`;
+# advances between them where the spec `measures`; and extracts every
+# stage's results.
 spec_runner_simulations_test = analysistest.make(
     _runner_simulations_test_impl,
     attrs = {
@@ -220,6 +227,7 @@ spec_runner_simulations_test = analysistest.make(
         "data": attr.string_dict(mandatory = True),
         "files": attr.string_dict(mandatory = True),
         "measures": attr.bool(default = False),
+        "plan_arguments": attr.string_list(),
         "stages": attr.int(default = 1),
     },
 )
@@ -252,10 +260,11 @@ def _runner_report_test_impl(ctx):
 
 # Tests that `target_under_test`, a spec check's `<check>_report` of a spec
 # of data, reports in `shards` actions of the runner, each with `arguments`
-# and the files of `files` ("<flag>=<short path>", in any order: its block
-# under test, the pool's plan, results and extractions, the bench, the spec
-# and their descriptors), and none of the flags of `absent`, and writing its
-# report.
+# and the files of `files` ("<flag>=<short path>", or
+# "<flag>=<prefix>|<short path>" for one passed after a prefix, in any
+# order: its block under test, the pool's plan, results and extractions,
+# the bench, the spec, their descriptors and the types' descriptions), and
+# none of the flags of `absent`, and writing its report.
 spec_runner_report_test = analysistest.make(
     _runner_report_test_impl,
     attrs = {

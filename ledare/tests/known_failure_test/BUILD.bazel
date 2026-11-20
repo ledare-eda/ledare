@@ -189,7 +189,11 @@ _UNFINISHED = {
 
 # A block that lists what marks it unfinished on gf180mcuD, and what that
 # blocks; on sky130A it breaks nothing, so its GDS there builds, but its
-# `name` fails on every process.
+# `name` fails on every process. Its spec falls short after layout alone by
+# the coupling into its gate's wiring from an aggressor, which its use on
+# gf180mcuD holds to 0 F: its transistor's drain is a port of its own, `d`,
+# apart from its ground, as that coupling needs an aggressor and no intent
+# may name a ground (ledare/circuit/validate.py).
 ledare_block(
     name = "unfinished",
     srcs = [

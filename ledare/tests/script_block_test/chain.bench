@@ -1,0 +1,30 @@
+driven = fixture(
+    drawing = r"""
+   [vin]     [out]
+    |          |
+    p          p
+   VIN       VOUT
+    n          n
+    |          |
+  [vss]      [vss]
+
+      DUT([vin] [out] [vss])
+""",
+    ground = "vss",
+    elements = {
+        "DUT": dut(),
+        "VIN": vsource(condition().vdd, doc = "The chain's input at the supply."),
+        "VOUT": vsource(q("0 V"), doc = "Its output held at ground."),
+    },
+    doc = "The chain across the supply, from its input to its output held at ground.",
+)
+
+bench(
+    measurements = {
+        "across": operating_point(
+            driven,
+            currents = ["VIN"],
+            doc = "The current that the chain carries, which VIN gives it.",
+        ),
+    },
+)

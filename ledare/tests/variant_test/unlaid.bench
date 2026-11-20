@@ -1,0 +1,30 @@
+held = fixture(
+    drawing = r"""
+   [a]      [y]
+    |        |
+    p        p
+    VA       VY
+    n        n
+    |        |
+  [gnd]    [gnd]
+
+      DUT([a] [y])
+""",
+    ground = "gnd",
+    elements = {
+        "DUT": dut(),
+        "VA": vsource(condition().vdd, doc = "The input held at the supply."),
+        "VY": vsource(q("0 V"), doc = "The output held at ground."),
+    },
+    doc = "The block's ports held by sources, its input at the supply and its output at ground.",
+)
+
+bench(
+    measurements = {
+        "idle": operating_point(
+            held,
+            currents = ["VA"],
+            doc = "The current that VA gives the input, which nothing in the block connects.",
+        ),
+    },
+)

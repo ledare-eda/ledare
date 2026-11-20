@@ -1,12 +1,10 @@
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
-load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:layout_check_test.bzl", "check_arguments_test")
-load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "picture_explain_test", "rules_for_tests")
+load("//ledare:ledare.bzl", "layout_golden_test", "picture_explain_test", "rules_for_tests")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/signoff:heavy.bzl", "HEAVY", "MEASURING")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
@@ -3084,37 +3082,4 @@ py_test(
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
-)
-
-# A parent whose spec is Python's of a child whose spec is data, the OTA,
-# whose use's electromigration check gives its children test the child's
-# requirements, which it reads through the child's spec as a class: the
-# library that imports a spec of data as a class reaches that test from the
-# child's LedareBlockInfo, as the child's code doesn't carry it
-# (decisions/specs.md, "A spec of data reaches only the actions that read
-# it, ..."). Its children tests, `ota_parent_<pdk>_children`, are what it
-# holds; it has no layout, and its spec simulates nothing.
-proto_library(
-    name = "ota_parent_proto",
-    srcs = ["ota_parent.proto"],
-    deps = ["//blocks/ota:ota_proto"],
-)
-
-py_proto_library(
-    name = "ota_parent_py_pb2",
-    deps = [":ota_parent_proto"],
-)
-
-ledare_block(
-    name = "ota_parent",
-    srcs = ["ota_parent.py"],
-    children = {"amp": "//blocks/ota:ota"},
-    generator = "ota_parent:ota_parent",
-    # None of its own: its child's are all its parameters.
-    parameters = {
-        "gf180mcuD": {},
-        "sky130A": {},
-    },
-    spec = "ota_parent:OtaParentSpec",
-    deps = [":ota_parent_py_pb2"],
 )

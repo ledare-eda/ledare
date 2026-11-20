@@ -107,16 +107,19 @@ ledare_block(
 
 ledare_block(
     name = "chain",
-    srcs = ["chain_spec.py"],
     children = {"stage": ":stage"},
     parameters = {pdk: {} for pdk in _PDKS},
     parameters_type = "ledare.tests.schi_block_test.ChainParameters",
     schematic = "chain.schi",
-    spec = "chain_spec:ChainSpec",
-    deps = [
-        ":schi_block_py_pb2",
-        "//ledare/quantity",
-    ],
+    spec = spec_of_data(
+        bench = "chain.bench",
+        descriptors = ":chain_descriptors",
+        parameters_type = "ledare.tests.schi_block_test.ChainParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "chain.spec",
+        types = ["//ledare/spec/measurements:operating_point"],
+    ),
+    deps = [":schi_block_py_pb2"],
 )
 
 # Two blocks of one file declared the other way round: the first,
@@ -248,10 +251,10 @@ block_info_test(
     simulations = json.encode(simulation_schedule()),
     sources = [
         "ledare/tests/schi_block_test/chain.py",
-        "ledare/tests/schi_block_test/chain_spec.py",
         "ledare/tests/schi_block_test/stage.py",
     ],
-    spec = "ledare.tests.schi_block_test.chain_spec:ChainSpec",
+    # Its spec of data's hooks.
+    spec = "ledare.spec.data_spec:_main/ledare/tests/schi_block_test/chain_hooks_spec.binpb",
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":chain",
 )
@@ -360,6 +363,17 @@ descriptor_set(
 # spec of data is checked against (docs/bench_format.md).
 descriptor_set(
     name = "second_bias_descriptors",
+    deps = [
+        ":schi_block_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# The descriptors of chain's messages and the condition's, which its
+# spec of data is checked against (docs/bench_format.md).
+descriptor_set(
+    name = "chain_descriptors",
     deps = [
         ":schi_block_proto",
         "//ledare:parameters_proto",
