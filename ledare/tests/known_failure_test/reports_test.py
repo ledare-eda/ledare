@@ -395,11 +395,12 @@ class UnfinishedTest(unittest.TestCase):
             "gf180mcuD", f"--known={_UNFINISHED_POSTLAYOUT}"
         )
         self.assertEqual(code, 0, printed)
-        self.assertIn(
-            "FAIL test_schematic_only/unextracted: worst 0 (>= 1, margin -100.0%) "
-            "over 1 conditions; known: a test of a listed post-layout shortfall, "
-            "with $ and | and ' in its reason",
+        # The gate's wiring's coupling, which the extraction gives.
+        self.assertRegex(
             printed,
+            r"FAIL test_schematic_only/unextracted: worst [0-9.e-]+ F "
+            r"\(<= 0, margin -0\.0%\) over 1 conditions; known: a test of a "
+            r"listed post-layout shortfall, with \$ and \| and ' in its reason",
         )
         code, printed = self._postlayout("sky130A")
         self.assertEqual(code, 0, printed)
@@ -422,18 +423,18 @@ class UnfinishedTest(unittest.TestCase):
         code, printed = self._postlayout(
             "gf180mcuD",
             f"--known={_UNFINISHED_POSTLAYOUT}",
-            "--known=postlayout|ports: ports||why",
+            "--known=postlayout|area: area||why",
             "--known=postlayout|delay: energy||why",
         )
         self.assertEqual(code, 1, printed)
         self.assertIn(
-            "known_violations lists ports: ports for postlayout, which meets its "
+            "known_violations lists area: area for postlayout, which meets its "
             "limit at all its 1 condition(s): remove it from the list",
             printed,
         )
         self.assertIn(
             "known_violations lists delay: energy for postlayout, which names no "
-            "expectation of the spec's after layout: they are ports: ports, "
+            "expectation of the spec's after layout: they are area: area, "
             "schematic_only: unextracted",
             printed,
         )
@@ -445,7 +446,7 @@ class UnfinishedTest(unittest.TestCase):
             printed,
         )
         code, printed = self._postlayout(
-            "sky130A", f"--known={_UNFINISHED_POSTLAYOUT}", "--test=test_ports"
+            "sky130A", f"--known={_UNFINISHED_POSTLAYOUT}", "--test=test_area"
         )
         self.assertEqual(code, 0, printed)
 

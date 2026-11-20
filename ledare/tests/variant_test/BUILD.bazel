@@ -4,8 +4,9 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "layout_action_test")
-load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule", "spec_of_data")
 load("//ledare:spec_check_test.bzl", "spec_report_test")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//ledare/tests/variant_test:sized.bzl", "NOTHING_TO_READ")
@@ -80,7 +81,6 @@ ledare_block(
     name = "sized",
     srcs = [
         "sized.py",
-        "sized_spec.py",
     ],
     generator = "sized:sized",
     guideline_declines = _SINGLE_CUT_DECLINES["sized"],
@@ -90,7 +90,14 @@ ledare_block(
     # Not Ledare's defaults, which a variant that states no schedule takes
     # from its block (sized_wide_block_info_test in ./elsewhere).
     simulations = simulation_schedule(stages = 3),
-    spec = "sized_spec:SizedSpec",
+    spec = spec_of_data(
+        bench = "sized.bench",
+        descriptors = ":sized_descriptors",
+        parameters_type = "ledare.tests.variant_test.SizedParameters",
+        requirements_type = "ledare.tests.variant_test.SizedRequirements",
+        spec = "sized.spec",
+        types = [],
+    ),
     unchecked = {
         "electromigration": NOTHING_TO_READ,
         "hot_carriers": NOTHING_TO_READ,
@@ -145,9 +152,9 @@ block_info_test(
     simulations = json.encode(simulation_schedule(stages = 2)),
     sources = [
         "ledare/tests/variant_test/sized.py",
-        "ledare/tests/variant_test/sized_spec.py",
     ],
-    spec = "ledare.tests.variant_test.sized_spec:SizedSpec",
+    # The block's spec of data's hooks, which a variant takes from it.
+    spec = "ledare.spec.data_spec:_main/ledare/tests/variant_test/sized_hooks_spec.binpb",
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":sized_long",
     unchecked = {
@@ -553,4 +560,15 @@ rendered_table_test(
     ],
     path = "ledare/tests/variant_test/sized_signoff.md",
     table = ":sized_signoff_table_launcher",
+)
+
+# The descriptors of sized's messages and the condition's, which its
+# spec of data is checked against (docs/bench_format.md).
+descriptor_set(
+    name = "sized_descriptors",
+    deps = [
+        ":sized_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
 )

@@ -3,3 +3,9 @@
 
 # Loose: what the spec tests is that a variant's requirements reach it.
 max_area { value: 30e-12 unit: "m^2" }
+# None of the least: a variant states its own.
+min_area { value: 0 unit: "m^2" }
+# More than the gate's wiring couples into it in any layout of the block, a
+# few aF; a variant whose use asks for what only the schematic meets states
+# 0 F.
+max_gate_coupling { value: 1e-12 unit: "F" }

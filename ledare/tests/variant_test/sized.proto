@@ -22,9 +22,9 @@ message SizedParameters {
   ledare.Length l = 3 [features.field_presence = LEGACY_REQUIRED];
 }
 
-// What a use requires of it: the area of its cell, at most, and at least
-// where the use states it; and, of a use that a test makes up, what only
-// the schematic meets, so that its spec after layout falls short
+// What a use requires of it: the area of its cell, at least and at most;
+// and the coupling into its gate, which a use that a test makes up holds to
+// what only the schematic meets, so that its spec after layout falls short
 // (./elsewhere's sized_unfinished).
 message SizedRequirements {
   ledare.Quantity max_area = 1 [
@@ -32,5 +32,14 @@ message SizedRequirements {
     (ledare.dimension) = "m^2"
   ];
   ledare.Quantity min_area = 2 [(ledare.dimension) = "m^2"];
-  bool schematic_only = 3;
+  // The most that the wiring of the gate may couple into it from the
+  // drain beside it, as the extraction gives it: 0 where the use asks for
+  // what only the schematic meets, as the schematic has no wiring, so that
+  // its check after layout alone falls short.
+  ledare.Quantity max_gate_coupling = 4 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "F"
+  ];
+  reserved 3;
+  reserved schematic_only;
 }
