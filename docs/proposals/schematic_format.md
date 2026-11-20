@@ -20,8 +20,9 @@ circuit; the RC low-pass was the trial of the guide, ported from it and the
 first two files in one round. Step 6 is built: `when` on parts, intents and
 sheets, a drawing in sheets, and an optional message's test and the path through
 one where a `when` says that it is set ([Step 6 in detail](#step-6-in-detail)).
-The other steps are outlined, each with what it is done by; a step's MR may
-detail it first, as the other proposals' steps were.
+Step 7 is built: the double tail, its dummy switches' parts, intents and sheet
+each with `when = dummies`. The other steps are outlined, each with what it is
+done by; a step's MR may detail it first, as the other proposals' steps were.
 
 ## Why
 

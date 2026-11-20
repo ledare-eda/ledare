@@ -15,9 +15,11 @@ outputs. Dummy switches on the other clock, MD3 and MD4 on `fn` and `fp` and
 MD11 on `tail2`, take back the charge that M3, M4 and M11 push into those nodes
 as they turn off (see [Dummy switches](#dummy-switches)).
 
-- `double_tail.py`: the schematic, with the two sides of both stages as
-  symmetric pairs, its matched groups (see [Matching](#matching)), and the dummy
-  switches that the parameters choose (`dummy_switches`).
+- `double_tail.schi`: the schematic
+  ([schematic_format.md](../../docs/schematic_format.md)), with the two sides of
+  both stages as symmetric pairs, its matched groups (see
+  [Matching](#matching)), and the dummy switches that the parameters choose
+  (`dummy_switches`), on a sheet of their own.
 - `double_tail_bench.py`: sequences of clock cycles in one transient simulation,
   with each input on a capacitor DAC's top plate (a capacitor driven from its
   bottom plate, otherwise floating), so that the charge the comparator kicks
@@ -885,7 +887,7 @@ step 7), so the listing is no bound.
 
 ## Matching
 
-The schematic's matched groups (`intents=` in `double_tail.py`; see "Matching
+The schematic's matched groups (`intents` in `double_tail.schi`; see "Matching
 helpers and overrides" in
 [intents.md](../../docs/intents.md#matching-helpers-and-overrides) and "Blocks
 declare their groups at the levels their targets ask for" in
@@ -1056,7 +1058,7 @@ what checked it and what came of it, is in its sign-off table, which
 authored construction's by `double_tail_authored_signoff_table`
 ([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)).
 
-Its clocks are speed-critical (`SpeedCritical` in `double_tail.py`): the spec
+Its clocks are speed-critical (`speed_critical` in `double_tail.schi`): the spec
 times its decisions from `clk`'s rising edge, and it "needs two clock phases,
 whose timing it depends on" (above). The speed-critical fanout's line holds the
 devices whose gates each drives to GF180MCU's 14.1.4.1 c, at most 10, and on
