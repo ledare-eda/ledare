@@ -14,6 +14,7 @@ from ledare.layout.cell import (
     G13Line,
     G13Outcome,
     GapsAlikeStatement,
+    OpenLayersStatement,
     Pin,
     RelaxationStatement,
     Shape,
@@ -489,6 +490,51 @@ class CellsTest(unittest.TestCase):
                 ):
                     top.cells()
         self.assertEqual(leaf(at_top).fingerprint(), leaf(at_top).fingerprint())
+
+    def test_cells_of_one_name_filled_differently_are_an_error(self) -> None:
+        """Fill reads a placed cell's open layers and whether it is drawn
+        top to bottom in its library, so two cells of one name and drawing
+        that differ in either are two cells, whichever the parent places
+        first; the reasons for leaving layers open aren't fill's, and two
+        cells that differ only in them are one."""
+
+        def leaf(
+            open_layers: tuple[OpenLayersStatement, ...] = (),
+            top_to_bottom: bool = False,
+        ) -> Cell:
+            cell = Cell("leaf")
+            cell.add("m1", Rect(0, 0, 100, 50), "a")
+            cell.open_layers = list(open_layers)
+            cell.top_to_bottom = top_to_bottom
+            cell.freeze()
+            return cell
+
+        m3 = OpenLayersStatement(("m3",), "a parent routes over it")
+        m4 = OpenLayersStatement(("m4",), "a parent routes over it")
+        pairs = {
+            "open layers": (leaf(), leaf((m3,))),
+            "other open layers": (leaf((m3,)), leaf((m4,))),
+            "top to bottom": (leaf(), leaf(top_to_bottom=True)),
+        }
+        for what, (one, other) in pairs.items():
+            for first, second in ((one, other), (other, one)):
+                with self.subTest(what, first=first is one):
+                    top = Cell("top")
+                    top.place("X1", first)
+                    top.place("X2", second)
+                    top.freeze()
+                    with self.assertRaisesRegex(
+                        CellError, "two different cells are named leaf"
+                    ):
+                        top.cells()
+        reworded = OpenLayersStatement(("m3",), "the strap's room")
+        self.assertEqual(leaf((m3,)).fingerprint(), leaf((reworded,)).fingerprint())
+        # A layer that two statements leave open is open once.
+        self.assertEqual(leaf((m3,)).fingerprint(), leaf((m3, reworded)).fingerprint())
+        self.assertEqual(
+            leaf((m3, m4)).fingerprint(),
+            leaf((OpenLayersStatement(("m4", "m3"), "both"),)).fingerprint(),
+        )
 
     def test_different_cells_of_one_name_deeper_down(self) -> None:
         mid = Cell("mid")

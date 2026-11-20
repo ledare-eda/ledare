@@ -689,9 +689,13 @@ class Cell:
     def fingerprint(self) -> str:
         """A hash of the cell's contents and of the contents of every cell
         below it, independent of the order its shapes were added in: its
-        shapes, placements, pins and dummies, and the edges where it abuts,
-        which a parent that places it reads, so that two cells of one name
-        that abut at different edges are different cells (`cells`)."""
+        shapes, placements, pins and dummies, and what a parent that places
+        it reads of it, the edges where it abuts and its fill's settings
+        (the layers that it leaves open, without the reasons, and whether
+        it is drawn top to bottom, which fill.py reads of every placed
+        cell), so that two
+        cells of one name that differ in those are different cells
+        (`cells`), rather than one standing for both."""
         cell = self.proto()
         if cell.HasField("geometry"):
             geometry = cell.geometry
@@ -708,12 +712,20 @@ class Cell:
             pins = sorted(geometry.pins, key=key)
             dummies = sorted(geometry.dummies, key=key)
             abutting = list(geometry.abutting)
+            # The layers that fill reads, not the statements' reasons.
+            open_layers = sorted(
+                {layer for s in geometry.open_layers for layer in s.layers}
+            )
+            top_to_bottom = geometry.top_to_bottom
             geometry.Clear()
             geometry.shapes.extend(shapes)
             geometry.placements.extend(placements)
             geometry.pins.extend(pins)
             geometry.dummies.extend(dummies)
             geometry.abutting.extend(abutting)
+            if open_layers:
+                geometry.open_layers.add(layers=open_layers)
+            geometry.top_to_bottom = top_to_bottom
         digest = hashlib.sha256(cell.SerializeToString(deterministic=True))
         for instance in sorted(self.instances, key=lambda i: i.name):
             digest.update(instance.cell.fingerprint().encode())
