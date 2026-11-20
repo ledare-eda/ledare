@@ -25,9 +25,10 @@ from ledare.sweep import sweep, sweep_pb2
 # gives the test (`<name>_sweep_arguments`, ledare/ledare.bzl).
 _ARGUMENTS = "_main/ledare/tests/transient_figures_test/kicked_sweep_arguments.args"
 
-# The schematic alone, its spec's one test, which simulates nothing, and
-# the checks that read the pool that it simulates for them.
-_PLAN = sweep_pb2.Sweep(pdk="sky130A", tests=["test_ports"], schematic_only=True)
+# The schematic alone, its spec's one test, which simulates nothing but
+# reads the layout's area, which the sweep draws in process, and the checks
+# that read the pool that it simulates for them.
+_PLAN = sweep_pb2.Sweep(pdk="sky130A", tests=["test_area"], schematic_only=True)
 _PLAN.variants.add(name="base")
 
 

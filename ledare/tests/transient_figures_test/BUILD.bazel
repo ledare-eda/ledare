@@ -2,7 +2,8 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:layout_check_test.bzl", "check_arguments_test")
-load("//ledare:ledare.bzl", "ledare_block")
+load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
 
 package(default_testonly = True)
@@ -37,7 +38,7 @@ py_proto_library(
 _WHY = "a test of a block's own figure for its transients, with $ and | and ' in its reason"
 
 # A transistor on sky130A whose activity drives its gate 0.1 V past the
-# supply for a fifth of each period (kicked_spec.py): at 1.083 of the
+# supply for a fifth of each period (kicked.spec): at 1.083 of the
 # supply its gate's quantities, V_GS, V_GD and V_GB, the last by Ledare's
 # rough estimate, stand at 1.05 of 1.95 V, past it for about a fifth of a
 # period, which the block's own figure for its core devices' transients
@@ -49,7 +50,6 @@ ledare_block(
     name = "kicked",
     srcs = [
         "kicked.py",
-        "kicked_spec.py",
     ],
     generator = "kicked:kicked",
     guideline_declines = {"sky130A": {"redundant_cuts": {
@@ -74,7 +74,14 @@ ledare_block(
             "value": 90,
         },
     }}},
-    spec = "kicked_spec:KickedSpec",
+    spec = spec_of_data(
+        bench = "kicked.bench",
+        descriptors = ":kicked_descriptors",
+        parameters_type = "ledare.tests.transient_figures_test.KickedParameters",
+        requirements_type = "ledare.tests.transient_figures_test.KickedRequirements",
+        spec = "kicked.spec",
+        types = [],
+    ),
     transient_figures = {"sky130A": {"core": {
         "duty": 0.3,
         "peak": 1.1,
@@ -106,7 +113,7 @@ check_arguments_test(
     arguments = [
         "--block=//ledare/tests/transient_figures_test:kicked",
         "--generator=ledare.tests.transient_figures_test.kicked:kicked",
-        "--spec=ledare.tests.transient_figures_test.kicked_spec:KickedSpec",
+        "--spec=ledare.spec.data_spec:_main/ledare/tests/transient_figures_test/kicked_data_spec.binpb",
         "--parameters-file=sky130A=_main/ledare/tests/transient_figures_test/kicked_sky130A_parameters.txtpb",
         "--requirements-file=sky130A=_main/ledare/tests/transient_figures_test/kicked_sky130A_requirements.txtpb",
         "--transient-figure=sky130A|core|1.1|0.3|" + _WHY,
@@ -173,4 +180,15 @@ rendered_table_test(
     ],
     path = "ledare/tests/transient_figures_test/kicked_signoff.md",
     table = ":kicked_signoff_table_launcher",
+)
+
+# The descriptors of kicked's messages and the condition's, which its
+# spec of data is checked against (docs/bench_format.md).
+descriptor_set(
+    name = "kicked_descriptors",
+    deps = [
+        ":kicked_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
 )

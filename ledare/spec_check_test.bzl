@@ -127,3 +127,46 @@ spec_simulations_test = analysistest.make(
         "stages": attr.int(default = 1),
     },
 )
+
+def _measures_nothing_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    actions = analysistest.target_actions(env)
+    (plan,) = [action for action in actions if action.mnemonic == "LedareRunnerPlan"]
+
+    # Its planning checks the bench and the spec against the block, and
+    # writes their mark, its one output, given no type and no requests.
+    checked = [argument.removeprefix("--checked=") for argument in plan.argv if argument.startswith("--checked=")]
+    asserts.equals(env, [output.path for output in plan.outputs.to_list()], checked, "%s's planning writes the mark alone" % target.label)
+    asserts.equals(env, [], [argument for argument in plan.argv if argument.startswith(("--type=", "--requests="))], "%s's planning names no type" % target.label)
+
+    # No type answers a call, and no search advances.
+    asserts.equals(env, [], [action.mnemonic for action in actions if action.mnemonic in ("LedareMeasurementCalls", "LedareRunnerAdvance")])
+
+    # The rounds take the mark, so that the check runs its planning.
+    (first,) = [action for action in actions if action.mnemonic == "LedarePlan"][:1]
+    asserts.true(env, checked[0] in [found.path for found in first.inputs.to_list()], "%s's first round takes the mark" % target.label)
+    return analysistest.end(env)
+
+# Tests that `target_under_test`, the pool of a spec check of a spec of data
+# that measures nothing, whose bench instantiates no type, checks its files
+# in its planning and writes their mark, which its rounds take, and plans no
+# call (decisions/specs.md, "A spec of data that measures nothing plans no
+# simulation, ...").
+spec_measures_nothing_test = analysistest.make(_measures_nothing_test_impl)
+
+def _measures_nothing_report_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    reports = [action for action in analysistest.target_actions(env) if action.mnemonic == "LedareRunnerReport"]
+
+    # The runner reports it, a shard an action, as any spec of data, on no
+    # type.
+    asserts.equals(env, len(target[DefaultInfo].files.to_list()), len(reports))
+    for action in reports:
+        asserts.equals(env, [], [argument for argument in action.argv if argument.startswith("--type=")], "%s reports on no type" % target.label)
+    return analysistest.end(env)
+
+# Tests that `target_under_test`, the reports of a spec check of a spec of
+# data that measures nothing, are the runner's, of no type.
+spec_measures_nothing_report_test = analysistest.make(_measures_nothing_report_test_impl)

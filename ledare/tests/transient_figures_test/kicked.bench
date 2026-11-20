@@ -1,0 +1,40 @@
+period = q("2e-9 s")
+edge = 0.01 * period
+
+kicked = fixture(
+    drawing = r"""
+   [g]
+    |
+    p
+    VG
+    n
+    |
+   [b]
+
+      DUT([b] [g])
+""",
+    ground = "b",
+    elements = {
+        "DUT": dut(),
+        "VG": vsource(
+            q("0 V"),
+            transient = pulse(
+                q("0 V"),
+                condition().vdd + q("0.1 V"),
+                delay = period / 4,
+                rise = edge,
+                fall = edge,
+                width = 0.2 * period - edge,
+                period = period,
+            ),
+        ),
+    },
+    doc = """
+        The gate driven from 0 to 0.1 V past the condition's supply for a fifth of each period of 2
+        ns, each edge a hundredth of it.
+    """,
+)
+
+bench(
+    measurements = {},
+)

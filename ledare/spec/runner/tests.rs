@@ -1202,6 +1202,32 @@ fn a_name_reads_the_blocks_schematics_mosfets_multipliers() {
     );
 }
 
+/// A spec that measures nothing, whose bench instantiates no type, as a
+/// fixture's that holds its layout alone, is checked as any other and plans
+/// no call (decisions/specs.md, "A spec of data that measures nothing plans
+/// no simulation, ...").
+#[test]
+fn a_spec_that_measures_nothing_plans_no_call() {
+    let bench = "bench(\n    measurements = {},\n)\n";
+    let area = r#""area": test(expect = [at_most(layout().area, q("1 m^2"), label = "area")]),"#;
+    assert_eq!(
+        planned_of(bench, &spec_text(area), &[], 1, &[]),
+        Ok(BTreeMap::new())
+    );
+    // It is checked all the same: a test that reads an instance of the
+    // bench names one that it lacks.
+    let measured = r#""gain": test(
+            measures = {"gain": bench().gain},
+            expect = [at_least(gain.gain, q("1 V/V"), label = "gain")],
+        ),"#;
+    let refused = planned_of(bench, &spec_text(measured), &[], 1, &[])
+        .expect_err("a measure of an instance that the bench lacks is refused");
+    assert!(
+        refused.iter().any(|why| why.contains("gain")),
+        "{refused:?}"
+    );
+}
+
 #[test]
 fn a_spec_check_plans_a_call_for_each_measure_and_sample() {
     let types = [probe(false)];
