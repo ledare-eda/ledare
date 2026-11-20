@@ -247,17 +247,18 @@ places that it allows by binaries ("A statement of the same metal over a matched
 group's gates, ...", "A statement of the same metal by equal coverage, ..."),
 the pattern for the open choices' in the solve. What the lowering realizes from
 the solved coordinates, and which can't break a constraint, is the lowering's
-too: fills inside a gap of one net, end pads in room that the solve reserved,
-cuts that fill a pad of a fixed size. Whether cuts of different vias form an
-array is no choice but a rule of the set ("Where the lowering's cuts make a
-cluster ..."), which the solve holds as it holds a space. *Rejected:* the IR
-fixing every discrete choice, a via's cuts and every order among them (an author
-would state what the rules decide, and choosing well across a block's variants
-would need a sweep tool; a layout may still state any choice); the lowering
-choosing topology or layers (automatic routing, to be built on top of the IR:
-"Routing is authored on placed terminals, ..."); open choices decided above the
-lowering, as `draw` completed orders before step 3 of proposals/lowering.md (it
-decided by failing and lowering again).
+too: fills inside a gap of one net and cuts that fill a pad of a fixed size; and
+G13 draws end pads in the room that the solve reserved ("The lowering keeps the
+room of the end pad ..."). Whether cuts of different vias form an array is no
+choice but a rule of the set ("Where the lowering's cuts make a cluster ..."),
+which the solve holds as it holds a space. *Rejected:* the IR fixing every
+discrete choice, a via's cuts and every order among them (an author would state
+what the rules decide, and choosing well across a block's variants would need a
+sweep tool; a layout may still state any choice); the lowering choosing topology
+or layers (automatic routing, to be built on top of the IR: "Routing is authored
+on placed terminals, ..."); open choices decided above the lowering, as `draw`
+completed orders before step 3 of proposals/lowering.md (it decided by failing
+and lowering again).
 
 **The lowering decides every open choice inside one solve, never by failing and
 solving again around it, so that its result is a function of its inputs, never
@@ -2144,29 +2145,35 @@ CPU. A `Constraints` carries its metric's work on to the next one (`settle`),
 with what each kind of its calls spent. A limit is no target for a block's
 lowering to fit: it is set at about twice the most that every block's layout
 measured, and a block whose solve needs more states some of its choices, as the
-error says. With the vias' rooms, the rows' gaps and the orders in one solve
+error says. When the vias' rooms, the rows' gaps and the orders joined one solve
 (step 3 of proposals/lowering.md), the most that a metric's solves took in all,
 on the 59 layouts, was the current DAC's decide pass on gf180mcuD, 44.2 units,
-22.9 on sky130A, and under 7 everywhere else; the most that one solve took was
-1.23 units, a run of 24 binary ties ("The metric solve breaks its ties in the
-graph's order"). With the pads' line ends and the connections counted by the
-rooms, the current DAC's decide pass on gf180mcuD took 53.2 units, 22.0 on
-sky130A, and every other layout's lowering under 6 in all: the basis on which
-the budget was set, 110 units, 2.07 times that most; the 20 before fit no decide
-pass of the current DAC's, which with each binary tie a solve of its own took
-291.5 units. At OR-Tools 0ea2bb6cf, measured per call of the native solver
-rather than per metric in all, which wasn't measured again, the largest call of
-the 59 layouts' takes 17.8 units, the current DAC's on gf180mcuD, its levels in
-all, and of the tests' 17.9, 6.2 and 6.1 times below the budget. Every limit's
-failure propagates (`metric.WorkLimit`): nothing recovers from it by drawing
-other geometry, as the second cuts' recovery did before step 3, and the layout
-states choices where it says so. The 60 CPU-second and 300 wall-second budgets
-that these replace counted time, which depended on the machine and its load: a
-parallel run of the repository exhausted a 30-second wall limit, and then a 30
-CPU-second one, on nominal geometry. A golden test of many size variants selects
-a larger Bazel test size and shards (`layout_golden_test`'s `size` and
-`shard_count`, as `framework_tests`' do); the blocks' goldens, of their
-parameters only, are small.
+22.9 on sky130A, and under 7 everywhere else, at the OR-Tools of then; the most
+that one solve took was 1.23 units, a run of 24 binary ties ("The metric solve
+breaks its ties in the graph's order"). With the pads' line ends and the
+connections counted by the rooms, the current DAC's decide pass on gf180mcuD
+took 53.2 units, 22.0 on sky130A, and every other layout's lowering under 6 in
+all: the basis on which the budget was set, 110 units, 2.07 times that most; the
+20 before fit no decide pass of the current DAC's, which with each binary tie a
+solve of its own took 291.5 units. At OR-Tools 0ea2bb6cf, measured per pass
+(`Work`), the most is the current DAC's decide pass on gf180mcuD, drawn from its
+stick diagram since !782: 13.5 units before the rooms of the end pads, and 28.9
+with them ("The lowering keeps the room of the end pad ..."), 3.8 times below
+the budget (its picture's layout before the port, 17.8 and 36.4); the folded
+cascode's 2.6 and 9.3, the mirror bank's 2.0 and 3.5, every other layout's under
+1.2. What doubles it is the completion: a room at the bound of its via's rooms
+for its cuts comes near more shapes than the via's pads at one cut, and each
+such pair is a candidate whose relations are binaries of the solve, with the
+option rows of the rooms' edges. Every limit's failure propagates
+(`metric.WorkLimit`): nothing recovers from it by drawing other geometry, as the
+second cuts' recovery did before step 3, and the layout states choices where it
+says so. The 60 CPU-second and 300 wall-second budgets that these replace
+counted time, which depended on the machine and its load: a parallel run of the
+repository exhausted a 30-second wall limit, and then a 30 CPU-second one, on
+nominal geometry. A golden test of many size variants selects a larger Bazel
+test size and shards (`layout_golden_test`'s `size` and `shard_count`, as
+`framework_tests`' do); the blocks' goldens, of their parameters only, are
+small.
 
 The three are one value, `Limits` (metric.rs), which the program `lower` takes
 from its flags, `--work-limit`, `--conflict-limit` and `--budget`, a build's
@@ -3341,6 +3348,142 @@ the rail, did, so that images that no correspondence pairs stand alike.
 lowering's objective is lexicographic: ...", the line ends);
 `two_cuts(at, along=...)` states a room. The connections by one cut that the
 solve counted must be the drawn layout's (`check_single_cuts`).
+
+**The lowering keeps the room of the end pad that the PDK's guideline asks at
+each of its vias' cuts, on the metals above the PDK's first, unless the block
+states `no_end_pads`, and draws none: G13 draws the pad.** Safe and
+guideline-following by default, with an option to preserve area (the user's
+words, 2026-11-19). Where the descriptor names a metal of a via's stack for the
+end-pad guideline (`end_pad_layers`, DMF.5 on gf180mcuD), each pad that the
+lowering draws there has a room, the box of the pad and of every pad that G13
+can ask at the via's cuts, by G13's own reading of the guideline, one definition
+in Rust that G13 calls through `_core` (the crate `end_pads`,
+`relaxed_rules.end_pad_candidates_at_cut`) and the room calls
+(`via_rows::end_room`): the end of a line at most twice the cut's width, its
+span 500 nm past the cut on one side alone, through the cut's centre, its pad
+that span across the line and the cut along it, each grown by the cut's end
+enclosure (`Tech.end_pad_reach`). The room reads it on the via's pads, the wires
+that the IR says leave the via, from its point on as the lowering draws them
+(half their width past it), as drawn and as G13 widens a least-wide one, and, at
+the far station of a side where a wire leaves, every metal that the routing the
+wire leads to may stand there wherever the solve sets it (`Leaving.far`, `open`;
+`graph_footprints::reached`): each subset of the spans about the line of the
+pads of the vias along its line, in every way and option of their cuts, and of
+the wires at its points, and, where a wire turns off the line or native metal (a
+pin's, a rail's, a track's) stands there, a span from the line as far as the
+reading pads, twice the cut's width from the lower of the cut's centre and the
+narrowest drawn wire's edge, as every metal through the cut's centre at the
+station holds the line and with it that edge, the lowering drawing a wire past
+its ends by half its width. So a run's end is one, and the far cut of two along
+a pad that no wire leaves, which G13 reads as a line of its own; a run through a
+via, or a wide one, none; and a run's end whose wire turns off 630 nm on, which
+G13 pads as far as the turn's span reaches, its room on gf180mcuD's m2 reaching
+0.455 um from the line on the turn's side rather than the run's 0.23 um: before
+the room read the far station, a wall of another net 0.54 um from such a line
+held its room and took G13's pad. Metal of the net's that no wire of the via
+leads to, a loop of its routing back to a station or a shape drawn before the
+routing, isn't read; nor are two vias of one line nearer than their cuts' space.
+The room is that box grown on every side by what G13's width pass, which runs
+before it reads the pads, widens each edge of a least-wide line, half the
+relaxed width's increase rounded up to the grid (`Tech.end_room_growth`: 15 nm
+on m2 to m4, 25 nm on m5), so that a line of another net that it widens toward
+the pad leaves the pad its space: without it, the current DAC's diagram kept 25
+of its 27 pads at via2 blocked, each by a neighbouring column widened 15 nm into
+the pad's space. It is known before the solve, from the IR and each option's
+pads, once every via's pads are known. A room is a footprint of the via's own,
+of its net and joins, which the solve keeps apart from other nets' shapes and
+rooms as it keeps any pad, at the drawn space, a spacing's distance, or the
+least where `least_spaces` covers the two: in the orders' differences, the
+completion's candidates, a choice via's at the bound of its options' rooms, so
+that an order keeps whichever the solve takes, the keep-off of matched gates and
+of the same metal, as routing metal, the cell's edges where a boundary reaches
+them, the room less its growth, so that the pad stays inside the box, and the
+proof, so that a room that no relation can keep fails, saying so. Where no
+boundary reaches a side, the cell's box that G13 reads, and the extent of what
+is drawn that a later lowering reads, hold the room less its growth
+(`Layout._held`): the lowering reserved it as it reserves its pads, and G13's
+pad then grows the box no further than the room, where without it G13 left the
+pads of a lone run's ends out for the cell's boundary. An order against a placed
+object keeps a room off the object's box, whose nets it doesn't know, as it
+keeps a pad. But from a shape drawn before the routing that no placed object
+holds, which no order names ("A picture's layout completes its orders in the
+lowering's solve, ..."), a room is kept only as far as the solve happens to
+stand the two apart: a lack there would refuse a layout over a pad that G13
+merely leaves out, which no statement but `no_end_pads` could answer. A shield
+and the net that it shields keep none from each other (`Asked::room_kept`):
+`shield` holds the shield's columns as near the net's as the rules let, which a
+room would push apart. No fill, cut or drawing reads a room; the drawing reports
+it (`Drawn.end_rooms`). A choice via's rooms are its options', with edges of the
+solve's own where they differ (`$room.<via>.<layer>.<edge>`), as its pads' are
+(`via_rows::choice_footprints`): no variable or kind of constraint of its own.
+
+`no_end_pads(nets, layers, why)`, which G13 reads, releases the room of its nets
+on its metals, a paired net's covering its image, as `Layout.state` holds; with
+`at`, the routing's vias that it names, by their names, as `single_cuts` names
+them, it releases theirs alone, and G13 leaves out only the pads at the cuts
+that those vias drew, which the lowering records (`Cell.named_cuts`), and so
+does the sign-off's count of the cuts that it excepts, the cell keeping `at`
+through its library (`RelaxationStatement.at`): a name that isn't a via is
+refused, a via named without its mirror images too, and a mirror group whose
+vias the statements, those without `at` among them, release on unalike metals
+(`via_choices::end_pad_vias`), as G13 pads mirror images alike or not at all and
+would spread the one's release to the other's pads; `finish` refuses a name that
+no lowering found; the renaming tools rename them with `single_cuts`' and
+`two_cuts`' (`routing/renaming.py`). A relation that keeps a room says so and
+names the statement that would release it, its via included
+(`graph_rows::end_room_words`), as the relaxed space's words name
+`least_spaces`. A stick diagram states the statement by nets and layers
+(stick_format.md, "Other statements"): its vias are its joins', which no keyword
+names yet. m1 keeps none: a uniform drawn space on m1 failed 22 of the 30
+gf180mcuD layouts, as the routed escapes can't keep it from the native rows' m1,
+and every pad that the probe found left out stood on m2 or above. On a PDK whose
+descriptor names no metal for end pads, as sky130A's, no room is kept, and
+nothing that it draws changes: no sky130A golden moved.
+
+Measured on gf180mcuD's 30 layouts (!801, 2026-11-20): the cut ends left without
+the pad that G13 asks went from 690 to 450, DMF.5's findings from 797 to 574, 16
+ends released by statements at their vias where G13 asks a pad; the current
+DAC's, drawn from its stick diagram, from 60 to 16 and 44 to 0, its sign-off's
+"Route end pads" from Not OK to OK, its 16 left the crossed via stacks below;
+the cells 0.1 % to 13.8 % larger, the StrongARM's four tracks' past its limit,
+which its requirements raise; no connection took one cut for a room, every
+layout's connections by one cut 0. Reading the metal at G13's far stations made
+the rooms, and with them the cells, larger than the run's own reading did, by up
+to 6.6 % (the preamplifier's; the StrongARM's 3.5 and 3.7 %, the low-offset
+OTA's 3.8 %), the counts of padless ends and findings as they were but the
+double tail's, two fewer of each, and the Miller OTA's, two more ends and six
+more findings. The mirror bank keeps 20 of its 111 ends padless that rooms would
+pad, at ibias's via2 between its vss shields, which stand nearer than a room
+keeps. Four layouts state `no_end_pads` at the vias where no room fits, or where
+another guideline or a check wins over the pad: the StrongARM's two (the m3
+lines between its inputs' pins, which the parameters stand 1.18 um apart; and
+the ends of M1's and M10's drain collectors over the tail's collector, whose
+second cuts need their rooms with the pair at the least from its tap row, its
+sources within 0.39 um of it), the folded cascode (its two collectors' facing
+ends) and the low-offset OTA (x's and out's m3 columns between its pair's gates;
+and the six ends of the collectors stacked over its upper pair row, whose rooms
+stood its pair's rows past the 5 um that its matching allows, the user's
+decision that matching wins there). Later stages, each of its own: crossed via
+stacks, whose m2 a two-cut via1 standing one way and a via2 above it standing
+the other make a cross that G13 can't pad (16 necks on the current DAC's
+diagram, 12 on the buck stage); a keyword of a stick diagram's join that names
+its vias for `no_end_pads`, as `cuts` names them for the cuts; and room for
+G13's relaxed widths and enclosures themselves, beyond what the end pads need.
+*Rejected:* an opt-in technique (the guideline would hold only where a block
+asks for it, where the PDK asks for it everywhere); a term of the objective
+alone (the rows' span ranks before it, so the solve takes the room whenever it
+shortens the rows, as the stick diagrams' ports showed); a second lowering after
+G13 measured the pads (decides by failing and solving again, "The lowering
+decides every open choice inside one solve, ..."); G13 moving metal to make room
+(layout_library.md, "A finished cell draws G13's ...": no route, pin or child
+moves after routing); a uniform drawn space on the end-pad metals (it keeps room
+at every edge of every shape, and on m1 it failed 22 of the 30 layouts); a
+spacing per diagram (a statement for what the PDK asks by default, which every
+diagram would repeat); the room grown by the whole of the width's increase, 30
+nm, as G13 may widen a line on one side alone (the folded cascode's m3 columns
+and the preamp's could keep no room then); and `no_end_pads` by nets and layers
+alone (the folded cascode's two facing ends released 114, its DMF.5 findings
+rising from 110 to 174).
 
 **A pad's side is stated by `side`, which holds a via's pads on a layer apart
 from a shape of an item's, on its side, by the space that the solve's choice of

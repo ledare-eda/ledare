@@ -151,7 +151,7 @@ render, in their order.
 | ota | 415 / 538 µm² | 28.7 / 30.1 µA | 33 µA | Power: the 30 µA that the README gives the three OTAs. Area: what it took. |
 | ota_fast | 230 / 356 µm² | 28.3 / 31.1 µA | 33 µA | As the base OTA. |
 | ota_low_offset | 4420 / 1291 µm² | 29.4 / 30.2 µA | 33 µA | As the base OTA; the README weighs the cell's width, but gives it no room. |
-| strongarm | 194 / 321 µm², 37.575 / 57.58 µm wide | 0.462 / 1.72 pJ a decision | 0.504 / 1.89 pJ | Width: the array's column. Area and energy: what the rows-engine layout took when the limits were set, before GF180 adopted two tracks; the default is now the routing picture. |
+| strongarm | 194 / 345 µm², 37.575 / 57.58 µm wide | 0.462 / 1.72 pJ a decision | 0.504 / 1.89 pJ | Width: the array's column. Area and energy: what the rows-engine layout took when the limits were set, before GF180 adopted two tracks, gf180mcuD's area raised from 321 µm² for the rooms of DMF.5's end pads that the lowering keeps; the default is now the routing picture. |
 | buffer | 135 / 168 µm² | 426 / 1576 fJ a cycle, driving 100 fF | 648 / 2178 fJ | As the inverter; no use is described. |
 | inverter_x3 | 35.5 / 57.9 µm² | 364 / 1297 fJ a cycle, driving 100 fF | 648 / 2178 fJ | The buffer's second stage, a variant of the inverter in the buffer's package: as the inverter, at the buffer's load. |
 | cdac | 2238 / 4994 µm², at least 37.575 / 57.58 µm wide | 682 / 1782 fF, the array's with its top plate's to `vss` | 0.9 / 1.9 pF | Capacitance: the switched-capacitor stage's load, less 100 fF for the wiring. Width: the column that it gives the comparator. Area: what it took. It has no supply: switching it takes its drivers' energy, in proportion to its capacitance. |

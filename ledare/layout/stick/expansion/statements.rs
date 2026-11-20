@@ -77,6 +77,14 @@ pub(crate) fn stated(variant: &Variant, written: &variant::Statement) -> Option<
                 ..Default::default()
             }))
         }
+        StatementKind::NoEndPads { nets, layers } => {
+            statement::Kind::NoEndPads(Box::new(cell_rust_proto::ledare::RelaxationStatement {
+                nets: nets.clone(),
+                layers: layers.clone(),
+                why: why(),
+                ..Default::default()
+            }))
+        }
         StatementKind::Clear { first, last } => statement::Kind::Cleared(Box::new(Cleared {
             rows: cleared(variant, *first, *last),
             ..Default::default()

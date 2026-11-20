@@ -293,6 +293,15 @@ pub fn drawn_message(drawn: &Drawn) -> lowering::Drawn {
                 ..Default::default()
             })
             .collect(),
+        end_rooms: drawn
+            .end_rooms
+            .iter()
+            .map(|(owner, s)| lowering::Owned {
+                owner: owner.clone(),
+                shape: MessageField::some(shape_message(s)),
+                ..Default::default()
+            })
+            .collect(),
         constraints: drawn.constraints,
         runs: drawn
             .runs

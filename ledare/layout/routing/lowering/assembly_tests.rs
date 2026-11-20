@@ -432,12 +432,24 @@ fn the_junction_edge_and_both_drawn_pads_follow_the_selected_rooms() {
         } else {
             (520, 280)
         };
+        // At two cuts along y, v2's m3 pad is a line of its own past each
+        // cut, which the back wire leaves across: G13's pad at either cut
+        // is 380 + 2 * 60 wide, which the edge holds too, without what its
+        // room keeps for a line that G13 widens toward it
+        // (decisions/authored_routing.md, "The lowering keeps the room of
+        // the end pad ..."), past the pads' 190; at one cut the pads reach
+        // further than any room.
+        let reach = if way == Way::Y {
+            (380 + 2 * 60) / 2
+        } else {
+            width / 2
+        };
         // The boundary point is the wire centre; the drawn endcap
         // extends half the m1 wire width beyond it to the cell edge.
         let bbox = Rect::bounding(drawn.shapes.iter().map(|(_, s)| s.rect)).unwrap();
-        assert_eq!(bbox.x1 - x, width / 2);
+        assert_eq!(bbox.x1 - x, reach);
         let out = drawn.shapes.iter().find(|(o, _)| o == "out").unwrap();
-        assert_eq!(out.1.rect.x1 - x, width / 2);
+        assert_eq!(out.1.rect.x1 - x, reach);
         for owner in ["v1", "v2"] {
             let pads: Vec<_> = drawn
                 .shapes
@@ -1173,7 +1185,7 @@ fn larger_pad_position(
     };
     let sh = |r| Shape::new(layer, r, "x");
     let options = vec![vec![sh(large)], vec![sh(one)]];
-    let (fps, _, by) = via_rows::choice_footprints("v", "x", &options, "a", 5);
+    let (fps, _, by) = via_rows::choice_footprints("v", "x", &options, "a", 5, "pad");
     let graph = g::Graph {
         nodes: vec![
             request_testing::pin("a", "a", g::pin::NativeArea::OFF),

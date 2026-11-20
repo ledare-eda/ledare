@@ -22,6 +22,7 @@ from ledare.layout.layout import (
     LayoutError,
     Stated,
     cut_choices,
+    no_end_pads,
     single_cuts,
     two_cuts,
 )
@@ -226,6 +227,13 @@ class NativeAccessTest(unittest.TestCase):
                 actual = Layout(fixture.block, pdk)
                 explicit = Layout(fixture.block, pdk)
                 for target in (actual, explicit):
+                    # The explicit orders keep the taps' rooms of their end
+                    # pads off the floor's box, on every layer, as they keep
+                    # any object's (decisions/authored_routing.md, "The
+                    # lowering keeps the room of the end pad ..."), which
+                    # the bounds, of the m1 escapes, don't: the test's
+                    # subject is the bounds.
+                    target.state(no_end_pads(why="the test's subject is the bounds"))
                     for shape in (*pins.values(), native_floor):
                         target.add(shape.layer, shape.rect, shape.net)
                 before = tuple(actual.cell.shapes)

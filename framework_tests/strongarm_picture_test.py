@@ -290,19 +290,17 @@ class StrongArmPictureTest(unittest.TestCase):
                 ("via2", "m2", "m3"),
             ),
         ]
+        # On gf180mcuD the rooms of the end pads add candidates of their own
+        # (decisions/authored_routing.md, "The lowering keeps the room of the
+        # end pad ..."): 209 where 189 were taken before them, 205 since the
+        # rooms read the metal at G13's far stations.
         completed = {
             "gf180mcuD": (
-                189,
+                205,
                 [
                     *everywhere,
-                    ("bottom_to_top", ("via.C.jog", "via.N.drain"), ("m3",)),
-                    ("bottom_to_top", ("via.I+18.pmos+5", "via.G.pmos+4"), ("m2",)),
-                    ("left_to_right", ("via.I+18.pmos+5", "via.G.pmos+6"), ("m2",)),
-                    (
-                        "bottom_to_top",
-                        ("wire.pmos+3.K-A+2", "pmos.clk.gate.collect.via3"),
-                        ("m2",),
-                    ),
+                    # With the rooms of the end pads, their own orders keep
+                    # C's jog and N's drain, and I's and G's vias, apart.
                 ],
             ),
             "sky130A": (
@@ -319,7 +317,7 @@ class StrongArmPictureTest(unittest.TestCase):
                 ],
             ),
         }
-        digests = {"gf180mcuD": "dfec06caa99029bf", "sky130A": "05bedcddb20bd188"}
+        digests = {"gf180mcuD": "9dbcc88796f3b442", "sky130A": "05bedcddb20bd188"}
         for pdk_name, (count, among) in completed.items():
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
@@ -357,9 +355,14 @@ class StrongArmPictureTest(unittest.TestCase):
         # keeps the layer's space from native metal of its own net that it
         # can't join (lowering/graph_rows.rs's `unjoinable`).
         cases = {
+            # The tail's channel 1055 nm with the rooms of the end pads
+            # (decisions/authored_routing.md, "The lowering keeps the room
+            # of the end pad ..."), 925 nm before them; 1225 nm since the
+            # rooms read the metal at G13's far stations, the clock's and
+            # the outputs' channels 80 and 90 nm wider too.
             "gf180mcuD": (
                 (160, 1545, 1110, 160, 715, 160),
-                (160, 1545, 1110, 160, 925, 160),
+                (160, 1625, 1200, 160, 1225, 160),
                 (),
             ),
             "sky130A": (
@@ -447,12 +450,19 @@ class StrongArmPictureTest(unittest.TestCase):
         # pinned, or at least a value, ..."): with M1's and M10's drains two
         # cuts, the channel between the pair and the ground tap row above it
         # on gf180mcuD derived 235 nm, where the rules' 160 nm drew too.
+        # With the rooms of the end pads on gf180mcuD the channels derive
+        # wider than this account gives: 1810, 1200 and 1715 nm (1705, 1010
+        # and 1715 nm before the rooms read the metal at G13's far stations),
+        # the pair at the least from vss2 with M1's and M10's drain
+        # collectors' ends released (_END_PADS in strongarm_layout.py).
         derived = {
-            "gf180mcuD": (100, 1550, 860, 160, 1480, 160),
+            "gf180mcuD": (100, 1810, 1200, 160, 1715, 160),
             "sky130A": (65, 905, 555, 65, 300, 65),
         }
         # The least gates' channel that draws.
-        least = {"gf180mcuD": 1290, "sky130A": 905}
+        # On gf180mcuD 1385 nm with the rooms of the end pads, 1290 before;
+        # 1625 since the rooms read the metal at G13's far stations.
+        least = {"gf180mcuD": 1625, "sky130A": 905}
         for pdk_name, gaps_derived in derived.items():
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
@@ -530,9 +540,11 @@ class StrongArmPictureTest(unittest.TestCase):
         # (test_auto_gaps_derive_the_least_that_draw). With the spacing and
         # without, top to bottom:
         derived = {
+            # The pair at the least from vss2, as the block pins it there
+            # on gf180mcuD (_GAPS in strongarm_layout.py).
             "gf180mcuD": (
-                (100, 1550, 1110, 160, 1480, 160),
-                (100, 1550, 860, 160, 1480, 160),
+                (100, 1810, 1450, 160, 1715, 160),
+                (100, 1810, 1200, 160, 1715, 160),
             ),
             "sky130A": (
                 (65, 905, 695, 65, 300, 65),
@@ -663,13 +675,14 @@ class FourTracksPictureTest(unittest.TestCase):
             ),
             ("left_to_right", ("via.N.high+2", "wire.T+3.high-high+2"), ("m2",)),
         ]
+        # On gf180mcuD, with the rooms of the end pads, 199 where 175 were
+        # taken before them, 195 since the rooms read the metal at G13's far
+        # stations.
         completed = {
             "gf180mcuD": (
-                175,
+                195,
                 [
                     *everywhere,
-                    ("bottom_to_top", ("via.C.jog", "via.N.drain"), ("m3",)),
-                    ("bottom_to_top", ("via.I+18.pmos+5", "via.G.pmos+4"), ("m2",)),
                 ],
             ),
             "sky130A": (
@@ -696,7 +709,7 @@ class FourTracksPictureTest(unittest.TestCase):
                 ],
             ),
         }
-        digests = {"gf180mcuD": "623f49fc08dd80bd", "sky130A": "de810fd73bed74da"}
+        digests = {"gf180mcuD": "7fd39663ef3e8527", "sky130A": "de810fd73bed74da"}
         for pdk_name, (count, among) in completed.items():
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
@@ -752,12 +765,23 @@ class FourTracksPictureTest(unittest.TestCase):
                 ):
                     gap = shapes[right].x0 - shapes[left].x1
                     self.assertEqual(gap, space, (left, right))
-                # The four tracks are a pitch of m2 apart, the middle two
-                # too, whose vias on N and on P one column joins: their m3
-                # pads, which are wider, aren't kept a spacing apart.
+                # The four tracks are a pitch of m2 apart on sky130A, the
+                # middle two too, whose vias on N and on P one column joins:
+                # their m3 pads, which are wider, aren't kept a spacing
+                # apart. On gf180mcuD the outer two stand further out alike,
+                # 995 nm from the middle two, which stand 770 nm apart, as
+                # their vias keep the rooms of the end pads that the metal
+                # at G13's far stations may ask (decisions/
+                # authored_routing.md, "The lowering keeps the room of the
+                # end pad ...").
                 vias = ("via.G.high", "via.N.high+2", "via.N.high+4", "via.G.low")
                 ys = [at_y[via] for via in vias]
-                self.assertEqual(len({a - b for a, b in zip(ys, ys[1:])}), 1, ys)
+                steps = [a - b for a, b in zip(ys, ys[1:])]
+                self.assertEqual(steps[0], steps[2], ys)
+                if pdk_name == "sky130A":
+                    self.assertEqual(len(set(steps)), 1, ys)
+                else:
+                    self.assertEqual(steps, [995, 770, 995], ys)
 
 
 class StrongArmReversedTest(unittest.TestCase):

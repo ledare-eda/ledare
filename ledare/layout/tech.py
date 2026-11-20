@@ -22,11 +22,12 @@ from __future__ import annotations
 
 import copy
 import functools
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
 from ledare.layout import _core
+from ledare.layout.geometry import Rect
 from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
 
@@ -242,6 +243,37 @@ class Tech:
         pad wider than a narrow line at `cut`'s end (`Cut.end_pad_layers`
         in pdk.proto): none on a PDK without one."""
         return tuple(self._core.end_pad_layers(cut))
+
+    def end_pad_reach(self, layer: str, cut: str) -> int | None:
+        """How far the pad that the PDK's end-pad guideline asks for at
+        `cut`'s end of a narrow line of `layer` reaches past the line's
+        sides, and past the cut along the line: the cut's end enclosure by
+        `layer`, which G13 draws and the lowering keeps room for. None where
+        the guideline asks for no pad on `layer` at `cut`."""
+        return self._core.end_pad_reach(layer, cut)
+
+    def end_pad_candidates(
+        self, cut_layer: str, cut: Rect, layer: str, connected: Sequence[Rect]
+    ) -> list[tuple[Rect, Rect]]:
+        """The ends of narrow lines of `layer` at the cut `cut` of layer
+        `cut_layer`, among `connected`, the cut's net's rectangles of
+        `layer`, as the PDK's end-pad guideline reads them, each with the
+        pad that it asks for there: G13's reading, which the routing
+        lowering's rooms of the end pads read too (the crate `end_pads`)."""
+        return [
+            (Rect(*line), Rect(*pad))
+            for line, pad in self._core.end_pad_candidates(
+                cut_layer, cut, layer, connected
+            )
+        ]
+
+    def end_room_growth(self, layer: str) -> int:
+        """How far the routing lowering's room of an end pad on `layer`
+        reaches past the pad on every side, for another net's line that
+        G13's width pass widens toward it: half the relaxed width's
+        increase, rounded up to the grid; 0 where the PDK gives no relaxed
+        width. A cell's box holds the room less this."""
+        return self._core.end_room_growth(layer)
 
     def is_cut(self, layer: str) -> bool:
         return self._is_cut[layer]

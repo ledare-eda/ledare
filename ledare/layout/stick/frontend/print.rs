@@ -699,6 +699,11 @@ fn statement(statement: &Statement) -> P {
             Vec::new(),
             k.formula("nets", nets).formula("layers", layers),
         ),
+        StatementKind::NoEndPads { nets, layers } => (
+            "no_end_pads",
+            Vec::new(),
+            k.formula("nets", nets).formula("layers", layers),
+        ),
         StatementKind::Clear { first, last } => {
             let mut args = vec![name(first)];
             args.extend(last.as_ref().map(name));

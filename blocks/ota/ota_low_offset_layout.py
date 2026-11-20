@@ -99,6 +99,7 @@ from ledare.layout.routing.pictures import (
     half_turn,
     least_spaces,
     mirror_x,
+    no_end_pads,
     overlay,
     parse,
 )
@@ -195,6 +196,49 @@ _LEAST_SPACES = {
                 "past the 1 % that the pair's no unrelated conductors allows"
             ),
         ),
+        # Their lines end at the landings that they rise to, where the room
+        # of DMF.5's end pads, which the lowering would keep
+        # (decisions/authored_routing.md, "The lowering keeps the room of
+        # the end pad ..."), would stand each further out over the gates.
+        no_end_pads(
+            ("x", "out"),
+            layers="m3",
+            at=(
+                "landing.O.out2",
+                "landing.O.out_top",
+                "landing.X.x2",
+                "landing.X.x_top",
+            ),
+            why=(
+                "x's and out's m3 columns stand at the least space between "
+                "M1's and M2's gates, with no room for their end pads"
+            ),
+        ),
+        # The ends of the tail's, out's and x's collectors over the upper
+        # pair row, stacked in its channel to vss_pair: the rooms of their
+        # end pads (decisions/authored_routing.md, "The lowering keeps the
+        # room of the end pad ...") stood the pair's two rows 5.17 um apart,
+        # past the 5 um that the pair's matching asks for compactness, and
+        # every one of the six is needed for the rows to fit: matching wins
+        # over the pad guideline in this OTA (the user's decision,
+        # 2026-11-19).
+        no_end_pads(
+            ("tail", "out", "x"),
+            layers="m2",
+            at=(
+                "pair1.tail.sd.collect.via0",
+                "pair1.tail.sd.collect.via4",
+                "pair1.out.sd.collect.via0",
+                "pair1.out.sd.collect.via1",
+                "pair1.x.sd.collect.via0",
+                "pair1.x.sd.collect.via1",
+            ),
+            why=(
+                "the ends of the collectors stacked over the upper pair row, "
+                "whose end pads' rooms stand the pair's rows past the 5 um "
+                "that its matching allows; matching wins in a low-offset OTA"
+            ),
+        ),
     )
 }
 
@@ -255,7 +299,8 @@ def routing() -> Picture:
 def techniques(pdk: str) -> tuple[Stated, ...]:
     """The techniques that the picture draws on the PDK named ``pdk``: the
     quads clear (`TECHNIQUES`), and on gf180mcuD x's and out's m3 columns at
-    the least space (`_LEAST_SPACES`)."""
+    the least space, without their end pads, and the ends of the collectors
+    over the upper pair row without theirs (`_LEAST_SPACES`)."""
     return (*TECHNIQUES, *_LEAST_SPACES.get(pdk, ()))
 
 

@@ -979,6 +979,7 @@ fn open_orders<S: Solver + Clone>(
 pub struct Candidating<'a> {
     pub tech: &'a Tech,
     pub ways: &'a Ordered<String, Ordered<Way, Vec<Shape>>>,
+    pub room_ways: &'a Ordered<String, Ordered<Way, Vec<Shape>>>,
     pub spaced: &'a Asked,
     pub clustered: &'a Clusters,
     pub one: &'a dyn Fn(&Footprint, &Footprint) -> bool,
@@ -1031,24 +1032,27 @@ type Merged = Ordered<(i32, Vec<String>), SpatialOrder>;
 /// drawn before the routing that no object holds: those with one relation,
 /// forced; those with more in the order in which the completion offers
 /// them.
+#[allow(clippy::too_many_arguments)]
 fn order_candidates<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     footprints: &[Footprint],
+    rooms: &[Footprint],
     base: &[Footprint],
     given: &Candidating<'_>,
 ) -> Result<(Vec<SpatialOrder>, Vec<Vec<SpatialOrder>>), Error> {
     let tech = given.tech;
-    let routing: Vec<Footprint> = footprints
-        .iter()
-        .map(|f| {
-            let Some(ways) = given.ways.get(&f.owner) else {
+    // A footprint of a choice via at `of` of its ways, or at their bound
+    // where `of` is None.
+    let at_way =
+        |f: &Footprint, ways: &Ordered<String, Ordered<Way, Vec<Shape>>>, of: Option<Way>| {
+            let Some(ways) = ways.get(&f.owner) else {
                 return f.clone();
             };
-            let boxes = ways
-                .get(&Way::One)
-                .map(|pads| pads.iter().filter(|s| s.layer == f.layer).map(|s| s.rect))
-                .into_iter()
-                .flatten();
+            let boxes: Vec<Rect> = ways
+                .iter()
+                .filter(|(w, _)| of.is_none_or(|of| **w == of))
+                .flat_map(|(_, pads)| pads.iter().filter(|s| s.layer == f.layer).map(|s| s.rect))
+                .collect();
             match Rect::bounding(boxes) {
                 Some(bounds) => at(
                     &f.owner,
@@ -1058,7 +1062,19 @@ fn order_candidates<S: Solver + Clone>(
                 ),
                 None => f.clone(),
             }
-        })
+        };
+    let routing: Vec<Footprint> = footprints
+        .iter()
+        .map(|f| at_way(f, given.ways, Some(Way::One)))
+        .collect();
+    // The rooms of the end pads, which keep apart from other nets' shapes
+    // as a pad does (decisions/authored_routing.md, "The lowering keeps
+    // the room of the end pad ..."), a choice via's at the bound of its
+    // ways' rooms: an order then keeps the room of whichever way the solve
+    // takes, where a pad's larger ways take sides (`sides::near_sides`).
+    let rooms: Vec<Footprint> = rooms
+        .iter()
+        .map(|f| at_way(f, given.room_ways, None))
         .collect();
     constraints.check_differences()?;
     let no_tight = BTreeSet::new();
@@ -1164,6 +1180,26 @@ fn order_candidates<S: Solver + Clone>(
             consider(constraints, a, b, true)?;
         }
     }
+    if !rooms.is_empty() {
+        let mut others: Vec<Footprint> = routing.clone();
+        others.extend(rooms.iter().cloned());
+        for (i, j) in facing(tech, &rooms, Some(&others))? {
+            let (a, b) = (&rooms[i], &others[j]);
+            // Each pair of rooms once, the earlier first.
+            if a.net != b.net
+                && given.spaced.room_kept(&a.net, &b.net)
+                && (j < routing.len() || j - routing.len() > i)
+            {
+                consider(constraints, a, b, false)?;
+            }
+        }
+        for (i, j) in facing(tech, &rooms, Some(base))? {
+            let (a, b) = (&rooms[i], &base[j]);
+            if a.net != b.net && given.spaced.room_kept(&a.net, &b.net) {
+                consider(constraints, a, b, true)?;
+            }
+        }
+    }
     let is_given = |order: &SpatialOrder| {
         given.given.iter().any(|o| {
             o.items == order.items
@@ -1246,6 +1282,8 @@ pub struct Opening<'a> {
     pub places: &'a Places,
     pub moving: &'a dyn Fn(&str, &Shape) -> Footprint,
     pub kind_pads: &'a Ordered<String, Ordered<Way, Vec<Shape>>>,
+    pub rooms: &'a [Footprint],
+    pub room_ways: &'a Ordered<String, Ordered<Way, Vec<Shape>>>,
     pub spaced: &'a Asked,
     pub clustered: &'a Clusters,
     pub terminals: &'a Ordered<String, Shape>,
@@ -1317,10 +1355,12 @@ pub fn opened_orders<S: Solver + Clone>(
     let (mut forced, mut pairs) = order_candidates(
         constraints,
         given.footprints,
+        given.rooms,
         &base,
         &Candidating {
             tech,
             ways: given.kind_pads,
+            room_ways: given.room_ways,
             spaced: given.spaced,
             clustered: given.clustered,
             one: &one,

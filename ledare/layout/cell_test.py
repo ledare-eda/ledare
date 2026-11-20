@@ -303,7 +303,10 @@ class ProtoTest(unittest.TestCase):
         cell.add(line.layer, line.rect, line.net, cell_pb2.Shape.GENERATED)
         cell.add("m3", Rect(280, 0, 310, 2000), "clk", relaxed_strip=True)
         cell.least_widths = [RelaxationStatement(("clk",), ("m3",), "measured")]
-        cell.no_end_pads = [RelaxationStatement((), ("m2", "m3"), "coupling")]
+        cell.no_end_pads = [
+            RelaxationStatement((), ("m2", "m3"), "coupling"),
+            RelaxationStatement(("clk",), ("m3",), "facing ends", ("va", "vb")),
+        ]
         cell.least_rows = [RelaxationStatement((), ("diff",), "pinned columns")]
         cell.gaps_alike = [
             GapsAlikeStatement((("a", "b", 600), ("c", "d", 600)), "images")

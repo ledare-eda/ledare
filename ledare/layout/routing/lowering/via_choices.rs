@@ -21,7 +21,9 @@ use request::Request;
 use results::{CutChoice, Drawn, FirstPass, Way};
 use routing_ir::horizontal;
 use shapes::{NamedCut, Shape};
-use statements::{Axis, Mode, Stated, cut_mode, single_nets, single_vias, stated_two_cut_vias};
+use statements::{
+    Axis, Mode, Relaxed, Stated, cut_mode, single_nets, single_vias, stated_two_cut_vias,
+};
 use tech::Tech;
 
 /// Why the vias' choices can't be made: the lowering's refusal
@@ -566,17 +568,188 @@ pub fn stated_vias(
     Ok(found)
 }
 
+/// The vias of `graph` that the block's statements of no end pads name
+/// (`no_end_pads`'s `at`), whose rooms of end pads the lowering doesn't
+/// keep and whose cuts G13 doesn't pad (`end_pad_vias`;
+/// decisions/authored_routing.md, "The lowering keeps the room of the end
+/// pad ..."). A LayoutError for a name of `graph`'s that isn't a via; for
+/// a via whose mirror image, by the correspondences of `graph`, the
+/// statements don't name too; and for a mirror group of a named via whose
+/// members the statements release on unalike metals, every statement of no
+/// end pads read, those without `at` too, by each via's net (`nets`) and
+/// the metals of its stack (`released_metals`): G13 pads mirror images
+/// alike or not at all, so that a release of one image's room spreads to
+/// the others' pads. A name that no node of `graph` has is another
+/// graph's, which `Layout.finish` refuses where no lowering found it.
+pub fn end_pad_vias(
+    request: &Request,
+    graph: &Graph,
+    nodes: &Ordered<String, Node>,
+    nets: &HashMap<String, String>,
+    tech: &Tech,
+) -> Result<BTreeSet<String>, Error> {
+    let mut named: Ordered<String, String> = Ordered::new();
+    for statement in &request.stated {
+        if let Stated::Relaxation(r) = statement
+            && r.kind == Relaxed::NoEndPads
+        {
+            for via in &r.at {
+                named.setdefault(via.clone(), || statement.to_string());
+            }
+        }
+    }
+    if named.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let name = &request.circuit.name;
+    let mut found = BTreeSet::new();
+    for (via, statement) in named.iter() {
+        let Some(node) = nodes.get(via.as_str()) else {
+            continue;
+        };
+        if via_of(nodes, via).is_none() {
+            return Err(Error::Layout(format!(
+                "{name}: {statement}: {via} is a {} of the routing, not a via",
+                kind_word(node)
+            )));
+        }
+        found.insert(via.clone());
+    }
+    let vias: Vec<String> = graph
+        .nodes
+        .iter()
+        .filter(|n| matches!(n.kind, Some(Kind::Via(_))))
+        .map(|n| name_of(n).to_string())
+        .collect();
+    let groups = mirror_groups(graph, &vias);
+    for via in &found {
+        let group = groups.get(via.as_str()).expect("a via's group");
+        let images: Vec<&str> = groups
+            .iter()
+            .filter(|(w, g)| *g == group && !found.contains(*w))
+            .map(|(w, _)| w.as_str())
+            .collect();
+        if !images.is_empty() {
+            return Err(Error::Layout(format!(
+                "{name}: {}: names {via} but not its mirror {} {}: name {} too, as G13 pads \
+                 mirror images alike or not at all",
+                named.get(via.as_str()).expect("a statement"),
+                if images.len() == 1 { "image" } else { "images" },
+                images.join(" and "),
+                if images.len() == 1 { "it" } else { "them" },
+            )));
+        }
+    }
+    let mut checked: BTreeSet<&str> = BTreeSet::new();
+    for via in &found {
+        let group = groups.get(via.as_str()).expect("a via's group");
+        if !checked.insert(group.as_str()) {
+            continue;
+        }
+        let members: Vec<&str> = groups
+            .iter()
+            .filter(|(_, g)| *g == group)
+            .map(|(w, _)| w.as_str())
+            .collect();
+        let mut by_member: Vec<(&str, Released)> = Vec::new();
+        for member in &members {
+            let v = via_of(nodes, member).expect("a mirror group's via");
+            let net = nets.get(*member).map_or("", String::as_str);
+            by_member.push((member, released_metals(request, tech, v, net)?));
+        }
+        let metals = |released: &[(String, Vec<String>)]| -> Vec<String> {
+            released.iter().map(|(m, _)| m.clone()).collect()
+        };
+        let first = metals(&by_member[0].1);
+        if by_member.iter().all(|(_, r)| metals(r) == first) {
+            continue;
+        }
+        let said: Vec<String> = by_member
+            .iter()
+            .map(|(member, released)| {
+                if released.is_empty() {
+                    format!("{member} on none")
+                } else {
+                    let each: Vec<String> = released
+                        .iter()
+                        .map(|(metal, by)| format!("{metal} by {}", by.join(" and ")))
+                        .collect();
+                    format!("{member} on {}", each.join(", "))
+                }
+            })
+            .collect();
+        return Err(Error::Layout(format!(
+            "{name}: no_end_pads releases the rooms of the end pads of mirror images on unalike \
+             metals: {}: state their releases alike, as G13 pads mirror images alike or not at \
+             all",
+            said.join("; ")
+        )));
+    }
+    Ok(found)
+}
+
+/// The metals on which statements release a via's rooms, each with the
+/// statements that release it there (`released_metals`).
+type Released = Vec<(String, Vec<String>)>;
+
+/// The metals of `via`'s stack, of net `net`, on which the block's
+/// statements of no end pads release its rooms of end pads, bottom up, each
+/// with the statements that release it there, as the lowering reads them
+/// (`Read::releases_end_pads`): by the net, the metal and the via's name.
+fn released_metals(
+    request: &Request,
+    tech: &Tech,
+    via: &Via,
+    net: &str,
+) -> Result<Released, Error> {
+    let cuts = &tech.pdk().layout.cuts;
+    let mut metals: Vec<String> = Vec::new();
+    for index in tech.stack(&via.bottom, &via.top).map_err(Error::Rules)? {
+        let cut = &cuts[index];
+        for layer in cut.below.iter().chain([&cut.above]) {
+            if tech.is_metal(layer) && !metals.contains(layer) {
+                metals.push(layer.clone());
+            }
+        }
+    }
+    let mut found = Vec::new();
+    for metal in metals {
+        let by: Vec<String> = request
+            .stated
+            .iter()
+            .filter_map(|statement| match statement {
+                Stated::Relaxation(r)
+                    if r.kind == Relaxed::NoEndPads
+                        && (r.nets.is_empty() || r.nets.iter().any(|n| n == net))
+                        && (r.layers.is_empty() || r.layers.contains(&metal))
+                        && (r.at.is_empty() || r.at.contains(&via.name)) =>
+                {
+                    Some(statement.to_string())
+                }
+                _ => None,
+            })
+            .collect();
+        if !by.is_empty() {
+            found.push((metal, by));
+        }
+    }
+    Ok(found)
+}
+
 /// `drawn`, a lowering that drew, with the vias of `stated` found, and the
 /// cuts that they drew, which `finish` records in the cell for the
-/// redundant cuts' check, and those that statements of two cuts and of
-/// sides name (`two`, `named_vias`) found (`drew`).
+/// redundant cuts' check, those that statements of two cuts and of sides
+/// name (`two`, `named_vias`) found, and those that statements of no end
+/// pads name (`pads`, `end_pad_vias`) found with their cuts, which G13
+/// reads (`drew`).
 pub fn drew(
     tech: &Tech,
     drawn: &Drawn,
     stated: &BTreeSet<String>,
     two: &BTreeSet<String>,
+    pads: &BTreeSet<String>,
 ) -> Drawn {
-    if stated.is_empty() && two.is_empty() {
+    if stated.is_empty() && two.is_empty() && pads.is_empty() {
         return drawn.clone();
     }
     let cuts: HashSet<&str> = tech
@@ -587,11 +760,14 @@ pub fn drew(
         .map(|c| c.name.as_str())
         .collect();
     Drawn {
-        vias_found: stated.union(two).cloned().collect(),
+        vias_found: stated.union(two).chain(pads).cloned().collect(),
         named_cuts: drawn
             .shapes
             .iter()
-            .filter(|(owner, shape)| stated.contains(owner) && cuts.contains(shape.layer.as_str()))
+            .filter(|(owner, shape)| {
+                (stated.contains(owner) || pads.contains(owner))
+                    && cuts.contains(shape.layer.as_str())
+            })
             .map(|(owner, shape)| NamedCut {
                 via: owner.clone(),
                 cut: shape.clone(),

@@ -1464,6 +1464,14 @@ impl<'a> Builder<'a> {
                     layers: self.keyword(layers).unwrap_or_default(),
                 }
             }
+            K::NoEndPads { nets, layers } => {
+                let nets = self.keyword(nets).unwrap_or_default();
+                let nets = self.nets(nets, statement.range);
+                StatementKind::NoEndPads {
+                    nets,
+                    layers: self.keyword(layers).unwrap_or_default(),
+                }
+            }
             K::Clear { first, last } => {
                 let first = self.reference(first);
                 let last = match last {

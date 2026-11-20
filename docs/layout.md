@@ -1123,6 +1123,12 @@ its nets, as any other pair does. G13's check finds every pair nearer than the
 relaxed space, the cell's own, its own against a child's and two children's,
 under "Relaxed metal space".
 
+The routing lowering keeps the room of the end pads at its vias' cuts, on the
+metals above the first, so that G13 finds it there ([routing.md](routing.md));
+`no_end_pads` releases that room too, and a lowering that can't keep one names
+the `no_end_pads` that would release it, with the via: `at=` names the routing's
+vias whose cuts alone go without, as `single_cuts`' `at` names vias
+(`no_end_pads("tail", layers="m3", at=("tail.spine",), why="...")`).
 `no_notch_fill` keeps out the pads that need a fill and draws the rest.
 
 A picture states them among its techniques ([pictures.md](pictures.md)). Two

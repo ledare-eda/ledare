@@ -266,6 +266,9 @@ message RelaxationStatement {
   repeated string nets = 1;
   repeated string layers = 2;
   string why = 3;
+  // A `no_end_pads`'s routing vias, by name, whose cuts alone it covers;
+  // empty for every cut of its nets and layers, and for every other kind.
+  repeated string at = 4;
 }
 
 // A cut that a via named by a statement of single cuts drew

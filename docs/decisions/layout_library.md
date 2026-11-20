@@ -441,21 +441,26 @@ order of the cuts and a mirror of the cell change nothing. Each child finishes
 independently before its parent. A block may state `least_widths`, `no_end_pads`
 or `no_notch_fill`, scoped by nets and layers, with a reason, where its circuit
 needs the least drawing; two of one kind may not cover the same line, and a
-paired net's covers its mirror image too. *Rejected:* moving existing routes to
-make room (changes ports and matching), widening a child from its parent's room
-(makes its cell context dependent), a fixed extra grid step as the full G13
-figure (does not read the PDK's 10 %), pads on all cuts (adds metal outside
-DMF.5's end-landing case), the lines too paired only about a stated symmetry
-(the current DAC's lines below the figure went from 12 to 20, each current
-mirror's from 1 to 3), deciding lines one at a time in the order drawn (another
-order, or a mirror of the cell, widens differently), naming the first shape that
-stops an addition in the order drawn (a line between two nets' metal named
-either by the order in which they were drawn, so that a refactor changed the
-golden hash with no shape moved) or in the canonical order (a mirror of the cell
-names the other), judging pads one cut at a time (the first of two that want the
-same room takes it, by the order of the cuts; on the gf180mcuD blocks most such
-pairs were one net's, which the same-net fill now draws together), and measuring
-spaces along x or y alone (blocks room at diagonal corners that DRC passes).
+paired net's covers its mirror image too. `no_end_pads` also releases the room
+that the lowering keeps for the pads at its vias' cuts, which G13 draws in; with
+`at`, the routing's vias that it names, it covers only the cuts that they drew,
+which the cell records (`Cell.named_cuts`), so that G13 pads every other end of
+its nets (authored_routing.md, "The lowering keeps the room of the end pad
+..."). *Rejected:* moving existing routes to make room (changes ports and
+matching), widening a child from its parent's room (makes its cell context
+dependent), a fixed extra grid step as the full G13 figure (does not read the
+PDK's 10 %), pads on all cuts (adds metal outside DMF.5's end-landing case), the
+lines too paired only about a stated symmetry (the current DAC's lines below the
+figure went from 12 to 20, each current mirror's from 1 to 3), deciding lines
+one at a time in the order drawn (another order, or a mirror of the cell, widens
+differently), naming the first shape that stops an addition in the order drawn
+(a line between two nets' metal named either by the order in which they were
+drawn, so that a refactor changed the golden hash with no shape moved) or in the
+canonical order (a mirror of the cell names the other), judging pads one cut at
+a time (the first of two that want the same room takes it, by the order of the
+cuts; on the gf180mcuD blocks most such pairs were one net's, which the same-net
+fill now draws together), and measuring spaces along x or y alone (blocks room
+at diagonal corners that DRC passes).
 
 **G13 fills with a net's metal the notch that an end pad would leave beside more
 of the net, where the fill keeps the rules, and draws the pad with it.**
@@ -601,7 +606,9 @@ proof's legality, the shorts check, Ledare's other checks and the decks keep.
 The rows draw their metal, heads and steps at the drawn figures, direct drawing
 (`connect`, `route`, `column_pitch`), the abutment margins and side by side
 placement at the drawn space, and the lowering asks it between every two nets'
-shapes, in its orders and its proof, as it asks a spacing statement's; G13's
+shapes, in its orders and its proof, as it asks a spacing statement's, and
+between the rooms of G13's end pads at its vias' cuts and other nets' shapes
+(authored_routing.md, "The lowering keeps the room of the end pad ..."); G13's
 finishing pass grows lines and pads only up to it. It is set while the cell is
 drawn, so G13's decision not to move metal after routing holds; the cell grows
 where it must. This is stricter than the PDK's text ("where interconnect is not

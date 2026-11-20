@@ -25,6 +25,7 @@ use geometry::Rect;
 use graph_rows::{Lanes, OrderSpaces, Track};
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::pin::NativeArea;
+use graph_rust_proto::ledare::routing::segment::Direction;
 use graph_rust_proto::ledare::routing::{Segment, SpatialOrder, Via};
 use metric::Solver;
 use placing::{Expr, Footprint, Region, Wide};
@@ -34,7 +35,7 @@ use results::{AccessBound, Clusters, CutChoice, Way, way};
 use routing_ir::horizontal;
 use shapes::Shape;
 use tech::{LeastRows, Tech};
-use via_rows::{OptionRows, Pick};
+use via_rows::{Leaving, OptionRows, Pick};
 
 /// Why the graph's relations can't be assembled: the lowering's refusal,
 /// in its own words (`LayoutError`); an UnspecifiedGeometry; the
@@ -131,8 +132,10 @@ impl From<widths::Error> for Error {
 /// ways, the squares within its pin that its first cut keeps by option,
 /// its footprints and the edges that the solve places where the options
 /// differ, what of `caps` its options' pads are, and the nodes that hold
-/// them; the metals that each node reaches (`layers`); and each via's own
-/// pads (`own`).
+/// them; the metals that each node reaches (`layers`); each via's own
+/// pads (`own`); and the rooms of the end pads that G13 draws where its
+/// cuts end narrow lines (`end_rooms`), with those of a via whose cuts the
+/// solve chooses by way and by option (`room_ways`, `room_options`).
 #[derive(Clone, Debug)]
 pub struct Pads {
     pub caps: Ordered<String, Vec<Shape>>,
@@ -153,6 +156,19 @@ pub struct Pads {
     /// within holds of it, never what else stands at its node, as the
     /// squares of the wires' ends that meet it.
     pub own: Ordered<String, Vec<Shape>>,
+    /// Each via's rooms of its end pads (decisions/authored_routing.md,
+    /// "The lowering keeps the room of the end pad ..."): footprints of
+    /// its own, net and joins, which the solve keeps apart from other nets'
+    /// shapes and the lowering never draws, edges of the solve's own
+    /// where the options of a choice give them different rooms.
+    pub end_rooms: Ordered<String, Vec<Footprint>>,
+    pub room_ways: Ordered<String, Ordered<Way, Vec<Shape>>>,
+    pub room_options: Ordered<String, Vec<Vec<Shape>>>,
+    /// The rooms of a via whose cuts the solve doesn't choose, about its
+    /// point, and the vias whose rooms stand at each node, the via's own
+    /// and its pin's or junction's, which the cell's edges hold.
+    pub room_shapes: Ordered<String, Vec<Shape>>,
+    pub room_at: Ordered<String, Vec<String>>,
 }
 
 impl Pads {
@@ -244,6 +260,68 @@ impl Pads {
             self.choice_caps
                 .insert(node.clone(), vec![false; found.len()]);
             self.caps.insert(node, found);
+        }
+    }
+
+    /// The rooms of the end pads of the vias at `node` (`rooms_at`), as
+    /// its pads are (`caps_of`): each via's own, and those on the metals
+    /// that the node reaches of a via at its pin or junction; a via's whose
+    /// cuts the solve chooses at the option that `pick` names, and none
+    /// where it names none.
+    pub fn rooms_at(&self, node: &str, pick: Option<&Pick>) -> Vec<Shape> {
+        let mut out = Vec::new();
+        for v in self.room_at.get(node).into_iter().flatten() {
+            let shapes: &[Shape] = match self.room_options.get(v.as_str()) {
+                Some(options) => {
+                    let choice = &self.chosen_of.get(v.as_str()).expect("a via's choice").0;
+                    match pick.and_then(|pick| picked(pick, &choice.name)) {
+                        Some(k) => &options[k],
+                        None => continue,
+                    }
+                }
+                None => self.room_shapes.get(v.as_str()).map_or(&[], Vec::as_slice),
+            };
+            if node == v {
+                out.extend(shapes.iter().cloned());
+            } else {
+                let layers = self.layers.get(node).expect("a node's metals");
+                out.extend(shapes.iter().filter(|s| layers.contains(&s.layer)).cloned());
+            }
+        }
+        out
+    }
+
+    /// Every via's rooms of its end pads, in the vias' order (`rooms`).
+    pub fn rooms(&self) -> Vec<Footprint> {
+        self.end_rooms
+            .iter()
+            .flat_map(|(_, rooms)| rooms.iter().cloned())
+            .collect()
+    }
+
+    /// The rooms of the end pads of each via whose cuts the solve chose,
+    /// as its chosen option's, each about its point (`choose_rooms`), as
+    /// `choose` takes its pads.
+    pub fn choose_rooms(&mut self, chosen: &Ordered<String, usize>) {
+        let by: Vec<(String, Vec<Vec<Shape>>)> = self
+            .room_options
+            .iter()
+            .map(|(v, options)| (v.clone(), options.clone()))
+            .collect();
+        for (v, options) in by {
+            let choice = &self.chosen_of.get(v.as_str()).expect("a via's choice").0;
+            let k = *chosen.get(choice.name.as_str()).expect("a chosen option");
+            let joins = self
+                .end_rooms
+                .get(v.as_str())
+                .and_then(|rooms| rooms.first())
+                .map(|f| f.joins.clone())
+                .unwrap_or_default();
+            let fixed = options[k]
+                .iter()
+                .map(|s| placing::at(&v, &v, s, joins.clone()))
+                .collect();
+            self.end_rooms.insert(v, fixed);
         }
     }
 
@@ -671,6 +749,11 @@ fn pads(
         edge_vars: Ordered::new(),
         choice_at: Ordered::new(),
         own: Ordered::new(),
+        end_rooms: Ordered::new(),
+        room_ways: Ordered::new(),
+        room_options: Ordered::new(),
+        room_shapes: Ordered::new(),
+        room_at: Ordered::new(),
     };
     let padded = Padded {
         sized_landings,
@@ -863,7 +946,7 @@ fn via_placed<S: Solver + Clone>(
             .get(n.name.as_str())
             .expect("a via's pads by option");
         let (fps, variables, rows) =
-            via_rows::choice_footprints(&n.name, &net, options, &alias, tech.grid());
+            via_rows::choice_footprints(&n.name, &net, options, &alias, tech.grid(), "pad");
         let by = option_rows
             .by
             .get_mut(choice.name.as_str())
@@ -933,6 +1016,346 @@ fn via_placed<S: Solver + Clone>(
         }
     }
     Ok(())
+}
+
+/// The wires that leave via `n`, by each metal of its stack on which G13
+/// may draw an end pad at its cuts, bottom up, as the IR states them before
+/// the solve (`leaving`; decisions/authored_routing.md, "The lowering keeps
+/// the room of the end pad ..."): a metal above the PDK's first, which a
+/// cut of the via's stack names for the end-pad guideline
+/// (`Tech::end_pad_reach`) and the block's `no_end_pads` statements leave
+/// (`Read::releases_end_pads`), each with the wires that meet the via's
+/// point there, none where none do, as the via's pads may be a line of
+/// their own. None of the track that the via lands on, nor of the metal of
+/// the pin or the rail that it stands at, where the line goes on as native
+/// metal.
+fn leaving(read: &Read, pad_sets: &Pads, n: &Via) -> Result<Ordered<String, Vec<Leaving>>, Error> {
+    let tech = read.tech;
+    let mut found: Ordered<String, Vec<Leaving>> = Ordered::new();
+    let Some(first) = tech.pdk().layout.metals.first() else {
+        return Ok(found);
+    };
+    let cuts = &tech.pdk().layout.cuts;
+    let net = of(&read.nets, &n.name);
+    let point = of(&read.alias, &n.name);
+    let at_layer = n.at.as_deref().and_then(|at| {
+        read.terminals
+            .get(at)
+            .map(|t| t.layer.clone())
+            .or_else(|| read.rails.contains(at).then(|| n.bottom.clone()))
+    });
+    let mut layers: Vec<String> = Vec::new();
+    for index in tech.stack(&n.bottom, &n.top)? {
+        let cut = &cuts[index];
+        for layer in cut.below.iter().chain([&cut.above]) {
+            if layers.contains(layer)
+                || layer == first
+                || !tech.is_metal(layer)
+                || tech.end_pad_reach(layer, &cut.name)?.is_none()
+            {
+                continue;
+            }
+            layers.push(layer.clone());
+        }
+    }
+    for layer in layers {
+        if read.releases_end_pads(&n.name, net, &layer)
+            || (n.on.as_option().is_some() && layer == n.bottom)
+            || at_layer.as_ref() == Some(&layer)
+        {
+            continue;
+        }
+        let least = tech.width(&layer)?;
+        let mut wires = Vec::new();
+        for s in read.incident.get(point.as_str()).into_iter().flatten() {
+            if s.layer != layer {
+                continue;
+            }
+            let (far, open) = reached(read, pad_sets, &layer, point, s)?;
+            wires.push(Leaving {
+                along: if horizontal(s) { Way::X } else { Way::Y },
+                forward: away(read, s, point),
+                width: if s.width == 0 { least } else { s.width },
+                far,
+                open,
+            });
+        }
+        found.insert(layer, wires);
+    }
+    Ok(found)
+}
+
+/// Whether segment `s`, which meets `point`, leaves it forward, right or
+/// up: its direction from its start, the other way where it ends there.
+fn away(read: &Read, s: &Segment, point: &str) -> bool {
+    let forward = matches!(
+        s.direction.as_known(),
+        Some(Direction::RIGHT | Direction::UP)
+    );
+    if of(&read.alias, &s.start) == point {
+        forward
+    } else {
+        !forward
+    }
+}
+
+/// The routing on `layer` that wire `s`, which leaves `point`, leads to,
+/// along its line from its other end on (`reached`;
+/// decisions/authored_routing.md, "The lowering keeps the room of the end
+/// pad ..."), as metal that may stand at G13's far station wherever the
+/// solve sets it: the spans across the line, about the line, of each wire
+/// at its points, as G13 widens it where it is the least wide, one that
+/// turns off it as it is drawn past its point by half its width, and of
+/// each pad on the layer of each via at its points, in every way and
+/// option of its cuts, and of a pin's metal on the layer at its points,
+/// which holds the line, as far either side as it is wide; and whether
+/// metal of its own may reach any distance below and above the line
+/// (`open`): a wire that turns off it, that way, or a rail's or a track's
+/// native metal on the layer at its points, either way.
+#[allow(clippy::type_complexity)]
+fn reached(
+    read: &Read,
+    pad_sets: &Pads,
+    layer: &str,
+    point: &str,
+    s: &Segment,
+) -> Result<(Vec<(i64, i64)>, (bool, bool)), Error> {
+    let tech = read.tech;
+    let least = tech.width(layer)?;
+    let relaxed = tech.relaxed_width(layer)?.unwrap_or(least);
+    let along_x = horizontal(s);
+    let forward = away(read, s, point);
+    let width = |w: &Segment| -> i64 {
+        let drawn = if w.width == 0 { least } else { w.width };
+        if drawn == least { relaxed } else { drawn }
+    };
+    let span = |r: &Rect| -> (i64, i64) { if along_x { (r.y0, r.y1) } else { (r.x0, r.x1) } };
+    let mut spans: Vec<(i64, i64)> = Vec::new();
+    let mut open = (false, false);
+    let mut came = s;
+    let mut from = point.to_string();
+    let mut visited: BTreeSet<String> = BTreeSet::from([from.clone()]);
+    loop {
+        let start = of(&read.alias, &came.start);
+        let at = if *start == from {
+            of(&read.alias, &came.end).clone()
+        } else {
+            start.clone()
+        };
+        if !visited.insert(at.clone()) {
+            break;
+        }
+        for n in &read.graph.nodes {
+            let name = proofs::name(n);
+            if *of(&read.alias, name) != at {
+                continue;
+            }
+            match &n.kind {
+                Some(Kind::Via(v)) => {
+                    let mut shapes: Vec<&Shape> = Vec::new();
+                    shapes.extend(pad_sets.own.get(name).into_iter().flatten());
+                    shapes.extend(
+                        pad_sets
+                            .option_pads
+                            .get(name)
+                            .into_iter()
+                            .flatten()
+                            .flatten(),
+                    );
+                    for p in shapes.into_iter().filter(|p| p.layer == layer) {
+                        let found = span(&p.rect);
+                        if !spans.contains(&found) {
+                            spans.push(found);
+                        }
+                    }
+                    if v.on.as_option().is_some() && v.bottom == layer {
+                        open = (true, true);
+                    }
+                }
+                Some(Kind::Pin(_)) => {
+                    // A pin's metal holds the line through its point, so it
+                    // stands across the line within its width either side:
+                    // at its two furthest, as each between stands within.
+                    if let Some(t) = read.terminals.get(name).filter(|t| t.layer == layer) {
+                        let (low, high) = span(&t.rect);
+                        let width = high - low;
+                        for found in [(-width, 0), (0, width)] {
+                            if !spans.contains(&found) {
+                                spans.push(found);
+                            }
+                        }
+                    } else if read.rails.contains(name) {
+                        open = (true, true);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut next: Option<&Segment> = None;
+        for w in read.incident.get(at.as_str()).into_iter().flatten() {
+            if w.layer != layer || w.name == came.name {
+                continue;
+            }
+            // A wire's span about the line, as it is drawn past its point by
+            // half its width: one that turns off reaches the other side so.
+            let found = about_line(width(w));
+            if !spans.contains(&found) {
+                spans.push(found);
+            }
+            if horizontal(w) == along_x {
+                if away(read, w, &at) == forward {
+                    next = Some(w);
+                }
+            } else if away(read, w, &at) {
+                open.1 = true;
+            } else {
+                open.0 = true;
+            }
+        }
+        let Some(w) = next else {
+            break;
+        };
+        came = w;
+        from = at;
+    }
+    Ok((spans, open))
+}
+
+/// A span `width` wide about the line, its extra nanometer high, as a wire
+/// about its point is drawn.
+fn about_line(width: i64) -> (i64, i64) {
+    (-width.div_euclid(2), width - width.div_euclid(2))
+}
+
+/// Via `n`'s rooms of its end pads at its pads `pads` about its point, by
+/// the metals that `ends` holds, with the wires that leave it there
+/// (`via_rows::end_room`), in their order.
+fn rooms_at(
+    tech: &Tech,
+    n: &Via,
+    pads: &[Shape],
+    ends: &Ordered<String, Vec<Leaving>>,
+) -> Result<Ordered<String, Shape>, Error> {
+    let mut found = Ordered::new();
+    for (layer, at) in ends.iter() {
+        if let Some(room) = via_rows::end_room(tech, n, pads, layer, at)? {
+            found.insert(layer.clone(), room);
+        }
+    }
+    Ok(found)
+}
+
+/// Via `n`'s rooms of its end pads (`Pads::end_rooms`), where G13 would draw
+/// a pad at its cuts (`leaving`): its pads' at each metal where they have one;
+/// of a via whose cuts the solve chooses (`choice`), each way's and each
+/// option's, a metal that some way's pads have room on having it in every
+/// way, its pads' box there where that way's have none, as footprints
+/// whose edges are the solve's where the options differ
+/// (`via_rows::choice_footprints`), each option's rows held where it takes
+/// that option and the least of them in every pass, as its pads' are.
+fn end_rooms<S: Solver + Clone>(
+    read: &Read,
+    pad_sets: &mut Pads,
+    n: &Via,
+    pads: &[Shape],
+    choice: Option<&CutChoice>,
+    constraints: &mut Constraints<S>,
+    option_rows: &mut OptionRows,
+) -> Result<(), Error> {
+    let tech = read.tech;
+    let ends = leaving(read, pad_sets, n)?;
+    if ends.is_empty() {
+        return Ok(());
+    }
+    let alias = of(&read.alias, &n.name).clone();
+    let net = of(&read.nets, &n.name).clone();
+    let joins = BTreeSet::from([alias.clone()]);
+    let Some(choice) = choice else {
+        let rooms = rooms_at(tech, n, pads, &ends)?;
+        if !rooms.is_empty() {
+            let fps = rooms
+                .iter()
+                .map(|(_, s)| placing::at(&n.name, &n.name, s, joins.clone()))
+                .collect();
+            pad_sets.end_rooms.insert(n.name.clone(), fps);
+            let shapes = rooms.iter().map(|(_, s)| s.clone()).collect();
+            pad_sets.room_shapes.insert(n.name.clone(), shapes);
+            rooms_stand(pad_sets, n);
+        }
+        return Ok(());
+    };
+    let ways = of(&pad_sets.kind_pads, &n.name).clone();
+    let mut by_way: Ordered<Way, Ordered<String, Shape>> = Ordered::new();
+    let mut layers: Vec<String> = Vec::new();
+    for (way, shapes) in ways.iter() {
+        let rooms = rooms_at(tech, n, shapes, &ends)?;
+        for (layer, _) in rooms.iter() {
+            if !layers.contains(layer) {
+                layers.push(layer.clone());
+            }
+        }
+        by_way.insert(*way, rooms);
+    }
+    if layers.is_empty() {
+        return Ok(());
+    }
+    let mut room_ways: Ordered<Way, Vec<Shape>> = Ordered::new();
+    for (way, rooms) in by_way.iter() {
+        let shapes = of_way(&ways, *way);
+        let mut held = Vec::new();
+        for layer in &layers {
+            let room = match rooms.get(layer.as_str()) {
+                Some(room) => room.clone(),
+                None => {
+                    let bounds =
+                        Rect::bounding(shapes.iter().filter(|s| s.layer == *layer).map(|s| s.rect))
+                            .expect("a way's pads on a metal of the via's stack");
+                    Shape::new(layer, bounds, &net)
+                }
+            };
+            held.push(room);
+        }
+        room_ways.insert(*way, held);
+    }
+    let by_option: Vec<Vec<Shape>> = choice
+        .options
+        .iter()
+        .map(|o| of_way(&room_ways, way(o)).clone())
+        .collect();
+    let (fps, _, rows) =
+        via_rows::choice_footprints(&n.name, &net, &by_option, &alias, tech.grid(), "room");
+    let by = option_rows
+        .by
+        .get_mut(choice.name.as_str())
+        .expect("a choice's options");
+    for (k, differences) in rows.iter().enumerate() {
+        by[k].extend(differences.iter().cloned());
+    }
+    for difference in via_rows::edge_bounds(&rows) {
+        add(constraints, &difference)?;
+    }
+    pad_sets.end_rooms.insert(n.name.clone(), fps);
+    pad_sets.room_ways.insert(n.name.clone(), room_ways);
+    pad_sets.room_options.insert(n.name.clone(), by_option);
+    rooms_stand(pad_sets, n);
+    Ok(())
+}
+
+/// Via `n`'s rooms stand at the via and at its pin or junction
+/// (`Pads::room_at`).
+fn rooms_stand(pad_sets: &mut Pads, n: &Via) {
+    for node in std::iter::once(&n.name).chain(&n.at) {
+        pad_sets
+            .room_at
+            .setdefault(node.clone(), Vec::new)
+            .push(n.name.clone());
+    }
+}
+
+/// `ways`' shapes of `way`. Panics where it lacks it: a via whose cuts the
+/// solve chooses has its pads for each of the kind's ways.
+fn of_way(ways: &Ordered<Way, Vec<Shape>>, way: Way) -> &Vec<Shape> {
+    ways.get(&way).expect("a way's pads")
 }
 
 /// Why each point at the end of a wire of a stated width is as wide as it
@@ -1529,6 +1952,21 @@ fn anchored_nodes<S: Solver + Clone>(
     Ok(())
 }
 
+/// A room of an end pad as the cell's edge holds it (`at_the_edge`): the
+/// pad that G13 would draw, without what the room keeps for a line of
+/// another net's that G13 widens toward it (`via_rows::widening`), as no
+/// line widens beyond the edge.
+fn at_the_edge(tech: &Tech, room: Shape) -> Result<Shape, Error> {
+    let by = via_rows::widening(tech, &room.layer)?;
+    let by = i64::try_from(by).expect("a widening within the rules' 64 bits");
+    let r = room.rect;
+    Ok(Shape::new(
+        &room.layer,
+        Rect::new(r.x0 + by, r.y0 + by, r.x1 - by, r.y1 - by),
+        &room.net,
+    ))
+}
+
 /// The cell's edges, beyond every node's pads, by option where the solve
 /// chooses them (`edges`).
 fn cell_edges<S: Solver + Clone>(
@@ -1570,12 +2008,34 @@ fn cell_edges<S: Solver + Clone>(
         .iter()
         .map(|(n, picks)| (n.clone(), vec![Vec::new(); picks.len()]))
         .collect();
+    // Each node's pads with the rooms of its vias' end pads, which the
+    // edges hold as the pads (decisions/authored_routing.md, "The lowering
+    // keeps the room of the end pad ...").
     let mut options: Ordered<String, Vec<Vec<Shape>>> = Ordered::new();
     for (n, picks) in flat.iter() {
         options.insert(
             n.clone(),
-            picks.iter().map(|pick| pad_sets.caps_of(n, pick)).collect(),
+            picks
+                .iter()
+                .map(|pick| -> Result<Vec<Shape>, Error> {
+                    let mut caps = pad_sets.caps_of(n, pick);
+                    for room in pad_sets.rooms_at(n, Some(pick)) {
+                        caps.push(at_the_edge(read.tech, room)?);
+                    }
+                    Ok(caps)
+                })
+                .collect::<Result<Vec<_>, Error>>()?,
         );
+    }
+    let mut caps = pad_sets.caps.clone();
+    for (node, _) in pad_sets.room_at.iter() {
+        let rooms = pad_sets.rooms_at(node, None);
+        if !rooms.is_empty() {
+            let held = caps.get_mut(node.as_str()).expect("a node's pads");
+            for room in rooms {
+                held.push(at_the_edge(read.tech, room)?);
+            }
+        }
     }
     let mut edge_option = |node: &str, i: usize, difference: Wide| {
         edge_rows.get_mut(node).expect("a node's options' rows")[i].push(difference);
@@ -1584,7 +2044,7 @@ fn cell_edges<S: Solver + Clone>(
     graph_rows::edges(
         read.request,
         constraints,
-        &pad_sets.caps,
+        &caps,
         &boundaries,
         held_rows.placed,
         Some(&held_rows.rows_at),
@@ -1720,6 +2180,54 @@ fn extents(
         );
     }
     (extents, own)
+}
+
+/// The rooms of the end pads of each node and segment, which the orders
+/// keep apart from other nets' shapes as they keep the items' footprints
+/// (`room_extents`; `graph_rows::OrderSpaces`): a via's at the via, and
+/// those on the metals that its pin or junction reaches there too, as its
+/// pads are; and a segment's ends', as its extents hold its ends' pads.
+/// None of an object's.
+fn room_extents(read: &Read, pad_sets: &Pads) -> Ordered<String, Vec<Footprint>> {
+    let mut rooms: Ordered<String, Vec<Footprint>> = Ordered::new();
+    if pad_sets.end_rooms.is_empty() {
+        return rooms;
+    }
+    for n in &read.graph.nodes {
+        let Some(Kind::Via(via)) = &n.kind else {
+            continue;
+        };
+        let Some(found) = pad_sets.end_rooms.get(via.name.as_str()) else {
+            continue;
+        };
+        rooms
+            .setdefault(via.name.clone(), Vec::new)
+            .extend(found.iter().cloned());
+        if let Some(at) = &via.at {
+            let layers = read.layers.get(at.as_str()).expect("a node's metals");
+            let held: Vec<Footprint> = found
+                .iter()
+                .filter(|f| layers.contains(&f.layer))
+                .map(|f| Footprint {
+                    owner: at.clone(),
+                    ..f.clone()
+                })
+                .collect();
+            if !held.is_empty() {
+                rooms.setdefault(at.clone(), Vec::new).extend(held);
+            }
+        }
+    }
+    for s in &read.graph.segments {
+        let mut ends: Vec<Footprint> = Vec::new();
+        for node in [&s.start, &s.end] {
+            ends.extend(rooms.get(node.as_str()).into_iter().flatten().cloned());
+        }
+        if !ends.is_empty() {
+            rooms.insert(s.name.clone(), ends);
+        }
+    }
+    rooms
 }
 
 /// The graph's withins, each held in the one solve as the graph's orders
@@ -1869,6 +2377,7 @@ fn orders<'a, S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     extents: Ordered<String, Vec<Footprint>>,
     own: Ordered<String, Vec<Footprint>>,
+    rooms: Ordered<String, Vec<Footprint>>,
     clustered: Option<&Clusters>,
     choices: &[CutChoice],
     completing: bool,
@@ -1888,6 +2397,7 @@ fn orders<'a, S: Solver + Clone>(
         tech,
         extents,
         own,
+        rooms,
         widened_by: &read.widened_by,
         objects: &read.objects,
         default_space,
@@ -2050,6 +2560,21 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
             &mut option_rows,
         )?;
     }
+    // The rooms of the end pads, once every via's pads are known, as a
+    // wire's room reads the pads of the vias that it leads to.
+    for n in &vias {
+        let pads = of(&pad_sets.own, &n.name).clone();
+        let chosen = pad_sets.chosen_of.get(n.name.as_str()).cloned();
+        end_rooms(
+            read,
+            &mut pad_sets,
+            n,
+            &pads,
+            chosen.as_ref().map(|(c, _)| c),
+            &mut constraints,
+            &mut option_rows,
+        )?;
+    }
     ends_widened(read);
     segment_footprints(read, &mut pad_sets, &mut constraints, &mut footprints)?;
     let (mut footprints, local_segments) = run_footprints(
@@ -2077,6 +2602,7 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
         &mut option_rows,
     )?;
     let (extents, own) = extents(read, held_rows, &pad_sets, &footprints, &local_segments);
+    let rooms = room_extents(read, &pad_sets);
     withins(
         read,
         &extents,
@@ -2094,6 +2620,7 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
         &mut constraints,
         extents,
         own,
+        rooms,
         clustered,
         choices,
         completing,

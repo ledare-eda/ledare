@@ -174,21 +174,27 @@ class PreampRowsTest(unittest.TestCase):
         self.assertLess(a, drains[1])
         self.assertLess(drains[4], z)
         self.assertLess(z, drains[5])
-        self.assertEqual((a, z), (-6325, 6325))
+        # As far out as the rooms of the end pads stand the tail's columns
+        # (decisions/authored_routing.md, "The lowering keeps the room of
+        # the end pad ...": -6325 and 6325 nm before them).
+        self.assertEqual((a, z), (-7095, 7095))
 
 
 class PreampGapsTest(unittest.TestCase):
     def test_rows_too_near_report_the_room_that_the_diagram_needs(self) -> None:
         # The rows' gaps derive, the least that the routing draws in: 100,
-        # 1185, 1325, 1105 and 1185 nm from the top, the first what the
-        # rules ask between the supply's tap and the loads. Pinned as near
+        # 1260, 1510, 1290 and 1335 nm from the top, the first what the
+        # rules ask between the supply's tap and the loads, the others wider
+        # by the rooms of the end pads (decisions/authored_routing.md, "The
+        # lowering keeps the room of the end pad ...": 1185, 1325, 1105 and
+        # 1185 nm before them). Pinned as near
         # as the rules let them, alone or but for the loads and the quad
         # 590 nm apart, the lowering refuses, at the diagram's places, with
         # the least gaps at which that conflict holds, as the rows are
         # placed: the room, which the derived gaps exceed where a later
         # solve needs more (derived_gaps_test holds the cell at the derived
         # gaps stated to the derived one's).
-        self.assertEqual(_gaps(_drawn()), (100, 1185, 1325, 1105, 1185))
+        self.assertEqual(_gaps(_drawn()), (100, 1260, 1510, 1290, 1335))
         bands = ("vdd", "load", "quad1", "quad2", "tail", "vss")
         for given in ((0, 0, 0, 0, 0), (0, 590, 0, 0, 0)):
             with self.subTest(gaps=given):

@@ -215,6 +215,7 @@ fn least_spaces(layers: &[&str]) -> Stated {
         nets: Vec::new(),
         layers: layers.iter().map(|l| l.to_string()).collect(),
         why: "w".to_string(),
+        at: Vec::new(),
     })
 }
 
@@ -229,6 +230,7 @@ fn the_least_rows_are_every_layer_of_a_least_space_of_poly_or_diff() {
             nets: Vec::new(),
             layers: vec!["poly".to_string()],
             why: "w".to_string(),
+            at: Vec::new(),
         }),
     ];
     assert_eq!(

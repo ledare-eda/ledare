@@ -104,6 +104,7 @@ layout(
     statements = [
         spacing(["inp"], ["inn", "tail"], times = 2),
         least_spaces(nets = ["inp"], layers = ["diff"], why = "a reason", when = gf180),
+        no_end_pads(nets = ["tail"], layers = ["m3"], why = "a reason"),
         clear(pair),
         clear(pair, tail),
         same_metal(["M1", "M2"], coverage = "equal"),

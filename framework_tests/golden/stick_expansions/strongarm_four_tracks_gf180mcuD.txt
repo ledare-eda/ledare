@@ -1211,6 +1211,8 @@ withins:
   left_end(vdd), vdd_right, right_end(vdd)/vdd_right/t_vdd_2-t_vdd: vdd_right/t_vdd_2-t_vdd within row.vdd, by its points, labelled left_end(vdd), vdd_right, right_end(vdd)
 statements:
   spaced [clk] from [tail] times 3
+  no end pads of [inn, inp, tail] on [m3]: inp's, the tail's and inn's m3 lines end between the inputs' pins, 1.18 um apart, with no room for their end pads
+  no end pads of [M1.d, M10.d] on [m2]: M1's and M10's drain collectors' ends stand over the tail's collector, whose second cuts need their rooms with the pair at the least from vss2
   single cuts [clkb] at [t_clkb_pmos.clkb/pmos.clkb.gate.5.via, t_clkb_pmos.clkb/pmos.clkb.gate.6.via]: the block's stick diagram states it; the block's BUILD gives the reason
 abut: top, bottom, left, right
 pins at:

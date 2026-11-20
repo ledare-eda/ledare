@@ -242,6 +242,40 @@ mod _core {
             Ok(found.iter().map(String::as_str).collect())
         }
 
+        fn end_pad_reach(&self, py: Python<'_>, layer: &str, cut: &str) -> PyResult<Option<i64>> {
+            self.check(py, self.tech.end_pad_reach(layer, cut))
+        }
+
+        fn end_room_growth(&self, py: Python<'_>, layer: &str) -> PyResult<i64> {
+            self.check(py, self.tech.end_room_growth(layer))
+        }
+
+        /// The ends of narrow lines of `layer` at the cut `cut` of layer
+        /// `cut_layer` among `connected`, the cut's net's rectangles of
+        /// `layer`, each line's end and its pad as four ints
+        /// (`end_pads::candidates_at_cut`).
+        #[allow(clippy::type_complexity)]
+        fn end_pad_candidates(
+            &self,
+            py: Python<'_>,
+            cut_layer: &str,
+            cut: &Bound<'_, PyAny>,
+            layer: &str,
+            connected: &Bound<'_, PyAny>,
+        ) -> PyResult<Vec<((i64, i64, i64, i64), (i64, i64, i64, i64))>> {
+            let cut = rect(cut)?;
+            let connected = rects(connected)?;
+            let found = self.check(
+                py,
+                end_pads::candidates_at_cut(&self.tech, cut_layer, &cut, layer, &connected),
+            )?;
+            let out = |r: Rect| (r.x0, r.y0, r.x1, r.y1);
+            Ok(found
+                .into_iter()
+                .map(|c| (out(c.line), out(c.pad)))
+                .collect())
+        }
+
         fn is_cut(&self, layer: &str) -> bool {
             self.tech.is_cut(layer)
         }
@@ -2463,6 +2497,12 @@ mod _core {
                 nets: field("nets")?,
                 layers: field("layers")?,
                 why: field("why")?,
+                // A NoEndPads's vias; no other kind names any.
+                at: if kind == Relaxed::NoEndPads {
+                    field("at")?
+                } else {
+                    statements::Value::Tuple(Vec::new())
+                },
             })
         };
         Ok(match class {

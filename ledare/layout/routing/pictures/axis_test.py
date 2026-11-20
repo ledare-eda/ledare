@@ -9,7 +9,7 @@ import unittest
 from collections.abc import Sequence
 
 from ledare import units
-from ledare.layout.layout import Gap, Layout, NativeRows, auto, row, tap
+from ledare.layout.layout import Gap, Layout, NativeRows, auto, no_end_pads, row, tap
 from ledare.layout.routing.pictures import (
     PictureError,
     Symmetry,
@@ -70,6 +70,10 @@ def _block(pdk: pdks.Pdk) -> Block:
 def _placed(pdk_name: str, gap: Gap = auto) -> tuple[Layout, NativeRows]:
     pdk = pdks.load(pdk_name)
     layout = Layout(_block(pdk), pdk)
+    # The rooms of the end pads move what the test measures, which
+    # is not their subject (decisions/authored_routing.md, "The
+    # lowering keeps the room of the end pad ...").
+    layout.state(no_end_pads(why="the test's subject isn't the rooms"))
     native = layout.place_rows(
         tap("vss", name="vss"), row("M3 M1 | M2 M4", name="pair", sd="down"), gaps=[gap]
     )

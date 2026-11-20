@@ -23,8 +23,13 @@ max_energy { value: 1.8875e-12 unit: "J" }
 # floorplan gives it more room than that: 1.25 times the 257 um^2 (13.46 x
 # 19.10 um) that its cell took when the limit was set, a quarter more, so
 # that a search pays for the area that it adds, and a change of the
-# layout that makes the cell a little larger passes.
-max_area { value: 321.25e-12 unit: "m^2" }
+# layout that makes the cell a little larger passes. Raised from 321.25 to
+# 345 um^2 for the room that the lowering keeps for DMF.5's end pads, which
+# the layout keeps by default as the guideline asks: the four tracks' cell
+# took 301.4 um^2 before it, 339.4 with it, 12.6 % more, past 330 once the
+# rooms held the metal that G13's far station may hold (decisions/
+# authored_routing.md, "The lowering keeps the room of the end pad ...").
+max_area { value: 345e-12 unit: "m^2" }
 
 # How much later than clk clkb may be, at either edge: a quarter of a clock
 # edge, half a hundredth of the clock period, 25 ps of its 5 ns, which the

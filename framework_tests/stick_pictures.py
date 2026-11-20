@@ -120,6 +120,7 @@ from ledare.layout.routing.lowering.rows import Object
 from ledare.layout.routing.pictures.expansion import Expansion
 from ledare.layout.statements import (
     AllowUnrelatedConductors,
+    NoEndPads,
     Ordered,
     SameMetal,
     Sided,
@@ -554,7 +555,10 @@ def _statement(
     orders don't explain, is read: one line, by the things that it names.
     A single cut's or two cuts' `at` gives a line for each stack of its
     vias (`at`), as statements that say the same of a via read alike
-    however they group it; a single cut of a whole net, one for the net."""
+    however they group it; a single cut of a whole net, one for the net.
+    A `no_end_pads` reads by its nets and layers, its vias (`at`) left out,
+    as a diagram states it by nets and layers until a keyword of a join's
+    names its vias (stick_format.md, "Other statements")."""
     if isinstance(statement, Ordered):
         if orders:
             yield "states " + str(
@@ -577,6 +581,8 @@ def _statement(
         for via in routing.at(statement.at):
             yield f"states single_cuts at {via}"
         return
+    if isinstance(statement, NoEndPads):
+        statement = dataclasses.replace(statement, at=())
     if isinstance(statement, Sided):
         statement = dataclasses.replace(
             statement,

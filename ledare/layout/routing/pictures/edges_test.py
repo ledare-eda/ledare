@@ -13,7 +13,7 @@ from ledare import units
 from ledare.layout import connectivity, pinning
 from ledare.layout.cell import Pin, Shape
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, LayoutError, NativeRows, row, tap
+from ledare.layout.layout import Layout, LayoutError, NativeRows, no_end_pads, row, tap
 from ledare.layout.routing import lowered
 from ledare.layout.routing.lowered import apply_lowering, objects_of
 from ledare.layout.routing.lowering import Object
@@ -744,6 +744,11 @@ class LoweringTest(unittest.TestCase):
                 layout, native, expansion = _expanded(
                     name, BESIDE, {"outa": "top", "outb": "top"}
                 )
+                # The rooms of the end pads add candidates of their own
+                # (decisions/authored_routing.md, "The lowering keeps the
+                # room of the end pad ..."): the test's subject is the
+                # picture's orders.
+                layout.state(no_end_pads(why="the test's subject is the orders"))
                 # The picture states it: A's column, to its arrow, is left
                 # of C's, on the lines where both are drawn.
                 self.assertIn(

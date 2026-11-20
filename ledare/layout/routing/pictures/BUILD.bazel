@@ -278,7 +278,7 @@ py_library(
 )
 
 # Some picture fixtures, each drawn, then again with each whole choice
-# stated alone: 394 choices over 15 fixture/PDK baselines. Strided buckets
+# stated alone: 465 choices over 15 fixture/PDK baselines. Strided buckets
 # split each kind, including top's 99 orders and 9 gaps on sky130A, across
 # shards; each shard draws its class baseline once. Four shards took 105.5 s
 # wall / 415.7 s CPU, six 150.0 / 461.4 and eight 116.8 / 454.6, with at most

@@ -91,7 +91,12 @@ class SolvedBoundsTest(unittest.TestCase):
 
     def test_the_junctions_pads_set_the_edge(self) -> None:
         # The m1 wire of another pin to the right edge, below, which the
-        # junction's m2 pads reach past: 190 nm both at y, 260 at one cut.
+        # junction's pads reach past: 260 nm at one cut; at two along y, 250,
+        # the pad that G13 would draw at either cut of v2's m3 pad, a line of
+        # its own, 380 + 2 * 60 nm wide, whose room the edge holds, past
+        # their 190
+        # (decisions/authored_routing.md, "The lowering keeps the room of
+        # the end pad ...").
         pins = {
             "a": Shape("m1", Rect(-120, 0, 120, 2000), "link"),
             "b": Shape("m1", Rect(-4000, -3000, -3000, -2760), "link"),
@@ -114,7 +119,7 @@ class SolvedBoundsTest(unittest.TestCase):
             exports=(Export("link", "rise"),),
         )
         for statement, reach in (
-            (two_cuts(("v1", "v2"), along="y"), 190),
+            (two_cuts(("v1", "v2"), along="y"), 250),
             (single_cuts("link", at=("v1", "v2"), why="the test's subject"), 260),
         ):
             with self.subTest(statement=statement):

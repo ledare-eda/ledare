@@ -23,7 +23,7 @@ use constraints::Constraints;
 use exact::{Ordered, floor_div_wide};
 use failures::{By, Corner, CornerKind, Lack, Lacking, Unfilled, Unseparated};
 use geometry::{Rect, covered};
-use graph_order::{Places, holder};
+use graph_order::{Places, UNHELD, holder};
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::boundary::Side;
 use graph_rust_proto::ledare::routing::segment::Direction;
@@ -1296,14 +1296,21 @@ pub type One<'a> = &'a dyn Fn(&Footprint, &Footprint) -> bool;
 /// (`one`), of one net as of two, or of one of them and a capacitor's
 /// plate's edge; of two that it takes as one, a gap between them that no
 /// fill closes (`unfilled`); where a net's merged metal meets itself
-/// corner to corner (`corners`); and how many pairs lack one, a fill's lack
-/// being one for each of its objects. Each shape where the solve put it
-/// (`at`), each proof by `constraints`, in the order of `facing`'s pairs.
+/// corner to corner (`corners`); of each room of an end pad (`rooms`), its
+/// separation from the shapes and rooms of other nets, as a pad's, though
+/// the lowering draws no room, but from a shape drawn before the routing
+/// that no placed object holds, which no order can keep it from
+/// (decisions/authored_routing.md, "The lowering keeps the room of the end
+/// pad ..."); and how many pairs lack
+/// one, a fill's lack being one for each of its objects. Each shape where
+/// the solve put it (`at`), each proof by `constraints`, in the order of
+/// `facing`'s pairs, the rooms' last.
 #[allow(clippy::too_many_arguments)]
 pub fn lacks<S: Solver + Clone>(
     tech: &Tech,
     constraints: &mut Constraints<S>,
     footprints: &[Footprint],
+    rooms: &[Footprint],
     base_shapes: &[Shape],
     joints: &[BTreeSet<String>],
     objects: &Ordered<String, Object>,
@@ -1392,6 +1399,42 @@ pub fn lacks<S: Solver + Clone>(
             edge,
             clustered: Some(clustered),
             drawn_before: true,
+        };
+        let found = check_separation(tech, constraints, a, b, at, &given)?;
+        pairs += usize::from(!found.is_empty());
+        lacks.extend(found);
+    }
+    let given = Separation {
+        spaced: Some(spaced),
+        ..Separation::default()
+    };
+    let mut others: Vec<Footprint> = footprints.to_vec();
+    others.extend(rooms.iter().cloned());
+    for (i, j) in facing(tech, rooms, Some(&others))? {
+        let (a, b) = (&rooms[i], &others[j]);
+        // Each pair of rooms once, the earlier first.
+        if a.net == b.net
+            || !spaced.room_kept(&a.net, &b.net)
+            || (j >= footprints.len() && j - footprints.len() <= i)
+        {
+            continue;
+        }
+        let found = check_separation(tech, constraints, a, b, at, &given)?;
+        pairs += usize::from(!found.is_empty());
+        lacks.extend(found);
+    }
+    for (i, j) in facing(tech, rooms, Some(&base[..base_shapes.len()]))? {
+        let (a, b) = (&rooms[i], &base[j]);
+        // Of a shape drawn before the routing, one that a placed object
+        // holds, which an order can keep the room from: one that none holds
+        // is no order's (`graph_order::UNHELD`), and the room only as far
+        // from it as the solve happens to stand them.
+        if a.net == b.net || b.owner == UNHELD || !spaced.room_kept(&a.net, &b.net) {
+            continue;
+        }
+        let given = Separation {
+            drawn_before: true,
+            ..given
         };
         let found = check_separation(tech, constraints, a, b, at, &given)?;
         pairs += usize::from(!found.is_empty());

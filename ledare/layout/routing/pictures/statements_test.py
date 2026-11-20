@@ -581,10 +581,14 @@ class SpacingTest(unittest.TestCase):
         expansion = _expanded(SHIELDED, stated, native)
         with self.assertRaises(ConstraintError) as caught:
             draw(layout, expansion, native)
+        # A spacing keeps a room of an end pad as it keeps a pad, its words
+        # naming the room (decisions/authored_routing.md, "The lowering keeps
+        # the room of the end pad ...").
         self.assertRegex(
             str(caught.exception),
             r"\n  order\.\S+: \S+ \(L\d+C\d+\) (below|left of) \S+ \(L\d+C\d+\) on "
-            r"m[23], 5\.6 um apart on m[23] by spacing\(\"ina\", \"vss\", times=20\): ",
+            r"m[23](, keeping the room of .+? would release)?, 5\.6 um apart on m[23] "
+            r"by spacing\(\"ina\", \"vss\", times=20\): ",
         )
 
     def test_explain_lists_each_layers_distance_once_drawn(self) -> None:

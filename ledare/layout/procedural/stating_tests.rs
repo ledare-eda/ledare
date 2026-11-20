@@ -18,6 +18,7 @@ fn a_statement_of_the_rows_figures_is_one_that_the_rows_draw_by() {
             nets: Vec::new(),
             layers: layers.iter().map(|l| l.to_string()).collect(),
             why: "why".to_string(),
+            at: Vec::new(),
         })
     };
     assert!(draws_rows(&least(&["poly"])));

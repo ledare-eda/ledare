@@ -1690,6 +1690,9 @@ def _drawn_message(drawn: Drawn) -> lowering_pb2.Drawn:
             cell_pb2.NamedCut(via=c.via, cut=shape(c.cut)) for c in drawn.named_cuts
         ],
         orders_found=[statements_messages.message_of(o) for o in drawn.orders_found],
+        end_rooms=[
+            lowering_pb2.Owned(owner=o, shape=shape(s)) for o, s in drawn.end_rooms
+        ],
     )
     present(message.discovery, _discovery_message(drawn.discovery))
     present(message.objective, _objective_message(drawn.objective))
@@ -1778,6 +1781,10 @@ def _drawn_of(message: lowering_pb2.Drawn, field: str) -> Drawn:
             for i, c in enumerate(message.named_cuts)
         ),
         orders_found=ordered("orders_found"),
+        end_rooms=tuple(
+            (o.owner, held(o, f"{field}.end_rooms[{i}]"))
+            for i, o in enumerate(message.end_rooms)
+        ),
         discovery=_discovery_of(message.discovery, f"{field}.discovery"),
         objective=_objective_of(message.objective),
         work=_work_of(message.work, f"{field}.work"),

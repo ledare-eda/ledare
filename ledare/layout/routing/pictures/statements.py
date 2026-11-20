@@ -136,10 +136,13 @@ def no_end_pads(
     *,
     layers: str | Sequence[str] = (),
     why: str,
+    at: str | Sequence[str] = (),
 ) -> NoEndPads:
-    """Omit route end pads in the named scope for ``why``."""
+    """Omit route end pads in the named scope for ``why``, and the room that
+    the lowering keeps for them; with ``at``, at the expansion's vias that
+    it names alone, by their names."""
     try:
-        return layout_lib.no_end_pads(nets, layers=layers, why=why)
+        return layout_lib.no_end_pads(nets, layers=layers, why=why, at=at)
     except layout_lib.LayoutError as error:
         raise PictureError(str(error)) from None
 

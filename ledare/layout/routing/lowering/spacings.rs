@@ -77,12 +77,28 @@ pub struct Asked {
     asked: Ordered<Key, Least>,
     pub drawn: Ordered<String, i64>,
     pub least: Vec<Relaxation>,
+    /// The nets that shield statements pair, each a net and the net that
+    /// shields it, whose rooms of end pads the lowering doesn't keep from
+    /// each other (`room_kept`).
+    pub shields: Vec<(String, String)>,
     // What `least` finds between two nets on a layer: the proof asks it of
     // millions of pairs.
     found: RefCell<HashMap<(String, String, String), Option<Least>>>,
 }
 
 impl Asked {
+    /// Whether the lowering keeps a room of an end pad of net `a`'s from
+    /// net `b`'s shapes (`room_kept`): but where a shield statement pairs
+    /// them, which holds the shield's columns as near the net's as the
+    /// rules let (decisions/authored_routing.md, "The lowering keeps the
+    /// room of the end pad ...").
+    pub fn room_kept(&self, a: &str, b: &str) -> bool {
+        !self
+            .shields
+            .iter()
+            .any(|(net, by)| (net == a && by == b) || (net == b && by == a))
+    }
+
     /// What a spacing asks between `a` and `b` on `layer`, where one does.
     pub fn get(&self, a: &str, b: &str, layer: &str) -> Option<&Least> {
         self.asked.get(&key(a, b, layer))

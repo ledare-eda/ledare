@@ -211,6 +211,25 @@ layout(
             why = "longer steps would move the PMOS row's drains from under their columns",
             when = gf180,
         ),
+        no_end_pads(
+            nets = ["inn", "inp", "tail"],
+            layers = ["m3"],
+            why = """
+                inp's, the tail's and inn's m3 lines end between the inputs' pins, 1.18 um apart,
+                with no room for their end pads
+            """,
+            when = gf180,
+        ),
+        no_end_pads(
+            nets = ["M1.d", "M10.d"],
+            layers = ["m2"],
+            why = """
+                M1's and M10's drain collectors' ends stand over the tail's collector, whose second
+                cuts need their rooms with the pair at the least from vss2
+            """,
+            when = gf180,
+        ),
+        exact_gap(vss2, pair, 0 if gf180 else None),
         single_cuts(["M1.d", "M10.d", "clk", "outn", "outp"]),
         single_cuts(["vdd"], when = vdd_single),
         single_cuts(["inn", "inp"], when = not gf180),

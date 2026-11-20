@@ -384,6 +384,8 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
             nets: tuple(&nets),
             layers: tuple(&layers),
             why: text(why),
+            // A NoEndPads's vias; no other kind names any.
+            at: tuple(&[]),
         };
         state(&call, &statement, None)?;
         Ok(Value::new_none())

@@ -184,6 +184,7 @@ def message_of(statement: Stated) -> statements_pb2.Statement:
             nets=list(statement.nets),
             layers=list(statement.layers),
             why=statement.why,
+            at=list(statement.at) if isinstance(statement, NoEndPads) else [],
         )
     )
     return message
@@ -257,6 +258,11 @@ def _statement(message: statements_pb2.Statement) -> Stated:
     if kind == "cut_choices":
         return CutChoices(
             _back(_MODES, message.cut_choices.mode, "statement.cut_choices.mode")
+        )
+    if kind == "no_end_pads":
+        relaxed = message.no_end_pads
+        return NoEndPads(
+            tuple(relaxed.nets), tuple(relaxed.layers), relaxed.why, tuple(relaxed.at)
         )
     if kind in _RELAXATIONS:
         relaxed = getattr(message, kind)

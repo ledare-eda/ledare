@@ -79,6 +79,7 @@ const WORDS: &[&str] = &[
     "half_turn",
     "spacing",
     "least_spaces",
+    "no_end_pads",
     "clear",
     "same_metal",
     "width",
@@ -101,6 +102,7 @@ const WORDS: &[&str] = &[
 const STATEMENTS: &[&str] = &[
     "spacing",
     "least_spaces",
+    "no_end_pads",
     "clear",
     "same_metal",
     "width",
@@ -1936,7 +1938,9 @@ impl<'t> Reader<'t> {
         self.unlabelled(&label, word);
         let signature = match word {
             "spacing" => sig(&["a", "b"], None, &[("times", true)], true),
-            "least_spaces" => sig(&[], None, &[("nets", false), ("layers", false)], true),
+            "least_spaces" | "no_end_pads" => {
+                sig(&[], None, &[("nets", false), ("layers", false)], true)
+            }
             "clear" => Sig {
                 required: 1,
                 ..sig(&["first", "last"], None, &[], true)
@@ -1957,7 +1961,11 @@ impl<'t> Reader<'t> {
         let args = self.bind(call, word, &signature)?;
         if matches!(
             word,
-            "least_spaces" | "allow_unrelated_conductors" | "leave_open" | "require"
+            "least_spaces"
+                | "no_end_pads"
+                | "allow_unrelated_conductors"
+                | "leave_open"
+                | "require"
         ) && args.why.is_none()
         {
             self.error(
@@ -1980,6 +1988,10 @@ impl<'t> Reader<'t> {
                 }
             }
             "least_spaces" => StatementKind::LeastSpaces {
+                nets: self.optional(&args, "nets"),
+                layers: self.optional(&args, "layers"),
+            },
+            "no_end_pads" => StatementKind::NoEndPads {
                 nets: self.optional(&args, "nets"),
                 layers: self.optional(&args, "layers"),
             },

@@ -959,6 +959,15 @@ fn relaxation_problem(
         {
             continue;
         }
+        // Two that name vias cover the same lines only at a via of both.
+        if statement.kind == Relaxed::NoEndPads
+            && other.kind == Relaxed::NoEndPads
+            && !statement.at.is_empty()
+            && !other.at.is_empty()
+            && both(&statement.at, &other.at).is_empty()
+        {
+            continue;
+        }
         let whose = if nets.is_empty() {
             "every net's".to_string()
         } else {
