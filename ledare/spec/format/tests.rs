@@ -3818,6 +3818,109 @@ fn every_read_of_an_axis_types_at_each_of_its_units() {
 }
 
 #[test]
+fn every_read_of_a_table_types_at_each_of_its_cases_units() {
+    // A table's cases of one dimension, each valid, and a power past a unit
+    // expression's bounds at the second's, where the runner reads it:
+    // yV^20 is a power of ten of -480.
+    let chosen = "chosen = {0: q(\"1 V\"), 1: to(q(\"1 V\"), \"yV\")}[condition()[\"case\"]]\n";
+    let case = "sweep(\"case\", q(\"0 1\"), q(\"1 1\"))";
+    let past = |at: &str, read: &str, power: &str| {
+        format!(
+            "{at}: can't raise yV (at {read}) to the power 20 (at {power}): unit \"yV^20\": an exponent or a power of ten past range; an exponent of a dimensioned value is a fraction of whole numbers up to 99, as (1/3)"
+        )
+    };
+    assert_eq!(
+        one_axis(
+            &format!("{chosen}\n"),
+            case,
+            "chosen ** 20",
+            "q(\"1 V^20\")"
+        ),
+        [past(
+            "spec:10:31: where chosen is its case 1, in yV",
+            "10:31",
+            "10:41"
+        )]
+    );
+    // Through a formula, at the formula, which no read of it repeats.
+    assert_eq!(
+        one_axis(
+            &format!("{chosen}twenty = chosen ** 20\n\n"),
+            case,
+            "twenty",
+            "q(\"1 V^20\")"
+        ),
+        [past(
+            "spec:2:10: where chosen is its case 1, in yV",
+            "2:10",
+            "2:20"
+        )]
+    );
+    // Through a table that reads it, over another axis: at their cases
+    // together, the outer's that reads the inner a choice of its own.
+    assert_eq!(
+        one_axis(
+            "inner = {0: q(\"1 V\"), 1: to(q(\"1 V\"), \"yV\")}[condition()[\"case\"]]\nouter = {0: q(\"1 V\"), 1: inner}[condition()[\"other\"]]\n\n",
+            &format!("{case} * sweep(\"other\", q(\"0 1\"), q(\"1 1\"))"),
+            "outer ** 20",
+            "q(\"1 V^20\")",
+        ),
+        [past(
+            "spec:11:31: where inner is its case 1, in yV, and outer is its case 1",
+            "11:31",
+            "11:40"
+        )]
+    );
+    // The tables over one axis take their cases of one key together, as
+    // one condition chooses each one's: a yV beside a V at each key, never
+    // two, whose product would be past the bounds.
+    assert_eq!(
+        one_axis(
+            "a = {0: to(q(\"1 V\"), \"yV\"), 1: q(\"1 V\")}[condition()[\"case\"]]\nb = {0: q(\"1 V\"), 1: to(q(\"1 V\"), \"yV\")}[condition()[\"case\"]]\n\n",
+            case,
+            "a ** 10 * b ** 10",
+            "q(\"1 V^20\")",
+        ),
+        Vec::<String>::new()
+    );
+    // Cases of one unit are one choice, as keys that read every table
+    // alike are, so that four cases of V make no combination.
+    assert_eq!(
+        one_axis(
+            "level = {0: q(\"1 V\"), 1: q(\"2 V\"), 2: q(\"3 V\"), 3: q(\"4 V\")}[condition()[\"case\"]]\n\n",
+            "sweep(\"case\", q(\"0 1\"), q(\"1 1\"), q(\"2 1\"), q(\"3 1\"))",
+            "level ** 20",
+            "q(\"1 V^20\")",
+        ),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn the_tables_cases_and_the_axes_units_make_at_most_their_bound_of_combinations() {
+    // Two tables of five units each, over two axes, make 25 combinations:
+    // refused at the second, whose cases make it more than 16.
+    let five = |name: &str, axis: &str| {
+        format!(
+            "{name} = {{0: q(\"1 V\"), 1: q(\"1 mV\"), 2: q(\"1 uV\"), 3: q(\"1 nV\"), 4: q(\"1 pV\")}}[condition()[\"{axis}\"]]\n"
+        )
+    };
+    let values = "q(\"0 1\"), q(\"1 1\"), q(\"2 1\"), q(\"3 1\"), q(\"4 1\")";
+    let found = one_axis(
+        &format!("{}{}\n", five("x", "case"), five("y", "other")),
+        &format!("sweep(\"case\", {values}) * sweep(\"other\", {values})"),
+        "x * y",
+        "q(\"1 V^2\")",
+    );
+    assert_eq!(
+        found,
+        [
+            "spec:2:5: the axes of the block's own and the tables over them are read in more than 16 combinations of their units and their cases, at each of which the checker types every read of them: state the cases of y, a table of other, in fewer units, as in V"
+        ]
+    );
+}
+
+#[test]
 fn a_unit_whose_normative_spelling_passes_the_grammars_bounds_is_read() {
     // g^34 is linear and a dimension's, whose normative spelling alone the
     // grammar's bounds refuse: no level of a ratio, so its axis reads as

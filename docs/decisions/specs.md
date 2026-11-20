@@ -2656,65 +2656,67 @@ arguments and its fixture's, each expectation and each formula, directly or
 through the formulas that it reads, and types each read in the unit of the
 spec's first sweep of the name, so that a bench, which a spec's check reads
 whole, types with its spec, and then again at each other combination of its
-axes' units, at most 16 (`MOST_UNIT_CHOICES`), the bench and the spec typed
-whole at each, so that a read through a formula is too: two linear units of one
-dimension type alike but where an operation takes one past the bounds of a
-unit's expression, as `(yV/V)^20` is past its powers of ten where `(V/V)^20`
-isn't, which a diagnostic of a later typing names, where the first found nothing
-at its place. That typing holds at every condition, where the runner reads each
-value in its own unit, because every unit of every sweep of the name across the
-spec is of one dimension and of one kind with every other, pairwise, linear, a
-level, a slope or an absolute temperature (`quantity::kind`): each two, as a
-level of a ratio, `dB`, is of `V/V`'s dimension and of `W/W`'s, which aren't of
-one; and of one kind, as `dB` and `W/W`, of one dimension, don't type alike,
-`dB` times `W` meaning nothing where `W/W` times `W` is `W`, so that a read
-typed in `dB` would take `to(..., "V/V")` where the runner reads `1 W/W`, which
-doesn't convert. An axis swept in a level of a ratio alone, `dB`, which doesn't
-say whether it is of `V/V` or `W/W`, has no dimension to type a read in, so a
-read of it is refused, in words, its sweep recorded as stated; the quantity
-crate tells such a level by its kind (`unspecified_ratio_level`), where a unit
-whose normative spelling passes the grammar's bounds, `g^34`, is a dimension's
-all the same, and reads. The checker refuses, in words, each at the read but
-where that is in the other file: a sweep of a unit of another dimension or kind
-than an earlier one of its name, at its name; a read of an axis of `dB` alone; a
-read of a name that no test sweeps; a test whose measure's instance reads an
-axis that its conditions don't sweep, at the measure, naming where the bench
-reads it; an expectation that reads one, itself or through a formula; an axis
-swept twice in one test's conditions, of which a condition has one value; and
-every read by a DC state or an activity, of its fixture's, its parameters'
-values or its times, as a check builds them at conditions of its own, the
-nominal one or its use's, which sweep none, the runner's scope refusing it too,
-in words, where a hook's file reaches a check without the checker. The runner
-resolves a sweep as conditions.py's `resolve`: each value with every later
-axis's, the values of a condition sorted by name, two conditions one where their
-values are, in one unit; a report's condition records them, `swept`, as
-conditions.py's `proto`, and a type's call crosses with them, as
-`condition_proto`; and an expression reads one at its call's condition, each a
-quantity, as `condition[name]` gives one. The comparison's fixture sweeps an
-axis in a test, Python and data alike, so that the comparison holds records of
-swept conditions (ledare/tests/spec_comparison_test, `driven`). *Rejected:* the
-axis read in the spec alone, an instance's free parameter that a test fills in,
-`bench().ratio(input = condition()["iin"])` (the proposal's decision 7 rejects
-it: a measurement's parameters between bench and spec); the axis as a word, or a
-field of the condition's, `iin()` or `condition().iin` (a name that a block
-chooses would stand where the format's words and the condition's fields do,
-which a field added later would break); a bench's own declaration of its axes
-and their dimensions, `bench(axes = {"iin": "A"}, ...)` (the spec's sweep states
-them already, and two statements could disagree); a read checked only as the
-runner plans (a test that doesn't sweep its instance's axis would fail its
-check's planning, one condition at a time, after the checker passed it); a hook
-given an axis's value (a check builds its hooks at its own conditions, which it
-computes of a use, not of a spec's tests); a sweep's values held to one unit
-(the checker types a read in a dimension, as it types every name, and the runner
-in the unit of each condition's value, as Python's `condition[name]` gives each
-in its own); every sweep's units held to its first's dimension alone, as they
-were (an axis swept in `dB` and then in `dB` and `1 W/W` typed every read in
-`dB`, which the runner refused at `1 W/W`; and `dB` is of two dimensions, so two
-sweeps of `dB` with `V/V` and with `W/W` each met it); a read of a mixed axis
-typed in its concrete unit, `W/W` of `dB` and `W/W` (the runner reads `dB` at
-that unit's conditions, where a read that `W/W` types, as one times `W`, means
-nothing); a level of a ratio alone read in `dB` (as `to(..., "V/V")` and
-`to(..., "W/W")` would both read, its dimension would be each read's choice).
+axes' units and of its tables' cases ("A table of cases chosen by an axis of the
+block's own is a formula, ..."), at most 16 (`MOST_UNIT_CHOICES`), the bench and
+the spec typed whole at each, so that a read through a formula is too: two
+linear units of one dimension type alike but where an operation takes one past
+the bounds of a unit's expression, as `(yV/V)^20` is past its powers of ten
+where `(V/V)^20` isn't, which a diagnostic of a later typing names, where the
+first found nothing at its place. That typing holds at every condition, where
+the runner reads each value in its own unit, because every unit of every sweep
+of the name across the spec is of one dimension and of one kind with every
+other, pairwise, linear, a level, a slope or an absolute temperature
+(`quantity::kind`): each two, as a level of a ratio, `dB`, is of `V/V`'s
+dimension and of `W/W`'s, which aren't of one; and of one kind, as `dB` and
+`W/W`, of one dimension, don't type alike, `dB` times `W` meaning nothing where
+`W/W` times `W` is `W`, so that a read typed in `dB` would take `to(..., "V/V")`
+where the runner reads `1 W/W`, which doesn't convert. An axis swept in a level
+of a ratio alone, `dB`, which doesn't say whether it is of `V/V` or `W/W`, has
+no dimension to type a read in, so a read of it is refused, in words, its sweep
+recorded as stated; the quantity crate tells such a level by its kind
+(`unspecified_ratio_level`), where a unit whose normative spelling passes the
+grammar's bounds, `g^34`, is a dimension's all the same, and reads. The checker
+refuses, in words, each at the read but where that is in the other file: a sweep
+of a unit of another dimension or kind than an earlier one of its name, at its
+name; a read of an axis of `dB` alone; a read of a name that no test sweeps; a
+test whose measure's instance reads an axis that its conditions don't sweep, at
+the measure, naming where the bench reads it; an expectation that reads one,
+itself or through a formula; an axis swept twice in one test's conditions, of
+which a condition has one value; and every read by a DC state or an activity, of
+its fixture's, its parameters' values or its times, as a check builds them at
+conditions of its own, the nominal one or its use's, which sweep none, the
+runner's scope refusing it too, in words, where a hook's file reaches a check
+without the checker. The runner resolves a sweep as conditions.py's `resolve`:
+each value with every later axis's, the values of a condition sorted by name,
+two conditions one where their values are, in one unit; a report's condition
+records them, `swept`, as conditions.py's `proto`, and a type's call crosses
+with them, as `condition_proto`; and an expression reads one at its call's
+condition, each a quantity, as `condition[name]` gives one. The comparison's
+fixture sweeps an axis in a test, Python and data alike, so that the comparison
+holds records of swept conditions (ledare/tests/spec_comparison_test, `driven`).
+*Rejected:* the axis read in the spec alone, an instance's free parameter that a
+test fills in, `bench().ratio(input = condition()["iin"])` (the proposal's
+decision 7 rejects it: a measurement's parameters between bench and spec); the
+axis as a word, or a field of the condition's, `iin()` or `condition().iin` (a
+name that a block chooses would stand where the format's words and the
+condition's fields do, which a field added later would break); a bench's own
+declaration of its axes and their dimensions, `bench(axes = {"iin": "A"}, ...)`
+(the spec's sweep states them already, and two statements could disagree); a
+read checked only as the runner plans (a test that doesn't sweep its instance's
+axis would fail its check's planning, one condition at a time, after the checker
+passed it); a hook given an axis's value (a check builds its hooks at its own
+conditions, which it computes of a use, not of a spec's tests); a sweep's values
+held to one unit (the checker types a read in a dimension, as it types every
+name, and the runner in the unit of each condition's value, as Python's
+`condition[name]` gives each in its own); every sweep's units held to its
+first's dimension alone, as they were (an axis swept in `dB` and then in `dB`
+and `1 W/W` typed every read in `dB`, which the runner refused at `1 W/W`; and
+`dB` is of two dimensions, so two sweeps of `dB` with `V/V` and with `W/W` each
+met it); a read of a mixed axis typed in its concrete unit, `W/W` of `dB` and
+`W/W` (the runner reads `dB` at that unit's conditions, where a read that `W/W`
+types, as one times `W`, means nothing); a level of a ratio alone read in `dB`
+(as `to(..., "V/V")` and `to(..., "W/W")` would both read, its dimension would
+be each read's choice).
 
 **A table of cases chosen by an axis of the block's own is a formula,
 `outp_level = {0: lowest, 1: middle, 2: highest}[condition()["output_case"]]`,
@@ -2748,8 +2750,17 @@ one dimension and two kinds, a level beside a linear value, as an axis's units
 are refused (`unlike`), so that a use typed in the table's unit means what it
 does at every case: `dB`, of the dimension of both `V/V` and `W/W`, which aren't
 of one, is of their dimension and not their kind, and so beside `dB` alone; and
-the runner evaluates the key, then the case that it chooses, and no other, at
-each condition, refusing a value that it has no case of (formulas.rs, `Values`).
+then types every use of it again at each other case's unit, as it types an
+axis's reads at each of its units, in the same combinations, within
+`MOST_UNIT_CHOICES` with them, so that a use that one case's unit takes past a
+unit's bounds, `chosen ** 20` of a case in `yV`, is refused, naming the case:
+the tables over one axis at their cases of one key together, as one condition
+chooses each one's, a key that types every table as an earlier one does that
+earlier one, and a case that reads a table or an axis swept in several units a
+choice of its own, so that a table over another table's cases types at each of
+theirs, and every case's unit is typed that a condition reaches; and the runner
+evaluates the key, then the case that it chooses, and no other, at each
+condition, refusing a value that it has no case of (formulas.rs, `Values`).
 *Rejected:* a table of tuples, as Python's `_OUTPUT_CASES` of three values a
 case (a formula is one value, so each of its values is a table of its own over
 one axis); a table of fixtures or instances, a measure chosen by the condition

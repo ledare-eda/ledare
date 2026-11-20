@@ -161,8 +161,10 @@ spec(
   the axis, each once, and there is no default; its values are expressions all
   numbers or all quantities, each two of one dimension and one kind, as an
   axis's units are, so that `dB` stands beside no `V/V` or `W/W`, and a use
-  reads the one that the condition chooses. An axis's value is read as an index
-  nowhere else: there is no `int(...)`.
+  reads the one that the condition chooses, typed at each case's unit, as a read
+  of an axis is at each of its units: a table of a case in `V` and one in `yV`
+  can't be raised to the 20th power. An axis's value is read as an index nowhere
+  else: there is no `int(...)`.
 - Where a number is written in place, an axis's values, `pvt(...)`'s and
   `samples`, no formula stands, as no expression does.
 - A formula is bound once, a bench's apart from its fixtures, reads neither

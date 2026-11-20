@@ -121,8 +121,9 @@ _SLOW = [
 # every test in each shard:
 #
 # - format_test, every test but the slow two. Small: its 117 tests 6.5 s at
-#   a load of 15 on 2026-11-20, so that the 60 s of its size hold under the
-#   shared machine's loads, under which all 119 ran 44 to 52 s.
+#   a load of 15 and its 126 7.4 s at a load of 8 on 2026-11-20, so that
+#   the 60 s of its size hold under the shared machine's loads, under which
+#   all 119 ran 44 to 52 s.
 # - format_slow_test, the slow two alone. Medium: 16.7 s at a load of 15, the
 #   models made at random 9.7 s and the chain 7.0, which under those loads
 #   could pass the 60 s of a small test.
