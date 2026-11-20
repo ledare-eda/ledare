@@ -1,0 +1,90 @@
+// The schemas of the measurement type ComparatorCycles
+// (comparator_cycles.py).
+
+syntax = "proto3";
+
+package ledare.measurements;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/spec/measurements/roles.proto";
+
+// Of a fixture of a clocked comparator: its clock a pulse that rises half a
+// period into each period, from reset to evaluation, and falls at its end;
+// its inputs driven by a pair of sources, each at a DC level, the common
+// mode, which the type steps apart a quarter of a period into each period,
+// while the clock is low, over one of its edges, directly or through what
+// the fixture puts between them and the inputs, as a capacitor DAC's
+// plates; and a supply whose DC value is its voltage (comparator.py).
+message ComparatorCyclesParameters {
+  // The sources that drive the inputs, which the type steps to its DC
+  // value plus half each cycle's difference and less it.
+  ledare.Source positive_source = 1;
+  ledare.Source negative_source = 2;
+  // The comparator's inputs, whose difference it reads at each of the
+  // clock's rising edges.
+  ledare.Net positive_input = 3;
+  ledare.Net negative_input = 4;
+  // Its outputs, which decide positive where `positive_output` ends above
+  // `negative_output`.
+  ledare.Net positive_output = 5;
+  ledare.Net negative_output = 6;
+  // The supply: its voltage, which a decision's outputs part by half of,
+  // and its charge into the circuit, which a decision's energy counts.
+  ledare.Source supply = 7;
+  // The clock, whose pulse states the cycles' timing and whose charge into
+  // the circuit, while it drives it, a decision's energy counts.
+  ledare.Source clock = 8;
+  // The other clocks, as its complement, whose charge into the circuit,
+  // while they drive it, a decision's energy counts too.
+  repeated ledare.Source other_clocks = 9;
+  // Nets inside the block that its reset precharges, whose lowest at the
+  // reset's end is the cycle's precharge level, which it saves as probes:
+  // none, and the cycles give no precharge level.
+  repeated ledare.Probe precharged = 10;
+  // Each cycle's input difference, the sources' difference, in its order,
+  // a cycle each.
+  repeated ledare.Quantity differences = 11 [(ledare.dimension) = "V"];
+  // The outputs' difference, as a fraction of the supply, past which the
+  // latch has committed to its decision, up to which the kickback is read.
+  ledare.Quantity commit_fraction = 12 [(ledare.dimension) = "1"];
+}
+
+// A cycle of the comparator: from the clock's falling edge before its
+// evaluation, through its reset, to the next falling edge.
+message ComparatorCycle {
+  // Its input difference, the sources'.
+  ledare.Quantity input_difference = 1 [(ledare.dimension) = "V"];
+  // The inputs' difference at the clock's rising edge: the sources' where
+  // they drive the inputs directly, what reaches the inputs where the
+  // fixture puts a DAC's capacitors between them.
+  ledare.Quantity input_at_edge = 2 [(ledare.dimension) = "V"];
+  // 1 or -1 where the outputs end the evaluation at least half the supply
+  // apart, positive above negative or below it; 0 where they don't.
+  int32 decision = 3;
+  // From the middle of the clock's rising edge to where the outputs are
+  // half the supply apart; infinite where they never are.
+  ledare.Quantity decision_time = 4 [(ledare.dimension) = "s"];
+  // The higher and the lower of the outputs at the reset's end, an edge
+  // before the clock rises: a comparator whose reset pulls its outputs to
+  // ground reads the higher, one that pulls them to the supply the lower.
+  ledare.Quantity reset_high = 5 [(ledare.dimension) = "V"];
+  ledare.Quantity reset_low = 6 [(ledare.dimension) = "V"];
+  // The lowest of the precharged nets at the reset's end; unset without
+  // any.
+  ledare.Quantity precharge_level = 7 [(ledare.dimension) = "V"];
+  // How far the inputs' difference moves from the clock's rising edge
+  // until the latch commits, or the evaluation ends.
+  ledare.Quantity kickback = 8 [(ledare.dimension) = "V"];
+  // Where the next cycle's input difference is this one's: how far the
+  // inputs' difference at the next rising edge is from this one's, and its
+  // magnitude; unset otherwise.
+  ledare.Quantity residual = 9 [(ledare.dimension) = "V"];
+  ledare.Quantity residual_magnitude = 10 [(ledare.dimension) = "V"];
+  // The energy that the cycle draws from the supply and the clocks, at
+  // the supply's voltage.
+  ledare.Quantity energy = 11 [(ledare.dimension) = "J"];
+}
+
+message ComparatorCyclesResult {
+  repeated ComparatorCycle cycles = 1;
+}

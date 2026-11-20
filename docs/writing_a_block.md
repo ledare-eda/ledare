@@ -869,9 +869,10 @@ AmplifierOffset), not a step search. A clocked comparator has no operating point
 to give it, and its step search over decisions is good to its step, 2 mV, where
 a gradient moves its offset by microvolts: its bench finds the offset from where
 the latch's regeneration starts instead (`StrongArmBench.regeneration_offset`,
-from `analysis.regeneration_offset`), with cycles centred on it, and a test of
-the bench checks that under gradients, and with an offset 5 mV from zero, the
-decisions change within a microvolt of it (`strongarm_bench_test.py`).
+the library's RegenerationOffset, from `analysis.regeneration_offset`), with
+cycles centred on it, and a test of the type on the bench's fixture checks that
+under gradients, and with an offset 5 mV from zero, the decisions change within
+a microvolt of it (`strongarm_offsets_test.py`).
 
 The block needs a layout generator: the spec check reads the cells that the
 block's layout action drew and recognises their fingers (`fingers.py`), and

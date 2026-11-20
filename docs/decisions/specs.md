@@ -1533,6 +1533,85 @@ drive by code or by a source's ramp, a reference of a final point or of the
 initial currents, a scale of LSB or of a fraction (a union type); one of the two
 as the library's, the other its variant (each user is one block's).
 
+**The comparators' types read one kind of fixture, a clocked comparator whose
+inputs a pair of sources drives, directly or through a DAC's capacitors, its
+clock a pulse that rises half a period into each period: ComparatorCycles,
+ComparatorOffset and RegenerationOffset, in the library, the StrongARM's and the
+double tail's, and DecisionThreshold, the StrongARM's own; each reads the
+inputs' difference at the clock's rising edge, gives both outputs' reset levels,
+and integrates a cycle's supply and clocks' currents summed.** The two benches
+stepped their inputs alike, a quarter of a period into each period over an edge,
+and read each decision, its time and its window alike; where they differed, the
+types unify each difference, moving only the StrongARM's figures, by rounding
+(the user's decision of 2026-11-20; proposals/measurements.md, "The library
+types"):
+
+- *The reset level:* the StrongARM read the lower of its outputs at the reset's
+  end, as its reset pulls them to the supply, the double tail the higher, as its
+  pulls them to ground. ComparatorCycles gives both, `reset_high` and
+  `reset_low`, and each spec reads its own: no flag, and no figure moves.
+- *The energy:* the StrongARM integrated its supply's current and its clocks'
+  each apart and added them, the double tail added the currents and integrated
+  them once, which the type does, so that the StrongARM's energies move by the
+  two sums' rounding, 2.1e-16 of them at most at the nominal condition.
+- *The input:* the double tail's inputs are a DAC's top plates, which a step of
+  its sources reaches only in part, so it read the inputs' difference at the
+  clock's edge; the StrongARM's sources drive its inputs, and it read their
+  difference. The types read the inputs at the edge, the one reading right for
+  both, in its offset's scan and in its regeneration's line; for the StrongARM
+  it differs from the sources' difference by its sides' rounding, 3.3e-16 V at
+  the common mode of 1.65 V on gf180mcuD, so that its offsets, its regeneration
+  offsets and their gradients' figures move by a few times 1e-16 V.
+  DecisionThreshold, which brackets the StrongARM's threshold in its sources'
+  difference, keeps it.
+- *The figures of a DAC:* the double tail read the kickback, the residual where
+  an input repeats, and its first stage's precharge level. ComparatorCycles
+  reads the first two of any comparator, of its inputs at the edge, up to the
+  latch's commit, `commit_fraction` of the supply, and the precharge level of
+  the nets that its role `precharged` binds, the double tail's fn and fp, which
+  it saves as probes; of none, none. Its offsets' simulations saved fn and fp
+  too, which no reading read: a type plans only what it reads, so the double
+  tail's port changes its Python first, dropping them, which moves no figure
+  (blocks/double_tail/double_tail_types_test.py).
+- *The regeneration's warm-up cycle,* the one from the initial operating point
+  before each stage's three: the StrongARM's at the stage's highest input, which
+  decides well away from its threshold, the double tail's at its middle, where
+  its DAC's top plates must start, so that its inputs at the edges stand about
+  the middle. Either cycle at the other's would be wrong for its comparator, so
+  its input is the type's parameter, `warm_up`, the middle plus that many of the
+  stage's steps, a stimulus that the parameters choose, as `span` is, not a
+  configuration of the fixture. Each stage centres against the middle cycle's
+  input at the edge, where the StrongARM centred against it as its sources set
+  it.
+
+Every simulation that a type plans is its bench's request to the byte, on both
+PDKs, the double tail's offsets' but for those probes, so that neither port
+reruns a solver action for it, and its figures from the bench's own simulations
+are the bench's readers', the double tail's to the bit and the StrongARM's
+within those moves (blocks/strongarm/strongarm_types_test.py,
+blocks/double_tail/double_tail_types_test.py); each port lists the StrongARM's
+moved figures in its comparison, each with its tolerance and why. A type reads
+its fixture's clock from its role `clock`, its pulse's period, edges and width,
+which give the Python's windows' doubles at the clocks' 5 and 3 ns, the inputs'
+common mode from their sources' DC values, as InputRecovery does, and the
+supply's voltage from its source's (ledare/spec/measurements/comparator.py,
+which the types share). It refuses a clock whose times would put a reading where
+its cycles aren't, before it plans: times that aren't finite and more than 0, a
+clock that doesn't fall at its period's end, within its times' sum's rounding,
+so that a cycle's outputs would be read in the next cycle or past the transient,
+and edges longer than a quarter of its period, in which the inputs, which change
+a quarter of a period in, wouldn't settle while it is low; and a reading past
+the transient's end, of results that don't cover it, where `analysis.value_at`
+would give the last sample's value for another time. *Rejected:* two families of
+custom types, the StrongARM's three and the double tail's, near duplicates of
+each other with a shared helper (six types where three read one kind of fixture,
+and a third comparator would find no library type); a flag of the reset level's
+side, or of the input as set or read (a configuration that changes what the type
+computes, which makes another type, "A measurement type measures one thing of
+one kind of fixture; ..."); one warm-up for both (wrong for one comparator,
+above); the clock's period and edges as parameters (stated twice, the fixture's
+pulse's and the instance's, with nothing to hold them alike).
+
 **A type's roles are the fields of its parameters message whose types are
 `ledare.Net`, a net of its fixture's testbench's own module, and
 `ledare.Source`, an independent voltage source there, each by its name, and
@@ -1667,22 +1746,23 @@ many cycles, the threshold's last stage two such simulations of its two scans;
 so a type's plan and advance give, a stage each, simulations of the fixture that
 drive VINP and VINN, and its state what the search found, and each such
 simulation lowers to the bench's request to the byte on both PDKs
-(blocks/strongarm/strongarm_drives_test.py,
-blocks/double_tail/double_tail_drives_test.py). A drive holds its value's bytes,
-so that what made it can't change it, and one simulation drives a source once; a
-drive of what the testbench's own module lacks, or of an element that is no
-independent source, is the call's error. Each simulation's copy is its own, so
-that two of one stage, and two instances on one fixture in one file, are as each
-would be alone (ledare/spec/measurements/program_test.py). *Rejected:* a type
-that changes its fixture's sources (a stage's simulations are lowered after its
-plan returns, so every one would see the last change; the program lowers from a
-fixture that no type sees, above); `Op(sources=...)` and other commands that set
-a source in the deck (a waveform isn't a DC value, and "Operating points may
-update independent DC sources" in netlists_and_simulation.md keeps points that
-differ in their sources' values testbenches of their own); a fixture for each
-stage (a bench would declare the search's stages, which only its advance knows);
-the drives in the protocol, for the runner to apply (the netlister, which
-applies them, is in the type's program until it is ported).
+(blocks/strongarm/strongarm_types_test.py,
+blocks/double_tail/double_tail_types_test.py, which plan them by the types'
+programs and advances). A drive holds its value's bytes, so that what made it
+can't change it, and one simulation drives a source once; a drive of what the
+testbench's own module lacks, or of an element that is no independent source, is
+the call's error. Each simulation's copy is its own, so that two of one stage,
+and two instances on one fixture in one file, are as each would be alone
+(ledare/spec/measurements/program_test.py). *Rejected:* a type that changes its
+fixture's sources (a stage's simulations are lowered after its plan returns, so
+every one would see the last change; the program lowers from a fixture that no
+type sees, above); `Op(sources=...)` and other commands that set a source in the
+deck (a waveform isn't a DC value, and "Operating points may update independent
+DC sources" in netlists_and_simulation.md keeps points that differ in their
+sources' values testbenches of their own); a fixture for each stage (a bench
+would declare the search's stages, which only its advance knows); the drives in
+the protocol, for the runner to apply (the netlister, which applies them, is in
+the type's program until it is ported).
 
 **`ledare_measurement` makes a type's description at build time,
 `<name>_description`, its program run with `--describe`, a

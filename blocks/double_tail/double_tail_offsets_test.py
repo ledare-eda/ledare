@@ -1,16 +1,20 @@
-"""Tests of the double tail bench's offset from the regeneration's start
-(`DoubleTailBench.regeneration_offset`), which the spec's gradient test
-measures, on the schematic of the parameter files at tt, 27 C, the nominal
-supply and the common mode of that test: that it is zero without mismatch,
-that with an offset at the inputs millivolts from zero it is that offset,
-and that under gradients across the die it is where the decisions change,
-in the inputs' difference at clk's rising edge, within a microvolt, where
-the spec's step search finds 0.2 mV at best."""
+"""The library's RegenerationOffset on the double tail, which the spec's
+gradient test measures, run as its program on the bench's fixture, of the
+schematic of the parameter files at tt, 27 C, the nominal supply and the
+common mode of that test: the offset from the regeneration's start is zero
+without mismatch, the offset of a source at an input millivolts from zero,
+and under gradients across the die where the decisions change,
+ComparatorCycles' of cycles about it, in the inputs' difference at clk's
+rising edge, within a microvolt, where the spec's step search finds 0.2 mV
+at best."""
 
 from __future__ import annotations
 
 import unittest
+from collections.abc import Sequence
 from dataclasses import replace
+
+from google.protobuf.message import Message
 
 from blocks.double_tail import double_tail_parameters, double_tail_spec
 from blocks.double_tail.double_tail import double_tail
@@ -20,14 +24,25 @@ from blocks.double_tail.double_tail_spec import DoubleTailSpec
 from ledare.circuit import circuit_pb2
 from ledare.parallel import map_conditions
 from ledare.pdk import pdk as pdk_lib
-from ledare.quantity.quantity import value_in
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block
 from ledare.sim.gradient import Gradient, Parameter, Polarity
 from ledare.spec import runner
-from ledare.spec.bench import use
 from ledare.spec.conditions import Condition, nominal
-from ledare.spec.preparation import prepare
+from ledare.spec.measurements import protocol_pb2
+from ledare.spec.measurements.comparator_cycles_pb2 import (
+    ComparatorCycle,
+    ComparatorCyclesParameters,
+    ComparatorCyclesResult,
+)
+from ledare.spec.measurements.measured import measured
+from ledare.spec.measurements.protocol import unpack
+from ledare.spec.measurements.regeneration_offset_pb2 import (
+    RegenerationOffsetParameters,
+    RegenerationOffsetResult,
+)
+from ledare.spec.measurements.roles_pb2 import Net, Probe, Source
 from ledare.spec.spec import CURRENT_FACTOR_GRADIENT, THRESHOLD_GRADIENT
 from tools.python import sharded_unittest
 
@@ -106,13 +121,76 @@ def _with_gate_source(dut: Block, volts: float) -> Block:
     return Block(package)
 
 
+def _bound(parameters: Message) -> Message:
+    """`parameters` with the roles that every type binds of the bench's
+    fixture: the sources at the DAC's bottom plates, the inputs, its top
+    plates, the outputs, the supply and the clock."""
+    roles: dict[str, Message] = {
+        "positive_source": Source(name="VINP"),
+        "negative_source": Source(name="VINN"),
+        "positive_input": Net(name="inp"),
+        "negative_input": Net(name="inn"),
+        "positive_output": Net(name="outp"),
+        "negative_output": Net(name="outn"),
+        "supply": Source(name="VDD"),
+        "clock": Source(name="VCLK"),
+    }
+    for name, role in roles.items():
+        getattr(parameters, name).CopyFrom(role)
+    return parameters
+
+
+def _measured_on(
+    bench: DoubleTailBench, kind: str, parameters: Message
+) -> protocol_pb2.Packed:
+    """`kind`'s instance of `parameters` on the bench's fixture at the
+    test's common mode, at the bench's condition, its gradient too."""
+    return measured(
+        kind,
+        parameters,
+        bench.testbench([0.0], _common_mode(bench.condition)),
+        bench.condition.pdk,
+        bench.condition,
+    )
+
+
+def _regeneration_offset(bench: DoubleTailBench) -> float:
+    """The spec's offset from the regeneration's start: 10 mV, then 1 mV
+    either way, centred within 50 uV, three times at most, read at a
+    twentieth of the supply, each stage after a cycle at its middle,
+    where the DAC's top plates start."""
+    parameters = RegenerationOffsetParameters(
+        span=Quantity(value=10e-3, unit="V"),
+        step=Quantity(value=1e-3, unit="V"),
+        centred=Quantity(value=50e-6, unit="V"),
+        centrings=3,
+        fraction=Quantity(value=0.05, unit="1"),
+        warm_up=0,
+    )
+    found = _measured_on(bench, "regeneration_offset", _bound(parameters))
+    return value_in(unpack(found, RegenerationOffsetResult).offset, "V")
+
+
+def _cycles(
+    bench: DoubleTailBench, differences: Sequence[float]
+) -> list[ComparatorCycle]:
+    """The cycles at `differences`, its latches' nodes saved."""
+    parameters = ComparatorCyclesParameters(
+        other_clocks=[Source(name="VCLKB")],
+        precharged=[Probe(name="DUT.fn"), Probe(name="DUT.fp")],
+        differences=[Quantity(value=d, unit="V") for d in differences],
+        commit_fraction=Quantity(value=0.1, unit="1"),
+    )
+    found = _measured_on(bench, "comparator_cycles", _bound(parameters))
+    return list(unpack(found, ComparatorCyclesResult).cycles)
+
+
 def _share(bench: DoubleTailBench) -> float:
     """How much of the sources' difference reaches the inputs' difference
     at clk's rising edge, as the inputs' own capacitance shares the DAC's
     steps: from two cycles at 1 mV and two at -1 mV."""
-    call = bench.cycles([0.001, 0.001, -0.001, -0.001], _common_mode(bench.condition))
-    measured = call.read(prepare(use(bench, call)))
-    at_edges = [value_in(c.input_at_edge, "V") for c in measured.cycles]
+    cycles = _cycles(bench, [0.001, 0.001, -0.001, -0.001])
+    at_edges = [value_in(c.input_at_edge, "V") for c in cycles]
     return (at_edges[1] - at_edges[3]) / 2e-3
 
 
@@ -122,16 +200,13 @@ def _around(
     """The offset from the regeneration's start, and the decisions of
     cycles about it, in one transient: (each one's inputs' difference at
     clk's rising edge less the offset, its decision), from the lowest up."""
-    common_mode = _common_mode(bench.condition)
-    regeneration = bench.regeneration_offset(common_mode)
-    found = value_in(regeneration.read(prepare(use(bench, regeneration))), "V")
+    found = _regeneration_offset(bench)
     # The first cycle starts from the initial operating point, where the
     # DAC's top plates are at the sources; the steps after it reach them
     # in the DAC's share.
     first = found + _AROUND[0]
     sources = [first + (d - _AROUND[0]) / share for d in _AROUND]
-    call = bench.cycles([first, *sources], common_mode)
-    cycles = call.read(prepare(use(bench, call))).cycles[1:]
+    cycles = _cycles(bench, [first, *sources])[1:]
     return found, [(value_in(c.input_at_edge, "V") - found, c.decision) for c in cycles]
 
 
@@ -190,11 +265,9 @@ class OffsetTest(_Case):
     def test_the_symmetric_schematic_has_none(self) -> None:
         for pdk in _PDKS:
             spec, condition = _spec(pdk)
-            bench = spec._bench(condition)
-            call = bench.regeneration_offset(_common_mode(condition))
-            offset = call.read(prepare(use(bench, call)))
+            offset = _regeneration_offset(spec._bench(condition))
             with self.subTest(pdk=pdk, offset=offset):
-                self.assertLess(abs(value_in(offset, "V")), 0.1e-6)
+                self.assertLess(abs(offset), 0.1e-6)
 
     def test_millivolts_from_zero_it_is_where_the_decisions_change(self) -> None:
         """With a source at an input's gate that puts the offset 5 mV from

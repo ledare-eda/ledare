@@ -1,0 +1,39 @@
+// The schemas of the measurement type ComparatorOffset
+// (comparator_offset.py).
+
+syntax = "proto3";
+
+package ledare.measurements;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/spec/measurements/roles.proto";
+
+// Of a fixture of a clocked comparator, as ComparatorCycles reads one
+// (comparator_cycles.proto).
+message ComparatorOffsetParameters {
+  // The sources that drive the inputs, which the type steps through the
+  // scan, each about its DC value.
+  ledare.Source positive_source = 1;
+  ledare.Source negative_source = 2;
+  // The comparator's inputs, whose difference at each rising edge of the
+  // clock is the input that a cycle decides on.
+  ledare.Net positive_input = 3;
+  ledare.Net negative_input = 4;
+  ledare.Net positive_output = 5;
+  ledare.Net negative_output = 6;
+  // The supply, whose DC value is its voltage.
+  ledare.Source supply = 7;
+  // The clock, whose pulse states the cycles' timing.
+  ledare.Source clock = 8;
+  // The scan: `steps` cycles whose sources' differences rise evenly from
+  // `span` below 0 to `span` above it.
+  ledare.Quantity span = 9 [(ledare.dimension) = "V"];
+  int32 steps = 10;
+}
+
+message ComparatorOffsetResult {
+  // The input-referred offset: the middle between the inputs' differences
+  // at the clock's edge of the last cycle that decides negative and the
+  // first after it that decides positive, of the scan's cycles.
+  ledare.Quantity offset = 1 [(ledare.dimension) = "V"];
+}

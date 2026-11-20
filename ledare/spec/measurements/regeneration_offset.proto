@@ -1,0 +1,62 @@
+// The schemas of the measurement type RegenerationOffset
+// (regeneration_offset.py).
+
+syntax = "proto3";
+
+package ledare.measurements;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/spec/measurements/roles.proto";
+
+// Of a fixture of a clocked comparator, as ComparatorCycles reads one
+// (comparator_cycles.proto).
+message RegenerationOffsetParameters {
+  // The sources that drive the inputs, which each stage steps about its
+  // DC value.
+  ledare.Source positive_source = 1;
+  ledare.Source negative_source = 2;
+  // The comparator's inputs, whose difference at each rising edge of the
+  // clock is the input of the line that the offset is read from.
+  ledare.Net positive_input = 3;
+  ledare.Net negative_input = 4;
+  ledare.Net positive_output = 5;
+  ledare.Net negative_output = 6;
+  // The supply, whose DC value is its voltage.
+  ledare.Source supply = 7;
+  // The clock, whose pulse states the cycles' timing.
+  ledare.Source clock = 8;
+  // The first stage's cycles, `span` either way of 0, find the offset
+  // within about `span` of it.
+  ledare.Quantity span = 9 [(ledare.dimension) = "V"];
+  // Each later stage's cycles, `step` either way of the offset that the
+  // stage before found, centre it, until it is within `centred` of the
+  // middle cycle's input, or `centrings` of them have, at most 3.
+  ledare.Quantity step = 10 [(ledare.dimension) = "V"];
+  ledare.Quantity centred = 11 [(ledare.dimension) = "V"];
+  int32 centrings = 12;
+  // The outputs' difference, as a fraction of the supply, at which the
+  // first of a stage's cycles to reach it sets the time after each one's
+  // rising edge when all are read.
+  ledare.Quantity fraction = 13 [(ledare.dimension) = "1"];
+  // The input of the cycle before each stage's three, which starts from
+  // the initial operating point: its sources' difference, the stage's
+  // middle plus this many of its steps, 0 where a DAC's top plates must
+  // start at the middle, 1 for its highest input, where the cycle decides
+  // well away from the offset.
+  int32 warm_up = 14;
+}
+
+message RegenerationOffsetResult {
+  // The input-referred offset from where the latch's regeneration starts,
+  // in the inputs' difference at the clock's rising edge.
+  ledare.Quantity offset = 1 [(ledare.dimension) = "V"];
+}
+
+// The search's state: how many stages have centred the offset, which its
+// advance ends the search after `centrings` of; at its end, the offset
+// found, in V. A stage's middle and step are its drives', which its
+// advance doesn't read: it reads the middle cycle's input at the edge.
+message RegenerationOffsetState {
+  int32 refinements = 1;
+  double offset_v = 2;
+}

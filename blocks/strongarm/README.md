@@ -2318,18 +2318,19 @@ bisection to 0.03 µV: the threshold's NMOS figure within 0.07 % on gf180mcuD an
 0.17 % on sky130A, the PMOS's within 0.002 µm, and the current factor's within
 0.05 µV per %/mm; with a source of ±5 mV at an input's gate, it is that source's
 within 0.08 µV. The cycles 10 mV apart alone were 0.05 µm and 0.46 µV per %/mm
-off on gf180mcuD. `strongarm_bench_test` checks on the schematic that without
-mismatch it is within 0.1 µV of zero; that with that source it is the source's
-within 0.2 µV; and that under those gradients, and with that source, the
-decisions change within a microvolt of it, in one transient more a condition,
-which bounds a threshold figure's error by 0.1 µm and a current factor's by 1 µV
-per %/mm, so that the bisection's agreement, not the test, resolves the current
-factor's figures on sky130A, of 0.2 to 2.1 µV per %/mm; and that the NMOS's
-threshold gradient moves it by 20 µV or more either way, so that the test can't
-pass with nothing shifted. It is no Monte Carlo sample's offset: the latch's own
-mismatch acts later than it reads, and the decisions of four samples changed 6
-to 108 µV from it. Reading later, at a fifth of the supply, the figures were 1.1
-and 3.5 % short of the decisions', as the latch saturates.
+off on gf180mcuD. `strongarm_offsets_test` checks, of RegenerationOffset, the
+library's type of it, on the schematic that without mismatch it is within 0.1 µV
+of zero; that with that source it is the source's within 0.2 µV; and that under
+those gradients, and with that source, the decisions change within a microvolt
+of it, in one transient more a condition, which bounds a threshold figure's
+error by 0.1 µm and a current factor's by 1 µV per %/mm, so that the bisection's
+agreement, not the test, resolves the current factor's figures on sky130A, of
+0.2 to 2.1 µV per %/mm; and that the NMOS's threshold gradient moves it by 20 µV
+or more either way, so that the test can't pass with nothing shifted. It is no
+Monte Carlo sample's offset: the latch's own mismatch acts later than it reads,
+and the decisions of four samples changed 6 to 108 µV from it. Reading later, at
+a fifth of the supply, the figures were 1.1 and 3.5 % short of the decisions',
+as the latch saturates.
 
 Of the plain pair, as the rows-engine layout drew it, and of the quad that the
 parameters offered (sky130A: on gf180mcuD the pair's six multipliers can't be

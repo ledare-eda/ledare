@@ -97,6 +97,8 @@ no_dependency_test(
         ":amplifier_offset_program",
         ":differential_low_pass_response_program",
         ":energy_per_cycle_program",
+        ":comparator_cycles_program",
+        ":comparator_offset_program",
         ":input_recovery_program",
         ":logic_transfer_program",
         ":loop_gain_program",
@@ -105,6 +107,7 @@ no_dependency_test(
         ":open_loop_response_program",
         ":operating_point_program",
         ":propagation_delay_program",
+        ":regeneration_offset_program",
         ":swept_offset_program",
         ":switched_capacitor_step_program",
     ],
@@ -424,6 +427,146 @@ ledare_measurement(
         "//ledare/sim:simulator",
         "//ledare/spec:conditions",
         "@pypi//numpy",
+    ],
+)
+
+# What the comparators' types share: their fixture's clock, their
+# stimulus, their transient and their readings of its cycles, the double
+# tail's Python bench's arithmetic (comparator.py).
+py_library(
+    name = "comparator",
+    srcs = ["comparator.py"],
+    deps = [
+        ":measurements",
+        ":roles_py_pb2",
+        "//ledare:analysis",
+        "//ledare/sim:simulator",
+        "@pypi//numpy",
+    ],
+)
+
+proto_library(
+    name = "comparator_cycles_proto",
+    srcs = ["comparator_cycles.proto"],
+    deps = [
+        ":roles_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "comparator_cycles",
+    src = "comparator_cycles.py",
+    parameters = ":comparator_cycles_proto",
+    result = ":comparator_cycles_proto",
+    deps = [
+        ":comparator",
+        "//ledare/quantity",
+        "//ledare/spec:conditions",
+    ],
+)
+
+proto_library(
+    name = "comparator_offset_proto",
+    srcs = ["comparator_offset.proto"],
+    deps = [
+        ":roles_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "comparator_offset",
+    src = "comparator_offset.py",
+    parameters = ":comparator_offset_proto",
+    result = ":comparator_offset_proto",
+    deps = [
+        ":comparator",
+        "//ledare/quantity",
+        "//ledare/spec:conditions",
+        "@pypi//numpy",
+    ],
+)
+
+proto_library(
+    name = "regeneration_offset_proto",
+    srcs = ["regeneration_offset.proto"],
+    deps = [
+        ":roles_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "regeneration_offset",
+    src = "regeneration_offset.py",
+    parameters = ":regeneration_offset_proto",
+    result = ":regeneration_offset_proto",
+    deps = [
+        ":comparator",
+        "//ledare/quantity",
+        "//ledare/spec:conditions",
+        "@pypi//numpy",
+    ],
+)
+
+# ComparatorCycles run as its program on an ideal comparator whose figures
+# its circuit gives, one transient of four cycles, and the plans and the
+# readings that it refuses. Small: 1.9 s in a full `bazel test //...`
+# (2026-11-20), four times which a small test's 60 s holds.
+py_test(
+    name = "comparator_cycles_test",
+    size = "small",
+    srcs = ["comparator_cycles_test.py"],
+    data = [":comparator_cycles_program"],
+    deps = [
+        ":comparator",
+        ":comparator_cycles_py_pb2",
+        ":measured",
+        ":measurements",
+        ":roles_py_pb2",
+        "//ledare:analysis",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/sim:rawfile",
+        "//ledare/sim:simulator",
+        "//tools/python:protobuf",
+        "@pypi//numpy",
+    ],
+)
+
+# The comparators' types run as their programs on a StrongARM latch of
+# gf180mcuD's transistors, symmetric and with a source at its positive
+# input's gate. Small: 7.0 s in a full `bazel test //...` (2026-11-20),
+# four times which a small test's 60 s holds.
+py_test(
+    name = "comparator_latch_test",
+    size = "small",
+    srcs = ["comparator_latch_test.py"],
+    data = [
+        ":comparator_cycles_program",
+        ":comparator_offset_program",
+        ":regeneration_offset_program",
+    ],
+    deps = [
+        ":comparator_cycles_py_pb2",
+        ":comparator_offset_py_pb2",
+        ":measured",
+        ":measurements",
+        ":regeneration_offset_py_pb2",
+        ":roles_py_pb2",
+        "//ledare:units",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//tools/python:protobuf",
     ],
 )
 

@@ -9,6 +9,7 @@ load("//blocks:voltages.bzl", "excursions")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain", "simulation_schedule")
 load("//ledare:parallel.bzl", "parallel_py_test")
+load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
 
 _SINGLE_CUT_DECLINES = {
     "strongarm": {
@@ -736,21 +737,25 @@ picture_explain(
     parameters = ":strongarm_four_tracks_parameters",
 )
 
-# The offset from the regeneration's start, which the gradient test
-# measures, against the decisions that it is the offset of, under
-# gradients and with an offset at the inputs. Large: each simulation on
-# sky130A loads its models, and the test took 46 to 60 s alone at a load
-# average of 60, but 214 to 240 s in a whole `bazel test //...` at 65,
-# near medium's 300 s, with a third of the cases. In three shards, one
-# per test class, they took 22 to 43 s at a load average of 15 and 27 to
-# 76 s at 50.
+# The types' offsets on the StrongARM: RegenerationOffset's, which the
+# gradient test measures, against the decisions that ComparatorCycles
+# reads about it, under gradients and with an offset at the inputs, and
+# DecisionThreshold's brackets, in three shards. Medium: its longest shard
+# took 26.6 s in a full `bazel test //...` (2026-11-20), four times which a
+# medium test's 300 s holds.
 parallel_py_test(
-    name = "strongarm_bench_test",
-    size = "large",
-    srcs = ["strongarm_bench_test.py"],
+    name = "strongarm_offsets_test",
+    size = "medium",
+    srcs = ["strongarm_offsets_test.py"],
+    data = [
+        ":decision_threshold_program",
+        "//ledare/spec/measurements:comparator_cycles_program",
+        "//ledare/spec/measurements:regeneration_offset_program",
+    ],
     shard_count = 3,
     workers = 4,
     deps = [
+        ":decision_threshold_py_pb2",
         ":strongarm",
         ":strongarm_parameters",
         "//ledare:parallel",
@@ -762,13 +767,34 @@ parallel_py_test(
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/sim:gradient",
-        "//ledare/sim:rawfile",
-        "//ledare/sim:simulator",
         "//ledare/spec",
-        "//ledare/spec:preparation",
         "//ledare/spec:runner",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:comparator_cycles_py_pb2",
+        "//ledare/spec/measurements:measured",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/spec/measurements:regeneration_offset_py_pb2",
+        "//ledare/spec/measurements:roles_py_pb2",
+        "//tools/python:protobuf",
         "//tools/python:sharded_unittest",
-        "@pypi//numpy",
+    ],
+)
+
+# What the types' tests don't hold of the bench and the spec: clkb as late
+# as the bench is told, and the systematic offset's test of both ends of
+# the threshold's bracket and its width. No simulation.
+py_test(
+    name = "strongarm_bench_test",
+    size = "small",
+    srcs = ["strongarm_bench_test.py"],
+    deps = [
+        ":strongarm",
+        ":strongarm_parameters",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/quantity",
+        "//ledare/spec",
     ],
 )
 
@@ -828,6 +854,43 @@ py_test(
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/schematic",
         "//ledare/signoff:verification_py_pb2",
+    ],
+)
+
+# The StrongARM's own measurement type, its decision threshold from three
+# stages of scans (decision_threshold.py), which reads its fixture, its
+# stimulus and its decisions as the library's comparators' types do.
+proto_library(
+    name = "decision_threshold_proto",
+    srcs = ["decision_threshold.proto"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/spec/measurements:roles_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "decision_threshold",
+    src = "decision_threshold.py",
+    parameters = ":decision_threshold_proto",
+    result = ":decision_threshold_proto",
+    deps = [
+        "//ledare/quantity",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "//ledare/spec/measurements:comparator",
+        "@pypi//numpy",
+    ],
+)
+
+# Its brackets, of scans whose decisions the test gives.
+py_test(
+    name = "decision_threshold_test",
+    size = "small",
+    srcs = ["decision_threshold_test.py"],
+    deps = [
+        ":decision_threshold_library",
+        "//ledare/quantity",
     ],
 )
 
@@ -927,22 +990,44 @@ py_test(
     ],
 )
 
-# Every stage of the StrongARM's threshold and regeneration searches as a
-# measurement type would plan it, from the bench's one fixture with its
-# inputs' sources driven to the stage's differences, held to the bench's
-# requests to the byte, on both PDKs: lowering only, no simulation.
+# The comparators' types planned on the bench's one fixture, each
+# simulation held to the bench's request to the byte, on both PDKs, by a
+# program run a plan; and their figures from the simulations of their
+# requests held to the bench's readers', at the nominal condition on
+# gf180mcuD. Small: 8.2 s in a full `bazel test //...` (2026-11-20), four
+# times which a small test's 60 s holds.
 py_test(
-    name = "strongarm_drives_test",
+    name = "strongarm_types_test",
     size = "small",
-    srcs = ["strongarm_drives_test.py"],
+    srcs = ["strongarm_types_test.py"],
+    data = [
+        ":decision_threshold_program",
+        "//ledare/spec/measurements:comparator_cycles_program",
+        "//ledare/spec/measurements:comparator_offset_program",
+        "//ledare/spec/measurements:regeneration_offset_program",
+    ],
     deps = [
+        ":decision_threshold_library",
+        ":decision_threshold_py_pb2",
         ":strongarm",
         ":strongarm_parameters",
         "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/quantity",
+        "//ledare/sim:session_py_pb2",
         "//ledare/spec",
+        "//ledare/spec:preparation",
         "//ledare/spec/measurements",
+        "//ledare/spec/measurements:comparator_cycles_py_pb2",
+        "//ledare/spec/measurements:comparator_offset_py_pb2",
+        "//ledare/spec/measurements:measured",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/spec/measurements:regeneration_offset_library",
+        "//ledare/spec/measurements:regeneration_offset_py_pb2",
+        "//ledare/spec/measurements:roles_py_pb2",
+        "//tools/python:protobuf",
         "@pypi//numpy",
     ],
 )

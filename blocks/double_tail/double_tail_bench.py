@@ -506,8 +506,9 @@ class DoubleTailBench(Bench):
         final state holds it. Under the threshold and current-factor
         gradients of `per_gradient` along x, and with a source of 5 mV at
         an input's gate, the decisions change within a microvolt of it
-        (double_tail_bench_test.py); bisection over them put its figures
-        within 0.3 % and 0.08 uV per %/mm of theirs. It is no Monte Carlo
+        (double_tail_offsets_test.py, of the library's RegenerationOffset,
+        which double_tail_types_test.py holds this to); bisection over them
+        put its figures within 0.3 % and 0.08 uV per %/mm of theirs. It is no Monte Carlo
         sample's offset: the latches' own mismatch acts later than it
         reads, and the decisions of four samples tried, two on each PDK,
         changed 5 to 124 uV from it. Raises ValueError if the offset is

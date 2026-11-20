@@ -1,13 +1,13 @@
-"""A library type's instance measured by its program on a fixture of a
-test's own: planned, simulated by the solver with a PDK's models, and
-extracted, each call given the PDK's descriptor, as the runner gives it;
-and a block under test of a PDK's devices whose middle no port reaches,
-which a probe reads (the library's tests: library_test.py,
-swept_offset_test.py, input_recovery_test.py)."""
+"""A type's instance measured by its program on a fixture of a test's
+own: planned, simulated by the solver with a PDK's models, of a search
+advanced stage by stage, and extracted, each call given the PDK's
+descriptor, as the runner gives it, at the nominal condition or one that
+the test gives; and a block under test of a PDK's devices whose middle no
+port reaches, which a probe reads (the library's tests: library_test.py,
+swept_offset_test.py, input_recovery_test.py, comparator_test.py; and a
+block's tests of the library's types on its fixtures)."""
 
 from __future__ import annotations
-
-from collections.abc import Sequence
 
 from google.protobuf.message import Message
 
@@ -16,7 +16,7 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block, Netlist, ground, inp
 from ledare.sim import kernel
 from ledare.sim.simulator import _ngspice
-from ledare.spec.conditions import nominal
+from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.harness import program, run
 from ledare.spec.measurements.protocol import (
@@ -29,13 +29,20 @@ from ledare.spec.measurements.protocol import (
 _FIXTURE = "fixture"
 
 
+def library_program(kind: str) -> str:
+    """The runfiles path of the library type `kind`'s program."""
+    return f"_main/ledare/spec/measurements/{kind}_program"
+
+
 def _call(
     kind: str, testbench: Block, pdk: pdk_lib.Pdk, request: protocol_pb2.Request
 ) -> protocol_pb2.Response:
-    """The response of type `kind`'s program to `request`, of `testbench`
-    as the fixture."""
+    """The response of the program `kind`, a library type's name or a
+    program's runfiles path, to `request`, of `testbench` as the
+    fixture."""
+    path = kind if "/" in kind else library_program(kind)
     (response,) = run(
-        program(f"_main/ledare/spec/measurements/{kind}_program"),
+        program(path),
         protocol_pb2.Requests(
             pdk=pdk.descriptor,
             fixtures={_FIXTURE: fixture_proto(testbench)},
@@ -46,11 +53,17 @@ def _call(
 
 
 def planned(
-    kind: str, parameters: Message, testbench: Block, pdk: pdk_lib.Pdk
+    kind: str,
+    parameters: Message,
+    testbench: Block,
+    pdk: pdk_lib.Pdk,
+    condition: Condition | None = None,
 ) -> protocol_pb2.Response:
     """The response of type `kind`'s program to a plan of an instance of
-    `parameters` on `testbench`, at the nominal condition."""
-    (condition,) = nominal.resolve(pdk)
+    `parameters` on `testbench`, at `condition`, the nominal one where it
+    is None."""
+    if condition is None:
+        (condition,) = nominal.resolve(pdk)
     return _call(
         kind,
         testbench,
@@ -64,16 +77,13 @@ def planned(
     )
 
 
-def measured(
-    kind: str, parameters: Message, testbench: Block, pdk: pdk_lib.Pdk
-) -> protocol_pb2.Packed:
-    """The result of an instance of type `kind`, its program planning its
-    simulations, the solver simulating them and its program extracting
-    the result from theirs."""
-    plan = planned(kind, parameters, testbench, pdk)
-    assert plan.WhichOneof("outcome") == "planned", plan
+def _simulated(
+    planned: protocol_pb2.Planned, pdk: pdk_lib.Pdk
+) -> list[protocol_pb2.SimulationResult]:
+    """The results of `planned`'s simulations, the solver's, in their
+    order."""
     ngspice, environment = _ngspice()
-    results: Sequence[protocol_pb2.SimulationResult] = [
+    return [
         simulation_result(
             simulation.session,
             kernel.execute(
@@ -84,8 +94,56 @@ def measured(
                 timeout=60,
             ),
         )
-        for simulation in plan.planned.simulations
+        for simulation in planned.simulations
     ]
+
+
+def measured(
+    kind: str,
+    parameters: Message,
+    testbench: Block,
+    pdk: pdk_lib.Pdk,
+    condition: Condition | None = None,
+) -> protocol_pb2.Packed:
+    """The result of an instance of type `kind`, a library type's name or a
+    program's runfiles path, at `condition`, the nominal one where it is
+    None: its program planning its simulations, the solver simulating them,
+    of a search its program advancing from each stage's results until it
+    ends, and its program extracting the result from the last stage's."""
+    if condition is None:
+        (condition,) = nominal.resolve(pdk)
+    plan = planned(kind, parameters, testbench, pdk, condition)
+    assert plan.WhichOneof("outcome") == "planned", plan
+    stage = plan.planned
+    results = _simulated(stage, pdk)
+    state = stage.state
+    number = 1
+    while stage.HasField("state"):
+        advanced = _call(
+            kind,
+            testbench,
+            pdk,
+            protocol_pb2.Request(
+                id=f"advance {number}",
+                parameters=pack(parameters),
+                fixture=_FIXTURE,
+                advance=protocol_pb2.Advance(
+                    condition=condition_proto(condition),
+                    state=stage.state,
+                    results=results,
+                    stage=number,
+                ),
+            ),
+        )
+        outcome = advanced.WhichOneof("outcome")
+        assert outcome in ("planned", "done"), advanced
+        if outcome == "done":
+            state = advanced.done
+            break
+        stage = advanced.planned
+        results = _simulated(stage, pdk)
+        state = stage.state
+        number += 1
     extracted = _call(
         kind,
         testbench,
@@ -94,7 +152,9 @@ def measured(
             id="extract",
             parameters=pack(parameters),
             fixture=_FIXTURE,
-            extract=protocol_pb2.Extract(results=results),
+            extract=protocol_pb2.Extract(
+                state=state if state.type_name else None, results=results
+            ),
         ),
     )
     assert extracted.WhichOneof("outcome") == "result", extracted

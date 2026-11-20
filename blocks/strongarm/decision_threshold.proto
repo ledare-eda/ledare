@@ -1,0 +1,50 @@
+// The schemas of the StrongARM's measurement type DecisionThreshold
+// (decision_threshold.py).
+
+syntax = "proto3";
+
+package blocks.strongarm;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/spec/measurements/roles.proto";
+
+// Of a fixture of a clocked comparator, as the library's ComparatorCycles
+// reads one (ledare/spec/measurements/comparator_cycles.proto): its
+// scans' differences are its sources', which drive its inputs directly.
+message DecisionThresholdParameters {
+  // The sources that drive the inputs, which each scan steps about its DC
+  // value.
+  ledare.Source positive_source = 1;
+  ledare.Source negative_source = 2;
+  ledare.Net positive_output = 3;
+  ledare.Net negative_output = 4;
+  // The supply, whose DC value is its voltage.
+  ledare.Source supply = 5;
+  // The clock, whose pulse states the cycles' timing.
+  ledare.Source clock = 6;
+}
+
+// The threshold's bracket, in the sources' difference.
+message DecisionThresholdResult {
+  // The last input that decides negative, and the first after it that
+  // decides positive.
+  ledare.Quantity lower = 1 [(ledare.dimension) = "V"];
+  ledare.Quantity upper = 2 [(ledare.dimension) = "V"];
+  // Halfway between `lower` and `upper`, and half their distance.
+  ledare.Quantity midpoint = 3 [(ledare.dimension) = "V"];
+  ledare.Quantity half_width = 4 [(ledare.dimension) = "V"];
+  // The undecided cycles between `lower` and `upper`.
+  uint32 undecided = 5;
+}
+
+// The search's state: the scan that a stage simulates, and whether it is
+// the fine scan, or the scans about its bracket's ends, whose bracket it
+// holds, in V; at its end, the bracket found.
+message DecisionThresholdState {
+  repeated double differences = 1;
+  bool fine = 2;
+  double lower = 3;
+  double upper = 4;
+  uint32 undecided = 5;
+  bool edges = 6;
+}
