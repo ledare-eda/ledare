@@ -1,7 +1,7 @@
 """The statements that the two formats share, as a diagram states them:
 a width whose layers repeat one and stand out of order, as written, a
-spacing, the same metal, a relaxation, unrelated conductors allowed, and
-the cuts' choice. The diagram routes the nets that its width and spacing
+spacing, the same metal, a relaxation, unrelated conductors allowed, the
+cuts' choice, and the layers left open, by two statements. The diagram routes the nets that its width and spacing
 ask metal of, which the comparison doesn't read: the script routes none."""
 
 place_rows([
@@ -17,3 +17,5 @@ same_metal(["M1", "M2"], coverage = "equal")
 least_spaces(nets = ["outp", "outn"], layers = ["m2"], why = "the outputs' tracks are dense")
 allow_unrelated_conductors(["M1", "M2"], why = "the pair allows them")
 cut_choices("heuristic")
+leave_open("m4", "m5", why = "a parent routes its supplies over the cell")
+leave_open("m3", why = "a parent's columns too")

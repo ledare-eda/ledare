@@ -19,20 +19,9 @@ the edit tools and the routing view read. A script is for what a diagram can't
 state: routes that the sizes choose between, read from the placed rows and the
 PDK's figures, and constructions that a loop or a function says better than a
 text that writes every thing out, as an image of one side made from the other. A
-block that places other blocks, draws passives or shapes directly, or needs
-`leave_open` is drawn in Python (`layout_py`), by `Layout`'s direct drawing:
-`instance` and `connect` place and wire its children, `resistors` and
-`capacitor` draw its passives, and `leave_open` leaves a layer open for a
-parent's routing.
-
-**A current limit: a parent can't route over a script's block on a layer that
-the block fills.** A block carries its own fill on every layer that its PDK
-fills, m3 and m4 among them on sky130A, and a script draws nothing directly, so
-it can't leave a layer open for a parent's routing (`Layout.leave_open`). A
-Python parent whose `connect` crosses such a child there fails `finish`, which
-names both; Ledare's fixture's parent is on gf180mcuD alone for it. A block that
-a parent routes over is checked with that parent on each of its PDKs before its
-layout becomes a script.
+block that places other blocks, or draws passives or shapes directly, is drawn
+in Python (`layout_py`), by `Layout`'s direct drawing: `instance` and `connect`
+place and wire its children, and `resistors` and `capacitor` draw its passives.
 
 ## The file and its BUILD
 
@@ -219,16 +208,36 @@ export("outp", side.counterpart(drain_column))
 A script states the layout's other statements with Stick's words, each checked
 at its call as `Layout.state` checks it: `spacing`, `width`, `same_metal`,
 `least_spaces`, `clear`, `shield`, `allow_unrelated_conductors`, `abut`,
-`pins_at` (`pins_at(p().pins)`, the parameters' `ledare.EdgePin`s), and
-`cut_choices`; and the values of choices that the lowering leaves open,
-`order(first, second, relation, layers = [])` and
+`pins_at` (`pins_at(p().pins)`, the parameters' `ledare.EdgePin`s), `leave_open`
+(below) and `cut_choices`; and the values of choices that the lowering leaves
+open, `order(first, second, relation, layers = [])` and
 `side(via, other, relation, layer =, shape = None)`. A via's room for two cuts
 is `cuts = "two_x"` or `"two_y"` on the words that make vias. **Single cuts are
 the parameters':** a script's block states them in its parameters' one top-level
 repeated `ledare.SingleCuts` field, with their reasons, as a Python layout's do,
 and its BUILD lists them in `guideline_declines`' `redundant_cuts`; the host
 states them, and the matched devices' least enclosures
-(`ledare.NoMatchedEnclosures`), before the script runs.
+(`ledare.NoMatchedEnclosures`), before the script runs. A statement's `why` is a
+Starlark string, taken as written: where a diagram's `"""` block is prose, whose
+lines its front end joins, a script's triple-quoted string keeps its newlines
+and indent, so a long reason is written as strings joined by `+`.
+
+**A parent routes over a block only on the layers that the block leaves open,**
+as a block carries its own fill on every layer that its PDK fills, m3 and m4
+among them on sky130A. A script leaves them open with Stick's word,
+`leave_open(layer, ..., why = ...)`, a layer or more that the PDK draws, each
+left open once over the script's calls, and the reason, which the drawing states
+as `Layout.leave_open`: the block's own fill draws no squares and no mark over
+its box on them, and a parent's `finish` refuses its shapes over the block on
+any other layer that the block fills. The fixture's script leaves m3 and m4 open
+on sky130A, where its parent's `connect` joins its pins over it, and nothing on
+gf180mcuD, whose fill keeps a ring 6 um wide inside a block's box clear, so that
+a cell that small has no fill of its own there; a diagram says that with `when`:
+
+```python
+if pdk() == "sky130A":
+    leave_open("m3", "m4", why = "its parent joins its pins from m4, over it")
+```
 
 A statement's image under the schematic's symmetry, as a net's relaxation and
 its image's, may be stated by a later call: the host checks the images after the

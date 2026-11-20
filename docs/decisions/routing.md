@@ -6680,8 +6680,14 @@ neither states is drawn by Python's direct drawing on `Layout` (`layout_py`):
 children placed and wired by `Layout.instance` and `connect`, and passives drawn
 by `Layout.resistors` and `Layout.capacitor`; no Starlark dialect is planned for
 it (proposals/done/procedural_layouts.md, the user's decisions 1 and 6). A
-diagram leaves a layer open by `leave_open`, as Python does; a script has no
-such word yet. Stick is to say most blocks and not grow without bound to say the
+diagram leaves a layer open by `leave_open`, as Python does, and a script by the
+same word, Stick's, its arguments, its reason required and its refusals (a call
+that names no layer, a layer that the PDK doesn't draw, one left open twice by
+one call or two, a reason left out or blank), an `Expanded.open_layers` entry
+for each call, which the drawing states as a diagram's; the host checks it at
+the call, in code of its own, as the front end's checks are the front end's
+(below), and `procedural_comparisons_test` holds the two formats' entries to the
+same bytes. Stick is to say most blocks and not grow without bound to say the
 rest, some layouts can be said only by a program, and the user's direction is to
 keep Python only as a block API surface where it is needed. A construction needs
 of a language its loops, conditionals, functions and integer arithmetic on the
@@ -6710,7 +6716,10 @@ as a schematic script's (no Python imports a layout's construction: a tool draws
 a script from its reference, as a diagram); `<block>_layout.star`, the first
 name, the dialect told by the BUILD's word alone (a file read alone doesn't say
 which host runs it); a single extension of its own, `.pstk` (editors, GitLab and
-Buildifier don't know it).
+Buildifier don't know it); `leave_open`'s check moved from the front end to a
+crate that both use (three rules, which the front end reports layer by layer at
+a diagram's ranges, where the host stops at the call; `Layout.leave_open` holds
+again in the drawing only the duplicates within one call).
 
 **Where a script and a stick diagram say the same thing they share words and
 write the same IR; where they don't, a script's words are the IR's things,
@@ -6721,16 +6730,17 @@ name first, as Starlark can't see the name of the variable that holds a value;
 each row's declaration is made and checked by the rows' crate's own parsers and
 checks, as Stick's expansion makes a diagram's
 (`//ledare/layout/stick:procedural_comparisons_test` holds the two to the same
-declarations and statements). The routing's words make the IR's things one a
-call: Stick's `wire` is a track's run with its joins and its `pin` a pin of a
-net, which a shared vocabulary can't let mean otherwise, so a script's straight
-segment is `segment` and its node at a placed source `terminal` (the user's
-decision 15); `image` makes one side from the other, writing the
-`Correspondence` and the copies, where a diagram writes both sides and states
-which are images. *Rejected:* Stick's tracks and joins in a script (a block that
-wants them writes a diagram, and the expansion compiles them); `Design`'s `pin`
-and `wire`; an order word of its own, `order(name, direction, items)` (`above`
-of the items reversed says `Design`'s "bottom_to_top").
+declarations, statements and open layers). The routing's words make the IR's
+things one a call: Stick's `wire` is a track's run with its joins and its `pin`
+a pin of a net, which a shared vocabulary can't let mean otherwise, so a
+script's straight segment is `segment` and its node at a placed source
+`terminal` (the user's decision 15); `image` makes one side from the other,
+writing the `Correspondence` and the copies, where a diagram writes both sides
+and states which are images. *Rejected:* Stick's tracks and joins in a script (a
+block that wants them writes a diagram, and the expansion compiles them);
+`Design`'s `pin` and `wire`; an order word of its own,
+`order(name, direction, items)` (`above` of the items reversed says `Design`'s
+"bottom_to_top").
 
 **A thing of a script's is a handle, its name a string given first; a record is
 a dict; and the graph's order is the order of the calls.** A word gives a handle
