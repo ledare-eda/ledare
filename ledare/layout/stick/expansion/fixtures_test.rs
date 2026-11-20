@@ -84,15 +84,11 @@ fn outcome(
     if !drawn_by.is_empty() {
         out.push_str("rows' statements:\n");
         for statement in &drawn_by {
-            let _ = writeln!(
-                out,
-                "  {}",
-                stick_expansion::text::statement_text(statement)
-            );
+            let _ = writeln!(out, "  {}", expanded_text::statement_text(statement));
         }
     }
     out += &match stick_expansion::expand(&variant, &rows, &block.facts) {
-        Ok(expanded) => stick_expansion::text::describe(&expanded, name, text),
+        Ok(expanded) => expanded_text::describe(&expanded, name, text),
         Err(diagnostics) => render("refused", diagnostics),
     };
     out

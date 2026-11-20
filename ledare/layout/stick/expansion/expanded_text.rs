@@ -1,12 +1,20 @@
-//! An [`Expanded`] as text, one line for each node, segment, access, order,
-//! correspondence and its pairs, spacing, width, same metal, within, statement,
-//! pin's place and name's provenance, the abutting edges, and whether the
-//! drawing is its own image top to bottom as a whole, which the
-//! fixtures' golden file holds
+//! The crate `expanded_text`: an [`Expanded`] as text, one line for each
+//! node, segment, access, order, correspondence and its pairs, spacing,
+//! width, same metal, within, statement, pin's place and name's provenance,
+//! with a line for each of its callers where a script's place has any, the
+//! abutting edges, and whether the drawing is its own image top to bottom as
+//! a whole, which the fixtures' golden file holds
 //! (proposals/stick_blocks.md, "Where the tests go"). Each field is
 //! written out, a pin's native area, an access's envelope and an order's
 //! layers and label among them, so that the golden pins them explicitly;
 //! and first, [`problems`], what an expansion must never give.
+//!
+//! It reads the message alone, so it is a crate of its own beside Stick's
+//! expansion, which links it, as the procedural layouts' host does, which
+//! writes an `Expanded` too and links no code of the expansion's
+//! (proposals/procedural_layouts.md, "The output's contract (3a)").
+
+#![deny(missing_docs)]
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
@@ -18,8 +26,10 @@ use graph_rust_proto::ledare::routing::{
 use statements_rust_proto::ledare::{Statement, cut_choices, statement, two_cuts};
 use units_rust_proto::ledare::length;
 
-/// `expanded`, of a diagram of `text` in the file named `file`, as text: its
-/// provenance's ranges as `file:line:column` of their starts.
+/// `expanded`, of a diagram or a script of `text` in the file named `file`,
+/// as text: its provenance's ranges and their callers' as `file:line:column`
+/// of their starts, each caller on a line of its own after its place, the
+/// innermost first.
 pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
     let mut out = String::new();
     for problem in problems(expanded) {
@@ -252,6 +262,9 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
             place(file, text, o.start),
             o.what
         );
+        for caller in &o.callers {
+            let _ = writeln!(out, "    called at {}", place(file, text, caller.start));
+        }
     }
     out
 }
@@ -545,5 +558,5 @@ fn place(file: &str, text: &str, at: u32) -> String {
 }
 
 #[cfg(test)]
-#[path = "text_tests.rs"]
+#[path = "expanded_text_tests.rs"]
 mod tests;

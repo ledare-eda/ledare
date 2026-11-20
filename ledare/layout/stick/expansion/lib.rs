@@ -23,8 +23,9 @@
 //! - [`statements`] gives a diagram's statements as the layout's, those
 //!   that the rows draw by among them, which are stated before the rows
 //!   are placed ([`statements::rows_statements`]).
-//! - [`text`] writes an `Expanded` as text, which the tests' golden files
-//!   hold.
+//!
+//! An `Expanded` as text, which the tests' golden files hold, is the crate
+//! `expanded_text`'s, beside this one, which reads the message alone.
 
 #![deny(missing_docs)]
 
@@ -34,7 +35,6 @@ pub mod expand;
 mod gaps;
 pub mod lines;
 pub mod statements;
-pub mod text;
 
 pub use declarations::declarations;
 pub use expand::{Free, expand, expand_freeing};

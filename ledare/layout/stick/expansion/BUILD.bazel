@@ -16,7 +16,10 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 # Visibility checks direct dependencies only, but no package that the front
 # end depends on, as the rows', is in the list, so no path from the front
 # end reaches a target here. The negation is redundant today; it states the
-# rule, and holds if the list is widened.
+# rule, and holds if the list is widened. The message's Rust crate and its
+# text's are visible to the procedural layouts' host too, each by its own
+# `visibility`: the host writes an `Expanded` and links no other target
+# here.
 package(default_visibility = [":users"])
 
 package_group(
@@ -48,9 +51,17 @@ py_proto_library(
     deps = [":expansion_proto"],
 )
 
+# Visible to the procedural layouts' host too, which writes an `Expanded`
+# and sees this message and its text's crate, never the expansion's code
+# (decisions/authored_routing.md, "Stick's expansion depends on its front
+# end, never the reverse, ...").
 buffa_rust_library(
     name = "expansion_rust_proto",
     proto = ":expansion_proto",
+    visibility = [
+        ":users",
+        "//ledare/layout/procedural:__pkg__",
+    ],
     deps = [
         "//ledare:parameters_rust_proto",
         "//ledare/layout:statements_rust_proto",
@@ -79,8 +90,6 @@ rust_library(
         "statements.rs",
         "stations.rs",
         "symmetry.rs",
-        "text.rs",
-        "text_tests.rs",
         "written.rs",
     ],
     crate_root = "lib.rs",
@@ -98,6 +107,40 @@ rust_library(
         "//ledare/layout/stick/frontend:stick_frontend",
         "@crates//:buffa",
     ],
+)
+
+# An `Expanded` as text, with what an expansion must never give
+# (expanded_text.rs): a crate of its own, which reads the message alone,
+# so that the procedural layouts' host, which writes an `Expanded` too,
+# links it and no code of the expansion's
+# (proposals/procedural_layouts.md, "The output's contract (3a)").
+rust_library(
+    name = "expanded_text",
+    srcs = [
+        "expanded_text.rs",
+        "expanded_text_tests.rs",
+    ],
+    crate_root = "expanded_text.rs",
+    visibility = [
+        ":users",
+        "//ledare/layout/procedural:__pkg__",
+    ],
+    deps = [
+        ":expansion_rust_proto",
+        "//ledare:units_rust_proto",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/routing:graph_rust_proto",
+    ],
+)
+
+rust_test(
+    name = "expanded_text_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":expanded_text",
+    deps = ["@crates//:buffa"],
 )
 
 # What the tests share: a variant's rows placed by the rows' crate.
@@ -202,6 +245,7 @@ rust_test(
         "PDK_DESCRIPTORS": "$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
     },
     deps = [
+        ":expanded_text",
         ":testing",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
@@ -257,6 +301,7 @@ rust_test(
     ] + _BLOCK + glob(["fixtures/*.stk"]) + [fixture + ".binpb" for fixture in _FIXTURES],
     use_libtest_harness = False,
     deps = [
+        ":expanded_text",
         ":stick_expansion",
         ":testing",
         "//ledare/circuit:circuit_rust_proto",
@@ -290,6 +335,7 @@ rust_binary(
     name = "stick_expand",
     srcs = ["stick_expand.rs"],
     deps = [
+        ":expanded_text",
         ":stick_expansion",
         "//ledare/layout/rows:placed_rust_proto",
         "//ledare/layout/stick/frontend:stick_frontend",
@@ -326,6 +372,7 @@ rust_test(
     ] + _BLOCK,
     use_libtest_harness = False,
     deps = [
+        ":expanded_text",
         ":expansion_rust_proto",
         ":stick_expansion",
         ":testing",

@@ -26,8 +26,8 @@
 //! The variant's files are what its block's targets write, as
 //! `stick_check` and `stick_declarations` read them. With `--text=<path>`,
 //! it writes the `Expanded` as text there too, as the fixtures' golden
-//! holds it (`stick_expansion::text::describe`), which framework_tests'
-//! golden of the seven diagrams' expansions holds.
+//! holds it (`expanded_text::describe`), which framework_tests' golden of
+//! the seven diagrams' expansions holds.
 //!
 //! With `--free=<track>,...` or `--free=*`, it leaves out the orders between
 //! each two of those tracks, or of all, that the written order binds
@@ -173,7 +173,7 @@ fn run() -> Result<bool, String> {
             std::fs::write(&args.output, expanded.encode_to_vec())
                 .map_err(|e| format!("{}: {e}", args.output))?;
             if let Some(path) = &args.text {
-                let described = stick_expansion::text::describe(&expanded, name, &text);
+                let described = expanded_text::describe(&expanded, name, &text);
                 std::fs::write(path, described).map_err(|e| format!("{path}: {e}"))?;
             }
             Ok(true)
