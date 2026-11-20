@@ -88,8 +88,8 @@ _HOT_CARRIERS = {
 # which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
 # why the block doesn't butt them there (blocks/butted_taps.bzl).
 _UNBUTTED = {
-    "MN": {"why": "its NMOS and PMOS rows stand side by side: both butted, each one's taps' implant would meet the other's beside them, which the rows refuse; the NMOS row butted alone moves its drain's contact 15 nm off the column that its picture draws through both rows' drains, y's, and the PMOS row alone its gate's off a's (proposals/done/pdk_rules.md, G3)"},
-    "MP": {"why": "its NMOS and PMOS rows stand side by side: both butted, each one's taps' implant would meet the other's beside them, which the rows refuse; the NMOS row butted alone moves its drain's contact 15 nm off the column that its picture draws through both rows' drains, y's, and the PMOS row alone its gate's off a's (proposals/done/pdk_rules.md, G3)"},
+    "MN": {"why": "its NMOS and PMOS rows stand side by side: both butted, each one's taps' implant would meet the other's beside them, which the rows refuse; the NMOS row butted alone moved its drain's contact 15 nm off the column that its picture drew through both rows' drains, y's, and the PMOS row alone its gate's off a's (proposals/done/pdk_rules.md, G3)"},
+    "MP": {"why": "its NMOS and PMOS rows stand side by side: both butted, each one's taps' implant would meet the other's beside them, which the rows refuse; the NMOS row butted alone moved its drain's contact 15 nm off the column that its picture drew through both rows' drains, y's, and the PMOS row alone its gate's off a's (proposals/done/pdk_rules.md, G3)"},
 }
 
 # The inverter's bench and spec as data (docs/bench_format.md), which the

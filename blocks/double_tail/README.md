@@ -480,12 +480,15 @@ dummy switches' under `when = dummies`, and keeps the pictures' column names
 The pins are `inp`'s and `inn`'s tracks, on `m2`; `clk`'s wire, on `m1`, or with
 the dummy switches its `m4` run, and a `vss` strap, on `m1`; and on `m3` the
 `clkb` bar, W for `vdd`, and O and Q for the outputs. No port declares an edge.
-The cell is 14.53 × 17.15 µm (249.2 µm²) on gf180mcuD and 10.40 × 16.51 µm
-(171.7 µm²) on sky130A. It passes DRC and LVS on both, the symmetry test, which
-compares 160 (gf180mcuD) and 186 (sky130A) parasitics with their mirror images',
-the nearest its tolerance the outputs' capacitances to `tail2` on gf180mcuD,
-0.49 of it, and to `vss` on sky130A, 0.60, and the matching test with the
-shortfalls that [Matching](#matching) lists.
+As the diagram draws it, the cell is 15.31 × 17.98 µm (275.3 µm²) on gf180mcuD
+and 10.82 × 16.365 µm (177.1 µm²) on sky130A. It passes DRC and LVS on both, the
+symmetry test, which compares 160 (gf180mcuD) and 186 (sky130A) parasitics with
+their mirror images', the nearest its tolerance the outputs' capacitances to
+`clkb`, 0.47 of it on gf180mcuD and 0.79 on sky130A (see "The stick diagram"),
+and the matching test with the shortfalls that [Matching](#matching) lists. The
+historical results below are of an earlier cell, 14.53 × 17.15 µm (249.2 µm²)
+and 10.40 × 16.51 µm (171.7 µm²), whose nearest were the outputs' capacitances
+to `tail2` on gf180mcuD, 0.49, and to `vss` on sky130A, 0.60.
 
 Historical results before and after layout, the worst over each test's
 conditions, with SKY130 at 2 ns, a 500 ps decision limit and 1.33 pJ budget:
@@ -726,16 +729,17 @@ actions drew, against the pictures', and check its mirror images, of the graph
 that its host's action wrote, drawn through `ScriptLayout`. It passes its spec's
 nominal tests after layout, DRC, LVS, the sign-off checks, the symmetry,
 matching and electromigration tests, with the shortfalls of the pictures' rows,
-and its golden pins what it draws. On sky130A its worst decision takes 496.7 ps
-and 1.322 pJ, 0.7 % and 0.6 % inside the limits, and the nearest pair to the
-symmetry test's tolerance (0.01 fF and 1 % of the larger) is its outputs'
-capacitances to `vss`, 0.70 of it (0.74 on gf180mcuD, to `tail2`). Before the
-dummy switches its sizes on sky130A were the switches in one 3 µm finger, at
-which it was qualified as the block's layout: at the block's two fingers its
-outputs' capacitances to ground then differed by 0.95 of the tolerance (the
-[qualification](qualification/README.md)). As the construction's value is in the
-routes above, Ledare's tests run DRC and LVS on the size variants that take
-their other sides, and check that each takes them
+and its golden pins what it draws. On sky130A its worst decision takes 593.6 ps
+of 750 ps and 1.439 pJ of 1.6 pJ, and the nearest pair to the symmetry test's
+tolerance (0.01 fF and 1 % of the larger) is its outputs' capacitances to `vss`,
+0.59 of it (0.73 on gf180mcuD, to `tail2`); in the 2 ns qualification, under its
+limits then, 496.7 ps and 1.322 pJ, 0.7 % and 0.6 % inside them, and 0.70 and
+0.74 of the tolerance. Before the dummy switches its sizes on sky130A were the
+switches in one 3 µm finger, at which it was qualified as the block's layout: at
+the block's two fingers its outputs' capacitances to ground then differed by
+0.95 of the tolerance (the [qualification](qualification/README.md)). As the
+construction's value is in the routes above, Ledare's tests run DRC and LVS on
+the size variants that take their other sides, and check that each takes them
 (`//framework_tests:double_tail_procedural_variants_check_test_<pdk>`), each
 drawn through `ScriptLayout` and its branches read from the host's graph. With
 the dummy switches, MD11's `tail2` contacts end the PMOS row, and the rail
@@ -755,14 +759,15 @@ On gf180mcuD the lowering keeps the room of DMF.5's end pads at its vias' cuts
 ([decisions](../../docs/decisions/routing.md#routing-statements), "The lowering
 keeps the room of the end pad ..."). The procedural layout's clkb drop, whose
 via stands between the ground's tap row and the input row, keeps its room on m2
-there, which stands the two rows 0.12 µm further apart than their least: the
-input pair's sources, on tail1, then stand 0.51 µm from the tap row, past the
+there, which stands the two rows 0.15 µm further apart than their least: the
+input pair's sources, on tail1, then stand 0.54 µm from the tap row, past the
 0.39 µm of a tap row stacked beside their row (GF180MCU 14.3.4 item 3, a
 guideline). The gap pinned at the least can't hold the room, and at 150 nm, the
-least that holds it, the sources stand 0.44 µm off; releasing the drop's room
-(`no_end_pads` at its vias) would keep them at 0.39 µm, but leave the drop
-without its pads. The block declines the two sources (`_PROCEDURAL_FAR_SOURCES`
-in `BUILD.bazel`); the latch-up tap distance still holds them.
+least that holds it, the sources stood 0.44 µm off when they stood 0.51 µm off
+unpinned; releasing the drop's room (`no_end_pads` at its vias) would keep them
+at 0.39 µm, but leave the drop without its pads. The block declines the two
+sources (`_PROCEDURAL_FAR_SOURCES` in `BUILD.bazel`); the latch-up tap distance
+still holds them.
 
 ### Plain pair or quad
 
@@ -870,8 +875,13 @@ the two cuts that the lowering tried at M11's and at MD3's and MD4's `clkb` gate
 accesses, which can't be proven apart from the outputs' vias on the latch's `m2`
 and from `clk`'s via on the axis, took it to 173.1 µm² and kept `clk`'s via at
 one cut; the parameters name those four vias (`at`), which keep one cut.
-`tail2`'s vias at the PMOS row keep one cut on both PDKs (7 and 11), with
-another net's `m1` in their lanes.
+`tail2`'s vias at the PMOS row kept one cut on both PDKs (7 and 11), with
+another net's `m1` in their lanes. In `double_tail_procedural`, since
+2026-11-20, sky130A's `tail1` and `tail2` take two cuts in the same cell, and it
+no longer states them; on gf180mcuD two cuts at `tail2`'s fit in the same cell
+too, but move the symmetry test's nearest comparison, the outputs' capacitances
+to `tail2`, from 72.8 % to 82.5 % of its 0.0188 fF tolerance, so it keeps them
+at one.
 
 `clkb` may fall up to 1 % of a period after `clk` rises
 (`clkb_delay_period_fraction`), and a dummy switch then turns that much apart
@@ -926,18 +936,22 @@ large input of each sign (`large_positive_at_0_8_of_supply`,
 `@activity(steered="inp")`, and `large_negative_at_0_8_of_supply`,
 `steered="inn"`), the DAC's bottom plates 0.4 of the supply apart at the top of
 the input range, 0.6 and 1.0 of it, the most that the supply allows there, where
-a SAR's residue is up to half the supply. On gf180mcuD it raises the integrating
-nodes' wires, `fp`'s and `fn`'s vias from 0.17 to 0.22 and their `m2` and `m3`
-from 0.16 to 0.21, the first tail's `m2` from 0.16 to 0.21 and `vdd`'s `m1` stub
-from 0.39 to 0.41; on sky130A no wire at 0.2 of its limit or more moves. That
-end bounds the other: at half the supply, half of it apart, no wire carried more
-than at 0.8 or in the smallest input's runs (a measurement with both ends
-declared).
+a SAR's residue is up to half the supply. On the picture, on gf180mcuD it raised
+the integrating nodes' wires, `fp`'s and `fn`'s vias from 0.17 to 0.22 and their
+`m2` and `m3` from 0.16 to 0.21, the first tail's `m2` from 0.16 to 0.21 and
+`vdd`'s `m1` stub from 0.39 to 0.41, and on sky130A no wire at 0.2 of its limit
+or more moved. That end bounds the other: at half the supply, half of it apart,
+no wire carried more than at 0.8 or in the smallest input's runs (a measurement
+with both ends declared).
 
-| Worst, of its limit | gf180mcuD, 125 °C | sky130A, 90 °C |
+| Worst, of its limit, as the diagram draws it | gf180mcuD, 125 °C | sky130A, 90 °C |
 | -- | -- | -- |
-| The block | 0.44: `vdd`'s `m3` trunk W, 0.325 µm, 0.293 mA/µm on average, at ff and 1.1 of the supply, deciding negative at 0.8 of it, high resistances | 0.55: `vss`'s `m1` strap, 0.14 µm, 3.37 mA/µm RMS, at sf and 1.083, negative at half the supply; 0.53 `vdd`'s `m2` track, 3.22 mA/µm RMS, low resistances |
-| Next | 0.41: `vss`'s `m1` strap, 0.26 µm, 0.277 mA/µm, at sf, negative at half the supply; 0.37 `vdd`'s `m1` rail, 0.26 µm, 0.248 mA/µm, at ff, a large input negative at 0.8 of the supply | 0.40: the outputs' single `via1`s, 0.115 mA in one direction; 0.34 their `m2`, 2.05 mA/µm RMS |
+| The block | 0.37: `vss`'s and `vdd`'s `m1`, 0.26 µm, 0.248 mA/µm on average, at ff and 1.1 of the supply, a large input negative at 0.8 of it | 0.43: `vdd`'s `m2`, 0.14 µm, 2.62 mA/µm RMS, at sf and 1.083, negative at half the supply |
+| Next | 0.35: `vdd`'s `m2`, 0.31 µm, 0.236 mA/µm, at ff, positive at 0.8 of the supply; 0.32 its `m3` | 0.27: the outputs' `m2`, 1.67 mA/µm RMS, and `outn`'s `via1`, at sf, at half the supply |
+
+The picture's worst were `vdd`'s `m3` trunk W on gf180mcuD, 0.44, and `vss`'s
+`m1` strap, 0.41, and on sky130A `vss`'s `m1` strap, 0.55, `vdd`'s `m2` track,
+0.53, and the outputs' single `via1`s, 0.40.
 
 So the layout passes, and lists no electromigration shortfall in
 `known_violations`; its supplies' wires are the nearest their limits, on sky130A

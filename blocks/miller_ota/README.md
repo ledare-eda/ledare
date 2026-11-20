@@ -626,8 +626,8 @@ the pictures' 2443 µm², and 41.67 × 31.41 µm (1309 µm²) on sky130A, 4.6 %
 smaller than 1373 µm². Every expectation of the spec passes after layout, each
 figure within 0.2 % of the pictures' (sky130A's gain at a low output 54.75 dB
 against 54.74, its tightest), and the sign-off's ratings are unchanged;
-gf180mcuD's route end pads (DMF.5) leave 38 landings without a pad, where the
-pictures left 26.
+gf180mcuD's route end pads (DMF.5) leave 28 landings without a pad since the
+lowering keeps their room (38 at the port), where the pictures left 26.
 
 **What it writes otherwise than the pictures:**
 
@@ -660,13 +660,14 @@ below the crossing came apart:
 |  | Picture | Diagram without them | Diagram | Limit |
 | -- | -: | -: | -: | -: |
 | sky130A: `inn`'s and `inp`'s couplings to `out` | 12.5 % (0.530 / 0.528 fF) | 94.2 % | 11.6 % (0.509 / 0.507 fF) | 0.015 fF apart |
-| gf180mcuD: `inn`'s and `inp`'s couplings to `vss` | 59.0 % (0.713 / 0.724 fF) | 90.0 % | 38.9 % (0.691 / 0.698 fF) | 0.017 fF apart |
+| gf180mcuD: `inn`'s and `inp`'s couplings to `vss` | 59.0 % (0.713 / 0.724 fF) | 90.0 % | 13.7 % (0.756 / 0.758 fF; 38.9 %, 0.691 / 0.698 fF, at the port) | 0.017 fF apart |
 
 Every mirrored capacitance of the inputs is then within 39 % of its tolerance on
-both PDKs. Ordering the step columns and the free ends against `ibias`'s column
-instead, by `left_of`, moved both comparisons past their tolerance (106 % to 314
-%): the mirror images hold what the picture's drawing did, where orders against
-one column don't.
+both PDKs, gf180mcuD's as the diagram draws since the lowering keeps the room of
+DMF.5's end pads. Ordering the step columns and the free ends against `ibias`'s
+column instead, by `left_of`, moved both comparisons past their tolerance (106 %
+to 314 %): the mirror images hold what the picture's drawing did, where orders
+against one column don't.
 
 **Sizes it can't draw.** A sweep of the input pair's or the bias devices' sizes
 doesn't draw from the diagram: it writes the inputs' columns within the tail
@@ -1897,8 +1898,9 @@ beyond the load's ends, find no room. Unbutted the picture refuses them; butted,
 the load's taps set the rails' width, and the solver finds the right-hand
 landing 0.565 µm past the rail's end. The tail's row, M5, stands beside the
 input pair's, PMOS beside PMOS, which a butted row may not, and the second
-stage's source rows, M7, butted, made the cell 1.5 % larger (2234 against 2202
-µm²), which the block declines (BUILD.bazel). sky130A answers LU.8 unchecked.
+stage's source rows, M7, butted, made the picture's cell 1.5 % larger (2234
+against 2202 µm²), which the block declines (BUILD.bazel). sky130A answers LU.8
+unchecked.
 
 ### Single cuts
 

@@ -137,15 +137,21 @@ checks' reports, building them first
 bazel run //blocks/inverter:inverter_qualification_table
 ```
 
-The delay after layout is 22 % (sky130A) and 6 % (gf180mcuD) longer than in the
-schematic, which has the transistors' junction capacitance but no wiring. No use
-gives the inverter a delay, so its limit is what the cell took after layout at
-the worst corner, ss, when the limit was set, with a quarter more, as its area's
-is: 72.125 ps on sky130A and 85.375 ps on gf180mcuD (`requirements/`), which
-leaves 20 % of each limit after layout; on sky130A, its NMOS 1.3 µm wide since
-(see [Switching threshold](#switching-threshold)), 43.6 ps, 40 %. As the
-buffer's first stage it drives more than 10 fF, and the buffer judges its delay
-there by this limit scaled to that load ([buffer](../buffer#its-stages)).
+The delay after layout is 11 % longer than in the schematic on both PDKs, which
+has the transistors' junction capacitance but no wiring. No use gives the
+inverter a delay, so its limit is what the cell took after layout at the worst
+corner, ss, when the limit was set, with a quarter more, as its area's is:
+72.125 ps on sky130A and 85.375 ps on gf180mcuD (`requirements/`), which left 20
+% of each limit after layout (on gf180mcuD 1.25 times 68.3 ps, set on
+2026-10-25). On gf180mcuD small layout drift took the delay after layout to
+69.31 ps, and the extraction's new capacitance coefficients (Magic 8.3.703 with
+open_pdks', !657) to 71.83 ps; it is 71.84 ps, 16 % of the limit left. On
+sky130A, its NMOS 1.3 µm wide since (see
+[Switching threshold](#switching-threshold)), it was 43.65 ps before !657, 45.36
+ps after it, and is 45.84 ps, 36 % left, its pin columns a via's pad wide since
+!902. As the buffer's first stage it drives more than 10 fF, and the buffer
+judges its delay there by this limit scaled to that load
+([buffer](../buffer#its-stages)).
 
 ## The diagram against the picture
 
@@ -176,9 +182,9 @@ It differs from the pictures where a diagram can't say what they drew:
 
 | Cell | Picture | Diagram |
 | -- | -: | -: |
-| inverter, gf180mcuD | 3.705 × 7.44 µm, 27.57 µm² | 3.76 × 7.44 µm, 27.97 µm² |
+| inverter, gf180mcuD | 3.705 × 7.44 µm, 27.57 µm² | 3.845 × 7.44 µm, 28.61 µm² (3.76 µm wide, 27.97 µm², at the port) |
 | inverter, sky130A | 3.42 × 6.545 µm, 22.38 µm² | 2.72 × 6.80 µm, 18.50 µm² |
-| inverter_x3, gf180mcuD | 3.705 × 14.48 µm, 53.65 µm² | 3.76 × 14.48 µm, 54.44 µm² |
+| inverter_x3, gf180mcuD | 3.705 × 14.48 µm, 53.65 µm² | 3.51 × 14.48 µm, 50.82 µm² (3.76 µm wide, 54.44 µm², at the port) |
 | inverter_x3, sky130A | 2.92 × 11.81 µm, 34.49 µm² | 2.615 × 11.93 µm, 31.20 µm² |
 
 On sky130A the diagram draws the pin columns 330 nm wide, a via2 pad on m3,
@@ -187,9 +193,11 @@ where m3's least width is 300 nm, so that the buffer's vias land on them
 block whose pins a parent lands on draws its pin columns a via's pad wide,
 ..."): the cells are 20 nm wider than at the least width.
 
-The spec after layout moves by at most about 1.1 %: the energy budget on
-sky130A, 52.02 against 51.44 fJ, which takes it from 79.4 % to 80.3 % of its
-64.8 fJ limit; its delay there moves 0.9 %. Every expectation passes as before.
+gf180mcuD's cells are as the diagram draws them since the lowering keeps the
+room of DMF.5's end pads (!801). At the port, the spec after layout moved by at
+most about 1.1 %: the energy budget on sky130A, 52.02 against 51.44 fJ, which
+takes it from 79.4 % to 80.3 % of its 64.8 fJ limit; its delay there moves 0.9
+%. Every expectation passes as before.
 
 ## Switching threshold
 
@@ -404,22 +412,24 @@ what checked it and what came of it, is in its sign-off table, which
 
 ### End pads
 
-On gf180mcuD, 8 of the 15 cuts that go without the end pads that DMF.5 asks for
-(the sign-off's "Route end pads", a guideline for manufacturing yield) are at
-`y`'s two vias on the drains, and so are 8 of `inverter_x3`'s 13: 16 of the
-buffer's 28, whose stages these are. Since the diagram draws the block, each of
-those cuts' pads on m2 wants the room of its neighbour's, and neither takes it,
-so that the relaxed cut enclosure (G13) rates them Not OK too, 8 cuts in each
-stage; as the picture drew them, a pad's fill stood over the gate (the notch
-below). It is gf180mcuD's room for end pads, which !801, in review, takes up,
-not the diagram's, so the diagram states nothing for it. The lowering stands
-each via's two cuts along y, along the drain's strip, as its pads' line ends
-prefer (decisions/routing.md), so that each cut is the end of a narrow line on
-`m1` and `m2`; the two cuts' pads then stand nearer each other than the layer's
-space, a notch that a fill of `y`'s metal would close, but the fill would stand
-over the transistor's gate beside the strip, so neither pad is drawn. As the
-picture drew it, each remedy traded something else for a line that was not OK
-before either (4 cuts went without, against 14): one cut at each of the two vias
+On gf180mcuD, 10 cuts go without the end pads that DMF.5 asks for (the
+sign-off's "Route end pads", a guideline for manufacturing yield), 8 of
+`inverter_x3`'s and 26 of the buffer's, whose stages these are, the notch below,
+whose fill would stand over a transistor's gate. When the diagram first drew the
+block, 8 of its 15 were at `y`'s two vias on the drains, and so were 8 of
+`inverter_x3`'s 13: 16 of the buffer's 28; each of those cuts' pads on m2 wanted
+the room of its neighbour's, and neither took it, so that the relaxed cut
+enclosure (G13) rated them Not OK too, 8 cuts in each stage; as the picture drew
+them, a pad's fill stood over the gate. That was gf180mcuD's room for end pads,
+which the lowering keeps since !801, not the diagram's, so the diagram states
+nothing for it: G13 is OK in each. The lowering stands each via's two cuts along
+y, along the drain's strip, as its pads' line ends prefer
+(decisions/routing.md), so that each cut is the end of a narrow line on `m1` and
+`m2`; the two cuts' pads then stand nearer each other than the layer's space, a
+notch that a fill of `y`'s metal would close, but the fill would stand over the
+transistor's gate beside the strip, so neither pad is drawn. As the picture drew
+it, each remedy traded something else for a line that was not OK before either
+(4 cuts went without, against 14): one cut at each of the two vias
 (`single_cuts`) leaves 1 without, 1 in `inverter_x3` and 11 in the buffer, at no
 area, but makes each a connection by one cut, which the redundant cuts'
 guideline counts; two cuts along x leaves 6, 5 and 22, in cells 8 to 9 % larger.

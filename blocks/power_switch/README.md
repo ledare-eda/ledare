@@ -146,17 +146,18 @@ width on sky130A, the diagram's lowering lands two cuts at every connection,
 none by one cut, and passes DRC and LVS.
 
 What moved, from the picture's layout (origin/main at dfea71041) to the
-diagram's:
+diagram's, gf180mcuD's as it draws since the lowering keeps the room of DMF.5's
+end pads, 30 nm taller than at the port:
 
 |  | gf180mcuD before | gf180mcuD after | sky130A before | sky130A after |
 | -- | -: | -: | -: | -: |
-| Cell | 24.02 × 18.80 µm, 451.6 µm² | 21.36 × 19.48 µm, **416.1 µm²** (−7.9 %) | 30.835 × 17.42 µm, 537.1 µm² | 28.21 × 17.835 µm, **503.1 µm²** (−6.3 %) |
-| Area, of its limit (480.5 and 621.5 µm²) | 94.0 % | 86.6 % | 86.4 % | 80.9 % |
+| Cell | 24.02 × 18.80 µm, 451.6 µm² | 21.36 × 19.51 µm, **416.7 µm²** (−7.7 %) | 30.835 × 17.42 µm, 537.1 µm² | 28.21 × 17.835 µm, **503.1 µm²** (−6.3 %) |
+| Area, of its limit (480.5 and 621.5 µm²) | 94.0 % | 86.7 % | 86.4 % | 80.9 % |
 | Drop after layout, of its limit (29.7 and 16.2 mV) | 26.67 mV, 89.8 % | 26.58 mV, 89.5 % | 14.35 mV, 88.6 % | 14.09 mV, 87.0 % |
 | Gate energy after layout, of its limit (5.54 and 3.785 pJ) | 4.405 pJ, 79.5 % | 4.406 pJ, 79.5 % | 2.941 pJ, 77.7 % | 2.944 pJ, 77.8 % |
 | Off current after layout, of its limit (8.008 and 10.67 µA) | 3.753 nA, 0.05 % | the same | 3.527 µA, 33.1 % | the same |
 | Electromigration, worst | 0.797, `vdd` and `vvdd` on `m3` | 0.797, the same | 0.247, `vdd`'s `via2` | 0.247, the same |
-| Electromigration, `vvdd` on `m2`, its tracks | 0.382 | 0.255 | 0.123 | 0.080 |
+| Electromigration, `vvdd` on `m2`, its tracks | 0.382 | 0.287 | 0.123 | 0.080 |
 
 The cell is narrower by the substrate tap's 2.66 µm (2.625 µm on sky130A) and
 taller by the tie row's 0.68 µm (0.425 µm). O's run from the lower track to its
@@ -166,12 +167,12 @@ feeds each track from both sides, so the tracks carry less, and the drop after
 layout falls by 0.09 mV and 0.26 mV. The tap distance (0.22 of 20 µm and 0.69 of
 6 µm), the tap contacts, the well bias and the voltages are unchanged; `vss`
 carries no current, so the electromigration test holds no wire of it. On
-gf180mcuD the sign-off rates two guidelines lower: DMF.5's route end pads, 19
+gf180mcuD the sign-off rates two guidelines lower: DMF.5's route end pads, 14
 landings without a pad where the picture's had 6, and G13's relaxed cut
 enclosure, OK before, 8 cuts at the least enclosure, where two neighbouring
-cuts' pads want the same room, which !801 addresses. The fill: gf180mcuD's 3
-squares, which stood beside the substrate tap, are gone, and sky130A's are 31
-rather than 37.
+cuts' pads want the same room, which the lowering's room for DMF.5's end pads
+(!801) leaves as they were. The fill: gf180mcuD's 3 squares, which stood beside
+the substrate tap, are gone, and sky130A's are 31 rather than 37.
 
 ### The tap rows
 
@@ -277,7 +278,7 @@ cut.
 | Drop at the domain's current (at most 16.2 and 29.7 mV) | 9.62 / 14.09 mV | 21.0 / 26.58 mV |
 | Off current (at most a hundredth of the load, 10.67 and 8.0 µA) | 5.62 / 3.53 µA | 27.8 / 3.75 nA |
 | Gate energy a cycle (at most 3.79 and 5.54 pJ) | 2.85 / 2.94 pJ | 4.20 / 4.41 pJ |
-| Area (at most 622 and 481 µm²) | 28.21 × 17.835 µm, 503 µm² | 21.36 × 19.48 µm, 416 µm² |
+| Area (at most 622 and 481 µm²) | 28.21 × 17.835 µm, 503 µm² | 21.36 × 19.51 µm, 417 µm² |
 
 (The worst over each test's conditions, before / after layout; on sky130A at
 1.067 mA, and drawn from the stick diagram, as "The diagram against the picture"

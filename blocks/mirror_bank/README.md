@@ -284,7 +284,7 @@ excursion and a persistent error that must never count as recovered.
 
 The schematic classifies all four outputs as `Aggressor` in `intents=`; `ibias`
 is sensitive by its bias-port role. `test_coupling` sums their extracted wiring
-capacitances to `ibias`: 7.92 fF on gf180mcuD and 8.83 fF on sky130A. Its fixed
+capacitances to `ibias`: 7.94 fF on gf180mcuD and 8.83 fF on sky130A. Its fixed
 limits, 13.8 and 24.1 fF, are about a quarter more than the rows engine's layout
 of the bank, without a shield, took when they were set (11.05 and 19.28 fF).
 Before layout the query records zero, excluding intrinsic MOS capacitance. This
@@ -355,11 +355,11 @@ measures:
 | PDK | `ibias`–`outa` (fF) | `ibias`–`outb` (fF) | Difference (fF) | Limit (fF) |
 | -- | -- | -- | -- | -- |
 | SKY130 | 1.7931 | 1.7862 | 0.0069 | 0.0279 |
-| GF180MCU | 1.2527 | 1.2389 | 0.0138 | 0.0225 |
+| GF180MCU | 1.2619 | 1.2503 | 0.0115 | 0.0226 |
 
-These differences use 25 % and 61 % of their limits; the picture's drew 21 and
-31 %. Output-to-ground coupling differs by 0.0005 fF on SKY130 and 0.0076 fF on
-GF180MCU, 2 and 30 % of their limits (the picture's 4 and 5 %). All 266 mirror
+These differences use 25 % and 51 % of their limits; the picture's drew 21 and
+31 %. Output-to-ground coupling differs by 0.0005 fF on SKY130 and 0.0049 fF on
+GF180MCU, 2 and 19 % of their limits (the picture's 4 and 5 %). All 266 mirror
 comparisons pass on each PDK, as do the existing matching and DC-drop checks.
 This is electrical margin from layer separation: the rightward bias branches
 themselves remain geometrically asymmetric under a half turn.
@@ -490,8 +490,9 @@ and `bazel build :mirror_bank_<pdk>_stick` writes the expansion as text:
 of the cell; `ibias`'s, `vss`'s, `outc`'s and `outd`'s are lengths of their
 columns, on `m3` at its right edge. A parent uses authored routing to join the
 `m4` outputs: `Layout.connect` currently accepts child pins below `m4` only. The
-cell is 73.825 × 28.76 µm (2123 µm²) on gf180mcuD and 70.505 × 20.875 µm (1472
-µm²) on sky130A, and passes DRC and LVS on both, LVS comparing it with the
+cell is 73.955 × 28.76 µm (2127 µm²) on gf180mcuD, 130 nm wider than at the port
+since the lowering keeps the room of DMF.5's end pads, and 70.505 × 20.875 µm
+(1472 µm²) on sky130A, and passes DRC and LVS on both, LVS comparing it with the
 schematic and the dummies that its cell reports. When the bank drew its routing
 picture, the cell was 75.175 × 28.96 µm (2177 µm²) and 71.74 × 21.68 µm (1555
 µm²): the diagram binds less than the picture's drawing did, and the lowering
@@ -513,16 +514,23 @@ Before and after layout, the range over each test's conditions:
 | `outa`, `outb` ratio | 1.0025 to 1.0079 | 1.0026 to 1.0080 | 1.0003 to 1.0065 | 1.0009 to 1.0071 | 1 ± 1.5 % |
 | `outc` ratio | 2.0050 to 2.0157 | 2.0056 to 2.0167 | 2.0006 to 2.0130 | 2.0029 to 2.0154 | 2 ± 1.5 % |
 | `outd` ratio | 4.0101 to 4.0314 | 4.0111 to 4.0332 | 4.0013 to 4.0259 | 4.0047 to 4.0297 | 4 ± 1.5 % |
-| Compliance (within 2.5 %) | 0.177 to 0.281 V | 0.177 to 0.281 V | 0.215 to 0.286 V | 0.210 to 0.285 V | 0.2 of the supply |
+| Compliance (within 2.5 %) | 0.177 to 0.281 V | 0.177 to 0.283 V | 0.215 to 0.286 V | 0.210 to 0.291 V | 0.2 of the supply |
 | Highest output (within 2.5 %) | 2.97 to 3.39 V | 2.97 to 3.37 V | 1.62 to 1.95 V | 1.62 to 1.95 V | 0.8 of the supply |
 | Input voltage | 0.772 to 1.070 V | 0.772 to 1.070 V | 0.680 to 0.797 V | 0.680 to 0.798 V | at most the supply - 0.4 V |
 | Current, the reference's and the outputs' | 45.10 to 45.31 µA | 45.11 to 45.33 µA | 45.01 to 45.26 µA | 45.05 to 45.30 µA | at most 49.5 µA |
-| 3-sigma ratio spread, `outa` (its 95 % bound) | 2.45 % (2.78) | 2.42 % (2.74) | 2.59 % (2.93) | 2.59 % (2.93) | 3.5 % |
-| `outb` | 2.30 % (2.61) | 2.27 % (2.58) | 2.96 % (3.35) | 2.97 % (3.36) | 3.5 % |
-| `outc` | 1.91 % (2.16) | 1.88 % (2.13) | 2.32 % (2.63) | 2.32 % (2.63) | 3.5 % |
-| `outd` | 1.83 % (2.07) | 1.80 % (2.04) | 1.97 % (2.24) | 1.97 % (2.24) | 3.5 % |
-| Coupling of the outputs to `ibias` |  | 7.92 fF |  | 8.83 fF | at most 13.8 fF, 24.1 fF |
-| Area | 2123 µm² | 2123 µm² | 1472 µm² | 1472 µm² | at most 2709 µm², 2240 µm² |
+| 3-sigma ratio spread, `outa` (its 95 % bound) | 2.45 % (2.78) | 2.43 % (2.75) | 2.59 % (2.93) | 2.59 % (2.93) | 3.5 % |
+| `outb` | 2.30 % (2.61) | 2.28 % (2.58) | 2.96 % (3.35) | 2.97 % (3.37) | 3.5 % |
+| `outc` | 1.91 % (2.16) | 1.89 % (2.14) | 2.32 % (2.63) | 2.32 % (2.63) | 3.5 % |
+| `outd` | 1.83 % (2.07) | 1.81 % (2.05) | 1.97 % (2.24) | 1.97 % (2.24) | 3.5 % |
+| Coupling of the outputs to `ibias` |  | 7.94 fF |  | 8.83 fF | at most 13.8 fF, 24.1 fF |
+| Area | 2127 µm² | 2127 µm² | 1472 µm² | 1472 µm² | at most 2709 µm², 2240 µm² |
+
+The compliance's worst after layout is the qualification table's today: on
+sky130A 0.291 V, 90 % of its 0.324 V limit at 0.9 of the supply, moved from
+0.285 V by SKY130's stress model (!457, !460), and on gf180mcuD 0.283 V, from
+0.281 V, by Ledare's rough estimate of the stress (!458). The spreads, the
+coupling and the area are today's too, and the other rows' ranges as at the
+port.
 
 The port from the routing picture to the diagram moved none of the worst values
 that the spec records of the rows above the coupling by more than 0.1 mV, and
@@ -554,18 +562,19 @@ Condition by condition, layout moves the ratios by +73 to +122 ppm of their
 weights (`outa` and `outb`), +284 to +471 ppm (`outc`) and +263 to +438 ppm
 (`outd`) on gf180mcuD, and by +375 to +586, +785 to +1221 and +597 to +929 ppm
 on sky130A, at least 12 times inside the 1.5 % tolerance; the compliance by up
-to 0.4 mV (gf180mcuD) and 4.7 mV (sky130A), the highest output by up to 32 and
-46 mV down, and the input by 0.3 and 0.5 mV up. (A ratio's move in ppm of its
-weight is the change of the ratio over its weight, the measure of the 1.5 %
-tolerance.) `vss` carries the units' source current to its column at the cell's
-right edge, and the symmetry test finds the members' mean potentials on it and
-on `ibias` at most 21.5 µV (gf180mcuD, the gates' on `ibias`) and 53.6 µV
-(sky130A, the sources' on `vss`) apart (see [Matching](#matching)). The currents
-are small, 45 µA in all through `vss`. In a DAC, `ibias` is the sensitive net,
-the gate of every unit, and the outputs are aggressors; their wiring has 5.19,
-5.17, 19.49 and 20.54 fF to the block's other nets (`outa` to `outd`) on
-gf180mcuD and 6.82, 6.81, 23.35 and 24.23 fF on sky130A, which a DAC's settling
-would see.
+to 0.4 mV (gf180mcuD) and 4.7 mV (sky130A), before the extraction's stress
+(!457, !460 and !458) took its worst after layout 1.4 and 5.0 mV above the
+schematic's, the highest output by up to 32 and 46 mV down, and the input by 0.3
+and 0.5 mV up. (A ratio's move in ppm of its weight is the change of the ratio
+over its weight, the measure of the 1.5 % tolerance.) `vss` carries the units'
+source current to its column at the cell's right edge, and the symmetry test
+finds the members' mean potentials on it and on `ibias` at most 21.5 µV
+(gf180mcuD, the gates' on `ibias`) and 53.6 µV (sky130A, the sources' on `vss`)
+apart (see [Matching](#matching)). The currents are small, 45 µA in all through
+`vss`. In a DAC, `ibias` is the sensitive net, the gate of every unit, and the
+outputs are aggressors; their wiring has 5.19, 5.17, 19.49 and 20.54 fF to the
+block's other nets (`outa` to `outd`) on gf180mcuD and 6.82, 6.81, 23.35 and
+24.23 fF on sky130A, which a DAC's settling would see.
 
 ### Dummies and turning
 
@@ -695,8 +704,8 @@ current factor. Worst over the direction, before / after layout:
 
 |  | `outa` | `outb` | `outc` | `outd` |
 | -- | -- | -- | -- | -- |
-| gf180mcuD, threshold | 0.017 / 0.007 | 0.017 / 0.007 | 0.017 / 0.011 | 0.017 / 0.017 |
-| gf180mcuD, current factor | 0.066 / 0.023 | 0.066 / 0.024 | 0.066 / 0.036 | 0.066 / 0.059 |
+| gf180mcuD, threshold | 0.018 / 0.007 | 0.018 / 0.008 | 0.018 / 0.011 | 0.018 / 0.017 |
+| gf180mcuD, current factor | 0.068 / 0.024 | 0.068 / 0.025 | 0.068 / 0.037 | 0.068 / 0.059 |
 | sky130A, threshold | 0.040 / 0.030 | 0.040 / 0.029 | 0.040 / 0.030 | 0.040 / 0.010 |
 | sky130A, current factor | 0.067 / 0.092 | 0.067 / 0.088 | 0.067 / 0.091 | 0.067 / 0.020 |
 

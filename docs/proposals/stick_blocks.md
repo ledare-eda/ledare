@@ -1,8 +1,10 @@
 # Proposal: blocks drawn from stick diagrams, and the pictures removed
 
-Status: proposed; steps 1, 1b, 2, 3, 4 and 8 are built, and step 6b's track
-edits, the rest isn't: step 2 is done, the harness's list empty since a frame's
-tracks keep their written order strictly (2f, below), step 3 built the
+Status: proposed; steps 1, 1b, 2, 3, 4, 6b and 8 are built, and step 5 has
+ported every block but the resistor preamp, which waits for Stick's hierarchy
+([stick_hierarchy.md](stick_hierarchy.md)); step 6's reports in the diagram's
+names and step 7 remain. Step 2 is done, the harness's list empty since a
+frame's tracks keep their written order strictly (2f, below), step 3 built the
 framework's build actions that draw a leaf block from its diagram, and step 4
 ported the first block, the mirror bank, which draws from its own. Step 2 is
 detailed below into six MRs, 2a to 2f ([Step 2 in detail](#step-2-in-detail)),
