@@ -458,17 +458,18 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
         let call = Call::new(eval);
         row_before_placement(&call, "capacitors")?;
         let keywords = Keywords::new(kwargs);
-        if keywords.given("turned").is_some() {
+        // `turned` is refused whatever it holds, None too, as a diagram's
+        // `capacitors` refuses it, and why; any other keyword but
+        // `contacts` is refused as `known_keywords` words it.
+        if keywords.get("turned").is_some() {
             return Err(call.fail(
-                "`capacitors` takes no `turned`: the placement turns no capacitor, as \
-                 rows/declarations.proto's `Capacitors` holds no turning; its keyword is \
-                 `contacts`",
+                "`capacitors` takes no `turned`: a capacitor's terminals stand side by side, a \
+                 over its top plates and b over its bottom plate's cuts, so turning it over \
+                 would swap neither, as it swaps a resistor's ends; `contacts` states the side \
+                 that b stands on",
             ));
         }
-        // `turned = None` is as if left out, as a diagram reads it; any
-        // other keyword but `contacts` is refused, as `known_keywords` words
-        // it.
-        if let Some(unknown) = keywords.unknown(&["contacts", "turned"]) {
+        if let Some(unknown) = keywords.unknown(&["contacts"]) {
             return Err(call.fail(format!(
                 "`capacitors` takes no `{unknown}`: its keyword is `contacts`"
             )));

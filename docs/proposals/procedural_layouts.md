@@ -608,12 +608,12 @@ script's port words give values that `ports` takes:
 - `resistors(name, pattern, turned = [])` and
   `capacitors(name, pattern, contacts =)`, Stick's passive rows (Python's
   `flipped` is Stick's `turned`). A capacitor row takes no `turned`, which the
-  host refuses as a keyword that the word doesn't take, saying that the
-  placement turns no capacitor: rows/declarations.proto's `Capacitors` holds no
-  turning, nor does Python's `capacitors`. Stick's `capacitors` takes `turned`
-  and its expansion drops it before the placement (stick_expansion's
-  `declarations`, `capacitors`), a gap of Stick's that this proposal found,
-  which a diagram's check is to refuse until the placement can turn one;
+  host refuses whatever it holds, None too, saying why: a capacitor's terminals
+  stand side by side, so turning it over would swap neither, and `contacts` is
+  the orientation that a row supports (decisions/authored_routing.md, "A row of
+  a capacitor is drawn as `Layout.capacitor` draws one, ..."). Stick's
+  `capacitors` refuses it so too, where its expansion had dropped it before the
+  placement, a gap of Stick's that this proposal found;
 - `least_gap(a, b, nm)` and `exact_gap(a, b, nm)`, Stick's gap statements
   between two neighbouring rows by their names, `nm` None for none in a variant.
 

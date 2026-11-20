@@ -710,35 +710,34 @@ rail and a strap take a set whole and take no part.
 
 ```
 resistors(pattern: F<Pattern>, body: Rail, *, turned: F<List[Device]>? = []) -> Resistors
-capacitors(
-    pattern: F<Pattern>,
-    *,
-    contacts: F<HEdge>,
-    turned: F<List[Device]>? = [],
-) -> Capacitors
+capacitors(pattern: F<Pattern>, *, contacts: F<HEdge>) -> Capacitors
 ```
 
 A row of resistors holds the pattern's devices side by side, and a row of
-capacitors one capacitor, as today's rows do. `turned` lists the units that
-stand upside down (today's `flipped`, which a row of resistors has). `contacts`
-is the side of the capacitor's top plates on which its bottom plate's cuts
-stand, `"left"` or `"right"`, today's `capacitors(..., contacts=)` unchanged. It
-must be written, as a row's `sd` must: neither side is the natural one, as the
-side that terminal b leaves from is the routing's choice, and the diagram's
-straps and columns are written on that side
+capacitors one capacitor, as today's rows do. `turned` lists a row of resistors'
+units that stand upside down (today's `flipped`). `contacts` is the side of the
+capacitor's top plates on which its bottom plate's cuts stand, `"left"` or
+`"right"`, today's `capacitors(..., contacts=)` unchanged. It must be written,
+as a row's `sd` must: neither side is the natural one, as the side that terminal
+b leaves from is the routing's choice, and the diagram's straps and columns are
+written on that side. It is the orientation that a row of capacitors supports: a
+row of capacitors takes no `turned`, which reading refuses where it is written,
+`turned = None` and `[]` too, as a capacitor's terminals stand side by side, so
+turning it over would swap neither
 ([decisions/authored_routing.md, "A row of a capacitor is drawn as `Layout.capacitor` draws one, ..."](decisions/authored_routing.md#native-rows-and-frames)).
 A terminal is named by its net, `contacts(chain, "out")`, and that names every
 terminal of the net in the row.
 
 A row of resistors brings its own tap, below it, whose metal 1 rail is the
-units' body: `body`, a rail on the body's net that takes joins, `cuts`, `to` and
-`pin` as any rail does, and none of a tap row's own options, `contact_rows`,
-`width` and `ring`, which each variant refuses on it: the row draws its tap, of
-which today's `resistors(...)` states nothing, and a ring's rails are rows of
-taps, so a body is no ring's top or bottom. It is the row's own tap, not a tap
-row placed beside it, and a band of its own, which the frame's `left_end` and
-`right_end` name. A row of capacitors has none. `contacts(chain, net)` names the
-units' end terminals on `net`, never the body.
+units' body: `body`, a rail on the body's net, which each variant holds it to,
+that takes joins, `cuts`, `to` and `pin` as any rail does, and none of a tap
+row's own options, `contact_rows`, `width` and `ring`, which each variant
+refuses on it: the row draws its tap, of which today's `resistors(...)` states
+nothing, and a ring's rails are rows of taps, so a body is no ring's top or
+bottom. It is the row's own tap, not a tap row placed beside it, and a band of
+its own, which the frame's `left_end` and `right_end` name. A row of capacitors
+has none. `contacts(chain, net)` names the units' end terminals on `net`, never
+the body.
 
 A passive row has no tracks of its own. Its terminals are joined by straps, each
 at its terminals' height and on the strap's layer: to each other, to a column
@@ -1705,7 +1704,8 @@ those checks in some variants.
   its label; a label on what makes no thing (a strap, a statement, `contacts`,
   `left_end`, ...); `end()` inside brackets; brackets inside brackets, or among
   a rail's joins; `pin = [...]` of other than two names; a positional parameter
-  written as a keyword;
+  written as a keyword; `turned` on a row of capacitors, which says why (see
+  [Passive rows](#passive-rows));
 - strings written side by side, which Python joins, and an escape of a lone
   surrogate (`\ud800` to `\udfff`), which a string can't hold;
 - an integer literal beyond 64 bits, and a number that isn't an integer;
@@ -1724,7 +1724,8 @@ These need the variant's parameters, its PDK and its schematic:
   holds.
 - **The schematic:** each `Net`, `Device` and `Pattern` value against it; a
   `row`'s devices are transistors, a `resistors`' resistors and a `capacitors`'
-  capacitors.
+  capacitors; a `resistors`' body is on its resistors' body net, on which the
+  row draws its tap whatever the rail's net says.
 - **The rows' declarations:** what the rows' placement refuses of a declaration,
   by its crate (`rows`) and in its words: a `row`'s pattern (an axis and marks
   apart from the names, one axis at most, marks between two names, halves of one

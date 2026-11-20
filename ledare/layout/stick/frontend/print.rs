@@ -426,7 +426,6 @@ fn capacitors(row: &Capacitors) -> P {
         vec![P::Formula(row.pattern.node.clone())],
         Keywords::new()
             .required("contacts", &row.contacts)
-            .formula("turned", &row.turned)
             .entry(&row.entry),
     )
 }

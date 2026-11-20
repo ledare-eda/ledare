@@ -76,8 +76,15 @@ fn the_rows_words_refuse_their_arguments_in_their_words() {
              bottom plate's cuts stand on",
         ),
         (
-            "capacitors(\"cap\", \"C0\", turned = None, side = \"left\")",
+            "capacitors(\"cap\", \"C0\", side = \"left\")",
             "`capacitors` takes no `side`: its keyword is `contacts`",
+        ),
+        // `turned` is refused even as None, which a diagram refuses too.
+        (
+            "capacitors(\"cap\", \"C0\", contacts = \"left\", turned = None)",
+            "`capacitors` takes no `turned`: a capacitor's terminals stand side by side, a over \
+             its top plates and b over its bottom plate's cuts, so turning it over would swap \
+             neither, as it swaps a resistor's ends; `contacts` states the side that b stands on",
         ),
         // A keyword given None is as if left out, as a diagram reads it.
         (

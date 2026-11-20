@@ -1,5 +1,11 @@
 # What each fixture of check_fixtures/ checks to, as check_fixtures_test writes it.
 
+== body_net.stk
+passes on: 
+body_net.stk:9:58: a row of resistors' body is the row's own tap, which it draws on its resistors' body, "vss", as the schematic gives it: write the rail on "vss", not "vdd" (in gf180mcuD, sky130A)
+                chain := resistors("R1 R2", body := rail("vdd")),
+                                                         ^^^^^
+
 == body_options.stk
 passes on: 
 body_options.stk:10:87: a row of resistors' body is the row's own tap, which takes no `ring`: it takes joins, `cuts`, `to` and `pin` as any rail does (in gf180mcuD, sky130A)

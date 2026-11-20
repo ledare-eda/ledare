@@ -265,8 +265,6 @@ pub struct Capacitors {
     /// The side of its top plates on which its bottom plate's cuts stand,
     /// `Edge::Left` or `Edge::Right`.
     pub contacts: Edge,
-    /// The units that stand upside down.
-    pub turned: Vec<String>,
 }
 
 /// `rail(...)`: a row of taps and its metal 1 rail.

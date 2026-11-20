@@ -16,7 +16,8 @@
 //!   (`resistors(...)`), whose `turned` is its `flipped` and whose `body`
 //!   is its own tap, which is no row of its own and states none of a tap
 //!   row's options, as the front end refuses them, and a `capacitors` a row
-//!   of one capacitor (`capacitors(...)`), with the side of its contacts.
+//!   of one capacitor (`capacitors(...)`), with the side of its contacts
+//!   and no turning, which the front end refuses.
 //!   Tracks are no rows. A row and a
 //!   rail are named by their labels, "" where they have none, as Python's
 //!   are where no `name` is given.
