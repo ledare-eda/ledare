@@ -1,0 +1,9 @@
+# proto-file: ledare/layout/procedural/procedural_layout_test.proto
+# proto-message: ledare.procedural_layout_test.LayoutTestParameters
+# The parameters of cuts_named_by_single_cuts.star: a single cut of the bias
+# net at the via `reach.via`, which the script states two cuts of.
+single_cuts {
+  nets: "bias"
+  at: "reach.via"
+  why: "the bias access keeps one cut"
+}

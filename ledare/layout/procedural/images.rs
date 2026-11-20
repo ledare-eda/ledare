@@ -1,0 +1,328 @@
+//! An image of things, `image`, as a `#[starlark_module]` function
+//! (proposals/procedural_layouts.md, "The routing", "Names, handles and
+//! records"): `Design.transform`, the copies of the things of a list under
+//! a transform, `"mirror_x"`, `"mirror_y"` or `"half_turn"`, each of their
+//! terminals attached to its image, named after the image and the thing
+//! that each copies, and written into the graph after the image's
+//! correspondence in the order in which the things hold their parts, as
+//! `Design`'s `contents` traverses a group; a copy of a via takes the via's
+//! `cuts`. The image's `counterpart` is its handle's (handles.rs).
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use procedural_host::{Call, Keywords, described, known_keywords, str_of, strs};
+use starlark::environment::GlobalsBuilder;
+use starlark::eval::Evaluator;
+use starlark::starlark_module;
+use starlark::values::Value;
+use starlark::values::dict::DictRef;
+
+use crate::handles::handle;
+use crate::host::Layout;
+use crate::routing::{fault, free, new_name, required, terminal_of, things_in, two};
+use crate::stating::state_cuts;
+use crate::things::{
+    Access, Axis, Collector, Image, Kind, Segment, Thing, Transform, Via, contents,
+};
+
+/// A copy of `thing` under the image `name` by `kind`, of `copies`, the
+/// copies of its parts, as `Design.transform` copies it: named after the
+/// image and the thing, its directions and sides turned; refused where a
+/// landing's collector isn't among the image's things.
+fn copy_of(
+    call: &Call,
+    image: &str,
+    kind: Transform,
+    thing: &Thing,
+    copies: &BTreeMap<usize, Arc<Thing>>,
+) -> starlark::Result<Kind> {
+    let of = |part: &Arc<Thing>| -> starlark::Result<Arc<Thing>> {
+        copies.get(&part.index).cloned().ok_or_else(|| {
+            call.fail(format!(
+                "the image `{image}` copies the {} `{}` without its part `{}`, a fault of \
+                 Ledare's",
+                thing.word(),
+                thing.name,
+                part.name
+            ))
+        })
+    };
+    let all = |parts: &[Arc<Thing>]| -> starlark::Result<Vec<Arc<Thing>>> {
+        parts.iter().map(&of).collect()
+    };
+    Ok(match &thing.kind {
+        Kind::Junction { layer, reaching } => Kind::Junction {
+            layer: layer.clone(),
+            reaching: *reaching,
+        },
+        Kind::Boundary { layer, edge } => Kind::Boundary {
+            layer: layer.clone(),
+            edge: edge.under(kind),
+        },
+        Kind::Via(v) => {
+            let on = match &v.on {
+                Some(on) => match copies.get(&on.index) {
+                    Some(copy) => Some(copy.clone()),
+                    None => {
+                        return Err(call.fail(format!(
+                            "the via `{}` lands on the collector `{}`, which the image's \
+                             things don't hold: copy a landing with its collector",
+                            thing.name, on.name
+                        )));
+                    }
+                },
+                None => None,
+            };
+            Kind::Via(Via {
+                bottom: v.bottom.clone(),
+                top: v.top.clone(),
+                at: v.at.as_ref().map(&of).transpose()?,
+                on,
+                cuts: v.cuts,
+            })
+        }
+        Kind::Segment(s) => Kind::Segment(Segment {
+            layer: s.layer.clone(),
+            start: of(&s.start)?,
+            end: of(&s.end)?,
+            way: s.way.under(kind),
+            width: s.width,
+            continues: s.continues,
+        }),
+        Kind::Access(a) => Kind::Access(Access {
+            terminal: of(&a.terminal)?,
+            landing: of(&a.landing)?,
+            escape: of(&a.escape)?,
+            side: a.side.under(kind),
+            envelope: all(&a.envelope)?,
+        }),
+        Kind::Collector(c) => Kind::Collector(Collector {
+            contacts: all(&c.contacts)?,
+            layer: c.layer.clone(),
+            members: all(&c.members)?,
+            spine: of(&c.spine)?,
+            taps: all(&c.taps)?,
+            accesses: all(&c.accesses)?,
+            buses: all(&c.buses)?,
+        }),
+        Kind::Terminal(_) | Kind::Bound { .. } | Kind::Image(_) => {
+            return Err(call.fail(format!(
+                "the image `{image}` can't copy the {} `{}`, a fault of Ledare's",
+                thing.word(),
+                thing.name
+            )));
+        }
+    })
+}
+
+/// The image's word.
+#[starlark_module]
+pub(crate) fn image_words(builder: &mut GlobalsBuilder) {
+    /// The image named `name` of `things`, a list, under `kind`,
+    /// "mirror_x", "mirror_y" or "half_turn": each of their terminals
+    /// attached to its image (`attach`, a dict), about the centre of two
+    /// terminals (`about`), free on the axes `free` (`Design.transform`).
+    /// Its `counterpart(thing)` is a thing's image.
+    fn image<'v>(
+        #[starlark(require = pos)] name: Value<'v>,
+        #[starlark(require = pos)] things: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = Call::new(eval);
+        let keywords = Keywords::new(kwargs);
+        known_keywords(
+            &call,
+            "image",
+            &keywords,
+            &["kind", "attach", "about", "free"],
+        )?;
+        let layout = Layout::of(call.host);
+        let (thing, vias) = {
+            let mut recorder = layout.recorder.borrow_mut();
+            let name = new_name(&call, &recorder.routing, name, "image")?;
+            let wanted = "a list of things that the image copies: nodes, segments, accesses and \
+                          collectors";
+            let source = things_in(&call, "things", things, wanted)?;
+            if source.is_empty() {
+                return Err(call.fail(format!("`things` holds none: {wanted}")));
+            }
+            if let Some(other) = source
+                .iter()
+                .find(|t| matches!(t.kind, Kind::Bound { .. } | Kind::Image(_)))
+            {
+                let why = if matches!(other.kind, Kind::Image(_)) {
+                    "an image's copies are its `counterpart`s"
+                } else {
+                    "a row's bound is the rows', which stays where they place it"
+                };
+                return Err(call.fail(format!(
+                    "`things` holds the {} `{}`: {wanted}, and {why}",
+                    other.word(),
+                    other.name
+                )));
+            }
+            let kind_value = required(&call, "image", &keywords, "kind")?;
+            let kinds = "\"mirror_x\", \"mirror_y\" or \"half_turn\", Stick's words for symmetry";
+            let transform = Transform::named(str_of(&call, "kind", kind_value, kinds)?)
+                .ok_or_else(|| call.fail(format!("`kind` is {}: {kinds}", kind_value.to_repr())))?;
+            let attach_value = required(&call, "image", &keywords, "attach")?;
+            let attaches = "a dict of each terminal of the things to its image, a terminal";
+            let Some(dict) = DictRef::from_value(attach_value) else {
+                return Err(call.fail(format!(
+                    "`attach` is {}: {attaches}",
+                    described(attach_value)
+                )));
+            };
+            let mut attach: Vec<(Arc<Thing>, Arc<Thing>)> = Vec::new();
+            for (key, value) in dict.iter() {
+                let a = terminal_of(&call, "attach", key)?;
+                let b = terminal_of(&call, "attach", value)?;
+                attach.push((a, b));
+            }
+            let about_value = required(&call, "image", &keywords, "about")?;
+            let abouts = "two terminals, a tuple, the centre of whose windows the image is about";
+            let Some((one, other)) = two(about_value) else {
+                return Err(call.fail(format!("`about` is {}: {abouts}", described(about_value))));
+            };
+            let about = (
+                terminal_of(&call, "about", one)?,
+                terminal_of(&call, "about", other)?,
+            );
+            let free_axes = match keywords.given("free") {
+                None => Vec::new(),
+                Some(value) => {
+                    let wanted = "a list of axes, \"x\" or \"y\", on which the centre is where the \
+                                  pairs put it";
+                    let mut axes = Vec::new();
+                    for word in strs(&call, "free", value, wanted)? {
+                        let axis = match word.as_str() {
+                            "x" => Axis::X,
+                            "y" => Axis::Y,
+                            _ => return Err(call.fail(format!("`free` holds {word:?}: {wanted}"))),
+                        };
+                        if !transform.reflects(axis) {
+                            return Err(call.fail(format!(
+                                "`free` holds {word:?}: {} doesn't reflect {word}, so it has no \
+                                 centre on that axis",
+                                transform.word()
+                            )));
+                        }
+                        if axes.contains(&axis) {
+                            return Err(call.fail(format!("`free` holds {word:?} twice")));
+                        }
+                        axes.push(axis);
+                    }
+                    axes
+                }
+            };
+            // Each of the things' terminals attached once, to distinct
+            // images.
+            let members = contents(&source);
+            let terminals: Vec<&Arc<Thing>> = members
+                .iter()
+                .filter(|t| matches!(t.kind, Kind::Terminal(_)))
+                .collect();
+            for (a, _) in &attach {
+                if !terminals.iter().any(|t| t.index == a.index) {
+                    return Err(call.fail(format!(
+                        "`attach` attaches the terminal `{}`, which none of the image's things \
+                         holds: it attaches each of their terminals once",
+                        a.name
+                    )));
+                }
+            }
+            for t in &terminals {
+                if !attach.iter().any(|(a, _)| a.index == t.index) {
+                    return Err(call.fail(format!(
+                        "`attach` leaves out the terminal `{}` of the image's things: it \
+                         attaches each of their terminals once",
+                        t.name
+                    )));
+                }
+            }
+            for (i, (a, b)) in attach.iter().enumerate() {
+                if let Some((c, _)) = attach[..i].iter().find(|(_, d)| d.index == b.index) {
+                    return Err(call.fail(format!(
+                        "`attach` attaches both `{}` and `{}` to `{}`: each terminal's image is \
+                         its own",
+                        c.name, a.name, b.name
+                    )));
+                }
+            }
+            // The copies, each after its parts' (a part's index is below
+            // its whole's), named after the image.
+            let routing = &mut recorder.routing;
+            let mut copies: BTreeMap<usize, Arc<Thing>> =
+                attach.iter().map(|(a, b)| (a.index, b.clone())).collect();
+            let mut order: Vec<&Arc<Thing>> = members
+                .iter()
+                .filter(|t| !copies.contains_key(&t.index))
+                .collect();
+            order.sort_by_key(|t| t.index);
+            for thing in &order {
+                let copy = format!("{name}.{}", thing.name);
+                free(
+                    &call,
+                    routing,
+                    &copy,
+                    &format!(", the image `{name}`'s copy of `{}`,", thing.name),
+                )?;
+            }
+            let mut vias = Vec::new();
+            for thing in order {
+                let kind = copy_of(&call, &name, transform, thing, &copies)?;
+                let copy = format!("{name}.{}", thing.name);
+                let what = format!(
+                    "the image of the {} `{}` under the image `{name}`",
+                    thing.word(),
+                    thing.name
+                );
+                let made = routing.make(copy, &call.place, what, kind);
+                if matches!(&made.kind, Kind::Via(v) if v.cuts.is_some()) {
+                    vias.push(made.clone());
+                }
+                copies.insert(thing.index, made);
+            }
+            let mut pairs: Vec<(Arc<Thing>, Arc<Thing>)> = Vec::new();
+            for member in &members {
+                let Some(copy) = copies.get(&member.index) else {
+                    return Err(fault(
+                        &call,
+                        &format!("the image `{name}` has no copy of `{}`", member.name),
+                    ));
+                };
+                pairs.push((member.clone(), copy.clone()));
+            }
+            let what = format!(
+                "the image `{name}`, {} of {} thing{}",
+                transform.word(),
+                source.len(),
+                if source.len() == 1 { "" } else { "s" }
+            );
+            let thing = routing.make(
+                name,
+                &call.place,
+                what,
+                Kind::Image(Image {
+                    transform,
+                    about,
+                    free: free_axes,
+                    pairs: pairs.clone(),
+                }),
+            );
+            routing.write(std::slice::from_ref(&thing));
+            let images: Vec<Arc<Thing>> = pairs.into_iter().map(|(_, b)| b).collect();
+            routing.write(&images);
+            vias.sort_by_key(|v| v.index);
+            (thing, vias)
+        };
+        state_cuts(&call, &vias)?;
+        Ok(handle(&thing, eval.heap()))
+    }
+}
+
+#[cfg(test)]
+#[path = "images_tests.rs"]
+mod tests;

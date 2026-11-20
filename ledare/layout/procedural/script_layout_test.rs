@@ -1,5 +1,5 @@
-//! Runs `script_layout` on a fixture that places its rows, which writes
-//! every output and exits 0; on one that fails, which writes nothing, prints
+//! Runs `script_layout` on a fixture that places its rows and routes them,
+//! which writes every output and exits 0; on one that fails, which writes nothing, prints
 //! its error at its place on stdout and exits 1, a gap past what the rows'
 //! placement holds among them; and with inputs that don't read, which it
 //! says on stderr, exiting 2.
@@ -100,10 +100,23 @@ fn main() {
     assert!(!rows.pins.is_empty());
     let expanded = Expanded::decode_from_slice(&read(&directory, "expanded.binpb"))
         .expect("a binary ledare.stick.Expanded");
-    assert!(expanded.graph.as_option().is_some());
+    let graph = expanded.graph.as_option().expect("a graph");
+    assert!(!graph.nodes.is_empty() && !graph.segments.is_empty());
+    assert!(!graph.correspondences.is_empty() && !graph.orders.is_empty());
+    // Each name of the graph with its place, the rows' bound that an order
+    // names among them.
+    assert!(
+        expanded.provenance.iter().any(|o| o.name == "row.tail"),
+        "{:?}",
+        expanded.provenance
+    );
     let text = String::from_utf8(read(&directory, "expanded.txt")).expect("UTF-8");
     assert!(text.starts_with("declarations:\n  frame \"\"\n"), "{text}");
-    assert!(text.contains(" at fixture_layout.star:6\n"), "{text}");
+    assert!(text.contains(" at fixture_layout.star:9\n"), "{text}");
+    assert!(
+        text.contains("  ground_pin: fixture_layout.star:16:12: the terminal `ground_pin`"),
+        "{text}"
+    );
     for (_, name) in OUTPUTS {
         std::fs::remove_file(directory.join(name)).expect("an output removed");
     }

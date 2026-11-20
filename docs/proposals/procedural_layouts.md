@@ -1,18 +1,20 @@
 # Proposal: procedural layouts in Starlark
 
-Status: proposed, decided; steps 1, 2, 3a and 3b are built: what the hosts
-share, the crate `procedural_host` (ledare/procedural/), on which the
-schematic's host runs; the rows' request and pairs' check in Rust, the crate
-`rows_inputs` (ledare/layout/rows/inputs.rs), which rows/inputs.py calls;
-`Layout.state`'s check, `statements::state_problem` (ledare/layout/state.rs),
-which `Layout.state` and `Snapshot.state` call through `_core`; Stick's rows
-step, `place_rows` (ledare/layout/rows/place_rows.rs), a program of Rust's; and
-the `Expanded`'s side of the host's output, `Origin.callers` in expansion.proto
-and the crate `expanded_text` (ledare/layout/stick/expansion/expanded_text.rs),
-its text's writer; and the host, the crate `procedural_layout` and its program
+Status: proposed, decided; steps 1, 2 and 3 are built: what the hosts share, the
+crate `procedural_host` (ledare/procedural/), on which the schematic's host
+runs; the rows' request and pairs' check in Rust, the crate `rows_inputs`
+(ledare/layout/rows/inputs.rs), which rows/inputs.py calls; `Layout.state`'s
+check, `statements::state_problem` (ledare/layout/state.rs), which
+`Layout.state` and `Snapshot.state` call through `_core`; Stick's rows step,
+`place_rows` (ledare/layout/rows/place_rows.rs), a program of Rust's; and the
+`Expanded`'s side of the host's output, `Origin.callers` in expansion.proto and
+the crate `expanded_text` (ledare/layout/stick/expansion/expanded_text.rs), its
+text's writer; and the host, the crate `procedural_layout` and its program
 `script_layout` (ledare/layout/procedural/), with the reading, the rows' words
-and `place_rows` ([As built (3b)](#as-built-3b)). The user settled every
-question that the proposal left open on 2026-11-19, as
+and `place_rows` ([As built (3b)](#as-built-3b)), and the routing's words,
+`image`, the orders, the statements and their checks, the checks after the run
+and the provenance with its callers ([As built (3c)](#as-built-3c)). The user
+settled every question that the proposal left open on 2026-11-19, as
 [The user's decisions](#the-users-decisions) records, each with its reason.
 
 ## Why
@@ -242,7 +244,11 @@ Its graph is, byte for byte, the one that the Python's `Design` writes after
 step 5a: the same calls in the same order, less the names that no message holds,
 the routing's, an export's and a group's. Step 5a puts the Python on a row of
 resistors first, as level 2 can't draw `Layout.resistors`
-([The ports in detail](#the-ports-in-detail)).
+([The ports in detail](#the-ports-in-detail)). Until then framework_tests'
+`voltage_divider_procedural_test` holds the script, as it stands here, to the
+Python's graph at both authored variants on each PDK, the Python's sources
+renamed to the rows' (`R0.a` to `chain.R0.a`, `body` to `chain.rail`), which
+step 5a drops.
 
 The double tail's harder parts, from a sketch of the whole, 426 lines where the
 Python is 757 (696 without its module's docstring), all as Buildifier formats
@@ -518,7 +524,13 @@ IR item that they write is graph.proto's, as `Design` writes it today:
 `envelope`, `Junction`s and `Via`s with `at`. The sketch's orders that run from
 the bottom up in the Python (`"bottom_to_top"`) run from the top down here
 (`above`, its items reversed), which step 6a makes of the Python first
-([The ports in detail](#the-ports-in-detail)).
+([The ports in detail](#the-ports-in-detail)). framework_tests'
+`double_tail_procedural_test` holds a script that has these excerpts as they
+stand here, and the rest of the construction between them, to the Python's
+graph, byte for byte, at the block's sizes on each PDK with the dummy switches
+and without, and at the five size variants of its variants check, which take the
+other side of each choice by the sizes; step 6b moves the script and the test
+into the block that it makes.
 
 ### What a script reads
 
@@ -631,11 +643,12 @@ would be stale after a second. So:
 | The rows' own problems, as the rows' crate finds them | the call, each problem after its row's line | the rows' words, as Python's `DeclarationError` renders them today, which step 2 writes in Rust |
 | The rows' pairs against the schematic's | the call, after the row's line | rows/inputs.py's `check_pairs`' words, which step 2 writes in Rust |
 
-The statements that the rows draw by, `least_spaces` of `"poly"` or `"diff"` and
-`single_cuts` of nets, come before `place_rows`, as Stick's `stick_declarations`
-writes them beside the rows' declarations (stick_expansion's `rows_statements`),
-after the parameters' own, which the host states first
-([The placement](#the-placement)).
+The statements that the rows draw by, `least_spaces` of `"poly"` or `"diff"`,
+come before `place_rows`, as Stick's `stick_declarations` writes them beside the
+rows' declarations (stick_expansion's `rows_statements`), after the parameters'
+own, their single cuts among them, which the host states first
+([The placement](#the-placement)); a script states no single cuts
+([Statements](#statements)).
 
 #### The rows' value
 
@@ -1421,10 +1434,11 @@ order, an image of an image, every check, the placement's refusals, a passive
 row's among them at its line (a row of resistors of two sizes), a statement that
 passes alone and fails against the circuit
 (`spacing(["typo"], ["vss"], times = 2)`), the rows (`least_spaces` of `"poly"`
-after `place_rows`) or another statement (a net shielded twice; a net's single
-cuts without its image's, failing after the run), a parameters' statement that
-fails, Starlark's own errors, and the bounds. Beside them, `script_layout_test`
-runs the program on a fixture that places and routes, on one that fails, and on
+after `place_rows`) or another statement (a net shielded twice; a net's
+relaxation without its image's, failing after the run), a parameters' statement
+that fails (a net's single cuts without its image's, before the script runs),
+Starlark's own errors, and the bounds. Beside them, `script_layout_test` runs
+the program on a fixture that places and routes, on one that fails, and on
 inputs that don't read.
 
 A fixture whose name starts with `each_pdk_` runs on each PDK, with that PDK's
@@ -1482,6 +1496,98 @@ outputs hold no reading but the rows' declarations.
   electrical.py's by the circuit parity test, whose answers gain each mirror
   parasitics declaration's coverage of the pairs of the nets that it names.
 
+### As built (3c)
+
+- **The routing's things are Rust records of the host's, each part made before
+  its whole,** a collector's vias, escapes, accesses and buses before the
+  collector, an image's copies before the image, so that a part's index is below
+  its whole's; a handle holds its thing, its attributes read from it (a
+  terminal's `name`, `source`, `net`, `layer` and `rect`; a junction's `name`,
+  `layer` and `reaching`; a via's `name`, `bottom`, `top` and `at`; a boundary's
+  `name`, `layer` and `side`; a segment's `name`, `layer`, `start`, `end`,
+  `direction`, `width` and `continues`; an access's `name`, `terminal`,
+  `landing`, `escape` and `side`; a collector's `name`, `layer`, `taps`,
+  `spine`, `accesses` and `buses`; a bound's `name` and `row`; an image's `name`
+  and `kind`), and it compares and hashes by its thing. Every traversal of the
+  things, their writing into the graph, an image's copying and a thing's drop,
+  walks them with a stack of its own, never Rust's, as a via may stand at a via
+  that stands at a via as deep as a script makes them.
+- **A thing's name is any str of one character or more that doesn't begin with
+  `$`,** as `Design`'s was, not a label's form (`file_format::is_name`), which a
+  row's name is: a composite's parts and the ports' graphs hold dots,
+  `R0.b.left` and `outp_n.collect.via0`, which the graphs' parity needs. One
+  name space holds the graph's names, the collectors' and the rows' bounds', and
+  a name given twice is refused at the second call, naming the first's line.
+- **`contacts` and `gate` take a row's contacts left to right as Stick's
+  expansion selects them,** by their windows' centres, and refuse a net that the
+  row places none of, as Stick's does, a tap row's naming its rail's pin, and a
+  passive row's gates. A terminal that the script made of a contact's name, at
+  the contact, with its native area True or `"auto"`, is the contact's, as
+  `Design.bundle` takes it; one of another source or whose native area is off is
+  refused. **`bound`** names the rows' bound of the row, the object
+  `row.<name>`, whose provenance is the row's word's place, written where an
+  order first names it, as Stick's expansion writes a band's.
+- **An order is one `SpatialOrder` of its things, each once,** `own` false and
+  `label` empty as `Design`'s orders, named `name`, or else by its text,
+  `left_of(a, b, c)`, with `, layers = [m2]` where it names layers; a thing that
+  it names twice, next to each other or apart, is refused at its call, as Stick
+  refuses its statement of one thing twice and the lowering an order of repeated
+  objects.
+- **An image's copies are written after its correspondence in the order of their
+  things' contents,** `Design`'s `contents` of the list, each point's pair among
+  the correspondence's; it takes nodes, segments, accesses and collectors, and
+  refuses a row's bound, which stays where the rows place it, and an image,
+  whose copies are its `counterpart`s.
+- **A spacing, a width and a same metal write their graph's item named and
+  labelled by the statement's text, as statements.py writes it**
+  (`spacing("outp", "outn", times=2)`), beside the layout's statement: a
+  diagram's are named by the text that Stick's printer writes of its line, and a
+  call of a script's has no such text. `width` of None states nothing, and
+  `cut_choices` takes `"heuristic"` alone, as Stick's do; a width's layers are
+  as written, one repeated and out of order too, as Stick writes them, where
+  `Design.width` wrote them sorted, each once, of the same meaning, a parity
+  exception, which //ledare/layout/stick:procedural_comparisons_test pins with
+  the statements that the two formats share; `abut` refuses a call of no edge;
+  `order` and `side` take handles, a node, a segment or a row's bound, and
+  `side`'s `other` the str `"existing geometry"` too. A `least_spaces` of
+  `"poly"` or `"diff"` goes among the statements that the rows draw by, and is
+  refused after `place_rows` in the host's words.
+- **`pins_at` takes the parameters' `ledare.EdgePin`s as `p()` reads them, each
+  checked at its call as `Layout.pins_at` checks it,** a port of the module's
+  that declares an edge, placed once over every call, its place stated and on
+  the grid, by `statements::pin_problem` and `pin_grid_problem`, which
+  `Layout.pins_at` now calls through `_core`, one implementation, so that the
+  drawing step's refuses none of them at no place of the script's. Two parity
+  exceptions with the Python's own check, which no layout meets: a place beyond
+  what an i64 of nm holds raises an `OverflowError` at `Layout.pins_at`'s
+  boundary with `_core`, where the Python said that `at.um = 1e20` was off the
+  grid and took an `at.um` of 2^60 on it (routing/pictures/supplies_test.py pins
+  the first); and a grid of 0 nm, which no PDK has, isn't checked, where the
+  Python's `%` raised.
+- **A script's statements are checked at their calls but for the images' checks,
+  which the host makes after the run,** at the word of the statement that they
+  refuse (`statements::stating_but_images`, `images_problem`): a script may
+  state a net's image after the net. The parameters' statements are checked
+  whole before the script runs, as `LayoutGenerator.draw` states them, so a
+  parameters' single cuts without its image's is refused there, naming its
+  field; and as a script states no single cuts, the fixture that fails after the
+  run is a relaxation's.
+- **A via's two cuts are checked at the call of the word that makes it,** a
+  statement of the via's two cuts on its axis, an image's copy's at the image's,
+  so that one that the parameters' single cuts name is refused there; the
+  `Expanded` holds one statement of each axis, after the script's others, its
+  vias in the order of their calls, where Stick sorts each statement's.
+- **The check after the run that something of the graph meets every terminal**
+  takes a segment's end, an access's terminal, a via's `at` and an export.
+- **The nearest name, `procedural_host::nearest`,** moved out of the schematic's
+  host, which names a net so, as the layout's names a row and a rows' pin; and
+  `expanded_text` writes an order's and a pad's side's statements, which a
+  diagram states none of.
+- **The fixtures' circuit's matched pair asks for the same metal and for no
+  unrelated conductors,** for `same_metal` and `allow_unrelated_conductors`, its
+  outputs' ports declare the cell's top edge and the parameters state their
+  pins' places, for `pins_at`; 3b's fixtures give what they gave.
+
 ## Step 4 in detail
 
 - **`ledare_block`** takes `layout = "<name>.star"`; `_block` fails at analysis
@@ -1495,6 +1601,11 @@ outputs hold no reading but the rows' declarations.
 - **The drawing side of 3a's provenance:** diagram.py's `located` renders each
   place's callers after it, `called here`, which a diagram's places, without
   callers, render as before.
+- **The `Expanded`'s statements are stated in one `Layout.state` call,** as
+  `diagram.draw` states a diagram's: the host checks a script's statements'
+  images after its run, of all of them (As built (3c)), so a net's relaxation
+  and its image's, stated by two calls of the script's, pass `Layout.state`
+  together, where the first stated alone would fail.
 - **`ScriptLayout`** and the reference `script:`, with its schematic generator,
   label, script, descriptor set, PDKs and the host's path, which
   ledare/layout/references.py gives as what draws (`child_cells.Drawer`); a

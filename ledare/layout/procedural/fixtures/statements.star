@@ -1,0 +1,37 @@
+"""Every statement's word: the rows' poly figures at the least, before the
+rows, then a spacing, a width on m2 and one on every metal, the same metal
+over the matched pair, a relaxation of the outputs' spaces on m2, a row
+kept clear and a span of two, a shield, unrelated conductors allowed over
+the pair, the edges that the cell abuts, the pins' places, the heuristic
+cuts' choice, an order of two landings and a pad's side of a row's bound
+and of the existing geometry."""
+
+least_spaces(layers = ["poly"], why = "the fixtures' rows keep the PDK's least poly space")
+place_rows([
+    rail("top", "vdd"),
+    row("loads", "M3 M4", sd = "down"),
+    row("pair", "M1 M2", sd = "up"),
+    row("tail", "M0", sd = "up"),
+    rail("ground", "vss"),
+])
+
+spacing(["outp"], ["outn"], times = 2)
+width(["outp", "outn"], 400, layers = ["m2"])
+width(["bias"], 300)
+same_metal(["M1", "M2"], coverage = "equal")
+least_spaces(nets = ["outp", "outn"], layers = ["m2"], why = "the outputs' tracks are dense")
+clear("tail")
+clear("loads", last = "pair")
+shield("bias", by = "vss")
+allow_unrelated_conductors(["M1", "M2"], why = "the fixtures' pair allows them")
+abut("top", "bottom")
+abut("top")
+pins_at(p().pins)
+cut_choices("heuristic")
+[outp] = contacts("pair", "outp")
+[outn] = contacts("pair", "outn")
+left = access("outn_reach", outn, layer = "m2", side = "up")
+right = access("outp_reach", outp, layer = "m2", side = "up")
+order(left.landing, right.landing, "left of", layers = ["m2"])
+side(left.landing, bound("pair"), "above", layer = "m2")
+side(right.landing, "existing geometry", "above", layer = "m2", shape = 0)

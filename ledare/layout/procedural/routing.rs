@@ -1,0 +1,1469 @@
+//! The routing's words, as `#[starlark_module]` functions
+//! (proposals/procedural_layouts.md, "The routing"): each makes the things
+//! that `Design`'s method of the same use made, records them
+//! ([`Routing`](crate::things::Routing)) and writes them into the graph in
+//! the order of its calls, and gives their handles (handles.rs).
+//!
+//! - `terminal`, `contacts` and `gate`: nodes at the rows' pins, `Design.pin`
+//!   and Stick's words for a row's contacts and gate straps, each contact a
+//!   terminal named by its source, once however many calls name it.
+//! - `bound`: a row's bound, the rows' object that orders name.
+//! - `junction`, `boundary`, `via` and `land`: the other nodes.
+//! - `segment`: `Design.wire`, one straight segment between two points.
+//! - `access` and `collect`: `Design.access` and `Design.collect`, named as
+//!   they name their parts.
+//! - `image`, images.rs': `Design.transform`, the image of a list of things
+//!   under a transform, each of their terminals attached to its image.
+//! - `export`, `left_of` and `above`: a port's pin, and Stick's orders of
+//!   two things or more.
+//!
+//! Each refuses at its call what `Design`'s method refused, in the host's
+//! words, and what the placed rows lack, naming the nearest; a via's
+//! `cuts` is stated as `two_cuts` at the call (stating.rs).
+
+use std::sync::Arc;
+
+use buffa::EnumValue;
+use cell_rust_proto::ledare::Rect;
+use graph_rust_proto::ledare::routing::{Export, SpatialOrder, spatial_order};
+use placed_rust_proto::ledare::rows::contact::Kind as ContactKind;
+use placed_rust_proto::ledare::rows::object::Role;
+use procedural_host::{
+    Call, Keywords, Place, bool_of, described, known_keywords, listed, nearest, no_keywords,
+    str_of, strs,
+};
+use rows::declarations::CellRow;
+use rows::native::Native;
+use starlark::environment::GlobalsBuilder;
+use starlark::eval::Evaluator;
+use starlark::starlark_module;
+use starlark::values::Value;
+use starlark::values::dict::DictRef;
+use starlark::values::list::{AllocList, ListRef};
+use starlark::values::tuple::{TupleRef, UnpackTuple};
+
+use crate::handles::{handle, thing_of};
+use crate::host::Layout;
+use crate::recorder::{Declared, Placed};
+use crate::stating::state_cuts;
+use crate::things::{
+    Access, Area, Axis, Collector, Edge, Kind, Routing, Segment, Terminal, Thing, Via, Way, origin,
+};
+use crate::words::int_of;
+
+/// The placed rows, `placed`, which `word` reads; refused before
+/// `place_rows`.
+pub(crate) fn rows_placed<'r>(
+    call: &Call,
+    placed: &'r Option<Placed>,
+    word: &str,
+) -> starlark::Result<&'r Placed> {
+    placed.as_ref().ok_or_else(|| {
+        call.fail(format!(
+            "`{word}` reads the placed rows: call `place_rows` first"
+        ))
+    })
+}
+
+/// A fault of Ledare's, which no script's input reaches: the call's failure
+/// that says so.
+pub(crate) fn fault(call: &Call, what: &str) -> starlark::Error {
+    call.fail(format!("{what}, a fault of Ledare's"))
+}
+
+/// The line of `place`, as a refusal names it.
+fn line(call: &Call, place: &Place) -> u32 {
+    call.line(place)
+}
+
+/// Refuses `name`, which `of` says what it names, where a call took it
+/// already.
+pub(crate) fn free(call: &Call, routing: &Routing, name: &str, of: &str) -> starlark::Result<()> {
+    match routing.named(name) {
+        Some(place) => Err(call.fail(format!(
+            "the name `{name}`{of} is given twice, first at line {}",
+            line(call, place)
+        ))),
+        None => Ok(()),
+    }
+}
+
+/// A new thing's name, the argument `name`, of a `word`: a str of one
+/// character or more that doesn't begin with `$`, the lowering's own, and
+/// that no call took.
+pub(crate) fn new_name(
+    call: &Call,
+    routing: &Routing,
+    value: Value,
+    word: &str,
+) -> starlark::Result<String> {
+    let name = str_of(call, "name", value, &format!("the {word}'s name, a str"))?;
+    if name.is_empty() {
+        return Err(call.fail(format!(
+            "`name` is \"\": a {word}'s name is a str of one character or more"
+        )));
+    }
+    if name.starts_with('$') {
+        return Err(call.fail(format!(
+            "`name` is {}: a name that begins with `$` is the lowering's own",
+            value.to_repr()
+        )));
+    }
+    free(call, routing, name, "")?;
+    Ok(name.to_string())
+}
+
+/// The PDK's metals, bottom up.
+fn metals<'a>(call: &Call<'a, '_>) -> &'a [String] {
+    &Layout::of(call.host).inputs.tech().pdk().layout.metals
+}
+
+/// The metal of the argument `argument`, one of the PDK's, and its place
+/// among them, bottom up.
+fn metal(call: &Call, argument: &str, value: Value) -> starlark::Result<(String, usize)> {
+    let all = metals(call);
+    let pdk = Layout::of(call.host).inputs.tech().name();
+    let wanted = format!("a metal of {pdk}'s, {}", listed(all));
+    let name = str_of(call, argument, value, &wanted)?;
+    match all.iter().position(|m| m == name) {
+        Some(at) => Ok((name.to_string(), at)),
+        None => Err(call.fail(format!("`{argument}` is {}: {wanted}", value.to_repr()))),
+    }
+}
+
+/// The place of `layer` among the PDK's metals, where it is one.
+fn rank(call: &Call, layer: &str) -> Option<usize> {
+    metals(call).iter().position(|m| m == layer)
+}
+
+/// The keyword `keyword` of a call of `word`, which the word requires.
+pub(crate) fn required<'v>(
+    call: &Call,
+    word: &str,
+    keywords: &Keywords<'v>,
+    keyword: &str,
+) -> starlark::Result<Value<'v>> {
+    keywords
+        .get(keyword)
+        .ok_or_else(|| call.fail(format!("`{word}` takes `{keyword} = `, which is left out")))
+}
+
+/// The thing of the argument `argument`, a handle of one of `kinds`, which
+/// `wanted` says.
+fn thing_among(
+    call: &Call,
+    argument: &str,
+    value: Value,
+    kinds: &[&str],
+    wanted: &str,
+) -> starlark::Result<Arc<Thing>> {
+    match thing_of(value) {
+        Some(thing) if kinds.contains(&thing.word()) => Ok(thing),
+        Some(thing) => Err(call.fail(format!(
+            "`{argument}` is the {} `{}`: {wanted}",
+            thing.word(),
+            thing.name
+        ))),
+        None => Err(call.fail(format!("`{argument}` is {}: {wanted}", described(value)))),
+    }
+}
+
+/// The kinds of the points, the nodes that a segment ends at.
+const POINTS: [&str; 4] = ["terminal", "junction", "via", "boundary"];
+
+/// What a point is, as a refusal says it.
+const POINT: &str = "a point, a terminal, a junction, a via or a boundary";
+
+/// The point of the argument `argument`.
+fn point(call: &Call, argument: &str, value: Value) -> starlark::Result<Arc<Thing>> {
+    thing_among(call, argument, value, &POINTS, POINT)
+}
+
+/// The terminal of the argument `argument`.
+pub(crate) fn terminal_of(
+    call: &Call,
+    argument: &str,
+    value: Value,
+) -> starlark::Result<Arc<Thing>> {
+    thing_among(
+        call,
+        argument,
+        value,
+        &["terminal"],
+        "a terminal, of `terminal(...)`, `contacts(...)` or `gate(...)`",
+    )
+}
+
+/// The way of the argument `argument`, one of `ways`, which `wanted` says.
+fn way_of(
+    call: &Call,
+    argument: &str,
+    value: Value,
+    ways: &[Way],
+    wanted: &str,
+) -> starlark::Result<Way> {
+    let word = str_of(call, argument, value, wanted)?;
+    match Way::named(word).filter(|way| ways.contains(way)) {
+        Some(way) => Ok(way),
+        None => Err(call.fail(format!("`{argument}` is {}: {wanted}", value.to_repr()))),
+    }
+}
+
+/// The side that an escape leaves its terminal on.
+const SIDES: &str = "\"up\" or \"down\", the side that the escape leaves its terminal on";
+
+/// The axis of a via's two cuts that the keyword `cuts` states, None where
+/// it is absent or None, for the lowering's choice.
+pub(crate) fn cuts_of(call: &Call, keywords: &Keywords) -> starlark::Result<Option<Axis>> {
+    let Some(value) = keywords.given("cuts") else {
+        return Ok(None);
+    };
+    let wanted = "\"two_x\" or \"two_y\", a via's room for two cuts side by side or one above \
+                  the other, or None for the lowering's choice";
+    match str_of(call, "cuts", value, wanted)? {
+        "two_x" => Ok(Some(Axis::X)),
+        "two_y" => Ok(Some(Axis::Y)),
+        "one" => Err(call.fail(
+            "`cuts` is \"one\": a script's block states its single cuts in its parameters, as a \
+             layout generator's does, so that its sign-off lists each with its reason",
+        )),
+        _ => Err(call.fail(format!("`cuts` is {}: {wanted}", value.to_repr()))),
+    }
+}
+
+/// The rows' pin `source` of the placed rows: its net, its metal and its
+/// window; or the call's failure, naming the nearest.
+fn pin_of(call: &Call, placed: &Placed, source: &str) -> starlark::Result<(String, String, Rect)> {
+    let found = placed.rows.pins.iter().find(|pin| pin.name == source);
+    let Some(pin) = found else {
+        let near = nearest(source, placed.rows.pins.iter().map(|p| p.name.as_str()));
+        let hint = match near {
+            Some(near) => format!(": the nearest is `{near}`"),
+            None => ": `place_rows`' value's `pins` names each".to_string(),
+        };
+        return Err(call.fail(format!(
+            "`source` is {source:?}, which is no pin of the placed rows{hint}"
+        )));
+    };
+    let shape = pin.shape.as_option().cloned().unwrap_or_default();
+    let rect = shape.rect.as_option().cloned().unwrap_or_default();
+    Ok((shape.net, shape.layer, rect))
+}
+
+/// The placed row named `row`, the argument `row`, of `placed`, with its
+/// declaration among `declared`; or the call's failure, naming the nearest.
+fn placed_row<'r>(
+    call: &Call,
+    placed: &'r Placed,
+    declared: &'r [Declared],
+    value: Value,
+) -> starlark::Result<(&'r placed_rust_proto::ledare::rows::Row, &'r Declared)> {
+    let name = str_of(call, "row", value, "a row's name, a str")?;
+    let row = placed.rows.rows.iter().find(|r| r.name == name);
+    let declared = declared.iter().find(|d| d.name == name);
+    match (row, declared) {
+        (Some(row), Some(declared)) => Ok((row, declared)),
+        _ => {
+            let names = placed.rows.rows.iter().map(|r| r.name.as_str());
+            let hint = match nearest(name, names) {
+                Some(near) => format!("the nearest is `{near}`"),
+                None => format!(
+                    "they are {}",
+                    listed(
+                        &placed
+                            .rows
+                            .rows
+                            .iter()
+                            .map(|r| r.name.as_str())
+                            .collect::<Vec<_>>()
+                    )
+                ),
+            };
+            Err(call.fail(format!(
+                "`row` is {name:?}, which is no row of the placed rows: {hint}"
+            )))
+        }
+    }
+}
+
+/// Whether `declared` is a row of resistors or a capacitor.
+fn passive(declared: &Native) -> bool {
+    matches!(declared, Native::Resistors(_) | Native::Capacitors(_))
+}
+
+/// The terminals of `row`'s contacts of `kind` on `net`, left to right, as
+/// `contacts` and `gate` give them: each the one that an earlier call made
+/// of its contact, or a new one, named by its source, its native area
+/// `auto` where it is a transistor's, as a bundle's, else off, as Stick's
+/// expansion makes a contact's pin.
+fn contact_terminals<'v>(
+    call: Call,
+    word: &str,
+    row: Value<'v>,
+    net: Value<'v>,
+    kwargs: DictRef<'v>,
+    gates: bool,
+    eval: &mut Evaluator<'v, '_, '_>,
+) -> starlark::Result<Value<'v>> {
+    no_keywords(&call, word, kwargs)?;
+    let layout = Layout::of(call.host);
+    let made = {
+        let mut borrowed = layout.recorder.borrow_mut();
+        let recorder = &mut *borrowed;
+        let rows = rows_placed(&call, &recorder.placed, word)?;
+        let (placed, declared) = placed_row(&call, rows, &recorder.rows, row)?;
+        let declared = &declared.row;
+        let net = str_of(&call, "net", net, "a net's name, a str")?;
+        let transistor = !passive(declared);
+        let row_kind = match declared {
+            Native::Resistors(_) => "row of resistors",
+            Native::Capacitors(_) => "row of a capacitor",
+            Native::Cell(CellRow::Taps(_)) => "row of taps",
+            Native::Cell(CellRow::Transistors(_)) => "row of transistors",
+            Native::Other(_) => "row",
+        };
+        if gates && !transistor {
+            return Err(call.fail(format!(
+                "`{}` is a {row_kind}, which has no gates",
+                placed.name
+            )));
+        }
+        let kind = match (gates, transistor) {
+            (true, _) => ContactKind::GATE,
+            (false, true) => ContactKind::SD,
+            (false, false) => ContactKind::TERMINAL,
+        };
+        let what = match (gates, transistor) {
+            (true, _) => "gate straps",
+            (false, true) => "contacts",
+            (false, false) => "terminals",
+        };
+        let mut found: Vec<&placed_rust_proto::ledare::rows::Contact> = placed
+            .contacts
+            .iter()
+            .filter(|c| {
+                c.kind.as_known() == Some(kind) && c.shape.as_option().is_some_and(|s| s.net == net)
+            })
+            .collect();
+        found.sort_by_key(|c| {
+            let w = c
+                .shape
+                .as_option()
+                .and_then(|s| s.rect.as_option())
+                .cloned();
+            w.map_or(0, |w| i128::from(w.x0) + i128::from(w.x1))
+        });
+        if found.is_empty() {
+            let hint = if matches!(declared, Native::Cell(CellRow::Taps(_))) {
+                format!(
+                    ": a terminal of its rail's pin, `{}.rail`, joins it",
+                    placed.name
+                )
+            } else {
+                String::new()
+            };
+            return Err(call.fail(format!(
+                "the {what} of `{}` on {net:?} are none as the rows are placed{hint}",
+                placed.name
+            )));
+        }
+        let names: Vec<String> = found.iter().map(|c| c.name.clone()).collect();
+        let set = format!("the {what} of `{}` on {net:?}", placed.name);
+        let mut made = Vec::new();
+        let routing = &mut recorder.routing;
+        for source in names {
+            if let Some(thing) = routing.contacts.get(&source) {
+                made.push(thing.clone());
+                continue;
+            }
+            // A terminal that the script made of the contact's name, at the
+            // contact, its native area True or "auto", is the contact's, as
+            // `Design.bundle` takes it.
+            let declared = routing.thing(&source).cloned();
+            if let Some(thing) = declared {
+                let fits = matches!(
+                    &thing.kind,
+                    Kind::Terminal(t) if t.source == source && t.area != Area::Off
+                );
+                if !fits {
+                    return Err(call.fail(format!(
+                        "the name `{source}`, which `{word}` gives the contact's terminal, by \
+                         its source, is the {} of line {}: a terminal of it is the contact's \
+                         where it stands at the contact with its native area True or \"auto\"",
+                        thing.word(),
+                        call.line(&thing.place)
+                    )));
+                }
+                routing.contacts.insert(source, thing.clone());
+                made.push(thing);
+                continue;
+            }
+            free(
+                &call,
+                routing,
+                &source,
+                &format!(", which `{word}` gives the contact's terminal, by its source,"),
+            )?;
+            let (net, layer, rect) = pin_of(&call, rows, &source)?;
+            let terminal = Terminal {
+                source: source.clone(),
+                area: if transistor { Area::Auto } else { Area::Off },
+                net,
+                layer,
+                rect,
+            };
+            let thing = routing.make(
+                source.clone(),
+                &call.place,
+                format!("one of {set}"),
+                Kind::Terminal(terminal),
+            );
+            routing.contacts.insert(source, thing.clone());
+            made.push(thing);
+        }
+        routing.write(&made);
+        made
+    };
+    let heap = eval.heap();
+    Ok(heap.alloc(AllocList(made.iter().map(|t| handle(t, heap)))))
+}
+
+/// Records an order of `items` in `direction`, which `word` states, on
+/// `layers`, named `name` or else by its text.
+fn order<'v>(
+    word: &str,
+    direction: spatial_order::Direction,
+    args: UnpackTuple<Value<'v>>,
+    kwargs: DictRef<'v>,
+    eval: &mut Evaluator<'v, '_, '_>,
+) -> starlark::Result<Value<'v>> {
+    let call = Call::new(eval);
+    let keywords = Keywords::new(kwargs);
+    known_keywords(&call, word, &keywords, &["layers", "name"])?;
+    if args.items.len() < 2 {
+        return Err(call.fail(format!(
+            "`{word}` orders two things or more, and is given {}",
+            args.items.len()
+        )));
+    }
+    let wanted = "a node, a segment or a row's bound, which an order places";
+    let mut items: Vec<Arc<Thing>> = Vec::new();
+    for (i, value) in args.items.iter().enumerate() {
+        let argument = format!("thing {}", i + 1);
+        let kinds = [
+            "terminal", "junction", "via", "boundary", "segment", "bound",
+        ];
+        let item = thing_among(&call, &argument, *value, &kinds, wanted)?;
+        // Each once, as Stick's `left_of` and `above` name two things and
+        // the lowering refuses an order of repeated objects.
+        if let Some(first) = items.iter().position(|t| t.index == item.index) {
+            return Err(call.fail(format!(
+                "`{word}` names the {} `{}` twice, as its things {} and {}: an order places \
+                 each thing once",
+                item.word(),
+                item.name,
+                first + 1,
+                i + 1
+            )));
+        }
+        items.push(item);
+    }
+    let layers = match keywords.given("layers") {
+        None => Vec::new(),
+        Some(value) => strs(
+            &call,
+            "layers",
+            value,
+            "a list of layers' names, each a str",
+        )?,
+    };
+    let names: Vec<&str> = items.iter().map(|t| t.name.as_str()).collect();
+    let layout = Layout::of(call.host);
+    let mut recorder = layout.recorder.borrow_mut();
+    let name = match keywords.given("name") {
+        Some(value) => new_name(&call, &recorder.routing, value, "order")?,
+        None => {
+            let on = if layers.is_empty() {
+                String::new()
+            } else {
+                format!(", layers = [{}]", layers.join(", "))
+            };
+            let text = format!("{word}({}{on})", names.join(", "));
+            free(&call, &recorder.routing, &text, ", an order's by its text,")?;
+            text
+        }
+    };
+    let routing = &mut recorder.routing;
+    for item in &items {
+        if matches!(item.kind, Kind::Bound { .. }) {
+            routing.name_object(item);
+        }
+    }
+    let way = if direction == spatial_order::Direction::LEFT_TO_RIGHT {
+        "left to right"
+    } else {
+        "from the top down"
+    };
+    routing.graph.orders.push(SpatialOrder {
+        direction: EnumValue::from(direction),
+        items: names.iter().map(|n| n.to_string()).collect(),
+        name: name.clone(),
+        layers,
+        ..Default::default()
+    });
+    let what = format!("the order `{name}` of {}, {way}", listed(&names));
+    routing.orders.push(origin(&name, &call.place, &what));
+    routing.names.insert(name, call.place.clone());
+    Ok(Value::new_none())
+}
+
+/// The things of `list`, the argument `argument`, each a handle.
+pub(crate) fn things_in(
+    call: &Call,
+    argument: &str,
+    value: Value,
+    wanted: &str,
+) -> starlark::Result<Vec<Arc<Thing>>> {
+    let Some(list) = ListRef::from_value(value) else {
+        return Err(call.fail(format!("`{argument}` is {}: {wanted}", described(value))));
+    };
+    list.content()
+        .iter()
+        .map(|item| {
+            thing_of(*item).ok_or_else(|| {
+                call.fail(format!("`{argument}` holds {}: {wanted}", described(*item)))
+            })
+        })
+        .collect()
+}
+
+/// The two values of `value`, a tuple or a list of two.
+pub(crate) fn two<'v>(value: Value<'v>) -> Option<(Value<'v>, Value<'v>)> {
+    let items: Vec<Value> = match (TupleRef::from_value(value), ListRef::from_value(value)) {
+        (Some(tuple), _) => tuple.content().to_vec(),
+        (_, Some(list)) => list.content().to_vec(),
+        _ => return None,
+    };
+    match items[..] {
+        [a, b] => Some((a, b)),
+        _ => None,
+    }
+}
+
+/// The routing's words.
+#[starlark_module]
+pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
+    /// A node named `name` at the placed rows' pin `source`, its native
+    /// area off, True for required or "auto" (`Design.pin`).
+    fn terminal<'v>(
+        #[starlark(require = pos)] name: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = Call::new(eval);
+        let keywords = Keywords::new(kwargs);
+        known_keywords(&call, "terminal", &keywords, &["source", "native_area"])?;
+        let layout = Layout::of(call.host);
+        let thing = {
+            let mut borrowed = layout.recorder.borrow_mut();
+            let recorder = &mut *borrowed;
+            let rows = rows_placed(&call, &recorder.placed, "terminal")?;
+            let name = new_name(&call, &recorder.routing, name, "terminal")?;
+            let source = required(&call, "terminal", &keywords, "source")?;
+            let source = str_of(&call, "source", source, "a pin of the placed rows, a str")?;
+            let area = match keywords.given("native_area") {
+                None => Area::Off,
+                Some(value) if value.unpack_bool() == Some(false) => Area::Off,
+                Some(value) if value.unpack_bool() == Some(true) => Area::Required,
+                Some(value) if value.unpack_str() == Some("auto") => Area::Auto,
+                Some(value) => {
+                    return Err(call.fail(format!(
+                        "`native_area` is {}: False, True or \"auto\"",
+                        value.to_repr()
+                    )));
+                }
+            };
+            let (net, layer, rect) = pin_of(&call, rows, source)?;
+            let what = format!("the terminal `{name}`, at the rows' pin `{source}`");
+            let thing = recorder.routing.make(
+                name,
+                &call.place,
+                what,
+                Kind::Terminal(Terminal {
+                    source: source.to_string(),
+                    area,
+                    net,
+                    layer,
+                    rect,
+                }),
+            );
+            recorder.routing.write(std::slice::from_ref(&thing));
+            thing
+        };
+        Ok(handle(&thing, eval.heap()))
+    }
+
+    /// The row `row`'s source and drain contacts on `net`, left to right,
+    /// each a terminal named by its source; of a passive row, its
+    /// terminals on `net`.
+    fn contacts<'v>(
+        #[starlark(require = pos)] row: Value<'v>,
+        #[starlark(require = pos)] net: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = Call::new(eval);
+        contact_terminals(call, "contacts", row, net, kwargs, false, eval)
+    }
+
+    /// The row `row`'s gate straps on `net`, left to right, each a
+    /// terminal named by its source.
+    fn gate<'v>(
+        #[starlark(require = pos)] row: Value<'v>,
+        #[starlark(require = pos)] net: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = Call::new(eval);
+        contact_terminals(call, "gate", row, net, kwargs, true, eval)
+    }
+
+    /// The row `row`'s bound, the rows' object that stands for its own
+    /// layers, which orders name.
+    fn bound<'v>(
+        #[starlark(require = pos)] row: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = Call::new(eval);
+        no_keywords(&call, "bound", kwargs)?;
+        let layout = Layout::of(call.host);
+        let thing = {
+            let mut borrowed = layout.recorder.borrow_mut();
+            let recorder = &mut *borrowed;
+            let rows = rows_placed(&call, &recorder.placed, "bound")?;
+            let (placed, declared) = placed_row(&call, rows, &recorder.rows, row)?;
+            let row = placed.name.clone();
+            let routing = &mut recorder.routing;
+            if let Some(thing) = routing.bounds.get(&row) {
+                thing.clone()
+            } else {
+                let object = rows
+                    .rows
+                    .objects
+                    .iter()
+                    .find(|o| o.row == row && o.role.as_known() == Some(Role::BOUND));
+                let Some(object) = object else {
+                    return Err(call.fail(format!("the rows place `{row}` with no bound")));
+                };
+                let name = object.name.clone();
+                free(&call, routing, &name, ", the rows' bound of the row,")?;
+                let what = format!("the bound of the row `{row}`, as the rows place it");
+                let thing = routing.make(
+                    name,
+                    &declared.place,
+                    what,
+                    Kind::Bound { row: row.clone() },
+                );
+                routing.bounds.insert(row, thing.clone());
+                thing
+            }
+        };
+        Ok(handle(&thing, eval.heap()))
+    }
+
+    /// A node named `name` on `layer`, where segments turn or branch;
+    /// `reaching`, the end of one segment at nothing, which only its
+    /// counterparts under an image hold.
+    fn junction<'v>(
+        #[starlark(require = pos)] name: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = Call::new(eval);
+        let keywords = Keywords::new(kwargs);
+        known_keywords(&call, "junction", &keywords, &["layer", "reaching"])?;
+        let layout = Layout::of(call.host);
+        let mut recorder = layout.recorder.borrow_mut();
+        let name = new_name(&call, &recorder.routing, name, "junction")?;
+        let (layer, _) = metal(
+            &call,
+            "layer",
+            required(&call, "junction", &keywords, "layer")?,
+        )?;
+        let reaching = match keywords.given("reaching") {
+            None => false,
+            Some(value) => bool_of(&call, "reaching", value)?,
+        };
+        let what = format!("the junction `{name}` on {layer}");
+        let thing =
+            recorder
+                .routing
+                .make(name, &call.place, what, Kind::Junction { layer, reaching });
+        recorder.routing.write(std::slice::from_ref(&thing));
+        drop(recorder);
+        Ok(handle(&thing, eval.heap()))
+    }
+
+    /// A node named `name` on `layer` at the cell's edge on `side`, for
+    /// one segment to end at.
+    fn boundary<'v>(
+        #[starlark(require = pos)] name: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = Call::new(eval);
+        let keywords = Keywords::new(kwargs);
+        known_keywords(&call, "boundary", &keywords, &["layer", "side"])?;
+        let layout = Layout::of(call.host);
+        let mut recorder = layout.recorder.borrow_mut();
+        let name = new_name(&call, &recorder.routing, name, "boundary")?;
+        let (layer, _) = metal(
+            &call,
+            "layer",
+            required(&call, "boundary", &keywords, "layer")?,
+        )?;
+        let wanted = "\"top\", \"bottom\", \"left\" or \"right\", the cell's edge";
+        let side = required(&call, "boundary", &keywords, "side")?;
+        let word = str_of(&call, "side", side, wanted)?;
+        let Some(edge) = Edge::named(word) else {
+            return Err(call.fail(format!("`side` is {}: {wanted}", side.to_repr())));
+        };
+        let what = format!(
+            "the boundary `{name}` on {layer}, at the cell's {} edge",
+            edge.word()
+        );
+        let thing = recorder
+            .routing
+            .make(name, &call.place, what, Kind::Boundary { layer, edge });
+        recorder.routing.write(std::slice::from_ref(&thing));
+        drop(recorder);
+        Ok(handle(&thing, eval.heap()))
+    }
+
+    /// A via named `name` from metal `bottom` up to `top`, standing at the
+    /// node `at` where it is given, with room for two cuts along an axis
+    /// where `cuts` says so.
+    fn via<'v>(
+        #[starlark(require = pos)] name: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = Call::new(eval);
+        let keywords = Keywords::new(kwargs);
+        known_keywords(&call, "via", &keywords, &["bottom", "top", "at", "cuts"])?;
+        let layout = Layout::of(call.host);
+        let thing = {
+            let mut recorder = layout.recorder.borrow_mut();
+            let name = new_name(&call, &recorder.routing, name, "via")?;
+            let (bottom, low) = metal(
+                &call,
+                "bottom",
+                required(&call, "via", &keywords, "bottom")?,
+            )?;
+            let (top, high) = metal(&call, "top", required(&call, "via", &keywords, "top")?)?;
+            if high <= low {
+                return Err(call.fail(format!(
+                    "`bottom` is {bottom} and `top` {top}: a via rises, its top above its bottom"
+                )));
+            }
+            let at = match keywords.given("at") {
+                None => None,
+                Some(value) => Some(point(&call, "at", value)?),
+            };
+            let cuts = cuts_of(&call, &keywords)?;
+            let what = match &at {
+                Some(at) => format!("the via `{name}`, {bottom} to {top}, at `{}`", at.name),
+                None => format!("the via `{name}`, {bottom} to {top}"),
+            };
+            let thing = recorder.routing.make(
+                name,
+                &call.place,
+                what,
+                Kind::Via(Via {
+                    bottom,
+                    top,
+                    at,
+                    on: None,
+                    cuts,
+                }),
+            );
+            recorder.routing.write(std::slice::from_ref(&thing));
+            thing
+        };
+        state_cuts(&call, std::slice::from_ref(&thing))?;
+        Ok(handle(&thing, eval.heap()))
+    }
+
+    /// A via named `name` that lands a column on `collector`'s track, from
+    /// the track's metal up to `top`, anywhere along it (`Design.land`).
+    fn land<'v>(
+        #[starlark(require = pos)] name: Value<'v>,
+        #[starlark(require = pos)] collector: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = Call::new(eval);
+        let keywords = Keywords::new(kwargs);
+        known_keywords(&call, "land", &keywords, &["top", "cuts"])?;
+        let layout = Layout::of(call.host);
+        let thing = {
+            let mut recorder = layout.recorder.borrow_mut();
+            let name = new_name(&call, &recorder.routing, name, "via")?;
+            let on = thing_among(
+                &call,
+                "collector",
+                collector,
+                &["collector"],
+                "a collector, of `collect(...)`, whose track the via lands on",
+            )?;
+            let Kind::Collector(track) = &on.kind else {
+                return Err(fault(&call, "a collector's handle holds no collector"));
+            };
+            let (top, high) = metal(&call, "top", required(&call, "land", &keywords, "top")?)?;
+            let low = rank(&call, &track.layer).unwrap_or(0);
+            if high <= low {
+                return Err(call.fail(format!(
+                    "a landing rises from the collector `{}`'s track, on {}, to a metal above \
+                     it, not {top}",
+                    on.name, track.layer
+                )));
+            }
+            let cuts = cuts_of(&call, &keywords)?;
+            let bottom = track.layer.clone();
+            let what = format!(
+                "the via `{name}`, {bottom} to {top}, landing on the collector `{}`'s track",
+                on.name
+            );
+            let thing = recorder.routing.make(
+                name,
+                &call.place,
+                what,
+                Kind::Via(Via {
+                    bottom,
+                    top,
+                    at: None,
+                    on: Some(on.clone()),
+                    cuts,
+                }),
+            );
+            recorder.routing.write(std::slice::from_ref(&thing));
+            thing
+        };
+        state_cuts(&call, std::slice::from_ref(&thing))?;
+        Ok(handle(&thing, eval.heap()))
+    }
+
+    /// A straight segment named `name` on `layer` from the point `start`
+    /// to `end`, running `direction`, `width` nm across, 0 for its layer's
+    /// least; `continues`, continuing the tap row's rail at its start
+    /// (`Design.wire`).
+    fn segment<'v>(
+        #[starlark(require = pos)] name: Value<'v>,
+        #[starlark(require = pos)] start: Value<'v>,
+        #[starlark(require = pos)] end: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = Call::new(eval);
+        let keywords = Keywords::new(kwargs);
+        known_keywords(
+            &call,
+            "segment",
+            &keywords,
+            &["layer", "direction", "width", "continues"],
+        )?;
+        let layout = Layout::of(call.host);
+        let thing = {
+            let mut recorder = layout.recorder.borrow_mut();
+            let name = new_name(&call, &recorder.routing, name, "segment")?;
+            let start = point(&call, "start", start)?;
+            let end = point(&call, "end", end)?;
+            let (layer, _) = metal(
+                &call,
+                "layer",
+                required(&call, "segment", &keywords, "layer")?,
+            )?;
+            let way = way_of(
+                &call,
+                "direction",
+                required(&call, "segment", &keywords, "direction")?,
+                &[Way::Right, Way::Left, Way::Up, Way::Down],
+                "\"right\", \"left\", \"up\" or \"down\", the way that the segment runs",
+            )?;
+            let width = match keywords.given("width") {
+                None => 0,
+                Some(value) => int_of(&call, "width", value, "the segment's width, an int of nm")?,
+            };
+            if width < 0 {
+                return Err(call.fail(format!(
+                    "`width` is {width}: a segment's width is a whole number of nm from 0, 0 for \
+                     its layer's least"
+                )));
+            }
+            let continues = match keywords.given("continues") {
+                None => false,
+                Some(value) => bool_of(&call, "continues", value)?,
+            };
+            if continues {
+                continued(
+                    &call,
+                    recorder.placed.as_ref(),
+                    &recorder.routing,
+                    &start,
+                    &layer,
+                )?;
+            }
+            let what = format!(
+                "the segment `{name}` on {layer}, from `{}` {} to `{}`",
+                start.name,
+                way.word(),
+                end.name
+            );
+            let thing = recorder.routing.make(
+                name,
+                &call.place,
+                what,
+                Kind::Segment(Segment {
+                    layer,
+                    start,
+                    end,
+                    way,
+                    width,
+                    continues,
+                }),
+            );
+            recorder.routing.write(std::slice::from_ref(&thing));
+            thing
+        };
+        Ok(handle(&thing, eval.heap()))
+    }
+
+    /// An access named `name` of `terminal`: its escape on the terminal's
+    /// metal leaving it on `side`, to the via that lands it on `layer`
+    /// (`Design.access`): `landing`, its via, `<name>.via`, and `escape`,
+    /// its segment, `<name>.escape`.
+    fn access<'v>(
+        #[starlark(require = pos)] name: Value<'v>,
+        #[starlark(require = pos)] terminal: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = Call::new(eval);
+        let keywords = Keywords::new(kwargs);
+        known_keywords(&call, "access", &keywords, &["layer", "side", "cuts"])?;
+        let layout = Layout::of(call.host);
+        let (thing, landing) = {
+            let mut recorder = layout.recorder.borrow_mut();
+            let name = new_name(&call, &recorder.routing, name, "access")?;
+            let terminal = terminal_of(&call, "terminal", terminal)?;
+            let (layer, high) = metal(
+                &call,
+                "layer",
+                required(&call, "access", &keywords, "layer")?,
+            )?;
+            let native = terminal.layer().unwrap_or_default().to_string();
+            if rank(&call, &native).is_none_or(|low| high <= low) {
+                return Err(call.fail(format!(
+                    "`layer` is {layer}: an access rises from its terminal's metal, {native}, to \
+                     a metal above it"
+                )));
+            }
+            let side = way_of(
+                &call,
+                "side",
+                required(&call, "access", &keywords, "side")?,
+                &[Way::Up, Way::Down],
+                SIDES,
+            )?;
+            let cuts = cuts_of(&call, &keywords)?;
+            let routing = &mut recorder.routing;
+            let (via, escape) = (format!("{name}.via"), format!("{name}.escape"));
+            free(
+                &call,
+                routing,
+                &via,
+                &format!(", the access `{name}`'s via,"),
+            )?;
+            free(
+                &call,
+                routing,
+                &escape,
+                &format!(", the access `{name}`'s escape,"),
+            )?;
+            let landing = routing.make(
+                via.clone(),
+                &call.place,
+                format!("the via `{via}`, the landing of the access `{name}`"),
+                Kind::Via(Via {
+                    bottom: native.clone(),
+                    top: layer.clone(),
+                    at: None,
+                    on: None,
+                    cuts,
+                }),
+            );
+            let wire = routing.make(
+                escape.clone(),
+                &call.place,
+                format!("the segment `{escape}`, the escape of the access `{name}`"),
+                Kind::Segment(Segment {
+                    layer: native,
+                    start: terminal.clone(),
+                    end: landing.clone(),
+                    way: side,
+                    width: 0,
+                    continues: false,
+                }),
+            );
+            let what = format!(
+                "the access `{name}` of `{}`, {} to {layer}",
+                terminal.name,
+                side.word()
+            );
+            let thing = routing.make(
+                name,
+                &call.place,
+                what,
+                Kind::Access(Access {
+                    terminal,
+                    landing: landing.clone(),
+                    escape: wire,
+                    side,
+                    envelope: Vec::new(),
+                }),
+            );
+            routing.write(std::slice::from_ref(&thing));
+            (thing, landing)
+        };
+        state_cuts(&call, &[landing])?;
+        Ok(handle(&thing, eval.heap()))
+    }
+
+    /// A collector named `name` of `terminals`, in their order, on one
+    /// track of `layer`, each escaping to it on `side`, or on its own side
+    /// where `side` gives one for each; its spine at the terminal `spine`,
+    /// or between the two neighbouring terminals of a pair, rising to
+    /// `spine_layer` (`Design.collect`): `taps`, `spine`, `accesses` and
+    /// `buses`.
+    fn collect<'v>(
+        #[starlark(require = pos)] name: Value<'v>,
+        #[starlark(require = pos)] terminals: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = Call::new(eval);
+        let keywords = Keywords::new(kwargs);
+        known_keywords(
+            &call,
+            "collect",
+            &keywords,
+            &["layer", "side", "spine", "spine_layer", "cuts"],
+        )?;
+        let layout = Layout::of(call.host);
+        let (thing, vias) = {
+            let mut recorder = layout.recorder.borrow_mut();
+            let name = new_name(&call, &recorder.routing, name, "collector")?;
+            let wanted = "a list of terminals, each of `contacts(...)`, `gate(...)` or \
+                          `terminal(...)`, in the order of the track";
+            let contacts = things_in(&call, "terminals", terminals, wanted)?;
+            if contacts.is_empty() {
+                return Err(call.fail(format!("`terminals` holds none: {wanted}")));
+            }
+            for (i, contact) in contacts.iter().enumerate() {
+                if !matches!(contact.kind, Kind::Terminal(_)) {
+                    return Err(call.fail(format!(
+                        "`terminals` holds the {} `{}`: {wanted}",
+                        contact.word(),
+                        contact.name
+                    )));
+                }
+                if contacts[..i].iter().any(|c| c.index == contact.index) {
+                    return Err(call.fail(format!(
+                        "`terminals` holds the terminal `{}` twice",
+                        contact.name
+                    )));
+                }
+            }
+            let native = contacts[0].layer().unwrap_or_default().to_string();
+            if let Some(other) = contacts.iter().find(|c| c.layer() != Some(native.as_str())) {
+                return Err(call.fail(format!(
+                    "`terminals` holds terminals on {native} and {}: a collector's terminals \
+                     escape from one metal",
+                    other.layer().unwrap_or_default()
+                )));
+            }
+            let (layer, track) = metal(
+                &call,
+                "layer",
+                required(&call, "collect", &keywords, "layer")?,
+            )?;
+            let low = rank(&call, &native);
+            let sides = match required(&call, "collect", &keywords, "side")? {
+                side if side.unpack_str().is_some() => {
+                    vec![way_of(&call, "side", side, &[Way::Up, Way::Down], SIDES)?; contacts.len()]
+                }
+                side => {
+                    let wanted = "\"up\" or \"down\", the side that the terminals' escapes leave \
+                                  them on, or a list of one for each terminal";
+                    let given = strs(&call, "side", side, wanted)?;
+                    if given.len() != contacts.len() {
+                        return Err(call.fail(format!(
+                            "`side` holds {} sides for {} terminals: one side, or one for each \
+                             terminal",
+                            given.len(),
+                            contacts.len()
+                        )));
+                    }
+                    let mut sides = Vec::new();
+                    for word in &given {
+                        match Way::named(word).filter(|w| matches!(w, Way::Up | Way::Down)) {
+                            Some(way) => sides.push(way),
+                            None => {
+                                return Err(call.fail(format!("`side` holds {word:?}: {wanted}")));
+                            }
+                        }
+                    }
+                    sides
+                }
+            };
+            let spine = keywords.given("spine");
+            let spine_layer = keywords.given("spine_layer");
+            if spine.is_some() != spine_layer.is_some() {
+                return Err(call.fail(
+                    "`spine` and `spine_layer` are given together, or neither: a spine rises to \
+                     its layer",
+                ));
+            }
+            let spine_layer = match spine_layer {
+                Some(value) => Some(metal(&call, "spine_layer", value)?),
+                None => None,
+            };
+            if low.is_none_or(|low| track <= low)
+                || spine_layer.as_ref().is_some_and(|(_, s)| *s <= track)
+            {
+                let spine = match &spine_layer {
+                    Some((s, _)) => format!(" and its spine's, {s}"),
+                    None => String::new(),
+                };
+                return Err(call.fail(format!(
+                    "a collector's metals rise, its terminals', {native}, its track's, \
+                     {layer}{spine}"
+                )));
+            }
+            // The spine's contact, or the gap between two neighbours.
+            let (at_contact, gap) = match spine {
+                None => (None, None),
+                Some(value) => match two(value) {
+                    Some((a, b)) => {
+                        let a = terminal_of(&call, "spine", a)?;
+                        let b = terminal_of(&call, "spine", b)?;
+                        let neighbours = contacts
+                            .windows(2)
+                            .any(|w| w[0].index == a.index && w[1].index == b.index);
+                        if !neighbours {
+                            return Err(call.fail(format!(
+                                "`spine` is the gap between `{}` and `{}`, which aren't \
+                                 neighbours of `terminals` in its order",
+                                a.name, b.name
+                            )));
+                        }
+                        (None, Some(b.index))
+                    }
+                    None => {
+                        let at = terminal_of(&call, "spine", value)?;
+                        if !contacts.iter().any(|c| c.index == at.index) {
+                            return Err(call.fail(format!(
+                                "`spine` is the terminal `{}`, which `terminals` doesn't hold",
+                                at.name
+                            )));
+                        }
+                        (Some(at.index), None)
+                    }
+                },
+            };
+            let cuts = cuts_of(&call, &keywords)?;
+            let routing = &mut recorder.routing;
+            let mut names = vec![];
+            for i in 0..contacts.len() {
+                names.push((format!("{name}.via{i}"), "via"));
+                names.push((format!("{name}.escape{i}"), "escape"));
+                names.push((format!("{name}.access{i}"), "access"));
+            }
+            for i in 0..contacts.len() + usize::from(gap.is_some()) - 1 {
+                names.push((format!("{name}.bus{i}"), "bus"));
+            }
+            if gap.is_some() {
+                names.push((format!("{name}.spine"), "spine"));
+            }
+            for (part, word) in &names {
+                free(
+                    &call,
+                    routing,
+                    part,
+                    &format!(", the collector `{name}`'s {word},"),
+                )?;
+            }
+            let collector = format!("the collector `{name}`");
+            let mut points: Vec<Arc<Thing>> = Vec::new();
+            let mut taps = Vec::new();
+            let mut escapes = Vec::new();
+            let mut spine_via = None;
+            let mut gap_at = None;
+            for (i, contact) in contacts.iter().enumerate() {
+                if gap == Some(contact.index) {
+                    let Some((spine_name, _)) = spine_layer.clone() else {
+                        return Err(fault(&call, "a spine's gap without its layer"));
+                    };
+                    let via = routing.make(
+                        format!("{name}.spine"),
+                        &call.place,
+                        format!(
+                            "the via `{name}.spine`, the spine of {collector} between its \
+                             contacts {} and {i}",
+                            i - 1
+                        ),
+                        Kind::Via(Via {
+                            bottom: layer.clone(),
+                            top: spine_name,
+                            at: None,
+                            on: None,
+                            cuts,
+                        }),
+                    );
+                    gap_at = Some(i);
+                    points.push(via.clone());
+                    spine_via = Some(via);
+                }
+                let top = match (&spine_layer, at_contact == Some(contact.index)) {
+                    (Some((s, _)), true) => s.clone(),
+                    _ => layer.clone(),
+                };
+                let spine_words = if at_contact == Some(contact.index) {
+                    ", its spine"
+                } else {
+                    ""
+                };
+                let via = routing.make(
+                    format!("{name}.via{i}"),
+                    &call.place,
+                    format!("the via `{name}.via{i}`, at contact {i} of {collector}{spine_words}"),
+                    Kind::Via(Via {
+                        bottom: native.clone(),
+                        top,
+                        at: None,
+                        on: None,
+                        cuts,
+                    }),
+                );
+                let escape = routing.make(
+                    format!("{name}.escape{i}"),
+                    &call.place,
+                    format!(
+                        "the segment `{name}.escape{i}`, the escape of contact {i} of {collector}"
+                    ),
+                    Kind::Segment(Segment {
+                        layer: native.clone(),
+                        start: contact.clone(),
+                        end: via.clone(),
+                        way: sides[i],
+                        width: 0,
+                        continues: false,
+                    }),
+                );
+                if at_contact == Some(contact.index) {
+                    spine_via = Some(via.clone());
+                }
+                points.push(via.clone());
+                taps.push(via);
+                escapes.push(escape);
+            }
+            let mut accesses = Vec::new();
+            for (i, contact) in contacts.iter().enumerate() {
+                accesses.push(routing.make(
+                    format!("{name}.access{i}"),
+                    &call.place,
+                    format!("the access `{name}.access{i}`, of contact {i} of {collector}"),
+                    Kind::Access(Access {
+                        terminal: contact.clone(),
+                        landing: taps[i].clone(),
+                        escape: escapes[i].clone(),
+                        side: sides[i],
+                        envelope: points.clone(),
+                    }),
+                ));
+            }
+            let mut buses = Vec::new();
+            for (i, pair) in points.windows(2).enumerate() {
+                buses.push(routing.make(
+                    format!("{name}.bus{i}"),
+                    &call.place,
+                    format!(
+                        "the segment `{name}.bus{i}`, {collector}'s track from `{}` to `{}`",
+                        pair[0].name, pair[1].name
+                    ),
+                    Kind::Segment(Segment {
+                        layer: layer.clone(),
+                        start: pair[0].clone(),
+                        end: pair[1].clone(),
+                        way: Way::Right,
+                        width: 0,
+                        continues: false,
+                    }),
+                ));
+            }
+            let mut members: Vec<Arc<Thing>> = Vec::new();
+            for (i, access) in accesses.iter().enumerate() {
+                if gap_at == Some(i) {
+                    members.extend(spine_via.clone());
+                }
+                members.push(access.clone());
+            }
+            members.extend(buses.iter().cloned());
+            let Some(spine) = spine_via.or_else(|| points.last().cloned()) else {
+                return Err(fault(&call, "a collector of no vias"));
+            };
+            let what = format!("{collector} of {} terminals on {layer}", contacts.len());
+            let thing = routing.make(
+                name,
+                &call.place,
+                what,
+                Kind::Collector(Collector {
+                    contacts,
+                    layer,
+                    members,
+                    spine,
+                    taps,
+                    accesses,
+                    buses,
+                }),
+            );
+            routing.write(std::slice::from_ref(&thing));
+            (thing, points)
+        };
+        state_cuts(&call, &vias)?;
+        Ok(handle(&thing, eval.heap()))
+    }
+
+    /// Makes the segment or the terminal `thing` a pin of the port `net`;
+    /// with `run`, a segment's whole straight run (`Design.export`).
+    fn export<'v>(
+        #[starlark(require = pos)] net: Value<'v>,
+        #[starlark(require = pos)] thing: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = Call::new(eval);
+        let keywords = Keywords::new(kwargs);
+        known_keywords(&call, "export", &keywords, &["run"])?;
+        let net = str_of(&call, "net", net, "a port's net, a str")?;
+        let at = thing_among(
+            &call,
+            "thing",
+            thing,
+            &["segment", "terminal"],
+            "a segment or a terminal, the port's pin",
+        )?;
+        let run = match keywords.given("run") {
+            None => false,
+            Some(value) => bool_of(&call, "run", value)?,
+        };
+        if run && matches!(at.kind, Kind::Terminal(_)) {
+            return Err(call.fail(format!(
+                "`run` exports the whole straight run that a segment is in, and `{}` is a \
+                 terminal",
+                at.name
+            )));
+        }
+        let layout = Layout::of(call.host);
+        layout
+            .recorder
+            .borrow_mut()
+            .routing
+            .graph
+            .exports
+            .push(Export {
+                net: net.to_string(),
+                segment: at.name.clone(),
+                run,
+                ..Default::default()
+            });
+        Ok(Value::new_none())
+    }
+
+    /// Orders `things`, two or more, left to right, on `layers` where it
+    /// names any; named `name`, or else by its text.
+    fn left_of<'v>(
+        #[starlark(args)] args: UnpackTuple<Value<'v>>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        order(
+            "left_of",
+            spatial_order::Direction::LEFT_TO_RIGHT,
+            args,
+            kwargs,
+            eval,
+        )
+    }
+
+    /// Orders `things`, two or more, from the top down, on `layers` where
+    /// it names any; named `name`, or else by its text.
+    fn above<'v>(
+        #[starlark(args)] args: UnpackTuple<Value<'v>>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        order(
+            "above",
+            spatial_order::Direction::TOP_TO_BOTTOM,
+            args,
+            kwargs,
+            eval,
+        )
+    }
+}
+
+/// Refuses `continues` of a segment on `layer` from `start`, unless
+/// `start` is a terminal at a tap row's rail of `placed`, or the end of a
+/// segment of `routing` that continues one on `layer`.
+fn continued(
+    call: &Call,
+    placed: Option<&Placed>,
+    routing: &Routing,
+    start: &Thing,
+    layer: &str,
+) -> starlark::Result<()> {
+    if let (Kind::Terminal(t), Some(placed)) = (&start.kind, placed) {
+        let rail = placed
+            .rows
+            .rows
+            .iter()
+            .any(|r| r.rail.as_option().is_some_and(|rail| rail.name == t.source));
+        if rail {
+            return Ok(());
+        }
+    }
+    let before = routing.things.iter().find_map(|t| match &t.kind {
+        Kind::Segment(s) if s.continues && s.end.index == start.index => Some(s),
+        _ => None,
+    });
+    match before {
+        Some(s) if s.layer == layer => Ok(()),
+        Some(s) => Err(call.fail(format!(
+            "`continues` continues on {layer} a segment that continues a rail on {}: a rail is \
+             continued on its own layer",
+            s.layer
+        ))),
+        None => Err(call.fail(format!(
+            "`continues` continues a tap row's rail: the segment starts at a terminal of a \
+             rail's pin, or at the end of a segment that continues one, which the {} `{}` isn't",
+            start.word(),
+            start.name
+        ))),
+    }
+}
+
+#[cfg(test)]
+#[path = "routing_tests.rs"]
+mod tests;

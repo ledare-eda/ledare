@@ -27,16 +27,25 @@ rust_library(
     srcs = [
         "checks.rs",
         "describe.rs",
+        "handles.rs",
         "host.rs",
         "host_tests.rs",
+        "images.rs",
+        "images_tests.rs",
         "lib.rs",
         "matched.rs",
         "matched_tests.rs",
         "recorder.rs",
+        "routing.rs",
+        "routing_tests.rs",
         "rows.rs",
         "rows_tests.rs",
         "rules.rs",
+        "stating.rs",
+        "stating_tests.rs",
         "testing.rs",
+        "things.rs",
+        "things_tests.rs",
         "values.rs",
         "words.rs",
         "words_tests.rs",
@@ -44,6 +53,8 @@ rust_library(
     compile_data = [":pdk_descriptors"],
     rustc_env = {"PDK_DESCRIPTORS": "$(execpath :pdk_descriptors)"},
     deps = [
+        "//ledare:parameters_rust_proto",
+        "//ledare:units_rust_proto",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/file_format",
@@ -225,9 +236,10 @@ rust_test(
     ],
 )
 
-# script_layout on a fixture that places its rows, on one that fails and
-# on one whose gap passes what the rows' placement holds, and with inputs
-# that don't read: its outputs and its exit codes, 0, 1 and 2.
+# script_layout on a fixture that places its rows and routes them, on one
+# that fails and on one whose gap passes what the rows' placement holds,
+# and with inputs that don't read: its outputs and its exit codes, 0, 1
+# and 2.
 rust_test(
     name = "script_layout_test",
     size = "small",
@@ -239,16 +251,16 @@ rust_test(
         "--parameters=$(rlocationpath fixtures/parameters.binpb)",
         "--circuit=$(rlocationpath circuits/gf180mcuD.binpb)",
         "--pdk-descriptor=$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
-        "--places=$(rlocationpath fixtures/defaults.star)",
+        "--places=$(rlocationpath fixtures/routing_defaults.star)",
         "--fails=$(rlocationpath fixtures/rows_problem.star)",
         "--overflows=$(rlocationpath fixtures/gap_overflow.star)",
     ],
     data = [
         "circuits/gf180mcuD.binpb",
-        "fixtures/defaults.star",
         "fixtures/gap_overflow.star",
         "fixtures/parameters.binpb",
         "fixtures/parameters.txtpb",
+        "fixtures/routing_defaults.star",
         "fixtures/rows_problem.star",
         ":procedural_layout_test_descriptors",
         ":script_layout",

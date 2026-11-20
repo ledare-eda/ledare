@@ -10,7 +10,8 @@
 //! `p` and `value_in`.
 //!
 //! Here, what a script reads beside its rows: `pdk`, `rules` and
-//! `matched_nets`; the rows' words and `place_rows` are rows.rs'.
+//! `matched_nets`; the rows' words and `place_rows` are rows.rs', the
+//! routing's routing.rs' and images.rs', and the statements' stating.rs'.
 
 use procedural_host::{Call, described, no_keywords, str_of};
 use starlark::environment::GlobalsBuilder;
@@ -97,11 +98,15 @@ fn reading_words(builder: &mut GlobalsBuilder) {
     }
 }
 
-/// Every word of the host's own: what a script reads beside its rows, and
-/// the rows' words (rows.rs).
+/// Every word of the host's own: what a script reads beside its rows, the
+/// rows' words (rows.rs), the routing's (routing.rs, images.rs) and the
+/// statements' (stating.rs).
 pub(crate) fn host_words(builder: &mut GlobalsBuilder) {
     reading_words(builder);
     crate::rows::rows_words(builder);
+    crate::routing::routing_words(builder);
+    crate::images::image_words(builder);
+    crate::stating::statement_words(builder);
 }
 
 #[cfg(test)]

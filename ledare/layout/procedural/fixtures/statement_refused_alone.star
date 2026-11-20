@@ -1,0 +1,11 @@
+"""A statement that its own check refuses: a spacing once the rule's own."""
+
+place_rows([
+    rail("top", "vdd"),
+    row("loads", "M3 M4", sd = "down"),
+    row("pair", "M1 M2", sd = "up"),
+    row("tail", "M0", sd = "up"),
+    rail("ground", "vss"),
+])
+
+spacing(["outp"], ["outn"], times = 1)

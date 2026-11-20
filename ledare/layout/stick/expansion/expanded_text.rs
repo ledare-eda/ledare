@@ -23,7 +23,7 @@ use expansion_rust_proto::ledare::stick::Expanded;
 use graph_rust_proto::ledare::routing::{
     correspondence, native_access, node, pin, same_metal, segment, spatial_order, within,
 };
-use statements_rust_proto::ledare::{Statement, cut_choices, statement, two_cuts};
+use statements_rust_proto::ledare::{Statement, cut_choices, ordered, statement, two_cuts};
 use units_rust_proto::ledare::length;
 
 /// `expanded`, of a diagram or a script of `text` in the file named `file`,
@@ -351,7 +351,43 @@ pub fn statement_text(st: &Statement) -> String {
         Some(statement::Kind::AllowUnrelatedConductors(a)) => {
             format!("allow unrelated conductors {}: {}", list(&a.members), a.why)
         }
+        Some(statement::Kind::Ordered(o)) => {
+            let on = if o.layers.is_empty() {
+                String::new()
+            } else {
+                format!(" on {}", list(&o.layers))
+            };
+            format!(
+                "ordered {} {} {}{on}",
+                o.first,
+                relation(o.relation.as_known()),
+                o.second
+            )
+        }
+        Some(statement::Kind::Sided(s)) => {
+            let shape = s
+                .shape
+                .map_or(String::new(), |shape| format!(", its shape {shape}"));
+            format!(
+                "sided {} {} {} on {}{shape}",
+                s.via,
+                relation(s.relation.as_known()),
+                s.other,
+                s.layer
+            )
+        }
         other => format!("{other:?}"),
+    }
+}
+
+/// An order's relation, as a statement's text writes it.
+fn relation(relation: Option<ordered::Relation>) -> &'static str {
+    match relation {
+        Some(ordered::Relation::LEFT_OF) => "left of",
+        Some(ordered::Relation::RIGHT_OF) => "right of",
+        Some(ordered::Relation::BELOW) => "below",
+        Some(ordered::Relation::ABOVE) => "above",
+        _ => "unspecified",
     }
 }
 

@@ -1,0 +1,13 @@
+"""An order that names a thing twice, next to each other, in `left_of`:
+an exported terminal."""
+
+place_rows([
+    rail("top", "vdd"),
+    row("loads", "M3 M4", sd = "down"),
+    row("pair", "M1 M2", sd = "up"),
+    row("tail", "M0", sd = "up"),
+    rail("ground", "vss"),
+])
+t = terminal("t", source = "ground.rail")
+export("vss", t)
+left_of(t, t)

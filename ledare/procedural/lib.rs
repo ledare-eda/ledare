@@ -17,8 +17,8 @@
 //!   [`MessageValue`] and [`QuantityValue`], which `value_in` reads.
 //! - [`Call`] and the refusals of an argument ([`described`], [`str_of`],
 //!   [`bool_of`], [`strs`], [`Keywords`], [`known_keywords`],
-//!   [`no_keywords`]) are what a host's words read their calls by, so that
-//!   every host words them alike.
+//!   [`no_keywords`], [`nearest`]) are what a host's words read their calls
+//!   by, so that every host words them alike.
 //!
 //! A host gives a script no clock, randomness, file or environment, so a
 //! script is a function of its inputs, and bounds the depth of its calls
@@ -42,5 +42,5 @@ pub use reading::{MessageReading, QuantityReading, Reading, read_parameters};
 pub use run::{Host, MAX_STEPS, Script, evaluate, globals, steps_error};
 pub use values::{MessageValue, QuantityValue};
 pub use words::{
-    Call, Keywords, bool_of, described, known_keywords, listed, no_keywords, str_of, strs,
+    Call, Keywords, bool_of, described, known_keywords, listed, nearest, no_keywords, str_of, strs,
 };

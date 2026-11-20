@@ -47,6 +47,15 @@ What belongs here, for any block:
   that its children test imports a child's spec of data as a class (see "A spec
   of data reaches only the actions that read it, ..." in
   [decisions/specs.md](../docs/decisions/specs.md));
+- the procedural layouts of real blocks' constructions, in `procedural/`, until
+  their blocks draw from them (docs/proposals/procedural_layouts.md, steps 5b
+  and 6b): each run through the layout host, `script_layout`, against the graph
+  that its block's authored construction's Python writes, byte for byte, the
+  voltage divider's at its authored variants on each PDK, its Python's sources
+  renamed to the rows' until step 5a (`voltage_divider_procedural_test`), and
+  the double tail's at its sizes, with its dummy switches and without, and at
+  the size variants that take the other side of each choice by the sizes
+  (`double_tail_procedural_test`);
 - the stick diagrams of real blocks, in `stick/`, or in its block's package for
   a block that draws from its own diagram, the mirror bank's and the buck
   stage's (`_STICK_FILES`), each read with its block's parameters descriptor and

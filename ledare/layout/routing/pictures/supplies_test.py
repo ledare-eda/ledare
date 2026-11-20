@@ -714,6 +714,16 @@ class StatedPinsTest(unittest.TestCase):
         with self.assertRaisesRegex(LayoutError, "stated twice"):
             _placed("gf180mcuD")[0].pins_at(twice)
 
+    def test_pins_at_takes_a_place_that_an_i64_of_nm_holds(self) -> None:
+        # The checks are the statements crate's (`statements::pin_problem`,
+        # `pin_grid_problem`), through `_core`, which takes a place in nm as
+        # an i64: one beyond it raises an OverflowError at the boundary,
+        # where the Python's own check said that 1e20 um was off the grid
+        # (proposals/procedural_layouts.md, "As built (3c)").
+        layout, _ = _placed("gf180mcuD", _EDGES)
+        with self.assertRaisesRegex(OverflowError, "too large to convert"):
+            layout.pins_at([EdgePin(port="ina", at=Length(um=1e20))])
+
     def test_a_layout_takes_the_places_that_the_parameters_state(self) -> None:
         pdk = pdks.load("gf180mcuD")
         (ina,) = _pins(ignoring_layout.draw(supplies_test_pb2.Parameters(), pdk), "ina")

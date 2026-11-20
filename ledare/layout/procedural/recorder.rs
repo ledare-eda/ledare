@@ -1,17 +1,19 @@
 //! What a script's calls stated, as the words record it during the run,
 //! and the outputs that it becomes after the checks.
 
-use buffa::MessageField;
+use buffa::{EnumValue, MessageField};
 use expansion_rust_proto::ledare::stick::Expanded;
-use graph_rust_proto::ledare::routing::Graph;
+use parameters_rust_proto::ledare::EdgePin;
 use placed_rust_proto::ledare::rows::Rows;
 use placement_rust_proto::ledare::rows::Declarations;
 use procedural_host::Place;
 use rows::native::{Native, StatedGap};
 use statements::Stated;
-use statements_rust_proto::ledare::Statements;
+use statements_rust_proto::ledare::{Statement, Statements, TwoCuts, statement, two_cuts};
 
 use crate::host::Outputs;
+use crate::stating::two_cuts;
+use crate::things::{Axis, Routing};
 
 /// A row as its word declared it, which states nothing until `place_rows`
 /// takes it.
@@ -56,6 +58,33 @@ pub(crate) struct Placed {
     pub declarations: Declarations,
     /// The rows placed.
     pub rows: Rows,
+    /// The rows as the statements' check reads them, each one's name, its
+    /// frame's and its kind.
+    pub checked: Vec<statements::Row>,
+}
+
+/// Where a statement goes among the outputs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Goes {
+    /// Among the statements that the rows draw by: the parameters', and
+    /// each `least_spaces` of the rows' poly or diffusion figures.
+    Rows,
+    /// Among the layout's statements, which the `Expanded` holds.
+    Layout,
+    /// A via's two cuts, `cuts`, which the `Expanded` holds in one
+    /// statement of each axis.
+    Cuts { via: String, along: Axis },
+}
+
+/// Where a statement was stated: the call of its word, or the parameters'
+/// field that states it, and where it goes.
+#[derive(Clone, Debug)]
+pub(crate) struct Stating {
+    /// The call of its word; None for the parameters'.
+    pub place: Option<Place>,
+    /// The parameters' field that states it.
+    pub field: Option<String>,
+    pub goes: Goes,
 }
 
 /// What the script's calls stated, in their order.
@@ -68,23 +97,45 @@ pub(crate) struct Recorder {
     /// The statements stated, in their order: the parameters' first, then
     /// the script's.
     pub statements: Vec<Stated>,
-    /// How many of `statements` were stated before the rows were placed:
-    /// those that the rows draw by.
-    pub before_rows: usize,
+    /// Where each of `statements` was stated, and where it goes.
+    pub origins: Vec<Stating>,
     /// The rows placed; None until `place_rows` is called.
     pub placed: Option<Placed>,
+    /// The routing's things and the graph that they wrote.
+    pub routing: Routing,
+    /// The edges on which the cell abuts its neighbours (`abut`).
+    pub abut: Vec<String>,
+    /// Where the ports' pins stand along their edges (`pins_at`).
+    pub pins_at: Vec<EdgePin>,
 }
 
 impl Recorder {
     /// A recorder of nothing stated yet but `stated`, the statements stated
-    /// before the script runs, the parameters'.
-    pub fn new(stated: Vec<Stated>) -> Recorder {
+    /// before the script runs, the parameters', each with the field that
+    /// states it.
+    pub fn new(stated: Vec<(Stated, String)>) -> Recorder {
+        let (statements, origins) = stated
+            .into_iter()
+            .map(|(statement, field)| {
+                (
+                    statement,
+                    Stating {
+                        place: None,
+                        field: Some(field),
+                        goes: Goes::Rows,
+                    },
+                )
+            })
+            .unzip();
         Recorder {
             rows: Vec::new(),
             gaps: Vec::new(),
-            before_rows: stated.len(),
-            statements: stated,
+            statements,
+            origins,
             placed: None,
+            routing: Routing::default(),
+            abut: Vec::new(),
+            pins_at: Vec::new(),
         }
     }
 
@@ -100,26 +151,58 @@ impl Recorder {
         &self.statements
     }
 
-    /// The outputs of the statements and the rows recorded, after a run
-    /// that placed the rows and whose checks pass.
+    /// The statements that go as `goes` says, as messages, in their order.
+    fn going(&self, goes: &Goes) -> Vec<Statement> {
+        self.statements
+            .iter()
+            .zip(&self.origins)
+            .filter(|(_, stating)| &stating.goes == goes)
+            .map(|(statement, _)| statements::to_message(statement))
+            .collect()
+    }
+
+    /// The outputs of the statements, the rows and the routing recorded,
+    /// after a run that placed the rows and whose checks pass: the rows'
+    /// statements, the parameters' first; and the `Expanded`, its graph in
+    /// the order of the calls with each name's provenance, and the layout's
+    /// statements in the order of their calls, then one of two cuts for
+    /// each axis, at its vias in the order of their calls.
     pub fn into_outputs(self) -> Outputs {
+        let rows_statements = self.going(&Goes::Rows);
+        let mut layout_statements = self.going(&Goes::Layout);
+        for (axis, vias) in two_cuts(&self.origins) {
+            layout_statements.push(Statement {
+                kind: Some(statement::Kind::TwoCuts(Box::new(TwoCuts {
+                    at: vias,
+                    along: EnumValue::from(match axis {
+                        Axis::X => two_cuts::Axis::X,
+                        Axis::Y => two_cuts::Axis::Y,
+                    }),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            });
+        }
+        let provenance = self.routing.provenance();
         let placed = self.placed.unwrap_or_else(|| Placed {
             place: Place::end(""),
             declarations: Declarations::default(),
             rows: Rows::default(),
+            checked: Vec::new(),
         });
         Outputs {
             declarations: placed.declarations,
             statements: Statements {
-                statements: self.statements[..self.before_rows]
-                    .iter()
-                    .map(statements::to_message)
-                    .collect(),
+                statements: rows_statements,
                 ..Default::default()
             },
             rows: placed.rows,
             expanded: Expanded {
-                graph: MessageField::some(Graph::default()),
+                graph: MessageField::some(self.routing.graph),
+                provenance,
+                statements: layout_statements,
+                abut: self.abut,
+                pins_at: self.pins_at,
                 ..Default::default()
             },
         }

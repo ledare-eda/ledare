@@ -1,5 +1,26 @@
 # What each fixture of fixtures/ gives, or its errors, as fixtures_test writes it.
 
+== access_layer_not_above.star
+access_layer_not_above.star:12:1: `layer` is m1: an access rises from its terminal's metal, m1, to a metal above it
+access("reach", bias, layer = "m1", side = "down")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== after_the_run.star
+after_the_run.star:5:9: the row `spare` is in no `place_rows([...])`: a row's word states nothing until `place_rows` takes it
+spare = row("spare", "M0", sd = "up")
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+after_the_run.star:13:1: the terminal `unmet` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+terminal("unmet", source = "ground.rail")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+after_the_run.star:14:1: fixture: least_spaces(nets="outn", layers="m3", why="outn's track is dense"): outn's mirror image outp needs the same opt-out on the same layers
+least_spaces(nets = ["outn"], layers = ["m3"], why = "outn's track is dense")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== allow_unrelated_no_group.star
+allow_unrelated_no_group.star:12:1: fixture: allow_unrelated_conductors('M3', 'M4', why='the loads allow them'): its devices aren't all the members of one matched group of fixture's that asks for no unrelated conductors (those that do: M1/M2)
+allow_unrelated_conductors(["M3", "M4"], why = "the loads allow them")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == arity.star
 arity.star:3:1: Wrong number of positional arguments, expected 2, got 1
 row("pair")
@@ -37,10 +58,117 @@ capacitors_two.star:3:1: capacitors('C0 C1', name='cap', contacts='left'): it na
 capacitors("cap", "C0 C1", contacts = "left")
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== clear_cant_hold.star
+clear_cant_hold.star:11:1: fixture: clear("ground"): its rows hold no transistors, whose diffusion it keeps clear
+clear("ground")
+^^^^^^^^^^^^^^^
+
+== collect_layers_dont_rise.star
+collect_layers_dont_rise.star:12:1: a collector's metals rise, its terminals', m1, its track's, m3 and its spine's, m2
+collect("track", vss, layer = "m3", side = "down", spine = vss[0], spine_layer = "m2")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== collect_sides_count.star
+collect_sides_count.star:11:1: `side` holds 2 sides for 3 terminals: one side, or one for each terminal
+collect("track", contacts("pair", "tail"), layer = "m2", side = ["up", "up"])
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== collect_spine_gap_not_neighbours.star
+collect_spine_gap_not_neighbours.star:13:1: `spine` is the gap between `pair.tail.sd.4` and `pair.tail.sd.6`, which aren't neighbours of `terminals` in its order
+collect(
+^^^^^^^^
+
+== collect_spine_outside.star
+collect_spine_outside.star:12:1: `spine` is the terminal `tail.bias.gate.0`, which `terminals` doesn't hold
+collect(
+^^^^^^^^
+
+== collect_spine_without_layer.star
+collect_spine_without_layer.star:12:1: `spine` and `spine_layer` are given together, or neither: a spine rises to its layer
+collect("track", vss, layer = "m2", side = "down", spine = vss[0])
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == contact_rows_overflow.star
 contact_rows_overflow.star:4:1: tap vss: 4611686018427387904 rows of contacts span more than 2^53 nm, beyond any layout; a tap has a few
 place_rows([
 ^^^^^^^^^^^^
+
+== contacts_before_place_rows.star
+contacts_before_place_rows.star:3:1: `contacts` reads the placed rows: call `place_rows` first
+contacts("tail", "vss")
+^^^^^^^^^^^^^^^^^^^^^^^
+
+== contacts_conflicting_terminal.star
+contacts_conflicting_terminal.star:12:1: the name `pair.outp.sd.3`, which `contacts` gives the contact's terminal, by its source, is the terminal of line 11: a terminal of it is the contact's where it stands at the contact with its native area True or "auto"
+contacts("pair", "outp")
+^^^^^^^^^^^^^^^^^^^^^^^^
+
+== contacts_none.star
+contacts_none.star:11:1: the contacts of `tail` on "outp" are none as the rows are placed
+contacts("tail", "outp")
+^^^^^^^^^^^^^^^^^^^^^^^^
+
+== contacts_reuse_terminal.star
+declarations:
+  frame ""
+    tap("vdd", name="top") at contacts_reuse_terminal.star:6
+    row("M3 M4", sd="down", name="loads") at contacts_reuse_terminal.star:7
+    row("M1 M2", sd="up", name="pair") at contacts_reuse_terminal.star:8
+    row("M0", sd="up", name="tail") at contacts_reuse_terminal.star:9
+    tap("vss", name="ground") at contacts_reuse_terminal.star:10
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "top" offset 6520 envelope -2220 6510 2220 6890
+  row "loads" offset 5835 envelope -2220 4615 2220 6305
+  row "pair" offset 2975 envelope -2220 2505 2220 4195
+  row "tail" offset 1045 envelope -1200 575 1200 2265
+  row "ground" offset 0 envelope -2220 -10 2220 370
+pins:
+  top.rail vdd on m1 at -2220 6510 2220 6890
+  loads.outn.gate.0 outn on m1 at -1135 5995 -905 6255
+  loads.outp.gate.1 outp on m1 at 905 5995 1135 6255
+  loads.outn.sd.2 outn on m1 at -1135 4930 -905 5740
+  loads.outp.sd.3 outp on m1 at 905 4930 1135 5740
+  loads.vdd.sd.4 vdd on m1 at -2155 4930 -1925 5740
+  loads.vdd.sd.5 vdd on m1 at -115 4930 115 5740
+  loads.vdd.sd.6 vdd on m1 at 1925 4930 2155 5740
+  pair.inn.gate.0 inn on m1 at 905 2555 1135 2815
+  pair.inp.gate.1 inp on m1 at -1135 2555 -905 2815
+  pair.outn.sd.2 outn on m1 at -1135 3070 -905 3880
+  pair.outp.sd.3 outp on m1 at 905 3070 1135 3880
+  pair.tail.sd.4 tail on m1 at -2155 3070 -1925 3880
+  pair.tail.sd.5 tail on m1 at -115 3070 115 3880
+  pair.tail.sd.6 tail on m1 at 1925 3070 2155 3880
+  tail.bias.gate.0 bias on m1 at -115 625 115 885
+  tail.tail.sd.1 tail on m1 at -115 1140 115 1950
+  tail.vss.sd.2 vss on m1 at -1135 1140 -905 1950
+  tail.vss.sd.3 vss on m1 at 905 1140 1135 1950
+  ground.rail vss on m1 at -2220 -10 2220 370
+nodes:
+  pin pair.outp.sd.3 source pair.outp.sd.3 native_area auto
+segments:
+accesses:
+exports:
+  outp at pair.outp.sd.3
+provenance:
+  pair.outp.sd.3: contacts_reuse_terminal.star:12:1: the terminal `pair.outp.sd.3`, at the rows' pin `pair.outp.sd.3`
+
+== cuts_named_by_single_cuts.star
+cuts_named_by_single_cuts.star:12:1: fixture: two_cuts(at="reach.via", along='x'): reach.via already named, by single_cuts("bias", at="reach.via", why='the bias access keeps one cut')
+access("reach", bias, layer = "m2", side = "down", cuts = "two_x")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cuts_one.star
+cuts_one.star:3:1: `cuts` is "one": a script's block states its single cuts in its parameters, as a layout generator's does, so that its sign-off lists each with its reason
+via("v", bottom = "m1", top = "m2", cuts = "one")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cuts_other.star
+cuts_other.star:12:1: `cuts` is "two_z": "two_x" or "two_y", a via's room for two cuts side by side or one above the other, or None for the lowering's choice
+access("reach", bias, layer = "m2", side = "down", cuts = "two_z")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == defaults.star
 declarations:
@@ -234,6 +362,166 @@ depth.star:8:1: called here
 _chain(100)
 ^^^^^^^^^^^
 
+== each_pdk_routing.star on gf180mcuD
+declarations:
+  frame ""
+    tap("vdd", name="top") at each_pdk_routing.star:6
+    row("M3 M4", sd="down", name="loads") at each_pdk_routing.star:7
+    row("M1 M2", sd="up", name="pair") at each_pdk_routing.star:8
+    row("M0", sd="up", name="tail") at each_pdk_routing.star:9
+    tap("vss", name="ground") at each_pdk_routing.star:10
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "top" offset 6520 envelope -2220 6510 2220 6890
+  row "loads" offset 5835 envelope -2220 4615 2220 6305
+  row "pair" offset 2975 envelope -2220 2505 2220 4195
+  row "tail" offset 1045 envelope -1200 575 1200 2265
+  row "ground" offset 0 envelope -2220 -10 2220 370
+pins:
+  top.rail vdd on m1 at -2220 6510 2220 6890
+  loads.outn.gate.0 outn on m1 at -1135 5995 -905 6255
+  loads.outp.gate.1 outp on m1 at 905 5995 1135 6255
+  loads.outn.sd.2 outn on m1 at -1135 4930 -905 5740
+  loads.outp.sd.3 outp on m1 at 905 4930 1135 5740
+  loads.vdd.sd.4 vdd on m1 at -2155 4930 -1925 5740
+  loads.vdd.sd.5 vdd on m1 at -115 4930 115 5740
+  loads.vdd.sd.6 vdd on m1 at 1925 4930 2155 5740
+  pair.inn.gate.0 inn on m1 at 905 2555 1135 2815
+  pair.inp.gate.1 inp on m1 at -1135 2555 -905 2815
+  pair.outn.sd.2 outn on m1 at -1135 3070 -905 3880
+  pair.outp.sd.3 outp on m1 at 905 3070 1135 3880
+  pair.tail.sd.4 tail on m1 at -2155 3070 -1925 3880
+  pair.tail.sd.5 tail on m1 at -115 3070 115 3880
+  pair.tail.sd.6 tail on m1 at 1925 3070 2155 3880
+  tail.bias.gate.0 bias on m1 at -115 625 115 885
+  tail.tail.sd.1 tail on m1 at -115 1140 115 1950
+  tail.vss.sd.2 vss on m1 at -1135 1140 -905 1950
+  tail.vss.sd.3 vss on m1 at 905 1140 1135 1950
+  ground.rail vss on m1 at -2220 -10 2220 370
+nodes:
+  pin tail.vss.sd.2 source tail.vss.sd.2 native_area auto
+  pin tail.vss.sd.3 source tail.vss.sd.3 native_area auto
+  via vss_track.via0 m1 to m2
+  via vss_track.via1 m1 to m2
+  via vss_top m2 to m3
+  pin tail.bias.gate.0 source tail.bias.gate.0 native_area auto
+  via bias_reach.via m1 to m2
+  pin ground_pin source ground.rail native_area off
+segments:
+  vss_track.escape0 on m1: tail.vss.sd.2 down to vss_track.via0
+  vss_track.escape1 on m1: tail.vss.sd.3 down to vss_track.via1
+  vss_track.bus0 on m2: vss_track.via0 right to vss_track.via1
+  vss_column on m2: vss_track.via1 right to vss_top
+  bias_reach.escape on m1: tail.bias.gate.0 down to bias_reach.via
+accesses:
+  vss_track.access0 of tail.vss.sd.2 at vss_track.via0 down, envelope [vss_track.via0, vss_track.via1]
+  vss_track.access1 of tail.vss.sd.3 at vss_track.via1 down, envelope [vss_track.via0, vss_track.via1]
+  bias_reach of tail.bias.gate.0 at bias_reach.via down, envelope []
+exports:
+  vss at ground_pin
+orders:
+  left_of(bias_reach.via, vss_top): bias_reach.via left of vss_top, labelled 
+provenance:
+  tail.vss.sd.2: each_pdk_routing.star:13:30: one of the contacts of `tail` on "vss"
+  tail.vss.sd.3: each_pdk_routing.star:13:30: one of the contacts of `tail` on "vss"
+  vss_track.via0: each_pdk_routing.star:13:9: the via `vss_track.via0`, at contact 0 of the collector `vss_track`
+  vss_track.via1: each_pdk_routing.star:13:9: the via `vss_track.via1`, at contact 1 of the collector `vss_track`
+  vss_top: each_pdk_routing.star:14:7: the via `vss_top`, m2 to m3
+  tail.bias.gate.0: each_pdk_routing.star:16:10: one of the gate straps of `tail` on "bias"
+  bias_reach.via: each_pdk_routing.star:17:9: the via `bias_reach.via`, the landing of the access `bias_reach`
+  ground_pin: each_pdk_routing.star:18:12: the terminal `ground_pin`, at the rows' pin `ground.rail`
+  vss_track.escape0: each_pdk_routing.star:13:9: the segment `vss_track.escape0`, the escape of contact 0 of the collector `vss_track`
+  vss_track.escape1: each_pdk_routing.star:13:9: the segment `vss_track.escape1`, the escape of contact 1 of the collector `vss_track`
+  vss_track.bus0: each_pdk_routing.star:13:9: the segment `vss_track.bus0`, the collector `vss_track`'s track from `vss_track.via0` to `vss_track.via1`
+  vss_column: each_pdk_routing.star:15:10: the segment `vss_column` on m2, from `vss_track.via1` right to `vss_top`
+  bias_reach.escape: each_pdk_routing.star:17:9: the segment `bias_reach.escape`, the escape of the access `bias_reach`
+  vss_track.access0: each_pdk_routing.star:13:9: the access `vss_track.access0`, of contact 0 of the collector `vss_track`
+  vss_track.access1: each_pdk_routing.star:13:9: the access `vss_track.access1`, of contact 1 of the collector `vss_track`
+  bias_reach: each_pdk_routing.star:17:9: the access `bias_reach` of `tail.bias.gate.0`, down to m2
+  left_of(bias_reach.via, vss_top): each_pdk_routing.star:20:1: the order `left_of(bias_reach.via, vss_top)` of `bias_reach.via` and `vss_top`, left to right
+
+== each_pdk_routing.star on sky130A
+declarations:
+  frame ""
+    tap("vdd", name="top") at each_pdk_routing.star:6
+    row("M3 M4", sd="down", name="loads") at each_pdk_routing.star:7
+    row("M1 M2", sd="up", name="pair") at each_pdk_routing.star:8
+    row("M0", sd="up", name="tail") at each_pdk_routing.star:9
+    tap("vss", name="ground") at each_pdk_routing.star:10
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "top" offset 6500 envelope -985 6425 985 6745
+  row "loads" offset 5490 envelope -990 4360 990 6285
+  row "pair" offset 2970 envelope -990 2175 990 4100
+  row "tail" offset 835 envelope -560 380 560 1965
+  row "ground" offset 0 envelope -985 -75 985 245
+pins:
+  top.rail vdd on m1 at -985 6425 985 6745
+  loads.outn.gate.0 outn on m1 at -500 5695 -360 6285
+  loads.outp.gate.1 outp on m1 at 360 5695 500 6285
+  loads.outn.sd.2 outn on m1 at -500 4485 -360 5495
+  loads.outp.sd.3 outp on m1 at 360 4485 500 5495
+  loads.vdd.sd.4 vdd on m1 at -930 4485 -790 5495
+  loads.vdd.sd.5 vdd on m1 at -70 4485 70 5495
+  loads.vdd.sd.6 vdd on m1 at 790 4485 930 5495
+  pair.inn.gate.0 inn on m1 at 360 2175 500 2765
+  pair.inp.gate.1 inp on m1 at -500 2175 -360 2765
+  pair.outn.sd.2 outn on m1 at -500 2965 -360 3975
+  pair.outp.sd.3 outp on m1 at 360 2965 500 3975
+  pair.tail.sd.4 tail on m1 at -930 2965 -790 3975
+  pair.tail.sd.5 tail on m1 at -70 2965 70 3975
+  pair.tail.sd.6 tail on m1 at 790 2965 930 3975
+  tail.bias.gate.0 bias on m1 at -70 385 70 645
+  tail.tail.sd.1 tail on m1 at -70 830 70 1840
+  tail.vss.sd.2 vss on m1 at -500 830 -360 1840
+  tail.vss.sd.3 vss on m1 at 360 830 500 1840
+  ground.rail vss on m1 at -985 -75 985 245
+nodes:
+  pin tail.vss.sd.2 source tail.vss.sd.2 native_area auto
+  pin tail.vss.sd.3 source tail.vss.sd.3 native_area auto
+  via vss_track.via0 m1 to m2
+  via vss_track.via1 m1 to m2
+  via vss_top m2 to m3
+  pin tail.bias.gate.0 source tail.bias.gate.0 native_area auto
+  via bias_reach.via m1 to m2
+  pin ground_pin source ground.rail native_area off
+segments:
+  vss_track.escape0 on m1: tail.vss.sd.2 down to vss_track.via0
+  vss_track.escape1 on m1: tail.vss.sd.3 down to vss_track.via1
+  vss_track.bus0 on m2: vss_track.via0 right to vss_track.via1
+  vss_column on m2: vss_track.via1 right to vss_top
+  bias_reach.escape on m1: tail.bias.gate.0 down to bias_reach.via
+accesses:
+  vss_track.access0 of tail.vss.sd.2 at vss_track.via0 down, envelope [vss_track.via0, vss_track.via1]
+  vss_track.access1 of tail.vss.sd.3 at vss_track.via1 down, envelope [vss_track.via0, vss_track.via1]
+  bias_reach of tail.bias.gate.0 at bias_reach.via down, envelope []
+exports:
+  vss at ground_pin
+orders:
+  left_of(bias_reach.via, vss_top): bias_reach.via left of vss_top, labelled 
+provenance:
+  tail.vss.sd.2: each_pdk_routing.star:13:30: one of the contacts of `tail` on "vss"
+  tail.vss.sd.3: each_pdk_routing.star:13:30: one of the contacts of `tail` on "vss"
+  vss_track.via0: each_pdk_routing.star:13:9: the via `vss_track.via0`, at contact 0 of the collector `vss_track`
+  vss_track.via1: each_pdk_routing.star:13:9: the via `vss_track.via1`, at contact 1 of the collector `vss_track`
+  vss_top: each_pdk_routing.star:14:7: the via `vss_top`, m2 to m3
+  tail.bias.gate.0: each_pdk_routing.star:16:10: one of the gate straps of `tail` on "bias"
+  bias_reach.via: each_pdk_routing.star:17:9: the via `bias_reach.via`, the landing of the access `bias_reach`
+  ground_pin: each_pdk_routing.star:18:12: the terminal `ground_pin`, at the rows' pin `ground.rail`
+  vss_track.escape0: each_pdk_routing.star:13:9: the segment `vss_track.escape0`, the escape of contact 0 of the collector `vss_track`
+  vss_track.escape1: each_pdk_routing.star:13:9: the segment `vss_track.escape1`, the escape of contact 1 of the collector `vss_track`
+  vss_track.bus0: each_pdk_routing.star:13:9: the segment `vss_track.bus0`, the collector `vss_track`'s track from `vss_track.via0` to `vss_track.via1`
+  vss_column: each_pdk_routing.star:15:10: the segment `vss_column` on m2, from `vss_track.via1` right to `vss_top`
+  bias_reach.escape: each_pdk_routing.star:17:9: the segment `bias_reach.escape`, the escape of the access `bias_reach`
+  vss_track.access0: each_pdk_routing.star:13:9: the access `vss_track.access0`, of contact 0 of the collector `vss_track`
+  vss_track.access1: each_pdk_routing.star:13:9: the access `vss_track.access1`, of contact 1 of the collector `vss_track`
+  bias_reach: each_pdk_routing.star:17:9: the access `bias_reach` of `tail.bias.gate.0`, down to m2
+  left_of(bias_reach.via, vss_top): each_pdk_routing.star:20:1: the order `left_of(bias_reach.via, vss_top)` of `bias_reach.via` and `vss_top`, left to right
+
 == each_pdk_rules.star on gf180mcuD
 each_pdk_rules.star:7:1: fail: gf180mcuD: grid 5
 m1: width 230, area 144400, space 230, drawn space 255
@@ -305,6 +593,11 @@ segments:
 accesses:
 provenance:
 
+== export_run_of_terminal.star
+export_run_of_terminal.star:11:1: `run` exports the whole straight run that a segment is in, and `ground_pin` is a terminal
+export("vss", terminal("ground_pin", source = "ground.rail"), run = True)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == fail.star
 fail.star:3:1: fail: the fixture fails
 fail("the fixture fails")
@@ -350,10 +643,469 @@ gaps_holds_other.star:3:1: `gaps` holds a row: a list of gaps, each of `least_ga
 place_rows([row("pair", "M1 M2", sd = "up")], gaps = [row("tail", "M0", sd = "up")])
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== gate_of_passive.star
+gate_of_passive.star:11:1: `divider` is a row of resistors, which has no gates
+gate("divider", "bias")
+^^^^^^^^^^^^^^^^^^^^^^^
+
+== image_attach_leaves_out.star
+image_attach_leaves_out.star:15:1: `attach` leaves out the terminal `pair.outn.sd.2` of the image's things: it attaches each of their terminals once
+image("other", [reach], kind = "mirror_x", attach = {}, about = (inp, inn))
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== image_attach_not_distinct.star
+image_attach_not_distinct.star:16:1: `attach` attaches both `pair.outn.sd.2` and `pair.inp.gate.1` to `pair.outp.sd.3`: each terminal's image is its own
+image("other", [s], kind = "mirror_x", attach = {outn: outp, inp: outp}, about = (inp, inn))
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== image_free_not_reflected.star
+image_free_not_reflected.star:20:1: `free` holds "y": mirror_x doesn't reflect y, so it has no centre on that axis
+image("other", [s], kind = "mirror_x", attach = {}, about = (inp, inn), free = ["y"])
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== image_half_turn.star
+declarations:
+  frame ""
+    tap("vdd", name="top") at image_half_turn.star:6
+    row("M3 M4", sd="down", name="loads") at image_half_turn.star:7
+    row("M1 M2", sd="up", name="pair") at image_half_turn.star:8
+    row("M0", sd="up", name="tail") at image_half_turn.star:9
+    tap("vss", name="ground") at image_half_turn.star:10
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "top" offset 6520 envelope -2220 6510 2220 6890
+  row "loads" offset 5835 envelope -2220 4615 2220 6305
+  row "pair" offset 2975 envelope -2220 2505 2220 4195
+  row "tail" offset 1045 envelope -1200 575 1200 2265
+  row "ground" offset 0 envelope -2220 -10 2220 370
+pins:
+  top.rail vdd on m1 at -2220 6510 2220 6890
+  loads.outn.gate.0 outn on m1 at -1135 5995 -905 6255
+  loads.outp.gate.1 outp on m1 at 905 5995 1135 6255
+  loads.outn.sd.2 outn on m1 at -1135 4930 -905 5740
+  loads.outp.sd.3 outp on m1 at 905 4930 1135 5740
+  loads.vdd.sd.4 vdd on m1 at -2155 4930 -1925 5740
+  loads.vdd.sd.5 vdd on m1 at -115 4930 115 5740
+  loads.vdd.sd.6 vdd on m1 at 1925 4930 2155 5740
+  pair.inn.gate.0 inn on m1 at 905 2555 1135 2815
+  pair.inp.gate.1 inp on m1 at -1135 2555 -905 2815
+  pair.outn.sd.2 outn on m1 at -1135 3070 -905 3880
+  pair.outp.sd.3 outp on m1 at 905 3070 1135 3880
+  pair.tail.sd.4 tail on m1 at -2155 3070 -1925 3880
+  pair.tail.sd.5 tail on m1 at -115 3070 115 3880
+  pair.tail.sd.6 tail on m1 at 1925 3070 2155 3880
+  tail.bias.gate.0 bias on m1 at -115 625 115 885
+  tail.tail.sd.1 tail on m1 at -115 1140 115 1950
+  tail.vss.sd.2 vss on m1 at -1135 1140 -905 1950
+  tail.vss.sd.3 vss on m1 at 905 1140 1135 1950
+  ground.rail vss on m1 at -2220 -10 2220 370
+nodes:
+  pin pair.outn.sd.2 source pair.outn.sd.2 native_area auto
+  pin pair.outp.sd.3 source pair.outp.sd.3 native_area auto
+  via outn_reach.via m1 to m2
+  junction outn_tip on m2
+  via turned.outn_reach.via m1 to m2
+  junction turned.outn_tip on m2
+segments:
+  outn_reach.escape on m1: pair.outn.sd.2 up to outn_reach.via
+  outn_stub on m2: outn_reach.via left to outn_tip
+  turned.outn_reach.escape on m1: pair.outp.sd.3 down to turned.outn_reach.via
+  turned.outn_stub on m2: turned.outn_reach.via right to turned.outn_tip
+accesses:
+  outn_reach of pair.outn.sd.2 at outn_reach.via up, envelope []
+  turned.outn_reach of pair.outp.sd.3 at turned.outn_reach.via down, envelope []
+exports:
+  outn at outn_stub
+  outp at turned.outn_stub
+correspondences:
+  turned: half_turn about pair.outn.sd.2, pair.outp.sd.3, free in x, y
+    outn_reach.via ~ turned.outn_reach.via
+    pair.outn.sd.2 ~ pair.outp.sd.3
+    outn_tip ~ turned.outn_tip
+statements:
+  two cuts along y at [outn_reach.via, turned.outn_reach.via]
+provenance:
+  pair.outn.sd.2: image_half_turn.star:13:10: one of the contacts of `pair` on "outn"
+  pair.outp.sd.3: image_half_turn.star:14:10: one of the contacts of `pair` on "outp"
+  outn_reach.via: image_half_turn.star:15:9: the via `outn_reach.via`, the landing of the access `outn_reach`
+  outn_tip: image_half_turn.star:19:5: the junction `outn_tip` on m2
+  turned.outn_reach.via: image_half_turn.star:23:10: the image of the via `outn_reach.via` under the image `turned`
+  turned.outn_tip: image_half_turn.star:23:10: the image of the junction `outn_tip` under the image `turned`
+  outn_reach.escape: image_half_turn.star:15:9: the segment `outn_reach.escape`, the escape of the access `outn_reach`
+  outn_stub: image_half_turn.star:16:8: the segment `outn_stub` on m2, from `outn_reach.via` left to `outn_tip`
+  turned.outn_reach.escape: image_half_turn.star:23:10: the image of the segment `outn_reach.escape` under the image `turned`
+  turned.outn_stub: image_half_turn.star:23:10: the image of the segment `outn_stub` under the image `turned`
+  outn_reach: image_half_turn.star:15:9: the access `outn_reach` of `pair.outn.sd.2`, up to m2
+  turned.outn_reach: image_half_turn.star:23:10: the image of the access `outn_reach` under the image `turned`
+  turned: image_half_turn.star:23:10: the image `turned`, half_turn of 2 things
+
+== image_landing_without_collector.star
+image_landing_without_collector.star:15:1: the via `column` lands on the collector `track`, which the image's things don't hold: copy a landing with its collector
+image("other", [column], kind = "mirror_x", attach = {}, about = (inp, inn))
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== image_mirror_x.star
+declarations:
+  frame ""
+    tap("vdd", name="top") at image_mirror_x.star:9
+    row("M3 M4", sd="down", name="loads") at image_mirror_x.star:10
+    row("M1 M2", sd="up", name="pair") at image_mirror_x.star:11
+    row("M0", sd="up", name="tail") at image_mirror_x.star:12
+    tap("vss", name="ground") at image_mirror_x.star:13
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "top" offset 6520 envelope -2220 6510 2220 6890
+  row "loads" offset 5835 envelope -2220 4615 2220 6305
+  row "pair" offset 2975 envelope -2220 2505 2220 4195
+  row "tail" offset 1045 envelope -1200 575 1200 2265
+  row "ground" offset 0 envelope -2220 -10 2220 370
+pins:
+  top.rail vdd on m1 at -2220 6510 2220 6890
+  loads.outn.gate.0 outn on m1 at -1135 5995 -905 6255
+  loads.outp.gate.1 outp on m1 at 905 5995 1135 6255
+  loads.outn.sd.2 outn on m1 at -1135 4930 -905 5740
+  loads.outp.sd.3 outp on m1 at 905 4930 1135 5740
+  loads.vdd.sd.4 vdd on m1 at -2155 4930 -1925 5740
+  loads.vdd.sd.5 vdd on m1 at -115 4930 115 5740
+  loads.vdd.sd.6 vdd on m1 at 1925 4930 2155 5740
+  pair.inn.gate.0 inn on m1 at 905 2555 1135 2815
+  pair.inp.gate.1 inp on m1 at -1135 2555 -905 2815
+  pair.outn.sd.2 outn on m1 at -1135 3070 -905 3880
+  pair.outp.sd.3 outp on m1 at 905 3070 1135 3880
+  pair.tail.sd.4 tail on m1 at -2155 3070 -1925 3880
+  pair.tail.sd.5 tail on m1 at -115 3070 115 3880
+  pair.tail.sd.6 tail on m1 at 1925 3070 2155 3880
+  tail.bias.gate.0 bias on m1 at -115 625 115 885
+  tail.tail.sd.1 tail on m1 at -115 1140 115 1950
+  tail.vss.sd.2 vss on m1 at -1135 1140 -905 1950
+  tail.vss.sd.3 vss on m1 at 905 1140 1135 1950
+  ground.rail vss on m1 at -2220 -10 2220 370
+nodes:
+  pin pair.outn.sd.2 source pair.outn.sd.2 native_area auto
+  pin pair.outp.sd.3 source pair.outp.sd.3 native_area auto
+  pin pair.inp.gate.1 source pair.inp.gate.1 native_area auto
+  pin pair.inn.gate.0 source pair.inn.gate.0 native_area auto
+  via outn_track.via0 m1 to m2
+  via outn_column m2 to m3 on outn_track.via0 outn_track.via0
+  junction outn_bend on m3
+  boundary outn_edge on m3 side LEFT
+  via inp_lift.via m1 to m2
+  junction inp_end on m2
+  via outp_side.outn_track.via0 m1 to m2
+  via outp_side.outn_column m2 to m3 on outp_side.outn_track.via0 outp_side.outn_track.via0
+  junction outp_side.outn_bend on m3
+  boundary outp_side.outn_edge on m3 side RIGHT
+  via outp_side.inp_lift.via m1 to m2
+  junction outp_side.inp_end on m2
+segments:
+  outn_track.escape0 on m1: pair.outn.sd.2 up to outn_track.via0
+  outn_rise on m3: outn_column up to outn_bend
+  outn_out on m3: outn_bend left to outn_edge
+  inp_lift.escape on m1: pair.inp.gate.1 down to inp_lift.via
+  inp_feed on m2: inp_lift.via left to inp_end
+  outp_side.outn_track.escape0 on m1: pair.outp.sd.3 up to outp_side.outn_track.via0
+  outp_side.outn_rise on m3: outp_side.outn_column up to outp_side.outn_bend
+  outp_side.outn_out on m3: outp_side.outn_bend right to outp_side.outn_edge
+  outp_side.inp_lift.escape on m1: pair.inn.gate.0 down to outp_side.inp_lift.via
+  outp_side.inp_feed on m2: outp_side.inp_lift.via right to outp_side.inp_end
+accesses:
+  outn_track.access0 of pair.outn.sd.2 at outn_track.via0 up, envelope [outn_track.via0]
+  inp_lift of pair.inp.gate.1 at inp_lift.via down, envelope []
+  outp_side.outn_track.access0 of pair.outp.sd.3 at outp_side.outn_track.via0 up, envelope [outp_side.outn_track.via0]
+  outp_side.inp_lift of pair.inn.gate.0 at outp_side.inp_lift.via down, envelope []
+exports:
+  outn at outn_out
+  outp at outp_side.outn_out
+orders:
+  left_of(outn_column, outp_side.outn_column): outn_column left of outp_side.outn_column, labelled 
+correspondences:
+  outp_side: mirror_x about pair.inp.gate.1, pair.inn.gate.0
+    pair.outn.sd.2 ~ pair.outp.sd.3
+    outn_track.via0 ~ outp_side.outn_track.via0
+    outn_column ~ outp_side.outn_column
+    outn_bend ~ outp_side.outn_bend
+    outn_edge ~ outp_side.outn_edge
+    inp_lift.via ~ outp_side.inp_lift.via
+    pair.inp.gate.1 ~ pair.inn.gate.0
+    inp_end ~ outp_side.inp_end
+statements:
+  two cuts along x at [outn_column, outp_side.outn_column]
+  two cuts along y at [inp_lift.via, outp_side.inp_lift.via]
+provenance:
+  pair.outn.sd.2: image_mirror_x.star:16:10: one of the contacts of `pair` on "outn"
+  pair.outp.sd.3: image_mirror_x.star:17:11: one of the contacts of `pair` on "outp"
+  pair.inp.gate.1: image_mirror_x.star:18:9: one of the gate straps of `pair` on "inp"
+  pair.inn.gate.0: image_mirror_x.star:19:9: one of the gate straps of `pair` on "inn"
+  outn_track.via0: image_mirror_x.star:20:9: the via `outn_track.via0`, at contact 0 of the collector `outn_track`
+  outn_column: image_mirror_x.star:21:10: the via `outn_column`, m2 to m3, landing on the collector `outn_track`'s track
+  outn_bend: image_mirror_x.star:22:8: the junction `outn_bend` on m3
+  outn_edge: image_mirror_x.star:27:5: the boundary `outn_edge` on m3, at the cell's left edge
+  inp_lift.via: image_mirror_x.star:31:8: the via `inp_lift.via`, the landing of the access `inp_lift`
+  inp_end: image_mirror_x.star:35:5: the junction `inp_end` on m2
+  outp_side.outn_track.via0: image_mirror_x.star:39:8: the image of the via `outn_track.via0` under the image `outp_side`
+  outp_side.outn_column: image_mirror_x.star:39:8: the image of the via `outn_column` under the image `outp_side`
+  outp_side.outn_bend: image_mirror_x.star:39:8: the image of the junction `outn_bend` under the image `outp_side`
+  outp_side.outn_edge: image_mirror_x.star:39:8: the image of the boundary `outn_edge` under the image `outp_side`
+  outp_side.inp_lift.via: image_mirror_x.star:39:8: the image of the via `inp_lift.via` under the image `outp_side`
+  outp_side.inp_end: image_mirror_x.star:39:8: the image of the junction `inp_end` under the image `outp_side`
+  outn_track.escape0: image_mirror_x.star:20:9: the segment `outn_track.escape0`, the escape of contact 0 of the collector `outn_track`
+  outn_rise: image_mirror_x.star:23:8: the segment `outn_rise` on m3, from `outn_column` up to `outn_bend`
+  outn_out: image_mirror_x.star:24:7: the segment `outn_out` on m3, from `outn_bend` left to `outn_edge`
+  inp_lift.escape: image_mirror_x.star:31:8: the segment `inp_lift.escape`, the escape of the access `inp_lift`
+  inp_feed: image_mirror_x.star:32:8: the segment `inp_feed` on m2, from `inp_lift.via` left to `inp_end`
+  outp_side.outn_track.escape0: image_mirror_x.star:39:8: the image of the segment `outn_track.escape0` under the image `outp_side`
+  outp_side.outn_rise: image_mirror_x.star:39:8: the image of the segment `outn_rise` under the image `outp_side`
+  outp_side.outn_out: image_mirror_x.star:39:8: the image of the segment `outn_out` under the image `outp_side`
+  outp_side.inp_lift.escape: image_mirror_x.star:39:8: the image of the segment `inp_lift.escape` under the image `outp_side`
+  outp_side.inp_feed: image_mirror_x.star:39:8: the image of the segment `inp_feed` under the image `outp_side`
+  outn_track.access0: image_mirror_x.star:20:9: the access `outn_track.access0`, of contact 0 of the collector `outn_track`
+  inp_lift: image_mirror_x.star:31:8: the access `inp_lift` of `pair.inp.gate.1`, down to m2
+  outp_side.outn_track.access0: image_mirror_x.star:39:8: the image of the access `outn_track.access0` under the image `outp_side`
+  outp_side.inp_lift: image_mirror_x.star:39:8: the image of the access `inp_lift` under the image `outp_side`
+  left_of(outn_column, outp_side.outn_column): image_mirror_x.star:48:1: the order `left_of(outn_column, outp_side.outn_column)` of `outn_column` and `outp_side.outn_column`, left to right
+  outp_side: image_mirror_x.star:39:8: the image `outp_side`, mirror_x of 6 things
+
+== image_mirror_y.star
+declarations:
+  frame ""
+    tap("vdd", name="top") at image_mirror_y.star:7
+    row("M3 M4", sd="down", name="loads") at image_mirror_y.star:8
+    row("M1 M2", sd="up", name="pair") at image_mirror_y.star:9
+    row("M0", sd="up", name="tail") at image_mirror_y.star:10
+    tap("vss", name="ground") at image_mirror_y.star:11
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "top" offset 6520 envelope -2220 6510 2220 6890
+  row "loads" offset 5835 envelope -2220 4615 2220 6305
+  row "pair" offset 2975 envelope -2220 2505 2220 4195
+  row "tail" offset 1045 envelope -1200 575 1200 2265
+  row "ground" offset 0 envelope -2220 -10 2220 370
+pins:
+  top.rail vdd on m1 at -2220 6510 2220 6890
+  loads.outn.gate.0 outn on m1 at -1135 5995 -905 6255
+  loads.outp.gate.1 outp on m1 at 905 5995 1135 6255
+  loads.outn.sd.2 outn on m1 at -1135 4930 -905 5740
+  loads.outp.sd.3 outp on m1 at 905 4930 1135 5740
+  loads.vdd.sd.4 vdd on m1 at -2155 4930 -1925 5740
+  loads.vdd.sd.5 vdd on m1 at -115 4930 115 5740
+  loads.vdd.sd.6 vdd on m1 at 1925 4930 2155 5740
+  pair.inn.gate.0 inn on m1 at 905 2555 1135 2815
+  pair.inp.gate.1 inp on m1 at -1135 2555 -905 2815
+  pair.outn.sd.2 outn on m1 at -1135 3070 -905 3880
+  pair.outp.sd.3 outp on m1 at 905 3070 1135 3880
+  pair.tail.sd.4 tail on m1 at -2155 3070 -1925 3880
+  pair.tail.sd.5 tail on m1 at -115 3070 115 3880
+  pair.tail.sd.6 tail on m1 at 1925 3070 2155 3880
+  tail.bias.gate.0 bias on m1 at -115 625 115 885
+  tail.tail.sd.1 tail on m1 at -115 1140 115 1950
+  tail.vss.sd.2 vss on m1 at -1135 1140 -905 1950
+  tail.vss.sd.3 vss on m1 at 905 1140 1135 1950
+  ground.rail vss on m1 at -2220 -10 2220 370
+nodes:
+  pin loads.outn.sd.2 source loads.outn.sd.2 native_area auto
+  pin pair.outn.sd.2 source pair.outn.sd.2 native_area auto
+  via upper_reach.via m1 to m2
+  junction meet on m2
+  boundary upper_edge on m2 side TOP
+  via lower_side.upper_reach.via m1 to m2
+  junction lower_side.meet on m2
+  boundary lower_side.upper_edge on m2 side BOTTOM
+segments:
+  upper_reach.escape on m1: loads.outn.sd.2 down to upper_reach.via
+  upper_down on m2: upper_reach.via down to meet
+  upper_up on m2: upper_reach.via up to upper_edge
+  lower_side.upper_reach.escape on m1: pair.outn.sd.2 up to lower_side.upper_reach.via
+  lower_side.upper_down on m2: lower_side.upper_reach.via up to lower_side.meet
+  lower_side.upper_up on m2: lower_side.upper_reach.via down to lower_side.upper_edge
+accesses:
+  upper_reach of loads.outn.sd.2 at upper_reach.via down, envelope []
+  lower_side.upper_reach of pair.outn.sd.2 at lower_side.upper_reach.via up, envelope []
+exports:
+  outn at lower_side.upper_up
+correspondences:
+  lower_side: mirror_y about loads.outn.sd.2, pair.outn.sd.2
+    upper_reach.via ~ lower_side.upper_reach.via
+    loads.outn.sd.2 ~ pair.outn.sd.2
+    meet ~ lower_side.meet
+    upper_edge ~ lower_side.upper_edge
+provenance:
+  loads.outn.sd.2: image_mirror_y.star:14:11: one of the contacts of `loads` on "outn"
+  pair.outn.sd.2: image_mirror_y.star:15:11: one of the contacts of `pair` on "outn"
+  upper_reach.via: image_mirror_y.star:16:9: the via `upper_reach.via`, the landing of the access `upper_reach`
+  meet: image_mirror_y.star:20:5: the junction `meet` on m2
+  upper_edge: image_mirror_y.star:27:5: the boundary `upper_edge` on m2, at the cell's top edge
+  lower_side.upper_reach.via: image_mirror_y.star:31:7: the image of the via `upper_reach.via` under the image `lower_side`
+  lower_side.meet: image_mirror_y.star:31:7: the image of the junction `meet` under the image `lower_side`
+  lower_side.upper_edge: image_mirror_y.star:31:7: the image of the boundary `upper_edge` under the image `lower_side`
+  upper_reach.escape: image_mirror_y.star:16:9: the segment `upper_reach.escape`, the escape of the access `upper_reach`
+  upper_down: image_mirror_y.star:17:8: the segment `upper_down` on m2, from `upper_reach.via` down to `meet`
+  upper_up: image_mirror_y.star:24:6: the segment `upper_up` on m2, from `upper_reach.via` up to `upper_edge`
+  lower_side.upper_reach.escape: image_mirror_y.star:31:7: the image of the segment `upper_reach.escape` under the image `lower_side`
+  lower_side.upper_down: image_mirror_y.star:31:7: the image of the segment `upper_down` under the image `lower_side`
+  lower_side.upper_up: image_mirror_y.star:31:7: the image of the segment `upper_up` under the image `lower_side`
+  upper_reach: image_mirror_y.star:16:9: the access `upper_reach` of `loads.outn.sd.2`, down to m2
+  lower_side.upper_reach: image_mirror_y.star:31:7: the image of the access `upper_reach` under the image `lower_side`
+  lower_side: image_mirror_y.star:31:7: the image `lower_side`, mirror_y of 3 things
+
+== image_of_image.star
+declarations:
+  frame ""
+    tap("vdd", name="top") at image_of_image.star:6
+    row("M3 M4", sd="down", name="loads") at image_of_image.star:7
+    row("M1 M2", sd="up", name="pair") at image_of_image.star:8
+    row("M0", sd="up", name="tail") at image_of_image.star:9
+    tap("vss", name="ground") at image_of_image.star:10
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "top" offset 6520 envelope -2220 6510 2220 6890
+  row "loads" offset 5835 envelope -2220 4615 2220 6305
+  row "pair" offset 2975 envelope -2220 2505 2220 4195
+  row "tail" offset 1045 envelope -1200 575 1200 2265
+  row "ground" offset 0 envelope -2220 -10 2220 370
+pins:
+  top.rail vdd on m1 at -2220 6510 2220 6890
+  loads.outn.gate.0 outn on m1 at -1135 5995 -905 6255
+  loads.outp.gate.1 outp on m1 at 905 5995 1135 6255
+  loads.outn.sd.2 outn on m1 at -1135 4930 -905 5740
+  loads.outp.sd.3 outp on m1 at 905 4930 1135 5740
+  loads.vdd.sd.4 vdd on m1 at -2155 4930 -1925 5740
+  loads.vdd.sd.5 vdd on m1 at -115 4930 115 5740
+  loads.vdd.sd.6 vdd on m1 at 1925 4930 2155 5740
+  pair.inn.gate.0 inn on m1 at 905 2555 1135 2815
+  pair.inp.gate.1 inp on m1 at -1135 2555 -905 2815
+  pair.outn.sd.2 outn on m1 at -1135 3070 -905 3880
+  pair.outp.sd.3 outp on m1 at 905 3070 1135 3880
+  pair.tail.sd.4 tail on m1 at -2155 3070 -1925 3880
+  pair.tail.sd.5 tail on m1 at -115 3070 115 3880
+  pair.tail.sd.6 tail on m1 at 1925 3070 2155 3880
+  tail.bias.gate.0 bias on m1 at -115 625 115 885
+  tail.tail.sd.1 tail on m1 at -115 1140 115 1950
+  tail.vss.sd.2 vss on m1 at -1135 1140 -905 1950
+  tail.vss.sd.3 vss on m1 at 905 1140 1135 1950
+  ground.rail vss on m1 at -2220 -10 2220 370
+nodes:
+  pin pair.inp.gate.1 source pair.inp.gate.1 native_area auto
+  pin pair.inn.gate.0 source pair.inn.gate.0 native_area auto
+  junction a on m3
+  junction b on m3
+  junction side.a on m3
+  junction side.b on m3
+  junction below.a on m3
+  junction below.b on m3
+  junction below.side.a on m3
+  junction below.side.b on m3
+segments:
+  stub on m3: a right to b
+  side.stub on m3: side.a left to side.b
+  below.stub on m3: below.a right to below.b
+  below.side.stub on m3: below.side.a left to below.side.b
+accesses:
+exports:
+  inp at pair.inp.gate.1
+  inn at pair.inn.gate.0
+orders:
+  left_of(below.side.stub, side.stub): below.side.stub left of side.stub, labelled 
+correspondences:
+  side: mirror_x about pair.inp.gate.1, pair.inn.gate.0
+    a ~ side.a
+    b ~ side.b
+  below: mirror_y about pair.inp.gate.1, pair.inn.gate.0
+    a ~ below.a
+    b ~ below.b
+    side.a ~ below.side.a
+    side.b ~ below.side.b
+provenance:
+  pair.inp.gate.1: image_of_image.star:13:9: one of the gate straps of `pair` on "inp"
+  pair.inn.gate.0: image_of_image.star:14:9: one of the gate straps of `pair` on "inn"
+  a: image_of_image.star:17:5: the junction `a` on m3
+  b: image_of_image.star:18:5: the junction `b` on m3
+  side.a: image_of_image.star:22:8: the image of the junction `a` under the image `side`
+  side.b: image_of_image.star:22:8: the image of the junction `b` under the image `side`
+  below.a: image_of_image.star:23:9: the image of the junction `a` under the image `below`
+  below.b: image_of_image.star:23:9: the image of the junction `b` under the image `below`
+  below.side.a: image_of_image.star:23:9: the image of the junction `side.a` under the image `below`
+  below.side.b: image_of_image.star:23:9: the image of the junction `side.b` under the image `below`
+  stub: image_of_image.star:15:8: the segment `stub` on m3, from `a` right to `b`
+  side.stub: image_of_image.star:22:8: the image of the segment `stub` under the image `side`
+  below.stub: image_of_image.star:23:9: the image of the segment `stub` under the image `below`
+  below.side.stub: image_of_image.star:23:9: the image of the segment `side.stub` under the image `below`
+  left_of(below.side.stub, side.stub): image_of_image.star:32:1: the order `left_of(below.side.stub, side.stub)` of `below.side.stub` and `side.stub`, left to right
+  side: image_of_image.star:22:8: the image `side`, mirror_x of 1 thing
+  below: image_of_image.star:23:9: the image `below`, mirror_y of 2 things
+
 == keyword_not_taken.star
 keyword_not_taken.star:3:1: `row` takes no `turned`: its keywords are `sd`, `dummies` and `butted`
 row("pair", "M1 M2", sd = "up", turned = ["M1"])
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== land_top_not_above.star
+land_top_not_above.star:12:1: a landing rises from the collector `track`'s track, on m2, to a metal above it, not m2
+land("column", track, top = "m2")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== least_spaces_image_after.star
+declarations:
+  frame ""
+    tap("vdd", name="top") at least_spaces_image_after.star:5
+    row("M3 M4", sd="down", name="loads") at least_spaces_image_after.star:6
+    row("M1 M2", sd="up", name="pair") at least_spaces_image_after.star:7
+    row("M0", sd="up", name="tail") at least_spaces_image_after.star:8
+    tap("vss", name="ground") at least_spaces_image_after.star:9
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "top" offset 6520 envelope -2220 6510 2220 6890
+  row "loads" offset 5835 envelope -2220 4615 2220 6305
+  row "pair" offset 2975 envelope -2220 2505 2220 4195
+  row "tail" offset 1045 envelope -1200 575 1200 2265
+  row "ground" offset 0 envelope -2220 -10 2220 370
+pins:
+  top.rail vdd on m1 at -2220 6510 2220 6890
+  loads.outn.gate.0 outn on m1 at -1135 5995 -905 6255
+  loads.outp.gate.1 outp on m1 at 905 5995 1135 6255
+  loads.outn.sd.2 outn on m1 at -1135 4930 -905 5740
+  loads.outp.sd.3 outp on m1 at 905 4930 1135 5740
+  loads.vdd.sd.4 vdd on m1 at -2155 4930 -1925 5740
+  loads.vdd.sd.5 vdd on m1 at -115 4930 115 5740
+  loads.vdd.sd.6 vdd on m1 at 1925 4930 2155 5740
+  pair.inn.gate.0 inn on m1 at 905 2555 1135 2815
+  pair.inp.gate.1 inp on m1 at -1135 2555 -905 2815
+  pair.outn.sd.2 outn on m1 at -1135 3070 -905 3880
+  pair.outp.sd.3 outp on m1 at 905 3070 1135 3880
+  pair.tail.sd.4 tail on m1 at -2155 3070 -1925 3880
+  pair.tail.sd.5 tail on m1 at -115 3070 115 3880
+  pair.tail.sd.6 tail on m1 at 1925 3070 2155 3880
+  tail.bias.gate.0 bias on m1 at -115 625 115 885
+  tail.tail.sd.1 tail on m1 at -115 1140 115 1950
+  tail.vss.sd.2 vss on m1 at -1135 1140 -905 1950
+  tail.vss.sd.3 vss on m1 at 905 1140 1135 1950
+  ground.rail vss on m1 at -2220 -10 2220 370
+nodes:
+segments:
+accesses:
+statements:
+  least spaces of [outp] on [m2]: the outputs' tracks are dense
+  least spaces of [outn] on [m2]: the outputs' tracks are dense
+provenance:
+
+== least_spaces_poly_after_place_rows.star
+least_spaces_poly_after_place_rows.star:11:1: `least_spaces` of `poly` keeps the rows' figures at the least, but the rows were placed at line 3: state it before `place_rows`
+least_spaces(layers = ["poly"], why = "the rows keep the least")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== least_spaces_without_image.star
+least_spaces_without_image.star:12:1: fixture: least_spaces(nets="outp", layers="m2", why="outp's track is dense"): outp's mirror image outn needs the same opt-out on the same layers
+least_spaces(nets = ["outp"], layers = ["m2"], why = "outp's track is dense")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == matched_nets.star
 matched_nets.star:4:1: fail: outp and outn, capacitance True, resistance True
@@ -364,6 +1116,16 @@ fail("%s and %s, capacitance %s, resistance %s" % (
 matched_nets_no_image.star:3:1: bias: no distinct schematic counterpart
 matched_nets("bias")
 ^^^^^^^^^^^^^^^^^^^^
+
+== name_lowerings.star
+name_lowerings.star:3:1: `name` is "$corner": a name that begins with `$` is the lowering's own
+junction("$corner", layer = "m2")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== name_twice.star
+name_twice.star:13:1: the name `reach.via`, the access `reach`'s via, is given twice, first at line 11
+access("reach", bias, layer = "m2", side = "down")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == no_place_rows.star
 no_place_rows.star:3:8: the row `pair` is in no `place_rows([...])`: a row's word states nothing until `place_rows` takes it
@@ -435,6 +1197,26 @@ not_taken.star:5:7: the gap between `pair` and `tail` is in no `place_rows(..., 
 gap = least_gap("pair", "tail", 100)
       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== order_of_collector.star
+order_of_collector.star:12:1: `thing 1` is the collector `track`: a node, a segment or a row's bound, which an order places
+left_of(track, junction("a", layer = "m2"))
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== order_of_one.star
+order_of_one.star:11:1: `above` orders two things or more, and is given 1
+above(junction("a", layer = "m2"))
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== order_repeated.star
+order_repeated.star:13:1: `left_of` names the terminal `t` twice, as its things 1 and 2: an order places each thing once
+left_of(t, t)
+^^^^^^^^^^^^^
+
+== order_repeated_apart.star
+order_repeated_apart.star:12:1: `above` names the junction `a` twice, as its things 1 and 4: an order places each thing once
+above(a, b, bound("tail"), a)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == pairs_refused.star
 pairs_refused.star:4:1: pairs_refused.star:5: row("M1 | M0", sd="up", name="pair"): M1 is mirrored to M0, but the schematic pairs it with M2
 place_rows([
@@ -446,10 +1228,104 @@ parameters_declined_refused.star: the parameters' `declined`: fixture: no_matche
 == parameters_single_cuts_refused.star
 parameters_single_cuts_refused.star: the parameters' `single_cuts`: single_cuts("bias", why=''): say why the nets keep single cuts (why=...), which the sign-off table names
 
+== parameters_single_cuts_without_image.star
+parameters_single_cuts_without_image.star: the parameters' `single_cuts`: fixture: single_cuts("outp", why="outp's track has room for one cut"): outp's image under the schematic's symmetry, outn, keeps two cuts: state it too, as mirror images take their cuts alike
+
+== pins_at_no_edge.star
+pins_at_no_edge.star:10:1: the schematic declares no edge for inp, so it promises a parent none: where its pin stands along an edge means nothing; declare edge= on the port, or don't state inp
+pins_at(p().pins)
+^^^^^^^^^^^^^^^^^
+
+== pins_at_off_grid.star
+pins_at_off_grid.star:10:1: outp's pin is stated at 1003 nm, off the 5 nm grid
+pins_at(p().pins)
+^^^^^^^^^^^^^^^^^
+
+== pins_at_twice.star
+pins_at_twice.star:11:1: the place of outp's pin is stated twice
+pins_at(p().pins)
+^^^^^^^^^^^^^^^^^
+
+== pins_at_unknown_port.star
+pins_at_unknown_port.star:10:1: fixture has no port 'outq' to state the place of
+pins_at(p().pins)
+^^^^^^^^^^^^^^^^^
+
 == place_rows_twice.star
 place_rows_twice.star:12:1: `place_rows` is called once, and was at line 5
 place_rows([spare])
 ^^^^^^^^^^^^^^^^^^^
+
+== provenance_callers.star
+declarations:
+  frame ""
+    tap("vdd", name="top") at provenance_callers.star:6
+    row("M3 M4", sd="down", name="loads") at provenance_callers.star:7
+    row("M1 M2", sd="up", name="pair") at provenance_callers.star:8
+    row("M0", sd="up", name="tail") at provenance_callers.star:9
+    tap("vss", name="ground") at provenance_callers.star:10
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "top" offset 6520 envelope -2220 6510 2220 6890
+  row "loads" offset 5835 envelope -2220 4615 2220 6305
+  row "pair" offset 2975 envelope -2220 2505 2220 4195
+  row "tail" offset 1045 envelope -1200 575 1200 2265
+  row "ground" offset 0 envelope -2220 -10 2220 370
+pins:
+  top.rail vdd on m1 at -2220 6510 2220 6890
+  loads.outn.gate.0 outn on m1 at -1135 5995 -905 6255
+  loads.outp.gate.1 outp on m1 at 905 5995 1135 6255
+  loads.outn.sd.2 outn on m1 at -1135 4930 -905 5740
+  loads.outp.sd.3 outp on m1 at 905 4930 1135 5740
+  loads.vdd.sd.4 vdd on m1 at -2155 4930 -1925 5740
+  loads.vdd.sd.5 vdd on m1 at -115 4930 115 5740
+  loads.vdd.sd.6 vdd on m1 at 1925 4930 2155 5740
+  pair.inn.gate.0 inn on m1 at 905 2555 1135 2815
+  pair.inp.gate.1 inp on m1 at -1135 2555 -905 2815
+  pair.outn.sd.2 outn on m1 at -1135 3070 -905 3880
+  pair.outp.sd.3 outp on m1 at 905 3070 1135 3880
+  pair.tail.sd.4 tail on m1 at -2155 3070 -1925 3880
+  pair.tail.sd.5 tail on m1 at -115 3070 115 3880
+  pair.tail.sd.6 tail on m1 at 1925 3070 2155 3880
+  tail.bias.gate.0 bias on m1 at -115 625 115 885
+  tail.tail.sd.1 tail on m1 at -115 1140 115 1950
+  tail.vss.sd.2 vss on m1 at -1135 1140 -905 1950
+  tail.vss.sd.3 vss on m1 at 905 1140 1135 1950
+  ground.rail vss on m1 at -2220 -10 2220 370
+nodes:
+  pin tail.vss.sd.2 source tail.vss.sd.2 native_area auto
+  pin tail.vss.sd.3 source tail.vss.sd.3 native_area auto
+  via lift0.via m1 to m2
+  via lift1.via m1 to m2
+segments:
+  lift0.escape on m1: tail.vss.sd.2 down to lift0.via
+  lift1.escape on m1: tail.vss.sd.3 down to lift1.via
+accesses:
+  lift0 of tail.vss.sd.2 at lift0.via down, envelope []
+  lift1 of tail.vss.sd.3 at lift1.via down, envelope []
+provenance:
+  tail.vss.sd.2: provenance_callers.star:21:8: one of the contacts of `tail` on "vss"
+  tail.vss.sd.3: provenance_callers.star:21:8: one of the contacts of `tail` on "vss"
+  lift0.via: provenance_callers.star:15:12: the via `lift0.via`, the landing of the access `lift0`
+    called at provenance_callers.star:19:13
+    called at provenance_callers.star:21:1
+  lift1.via: provenance_callers.star:15:12: the via `lift1.via`, the landing of the access `lift1`
+    called at provenance_callers.star:19:13
+    called at provenance_callers.star:21:1
+  lift0.escape: provenance_callers.star:15:12: the segment `lift0.escape`, the escape of the access `lift0`
+    called at provenance_callers.star:19:13
+    called at provenance_callers.star:21:1
+  lift1.escape: provenance_callers.star:15:12: the segment `lift1.escape`, the escape of the access `lift1`
+    called at provenance_callers.star:19:13
+    called at provenance_callers.star:21:1
+  lift0: provenance_callers.star:15:12: the access `lift0` of `tail.vss.sd.2`, down to m2
+    called at provenance_callers.star:19:13
+    called at provenance_callers.star:21:1
+  lift1: provenance_callers.star:15:12: the access `lift1` of `tail.vss.sd.3`, down to m2
+    called at provenance_callers.star:19:13
+    called at provenance_callers.star:21:1
 
 == rail_beyond_reach.star
 rail_beyond_reach.star:4:1: tap("vss", name="ground", rail_width=90071992547409920): rail_width is 90071992547409920; a rail is at most 2^53 nm tall, far beyond any layout, so that the placement's sums of it stay within 64 bits
@@ -559,6 +1435,286 @@ ring_top_below.star:4:5: the ring's top, `ring_top`, is no rail above `ring_bott
     rail("ring_bottom", "vss", ring = "ring_top"),
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== routing_defaults.star
+declarations:
+  frame ""
+    tap("vdd", name="top") at routing_defaults.star:9
+    row("M3 M4", sd="down", name="loads") at routing_defaults.star:10
+    row("M1 M2", sd="up", name="pair") at routing_defaults.star:11
+    row("M0", sd="up", name="tail") at routing_defaults.star:12
+    tap("vss", name="ground") at routing_defaults.star:13
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "top" offset 6520 envelope -2220 6510 2220 6890
+  row "loads" offset 5835 envelope -2220 4615 2220 6305
+  row "pair" offset 2975 envelope -2220 2505 2220 4195
+  row "tail" offset 1045 envelope -1200 575 1200 2265
+  row "ground" offset 0 envelope -2220 -10 2220 370
+pins:
+  top.rail vdd on m1 at -2220 6510 2220 6890
+  loads.outn.gate.0 outn on m1 at -1135 5995 -905 6255
+  loads.outp.gate.1 outp on m1 at 905 5995 1135 6255
+  loads.outn.sd.2 outn on m1 at -1135 4930 -905 5740
+  loads.outp.sd.3 outp on m1 at 905 4930 1135 5740
+  loads.vdd.sd.4 vdd on m1 at -2155 4930 -1925 5740
+  loads.vdd.sd.5 vdd on m1 at -115 4930 115 5740
+  loads.vdd.sd.6 vdd on m1 at 1925 4930 2155 5740
+  pair.inn.gate.0 inn on m1 at 905 2555 1135 2815
+  pair.inp.gate.1 inp on m1 at -1135 2555 -905 2815
+  pair.outn.sd.2 outn on m1 at -1135 3070 -905 3880
+  pair.outp.sd.3 outp on m1 at 905 3070 1135 3880
+  pair.tail.sd.4 tail on m1 at -2155 3070 -1925 3880
+  pair.tail.sd.5 tail on m1 at -115 3070 115 3880
+  pair.tail.sd.6 tail on m1 at 1925 3070 2155 3880
+  tail.bias.gate.0 bias on m1 at -115 625 115 885
+  tail.tail.sd.1 tail on m1 at -115 1140 115 1950
+  tail.vss.sd.2 vss on m1 at -1135 1140 -905 1950
+  tail.vss.sd.3 vss on m1 at 905 1140 1135 1950
+  ground.rail vss on m1 at -2220 -10 2220 370
+nodes:
+  pin ground_pin source ground.rail native_area off
+  pin tail.bias.gate.0 source tail.bias.gate.0 native_area auto
+  pin tail.vss.sd.2 source tail.vss.sd.2 native_area auto
+  pin tail.vss.sd.3 source tail.vss.sd.3 native_area auto
+  via vss_track.via0 m1 to m2
+  via vss_track.via1 m1 to m2
+  via vss_column m2 to m3 on vss_track.via0 vss_track.via1
+  via ground_via m1 to m2
+  junction corner on m3
+  boundary edge on m3 side BOTTOM
+  via bias_reach.via m1 to m2
+  junction stub_start on m4
+  junction stub_end on m4
+  pin pair.inp.gate.1 source pair.inp.gate.1 native_area auto
+  pin pair.inn.gate.0 source pair.inn.gate.0 native_area auto
+  junction stub_image.stub_start on m4
+  junction stub_image.stub_end on m4
+segments:
+  vss_track.escape0 on m1: tail.vss.sd.2 down to vss_track.via0
+  vss_track.escape1 on m1: tail.vss.sd.3 down to vss_track.via1
+  vss_track.bus0 on m2: vss_track.via0 right to vss_track.via1
+  ground_strap on m1: ground_pin up to ground_via
+  drop on m3: vss_column down to corner
+  out on m3: corner down to edge
+  bias_reach.escape on m1: tail.bias.gate.0 down to bias_reach.via
+  stub on m4: stub_start right to stub_end
+  stub_image.stub on m4: stub_image.stub_start left to stub_image.stub_end
+accesses:
+  vss_track.access0 of tail.vss.sd.2 at vss_track.via0 down, envelope [vss_track.via0, vss_track.via1]
+  vss_track.access1 of tail.vss.sd.3 at vss_track.via1 down, envelope [vss_track.via0, vss_track.via1]
+  bias_reach of tail.bias.gate.0 at bias_reach.via down, envelope []
+exports:
+  vss at out
+  inp at pair.inp.gate.1
+  inn at pair.inn.gate.0
+orders:
+  left_of(ground_via, vss_column): ground_via left of vss_column, labelled 
+  above(row.tail, corner, bias_reach.via): row.tail above corner above bias_reach.via, labelled 
+correspondences:
+  stub_image: mirror_x about pair.inp.gate.1, pair.inn.gate.0
+    stub_start ~ stub_image.stub_start
+    stub_end ~ stub_image.stub_end
+provenance:
+  ground_pin: routing_defaults.star:16:12: the terminal `ground_pin`, at the rows' pin `ground.rail`
+  tail.bias.gate.0: routing_defaults.star:17:10: one of the gate straps of `tail` on "bias"
+  tail.vss.sd.2: routing_defaults.star:18:30: one of the contacts of `tail` on "vss"
+  tail.vss.sd.3: routing_defaults.star:18:30: one of the contacts of `tail` on "vss"
+  vss_track.via0: routing_defaults.star:18:9: the via `vss_track.via0`, at contact 0 of the collector `vss_track`
+  vss_track.via1: routing_defaults.star:18:9: the via `vss_track.via1`, at contact 1 of the collector `vss_track`
+  vss_column: routing_defaults.star:19:10: the via `vss_column`, m2 to m3, landing on the collector `vss_track`'s track
+  ground_via: routing_defaults.star:20:8: the via `ground_via`, m1 to m2
+  corner: routing_defaults.star:22:10: the junction `corner` on m3
+  edge: routing_defaults.star:23:8: the boundary `edge` on m3, at the cell's bottom edge
+  bias_reach.via: routing_defaults.star:26:9: the via `bias_reach.via`, the landing of the access `bias_reach`
+  stub_start: routing_defaults.star:29:5: the junction `stub_start` on m4
+  stub_end: routing_defaults.star:30:5: the junction `stub_end` on m4
+  pair.inp.gate.1: routing_defaults.star:34:9: one of the gate straps of `pair` on "inp"
+  pair.inn.gate.0: routing_defaults.star:35:9: one of the gate straps of `pair` on "inn"
+  stub_image.stub_start: routing_defaults.star:36:1: the image of the junction `stub_start` under the image `stub_image`
+  stub_image.stub_end: routing_defaults.star:36:1: the image of the junction `stub_end` under the image `stub_image`
+  vss_track.escape0: routing_defaults.star:18:9: the segment `vss_track.escape0`, the escape of contact 0 of the collector `vss_track`
+  vss_track.escape1: routing_defaults.star:18:9: the segment `vss_track.escape1`, the escape of contact 1 of the collector `vss_track`
+  vss_track.bus0: routing_defaults.star:18:9: the segment `vss_track.bus0`, the collector `vss_track`'s track from `vss_track.via0` to `vss_track.via1`
+  ground_strap: routing_defaults.star:21:9: the segment `ground_strap` on m1, from `ground_pin` up to `ground_via`
+  drop: routing_defaults.star:24:8: the segment `drop` on m3, from `vss_column` down to `corner`
+  out: routing_defaults.star:25:7: the segment `out` on m3, from `corner` down to `edge`
+  bias_reach.escape: routing_defaults.star:26:9: the segment `bias_reach.escape`, the escape of the access `bias_reach`
+  stub: routing_defaults.star:27:8: the segment `stub` on m4, from `stub_start` right to `stub_end`
+  stub_image.stub: routing_defaults.star:36:1: the image of the segment `stub` under the image `stub_image`
+  vss_track.access0: routing_defaults.star:18:9: the access `vss_track.access0`, of contact 0 of the collector `vss_track`
+  vss_track.access1: routing_defaults.star:18:9: the access `vss_track.access1`, of contact 1 of the collector `vss_track`
+  bias_reach: routing_defaults.star:26:9: the access `bias_reach` of `tail.bias.gate.0`, down to m2
+  left_of(ground_via, vss_column): routing_defaults.star:40:1: the order `left_of(ground_via, vss_column)` of `ground_via` and `vss_column`, left to right
+  above(row.tail, corner, bias_reach.via): routing_defaults.star:41:1: the order `above(row.tail, corner, bias_reach.via)` of `row.tail`, `corner` and `bias_reach.via`, from the top down
+  stub_image: routing_defaults.star:36:1: the image `stub_image`, mirror_x of 1 thing
+  row.tail: routing_defaults.star:12:5: the bound of the row `tail`, as the rows place it
+
+== routing_keywords.star
+declarations:
+  frame ""
+    tap("vdd", name="top") at routing_keywords.star:10
+    row("M3 M4", sd="down", name="loads") at routing_keywords.star:11
+    row("M1 M2", sd="up", name="pair") at routing_keywords.star:12
+    row("M0", sd="up", name="tail") at routing_keywords.star:13
+    tap("vss", name="ground") at routing_keywords.star:14
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "top" offset 6520 envelope -2220 6510 2220 6890
+  row "loads" offset 5835 envelope -2220 4615 2220 6305
+  row "pair" offset 2975 envelope -2220 2505 2220 4195
+  row "tail" offset 1045 envelope -1200 575 1200 2265
+  row "ground" offset 0 envelope -2220 -10 2220 370
+pins:
+  top.rail vdd on m1 at -2220 6510 2220 6890
+  loads.outn.gate.0 outn on m1 at -1135 5995 -905 6255
+  loads.outp.gate.1 outp on m1 at 905 5995 1135 6255
+  loads.outn.sd.2 outn on m1 at -1135 4930 -905 5740
+  loads.outp.sd.3 outp on m1 at 905 4930 1135 5740
+  loads.vdd.sd.4 vdd on m1 at -2155 4930 -1925 5740
+  loads.vdd.sd.5 vdd on m1 at -115 4930 115 5740
+  loads.vdd.sd.6 vdd on m1 at 1925 4930 2155 5740
+  pair.inn.gate.0 inn on m1 at 905 2555 1135 2815
+  pair.inp.gate.1 inp on m1 at -1135 2555 -905 2815
+  pair.outn.sd.2 outn on m1 at -1135 3070 -905 3880
+  pair.outp.sd.3 outp on m1 at 905 3070 1135 3880
+  pair.tail.sd.4 tail on m1 at -2155 3070 -1925 3880
+  pair.tail.sd.5 tail on m1 at -115 3070 115 3880
+  pair.tail.sd.6 tail on m1 at 1925 3070 2155 3880
+  tail.bias.gate.0 bias on m1 at -115 625 115 885
+  tail.tail.sd.1 tail on m1 at -115 1140 115 1950
+  tail.vss.sd.2 vss on m1 at -1135 1140 -905 1950
+  tail.vss.sd.3 vss on m1 at 905 1140 1135 1950
+  ground.rail vss on m1 at -2220 -10 2220 370
+nodes:
+  pin top_end source top.rail native_area required
+  pin auto source top.rail native_area auto
+  pin off source ground.rail native_area off
+  junction lead on m1
+  junction far on m1
+  via auto_lift m1 to m2 at auto
+  via off_via m1 to m2
+  pin loads.vdd.sd.4 source loads.vdd.sd.4 native_area auto
+  pin loads.vdd.sd.5 source loads.vdd.sd.5 native_area auto
+  pin loads.vdd.sd.6 source loads.vdd.sd.6 native_area auto
+  via supply.via0 m1 to m2
+  via supply.via1 m1 to m3
+  via supply.via2 m1 to m2
+  pin pair.tail.sd.4 source pair.tail.sd.4 native_area auto
+  pin pair.tail.sd.5 source pair.tail.sd.5 native_area auto
+  pin pair.tail.sd.6 source pair.tail.sd.6 native_area auto
+  via tail.via0 m1 to m2
+  via tail.spine m2 to m3
+  via tail.via1 m1 to m2
+  via tail.via2 m1 to m2
+  via tail_column m2 to m4 on tail.via0 tail.via2
+  pin tail.bias.gate.0 source tail.bias.gate.0 native_area auto
+  via bias_reach.via m1 to m3
+  junction dangle on m3 reaching
+  pin pair.inp.gate.1 source pair.inp.gate.1 native_area auto
+  pin pair.inn.gate.0 source pair.inn.gate.0 native_area auto
+  via arm_image.bias_reach.via m1 to m3
+  junction arm_image.dangle on m3 reaching
+segments:
+  rail_on on m1: top_end right to lead, 380 nm wide, continues
+  rail_further on m1: lead right to far, continues
+  off_lift on m1: off up to off_via
+  supply.escape0 on m1: loads.vdd.sd.4 up to supply.via0
+  supply.escape1 on m1: loads.vdd.sd.5 down to supply.via1
+  supply.escape2 on m1: loads.vdd.sd.6 up to supply.via2
+  supply.bus0 on m2: supply.via0 right to supply.via1
+  supply.bus1 on m2: supply.via1 right to supply.via2
+  tail.escape0 on m1: pair.tail.sd.4 up to tail.via0
+  tail.escape1 on m1: pair.tail.sd.5 up to tail.via1
+  tail.escape2 on m1: pair.tail.sd.6 up to tail.via2
+  tail.bus0 on m2: tail.via0 right to tail.spine
+  tail.bus1 on m2: tail.spine right to tail.via1
+  tail.bus2 on m2: tail.via1 right to tail.via2
+  bias_reach.escape on m1: tail.bias.gate.0 down to bias_reach.via
+  arm on m3: bias_reach.via left to dangle
+  arm_image.arm on m3: arm_image.bias_reach.via right to arm_image.dangle
+accesses:
+  supply.access0 of loads.vdd.sd.4 at supply.via0 up, envelope [supply.via0, supply.via1, supply.via2]
+  supply.access1 of loads.vdd.sd.5 at supply.via1 down, envelope [supply.via0, supply.via1, supply.via2]
+  supply.access2 of loads.vdd.sd.6 at supply.via2 up, envelope [supply.via0, supply.via1, supply.via2]
+  tail.access0 of pair.tail.sd.4 at tail.via0 up, envelope [tail.via0, tail.spine, tail.via1, tail.via2]
+  tail.access1 of pair.tail.sd.5 at tail.via1 up, envelope [tail.via0, tail.spine, tail.via1, tail.via2]
+  tail.access2 of pair.tail.sd.6 at tail.via2 up, envelope [tail.via0, tail.spine, tail.via1, tail.via2]
+  bias_reach of tail.bias.gate.0 at bias_reach.via down, envelope []
+exports:
+  vdd at supply.bus0, its whole straight run
+  inp at pair.inp.gate.1
+  inn at pair.inn.gate.0
+orders:
+  spines: auto_lift left of supply.via1 left of tail.spine on m2, labelled 
+  above(tail_column, bias_reach.via, layers = [m3, via2]): tail_column above bias_reach.via on m3, via2, labelled 
+correspondences:
+  arm_image: half_turn about pair.inp.gate.1, pair.inn.gate.0, free in x
+    bias_reach.via ~ arm_image.bias_reach.via
+    dangle ~ arm_image.dangle
+statements:
+  two cuts along x at [auto_lift, bias_reach.via, arm_image.bias_reach.via]
+  two cuts along y at [tail.via0, tail.spine, tail.via1, tail.via2, tail_column]
+provenance:
+  top_end: routing_keywords.star:17:12: the terminal `top_end`, at the rows' pin `top.rail`
+  auto: routing_keywords.star:18:8: the terminal `auto`, at the rows' pin `top.rail`
+  off: routing_keywords.star:19:7: the terminal `off`, at the rows' pin `ground.rail`
+  lead: routing_keywords.star:20:8: the junction `lead` on m1
+  far: routing_keywords.star:21:7: the junction `far` on m1
+  auto_lift: routing_keywords.star:32:8: the via `auto_lift`, m1 to m2, at `auto`
+  off_via: routing_keywords.star:33:26: the via `off_via`, m1 to m2
+  loads.vdd.sd.4: routing_keywords.star:34:9: one of the contacts of `loads` on "vdd"
+  loads.vdd.sd.5: routing_keywords.star:34:9: one of the contacts of `loads` on "vdd"
+  loads.vdd.sd.6: routing_keywords.star:34:9: one of the contacts of `loads` on "vdd"
+  supply.via0: routing_keywords.star:35:10: the via `supply.via0`, at contact 0 of the collector `supply`
+  supply.via1: routing_keywords.star:35:10: the via `supply.via1`, at contact 1 of the collector `supply`, its spine
+  supply.via2: routing_keywords.star:35:10: the via `supply.via2`, at contact 2 of the collector `supply`
+  pair.tail.sd.4: routing_keywords.star:43:9: one of the contacts of `pair` on "tail"
+  pair.tail.sd.5: routing_keywords.star:43:9: one of the contacts of `pair` on "tail"
+  pair.tail.sd.6: routing_keywords.star:43:9: one of the contacts of `pair` on "tail"
+  tail.via0: routing_keywords.star:44:8: the via `tail.via0`, at contact 0 of the collector `tail`
+  tail.spine: routing_keywords.star:44:8: the via `tail.spine`, the spine of the collector `tail` between its contacts 0 and 1
+  tail.via1: routing_keywords.star:44:8: the via `tail.via1`, at contact 1 of the collector `tail`
+  tail.via2: routing_keywords.star:44:8: the via `tail.via2`, at contact 2 of the collector `tail`
+  tail_column: routing_keywords.star:53:11: the via `tail_column`, m2 to m4, landing on the collector `tail`'s track
+  tail.bias.gate.0: routing_keywords.star:54:10: one of the gate straps of `tail` on "bias"
+  bias_reach.via: routing_keywords.star:55:9: the via `bias_reach.via`, the landing of the access `bias_reach`
+  dangle: routing_keywords.star:56:10: the junction `dangle` on m3
+  pair.inp.gate.1: routing_keywords.star:58:9: one of the gate straps of `pair` on "inp"
+  pair.inn.gate.0: routing_keywords.star:59:9: one of the gate straps of `pair` on "inn"
+  arm_image.bias_reach.via: routing_keywords.star:60:1: the image of the via `bias_reach.via` under the image `arm_image`
+  arm_image.dangle: routing_keywords.star:60:1: the image of the junction `dangle` under the image `arm_image`
+  rail_on: routing_keywords.star:22:1: the segment `rail_on` on m1, from `top_end` right to `lead`
+  rail_further: routing_keywords.star:31:1: the segment `rail_further` on m1, from `lead` right to `far`
+  off_lift: routing_keywords.star:33:1: the segment `off_lift` on m1, from `off` up to `off_via`
+  supply.escape0: routing_keywords.star:35:10: the segment `supply.escape0`, the escape of contact 0 of the collector `supply`
+  supply.escape1: routing_keywords.star:35:10: the segment `supply.escape1`, the escape of contact 1 of the collector `supply`
+  supply.escape2: routing_keywords.star:35:10: the segment `supply.escape2`, the escape of contact 2 of the collector `supply`
+  supply.bus0: routing_keywords.star:35:10: the segment `supply.bus0`, the collector `supply`'s track from `supply.via0` to `supply.via1`
+  supply.bus1: routing_keywords.star:35:10: the segment `supply.bus1`, the collector `supply`'s track from `supply.via1` to `supply.via2`
+  tail.escape0: routing_keywords.star:44:8: the segment `tail.escape0`, the escape of contact 0 of the collector `tail`
+  tail.escape1: routing_keywords.star:44:8: the segment `tail.escape1`, the escape of contact 1 of the collector `tail`
+  tail.escape2: routing_keywords.star:44:8: the segment `tail.escape2`, the escape of contact 2 of the collector `tail`
+  tail.bus0: routing_keywords.star:44:8: the segment `tail.bus0`, the collector `tail`'s track from `tail.via0` to `tail.spine`
+  tail.bus1: routing_keywords.star:44:8: the segment `tail.bus1`, the collector `tail`'s track from `tail.spine` to `tail.via1`
+  tail.bus2: routing_keywords.star:44:8: the segment `tail.bus2`, the collector `tail`'s track from `tail.via1` to `tail.via2`
+  bias_reach.escape: routing_keywords.star:55:9: the segment `bias_reach.escape`, the escape of the access `bias_reach`
+  arm: routing_keywords.star:57:7: the segment `arm` on m3, from `bias_reach.via` left to `dangle`
+  arm_image.arm: routing_keywords.star:60:1: the image of the segment `arm` under the image `arm_image`
+  supply.access0: routing_keywords.star:35:10: the access `supply.access0`, of contact 0 of the collector `supply`
+  supply.access1: routing_keywords.star:35:10: the access `supply.access1`, of contact 1 of the collector `supply`
+  supply.access2: routing_keywords.star:35:10: the access `supply.access2`, of contact 2 of the collector `supply`
+  tail.access0: routing_keywords.star:44:8: the access `tail.access0`, of contact 0 of the collector `tail`
+  tail.access1: routing_keywords.star:44:8: the access `tail.access1`, of contact 1 of the collector `tail`
+  tail.access2: routing_keywords.star:44:8: the access `tail.access2`, of contact 2 of the collector `tail`
+  bias_reach: routing_keywords.star:55:9: the access `bias_reach` of `tail.bias.gate.0`, down to m3
+  spines: routing_keywords.star:71:1: the order `spines` of `auto_lift`, `supply.via1` and `tail.spine`, left to right
+  above(tail_column, bias_reach.via, layers = [m3, via2]): routing_keywords.star:72:1: the order `above(tail_column, bias_reach.via, layers = [m3, via2])` of `tail_column` and `bias_reach.via`, from the top down
+  arm_image: routing_keywords.star:60:1: the image `arm_image`, half_turn of 1 thing
+
 == row_after_place_rows.star
 row_after_place_rows.star:10:1: `row` declares a row, but the rows were placed at line 3: declare it before `place_rows`
 row("late", "M0", sd = "up")
@@ -578,6 +1734,11 @@ row("pair.a", "M1 M2", sd = "up")
 row_name_not_normal.star:4:1: `name` is "ﬁx": a row's name is a name as Python reads one, as a stick diagram's label is: an identifier, in Unicode's normal form NFKC, and no keyword
 row("ﬁx", "M1 M2", sd = "up")
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== row_nearest.star
+row_nearest.star:11:1: `row` is "tails", which is no row of the placed rows: the nearest is `tail`
+contacts("tails", "vss")
+^^^^^^^^^^^^^^^^^^^^^^^^
 
 == row_pattern_refused.star
 row_pattern_refused.star:4:1: row("M1 | M2 M0", sd="up"): it names 1 device left of the axis and 2 right of it; a mirrored row names as many on each side, each the mirror image of the one at the mirrored place
@@ -650,6 +1811,11 @@ rules_snap_overflow.star:3:1: a length past 64 bits
 rules().snap_up(9223372036854775807)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== same_metal_no_group.star
+same_metal_no_group.star:12:1: fixture: same_metal("M3", "M4", coverage="none"): M3 and M4 aren't a matched group of fixture's, whose intent it serves
+same_metal(["M3", "M4"], coverage = "none")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == sd_left_out.star
 sd_left_out.star:3:1: `row` takes `sd = `, which is left out
 row("pair", "M1 M2")
@@ -665,6 +1831,140 @@ sd_not_a_str.star:3:1: `sd` is an int: "up" or "down", where the row's sources a
 row("pair", "M1 M2", sd = 1)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== segment_continues_from_other.star
+segment_continues_from_other.star:13:1: `continues` continues a tap row's rail: the segment starts at a terminal of a rail's pin, or at the end of a segment that continues one, which the terminal `tail.bias.gate.0` isn't
+segment(
+^^^^^^^^
+
+== segment_continues_other_layer.star
+segment_continues_other_layer.star:14:1: `continues` continues on m2 a segment that continues a rail on m1: a rail is continued on its own layer
+segment(
+^^^^^^^^
+
+== segment_width_below_zero.star
+segment_width_below_zero.star:12:1: `width` is -10: a segment's width is a whole number of nm from 0, 0 for its layer's least
+segment("s", a, junction("b", layer = "m2"), layer = "m2", direction = "right", width = -10)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== shield_twice.star
+shield_twice.star:13:1: fixture: shield("bias", by="vdd"): bias is already shielded by vss
+shield("bias", by = "vdd")
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== side_twice.star
+side_twice.star:14:1: fixture: side('reach.via', 'row.tail', 'below', layer='m2'): the side is stated already, by side('reach.via', 'row.tail', 'above', layer='m2')
+side(reach.landing, bound("tail"), "below", layer = "m2")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== source_nearest.star
+source_nearest.star:11:1: `source` is "ground.rial", which is no pin of the placed rows: the nearest is `ground.rail`
+terminal("t", source = "ground.rial")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== spacing_before_place_rows.star
+spacing_before_place_rows.star:3:1: fixture: state techniques after place_rows
+spacing(["outp"], ["outn"], times = 2)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== spacing_unknown_net.star
+spacing_unknown_net.star:12:1: fixture: spacing("typo", "vss", times=2): typo is not a net of fixture
+spacing(["typo"], ["vss"], times = 2)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== statement_refused_alone.star
+statement_refused_alone.star:11:1: spacing("outp", "outn", times=1): times=1: a whole number of times each layer's least spacing, at least 2 (once is the rule's own)
+spacing(["outp"], ["outn"], times = 1)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== statements.star
+declarations:
+  frame ""
+    tap("vdd", name="top") at statements.star:11
+    row("M3 M4", sd="down", name="loads") at statements.star:12
+    row("M1 M2", sd="up", name="pair") at statements.star:13
+    row("M0", sd="up", name="tail") at statements.star:14
+    tap("vss", name="ground") at statements.star:15
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+  least spaces of [] on [poly]: the fixtures' rows keep the PDK's least poly space
+rows:
+  row "top" offset 6520 envelope -2220 6510 2220 6890
+  row "loads" offset 5835 envelope -2220 4615 2220 6305
+  row "pair" offset 2975 envelope -2220 2505 2220 4195
+  row "tail" offset 1045 envelope -1200 575 1200 2265
+  row "ground" offset 0 envelope -2220 -10 2220 370
+pins:
+  top.rail vdd on m1 at -2220 6510 2220 6890
+  loads.outn.gate.0 outn on m1 at -1135 5995 -905 6255
+  loads.outp.gate.1 outp on m1 at 905 5995 1135 6255
+  loads.outn.sd.2 outn on m1 at -1135 4930 -905 5740
+  loads.outp.sd.3 outp on m1 at 905 4930 1135 5740
+  loads.vdd.sd.4 vdd on m1 at -2155 4930 -1925 5740
+  loads.vdd.sd.5 vdd on m1 at -115 4930 115 5740
+  loads.vdd.sd.6 vdd on m1 at 1925 4930 2155 5740
+  pair.inn.gate.0 inn on m1 at 905 2555 1135 2815
+  pair.inp.gate.1 inp on m1 at -1135 2555 -905 2815
+  pair.outn.sd.2 outn on m1 at -1135 3070 -905 3880
+  pair.outp.sd.3 outp on m1 at 905 3070 1135 3880
+  pair.tail.sd.4 tail on m1 at -2155 3070 -1925 3880
+  pair.tail.sd.5 tail on m1 at -115 3070 115 3880
+  pair.tail.sd.6 tail on m1 at 1925 3070 2155 3880
+  tail.bias.gate.0 bias on m1 at -115 625 115 885
+  tail.tail.sd.1 tail on m1 at -115 1140 115 1950
+  tail.vss.sd.2 vss on m1 at -1135 1140 -905 1950
+  tail.vss.sd.3 vss on m1 at 905 1140 1135 1950
+  ground.rail vss on m1 at -2220 -10 2220 370
+nodes:
+  pin pair.outp.sd.3 source pair.outp.sd.3 native_area auto
+  pin pair.outn.sd.2 source pair.outn.sd.2 native_area auto
+  via outn_reach.via m1 to m2
+  via outp_reach.via m1 to m2
+segments:
+  outn_reach.escape on m1: pair.outn.sd.2 up to outn_reach.via
+  outp_reach.escape on m1: pair.outp.sd.3 up to outp_reach.via
+accesses:
+  outn_reach of pair.outn.sd.2 at outn_reach.via up, envelope []
+  outp_reach of pair.outp.sd.3 at outp_reach.via up, envelope []
+spacings:
+  spacing("outp", "outn", times=2): [outp] from [outn] times 2, labelled spacing("outp", "outn", times=2)
+widths:
+  width(("outp", "outn"), 400, layers="m2"): [outp, outn] 400 nm on m2, labelled width(("outp", "outn"), 400, layers="m2")
+  width("bias", 300): [bias] 300 nm, labelled width("bias", 300)
+same metals:
+  same_metal("M1", "M2", coverage="equal"): [M1, M2] coverage equal
+statements:
+  spaced [outp] from [outn] times 2
+  widened [outp, outn] 400 nm on [m2]
+  widened [bias] 300 nm
+  same metal [M1, M2] coverage equal
+  least spaces of [outp, outn] on [m2]: the outputs' tracks are dense
+  cleared [tail]
+  cleared [loads, pair]
+  shielded bias by vss
+  allow unrelated conductors [M1, M2]: the fixtures' pair allows them
+  cut choices heuristic
+  ordered outn_reach.via left of outp_reach.via on [m2]
+  sided outn_reach.via above row.pair on m2
+  sided outp_reach.via above existing geometry on m2, its shape 0
+abut: top, bottom
+pins at:
+  outp at 1000 nm
+  outn at -1000 nm
+provenance:
+  pair.outp.sd.3: statements.star:31:10: one of the contacts of `pair` on "outp"
+  pair.outn.sd.2: statements.star:32:10: one of the contacts of `pair` on "outn"
+  outn_reach.via: statements.star:33:8: the via `outn_reach.via`, the landing of the access `outn_reach`
+  outp_reach.via: statements.star:34:9: the via `outp_reach.via`, the landing of the access `outp_reach`
+  outn_reach.escape: statements.star:33:8: the segment `outn_reach.escape`, the escape of the access `outn_reach`
+  outp_reach.escape: statements.star:34:9: the segment `outp_reach.escape`, the escape of the access `outp_reach`
+  outn_reach: statements.star:33:8: the access `outn_reach` of `pair.outn.sd.2`, up to m2
+  outp_reach: statements.star:34:9: the access `outp_reach` of `pair.outp.sd.3`, up to m2
+  spacing("outp", "outn", times=2): statements.star:18:1: the statement spacing("outp", "outn", times=2)
+  width(("outp", "outn"), 400, layers="m2"): statements.star:19:1: the statement width(("outp", "outn"), 400, layers="m2")
+  width("bias", 300): statements.star:20:1: the statement width("bias", 300)
+  same_metal("M1", "M2", coverage="equal"): statements.star:21:1: the statement same_metal("M1", "M2", coverage="equal")
+
 == steps.star
 steps.star: the script takes more than 1000000 steps, the host's bound: a step is a call or a turn of a loop
 
@@ -672,6 +1972,11 @@ steps.star: the script takes more than 1000000 steps, the host's bound: a step i
 syntax_error.star:4:1: Parse error: unexpected new line, expected expression
 
 ^
+
+== terminal_unmet.star
+terminal_unmet.star:11:1: the terminal `spare` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+terminal("spare", source = "top.rail")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == unbound_name.star
 unbound_name.star:3:13: Variable `pair` not found, did you mean `dir`?

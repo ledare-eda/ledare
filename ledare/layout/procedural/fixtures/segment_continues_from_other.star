@@ -1,0 +1,20 @@
+"""A segment that continues from what is neither a rail's terminal nor the
+end of a segment that continues one."""
+
+place_rows([
+    rail("top", "vdd"),
+    row("loads", "M3 M4", sd = "down"),
+    row("pair", "M1 M2", sd = "up"),
+    row("tail", "M0", sd = "up"),
+    rail("ground", "vss"),
+])
+
+[bias] = gate("tail", "bias")
+segment(
+    "s",
+    bias,
+    junction("b", layer = "m1"),
+    layer = "m1",
+    direction = "right",
+    continues = True,
+)

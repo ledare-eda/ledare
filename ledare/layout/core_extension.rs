@@ -2905,6 +2905,31 @@ mod _core {
             .collect())
     }
 
+    /// Why the pin of port `port` can't be placed along its edge in block
+    /// `name`, whose module is `module`, the ports `placed` placed before
+    /// it, `at` whether it states its place; "" if it can be
+    /// (`statements::pin_problem`).
+    #[pyfunction]
+    fn pin_problem(
+        module: &Bound<'_, PyAny>,
+        name: &str,
+        port: &str,
+        placed: Vec<String>,
+        at: bool,
+    ) -> PyResult<String> {
+        Ok(
+            statements::pin_problem(&module_of(module)?, name, port, &placed, at)
+                .unwrap_or_default(),
+        )
+    }
+
+    /// Why the pin of port `port` can't stand `nm` nm along its edge on a
+    /// grid of `grid` nm; "" if it can (`statements::pin_grid_problem`).
+    #[pyfunction]
+    fn pin_grid_problem(port: &str, nm: i64, grid: i64) -> String {
+        statements::pin_grid_problem(port, nm, grid).unwrap_or_default()
+    }
+
     /// Why a same metal isn't stated of block `name`, whose module is
     /// `module`, finished where `frozen`; "" if it can be
     /// (`statements::block_same_metal_problem`).

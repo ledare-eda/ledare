@@ -1241,30 +1241,25 @@ class Layout:
         such port's exported wire at its edge there, in its own solve (it
         reads `pin_positions`), and `finish` checks that a pin of each port
         is centred there."""
-        edges = self.schematic.edges
+        # The checks are the statements crate's (`statements::pin_problem`,
+        # `pin_grid_problem`), which a procedural layout's host asks at its
+        # `pins_at`'s call too; the place is read in nm between them, as
+        # `units.length_nm` reads it.
         positions: dict[str, int] = {}
         for pin in stated:
-            if pin.port not in self._ports:
-                raise LayoutError(
-                    f"{self.schematic.name} has no port {pin.port!r} to state the "
-                    "place of"
-                )
-            if pin.port not in edges:
-                raise LayoutError(
-                    f"the schematic declares no edge for {pin.port}, so it promises a "
-                    "parent none: where its pin stands along an edge means "
-                    f"nothing; declare edge= on the port, or don't state {pin.port}"
-                )
-            if pin.port in positions:
-                raise LayoutError(f"the place of {pin.port}'s pin is stated twice")
-            if not pin.HasField("at"):
-                raise LayoutError(f"{pin.port}'s pin states no place: give at")
+            wrong = _core.pin_problem(
+                self.schematic.module,
+                self.schematic.name,
+                pin.port,
+                list(positions),
+                pin.HasField("at"),
+            )
+            if wrong:
+                raise LayoutError(wrong)
             value = units.length_nm(pin.at)
-            if value % self.tech.grid:
-                raise LayoutError(
-                    f"{pin.port}'s pin is stated at {value} nm, off the "
-                    f"{self.tech.grid} nm grid"
-                )
+            wrong = _core.pin_grid_problem(pin.port, value, self.tech.grid)
+            if wrong:
+                raise LayoutError(wrong)
             positions[pin.port] = value
         self._positions = positions
         self._pins_stated = [_copied(pin) for pin in stated]

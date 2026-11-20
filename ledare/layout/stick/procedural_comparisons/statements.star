@@ -1,0 +1,19 @@
+"""The statements that the two formats share, as a diagram states them:
+a width whose layers repeat one and stand out of order, as written, a
+spacing, the same metal, a relaxation, unrelated conductors allowed, and
+the cuts' choice. The diagram routes the nets that its width and spacing
+ask metal of, which the comparison doesn't read: the script routes none."""
+
+place_rows([
+    rail("top", "vdd"),
+    row("loads", "M3 M4", sd = "down"),
+    row("pair", "M1 M2", sd = "up"),
+    row("tail", "M0", sd = "up"),
+    rail("ground", "vss"),
+])
+width(["outp", "outn"], 400, layers = ["m3", "m2", "m3"])
+spacing(["outp"], ["outn"], times = 2)
+same_metal(["M1", "M2"], coverage = "equal")
+least_spaces(nets = ["outp", "outn"], layers = ["m2"], why = "the outputs' tracks are dense")
+allow_unrelated_conductors(["M1", "M2"], why = "the pair allows them")
+cut_choices("heuristic")
