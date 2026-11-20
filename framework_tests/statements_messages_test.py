@@ -33,7 +33,7 @@ class StatementsMessagesTest(unittest.TestCase):
                         self.assertEqual(message_of(back), message)
                     kinds.add(type(statement))
                 layouts += 1
-        self.assertEqual(layouts, 4)
+        self.assertEqual(layouts, 2)
         self.assertTrue(kinds)
 
 

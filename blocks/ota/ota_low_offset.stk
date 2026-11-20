@@ -1,6 +1,7 @@
 gf180 = pdk() == "gf180mcuD"
 outer_rows = None if gf180 else 2
 access_cuts = "two_x" if gf180 else None
+pair1_cuts = None if gf180 else "one"
 
 layout(
     frames = [
@@ -67,8 +68,12 @@ layout(
                     wire("inn", [gate(right(pair1), "inn"), U]),
                 ),
                 pair1 := row("M1 M2 | M1 M2", sd = "down"),
-                x1 := track(wire("x", [x1_ends := contacts(pair1, "x"), X])),
-                out1 := track(wire("out", [out1_ends := contacts(pair1, "out"), O])),
+                x1 := track(
+                    wire("x", [x1_ends := contacts(pair1, "x"), via(X, cuts = pair1_cuts)]),
+                ),
+                out1 := track(
+                    wire("out", [out1_ends := contacts(pair1, "out"), via(O, cuts = pair1_cuts)]),
+                ),
                 tail1 := track(
                     wire(
                         "tail",
@@ -181,8 +186,7 @@ layout(
             when = gf180,
         ),
         single_cuts(["out", "x"], when = gf180),
-        single_cuts(["tail"]),
+        single_cuts(["tail"], when = gf180),
         single_cuts(["vss"], when = gf180),
-        single_cuts(["vdd"], when = not gf180),
     ],
 )

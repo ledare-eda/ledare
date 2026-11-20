@@ -6,7 +6,8 @@ well as the quads.
 The spec's gradient test (ota_low_offset.spec), run in process as a sweep
 runs it (ledare/spec/data_run.py), measures both before layout, on the
 schematic written a finger at a time at its fingers' places in the
-low-offset cell. The figures depend only on where each member's fingers are, so the
+low-offset cell, which its layout action drew from its stick diagram
+(ota_low_offset.stk). The figures depend only on where each member's fingers are, so the
 plain pair is that cell's fingers with each of the pair's and the load's
 given to the member on its side of the axis (`_plain`): M1 and M3 left,
 M2 and M4 right, as `M1 | M2` under `M3 | M4` draws them. The quads'
@@ -26,18 +27,20 @@ gradients that the spec assumes now.
 from __future__ import annotations
 
 import dataclasses
+import os
 import tempfile
 import unittest
 from pathlib import Path
 from typing import cast
 
 from google.protobuf.message import Message
+from python.runfiles import runfiles
 
 from blocks.ota import ota_low_offset_parameters
 from blocks.ota.ota import ota
-from blocks.ota.ota_low_offset_layout import ota_low_offset_layout
 from blocks.ota.ota_pb2 import OtaParameters
-from ledare.layout import places
+from ledare.layout import cell_pb2, places
+from ledare.layout.cell import from_library
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block, Generator
 from ledare.sim.gradient import Place, Places
@@ -84,18 +87,34 @@ def _params(pdk: str) -> OtaParameters:
     return ota_low_offset_parameters.parameters(pdk)
 
 
-def _plain(dut: Block, params: OtaParameters, pdk: pdk_lib.Pdk) -> Block:
+def _cells(pdk_name: str) -> cell_pb2.Library:
+    """The cells that the block's layout action drew on `pdk_name`, from
+    the runfile that the test's environment names (`CELLS_<pdk>`)."""
+    files = runfiles.Create()
+    assert files is not None
+    path = files.Rlocation(os.environ[f"CELLS_{pdk_name}"])
+    assert path is not None
+    with open(path, "rb") as f:
+        return cell_pb2.Library.FromString(f.read())
+
+
+def _drawn(pdk: pdk_lib.Pdk) -> list[Place]:
+    """The places of the fingers of the low-offset cell that the layout
+    action drew on `pdk`, of the schematic's devices."""
+    package = ota(_params(pdk.name), pdk).package
+    return places.drawn(from_library(_cells(pdk.name)), package)
+
+
+def _plain(dut: Block, pdk: pdk_lib.Pdk) -> Block:
     """`dut` with the low-offset cell's fingers, each of the pair's and the
     load's given to the member on its side of the axis."""
 
     def find() -> list[Place]:
-        cell = ota_low_offset_layout(params, pdk)
-        package = ota_low_offset_layout.schematic(params, pdk).package
         return [
             dataclasses.replace(place, device=_SIDES[place.device][place.x > 0])
             if place.device in _SIDES
             else place
-            for place in places.drawn(cell, package)
+            for place in _drawn(pdk)
         ]
 
     return dataclasses.replace(dut, places=Places(find))
@@ -120,12 +139,10 @@ def _figures(
         requirements=ota_low_offset_parameters.requirements(pdk_name),
         pdk=pdk,
         schematic=schematic,
-        dut=_plain(schematic, params, pdk) if plain else schematic,
+        dut=_plain(schematic, pdk) if plain else schematic,
         lvs=None,
         # The plain pair's places are its own; the quads' the cell's.
-        places=None
-        if plain
-        else dut_block.drawn_cell(ota_low_offset_layout, params, pdk),
+        places=None if plain else dut_block.read_cell(_cells(pdk_name)),
         area=None,
         coupling=False,
         # The gradients' cases, which deal no mismatch, so no estimate; and
@@ -155,12 +172,8 @@ def _figures(
 def _centroids(pdk_name: str) -> dict[str, tuple[float, float]]:
     """The centroids of the low-offset cell's pair's and load's members, M1
     to M4, by name, from the cell's centre, in nm."""
-    pdk = pdk_lib.load(pdk_name)
-    params = _params(pdk_name)
-    cell = ota_low_offset_layout(params, pdk)
-    package = ota_low_offset_layout.schematic(params, pdk).package
     found: dict[str, list[Place]] = {name: [] for name in _SIDES}
-    for place in places.drawn(cell, package):
+    for place in _drawn(pdk_lib.load(pdk_name)):
         if place.device in found:
             found[place.device].append(place)
     return {

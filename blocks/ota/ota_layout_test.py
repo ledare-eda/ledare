@@ -1,10 +1,11 @@
-"""The OTA's layout, drawn from its stick diagram (ota.stk), on both PDKs,
-of the block and of `ota_fast`: the cells that its layout actions drew
-hold every finger of the schematic's MOSFETs and a pin of each of its
-ports, on the layers that a parent joins.
+"""The OTAs' layouts, on both PDKs: the OTA's and `ota_fast`'s, drawn from
+its stick diagram (ota.stk), and the low-offset OTA's, drawn from its own
+(ota_low_offset.stk). The cells that their layout actions drew hold every
+finger of the schematic's MOSFETs and a pin of each of its ports, on the
+layers that a parent joins.
 
-What the layout draws is pinned by the block's layout golden. The tests of
-Ledare that use the OTA's diagram are in framework_tests.
+What the layouts draw is pinned by the blocks' layout goldens. The tests of
+Ledare that use the diagrams are in framework_tests.
 
     ota_layout_test --cells=<variant>:<pdk>=<rlocation>
         --circuit=<variant>:<pdk>=<rlocation> ...
@@ -51,19 +52,40 @@ def _drawn(key: tuple[str, str]) -> tuple[Cell, circuit_pb2.Package]:
     return from_library(library), package
 
 
+# The layer of each port's pin, by variant, as its diagram exports it:
+# in ota.stk the inputs' free-ended wires and ibias's stub over the bias
+# row's gate strap on m2, out's column on m3 and the supplies' rails on m1;
+# in ota_low_offset.stk the inputs' and out's columns on m3, ibias's stub on
+# m2 and the supplies' rails on m1.
+_OTA_PINS = {
+    ("inp", "m2"),
+    ("inn", "m2"),
+    ("out", "m3"),
+    ("ibias", "m2"),
+    ("vdd", "m1"),
+    ("vss", "m1"),
+}
+_PINS = {
+    "ota": _OTA_PINS,
+    "ota_fast": _OTA_PINS,
+    "ota_low_offset": {
+        ("inp", "m3"),
+        ("inn", "m3"),
+        ("out", "m3"),
+        ("ibias", "m2"),
+        ("vdd", "m1"),
+        ("vss", "m1"),
+    },
+}
+
+
 class OtaLayoutTest(unittest.TestCase):
     def test_draws_every_finger_and_a_pin_of_each_port(self) -> None:
         # Every finger of the schematic's MOSFETs, and no dummy; and a pin
-        # of each port on the layer that the diagram exports it on: the
-        # inputs' free-ended wires and ibias's stub over the bias row's
-        # gate strap on m2, out's column on m3, the supplies' rails on m1.
+        # of each port on the layer that its diagram exports it on (_PINS).
         self.assertEqual(
             set(_Files.cells),
-            {
-                (variant, pdk)
-                for variant in ("ota", "ota_fast")
-                for pdk in ("gf180mcuD", "sky130A")
-            },
+            {(variant, pdk) for variant in _PINS for pdk in ("gf180mcuD", "sky130A")},
         )
         for key in sorted(_Files.cells):
             with self.subTest(variant=key[0], pdk=key[1]):
@@ -82,16 +104,22 @@ class OtaLayoutTest(unittest.TestCase):
                 )
                 self.assertFalse(any(f.dummy for f in found))
                 self.assertEqual(
-                    {(pin.net, pin.layer) for pin in cell.pins},
-                    {
-                        ("inp", "m2"),
-                        ("inn", "m2"),
-                        ("out", "m3"),
-                        ("ibias", "m2"),
-                        ("vdd", "m1"),
-                        ("vss", "m1"),
-                    },
+                    {(pin.net, pin.layer) for pin in cell.pins}, _PINS[key[0]]
                 )
+
+    def test_the_low_offset_inputs_pins_are_either_side_of_the_axis(
+        self,
+    ) -> None:
+        # The low-offset OTA's inputs' pins on their columns beside the
+        # pair's upper row, inp's left of the axis and inn's right of it,
+        # as in the base OTA.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                cell, _ = _drawn(("ota_low_offset", pdk))
+                (inp,) = (p for p in cell.pins if p.net == "inp")
+                (inn,) = (p for p in cell.pins if p.net == "inn")
+                self.assertLess(inp.rect.x1, 0)
+                self.assertGreater(inn.rect.x0, 0)
 
 
 def main(argv: list[str]) -> None:

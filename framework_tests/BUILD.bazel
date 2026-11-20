@@ -338,30 +338,42 @@ py_test(
     ],
 )
 
-# The low-offset OTA's picture (blocks/ota). Large: it draws the layout
-# on both PDKs, each in one lowering (five or six when gap 21 of
-# docs/proposals/routing_pictures.md counted them), lowers it four
-# times more on gf180mcuD under other names, and expands the picture again
-# for each edit, move and swap of columns that the edit tools accept, on
-# both PDKs: 118 to 135 s at a low load (2026-11-01). See
+# The low-offset OTA, which draws from its own stick diagram: the
+# counterparts on Stick of what its pictures' test held
+# (ota_low_offset_stick_test.py), each draw in the test's process, of its
+# diagram or of a copy changed in memory, on both PDKs. Medium: its draws
+# took 28 s beside the other framework tests (2026-11-20), which a loaded
+# machine's slower draws could take past small's 60 s. See
 # decisions/netlists_and_simulation.md, "A test's size is the least whose
 # timeout ...".
 py_test(
-    name = "ota_low_offset_picture_test",
-    size = "large",
-    srcs = ["ota_low_offset_picture_test.py"],
+    name = "ota_low_offset_stick_test",
+    size = "medium",
+    srcs = ["ota_low_offset_stick_test.py"],
+    args = [
+        "--diagram=$(rlocationpath //blocks/ota:ota_low_offset_diagram)",
+        "--descriptors=$(rlocationpath :ota_low_offset_code_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = [
+        ":ota_low_offset_code_descriptors",
+        "//blocks/ota:ota_low_offset_diagram",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
     deps = [
-        "//blocks/ota:ota_low_offset",
+        "//blocks/ota",
         "//blocks/ota:ota_low_offset_parameters",
         "//blocks/ota:ota_py_pb2",
         "//ledare/layout",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:renaming",
-        "//ledare/layout/routing/pictures",
-        "//ledare/layout/routing/pictures:testing",
+        "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -699,8 +711,6 @@ py_library(
         "//blocks/inverter:inverter_parameters",
         "//blocks/miller_ota",
         "//blocks/miller_ota:miller_ota_parameters",
-        "//blocks/ota:ota_low_offset",
-        "//blocks/ota:ota_low_offset_parameters",
         "//blocks/resistor_preamp",
         "//blocks/resistor_preamp:resistor_preamp_parameters",
         "//blocks/strongarm",
@@ -802,6 +812,7 @@ py_test(
         "--diagram=miller_ota:$(rlocationpath //blocks/miller_ota:miller_ota_diagram):$(rlocationpath :miller_ota_code_descriptors)",
         "--diagram=mirror_bank:$(rlocationpath //blocks/mirror_bank:mirror_bank_diagram):$(rlocationpath :mirror_bank_code_descriptors)",
         "--diagram=ota:$(rlocationpath //blocks/ota:ota_diagram):$(rlocationpath :ota_code_descriptors)",
+        "--diagram=ota_low_offset:$(rlocationpath //blocks/ota:ota_low_offset_diagram):$(rlocationpath :ota_low_offset_code_descriptors)",
         "--diagram=power_switch:$(rlocationpath //blocks/power_switch:power_switch_diagram):$(rlocationpath :power_switch_code_descriptors)",
         "--diagram=preamp:$(rlocationpath //blocks/preamp:preamp_diagram):$(rlocationpath :preamp_code_descriptors)",
         "--diagram=strongarm:$(rlocationpath //blocks/strongarm:strongarm_diagram):$(rlocationpath :strongarm_code_descriptors)",
@@ -818,6 +829,7 @@ py_test(
         ":miller_ota_code_descriptors",
         ":mirror_bank_code_descriptors",
         ":ota_code_descriptors",
+        ":ota_low_offset_code_descriptors",
         ":power_switch_code_descriptors",
         ":preamp_code_descriptors",
         ":strongarm_code_descriptors",
@@ -828,6 +840,7 @@ py_test(
         "//blocks/miller_ota:miller_ota_diagram",
         "//blocks/mirror_bank:mirror_bank_diagram",
         "//blocks/ota:ota_diagram",
+        "//blocks/ota:ota_low_offset_diagram",
         "//blocks/power_switch:power_switch_diagram",
         "//blocks/preamp:preamp_diagram",
         "//blocks/strongarm:strongarm_diagram",
@@ -1688,12 +1701,6 @@ check_arguments_test(
 # Each picture layout's explanation on every PDK, as its block's
 # `<block>_picture_explain` binary prints it.
 picture_explain_test(
-    name = "ota_low_offset_picture_explain_test",
-    layout_py = "ota_low_offset_layout:ota_low_offset_layout",
-    parameters = "//blocks/ota:ota_low_offset_parameters",
-)
-
-picture_explain_test(
     name = "folded_cascode_picture_explain_test",
     layout_py = "folded_cascode_layout:folded_cascode_layout",
     parameters = "//blocks/folded_cascode:folded_cascode_parameters",
@@ -1921,7 +1928,7 @@ _STICK_DIAGRAMS = {
     "mirror_bank": ("blocks.mirror_bank.MirrorBankParameters", _PDKS),
     "ota": ("blocks.ota.OtaParameters", _PDKS),
     # Written from its pictures for its port (proposals/stick_blocks.md,
-    # step 5), as the block had no diagram.
+    # step 5), as the block had no diagram; in its package since.
     "ota_low_offset": ("blocks.ota.OtaParameters", _PDKS),
     "power_switch": ("blocks.power_switch.PowerSwitchParameters", _PDKS),
     # Written from its picture for its port (proposals/stick_blocks.md,
@@ -1949,6 +1956,7 @@ _STICK_FILES = {
     "miller_ota": "//blocks/miller_ota:miller_ota_diagram",
     "mirror_bank": "//blocks/mirror_bank:mirror_bank_diagram",
     "ota": "//blocks/ota:ota_diagram",
+    "ota_low_offset": "//blocks/ota:ota_low_offset_diagram",
     "power_switch": "//blocks/power_switch:power_switch_diagram",
     "preamp": "//blocks/preamp:preamp_diagram",
     "strongarm": "//blocks/strongarm:strongarm_diagram",
@@ -1962,7 +1970,7 @@ _STICK_FILES = {
 _STICK_PICTURE_BLOCKS = [
     block
     for block in _STICK_DIAGRAMS
-    if block not in ("buck_stage", "current_dac", "current_mirror", "double_tail", "inverter", "miller_ota", "mirror_bank", "ota", "power_switch", "preamp", "strongarm", "voltage_divider")
+    if block not in ("buck_stage", "current_dac", "current_mirror", "double_tail", "inverter", "miller_ota", "mirror_bank", "ota", "ota_low_offset", "power_switch", "preamp", "strongarm", "voltage_divider")
 ]
 
 # The package of each diagram's block that another package than its
@@ -2275,8 +2283,6 @@ py_test(
         "//blocks/folded_cascode:folded_cascode_parameters",
         "//blocks/miller_ota",
         "//blocks/miller_ota:miller_ota_parameters",
-        "//blocks/ota:ota_low_offset",
-        "//blocks/ota:ota_low_offset_parameters",
         "//blocks/strongarm",
         "//blocks/strongarm:strongarm_four_tracks_parameters",
         "//blocks/strongarm:strongarm_parameters",
@@ -2653,7 +2659,8 @@ py_test(
 # away, an access moved to another layer, one of two like exports taken
 # away, a difference pinned for one PDK shown on another; a segment split
 # in two, the graph's names renamed, a stack drawn as two vias. Small:
-# its six pictures' requests took 3 s (2026-11-19).
+# its six pictures' requests took 3 s (2026-11-19), and the folded
+# cascode's and the resistor preamplifier's 2 s (2026-11-20).
 py_test(
     name = "stick_pictures_normal_form_test",
     size = "small",
@@ -2663,6 +2670,11 @@ py_test(
     deps = [
         ":stick_layouts",
         ":stick_pictures",
+        # The resistor preamplifier, whose picture it probes on sky130A,
+        # which has no diagram.
+        "//blocks/resistor_preamp",
+        "//blocks/resistor_preamp:resistor_preamp_parameters",
+        "//ledare/pdk:sky130A_descriptor",
         "//ledare:parameters_py_pb2",
         "//ledare:units",
         "//ledare/layout",

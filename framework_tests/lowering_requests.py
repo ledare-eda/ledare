@@ -34,13 +34,13 @@ class Target:
 
 
 # Every block's and variant's layout of Python's that lowers a graph of its
-# own, 4 on their PDKs: the 51 layouts that profile the lowering, as the
+# own, 2 on their PDKs: the 51 layouts that profile the lowering, as the
 # solve-hash runs counted them, but the mirror bank's two, the buck stage's
 # two, the current DAC's two, the power switch's two, the current mirror's
 # twelve, the preamplifier's one, the OTA's four, the inverter's and
 # inverter_x3's four, the Miller OTA's two, the voltage divider's four, the
-# StrongARM's four and the double tail's two, which their stick diagrams draw
-# in the build's actions
+# StrongARM's four, the double tail's two and the low-offset OTA's two, which
+# their stick diagrams draw in the build's actions
 # (proposals/stick_blocks.md, steps 4 and 5); voltage_divider_procedural's
 # four, its block's and its variant's, which its procedural layout draws
 # there, its graph written as a message (proposals/done/procedural_layouts.md,
@@ -53,7 +53,6 @@ LAYOUTS = (
         "folded_cascode.folded_cascode",
         ("gf180mcuD",),
     ),
-    Target("ota.ota_low_offset_layout:ota_low_offset_layout", "ota.ota_low_offset"),
     Target(
         "resistor_preamp.resistor_preamp_layout:resistor_preamp_layout",
         "resistor_preamp.resistor_preamp",

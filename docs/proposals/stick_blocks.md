@@ -669,6 +669,38 @@ against their blocks.
      nets and layers, as no diagram names a join's vias yet; its port waits for
      that form, to narrow them.
 
+   - Built, the low-offset OTA: `blocks/ota/ota_low_offset.stk`, moved from
+     `framework_tests/stick/`, as the block's `layout`,
+     `ota_low_offset_layout.py` and `picture_explain` gone, and its parameters'
+     single cuts, which the diagram states, the field reserved. It keeps what
+     the Python stated beside its pictures (`clear` over each quad, the frame's
+     `mirror_x` and half turns, gf180mcuD's `least_spaces`, per-via
+     `no_end_pads` and the feeds' gate joins' two cuts along x, sky130A's rings
+     and outer contact rows), and its single cuts re-measured: gf180mcuD's `x`,
+     `out`, tail and `vss` stay, two making the cell 2.37 µm, 965 nm and 60 nm
+     taller, and sky130A's tail and `vdd` go, two drawing the same cell. Beyond
+     its pictures it states one cut at `x`'s and `out`'s landings on the upper
+     pair row's tracks on sky130A: the lowering stands their columns at ±4.62
+     µm, where the picture drew them at ±0.515 µm, beside the other net's
+     innermost drain contacts, and the landings' two cuts held that row's tracks
+     410 nm apart where the lower row's stand 350, so that M2's drain coupled
+     0.0109 fF a finger more to the tail than M1's, 72 % of the symmetry test's
+     limit; with one cut, 32 % (the picture's 39 %). Its cells are 2.2 % smaller
+     on gf180mcuD and 4.0 % on sky130A; its checks and its spec pass with the
+     same shortfalls, but gf180mcuD's relaxed cut enclosure, 8 cuts at a corner
+     beside a same-net pad, and its MR gives the tables.
+     `ota_low_offset_stick_test` holds the counterparts of its pictures' test
+     (its rows and pins, `clear` refused at its place by the front end and in
+     the drawn cell by `finish`, labels renamed drawing the same cell),
+     `stick_diagrams_test` its unpaired points, 18 where the picture's
+     `Expansion.asymmetric` listed 5, the same asymmetry read at each join;
+     `ota_layout_test` and `ota_gradient_test` read the cells that its actions
+     drew, and `derived_gaps_test`, its proof's soundness test and its size
+     variants, the same 11 of 18 as its pictures', draw it from its diagram; it
+     left the comparisons with its Python, and the normal form's test took the
+     resistor preamplifier's picture, which it draws itself, as no diagram gives
+     it, for the ten cases that used the low-offset OTA's.
+
 6. **Reports in the diagram's names,** after lowering.md's step 6: each open
    choice's value, and the conflicts, by the diagram's labels and places.
 

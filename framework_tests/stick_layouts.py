@@ -127,10 +127,11 @@ def _cpu_deadline(seconds: int) -> Iterator[None]:
 # Each block's layout generator, module:attribute of blocks, whose
 # schematic draws each of its variants: of the blocks whose layout is still
 # their picture, which stick_layouts_compare and stick_pictures_test hold
-# their diagrams to.
+# their diagrams to, and of the resistor preamplifier, which has no diagram
+# yet, whose picture stick_pictures_normal_form_test probes.
 GENERATORS = {
     "folded_cascode": "folded_cascode.folded_cascode_layout:folded_cascode_layout",
-    "ota_low_offset": "ota.ota_low_offset_layout:ota_low_offset_layout",
+    "resistor_preamp": "resistor_preamp.resistor_preamp_layout:resistor_preamp_layout",
 }
 
 # The schematic generator, module:attribute of blocks, of each block that
@@ -145,6 +146,7 @@ SCHEMATICS = {
     "miller_ota": "miller_ota.miller_ota:miller_ota",
     "mirror_bank": "mirror_bank.mirror_bank:mirror_bank",
     "ota": "ota.ota:ota",
+    "ota_low_offset": "ota.ota:ota",
     "power_switch": "power_switch.power_switch:power_switch",
     "preamp": "preamp.preamp:preamp",
     "strongarm": "strongarm.strongarm:strongarm",

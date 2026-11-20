@@ -41,33 +41,3 @@ bias_current { value: 10e-6 unit: "A" }
 # cross-coupled quads (see README.md, "Matching").
 input_matching: PRECISE
 load_matching: PRECISE
-
-# The nets whose connections keep one cut, each with what a second cut
-# would cost on this layout, measured (lowering.md, "Single cuts";
-# decisions/blocks.md, "A block's parameters state the nets whose
-# connections keep single cuts, ...").
-single_cuts {
-  nets: [ "out" ]
-  why: "the output's landings stand between native pins that the rows "
-       "fix, or contradict the routing's constraints with two cuts, "
-       "and leave the pairs' gate vias no room either"
-}
-single_cuts {
-  nets: [ "tail" ]
-  why: "with two cuts on the tail's vias M1's and M2's drains couple "
-       "to it 0.1577 and 0.17 fF a finger, 0.0122 fF apart, past the "
-       "0.0117 fF that the symmetry test allows"
-}
-single_cuts {
-  nets: [ "vss" ]
-  why: "two cuts' pads on the supply's landings can't be proven apart "
-       "from the shapes beside them, and the room for the rest makes "
-       "the cell 1068.02 um^2 rather than 1027.31 um^2, M1/M2's "
-       "compactness 5.28 against 5"
-}
-single_cuts {
-  nets: [ "x" ]
-  why: "x's landings stand between native pins that the rows fix, or "
-       "contradict the routing's constraints with two cuts, and leave "
-       "the pairs' gate vias no room either"
-}
