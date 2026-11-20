@@ -56,10 +56,10 @@ blank_why.stk:9:45: a blank `why`: a `why` says why, which a reader of the diagr
                                             ^^
 
 == capacitors_turned.stk
-capacitors_turned.stk:10:69: `capacitors` takes no `turned`: a capacitor's terminals stand side by side, a over its top plates and b over its bottom plate's cuts, so turning it over would swap neither, as it swaps a resistor's ends; `contacts` states the side that b stands on
+capacitors_turned.stk:10:69: `capacitors` takes no `turned`: a row of capacitors chooses the side of its bottom plate's cuts by `contacts`, and doesn't turn its units yet
                 cap := capacitors("C1", contacts = "left", turned = ["C1"]),
                                                                     ^^^^^^
-capacitors_turned.stk:11:72: `capacitors` takes no `turned`: a capacitor's terminals stand side by side, a over its top plates and b over its bottom plate's cuts, so turning it over would swap neither, as it swaps a resistor's ends; `contacts` states the side that b stands on
+capacitors_turned.stk:11:72: `capacitors` takes no `turned`: a row of capacitors chooses the side of its bottom plate's cuts by `contacts`, and doesn't turn its units yet
                 other := capacitors("C2", contacts = "right", turned = None),
                                                                        ^^^^
 
@@ -752,6 +752,29 @@ too_many_positional.stk:7:34: `column` takes 1 positional argument
 too_many_positional.stk:16:25: `clear` takes 2 positional arguments
         clear(top, top, top),
                         ^^^
+
+== turned.stk
+reads, and prints back to itself
+
+== turned_refused.stk
+turned_refused.stk:12:42: a name in `resistors`' `turned` is a string literal, `"..."`
+                    turned = {"R1": 180, R2: 180, "R1": 90, "R2": "half", **more},
+                                         ^^
+turned_refused.stk:12:51: `resistors`' `turned` names "R1" twice: it turns each name once
+                    turned = {"R1": 180, R2: 180, "R1": 90, "R2": "half", **more},
+                                                  ^^^^
+turned_refused.stk:12:67: a turn in `resistors`' `turned` is of type `Int`, and this formula is of type `"half"`
+                    turned = {"R1": 180, R2: 180, "R1": 90, "R2": "half", **more},
+                                                                  ^^^^^^
+turned_refused.stk:12:77: `**` is outside the format
+                    turned = {"R1": 180, R2: 180, "R1": 90, "R2": "half", **more},
+                                                                            ^^^^
+turned_refused.stk:14:90: `resistors`' `turned` names "R4" twice: it turns each name once
+                listed := resistors("R3 R4", body2 := rail("vss"), turned = ["R4", "R3", "R4"]),
+                                                                                         ^^^^
+turned_refused.stk:15:69: `capacitors` takes no `turned`: a row of capacitors chooses the side of its bottom plate's cuts by `contacts`, and doesn't turn its units yet
+                cap := capacitors("C1", contacts = "left", turned = {"C1": 180}),
+                                                                    ^^^^^^^^^^^
 
 == two_layouts.stk
 two_layouts.stk:15:1: a file has one `layout(...)`

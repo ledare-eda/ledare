@@ -162,7 +162,15 @@ impl Walker<'_, '_> {
                     if self.exists(&row.entry) {
                         self.formula(&row.pattern);
                         self.rail(&row.body.thing);
-                        self.optional(&row.turned);
+                        match &row.turned {
+                            Some(Turned::Halves(formula)) => self.formula(formula),
+                            Some(Turned::Angles { turns, .. }) => {
+                                for (_, angle) in turns {
+                                    self.formula(angle);
+                                }
+                            }
+                            None => {}
+                        }
                     }
                 }
                 RowsEntry::Capacitors(row) => {

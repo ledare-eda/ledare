@@ -51,6 +51,33 @@ use crate::recorder::{Declared, GapStated, Placed};
 use crate::values::{GapValue, RowValue};
 use crate::words::int_of;
 
+/// A row's `turned`, `value`, as Stick's: a dict of each name, a str, and
+/// its counterclockwise turn, an int, or a list of names, each turned 180,
+/// in the order given. A key that is no str, or a turn that is no int, is
+/// refused by name; a name given twice, by the rows' crate.
+fn turns(call: &Call, value: Value) -> starlark::Result<Vec<(String, i64)>> {
+    let Some(dict) = DictRef::from_value(value) else {
+        let wanted = "a list of the units turned a half, each a str, or a dict of each unit, a \
+                      str, to its counterclockwise turn, 90, 180 or 270";
+        let names = strs(call, "turned", value, wanted)?;
+        return Ok(names.into_iter().map(|name| (name, 180)).collect());
+    };
+    dict.iter()
+        .map(|(key, angle)| {
+            let Some(name) = key.unpack_str() else {
+                return Err(call.fail(format!(
+                    "`turned` holds the key {}, {}: each key is a unit, a str",
+                    key.to_repr(),
+                    described(key)
+                )));
+            };
+            let argument = format!("turned[{}]", key.to_repr());
+            let wanted = format!("{name}'s counterclockwise turn, an int, 90, 180 or 270");
+            Ok((name.to_string(), int_of(call, &argument, angle, &wanted)?))
+        })
+        .collect()
+}
+
 /// Refuses a call of `word`, which `does` something that the rows draw by,
 /// after `place_rows`: "`row` declares a row, but the rows were placed at
 /// line 11: declare it before `place_rows`".
@@ -396,8 +423,8 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
     }
 
     /// A row of resistors named `name`, of the units of `pattern`, left to
-    /// right, `|` its axis where it is mirrored, those of `turned` turned
-    /// over.
+    /// right, `|` its axis where it is mirrored, those of `turned` turned a
+    /// half, counterclockwise, as Stick's `turned` says.
     fn resistors<'v>(
         #[starlark(require = pos)] name: Value<'v>,
         #[starlark(require = pos)] pattern: Value<'v>,
@@ -417,13 +444,12 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
         )?;
         let turned = match keywords.given("turned") {
             None => Vec::new(),
-            Some(value) => strs(
-                &call,
-                "turned",
-                value,
-                "a list of the units turned over, each a str",
-            )?,
+            Some(value) => turns(&call, value)?,
         };
+        // Its units' half turns are its `flipped`; the rows' crate says
+        // why it takes no other turn, as a diagram's `resistors` does.
+        let flipped = declared::resistors_turned(&turned)
+            .map_err(|wrong| call.fail(format!("`resistors`' `turned` {wrong}")))?;
         let named = Given::Str(name.clone());
         let (left, right) = declared::resistors(text, None)
             .map_err(|wrong| refused(&call, &declared::resistors_call(text, &named), wrong))?;
@@ -431,8 +457,8 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
             left,
             right,
             name: named,
-            flipped: Given::Tuple(turned.iter().map(|n| Given::from(n.as_str())).collect()),
-            flipped_names: turned,
+            flipped: Given::Tuple(flipped.iter().map(|n| Given::from(n.as_str())).collect()),
+            flipped_names: flipped,
             source: Some(source(&call)),
         };
         declared::check_resistors(&found)
@@ -462,12 +488,7 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
         // `capacitors` refuses it, and why; any other keyword but
         // `contacts` is refused as `known_keywords` words it.
         if keywords.get("turned").is_some() {
-            return Err(call.fail(
-                "`capacitors` takes no `turned`: a capacitor's terminals stand side by side, a \
-                 over its top plates and b over its bottom plate's cuts, so turning it over \
-                 would swap neither, as it swaps a resistor's ends; `contacts` states the side \
-                 that b stands on",
-            ));
+            return Err(call.fail(declared::CAPACITORS_TURNED));
         }
         if let Some(unknown) = keywords.unknown(&["contacts"]) {
             return Err(call.fail(format!(

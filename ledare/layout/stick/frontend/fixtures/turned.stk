@@ -1,0 +1,19 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(listed, body1, angles, body2, computed, body3),
+                right_end(listed, body1, angles, body2, computed, body3),
+            ],
+            rows = [
+                listed := resistors("R1 R2", body1 := rail("vss"), turned = ["R2"]),
+                angles := resistors("R3 R4", body2 := rail("vss"), turned = {"R3": 180, "R4": 180}),
+                computed := resistors(
+                    "R5",
+                    body3 := rail("vss"),
+                    turned = {"R5": 180 if p().doubled else 90},
+                ),
+            ],
+        ),
+    ],
+)

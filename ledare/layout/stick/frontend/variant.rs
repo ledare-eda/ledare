@@ -253,9 +253,15 @@ pub struct Resistors {
     pub pattern: Pattern,
     /// The rail of its own tap, below it.
     pub body: Id,
-    /// The units that stand upside down.
-    pub turned: Vec<String>,
+    /// The units that it turns, each a half turn, as a row of resistors
+    /// takes no other.
+    pub turned: Turned,
 }
+
+/// What a row turns: each unit or instance that it names, in the order
+/// written, each once, and its counterclockwise turn in degrees, 90, 180 or
+/// 270. A list's names turn 180.
+pub type Turned = Vec<(String, i64)>;
 
 /// `capacitors(...)`: a row of one capacitor.
 #[derive(Clone, Debug, PartialEq, Eq)]

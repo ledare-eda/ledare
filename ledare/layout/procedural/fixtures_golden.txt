@@ -54,7 +54,7 @@ capacitors("cap", "C0")
 ^^^^^^^^^^^^^^^^^^^^^^^
 
 == capacitors_turned.stk.star
-capacitors_turned.stk.star:3:1: `capacitors` takes no `turned`: a capacitor's terminals stand side by side, a over its top plates and b over its bottom plate's cuts, so turning it over would swap neither, as it swaps a resistor's ends; `contacts` states the side that b stands on
+capacitors_turned.stk.star:3:1: `capacitors` takes no `turned`: a row of capacitors chooses the side of its bottom plate's cuts by `contacts`, and doesn't turn its units yet
 capacitors("cap", "C0", contacts = "left", turned = ["C0"])
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -2156,6 +2156,51 @@ nodes:
 segments:
 accesses:
 provenance:
+
+== resistors_turned_angle.stk.star
+resistors_turned_angle.stk.star:3:1: `resistors`' `turned` turns R0 45 degrees; a turn is counterclockwise, 90, 180 or 270
+resistors("divider", "R0 R1", turned = {"R0": 45})
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== resistors_turned_dict.stk.star
+declarations:
+  frame ""
+    resistors('R0 R1', name='divider', flipped=('R1', 'R0')) at resistors_turned_dict.stk.star:4
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "divider" offset 0 envelope -1460 -1630 1460 2810
+pins:
+  divider.R0.b bias on m1 at -915 2140 -285 2520
+  divider.R0.a vdd on m1 at -915 -520 -285 -140
+  divider.R1.b vss on m1 at 285 2140 915 2520
+  divider.R1.a bias on m1 at 285 -520 915 -140
+  divider.rail vss on m1 at -1300 -1480 1300 -1100
+nodes:
+segments:
+accesses:
+provenance:
+
+== resistors_turned_key_not_str.stk.star
+resistors_turned_key_not_str.stk.star:3:1: `turned` holds the key 1, an int: each key is a unit, a str
+resistors("divider", "R0 R1", turned = {"R0": 180, 1: 180})
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== resistors_turned_not_int.stk.star
+resistors_turned_not_int.stk.star:3:1: `turned["R0"]` is a str: R0's counterclockwise turn, an int, 90, 180 or 270
+resistors("divider", "R0 R1", turned = {"R0": "half"})
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== resistors_turned_quarter.stk.star
+resistors_turned_quarter.stk.star:3:1: `resistors`' `turned` turns R1 90 degrees, a quarter turn; a row of resistors' unit stands upright, its ends at its top and its bottom, so it turns only a half, 180, which stands it upside down, and a unit lying across is not drawn yet
+resistors("divider", "R0 R1", turned = {"R0": 180, "R1": 90})
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== resistors_turned_twice.stk.star
+resistors_turned_twice.stk.star:3:1: `resistors`' `turned` turns R1 twice; name each unit once
+resistors("divider", "R0 R1", turned = ["R1", "R0", "R1"])
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == resistors_turned_unnamed.stk.star
 resistors_turned_unnamed.stk.star:3:1: resistors('R0 R1', name='divider', flipped=('R5',)): flips R5, which it doesn't name

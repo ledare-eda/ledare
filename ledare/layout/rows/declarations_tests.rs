@@ -283,6 +283,36 @@ fn resistors_and_capacitors() {
             .0,
         "flips R3, R9, which it doesn't name"
     );
+    let turns = |pairs: &[(&str, i64)]| -> Vec<(String, i64)> {
+        pairs.iter().map(|(n, a)| (n.to_string(), *a)).collect()
+    };
+    assert_eq!(
+        resistors_turned(&turns(&[("R2", 180), ("R1", 180)])),
+        Ok(strs(&["R2", "R1"]))
+    );
+    assert_eq!(
+        resistors_turned(&turns(&[("R2", 180), ("R1", 180), ("R2", 180)]))
+            .unwrap_err()
+            .0,
+        "turns R2 twice; name each unit once"
+    );
+    assert_eq!(
+        resistors_turned(&turns(&[("R1", 180), ("R2", 90)]))
+            .unwrap_err()
+            .0,
+        "turns R2 90 degrees, a quarter turn; a row of resistors' unit stands upright, its ends \
+         at its top and its bottom, so it turns only a half, 180, which stands it upside down, \
+         and a unit lying across is not drawn yet"
+    );
+    assert_eq!(
+        resistors_turned(&turns(&[("R1", 45)])).unwrap_err().0,
+        "turns R1 45 degrees; a turn is counterclockwise, 90, 180 or 270"
+    );
+    assert_eq!(check_turn("X1", 270), Ok(()));
+    assert_eq!(
+        check_turn("X1", 360).unwrap_err().0,
+        "turns X1 360 degrees; a turn is counterclockwise, 90, 180 or 270"
+    );
     let row = Resistors {
         left: strs(&["R1", "R2"]),
         right: Some(strs(&["R3", "R4"])),

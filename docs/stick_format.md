@@ -715,21 +715,34 @@ rail and a strap take a set whole and take no part.
 #### Passive rows
 
 ```
-resistors(pattern: F<Pattern>, body: Rail, *, turned: F<List[Device]>? = []) -> Resistors
+resistors(pattern: F<Pattern>, body: Rail, *, turned: F<List[Device]>? | {Device: F<Int>} = []) -> Resistors
 capacitors(pattern: F<Pattern>, *, contacts: F<HEdge>) -> Capacitors
 ```
 
 A row of resistors holds the pattern's devices side by side, and a row of
-capacitors one capacitor, as today's rows do. `turned` lists a row of resistors'
-units that stand upside down (today's `flipped`). `contacts` is the side of the
-capacitor's top plates on which its bottom plate's cuts stand, `"left"` or
-`"right"`, today's `capacitors(..., contacts=)` unchanged. It must be written,
-as a row's `sd` must: neither side is the natural one, as the side that terminal
-b leaves from is the routing's choice, and the diagram's straps and columns are
-written on that side. It is the orientation that a row of capacitors supports: a
-row of capacitors takes no `turned`, which reading refuses where it is written,
-`turned = None` and `[]` too, as a capacitor's terminals stand side by side, so
-turning it over would swap neither
+capacitors one capacitor, as today's rows do. `turned` turns the row's units,
+each counterclockwise about its own centre: a literal dict gives each unit's
+turn, 90, 180 or 270 degrees, `turned = {"R1": 180}`, its keys string literals,
+each once, and its values formulas; a list, a formula, turns each unit that it
+names a half, so `turned = ["R1"]` is `{"R1": 180}`, and names each unit once,
+too: a name written twice is refused, never merged. The formatter keeps either
+as written. A row of resistors takes half turns only, a list or a dict whose
+turns are all 180, which stand a unit upside down (today's `flipped`), and each
+variant refuses a quarter turn: a resistor's unit stands upright, its ends at
+its top and its bottom, and a unit lying across is not drawn yet. A resistor's
+half turn is the same geometry as its flip top to bottom only because its strip
+is symmetric left to right; `turned` means the turn, which for another kind of
+unit differs from the flip
+([decisions/routing.md, "`turned` turns a row's units counterclockwise, ..."](decisions/routing.md#stick-diagrams)).
+`contacts` is the side of the capacitor's top plates on which its bottom plate's
+cuts stand, `"left"` or `"right"`, today's `capacitors(..., contacts=)`
+unchanged. It must be written, as a row's `sd` must: neither side is the natural
+one, as the side that terminal b leaves from is the routing's choice, and the
+diagram's straps and columns are written on that side. It is the orientation
+that a row of capacitors supports: a row of capacitors takes no `turned`, which
+reading refuses where it is written, `turned = None`, `[]` and a dict too: a row
+of capacitors chooses the side of its bottom plate's cuts by `contacts`, and
+doesn't turn its units yet
 ([decisions/routing.md, "A row of a capacitor is drawn as `Layout.capacitor` draws one, ..."](decisions/routing.md#native-rows-and-frames)).
 A terminal is named by its net, `contacts(chain, "out")`, and that names every
 terminal of the net in the row.
@@ -1723,7 +1736,9 @@ those checks in some variants.
   `contacts`, `left_end`, ...); `end()` inside brackets; brackets inside
   brackets, or among a rail's joins; `pin = [...]` of other than two names; a
   positional parameter written as a keyword; `turned` on a row of capacitors,
-  which says why (see [Passive rows](#passive-rows));
+  which says why (see [Passive rows](#passive-rows)); a `turned` dict whose key
+  isn't a string literal, or that names a unit twice, and a literal `turned`
+  list that names a unit twice (a computed one, each variant refuses);
 - a `no_end_pads`' `at` that isn't a list of labels, or is empty, or written
   with `nets`;
 - strings written side by side, which Python joins, and an escape of a lone
@@ -1741,20 +1756,22 @@ those checks in some variants.
 These need the variant's parameters, its PDK and its schematic:
 
 - **Formulas:** each evaluates (see [Evaluation](#evaluation)); each `require`
-  holds.
-- **The schematic:** each `Net`, `Device` and `Pattern` value against it; a
-  `row`'s devices are transistors, a `resistors`' resistors and a `capacitors`'
-  capacitors; a `resistors`' body is on its resistors' body net, on which the
-  row draws its tap whatever the rail's net says.
+  holds; each turn of a `turned` dict is 90, 180 or 270.
+- **The schematic:** each `Net`, `Device` and `Pattern` value against it, and a
+  `turned` dict's names; a `row`'s devices are transistors, a `resistors`'
+  resistors and a `capacitors`' capacitors; a `resistors`' body is on its
+  resistors' body net, on which the row draws its tap whatever the rail's net
+  says.
 - **The rows' declarations:** what the rows' placement refuses of a declaration,
   by its crate (`rows`) and in its words: a `row`'s pattern (an axis and marks
   apart from the names, one axis at most, marks between two names, halves of one
   length, the right half's marks the left's mirrored) and its `dummies`; a
   `resistors`' pattern (an axis apart from the names, one at most, halves of one
-  length, no unit twice) and its `turned` units, the row's own; a `capacitors`'
-  one capacitor, without an axis; and a rail's `contact_rows` and `width`,
-  `rail_width` of today, which a row of resistors' body states neither of. A
-  ring's rails are the rows' placement's to check, but that a body is none.
+  length, no unit twice) and its `turned` units, the row's own, each turned a
+  half; a `capacitors`' one capacitor, without an axis; and a rail's
+  `contact_rows` and `width`, `rail_width` of today, which a row of resistors'
+  body states neither of. A ring's rails are the rows' placement's to check, but
+  that a body is none.
 - **Existence:** an existing entry's references are to things that exist; at
   most one of a label's definitions exists; each set of contacts or gate straps
   that a join or `contact_set` names exists: the row, half or passive row has a

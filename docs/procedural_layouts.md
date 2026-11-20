@@ -107,11 +107,14 @@ comes first, as Starlark can't see the name of the variable that holds it:
 | `place_rows` | a list of the rows, from the top down | `gaps = []` |
 
 A pattern is the rows' own, `"M1 | M2"`, `|` the axis, as Python's and a
-diagram's; a row's name is a name as Python reads one. **The rows are placed
-once:** `place_rows` places them by the rows' own placement, with the inputs
-that the schematic's intents and the statements before it give, checks their
-pairs against the schematic's, and gives the placed rows, whose `pins` are every
-pin of them by name, a contact's (`pair.outn.sd.2`), a tap row's rail
+diagram's; a row's name is a name as Python reads one. `turned` is a diagram's:
+a dict of each unit to its counterclockwise turn, `{"R0": 180}`, or a list of
+units each turned a half, and a row of resistors takes half turns only
+([stick_format.md, Passive rows](stick_format.md#passive-rows)). **The rows are
+placed once:** `place_rows` places them by the rows' own placement, with the
+inputs that the schematic's intents and the statements before it give, checks
+their pairs against the schematic's, and gives the placed rows, whose `pins` are
+every pin of them by name, a contact's (`pair.outn.sd.2`), a tap row's rail
 (`ground.rail`) or a passive terminal (`chain.R0.a`), each with `name`, `net`,
 `layer` and `rect`, `rect` one of `x0`, `y0`, `x1`, `y1`, `cx` and `cy` in nm. A
 word that reads the rows before it, a row's word after it, a row that no

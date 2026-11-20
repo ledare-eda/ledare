@@ -120,11 +120,10 @@ const STATEMENTS: &[&str] = &[
     "cut_choices",
 ];
 
-/// Why `capacitors` takes no `turned`, which `resistors` takes.
-const CAPACITORS_TURNED: &str = "`capacitors` takes no `turned`: a capacitor's terminals stand \
-     side by side, a over its top plates and b over its bottom plate's cuts, so turning it over \
-     would swap neither, as it swaps a resistor's ends; `contacts` states the side that b \
-     stands on";
+/// Why `capacitors` takes no `turned`, which `resistors` takes, in any form:
+/// the rows' crate's words, which a procedural script's `capacitors` says
+/// too.
+const CAPACITORS_TURNED: &str = rows::declarations::CAPACITORS_TURNED;
 
 /// A word's signature: its positional parameters (the first `required` of
 /// them required), the one that takes the rest, its keywords (and whether
@@ -1138,7 +1137,7 @@ impl<'t> Reader<'t> {
         let args = self.bind(call, "resistors", &SIG)?;
         let pattern = self.formula(args.positional[0], "`resistors`' `pattern`");
         let body = self.body(args.positional[1]);
-        let turned = self.optional(&args, "turned");
+        let turned = self.turned(&args);
         let entry = self.entry(&args);
         Some(Resistors {
             pattern: pattern?,
@@ -1146,6 +1145,60 @@ impl<'t> Reader<'t> {
             turned,
             entry,
             range: args.range,
+        })
+    }
+
+    /// A row's `turned`: a literal dict of names, string literals, each
+    /// once, and their turns, formulas of an `Int`, or else a formula of a
+    /// list of names, each a half turn, a literal list's each once.
+    fn turned(&mut self, args: &Args) -> Option<Turned> {
+        let expr = args.keyword("turned")?;
+        let what = format!("`{}`' `turned`", args.word);
+        let Py::Dict(dict) = expr else {
+            // A literal list's name written twice is refused at the
+            // repeat; a computed list's, where each variant resolves it.
+            if let Py::List(list) = expr {
+                let mut seen: BTreeSet<String> = BTreeSet::new();
+                for element in &list.elts {
+                    if let Py::StringLiteral(literal) = element {
+                        let name = literal.value.to_str().to_string();
+                        if !seen.insert(name.clone()) {
+                            self.error(
+                                span(literal.range),
+                                format!("{what} names {name:?} twice: it turns each name once"),
+                            );
+                        }
+                    }
+                }
+            }
+            return self.formula(expr, &what).map(Turned::Halves);
+        };
+        let mut turns: Vec<(Spanned<String>, Formula<types::Int>)> = Vec::new();
+        for item in &dict.items {
+            let Some(key) = &item.key else {
+                self.error(span(item.value.range()), "`**` is outside the format");
+                continue;
+            };
+            let name = self.string(key, &format!("a name in {what}"));
+            let angle = self.formula(&item.value, &format!("a turn in {what}"));
+            let (Some(name), Some(angle)) = (name, angle) else {
+                continue;
+            };
+            if turns.iter().any(|(n, _)| n.value == name.value) {
+                self.error(
+                    name.range,
+                    format!(
+                        "{what} names {:?} twice: it turns each name once",
+                        name.value
+                    ),
+                );
+                continue;
+            }
+            turns.push((name, angle));
+        }
+        Some(Turned::Angles {
+            turns,
+            range: span(dict.range),
         })
     }
 

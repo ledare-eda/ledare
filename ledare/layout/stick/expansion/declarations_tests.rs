@@ -278,6 +278,31 @@ fn a_frame_is_place_rows_rows_from_the_top_down() {
 }
 
 #[test]
+fn a_dict_of_half_turns_declares_what_a_list_does() {
+    let declared = |turned: &str| {
+        let text = layout(
+            &[frame(
+                "",
+                "chain, body",
+                &format!(
+                    "                chain := resistors(\"R1 R2\", body := rail(\"vss\"), turned = \
+                     {turned}),\n"
+                ),
+                "",
+            )],
+            "",
+        );
+        expanded(&text).unwrap()
+    };
+    let listed = declared("[\"R2\", \"R1\"]");
+    let Some(message::declared_row::Row::Resistors(chain)) = &listed.frames[0].rows[0].row else {
+        panic!("{:?} is no row of resistors", listed.frames[0].rows[0]);
+    };
+    assert_eq!(chain.flipped_names, ["R2", "R1"], "in the order written");
+    assert_eq!(declared("{\"R2\": 180, \"R1\": 180}"), listed);
+}
+
+#[test]
 fn a_capacitors_contacts_stand_on_the_side_that_it_states() {
     for side in ["left", "right"] {
         let text = layout(

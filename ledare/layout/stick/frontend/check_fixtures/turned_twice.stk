@@ -1,0 +1,17 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(chain, body),
+                right_end(chain, body),
+            ],
+            rows = [
+                chain := resistors(
+                    "R1 R2",
+                    body := rail("vss"),
+                    turned = ["R1"] if p().doubled else ["R2", "R1", "R2"],
+                ),
+            ],
+        ),
+    ],
+)

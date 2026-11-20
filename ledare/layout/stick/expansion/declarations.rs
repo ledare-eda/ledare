@@ -13,9 +13,10 @@
 //! - A frame's rows are its bands from the top down: a `row` is a row of
 //!   transistors (`row(...)`), a `rail` a row of taps (`tap(...)`), whose
 //!   `width` is the tap's `rail_width`, a `resistors` a row of resistors
-//!   (`resistors(...)`), whose `turned` is its `flipped` and whose `body`
-//!   is its own tap, which is no row of its own and states none of a tap
-//!   row's options, as the front end refuses them, and a `capacitors` a row
+//!   (`resistors(...)`), whose `turned`, half turns only, is its
+//!   `flipped` and whose `body` is its own tap, which is no row of its own
+//!   and states none of a tap row's options, as the front end refuses
+//!   them, and a `capacitors` a row
 //!   of one capacitor (`capacitors(...)`), with the side of its contacts
 //!   and no turning, which the front end refuses.
 //!   Tracks are no rows. A row and a
@@ -277,8 +278,8 @@ impl Expansion<'_> {
         Native::Cell(CellRow::Taps(taps))
     }
 
-    /// `resistors(...)`: its sides as `resistors` reads them, `turned` its
-    /// `flipped`, a tuple, as `Resistors` holds it.
+    /// `resistors(...)`: its sides as `resistors` reads them, the units that
+    /// `turned` turns a half its `flipped`, a tuple, as `Resistors` holds it.
     fn resistors(&mut self, id: Id, row: &stick_frontend::variant::Resistors) -> Native {
         // Its body is its own tap, which the row draws: a tap row's own
         // options on it, which the front end refuses, have nowhere to go.
@@ -297,12 +298,21 @@ impl Expansion<'_> {
             self.refused(id, &rows_declarations::resistors_call(text, &name), wrong);
             (row.pattern.left.clone(), row.pattern.right.clone())
         });
+        // Its units' half turns are its `flipped`; the front end refuses
+        // any other turn of a resistor.
+        let flipped = rows_declarations::resistors_turned(&row.turned).unwrap_or_else(|wrong| {
+            self.fail(
+                self.variant.thing(id).range,
+                format!("`resistors`' `turned` {wrong}"),
+            );
+            Vec::new()
+        });
         let found = Resistors {
             left,
             right,
             name,
-            flipped: Value::Tuple(row.turned.iter().map(|n| Value::from(n.as_str())).collect()),
-            flipped_names: row.turned.clone(),
+            flipped: Value::Tuple(flipped.iter().map(|n| Value::from(n.as_str())).collect()),
+            flipped_names: flipped,
             source: self.source(id),
         };
         if let Err(wrong) = rows_declarations::check_resistors(&found) {

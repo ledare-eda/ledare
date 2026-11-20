@@ -1,0 +1,19 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(chain, body, listed, body2, cap),
+                right_end(chain, body, listed, body2, cap),
+            ],
+            rows = [
+                chain := resistors(
+                    "R1 R2",
+                    body := rail("vss"),
+                    turned = {"R1": 180, R2: 180, "R1": 90, "R2": "half", **more},
+                ),
+                listed := resistors("R3 R4", body2 := rail("vss"), turned = ["R4", "R3", "R4"]),
+                cap := capacitors("C1", contacts = "left", turned = {"C1": 180}),
+            ],
+        ),
+    ],
+)

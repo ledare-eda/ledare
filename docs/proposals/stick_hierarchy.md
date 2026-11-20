@@ -111,7 +111,7 @@ kept, and applied one level further down.
 
 | Word | Means |
 | -- | -- |
-| `cells(pattern, mirrored = [], turned = {}, above = [], below = [])` | A row of cells: the schematic's instances by name, left to right, `\|` the axis, as a row's pattern. `mirrored` lists those mirrored left to right; `turned` gives a cell's turn counterclockwise, `{"X2": 90}`, of 90, 180 or 270. |
+| `cells(pattern, mirrored = [], turned = {}, above = [], below = [])` | A row of cells: the schematic's instances by name, left to right, `\|` the axis, as a row's pattern. `mirrored` lists those mirrored left to right; `turned` gives a cell's turn counterclockwise, `{"X2": 90}`, of 90, 180 or 270; a list is the shorthand for half turns, `["X2"]` is `{"X2": 180}`, as on a row of resistors. |
 | `contacts(row, net)` on a row of cells | Every pin of the row's cells on the parent's net `net`, read through the schematic's connections, as it names a passive row's terminals of a net. |
 | `meet(a, b)` | Two sets of pins of rows that abut stand at one place across and are joined by touching. |
 | `nets = schematic()` on a symmetry statement | The nets' images that the schematic's pairs give, where a diagram can't list them. |
@@ -972,8 +972,6 @@ Of 2026-11-20, in the discussion that this proposal records.
   sooner, but it must then spare a pin that only passes through.
 - **A cell on the axis between a row's two halves,** which a pattern can't
   write: a cell has no halves to stand either side of `|`.
-- **`turned` is a dict on a row of cells and a list on a row of resistors,**
-  whose units stand one other way. Step 1 settles whether one word serves both.
 - **In a script that mixes Stick's things and the IR's:** the graph's order, by
   which the solve breaks ties; what holds an IR-level thing's image inside a
   frame with a symmetry statement; and a name that both kinds would take.

@@ -1,0 +1,4 @@
+"""A row of resistors that turns both units a half by a dict, R1 first: the
+declaration's `flipped` keeps the order written, R1 then R0."""
+
+place_rows([resistors("divider", "R0 R1", turned = {"R1": 180, "R0": 180})])

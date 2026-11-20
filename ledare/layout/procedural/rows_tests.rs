@@ -68,7 +68,26 @@ fn the_rows_words_refuse_their_arguments_in_their_words() {
         ),
         (
             "resistors(\"divider\", \"R0\", turned = \"R0\")",
-            "`turned` is a str: a list of the units turned over, each a str",
+            "`turned` is a str: a list of the units turned a half, each a str, or a dict of \
+             each unit, a str, to its counterclockwise turn, 90, 180 or 270",
+        ),
+        (
+            "resistors(\"divider\", \"R0\", turned = {\"R0\": None})",
+            "`turned[\"R0\"]` is None: R0's counterclockwise turn, an int, 90, 180 or 270",
+        ),
+        (
+            "resistors(\"divider\", \"R0\", turned = {1: 180})",
+            "`turned` holds the key 1, an int: each key is a unit, a str",
+        ),
+        (
+            "resistors(\"divider\", \"R0 R1\", turned = [\"R1\", \"R0\", \"R1\"])",
+            "`resistors`' `turned` turns R1 twice; name each unit once",
+        ),
+        (
+            "resistors(\"divider\", \"R0\", turned = {\"R0\": 270})",
+            "`resistors`' `turned` turns R0 270 degrees, a quarter turn; a row of resistors' unit \
+             stands upright, its ends at its top and its bottom, so it turns only a half, 180, \
+             which stands it upside down, and a unit lying across is not drawn yet",
         ),
         (
             "capacitors(\"cap\", \"C0\", contacts = 1)",
@@ -82,9 +101,8 @@ fn the_rows_words_refuse_their_arguments_in_their_words() {
         // `turned` is refused even as None, which a diagram refuses too.
         (
             "capacitors(\"cap\", \"C0\", contacts = \"left\", turned = None)",
-            "`capacitors` takes no `turned`: a capacitor's terminals stand side by side, a over \
-             its top plates and b over its bottom plate's cuts, so turning it over would swap \
-             neither, as it swaps a resistor's ends; `contacts` states the side that b stands on",
+            "`capacitors` takes no `turned`: a row of capacitors chooses the side of its bottom \
+             plate's cuts by `contacts`, and doesn't turn its units yet",
         ),
         // A keyword given None is as if left out, as a diagram reads it.
         (
