@@ -3,6 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:listing.bzl", "estimates_of")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/pdk:pdks.bzl", "PDKS")
 
 package(default_visibility = ["//ledare:users"])
@@ -99,7 +100,6 @@ py_library(
         "//ledare/spec:data_spec_py_pb2",
         "//ledare/spec:prefixes",
         "//ledare/spec:reading",
-        "//ledare/spec:runner",
         "//ledare/spec:spec_report_py_pb2",
         "//ledare/spec/dut",
         "//ledare/spec/dut:block",
@@ -122,6 +122,14 @@ py_test(
     # corners simulate as one.
     size = "medium",
     srcs = ["sweep_test.py"],
+    data = [
+        ":testdata/parent.bench",
+        ":testdata/parent.spec",
+        ":testdata/stage.bench",
+        ":testdata/stage.spec",
+        ":testdata_descriptors",
+        "//ledare/spec/measurements:operating_point_description",
+    ],
     deps = [
         ":sweep",
         ":sweep_py_pb2",
@@ -167,9 +175,12 @@ py_test(
         "//ledare/sim:session_py_pb2",
         "//ledare/sim:simulator",
         "//ledare/spec",
+        "//ledare/spec:data_spec",
         "//ledare/spec:measurement_py_pb2",
         "//ledare/spec:spec_report_py_pb2",
+        "//ledare/spec/measurements:operating_point_library",
         "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
     ] + [
         # The sweeps' variants deal the estimates of a mismatch of each PDK,
         # their extracted fingers take those of a finger's stress, and their
@@ -188,5 +199,17 @@ py_test(
         ":sweep",
         ":sweep_py_pb2",
         "//tools/python:protobuf",
+    ],
+)
+
+# The descriptors of the messages of sweep_test's specs of data
+# (testdata), and the condition's.
+descriptor_set(
+    name = "testdata_descriptors",
+    testonly = True,
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare:units_proto",
+        "//ledare/spec:measurement_proto",
     ],
 )

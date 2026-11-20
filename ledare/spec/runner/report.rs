@@ -1,15 +1,15 @@
-//! A spec check's report (`ledare.SpecReport`), as ledare/spec/runner.py's
-//! check of one shard writes it: what only Python makes of the
-//! block, which `dut` wrote (`BlockUnderTest.report`); the cap on the
+//! A spec check's report (`ledare.SpecReport`), of one shard: what only
+//! Python makes of the block, which `dut` wrote
+//! (`BlockUnderTest.report`); the cap on the
 //! supplies that its tests state (`record_supply_cap`); the mismatches of
 //! Ledare's choosing that its samples rest on (`record_chosen`); what its
 //! sessions simulated and read back of Ledare's estimates of a finger's
 //! stress (`record_netlisted_stress`, `record_read_back`); each test's
 //! measurements and errors at each of its conditions, the tests in their
-//! names' order (`SpecRun.cases`); and its summaries, the expectation core's
-//! (`summarize`). A check of several shards writes a report of each, its
-//! cases dealt to them as runner.py's `shard` deals them (`Shard`), which
-//! the readers merge in their shards' order (ledare/spec/reading.py).
+//! names' order; and its summaries, the expectation core's (`summarize`). A
+//! check of several shards writes a report of each, its cases dealt to them
+//! round-robin (`Shard`), which the readers merge in their shards' order
+//! (ledare/spec/reading.py).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -32,7 +32,7 @@ use crate::results::{Results, Unread, outputs};
 use crate::scope::Messages;
 
 /// How many of a check's problems of its read-backs its report keeps, the
-/// rest counted (runner.py's `_READ_BACK_PROBLEMS`).
+/// rest counted.
 const READ_BACK_PROBLEMS: usize = 10;
 
 /// What a check's report is made of.
@@ -61,8 +61,8 @@ impl Shard {
     pub const WHOLE: Shard = Shard { index: 0, count: 1 };
 
     /// Of `names`, every case's of a check, each once, those of this shard:
-    /// dealt round-robin in the names' order, as runner.py's `shard` deals
-    /// them, so that each is in one shard.
+    /// dealt round-robin in the names' order, so that each is in one
+    /// shard.
     fn dealt<'n>(self, names: &[&'n str]) -> Result<BTreeSet<&'n str>, String> {
         if self.count < 1 || self.index >= self.count {
             return Err(format!("no shard {} of {}", self.index, self.count));
@@ -79,7 +79,7 @@ impl Shard {
 }
 
 /// The name that deals a test's case at its condition `index` to a shard,
-/// as runner.py's `SpecRun.cases` names it, `<class>.test_<name>[<index>]`,
+/// `<class>.test_<name>[<index>]`,
 /// `<class>` the spec's class, its file's name (ledare/spec/data_spec.py):
 /// without its condition's words, which follow its index there, so that
 /// names of one test differ, and so sort, by their indices alone.
@@ -88,9 +88,9 @@ fn case_name(class: &str, test: &str, index: usize) -> String {
 }
 
 /// `check`'s report, its sessions' read-backs read from `results` and held
-/// to `cells`; or why it can't be written, as the Python check's report
-/// action fails: a target that leaves the spec no test, a result that can't
-/// be read, or a report that can't be summarized.
+/// to `cells`; or why it can't be written, which fails the report action:
+/// a target that leaves the spec no test, a result that can't be read, or
+/// a report that can't be summarized.
 pub fn report(
     check: &Check,
     results: &mut Results,
@@ -174,7 +174,7 @@ pub fn report(
 /// and which of `tests`, those that the check runs, in their names' order,
 /// state a supply above it, their conditions read through `formulas`, of
 /// the spec `file`; nothing where the PDK's descriptor gives no figure for
-/// it (runner.py's `record_supply_cap`).
+/// it.
 fn record_supply_cap(
     report: &mut SpecReport,
     pdk: &Pdk,
@@ -208,8 +208,7 @@ fn record_supply_cap(
     Ok(())
 }
 
-/// The resistor or capacitor class of `pdk` whose cell is `cell`
-/// (runner.py's `_device_class`).
+/// The resistor or capacitor class of `pdk` whose cell is `cell`.
 fn device_class(pdk: &Pdk, cell: &str) -> Result<String, String> {
     let wanted = cell.to_lowercase();
     pdk.resistor_classes
@@ -227,7 +226,7 @@ fn device_class(pdk: &Pdk, cell: &str) -> Result<String, String> {
 
 /// Records in `report` the mismatches of Ledare's choosing that the Monte
 /// Carlo tests of `plan` rest on, as its sessions say what their netlists
-/// have (runner.py's `record_chosen`): each of `mismatches`, the estimates
+/// have: each of `mismatches`, the estimates
 /// that the check loaded, sorted by name, as `dut` wrote their records,
 /// that a sample dealt, or that the block declines or overrides though no
 /// sample has a unit of it; then each cell whose mismatch the copy of the
@@ -312,7 +311,7 @@ pub(crate) fn record_chosen(
 /// sessions of `plan` simulated of it, at every stage: how many distinct
 /// sessions simulate an extracted MOSFET instance, how many such instances
 /// they have, how many of them carry a scale, and the scales that they
-/// carry (runner.py's `record_netlisted_stress`).
+/// carry.
 fn record_netlisted_stress(report: &mut SpecReport, plan: &Preparation) {
     let mut seen = BTreeSet::new();
     let (mut sessions, mut instances, mut scaled) = (0u32, 0u32, 0u32);
@@ -343,12 +342,12 @@ fn record_netlisted_stress(report: &mut SpecReport, plan: &Preparation) {
 /// Records in each of `report`'s estimates of a finger's stress what
 /// ngspice simulated of it, as each distinct session of every stage of
 /// `plan` that has an extracted MOSFET instance read it back, held to
-/// `cells` at the scale that its netlist carries (runner.py's
-/// `record_read_back`): how many sessions read it back, how many BSIM4
+/// `cells` at the scale that its netlist carries: how many sessions read
+/// it back, how many BSIM4
 /// instances they read and how many took a stress, the scales that their
 /// delvto shows, and the first of their problems, each naming its session,
-/// the rest counted. A result that can't be read fails it, as it fails the
-/// Python check's report action.
+/// the rest counted. A result that can't be read fails it, and the report
+/// action.
 fn record_read_back(
     report: &mut SpecReport,
     plan: &Preparation,

@@ -7,6 +7,7 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import fcntl
+import functools
 import importlib
 import tempfile
 import unittest
@@ -17,25 +18,17 @@ from unittest.mock import patch
 
 from google.protobuf import text_format
 from google.protobuf.message import Message
+from python.runfiles import runfiles
 
 from ledare import listing, parameters, parameters_pb2, units
 from ledare.circuit import circuit_pb2
 from ledare.layout.tech import Tech
-from ledare.parameters_pb2 import MosfetSize, NoRequirements
+from ledare.parameters_pb2 import MosfetSize
 from ledare.parameters_test_pb2 import ExposedOneof
 from ledare.pdk import estimate_part_pb2, estimated_figure_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
-from ledare.quantity.quantity import Quantity
-from ledare.schematic import parts
-from ledare.schematic.schematic import (
-    GROUND,
-    Block,
-    Generator,
-    Netlist,
-    ground,
-    inout,
-)
+from ledare.schematic.schematic import Block, Generator, Netlist, inout
 from ledare.signoff import fixtures, report_pb2, verification_pb2
 from ledare.signoff.electromigration.simulation import limits_of
 from ledare.signoff.electromigration.testing import (
@@ -60,11 +53,8 @@ from ledare.signoff.resistor_currents import (
 from ledare.signoff.voltages import voltages_main, voltages_report_pb2
 from ledare.signoff.well_bias import well_bias
 from ledare.sim import kernel, session_cache, session_pb2
-from ledare.sim.simulator import Op
-from ledare.spec import measurement_pb2, preparation, spec_report_pb2
-from ledare.spec.bench import Bench, MeasurementData, Simulation, dimension, measurement
-from ledare.spec.conditions import Condition, nominal
-from ledare.spec.spec import Spec, expect, spec
+from ledare.spec import data_spec, measurement_pb2, preparation, spec_report_pb2
+from ledare.spec.spec import Spec
 from ledare.sweep import sweep, sweep_pb2
 from ledare.units_pb2 import Length
 
@@ -406,86 +396,52 @@ def _placing(p: MosfetSize, pdk: Pdk) -> Block:
 _PARENT = Generator("parent", MosfetSize, _placing, "blocks.parent.parent")
 
 
-def _length(length: Length) -> Quantity:
-    """`length` as a quantity, in its whole nanometers."""
-    return Quantity(value=units.length_nm(length), unit="nm")
+# The specs of data of the sweeps' fixtures, in ledare/sweep/testdata: the
+# parent's, which holds its own width and measures nothing, and the stage's,
+# whose operating point reads its diode's gate at a bias.
+_TESTDATA = "ledare/sweep/testdata"
 
 
-class _ParentSpec(
-    Spec[MosfetSize, NoRequirements],
-    no_operating_point="a fixture of sweeps, which simulates nothing",
-    no_activity="a fixture of sweeps, which simulates nothing",
-):
-    @spec()
-    def test_width(self, condition: Condition) -> None:
-        expect(_length(self.parameters.w), "width").at_most(
-            Quantity(value=1e-5, unit="m")
+def _runfile(path: str) -> Path:
+    files = runfiles.Create()
+    found = files.Rlocation(f"_main/{path}") if files is not None else None
+    if found is None or not Path(found).exists():
+        raise FileNotFoundError(f"{path} is not in the runfiles")
+    return Path(found)
+
+
+@functools.cache
+def _spec_of_data(name: str, parameters_type: str) -> str:
+    """The reference of the spec of data `name` of testdata, bundled in a
+    file of its own, as a block's sweep names its spec,
+    `ledare.spec.data_spec:<its file>`, with the module of its type, which
+    the sweep answers its calls through."""
+    found = data_spec.bundled(
+        data_spec.Files(
+            bench=_runfile(f"{_TESTDATA}/{name}.bench"),
+            spec=_runfile(f"{_TESTDATA}/{name}.spec"),
+            descriptors=_runfile("ledare/sweep/testdata_descriptors.binpb"),
+            types={
+                "operating_point": _runfile(
+                    "ledare/spec/measurements/operating_point_description.binpb"
+                )
+            },
+            parameters_type=parameters_type,
+            requirements_type="ledare.NoRequirements",
+            modules={"operating_point": "ledare.spec.measurements.operating_point"},
         )
+    )
+    path = Path(tempfile.mkdtemp()) / f"{name}_data_spec.binpb"
+    path.write_bytes(found.SerializeToString(deterministic=True))
+    return f"{data_spec.MODULE}:{path}"
 
 
-class _LoadBench(Bench):
-    """A bench of the parent that loads it with a stage as long as the
-    parent's own width, as a bench places a block: so a field of the
-    parent's own sizes another block's module. It has no load longer than
-    3 um, and raises preparing one."""
-
-    def __init__(
-        self, dut: Block, pdk: Pdk, length: Length, condition: Condition
-    ) -> None:
-        self.dut = dut
-        self.pdk = pdk
-        self.length = length
-        self.condition = condition
-
-    def _prepare(self) -> Simulation:
-        if units.length_nm(self.length) > 3000:
-            raise ValueError("no load that long")
-        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
-        netlist.add("DUT", self.dut, a="a", b=GROUND)
-        netlist.add("XL", _STAGE(self.length, self.pdk), a="a", b=GROUND)
-        return Simulation(
-            bench=netlist.build("testbench", [ground(GROUND)]),
-            condition=self.condition,
-            analyses=(),
-        )
-
-    @measurement(prepare=_prepare, result=dimension("V"))
-    def value(self, data: MeasurementData) -> Quantity:
-        raise AssertionError("the sweep doesn't run test_loaded")
+def _parent_spec() -> str:
+    return _spec_of_data("parent", "ledare.MosfetSize")
 
 
-class _LoadedSpec(
-    Spec[MosfetSize, NoRequirements],
-    no_operating_point="a fixture of sweeps, which simulates nothing",
-    no_activity="a fixture of sweeps, which simulates nothing",
-):
-    """`_ParentSpec`'s test, and a test whose bench places a load as long as
-    the parent's width, which the sweep doesn't run."""
-
-    def _bench(self, condition: Condition) -> _LoadBench:
-        return _LoadBench(self.dut, self.pdk, self.parameters.w, condition)
-
-    @spec()
-    def test_width(self, condition: Condition) -> None:
-        expect(_length(self.parameters.w), "width").at_most(
-            Quantity(value=1e-5, unit="m")
-        )
-
-    @spec(value=(_bench, _LoadBench.value.call()))
-    def test_loaded(self, condition: Condition, value: Quantity) -> None:
-        raise AssertionError("the sweep doesn't run test_loaded")
-
-
-class _StageSpec(
-    Spec[Length, NoRequirements],
-    no_operating_point="a fixture of sweeps, which simulates nothing",
-    no_activity="a fixture of sweeps, which simulates nothing",
-):
-    @spec()
-    def test_length(self, condition: Condition) -> None:
-        expect(_length(self.parameters), "length").at_most(
-            Quantity(value=1e-6, unit="m")
-        )
+def _stage_spec() -> str:
+    return _spec_of_data("stage", "ledare.Length")
 
 
 class ElectromigrationTest(unittest.TestCase):
@@ -567,7 +523,7 @@ class LimitsTest(unittest.TestCase):
         return sweep.Block(
             label="//t:inverter",
             generator=f"{__name__}:_PARENT",
-            spec=f"{__name__}:_ParentSpec",
+            spec=_parent_spec(),
             layout=None,
             parameters_files={},
             requirements_files={},
@@ -622,15 +578,15 @@ class UndeclaredTest(unittest.TestCase):
         path.write_text(text)
         return path
 
-    def parent(self, spec: str = "_ParentSpec", width: str = "um: 2") -> sweep.Block:
+    def parent(self, width: str = "um: 2") -> sweep.Block:
         """The parent, with its child at 150 nm, as its sweep's arguments
-        give it, the stage's file at an absolute path, and `spec` and
-        `width` its own."""
+        give it, the stage's file at an absolute path, and `width` its
+        own."""
         stage = self.file("stage.txtpb", "nm: 150")
         return sweep.Block(
             label="//blocks/parent",
             generator=f"{__name__}:_PARENT",
-            spec=f"{__name__}:{spec}",
+            spec=_parent_spec(),
             layout=None,
             parameters_files={
                 "sky130A": self.file("parent.txtpb", f"w {{ {width} }} l {{ nm: 150 }}")
@@ -670,39 +626,6 @@ class UndeclaredTest(unittest.TestCase):
         self.assert_none(report)
         self.assertEqual(len(report.schematic.expectations), 1)
 
-    def test_a_module_that_a_bench_places_is_reported(self) -> None:
-        # In the bench of a test that the sweep doesn't run: its load is as
-        # long as the parent's own width, which the variant changes, as no
-        # child's length is.
-        report = self.check(self.parent("_LoadedSpec", "nm: 150"), "w { nm: 200 }")
-        self.assertEqual(
-            list(report.undeclared),
-            [
-                sweep_pb2.UndeclaredInstance(
-                    instance="bench test_loaded/0/value/0/0: XL",
-                    generator=f"{__name__}:_STAGE",
-                    child="l",
-                    target="//blocks/stage",
-                    differences=["nm: 200, not 150"],
-                )
-            ],
-        )
-        self.assertEqual(report.undeclared_error, "")
-        # At the child's length, the load is the child's cell.
-        report = self.check(self.parent("_LoadedSpec", "nm: 150"), "")
-        self.assert_none(report)
-
-    def test_a_bench_that_raises_is_no_error_of_the_variant(self) -> None:
-        # The bench of a test that the sweep doesn't run raises at the
-        # variant's parameters: the cells can't be found, which the report
-        # says, but the variant's checks run.
-        report = self.check(self.parent("_LoadedSpec"), "w { um: 4 }")
-        self.assertEqual(list(report.undeclared), [])
-        self.assertIn("ValueError: no load that long", report.undeclared_error)
-        self.assertEqual(
-            [e.label for e in report.schematic.expectations if e.passed], ["width"]
-        )
-
     def test_a_childs_missing_file_is_the_variants_error(self) -> None:
         # The build's, unlike a bench that raises: the variant isn't checked.
         block = self.parent()
@@ -721,7 +644,7 @@ class UndeclaredTest(unittest.TestCase):
         stage = sweep.Block(
             label="//blocks/stage",
             generator=f"{__name__}:_STAGE",
-            spec=f"{__name__}:_StageSpec",
+            spec=_stage_spec(),
             layout=None,
             parameters_files={"sky130A": self.file("stage.txtpb", "nm: 150")},
             requirements_files={},
@@ -736,45 +659,9 @@ class UndeclaredTest(unittest.TestCase):
         self.assertNotIn("undeclared", text_format.MessageToString(report))
 
 
-class _BiasBench(Bench):
-    """The stage biased by a current into its diode, at a condition."""
-
-    def __init__(self, dut: Block, condition: Condition) -> None:
-        self.dut = dut
-        self.condition = condition
-
-    def _prepare(self) -> Simulation:
-        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
-        netlist.add("DUT", self.dut, a="a", b=GROUND)
-        netlist.add("IBIAS", parts.isource(1e-6), p=GROUND, n="a")
-        return Simulation(
-            bench=netlist.build("testbench", [ground(GROUND)]),
-            condition=self.condition,
-            analyses=(Op(),),
-        )
-
-    @measurement(prepare=_prepare, result=dimension("V"))
-    def gate(self, data: MeasurementData) -> Quantity:
-        return Quantity(value=data.sessions[0][0].scalar_v("a"), unit="V")
-
-
-class _BiasedStageSpec(
-    Spec[Length, NoRequirements],
-    no_operating_point="a fixture of sweeps, which a test simulates",
-    no_activity="a fixture of sweeps, which a test simulates",
-):
-    def _bench(self, condition: Condition) -> _BiasBench:
-        return _BiasBench(self.dut, condition)
-
-    @spec(gate=(_bench, _BiasBench.gate.call()))
-    def test_gate(self, condition: Condition, gate: Quantity) -> None:
-        expect(gate, "gate").within(
-            Quantity(value=0.1, unit="V"), Quantity(value=3.0, unit="V")
-        )
-
-
-# A forked worker's simulations, one line each, which the test reads. The
-# test counts them by patching kernel.execute in its own process, which the
+# A forked worker's simulations, one line each, of its request's digest and
+# its key in a sweep's shared sessions, which the test reads. The test
+# counts them by patching kernel.execute in its own process, which the
 # sweep's workers inherit as they fork.
 _SIMULATED = Path(tempfile.mkdtemp()) / "simulated.txt"
 _EXECUTE = kernel.execute
@@ -789,7 +676,9 @@ def _counted(
     timeout: int | None,
 ) -> session_pb2.SessionResult:
     with _SIMULATED.open("a") as log:
-        log.write(kernel.digest(request) + "\n")
+        log.write(
+            f"{kernel.digest(request)} {session_cache.key(request, model_root)}\n"
+        )
     return _EXECUTE(request, model_root, ngspice, environment, timeout=timeout)
 
 
@@ -804,7 +693,7 @@ class SharedSessionsTest(unittest.TestCase):
         self.block = sweep.Block(
             label="//blocks/stage",
             generator=f"{__name__}:_STAGE",
-            spec=f"{__name__}:_BiasedStageSpec",
+            spec=_stage_spec(),
             layout=None,
             parameters_files={"gf180mcuD": stage},
             requirements_files={},
@@ -829,17 +718,11 @@ class SharedSessionsTest(unittest.TestCase):
             )
 
     def test_variants_alike_simulate_once(self) -> None:
-        # What a stopped run left, under the key of the variants' request,
-        # which no other run reads.
-        pdk = pdk_lib.load("gf180mcuD")
-        condition = next(iter(nominal.resolve(pdk)))
-        bench = _BiasBench(_STAGE(Length(nm=500), pdk), condition)
-        request, _ = bench._prepare().shared_request()
-        stale = self.output / ".ledare_sessions-stopped"
-        stale.mkdir()
-        name = session_cache.key(request, pdk_lib.models_root(pdk))
-        (stale / f"{name}.binpb").write_bytes(b"from a stopped sweep")
-        # One at a time, and two at once, each waiting for the other.
+        """One at a time, then two at once, each waiting for the other, the
+        variants simulate their one session once; the second run with what
+        a stopped run left under the key of the variants' request, which no
+        other run reads, and which it removes."""
+        sessions = []
         for jobs in (1, 2):
             with self.subTest(jobs=jobs):
                 _SIMULATED.unlink(missing_ok=True)
@@ -848,10 +731,14 @@ class SharedSessionsTest(unittest.TestCase):
                 self.assertEqual(first.schematic, second.schematic)
                 self.assertTrue(all(e.passed for e in first.schematic.expectations))
                 # One session: the other variant read its result.
-                self.assertEqual(
-                    _SIMULATED.read_text().split(), [kernel.digest(request)]
-                )
+                (session,) = _SIMULATED.read_text().splitlines()
+                sessions.append(session)
                 self.assertEqual(list(self.output.glob(".ledare_sessions-*")), [])
+                _, key = session.split()
+                stale = self.output / ".ledare_sessions-stopped"
+                stale.mkdir()
+                (stale / f"{key}.binpb").write_bytes(b"from a stopped sweep")
+        self.assertEqual(sessions[0], sessions[1])
 
     def test_a_second_run_into_an_output_is_refused(self) -> None:
         with (self.output / ".ledare_sweep.lock").open("w") as lock:
@@ -1185,6 +1072,13 @@ class PoolChecksTest(unittest.TestCase):
         )
         self.assertEqual(sweep._volts(report, (broken,), {}), "error")
 
+    def data(self) -> sweep.Block:
+        """The block with a spec of data, the stage's, of the inverter's
+        parameters, a length, which `sweep.run` reads the tests of before it
+        checks the pool's checks: a block's spec is data, where the checks
+        here read BiasedSpec's hooks directly."""
+        return dataclasses.replace(self.block, spec=_stage_spec())
+
     def test_a_check_needs_a_function_of_its_program(self) -> None:
         """A check whose program has no `measure`, the function of what it
         measures from that the sweep calls, is refused before any variant
@@ -1194,7 +1088,7 @@ class PoolChecksTest(unittest.TestCase):
         )
         with self.assertRaisesRegex(sweep.SweepError, "has no function `measure`"):
             sweep.run(
-                dataclasses.replace(self.block, pool_checks=(without,)),
+                dataclasses.replace(self.data(), pool_checks=(without,)),
                 _sweep('pdk: "gf180mcuD" variants { name: "v" }'),
                 Path(tempfile.mkdtemp()),
                 jobs=1,
@@ -1207,7 +1101,7 @@ class PoolChecksTest(unittest.TestCase):
             "preferred|ledare.signoff.voltages.voltages_main|"
             "ledare.signoff.shortfalls:voltages|"
         )
-        block = dataclasses.replace(self.block, pool_checks=(missing,))
+        block = dataclasses.replace(self.data(), pool_checks=(missing,))
         with self.assertRaisesRegex(sweep.SweepError, "no field of that name"):
             sweep.run(
                 block,
@@ -1227,7 +1121,7 @@ class PoolChecksTest(unittest.TestCase):
             sweep.SweepError, "ledare.LvsReport, which has no error, unchecked"
         ):
             sweep.run(
-                dataclasses.replace(self.block, pool_checks=(lvs,)),
+                dataclasses.replace(self.data(), pool_checks=(lvs,)),
                 _sweep('pdk: "gf180mcuD" variants { name: "v" }'),
                 Path(tempfile.mkdtemp()),
                 jobs=1,

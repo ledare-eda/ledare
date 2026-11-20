@@ -26,7 +26,8 @@ use crate::readback::{self, Coefficients};
 use crate::results::{Results, Unread, outputs, simulation_result};
 
 /// The error that the last round gives where a measurement isn't done or a
-/// stage is planned, as runner.py's planning gives it.
+/// stage is planned, as a sign-off check's planning gives it
+/// (ledare/spec/preparation.py).
 pub const EXCEEDED: &str = "a measurement exceeded the allocated simulation stages";
 
 /// The first round's calls of each type, by the type's name, and each
@@ -426,10 +427,10 @@ fn planned<'r>(
 /// invocation complete: its calls, by each type's name, an extraction of
 /// its last stage's results, a search's with its end's state; and the
 /// calls refused, each with why, as `Responses`, of a result that the data
-/// doesn't give or that doesn't read back what its netlist states, as a
-/// Python check's test records an error where it reads one. Fails where the
-/// filesystem fails to give a result, as a Python check's action fails
-/// (`Unread::Io`), so that Bazel caches no refusal of the machine's.
+/// doesn't give or that doesn't read back what its netlist states, which
+/// the report records as the test's error. Fails where the filesystem fails
+/// to give a result (`Unread::Io`), so that Bazel caches no refusal of the
+/// machine's.
 pub fn extractions(
     plan: &Preparation,
     first: &First,

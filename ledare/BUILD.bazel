@@ -366,7 +366,6 @@ py_library(
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/spec",
-        "//ledare/spec:preparation",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],

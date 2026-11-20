@@ -1649,8 +1649,8 @@ fn an_extraction_of_another_type_or_twice_is_refused() {
 }
 
 /// Each case of ledare/spec/dut's `chosen_records`: what the block under
-/// test's Python wrote, with the records that runner.py's `record_chosen`
-/// made as its report's, and the plan as the runner's ids name its tests.
+/// test's Python wrote of gf180mcuD's estimates, and the plan as the
+/// runner's ids name its tests.
 fn chosen_cases() -> Vec<(BlockUnderTest, Preparation)> {
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
     let paths = std::env::var("CHOSEN_RECORDS").expect("the records' paths");
@@ -1673,10 +1673,51 @@ fn chosen_cases() -> Vec<(BlockUnderTest, Preparation)> {
         .collect()
 }
 
+/// gf180mcuD's estimate of its poly resistor's mismatch, as a report
+/// records it, with the tests whose samples rest on it.
+fn resistor_record(tests: &[&str], declined: bool, own: f64) -> ChosenMismatch {
+    ChosenMismatch {
+        estimate: "estimated_resistor_mismatch".to_string(),
+        phrase: "resistor mismatch".to_string(),
+        firmness: "Ledare's estimate".to_string(),
+        estimated: "Ledare's estimated".to_string(),
+        basis: "another PDK's figure".to_string(),
+        source: "SKY130's res_high_po and res_xhigh_po".to_string(),
+        missing: "GF's model document gives ppolyf_u_1k no local statistical model \
+                  (table 1.4.4), and its models draw no mismatch of it"
+            .to_string(),
+        device_class: "poly_high".to_string(),
+        cell: "ppolyf_u_1k".to_string(),
+        coefficient_percent_um: 3.47,
+        tests: tests.iter().map(|test| test.to_string()).collect(),
+        declined,
+        own_percent_um: own,
+        ..Default::default()
+    }
+}
+
+/// What the runner records of gf180mcuD's estimates in each case, as the
+/// Python check recorded them when it went, written down then: the
+/// estimate dealt by two tests' samples, with the tests as a report names
+/// them, and the MIM capacitor's added mismatch by one's; the estimate
+/// declined, and overridden, though no sample has a unit of it.
 #[test]
-fn the_chosen_mismatches_are_runner_py_s_records_of_the_same_plan() {
-    let cases = chosen_cases();
-    for (case, (block, plan)) in cases.iter().enumerate() {
+fn the_chosen_mismatches_are_these_records_of_the_same_plan() {
+    let expected = [
+        vec![
+            resistor_record(&["test_matching", "test_mismatch"], false, 0.0),
+            ChosenMismatch {
+                device_class: "mim".to_string(),
+                cell: "cap_mim_2f0fF".to_string(),
+                coefficient_percent_um: 5.27,
+                tests: vec!["test_mismatch".to_string()],
+                ..Default::default()
+            },
+        ],
+        vec![resistor_record(&[], true, 0.0)],
+        vec![resistor_record(&[], false, 2.5)],
+    ];
+    for (case, ((block, plan), expected)) in chosen_cases().iter().zip(expected).enumerate() {
         let mut found = SpecReport::default();
         crate::report::record_chosen(
             &mut found,
@@ -1685,30 +1726,8 @@ fn the_chosen_mismatches_are_runner_py_s_records_of_the_same_plan() {
             &block.mismatches,
         )
         .expect("records");
-        let python = &block.report.as_option().expect("Python's records").chosen;
-        assert_eq!(&found.chosen, python, "case {case}");
+        assert_eq!(found.chosen, expected, "case {case}");
     }
-    // The first, of the estimate dealt by two tests and the MIM capacitor's
-    // added mismatch by one, records both, with the tests as a report
-    // names them.
-    let dealt = &cases[0].0.report.as_option().expect("records").chosen;
-    let tests: Vec<Vec<&str>> = dealt
-        .iter()
-        .map(|c| c.tests.iter().map(String::as_str).collect())
-        .collect();
-    assert_eq!(
-        tests,
-        [
-            vec!["test_matching", "test_mismatch"],
-            vec!["test_mismatch"]
-        ]
-    );
-    assert_eq!(dealt[1].cell, "cap_mim_2f0fF");
-    assert!(cases[1].0.report.as_option().expect("records").chosen[0].declined);
-    assert_eq!(
-        cases[2].0.report.as_option().expect("records").chosen[0].own_percent_um,
-        2.5
-    );
 }
 
 /// The one test of a spec whose expectations are `expect`, of three Monte
@@ -2014,7 +2033,7 @@ fn a_sharded_check_deals_each_case_to_one_shard() {
             "{count} shards: summaries"
         );
     }
-    // As runner.py's `shard` refuses one past the check's.
+    // A shard past the check's is refused.
     let past = shard_report(
         TESTS,
         &responses,

@@ -113,7 +113,6 @@ from ledare.spec import (
     data_spec_pb2,
     prefixes,
     preparation,
-    runner,
     spec_report_pb2,
 )
 from ledare.spec import spec as spec_lib
@@ -419,21 +418,25 @@ def _spec_class(block: Block) -> type[spec_lib.Spec]:
     return imported
 
 
-def _data_spec(block: Block) -> data_spec_pb2.DataSpec | None:
+def _data_spec(block: Block) -> data_spec_pb2.DataSpec:
     """The spec of data that `block`'s spec is, whose class declares its
-    hooks alone and whose tests the runner's steps run (`data_run`); None
-    for a Python spec."""
+    hooks alone and whose tests the runner's steps run (`data_run`). Raises
+    TypeError for a reference to a Python spec's class, which a block's
+    spec never is (decisions/specs.md, "A block's bench and spec are data,
+    ...")."""
     path = data_spec.file_of(block.spec)
-    return None if path is None else data_spec.found_of(path)
+    if path is None:
+        raise TypeError(
+            f"{block.spec} names a Python spec's class, but a block's spec is "
+            "data: ledare.spec.data_spec:<its file>"
+        )
+    return data_spec.found_of(path)
 
 
 def test_names(block: Block) -> list[str]:
-    """The tests of `block`'s spec, as a report names them, `test_<name>`:
-    a Python spec's methods, or a spec of data's tests."""
-    found = _data_spec(block)
-    if found is None:
-        return runner.SpecRun.test_names(_spec_class(block))
-    return data_run.test_names(found)
+    """The tests of `block`'s spec of data, as a report names them,
+    `test_<name>`."""
+    return data_run.test_names(_data_spec(block))
 
 
 @dataclass(frozen=True)
@@ -468,34 +471,14 @@ def spec_report(
 ) -> None:
     """Runs the spec's tests that `tests` names, or all, on `dut`, the
     variant's schematic or its extracted block, whose LVS report is `lvs`,
-    into `report`: a Python spec's through runner.py's `run_spec`, as its
-    check runs them; a spec of data's through the runner's steps in
-    process (`data_run`), on the block under test that a check's `dut`
-    program writes, but its cases of the block's code, which `run_spec`
-    doesn't run (`dut.block_under_test`), and of its layout, which it draws
-    in process, only what the tests read (`data_run.layout_reads`), as
-    `run_spec` draws it only where a test asks: so that a schematic_only
-    sweep of tests that read none needs no layout that draws. The wiring's
-    coupling, likewise, is of the variant's block, 0 of each aggressor
-    before layout."""
+    into `report`: through the runner's steps in process (`data_run`), on
+    the block under test that a check's `dut` program writes, but its cases
+    of the block's code (`dut.block_under_test`), and of its layout, which
+    it draws in process, only what the tests read (`data_run.layout_reads`):
+    so that a schematic_only sweep of tests that read none needs no layout
+    that draws. The wiring's coupling, likewise, is of the variant's block,
+    0 of each aggressor before layout."""
     found = _data_spec(block)
-    if found is None:
-        runner.run_spec(
-            variant.spec_class,
-            dut,
-            variant.pdk,
-            variant.parameters,
-            report,
-            tests,
-            variant.layout,
-            variant.requirements,
-            children=variant.placed,
-            estimated=variant.estimated,
-            stressed=variant.stressed,
-            declined=variant.declined,
-            overrides=variant.overrides,
-        )
-        return
     cell = (
         dut_block.drawn_cell(
             variant.layout, variant.parameters, variant.pdk, variant.placed

@@ -1,59 +1,62 @@
-"""Tests of what a spec check's report says of Ledare's estimates that the
-block declines or gives its own figure for: what the runner records of
-them from a plan (`runner.record_chosen`), and what the spec test refuses
-of that (`reading.estimate_problems`)."""
+"""Tests of what a spec check's spec test says and refuses of Ledare's
+estimates that the block declines or gives its own figure for
+(`reading.estimate_problems`, `reading.describe_chosen`,
+`reading.describe_stressed`), on reports that hold them as the runner
+records them (ledare/spec/runner/report.rs, `record_chosen`,
+`record_netlisted_stress`, `record_read_back`, which its own tests hold):
+an estimate of a mismatch as dut.py writes it (`chosen_mismatch`), with
+its device class and the tests whose samples rest on it."""
 
 from __future__ import annotations
 
 import unittest
-from types import SimpleNamespace
-from typing import cast
+from collections.abc import Sequence
 
 from ledare.pdk import mismatch_estimates
 from ledare.pdk import pdk as pdk_lib
-from ledare.spec import preparation_pb2, reading, runner, spec_report_pb2
-from ledare.spec import spec as spec_lib
+from ledare.spec import reading, spec_report_pb2
+from ledare.spec.dut import dut
 
 _NAME = "estimated_resistor_mismatch"
-
-
-def _plan(*tests: str) -> preparation_pb2.Preparation:
-    """A plan whose sessions of `tests` have the estimate's units."""
-    plan = preparation_pb2.Preparation()
-    for test in tests:
-        plan.invocations.add(id=f"{test}/0/0").sessions.add(estimates=[_NAME])
-    return plan
 
 
 class ChosenTest(unittest.TestCase):
     def setUp(self) -> None:
         pdk = pdk_lib.load("gf180mcuD")
-        self.estimated = mismatch_estimates.load(pdk)
-        self.spec = cast(spec_lib.Spec, SimpleNamespace(pdk=pdk))
+        (self.estimate,) = [
+            estimate
+            for estimate in mismatch_estimates.load(pdk)
+            if estimate.name == _NAME
+        ]
 
     def recorded(
         self,
-        plan: preparation_pb2.Preparation,
+        tests: Sequence[str],
         declined: frozenset[str] = frozenset(),
         overrides: dict[str, float] = {},
     ) -> spec_report_pb2.SpecReport:
+        """A report that records the estimate as the runner does: dut.py's
+        record of it, with its device class and `tests`, those whose samples
+        have its cell; none where nothing rests on it and the block neither
+        declines nor overrides it."""
         report = spec_report_pb2.SpecReport(pdk="gf180mcuD")
-        runner.record_chosen(
-            self.spec, report, plan, self.estimated, declined, overrides
-        )
+        if tests or declined or overrides:
+            chosen = report.chosen.add()
+            chosen.CopyFrom(dut.chosen_mismatch(self.estimate, declined, overrides))
+            chosen.device_class = "poly_high"
+            chosen.tests.extend(sorted(tests))
         return report
 
     def test_records_what_the_block_takes_with_the_tests(self) -> None:
         """Dealt by Ledare's figure, by the block's own, or declined, an
-        estimate is recorded with the tests whose samples have its cell,
-        and the spec test refuses none of them."""
-        plan = _plan("test_b", "test_a")
+        estimate recorded with the tests whose samples have its cell is
+        refused by none of them."""
         for declined, overrides in [
             (frozenset(), {}),
             (frozenset({_NAME}), {}),
             (frozenset(), {_NAME: 2.5}),
         ]:
-            report = self.recorded(plan, declined, overrides)
+            report = self.recorded(["test_b", "test_a"], declined, overrides)
             (chosen,) = report.chosen
             self.assertEqual(list(chosen.tests), ["test_a", "test_b"])
             self.assertEqual(chosen.declined, bool(declined))
@@ -66,8 +69,7 @@ class ChosenTest(unittest.TestCase):
         the block declines or overrides it, so that the spec test refuses
         that; and an override that is the estimate's own figure is refused
         too."""
-        self.assertEqual(list(self.recorded(_plan()).chosen), [])
-        declined = self.recorded(_plan(), frozenset({_NAME}))
+        declined = self.recorded([], frozenset({_NAME}))
         self.assertEqual(
             reading.estimate_problems(declined),
             [
@@ -83,7 +85,7 @@ class ChosenTest(unittest.TestCase):
             "which its BUILD.bazel declines: no Monte Carlo test's samples have a "
             "unit of `poly_high`. Its BUILD.bazel declines it: why.",
         )
-        own = self.recorded(_plan("test_a"), overrides={_NAME: 3.47})
+        own = self.recorded(["test_a"], overrides={_NAME: 3.47})
         self.assertEqual(
             reading.estimate_problems(own),
             [
@@ -99,9 +101,9 @@ def _stressed(
     """A report after layout on gf180mcuD whose `fingers` extracted fingers
     take Ledare's estimate of a finger's stress, as `block.record_stressed`
     records it, declined or scaled, with what three sessions simulated of
-    it, as `runner.record_netlisted_stress` records it: each of its MOSFET
-    instances at the scale that the choice gives, and as each session read
-    it back from ngspice (`runner.record_read_back`): its fingers at that
+    it, as the runner records it (`record_netlisted_stress`): each of its
+    MOSFET instances at the scale that the choice gives, and as each session
+    read it back from ngspice (`record_read_back`): its fingers at that
     scale."""
     report = spec_report_pb2.SpecReport(
         pdk="gf180mcuD", netlist=spec_report_pb2.SpecReport.EXTRACTED

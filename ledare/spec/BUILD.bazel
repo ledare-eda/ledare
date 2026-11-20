@@ -140,19 +140,19 @@ genrule(
     visibility = ["//visibility:private"],
 )
 
-# That the spec library and the runner carry no scipy, which a spec's
-# planner and reports' program, of the runner and a block's code, would
-# otherwise load and hold in every planning and report action's sandbox;
-# and that the quantiles' build action's program carries it, so that the
-# test can tell (decisions/netlists_and_simulation.md, "A spec check's
-# simulations and reports are rules ...").
+# That the spec library and the program that builds a spec check's block
+# under test carry no scipy, which the program, of it and a block's code,
+# would otherwise load and hold in every such action's sandbox; and that
+# the quantiles' build action's program carries it, so that the test can
+# tell (decisions/netlists_and_simulation.md, "A spec check's simulations
+# and reports are rules ...").
 no_dependency_test(
     name = "spec_scipy_imports_test",
     size = "small",
     forbidden_targets = ["@pypi//scipy"],
     programs = [
-        ":runner",
         ":spec",
+        "//ledare/spec/dut",
     ],
     why = "The expectation core holds scipy's quantiles, which bound a Monte Carlo statistic, compiled in (ledare/spec/quantiles.rs), so that no program of a spec check's carries scipy; only the build action that computes them does (:quantile_table)",
 )
@@ -206,47 +206,6 @@ py_test(
         ":expectations_extension",
         ":spec",
         "//ledare/quantity",
-    ],
-)
-
-py_library(
-    name = "runner",
-    srcs = ["runner.py"],
-    deps = [
-        ":measurement_py_pb2",
-        ":preparation",
-        ":preparation_py_pb2",
-        ":reports",
-        ":spec",
-        "//ledare:arguments",
-        "//ledare:parallel",
-        "//ledare:parameters",
-        "//ledare:requirements",
-        "//ledare:units",
-        "//ledare/circuit",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/circuit:external_spice",
-        "//ledare/layout",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout:extracted",
-        "//ledare/layout:extracted_marks",
-        "//ledare/layout:fingers",
-        "//ledare/layout:places",
-        "//ledare/pdk",
-        "//ledare/pdk:estimate_part_py_pb2",
-        "//ledare/pdk:estimates",
-        "//ledare/pdk:mismatch_estimates",
-        "//ledare/pdk:stress_estimates",
-        "//ledare/quantity",
-        "//ledare/schematic",
-        "//ledare/signoff/lvs:lvs_report_py_pb2",
-        "//ledare/sim:netlister",
-        "//ledare/sim:stress",
-        "//ledare/spec:spec_report_py_pb2",
-        "//ledare/spec/dut:block",
-        "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
     ],
 )
 
@@ -318,17 +277,17 @@ py_test(
     ],
 )
 
+# The spec test on reports written as the runner writes them, and the
+# cases of the block's code that a check's program records beside them.
 py_test(
     name = "reports_test",
-    # It runs a check in five processes of its own, under four hash seeds,
-    # each about a second.
     size = "small",
     srcs = ["reports_test.py"],
     deps = [
+        ":conditions",
+        ":measurement_py_pb2",
         ":reading",
         ":reports",
-        ":runner",
-        ":spec",
         ":spec_report_py_pb2",
         "//ledare:parameters_py_pb2",
         "//ledare:units",
@@ -343,36 +302,6 @@ py_test(
     ],
 )
 
-# What a spec's report records of the scale of Ledare's estimate of the
-# stress that its sessions simulated, with a bench that simulates an
-# extracted inverter on gf180mcuD: five operating points.
-py_test(
-    name = "stress_evidence_test",
-    size = "small",
-    srcs = ["stress_evidence_test.py"],
-    deps = [
-        ":reading",
-        ":runner",
-        ":spec",
-        "//ledare:parameters_py_pb2",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:extracted",
-        "//ledare/pdk",
-        "//ledare/pdk:estimate_part_py_pb2",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:gf180mcuD_estimated_diffusion_stress",
-        "//ledare/pdk:stress_estimates",
-        "//ledare/quantity",
-        "//ledare/schematic",
-        "//ledare/schematic:parts",
-        "//ledare/signoff/lvs:lvs_report_py_pb2",
-        "//ledare/sim:readback",
-        "//ledare/sim:simulator",
-        "//ledare/spec:measurement_py_pb2",
-        "//ledare/spec:spec_report_py_pb2",
-    ],
-)
-
 py_test(
     name = "spec_test",
     size = "small",
@@ -383,7 +312,6 @@ py_test(
         ":preparation_py_pb2",
         ":reading",
         ":reports",
-        ":runner",
         "//ledare/spec/dut:block",
         ":spec",
         "//ledare:parameters_py_pb2",
@@ -525,15 +453,13 @@ py_test(
     size = "small",
     srcs = ["chosen_test.py"],
     deps = [
-        ":preparation_py_pb2",
         ":reading",
-        ":runner",
-        ":spec",
         ":spec_report_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:gf180mcuD_estimated_resistor_mismatch",
         "//ledare/pdk:mismatch_estimates",
+        "//ledare/spec/dut",
     ],
 )
 
@@ -553,19 +479,15 @@ py_test(
 )
 
 # That the kinds that a target may leave unsimulated are the same in
-# listing.bzl, which a BUILD file's `unsimulated` is checked against, in the
-# runner, which leaves their tests out, and in the tables' words: Python
-# can't load a .bzl file, so listing.bzl's kinds reach the test as its
-# arguments.
+# listing.bzl, which a BUILD file's `unsimulated` is checked against, and in
+# the tables' words: Python can't load a .bzl file, so listing.bzl's kinds
+# reach the test as its arguments.
 py_test(
     name = "unsimulated_kinds_test",
     size = "small",
     srcs = ["unsimulated_kinds_test.py"],
     args = ["--kind=" + kind for kind in UNSIMULATED],
-    deps = [
-        ":reading",
-        ":runner",
-    ],
+    deps = [":reading"],
 )
 
 # What a spec's expectations record, which the spec library, and so block
@@ -994,10 +916,10 @@ py_test(
     ],
 )
 
-# That the runner, which plans simulations and writes reports, carries
-# nothing of how they are read, in Python or in Rust, so that a change to
-# it reruns no planning; and, the test of the test, that the spec test's
-# program carries both.
+# That the program that builds a spec check's block under test, which its
+# planning and reports read, carries nothing of how reports are read, in
+# Python or in Rust, so that a change to it reruns no such action; and, the
+# test of the test, that the spec test's program carries both.
 no_dependency_test(
     name = "reading_imports_test",
     size = "small",
@@ -1005,8 +927,8 @@ no_dependency_test(
         "ledare/spec/_reading.so",
         "ledare/spec/reading.py",
     ],
-    programs = [":runner"],
-    why = "The runner may not depend on :reading or :reading_extension, so that a change to how a spec check's reports are read or merged reruns no planning and no report action (ledare/spec/reading.py)",
+    programs = ["//ledare/spec/dut"],
+    why = "The program that builds a spec check's block under test may not depend on :reading or :reading_extension, so that a change to how a spec check's reports are read or merged reruns no such action (ledare/spec/reading.py)",
 )
 
 no_dependency_test(
@@ -1020,8 +942,9 @@ no_dependency_test(
     programs = [":reading_program"],
 )
 
-# The runner plans simulations and writes spec reports. Reading extraction
-# marks must not pull the EDA tool runners into those actions' inputs.
+# The program that builds a spec check's block under test reads an
+# extracted netlist's marks after layout. Reading them must not pull the
+# EDA tool runners into those actions' inputs.
 no_dependency_test(
     name = "extracted_marks_imports_test",
     size = "small",
@@ -1030,11 +953,11 @@ no_dependency_test(
         "ledare/layout/extraction.py",
     ],
     programs = [
-        ":runner",
         "//ledare/layout:extracted",
         "//ledare/layout:places",
+        "//ledare/spec/dut",
     ],
-    why = "Readers of extracted netlist marks may not depend on eda.py or extraction.py, so that an edit of how DRC, LVS or extraction runs reruns no spec planning or report action (decisions/verification.md, \"An extracted netlist's marks live apart from the EDA tool runners\")",
+    why = "Readers of extracted netlist marks may not depend on eda.py or extraction.py, so that an edit of how DRC, LVS or extraction runs reruns no spec check's block under test (decisions/verification.md, \"An extracted netlist's marks live apart from the EDA tool runners\")",
 )
 
 no_dependency_test(
@@ -1052,7 +975,8 @@ no_dependency_test(
 # none of the report's generated code, in Python or in the extension of the
 # expectation core's part of a report, which links its Rust, so that a field
 # of the report reruns no layout and no check of one; and, the test of the
-# test, that a spec check's planner, which writes reports, carries both.
+# test, that the reports' library, which the readers and the sweep load,
+# carries both.
 no_dependency_test(
     name = "spec_report_imports_test",
     size = "small",
@@ -1075,7 +999,7 @@ no_dependency_test(
         "ledare/spec/_reports.so",
         "ledare/spec/spec_report_pb2.py",
     ],
-    programs = [":runner"],
+    programs = [":reports"],
 )
 
 proto_library(
@@ -1165,7 +1089,6 @@ py_test(
         ":preparation",
         ":preparation_py_pb2",
         ":reading",
-        ":runner",
         ":spec",
         ":spec_report_py_pb2",
         "//ledare:parameters_py_pb2",

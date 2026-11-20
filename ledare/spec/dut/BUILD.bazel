@@ -34,9 +34,8 @@ py_proto_library(
 )
 
 # What a check's program builds of its block and records of it beside its
-# spec's tests (block.py), which dut.py writes for the runner, a sweep builds
-# a variant's alike, and the Python check (ledare/spec/runner.py) builds
-# until it goes.
+# spec's tests (block.py), which dut.py writes for the runner, and a sweep
+# builds a variant's alike.
 py_library(
     name = "block",
     srcs = ["block.py"],
@@ -61,6 +60,26 @@ py_library(
         "//ledare/spec",
         "//ledare/spec:spec_report_py_pb2",
         "//tools/python:protobuf",
+    ],
+)
+
+# What a check's program runs of the block beside its tests: its cases,
+# recorded but for what says something of the machine, and its layout, drawn
+# or read when first asked for and once, on sky130A.
+py_test(
+    name = "block_test",
+    size = "small",
+    srcs = ["block_test.py"],
+    deps = [
+        ":block",
+        "//ledare:parameters_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:inverter_case",
+        "//ledare/pdk",
+        "//ledare/pdk:sky130A",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/spec:spec_report_py_pb2",
     ],
 )
 
@@ -110,8 +129,9 @@ py_library(
     ],
 )
 
-# That dut.py's records of Ledare's estimates of a mismatch are runner.py's,
-# but what the runner adds to them, of every estimate on each PDK.
+# That dut.py's records of Ledare's estimates of a mismatch are those that
+# the reports print, written down when the Python check went, of every
+# estimate on each PDK.
 py_test(
     name = "dut_test",
     size = "small",
@@ -122,9 +142,6 @@ py_test(
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:mismatch_estimates",
         "//ledare/pdk:sky130A_descriptor",
-        "//ledare/spec",
-        "//ledare/spec:preparation_py_pb2",
-        "//ledare/spec:runner",
         "//ledare/spec:spec_report_py_pb2",
     ] + [
         "//ledare/pdk:%s_%s" % (pdk, name)
@@ -133,10 +150,10 @@ py_test(
     ],
 )
 
-# What runner.py's `record_chosen` records of gf180mcuD's mismatches of
-# Ledare's choosing in three cases, and what the runner records them from,
-# which the runner's tests hold its own `record_chosen` to
-# (ledare/spec/runner/report_tests.rs).
+# What the runner records gf180mcuD's mismatches of Ledare's choosing from,
+# in three cases: the block under test's PDK and dut.py's records of its
+# estimates, and the plan, which the runner's tests hold its records of to
+# theirs (ledare/spec/runner/report_tests.rs).
 py_binary(
     name = "chosen_records",
     testonly = True,
@@ -148,10 +165,7 @@ py_binary(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:mismatch_estimates",
-        "//ledare/spec",
         "//ledare/spec:preparation_py_pb2",
-        "//ledare/spec:runner",
-        "//ledare/spec:spec_report_py_pb2",
     ] + [
         "//ledare/pdk:gf180mcuD_" + name
         for name in estimates_of("gf180mcuD", "mismatch")

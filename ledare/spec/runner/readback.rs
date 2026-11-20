@@ -1,15 +1,15 @@
 //! What ngspice simulated of Ledare's estimate of each finger's stress,
 //! read back from its own state after each seed's analyses, held to the
 //! estimate before any result reaches a type's advance or extraction, as
-//! ledare/sim/readback.py's `checked` holds it in a Python check's reading
-//! (`data_of` of ledare/spec/preparation.py), in its words: each BSIM4
+//! ledare/sim/readback.py's `checked` holds it in a sign-off check's
+//! reading (`data_of` of ledare/spec/preparation.py), in its words: each BSIM4
 //! instance's delvto and mulu0 to `shift` of its own w, l, sa and sb at its
 //! session's scale, within `TOLERANCE` of the size of the terms that give
 //! them, of a Monte Carlo sample that deals mismatch the mean of its
 //! circuit's and its circuit's with every dealt value negated, and
 //! ngspice's counts of instances to those that the netlist wrote. A port of
-//! the module, which stays the Python check's until it goes; a change to
-//! the one is a change to the other.
+//! the module, which the sign-off checks' reading keeps; a change to the
+//! one is a change to the other.
 
 use std::collections::BTreeMap;
 

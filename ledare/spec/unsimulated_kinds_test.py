@@ -1,8 +1,8 @@
 """That the kinds of simulation that a target may leave out are the same
-three times: the keys that a BUILD file may give `unsimulated`
-(`UNSIMULATED` in ledare/listing.bzl), the benches that the runner
-leaves out by them (`runner.UNSIMULATED`), and the words that the tables
-say them in (`reading.UNSIMULATED`).
+twice: the keys that a BUILD file may give `unsimulated` (`UNSIMULATED` in
+ledare/listing.bzl), and the words that the tables say them in
+(`reading.UNSIMULATED`). The runner leaves out a spec's tests by the same
+keys (`UNSIMULATED` in ledare/spec/runner/plan.rs).
 
 Python can't load a .bzl file, so BUILD.bazel passes listing.bzl's keys,
 each `--kind=<key>`.
@@ -16,15 +16,14 @@ import argparse
 import sys
 import unittest
 
-from ledare.spec import reading, runner
+from ledare.spec import reading
 
 ARGS = argparse.Namespace()
 
 
 class UnsimulatedKindsTest(unittest.TestCase):
-    def test_the_three_lists_of_kinds_agree(self) -> None:
+    def test_the_lists_of_kinds_agree(self) -> None:
         self.assertTrue(ARGS.kind, "BUILD.bazel passes listing.bzl's kinds")
-        self.assertEqual(sorted(runner.UNSIMULATED), sorted(ARGS.kind))
         self.assertEqual(sorted(reading.UNSIMULATED), sorted(ARGS.kind))
 
 

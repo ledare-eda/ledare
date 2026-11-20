@@ -819,46 +819,47 @@ the layout is another block's, or the extraction another layout's. Its planner,
 imports the block's code without its layout's (`name_schematic`; blocks.md, "A
 block's layout code is apart from its other code, ...") and its PDK's
 descriptor, which the macro makes beside the test and the pool and the report,
-`name_<pdk>_symmetry_report`, take as their runner, as a spec check's are
-(netlists_and_simulation.md, "A spec check's simulations and reports are rules
-that read the block's LedareBlockInfo, ..."); the electromigration check's,
-`name_<pdk>_electromigration_plan_tool`, and the programs of the pool's other
-checks, alike; and the matching check's program, `name_<pdk>_matching_tool`,
-signoff/matching/matching.py with the block, all its code, as it finds the
-block's schematic generator through its layout's reference, and its PDK's
-descriptor. The report rules (`_symmetry_report`, `_matching_report`,
-`_pool_report`) give their actions the files by their paths, from the same
-providers and the pools, and nothing that the block lists ("A check's action
-measures, and its test judges by what the block lists"). The matching report's
-arguments include, as `--cells`, the cells that the layout action drew, from the
-layout's LedareLayoutInfo, which the action reads; as `--tested`, the cells that
-the layout actions of the blocks that it places, at any depth, drew at their
-targets' parameters, from the children in its LedareBlockInfo (`_tested_cells`),
-which the action reads rather than drawing those blocks again (see "A placed
-block's groups are measured in the parent"); and, as `--other`, the declared
-generator and sources' modules of each block that the block depends on but its
-own, which the `_depended_on` aspect gathers from their LedareBlockInfo, as the
-children test's do (see "A cell placed that another block's code made ...").
-`name_<pdk>_symmetry_arguments`, `name_<pdk>_matching_arguments` and
-`name_<pdk>_electromigration_arguments` write the tests' arguments, one a line:
-the report, and what the target lists for the checks that each test reads,
-`known_violations`' entries and `unchecked`'s opt-outs (see "A check's accepted
-shortfalls are entries of `known_violations`, ..."), from the block's provider,
-with the files that they name in their runfiles; the tests get
-`@<its path in the runfiles>`, as the DRC and LVS tests do. What is chosen when
-BUILD files load stays there: the targets' names and the programs' dependencies
-(the PDK that each imports). So every check of a block's layout can be made in
-any package from the block's target alone (proposals/done/block_instances.md,
-step 5d). *Rejected:* the pool as a `simulation_pool` whose arguments, files and
-schedule the macro states, as it was (a variant's would name its block's
-generator and spec, which only the block's BUILD file states); the planner in
-the provider (blocks.md, "A block's name is a rule that forwards its code and
-returns LedareBlockInfo"); the circuit and the extracted netlist by their files'
-labels (the test would name the layout's files by the macro's names for them,
-rather than by the targets that make them); the blocks that the matching test
-knows as drawn by their own tests in a file of their own beside the test's
-arguments, `_matching_tested`, as they were (a test would get its arguments from
-two files, and the rest from its `args`).
+`name_<pdk>_symmetry_report`, take as their runner, as a spec check's pool takes
+its program (netlists_and_simulation.md, "A spec check's simulations and reports
+are rules that read the block's LedareBlockInfo, ..."); the electromigration
+check's, `name_<pdk>_electromigration_plan_tool`, and the programs of the pool's
+other checks, alike; and the matching check's program,
+`name_<pdk>_matching_tool`, signoff/matching/matching.py with the block, all its
+code, as it finds the block's schematic generator through its layout's
+reference, and its PDK's descriptor. The report rules (`_symmetry_report`,
+`_matching_report`, `_pool_report`) give their actions the files by their paths,
+from the same providers and the pools, and nothing that the block lists ("A
+check's action measures, and its test judges by what the block lists"). The
+matching report's arguments include, as `--cells`, the cells that the layout
+action drew, from the layout's LedareLayoutInfo, which the action reads; as
+`--tested`, the cells that the layout actions of the blocks that it places, at
+any depth, drew at their targets' parameters, from the children in its
+LedareBlockInfo (`_tested_cells`), which the action reads rather than drawing
+those blocks again (see "A placed block's groups are measured in the parent");
+and, as `--other`, the declared generator and sources' modules of each block
+that the block depends on but its own, which the `_depended_on` aspect gathers
+from their LedareBlockInfo, as the children test's do (see "A cell placed that
+another block's code made ..."). `name_<pdk>_symmetry_arguments`,
+`name_<pdk>_matching_arguments` and `name_<pdk>_electromigration_arguments`
+write the tests' arguments, one a line: the report, and what the target lists
+for the checks that each test reads, `known_violations`' entries and
+`unchecked`'s opt-outs (see "A check's accepted shortfalls are entries of
+`known_violations`, ..."), from the block's provider, with the files that they
+name in their runfiles; the tests get `@<its path in the runfiles>`, as the DRC
+and LVS tests do. What is chosen when BUILD files load stays there: the targets'
+names and the programs' dependencies (the PDK that each imports). So every check
+of a block's layout can be made in any package from the block's target alone
+(proposals/done/block_instances.md, step 5d). *Rejected:* the pool as a
+`simulation_pool` whose arguments, files and schedule the macro states, as it
+was (a variant's would name its block's generator and spec, which only the
+block's BUILD file states); the planner in the provider (blocks.md, "A block's
+name is a rule that forwards its code and returns LedareBlockInfo"); the circuit
+and the extracted netlist by their files' labels (the test would name the
+layout's files by the macro's names for them, rather than by the targets that
+make them); the blocks that the matching test knows as drawn by their own tests
+in a file of their own beside the test's arguments, `_matching_tested`, as they
+were (a test would get its arguments from two files, and the rest from its
+`args`).
 
 ## Post-layout specs
 

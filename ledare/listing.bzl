@@ -961,9 +961,9 @@ def check_guideline_listings(name, processes, layout, known_violations, guidelin
 # population of Monte Carlo samples, `MonteCarlo`, and the gradients'
 # cases, `Gradients`. The runner, which plans the checks' simulations and
 # writes their reports, runs none of the tests that declare one of those
-# that the target names (`UNSIMULATED` in ledare/spec/runner.py, and the
-# tables' words in signoff/reading.py's, which have the same keys, as
-# //ledare/spec:unsimulated_kinds_test checks). Each is given with its
+# that the target names (`UNSIMULATED` in ledare/spec/runner/plan.rs, and
+# the tables' words in ledare/spec/reading.py's, which have the same keys,
+# as //ledare/spec:unsimulated_kinds_test checks of the tables'). Each is given with its
 # name in the messages that refuse an unfinished target's use, in the
 # order that they name them (`unsimulated_words`).
 _UNSIMULATED_WORDS = [
@@ -1461,7 +1461,8 @@ def estimate_arguments(declined_estimates, estimate_overrides, pdk, fills, estim
       estimates: `ESTIMATES`, which a test of this replaces with its own.
 
     Returns:
-      A list of arguments, which ledare/spec/runner.py reads.
+      A list of arguments, which the spec test reads
+      (ledare/spec/reading.py).
     """
     read = [
         estimate
@@ -1869,8 +1870,8 @@ def unsimulated_problems(name, unsimulated, spec = True):
     arguments of the tables that say so; only of a target with a spec,
     whose checks would leave them out. That the spec has a test of each
     kind that it names, so that a kind can't outlive its tests, only the
-    spec checks' program can tell: it fails to plan where one has none
-    (ledare/spec/runner.py).
+    spec checks' runner can tell: it fails to plan where one has none
+    (ledare/spec/runner/plan.rs).
 
     Args:
       name: The block's or the variant's name.
@@ -1912,9 +1913,9 @@ def unsimulated_arguments(unsimulated):
 
     Each is `--unsimulated=<kind>|<why>`, by kind, for the sign-off and
     qualification tables, which say what the target leaves out and why;
-    the spec checks' actions get the kinds alone (`block_arguments` in
-    ledare/spec/simulation.bzl), so that an edit of a reason reruns no
-    action.
+    the spec checks' actions get the kinds alone (the runner's
+    `--unsimulated`, ledare/spec/simulation.bzl and report.bzl), so that an
+    edit of a reason reruns no action.
 
     Args:
       unsimulated: A LedareBlockInfo's `unsimulated`, or a dict like it.

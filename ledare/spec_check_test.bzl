@@ -1,7 +1,7 @@
-"""Analysis tests of a spec check: its reports and its simulations, which
-rules build from the block's LedareBlockInfo, of a Python spec and of a spec
-of data, the runner's; and of the symmetry test's simulations, which
-`spec_simulations_test` tests too."""
+"""Analysis tests of a spec check: its reports and its simulations, the
+runner's, which rules build from the block's LedareBlockInfo; and of the
+sign-off checks' pools, as the symmetry test's simulations
+(`spec_simulations_test`)."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ledare/spec:simulation.bzl", "SimulationsInfo")
@@ -51,55 +51,6 @@ def _one(env, target, actions, mnemonic):
     asserts.equals(env, 1, len(found), "%s has one %s" % (target.label, mnemonic))
     return found[0] if len(found) == 1 else None
 
-def _spec_report_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
-    actions = [action for action in analysistest.target_actions(env) if action.mnemonic == "LedareSpecReport"]
-    reports = target[DefaultInfo].files.to_list()
-
-    # An action per shard, each writing its report, which are the target's
-    # files, which the test reads.
-    asserts.equals(env, ctx.attr.shards, len(actions))
-    asserts.equals(env, ctx.attr.shards, len(reports))
-    for index, action in enumerate(actions):
-        outputs = action.outputs.to_list()
-        asserts.equals(env, 1, len(outputs))
-        asserts.true(env, outputs[0] in reports, "%s's shard %d writes one of its reports" % (target.label, index))
-
-        # A message that prints a set of names prints it in one order.
-        asserts.equals(env, "0", action.env.get("PYTHONHASHSEED"), "%s's shard %d's hash seed" % (target.label, index))
-        for argument in ctx.attr.arguments + [
-            "--input-paths",
-            "--shard-index=%d" % index,
-            "--shard-count=%d" % ctx.attr.shards,
-            "--report=" + outputs[0].path,
-        ]:
-            asserts.true(env, argument in action.argv, "%s checks with %s" % (target.label, argument))
-        _absent(env, target, action, ctx.attr.absent)
-
-        # It reads every file that its arguments name, by its path in the
-        # execution root: a source file's, or under bazel-out.
-        inputs = [file.short_path for file in action.inputs.to_list()]
-        for entry in ctx.attr.files:
-            flag, _, path = entry.partition("=")
-            asserts.true(env, path in inputs, "%s checks with %s" % (target.label, path))
-            asserts.equals(env, 1, len(_passed(action.argv, flag + "=", path)), "%s passes %s as %s" % (target.label, path, flag))
-    return analysistest.end(env)
-
-# Tests that `target_under_test`, a spec check's `<check>_report`, checks
-# the spec in `shards` actions, each with `arguments` and the files of
-# `files` ("<flag>=<short path>", in any order), and none of the flags of
-# `absent`, and writing its report.
-spec_report_test = analysistest.make(
-    _spec_report_test_impl,
-    attrs = {
-        "absent": attr.string_list(),
-        "arguments": attr.string_list(mandatory = True),
-        "files": attr.string_list(mandatory = True),
-        "shards": attr.int(default = 1),
-    },
-)
-
 def _spec_simulations_test_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
@@ -137,9 +88,9 @@ def _spec_simulations_test_impl(ctx):
             _reads_hooks(env, target, plan, ctx.attr.spec_hooks)
     return analysistest.end(env)
 
-# Tests that `target_under_test`, a pool of simulations (a spec check's
-# `<check>_simulations` of a Python spec, or the symmetry test's), plans in
-# the stages that its block's schedule gives, with `arguments` and
+# Tests that `target_under_test`, a pool of simulations of a sign-off
+# check's, as the symmetry test's, plans in the stages that its block's
+# schedule gives, with `arguments` and
 # `files`, a dict from flag to the short path of the file that it names,
 # and none of the flags of `absent`; of a block whose spec is data, with
 # the short path of its hooks' file, `spec_hooks`, as its spec.

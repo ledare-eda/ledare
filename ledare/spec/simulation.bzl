@@ -1,12 +1,11 @@
 """Shared solver sessions with dynamic request counts and bounded stage depth.
 
-A spec check's pool is planned by its spec's own program, a Python spec's
-(ledare/spec/runner.py), or the runner's, of a spec of data
-(ledare/spec/runner), which `spec_simulations` chooses by the block's
-LedareBlockInfo: both under the check's one name, `<check>_simulations`,
-with one layout of directories, so that a request that both plan is one
-solver action (decisions/specs.md, "The runner's pool is the Python pool's
-rounds, ...").
+A spec check's pool is planned by the runner (ledare/spec/runner), on the
+block under test that its `dut` program writes, under the check's name,
+`<check>_simulations`; a sign-off check's, by its own program
+(ledare/spec/preparation.py); each with one layout of directories, so that
+a request that two plan is one solver action (decisions/specs.md, "The
+runner's pool is the Python pool's rounds, ...").
 """
 
 load("//ledare:block_info.bzl", "LedareBlockInfo", "check_process", "spec_arguments")
@@ -60,47 +59,6 @@ def simulation_schedule(stages = 1):
     if type(stages) != "int" or stages < 1:
         fail("simulation_schedule.stages must be a positive integer")
     return struct(stages = stages)
-
-def block_arguments(info, pdk):
-    """What names a spec check's block to the runner, from its provider.
-
-    The runner is ledare/spec/runner.py, which plans a pool's simulations
-    and checks the spec. These are the arguments that every spec check of
-    the block on `pdk` passes it, in planning and in its report's actions
-    (ledare/spec/report.bzl), but for the files (the layout's cells
-    among them: `spec_cells`).
-
-    Args:
-      info: The block's LedareBlockInfo.
-      pdk: The process, one of `info.processes`.
-
-    Returns:
-      A list of arguments: the generator, the spec, the process and the
-      block's label; each kind of simulation that the block's checks
-      leave out (its `unsimulated`), by its key alone; and each of
-      Ledare's estimates of a mismatch on `pdk` that the block declines, by
-      its name, or gives its own figure for, with the figure, which the
-      samples deal by (`estimate_arguments` in ledare/listing.bzl): so
-      that an edit of a reason, which the tests and tables give, reruns no
-      action.
-    """
-    check_process(info, pdk)
-    return [
-        "--generator=" + info.generator,
-        "--spec=" + info.spec,
-        "--pdk=" + pdk,
-        "--block=" + info.block,
-    ] + ["--unsimulated=" + kind for kind in sorted(info.unsimulated)] + estimate_arguments(
-        info.declined_estimates,
-        info.estimate_overrides,
-        pdk,
-        "mismatch",
-    ) + estimate_arguments(
-        info.declined_estimates,
-        info.estimate_overrides,
-        pdk,
-        "stress",
-    )
 
 def spec_cells(label, info, pdk, layout):
     """The cells that a spec check of a block on `pdk` reads, or None.
@@ -376,8 +334,8 @@ def spec_data_of(info):
 
     Returns:
       A struct of `data`, the LedareSpecDataInfo, and `process`, the module
-      of the gradients that it assumes or None; or None where the block's
-      spec is Python.
+      of the gradients that it assumes or None; or None where the block has
+      no spec.
     """
     if info.spec_data:
         return struct(data = info.spec_data, process = info.process)
@@ -387,13 +345,13 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
     """A spec check of data's pool, the runner's: its plan and rounds.
 
     What only Python builds of the block, written by the check's `dut`
-    program, with what it takes of Ledare's estimates, as the Python
-    check's planning takes them; each type's calls of the first round,
-    `spec_runner plan`'s, answered by its program; then each round's plan
-    and requests, gathered by the runner through the planning tool, which
-    copies a round whose previous plan is complete, merged and simulated as
-    a Python pool's, under the same paths, and a search's advances between;
-    and each call's extraction from its last stage's results.
+    program, with what it takes of Ledare's estimates; each type's calls of
+    the first round, `spec_runner plan`'s, answered by its program; then
+    each round's plan and requests, gathered by the runner through the
+    planning tool, which copies a round whose previous plan is complete,
+    merged and simulated as a sign-off check's pool's, under the same
+    paths, and a search's advances between; and each call's extraction
+    from its last stage's results.
 
     Args:
       ctx: The rule's context, with `dut`, `_runner` and `_answer`.
@@ -409,8 +367,6 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
     """
     data = of_data.data
     runner = ctx.attr._runner[DefaultInfo].files_to_run
-    if not ctx.attr.dut:
-        fail("%s: %s's spec is data, whose check's pool needs the program that writes its block under test, `dut`" % (ctx.label, info.block))
     files = [
         (flag, file)
         for flag, file in (("--cells", cells), ("--extracted", ctx.file.extracted), ("--lvs", ctx.file.lvs))
@@ -517,8 +473,8 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
             for found in types
         }
 
-        # The round's plan and requests, as a Python pool's planning writes
-        # them, through the planning tool, which copies a round whose
+        # The round's plan and requests, as a sign-off check's pool's
+        # planning writes them, through the planning tool, which copies a round whose
         # previous plan is complete without starting the runner.
         prefix = ctx.label.name + "/stage_%d_plan" % stage
         manifest = ctx.actions.declare_file(prefix + ".binpb")
@@ -608,30 +564,18 @@ def _spec_simulations_impl(ctx):
     check_process(info, pdk)
     cells = spec_cells(ctx.label, info, pdk, ctx.attr.layout)
     of_data = spec_data_of(info)
-    if of_data:
-        return _runner_pool(ctx, info, of_data, pdk, cells)
-    return _pool(
-        ctx,
-        runner = ctx.attr.runner[DefaultInfo].files_to_run,
-        args = block_arguments(info, pdk),
-        parameters_file = info.parameters_files[pdk],
-        requirements_file = info.requirements_files[pdk],
-        files = [
-            (flag, file)
-            for flag, file in (("--cells", cells), ("--extracted", ctx.file.extracted), ("--lvs", ctx.file.lvs))
-            if file
-        ],
-        schedule = info.simulations,
-    )
+    if not of_data:
+        fail("%s: %s has no spec, so it has no spec check" % (ctx.label, info.block))
+    return _runner_pool(ctx, info, of_data, pdk, cells)
 
 # The simulations of a spec check of `block` on `pdk`, before layout or,
 # with `extracted` and `lvs`, after it, from the block's parameters and
 # requirements on the process, with the block's schedule, all of which it
 # reads from the block's LedareBlockInfo, and for a block with a layout,
 # from the cells that its layout action drew, which it reads from the
-# layout's LedareLayoutInfo: of a Python spec, planned by `runner`; of a
-# spec of data, by the runner, on the block under test that `dut` writes,
-# each type's calls answered by its program (`_runner_pool`).
+# layout's LedareLayoutInfo: planned by the runner, on the block under test
+# that `dut` writes, each type's calls answered by its program
+# (`_runner_pool`).
 spec_simulations = rule(
     implementation = _spec_simulations_impl,
     attrs = dict(POOL_ATTRS, **{
@@ -639,13 +583,13 @@ spec_simulations = rule(
         # block, or for one without a spec), whose LedareBlockInfo
         # says what to plan.
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
-        # Of a spec of data, the program that writes what only Python
-        # builds of the block (ledare/spec/dut/dut.py), which imports the
-        # block's code without its layout's and the PDK's descriptor and
-        # Ledare's estimates on it, which the macro makes beside the check,
-        # as it makes `runner`: it can't know a variant's block's spec when
-        # BUILD files load.
-        "dut": attr.label(executable = True, cfg = "exec"),
+        # The program that writes what only Python builds of the block
+        # (ledare/spec/dut/dut.py), which imports the block's code without
+        # its layout's and the PDK's descriptor and Ledare's estimates on
+        # it, which the macro makes beside the check. It isn't the
+        # provider's: with it, every such program would enter the closure
+        # of everything that depends on a block.
+        "dut": attr.label(executable = True, cfg = "exec", mandatory = True),
         # The extracted netlist and the LVS report of its layout, for a
         # check after layout.
         "extracted": attr.label(allow_single_file = True),
@@ -655,13 +599,6 @@ spec_simulations = rule(
         "layout": attr.label(providers = [LedareLayoutInfo]),
         "lvs": attr.label(allow_single_file = True),
         "pdk": attr.string(mandatory = True),
-        # Of a Python spec, the planner: the spec check's own program,
-        # ledare/spec/runner.py as a binary that imports the block's code
-        # without its layout's (`name_schematic`) and its PDK's descriptor,
-        # which the macro that makes the check makes beside it. It isn't the
-        # provider's: with it, every planner would enter the closure of
-        # everything that depends on a block.
-        "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
         "_answer": attr.label(
             default = "//ledare/spec/runner:answer",
             executable = True,

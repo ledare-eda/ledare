@@ -3,10 +3,10 @@ summary of each expectation, and the names of the errors that are the
 check's own rather than a spec method's; and a report's text, as the
 runner writes it.
 
-The runner, which plans a check's simulations and writes its reports
-(ledare/spec/runner.py), imports this module and nothing of how reports
-are read (ledare/spec/reading.py), so that a change to how the spec test
-or a table describes a report changes no input of the planning actions.
+The spec test and the sign-off table merge and summarize reports with it
+(ledare/spec/reading.py, ledare/signoff/table.py); it imports nothing of
+how reports are read, so that a report's library carries no reader's
+code.
 A report's summaries and its text are the expectation core's, in Rust
 (ledare/spec/summaries.rs, text_format.rs), which a report reaches as its
 bytes.

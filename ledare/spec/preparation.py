@@ -9,7 +9,7 @@ import tempfile
 import threading
 from collections import OrderedDict
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypeVar
 
@@ -22,7 +22,6 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import stress_estimates
 from ledare.schematic.schematic import Block
 from ledare.sim import kernel, rawfile, readback, session_cache, session_pb2, stress
-from ledare.sim.mismatch import Estimated
 from ledare.sim.simulator import Result, _ngspice, member_result
 from ledare.spec import preparation_pb2
 from ledare.spec import spec as spec_lib
@@ -328,82 +327,23 @@ def _entry_identity(entry: Entry) -> bytes:
 
 
 class Catalog:
-    """Resolve declarations only. Neither spec checks nor measurement
-    readers run. Each condition of a bench carries `estimated`, Ledare's
-    estimates of a mismatch that the PDK's models don't draw, which a
-    Monte Carlo sample's netlist deals (`Condition.estimated`): those that
-    the check's planning loaded (ledare/pdk/mismatch_estimates.py)."""
+    """The measurements that a sign-off check or a tool declares of its
+    benches, resolved but not run: neither checks nor measurement readers
+    run (`for_bench`), or none (`empty`)."""
 
-    def __init__(
-        self,
-        instance: spec_lib.Spec,
-        tests: Sequence[str] = (),
-        *,
-        estimated: Sequence[Estimated],
-        cells: Mapping[str, stress.Coefficients] | None = None,
-    ) -> None:
-        self._cells = cells
-        self.entries: list[Entry] = []
-        # The benches of an explicit declaration's case (`for_bench`), which
-        # `bind` gives back; a spec's test cases have none.
-        self.arguments: dict[tuple[str, int], tuple[object, ...]] = {}
-        # Each test case's measurements, by the names that its test's
-        # parameters receive them by: whether it is a population, and its
-        # entry in each sample.
-        self.measured: dict[tuple[str, int], dict[str, tuple[bool, list[Entry]]]] = {}
-        identity = hashlib.sha256()
-        identity.update(instance.dut.package.SerializeToString(deterministic=True))
-        identity.update(repr(_stress_scales(instance.dut)).encode())
-        identity.update(instance.pdk.descriptor.SerializeToString(deterministic=True))
-        identity.update(instance.parameters.SerializeToString(deterministic=True))
-        identity.update(instance.requirements.SerializeToString(deterministic=True))
-        names = {
-            name
-            for name in dir(type(instance))
-            if spec_lib.conditions_of(getattr(type(instance), name)) is not None
-        }
-        if unknown := set(tests) - names:
-            raise ValueError(
-                f"{type(instance).__name__} has no test {', '.join(sorted(unknown))}"
-            )
-        for name in sorted(set(tests) if tests else names):
-            method = getattr(type(instance), name)
-            declared = spec_lib.conditions_of(method)
-            assert declared is not None
-            for index, resolved in enumerate(declared.resolve(instance.pdk)):
-                case = (name, index)
-                condition = replace(resolved, estimated=tuple(estimated))
-                identity.update(repr((case, condition)).encode())
-                measured: dict[str, tuple[bool, list[Entry]]] = {}
-                for key, declaration in spec_lib.measurements_of(method).items():
-                    population = isinstance(
-                        declaration, (spec_lib.MonteCarlo, spec_lib.Gradients)
-                    )
-                    conditions = (
-                        declaration.conditions(condition) if population else [condition]
-                    )
-                    own = declaration.bench if population else declaration
-                    samples: list[Entry] = []
-                    for sample, at in enumerate(conditions):
-                        used = spec_lib.declared_use(own, instance, at)
-                        identifier = f"{name}/{index}/{key}/{sample}"
-                        samples.append(
-                            Entry(identifier, case, used.bench, used.calls[0])
-                        )
-                    self.entries.extend(samples)
-                    measured[key] = (population, samples)
-                self.measured[case] = measured
-        for entry in self.entries:
-            identity.update(_entry_identity(entry))
-        self.identity = identity.hexdigest()
+    _cells: Mapping[str, stress.Coefficients] | None
+    entries: list[Entry]
+    # The benches of a declaration's case, which `bind` gives back.
+    arguments: dict[tuple[str, int], tuple[object, ...]]
+    identity: str
 
     @classmethod
     def empty(cls) -> Catalog:
         """A workflow with no required measurements."""
         catalog = cls.__new__(cls)
+        catalog._cells = None
         catalog.entries = []
         catalog.arguments = {("bench", 0): ()}
-        catalog.measured = {}
         catalog.identity = hashlib.sha256(b"").hexdigest()
         return catalog
 
@@ -423,7 +363,6 @@ class Catalog:
             for index, (bench, call) in enumerate(calls)
         ]
         catalog.arguments = {("bench", 0): tuple(used.bench for used in uses)}
-        catalog.measured = {}
         catalog.identity = hashlib.sha256(
             b"".join(_entry_identity(entry) for entry in catalog.entries)
         ).hexdigest()
@@ -433,9 +372,8 @@ class Catalog:
     def cells(self) -> Mapping[str, stress.Coefficients]:
         """The coefficients of Ledare's estimates of each finger's stress, by
         the cell that they shift, against which the sessions that read back
-        what ngspice simulated are held (`data_of`): those that the catalog
-        was given, the estimates that a check loaded, or else its PDK's own,
-        from the libraries of their coefficients (`stress_estimates`)."""
+        what ngspice simulated are held (`data_of`): its PDK's own, from the
+        libraries of their coefficients (`stress_estimates`)."""
         if self._cells is None:
             if not self.entries:
                 return {}
@@ -481,30 +419,9 @@ class Catalog:
         """The benches of `case` of an explicit declaration (`for_bench`),
         each holding its measurements' data, which their methods read."""
         if case not in self.arguments:
-            raise ValueError(
-                f"{case} is no explicit declaration's: a spec's test case is "
-                "read with Catalog.read, which gives its measurements' results"
-            )
+            raise ValueError(f"{case} is no case of the declaration's")
         self._hold(case, plan, results)
         return self.arguments[case]
-
-    def read(
-        self, case: tuple[str, int], plan: preparation_pb2.Preparation, results: Results
-    ) -> dict[str, object]:
-        """The results of the measurements of test case `case`, by the
-        names that its test receives them by: a population's as its
-        `Samples`."""
-        self._hold(case, plan, results)
-        return {
-            key: (
-                spec_lib.Samples(
-                    tuple(entry.call.read(entry.bench) for entry in samples)
-                )
-                if population
-                else samples[0].call.read(samples[0].bench)
-            )
-            for key, (population, samples) in self.measured[case].items()
-        }
 
     def release(self, case: tuple[str, int]) -> None:
         for entry in self.entries:

@@ -23,8 +23,8 @@ use crate::protocol;
 /// extraction records as its refusal, as a Python check's test records a
 /// reader's error; or of the machine, what the filesystem failed to give, as
 /// too many open files or an I/O error, which fails the action, as
-/// runner.py's `raise_transient` fails it, so that Bazel caches no fault of
-/// the machine's.
+/// block.py's `raise_transient` fails dut's, so that Bazel caches no fault
+/// of the machine's.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unread {
     Data(String),

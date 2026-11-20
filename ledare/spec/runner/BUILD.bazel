@@ -4,10 +4,9 @@ load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 # The runner of benches and specs as data (proposals/done/measurements.md, "Where
-# the code lives"; decisions/specs.md, "The runner"): Rust, and no Python
-# while ledare/spec/runner.py lives, whose module would shadow this
-# directory's. ledare/spec/simulation.bzl and report.bzl declare a spec
-# check's actions, and runner.bzl a block's spec of data.
+# the code lives"; decisions/specs.md, "The runner"): Rust, which plans and
+# reports every spec check. ledare/spec/simulation.bzl and report.bzl
+# declare a spec check's actions, and runner.bzl a block's spec of data.
 package(default_visibility = ["//ledare:users"])
 
 # The runner's crates of the protos that it reads and writes, each with

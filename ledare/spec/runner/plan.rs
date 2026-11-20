@@ -27,7 +27,7 @@ use crate::scope::{Messages, Scope, evaluated, value_in};
 use crate::testbench::built;
 
 /// The kinds of simulation that a target's checks may leave out
-/// (`unsimulated`), by its key, as ledare/spec/runner.py's `UNSIMULATED`:
+/// (`unsimulated`), by its key, as ledare/listing.bzl's `UNSIMULATED`:
 /// a test that measures a population of the kind is left out.
 pub const UNSIMULATED: &[(&str, &str)] = &[
     ("gradients", "gradients(bench().<instance>)"),
@@ -66,7 +66,7 @@ fn kind(measure: &spec_format::model::Measure) -> Option<&'static str> {
 }
 
 /// The tests of `spec` that a check runs when its target leaves out the
-/// simulations of `unsimulated`, as runner.py's `simulated`: every test but
+/// simulations of `unsimulated`: every test but
 /// those that measure a population of one of those kinds; or why there are
 /// none, or a kind that names no simulation or that no test measures.
 pub fn simulated<'s>(spec: &'s Spec, unsimulated: &[String]) -> Result<Vec<&'s Test>, String> {

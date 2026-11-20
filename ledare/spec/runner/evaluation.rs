@@ -15,8 +15,7 @@
 //! limit holds, as `_recorded` records it.
 //!
 //! A test at a condition records its measurements in its expectations'
-//! order. A call of it that has no extraction fails it before any, as a
-//! Python check's catalog fails a test whose reader raised; and an
+//! order. A call of it that has no extraction fails it before any; and an
 //! expectation that can't be evaluated or recorded, as of a figure that its
 //! type left unset, records the test's error there, after the measurements
 //! before it, as a Python test method's exception does.
@@ -121,7 +120,7 @@ impl Evaluation<'_> {
     /// its measurements, each with the test, `test_<name>`, as a Python
     /// spec's method is named, and the condition as a report records it,
     /// and its error, where it failed; "made no expectations" where it
-    /// recorded none and didn't fail, as runner.py's `run_test` says.
+    /// recorded none and didn't fail.
     pub fn test(&self, test: &Test, index: usize, condition: &Condition, vdd: f64) -> Recorded {
         let mut recorded = Recorded::default();
         for found in &test.measures {
