@@ -318,14 +318,14 @@ def _routing(
     ]
     drains = _output_drains(d, drains_left, drains_right)
 
-    lower_gates = outputs.terminals(
-        d, "lower_feedback", layout, row=placed["latch_n"].declaration, kind="gate"
-    )
-    upper_gates = outputs.terminals(
-        d, "upper_feedback", layout, row=placed["latch_p"].declaration, kind="gate"
-    )
-    low = d.access("feedback_low", lower_gates.a, layer="m2", side="up")
-    high = d.access("feedback_high", upper_gates.a, layer="m2", side="down")
+    # Each output's gate in each latch row: one bundle of each net's gate,
+    # outp's before outn's, wherever they stand.
+    lower_a = contacts("lower_feedback_a", "latch_n", outputs.a, "gate").only
+    lower_b = contacts("lower_feedback_b", "latch_n", outputs.b, "gate").only
+    upper_a = contacts("upper_feedback_a", "latch_p", outputs.a, "gate").only
+    upper_b = contacts("upper_feedback_b", "latch_p", outputs.b, "gate").only
+    low = d.access("feedback_low", lower_a, layer="m2", side="up")
+    high = d.access("feedback_high", upper_a, layer="m2", side="down")
     low_end = d.junction("feedback_low_end", layer="m3")
     low_lift = d.via("feedback_low_lift", bottom="m2", top="m3", at=low_end)
     high_end = d.junction("feedback_high_end", layer="m3")
@@ -340,8 +340,7 @@ def _routing(
         max(layout.tech.grid, -(-layout.tech.area("m2") // feed_width) - feed_width)
     )
     between_gates = (
-        native.pins[lower_gates.a.source].rect.cx
-        - native.pins[upper_gates.a.source].rect.cx
+        native.pins[lower_a.source].rect.cx - native.pins[upper_a.source].rect.cx
         >= 2 * feed_length
     )
     low_feed = d.wire(
@@ -360,8 +359,8 @@ def _routing(
         "outn_gates",
         gates,
         kind="mirror_x",
-        attach={lower_gates.a: lower_gates.b, upper_gates.a: upper_gates.b},
-        about=(lower_gates.a, lower_gates.b),
+        attach={lower_a: lower_b, upper_a: upper_b},
+        about=(lower_a, lower_b),
     )
     gate_p_cross = d.via("gate_p_cross", bottom="m3", top="m4", at=low_end)
     gate_n_cross = d.via(
@@ -404,14 +403,14 @@ def _routing(
     for i, terminal in enumerate(clocks.contacts):
         access = d.access(f"clkb_access{i}", terminal, layer="m3", side="down")
         clock_landings.append(access.landing)
-        d.order(f"clkb_access_order{i}", "bottom_to_top", [low_feed, access.landing])
+        d.order(f"clkb_access_order{i}", "top_to_bottom", [access.landing, low_feed])
         # Both complementary-clock gates leave the gate side; tail2 leaves the opposite side.
         # State the via-pad separation too, including for wider PMOS rows.
         for j, supply_tap in enumerate(tail2.taps):
             d.order(
                 f"clkb_tail2_order{i}_{j}",
-                "bottom_to_top",
-                [access.landing, supply_tap],
+                "top_to_bottom",
+                [supply_tap, access.landing],
             )
         d.order(
             f"clkb_access_lane{i}",
@@ -430,7 +429,7 @@ def _routing(
         clock_ends.append(end)
     clkb = d.wire("clkb", clock_ends[0], clock_ends[1], layer="m3", direction="right")
     d.export("clkb_port", "clkb", clkb)
-    d.order("clkb_above_pmos", "bottom_to_top", [rows["latch_p"], clkb])
+    d.order("clkb_above_pmos", "top_to_bottom", [clkb, rows["latch_p"]])
     dummies = (
         _dummy_clocks(d, contacts, clk_hub, clock_landings) if dummy_switches else None
     )
@@ -505,7 +504,7 @@ def _routing(
     )
 
     # Where the routes stand against each other and the rows, left to right
-    # and bottom to top, which the lowering keeps.
+    # and from the top down, which the lowering keeps.
     d.order(
         "trunks",
         "left_to_right",
@@ -520,13 +519,13 @@ def _routing(
     )
     d.order(
         "input_tail",
-        "bottom_to_top",
-        [input_wire, tail1.spine, integration.spine, rows["vss"]],
+        "top_to_bottom",
+        [rows["vss"], integration.spine, tail1.spine, input_wire],
     )
     d.order(
         "output_tail",
-        "bottom_to_top",
-        [high_feed, tail2.spine, drains.upper_collector.spine, rows["vdd_top"]],
+        "top_to_bottom",
+        [rows["vdd_top"], drains.upper_collector.spine, tail2.spine, high_feed],
     )
     # The spines' order leaves tail2's via pads beside the outputs' first
     # taps, whose feeds leave them, at G13's relaxed space: state it of
@@ -535,36 +534,36 @@ def _routing(
         for k, upper in enumerate(drains.upper_taps):
             d.order(
                 f"tail2_below_output_tap{j}_{k}",
-                "bottom_to_top",
-                [supply_tap, upper],
+                "top_to_bottom",
+                [upper, supply_tap],
             )
-    d.order("feedback_tracks", "bottom_to_top", [sw_feed, low_feed, high_feed])
+    d.order("feedback_tracks", "top_to_bottom", [high_feed, low_feed, sw_feed])
     if between_gates:
         d.order(
             "feedback_spine_lane",
             "left_to_right",
-            [upper_gates.a, low_end, lower_gates.a],
+            [upper_a, low_end, lower_a],
         )
     else:
         # Larger pitches or more fingers can close the channel between gates.
         # Both M2 branches then approach from the axis side of their gates.
-        d.order("feedback_spine_low", "left_to_right", [low_end, lower_gates.a])
-        d.order("feedback_spine_high", "left_to_right", [high_end, upper_gates.a])
-    d.order("crossing_tracks", "bottom_to_top", [cross_p, cross_n])
+        d.order("feedback_spine_low", "left_to_right", [low_end, lower_a])
+        d.order("feedback_spine_high", "left_to_right", [high_end, upper_a])
+    d.order("crossing_tracks", "top_to_bottom", [cross_n, cross_p])
     d.order(
         "input_port_channel",
-        "bottom_to_top",
-        [rows["precharge"], input_wire, rows["input"]],
+        "top_to_bottom",
+        [rows["input"], input_wire, rows["precharge"]],
     )
     d.order(
         "precharge_channel",
-        "bottom_to_top",
-        [rows["vdd_bottom"], pc_feed, input_wire],
+        "top_to_bottom",
+        [input_wire, pc_feed, rows["vdd_bottom"]],
     )
     d.order(
         "output_lower_channel",
-        "bottom_to_top",
-        [rows["vss"], drains.lower_feed, sw_feed],
+        "top_to_bottom",
+        [sw_feed, drains.lower_feed, rows["vss"]],
     )
     if dummies is not None:
         _dummy_orders(
@@ -580,15 +579,15 @@ def _routing(
         )
         d.order(
             "clk_hub_channel",
-            "bottom_to_top",
-            [rows["precharge"], clk_hub, rows["input"]],
+            "top_to_bottom",
+            [rows["input"], clk_hub, rows["precharge"]],
         )
         # Above the precharge's inner fn and fp taps, so that the hub's
         # second cuts are proven apart from them.
         for i, tap in enumerate(
             (precharge.taps[-1], fp.counterpart(precharge).taps[-1])
         ):
-            d.order(f"clk_hub_above{i}", "bottom_to_top", [tap, clk_hub])
+            d.order(f"clk_hub_above{i}", "top_to_bottom", [clk_hub, tap])
         for i, (outer, inner) in enumerate(
             ((fn0, fn1), (fp.counterpart(fn0), fp.counterpart(fn1)))
         ):
@@ -631,19 +630,19 @@ def _dummy_orders(
         ):
             d.order(
                 f"clkb_{name}_track{i}",
-                "bottom_to_top",
-                [rows["input"], part, rows["vss"]],
+                "top_to_bottom",
+                [rows["vss"], part, rows["input"]],
             )
-            d.order(f"clkb_{name}_above{i}", "bottom_to_top", [stage_tracks[i], part])
-        d.order(f"clk_landing{i}", "bottom_to_top", [low_feed, dummies.clk_landings[i]])
+            d.order(f"clkb_{name}_above{i}", "top_to_bottom", [part, stage_tracks[i]])
+        d.order(f"clk_landing{i}", "top_to_bottom", [dummies.clk_landings[i], low_feed])
         d.order(
             f"dummy_channel{i}",
-            "bottom_to_top",
+            "top_to_bottom",
             [
-                rows["precharge"],
-                dummies.clk_arms[i],
-                dummies.clkb_landings[i],
                 input_wire,
+                dummies.clkb_landings[i],
+                dummies.clk_arms[i],
+                rows["precharge"],
             ],
         )
         lane = [dummies.clk_risers[i], dummies.clkb_falls[i]]
