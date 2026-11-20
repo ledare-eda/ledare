@@ -146,8 +146,8 @@ class Outside:
     `finish` (`Layout.pin_positions`), the statements that it holds
     that the request didn't carry, in the order stated, and the nets that
     its cell's taps outside wells tie the substrate to, sorted, whoever
-    drew them: the rows, before the request, or the draw after it, as the
-    power switch's picture's layout draws its `substrate_tap`."""
+    drew them: the rows, before the request, or the draw after it, as a
+    layout's `substrate_tap` drawn after its picture's `draw`."""
 
     top_to_bottom: bool = False
     open_layers: tuple[tuple[str, ...], ...] = ()
@@ -872,46 +872,6 @@ EXPECTED: tuple[Difference, ...] = (
         "rails since).",
         ("miller_ota on gf180mcuD",),
         diagram=(r"net via of vss m1-m2 by ground\.rail",),
-    ),
-    Difference(
-        "vss's tie is a rail of the diagram's rows",
-        "Both cells tie the substrate to vss, its pin on the tie (`cell ties "
-        "the substrate to vss`, which each says alike), but the picture's "
-        "layout draws its tap left of the rows after its routing "
-        "(`layout.substrate_tap`), outside the lowering's request, and pins "
-        "it there, where the diagram's tie is a rail of its rows, "
-        "`vss_tie`, above the well's taps, which the request holds as a "
-        'rail and its pin as an export (decisions/rows.md, "Taps are rows. '
-        '..."): a diagram draws nothing after the lowering '
-        "(proposals/stick_blocks.md, Decided, 7).",
-        ("power_switch on gf180mcuD", "power_switch on sky130A"),
-        diagram=(
-            r"net vss exports vss on vss_tie\.rail",
-            r"net vss joins vss_tie\.rail",
-        ),
-    ),
-    Difference(
-        "vvdd's column lands within each row's drains, not at the last",
-        "The picture's drains' collectors rise to vvdd's column, O, at each "
-        "row's last vvdd contact (the `•` at the run's end, its labels left "
-        "of it), where the diagram writes O in brackets with each row's vvdd "
-        "contacts, so that it lands anywhere from the first to the last. A "
-        "diagram names one contact of a set only as a part of a half's, "
-        "counted from the frame's axis, and the switch's rows, `MP` without "
-        'a `|`, have no halves (stick_format.md, "Halves"; '
-        'proposals/stick_blocks.md, "What a picture says that a stick '
-        "diagram can't\"). The place of O's pin reads from those landings "
-        "too.",
-        ("power_switch on gf180mcuD", "power_switch on sky130A"),
-        picture=(
-            r"net via of vvdd m1-m2 m2-m3 by (lower|upper)\.vvdd\.sd\.\d+",
-            r"net vvdd exports vvdd on m3 at bottom, .+",
-        ),
-        diagram=(
-            r"net via of vvdd m1-m2 by (lower|upper)\.vvdd\.sd\.\d+",
-            r"net via of vvdd m2-m3 1 via from (lower|upper)\.vvdd\.sd\..+",
-            r"net vvdd exports vvdd on m3 at bottom, .+",
-        ),
     ),
 )
 

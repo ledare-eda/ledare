@@ -197,8 +197,8 @@ A sweep file is a textproto of `ledare.Sweep`
   `"tail.w"`): unset, or for a repeated field or a map, emptied, which a
   textproto can't say. A quantity is cleared whole: `clear` names it, never its
   value or its unit. So `clear: "pins"` empties the pins, and the power switch's
-  wires and rail at their least widths are
-  `variants { name: "least" clear: "wire_width" clear: "rail_width" }`.
+  wires at their least width are
+  `variants { name: "least_wires" clear: "wire_width" }`.
 - `axes`: a grid. Every combination of one value from each axis is a variant,
   applied to each of `variants` (or to the base if there are none), named by
   joining the names with `_`. Later axes override earlier ones where they set

@@ -11,8 +11,8 @@ It is the block whose wires a designer sizes: the domain's current flows in at
 `vdd`'s pin, through the rail between the switch's rows, the fingers and a track
 to `vvdd`'s pin, so every ohm of that path adds to the drop that the domain
 sees, and at least width the path's resistance is more than the switch's own.
-Its picture states the width of `vdd`'s and `vvdd`'s wires, and the rail's (see
-[Widths](#widths)).
+Its stick diagram states the width of `vdd`'s and `vvdd`'s wires, and the rail's
+(see [Widths](#widths)).
 
 - `power_switch.star`: the schematic, a script
   ([schematic_scripts.md](../../docs/schematic_scripts.md)), one PMOS (`MP`)
@@ -43,10 +43,14 @@ Its picture states the width of `vdd`'s and `vvdd`'s wires, and the rail's (see
   was its Python check's, record by record, none moved, and at it no report or
   table moved
   ([proposals/measurements.md](../../docs/proposals/measurements.md), step 6).
-- `power_switch_layout.py`: the layout, the switch's fingers in two rows either
-  side of the tap of their n-well, with a well tap beyond each, placed with
-  `Layout.place_rows` and routed from its
-  [routing picture](../../docs/pictures.md), `ROUTING` (see [Layout](#layout)).
+- `power_switch.stk`: the layout, a [stick diagram](../../docs/stick_format.md)
+  that the BUILD names (`layout = "power_switch.stk"`) and the framework's build
+  actions draw, with no Python of the block's: the switch's fingers in two rows
+  either side of the tap of their n-well, with a well tap beyond each and the
+  substrate's tie above them (see [Layout](#layout)).
+- `power_switch_layout_test.py`: the cells that its layout actions drew, their
+  substrate tie and pins, and its diagram's widths and refusals at parameters
+  that no target declares.
 - `requirements/`: what a use requires on each PDK, which the spec reads: the
   domain's current and the limits on the drop, the current while off, the gate's
   energy and the area (`PowerSwitchRequirements`), with where each comes from.
@@ -96,24 +100,77 @@ of their n-well between them, `mid`, with a well tap beyond each row's gates,
 sources strap on `m1` to `mid`'s rail, `vdd`, and its drains collect on an `m2`
 track between the row and the rail, `vvdd`'s. `vdd`'s `m3` column, V, lands on
 the rail and rises to the top edge, its pin; `vvdd`'s, O, joins the two tracks
-at their last contacts and falls to the bottom edge, its pin; `sleep`'s, G,
-joins the rows' gates, on their outer sides, and rises to the top edge. A second
-column of `vdd`, W, on `m4` beside V, joins the outer tap rows' rails to
-`mid`'s. A substrate tap left of the rows is `vss`'s pin, drawn after the
-routing, which places the rows again where it widens their gaps. The picture
-states `width(("vdd", "vvdd"), ..., layers=("m2", "m3"))` and `place_rows` the
-rail's (`rail_widths`), both from the parameters, 1.5 µm on both PDKs: where the
-wide wires meet, the column on a track and the column on the rail, the lowering
-draws arrays of cuts, 3 × 3 of `via2` on the tracks, and on the rail as many as
-its height holds, V's landing's pads on `m2` among what the width sizes; the
-drains' vias take two cuts each, along y, in their contacts' lanes, and W's
+among each row's drain contacts and falls to the bottom edge, its pin;
+`sleep`'s, G, joins the rows' gates, on their outer sides, and rises to the top
+edge. A second column of `vdd`, W, on `m4` beside V, joins the outer tap rows'
+rails to `mid`'s. Above them, a row of the substrate's taps, `vss_tie`, ties the
+substrate to `vss`, its rail `vss`'s pin: `vss` is a ground port that no
+transistor's bulk is, so the rows place its rail as the substrate's tie
+(decisions/rows.md, "Taps are rows. ..."). The diagram states
+`width(["vdd", "vvdd"], p().wire_width, layers = ["m2", "m3"])` and the rail's
+`width = p().rail_width`, both from the parameters, 1.5 µm on both PDKs: where
+the wide wires meet, the column on a track and the column on the rail, the
+lowering draws arrays of cuts, 3 × 3 of `via2` on the tracks, and on the rail as
+many as its height holds, V's landing's pads on `m2` among what the width sizes;
+the drains' vias take two cuts each, along y, in their contacts' lanes, and W's
 landings two at each of their layers, as W, on `m4`, which the width leaves out,
 keeps its least. The rows' gaps are `auto`: the lowering widens them to the room
-that the wide tracks and the landing's pads beside them need, 275, 1675, 1675
-and 275 nm on sky130A and 280, 1565, 1565 and 280 nm on gf180mcuD, top to
-bottom.
+that the wide tracks and the landing's pads beside them need. O is written in
+brackets with each row's `vvdd` contacts, so it lands where the lowering puts it
+among them: in the middle of the rows' right half, 4.36 µm right of the axis on
+gf180mcuD and 4.045 µm on sky130A, which feeds each track from both sides.
 
 The layout passes DRC and LVS on both PDKs.
+
+### The diagram against the picture
+
+The block drew from a [routing picture](../../docs/pictures.md) until the port
+to its stick diagram (docs/proposals/stick_blocks.md, step 5), which
+framework_tests' `stick_pictures_test` held to the picture first. The diagram
+states what the picture did, but for two things that a diagram can't say as the
+picture did:
+
+- **O's landing.** The picture landed O on each row's last `vvdd` contact; a
+  diagram names one contact of a set only as a part of a half's, and the rows,
+  `MP`, have no `|`. So O lands among the contacts, in the middle of the right
+  half.
+- **The substrate's tie.** The picture's layout drew a substrate tap left of the
+  rows after its routing (`layout.substrate_tap`), 1.5 µm long, 1 µm from them,
+  its rail `vss`'s pin. A diagram draws nothing after the lowering, so its tie
+  is a row of the rows, `vss_tie`, above `vdd_upper`, across the rows.
+
+The layout module's single cuts at the drains' tracks' ends, at least wire width
+on sky130A, which no declared variant has, aren't stated: drawn at least wire
+width on sky130A, the diagram's lowering lands two cuts at every connection,
+none by one cut, and passes DRC and LVS.
+
+What moved, from the picture's layout (origin/main at dfea71041) to the
+diagram's:
+
+|  | gf180mcuD before | gf180mcuD after | sky130A before | sky130A after |
+| -- | -: | -: | -: | -: |
+| Cell | 24.02 × 18.80 µm, 451.6 µm² | 21.36 × 19.48 µm, **416.1 µm²** (−7.9 %) | 30.835 × 17.42 µm, 537.1 µm² | 28.21 × 17.835 µm, **503.1 µm²** (−6.3 %) |
+| Area, of its limit (480.5 and 621.5 µm²) | 94.0 % | 86.6 % | 86.4 % | 80.9 % |
+| Drop after layout, of its limit (29.7 and 16.2 mV) | 26.67 mV, 89.8 % | 26.58 mV, 89.5 % | 14.35 mV, 88.6 % | 14.09 mV, 87.0 % |
+| Gate energy after layout, of its limit (5.54 and 3.785 pJ) | 4.405 pJ, 79.5 % | 4.406 pJ, 79.5 % | 2.941 pJ, 77.7 % | 2.944 pJ, 77.8 % |
+| Off current after layout, of its limit (8.008 and 10.67 µA) | 3.753 nA, 0.05 % | the same | 3.527 µA, 33.1 % | the same |
+| Electromigration, worst | 0.797, `vdd` and `vvdd` on `m3` | 0.797, the same | 0.247, `vdd`'s `via2` | 0.247, the same |
+| Electromigration, `vvdd` on `m2`, its tracks | 0.382 | 0.255 | 0.123 | 0.080 |
+
+The cell is narrower by the substrate tap's 2.66 µm (2.625 µm on sky130A) and
+taller by the tie row's 0.68 µm (0.425 µm). O's run from the lower track to its
+pin carries the domain's whole current wherever O lands, so `vvdd`'s `m3` stays
+at 0.797 of its limit on gf180mcuD, as `vdd`'s V does; O's landing in the middle
+feeds each track from both sides, so the tracks carry less, and the drop after
+layout falls by 0.09 mV and 0.26 mV. The tap distance (0.22 of 20 µm and 0.69 of
+6 µm), the tap contacts, the well bias and the voltages are unchanged; `vss`
+carries no current, so the electromigration test holds no wire of it. On
+gf180mcuD the sign-off rates two guidelines lower: DMF.5's route end pads, 19
+landings without a pad where the picture's had 6, and G13's relaxed cut
+enclosure, OK before, 8 cuts at the least enclosure, where two neighbouring
+cuts' pads want the same room, which !801 addresses. The fill: gf180mcuD's 3
+squares, which stood beside the substrate tap, are gone, and sky130A's are 31
+rather than 37.
 
 ### The tap rows
 
@@ -139,9 +196,10 @@ sizes (`layers=`), and a metal where a net has only its vias' pads; ..."). On
 bottom edges and cost 0.97 µm of sky130A's height and 0.82 µm of gf180mcuD's; on
 `m4` the cells are 0.75 and 0.82 µm lower, as on sky130A the pads of its
 landings on `m3`, 0.75 µm tall across the tap rows' rails, still set 0.22 µm.
-One picture draws both PDKs, so gf180mcuD, whose 20 µm `mid` met, has the two
-tap rows as well, the user's decision (decisions/blocks.md, "Where one picture
-draws a block on both PDKs, its tap rows go on both, ..."). What they cost:
+One layout draws both PDKs, as one picture did, so gf180mcuD, whose 20 µm `mid`
+met, has the two tap rows as well, the user's decision (decisions/blocks.md,
+"Where one picture draws a block on both PDKs, its tap rows go on both, ...").
+What they cost:
 
 - The cells: 1.52 µm taller on sky130A, 544 rather than 497 µm² (9.4 %), and
   1.62 µm on gf180mcuD, 423 rather than 384 µm² (10.1 %), within their limits,
@@ -215,24 +273,23 @@ cut.
 
 |  | sky130A | gf180mcuD |
 | -- | -- | -- |
-| Drop at the domain's current (at most 16.2 and 29.7 mV) | 9.62 / 14.36 mV | 21.0 / 22.9 mV |
-| Off current (at most a hundredth of the load, 10.67 and 8.0 µA) | 5.62 / 3.53 µA | 27.8 / 28.0 nA |
-| Gate energy a cycle (at most 3.79 and 5.54 pJ) | 2.85 / 2.93 pJ | 4.19 / 4.45 pJ |
-| Area (at most 622 and 481 µm²) | 30.835 × 17.64 µm, 544 µm² | 24.02 × 17.61 µm, 423 µm² |
+| Drop at the domain's current (at most 16.2 and 29.7 mV) | 9.62 / 14.09 mV | 21.0 / 26.58 mV |
+| Off current (at most a hundredth of the load, 10.67 and 8.0 µA) | 5.62 / 3.53 µA | 27.8 / 3.75 nA |
+| Gate energy a cycle (at most 3.79 and 5.54 pJ) | 2.85 / 2.94 pJ | 4.20 / 4.41 pJ |
+| Area (at most 622 and 481 µm²) | 28.21 × 17.835 µm, 503 µm² | 21.36 × 19.48 µm, 416 µm² |
 
 (The worst over each test's conditions, before / after layout; on sky130A at
-1.067 mA. There the drop after layout was 13.75 mV at 1.06 mA before ngspice
-applied the diffusion's stress to the mobility, 14.26 mV with it, and is 14.36
-mV with the load's 7 µA more, 11.4 % inside its limit.)
+1.067 mA, and drawn from the stick diagram, as "The diagram against the picture"
+compares.)
 
-At least width on sky130A, the vias at the ends of the drains' tracks
-(`_TRACK_ENDS`) have no room for a second cut beside the contacts', and the
-layout states them single (`cut_statements`). The lowering chooses the cuts of
-an access's track's vias alike, as one group (decisions/authored_routing.md, "A
-via's group follows from the IR by a fixed rule, ..."), so unstated those two
-would keep the whole track at one cut: 60 `via1` cuts on `vvdd`. Stated, each is
-its own choice, and the rest take two: 118 cuts, 58 vias of two along y, as each
-via choosing alone draws.
+The table of widths above was measured on the picture's layout. The diagram
+draws the parameters' widths, and the wires at their least with the rail at its
+width, but not the rail at its least: there its lowering is unproven on
+gf180mcuD, `vdd`'s straps from the two rows to the thin rail unproven apart, and
+contradicts itself on sky130A, the 1.5 µm `vvdd` tracks against the rows' 6 µm
+from `mid`, which no declared variant meets (the port's MR). At least wire width
+on sky130A, where the picture's layout stated two single cuts, the diagram's
+lowering lands two cuts at every connection.
 
 ## Sign-off
 

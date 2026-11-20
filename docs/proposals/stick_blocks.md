@@ -338,6 +338,24 @@ against their blocks.
      its Python, and the normal form's test took the Miller OTA's picture for
      the three cases that used its picture.
 
+   - Built, the power switch: `blocks/power_switch/power_switch.stk`,
+     transcribed from its picture and held to it first in
+     `framework_tests/stick/`, then the block's `layout`, its layout module and
+     `picture_explain` gone. Its picture's layout drew a substrate tap after its
+     routing (`layout.substrate_tap`), which no diagram could say, so a tap row
+     of a ground port that no transistor's bulk is became the substrate's tie
+     (decisions/rows.md, "Taps are rows. ..."), the diagram's `vss_tie`. Its
+     cell is 7.9 % smaller on gf180mcuD and 6.3 % on sky130A, the tie a row
+     where the tap was a column beside the rows; vvdd's column lands among each
+     row's drains, where the picture stood it on the last, and its tracks carry
+     less; its checks and its spec pass with the same shortfalls, but for
+     gf180mcuD's end pads and relaxed cut enclosure, and its MR gives the
+     tables. `power_switch_stick_test` holds the counterparts of its picture's
+     test (its widths a width of the graph and arrays where the wide wires meet,
+     labels renamed drawing the same cell); its layout test reads the cells that
+     its actions drew; `derived_gaps_test` and its proof's soundness draw it
+     from its diagram; it left the comparisons with its Python.
+
 6. **Reports in the diagram's names,** after lowering.md's step 6: each open
    choice's value, and the conflicts, by the diagram's labels and places.
 
@@ -1478,7 +1496,8 @@ a block's, and in the crate's fixtures or the lowering's tests for Ledare's own
   `test_keeps_the_clock_from_the_outputs_as_stated`,
   `test_the_rows_widen_for_the_clocks_spacing` and
   `test_draws_the_crossing_a_spacing_apart`, and power_switch_picture_test's
-  `test_widths_size_the_same_graph` and `test_arrays_where_the_wide_wires_meet`;
+  `test_widths_size_the_same_graph` and `test_arrays_where_the_wide_wires_meet`
+  (since the power switch's port, `power_switch_stick_test`'s);
 - the symmetry statements' listed points: `test_asymmetric_report` (current_dac,
   miller_ota), `test_only_the_crossing_is_asymmetric` (strongarm, double_tail),
   folded_cascode's `test_only_x_and_out_are_asymmetric`, mirror_bank's

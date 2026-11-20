@@ -480,7 +480,7 @@ implemented.
 [pictures]: pictures.md
 [pin-positions]: layout.md#stated-pin-positions
 [planning]: ../ledare/layout/rows/planning.rs
-[power-switch]: ../blocks/power_switch/power_switch_layout.py
+[power-switch]: ../blocks/power_switch/power_switch.stk
 [primitives]: ../ledare/layout/devices/primitives.py
 [rail-landings]: pictures.md#landings-on-a-rail
 [resistor-cases]: ../ledare/layout/routing/pictures/resistor_cases.py
