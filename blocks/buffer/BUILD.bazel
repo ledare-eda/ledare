@@ -307,7 +307,6 @@ _BUFFER_HOT_CARRIERS = {
 ledare_block(
     name = "buffer",
     srcs = [
-        "buffer.py",
         "buffer_bench.py",
         "buffer_spec.py",
     ],
@@ -329,7 +328,6 @@ ledare_block(
         "first": "//blocks/inverter",
         "second": ":inverter_x3",
     },
-    generator = "buffer:buffer",
     guideline_declines = with_least_lengths(
         _SINGLE_CUT_DECLINES["buffer"],
         _BUFFER_HOT_CARRIERS,
@@ -342,6 +340,7 @@ ledare_block(
     layout_py_srcs = ["buffer_layout.py"],
     # No values of its own: its stages' are all its parameters.
     parameters = {pdk: {} for pdk in _PDKS},
+    parameters_type = "blocks.buffer.BufferParameters",
     # Its load, rate and lifetime, which its second stage shares, over its
     # files' delay, energy and area. Its electromigration test measures its
     # cell with its stages' cells, flat, its wires and theirs carrying its
@@ -352,6 +351,7 @@ ledare_block(
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
     },
+    schematic = "buffer.schi",
     spec = "buffer_spec:BufferSpec",
     # The logic blocks' own figure for its core devices' transients, its
     # stages' among them, flat, in place of those that hold DC, with why

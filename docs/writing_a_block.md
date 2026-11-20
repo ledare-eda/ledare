@@ -1970,21 +1970,31 @@ own `known_violations`, in a child's cell too: the parent's test has no figure
 of the child's own to compare with. The report names the instance whose cell
 holds it, and the child whose own target lists it too.
 
-The schematic places the blocks its generator returns, connected by pin lists,
-whose bracketed pins are on the nets of their names:
+The schematic places the children that its BUILD's `children` names, each the
+built circuit of the child for its field, `instance(child("first"))`, connected
+by pin lists, whose bracketed pins are on the nets of their names
+([blocks/buffer/buffer.schi](../blocks/buffer/buffer.schi);
+[schematic_format.md, Parts](schematic_format.md#parts)):
 
 ```python
-@schematic(
-    parameters=BufferParameters,
-    ports=[inp("a"), out("y"), supply("vdd"), ground("vss")],
-    drawing="""
+schematic(
+    ports = [
+        inp("a"),
+        out("y"),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    drawing = r"""
     X1([a] y [vdd] [vss])     X2(a [y] [vdd] [vss])
            |                     |
            *--------[mid]--------*
 """,
+    parts = {
+        "X1": instance(child("first")),
+        "X2": instance(child("second")),
+    },
+    ...
 )
-def buffer(p: BufferParameters, pdk: Pdk) -> dict[str, Part]:
-    return {"X1": inverter(p.first, pdk), "X2": inverter(p.second, pdk)}
 ```
 
 The layout places the inverters' cells with `layout.instance`, each the cell

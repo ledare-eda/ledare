@@ -1,0 +1,23 @@
+schematic(
+    ports = [
+        inp("a"),
+        out("y"),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    drawing = r"""
+    X1([a] y [vdd] [vss])     X2(a [y] [vdd] [vss])
+           |                     |
+           *--------[mid]--------*
+""",
+    parts = {
+        "X1": instance(child("first")),
+        "X2": instance(child("second")),
+    },
+    doc = """
+        A buffer: two inverters in a chain.
+
+        The second inverter is larger, to drive larger loads; the first one drives it. Each is an
+        instance of the inverter block, sized by the buffer's parameters.
+    """,
+)
