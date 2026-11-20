@@ -40,7 +40,7 @@ kickback off the capacitor DAC, which the spec doesn't measure (see below).
   gf180mcuD, before layout and after it, was then the Python check's, record by
   record ([proposals/measurements.md](../../docs/proposals/measurements.md),
   step 6).
-- `preamp_layout.py`: the layout (see below).
+- `preamp.stk`: the layout, its stick diagram (see below).
 
 The block has parameters for gf180mcuD only: on sky130A, its loads can't meet
 the spec (see below). The separate
@@ -192,20 +192,22 @@ M5 M0 | M0 M5
 tap vss
 ```
 
-`preamp_layout.py` places these rows natively and routes them from a routing
-picture ([pictures.md](../../docs/pictures.md)), as every block's default layout
-is where pictures can draw it
-([decisions/blocks.md](../../docs/decisions/blocks.md), "All blocks"). The input
+`preamp.stk`, the block's stick diagram
+([stick_format.md](../../docs/stick_format.md)), places these rows natively and
+routes them, as the build's actions draw it
+([layout.md](../../docs/layout.md#drawing-a-block-from-its-stick-diagram)). It
+was written from the routing picture that drew the block until then, and states
+what the picture stated (see "The diagram against the picture" below). The input
 pair is a cross-coupled quad: M1 and M2 each have a quarter of their fingers in
 each of four places, two in each row and one on each side of the axis, whose
 centroid is the middle of the quad, so that a gradient across the die, in either
 direction, changes both alike. (M1 and M2 need a multiple of four fingers; they
 have eight, two in each place.) The rows are mirror symmetric as well: names at
 mirrored places are mirror images (M1 at the left end of the upper row is
-mirrored by M2 at its right end), and the picture routes each net on the right
-as its image on the left. The loads are above the quad, in the supply tap's
-well, and the tail and the bias diode below it; the tail's halves share their
-source on the axis.
+mirrored by M2 at its right end), and the diagram routes each net on the right
+as its image on the left (its `mirror_x`). The loads are above the quad, in the
+supply tap's well, and the tail and the bias diode below it; the tail's halves
+share their source on the axis.
 
 The inputs and outputs then have terminals on both sides of the axis, and their
 mirror images are other nets (`inp`'s is `inn`, `outp`'s is `outn`), so each
@@ -213,116 +215,152 @@ side has a column for each of the four. The columns join the quad's drains and
 gates in the channels between and beside its rows, and each output's column the
 gate of its load, a diode whose drain is strapped to its gate. The inputs'
 columns stand on the upper row's gates, over both rows' drains on the same x
-(and `inn`'s left one and `inp`'s right one over the lower row's gate there),
-which the picture draws in an overlay (`COLUMNS`). The outputs' columns that end
-at their crossing, `outp`'s on the left and `outn`'s on the right, stand beside
-the quad's rows rather than over them, so that no other net's metal covers the
-quad's gates but the edges of the outputs' pins (see Matching). Above the
-supply's tap the two sides' columns join, each pair crossing the axis on four
-`m2` tracks of its own, as the rows engine crossed them (see "Nets that cross
-the axis cross on four m2 tracks" in
-[decisions/authored_routing.md](../../docs/decisions/authored_routing.md)): the
-outputs on the four next to the tap's rail, the inputs on the four above them.
+(and `inn`'s left one and `inp`'s right one over the lower row's gate there):
+each stands in brackets with its gate strap (`[gate(left(quad1), "inn"), inn]`),
+and passes the drains' vias, which it doesn't list. The outputs' columns that
+end at their crossing, `outp`'s on the left and `outn`'s on the right, stand
+beside the quad's rows rather than over them, so that no other net's conductor
+covers the quad's gates (see Matching). Above the supply's tap the two sides'
+columns join, each pair crossing the axis on four `m2` tracks of its own, as the
+rows engine crossed them (see "Nets that cross the axis cross on four m2 tracks"
+in [decisions/authored_routing.md](../../docs/decisions/authored_routing.md)):
+the outputs on the four next to the tap's rail, the inputs on the four above
+them.
 
 Each port's pin is a strap over the cell's height, one column per net: the left
 one of `inn` and `outn`, the right one of `inp` and `outp`, mirror images;
 `ibias`'s on the axis; and a column of each supply on each side, landing on its
-rail: `vss`'s at ±5.18 µm, between the tail row's straps at ±3.04 and ±6.08 µm,
-and `vdd`'s at ±4.61 µm, beyond the loads' outermost straps at ±1.60 µm. The
-tail's columns, ±5.74 µm from the axis, join the quad's sources, collected above
-each of its rows, and land on the track below its row that collects the tail's
-drains, where they stand: between its first and second drains and its fifth and
-sixth (`◆`, "Landings on a track" in [pictures.md](../../docs/pictures.md)). The
-bias diode's drains collect on a track below the tail's, which rises to
-`ibias`'s pin; strapped to their gate, as its diode connection would read
-(`ibias.sd+g`), they can't be drawn beside the access to that gate (gap 18 of
-[the proposal](../../docs/proposals/routing_pictures.md)).
+rail: `vss`'s at ±5.72 µm, between the tail row's straps at ±3.04 and ±6.08 µm,
+310 nm wide on `m3` (see below), and `vdd`'s at ±4.86 µm, beyond the loads'
+outermost straps at ±1.60 µm. The tail's columns, ±6.34 µm from the axis, join
+the quad's sources, collected above each of its rows, and land on the track
+below its row that collects the tail's drains, where they stand, in brackets
+with them (`[contacts(tail, "tail"), tail_left, tail_right]`): between its first
+and second drains and its fifth and sixth. The bias diode's drains collect on a
+track below the tail's, which rises to `ibias`'s pin; the picture didn't strap
+them to their gate as its diode connection would read (`ibias.sd+g`), as it
+couldn't draw them beside the access to that gate (gap 18 of
+[the proposal](../../docs/proposals/routing_pictures.md)), and the diagram keeps
+its track.
 
 The crossings are the only shapes that aren't mirror images: the middle two of
-each pair's tracks, and the steps between them. The symmetry test
-(`:preamp_gf180mcuD_symmetry`) passes, and none of the 249 capacitances and
-resistances it compares differs from its mirror image's by more than 0.44 of the
-tolerance (0.01 fF plus 1 %, 1 ohm plus 2 %). The largest differences are the
-outputs' resistances, 31.07 against 31.79 ohms between M1's drain and `outn`'s
-pin and their images: the path from one side to the pin passes through the
-crossing, where one net joins its columns on the lower two of the pair's tracks
-and the other on the upper two. Every capacitance is within 0.39 of the
-tolerance, the largest difference the outputs' to `vdd`, 1.451 against 1.441 fF,
-next to the rail.
+each pair's tracks, and the steps between them. Each crossing is its own image
+turned half a turn (its `half_turn`), and three more `mirror_x` statements, over
+the crossings' outer tracks alone (`i3`, `i0` and `o3`, and `o0`), leave the
+steps unpaired, so that each free end there stands at the mirror place of the
+other net's step, as the picture held them; without them the lowering ran
+`outn`'s wire on `o3` past the axis, beside `inn`'s on `i0`, and the inputs'
+capacitances to the outputs differed by 0.75 of the tolerance (3.011 against
+2.981 fF). The symmetry test (`:preamp_gf180mcuD_symmetry`) passes, and none of
+the 249 capacitances and resistances it compares differs from its mirror image's
+by more than 0.49 of the tolerance (0.01 fF plus 1 %, 1 ohm plus 2 %). The
+largest differences are the outputs' resistances, 31.08 against 31.88 ohms
+between M1's drain and `outn`'s pin and their images: the path from one side to
+the pin passes through the crossing, where one net joins its columns on the
+lower two of the pair's tracks and the other on the upper two. Every capacitance
+is within 0.38 of the tolerance, the largest difference the outputs' to `vdd`,
+2.057 against 2.046 fF, next to the rail.
 
-Both orders of the crossings pass the test, and the picture takes the one that
-it rates better. The pair next to the rail couples to it unalike by about 9 aF
-either way: with the inputs there instead, as the rows engine stacked the two,
-their capacitances to `vdd` differ by 0.74 of the tolerance (0.274 against 0.265
-fF), and with the outputs there, by 0.41 (0.39 since step 8c's metal around the
-matched contacts, above). The ratios differ because the tolerance's 1 % weighs
-the outputs' capacitance, five times the inputs'. The bandwidth after layout
-differed by 0.9 MHz (409.1 against 408.2 MHz), 0.2 %, against a margin of 40 %,
-before step 8c.
+Both orders of the crossings passed the test on the picture, which took the one
+that it rated better, and the diagram keeps it. The pair next to the rail
+couples to it unalike by about 9 aF either way: with the inputs there instead,
+as the rows engine stacked the two, their capacitances to `vdd` differ by 0.74
+of the tolerance (0.274 against 0.265 fF), and with the outputs there, by 0.41
+(0.39 since step 8c's metal around the matched contacts, above). The ratios
+differ because the tolerance's 1 % weighs the outputs' capacitance, five times
+the inputs'. The bandwidth after layout differed by 0.9 MHz (409.1 against 408.2
+MHz), 0.2 %, against a margin of 40 %, before step 8c.
 
-The cell is 22.50 × 25.415 µm and passes DRC and LVS. The gaps between the rows
-are `auto`: the lowering derives each, the least that the picture draws in, 160,
-1105, 1100, 810 and 1055 nm from the top (the first what the rules ask between
-the supply's tap and the loads), where the gaps that were found by trial, before
-step 8c's metal around the matched contacts, were up to 5 nm wider than those
-that `auto` derived then and the cell 15 nm taller
-([routing.md](../../docs/routing.md#native-transistor-rows)). There the loads'
-n-well stands 1 µm or more from the quad's upper row's n-diffusion, so that the
-solve holds that row to DF.14's 20 µm from the ground's tap, a step of its
-latch-up distance, rather than LU.4's 15 µm, which the matched rows, each 0.165
-µm taller since their contacts are enclosed by 0.12 µm of m1, can't keep
-([decisions/rows.md](../../docs/decisions/rows.md), "As a lowering spreads the
-rows, ..."). Before the solve chose the step, the layout placed the loads and
-the quad at least 590 nm apart for it, which drew the same cell.
+The cell is 22.50 × 25.745 µm, 579.3 µm², and passes DRC and LVS; the picture
+drew it 22.50 × 25.945 µm, 583.8 µm². The gaps between the rows derive: the
+lowering derives each, the least that the diagram draws in, 100, 1185, 1325,
+1105 and 1185 nm from the top (the first what the rules ask between the supply's
+tap and the loads), where the picture's were 100, 1235, 1375, 1105 and 1235 nm.
+There the loads' n-well stands 1 µm or more from the quad's upper row's
+n-diffusion, so that the solve holds that row to DF.14's 20 µm from the ground's
+tap, a step of its latch-up distance, rather than LU.4's 15 µm, which the
+matched rows, each 0.165 µm taller since their contacts are enclosed by 0.12 µm
+of m1, can't keep ([decisions/rows.md](../../docs/decisions/rows.md), "As a
+lowering spreads the rows, ...").
 
-The picture is drawn for the parameter file's number of the pair's fingers: it
+The diagram is written for the parameter file's number of the pair's fingers: it
 accesses the drain of each place of the quad on its own, which two fingers a
-place give, and the layout refuses other counts by name (`drawable` in
-`preamp_layout.py`). The tail's track collects any number of drains. Of the
-alternatives that the parameter file's comments give, a `tail_ratio` of 5 or 7
-draws, as the 0.5 µm pair and widths of 24 µm for the pair and 3 or 5 µm for the
-loads do; a `tail_ratio` of 4 stops the tail's track at its outermost drains,
-±4.56 µm, short of the tail's columns, which then can't land on it, and 0.35 µm
-loads and a 0.28 µm pair move contacts against the picture's orders: those fail
-to draw, the lowering naming the orders. Of the framework's size changes, one
-more finger, twice the fingers and twice the length of each transistor
-(`:preamp_size_variants_golden` in [framework_tests](../../framework_tests)), it
-draws 3 of 9: the pair and the tail twice as long, and twice the bias's fingers.
+place give, and refuses other counts by its `require`. The tail's track collects
+any number of drains. Of the alternatives that the parameter file's comments
+give, a `tail_ratio` of 5 or 7 draws, as the 0.5 µm pair and widths of 24 µm for
+the pair and 3 or 5 µm for the loads do; a `tail_ratio` of 4 stops the tail's
+track at its outermost drains, ±4.56 µm, short of the tail's columns, which then
+can't land on it, and 0.35 µm loads and a 0.28 µm pair move contacts against the
+diagram's orders: those fail to draw, the lowering naming the orders. Of the
+framework's size changes, one more finger, twice the fingers and twice the
+length of each transistor (`:preamp_size_variants_golden` in
+[framework_tests](../../framework_tests)), it draws 3 of 9: the pair and the
+tail twice as long, and twice the bias's fingers.
 
-Before and after layout, the worst case over each test's conditions:
+Before and after layout, the worst case over each test's conditions, after
+layout as the diagram draws the cell. The picture's cell gave close figures with
+the same results, but for the recovery, 10.13 mV on the picture against 10.20
+mV, and the systematic offset, 0.048 µV against 0.175 µV:
 
 |  | gf180mcuD | post-layout | Limit |
 | -- | -- | -- | -- |
-| Gain | 10.57 dB | 10.58 dB | 10 dB |
-| Bandwidth | 462 MHz | 405 MHz | 293 MHz |
-| Outputs' common mode, of the supply | 0.534 to 0.718 | 0.534 to 0.717 | 0.5 to 0.8 |
-| Supply current | 164.5 to 168.8 µA | 164.5 to 168.9 µA | 168 µA ± 10 % |
-| Supply current, highest | 168.8 µA | 168.9 µA | 184.8 µA |
+| Gain | 10.57 dB | 11.24 dB | 10 dB |
+| Bandwidth | 462 MHz | 367 MHz | 293 MHz |
+| Outputs' common mode, of the supply | 0.534 to 0.718 | 0.501 to 0.690 | 0.5 to 0.8 |
+| Supply current | 164.5 to 168.8 µA | 174.3 to 180.4 µA | 168 µA ± 10 % |
+| Supply current, highest | 168.8 µA | 180.4 µA | 184.8 µA |
 | Width | 22.50 µm |  | 57.58 µm |
-| Area | 556 µm² |  | 798 µm² |
-| Outputs half a period after a large input | 16.0 mV | 12.6 mV | at least 5 mV |
-| Offset without mismatch | 0 | 0.16 µV | ±1 mV |
-| 3-sigma offset (50 samples; its 95 % bound) | 10.85 mV (13.04) | 10.79 mV (12.96) | 15 mV |
-| Mean offset (its 95 % bound) | 0.53 mV (1.39) | 0.53 mV (1.38) | 3 mV |
-| Offset per threshold gradient | 0.396 µm | 0.397 µm | 150 µm |
-| Offset per current-factor gradient | 1.18 µV per %/mm | 1.18 µV per %/mm | 1.5 mV per %/mm |
+| Area | 579 µm² |  | 798 µm² |
+| Outputs half a period after a large input | 16.0 mV | 10.2 mV | at least 5 mV |
+| Offset without mismatch | 0 | 0.17 µV | ±1 mV |
+| 3-sigma offset (50 samples; its 95 % bound) | 10.85 mV (13.04) | 10.54 mV (12.67) | 15 mV |
+| Mean offset (its 95 % bound) | 0.53 mV (1.39) | 0.48 mV (1.32) | 3 mV |
+| Offset per threshold gradient | 0.396 µm | 0.372 µm | 150 µm |
+| Offset per current-factor gradient | 1.18 µV per %/mm | 1.22 µV per %/mm | 1.5 mV per %/mm |
 
-At tt, 27 °C and the nominal supply, the gain is 11.46 dB (11.48 dB after
-layout), the bandwidth 600 MHz (523 MHz after layout) and the outputs' common
-mode 2.08 V (0.63 of the supply). The bandwidth falls after layout by 13 %, from
-the wiring's capacitance on the outputs.
+At tt, 27 °C and the nominal supply, the gain is 11.46 dB (12.15 dB after
+layout), the bandwidth 600 MHz (475 MHz after layout) and the outputs' common
+mode 2.08 V (0.63 of the supply; 1.98 V, 0.60, after layout). After layout the
+bandwidth falls by 21 %, from the wiring's capacitance on the outputs, and every
+extracted finger takes Ledare's rough estimate of the diffusion's stress (34 of
+them), which moves the supply current up and the outputs' common mode down: its
+worst, at 0.9 of the supply, is 1.488 V against the limit's 1.485 V.
 
 The offsets from mismatch before and after layout are of the same samples: each
 device's random values depend on the sample and the device alone, a finger's
 after layout on which of its device's fingers it is (ledare/sim/mismatch.py), so
-the 0.6 % between them is what the layout does, and a change of the geometry
+the 2.9 % between them is what the layout does, and a change of the geometry
 that keeps the devices keeps the values. When ngspice drew them in the netlist's
 order, the 3-sigma offset was 11.7 mV before layout and 11.1 mV after, and 14.07
 mV after a 15 nm gap change, three draws whose pool is near 12.3 mV. Of 50
 samples, the 3-sigma offset is known to about 10 %, and the spec holds its 95 %
-upper bound to the limit: 12.96 mV after layout. The 15 conditions' means are
+upper bound to the limit: 12.67 mV after layout. The 15 conditions' means are
 one draw: the standard error of a mean of 50 samples is 3.60/√50 = 0.51 mV.
 Without mismatch, the offset after layout is under 1 µV.
+
+### The diagram against the picture
+
+The diagram was written from the picture, `ROUTING` with the inputs' columns
+drawn over it (`COLUMNS`), and held to it by `stick_pictures_test`
+(framework_tests), which compares what the two ask of the lowering: their
+statements, pins and routing's connectivity
+([proposals/stick_blocks.md](../../docs/proposals/stick_blocks.md), step 5). It
+states what the picture stated, its single cuts as its parameters stated them,
+and its refusal of other finger counts of the pair, and one statement more:
+
+- `width(["vss"], 310, layers = ["m3"])`, for `vss`'s landings on the ground
+  rail (see Electromigration).
+
+And it pairs what the picture's mirror image paired that the format's one
+`mirror_x` can't: the crossings' free ends with the other net's steps, by three
+`mirror_x` statements over the crossings' outer tracks (see above). Its cell is
+0.77 % smaller, the rows' gaps 50 nm narrower in three places; its checks and
+its spec pass with the same shortfalls, and its figures are close to the
+picture's, with the same results, but for the recovery (10.13 against 10.20 mV),
+the systematic offset (0.048 against 0.175 µV), the symmetry test's nearest,
+0.49 of the tolerance where the picture's was 0.36, the outputs' resistances to
+their pins through the crossing, and the quad's gates, which no other net's
+conductor covers now.
 
 ## Matching
 
@@ -357,14 +395,15 @@ dummies there (`row(..., dummies=1)`, step 6 of
 [proposals/done/matching.md](../../docs/proposals/done/matching.md)). With a
 dummy at each end of every row the quad and the loads would meet the dummies
 rule, but the quad's rows end on `tail` and the tail mirror's on `ibias`, so
-their dummies' gates, on `vss`, would need routing to `vss` that the picture
+their dummies' gates, on `vss`, would need routing to `vss` that the diagram
 doesn't draw. The quad meets "no unrelated conductors": the outputs' columns
-that end at their crossing stand beside its rows, and only the edges of the
-outputs' pins cover the other member's gates, 0.47 % of each member's gate area,
-within the rule's 1 %. The loads are a plain mirrored pair, `M3 | M4`: with two
-fingers each, interdigitated in their mirrored row they would have one a place,
-whose mirrored halves face opposite ways, and fall short of the current
-direction instead.
+that end at their crossing stand beside its rows, and no other net's conductor
+covers its gates (the picture's cell left the edges of the outputs' pins over
+0.47 % of each member's gate area). Its same metal is the outputs' `m2` over
+0.625 % of each member's gate area, alike. The loads are a plain mirrored pair,
+`M3 | M4`: with two fingers each, interdigitated in their mirrored row they
+would have one a place, whose mirrored halves face opposite ways, and fall short
+of the current direction instead.
 
 After layout, the symmetry test (`:preamp_gf180mcuD_symmetry`) compares the
 pair's and the loads' members by the parasitic rules of their levels, at the
@@ -389,7 +428,7 @@ layout; along y every part is under 0.0001 µm and µV per %/mm:
 
 | Pair | Threshold: NMOS | PMOS | Worst (µm) | Current factor: NMOS | PMOS | Worst (µV per %/mm) |
 | -- | -- | -- | -- | -- | -- | -- |
-| The quad (drawn) | 0.000 | +0.396 | 0.396 / 0.397 | 0.000 | +1.178 | 1.178 / 1.177 |
+| The quad (drawn) | 0.000 | +0.396 | 0.396 / 0.372 | 0.000 | +1.178 | 1.178 / 1.219 |
 | Plain | -3.680 | +0.396 | 4.08 / 4.08 | -2.709 | +1.178 | 3.89 / 3.89 |
 
 - The plain pair's NMOS part is its centroids' distance, 3.7 µm, as a shift of
@@ -400,7 +439,7 @@ layout; along y every part is under 0.0001 µm and µV per %/mm:
   I_D/g_m.
 - Against the limits, 150 µm and 1.5 mV per %/mm, the quad takes 0.27 % and 0.08
   %, the plain pair 2.7 % and 0.26 %. At 10 mV/mm the plain pair's offset is 41
-  µV and the quad's 4 µV, against 10.8 mV of random offset at 3 sigma after
+  µV and the quad's 4 µV, against 10.5 mV of random offset at 3 sigma after
   layout. For the plain pair to fail, a spec would have to assume 370 mV/mm.
 - So the spec doesn't need the quad at the gradients that it assumes, and the
   plain pair would cost it nothing that it measures. The quad stays: the input
@@ -428,29 +467,27 @@ doubles the outputs' figures. The steered states are the typical state's
 testbench with its inputs' DC values moved
 (`testbench(bench().inputs, held = ...)`), so they share its simulator sessions:
 10 for the three states. The worst of each, of its limit, at ff and 1.1 of the
-supply:
+supply, with the inputs held apart; with them equal, each output carries half:
 
-|  | Inputs equal | Steered |
-| -- | -: | -: |
-| `vss`'s `via1` and `via2` where its strap lands, one cut each | 0.94 | 0.95 |
-| `vss`'s `m3` strap | 0.90 | 0.91 |
-| `vdd`'s `via1` and `via2` where its strap lands | 0.80 | 0.82 |
-| Each output's `m1` | 0.47 | 0.95 |
-| Each output's `via1` | 0.40 | 0.82 |
-| Each output's `m2` | 0.39 | 0.78 |
-| Each output's `via2` | 0.30 | 0.61 |
-| Each output's `m3` column | 0.19 | 0.39 |
+|  | Steered |
+| -- | -: |
+| `vss`'s `m3` strap, where it leaves its landing on the rail | 0.82 |
+| Each output's `via1` | 0.82 |
+| `vdd`'s `m3` strap | 0.71 |
+| Each output's `m2` | 0.71 |
+| Each output's `via2` | 0.61 |
+| `vss`'s `via1` and `via2` where its strap lands | 0.48 |
+| Each output's `m1` | 0.48 |
+| Each output's `m3` column | 0.35 |
 
-So nothing is over its limit, and `known_violations` lists nothing. Each
-output's `m1` is the stub between its load's drain strap and the `via1` that
-takes the output to its `m2` track, which stands in the load's gate head's pad:
-since step 8c's metal around the matched contacts, that pad is 0.46 µm tall and
-the strap ends 0.12 µm past its last contact, so the 0.23 µm between them is
-crossed by the lowering's stub of the least width, 0.23 µm, alone, which carries
-the load's whole current, 0.639 mA per µm of the limit's 0.67 with the inputs
-held apart. Before, the via's pad, 0.26 µm wide, reached the strap beside the
-stub, and the worst carried 0.42 and 0.84 of the limit. The user accepted the
-stub at 0.95 of its limit on 2026-10-31.
+So nothing is over its limit, and `known_violations` lists nothing, as on the
+picture's cell, whose figures these are to two places. `vss`'s strap is its
+column, which its diagram states 310 nm wide on `m3`
+(`width(["vss"], 310, layers = ["m3"])`): the lowering lands it on the ground
+rail by two cuts side by side, the column over the inner one, so that the column
+alone carries the landing's current where it leaves the cuts' pad, 0.91 of its
+limit at the least width, 0.28 µm, where the picture's column stood over its
+pad, 0.31 µm across there.
 
 ## Sign-off
 

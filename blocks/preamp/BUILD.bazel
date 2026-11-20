@@ -5,62 +5,75 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//blocks:butted_taps.bzl", "unbutted")
 load("//blocks:source_taps.bzl", "far_sources")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
-load("//ledare:ledare.bzl", "ledare_block", "picture_explain", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
 package(default_visibility = ["//blocks:users"])
 
-# The routing parameters state why these single cuts remain; the BUILD
-# pins each guideline item and count for sign-off review.
+# Why the single cuts that its stick diagram states remain
+# (`single_cuts`, preamp.stk), each with its item's exact count, which the
+# sign-off table gives as the reason (decisions/authored_routing.md, "A
+# stick diagram states cuts in the forms of today's statements, ...").
+# Each net's cost is the cell's area that the diagram draws without its
+# `single_cuts`, the others kept, against its 579.26 um^2, measured on
+# 2026-11-20.
+_CUTS_IBIAS = "the room for second cuts on ibias's vias, the tail's gate access, the bias diode's drains and their column on the axis, makes the cell 585.11 um^2 rather than 579.26 um^2"
+
+_CUTS_INPUTS = "the room for second cuts on the inputs' vias, the quad's gate accesses and the crossing's, makes the cell 648.79 um^2 rather than 579.26 um^2"
+
+_CUTS_OUTPUTS = "the room for second cuts on the outputs' vias, the quad's drain accesses and the crossing's, makes the cell 618.19 um^2 rather than 579.26 um^2"
+
+_CUTS_TAIL = "the room for second cuts on the tail's vias, the quad's sources' and the tail's drains', makes the cell 596.81 um^2 rather than 579.26 um^2"
+
 _REDUNDANT_CUT_DECLINES = {
     "gf180mcuD": {
         "ibias: via1": {
             "at_most": 3,
-            "why": "the tail's gate access and its via to ibias, and vss's landing, have no room for a second cut: their pads can't be proven apart from the shapes beside them, or native pins that the rows fix stand either side",
+            "why": _CUTS_IBIAS,
         },
         "ibias: via2": {
             "at_most": 2,
-            "why": "the tail's gate access and its via to ibias, and vss's landing, have no room for a second cut: their pads can't be proven apart from the shapes beside them, or native pins that the rows fix stand either side",
+            "why": _CUTS_IBIAS,
         },
         "inn: via1": {
             "at_most": 4,
-            "why": "second cuts on the quad's gate accesses contradict the routing's constraints, and the room for the rest makes the cell 642.04 um^2 rather than 577.69 um^2",
+            "why": _CUTS_INPUTS,
         },
         "inn: via2": {
             "at_most": 8,
-            "why": "second cuts on the quad's gate accesses contradict the routing's constraints, and the room for the rest makes the cell 642.04 um^2 rather than 577.69 um^2",
+            "why": _CUTS_INPUTS,
         },
         "inp: via1": {
             "at_most": 4,
-            "why": "second cuts on the quad's gate accesses contradict the routing's constraints, and the room for the rest makes the cell 642.04 um^2 rather than 577.69 um^2",
+            "why": _CUTS_INPUTS,
         },
         "inp: via2": {
             "at_most": 8,
-            "why": "second cuts on the quad's gate accesses contradict the routing's constraints, and the room for the rest makes the cell 642.04 um^2 rather than 577.69 um^2",
+            "why": _CUTS_INPUTS,
         },
         "outn: via1": {
             "at_most": 5,
-            "why": "the quads' accesses to the outputs have no room for a second cut's pads, and the room for the rest makes the cell 650.59 um^2 rather than 577.69 um^2",
+            "why": _CUTS_OUTPUTS,
         },
         "outn: via2": {
             "at_most": 8,
-            "why": "the quads' accesses to the outputs have no room for a second cut's pads, and the room for the rest makes the cell 650.59 um^2 rather than 577.69 um^2",
+            "why": _CUTS_OUTPUTS,
         },
         "outp: via1": {
             "at_most": 5,
-            "why": "the quads' accesses to the outputs have no room for a second cut's pads, and the room for the rest makes the cell 650.59 um^2 rather than 577.69 um^2",
+            "why": _CUTS_OUTPUTS,
         },
         "outp: via2": {
             "at_most": 8,
-            "why": "the quads' accesses to the outputs have no room for a second cut's pads, and the room for the rest makes the cell 650.59 um^2 rather than 577.69 um^2",
+            "why": _CUTS_OUTPUTS,
         },
         "tail: via1": {
             "at_most": 16,
-            "why": "another net's native metal stands in the lanes of the quads' tail vias, or native pins that the rows fix stand either side",
+            "why": _CUTS_TAIL,
         },
         "tail: via2": {
             "at_most": 6,
-            "why": "another net's native metal stands in the lanes of the quads' tail vias, or native pins that the rows fix stand either side",
+            "why": _CUTS_TAIL,
         },
     },
 }
@@ -83,20 +96,24 @@ py_proto_library(
     deps = [":preamp_proto"],
 )
 
-_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends (row(..., dummies=1), proposals/done/matching.md, step 6): with a dummy at each end of every row the quad and the loads would meet this rule, but the quad's rows end on the tail and the tail mirror's on ibias, so the dummies' gates, on vss, would need routing to vss that the picture doesn't draw, whose cost a parameter and a sweep after layout would have to show worth it"
+_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends (row(..., dummies=1), proposals/done/matching.md, step 6): with a dummy at each end of every row the quad and the loads would meet this rule, but the quad's rows end on the tail and the tail mirror's on ibias, so the dummies' gates, on vss, would need routing to vss that the diagram doesn't draw, whose cost a parameter and a sweep after layout would have to show worth it"
 
 # GF180MCU's MP.9, matched devices' L and W twice the least (0.56 um), which
 # the quad (0.4 um) and the loads (0.28 um) fall short of, listed for what
 # lengthening them failed, as 8b-2's probe measured (proposals/done/signoff.md,
 # step 8b-4).
-_MP9 = "bandwidth, common mode and recovery: the quad 0.4 um long and the loads 0.28 um, the least, against MP.9's 0.56 um; at 0.56 um with W kept the picture can't draw the cell, as the quad's and a load's gate contacts land at one x, and before layout the bandwidth fell short at 3 conditions, the outputs' common mode at 15 and the recovery at 11; with W/L kept the rows exceed the tap distance and the recovery fell short at 3 (proposals/done/signoff.md, step 8b-4)"
+_MP9 = "bandwidth, common mode and recovery: the quad 0.4 um long and the loads 0.28 um, the least, against MP.9's 0.56 um; at 0.56 um with W kept the diagram draws the quad but not the loads, whose row then reaches past where each output's column beside it stands apart from the input's column on the quad's outer gate, and before layout the bandwidth fell short at 3 conditions, the outputs' common mode at 15 and the recovery at 11; with W/L kept the rows exceed the tap distance and the recovery fell short at 3 (proposals/done/signoff.md, step 8b-4)"
 
 # The devices at its rows' outer ends whose sources are on their bodies,
 # which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
-# why the block doesn't butt them there (blocks/butted_taps.bzl).
+# why the block doesn't butt them there (blocks/butted_taps.bzl). The
+# loads' row butted measured on the layout that its diagram draws, its
+# `butted = True` (2026-11-20).
+_LOADS_UNBUTTED = "its load's row, M3 and M4 at its outer ends, butted, costs the cell no area, but moves the outputs' m3 over 0.625 % of M1's and M2's gate areas, the quad's, of the 1 % of unrelated metal that their matched group allows, where the unbutted row leaves none (proposals/done/pdk_rules.md, G3)"
+
 _UNBUTTED = {
-    "M3": {"why": "its load's row, M3 and M4 at its outer ends, butted, costs the cell no area, but moves the outputs' m3 over 2.19 % of M1's and M2's gate areas, the quad's, where their matched group allows 1 % of unrelated metal (proposals/done/pdk_rules.md, G3)"},
-    "M4": {"why": "its load's row, M3 and M4 at its outer ends, butted, costs the cell no area, but moves the outputs' m3 over 2.19 % of M1's and M2's gate areas, the quad's, where their matched group allows 1 % of unrelated metal (proposals/done/pdk_rules.md, G3)"},
+    "M3": {"why": _LOADS_UNBUTTED},
+    "M4": {"why": _LOADS_UNBUTTED},
     "M5": {"why": "its tail row stands beside the lower quad's, quad2, NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/done/pdk_rules.md, G3)"},
 }
 
@@ -104,7 +121,7 @@ _UNBUTTED = {
 # row than the rows would stack one, which the source's distance to its
 # taps finds on gf180mcuD (GF180MCU's 14.3.4 item 3), and what stands
 # between (blocks/source_taps.bzl).
-_QUAD_BETWEEN = "the quad's lower row, quad2, the tail's row and the tracks between them, the lower row's gates and the tail's, the tail's own and the bias diode's, stand between the quad's upper row, quad1, and the ground's tap row below, 12.2 um from its sources; the preamplifier's rows, its loads', its quad's and its tail's, stand between one tap row of each supply, as its picture draws them, and a vss tap row between the quad and the tail, or between the quad's rows, would make the cell a row taller"
+_QUAD_BETWEEN = "the quad's lower row, quad2, the tail's row and the tracks between them, the lower row's gates and the tail's, the tail's own and the bias diode's, stand between the quad's upper row, quad1, and the ground's tap row below, 12.0 um from its sources; the preamplifier's rows, its loads', its quad's and its tail's, stand between one tap row of each supply, as its diagram draws them, and a vss tap row between the quad and the tail, or between the quad's rows, would make the cell a row taller"
 
 _FAR_SOURCES = {
     "M1": _QUAD_BETWEEN,
@@ -155,9 +172,7 @@ ledare_block(
             "M3/M4: interdigitation": {"why": "a plain mirrored pair: with two fingers each, M3 M4 | M3 M4 would have one a place, which falls short of current direction instead"},
         },
     }},
-    layout_deps = ["//ledare/layout/routing/pictures"],
-    layout_py = "preamp_layout:preamp_layout",
-    layout_py_srcs = ["preamp_layout.py"],
+    layout = "preamp.stk",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.preamp.PreampParameters",
     # What the SAR ADC states about the preamplifier in front of its
@@ -194,30 +209,42 @@ ledare_block(
     ],
 )
 
-# What each element of the routing picture expands to, for reading it:
-# `bazel run //blocks/preamp:preamp_picture_explain`.
-picture_explain(
-    name = "preamp_picture_explain",
-    layout_py = "preamp_layout:preamp_layout",
-    parameters = ":preamp_parameters",
-)
-
-# The picture's kept form, each port's pin a strap over the cell's height,
-# and the finger counts that the picture draws. Small: it draws the layout
-# three times, each deriving its gaps (auto) in six lowerings, in 14 s in a
-# `bazel test //...` at a load average of 35 to 51 on 32 cores. The tests of
-# Ledare on the picture are //framework_tests:preamp_picture_test.
+# The cells that its layout actions drew from its diagram, each port's pin
+# a strap over the cell's height, and other parameters drawn from its
+# diagram in the test's process: other finger counts of the pair refused
+# by its `require`, and other tail ratios drawn (preamp_layout_test.py).
+# The tests of Ledare on the diagram are
+# //framework_tests:preamp_stick_test.
 py_test(
     name = "preamp_layout_test",
     size = "small",
     srcs = ["preamp_layout_test.py"],
+    args = [
+        "--cells=$(rlocationpath :preamp_gf180mcuD_cells.binpb)",
+        "--diagram=$(rlocationpath preamp.stk)",
+        "--descriptors=$(rlocationpath :preamp_parameters_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = [
+        "preamp.stk",
+        ":preamp_gf180mcuD_cells.binpb",
+        ":preamp_parameters_descriptors",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
     deps = [
         ":preamp",
         ":preamp_parameters",
         ":preamp_py_pb2",
-        "//ledare/layout/routing/pictures",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -267,4 +294,14 @@ rust_test(
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
     ],
+)
+
+# The diagram, which Ledare's tests in framework_tests take as a specimen:
+# the stick harness draws it, stick_diagrams_test pins the points that its
+# symmetry statements leave without an image, and preamp_stick_test holds
+# what its picture's test held on it (framework_tests/README.md).
+filegroup(
+    name = "preamp_diagram",
+    srcs = ["preamp.stk"],
+    visibility = ["//framework_tests:__pkg__"],
 )

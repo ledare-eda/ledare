@@ -380,6 +380,29 @@ against their blocks.
      soundness tests draw it from its diagram; it left the comparisons with its
      Python.
 
+   - Built, the preamplifier: its diagram, written from its picture and the
+     inputs' columns drawn over it, held to them by `stick_pictures_test` with
+     one difference pinned, then moved to `blocks/preamp/preamp.stk` as the
+     block's `layout`, its layout module and `picture_explain` gone, and its
+     parameters' single cuts its `single_cuts`. The difference is a statement
+     that the picture's drawing met without it,
+     `width(["vss"], 310, layers = ["m3"])`: the lowering landed `vss`'s columns
+     on the ground rail by two cuts beside them, the columns' least width
+     carrying 0.91 of their electromigration limit against the picture's 0.82.
+     Three `mirror_x` statements over the crossings' outer tracks hold their
+     free ends at the other net's steps' images, as the picture's mirror image
+     held them, which `stick_pictures_test` doesn't compare: without them the
+     inputs' capacitances to the outputs differed by 0.75 of the symmetry test's
+     tolerance. Its cell is 0.77 % smaller; its checks and its spec pass with
+     the same shortfalls, the symmetry test's nearest at 0.49 of its tolerance
+     against 0.36, and gf180mcuD's DMF.5 end pads 24 landings without a pad for
+     spacing against 16; its MR gives the tables. `preamp_stick_test` holds the
+     counterparts of its picture's test (the rows, the tail's landings between
+     its drains, rows pinned too near refused with the room, labels renamed
+     drawing the same cell); `mismatch_units_test`, `derived_gaps_test` and its
+     proof's soundness test draw it from its diagram; it left the comparisons
+     with its Python.
+
 6. **Reports in the diagram's names,** after lowering.md's step 6: each open
    choice's value, and the conflicts, by the diagram's labels and places.
 

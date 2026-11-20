@@ -2671,13 +2671,13 @@ scaling the estimate (the user ruled both out).
 **The preamplifier's outputs cross the axis next to the supply's rail, and its
 inputs above them.** Each pair crosses on four `m2` tracks, whose middle tracks
 and steps aren't mirror images, so the pair next to the rail couples to it
-unalike, by about 9 aF in either order. Both orders pass the symmetry test; the
-picture takes the one that the test rates lower: 0.41 of its tolerance for the
-outputs' capacitances to `vdd` (1.333 against 1.324 fF), against 0.74 for the
-inputs' (0.274 against 0.265 fF) in the rows engine's order, as the tolerance's
-1 % weighs the outputs' larger capacitance. The bandwidth after layout differs
-by 0.2 % (409.1 against 408.2 MHz). *Rejected:* the rows engine's order, the
-inputs next to the rail (above).
+unalike, by about 9 aF in either order. Both orders passed the symmetry test on
+its picture, which took the one that the test rated lower, and its diagram keeps
+it: 0.41 of its tolerance for the outputs' capacitances to `vdd` (1.333 against
+1.324 fF), against 0.74 for the inputs' (0.274 against 0.265 fF) in the rows
+engine's order, as the tolerance's 1 % weighs the outputs' larger capacitance.
+The bandwidth after layout differs by 0.2 % (409.1 against 408.2 MHz).
+*Rejected:* the rows engine's order, the inputs next to the rail (above).
 
 **The preamplifier's tail rises on a column each side, not on the axis.** The
 axis carries `ibias`'s pin, which joins the tail's gate there and the bias
@@ -2686,6 +2686,27 @@ between the first and second drains and the fifth and sixth. *Rejected:* the
 tail's column on the axis, rising from the gap between its middle drains, which
 a collector draws (`ibias`'s pin would need two columns, one each side, or
 another place).
+
+**The preamplifier's layout is its stick diagram, which holds its crossings'
+outer free ends at the mirror places of the other net's steps, and states
+`vss`'s `m3` 310 nm wide.** It was written from the picture that drew the block
+(blocks/preamp/README.md, "The diagram against the picture"), whose mirror image
+held each free end on a crossing's outer tracks at the image of the other net's
+step. The diagram's `mirror_x` of the whole frame pairs the steps with each
+other, so it gives those ends no image; three more `mirror_x` statements, over
+`i3`, over `i0` and `o3`, and over `o0`, leave the steps unpaired and so hold
+the ends there. Without them the lowering ran `outn`'s wire on `o3` past the
+axis, beside `inn`'s on `i0`, and the inputs' capacitances to the outputs
+differed by 0.75 of the symmetry test's tolerance, against 0.49 at worst with
+them. `width(["vss"], 310, layers = ["m3"])` keeps `vss`'s column 0.31 µm across
+where it leaves its landing's two cuts on the ground rail, which the picture's
+drawing gave by standing the column over its pad: at the least width the column
+carried 0.91 of its electromigration limit with the inputs held apart, against
+0.82, in a cell of the same size. *Rejected:* the steps unpaired in the one
+`mirror_x` (it would hold the free ends on the middle tracks, `o2` and `i2`, at
+the steps' images too, over the other net's wire on their track); the margins
+taken as the lowering drew them (a regression that a statement of the picture's
+own technique avoids, at no cost).
 
 ## Resistor-load preamplifier
 
@@ -2775,7 +2796,7 @@ the columns drawn beside them, and fail in the lowering. The cell is larger than
 the rows engine's layout, wider by the columns beside the quad, and its
 bandwidth after layout lower (its README's "Layout" and "Verification").
 *Rejected:* the inputs' and outputs' columns over the quad, as the rows engine
-drew them and the preamplifier's picture draws its inputs' (on sky130A an `m3`
+drew them and the preamplifier's diagram draws its inputs' (on sky130A an `m3`
 column on a contact covers the edges of the gates beside it, 0.8 % of a member's
 gate area for each of its rows that the column crosses, against the precise
 level's 1 %); the two outputs' columns side by side, and their tracks next to

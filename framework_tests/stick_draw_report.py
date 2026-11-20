@@ -84,6 +84,7 @@ PDKS = {
     "miller_ota": ("gf180mcuD", "sky130A"),
     "mirror_bank": ("gf180mcuD", "sky130A"),
     "power_switch": ("gf180mcuD", "sky130A"),
+    "preamp": ("gf180mcuD",),
     "strongarm": ("gf180mcuD", "sky130A"),
     "voltage_divider": ("gf180mcuD", "sky130A"),
 }
@@ -105,6 +106,7 @@ VARIANTS = {
     "miller_ota": ("miller_ota",),
     "mirror_bank": ("mirror_bank",),
     "power_switch": ("power_switch",),
+    "preamp": ("preamp",),
     "strongarm": ("strongarm", "strongarm_four_tracks"),
     "voltage_divider": (
         "voltage_divider",
