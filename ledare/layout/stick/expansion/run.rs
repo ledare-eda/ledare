@@ -49,9 +49,10 @@ pub(super) enum Part {
     Column(Id),
     /// `end()`.
     End(Span),
-    /// A rail, which a strap lands on, and the end that it lands on
-    /// (`Strap::landing_end`), `None` where it has none.
-    Rail(Id, Option<Half>),
+    /// A rail, which a strap lands on, the end that it lands on
+    /// (`Strap::landing_end`), `None` where it has none, and the join's
+    /// place, which its `cuts` names the landing's via by.
+    Rail(Id, Option<Half>, Span),
 }
 
 /// A run to expand.
@@ -671,7 +672,7 @@ impl<'a> Expander<'a> {
                             range: *range,
                         }));
                     }
-                    Part::Rail(rail, end) => {
+                    Part::Rail(rail, end, join) => {
                         // A strap lands on a rail's end on the side where its
                         // other joins stand, there a point of the symmetry
                         // statements; `resolve` refuses a landing that has
@@ -687,6 +688,12 @@ impl<'a> Expander<'a> {
                             continue;
                         };
                         let stop = self.rail_landing(run, *rail, half)?;
+                        // The landing's via is its join's, which the join's
+                        // `cuts` names.
+                        self.join_vias
+                            .entry(*join)
+                            .or_default()
+                            .push(stop.node.clone());
                         let point = Point {
                             line: Line::Line(*rail),
                             place: Place::RailEnd(*rail, half),

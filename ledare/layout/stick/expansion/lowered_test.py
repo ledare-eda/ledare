@@ -133,6 +133,9 @@ with the abutting edges before the graph is lowered:
   contacts' `cuts` names;
 - via_cuts.stk: two cuts along y at a column's via on a rail, and a
   width;
+- rail_landing_cuts.stk: one cut at a strap's landing on a rail, its
+  join's `cuts`, and two along x at another's and at its column's via, its
+  strap's;
 - spacing.stk, width.stk, clear.stk, shield.stk: a spacing and a width
   on a layer, which the graph holds too, rows kept clear and a column
   shielded;
@@ -1027,6 +1030,40 @@ class LoweredTest(unittest.TestCase):
                 self.assertEqual((two.at, two.along), (("vss_col@ground",), "y"))
                 self.assertIn(Widened(("tail",), 500), self.statements)
 
+    def test_a_straps_cuts_at_its_landing_on_a_rail_lower_there(self) -> None:
+        # `via(ground, cuts = "one")` keeps the landing on ground's left end
+        # at one cut, and vdd's strap's `cuts = "two_x"` reaches its landing
+        # on top and its column's via; the landing on ground's right end,
+        # which states none, takes two cuts where they fit, as the lowering
+        # chooses.
+        single = "strap.vss.vss_left-ground/ground"
+        free = "strap.vss.ground-vss_right/ground"
+        two = "strap.vdd.top-vdd_right/top"
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                self.lowered("rail_landing_cuts", pdk)
+                (one,) = [s for s in self.statements if isinstance(s, SingleCuts)]
+                self.assertEqual((one.nets, one.at), (("vss",), (single,)))
+                (x,) = [s for s in self.statements if isinstance(s, TwoCuts)]
+                self.assertEqual(
+                    (x.at, x.along), ((two, "vdd_right@strap.vdd.top-vdd_right"), "x")
+                )
+                metals = {"m1", "m2", "m3"}
+
+                def cuts(via: str) -> list[Shape]:
+                    return [
+                        shape
+                        for owner, shape in self.drawn.shapes
+                        if owner == via and shape.layer not in metals
+                    ]
+
+                self.assertEqual(len(cuts(single)), 1)
+                self.assertEqual(len(cuts(free)), 2)
+                # Two cuts side by side along the rail, at one height.
+                first, second = cuts(two)
+                self.assertEqual(first.rect.y0, second.rect.y0)
+                self.assertNotEqual(first.rect.x0, second.rect.x0)
+
     def test_a_spacing_and_a_width_lower_as_the_graph_holds_them(self) -> None:
         for pdk in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=pdk):
@@ -1155,6 +1192,7 @@ def main() -> None:
         "--straps",
         "--rail_landings",
         "--rail_landing_brackets",
+        "--rail_landing_cuts",
         "--passive_straps",
         "--over_shared",
         "--part_over_outer",

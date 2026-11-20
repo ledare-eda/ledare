@@ -1090,6 +1090,8 @@ strap(
     layer: F<Layer>? = "m1",
     cuts: F<Cuts>? = None,
 ) -> Strap
+
+via(rail: Ref<Rail>, *, cuts: F<Cuts>? = None)   # in a strap's joins
 ```
 
 A strap is straight wire that takes no track. It joins things that stand in one
@@ -1123,6 +1125,14 @@ with the strap's other joins on one side of it; one with joins on both sides, or
 with none, has no such end, and a strap is written for each side. One end of a
 rail takes one strap: a second would put its via where the first's stands, so
 the joins of both are listed in one strap.
+
+`via(rail, cuts = )` among a strap's joins is that landing, written so where it
+says something of its own via, the room for its cuts, as `via(column, cuts = )`
+is a join with a column (see [Stating a choice](#stating-a-choice)): the voltage
+divider's vss keeps one cut on gf180mcuD where its strap lands on the row's
+body, `via(body, cuts = "one" if gf180 else None)`. Without `cuts` it is written
+as the rail's bare name, and reads as it. It takes no label: no statement names
+a landing, which its end holds already.
 
 ### Edges and pins
 
@@ -1389,9 +1399,9 @@ between two things is a statement that names both.
 
 | Written | Says |
 | -- | -- |
-| `cuts = "one"` on a `contacts`, `gate` or `via` join | That via has room for one cut: today's `single_cuts` at that via. On a part's join, its part's vias alone. |
+| `cuts = "one"` on a `contacts`, `gate` or `via` join | That via has room for one cut: today's `single_cuts` at that via. On a part's join, its part's vias alone; on a strap's `via(rail)`, its landing's via on the rail. |
 | `cuts = "two_x"`, `cuts = "two_y"` on such a join | Room for two cuts, side by side left to right or one above the other: today's `two_cuts` at that via, `along = "x"` or `"y"`. |
-| `cuts = ` on a wire, rail or strap | The same of each of its joins with columns. |
+| `cuts = ` on a wire, rail or strap | The same of each of its joins with columns, and a strap's of its landings on rails too. A rail's says nothing of the straps that land on it. |
 | `single_cuts(nets)` | Every via of those nets has room for one cut: today's `single_cuts(nets)`. |
 | `left_of(a, b, layers = [...])` | `a` stands left of `b`, on those layers; without `layers`, on every layer that both have metal on. |
 | `left_of(c, inner(contact_set(left(r), net)))` | Column `c` stands left of each contact that the set or the part names, on every layer. |
@@ -1892,8 +1902,8 @@ as it is, and its diagnostics fail both.
 - Parentheses where Python's precedences need them to keep the formula as read,
   around an `and`, an `or` or an `if` that is an operand of `and` or `or`
   (`a or (b and c)`), and around a formula that is broken (below).
-- A `via(column)` that has no keyword and no label is written as the bare
-  column.
+- A `via(column)` or a strap's `via(rail)` that has no keyword and no label is
+  written as the bare column or rail.
 - A table's keys in alphabetical order, whatever its key: the formatter reads a
   file without its block's descriptor. A table that doesn't fit on one line is
   broken as a dict is, its key after the closing brace: `}[pdk()]`.

@@ -275,9 +275,6 @@ voltage_divider on gf180mcuD: each head left by two landings
   diagram: net via of vss m1-m2 m2-m3 by chain.R2.b
   diagram: net vin segments on m3
 
-voltage_divider on gf180mcuD: vss's single cut at the rail's landing
-  picture: states single_cuts at via of vss m1-m2 by chain.rail
-
 voltage_divider_units2_2 on gf180mcuD: each head left by two landings
   picture: net via of bottom1 m1-m2 by chain.R2.b ×2
   picture: net via of bottom1 m1-m2 by chain.R3.a ×2
@@ -297,6 +294,3 @@ voltage_divider_units2_2 on gf180mcuD: each head left by two landings
   diagram: net via of vin m1-m2 m2-m3 by chain.R0.a
   diagram: net via of vss m1-m2 m2-m3 by chain.R3.b
   diagram: net vin segments on m3
-
-voltage_divider_units2_2 on gf180mcuD: vss's single cut at the rail's landing
-  picture: states single_cuts at via of vss m1-m2 by chain.rail

@@ -31,7 +31,7 @@ use std::collections::BTreeMap;
 
 use graph_rust_proto::ledare::routing::{Junction, node, segment};
 use stick_frontend::variant::{
-    Edge, Id, Item, Join, Line, Pin, Place, Point, RailJoin, Set, Strap, StrapJoin,
+    Edge, Id, Item, Join, Landing, Line, Pin, Place, Point, RailJoin, Set, Strap, StrapJoin,
 };
 
 use super::run::{Made, Part, Run};
@@ -550,8 +550,8 @@ impl<'a> Expander<'a> {
                                         range: g.range,
                                     },
                                     StrapJoin::Via(via) => Part::Column(*via),
-                                    StrapJoin::Rail(rail) => {
-                                        Part::Rail(*rail, strap.landing_end(k - 1))
+                                    StrapJoin::Rail(Landing { rail, range, .. }) => {
+                                        Part::Rail(*rail, strap.landing_end(k - 1), *range)
                                     }
                                 }
                             })
@@ -575,7 +575,7 @@ impl<'a> Expander<'a> {
                 let mut bands: Vec<Id> = Vec::new();
                 for join in strap.joins.iter().flat_map(Item::joins) {
                     let band = match join {
-                        StrapJoin::Rail(rail) => *rail,
+                        StrapJoin::Rail(Landing { rail, .. }) => *rail,
                         StrapJoin::Contacts(c) => c.of.band,
                         StrapJoin::Gate(g) => g.of.band,
                         StrapJoin::Via(_) => continue,

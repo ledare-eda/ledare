@@ -34,7 +34,7 @@ layout(
                 strap("vss", contacts(chain, "vss"), vss_pin, layer = end_layer),
                 strap(
                     "vss",
-                    body,
+                    via(body, cuts = "one" if gf180 else None),
                     via(vss_pin, cuts = None if gf180 or two_below else "one"),
                     layer = "m2",
                 ),

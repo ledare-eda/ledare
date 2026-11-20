@@ -102,8 +102,8 @@ use graph_rust_proto::ledare::routing::{
 };
 use placed_rust_proto::ledare::rows::{Contact, Row, Rows, contact::Kind, object::Role};
 use stick_frontend::variant::{
-    ColumnsEntry, ContactSet, Def, Edge, Half, Id, Item, Join, Of, Part, Point, Side, Strap,
-    StrapJoin, Variant,
+    ColumnsEntry, ContactSet, Def, Edge, Half, Id, Item, Join, Landing, Of, Part, Point, Side,
+    Strap, StrapJoin, Variant,
 };
 use stick_frontend::{Diagnostic, Facts, Span};
 
@@ -640,7 +640,7 @@ impl<'a> Expander<'a> {
     /// A join in a strap's name.
     fn strap_join_name(&self, join: &StrapJoin) -> String {
         match join {
-            StrapJoin::Rail(rail) => self.label(*rail),
+            StrapJoin::Rail(Landing { rail, .. }) => self.label(*rail),
             StrapJoin::Via(via) => self.via_name(*via),
             StrapJoin::Contacts(contacts) => self.of_name(&contacts.of),
             StrapJoin::Gate(gate) => format!("{}.gate", self.of_name(&gate.of)),

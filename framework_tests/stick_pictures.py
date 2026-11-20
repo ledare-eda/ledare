@@ -846,20 +846,6 @@ EXPECTED: tuple[Difference, ...] = (
             r"net vin segments on m3",
         ),
     ),
-    Difference(
-        "vss's single cut at the rail's landing",
-        "On gf180mcuD the parameters keep one cut at the landing of "
-        "vss's m2 feed on the substrate tap's rail (`single_cuts` at "
-        "chain.landing, gf180mcuD.txtpb, f2264449b, before the "
-        "transcription). `cuts` on a strap or a rail says it of its joins "
-        'with columns only (stick_format.md, "Stating a choice"), so no '
-        "diagram can state a strap's landing on a rail single yet.",
-        tuple(
-            f"{name} on gf180mcuD"
-            for name in ("voltage_divider", "voltage_divider_units2_2")
-        ),
-        picture=(r"states single_cuts at via of vss m1-m2 by chain\.rail",),
-    ),
 )
 
 # The variants whose layout draws no picture, each with its reason: the

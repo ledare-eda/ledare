@@ -339,7 +339,7 @@ fn grounded(ix: &Index, by: &str) -> BTreeSet<Id> {
             .iter()
             .flat_map(Item::joins)
             .flat_map(|j| match j {
-                StrapJoin::Rail(rail) => vec![Node::Thing(*rail)],
+                StrapJoin::Rail(Landing { rail, .. }) => vec![Node::Thing(*rail)],
                 StrapJoin::Via(via) => vec![Node::Thing(v.via(*via).column)],
                 StrapJoin::Contacts(c) => sets(ix, c.of, false),
                 StrapJoin::Gate(g) => sets(ix, g.of, true),

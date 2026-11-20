@@ -207,6 +207,19 @@ impl<'a> Builder<'a> {
     }
 
     fn collect(&mut self, document: &Document) {
+        // The rails' labels, which a strap's `via` may name.
+        let rails: BTreeSet<&str> = document
+            .layout
+            .frames
+            .iter()
+            .flat_map(|frame| &frame.thing.rows)
+            .filter_map(|entry| match entry {
+                doc::RowsEntry::Rail(rail) => rail.label.as_ref(),
+                doc::RowsEntry::Resistors(row) => row.thing.body.label.as_ref(),
+                _ => None,
+            })
+            .map(|label| label.value.as_str())
+            .collect();
         // A frame's index is its place among the frames that exist, as
         // `Variant::frames` holds them.
         let mut index = 0;
@@ -271,7 +284,7 @@ impl<'a> Builder<'a> {
                 }
             }
             for strap in &f.straps {
-                self.collect_strap_vias(strap, Some(index));
+                self.collect_strap_vias(strap, Some(index), &rails);
             }
             if self.frame_exists {
                 index += 1;
@@ -279,7 +292,7 @@ impl<'a> Builder<'a> {
         }
         self.frame_exists = true;
         for strap in &document.layout.straps {
-            self.collect_strap_vias(strap, None);
+            self.collect_strap_vias(strap, None, &rails);
         }
         // At most one of a label's definitions exists.
         for (name, slots) in &self.labels {
@@ -334,11 +347,20 @@ impl<'a> Builder<'a> {
         }
     }
 
-    fn collect_strap_vias(&mut self, strap: &doc::Strap, frame: Option<usize>) {
+    /// A strap's vias of columns; an unlabelled `via` of a rail, one of
+    /// `rails`, is the strap's landing on it, no thing of its own.
+    fn collect_strap_vias(
+        &mut self,
+        strap: &doc::Strap,
+        frame: Option<usize>,
+        rails: &BTreeSet<&str>,
+    ) {
         let exists = self.exists(&strap.entry);
         for item in &strap.joins {
             for join in joins(item) {
-                if let doc::StrapJoin::Via(via) = join {
+                if let doc::StrapJoin::Via(via) = join
+                    && (via.label.is_some() || !rails.contains(via.thing.column.name.as_str()))
+                {
                     self.slot(Kind::Via, &via.label, via.range, exists, frame);
                 }
             }
@@ -1155,7 +1177,12 @@ impl<'a> Builder<'a> {
         }
     }
 
-    fn via(&mut self, via: &Labelled<doc::Via>, of: Option<Id>, outer: Option<Cuts>) -> Option<Id> {
+    fn via<K: RefKind>(
+        &mut self,
+        via: &Labelled<doc::Via<K>>,
+        of: Option<Id>,
+        outer: Option<Cuts>,
+    ) -> Option<Id> {
         let id = self.defined(via.range);
         let column = self.reference(&via.thing.column)?;
         let cuts = self.cuts(&via.thing.cuts).or(outer);
@@ -1275,7 +1302,11 @@ impl<'a> Builder<'a> {
                             continue;
                         };
                         if self.kind_of(id) == Kind::Rail {
-                            Some(StrapJoin::Rail(id))
+                            Some(StrapJoin::Rail(Landing {
+                                rail: id,
+                                cuts,
+                                range: name.range,
+                            }))
                         } else {
                             Some(StrapJoin::Via(self.bare_via(
                                 name.range,
@@ -1287,6 +1318,18 @@ impl<'a> Builder<'a> {
                                 },
                             )))
                         }
+                    }
+                    // An unlabelled `via` of a rail, which the first pass
+                    // doesn't collect: the strap's landing on it.
+                    doc::StrapJoin::Via(via) if !self.by_range.contains_key(&via.range) => {
+                        let Some(rail) = self.reference(&via.thing.column) else {
+                            continue;
+                        };
+                        Some(StrapJoin::Rail(Landing {
+                            rail,
+                            cuts: self.cuts(&via.thing.cuts).or(cuts),
+                            range: via.range,
+                        }))
                     }
                     doc::StrapJoin::Via(via) => self.via(via, None, cuts).map(StrapJoin::Via),
                     doc::StrapJoin::Contacts(contacts) => {

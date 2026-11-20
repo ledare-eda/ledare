@@ -4871,6 +4871,106 @@ provenance:
   native.ground.rail: rail_landing_brackets.stk:15:17: the rail of `ground`, as the rows place it
   row.ground: rail_landing_brackets.stk:15:17: the bound of `ground`, as the rows place it
 
+== rail_landing_cuts.stk
+nodes:
+  boundary vss_left.bottom on m3 side BOTTOM
+  boundary vdd_right.top on m3 side TOP
+  boundary vss_right.bottom on m3 side BOTTOM
+  pin load.vdd.sd.3 source load.vdd.sd.3 native_area auto
+  pin top/load.vdd.sd.3 source top.rail native_area off
+  pin load.vdd.sd.4 source load.vdd.sd.4 native_area auto
+  pin top/load.vdd.sd.4 source top.rail native_area off
+  pin load.vdd.sd.5 source load.vdd.sd.5 native_area auto
+  pin top/load.vdd.sd.5 source top.rail native_area off
+  pin tail.vss.sd.2 source tail.vss.sd.2 native_area auto
+  pin ground/tail.vss.sd.2 source ground.rail native_area off
+  pin tail.vss.sd.3 source tail.vss.sd.3 native_area auto
+  pin ground/tail.vss.sd.3 source ground.rail native_area off
+  pin strap.vdd.top-vdd_right/top.pin source top.rail native_area off
+  via strap.vdd.top-vdd_right/top m1 to m2 at strap.vdd.top-vdd_right/top.pin
+  via vdd_right@strap.vdd.top-vdd_right m2 to m3
+  via vss_left@strap.vss.vss_left-ground m2 to m3
+  pin strap.vss.vss_left-ground/ground.pin source ground.rail native_area off
+  via strap.vss.vss_left-ground/ground m1 to m2 at strap.vss.vss_left-ground/ground.pin
+  pin strap.vss.ground-vss_right/ground.pin source ground.rail native_area off
+  via strap.vss.ground-vss_right/ground m1 to m2 at strap.vss.ground-vss_right/ground.pin
+  via vss_right@strap.vss.ground-vss_right m2 to m3
+segments:
+  vss_left/bottom-ground on m3: vss_left.bottom up to vss_left@strap.vss.vss_left-ground
+  vdd_right/top-top on m3: vdd_right@strap.vdd.top-vdd_right up to vdd_right.top
+  vss_right/bottom-ground on m3: vss_right.bottom up to vss_right@strap.vss.ground-vss_right
+  top/load.vdd.sd.3.strap on m1: load.vdd.sd.3 up to top/load.vdd.sd.3
+  top/load.vdd.sd.4.strap on m1: load.vdd.sd.4 up to top/load.vdd.sd.4
+  top/load.vdd.sd.5.strap on m1: load.vdd.sd.5 up to top/load.vdd.sd.5
+  ground/tail.vss.sd.2.strap on m1: tail.vss.sd.2 down to ground/tail.vss.sd.2
+  ground/tail.vss.sd.3.strap on m1: tail.vss.sd.3 down to ground/tail.vss.sd.3
+  strap.vdd.top-vdd_right/top-vdd_right on m2: strap.vdd.top-vdd_right/top right to vdd_right@strap.vdd.top-vdd_right
+  strap.vss.vss_left-ground/vss_left-ground on m2: vss_left@strap.vss.vss_left-ground right to strap.vss.vss_left-ground/ground
+  strap.vss.ground-vss_right/ground-vss_right on m2: strap.vss.ground-vss_right/ground right to vss_right@strap.vss.ground-vss_right
+accesses:
+exports:
+  vss at vss_left/bottom-ground
+  vdd at vdd_right/top-top
+orders:
+  left_of(vss_left, vss_right)/vss_left/bottom-ground/vss_right/bottom-ground: vss_left/bottom-ground left of vss_right/bottom-ground on m3, own, labelled left_of(vss_left, vss_right)
+  left_of(vss_left, vss_right)/vss_left@strap.vss.vss_left-ground/vss_right@strap.vss.ground-vss_right: vss_left@strap.vss.vss_left-ground left of vss_right@strap.vss.ground-vss_right on m2, own, labelled left_of(vss_left, vss_right)
+  left_of(vss_left, ground)/vss_left/bottom-ground/row.ground: vss_left/bottom-ground left of row.ground, own, labelled left_of(vss_left, ground)
+  left_of(top, vdd_right)/row.top/vdd_right/top-top: row.top left of vdd_right/top-top, own, labelled left_of(top, vdd_right)
+  left_of(ground, vss_right)/row.ground/vss_right/bottom-ground: row.ground left of vss_right/bottom-ground, own, labelled left_of(ground, vss_right)
+withins:
+  right_end(top)/strap.vdd.top-vdd_right/top: strap.vdd.top-vdd_right/top within native.top.rail, at its right end on m1, labelled right_end(top)
+  left_end(ground)/strap.vss.vss_left-ground/ground: strap.vss.vss_left-ground/ground within native.ground.rail, at its left end on m1, labelled left_end(ground)
+  right_end(ground)/strap.vss.ground-vss_right/ground: strap.vss.ground-vss_right/ground within native.ground.rail, at its right end on m1, labelled right_end(ground)
+statements:
+  two cuts along x at [strap.vdd.top-vdd_right/top, vdd_right@strap.vdd.top-vdd_right]
+  single cuts [vss] at [strap.vss.vss_left-ground/ground]: the block's stick diagram states it; the block's BUILD gives the reason
+provenance:
+  vss_left.bottom: rail_landing_cuts.stk:5:17: the end of `vss_left` at the cell's bottom edge
+  vdd_right.top: rail_landing_cuts.stk:8:17: the end of `vdd_right` at the cell's top edge
+  vss_right.bottom: rail_landing_cuts.stk:9:17: the end of `vss_right` at the cell's bottom edge
+  load.vdd.sd.3: rail_landing_cuts.stk:12:36: one of `load`'s contacts of "vdd"
+  top/load.vdd.sd.3: rail_landing_cuts.stk:12:36: the pin of `top` where one of `load`'s contacts of "vdd" is strapped to it
+  load.vdd.sd.4: rail_landing_cuts.stk:12:36: one of `load`'s contacts of "vdd"
+  top/load.vdd.sd.4: rail_landing_cuts.stk:12:36: the pin of `top` where one of `load`'s contacts of "vdd" is strapped to it
+  load.vdd.sd.5: rail_landing_cuts.stk:12:36: one of `load`'s contacts of "vdd"
+  top/load.vdd.sd.5: rail_landing_cuts.stk:12:36: the pin of `top` where one of `load`'s contacts of "vdd" is strapped to it
+  tail.vss.sd.2: rail_landing_cuts.stk:16:39: one of `tail`'s contacts of "vss"
+  ground/tail.vss.sd.2: rail_landing_cuts.stk:16:39: the pin of `ground` where one of `tail`'s contacts of "vss" is strapped to it
+  tail.vss.sd.3: rail_landing_cuts.stk:16:39: one of `tail`'s contacts of "vss"
+  ground/tail.vss.sd.3: rail_landing_cuts.stk:16:39: the pin of `ground` where one of `tail`'s contacts of "vss" is strapped to it
+  strap.vdd.top-vdd_right/top.pin: rail_landing_cuts.stk:19:17: the pin where the strap strap.vdd.top-vdd_right lands on `top`
+  strap.vdd.top-vdd_right/top: rail_landing_cuts.stk:19:17: the via where the strap strap.vdd.top-vdd_right lands on `top`
+  vdd_right@strap.vdd.top-vdd_right: rail_landing_cuts.stk:19:35: the via where `vdd_right` joins the strap strap.vdd.top-vdd_right
+  vss_left@strap.vss.vss_left-ground: rail_landing_cuts.stk:20:30: the via where `vss_left` joins the strap strap.vss.vss_left-ground
+  strap.vss.vss_left-ground/ground.pin: rail_landing_cuts.stk:20:17: the pin where the strap strap.vss.vss_left-ground lands on `ground`
+  strap.vss.vss_left-ground/ground: rail_landing_cuts.stk:20:17: the via where the strap strap.vss.vss_left-ground lands on `ground`
+  strap.vss.ground-vss_right/ground.pin: rail_landing_cuts.stk:21:17: the pin where the strap strap.vss.ground-vss_right lands on `ground`
+  strap.vss.ground-vss_right/ground: rail_landing_cuts.stk:21:17: the via where the strap strap.vss.ground-vss_right lands on `ground`
+  vss_right@strap.vss.ground-vss_right: rail_landing_cuts.stk:21:38: the via where `vss_right` joins the strap strap.vss.ground-vss_right
+  vss_left/bottom-ground: rail_landing_cuts.stk:5:17: a piece of `vss_left`
+  vdd_right/top-top: rail_landing_cuts.stk:8:17: a piece of `vdd_right`
+  vss_right/bottom-ground: rail_landing_cuts.stk:9:17: a piece of `vss_right`
+  top/load.vdd.sd.3.strap: rail_landing_cuts.stk:12:36: the strap on m1 from one of `load`'s contacts of "vdd" to `top`
+  top/load.vdd.sd.4.strap: rail_landing_cuts.stk:12:36: the strap on m1 from one of `load`'s contacts of "vdd" to `top`
+  top/load.vdd.sd.5.strap: rail_landing_cuts.stk:12:36: the strap on m1 from one of `load`'s contacts of "vdd" to `top`
+  ground/tail.vss.sd.2.strap: rail_landing_cuts.stk:16:39: the strap on m1 from one of `tail`'s contacts of "vss" to `ground`
+  ground/tail.vss.sd.3.strap: rail_landing_cuts.stk:16:39: the strap on m1 from one of `tail`'s contacts of "vss" to `ground`
+  strap.vdd.top-vdd_right/top-vdd_right: rail_landing_cuts.stk:19:17: a piece of the strap strap.vdd.top-vdd_right
+  strap.vss.vss_left-ground/vss_left-ground: rail_landing_cuts.stk:20:17: a piece of the strap strap.vss.vss_left-ground
+  strap.vss.ground-vss_right/ground-vss_right: rail_landing_cuts.stk:21:17: a piece of the strap strap.vss.ground-vss_right
+  left_of(vss_left, vss_right)/vss_left/bottom-ground/vss_right/bottom-ground: rail_landing_cuts.stk:9:17: the order of `vss_left` left of `vss_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vss_left, vss_right)/vss_left@strap.vss.vss_left-ground/vss_right@strap.vss.ground-vss_right: rail_landing_cuts.stk:9:17: the order of `vss_left` left of `vss_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(vss_left, ground)/vss_left/bottom-ground/row.ground: rail_landing_cuts.stk:5:17: the order of `vss_left` left of the left end of `ground`, as `columns` writes them
+  left_of(top, vdd_right)/row.top/vdd_right/top-top: rail_landing_cuts.stk:8:17: the order of `vdd_right` right of the right end of `top`, as `columns` writes them
+  left_of(ground, vss_right)/row.ground/vss_right/bottom-ground: rail_landing_cuts.stk:9:17: the order of `vss_right` right of the right end of `ground`, as `columns` writes them
+  right_end(top)/strap.vdd.top-vdd_right/top: rail_landing_cuts.stk:19:17: the landing strap.vdd.top-vdd_right/top held at `top`'s right end, as the rows place it
+  left_end(ground)/strap.vss.vss_left-ground/ground: rail_landing_cuts.stk:20:17: the landing strap.vss.vss_left-ground/ground held at `ground`'s left end, as the rows place it
+  right_end(ground)/strap.vss.ground-vss_right/ground: rail_landing_cuts.stk:21:17: the landing strap.vss.ground-vss_right/ground held at `ground`'s right end, as the rows place it
+  native.top.rail: rail_landing_cuts.stk:12:17: the rail of `top`, as the rows place it
+  native.ground.rail: rail_landing_cuts.stk:16:17: the rail of `ground`, as the rows place it
+  row.ground: rail_landing_cuts.stk:16:17: the bound of `ground`, as the rows place it
+  row.top: rail_landing_cuts.stk:12:17: the bound of `top`, as the rows place it
+
 == rail_landings.stk
 nodes:
   boundary vss_left.bottom on m3 side BOTTOM

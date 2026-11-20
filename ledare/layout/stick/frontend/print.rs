@@ -431,7 +431,7 @@ fn capacitors(row: &Capacitors) -> P {
     )
 }
 
-fn via(via: &Labelled<Via>) -> P {
+fn via<K>(via: &Labelled<Via<K>>) -> P {
     labelled(
         &via.label,
         call(

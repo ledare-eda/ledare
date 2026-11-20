@@ -341,11 +341,13 @@ pub enum Join {
 }
 
 /// `via(column, cuts = ...)`: a join with a column, written so where it says
-/// something of its own via or a statement names it.
+/// something of its own via or a statement names it; in a strap's joins,
+/// `via(rail, cuts = ...)` too, the strap's landing on the rail, where it
+/// says something of the landing's via (`K` is `kinds::ColumnOrRail`).
 #[derive(Clone, Debug, PartialEq)]
-pub struct Via {
-    /// The column.
-    pub column: Ref<kinds::Column>,
+pub struct Via<K = kinds::Column> {
+    /// The column, or in a strap's joins the column or the rail.
+    pub column: Ref<K>,
     /// The room for cuts.
     pub cuts: Option<Formula<Option<types::Cuts>>>,
     /// The call.
@@ -525,8 +527,9 @@ pub struct Strap {
 pub enum StrapJoin {
     /// A column or a rail.
     Name(Ref<kinds::ColumnOrRail>),
-    /// `via(column, ...)`.
-    Via(Labelled<Via>),
+    /// `via(column, ...)`, or unlabelled `via(rail, cuts = ...)`, the
+    /// strap's landing on the rail.
+    Via(Labelled<Via<kinds::ColumnOrRail>>),
     /// `contacts(of, net)`.
     Contacts(Contacts),
     /// `gate(of, net)`.

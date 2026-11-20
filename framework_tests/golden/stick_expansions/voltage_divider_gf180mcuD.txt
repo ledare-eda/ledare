@@ -52,6 +52,7 @@ withins:
   left_end(chain), out_pin, right_end(chain)/out_pin/chain-top: out_pin/chain-top within row.chain, by its points, labelled left_end(chain), out_pin, right_end(chain)
 statements:
   widened [out, top1, vin, vss] 460 nm
+  single cuts [vss] at [strap.vss.body-vss_pin/body]: the block's stick diagram states it; the block's BUILD gives the reason
 provenance:
   vin_pin.top: voltage_divider.stk:11:17: the end of `vin_pin` at the cell's top edge
   vin_pin.bottom: voltage_divider.stk:11:17: the end of `vin_pin` at the cell's bottom edge

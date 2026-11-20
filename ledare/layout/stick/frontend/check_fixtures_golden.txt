@@ -345,6 +345,27 @@ groups.stk:32:9: "inp"'s image under the schematic's pairs, "inn", needs the sam
         least_spaces(nets = ["inp"], layers = ["m4"], why = "inp's, but not inn's"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== landing_cuts.stk
+passes on: 
+landing_cuts.stk:18:17: this join states cuts = "one", where its image under mirror_x, "vss" at `ground`'s right end, states no `cuts`: a via and its image say the same (in gf180mcuD, sky130A)
+                strap("vss", a, via(ground, cuts = "one"), layer = "m2"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+landing_cuts.stk:20:37: "vdd" keeps single cuts by `single_cuts`, so its joins state no `cuts` (in gf180mcuD, sky130A)
+                strap("vdd", vdd_a, via(top, cuts = "two_x"), layer = "m2"),
+                                    ^^^^^^^^^^^^^^^^^^^^^^^^
+landing_cuts.stk:21:30: "vdd" keeps single cuts by `single_cuts`, so its joins state no `cuts` (in gf180mcuD, sky130A)
+                strap("vdd", top, vdd_b, layer = "m2", cuts = "two_x"),
+                             ^^^
+landing_cuts.stk:21:35: "vdd" keeps single cuts by `single_cuts`, so its joins state no `cuts` (in gf180mcuD, sky130A)
+                strap("vdd", top, vdd_b, layer = "m2", cuts = "two_x"),
+                                  ^^^^^
+landing_cuts.stk:21:35: this join states cuts = "two_x", where its image under mirror_x, "vdd" at `vdd_a` on `top`, states no `cuts`: a via and its image say the same (in gf180mcuD, sky130A)
+                strap("vdd", top, vdd_b, layer = "m2", cuts = "two_x"),
+                                  ^^^^^
+
+== landing_cuts_alike.stk
+passes on: gf180mcuD, sky130A
+
 == landings.stk
 passes on: gf180mcuD, sky130A
 
