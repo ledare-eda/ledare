@@ -29,65 +29,70 @@ file `<spec>.spec`, ..."), or, until its port, `<block>_bench.py` and
 `<block>_spec.py`; and its layout is `<block>_layout.py`, `<block>.stk`, its
 stick diagram, or `<block>.stk.star`, its procedural layout; with their tests,
 beside the proto of its parameters and requirements and their files
-(`parameters/`, `requirements/`). Ledare accepts a block with only a schematic,
-a bench and a spec (`ledare_block` without `layout_py`, and its variants with
-`has_layout = False`), which is useful work, though not silicon-ready: it has
-the checks before layout, its sweep stops before layout, and its spec bounds its
-power, and its area once it has a layout (specs.md); the blocks in blocks have
-layouts, as examples. A block with a layout places its children's cells, as
-their own tests check them, so each of its children has a layout too: its
-parameters, which every target of it reads, fail to build, naming the child and
-both fixes (a layout for the child, or none for the parent), for one without. A
-layout's routing pictures are in its layout's file. A block that keeps another
-layout, its circuit drawn another way, keeps it as a technique that its layout's
-parameters choose, an enum (the StrongARM's `output_crossing`), which a sweep
-can vary, and checks it as a `ledare_variant` that chooses it, whose whole suite
-runs, as "A block at other sizes, or for another use, is a variant of it; ..."
-(schematics.md) takes a layout that the block's layout generator draws. A layout
-of another kind than the block's, a procedural layout beside its pictures, is a
-block of its own over the same schematic, spec and parameters' message, as a
-block's layout is one kind (the double tail's and the voltage divider's, "The
-double tail's procedural layout is a block of its own, ..."). Its layout
-generator is one, `<block>_layout.py`, which holds the pictures of each
-technique, as they belong to the layout that draws them; a construction in
-Python long enough to read better apart is in a file of its own,
-`<block>_<name>_layout.py`, which the layout imports and which imports nothing
-of the layout's, as the layout gives it what it places. A variant may leave its
-spec's Monte Carlo and gradients unsimulated, which marks it unfinished
-(specs.md, "A target may leave its spec's tests of Monte Carlo samples ..."),
-and state its own schedule (`simulations`). The tests are a file per layout
-file, the alternative's beside the default's where they are written against
-them, as the StrongARM's are. The tests of Ledare on a block's pictures are in
-`framework_tests` (below), where each layout file with pictures has its own
-`assert_edits_keep_routing` call, as the check asks that every picture of one
-module be used (pictures.md, "Reading and editing"). A variant of its parameters
-that the block qualifies is a `ledare_block` with `parameters` that runs the
-whole spec, as the current mirror's are, and a sweep explores the rest. Another
-module needs a reason that these files can't meet. A layout that a better one
-replaces goes, with its comparisons: git keeps them. The blocks are examples of
-the API as well as its tests, and a new block copies their shape. *Rejected:* a
-picture module beside the layout, which splits one layout over two files and
-belongs to no layout; layout cases and check tests of a block's own, which a
-variant with the spec replaces; another layout that a block keeps checked by
-tests of its own, `layout_golden_test` given its generator,
-`layout_matching_test`, DRC and LVS tests in the block's package and, in !311,
-`layout_signoff_test`, as it was (each check was added one at a time, so the
-sign-off checks' was missing until !311, each drew the layout again, four times,
-and the checks that a variant gets, the electromigration test and the spec after
-layout among them, found what those didn't: the divider's construction over
-GF180MCU's limits, the four tracks over the block's ceiling on the clock's
-coupling; the user, 2026-10-31: "I see those alternative layouts as legit blocks
-still, it's strange to introduce alternative APIs for them"); a `ledare_block`
-of its own for each (a layout generator of its own, the use's requirements
-written again, and a technique that no sweep of the block can choose), of a
-layout that the block's layout generator draws; a layout generator per
-alternative, named by a variant (a variant runs its block's layout generator,
-which is what keeps it the block's); keeping a replaced layout to compare
-against; requiring a layout, as !171 did of a variant's block (work before
-layout is useful); a parent with a layout that draws a child without one itself,
-or leaves the error to its matching test (the cell would be one that no test of
-the child's draws, and the matching test's "place it as a child's target draws
-it" points at another fix).
+(`parameters/`, `requirements/`). A second block of a package that lays out the
+first's schematic another way, as `double_tail_procedural` lays out the double
+tail's, names its layout for the schematic: `double_tail.stk.star`, beside
+`double_tail_layout.py`, since the extension tells the layouts apart (the user's
+decision of 2026-11-20; rejected: the file named for its block,
+`double_tail_procedural.stk.star`, whose suffix says again what `.star` says).
+Ledare accepts a block with only a schematic, a bench and a spec (`ledare_block`
+without `layout_py`, and its variants with `has_layout = False`), which is
+useful work, though not silicon-ready: it has the checks before layout, its
+sweep stops before layout, and its spec bounds its power, and its area once it
+has a layout (specs.md); the blocks in blocks have layouts, as examples. A block
+with a layout places its children's cells, as their own tests check them, so
+each of its children has a layout too: its parameters, which every target of it
+reads, fail to build, naming the child and both fixes (a layout for the child,
+or none for the parent), for one without. A layout's routing pictures are in its
+layout's file. A block that keeps another layout, its circuit drawn another way,
+keeps it as a technique that its layout's parameters choose, an enum (the
+StrongARM's `output_crossing`), which a sweep can vary, and checks it as a
+`ledare_variant` that chooses it, whose whole suite runs, as "A block at other
+sizes, or for another use, is a variant of it; ..." (schematics.md) takes a
+layout that the block's layout generator draws. A layout of another kind than
+the block's, a procedural layout beside its pictures, is a block of its own over
+the same schematic, spec and parameters' message, as a block's layout is one
+kind (the double tail's and the voltage divider's, "The double tail's procedural
+layout is a block of its own, ..."). Its layout generator is one,
+`<block>_layout.py`, which holds the pictures of each technique, as they belong
+to the layout that draws them; a construction in Python long enough to read
+better apart is in a file of its own, `<block>_<name>_layout.py`, which the
+layout imports and which imports nothing of the layout's, as the layout gives it
+what it places. A variant may leave its spec's Monte Carlo and gradients
+unsimulated, which marks it unfinished (specs.md, "A target may leave its spec's
+tests of Monte Carlo samples ..."), and state its own schedule (`simulations`).
+The tests are a file per layout file, the alternative's beside the default's
+where they are written against them, as the StrongARM's are. The tests of Ledare
+on a block's pictures are in `framework_tests` (below), where each layout file
+with pictures has its own `assert_edits_keep_routing` call, as the check asks
+that every picture of one module be used (pictures.md, "Reading and editing"). A
+variant of its parameters that the block qualifies is a `ledare_block` with
+`parameters` that runs the whole spec, as the current mirror's are, and a sweep
+explores the rest. Another module needs a reason that these files can't meet. A
+layout that a better one replaces goes, with its comparisons: git keeps them.
+The blocks are examples of the API as well as its tests, and a new block copies
+their shape. *Rejected:* a picture module beside the layout, which splits one
+layout over two files and belongs to no layout; layout cases and check tests of
+a block's own, which a variant with the spec replaces; another layout that a
+block keeps checked by tests of its own, `layout_golden_test` given its
+generator, `layout_matching_test`, DRC and LVS tests in the block's package and,
+in !311, `layout_signoff_test`, as it was (each check was added one at a time,
+so the sign-off checks' was missing until !311, each drew the layout again, four
+times, and the checks that a variant gets, the electromigration test and the
+spec after layout among them, found what those didn't: the divider's
+construction over GF180MCU's limits, the four tracks over the block's ceiling on
+the clock's coupling; the user, 2026-10-31: "I see those alternative layouts as
+legit blocks still, it's strange to introduce alternative APIs for them"); a
+`ledare_block` of its own for each (a layout generator of its own, the use's
+requirements written again, and a technique that no sweep of the block can
+choose), of a layout that the block's layout generator draws; a layout generator
+per alternative, named by a variant (a variant runs its block's layout
+generator, which is what keeps it the block's); keeping a replaced layout to
+compare against; requiring a layout, as !171 did of a variant's block (work
+before layout is useful); a parent with a layout that draws a child without one
+itself, or leaves the error to its matching test (the cell would be one that no
+test of the child's draws, and the matching test's "place it as a child's target
+draws it" points at another fix).
 
 **A block's default layout is a routing picture wherever pictures can draw it;
 authored routing is a complement, kept as examples, and a procedural layout the
@@ -1665,19 +1670,19 @@ layout must meet rather than choose).
 `double_tail_procedural`, the example of routes that depend on the parameters,
 and Ledare's tests check those routes beyond its sizes (proposals/
 procedural_layouts.md, step 6b).** Its layout is a script,
-`double_tail_procedural.stk.star`, which the framework's actions draw with no
-Python of the block's (authored_routing.md, "Procedural layouts"): the
-construction that the double tail's pictures were drawn from, on the pictures'
-rows, which it declares as `place_double_tail` does, with routes that it chooses
-from the placed rows and the PDK's figures: a supply's via beside the rail's
-outer strap where the rail has room, else beyond the rail on an `m1` extension;
-the feedback's branches between the latch's gates where both minimum areas fit,
-else from the axis side; a ground joint where two rows' straps meet the rail at
-one x; reflections about corresponding extreme contacts, so that collected
-drains may have several; and, where the parameters choose the dummy switches,
-their clocks' routes ("The double tail's dummy switches are half its precharge
-switches and half its latch's tail, ..."). Only the first was beyond a picture,
-which can draw either landing but states one for every size
+`double_tail.stk.star`, which the framework's actions draw with no Python of the
+block's (authored_routing.md, "Procedural layouts"): the construction that the
+double tail's pictures were drawn from, on the pictures' rows, which it declares
+as `place_double_tail` does, with routes that it chooses from the placed rows
+and the PDK's figures: a supply's via beside the rail's outer strap where the
+rail has room, else beyond the rail on an `m1` extension; the feedback's
+branches between the latch's gates where both minimum areas fit, else from the
+axis side; a ground joint where two rows' straps meet the rail at one x;
+reflections about corresponding extreme contacts, so that collected drains may
+have several; and, where the parameters choose the dummy switches, their clocks'
+routes ("The double tail's dummy switches are half its precharge switches and
+half its latch's tail, ..."). Only the first was beyond a picture, which can
+draw either landing but states one for every size
 (proposals/routing_pictures.md, gap 17): the pictures, which land beside the
 outer strap, failed at the supply's via where the PMOS latch's or its tail's
 fingers double, which the rail left no room for beyond the PMOS row's outer
@@ -3031,13 +3036,13 @@ cells 3.7 and 3.0 % smaller on gf180mcuD (50.83 against 52.77 µm², 63.21 again
 with the same shortfalls of the matching check and the same electromigration
 ratios, every connection two cuts, and passes DRC, LVS and the unchanged spec
 after layout on both PDKs; its MR gives the tables. The pictures, with their
-layout module and `picture_explain`, are gone.
-`voltage_divider_procedural.stk.star` places the units in the pictures' row of
-resistors (`place_rows`, as `place_divider` does), joins them on the row's
-terminals (`chain.R0.a`, `chain.rail`), and writes the routing IR, which the
-framework's drawing step lowers on the row's pins and objects, with no Python of
-the block's (proposals/procedural_layouts.md, step 5b); it draws a chain of any
-length. The authored construction in Python that it replaced,
+layout module and `picture_explain`, are gone. `voltage_divider.stk.star` places
+the units in the pictures' row of resistors (`place_rows`, as `place_divider`
+does), joins them on the row's terminals (`chain.R0.a`, `chain.rail`), and
+writes the routing IR, which the framework's drawing step lowers on the row's
+pins and objects, with no Python of the block's
+(proposals/procedural_layouts.md, step 5b); it draws a chain of any length. The
+authored construction in Python that it replaced,
 `voltage_divider_authored_layout.py`, which wrote the same graph since it placed
 its units on the row (step 5a), was the block's test code (`testonly`), whose
 parity test held the script's graph, rows and statements to it byte for byte
