@@ -102,11 +102,14 @@ message SettlingResult {
   repeated Track steps = 4;
   repeated Group groups = 5;
   ledare.Quantity kick = 6 [(ledare.dimension) = "V"];
+  // A condition, which `is_true` holds true, of the step and of each track.
+  bool settled = 7;
 }
 
 message Track {
   repeated ledare.Quantity settling = 1 [(ledare.dimension) = "s"];
   ledare.Quantity error = 2 [(ledare.dimension) = "1"];
+  bool settled = 3;
 }
 
 message Group {

@@ -58,9 +58,9 @@ decision of 2026-11-19, 10;
 bench or a spec binds formulas at its top, ..."). Step 6 is under way: the
 voltage divider's, the current mirror's, the RC low-pass's, the power switch's,
 the folded cascode's, the preamplifiers', the Miller OTA's, the inverter's, the
-buffer's, the buck stage's, the current DAC's and the CDAC's benches and specs
-are data, each port's checks compared with its Python's check by check
-(`spec_comparison`) before its switch.
+buffer's, the buck stage's, the current DAC's, the CDAC's and the StrongARM's
+benches and specs are data, each port's checks compared with its Python's check
+by check (`spec_comparison`) before its switch.
 
 ## Why
 
@@ -653,9 +653,9 @@ subclass. Its roles are what an instance binds of its fixture.
 | LogicTransfer | the supply; points; inverting; the level whose crossing is the threshold, half the supply, or none, where the output equals the input | the swept source, whose value is the input's; out | `high`, `low`, `threshold` V, `gain` V/V | inverter, buffer |
 | EnergyPerCycle | the window, `start` and `end`; the supply's voltage; the transient's `step`, `stop` and `max_step` | the source whose charge it integrates | `energy` J | inverter, buffer, power_switch |
 | PropagationDelay | inverting; the level, half the supply; the transient's step, stop and most step | in, out | `rising`, `falling` s | inverter, buffer |
-| ComparatorCycles | the differences, a cycle each; the commit, a fraction of the supply up to which the kickback is read | the inputs' sources, stepped about their DC values; inp, inn; outp, outn; the supply, whose DC value is its voltage; the clock, whose pulse times the cycles, and the other clocks; the precharged nets inside the DUT, probes | repeated `ComparatorCycle`: input_difference and input_at_edge V, decision, decision_time s, reset_high and reset_low V, precharge_level V where nets are precharged, kickback V, residual and residual_magnitude V where an input repeats, energy J | double_tail, strongarm (built, before their ports) |
-| ComparatorOffset | span, steps | as ComparatorCycles' but the other clocks and the precharged nets | `offset` V, in the inputs' difference at the clock's edge | double_tail, strongarm (built, before their ports) |
-| RegenerationOffset | span, the first stage's; step, the later ones'; centred and centrings; fraction, of the supply at which the outputs are read; warm_up, the warm-up cycle's input in steps above the middle; a search of up to four stages | as ComparatorOffset's | `offset` V, in the inputs' difference at the clock's edge | double_tail, strongarm (built, before their ports) |
+| ComparatorCycles | the differences, a cycle each; the commit, a fraction of the supply up to which the kickback is read; the transient's step and integration, a test's or a script's, which a spec leaves unset | the inputs' sources, stepped about their DC values; inp, inn; outp, outn; the supply, whose DC value is its voltage; the clock, whose pulse times the cycles, and the other clocks; the precharged nets inside the DUT, probes | repeated `ComparatorCycle`: input_difference and input_at_edge V, decision, decided (whether it is the input's sign), decision_time s, reset_high and reset_low V, precharge_level V where nets are precharged, kickback V, residual and residual_magnitude V where an input repeats, energy J | strongarm; double_tail (built, before its port) |
+| ComparatorOffset | span, steps | as ComparatorCycles' but the other clocks and the precharged nets | `offset` V, in the inputs' difference at the clock's edge | strongarm; double_tail (built, before its port) |
+| RegenerationOffset | span, the first stage's; step, the later ones'; centred and centrings; fraction, of the supply at which the outputs are read; warm_up, the warm-up cycle's input in steps above the middle; a search of up to four stages | as ComparatorOffset's | `offset` V, in the inputs' difference at the clock's edge | strongarm; double_tail (built, before its port) |
 | SwitchedCapacitorStep | the plate's swing, which the bench computes of low, high and the sampling and feedback capacitors; the settling time; the tolerance | the stepped source, which it drives; out | `settling_rising`, `settling_falling` s, `slew_rising`, `slew_falling` V/s, `low`, `high` V, `time`, `output` (repeated doubles) | folded_cascode, miller_ota |
 | InputRecovery | period, large and small inputs, the steps' edge | inp, inn sources; outp, outn; the nets and probes that it bounds | `recovery` V; by node, least and greatest V | preamp, resistor_preamp |
 
@@ -693,7 +693,7 @@ action.
 | OutputCompliance | mirror_bank `output_curve` | The band around half the sweep in which an output's current stays; one user |
 | AmplifierSwing | ota `transfer_curve` | Where the open-loop gain is at least half its peak; one user |
 | InputCapacitance | rc_lowpass `input_capacitance` | The imaginary part of the input's current over 2πf; one user |
-| DecisionThreshold | strongarm `decision_threshold` | Three stages of scans, a bracket in the sources' difference; one user. Built before its port (blocks/strongarm/decision_threshold.py), its fixture, stimulus and decisions the library's comparators' |
+| DecisionThreshold | strongarm `decision_threshold` | Three stages of scans, a bracket in the sources' difference; one user (blocks/strongarm/decision_threshold.py), its fixture, stimulus and decisions the library's comparators' |
 
 ## Steps
 
@@ -1980,6 +1980,37 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    digits, ..."). At the switch its reports and tables were the same bytes, and
    no solver action reran; the docs' examples of a Python bench's fixture,
    preparation, reader and call builder, which were its, are the double tail's.
+
+   Ported: the StrongARM, its bench and spec as data, compared check by check
+   with its Python's before the switch, all 8 checks, its own and its four
+   tracks', on both PDKs before layout and after it, every record the Python's
+   but what the comparators' types move by rounding, which its comparison
+   listed: a cycle's energy, which ComparatorCycles integrates once, the
+   supply's and the clocks' currents summed, at most 4.8e-16 of it, and the
+   Monte Carlo offsets, which ComparatorOffset reads at the clock's edge, at
+   most 6.9e-14 of them. Its fixture is its Python's testbench, the comparator
+   clocked without pause, its inputs' sources piecewise linear, `pwl([...])`,
+   built at its port; its instances are the library's ComparatorCycles,
+   ComparatorOffset and RegenerationOffset and its own DecisionThreshold; its
+   decisions' check, `is_true(every(cycles.cycles.decided))`, the format's
+   functional check, built at its port, of ComparatorCycles' `decided`, the
+   Python's `_decided` (the user's decision of 2026-11-20;
+   [decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs),
+   "A functional check, the Python's `expect_true`, is `is_true(...)`, ...");
+   and its conditions sweep its own `common_mode`. The Python changed first, so
+   that both plan the same requests: its regeneration read the inputs at the
+   clock's edge, as RegenerationOffset does, where after layout a centring
+   stage's sources had stood an ulp or two from the type's, which reran two
+   solver actions and moved its gradients' figures to the type's, by 2.0e-9
+   relative at most. At the switch its reports were the comparison's, its tables
+   the same bytes, and no solver action reran. Its tests and its
+   characterization, which simulated the Python bench's testbench, run the
+   bench's instances as its spec's tests call them, at one condition, each alone
+   through its type (blocks/strongarm/bench_calls.py), a search through its
+   advances, as `data_run.answered_alone` runs one since its port, and its
+   history test and characterization at a step and an integration of their own,
+   which ComparatorCycles and DecisionThreshold take since its port; the
+   characterization's raw traces, which a type's result doesn't give, went.
 
    A port is two MRs, the data files and then the switch, each keeping every
    report's figures or naming each that it moves:

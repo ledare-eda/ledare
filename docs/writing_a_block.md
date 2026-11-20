@@ -877,7 +877,7 @@ cascode's offset from an operating point (its bench's `offset`, an
 AmplifierOffset), not a step search. A clocked comparator has no operating point
 to give it, and its step search over decisions is good to its step, 2 mV, where
 a gradient moves its offset by microvolts: its bench finds the offset from where
-the latch's regeneration starts instead (`StrongArmBench.regeneration_offset`,
+the latch's regeneration starts instead (the StrongARM's bench's `regeneration`,
 the library's RegenerationOffset, from `analysis.regeneration_offset`), with
 cycles centred on it, and a test of the type on the bench's fixture checks that
 under gradients, and with an offset 5 mV from zero, the decisions change within
@@ -918,20 +918,18 @@ block's limits and where they come from.
   first asks, and it is the same before and after layout, so a layout that
   outgrows its limit fails the spec test before DRC and LVS run; a layout that
   can't be drawn fails its layout action, and the spec checks fail to build. The
-  StrongARM stands on the capacitor array's top edge, so it is no wider than the
-  array's column, and no floorplan gives it more room than its cell had, with a
-  quarter more (`blocks/strongarm/strongarm_spec.py`):
+  double tail stands on the capacitor array's top edge, so it is no wider than
+  the array's column, and no floorplan gives it more room than its cell had,
+  with a quarter more (`blocks/double_tail/double_tail_spec.py`):
 
   ```python
   @spec()
   def test_area(self, condition: Condition) -> None:
+      """The width and area of the layout that the layout generator
+      draws."""
       size = self.layout_size()
-      expect(size.width, "width").at_most(
-          self.requirements.max_width
-      )
-      expect(size.area, "area").at_most(
-          self.requirements.max_area
-      )
+      expect(size.width, "width").at_most(self.requirements.max_width)
+      expect(size.area, "area").at_most(self.requirements.max_area)
   ```
 
   `layout_size()` gives quantities in meters and square meters; each length's
@@ -941,7 +939,7 @@ block's limits and where they come from.
   meets it. Where a limit is room that another block gives, both blocks'
   requirements take it from one place, a `.bzl` file that their BUILD files
   load, and the giver's spec holds it too: the column width of `SAR_ADC`
-  (`blocks/cdac/requirements/sar_adc.bzl`) is the StrongARM's `max_width` and
+  (`blocks/cdac/requirements/sar_adc.bzl`) is the comparators' `max_width` and
   the capacitor array's `min_width`, so that a narrower array can't leave the
   comparator a column that it no longer has. Datasheets and sweeps' tables give
   the limits in µm and µm². A block without a layout generator has no layout to
@@ -955,14 +953,14 @@ block's limits and where they come from.
   switches, the energy that a cycle takes from the supply, its current
   (`result.i("VDD")`) over the cycle of a transient (`analysis.integral`) at the
   supply's voltage, and for a clocked block from its clocks' drivers too, the
-  charge that each clock's source drives in (`StrongArmBench`); and for a block
-  without a supply, what it costs what drives it, the current that it draws
-  through its ports or the capacitance that it presents. A limit relative to the
-  parameters, such as the OTA's supply current within 20 % of its bias current
-  times 1 + `tail_ratio`, checks that the bias works, but a variant with twice
-  the bias passes it; keep it for that, and add the budget, as the OTA's spec
-  does (`supply_current_budget` in blocks/ota/ota.spec), 33 µA in its
-  requirement files, and a Python spec so:
+  charge that each clock's source drives in (ComparatorCycles' `other_clocks`);
+  and for a block without a supply, what it costs what drives it, the current
+  that it draws through its ports or the capacitance that it presents. A limit
+  relative to the parameters, such as the OTA's supply current within 20 % of
+  its bias current times 1 + `tail_ratio`, checks that the bias works, but a
+  variant with twice the bias passes it; keep it for that, and add the budget,
+  as the OTA's spec does (`supply_current_budget` in blocks/ota/ota.spec), 33 µA
+  in its requirement files, and a Python spec so:
 
   ```python
   expect(supply_current, "supply_current_budget").at_most(
@@ -975,7 +973,7 @@ block's limits and where they come from.
   that nothing else checks, bound it from below too, by what physics gives: a
   gate's cycle takes at least its load's C V², as the supply charges the load
   once, and a comparator's decision more than its output's load's
-  (`inverter.spec`, `strongarm_spec.py`).
+  (`inverter.spec`, `strongarm.spec`).
 
 Label them `area`, and `width` where a floorplan gives the room;
 `supply_current_budget` and `energy_budget`; for a block without a supply,

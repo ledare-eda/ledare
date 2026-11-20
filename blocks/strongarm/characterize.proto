@@ -19,8 +19,10 @@ message CharacterizationCase {
     EQUAL_CLOCK_AND_SUPPLIES = 3;
   }
   Intervention intervention = 5;
-  // Optional fixed inputs for raw output traces, shared across refinements.
-  repeated double trace_inputs_v = 6;
+  // The raw output traces of fixed inputs, which a type's result doesn't
+  // give: the threshold's measurement is the spec's instance's.
+  reserved 6;
+  reserved "trace_inputs_v";
   uint32 steps_per_period = 7; // zero means the production value, 400
   enum Integration {
     TRAPEZOIDAL = 0;
@@ -45,17 +47,7 @@ message CharacterizationResult {
   double lower_v = 6;
   double upper_v = 7;
   uint32 undecided = 8;
-  repeated OutputTrace traces = 9;
+  reserved 9;
+  reserved "traces";
   string error = 10;
-}
-
-message OutputTrace {
-  double input_v = 1;
-  // Native simulator samples relative to the evaluation edge, through the
-  // decision window. No interpolation or decimation hides possible ringing.
-  repeated double time_s = 2;
-  repeated double outp_v = 3;
-  repeated double outn_v = 4;
-  // The bench's decision at its exact sampling deadline, including undecided 0.
-  sint32 decision = 5;
 }

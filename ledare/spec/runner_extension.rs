@@ -96,7 +96,7 @@ mod _runner {
                 all.extend(tolerance.target.as_option());
                 all.extend(tolerance.tolerance.as_option());
             }
-            None => {}
+            Some(expectation::Limit::IsTrue(_)) | None => {}
         }
         all
     }

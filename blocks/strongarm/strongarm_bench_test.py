@@ -1,92 +1,108 @@
-"""Tests of the StrongARM's bench and spec that its measurement types'
-tests don't hold: that the bench makes clkb as late as it is told, and
-that the spec's systematic offset holds both ends of the threshold's
-bracket and its width. The bench's measurements are the types', whose
-tests are strongarm_offsets_test.py's, on the bench's fixture, and
-strongarm_types_test.py's, which hold the bench to them."""
+"""Tests of the StrongARM's bench that its measurement types' tests don't
+hold: that the late-clkb test's fixture makes clkb as late as the
+requirements say, and the decisions' on time; and that the threshold's
+scans take a step and an integration of their own, as the characterization
+gives them, and the spec's where it gives none. No simulation. The bench's
+measurements are
+the types', whose tests are strongarm_offsets_test.py's and
+strongarm_history_test.py's, on the bench's fixture, as its spec's tests
+call them (bench_calls.py)."""
 
 from __future__ import annotations
 
 import unittest
-from dataclasses import replace
 
-from blocks.strongarm import strongarm_parameters
+from blocks.strongarm import bench_calls, strongarm_parameters
+from blocks.strongarm.decision_threshold import DecisionThreshold
+from blocks.strongarm.decision_threshold_pb2 import DecisionThresholdParameters
 from blocks.strongarm.strongarm import strongarm
-from blocks.strongarm.strongarm_bench import StrongArmBench, offset_bracket
-from blocks.strongarm.strongarm_spec import StrongArmSpec
 from ledare.pdk import pdk as pdk_lib
-from ledare.quantity.quantity import value_in
-from ledare.spec.conditions import Condition, nominal
-from ledare.spec.spec import record
-
-
-def _spec(pdk_name: str) -> tuple[StrongArmSpec, Condition]:
-    """The spec of the parameter files' schematic, and the nominal
-    condition."""
-    params = strongarm_parameters.parameters(pdk_name)
-    pdk = pdk_lib.load(pdk_name)
-    (condition,) = nominal.resolve(pdk)
-    requirements = strongarm_parameters.requirements(pdk_name)
-    spec = StrongArmSpec(strongarm(params, pdk), pdk, params, requirements=requirements)
-    return spec, condition
+from ledare.quantity.quantity import Quantity, value_in
+from ledare.sim.simulator import Tran
+from ledare.spec import data_spec
+from ledare.spec.conditions import Condition
+from ledare.spec.measurements import program
+from ledare.spec.measurements.protocol import fixture_of
 
 
 class ClkbTest(unittest.TestCase):
-    """The late-clkb test's bench makes clkb late, on which no other test
+    """The late-clkb test's fixture makes clkb late, on which no other test
     depends: without it, test_late_clkb would decide with clkb on time.
     That a cycle's energy counts the charge that clkb's source drives into
     the circuit is ComparatorCycles' (its `other_clocks`), which its tests
-    hold (ledare/spec/measurements/comparator_cycles_test.py), and the
-    bench's reading to it (strongarm_types_test.py)."""
+    hold (ledare/spec/measurements/comparator_cycles_test.py)."""
 
-    def _bench(self, delay: float) -> StrongArmBench:
-        pdk = pdk_lib.load("sky130A")
-        requirements = strongarm_parameters.requirements(pdk.name)
-        (condition,) = nominal.resolve(pdk)
-        return StrongArmBench(
-            strongarm(strongarm_parameters.parameters(pdk.name), pdk),
-            condition,
-            value_in(requirements.clock_period, "s"),
-            load_farads=value_in(requirements.load, "F"),
-            clkb_delay_s=delay,
+    def test_clkb_s_edges_are_as_late_as_the_requirements_say(self) -> None:
+        found = data_spec.found_of(bench_calls.SPEC)
+        for name in strongarm_parameters.PROCESSES:
+            pdk = pdk_lib.load(name)
+            params = strongarm_parameters.parameters(name)
+            required = strongarm_parameters.requirements(name)
+            block = bench_calls.under_test(params, pdk, strongarm(params, pdk))
+            condition = Condition(pdk, values=(("common_mode", 0.5, "1"),))
+            late = value_in(required.clkb_delay_period_fraction, "1") * value_in(
+                required.clock_period, "s"
+            )
+            for test, delay in (("test_decisions", 0.0), ("test_late_clkb", late)):
+                with self.subTest(pdk=name, test=test):
+                    requests = bench_calls.call(found, block, test, condition)
+                    (request,) = requests.requests
+                    fixture = fixture_of(
+                        requests.fixtures[request.fixture], requests.pdk
+                    )
+                    pulses = {
+                        d.name: d.voltage_source.value.pulse
+                        for d in fixture.testbench.module.netlist.devices
+                        if d.name in ("VCLK", "VCLKB")
+                    }
+                    clk, clkb = pulses["VCLK"], pulses["VCLKB"]
+                    self.assertAlmostEqual(
+                        clkb.delay_s - clk.delay_s, delay, delta=1e-15
+                    )
+                    # Its complement: high while clk is low, the same edges.
+                    self.assertEqual(
+                        (clkb.initial, clkb.pulsed), (clk.pulsed, clk.initial)
+                    )
+                    self.assertEqual(
+                        (clkb.rise_s, clkb.fall_s, clkb.width_s, clkb.period_s),
+                        (clk.rise_s, clk.fall_s, clk.width_s, clk.period_s),
+                    )
+
+
+class ThresholdStepTest(unittest.TestCase):
+    def test_the_scans_step_and_integration(self) -> None:
+        """The coarse scan, 41 cycles and a warm-up, at a 400th of the
+        clock's period by the trapezoidal rule, as the spec measures it, and
+        at a 1600th by Gear's integration, as the characterization may."""
+        found = data_spec.found_of(bench_calls.SPEC)
+        pdk = pdk_lib.load("gf180mcuD")
+        params = strongarm_parameters.parameters(pdk.name)
+        period = value_in(strongarm_parameters.requirements(pdk.name).clock_period, "s")
+        block = bench_calls.under_test(params, pdk, strongarm(params, pdk))
+        requests = bench_calls.call(
+            found,
+            block,
+            "test_systematic_offset",
+            Condition(pdk, values=(("common_mode", 0.5, "1"),)),
         )
-
-    def test_clkb_s_edges_are_as_late_as_the_bench_says(self) -> None:
-        for delay in (0.0, 10e-12):
-            with self.subTest(delay=delay):
-                module = self._bench(delay).clocked_testbench([5e-3, -5e-3], 0.9).module
-                pulses = {
-                    d.name: d.voltage_source.value.pulse
-                    for d in module.netlist.devices
-                    if d.name in ("VCLK", "VCLKB")
-                }
-                clk, clkb = pulses["VCLK"], pulses["VCLKB"]
-                self.assertAlmostEqual(clkb.delay_s - clk.delay_s, delay, delta=1e-15)
-                # Its complement: high while clk is low, the same edges.
-                self.assertEqual((clkb.initial, clkb.pulsed), (clk.pulsed, clk.initial))
-                self.assertEqual(
-                    (clkb.rise_s, clkb.fall_s, clkb.width_s, clkb.period_s),
-                    (clk.rise_s, clk.fall_s, clk.width_s, clk.period_s),
-                )
-
-
-class SystematicOffsetTest(unittest.TestCase):
-    def test_spec_uses_both_endpoints_and_reports_lost_precision(self) -> None:
-        spec, condition = _spec("gf180mcuD")
-        condition = replace(condition, values=(("common_mode", 0.5, "1"),))
+        refined = bench_calls.parameters_of(requests, DecisionThresholdParameters)
+        refined.max_step.CopyFrom(Quantity(value=period / 1600, unit="s"))
+        refined.gear = True
         cases = [
-            (offset_bracket(1.35e-3, 1.45e-3), []),
-            # Midpoint 1.45 mV is inside 1.5 mV, but the bracket is not.
-            (offset_bracket(1.35e-3, 1.55e-3), ["threshold_upper"]),
-            # A midpoint of zero does not hide a wide metastable gap.
-            (offset_bracket(-0.2e-3, 0.2e-3), ["threshold_half_width"]),
+            (requests, Tran(period / 400, period * 42, max_step_s=period / 400)),
+            (
+                bench_calls.with_parameters(requests, refined),
+                Tran(
+                    period / 1600, period * 42, max_step_s=period / 1600, method="gear"
+                ),
+            ),
         ]
-        for bracket, failed in cases:
-            with self.subTest(bracket=bracket):
-                recording = record("test_systematic_offset", condition)
-                spec.test_systematic_offset(condition, bracket)
+        for given, transient in cases:
+            with self.subTest(gear=transient.method):
+                (response,) = program.respond(DecisionThreshold(), given).responses
+                (simulation,) = response.planned.simulations
                 self.assertEqual(
-                    [m.label for m in recording.measurements if not m.passed], failed
+                    list(simulation.session.commands), [transient.command()]
                 )
 
 

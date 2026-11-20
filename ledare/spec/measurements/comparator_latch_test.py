@@ -201,6 +201,7 @@ class LatchTest(unittest.TestCase):
         for k, (cycle, difference) in enumerate(zip(found, sequence, strict=True)):
             with self.subTest(cycle=k):
                 self.assertEqual(cycle.decision, 1 if difference > 0 else -1)
+                self.assertTrue(cycle.decided)
                 self.assertLess(value_in(cycle.decision_time, "s"), _T / 2)
                 self.assertGreater(value_in(cycle.reset_low, "V"), 0.95 * _V)
                 self.assertGreater(value_in(cycle.precharge_level, "V"), 0.95 * _V)

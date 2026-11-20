@@ -22,6 +22,12 @@ message DecisionThresholdParameters {
   ledare.Source supply = 5;
   // The clock, whose pulse states the cycles' timing.
   ledare.Source clock = 6;
+  // The transient's time step and the most step that its solver takes, a
+  // 400th of the clock's period where unset, as the spec measures; and its
+  // integration, Gear's where `gear`, else the trapezoidal rule's, as
+  // ComparatorCycles takes them: what the characterization refines.
+  ledare.Quantity max_step = 7 [(ledare.dimension) = "s"];
+  bool gear = 8;
 }
 
 // The threshold's bracket, in the sources' difference.

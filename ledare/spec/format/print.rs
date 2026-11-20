@@ -271,7 +271,7 @@ fn charges(p: &P, charged: usize, found: &mut Vec<(Place, String)>) {
                 charges(value, charged + 1, found);
             }
         }
-        P::List(items) => {
+        P::List(items) | P::Tuple(items) => {
             for item in items {
                 charges(item, charged + 1, found);
             }
@@ -490,6 +490,8 @@ enum P {
     },
     /// `[items]`.
     List(Vec<P>),
+    /// `(items)`, a pair of a piecewise linear waveform's point.
+    Tuple(Vec<P>),
     /// `{"key": value}`, its keys quoted, broken even where it fits if
     /// `force`.
     Dict {
@@ -547,7 +549,7 @@ fn forced(p: &P) -> bool {
                 || args.iter().any(forced)
                 || keywords.iter().any(|(_, value)| forced(value))
         }
-        P::List(items) => items.iter().any(forced),
+        P::List(items) | P::Tuple(items) => items.iter().any(forced),
         P::Dict { entries, force } => {
             (*force && !entries.is_empty()) || entries.iter().any(|(_, value)| forced(value))
         }
@@ -602,6 +604,14 @@ fn fmt(p: &P, indent: &str, prefix: &str, suffix: &str) -> Vec<String> {
             lines.push(format!("{indent}]{suffix}"));
             lines
         }
+        P::Tuple(items) if !items.is_empty() => {
+            let mut lines = vec![format!("{indent}{prefix}(")];
+            for item in items {
+                lines.extend(fmt(item, &inner, "", ","));
+            }
+            lines.push(format!("{indent}){suffix}"));
+            lines
+        }
         P::Dict { entries, .. } if !entries.is_empty() => {
             let mut lines = vec![format!("{indent}{prefix}{{")];
             for (key, value) in entries {
@@ -640,6 +650,10 @@ fn flat(p: &P) -> String {
         }
         P::List(items) => format!(
             "[{}]",
+            items.iter().map(flat).collect::<Vec<_>>().join(", ")
+        ),
+        P::Tuple(items) => format!(
+            "({})",
             items.iter().map(flat).collect::<Vec<_>>().join(", ")
         ),
         P::Dict { entries, .. } => format!(
@@ -1177,6 +1191,16 @@ fn source_keywords(source: &Source) -> Keywords {
                 })
                 .done(),
         ),
+        source::Transient::Pwl(pwl) => call(
+            transient::PWL,
+            vec![P::List(
+                transient::pwl_points(pwl)
+                    .into_iter()
+                    .map(|(time, value)| P::Tuple(vec![expression(time), expression(value)]))
+                    .collect(),
+            )],
+            Vec::new(),
+        ),
     });
     Keywords::new()
         .some("ac", source.ac.as_option().map(expression))
@@ -1383,6 +1407,7 @@ fn measure(measure: &Measure) -> P {
 
 fn expectation(expectation: &Expectation) -> P {
     let (word, limits) = match &expectation.limit {
+        Some(expectation::Limit::IsTrue(_)) => ("is_true", Vec::new()),
         Some(expectation::Limit::AtLeast(limit)) => ("at_least", vec![expression(limit)]),
         Some(expectation::Limit::AtMost(limit)) => ("at_most", vec![expression(limit)]),
         Some(expectation::Limit::Between(range)) => (

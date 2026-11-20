@@ -29,8 +29,8 @@ use crate::model::{
     Activity, Argument, Axis, Bench, Binding, Case, ConditionOverride, Conditions, DcState,
     Drawing, Driver, Dut, Element, Expectation, Expression, Expressions, Fixture, FixtureParameter,
     FixtureUse, Flag, Formula, Gradients, Instance, Measure, MonteCarlo, Names, Numbers, Passive,
-    Place, Pulse, Range, Reason, Reference, References, Source, Spec, Sweep, Table, Test,
-    Tolerance, argument, axis, element, expectation, formula, measure, source,
+    Place, Pulse, Pwl, PwlPoint, Range, Reason, Reference, References, Source, Spec, Sweep, Table,
+    Test, Tolerance, argument, axis, element, expectation, formula, measure, source,
 };
 use crate::names::{self, Key};
 use crate::print;
@@ -1055,7 +1055,8 @@ impl<'t> Reader<'t> {
     }
 
     /// A source's waveform in a transient, `pulse(initial, pulsed, delay =
-    /// ..., rise = ..., fall = ..., width = ..., period = ...)` (transient.rs).
+    /// ..., rise = ..., fall = ..., width = ..., period = ...)` or
+    /// `pwl([(time, value), ...])` (transient.rs).
     fn transient(&mut self, expr: &Py) -> Option<source::Transient> {
         const PULSE: Signature = signature(
             2,
@@ -1068,7 +1069,10 @@ impl<'t> Reader<'t> {
                 (PULSE_TIMES[4], true),
             ],
         );
-        let (call, _) = self.call_of(expr, transient::TRANSIENTS, "a source's transient")?;
+        let (call, word) = self.call_of(expr, transient::TRANSIENTS, "a source's transient")?;
+        if word == transient::PWL {
+            return self.pwl(call);
+        }
         let bound = self.bind(call, &PULSE)?;
         let mut read = |expr: &Py| self.expression(expr, false);
         let initial = read(bound.positional[0]);
@@ -1083,6 +1087,61 @@ impl<'t> Reader<'t> {
             fall: fall?.into(),
             width: width?.into(),
             period: period?.into(),
+            ..Default::default()
+        })))
+    }
+
+    /// A piecewise linear waveform, `pwl([(time, value), ...])`: its one
+    /// argument a list of one point or more, each a pair in parentheses of
+    /// two expressions, its time and its value.
+    fn pwl(&mut self, call: &ExprCall) -> Option<source::Transient> {
+        const PWL: Signature = signature(1, 1, &[]);
+        const FORM: &str = "a list of (time, value) pairs, as [(q(\"0 s\"), q(\"0 V\")), (q(\"1 ns\"), q(\"1 V\"))]";
+        let bound = self.bind(call, &PWL)?;
+        let Py::List(list) = bound.positional[0] else {
+            return self.fail(
+                bound.positional[0].range(),
+                format!("a pwl's points are {FORM}"),
+            );
+        };
+        if list.elts.is_empty() {
+            return self.fail(
+                list.range,
+                format!("a pwl has a point at least: its points are {FORM}"),
+            );
+        }
+        let mut points = Vec::new();
+        let mut ok = true;
+        for item in &list.elts {
+            let pair = match item {
+                Py::Tuple(tuple) if tuple.parenthesized && tuple.elts.len() == 2 => tuple,
+                other => {
+                    self.error(
+                        other.range(),
+                        format!(
+                            "each of a pwl's points is a (time, value) pair: its points are {FORM}"
+                        ),
+                    );
+                    ok = false;
+                    continue;
+                }
+            };
+            let time = self.expression(&pair.elts[0], false);
+            let value = self.expression(&pair.elts[1], false);
+            match (time, value) {
+                (Some(time), Some(value)) => points.push(PwlPoint {
+                    time: time.into(),
+                    value: value.into(),
+                    ..Default::default()
+                }),
+                _ => ok = false,
+            }
+        }
+        if !ok {
+            return None;
+        }
+        Some(source::Transient::Pwl(Box::new(Pwl {
+            points,
             ..Default::default()
         })))
     }
@@ -1870,12 +1929,13 @@ impl<'t> Reader<'t> {
             "between",
             "within",
             "within_relative",
+            "is_true",
         ];
         let (call, form) = self.call_of(expr, FORMS, "an expectation")?;
-        let count = if matches!(form, "at_least" | "at_most") {
-            2
-        } else {
-            3
+        let count = match form {
+            "is_true" => 1,
+            "at_least" | "at_most" => 2,
+            _ => 3,
         };
         let bound = self.bind(
             call,
@@ -1942,6 +2002,7 @@ impl<'t> Reader<'t> {
         };
         let mut next = || operands.next().expect("the form's operands");
         let limit = match form {
+            "is_true" => expectation::Limit::IsTrue(true),
             "at_least" => expectation::Limit::AtLeast(Box::new(next())),
             "at_most" => expectation::Limit::AtMost(Box::new(next())),
             "between" => expectation::Limit::Between(Box::new(Range {

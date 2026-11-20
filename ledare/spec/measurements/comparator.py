@@ -12,7 +12,9 @@ as long as the clock's, each input's source stepped from its DC value, the
 common mode, by half the cycle's difference, up for the positive input and
 down for the negative; the outputs are read an edge before the clock falls.
 The transient runs a period a cycle, at steps of a 400th of a period, its
-most step the same.
+most step the same, by the trapezoidal rule, as a spec measures; a type's
+parameters may refine its step, or integrate by Gear's method, as a script
+or a test that measures beyond a spec does.
 
 Each reading takes what it reads from the fixture's own values, the
 clock's pulse and the supply's DC value, through the types' roles, and its
@@ -158,11 +160,24 @@ def stepped(
     )
 
 
-def transient(timing: Clock, cycles: int) -> Tran:
-    """The transient of `cycles` periods, at a 400th of a period's
-    steps."""
-    step = timing.period / STEPS_PER_PERIOD
-    return Tran(step, timing.period * cycles, max_step_s=step)
+def transient(
+    timing: Clock, cycles: int, max_step: float | None = None, gear: bool = False
+) -> Tran:
+    """The transient of `cycles` periods, at steps of `max_step` seconds, its
+    most step the same, or of a 400th of a period where it is None, by
+    Gear's integration where `gear`, else by the trapezoidal rule. Raises
+    ValueError for a step that isn't finite and more than 0."""
+    step = timing.period / STEPS_PER_PERIOD if max_step is None else max_step
+    if not (math.isfinite(step) and step > 0):
+        raise ValueError(
+            f"a transient's step of {step:g} s, where it is finite and more than 0"
+        )
+    return Tran(
+        step,
+        timing.period * cycles,
+        max_step_s=step,
+        method="gear" if gear else "trapezoidal",
+    )
 
 
 def differences_given(
@@ -216,6 +231,9 @@ class Cycle:
     kickback: float
     residual: float | None
     energy: float
+    # Whether it decided its input difference's sign, as the comparators'
+    # Python specs' `_decided` reads it.
+    decided: bool
 
 
 @dataclass(frozen=True)
@@ -343,8 +361,8 @@ def cycles(
     )
     found: list[Cycle] = []
     for k, (difference, start) in enumerate(zip(differences, rising)):
-        decided = _decided(t, outp - outn, separation, start, timing, supplied)
-        window, end = decided.window, decided.end
+        outcome = _decided(t, outp - outn, separation, start, timing, supplied)
+        window, end = outcome.window, outcome.end
         try:
             committed = analysis.crossing(
                 t[window], separation[window], commit_fraction * supplied, "rising"
@@ -364,8 +382,8 @@ def cycles(
             Cycle(
                 input_difference=difference,
                 input_at_edge=at_edges[k],
-                decision=decided.decision,
-                decision_time=decided.decision_time,
+                decision=outcome.decision,
+                decision_time=outcome.decision_time,
                 reset_high=max(
                     analysis.value_at(t, outp, reset_end),
                     analysis.value_at(t, outn, reset_end),
@@ -382,6 +400,7 @@ def cycles(
                 kickback=kickback,
                 residual=at_edges[k + 1] - at_edges[k] if held else None,
                 energy=supplied * analysis.integral(t, drawn, cycle_start, cycle_end),
+                decided=outcome.decision == (1 if difference > 0 else -1),
             )
         )
     return found

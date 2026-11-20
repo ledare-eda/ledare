@@ -61,13 +61,15 @@ use crate::expression::{
 };
 use crate::formulas::Formulas;
 use crate::model::{
-    Bench, Binding, Drawing, Element, Expression, Fixture, FixtureUse, Formula, Instance,
-    Reference, Spec, Table, Test, argument, axis, element, expectation, formula, measure, source,
+    Bench, Binding, Drawing, Element, Expectation, Expression, Fixture, FixtureUse, Formula,
+    Instance, Reference, Spec, Table, Test, argument, axis, element, expectation, formula, measure,
+    source,
 };
 use crate::names::RENAMED;
 use crate::roles::{Binds, DRIVER_INTERFACE, DRIVER_PINS, ElementKind, Role, port_words};
 use crate::schema::{
-    Across, FieldType, Integer, Schema, Typed, field_names, field_type, is_required, read_path,
+    Across, FieldType, Integer, Schema, Typed, field_names, field_type, is_required,
+    read_condition, read_path,
 };
 use crate::structure;
 use crate::transient;
@@ -1043,6 +1045,111 @@ impl Checker<'_> {
         }
     }
 
+    /// An expectation that holds its value's conditions true, `is_true(...)`,
+    /// as the Python's `expect_true` does: its value a path of one of
+    /// `measures`' results to a bool, or `every(...)` of a path across a
+    /// collection to a bool of each element; no guideline, and never
+    /// `each(...)`, as the expectation core refuses it (several.rs,
+    /// `functional`); else each error a diagnostic.
+    fn condition(
+        &mut self,
+        file: File,
+        expectation: &Expectation,
+        measures: &BTreeMap<String, MeasureFacts>,
+    ) {
+        const EXAMPLE: &str =
+            "as is_true(every(cycles.cycles.decided), label = \"correct_decisions\")";
+        let label = &expectation.label;
+        let place = at(&expectation.place);
+        if expectation.each {
+            self.error(
+                file,
+                place,
+                format!("{label}: is_true holds every condition true, every(...), as one measurement naming the first that is false, not each a measurement of its own: {EXAMPLE}"),
+            );
+            return;
+        }
+        if expectation.holds.is_set() {
+            self.error(
+                file,
+                place,
+                format!(
+                    "{label}: is_true holds conditions, not figures, and no guideline of the PDK's"
+                ),
+            );
+        }
+        if expectation.every && label.contains("{}") {
+            self.error(
+                file,
+                place,
+                format!("{label}: every(...)'s expectation is one measurement, which records the key of the first condition that is false beside its label: a label without {{}}"),
+            );
+        }
+        let Some(value) = expectation.value.as_option() else {
+            return;
+        };
+        let converted = match crate::expression::tree(value, true) {
+            Ok(converted) => converted,
+            Err(errors) => {
+                for (at, message) in errors {
+                    self.error(file, at, message);
+                }
+                return;
+            }
+        };
+        let valued = at(&value.place);
+        let Node::Name(path) = &converted.tree.node else {
+            self.error(
+                file,
+                valued,
+                format!("{label}: is_true holds a bool of a measure's result true, which a path reads, not an expression: {EXAMPLE}"),
+            );
+            return;
+        };
+        let [root, rest @ ..] = path.as_slice() else {
+            return;
+        };
+        let Some(measure) = measures.get(root) else {
+            self.error(
+                file,
+                valued,
+                format!(
+                    "{label}: is_true reads a bool of a measure's result, and the test has no measure {root}: its measures are {}",
+                    listed(&measures.keys().collect::<Vec<_>>())
+                ),
+            );
+            return;
+        };
+        if let Some(population) = measure.population {
+            self.error(
+                file,
+                valued,
+                format!("{label}: {root} is a population of {}, and is_true reads one result's conditions", population.what()),
+            );
+            return;
+        }
+        let Some(typed) = measure
+            .instance
+            .and_then(|instance| instance.measurement.as_ref())
+        else {
+            return;
+        };
+        let cross = if expectation.every {
+            Across::Allowed
+        } else {
+            Across::Outside
+        };
+        match read_condition(&self.schema.pool, &typed.result, root, rest, cross) {
+            Err(why) => self.error(file, valued, format!("{label}: {why}")),
+            Ok(None) if expectation.every => self.error(
+                file,
+                valued,
+                format!("{label}: every(...) holds several conditions, a path of a measure's result across a list's or a map's elements to a bool of each, {EXAMPLE}"),
+            ),
+            Ok(_) => {}
+        }
+    }
+
     /// A bound of an expectation's limit, `expression`, in `scope`, where it
     /// checks: a quantity, of no statistic of Monte Carlo samples, as
     /// Python's `expect` takes one; else none, each error a diagnostic.
@@ -2004,6 +2111,25 @@ impl Checker<'_> {
                                 &scope,
                                 "s",
                                 &format!("{name}'s pulse's {keyword}, a time,"),
+                            );
+                        }
+                    }
+                    Some(source::Transient::Pwl(pwl)) => {
+                        for (k, (time, value)) in transient::pwl_points(pwl).into_iter().enumerate()
+                        {
+                            self.of_dimension(
+                                file,
+                                time,
+                                &scope,
+                                "s",
+                                &format!("{name}'s pwl's time of point {k}, a time,"),
+                            );
+                            self.of_dimension(
+                                file,
+                                value,
+                                &scope,
+                                dimension,
+                                &format!("{name}'s pwl's value of point {k}, of {what},"),
                             );
                         }
                     }
@@ -3106,6 +3232,10 @@ impl Checker<'_> {
         for expectation in &test.expectations {
             let label = &expectation.label;
             self.reads.clear();
+            if matches!(expectation.limit, Some(expectation::Limit::IsTrue(_))) {
+                self.condition(file, expectation, &measures);
+                continue;
+            }
             let valued = if expectation.each {
                 if label.matches("{}").count() != 1 {
                     self.error(
@@ -3161,6 +3291,8 @@ impl Checker<'_> {
                 Some(bound)
             };
             match &expectation.limit {
+                // Checked above (`condition`).
+                Some(expectation::Limit::IsTrue(_)) => {}
                 Some(expectation::Limit::AtLeast(limit))
                 | Some(expectation::Limit::AtMost(limit)) => {
                     same(self, limit, "limit");

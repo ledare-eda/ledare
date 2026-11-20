@@ -47,6 +47,12 @@ message ComparatorCyclesParameters {
   // The outputs' difference, as a fraction of the supply, past which the
   // latch has committed to its decision, up to which the kickback is read.
   ledare.Quantity commit_fraction = 12 [(ledare.dimension) = "1"];
+  // The transient's time step and the most step that its solver takes, a
+  // 400th of the clock's period where unset, as a spec measures; and its
+  // integration, Gear's where `gear`, else the trapezoidal rule's: what a
+  // script or a test that measures beyond a spec refines.
+  ledare.Quantity max_step = 13 [(ledare.dimension) = "s"];
+  bool gear = 14;
 }
 
 // A cycle of the comparator: from the clock's falling edge before its
@@ -83,6 +89,10 @@ message ComparatorCycle {
   // The energy that the cycle draws from the supply and the clocks, at
   // the supply's voltage.
   ledare.Quantity energy = 11 [(ledare.dimension) = "J"];
+  // Whether it decided its input difference's sign: positive where the
+  // sources' difference is above 0, negative otherwise, an undecided
+  // cycle never, which a spec holds true (`is_true`).
+  bool decided = 12;
 }
 
 message ComparatorCyclesResult {

@@ -186,10 +186,11 @@ message Driver {
 message Source {
   Expression dc = 1;
   Expression ac = 2;
-  // `transient = pulse(...)`; unset, its DC value throughout. A piecewise
-  // linear waveform, which later ports need, is to be another member.
+  // `transient = pulse(...)` or `transient = pwl([...])`; unset, its DC
+  // value throughout.
   oneof transient {
     Pulse pulse = 3;
+    Pwl pwl = 5;
   }
   Expression ac_phase = 4;
 }
@@ -207,6 +208,22 @@ message Pulse {
   Expression fall = 5;
   Expression width = 6;
   Expression period = 7;
+}
+
+// A piecewise linear waveform, `pwl([(time, value), ...])`, as SPICE's PWL
+// and parts.py's (time, value) points state one: each point's value at its
+// time, linear between them, and the last's after it; its values in its
+// source's unit, V or A, and its times in s. Its times, as they evaluate,
+// are none missing and in order, as validate.py holds a PiecewiseLinear's,
+// which the runner checks where it builds the fixture.
+message Pwl {
+  repeated PwlPoint points = 1;
+}
+
+// A point of a piecewise linear waveform: `(time, value)`.
+message PwlPoint {
+  Expression time = 1;
+  Expression value = 2;
 }
 
 // A resistor's resistance in ohm, a capacitor's capacitance in F, an
@@ -432,6 +449,11 @@ message Expectation {
     Tolerance within = 7;
     // The tolerance a fraction of the target.
     Tolerance within_relative = 8;
+    // The value's condition held true, a bool of a measure's result, or
+    // every one of a path across a collection,
+    // `is_true(every(cycles.cycles.decided), label = ...)`, as the Python's
+    // `expect_true` holds them; always true where set.
+    bool is_true = 14;
   }
   string doc = 9;
   // What the limit holds beside its use's requirement, a guideline of the

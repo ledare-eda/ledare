@@ -21,8 +21,8 @@ use crate::model::{
     Activity, Argument, Axis, Bench, Binding, Case, ConditionOverride, Conditions, DcState,
     Drawing, Driver, Dut, Element, Expectation, Expression, Expressions, Fixture, FixtureParameter,
     FixtureUse, Flag, Formula, Gradients, Instance, Measure, MonteCarlo, Names, Numbers, Passive,
-    Place, Pulse, Range, Reason, Reference, References, Source, Spec, Sweep, Table, Test,
-    Tolerance, argument, axis, element, expectation, formula, measure, source,
+    Place, Pulse, Pwl, PwlPoint, Range, Reason, Reference, References, Source, Spec, Sweep, Table,
+    Test, Tolerance, argument, axis, element, expectation, formula, measure, source,
 };
 use crate::print::{float, quote};
 use crate::{File, check_bench, format, print_bench, print_spec, read_bench, read_spec};
@@ -281,6 +281,65 @@ fn a_sources_pulse_prints_after_its_ac_with_its_times_in_order() {
         Ok(TIDY_PULSE.to_string())
     );
     assert_eq!(round_trips_bench(&bench), TIDY_PULSE);
+}
+
+const UNTIDY_PWL: &str = r#"gate = fixture(drawing = r"""
+   [g]
+    |
+    p
+   VG
+    n
+    |
+  [vss]
+
+      DUT([g] [vss])
+""", ground = "vss", elements = {"DUT": dut(), "VG": vsource(q("0 V"), transient = pwl([ (q("0 s"),q("0 V")) ,(q("1e-9 s"), q("0 V")),  (q("1e-9 s") + q("100e-12 s"), condition().vdd)])), "VH": vsource(q("1 V"), transient = pwl([(q("0 s"), q("1 V"))]))})
+
+bench(measurements = {})
+"#;
+
+const TIDY_PWL: &str = r#"gate = fixture(
+    drawing = r"""
+   [g]
+    |
+    p
+   VG
+    n
+    |
+  [vss]
+
+      DUT([g] [vss])
+""",
+    ground = "vss",
+    elements = {
+        "DUT": dut(),
+        "VG": vsource(
+            q("0 V"),
+            transient = pwl(
+                [
+                    (q("0 s"), q("0 V")),
+                    (q("1e-9 s"), q("0 V")),
+                    (q("1e-9 s") + q("100e-12 s"), condition().vdd),
+                ],
+            ),
+        ),
+        "VH": vsource(q("1 V"), transient = pwl([(q("0 s"), q("1 V"))])),
+    },
+)
+
+bench(
+    measurements = {},
+)
+"#;
+
+#[test]
+fn a_sources_pwl_prints_its_points_in_order_as_pairs() {
+    // Its one argument a list of its points, each a pair in parentheses,
+    // broken where it doesn't fit, a point to a line.
+    let bench = read_bench(UNTIDY_PWL).expect("the bench reads");
+    assert_eq!(print_bench(&bench), TIDY_PWL);
+    assert_eq!(format(UNTIDY_PWL, File::Bench), Ok(TIDY_PWL.to_string()));
+    assert_eq!(round_trips_bench(&bench), TIDY_PWL);
 }
 
 #[test]
@@ -1517,16 +1576,31 @@ impl Maker {
                 MessageField::none()
             };
             let transient = maker.chance(50).then(|| {
-                source::Transient::Pulse(Box::new(Pulse {
-                    initial: maker.expressions(),
-                    pulsed: maker.expressions(),
-                    delay: maker.expressions(),
-                    rise: maker.expressions(),
-                    fall: maker.expressions(),
-                    width: maker.expressions(),
-                    period: maker.expressions(),
-                    ..Default::default()
-                }))
+                if maker.chance(50) {
+                    source::Transient::Pulse(Box::new(Pulse {
+                        initial: maker.expressions(),
+                        pulsed: maker.expressions(),
+                        delay: maker.expressions(),
+                        rise: maker.expressions(),
+                        fall: maker.expressions(),
+                        width: maker.expressions(),
+                        period: maker.expressions(),
+                        ..Default::default()
+                    }))
+                } else {
+                    // One point or more, as the reader takes.
+                    let points = (0..=maker.below(3))
+                        .map(|_| PwlPoint {
+                            time: maker.expressions(),
+                            value: maker.expressions(),
+                            ..Default::default()
+                        })
+                        .collect();
+                    source::Transient::Pwl(Box::new(Pwl {
+                        points,
+                        ..Default::default()
+                    }))
+                }
             });
             let ac_phase = if ac.is_set() && maker.chance(50) {
                 maker.expressions()
@@ -1812,6 +1886,13 @@ impl Maker {
                 };
                 // And after them, every(...) in place of each(...).
                 let every = !each && self.chance(10);
+                // And after it, is_true(...), of no limit, in place of
+                // the limit drawn.
+                let kind = if self.chance(10) {
+                    expectation::Limit::IsTrue(true)
+                } else {
+                    kind
+                };
                 Expectation {
                     label,
                     place,

@@ -28,7 +28,7 @@ use expectations::estimates::{Estimate, Refusal};
 use expectations::gradients::{COUNT, sensitivity};
 use expectations::recording::Expectation as Stated;
 use expectations::several::{
-    self, Bound, Each, Every, Expectations, Fault, Offered, PerKey, Stated as Several,
+    self, Bound, Checked, Each, Every, Expectations, Fault, Offered, PerKey, Stated as Several,
 };
 use expectations::statistics::{mean, samples, sigma};
 use expectations::values::Given;
@@ -220,6 +220,9 @@ impl Reading<'_> {
     /// of a map that its value reads, `each(...)`; or why it can't be, with
     /// what it recorded before.
     fn expectation(&self, stated: &Expectation) -> Result<Vec<Measurement>, Stopped> {
+        if matches!(stated.limit, Some(expectation::Limit::IsTrue(_))) {
+            return self.condition(stated);
+        }
         if stated.each {
             return self.each(stated);
         }
@@ -239,6 +242,11 @@ impl Reading<'_> {
                 .map_err(|refusal| at(refusal.to_string()))?
         };
         let made = match &stated.limit {
+            Some(expectation::Limit::IsTrue(_)) => {
+                return Err(
+                    at("is_true holds conditions, which `condition` records".to_string()).into(),
+                );
+            }
             Some(expectation::Limit::AtLeast(limit)) => expectation.at_least(&self.limit(limit)?),
             Some(expectation::Limit::AtMost(limit)) => expectation.at_most(&self.limit(limit)?),
             Some(expectation::Limit::Between(range)) => {
@@ -264,6 +272,54 @@ impl Reading<'_> {
             None => return Err(at(format!("{} states no limit", stated.label)).into()),
         }
         .map_err(|refusal| at(refusal.to_string()))?;
+        made.record()
+            .map(|measurement| vec![measurement])
+            .map_err(|error| at(error.to_string()).into())
+    }
+
+    /// The measurement that `stated`, `is_true(...)`, records: the condition
+    /// that its value, a path of a measure's result to a bool, reads, or of
+    /// `every(...)` every element's of the collection that it reads across,
+    /// keyed by its positions or its keys, held true as spec.py's
+    /// `expect_true` holds them (`several::functional`), 1 or 0 at least 1,
+    /// naming the first that is false.
+    fn condition(&self, stated: &Expectation) -> Result<Vec<Measurement>, Stopped> {
+        let at = |why: String| self.at(stated, &why);
+        let converted = self.converted(&stated.value, true)?;
+        let Node::Name(path) = &converted.tree.node else {
+            return Err(
+                at("is_true reads a path of a measure's result to a bool".to_string()).into(),
+            );
+        };
+        let [root, rest @ ..] = path.as_slice() else {
+            return Err(at("is_true reads a path of a measure's result".to_string()).into());
+        };
+        let id = format!("{}/{}/{root}/0", self.test.name, self.index);
+        let extracted = &self.evaluation.extracted;
+        let checked = if stated.every {
+            let Some(crossing) = extracted.crossing(&id, root, rest).map_err(&at)? else {
+                return Err(at(
+                    "every(...) reads across no collection of a measure's result".to_string(),
+                )
+                .into());
+            };
+            let mut keys = Vec::with_capacity(crossing.keys.len());
+            let mut values = Vec::with_capacity(crossing.keys.len());
+            for (key, part) in &crossing.keys {
+                let element = crossing.element(rest, part);
+                keys.push(key.clone());
+                values.push(Offered::Condition(
+                    extracted.condition(&id, root, &element).map_err(&at)?,
+                ));
+            }
+            Checked::Every(
+                Every::new(Some(keys), 0, values).map_err(|fault| at(fault.to_string()))?,
+            )
+        } else {
+            Checked::One(extracted.condition(&id, root, rest).map_err(&at)?)
+        };
+        let made =
+            several::functional(&stated.label, checked).map_err(|fault| at(fault.to_string()))?;
         made.record()
             .map(|measurement| vec![measurement])
             .map_err(|error| at(error.to_string()).into())
@@ -315,6 +371,12 @@ impl Reading<'_> {
             Expectations::new(&each, &stated.label, self.holds(stated)?).map_err(fault)?;
         let same = |bound: Quantity| PerKey::Same(Bound::Quantity(bound));
         let made = match &stated.limit {
+            Some(expectation::Limit::IsTrue(_)) => {
+                return Err(at(
+                    "is_true holds every condition true, every(...), not each(...)'s".to_string(),
+                )
+                .into());
+            }
             Some(expectation::Limit::AtLeast(limit)) => {
                 expectations.at_least(&same(self.limit(limit)?))
             }

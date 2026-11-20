@@ -132,6 +132,9 @@ pub fn read(
 ) -> Result<(Value, bool), String> {
     match walk(pool, message, root, path)? {
         Walked::Figure(value, number) => Ok((value, number)),
+        Walked::Condition(_, named) => {
+            Err(format!("{named} is a bool, which an expression can't read"))
+        }
         Walked::Message(named) => Err(format!(
             "{named} is a message, of which an expression reads a figure"
         )),
@@ -182,7 +185,30 @@ pub fn crossing(
 ) -> Result<Option<Crossing>, String> {
     match walk(pool, message, root, path)? {
         Walked::Crossed(crossing, _) => Ok(Some(crossing)),
-        Walked::Figure(..) | Walked::Message(..) => Ok(None),
+        Walked::Figure(..) | Walked::Condition(..) | Walked::Message(..) => Ok(None),
+    }
+}
+
+/// The bool that `path` reads of `message`, which `root` names, walked to
+/// as `read` walks a path, a condition that an expectation holds true
+/// (`is_true`), unset false, as Python's protobuf reads it; or why it
+/// reads none.
+pub fn condition(
+    pool: &DescriptorPool,
+    message: &DynamicMessage,
+    root: &str,
+    path: &[String],
+) -> Result<bool, String> {
+    match walk(pool, message, root, path)? {
+        Walked::Condition(condition, _) => Ok(condition),
+        Walked::Figure(..) => Err(format!(
+            "{root}.{} is a figure, not a bool, a condition",
+            path.join(".")
+        )),
+        Walked::Message(named) => Err(format!("{named} is a message, not a bool, a condition")),
+        Walked::Crossed(_, named) => Err(format!(
+            "{named} is a collection, of which every(...) reads every element's condition"
+        )),
     }
 }
 
@@ -192,6 +218,7 @@ pub fn crossing(
 /// it reads across, its first, by its name (`crossing`).
 enum Walked {
     Figure(Value, bool),
+    Condition(bool, String),
     Message(String),
     Crossed(Crossing, String),
 }
@@ -378,6 +405,14 @@ fn walk(
                     return value.map(|value| Walked::Figure(value, false));
                 }
                 current = found;
+            }
+            SingularKind::Scalar(ScalarType::Bool) if last => {
+                let condition = match found {
+                    Some(Field::Bool(condition)) => *condition,
+                    None => false,
+                    Some(_) => return Err(format!("{named} is no bool")),
+                };
+                return Ok(Walked::Condition(condition, named));
             }
             SingularKind::Scalar(scalar) if last => {
                 let length = is_nanometres(root, part)

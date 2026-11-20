@@ -203,6 +203,12 @@ class ComparatorCyclesTest(unittest.TestCase):
             with self.subTest(cycle=k):
                 self.assertEqual(value_in(cycle.input_difference, "V"), difference)
                 self.assertEqual(cycle.decision, decided)
+                # Whether it decided its input's sign: the undecided third
+                # cycle didn't, each other did.
+                self.assertEqual(
+                    cycle.decided, decided == (1 if difference > 0 else -1)
+                )
+                self.assertEqual(cycle.decided, k != 2)
                 self.assertEqual(value_in(cycle.reset_high, "V"), _V)
                 self.assertAlmostEqual(
                     value_in(cycle.reset_low, "V"), _V - _DELTA, delta=1e-12
@@ -269,6 +275,32 @@ class ComparatorCyclesTest(unittest.TestCase):
             ComparatorCyclesResult,
         ).cycles
         self.assertFalse(cycle.HasField("precharge_level"))
+
+    def test_its_transient_s_step_and_integration(self) -> None:
+        """A 400th of the clock's period by the trapezoidal rule where its
+        parameters state neither, as a spec measures; a finer step of its
+        own and Gear's integration, as a script refines them; and a step of
+        0 s refused."""
+        differences = (1e-3, -1e-3)
+        refined = _parameters(differences, max_step=Quantity(value=_T / 1600, unit="s"))
+        refined.gear = True
+        cases = [
+            (_parameters(differences), Tran(_T / 400, 2 * _T, max_step_s=_T / 400)),
+            (
+                refined,
+                Tran(_T / 1600, 2 * _T, max_step_s=_T / 1600, method="gear"),
+            ),
+        ]
+        for parameters, transient in cases:
+            with self.subTest(gear=parameters.gear):
+                response = planned("comparator_cycles", parameters, _comparator(), _PDK)
+                (simulation,) = response.planned.simulations
+                self.assertEqual(
+                    list(simulation.session.commands), [transient.command()]
+                )
+        stalled = _parameters(differences, max_step=Quantity(value=0.0, unit="s"))
+        response = planned("comparator_cycles", stalled, _comparator(), _PDK)
+        self.assertIn("a transient's step of 0 s", response.error)
 
     def test_what_it_refuses(self) -> None:
         """No cycles, a commit past a decision's half of the supply, and a
