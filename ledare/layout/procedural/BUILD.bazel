@@ -114,6 +114,8 @@ py_library(
         "//ledare/layout:errors",
         "//ledare/layout:statements",
         "//ledare/layout:statements_py_pb2",
+        "//ledare/layout/routing",
+        "//ledare/layout/rows:placed_py_pb2",
         "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick/expansion:expansion_py_pb2",

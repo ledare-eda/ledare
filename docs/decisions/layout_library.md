@@ -1684,9 +1684,11 @@ and after layout, DRC, LVS, matching, symmetry and this golden (proposed in
 !154), so a size that no target declares needn't draw, and what a layout draws
 at such sizes says nothing about the block. It is Ledare's to know (the next
 decision). A layout that a block keeps beside its own, the StrongARM's four
-tracks or the double tail's authored construction, is a variant's, which its
-parameters choose (blocks.md, "A block is its schematic, bench and spec, ..."),
-whose golden is a variant's. The test still recognises each layout's fingers
+tracks, is a variant's, which its parameters choose (blocks.md, "A block is its
+schematic, bench and spec, ..."), whose golden is a variant's; one of another
+kind, the double tail's procedural layout, is a block's of its own, whose golden
+is that block's (blocks.md, "The double tail's procedural layout is a block of
+its own, ..."). The test still recognises each layout's fingers
 (verification.md, "Every block's golden test recognises its layouts' fingers").
 *Rejected:* qualifying a block over a grid of its parameters, as a pcell is (the
 whole suite at every point, for sizes that nothing uses, or a grid that claims
@@ -1714,7 +1716,10 @@ draws: `layout_golden_test`'s rule reads the block's layout generator and its
 built parameters on each process from the LedareBlockInfo of its `name`, so that
 the tests of size variants in `framework_tests` need nothing but the target, a
 variant's where its parameters choose another technique of the layout (the
-StrongARM's four tracks, the double tail's authored construction). Each test, a
+StrongARM's four tracks); of a block drawn from its stick diagram or its
+procedural layout, the rule writes the reference to it, `stick:` or `script:`,
+which the test draws it by (references.py), as the double tail's procedural
+layout's. Each test, a
 py_test of ledare/layout/block_golden.py, gets `@<its path in the runfiles>`, as
 the checks of a layout do, and `bazel run` adds `--update` after it. What is
 chosen when BUILD files load stays there: the test's name, size, shards and tag,
@@ -1744,8 +1749,8 @@ with every check).
 What a layout draws at sizes that no block declares is a cheap check that a
 change to Ledare draws what it drew, at many sizes, and a map of how far a
 picture draws beyond its block's sizes. So `framework_tests` pins, as hashes,
-the variants of the picture layouts and of the double tail's authored
-construction (`<layout>_size_variants_golden`, `layout_golden_test`'s
+the variants of the picture layouts and of the double tail's procedural layout
+(`<layout>_size_variants_golden`, `layout_golden_test`'s
 `changes`). A variant changes one `MosfetSize` field (in nested messages and
 repeated fields too, not in maps), named in the entry, in one of three ways. One
 more finger, as wide as the others, grows the device by a finger and changes its
@@ -1785,10 +1790,10 @@ multiplier caught nothing that the three don't.
 
 The set's layouts are the OTA's and `ota_fast`'s, the low-offset OTA's, the
 mirror bank's, the preamplifier's, the StrongARM's picture and its four tracks,
-the double tail's picture and its authored construction, at the sizes that its
-package states for it, and the current DAC's; the authored construction's DRC
-and LVS at the variants that take its routes' other sides are framework tests
-too. The mirror bank refuses both changes of the fingers, and twice the length
+the double tail's picture and its procedural layout, the block
+`double_tail_procedural`'s, at its sizes, and the current DAC's; the procedural
+layout's DRC and LVS at the variants that take its routes' other sides are
+framework tests too. The mirror bank refuses both changes of the fingers, and twice the length
 draws it, its shield included; so does the current DAC, of its units and its
 switches. The current mirror and the inverter are sized by `Length`s and
 numbers, so the changes have nothing to vary, and a test of size variants of

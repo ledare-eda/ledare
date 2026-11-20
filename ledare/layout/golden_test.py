@@ -379,6 +379,33 @@ class CanonicalFormTest(unittest.TestCase):
         )
         self.assertEqual(entry.error, "ValueError: blocks/x/x.schi: no room")
 
+    def test_a_scripts_row_source_keeps_its_file_alone(self) -> None:
+        # A row's source in a procedural layout is its file and its word's
+        # line, with no column, which a rows' error names after the host's
+        # place: a comment added above the rows changes neither.
+        def recorded(line: int, column: int) -> str:
+            return golden.golden(
+                golden.failed(
+                    "x",
+                    ValueError(
+                        f"blocks/x/x_layout.star:{line}:{column}: x_layout.star:{line}:"
+                        ' row("M1 | M2", sd="up", name="pair"): M1 has 3 fingers\n'
+                        f'    row("pair", "M1 | M2", sd = "up"),\n'
+                        f"    {'^' * 34}"
+                    ),
+                )
+            ).error
+
+        self.assertEqual(
+            recorded(12, 5),
+            "ValueError: blocks/x/x_layout.star: x_layout.star:"
+            ' row("M1 | M2", sd="up", name="pair"): M1 has 3 fingers',
+        )
+        self.assertEqual(recorded(14, 5), recorded(12, 5))
+        # Its number alone, after a file of neither kind, stays.
+        entry = golden.golden(golden.failed("x", ValueError("a.stk:12: no")))
+        self.assertEqual(entry.error, "ValueError: a.stk:12: no")
+
 
 # The golden files of the schematic front ends' fixtures, by the environment
 # variable that names each's rlocation: what the front ends render of each.

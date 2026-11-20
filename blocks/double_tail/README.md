@@ -40,15 +40,19 @@ as they turn off (see [Dummy switches](#dummy-switches)).
   (`place_double_tail`), are routed from three
   [routing pictures](../../docs/pictures.md), and with the dummy switches from
   three of their own (see [Layout](#layout)).
-- `double_tail_authored_layout.py`: the authored construction of the same
-  routing on the same rows, at the gaps that it needs, `route_authored`, kept
-  beside the pictures as the authored routing API's example of routes that
-  depend on the parameters, which the layout draws where the parameters choose
-  it (`routing: AUTHORED`), as the variant `double_tail_authored` does (see
-  [The authored construction](#the-authored-construction)).
+- `double_tail_procedural_layout.star`: the construction that the pictures were
+  drawn from, of the same routing on the same rows, at the gaps that it needs,
+  as a procedural layout, the example of routes that depend on the parameters:
+  the layout of a block of its own, `double_tail_procedural`, beside the double
+  tail (see [The procedural layout](#the-procedural-layout)).
+- `double_tail_authored_layout.py`: the same construction in Python, with the
+  authored routing API, which the script was ported from: test code, which no
+  layout draws, to which the script's parity test, `double_tail_procedural_test`,
+  holds its graph until `Design` goes.
 - `double_tail_spec.py`: the requirements (see below).
-- `double_tail_inspection.py`: reports of either layout's route pairs, each
-  against its mirror image (see the [qualification](qualification/README.md)).
+- `double_tail_inspection.py`: reports of either layout's route pairs, the
+  pictures' or the procedural layout's (`--layout=procedural`), each against its
+  mirror image (see the [qualification](qualification/README.md)).
 
 Each PDK has its own sizes, and the parameter files say why each is what it is,
 with what the sweeps measured: on both, the switches' width sets the offset and
@@ -593,21 +597,32 @@ differed by 19.0 aF, against 14.9 aF (0.58 of the tolerance) with one, for a
 reason not established (see below), at the gaps stated before; at the gaps that
 the layout derives, by 16.3 aF (0.67).
 
-### The authored construction
+### The procedural layout
 
-`route_authored`, in `double_tail_authored_layout.py`, which the layout draws
-where the parameters choose it (`routing: AUTHORED`), routes the same rows, at
-the gaps that its own routing needs (above), with the authored routing API
-(`ledare.layout.routing`: `Design`, collectors, accesses, reflected groups and
-orders). The pictures were drawn from it, and draw the same construction, but
-for the crossing's turns and ends (above), `clkb`'s jogs to the dummy switches
-(below) and where the lowering puts some tracks, tens of nanometres apart; its
+`double_tail_procedural_layout.star`, the layout of the block
+`double_tail_procedural`, routes the same rows, at the gaps that its own routing
+needs (above), as a procedural layout (docs/procedural_layouts.md): a Starlark
+script, which the framework's actions draw with no Python of the block's, with
+collectors, accesses, images and orders. It was the authored construction,
+`route_authored` in `double_tail_authored_layout.py`, with the authored routing
+API (`ledare.layout.routing`: `Design`), which the double tail's layout drew
+where its parameters chose it (`routing: AUTHORED`), as the variant
+`double_tail_authored` did, until its port made it a block of its own, its
+cells the same, byte for byte, and `routing` went from the parameters
+(proposals/procedural_layouts.md, step 6b; decisions/blocks.md, "The double
+tail's procedural layout is a block of its own, ..."). Its Python is test code
+now, to which the script's parity test, `double_tail_procedural_test`, holds
+the script's graph, rows' declarations and statements, byte for byte but for
+the rows' sources, at its sizes and every size variant whose rows place. The
+pictures were drawn from it, and draw the same construction, but for the
+crossing's turns and ends (above), `clkb`'s jogs to the dummy switches (below)
+and where the lowering puts some tracks, tens of nanometres apart; its
 cell is 0.40 µm wider and 1.36 µm taller on gf180mcuD, and 0.63 µm narrower and
 0.075 µm taller on sky130A. The lowering completes the orders that it leaves
 open, as it completes a picture's: on sky130A, two of them, the precharge row's
 `vdd` metal and supply below `clk_hub` on `m1`, take 0.19 µm of its height. It
-is kept as the API's example of routes that depend on the parameters, which it
-chooses in Python:
+is kept as the example of routes that depend on the parameters, which it
+chooses from the placed rows and the PDK's figures:
 
 - a supply's landing beside the rail's outer strap where the rail leaves room
   for it, else beyond the rail, on an `m1` extension of the rail;
@@ -631,8 +646,9 @@ beside the outer strap, the via drawn at the rail's end
 the PMOS latch's or its tail's fingers double; with the dummy switches the
 pictures draw those too. Of the 42 size variants of each that Ledare's tests pin
 (`//framework_tests`, each size field with one more finger, twice the fingers,
-each half as wide, or twice the length, on both PDKs), the pictures draw 33 and
-the authored construction 34. Neither draws eight: an odd number of a tail's
+each half as wide, or twice the length, on both PDKs), the pictures draw 21 and
+the procedural layout 22, ten and twelve fewer than before the input pair's
+keep-off refused a clock column over its gates (MP.10). Neither draws eight: an odd number of a tail's
 fingers can't be split between its two places, and with the dummy switches
 neither draws the precharge switches in two fingers, as M3 then has `fn` at both
 ends, so that its gates and M4's no longer meet on the axis, where `clk` lands.
@@ -644,11 +660,16 @@ as their spine may stand over a gate's access, the pads of the vias that one run
 joins overlapping, and they draw the ground joints wherever the authored
 construction does, as straps at one x join.
 
-The construction's sizes are the block's; the variant `double_tail_authored`
-states `routing: AUTHORED`, and its whole suite checks the construction on both
-PDKs, but for its spec's Monte Carlo and gradients, which it leaves unsimulated,
-which marks it unfinished: it routes the block's rows at the block's sizes,
-whose offsets the block's own tests measure. It passes its spec's nominal tests
+Its sizes are the double tail's: `double_tail_procedural` is a block over the
+double tail's schematic, spec, parameters' message, parameter files and
+requirements, with its own single cuts (`_PROCEDURAL_SINGLE_CUTS` in
+BUILD.bazel), and its whole suite checks the construction on both PDKs, but for
+its spec's Monte Carlo and gradients, which it leaves unsimulated, which marks
+it unfinished: it routes the double tail's rows at the double tail's sizes,
+whose offsets the double tail's own tests measure. Its tests,
+`double_tail_procedural_layout_test`, read its rows from the cells that its
+actions drew, against the pictures', and check its mirror images, of the graph
+that its host's action wrote, drawn through `ScriptLayout`. It passes its spec's nominal tests
 after layout, DRC, LVS, the sign-off checks, the symmetry, matching and
 electromigration tests, with the shortfalls of the pictures' rows, and its
 golden pins what it draws. On sky130A its worst decision takes 496.7 ps and
@@ -661,7 +682,9 @@ outputs' capacitances to ground then differed by 0.95 of the tolerance (the
 [qualification](qualification/README.md)). As the construction's value is in the
 routes above, Ledare's tests run DRC and LVS on the size variants that take
 their other sides, and check that each takes them
-(`//framework_tests:double_tail_authored_variants_check_test_<pdk>`). With the
+(`//framework_tests:double_tail_procedural_variants_check_test_<pdk>`), each
+drawn through `ScriptLayout` and its branches read from the host's graph. With
+the
 dummy switches, MD11's `tail2` contacts end the PMOS row, and the rail always
 has room for `vdd_top`'s landing, so the variants that take the `m1` extension
 clear them: on gf180mcuD the PMOS latch's doubled fingers without the dummy
@@ -671,9 +694,9 @@ branches between the gates) and the input tail's doubled multiplier (ground
 joints off the axis), and on sky130A the tail's widths times 3/2 without them
 (the extension). No variant of one change takes the axis-side branches on
 sky130A, as the PMOS latch's doubled length did at the one-finger switches
-before; gf180mcuD's take them. As the block's layout, it passed the unchanged
-spec after layout on both PDKs, before the dummy switches (the qualification);
-its variant's suite reruns the nominal part of it.
+before; gf180mcuD's take them. As the double tail's layout, it passed the
+unchanged spec after layout on both PDKs, before the dummy switches (the
+qualification); its block's suite reruns the nominal part of it.
 
 ### Plain pair or quad
 
@@ -724,10 +747,10 @@ they say: `outn`'s and `outp`'s, and `tail2`'s on gf180mcuD and `tail1`'s on
 sky130A, without the dummies' terminals' nets and, on sky130A, the vias that
 only the dummies' pictures draw. It then draws the cells that the layout drew
 before the dummy switches, 248.7 and 167.7 µm² at the PDKs' least spaces, and
-253.8 µm² on gf180mcuD at G13's relaxed ones (`double_tail_layout_test`). A
-variant that sets `routing: AUTHORED` states the variant
-`double_tail_authored`'s single cuts (`_AUTHORED_SINGLE_CUTS` in BUILD.bazel). A
-ratio that the rows can't draw is refused: `tail2: 1/4` on gf180mcuD can't split
+253.8 µm² on gf180mcuD at G13's relaxed ones (`double_tail_layout_test`). The
+procedural layout's block states its own single cuts (`_PROCEDURAL_SINGLE_CUTS`
+in BUILD.bazel), and a variant of it that clears the field draws without them
+too (`double_tail_procedural_layout_test`). A ratio that the rows can't draw is refused: `tail2: 1/4` on gf180mcuD can't split
 MD11's one finger between its two places.
 
 The rows put each beside its switch, sharing its node's diffusion with it:
@@ -741,8 +764,8 @@ gates, crossing `inp` and `inn` as mirror images. `clk` reaches MD11 from its
 `m1` wire on the axis, up to `m4` there and out on it to two `m3` risers, C and
 D, beside K and L, up to MD11's gates; `clk`'s pin is that `m4` run. The
 pictures with them are `LATCH_DUMMY_SWITCHES`, `INPUT_DUMMY_SWITCHES` and
-`FEEDBACK_DUMMY_SWITCHES`, and the authored construction branches on the field
-(see [The authored construction](#the-authored-construction)).
+`FEEDBACK_DUMMY_SWITCHES`, and the procedural layout branches on the field (see
+[The procedural layout](#the-procedural-layout)).
 
 The worst over each test's conditions, without them (main at 4913437b) and with
 them, after layout, but for the voltage test's, which simulates the circuit, not
@@ -1055,7 +1078,7 @@ was under 0.002 µm and 0.015 µV per %/mm:
 What a foundry's sign-off asks of the block, a line per check on each PDK, with
 what checked it and what came of it, is in its sign-off table, which
 `bazel run //blocks/double_tail:double_tail_signoff_table` prints, and the
-authored construction's by `double_tail_authored_signoff_table`
+procedural layout's by `double_tail_procedural_signoff_table`
 ([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)).
 
 Its clocks are speed-critical (`speed_critical` in `double_tail.schi`): the spec

@@ -60,7 +60,14 @@ parameters. `//ledare/tests/script_layout_test:drawn` is Ledare's own fixture: a
 matched pair over its tap, on both PDKs, with a variant, a Python parent that
 places it, and a sweep. `//blocks/voltage_divider:voltage_divider_procedural` is
 a block's: its units on a row of resistors, joined by a choice of the PDK's, a
-chain of any length.
+chain of any length. `//blocks/double_tail:double_tail_procedural` is another:
+the construction that the double tail's pictures were drawn from, whose routes
+depend on the sizes. Each is a block of its own over another block's schematic,
+spec and parameters' message (`schematic = "double_tail.schi"`, with the double
+tail's code without its layout's in its `deps`), as a procedural layout beside a
+block's pictures or diagram is, a block's layout being one kind
+([decisions/blocks.md](decisions/blocks.md#strongarm-and-double-tail), "The
+double tail's procedural layout is a block of its own, ...").
 
 ## What it reads
 
@@ -270,6 +277,11 @@ or a parent's tool that draws the block at parameters that no target declares
 runs the same two steps in its process (ledare/layout/procedural/
 script_layout.py, `ScriptLayout`), given the block's reference, `script:`; a
 test draws a script of its own so too, as script_test.py in that package does.
+A test or a tool that reads what the host writes takes it from `ScriptLayout`:
+`written`, the host's run alone, its declarations, statements, rows and
+`Expanded` read, and `drawn`, the drawing with the `Expanded` and what the
+lowering drew of each thing, as the double tail's parity test, layout test and
+inspection read them.
 To try a piece of a script outside its block, run the host as the block's action
 does:
 `bazel aquery 'mnemonic(LedareScriptLayout, //blocks/<block>:<block>_<pdk>_layout)'`

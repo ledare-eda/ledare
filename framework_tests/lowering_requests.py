@@ -36,20 +36,20 @@ class Target:
 _DIVIDER = "voltage_divider.voltage_divider_layout:voltage_divider_layout"
 
 # Every block's and variant's layout of Python's that lowers a graph of its
-# own, 18 on their PDKs: the 51 layouts that profile the lowering, as the
+# own, 16 on their PDKs: the 51 layouts that profile the lowering, as the
 # solve-hash runs counted them, but the mirror bank's two, the buck stage's
 # two, the current DAC's two, the power switch's two, the current mirror's
 # twelve, the preamplifier's one, the OTA's four and the inverter's and
 # inverter_x3's four, which their stick diagrams draw in the build's
-# actions (proposals/stick_blocks.md, steps 4 and 5), and
+# actions (proposals/stick_blocks.md, steps 4 and 5);
 # voltage_divider_procedural's four, its block's and its variant's, which
 # its procedural layout draws there, its graph written as a message
-# (proposals/procedural_layouts.md, step 5b). The buffer's, the DAC
+# (proposals/procedural_layouts.md, step 5b); and the procedural double
+# tail's two, which its script draws there (step 6b). The buffer's, the DAC
 # comparator's, the CDAC's and the RC lowpass's own cells lower none.
 LAYOUTS = (
-    *(
-        Target("double_tail.double_tail_layout:double_tail_layout", f"double_tail.{n}")
-        for n in ("double_tail", "double_tail_authored")
+    Target(
+        "double_tail.double_tail_layout:double_tail_layout", "double_tail.double_tail"
     ),
     Target(
         "folded_cascode.folded_cascode_layout:folded_cascode_layout",

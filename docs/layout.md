@@ -1723,13 +1723,11 @@ and one meant to draw something else shows which layouts it changes:
   with the cells of the blocks it places, an entry per PDK, which the test reads
   from what the block's layout action (`:<block>_<pdk>_layout`) drew, rather
   than drawing it again; a variant's, `:<variant>_layout_golden`, alike, as the
-  StrongARM's four tracks' and the double tail's authored construction's, which
-  their variants' parameters choose
+  StrongARM's four tracks', which its variant's parameters choose
   ([Keeping another layout](writing_a_block.md#keeping-another-layout));
 - `framework_tests/golden/<layout>_size_variants_golden.txtpb`, checked by
   `//framework_tests:<layout>_size_variants_golden`: the picture layouts and the
-  double tail's authored construction at sizes that no block or variant
-  declares, each `ledare.MosfetSize` field of the parameters with one more
+  double tail's procedural layout at sizes that no block or variant declares, each `ledare.MosfetSize` field of the parameters with one more
   finger, twice the fingers, each half as wide, or twice the length
   (`layout_golden_test`'s `changes`; see `ledare/layout/block_golden.py`). They
   are Ledare's tests: what a change to Ledare draws at other sizes, and how far

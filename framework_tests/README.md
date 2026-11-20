@@ -24,15 +24,18 @@ What belongs here, for any block:
   and placement, as `current_mirror_case.py`'s m3 collector is, with their DRC,
   LVS and golden;
 - a block's layout at sizes that no block or variant declares: the size variants
-  of the picture layouts and of the double tail's authored construction, each
-  drawn from its target's parameters, a variant's where its parameters choose
-  the layout (`strongarm_four_tracks`, `double_tail_authored`)
+  of the picture layouts and of the double tail's procedural layout, each drawn
+  from its target's parameters, a variant's where its parameters choose the
+  layout (`strongarm_four_tracks`), and the procedural layout's through its
+  block's reference, `script:` (`double_tail_procedural`)
   (`<layout>_size_variants_golden`, made by `layout_golden_test` with `changes`,
   its golden file in `golden/`), each `ledare.MosfetSize` field with one more
   finger, twice the fingers, each half as wide, or twice the length; and the
-  authored construction's DRC and LVS at the variants that take its routes'
-  other sides, and at the block's switches on sky130A
-  (`double_tail_authored_variants_check_test_<pdk>`). A block's own golden pins
+  procedural layout's DRC and LVS at the variants that take its routes' other
+  sides, and at the block's switches on sky130A, each drawn through
+  `ScriptLayout` (`double_tail_procedural_variants_check_test_<pdk>`); and that
+  the lowering draws its host's graph the same whatever its objects are called
+  (`double_tail_procedural_test`). A block's own golden pins
   its parameters only. See "The picture layouts' size variants are Ledare's
   tests, of three changes" in
   [decisions/layout_library.md](../docs/decisions/layout_library.md);
@@ -47,14 +50,6 @@ What belongs here, for any block:
   that its children test imports a child's spec of data as a class (see "A spec
   of data reaches only the actions that read it, ..." in
   [decisions/specs.md](../docs/decisions/specs.md));
-- the procedural layouts of real blocks' constructions, in `procedural/`, until
-  their blocks draw from them (docs/proposals/procedural_layouts.md, step 6b):
-  the double tail's, run through the layout host, `script_layout`, against the
-  graph that its authored construction's Python writes, byte for byte, at its
-  sizes, with its dummy switches and without, and at the size variants that take
-  the other side of each choice by the sizes (`double_tail_procedural_test`).
-  The voltage divider's is its block's since step 5b,
-  `voltage_divider_procedural`, whose package holds its parity test;
 - the stick diagrams of real blocks, in `stick/`, or in its block's package for
   a block that draws from its own diagram, the mirror bank's and the buck
   stage's (`_STICK_FILES`), each read with its block's parameters descriptor and
@@ -109,7 +104,7 @@ A test here may take an unfinished target as its specimen, through its
 `<name>_library`, which no other block can use, as a test here relies on none of
 its results: the size variants' goldens take
 `//blocks/strongarm:strongarm_four_tracks_library` and
-`//blocks/double_tail:double_tail_authored_library`, whose spec checks leave
+`//blocks/double_tail:double_tail_procedural_library`, whose spec checks leave
 their Monte Carlo and gradients out.
 
 A test here that reads a check's report of a block takes it through a testonly

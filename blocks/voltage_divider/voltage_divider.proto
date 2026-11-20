@@ -32,11 +32,6 @@ message VoltageDividerParameters {
   // layout draws its m2 chain on gf180mcuD at this width, and its m1 wires
   // at the least width, whatever this states.
   ledare.Length wire_width = 4;
-  // `routing`, which chose the authored construction, went when the
-  // construction became a block of its own, voltage_divider_procedural
-  // (proposals/stick_blocks.md, Decided, 8).
-  reserved 5;
-  reserved routing;
   // The nets whose connections keep one cut where the layout would draw
   // two, with why, which the layout generator states before it draws
   // (ledare.SingleCuts): each variant states what it needs.

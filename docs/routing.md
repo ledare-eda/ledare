@@ -240,11 +240,12 @@ The [double-tail comparator](../blocks/double_tail/double_tail_layout.py) routes
 two stages from its pictures: reflected supply and integrating-node trunks,
 outer output trunks and an M4 feedback crossing. Its
 [authored construction](../blocks/double_tail/double_tail_authored_layout.py) of
-the same routing, `route_authored`, which the layout draws where its parameters
-choose it (`routing: AUTHORED`, the variant `double_tail_authored`), stays
-beside the pictures as this API's example of routes that depend on the
-parameters (a supply via beyond a narrow rail on an M1 extension, feedback
-branches that approach the gates from the axis side where their lane closes).
+the same routing, the example of routes that depend on the parameters (a supply
+via beyond a narrow rail on an M1 extension, feedback branches that approach the
+gates from the axis side where their lane closes), is a procedural layout since
+its port, the block `double_tail_procedural`'s script
+([procedural_layouts.md](procedural_layouts.md)); its Python stays as test code,
+which the script's parity test holds the script's graph to until `Design` goes.
 Its [qualification](../blocks/double_tail/qualification/README.md) gives both
 layouts' results against the full spec on both PDKs.
 
