@@ -2109,8 +2109,8 @@ _STICK_CHECK_SIZES = {
     # contacts' mirror places, which four times holds in medium's 300 s.
     "miller_ota": "medium",
     "mirror_bank": "medium",
-    # Its two lowerings took 0.7 and 2.6 s, each stopping at `finish`
-    # (stick_layouts_failures.py), and each test under 4 s (2026-11-19).
+    # Its two lowerings took 1.1 and 2.9 s, and DRC and LVS 2.2 and 1.4 s,
+    # each test under 6 s (2026-11-20).
     "power_switch": "small",
     "strongarm": "large",
     "voltage_divider": "small",

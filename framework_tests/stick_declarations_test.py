@@ -60,10 +60,37 @@ class Difference:
     change: Callable[[Declarations], bool]
 
 
-# The differences that stay, by block, each with its reason: none since the
-# buck stage, whose rings a diagram names by their top rails, draws from
-# its own diagram (proposals/stick_blocks.md, "A port, steps 4 and 5").
-EXPECTED: dict[str, tuple[Difference, ...]] = {}
+def _without_tie(declarations: Declarations) -> bool:
+    """`declarations` without the power switch's diagram's substrate tie,
+    the tap row `vss_tie` of each frame; whether there was one."""
+    found = False
+    for frame in declarations.frames:
+        for k, row in enumerate(frame.rows):
+            if row.WhichOneof("row") == "taps" and row.taps.name == "vss_tie":
+                # The gaps, all `auto`, are none stated in the normal form.
+                del frame.rows[k]
+                found = True
+                break
+    return found
+
+
+# The differences that stay, by block, each with its reason.
+EXPECTED: dict[str, tuple[Difference, ...]] = {
+    "power_switch": (
+        Difference(
+            "its substrate tie is a tap row",
+            "The diagram ties the substrate to vss with a tap row, `vss_tie`, "
+            "above the well's taps, which the rows place as the substrate's, "
+            "as vss is a ground port and the bulk of no transistor "
+            '(decisions/rows.md, "Taps are rows. ..."), where the Python draws '
+            "a substrate tap left of the rows after its routing "
+            "(`layout.substrate_tap`), which it declares to no rows: a diagram "
+            "draws nothing after the lowering (proposals/stick_blocks.md, "
+            "Decided, 7).",
+            _without_tie,
+        ),
+    ),
+}
 
 # The variants whose layout declares no rows, as it draws its devices
 # otherwise, each with its reason: the test holds that it makes no request

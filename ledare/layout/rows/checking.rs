@@ -10,7 +10,8 @@
 //! row's all NMOS or all PMOS; each device's fingers split evenly between
 //! its places, mirrored devices of one size and as many fingers per place,
 //! each mirrored to one device; each tap row the bulk of NMOS or of PMOS
-//! transistors, and a well's taps in a well with a PMOS row; a row's
+//! transistors, or a substrate tie ([`substrate_tie`]), and a well's taps in
+//! a well with a PMOS row; a row's
 //! transistors on one bulk net, a well's rows on one (with its taps), and
 //! the rows outside wells on one, the substrate's; a tap row of each
 //! transistor row's bulk that reaches it, outside wells for NMOS and in its
@@ -61,6 +62,24 @@ impl Problem {
 /// The schematic's MOSFETs, by name.
 pub type Devices = BTreeMap<String, Mosfet>;
 
+/// The module's ground ports, by name (`Port.Role.GROUND`).
+pub type Grounds = BTreeSet<String>;
+
+/// Whether a tap row on `net`, which no transistor of its rows has as its
+/// bulk, is a substrate tie: a row of the substrate's taps, outside wells,
+/// which ties the substrate to `net`, as `Layout.substrate_tap` does
+/// (decisions/rows.md, "Taps are rows. ..."). So it is where `net` is a
+/// ground port of the module and no NMOS transistor of the module, whose
+/// bulk is the substrate, has another bulk net, which the tie would short
+/// to it: a block whose transistors are all PMOS, in their wells, states
+/// the tie that names its substrate.
+pub fn substrate_tie(net: &str, devices: &Devices, grounds: &Grounds) -> bool {
+    grounds.contains(net)
+        && devices
+            .values()
+            .all(|m| polarity(m) != Polarity::NMOS as i32 || m.b == net)
+}
+
 /// Whether a row of `kind`, as `mos.Row.kind`, is in an n-well: PMOS rows
 /// and well taps.
 pub fn in_well(kind: &str) -> bool {
@@ -106,6 +125,7 @@ fn once<'a>(names: impl Iterator<Item = &'a String>) -> Vec<&'a String> {
 pub fn native_problems(
     rows: &[CellRow],
     devices: &Devices,
+    grounds: &Grounds,
     breaks: &BTreeSet<usize>,
 ) -> Vec<Problem> {
     let mut problems = Vec::new();
@@ -180,7 +200,7 @@ pub fn native_problems(
     problems.extend(fingers(&transistors, devices));
     problems.extend(mirrored(&transistors, devices));
     if drawable && !transistors.is_empty() {
-        problems.extend(taps(rows, devices, breaks));
+        problems.extend(taps(rows, devices, grounds, breaks));
     }
     problems
 }
@@ -450,7 +470,12 @@ fn ring_row(rows: &[CellRow], ring: &str) -> Option<usize> {
 /// documentation), for rows whose devices are all core MOSFETs of the
 /// schematic, each row's of one polarity; a run of rows in a well ends at
 /// each of `breaks`.
-fn taps(rows: &[CellRow], devices: &Devices, breaks: &BTreeSet<usize>) -> Vec<Problem> {
+fn taps(
+    rows: &[CellRow],
+    devices: &Devices,
+    grounds: &Grounds,
+    breaks: &BTreeSet<usize>,
+) -> Vec<Problem> {
     // The polarities of the transistors on each bulk net.
     let mut polarities: BTreeMap<&str, BTreeSet<i32>> = BTreeMap::new();
     for row in rows {
@@ -499,11 +524,18 @@ fn taps(rows: &[CellRow], devices: &Devices, breaks: &BTreeSet<usize>) -> Vec<Pr
             }
             continue;
         }
+        if here.is_empty() && substrate_tie(&row.net, devices, grounds) {
+            continue;
+        }
         if here.is_empty() {
             problems.push(Problem::new(
                 path(k),
                 format!("{} is the bulk of no transistor in the rows", row.net),
-                bulks_written(&polarities),
+                format!(
+                    "{}; a tap row of no transistor's bulk ties the substrate, on a ground port \
+                     of the module that no NMOS transistor's bulk differs from",
+                    bulks_written(&polarities)
+                ),
             ));
         } else if here.len() > 1 {
             problems.push(Problem::new(
@@ -526,7 +558,11 @@ fn taps(rows: &[CellRow], devices: &Devices, breaks: &BTreeSet<usize>) -> Vec<Pr
         .iter()
         .map(|row| match row {
             CellRow::Taps(taps) => {
-                if on(&taps.net).contains(&(Polarity::NMOS as i32)) {
+                // A substrate tie, a tap row of no transistor's bulk and no
+                // ring's, is the substrate's; a ring around a ring is the
+                // other of its ring's, below.
+                let tie = on(&taps.net).is_empty() && taps.around.is_empty();
+                if tie || on(&taps.net).contains(&(Polarity::NMOS as i32)) {
                     "ptap"
                 } else {
                     "ntap"

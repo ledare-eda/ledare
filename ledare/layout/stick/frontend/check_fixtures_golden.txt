@@ -741,6 +741,9 @@ strap_ends.stk:23:17: this strap lists `top` alone, but lands on a rail's end on
                 strap("vdd", top, layer = "m2"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== substrate_tie.stk
+passes on: gf180mcuD, sky130A
+
 == symmetry.stk
 passes on: 
 symmetry.stk:15:55: the free end of a wire on "inp" on `t_high` has no image under a symmetry statement, where a free end, which has no place of its own, needs one (in gf180mcuD, sky130A)

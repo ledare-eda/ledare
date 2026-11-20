@@ -5291,6 +5291,34 @@ provenance:
   native.ground.rail: straps.stk:15:17: the rail of `ground`, as the rows place it
   row.ground: straps.stk:15:17: the bound of `ground`, as the rows place it
 
+== substrate_tie.stk
+nodes:
+  pin tie.pin source tie.rail native_area off
+  pin loads.vdd.sd.3 source loads.vdd.sd.3 native_area auto
+  pin well/loads.vdd.sd.3 source well.rail native_area off
+  pin loads.vdd.sd.4 source loads.vdd.sd.4 native_area auto
+  pin well/loads.vdd.sd.4 source well.rail native_area off
+  pin loads.vdd.sd.5 source loads.vdd.sd.5 native_area auto
+  pin well/loads.vdd.sd.5 source well.rail native_area off
+segments:
+  well/loads.vdd.sd.3.strap on m1: loads.vdd.sd.3 up to well/loads.vdd.sd.3
+  well/loads.vdd.sd.4.strap on m1: loads.vdd.sd.4 up to well/loads.vdd.sd.4
+  well/loads.vdd.sd.5.strap on m1: loads.vdd.sd.5 up to well/loads.vdd.sd.5
+accesses:
+exports:
+  vss at tie.pin
+provenance:
+  tie.pin: substrate_tie.stk:9:17: the pin of `tie`, the port's
+  loads.vdd.sd.3: substrate_tie.stk:10:37: one of `loads`'s contacts of "vdd"
+  well/loads.vdd.sd.3: substrate_tie.stk:10:37: the pin of `well` where one of `loads`'s contacts of "vdd" is strapped to it
+  loads.vdd.sd.4: substrate_tie.stk:10:37: one of `loads`'s contacts of "vdd"
+  well/loads.vdd.sd.4: substrate_tie.stk:10:37: the pin of `well` where one of `loads`'s contacts of "vdd" is strapped to it
+  loads.vdd.sd.5: substrate_tie.stk:10:37: one of `loads`'s contacts of "vdd"
+  well/loads.vdd.sd.5: substrate_tie.stk:10:37: the pin of `well` where one of `loads`'s contacts of "vdd" is strapped to it
+  well/loads.vdd.sd.3.strap: substrate_tie.stk:10:37: the strap on m1 from one of `loads`'s contacts of "vdd" to `well`
+  well/loads.vdd.sd.4.strap: substrate_tie.stk:10:37: the strap on m1 from one of `loads`'s contacts of "vdd" to `well`
+  well/loads.vdd.sd.5.strap: substrate_tie.stk:10:37: the strap on m1 from one of `loads`'s contacts of "vdd" to `well`
+
 == swapped_rows.stk
 nodes:
   pin upper.tail.sd.4 source upper.tail.sd.4 native_area auto

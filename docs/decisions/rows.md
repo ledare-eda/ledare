@@ -227,18 +227,38 @@ turning each row for its own share (a quad's rows balance each other).
 
 **Taps are rows.** `tap("vss", name=...)` is a row of substrate taps for the
 NMOS rows whose bulk is `vss`; `tap("vdd", name=...)` of well taps for the PMOS
-rows. The rows' checks require every transistor row to have a tap of its bulk
-within the PDK's latch-up distance (in its well, for PMOS), and implants and
-wells follow from the rows. Tap rows span the rows, so they also shield rows
-from each other. A well is drawn over each run of rows in one, and joins their
-bulks, so the rows in a well must share a bulk net, as must the rows outside
-wells, which share the substrate; a passive row, outside wells, ends a well's
-run (authored_routing.md, "A passive row is outside wells, ..."). *Rejected:* a
-tie ring per device or row by default (glayout's; area, and the rings' wires
-were most of the StrongARM's wiring), where a block states the ring that it
-wants ("A block states a guard ring around rows, ...", below); starting a new
-well where the bulk net changes (wells on different nets need their space
-between them, as a row outside wells gives them).
+rows. A tap row on a ground port of the module that no transistor of the rows
+has as its bulk is a substrate tie, of the substrate's taps outside wells, which
+ties the substrate to its net as `Layout.substrate_tap` does, where no NMOS
+transistor of the module has another bulk net, which the tie would short to it
+(`checking::substrate_tie`): so a block whose transistors are all PMOS states
+its substrate's tie as a row, as the power switch's diagram does (`vss_tie`);
+any other tap row of no transistor's bulk is refused, naming the bulks. The
+rows' checks require every transistor row to have a tap of its bulk within the
+PDK's latch-up distance (in its well, for PMOS), and implants and wells follow
+from the rows. Tap rows span the rows, so they also shield rows from each other.
+A well is drawn over each run of rows in one, and joins their bulks, so the rows
+in a well must share a bulk net, as must the rows outside wells, which share the
+substrate; a passive row, outside wells, ends a well's run (authored_routing.md,
+"A passive row is outside wells, ..."). The tie as a row is what a stick diagram
+can state, which draws nothing after the lowering (proposals/stick_blocks.md,
+Decided, 7), and the rows place it and the lowering knows it, so its routing
+keeps off it and may land on it: the power switch's tie row, above its well's
+taps, drew 416.1 µm² on gf180mcuD and 503.1 µm² on sky130A, where its picture's
+`substrate_tap` beside the rows drew 451.6 and 537.1, passing `finish`, DRC and
+LVS. *Rejected:* the tie drawn after the lowering, a statement that the drawing
+step applies, as the power switch's Python draws `substrate_tap` after its
+picture's routing (outside the IR: the lowering keeps nothing off it, lands
+nothing on it and counts none of its area, and a field of `Expanded` that draws
+after the lowering would be a second channel beside the IR, which procedural
+layouts are to share); any tap row of no transistor's bulk taken as a tie (a
+misnamed net would pass); the substrate's ring around a ring of the well's taps,
+which the rows allow already (638.5 µm² of the power switch on gf180mcuD,
+against its 481 µm² limit); a tie ring per device or row by default (glayout's;
+area, and the rings' wires were most of the StrongARM's wiring), where a block
+states the ring that it wants ("A block states a guard ring around rows, ...",
+below); starting a new well where the bulk net changes (wells on different nets
+need their space between them, as a row outside wells gives them).
 
 **A tap row's strips carry as many cuts between them as fit, from end to end of
 the tap, at no area (decided by the user, 2026-10-30).** `tap_row` (mos.py)

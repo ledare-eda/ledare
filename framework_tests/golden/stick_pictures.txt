@@ -246,6 +246,10 @@ folded_cascode on gf180mcuD: its two cuts
 miller_ota on gf180mcuD: vss's strap to ground2 lands on ground too
   diagram: net via of vss m1-m2 by ground.rail
 
+power_switch on gf180mcuD: vss's tie is a rail of the diagram's rows
+  diagram: net vss exports vss on vss_tie.rail
+  diagram: net vss joins vss_tie.rail
+
 power_switch on gf180mcuD: vvdd's column lands within each row's drains, not at the last
   picture: net via of vvdd m1-m2 m2-m3 by lower.vvdd.sd.26
   picture: net via of vvdd m1-m2 m2-m3 by upper.vvdd.sd.26
@@ -255,6 +259,10 @@ power_switch on gf180mcuD: vvdd's column lands within each row's drains, not at 
   diagram: net via of vvdd m2-m3 1 via from lower.vvdd.sd.{14,26}
   diagram: net via of vvdd m2-m3 1 via from upper.vvdd.sd.{14,26}
   diagram: net vvdd exports vvdd on m3 at bottom, its run 1 via from lower.vvdd.sd.{14,26} upper.vvdd.sd.{14,26}
+
+power_switch on sky130A: vss's tie is a rail of the diagram's rows
+  diagram: net vss exports vss on vss_tie.rail
+  diagram: net vss joins vss_tie.rail
 
 power_switch on sky130A: vvdd's column lands within each row's drains, not at the last
   picture: net via of vvdd m1-m2 m2-m3 by lower.vvdd.sd.61

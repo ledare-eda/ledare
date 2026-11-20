@@ -143,11 +143,13 @@ def _block(
     pairs: tuple[tuple[str, str], ...] = (),
     mirrored: tuple[tuple[str, str], ...] = (),
     left_open: tuple[str, ...] = (),
+    tied: tuple[str, ...] = (),
 ) -> Block:
     """A block of `devices`, whose nets are all ports except `internal`
     and `left_open`, each a pin left open (`no_connect`): "vdd" a supply and
     "vss" ground; with symmetric `pairs` and `mirrored` pairs, which
-    `Layout.place_rows` checks against the mirrored rows."""
+    `Layout.place_rows` checks against the mirrored rows; and ground ports
+    `tied`, which no device's pin is on, that a substrate tie ties."""
     netlist = Netlist()
     nets: set[str] = set()
     for device, (mosfet, d, g, s, b) in devices.items():
@@ -173,6 +175,7 @@ def _block(
             ports.append(ground(net))
         else:
             ports.append(inout(net))
+    ports += [ground(net, no_connect=True) for net in tied]
     return netlist.build(name, ports)
 
 
@@ -856,6 +859,19 @@ def _stack(n: _Kind, p: _Kind) -> _Rows:
     return _Rows(_block("stack", devices, internal=("o2", "n1")), picture)
 
 
+def _tied(n: _Kind, p: _Kind) -> _Rows:
+    """PMOS rows alone, in their well, and a tap row of the ground port
+    vss, which no transistor's bulk is: a substrate tie, of the substrate's
+    taps, outside the well above its taps, as the power switch's
+    (decisions/rows.md, "Taps are rows. ...")."""
+    devices = {
+        "MP1": (p(2000, fingers=2), "o", "g", "vdd", "vdd"),
+        "MP2": (p(2000, fingers=2), "o2", "g2", "vdd", "vdd"),
+    }
+    block = _block("tied", devices, tied=("vss",))
+    return _Rows(block, "tap vss\ntap vdd\nMP1\ntap vdd\nMP2\ntap vdd")
+
+
 def _taps_between(n: _Kind, p: _Kind) -> _Rows:
     """The taps between the rows, back to back, as in standard cells turned
     inside out: the well ends at its tap, next to the substrate's."""
@@ -1223,6 +1239,7 @@ _RINGS = (
 _BOTH: dict[str, Callable[[_Kind, _Kind], _Rows]] = {
     "stack": _stack,
     "taps_between": _taps_between,
+    "tied": _tied,
     "butted_beside": _butted_beside,
     "rings_beside": _rings_beside,
     "latch": _latch,
@@ -1516,6 +1533,9 @@ class RowsCheckTest(unittest.TestCase):
             "latch_in_a_row",
             "diodes",
         )
+
+    def test_a_substrate_tie_beside_a_well(self) -> None:
+        self._passes("tied")
 
     def test_blocks(self) -> None:
         self._passes("current_mirror", "strongarm", "quad", "mirror_load", "cascode")

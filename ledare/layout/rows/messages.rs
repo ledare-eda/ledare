@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::{EnumValue, Message, MessageField};
 use cell_rust_proto::ledare::{Rect as RectMessage, Shape as ShapeMessage};
-use circuit_rust_proto::ledare::{Module, device, module};
+use circuit_rust_proto::ledare::{Module, device, module, port};
 use devices::passives::{Capacitor, Resistor};
 use devices::{Rect, Shape};
 use placed::{Align, Gap};
@@ -22,7 +22,10 @@ use tech::{LeastRows, Tech};
 use crate::declarations::{self, Capacitors, CellRow, Resistors, Taps, Transistors};
 use crate::native::{self, Failure, Frame, Given, Native, Placement, StatedGap};
 use crate::text::Value;
-use crate::{Error, checking::Devices};
+use crate::{
+    Error,
+    checking::{Devices, Grounds},
+};
 
 /// The rows placed as `request` asks, or why they can't be.
 pub fn place(request: &message::PlaceRequest) -> message::PlaceResult {
@@ -46,6 +49,12 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
     let least = LeastRows::of(request.least_rows.iter().map(String::as_str));
     let circuit = request.circuit.as_option().cloned().unwrap_or_default();
     let (devices, resistors, capacitors) = circuit_of(&circuit);
+    let grounds: Grounds = circuit
+        .ports
+        .iter()
+        .filter(|p| p.role == port::Role::GROUND)
+        .map(|p| p.name.clone())
+        .collect();
     let matched: BTreeSet<String> = request.matched.iter().cloned().collect();
     let current: Vec<Vec<String>> = request.current.iter().map(|m| m.members.clone()).collect();
     let rows = rows_digest(request);
@@ -53,6 +62,7 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
         tech: &tech,
         least,
         devices: &devices,
+        grounds: &grounds,
         resistors: &resistors,
         capacitors: &capacitors,
         matched: &matched,

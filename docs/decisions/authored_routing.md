@@ -6345,6 +6345,13 @@ diagram's file and line (`mirror_bank.stk:12`). A layout of one frame is
 - A row of resistors' body takes none of a tap row's options, which its row of
   Python's states none of either: `resolve` refuses `contact_rows`, `width` and
   `ring` on it, and the expansion refuses them rather than drop them.
+- A rail is a tap row, whichever its net: a rail of a ground port that no
+  transistor of its frame's rows has as its bulk is declared as any other, and
+  the rows' crate takes it as a substrate tie or refuses it (rows.md, "Taps are
+  rows. ..."), so a substrate tap that a block's Python drew beside its rows
+  after the routing (`Layout.substrate_tap`) is a rail of its diagram, as the
+  power switch's `vss_tie`: the drawing step draws nothing that the expansion's
+  IR and statements don't hold (proposals/stick_blocks.md, Decided, 7).
 
 For the seven example diagrams, the declarations are their blocks' Python's but
 for what framework_tests' `stick_declarations_test` pins with its reasons,
@@ -6357,4 +6364,6 @@ frame without a label refused (a diagram may not label it where no statement
 names it); one named by its place among the frames (`frame1`, a count, which a
 label may equal, and which moves when a frame is added before it); a body's tap
 options carried to the placement (the rows' placement draws a row of resistors'
-tap itself, and Python's `resistors(...)` states none).
+tap itself, and Python's `resistors(...)` states none); a substrate tap as a
+statement of the diagram's that the drawing step draws after the lowering, a
+field of `Expanded` (rows.md, "Taps are rows. ...", gives why).

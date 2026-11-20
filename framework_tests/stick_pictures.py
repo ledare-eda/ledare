@@ -59,7 +59,10 @@ written once with its count, " ×k". The lines are:
   than in the request, which `finish` checks and parents read; and each
   statement that the layout holds at `finish` and the request didn't
   carry, as the request's statements are written, an order among them,
-  by the things that it names, after "after the request" (`Outside`);
+  by the things that it names, after "after the request"; and the nets
+  that its cell's taps outside wells tie the substrate to at `finish`,
+  whether its rows drew them or its draw after the request did
+  (`Outside`);
 - per net, the graph's connectivity, read from its parts as the
   comparison's counts read them (graph_parts.py): which of the rows'
   terminals each part joins, a `Pin` node standing for the terminal that
@@ -140,14 +143,18 @@ class Outside:
     abuts at where they aren't the request's (`Layout.abutting`), None
     where they are, the places of its pins that aren't the request's, by
     port, sorted, a place None where the request's port has none at
-    `finish` (`Layout.pin_positions`), and the statements that it holds
-    that the request didn't carry, in the order stated."""
+    `finish` (`Layout.pin_positions`), the statements that it holds
+    that the request didn't carry, in the order stated, and the nets that
+    its cell's taps outside wells tie the substrate to, sorted, whoever
+    drew them: the rows, before the request, or the draw after it, as the
+    power switch's picture's layout draws its `substrate_tap`."""
 
     top_to_bottom: bool = False
     open_layers: tuple[tuple[str, ...], ...] = ()
     abutting: frozenset[str] | None = None
     pin_positions: tuple[tuple[str, int | None], ...] = ()
     stated_after: tuple[Stated, ...] = ()
+    substrate_ties: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -223,6 +230,24 @@ def _captured(draw: Callable[[], object]) -> tuple[Request, Outside] | None:
             if positions.get(port) != placed.pin_positions.get(port)
         ),
         tuple(s for s in layout._stated if s not in request.stated),
+        _substrate_ties(cell.shapes),
+    )
+
+
+def _substrate_ties(shapes: Sequence[Shape]) -> tuple[str, ...]:
+    """The nets of the taps among `shapes` that stand outside every
+    n-well, the substrate's, sorted."""
+    wells = [s.rect for s in shapes if s.layer == "nwell"]
+    return tuple(
+        sorted(
+            {
+                s.net
+                for s in shapes
+                if s.layer == "tap"
+                and s.net
+                and not any(s.rect.overlaps(w) for w in wells)
+            }
+        )
     )
 
 
@@ -607,6 +632,8 @@ def said(asked: Asked, conductors: Sequence[str]) -> frozenset[str]:
         )
     for port, at in outside.pin_positions:
         lines.add(f"after the request pin {port} at {'no place' if at is None else at}")
+    for net in outside.substrate_ties:
+        lines.add(f"cell ties the substrate to {net}")
     lines.update(
         f"after the request {line}"
         for line in _counted(
@@ -845,6 +872,23 @@ EXPECTED: tuple[Difference, ...] = (
         "rails since).",
         ("miller_ota on gf180mcuD",),
         diagram=(r"net via of vss m1-m2 by ground\.rail",),
+    ),
+    Difference(
+        "vss's tie is a rail of the diagram's rows",
+        "Both cells tie the substrate to vss, its pin on the tie (`cell ties "
+        "the substrate to vss`, which each says alike), but the picture's "
+        "layout draws its tap left of the rows after its routing "
+        "(`layout.substrate_tap`), outside the lowering's request, and pins "
+        "it there, where the diagram's tie is a rail of its rows, "
+        "`vss_tie`, above the well's taps, which the request holds as a "
+        'rail and its pin as an export (decisions/rows.md, "Taps are rows. '
+        '..."): a diagram draws nothing after the lowering '
+        "(proposals/stick_blocks.md, Decided, 7).",
+        ("power_switch on gf180mcuD", "power_switch on sky130A"),
+        diagram=(
+            r"net vss exports vss on vss_tie\.rail",
+            r"net vss joins vss_tie\.rail",
+        ),
     ),
     Difference(
         "vvdd's column lands within each row's drains, not at the last",

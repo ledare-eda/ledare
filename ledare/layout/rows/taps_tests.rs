@@ -39,6 +39,7 @@ fn placement(tech: &Tech, rows: &[CellRow], devices: &Devices, gaps: &[i64]) -> 
         tech,
         least: LeastRows::default(),
         devices,
+        grounds: &BTreeSet::new(),
         resistors: &BTreeMap::new(),
         capacitors: &BTreeMap::new(),
         matched: &BTreeSet::new(),

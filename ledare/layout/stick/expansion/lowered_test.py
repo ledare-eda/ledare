@@ -44,6 +44,9 @@ converted by graph_messages.py and lowered by routing/lowered.py, as
   upper row's via, which rises to the column;
 - pin_landings.stk: a pin between two columns that land among a set, a
   span of its own, and a rail's own pin, where it has none;
+- substrate_tie.stk: a rail of vss, a ground port that no transistor of
+  the rows, PMOS alone, has as its bulk: a substrate tie, the substrate's
+  taps outside the well, its rail vss's pin;
 - frames_ordered.stk: a column joined in two frames, in the order that
   its `above` states;
 - order_columns.stk, order_ends.stk, order_tracks.stk: the orders that
@@ -562,6 +565,25 @@ class LoweredTest(unittest.TestCase):
                     ["t_vdd.vdd/a-b", "top.pin"],
                 )
 
+    def test_a_substrate_tie_lowers_as_the_substrates_taps_outside_the_well(
+        self,
+    ) -> None:
+        # Its rows are the PMOS loads alone, and the tie of vss, whose
+        # bulk no transistor of them is, is a row of the substrate's taps,
+        # in p+, outside the loads' n-well, its rail vss's pin.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, layout, _ = self.lowered("substrate_tie", pdk)
+                self.assertEqual([e.segment for e in graph.exports], ["tie.pin"])
+                shapes = layout.cell.shapes
+                taps = [s.rect for s in shapes if s.layer == "tap" and s.net == "vss"]
+                self.assertTrue(taps)
+                wells = [s.rect for s in shapes if s.layer == "nwell"]
+                implants = [s.rect for s in shapes if s.layer == "pplus"]
+                for tap in taps:
+                    self.assertFalse(any(tap.overlaps(w) for w in wells), tap)
+                    self.assertTrue(any(i.contains(tap) for i in implants), tap)
+
     def test_a_column_across_frames_lowers_in_the_order_stated(self) -> None:
         for pdk in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=pdk):
@@ -1049,6 +1071,7 @@ def main() -> None:
         "--part_left_of_supports",
         "--part_cuts_lowered",
         "--pin_landings",
+        "--substrate_tie",
         "--frames_ordered",
         "--order_columns",
         "--order_ends",
