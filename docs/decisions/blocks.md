@@ -1849,47 +1849,79 @@ outside this change).
 
 ## OTA
 
-**The OTA and the fast OTA draw one picture, its m3 trunk the output, at the
-gaps that it needs.** `ota_layout.py` places the rows with `Layout.place_rows`,
-each turned as stated, their gaps `auto`, which the lowering widens to the room
-that the picture needs, and routes them from one picture; `ota_fast` draws the
-same generator at its sizes, and derives its own gaps. The output's pin is on
-the m3 column that joins the load's `out` collector to the pair's, the mirror
-image of `x`'s, so it adds no metal. The picture's other outputs, an m3 branch
-from the trunk's foot and its lift to m4, passed the same spec, but each adds a
-run to `out` that `x` has no image of, and buys only another place for the pin,
-which no parent asks for. Sizes that the picture can't draw fail with the
-picture's or the rows' error, which the layout golden records. *Rejected:*
-keeping the rows engine's layout, or the branch outputs, as alternatives (a
-layout that a better one replaces goes; the double tail's crossing shows an
-overlay over labels); relaxing area or electrical limits; falling back to the
-rows engine for sizes the picture can't draw; the gaps that a sweep of eight
-through the spec had chosen, 600, 1000, 1200 and 600 nm, the tightest that fit
-on both PDKs, stated (the derived gaps take 18 and 17 % from the cell's area on
-GF180MCU and SKY130, and the spec passes); `routing_gaps_nm`, the parameter by
-which that sweep varied them, kept as lower bounds (`at_least`) for sweeps of
-wider gaps: wider gaps bought nothing that the spec rewards, as the sweep's
-eight passed alike, and a variant below the derived gaps would draw the same
-cell as the others under its name, so the parameter went with its sweep.
+**The OTA and the fast OTA draw one stick diagram, its m3 trunk the output, at
+the gaps that it needs.** `ota.stk`, which the OTA's BUILD names
+(`layout = "ota.stk"`), declares the rows, each turned as stated, no gap stated,
+which the lowering widens to the room that the routing needs, and their routing,
+as the routing picture that drew the block until its port stated them;
+`ota_fast` draws the same diagram at its sizes, and derives its own gaps. The
+output's pin is on the m3 column that joins the load's `out` collector to the
+pair's, the mirror image of `x`'s, so it adds no metal. The picture's other
+outputs, an m3 branch from the trunk's foot and its lift to m4, passed the same
+spec, but each adds a run to `out` that `x` has no image of, and buys only
+another place for the pin, which no parent asks for. Sizes that the diagram
+can't draw fail with the lowering's or the rows' error, which the layout golden
+records. *Rejected:* keeping the rows engine's layout, or the branch outputs, as
+alternatives (a layout that a better one replaces goes; the double tail's
+crossing shows an overlay over labels); relaxing area or electrical limits;
+falling back to the rows engine for sizes the picture can't draw; the gaps that
+a sweep of eight through the spec had chosen, 600, 1000, 1200 and 600 nm, the
+tightest that fit on both PDKs, stated (the derived gaps take 18 and 17 % from
+the cell's area on GF180MCU and SKY130, and the spec passes); `routing_gaps_nm`,
+the parameter by which that sweep varied them, kept as lower bounds (`at_least`)
+for sweeps of wider gaps: wider gaps bought nothing that the spec rewards, as
+the sweep's eight passed alike, and a variant below the derived gaps would draw
+the same cell as the others under its name, so the parameter went with its
+sweep.
+
+**The OTA's layout is its stick diagram, which keeps one cut on `x`'s and
+`out`'s vias for the area that two cost.** `ota.stk` states what the picture
+stated, `clear` over the load's and the pair's rows and the frame's `mirror_x`,
+which leaves the diode, `x`'s run on to it and the output's pin without an
+image, as the picture's `Expansion.asymmetric` listed them, and
+`stick_pictures_test` held it to the picture before the port with three
+differences pinned: `ibias`'s pin, on an m2 stub over the bias row's gate strap,
+as a diagram's strap takes no pin; the supplies' pins, their rails' metal rather
+than a strap's; and no single cut of the tail in `ota_fast` on gf180mcuD, where
+the lowering lands two. `x`'s and `out`'s vias keep one cut, partners under the
+`mirror_x`, as the picture's parameters kept them, for another reason: two make
+the cells on gf180mcuD 520 nm taller (4.6 %) and the fast OTA's on sky130A 320
+nm (3.5 %), where the load's same metal, the reason that the picture's
+parameters gave, holds either way. It was ported from its picture in
+proposals/stick_blocks.md's step 5: its cells are 2.0 % larger on gf180mcuD (225
+nm of it `ibias`'s stub's via on the gate strap) and 0.8 % for the fast OTA, and
+within 0.05 % on sky130A; its checks and its spec pass with the shortfalls that
+its picture's had, but the load's same wiring on gf180mcuD, which it meets with
+`vdd`'s pin the whole rail, and the fast OTA's DMF.5 route end pads on
+gf180mcuD, 8 landings without a pad. *Rejected:* the single cuts dropped (every
+via takes two, and the sign-off's redundant cuts are OK, but the cells grow, the
+OTA's on sky130A alone the same); `ibias`'s stub on the bias row's `ibias`
+contact below the row (the fast OTA's cell on gf180mcuD 515 nm taller); a column
+of `ibias` to an edge (it passes the tail's column on the axis); `x`'s and
+`out`'s columns over the pair's innermost drains alone (the load's landing among
+its drains, which the picture held on the innermost, but drawn at any length of
+the pair and the load).
 
 **The OTA's pins are where its picture exports them, for now.** Its pins are
-pieces of the picture's routing: `out`'s m3 trunk between the load and the pair,
-the inputs' m2 stubs, and the diode's and the supplies' m1 straps. The ports
-declare no edge, so they promise a parent none, and these pins serve few
-(layout_library.md, "Where a parent joins a port is the schematic's"): placed in
-a parent, `connect` finds no room for `ibias`'s wire on either PDK, can't run
-one wire across the inputs' stubs, 0.14 µm tall, on SKY130, and in a follower
-can't join `inn` to `out` on either, as their pins don't overlap in height.
-`vdd`'s pin, the strap on M3's side, also moves the load's drops apart, 24.1 and
-30.9 µV on GF180MCU and SKY130 rather than 0.06 and 1.55 µV, against limits of
-170 and 215 µV. The low-offset OTA's picture exports its pins so too (`inp`'s
-and `inn`'s on their outer columns beside the pair), which keeps the bias's and
-the supplies' columns off its quads, so that both are kept clear, but for the
-supplies', which are its rails, the top one `vdd`'s and the bottom one `vss`'s,
-each its own mirror image: on the load's first strap, `vdd`'s pin gave M3's
-sources 2.7 ohms less between them on SKY130 than M4's with the metals' width
-bias, past what the symmetry test allows, and they are equal without it. The
-symmetry holds for that interface, each rail one ideal connection, not for a
+pieces of its routing, which its stick diagram exports where its picture did, as
+near as a diagram can: `out`'s m3 trunk between the load and the pair, the
+inputs' m2 stubs, `ibias`'s m2 stub over the diode's gate strap, and the
+supplies' rails. The ports declare no edge, so they promise a parent none, and
+these pins serve few (layout_library.md, "Where a parent joins a port is the
+schematic's"): placed in a parent, `connect` finds no room for `ibias`'s wire on
+either PDK, can't run one wire across the inputs' stubs, 0.14 µm tall, on
+SKY130, and in a follower can't join `inn` to `out` on either, as their pins
+don't overlap in height. `vdd`'s pin, the strap on M3's side as the picture
+exported it, also moved the load's drops apart, 24.1 and 30.9 µV on GF180MCU and
+SKY130 rather than 0.06 and 1.55 µV, against limits of 170 and 215 µV; the
+diagram's pin is the rail. The low-offset OTA's picture exports its pins so too
+(`inp`'s and `inn`'s on their outer columns beside the pair), which keeps the
+bias's and the supplies' columns off its quads, so that both are kept clear, but
+for the supplies', which are its rails, the top one `vdd`'s and the bottom one
+`vss`'s, each its own mirror image: on the load's first strap, `vdd`'s pin gave
+M3's sources 2.7 ohms less between them on SKY130 than M4's with the metals'
+width bias, past what the symmetry test allows, and they are equal without it.
+The symmetry holds for that interface, each rail one ideal connection, not for a
 supply joined at one point of a rail. No block places the OTA. When one does,
 the OTA's signal ports declare the edges where it joins them in `PortSpec.edge`,
 the picture runs their pins there with arrows, short, which `finish` checks, and

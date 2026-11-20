@@ -9,42 +9,53 @@ load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
 
+# The vias that keep one cut, each with its count in the drawn cell and
+# why: the OTA's and the fast OTA's, which their stick diagram states
+# (`single_cuts(["out", "x"])` in ota.stk), measured on the cells that it
+# draws with two cuts on x's and out's vias, which its mirror_x holds
+# alike (2026-11-20): the load's same metal holds either way, and every
+# cell but the OTA's on sky130A grows; and the low-offset OTA's, which its
+# parameters state.
+_CUTS_TALLER = "two cuts on x's and out's vias, which the diagram's mirror_x keeps alike, make the cell %s nm taller, %s rather than %s um^2 (%s %% more), for no rule that the matching test holds: the load's same metal holds either way"
+
+_CUTS_BOTH = "the diagram states x's and out's single cuts for both its variants, as none of its formulas tells them apart: here two cuts draw the same cell, but on ota_fast they make its cell 320 nm taller (3.5 % more)"
+
 _SINGLE_CUT_DECLINES = {
     "ota": {
         "gf180mcuD": {"redundant_cuts": {
             "out: via1": {
                 "at_most": 5,
-                "why": "two cuts on its vias break the load's same metal, M3/M4's 3.12 % against 1 %",
+                "why": _CUTS_TALLER % ("520", "372.0", "355.7", "4.6"),
             },
             "out: via2": {
                 "at_most": 2,
-                "why": "two cuts on its vias break the load's same metal, M3/M4's 3.12 % against 1 %",
+                "why": _CUTS_TALLER % ("520", "372.0", "355.7", "4.6"),
             },
             "x: via1": {
                 "at_most": 6,
-                "why": "two cuts on its vias break the load's same metal, M3/M4's 1.75 % against 1 %",
+                "why": _CUTS_TALLER % ("520", "372.0", "355.7", "4.6"),
             },
             "x: via2": {
                 "at_most": 2,
-                "why": "two cuts on its vias break the load's same metal, M3/M4's 1.75 % against 1 %",
+                "why": _CUTS_TALLER % ("520", "372.0", "355.7", "4.6"),
             },
         }},
         "sky130A": {"redundant_cuts": {
             "out: via1": {
                 "at_most": 5,
-                "why": "two cuts on its vias break the load's same metal, M3/M4's 1.52 % against 1 %",
+                "why": _CUTS_BOTH,
             },
             "out: via2": {
                 "at_most": 2,
-                "why": "two cuts on its vias break the load's same metal, M3/M4's 1.52 % against 1 %",
+                "why": _CUTS_BOTH,
             },
             "x: via1": {
                 "at_most": 6,
-                "why": "two cuts on its vias break the load's same metal, M3/M4's 1.47 % against 1 %",
+                "why": _CUTS_BOTH,
             },
             "x: via2": {
                 "at_most": 2,
-                "why": "two cuts on its vias break the load's same metal, M3/M4's 1.47 % against 1 %",
+                "why": _CUTS_BOTH,
             },
         }},
     },
@@ -52,45 +63,37 @@ _SINGLE_CUT_DECLINES = {
         "gf180mcuD": {"redundant_cuts": {
             "out: via1": {
                 "at_most": 3,
-                "why": "another net's native metal stands in the lanes of the pair's vias to out, and two cuts on the rest break the load's same metal, M3/M4's 32.3 % against 1 %",
+                "why": _CUTS_TALLER % ("520", "256.3", "245.1", "4.6"),
             },
             "out: via2": {
                 "at_most": 2,
-                "why": "another net's native metal stands in the lanes of the pair's vias to out, and two cuts on the rest break the load's same metal, M3/M4's 32.3 % against 1 %",
-            },
-            "tail: via1": {
-                "at_most": 15,
-                "why": "another net's native metal stands in the lanes of the pair's vias to the tail, beside a second cut's pads",
-            },
-            "tail: via2": {
-                "at_most": 2,
-                "why": "another net's native metal stands in the lanes of the pair's vias to the tail, beside a second cut's pads",
+                "why": _CUTS_TALLER % ("520", "256.3", "245.1", "4.6"),
             },
             "x: via1": {
                 "at_most": 4,
-                "why": "another net's native metal stands in the lanes of the pair's vias to x, beside a second cut's pads",
+                "why": _CUTS_TALLER % ("520", "256.3", "245.1", "4.6"),
             },
             "x: via2": {
                 "at_most": 2,
-                "why": "another net's native metal stands in the lanes of the pair's vias to x, beside a second cut's pads",
+                "why": _CUTS_TALLER % ("520", "256.3", "245.1", "4.6"),
             },
         }},
         "sky130A": {"redundant_cuts": {
             "out: via1": {
                 "at_most": 3,
-                "why": "two cuts' pads on the pair's via to out can't be proven apart from the shapes beside it, and two on the rest break the load's same metal, M3/M4's 16.4 % against 1 %",
+                "why": _CUTS_TALLER % ("320", "153.3", "148.1", "3.5"),
             },
             "out: via2": {
                 "at_most": 2,
-                "why": "two cuts' pads on the pair's via to out can't be proven apart from the shapes beside it, and two on the rest break the load's same metal, M3/M4's 16.4 % against 1 %",
+                "why": _CUTS_TALLER % ("320", "153.3", "148.1", "3.5"),
             },
             "x: via1": {
                 "at_most": 4,
-                "why": "two cuts' pads on the pair's via and the load's gate access to x can't be proven apart from the shapes beside them, and two on the rest break the load's same metal, M3/M4's 2 % against 1 %",
+                "why": _CUTS_TALLER % ("320", "153.3", "148.1", "3.5"),
             },
             "x: via2": {
                 "at_most": 2,
-                "why": "two cuts' pads on the pair's via and the load's gate access to x can't be proven apart from the shapes beside them, and two on the rest break the load's same metal, M3/M4's 2 % against 1 %",
+                "why": _CUTS_TALLER % ("320", "153.3", "148.1", "3.5"),
             },
         }},
     },
@@ -223,7 +226,7 @@ py_test(
 
 _ROWS_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), proposals/done/matching.md, step 6)"
 
-_DUMMIES = _ROWS_DUMMIES + ": with a dummy at each end of every row the pair and the load would meet this rule, but the pair's rows end on the tail, so their dummies' gates must be joined to vss, which the picture doesn't route; a parameter and a sweep after layout would have to show that worth it"
+_DUMMIES = _ROWS_DUMMIES + ": with a dummy at each end of every row the pair and the load would meet this rule, but the pair's rows end on the tail, so their dummies' gates must be joined to vss, which the diagram doesn't route; a parameter and a sweep after layout would have to show that worth it"
 
 # The base OTA's moderate pair and load, drawn as plain mirrored pairs.
 _OTA_MISMATCHES = {"matching": {
@@ -233,17 +236,9 @@ _OTA_MISMATCHES = {"matching": {
     "M3/M4: interdigitation": {"why": "a plain mirrored pair, as the input pair is; M3 M4 | M3 M4, two fingers a place, meets interdigitation and current direction in the matching test but hasn't been through DRC, LVS and the spec (README.md, Matching)"},
 }}
 
-# The load's sources' wiring to vdd's pin, the first of their straps
-# (`vdd.sd↑ @vdd` in ota_layout.py's ROUTING), on M3's side, from which
-# M4's sources reach it along the tap's rail: on gf180mcuD further apart
-# than the same wiring's 10 %, with M4's and M3's ohms a finger; on
-# sky130A, whose contacts' resistance is most of each source's wiring,
-# within it.
-_VDD_PIN = "vdd's pin is the first of the load's source straps, on M3's side (`vdd.sd↑ @vdd` in ROUTING), as a parent joins vdd there, so M4's sources reach it along the tap's rail: %s ohms a finger against M3's %s; the symmetry test's same drops, which weigh the wiring by the load's current, are within their limit"
-
 # The fast OTA's moderate pair and load, plain mirrored pairs for the
 # bandwidth.
-_FAST_DUMMIES = _ROWS_DUMMIES + ": with a dummy at each end of every row the pair and the load would meet this rule, but the pair's rows end on the tail, so their dummies' gates must be joined to vss, which the picture doesn't route, and their diffusion would load the tail; a parameter and a sweep after layout would have to show that worth it"
+_FAST_DUMMIES = _ROWS_DUMMIES + ": with a dummy at each end of every row the pair and the load would meet this rule, but the pair's rows end on the tail, so their dummies' gates must be joined to vss, which the diagram doesn't route, and their diffusion would load the tail; a parameter and a sweep after layout would have to show that worth it"
 
 _OTA_FAST_MISMATCHES = {"matching": {
     "M1/M2: dummies": {"why": _FAST_DUMMIES},
@@ -271,8 +266,8 @@ _PAIR_DUMMIES = _ROWS_DUMMIES + ": with a dummy at each end of every row the pai
 # which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
 # why the block doesn't butt them there (blocks/butted_taps.bzl).
 _UNBUTTED = {
-    "M3": {"why": "its load's row, M3 and M4 at its outer ends, butted, costs the cell nothing at its sizes, but at one more finger a place butting turns the load's groups so that its picture's x.g label meets two gate contacts, and the picture stops drawing there (the size variants' golden, framework_tests; proposals/done/pdk_rules.md, G3)"},
-    "M4": {"why": "its load's row, M3 and M4 at its outer ends, butted, costs the cell nothing at its sizes, but at one more finger a place butting turns the load's groups so that its picture's x.g label meets two gate contacts, and the picture stops drawing there (the size variants' golden, framework_tests; proposals/done/pdk_rules.md, G3)"},
+    "M3": {"why": "its load's row, M3 and M4 at its outer ends, butted, costs the cell nothing at its sizes, but at one more finger a place butting turns the load's groups, so that x's and out's columns, over the load's innermost drains, no longer stand over the pair's, which they land on too, and the diagram stops drawing there, on both PDKs, in the OTA and in ota_fast (the size variants' goldens, framework_tests; proposals/done/pdk_rules.md, G3)"},
+    "M4": {"why": "its load's row, M3 and M4 at its outer ends, butted, costs the cell nothing at its sizes, but at one more finger a place butting turns the load's groups, so that x's and out's columns, over the load's innermost drains, no longer stand over the pair's, which they land on too, and the diagram stops drawing there, on both PDKs, in the OTA and in ota_fast (the size variants' goldens, framework_tests; proposals/done/pdk_rules.md, G3)"},
     "M5": {"why": "its bias row stands beside the pair's, NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/done/pdk_rules.md, G3)"},
 }
 
@@ -280,9 +275,9 @@ _UNBUTTED = {
 # tap row than the rows would stack one, which the source's distance to
 # its taps finds on gf180mcuD (GF180MCU's 14.3.4 item 3), and what stands
 # between (blocks/source_taps.bzl): the OTA stacks its load, its pair
-# and its tail between one tap row of vdd and one of vss, as its picture
-# draws them, ota_fast at its sizes too.
-_TAIL_BETWEEN = "the tail's row, M5 and M6, and the inputs' tracks, which the picture draws between it and the pair, stand between the pair's row and the vss tap row below; the OTA's rows, its load's, its pair's and its tail's, stand between one tap row of vdd above and one of vss below, and a vss tap row between the pair and the tail would make the cell a row taller"
+# and its tail between one tap row of vdd and one of vss, as its stick
+# diagram draws them, ota_fast at its sizes too.
+_TAIL_BETWEEN = "the tail's row, M5 and M6, and the inputs' tracks, which the diagram draws between it and the pair, stand between the pair's row and the vss tap row below; the OTA's rows, its load's, its pair's and its tail's, stand between one tap row of vdd above and one of vss below, and a vss tap row between the pair and the tail would make the cell a row taller"
 
 _FAR_SOURCES = {
     "M1": _TAIL_BETWEEN,
@@ -309,20 +304,11 @@ ledare_block(
     ),
     # See README.md, "Matching".
     known_violations = {
-        "gf180mcuD": {"matching": dict(
-            _OTA_MISMATCHES["matching"].items() + [
-                (
-                    "M3/M4: same wiring",
-                    {"why": _VDD_PIN % ("4.17", "2.21")},
-                ),
-            ],
-        )},
+        "gf180mcuD": _OTA_MISMATCHES,
         "sky130A": _OTA_MISMATCHES,
     },
-    layout_deps = ["//ledare/layout/routing/pictures"],
+    layout = "ota.stk",
     layout_golden = "golden/ota_layout_golden.txtpb",
-    layout_py = "ota_layout:ota_layout",
-    layout_py_srcs = ["ota_layout.py"],
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.ota.OtaParameters",
     requirements_files = {
@@ -370,14 +356,7 @@ ledare_variant(
     ),
     # See README.md, "Matching".
     known_violations = {
-        "gf180mcuD": {"matching": dict(
-            _OTA_FAST_MISMATCHES["matching"].items() + [
-                (
-                    "M3/M4: same wiring",
-                    {"why": _VDD_PIN % ("2.43", "2.05")},
-                ),
-            ],
-        )},
+        "gf180mcuD": _OTA_FAST_MISMATCHES,
         "sky130A": _OTA_FAST_MISMATCHES,
     },
     layout_golden = "golden/ota_fast_layout_golden.txtpb",
@@ -556,30 +535,46 @@ py_test(
     ],
 )
 
+# The cells that the layout actions of the block and of ota_fast drew from
+# their diagram, ota.stk, on both PDKs: every finger and a pin of each port
+# (ota_layout_test.py). Small: it reads the cells alone.
 py_test(
     name = "ota_layout_test",
     size = "small",
     srcs = ["ota_layout_test.py"],
+    args = [
+        "--%s=%s:%s=$(rlocationpath :%s_%s_%s.binpb)" % (flag, variant, pdk, variant, pdk, flag)
+        for variant in ("ota", "ota_fast")
+        for pdk in _PARAMETERS_FILES
+        for flag in ("cells", "circuit")
+    ],
+    data = [
+        ":%s_%s_%s.binpb" % (variant, pdk, flag)
+        for variant in ("ota", "ota_fast")
+        for pdk in _PARAMETERS_FILES
+        for flag in ("cells", "circuit")
+    ],
     deps = [
-        ":ota",
-        ":ota_parameters",
-        ":ota_py_pb2",
-        "//ledare/layout",
-        "//ledare/layout/routing/pictures",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:fingers",
+        "@rules_python//python/runfiles",
     ],
 )
 
-# What each element of the routing picture expands to, for reading it:
-# `bazel run //blocks/ota:ota_picture_explain`.
-picture_explain(
-    name = "ota_picture_explain",
-    layout_py = "ota_layout:ota_layout",
-    parameters = ":ota_parameters",
+# The diagram, which Ledare's tests in framework_tests take as a specimen:
+# the stick harness draws it, ota_stick_test holds what the picture's test
+# held on it, and stick_diagrams_test pins the points that its symmetry
+# statement leaves without an image (framework_tests/README.md).
+filegroup(
+    name = "ota_diagram",
+    srcs = ["ota.stk"],
+    visibility = ["//framework_tests:__pkg__"],
 )
 
-# The low-offset OTA's: `bazel run //blocks/ota:ota_low_offset_picture_explain`.
+# What each element of the low-offset OTA's routing picture expands to,
+# for reading it: `bazel run //blocks/ota:ota_low_offset_picture_explain`.
 picture_explain(
     name = "ota_low_offset_picture_explain",
     layout_py = "ota_low_offset_layout:ota_low_offset_layout",

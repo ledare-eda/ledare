@@ -114,8 +114,8 @@ _DOUBLE_TAIL = "double_tail.double_tail_layout:double_tail_layout"
 # cascode's, whose open draw against its pinned one is a shard of its own
 # (`DerivedGapsFoldedCascode`): drawn four times, as these are, it would take
 # a group's time twice over. The blocks that draw from their stick diagrams,
-# the current DAC, the current mirror, the mirror bank, the power switch and
-# the preamplifier, are here too (`_diagrams`): their
+# the current DAC, the current mirror, the mirror bank, the OTA, the power
+# switch and the preamplifier, are here too (`_diagrams`): their
 # rows are placed by `place_rows`, as a Python layout's are, which `stated`
 # pins the gaps in, and the test's arguments in BUILD.bazel give their
 # diagrams. The buffer's and the
@@ -153,7 +153,7 @@ LAYOUTS: dict[str, list[Target]] = {
             pdks=("gf180mcuD",),
         ),
         *_diagrams("mirror_bank", "mirror_bank", pdks=("sky130A",)),
-        *_layouts("ota", "ota.ota_layout:ota_layout", "ota", "ota_fast"),
+        *_diagrams("ota", "ota", "ota_fast"),
     ],
     "D": [
         *_layouts(

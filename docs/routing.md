@@ -224,9 +224,10 @@ block's own layout and, over its schematic and placement, its diagram with an M3
 collector, changed in memory, whose DRC/LVS and geometry golden they check on
 both PDKs. The M3 variant does not extend the block's electrical qualification.
 
-The [OTA's picture](../blocks/ota/ota_layout.py) adds native bundles, collectors
-and partially reflected groups, with its M3 trunk the output. It is the layout
-of `ota` and `ota_fast`, each qualified against its unchanged spec on both PDKs.
+The OTA's picture added native bundles, collectors and partially reflected
+groups, with its M3 trunk the output; its [stick diagram](../blocks/ota/ota.stk)
+states them since its port, the layout of `ota` and `ota_fast`, each qualified
+against its unchanged spec on both PDKs.
 
 The [mirror bank](../blocks/mirror_bank/mirror_bank.stk) routed six native
 transistor rows and four tap rails from its picture, whose symmetries related

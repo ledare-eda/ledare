@@ -30,7 +30,10 @@ message OtaParameters {
 
   // The nets whose connections keep one cut where the layout would draw
   // two, with why, which the layout generator states before it draws
-  // (ledare.SingleCuts): each variant states what it needs.
+  // (ledare.SingleCuts): each variant states what it needs. The low-offset
+  // OTA's alone: the `ota` block and `ota_fast` draw from their stick
+  // diagram, ota.stk, which states theirs, and their layout's actions
+  // refuse parameters that state any.
   repeated ledare.SingleCuts single_cuts = 8 [(ledare.variant) = true];
 }
 

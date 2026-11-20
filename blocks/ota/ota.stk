@@ -1,0 +1,98 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(vdd, load, pair, bias, vss),
+                x := column("x", over = inner(contact_set(left(load), "x"))),
+                tail := column("tail", over = contact_set(bias, "tail")),
+                out := column("out", over = inner(contact_set(right(load), "out")), pin = True),
+                right_end(vdd, load, pair, bias, vss),
+            ],
+            rows = [
+                vdd := rail("vdd", contacts(load, "vdd"), pin = True),
+                load := row(
+                    "M3 | M4",
+                    above = [
+                        t_drains_load := track(
+                            wire("x", [contacts(left(load), "x"), x]),
+                            wire("out", [contacts(right(load), "out"), out]),
+                        ),
+                    ],
+                    sd = "up",
+                ),
+                pair := row(
+                    "M1 | M2",
+                    above = [
+                        t_drains_pair := track(
+                            wire(
+                                "x",
+                                outer(contacts(left(pair), "x"), -1),
+                                [inner(contacts(left(pair), "x")), x],
+                                gate(load, "x"),
+                            ),
+                            wire(
+                                "out",
+                                [inner(contacts(right(pair), "out")), out],
+                                outer(contacts(right(pair), "out"), -1),
+                            ),
+                        ),
+                        t_tail_pair := track(
+                            wire(
+                                "tail",
+                                outer(contacts(left(pair), "tail"), -1),
+                                [
+                                    inner(contacts(left(pair), "tail")),
+                                    inner(contacts(right(pair), "tail")),
+                                    tail,
+                                ],
+                                outer(contacts(right(pair), "tail"), -1),
+                            ),
+                        ),
+                    ],
+                    sd = "up",
+                ),
+                t_inputs := track(
+                    wire("inp", end(), gate(pair, "inp"), pin = True),
+                    wire("inn", gate(pair, "inn"), end(), pin = True),
+                ),
+                bias := row(
+                    "M5 M6 | M6 M5",
+                    above = [
+                        t_ibias := track(
+                            wire(
+                                "ibias",
+                                end(),
+                                gate(bias, "ibias"),
+                                end(),
+                                pin = True,
+                                why = """
+                                    ibias's pin, on the axis over the diode's gate strap: a strap
+                                    takes no pin
+                                """,
+                            ),
+                        ),
+                    ],
+                    below = [t_tail_bias := track(wire("tail", [contacts(bias, "tail"), tail]))],
+                    sd = "down",
+                ),
+                vss := rail("vss", contacts(bias, "vss"), pin = True),
+            ],
+            straps = [
+                strap("ibias", contacts(bias, "ibias"), gate(bias, "ibias")),
+            ],
+            symmetry = [
+                mirror_x(nets = {"inp": "inn", "x": "out"}, columns = {x: out, tail: tail}),
+            ],
+        ),
+    ],
+    statements = [
+        clear(load),
+        clear(pair),
+        single_cuts(
+            ["out", "x"],
+            why = """
+                two cuts make the cells taller: BUILD.bazel's redundant_cuts declines say how much
+            """,
+        ),
+    ],
+)

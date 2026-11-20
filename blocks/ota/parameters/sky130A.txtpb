@@ -40,18 +40,3 @@ bias_current { value: 10e-6 unit: "A" }
 # whose offset is one of its targets (see README.md, "Matching").
 input_matching: MODERATE
 load_matching: MODERATE
-
-# The nets whose connections keep one cut, each with what a second cut
-# would cost on this layout, measured (routing.md, "Single cuts";
-# decisions/blocks.md, "A block's parameters state the nets whose
-# connections keep single cuts, ...").
-single_cuts {
-  nets: [ "out" ]
-  why: "two cuts on its vias break the load's same metal, M3/M4's "
-       "1.52 % against 1 %"
-}
-single_cuts {
-  nets: [ "x" ]
-  why: "two cuts on its vias break the load's same metal, M3/M4's "
-       "1.47 % against 1 %"
-}

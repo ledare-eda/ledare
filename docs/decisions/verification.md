@@ -5931,7 +5931,7 @@ driver, which butting cost nothing at the block's sizes, it butts; the others
 its blocks decline, each device with what butting cost where it drew, the cell's
 area or a matched group's rule (the double tail's latch, the preamplifier's
 load), or what stands in its way, a neighbouring row of its implant, a picture's
-shared columns, or the OTA's picture at one more finger of its load
+shared columns, or the OTA's layout at one more finger of its load
 (blocks/butted_taps.bzl). *Rejected:* holding every source on its body at an end
 of a run of diffusion, as it first did (a mirrored row's sources shared at the
 axis, which butting would turn outwards, went unheld, and a source at the axis,

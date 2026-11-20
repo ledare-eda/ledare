@@ -403,6 +403,31 @@ against their blocks.
      proof's soundness test draw it from its diagram; it left the comparisons
      with its Python.
 
+   - Built, the OTA: `blocks/ota/ota.stk`, written from its picture in
+     `framework_tests/stick/` and held to it by `stick_pictures_test` with three
+     differences pinned, `ibias`'s pin on an m2 stub over the bias row's gate
+     strap (a strap takes no pin), the supplies' pins on their rails, and no
+     single cut of the tail in `ota_fast` on gf180mcuD, where the lowering lands
+     two; then moved into the block as its `layout`, `ota_layout.py` and
+     `picture_explain` gone, and the parameters' single cuts of `x` and `out` in
+     the diagram, re-measured: two make the cells on gf180mcuD 520 nm taller and
+     the fast OTA's on sky130A 320 nm, the load's same metal, the picture's
+     reason, holding either way. The low-offset OTA, a block of its own in the
+     package, stays on its picture. Its cells are 2.0 % larger on gf180mcuD (0.8
+     % for `ota_fast`), the via of `ibias`'s stub on the gate strap 225 nm of
+     it, and within 0.05 % on sky130A; its checks and its spec pass with the
+     same shortfalls, but the load's same wiring on gf180mcuD, which it meets
+     with `vdd`'s pin the whole rail, and `ota_fast`'s DMF.5 end pads on
+     gf180mcuD, 8 landings without a pad; its MR gives the tables.
+     `ota_stick_test` holds the counterparts of its picture's test (the rows and
+     pins, an input's stub alone refused at the other's free end, `clear`
+     refused at its place by the front end and in the drawn cell by `finish`,
+     labels renamed drawing the same cell), and `stick_diagrams_test` the points
+     that its `mirror_x` leaves without an image, the diode's and the output's
+     pin's, as the picture's `Expansion.asymmetric` listed them;
+     `derived_gaps_test` draws it from its diagram, and it left the comparisons
+     with its Python.
+
 6. **Reports in the diagram's names,** after lowering.md's step 6: each open
    choice's value, and the conflicts, by the diagram's labels and places.
 
