@@ -19,7 +19,7 @@ arguments.schi:6:13: `inp`'s `name` is positional: write it without `name = `
 arguments.schi:7:23: `supply` takes no `complement`: its keywords are `edge`, `no_connect` and `doc`
         supply("vdd", complement = "vss"),
                       ^^^^^^^^^^^^^^^^^^
-arguments.schi:8:22: `clock` takes no `when`: its keywords are `edge`, `complement`, `no_connect` and `doc`
+arguments.schi:8:22: a port takes no `when`: every variant has the block's ports, as no drawn block's ports follow from its parameters, and a block whose ports do is a script
         clock("clk", when = on),
                      ^^^^^^^^^
 arguments.schi:9:9: `ground` takes its `name`, which is left out
@@ -52,10 +52,10 @@ arguments.schi:20:9: `symmetric` takes its `b`, which is left out
 arguments.schi:21:30: `mirrored` takes 2 arguments by position
         mirrored("M1", "M2", "M3"),
                              ^^^^
-arguments.schi:22:24: `sensitive` takes no `why`: its keyword is `doc`
+arguments.schi:22:24: `sensitive` takes no `why`: its keywords are `when` and `doc`
         sensitive("a", why = "a net"),
                        ^^^^^^^^^^^^^
-arguments.schi:23:33: `common_centroid` takes no `without`: its keyword is `doc`
+arguments.schi:23:33: `common_centroid` takes no `without`: its keywords are `when` and `doc`
         common_centroid(["M1"], without = []),
                                 ^^^^^^^^^^^^
 arguments.schi:24:28: `parasitic_symmetry` takes no argument by position
@@ -81,15 +81,18 @@ comment.schi:4:20: a comment: a `.schi` file has none, as the formatter couldn't
         inp("a"),  # the input
                    ^^^^^^^^^^^
 
+== conditions.schi
+reads, and prints back to itself
+
 == drawing_escaped.schi
 drawing_escaped.schi:3:15: a drawing holds `\`, which a string reads as an escape: write it raw, r"""..."""
     drawing = """
               ^^^
 
 == drawing_not_a_string.schi
-drawing_not_a_string.schi:3:15: a drawing is a string, as """...""" over its lines
+drawing_not_a_string.schi:3:16: a list of sheets holds `sheet(...)` alone: `drawing` is a raw string, r"""...""" over its lines, or a list of sheets, `[sheet(r"""...""", when = ...), ...]`
     drawing = ["[a]---gM1b---[vss]"],
-              ^^^^^^^^^^^^^^^^^^^^^^
+               ^^^^^^^^^^^^^^^^^^^^
 
 == drawing_side_by_side.schi
 drawing_side_by_side.schi:3:15: strings written side by side: a drawing is one string
@@ -283,7 +286,7 @@ instances.schi:7:24: `instance` places a child, `child("field")`: the child that
 instances.schi:8:30: a child's field is a string literal, `"..."`
         "X2": instance(child(1)),
                              ^
-instances.schi:9:38: `instance` takes no `a`: its keyword is `doc`
+instances.schi:9:38: `instance` takes no `a`: its keywords are `when` and `doc`
         "X3": instance(child("leg"), a = "a"),
                                      ^^^^^^^
 instances.schi:10:24: `instance` places a child, `child("field")`: the child that the block's BUILD names for that field of its parameters
@@ -400,7 +403,7 @@ named_twice.schi:5:36: `ground`'s `no_connect` is `True` or `False`
 named_twice.schi:6:9: the port `vss` is stated twice, first at line 5
         ground("vss"),
         ^^^^^^^^^^^^^
-named_twice.schi:7:18: `out` takes no `when`: its keywords are `edge`, `no_connect` and `doc`
+named_twice.schi:7:18: a port takes no `when`: every variant has the block's ports, as no drawn block's ports follow from its parameters, and a block whose ports do is a script
         out("b", when = on),
                  ^^^^^^^^^
 named_twice.schi:8:9: the port `b` is stated twice, first at line 7
@@ -453,6 +456,32 @@ no_schematic.schi:2:1: the file ends in `schematic(...)`, which it lacks
 
 ^
 
+== optional_messages.schi
+optional_messages.schi:12:35: `p().optional_leg` may be unset, and a path reads a field of it only where its entry's `when` says that it is set: a switch `p().optional_leg != None`
+        "M1": nmos("core", size = p().optional_leg.size),
+                                  ^^^^^^^^^^^^^^^^^^^^^
+optional_messages.schi:13:35: `p().optional_leg` may be unset, and a path reads a field of it only where its entry's `when` says that it is set: a switch `p().optional_leg != None`
+        "M2": nmos("core", size = p().optional_leg.size, when = no_leg),
+                                  ^^^^^^^^^^^^^^^^^^^^^
+optional_messages.schi:14:35: `p().optional_leg` may be unset, and a path reads a field of it only where its entry's `when` says that it is set: a switch `p().optional_leg != None`
+        "M3": nmos("core", size = p().optional_leg.size, when = not leg),
+                                  ^^^^^^^^^^^^^^^^^^^^^
+optional_messages.schi:15:35: `p().spare` may be unset, and `size` reads a `ledare.MosfetSize` that is set: one marked LEGACY_REQUIRED, or one that its entry's `when` says is set, a switch `p().spare != None`
+        "M4": nmos("core", size = p().spare, when = wide),
+                                  ^^^^^^^^^
+optional_messages.schi:16:32: `p().optional_leg` may be unset, and a `T?` has no fields: a formula reads a field of it where a test says that it is set, as on the right of `p().optional_leg != None and ...`
+        "M5": nmos("core", w = p().optional_leg.length, l = 500, when = wide),
+                               ^^^^^^^^^^^^^^^^^^^^^^^
+optional_messages.schi:19:64: `p().optional_leg` may be unset, and a path reads a field of it only where its entry's `when` says that it is set: a switch `p().optional_leg != None`
+        "M8": pmos("core", size = dummy_switch_size(p().input, p().optional_leg.ratio)),
+                                                               ^^^^^^^^^^^^^^^^^^^^^^
+optional_messages.schi:22:63: `p().optional_leg` may be unset, and a path reads a field of it only where its entry's `when` says that it is set: a switch `p().optional_leg != None`
+        dummy_switch("M1", switch = "M2", node = "a", ratio = p().optional_leg.ratio),
+                                                              ^^^^^^^^^^^^^^^^^^^^^^
+optional_messages.schi:23:63: `p().spare_ratio` may be unset, and `dummy_switch`'s `ratio` reads a `ledare.Ratio` that is set: one marked LEGACY_REQUIRED, or one that its entry's `when` says is set, a switch `p().spare_ratio != None`
+        dummy_switch("M1", switch = "M2", node = "a", ratio = p().spare_ratio, when = leg),
+                                                              ^^^^^^^^^^^^^^^
+
 == parameters_that_do_not_read.schi
 parameters_that_do_not_read.schi:1:5: `p().gain` is a `double`, which a formula can't read
 a = p().gain > 0
@@ -466,13 +495,13 @@ c = p().table == None
 parameters_that_do_not_read.schi:4:5: `p().dummies` is a `ledare.Ratio`, which a formula can't read
 d = p().dummies == None
     ^^^^^^^^^^^
-parameters_that_do_not_read.schi:5:5: `p().input` is a message: a formula reads a field of it
+parameters_that_do_not_read.schi:5:5: `p().input` is a message marked LEGACY_REQUIRED, which is always set: `==` tests whether a message that may be unset is set
 e = p().input == None
     ^^^^^^^^^
 parameters_that_do_not_read.schi:6:5: `p().current.value` is a `double`, which a formula can't read
 f = p().current.value > 0
     ^^^^^^^^^^^^^^^^^
-parameters_that_do_not_read.schi:7:5: `p().optional_leg` may be unset, and a `T?` has no fields: a formula reads the fields of a message marked LEGACY_REQUIRED only
+parameters_that_do_not_read.schi:7:5: `p().optional_leg` may be unset, and a `T?` has no fields: a formula reads a field of it where a test says that it is set, as on the right of `p().optional_leg != None and ...`
 g = p().optional_leg.length > 0
     ^^^^^^^^^^^^^^^^^^^^^^^
 parameters_that_do_not_read.schi:8:5: `p()` is the parameters message: a formula reads a field of it, `p().field`
@@ -487,12 +516,21 @@ j = p().width.nm > 0
 parameters_that_do_not_read.schi:11:9: `p()`, a `ledare.schematic_format_test.FormatTestParameters`, has no field `inputs`
 k = p().inputs > 0
         ^^^^^^
+parameters_that_do_not_read.schi:13:5: `p().optional_leg` is a message that may be unset: a formula reads a field of it where a test says that it is set, or tests whether it is, `p().optional_leg != None`
+l = p().optional_leg
+    ^^^^^^^^^^^^^^^^
+parameters_that_do_not_read.schi:14:5: `p().optional_leg` is a message that may be unset: a formula reads a field of it where a test says that it is set, or tests whether it is, `p().optional_leg != None`
+m = p().optional_leg < None
+    ^^^^^^^^^^^^^^^^
+parameters_that_do_not_read.schi:15:5: `p().optional_leg` may be unset, and a `T?` has no fields: a formula reads a field of it where a test says that it is set, as on the right of `p().optional_leg != None and ...`
+n = p().optional_leg.length > 0 if leg else False
+    ^^^^^^^^^^^^^^^^^^^^^^^
 
 == paths.schi
-paths.schi:7:35: `p().spare` may be unset, and `size` reads a `ledare.MosfetSize` marked LEGACY_REQUIRED, which is always set
+paths.schi:7:35: `p().spare` may be unset, and `size` reads a `ledare.MosfetSize` that is set: one marked LEGACY_REQUIRED, or one that its entry's `when` says is set, a switch `p().spare != None`
         "M1": nmos("core", size = p().spare),
                                   ^^^^^^^^^
-paths.schi:8:35: `p().optional_leg` may be unset, and a path reads the fields of a message marked LEGACY_REQUIRED only
+paths.schi:8:35: `p().optional_leg` may be unset, and a path reads a field of it only where its entry's `when` says that it is set: a switch `p().optional_leg != None`
         "M2": nmos("core", size = p().optional_leg.size),
                                   ^^^^^^^^^^^^^^^^^^^^^
 paths.schi:9:35: `size` takes a path to a `ledare.MosfetSize` of `p()`, and `p().width` is a `ledare.Length`
@@ -522,7 +560,7 @@ paths.schi:16:35: `size` takes a path to a `ledare.MosfetSize` of `p()`, and `p(
 paths.schi:19:63: `dummy_switch`'s `ratio` takes a path to a `ledare.Ratio` of `p()`, and `p().input` is a `ledare.MosfetSize`
         dummy_switch("M1", switch = "M2", node = "a", ratio = p().input),
                                                               ^^^^^^^^^
-paths.schi:20:63: `p().spare_ratio` may be unset, and `dummy_switch`'s `ratio` reads a `ledare.Ratio` marked LEGACY_REQUIRED, which is always set
+paths.schi:20:63: `p().spare_ratio` may be unset, and `dummy_switch`'s `ratio` reads a `ledare.Ratio` that is set: one marked LEGACY_REQUIRED, or one that its entry's `when` says is set, a switch `p().spare_ratio != None`
         dummy_switch("M1", switch = "M2", node = "a", ratio = p().spare_ratio),
                                                               ^^^^^^^^^^^^^^^
 paths.schi:21:63: `dummy_switch`'s `ratio` takes a path to a `ledare.Ratio` of `p()`, and `p().dummies.numerator` is an `int64`
@@ -691,6 +729,76 @@ schematic_keywords.schi:4:11: a blank `doc`: a doc describes its entry, as a doc
     doc = "",
           ^^
 
+== sheet_not_in_a_list.schi
+sheet_not_in_a_list.schi:3:15: a sheet stands in a list of sheets: `drawing = [sheet(r"""..."""), ...]`
+    drawing = sheet(r"""
+              ^^^^^^^^^^
+
+== sheets_formatting.schi
+reads, and prints:
+on = p().optional_leg != None
+wide = p().doubled
+
+schematic(
+    ports = [
+        inp("a"),
+        ground("vss"),
+    ],
+    drawing = r"""
+[a]---gM1b---[vss]
+""",
+    parts = {
+        "M1": nmos("core", size = p().input, when = on),
+        "M2": nmos("core", size = p().optional_leg.size, when = on and not wide, doc = "Two."),
+    },
+    intents = [
+        sensitive("a", when = on and wide and not on),
+    ],
+)
+
+== sheets_none.schi
+sheets_none.schi:3:15: `drawing` is a raw string, r"""...""" over its lines, or a list of sheets, `[sheet(r"""...""", when = ...), ...]`, and this list holds none
+    drawing = [],
+              ^^
+
+== sheets_refused.schi
+sheets_refused.schi:9:9: a list of sheets holds `sheet(...)` alone: `drawing` is a raw string, r"""...""" over its lines, or a list of sheets, `[sheet(r"""...""", when = ...), ...]`
+        r"""
+        ^^^^
+sheets_refused.schi:12:20: `sheet` takes one argument by position
+        sheet("x", "y"),
+                   ^^^
+sheets_refused.schi:13:9: `sheet` takes its `drawing`, which is left out
+        sheet(drawing = r"""x"""),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^
+sheets_refused.schi:13:15: `sheet`'s `drawing` is positional: write it without `drawing = `
+        sheet(drawing = r"""x"""),
+              ^^^^^^^^^^^^^^^^^^
+sheets_refused.schi:14:15: a drawing is a string, as """...""" over its lines
+        sheet(f"""x"""),
+              ^^^^^^^^
+sheets_refused.schi:15:25: `sheet` takes no `why`: its keywords are `when` and `doc`
+        sheet(r"""x""", why = "w"),
+                        ^^^^^^^^^
+sheets_refused.schi:16:9: `nmos(...)` can't stand here: a list of sheets holds `sheet(...)` alone: `drawing` is a raw string, r"""...""" over its lines, or a list of sheets, `[sheet(r"""...""", when = ...), ...]`
+        nmos("core"),
+        ^^^^^^^^^^^^
+sheets_refused.schi:17:32: a `when` is a conjunction of switches: the names of `Bool` formulas, each maybe under `not`, joined by `and`; bind a condition to a name at the top of the file
+        sheet(r"""x""", when = 1),
+                               ^
+sheets_refused.schi:18:31: a blank `doc`: a doc describes its entry, as a docstring does: write it, or leave `doc` out
+        sheet(r"""x""", doc = "  "),
+                              ^^^^
+sheets_refused.schi:19:25: `doc` is the last keyword of `sheet`: write it after the others
+        sheet(r"""x""", doc = "A sheet.", when = on),
+                        ^^^^^^^^^^^^^^^^
+sheets_refused.schi:22:53: a `when` is a conjunction of switches: the names of `Bool` formulas, each maybe under `not`, joined by `and`; bind a condition to a name at the top of the file
+        "M1": nmos("core", size = p().input, when = sheet(r"""x""")),
+                                                    ^^^^^^^^^^^^^^^
+sheets_refused.schi:23:15: `sheet(...)` can't stand here: a part in `parts` is a device's word, `nmos(...)`, `pmos(...)`, `resistor(...)`, `capacitor(...)` or `diode(...)`, or `instance(...)`
+        "M2": sheet(r"""x"""),
+              ^^^^^^^^^^^^^^^
+
 == sizes.schi
 sizes.schi:7:15: `size` is in place of `w`, `l`, `fingers` and `multiplier`, and the call gives `w` too
         "M1": nmos("core", size = p().input, w = 1000),
@@ -716,10 +824,10 @@ sizes.schi:12:35: `size` takes a path to a `ledare.MosfetSize` of `p()`, as `p()
 sizes.schi:13:32: `nmos`'s `w` is of type `Int`, and this formula is of type `None`
         "M7": nmos("core", w = None, l = 180),
                                ^^^^
-sizes.schi:14:47: `resistor` takes no `fingers`: its keywords are `l`, `w`, `multiplier` and `doc`
+sizes.schi:14:47: `resistor` takes no `fingers`: its keywords are `l`, `w`, `multiplier`, `when` and `doc`
         "R1": resistor("poly_high", l = 1000, fingers = 2),
                                               ^^^^^^^^^^^
-sizes.schi:15:37: `resistor` takes no `size`: its keywords are `l`, `w`, `multiplier` and `doc`
+sizes.schi:15:37: `resistor` takes no `size`: its keywords are `l`, `w`, `multiplier`, `when` and `doc`
         "R2": resistor("poly_high", size = p().input),
                                     ^^^^^^^^^^^^^^^^
 sizes.schi:16:15: `resistor` takes `l = `, which is left out
@@ -728,7 +836,7 @@ sizes.schi:16:15: `resistor` takes `l = `, which is left out
 sizes.schi:17:15: `capacitor` takes `l = `, which is left out
         "C1": capacitor("mim", w = 1000),
               ^^^^^^^^^^^^^^^^^^^^^^^^^^
-sizes.schi:18:49: `diode` takes no `multiplier`: its keywords are `w`, `l` and `doc`
+sizes.schi:18:49: `diode` takes no `multiplier`: its keywords are `w`, `l`, `when` and `doc`
         "D1": diode("ndiode", w = 500, l = 500, multiplier = 2),
                                                 ^^^^^^^^^^^^^^
 sizes.schi:19:20: a device's class is a string literal, `"..."`
@@ -758,16 +866,16 @@ sizes.schi:26:55: `nmos`'s `copies` is of type `Int`, and this formula is of typ
 sizes.schi:27:71: `dummy_switch_size` takes no `x`: it takes no keywords
         "MG": nmos("core", size = dummy_switch_size(p().load, (1, 2), x = 1)),
                                                                       ^^^^^
-sizes.schi:28:53: `p().spare` may be unset, and `dummy_switch_size`'s `size` reads a `ledare.MosfetSize` marked LEGACY_REQUIRED, which is always set
+sizes.schi:28:53: `p().spare` may be unset, and `dummy_switch_size`'s `size` reads a `ledare.MosfetSize` that is set: one marked LEGACY_REQUIRED, or one that its entry's `when` says is set, a switch `p().spare != None`
         "MH": nmos("core", size = dummy_switch_size(p().spare, p().spare_ratio)),
                                                     ^^^^^^^^^
-sizes.schi:28:64: `p().spare_ratio` may be unset, and `dummy_switch_size`'s `ratio` reads a `ledare.Ratio` marked LEGACY_REQUIRED, which is always set
+sizes.schi:28:64: `p().spare_ratio` may be unset, and `dummy_switch_size`'s `ratio` reads a `ledare.Ratio` that is set: one marked LEGACY_REQUIRED, or one that its entry's `when` says is set, a switch `p().spare_ratio != None`
         "MH": nmos("core", size = dummy_switch_size(p().spare, p().spare_ratio)),
                                                                ^^^^^^^^^^^^^^^
 sizes.schi:29:32: `dummy_switch_size(...)` in a formula: a formula calls `p()` only, to read a parameter
         "MI": nmos("core", w = dummy_switch_size(p().load, 1), l = 500),
                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-sizes.schi:30:47: `resistor` takes no `copies`: its keywords are `l`, `w`, `multiplier` and `doc`
+sizes.schi:30:47: `resistor` takes no `copies`: its keywords are `l`, `w`, `multiplier`, `when` and `doc`
         "R4": resistor("poly_high", l = 1000, copies = 2),
                                               ^^^^^^^^^^
 sizes.schi:32:16: `dummy_switch_size(...)` can't stand here: `intents` takes an intent's word, as `mirrored(...)`, `precise_match(...)`, `preset_match(...)` or `common_centroid(...)`
@@ -823,7 +931,7 @@ schematic(
 unknown_words.schi:2:14: unknown word `port`
     ports = [port("a"), ground("vss")],
              ^^^^
-unknown_words.schi:3:15: a drawing is a string, as """...""" over its lines
+unknown_words.schi:3:15: a sheet stands in a list of sheets: `drawing = [sheet(r"""..."""), ...]`
     drawing = sheet(r"""
               ^^^^^^^^^^
 unknown_words.schi:6:20: unknown word `transistor`
@@ -835,6 +943,41 @@ unknown_words.schi:7:16: unknown word `match`
 unknown_words.schi:7:31: a word is a name, as `inp(...)`
     intents = [match(["M1"]), x.symmetric("M1", "M1")],
                               ^^^^^^^^^^^
+
+== when_refused.schi
+when_refused.schi:6:18: a port takes no `when`: every variant has the block's ports, as no drawn block's ports follow from its parameters, and a block whose ports do is a script
+        inp("a", when = on),
+                 ^^^^^^^^^
+when_refused.schi:13:53: a `when` is a conjunction of switches: the names of `Bool` formulas, each maybe under `not`, joined by `and`; bind a condition to a name at the top of the file
+        "M1": nmos("core", size = p().input, when = on or on),
+                                                    ^^^^^^^^
+when_refused.schi:14:53: `when` names switches, formulas of type `Bool`, and `count` is of type `Int`
+        "M2": nmos("core", size = p().input, when = count),
+                                                    ^^^^^
+when_refused.schi:15:53: `off` is bound nowhere
+        "M3": nmos("core", size = p().input, when = off),
+                                                    ^^^
+when_refused.schi:16:53: a `when` is a conjunction of switches: the names of `Bool` formulas, each maybe under `not`, joined by `and`; bind a condition to a name at the top of the file
+        "M4": nmos("core", size = p().input, when = p().doubled),
+                                                    ^^^^^^^^^^^
+when_refused.schi:17:46: `doc` is the last keyword of `nmos`: write it after the others
+        "M5": nmos("core", size = p().input, doc = "M5.", when = on),
+                                             ^^^^^^^^^^^
+when_refused.schi:18:49: the keyword `when` is written twice
+        "M6": instance(child("leg"), when = on, when = on),
+                                                ^^^^^^^^^
+when_refused.schi:19:53: a `when` is a conjunction of switches: the names of `Bool` formulas, each maybe under `not`, joined by `and`
+        "M7": nmos("core", size = p().input, when = not (on and on)),
+                                                    ^^^^^^^^^^^^^^^
+when_refused.schi:20:67: `dummy_switch_size` takes no `when`: it takes no keywords
+        "M8": nmos("core", size = dummy_switch_size(p().input, 1, when = on)),
+                                                                  ^^^^^^^^^
+when_refused.schi:23:31: a `when` is a conjunction of switches: the names of `Bool` formulas, each maybe under `not`, joined by `and`; bind a condition to a name at the top of the file
+        sensitive("a", when = on > 1),
+                              ^^^^^^
+when_refused.schi:26:34: `require` takes no `when`: its keyword is `why`
+        require(True, why = "w", when = on),
+                                 ^^^^^^^^^
 
 == words_out_of_place.schi
 words_out_of_place.schi:2:14: `nmos(...)` can't stand here: `ports` takes a port's word: `inp(...)`, `out(...)`, `inout(...)`, `supply(...)`, `ground(...)`, `bias(...)` or `clock(...)`

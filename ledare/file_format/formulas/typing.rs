@@ -234,6 +234,65 @@ enum Key {
     Name(String),
 }
 
+/// What a formula's caller says holds where it is read: the values, a
+/// parameter by its path or a formula by its name, that a test there says
+/// are not `None` (stick_format.md, "Typing from the parameters'
+/// descriptor"). The typing of a position's formula narrows each of them,
+/// as the right side of an `and` is narrowed by its left side: a `T?` is its
+/// `T`, and a message that may be unset has fields. A stick diagram's front
+/// end gives none; a drawn schematic's gives what an entry's `when` says
+/// holds (proposals/schematic_format.md, "What a file reads").
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Holds {
+    keys: Vec<Key>,
+}
+
+impl Holds {
+    /// What holds where `test`, a formula of `Bool`, is `truth`: that `x`
+    /// is not `None` where `x != None` holds or `x == None` fails, through
+    /// `not`, `and` where it holds and `or` where it fails.
+    pub fn of(test: &Node, truth: bool) -> Holds {
+        Holds {
+            keys: not_none(test, truth),
+        }
+    }
+
+    /// What holds where both `self` and `other` do.
+    pub fn and(mut self, other: Holds) -> Holds {
+        for key in other.keys {
+            if !self.keys.contains(&key) {
+                self.keys.push(key);
+            }
+        }
+        self
+    }
+
+    /// Whether it says that the parameter at `path`, its fields' names from
+    /// the parameters message, is set.
+    pub fn parameter(&self, path: &[String]) -> bool {
+        self.keys
+            .iter()
+            .any(|key| matches!(key, Key::Parameter(at) if at == path))
+    }
+}
+
+/// How a parameter's path reads: a value of a type, or a message, which a
+/// formula reads a field of, or tests against `None` where it may be unset.
+enum Read {
+    Value(Type),
+    Message { required: bool },
+}
+
+/// `p()` and the fields of `path`, as written: `p().unit.fingers`.
+fn written(path: &[Spanned<String>]) -> String {
+    let mut text = "p()".to_string();
+    for field in path {
+        text.push('.');
+        text.push_str(&field.value);
+    }
+    text
+}
+
 fn key(node: &Node) -> Option<Key> {
     match &node.expr {
         Expr::Parameter(path) => Some(Key::Parameter(
@@ -314,7 +373,19 @@ impl<'a> Typer<'a> {
     /// calls `what`: a diagnostic of why it has no type, or of the type that
     /// doesn't fit `T`.
     pub fn position<T: FormulaType>(&mut self, node: &Node, what: &str) {
-        if let Some(ty) = self.type_of(node)
+        self.position_where::<T>(node, what, &Holds::default());
+    }
+
+    /// Types `node`, the formula at a position of type `T` that a diagnostic
+    /// calls `what`, where its caller says that `holds` does: so a value
+    /// that it says is not `None` is narrowed there, as on the right side of
+    /// an `and` whose left side says so.
+    pub fn position_where<T: FormulaType>(&mut self, node: &Node, what: &str, holds: &Holds) {
+        let depth = self.narrowed.len();
+        self.narrowed.extend(holds.keys.iter().cloned());
+        let ty = self.type_of(node);
+        self.narrowed.truncate(depth);
+        if let Some(ty) = ty
             && !ty.fits(&types::expect::<T>())
         {
             self.diagnostics.push(Diagnostic::new(
@@ -332,7 +403,7 @@ impl<'a> Typer<'a> {
         std::mem::take(&mut self.diagnostics)
     }
 
-    fn error(&mut self, node: &Node, message: String) -> Option<Type> {
+    fn error<T>(&mut self, node: &Node, message: String) -> Option<T> {
         self.diagnostics.push(Diagnostic::new(node.range, message));
         None
     }
@@ -371,10 +442,27 @@ impl<'a> Typer<'a> {
                 let ty = self.formulas.get(name).cloned().flatten()?;
                 Some(self.narrow(node, ty))
             }
-            Expr::Parameter(path) => {
-                let ty = self.parameter(node, path)?;
-                Some(self.narrow(node, ty))
-            }
+            Expr::Parameter(path) => match self.parameter(node, path)? {
+                Read::Value(ty) => Some(self.narrow(node, ty)),
+                Read::Message { required: true } => self.error(
+                    node,
+                    format!(
+                        "`{}` is a message: a formula reads a field of it",
+                        written(path)
+                    ),
+                ),
+                Read::Message { required: false } => {
+                    let at = written(path);
+                    self.error(
+                        node,
+                        format!(
+                            "`{at}` is a message that may be unset: a formula reads a field of \
+                             it where a test says that it is set, or tests whether it is, \
+                             `{at} != None`"
+                        ),
+                    )
+                }
+            },
             Expr::Pdk => Some(Type::string(StrSet::Of(
                 self.schema
                     .pdks()
@@ -431,7 +519,7 @@ impl<'a> Typer<'a> {
                     match self.under(known.clone(), operand) {
                         Some(ty) if ty.is_exactly_bool() => {}
                         Some(ty) => {
-                            self.error(
+                            self.error::<Type>(
                                 operand,
                                 format!("`{}` takes `Bool`s, not of type `{ty}`", op.as_str()),
                             );
@@ -446,7 +534,10 @@ impl<'a> Typer<'a> {
         }
     }
 
-    fn parameter(&mut self, node: &Node, path: &[Spanned<String>]) -> Option<Type> {
+    /// How the parameter at `path`, `node`, reads: a value of its type, or a
+    /// message at its end. Each message along it is one that is always set,
+    /// or one that what holds where it is read says is set.
+    fn parameter(&mut self, node: &Node, path: &[Spanned<String>]) -> Option<Read> {
         let mut message = self.schema.root();
         let mut written = "p()".to_string();
         for (index, field) in path.iter().enumerate() {
@@ -478,23 +569,32 @@ impl<'a> Typer<'a> {
                     pins: true,
                     ..Type::default()
                 },
-                Reading::Message { index, required } => {
+                Reading::Message {
+                    index: inner,
+                    required,
+                } => {
                     if last {
-                        return self.error(
-                            node,
-                            format!("`{written}` is a message: a formula reads a field of it"),
-                        );
+                        return Some(Read::Message {
+                            required: *required,
+                        });
                     }
-                    if !required {
+                    let set = Key::Parameter(
+                        path[..=index]
+                            .iter()
+                            .map(|field| field.value.clone())
+                            .collect(),
+                    );
+                    if !required && !self.narrowed.contains(&set) {
                         return self.error(
                             node,
                             format!(
                                 "`{written}` may be unset, and a `T?` has no fields: a formula \
-                                 reads the fields of a message marked LEGACY_REQUIRED only"
+                                 reads a field of it where a test says that it is set, as on the \
+                                 right of `{written} != None and ...`"
                             ),
                         );
                     }
-                    message = *index;
+                    message = *inner;
                     continue;
                 }
                 Reading::Unreadable { what } => {
@@ -510,7 +610,7 @@ impl<'a> Typer<'a> {
                     format!("`{written}` is of type `{ty}`, which has no fields"),
                 );
             }
-            return Some(ty);
+            return Some(Read::Value(ty));
         }
         self.error(
             node,
@@ -593,6 +693,32 @@ impl<'a> Typer<'a> {
     }
 
     fn compare(&mut self, op: CompareOp, left: &Node, right: &Node) -> Option<Type> {
+        // A message that may be unset, tested against `None`: whether it is
+        // set. One that is always set has nothing to test.
+        let tested = match (&left.expr, &right.expr) {
+            (Expr::Parameter(path), Expr::None) => Some((left, path)),
+            (Expr::None, Expr::Parameter(path)) => Some((right, path)),
+            _ => None,
+        };
+        if matches!(op, CompareOp::Eq | CompareOp::NotEq)
+            && let Some((side, path)) = tested
+        {
+            match self.parameter(side, path)? {
+                Read::Message { required: false } => return Some(Type::bool()),
+                Read::Message { required: true } => {
+                    return self.error(
+                        side,
+                        format!(
+                            "`{}` is a message marked LEGACY_REQUIRED, which is always set: \
+                             `{}` tests whether a message that may be unset is set",
+                            written(path),
+                            op.as_str()
+                        ),
+                    );
+                }
+                Read::Value(_) => {}
+            }
+        }
         let (left_type, right_type) = (self.type_of(left), self.type_of(right));
         let (left_type, right_type) = (left_type?, right_type?);
         if matches!(op, CompareOp::Eq | CompareOp::NotEq) {

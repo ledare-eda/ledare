@@ -1453,28 +1453,30 @@ crate's, `schematic_words`, ...", above), so that one vocabulary reads in both,
 and a test holds the words that the reader reads to the tables'. A drawing and
 data make two things other: a part is an entry of a dict, its key its name, with
 no pins' nets, which the drawing connects, and no `no_connect()`, as a drawing
-leaves no pin open; and the format has words of its own, `schematic`,
+leaves no pin open; and the format has words of its own, `schematic`, `sheet`,
 `instance(child("field"))`, `p()`, `preset_match` and `require`. A formula is
 the crate `formulas`' (authored_routing.md, "A diagram's formulas are typed
 once, ..."), without `pdk()`: a schematic that must differ between PDKs reads a
 parameter, as a script does. A position that takes a message, a part's `size` a
 `ledare.MosfetSize` and a dummy switch's `ratio` a `ledare.Ratio`, takes a path
 to it, `p().input`, as no formula yields a message. The drawing is one raw
-string, held as a bench's fixture holds its own (the crate `file_drawing`), in
-the syntax of schematic_syntax.md. `require(test, why = ...)` states what
-parameters the schematic is for, where Python raised `ValueError`: a variant
-that fails one is refused with its `why` and the values that its test read,
-every one that fails reported. A file has no comments, as a GUI is to edit it
-and print it back: a note is a `doc`, optional, the last keyword, of
-`schematic`, a port, a part or an intent, and prose, a `doc` and a `why`, is the
-bench format's (specs.md, "A long prose string is printed as a `"""` block,
-..."). It has one canonical text, which `schi_fmt` writes from its shape alone,
-as `stick_fmt` does, and `//:format.check` holds every file to it. *Rejected:*
-the front ends sharing the reading of a word's arguments (one reads Starlark's
-values as a script runs, the other a typed tree with formulas, and their errors
-stand at other places); comments (the formatter couldn't keep them in place); a
-test of each block that holds its file to its canonical text, as a bench's
-(`//:format.check` holds it, as it holds a stick diagram).
+string, or sheets of them ("A schematic's parts that some variants lack are
+entries with a `when`, ...", below), held as a bench's fixture holds its own
+(the crate `file_drawing`), in the syntax of schematic_syntax.md.
+`require(test, why = ...)` states what parameters the schematic is for, where
+Python raised `ValueError`: a variant that fails one is refused with its `why`
+and the values that its test read, every one that fails reported. A file has no
+comments, as a GUI is to edit it and print it back: a note is a `doc`, optional,
+the last keyword, of `schematic`, a port, a sheet, a part or an intent, and
+prose, a `doc` and a `why`, is the bench format's (specs.md, "A long prose
+string is printed as a `"""` block, ..."). It has one canonical text, which
+`schi_fmt` writes from its shape alone, as `stick_fmt` does, and
+`//:format.check` holds every file to it. *Rejected:* the front ends sharing the
+reading of a word's arguments (one reads Starlark's values as a script runs, the
+other a typed tree with formulas, and their errors stand at other places);
+comments (the formatter couldn't keep them in place); a test of each block that
+holds its file to its canonical text, as a bench's (`//:format.check` holds it,
+as it holds a stick diagram).
 
 **A `.schi` file reads the fields of its parameters that it names, and no
 other.** Each formula and path reads its own field of the variant's parameters,
@@ -1483,10 +1485,44 @@ is called ("A script reads its parameters as a stick diagram does, ...", above),
 so an enum's number that names no value, in a field that the file never reads,
 fails nothing, and a block's tests that set one to see its layout refuse it keep
 passing. Its formulas and paths are typed once, before any variant is evaluated,
-so a file that types is typed for every variant; a path reads the fields of
-messages marked `LEGACY_REQUIRED` alone, as every drawn block's sizes and ratios
-are required. *Rejected:* the parameters read whole, as a script's (a field that
-the file never reads would fail it).
+so a file that types is typed for every variant; a path reads a message marked
+`LEGACY_REQUIRED`, or one that may be unset where its entry's `when` says that
+it is set ("A schematic's parts that some variants lack are entries with a
+`when`, ...", below), as a formula reads one where a test says so. *Rejected:*
+the parameters read whole, as a script's (a field that the file never reads
+would fail it).
+
+**A schematic's parts that some variants lack are entries with a `when`, drawn
+on a sheet of their own, and an entry's `when` narrows what it reads.** A part,
+an intent or a sheet with `when = cond` exists only where `cond` holds, as a
+stick diagram's entry does (authored_routing.md, "Stick diagrams"): switches,
+formulas of type `Bool` bound at the top, each maybe under `not`, joined by
+`and`, read and evaluated by the crate `formulas`, which both front ends share
+(`When`, `Switches`). The drawing is then a list of sheets,
+`[sheet(r"""..."""), sheet(r"""...""", when = cond)]`, and a variant's drawing
+is its sheets that exist, joined with an empty line between two, so that a label
+names one net across them and nothing of one touches another; an error stands at
+its character in the sheet that holds it, and a part drawn only on a sheet that
+doesn't exist, or an element whose part doesn't, is refused naming the `when`
+that fails. The user's decision 05 of 2026-11-19. A formula or a path of an
+entry that doesn't exist in a variant isn't evaluated there. The front end reads
+each switch of an entry's `when` for the tests of `None` that hold where it
+does, or fail under `not`, and types the entry's formulas and paths where they
+hold (`formulas::Holds`), so the double tail's dummy switches, an optional
+message, read `p().dummy_switches.precharge` under `when = dummies`,
+`dummies = p().dummy_switches != None`; elsewhere a field of a message that may
+be unset is refused when the file is read. A port takes no `when`: no drawn
+block's ports follow from its parameters, and a block whose ports do is a
+script. *Rejected:* a drawing as a formula of the parameters, as
+`@schematic(drawing=...)` took a function ("A drawing may be a function of the
+parameters, ...", above; a formula yields no string of lines, and the file would
+no longer be typed and drawn before a variant); every part in one drawing, some
+left out in some variants (an element of no part, or a pin left open, would be
+what the drawing means); the double tail's path read as Python reads an unset
+message, its fields their defaults (a ratio of 0/0 where nothing is stated, and
+no `when` would say that it is set); narrowing through any switch's name in a
+formula, as `x if dummies else y` (a diagram's formulas don't narrow so, and the
+format's formulas are a diagram's: an entry's `when` narrows its entry alone).
 
 **A `.schi` file has no loops, functions or comprehensions: a block that needs
 one is a script.** The user's decision 03 of 2026-11-19. A value that depends on

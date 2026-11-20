@@ -1,0 +1,51 @@
+leg = p().optional_leg != None
+
+schematic(
+    ports = [
+        inp("a"),
+        out("y"),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    drawing = [
+        sheet(
+            r"""
+        [vdd]
+          |
+          s
+  [a]---gM1b---[vdd]
+          d
+          |
+         [y]
+          |
+          d
+  [a]---gM2b---[vss]
+          s
+          |
+        [vss]
+""",
+        ),
+        sheet(
+            r"""
+         [y]
+          |
+          s
+  [a]--gMDb--[vdd]
+          d
+          |
+         [y]
+""",
+            when = leg,
+        ),
+    ],
+    parts = {
+        "M1": pmos("core", size = p().load),
+        "M2": nmos("core", size = p().input),
+        "MD": pmos("core", size = p().load, when = leg),
+    },
+    intents = [
+        dummy_switch("MD", switch = "M1", node = "y", ratio = 1),
+        dummy_switch("MD", switch = "M1", node = "y", ratio = 1, when = leg),
+        symmetric("M1", "M2"),
+    ],
+)

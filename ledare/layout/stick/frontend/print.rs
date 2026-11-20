@@ -289,45 +289,13 @@ impl Keywords {
             self.0.push(("why", P::Prose(why.value.clone())));
         }
         if let Some(when) = &entry.when {
-            self.0.push(("when", P::Formula(when_node(when))));
+            self.0.push(("when", P::Formula(when.node())));
         }
         self.0
     }
 
     fn done(self) -> Vec<(&'static str, P)> {
         self.0
-    }
-}
-
-/// A `when` as the formula that it is written as.
-fn when_node(when: &When) -> Node {
-    let terms: Vec<Node> = when
-        .terms
-        .iter()
-        .map(|term| {
-            let name = Node {
-                expr: Expr::Name(term.switch.value.clone()),
-                range: term.switch.range,
-            };
-            if term.negated {
-                Node {
-                    expr: Expr::Not(Box::new(name)),
-                    range: term.range,
-                }
-            } else {
-                name
-            }
-        })
-        .collect();
-    match <[Node; 1]>::try_from(terms) {
-        Ok([term]) => term,
-        Err(terms) => Node {
-            expr: Expr::Logic {
-                op: LogicOp::And,
-                operands: terms,
-            },
-            range: when.range,
-        },
     }
 }
 

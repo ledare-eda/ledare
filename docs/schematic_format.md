@@ -89,8 +89,9 @@ port, a net, a part, a device's class, an edge. The words are the scripts', with
 the same arguments in the same order
 ([schematic_scripts.md, The words](schematic_scripts.md#the-words)), but for
 what a drawing and data make other: a part takes no name and no pins' nets
-([Parts](#parts)), and `schematic`, `instance`, `child`, `p`, `preset_match` and
-`require` are the format's own.
+([Parts](#parts)); `schematic`, `sheet`, `instance`, `child`, `p`,
+`preset_match` and `require` are the format's own; and so are the keywords
+`when` and `doc`, where a script writes an `if` and a comment.
 
 ### The BUILD
 
@@ -161,7 +162,9 @@ A port that no pin is on, as a substrate that only the layout taps, says so with
 pins. It is written raw, `r"""..."""`, so that a `\` of a diagonal wire is a
 character of the drawing; one that holds no `\` reads unraw too, and the
 formatter writes it raw. It is held as a bench's fixture holds its own
-([bench_format.md, Fixtures](bench_format.md#fixtures)).
+([bench_format.md, Fixtures](bench_format.md#fixtures)). A drawing whose parts
+only some variants have is a list of sheets, each with its `when`
+([Sheets](#sheets)).
 
 - Each part is drawn once, and each drawn element is a part.
 - Every pin is connected: a drawing leaves no pin open, and a schematic that
@@ -190,7 +193,9 @@ written, as it chooses an oxide and a voltage rating:
 A part takes no name, as its key is its name, and no pins' nets, as the drawing
 connects them. A name is a key once: a second is refused, where Python's dict
 would drop it. The dict's order is the author's and means nothing, so a pair's
-two parts can stand together; the module holds its parts sorted by name.
+two parts can stand together; the module holds its parts sorted by name. Each
+word takes `when`, for a part that only some variants have
+([What only some variants have](#what-only-some-variants-have)), and `doc`.
 
 - **`w` and `l`** are formulas of nm, and `fingers` and `multiplier` formulas of
   counts. A MOSFET's `w` is its total width, which the PDK splits into its
@@ -286,6 +291,134 @@ intent names parts and nets as the drawing names them, an unlabelled net by its
 first pin, `"M1.d"`. A keyword whose value is its word's default is left out, as
 the formatter leaves it.
 
+## What only some variants have
+
+A part or an intent that only some variants have takes a `when`, and the parts
+that only they have are drawn on a sheet of their own, with the same `when`
+([decisions/schematics.md](decisions/schematics.md#drawn-schematics-files), "A
+schematic's parts that some variants lack are entries with a `when`, ..."). The
+double tail's dummy switches, which its parameters choose with an optional
+message, `dummy_switches`, would read:
+
+```python
+dummies = p().dummy_switches != None
+
+schematic(
+    ...
+    drawing = [
+        sheet(
+            r"""
+         [vdd]                  [vdd]                      [vdd]
+           |                      |                          |
+           s                      s                          s
+   [clk]--gM3b--[vdd]     [clk]--gM4b--[vdd]        [clkb]--gM11b--[vdd]
+           ...
+""",
+            doc = "The circuit.",
+        ),
+        sheet(
+            r"""
+          [fn]                   [fp]                    [tail2]
+            |                      |                        |
+            s                      s                        s
+   [clkb]--gMD3b--[vdd]   [clkb]--gMD4b--[vdd]      [clk]--gMD11b--[vdd]
+            d                      d                        d
+            |                      |                        |
+          [fn]                   [fp]                    [tail2]
+""",
+            when = dummies,
+            doc = "The dummy switches, each with its drain and source on its node.",
+        ),
+    ],
+    parts = {
+        "M3": pmos("core", size = p().precharge),
+        ...
+        "MD3": pmos(
+            "core",
+            size = dummy_switch_size(p().precharge, p().dummy_switches.precharge),
+            when = dummies,
+        ),
+        ...
+    },
+    intents = [
+        ...
+        dummy_switch(
+            "MD3",
+            switch = "M3",
+            node = "fn",
+            ratio = p().dummy_switches.precharge,
+            when = dummies,
+        ),
+        ...
+        symmetric("MD3", "MD4", when = dummies),
+    ],
+)
+```
+
+### `when`
+
+- **`when = cond`** on a part, an intent or a sheet means that it exists only
+  where `cond` holds, as on a stick diagram's entry
+  ([stick_format.md, Entries and conditions](stick_format.md#entries-and-conditions)):
+  `cond` is a switch, a formula of type `Bool` bound at the top of the file,
+  `not` a switch, or those joined by `and`, `when = dummies and not wide`. A
+  condition is bound to a name, as `dummies` is, and `when` names it.
+- Every part's word, every intent's, `preset_match` and `sheet` take `when`,
+  after their other keywords and before `doc`. A port takes none: every variant
+  has the block's ports, and a block whose ports follow from its parameters is a
+  script. `require` takes none, as its test reads what it needs.
+- A formula or a path of an entry that doesn't exist in a variant isn't
+  evaluated there, so it can't fail there.
+- A name is a key once, with or without a `when`: two parts of one name, each
+  with its own `when`, are refused.
+- A switch that fails in a variant, as `//` by zero, is refused there; whether
+  the entries that it decides exist is then unknown, so the variant's drawing
+  isn't checked until it is fixed.
+
+### Sheets
+
+- **`drawing`** is one raw string, or a list of sheets, each
+  `sheet(r"""...""", when = ..., doc = ...)`, its drawing first.
+- **A variant's drawing** is its sheets that exist, in order, joined with an
+  empty line between two. A label names one net across them, as `[fn]` names the
+  node of M3's drain on the first sheet and of MD3's on the second, and nothing
+  of one sheet touches another, so an element is drawn whole on one sheet.
+- **Each part that exists is drawn on a sheet that exists, and each drawn
+  element is a part that exists:** a part drawn only on a sheet whose `when`
+  fails, or an element whose part's `when` fails, is refused in that variant,
+  naming the `when`; so a sheet's parts have its `when`. An intent that names a
+  part that doesn't exist is refused so too, so it has its part's `when`.
+- An error of a drawing stands at its character in the sheet that holds it.
+- The formatter writes one sheet with neither a `when` nor a doc as its string,
+  and a list of sheets with each `sheet(...)` broken over its lines.
+
+### An optional message
+
+A message of the parameters that isn't marked `LEGACY_REQUIRED` may be unset, as
+the double tail's `dummy_switches` is where it has none. A file reads it:
+
+- **whole only as a test, `p().dummy_switches != None`,** or `== None`, a `Bool`
+  of whether it is set. A test of a message that is always set is refused, as it
+  tests nothing.
+- **through a field, `p().dummy_switches.precharge`, only where something says
+  that it is set:** in a formula, a test of it, on the left of an `and`, as
+  `p().spare != None and p().spare.fingers > 1`, or as the condition of an `if`
+  on the side that it chooses; and in an entry, its `when`, whose switches'
+  formulas the front end reads for such tests. `when = dummies` with
+  `dummies = p().dummy_switches != None` says so, and so does
+  `when = not no_dummies` with `no_dummies = p().dummy_switches == None`. A
+  switch's name in a formula says nothing, nor does another entry's `when`.
+  Elsewhere the field is refused when the file is read, for every variant:
+
+```text
+blocks/x/x.schi:31:53: `p().dummy_switches` may be unset, and a path reads a field of it only where its entry's `when` says that it is set: a switch `p().dummy_switches != None`
+            size = dummy_switch_size(p().precharge, p().dummy_switches.precharge),
+                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+```
+
+A path to the message itself, `size = p().spare`, reads where its entry's `when`
+says that it is set, likewise.
+
 ## `require`
 
 `requires` is a list of what the parameters must hold for the schematic to be
@@ -317,10 +450,10 @@ ratio that isn't positive, a level that names no preset.
 
 A file has no comments, as the formatter couldn't keep them in place, and a GUI
 is to edit the file and print it back. A note is a `doc`, the last keyword, one
-string, which means nothing to the circuit: `schematic`, each port, each part
-and each intent take one. What a block's Python module said in its docstring is
-the `doc` of `schematic`, in paragraphs. A `doc` is neither empty nor blank;
-leave it out where it would say nothing.
+string, which means nothing to the circuit: `schematic`, each port, each sheet,
+each part and each intent take one. What a block's Python module said in its
+docstring is the `doc` of `schematic`, in paragraphs. A `doc` is neither empty
+nor blank; leave it out where it would say nothing.
 
 Prose is written as the bench format writes it
 ([bench_format.md, Prose](bench_format.md#prose)): a `"""` block, wrapped at its
@@ -339,8 +472,9 @@ and `+ - * // %` on integers. A field reads as Stick types it
 ([Typing from the parameters' descriptor](stick_format.md#typing-from-the-parameters-descriptor)):
 an int, a bool and a string as themselves, an enum as its value's name in lower
 case, a `ledare.Length` as an int of nm, and a message by a further `.field`
-where it is marked `LEGACY_REQUIRED`. A formula is bound once, above where it is
-used, and used somewhere:
+where it is marked `LEGACY_REQUIRED`, or where something says that one that may
+be unset is set ([An optional message](#an-optional-message)). A formula is
+bound once, above where it is used, and used somewhere:
 
 ```python
 half = p().load.w // 2
@@ -351,7 +485,8 @@ level = {"four_tracks": "precise", "three_levels": "minimal"}[p().output_crossin
 `dummy_switch_size`'s first argument a `ledare.MosfetSize`, and a dummy switch's
 ratio, at its intent or at `dummy_switch_size`, a `ledare.Ratio`. Each field of
 the path is a message's that is always set, `LEGACY_REQUIRED`, as
-`p().leg.size`.
+`p().leg.size`, or one that its entry's `when` says is set, as
+`p().dummy_switches.precharge` under `when = dummies`.
 
 **`child("field")`,** in `instance`.
 
@@ -360,11 +495,12 @@ between PDKs reads a parameter, as each PDK has its own parameters.
 
 The file is typed once, against the parameters' descriptor, before any variant
 is evaluated, so a formula of the wrong type, a table that leaves out a value of
-its key or a path to a field that may be unset fails for every variant at once.
-Each variant then evaluates the formulas: one that fails there, as `//` by zero
-or a length that holds no whole number of nm, is refused in that variant. A file
-reads the fields that it names and no other, so a field that it never reads
-fails nothing, where a script's `p()` reads the whole message.
+its key or a path through a message that nothing says is set fails for every
+variant at once. Each variant then evaluates the formulas of the entries that
+exist there: one that fails, as `//` by zero or a length that holds no whole
+number of nm, is refused in that variant. A file reads the fields that it names
+and no other, so a field that it never reads fails nothing, where a script's
+`p()` reads the whole message.
 
 ## Errors
 
@@ -382,14 +518,15 @@ Reading the file reports every error of its shape and types, without a variant:
 a word or a keyword that the format doesn't know, an argument too many or left
 out, a word that can't stand where it is, a name stated twice, a formula that
 doesn't type, a comment. A variant's build reports its own, together and in the
-order of the text: a formula, a `require` or a path that fails at its
-parameters, a drawing that doesn't parse, a part not drawn or an element of no
-part, a pin not connected, the nets' rule, a child that the BUILD doesn't name,
-and a part or net that an intent names and the module lacks. The finish then
-makes each part from the PDK's class, with its checks of the size and the grid,
-and expands each preset; its errors stand at the part's or the intent's entry.
-Validation reads the module whole, so its errors, as a floating gate, stand at
-no place.
+order of the text: a switch, a formula, a `require` or a path that fails at its
+parameters, a drawing that doesn't parse, a part that exists not drawn or a
+drawn element of no part that exists, each naming the `when` that fails where
+one does, a pin not connected, the nets' rule, a child that the BUILD doesn't
+name, and a part or net that an intent names and the module lacks. The finish
+then makes each part from the PDK's class, with its checks of the size and the
+grid, and expands each preset; its errors stand at the part's or the intent's
+entry. Validation reads the module whole, so its errors, as a floating gate,
+stand at no place.
 
 Every declared variant on each PDK builds the file, and the action fails, naming
 the block's `name_<pdk>_schematic_circuit` target, with the errors on its
@@ -402,12 +539,13 @@ format's own formatter, `schi_fmt`, and `bazel run //:format.check` holds every
 file to it: lines up to 100 characters; `schematic(...)` and its lists and dict
 broken one entry a line, with a trailing comma, and any other call, list or dict
 on one line where it fits; the formulas first, then a blank line, then
-`schematic`; each word's keywords in its order, then `doc`; a keyword whose
-literal is its default left out; the drawing as it is, raw; prose as the bench
-format writes it. It reads a file's shape alone, without its block's parameters,
-so it formats a file that doesn't type, and leaves one that doesn't read as it
-is, with its errors. `bazel run //tools/format:schi -- <files>` formats only
-those.
+`schematic`; each word's keywords in its order, then `when`, then `doc`; a
+keyword whose literal is its default left out; the drawing as it is, raw, one
+sheet with neither a `when` nor a doc as its string, and each `sheet(...)`
+broken; prose as the bench format writes it. It reads a file's shape alone,
+without its block's parameters, so it formats a file that doesn't type, and
+leaves one that doesn't read as it is, with its errors.
+`bazel run //tools/format:schi -- <files>` formats only those.
 
 ## The Python that imports its generator
 
@@ -438,12 +576,3 @@ declarations action does:
 prints the action's command line, which takes a file in `scratch/` in place of
 the block's. `schi_declarations` exits 0 with the declarations written, 1 with
 the file's errors on its output, and 2 where its inputs don't read.
-
-## What comes later
-
-[proposals/schematic_format.md](proposals/schematic_format.md) plans what this
-guide doesn't teach yet, with its step 6: `when = cond` on a part or an intent,
-for one that only some variants have, a drawing in sheets,
-`sheet(r"""...""", when = cond)`, for parts that only some variants draw, and a
-path through an optional message that a `when` says is set. Until then `when`
-and `sheet` are refused as any unknown keyword and word.

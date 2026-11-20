@@ -8,9 +8,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use formulas::read::Host;
-use formulas::{Diagnostic, Schema, Typer};
+use formulas::{Diagnostic, Schema, Type, Typer};
 use ruff_python_ast::token::TokenKind;
-use ruff_python_ast::{BoolOp, Expr as Py, ExprCall, PySourceType, Stmt, StringFlags, UnaryOp};
+use ruff_python_ast::{Expr as Py, ExprCall, PySourceType, Stmt, StringFlags};
 use ruff_python_parser::parse_unchecked_source;
 use ruff_text_size::{Ranged, TextRange};
 
@@ -630,67 +630,10 @@ impl<'t> Reader<'t> {
         Entry { why, when }
     }
 
+    /// An entry's `when`, as the crate `formulas` reads one, its switches
+    /// typed where the reader checks.
     fn when(&mut self, expr: &Py) -> Option<When> {
-        // The terms of `and`s, also of one in parentheses: `(a and b) and c`.
-        fn conjuncts<'e>(expr: &'e Py, terms: &mut Vec<&'e Py>) {
-            match expr {
-                Py::BoolOp(logic) if logic.op == BoolOp::And => {
-                    for value in &logic.values {
-                        conjuncts(value, terms);
-                    }
-                }
-                other => terms.push(other),
-            }
-        }
-        let mut terms = Vec::new();
-        conjuncts(expr, &mut terms);
-        let mut read = Vec::new();
-        for term in terms {
-            let (negated, name) = match term {
-                Py::Name(name) => (false, name),
-                Py::UnaryOp(unary) if unary.op == UnaryOp::Not => match &*unary.operand {
-                    Py::Name(name) => (true, name),
-                    _ => {
-                        return self.fail(
-                            span(term.range()),
-                            "a `when` is a conjunction of switches: the names of `Bool` \
-                             formulas, each maybe under `not`, joined by `and`",
-                        );
-                    }
-                },
-                _ => {
-                    return self.fail(
-                        span(term.range()),
-                        "a `when` is a conjunction of switches: the names of `Bool` formulas, \
-                         each maybe under `not`, joined by `and`; bind a condition to a name at \
-                         the top of the file",
-                    );
-                }
-            };
-            let switch = Spanned {
-                value: name.id.to_string(),
-                range: span(name.range),
-            };
-            self.formula_name(&switch.value, switch.range);
-            if self.checking
-                && let Some(ty) = self.typer.formula(&switch.value)
-                && !ty.is_exactly_bool()
-            {
-                self.error(
-                    switch.range,
-                    format!("`when` names switches, formulas of type `Bool`, and `{}` is of type `{ty}`", switch.value),
-                );
-            }
-            read.push(WhenTerm {
-                negated,
-                switch,
-                range: span(term.range()),
-            });
-        }
-        Some(When {
-            terms: read,
-            range: span(expr.range()),
-        })
+        formulas::read::when(self, expr)
     }
 
     // Calls.
@@ -2207,6 +2150,13 @@ impl Host for Reader<'_> {
             }
             None => self.unbound.push((name.to_string(), range)),
         }
+    }
+
+    fn formula_type(&self, name: &str) -> Option<Type> {
+        if !self.checking {
+            return None;
+        }
+        self.typer.formula(name).cloned()
     }
 
     fn string_literal(&mut self, expr: &Py, what: &str) -> Option<Spanned<String>> {

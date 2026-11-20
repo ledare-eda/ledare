@@ -1,0 +1,43 @@
+broken = p().copies // (p().copies - 3) == 1
+off = False
+
+schematic(
+    ports = [
+        inp("a"),
+        out("y"),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    drawing = [
+        sheet(
+            r"""
+        [vdd]
+          |
+          s
+  [a]---gM1b---[vdd]
+          d
+          |
+         [y]
+          |
+          d
+  [a]---gM2b---[vss]
+          s   é
+          |
+        [vss]
+""",
+            doc = "A drawing that doesn't parse, which no variant checks while a switch fails.",
+        ),
+        sheet(
+            r"""
+  [a]---gMXb---[vss]
+""",
+            when = broken and off,
+            doc = "A sheet that is known not to exist, as `off` is false, though `broken` fails.",
+        ),
+    ],
+    parts = {
+        "M1": pmos("core", size = p().load),
+        "M2": nmos("core", size = p().input),
+        "MX": nmos("core", size = p().input, when = broken and off),
+    },
+)

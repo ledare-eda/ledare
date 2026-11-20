@@ -7,9 +7,11 @@ package(default_visibility = ["//ledare:users"])
 # The crate `formulas`: the formulas of Ledare's formats that a block's
 # parameters configure, their tree, their reading from Ruff's syntax tree,
 # their typing from the parameters' descriptor, their evaluation in a variant
-# and their printing (proposals/schematic_format.md, step 2a). Stick's front
-# end depends on it; it depends on neither front end, nor on a layout's
-# checks, and the crate `file_format` above it doesn't link Ruff's tree.
+# and their printing (proposals/schematic_format.md, step 2a), and an entry's
+# `when` and its switches (step 6). Stick's front end and a drawn
+# schematic's depend on it; it depends on neither front end, nor on a
+# layout's checks, and the crate `file_format` above it doesn't link Ruff's
+# tree.
 rust_library(
     name = "formulas",
     srcs = [
@@ -23,6 +25,7 @@ rust_library(
         "tree.rs",
         "types.rs",
         "typing.rs",
+        "when.rs",
     ],
     deps = [
         "//ledare/file_format",

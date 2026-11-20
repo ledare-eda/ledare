@@ -154,8 +154,9 @@ rust_test(
 
 # The declare fixtures' parameters in binary, as the build writes a block's
 # (name_<pdk>_parameters.binpb), encoded by protoc from each textproto:
-# declare_fixtures/parameters.txtpb, which every fixture reads, and a
-# fixture's own beside it.
+# declare_fixtures/parameters.txtpb, which every fixture reads, a fixture's
+# own beside it, and a further variant's of a fixture,
+# `<fixture>.<variant>.txtpb`, which declares it again.
 _PARAMETERS = [path.removesuffix(".txtpb") for path in glob(["declare_fixtures/*.txtpb"])]
 
 [
@@ -202,11 +203,12 @@ genrule(
 )
 
 # The declare fixtures, each declared in its variant, with
-# declare_fixtures/parameters.txtpb or its own parameters beside it, and the
-# child `leg`: its declarations, as the scripts' host's `describe` writes
-# them, or each error at its place, as declare_fixtures_golden.txt holds
-# them. After a change that is meant to change them, update the golden file
-# with `bazel run //ledare/schematic/format:declare_fixtures_test -- --update`.
+# declare_fixtures/parameters.txtpb or its own parameters beside it, and in
+# each further variant of its own, and the child `leg`: its declarations, as
+# the scripts' host's `describe` writes them, or each error at its place, as
+# declare_fixtures_golden.txt holds them. After a change that is meant to
+# change them, update the golden file with
+# `bazel run //ledare/schematic/format:declare_fixtures_test -- --update`.
 rust_test(
     name = "declare_fixtures_test",
     size = "small",
@@ -222,6 +224,11 @@ rust_test(
             fixture.removesuffix(".schi") + ".binpb",
         ) if fixture.removesuffix(".schi") in _PARAMETERS else "$(rlocationpath %s)" % fixture
         for fixture in glob(["declare_fixtures/*.schi"])
+    ] + [
+        "$(rlocationpath %s):$(rlocationpath %s.binpb)" % (fixture, variant)
+        for fixture in glob(["declare_fixtures/*.schi"])
+        for variant in _PARAMETERS
+        if variant.startswith(fixture.removesuffix(".schi") + ".")
     ],
     data = [
         "declare_fixtures/children/leg.binpb",

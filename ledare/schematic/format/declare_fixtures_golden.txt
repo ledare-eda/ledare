@@ -5,6 +5,36 @@ child_not_named.schi:30:30: the block's BUILD names no child `other`: its `child
         "XO": instance(child("other")),
                              ^^^^^^^
 
+== conditions.schi
+module conditions of conditions.schi
+ports at 6:13
+port inp input signal at 7:9
+port out output signal at 8:9
+port clk input clock at 9:9
+port vdd inout supply at 10:9
+port vss inout ground at 11:9
+part M1 nmos core d=out g=inp s=vss b=vss width_nm=2000 length_nm=500 fingers=2 multiplier=1 at 56:9
+part M2 pmos core d=out g=clk s=vdd b=vdd width_nm=1000 length_nm=500 fingers=1 multiplier=1 at 57:9
+part R2 resistor poly_high a=out b=vss body=vss length_nm=500 multiplier=1 at 65:9
+intent sensitive net=inp at 68:9
+intent resistance_critical net=out at 71:9
+
+== conditions.schi with conditions.leg.txtpb
+module conditions of conditions.schi
+ports at 6:13
+port inp input signal at 7:9
+port out output signal at 8:9
+port clk input clock at 9:9
+port vdd inout supply at 10:9
+port vss inout ground at 11:9
+part M1 nmos core d=out g=inp s=vss b=vss width_nm=2000 length_nm=500 fingers=2 multiplier=1 at 56:9
+part M2 pmos core d=out g=clk s=vdd b=vdd width_nm=1000 length_nm=500 fingers=1 multiplier=2 at 57:9
+part MD pmos core d=out g=clk s=out b=vdd width_nm=500 length_nm=500 fingers=1 multiplier=1 at 58:9
+part R1 resistor poly_high a=out b=vss body=vss length_nm=3000 multiplier=1 at 64:9
+intent sensitive net=inp at 68:9
+intent dummy_switch dummy=MD switch=M2 node=out ratio=1/2 at 69:9
+intent aging_critical device=MD at 70:9
+
 == copies_fails.schi
 copies_fails.schi:24:54: `copies` is 0: a count of copies is positive
         "M1": pmos("core", size = p().load, copies = p().copies - 3),
@@ -147,6 +177,11 @@ intent_names.schi:32:9: `parasitic_symmetry` names `u`, which is no net of the m
         parasitic_symmetry(nets = ["a", "w"], exclude_capacitances = [("y", "u")]),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== intent_when_mismatched.schi
+intent_when_mismatched.schi:47:9: `dummy_switch` names `MD`, which doesn't exist in this variant, as its `when`, `leg`, fails: give the intent that `when` too
+        dummy_switch("MD", switch = "M1", node = "y", ratio = 1),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == inverter.schi
 module inverter of inverter.schi
 ports at 2:13
@@ -179,6 +214,16 @@ nets_rule.schi:25:3: the net `lone` is labelled on no pin, and a net that is no 
   [lone]---*
   ^^^^^^
 
+== not_evaluated.schi
+module not_evaluated of not_evaluated.schi
+ports at 4:13
+port a input signal at 5:9
+port y output signal at 6:9
+port vdd inout supply at 7:9
+port vss inout ground at 8:9
+part M1 pmos core d=y g=a s=vdd b=vdd width_nm=1000 length_nm=500 fingers=1 multiplier=1 at 42:9
+part M2 nmos core d=y g=a s=vss b=vss width_nm=2000 length_nm=500 fingers=2 multiplier=1 at 43:9
+
 == parts_and_elements.schi
 parts_and_elements.schi:18:10: `M3` is drawn and is no part: give it its part in `parts`, as `"M3": nmos("core", size = p().input)`
   [a]---gM3b---[vss]
@@ -207,7 +252,7 @@ ratio_by_path_fails.schi:29:63: `p().leg.ratio`: a ratio's denominator is positi
                                                               ^^^^^^^^^^^^^
 
 == reading_fails.schi
-reading_fails.schi:24:35: `p().spare` may be unset, and `size` reads a `ledare.MosfetSize` marked LEGACY_REQUIRED, which is always set
+reading_fails.schi:24:35: `p().spare` may be unset, and `size` reads a `ledare.MosfetSize` that is set: one marked LEGACY_REQUIRED, or one that its entry's `when` says is set, a switch `p().spare != None`
         "M1": pmos("core", size = p().spare),
                                   ^^^^^^^^^
 reading_fails.schi:25:32: `nmos`'s `w` is of type `Int`, and this formula is of type `Str`
@@ -225,6 +270,11 @@ require_fails.schi:32:17: this `require` fails, where p().copies = 0: a copy at 
         require(p().copies > 0, why = "a copy at least"),
                 ^^^^^^^^^^^^^^
 
+== sheet_error.schi
+sheet_error.schi:28:15: the drawing doesn't parse: non-ASCII character 'é'
+          s   é
+              ^
+
 == size_by_path_fails.schi
 size_by_path_fails.schi:24:35: `p().load.l` is a length with no value
         "M1": pmos("core", size = p().load),
@@ -232,6 +282,19 @@ size_by_path_fails.schi:24:35: `p().load.l` is a length with no value
 size_by_path_fails.schi:25:35: `p().input.w` is 2.0001 µm, which is no whole number of nm
         "M2": nmos("core", size = p().input),
                                   ^^^^^^^^^
+
+== switch_fails.schi
+switch_fails.schi:1:10: `//` by zero: 3 // 0
+broken = p().copies // (p().copies - 3) == 1
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+switch_fails.schi:38:32: `//` by zero: 4000 // 0
+        "M2": nmos("core", w = p().width // (p().fingers - 2), l = 500),
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== switch_fails_beside_one_false.schi
+switch_fails_beside_one_false.schi:1:10: `//` by zero: 3 // 0
+broken = p().copies // (p().copies - 3) == 1
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == unlabelled_nets.schi
 module unlabelled_nets of unlabelled_nets.schi
@@ -242,3 +305,11 @@ port vss inout ground at 5:9
 part M1 pmos core d=M1.d g=a s=vdd b=vdd width_nm=1000 length_nm=500 fingers=1 multiplier=1 at 21:9
 part M2 nmos core d=M1.d g=a s=vss b=vss width_nm=2000 length_nm=500 fingers=2 multiplier=1 at 22:9
 intent sensitive net=M1.d at 25:9
+
+== when_mismatched.schi
+when_mismatched.schi:16:29: `MD` is drawn, and its part doesn't exist in this variant, as its `when`, `leg`, fails: draw it on a sheet of that `when`
+  [a]---gM1b---[vdd]  [a]--gMDb--[vdd]
+                            ^^
+when_mismatched.schi:39:9: `M2` is drawn on a sheet that doesn't exist in this variant, as its `when`, `leg`, fails: draw it on a sheet that exists wherever the part does, or give the part that `when` too
+        "M2": nmos("core", size = p().input),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

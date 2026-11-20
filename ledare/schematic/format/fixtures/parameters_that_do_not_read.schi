@@ -9,6 +9,10 @@ h = p() == None
 i = p(1).width > 0
 j = p().width.nm > 0
 k = p().inputs > 0
+leg = p().optional_leg != None
+l = p().optional_leg
+m = p().optional_leg < None
+n = p().optional_leg.length > 0 if leg else False
 
 schematic(
     ports = [inp("a"), ground("vss")],
@@ -18,5 +22,6 @@ schematic(
     parts = {"M1": nmos("core", size = p().input)},
     requires = [
         require(a and b and c and d and e and f and g and h and i and j and k, why = "all"),
+        require(l and m and n and leg, why = "an optional message"),
     ],
 )

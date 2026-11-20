@@ -1,0 +1,41 @@
+broken = p().copies // (p().copies - 3) == 1
+
+schematic(
+    ports = [
+        inp("a"),
+        out("y"),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    drawing = [
+        sheet(
+            r"""
+        [vdd]
+          |
+          s
+  [a]---gM1b---[vdd]
+          d
+          |
+         [y]
+          |
+          d
+  [a]---gM2b---[vss]
+          s
+          |
+        [vss]
+""",
+        ),
+        sheet(
+            r"""
+  [a]---gMXb---[vss]
+""",
+            when = broken,
+            doc = "A sheet whose switch fails, so that whether it exists is unknown.",
+        ),
+    ],
+    parts = {
+        "M1": pmos("core", size = p().load),
+        "M2": nmos("core", w = p().width // (p().fingers - 2), l = 500),
+        "MX": nmos("core", size = p().input, when = broken),
+    },
+)

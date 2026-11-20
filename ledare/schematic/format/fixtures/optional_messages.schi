@@ -1,0 +1,26 @@
+leg = p().optional_leg != None
+no_leg = p().optional_leg == None
+wide = p().width > 1000
+spare = None != p().spare
+
+schematic(
+    ports = [inp("a"), ground("vss")],
+    drawing = r"""
+[a]---gM1b---[vss]
+""",
+    parts = {
+        "M1": nmos("core", size = p().optional_leg.size),
+        "M2": nmos("core", size = p().optional_leg.size, when = no_leg),
+        "M3": nmos("core", size = p().optional_leg.size, when = not leg),
+        "M4": nmos("core", size = p().spare, when = wide),
+        "M5": nmos("core", w = p().optional_leg.length, l = 500, when = wide),
+        "M6": nmos("core", size = p().spare, when = spare),
+        "M7": nmos("core", size = p().optional_leg.size, when = not no_leg and wide),
+        "M8": pmos("core", size = dummy_switch_size(p().input, p().optional_leg.ratio)),
+    },
+    intents = [
+        dummy_switch("M1", switch = "M2", node = "a", ratio = p().optional_leg.ratio),
+        dummy_switch("M1", switch = "M2", node = "a", ratio = p().spare_ratio, when = leg),
+        dummy_switch("M1", switch = "M2", node = "a", ratio = p().optional_leg.ratio, when = leg),
+    ],
+)

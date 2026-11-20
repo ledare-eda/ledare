@@ -18,8 +18,12 @@
 //!   (ledare/file_format/prose/);
 //! - its words are the vocabulary's, the crate `schematic_words`
 //!   (ledare/schematic/words/), which the reader looks each call's word up
-//!   in, beside the format's own (`schematic`, `instance`, `child`, `p`,
-//!   `preset_match` and `require`).
+//!   in, beside the format's own (`schematic`, `sheet`, `instance`, `child`,
+//!   `p`, `preset_match` and `require`);
+//! - an entry's `when` and its switches are the formulas crate's, as a
+//!   stick diagram's are, and an entry's `when` narrows what the entry
+//!   reads, which the crate types by what this front end says holds
+//!   (`formulas::Holds`).
 //!
 //! The API:
 //!
@@ -36,10 +40,11 @@
 //! - [`declare`] writes a variant's declarations, the `Declarations` that a
 //!   script's host writes (ledare/schematic/procedural/declarations.proto),
 //!   so that the same finish makes the circuit: it reads and types the file
-//!   of its [`Inputs`], evaluates it on the variant's parameters, parses its
-//!   drawing with each part's pins, checks the module, and writes each port,
-//!   part and intent with the place of its entry; or gives every error at
-//!   its place. `schi_declarations` runs it, with the scripts' host's
+//!   of its [`Inputs`], evaluates it on the variant's parameters, which
+//!   says which parts, intents and sheets exist there, parses the drawing
+//!   of the sheets that exist with each part's pins, checks the module, and
+//!   writes each port, part and intent that exists with the place of its
+//!   entry; or gives every error at its place. `schi_declarations` runs it, with the scripts' host's
 //!   arguments and exit codes.
 
 #![deny(missing_docs)]

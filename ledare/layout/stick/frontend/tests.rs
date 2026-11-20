@@ -271,10 +271,38 @@ fn when_holds_where_each_switch_does() {
         .layout
         .statements
         .iter()
-        .map(|statement| switches.exists(&statement.entry))
+        .map(|statement| switches.exists(statement.entry.when.as_ref()))
         .collect();
     // False and unknown is false; true and unknown is unknown.
     assert_eq!(exists, [Some(false), None]);
+}
+
+#[test]
+fn a_test_of_an_optional_message_narrows_its_formula_and_a_when_narrows_nothing() {
+    // A formula tests whether the message is set, and reads its fields on
+    // the right of an `and` that tests it.
+    let text = file(
+        "set = p().spare != None\nmany = p().spare != None and p().spare.fingers > 1\n",
+        "        require(many, why = \"a\", when = set),\n",
+    );
+    assert!(read(&text, &schema()).is_ok());
+    // A diagram's `when` says nothing of what its entry reads.
+    let text = file(
+        "set = p().spare != None\n",
+        "        require(p().spare.fingers > 1, why = \"a\", when = set),\n",
+    );
+    let messages: Vec<String> = read(&text, &schema())
+        .unwrap_err()
+        .into_iter()
+        .map(|diagnostic| diagnostic.message)
+        .collect();
+    assert_eq!(
+        messages,
+        [
+            "`p().spare` may be unset, and a `T?` has no fields: a formula reads a field of it \
+             where a test says that it is set, as on the right of `p().spare != None and ...`"
+        ]
+    );
 }
 
 #[test]

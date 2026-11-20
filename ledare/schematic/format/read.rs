@@ -13,18 +13,26 @@
 //! formula and path, binds every name, and checks every name's and edge's
 //! form; where it reads a text's shape alone, for the formatter, it does
 //! none of those.
+//!
+//! An entry's `when` narrows what the entry reads: the reader reads each of
+//! its switches' formulas for the tests of `None` that hold where the switch
+//! does, or fail under `not` (`formulas::Holds`), and types the entry's
+//! formulas and paths where they hold, so that `when = dummies`, with
+//! `dummies = p().dummy_switches != None`, reads
+//! `p().dummy_switches.precharge` (proposals/schematic_format.md, "What a
+//! file reads").
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use formulas::read::Host;
 use formulas::types::FormulaType;
-use formulas::{Diagnostic, Expr, Typer};
+use formulas::{Diagnostic, Expr, Holds, Type, Typer};
 use ruff_python_ast::token::TokenKind;
 use ruff_python_ast::{Expr as Py, ExprCall, Number, PySourceType, Stmt, StringFlags, UnaryOp};
 use ruff_python_parser::{Mode, parse_unchecked_source};
 use ruff_text_size::{Ranged, TextRange};
 use schematic_words::{
-    COPIES, DEVICE_WORDS, DUMMY_SWITCH_SIZE, EDGES, GroupWord, Keyword, Name, PORT_WORDS,
+    COPIES, DEVICE_WORDS, DUMMY_SWITCH_SIZE, EDGES, GroupWord, Keyword, Name, PORT_WORDS, PortWord,
     PresetWord, SIZE, SizeDefault, SizeRefused,
 };
 
@@ -82,16 +90,22 @@ fn calls(words: impl Iterator<Item = &'static str>) -> Vec<String> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Position {
     Ports,
+    Sheets,
     Parts,
     Intents,
     Requires,
 }
+
+/// What a drawing is, as a refusal says it.
+const DRAWING: &str = "`drawing` is a raw string, r\"\"\"...\"\"\" over its lines, or a list of \
+                       sheets, `[sheet(r\"\"\"...\"\"\", when = ...), ...]`";
 
 impl Position {
     /// Whether `word` may stand here.
     fn takes(self, word: Word) -> bool {
         match self {
             Position::Ports => matches!(word, Word::Port(_)),
+            Position::Sheets => matches!(word, Word::Sheet),
             Position::Parts => matches!(word, Word::Device(_) | Word::Instance),
             Position::Intents => {
                 matches!(word, Word::Intent(_) | Word::Group(_) | Word::PresetMatch)
@@ -107,6 +121,7 @@ impl Position {
                 "`ports` takes a port's word: {}",
                 listed(&calls(PORT_WORDS.iter().map(|w| w.word)), "or")
             ),
+            Position::Sheets => format!("a list of sheets holds `sheet(...)` alone: {DRAWING}"),
             Position::Parts => format!(
                 "a part in `parts` is a device's word, {}, or `instance(...)`",
                 listed(&calls(DEVICE_WORDS.iter().map(|w| w.word)), "or")
@@ -122,10 +137,11 @@ impl Position {
 
 /// A word's signature: its positional parameters, each required, its
 /// keywords, each with whether a call must write it, and whether it takes a
-/// `doc`.
+/// `when`, as an entry that only some variants have, and a `doc`.
 struct Sig {
     positional: &'static [&'static str],
     keywords: Vec<(&'static str, bool)>,
+    when: bool,
     doc: bool,
 }
 
@@ -143,6 +159,7 @@ struct Args<'e> {
     range: Span,
     positional: Vec<&'e Py>,
     keywords: BTreeMap<&'static str, &'e Py>,
+    when: Option<When>,
     doc: Option<Spanned<String>>,
 }
 
@@ -212,6 +229,12 @@ struct Reader<'t> {
     /// Each port's name and where it is first stated, whether or not the
     /// rest of its call reads.
     port_names: BTreeMap<String, u32>,
+    /// Each formula bound at the top, by name, where the reader checks: what
+    /// a `when`'s switches are read for.
+    bound: BTreeMap<String, Node>,
+    /// What holds where the entry being read exists, by its `when`: what its
+    /// formulas and paths are typed where. Nothing outside an entry.
+    holds: Holds,
 }
 
 impl<'t> Reader<'t> {
@@ -227,6 +250,8 @@ impl<'t> Reader<'t> {
             used: BTreeSet::new(),
             unbound: Vec::new(),
             port_names: BTreeMap::new(),
+            bound: BTreeMap::new(),
+            holds: Holds::default(),
         }
     }
 
@@ -380,6 +405,9 @@ impl<'t> Reader<'t> {
             }
             self.typer.bind(&name.value, &node);
             self.diagnostics.extend(self.typer.take_diagnostics());
+            self.bound
+                .entry(name.value.clone())
+                .or_insert_with(|| node.clone());
         }
         Some(Binding {
             name,
@@ -409,14 +437,27 @@ impl<'t> Reader<'t> {
         formulas::read::node(self, expr)
     }
 
-    /// A formula at a position of type `T`, which a refusal calls `what`.
+    /// What holds where `when` does: each switch's formula read for the
+    /// tests of `None` that hold where it does, or fail where it is under
+    /// `not`.
+    fn holds_of(&self, when: &When) -> Holds {
+        when.terms.iter().fold(Holds::default(), |holds, term| {
+            match self.bound.get(&term.switch.value) {
+                Some(formula) => holds.and(Holds::of(formula, !term.negated)),
+                None => holds,
+            }
+        })
+    }
+
+    /// A formula at a position of type `T`, which a refusal calls `what`,
+    /// typed where what its entry's `when` says holds.
     fn formula<T: FormulaType>(&mut self, expr: &Py, what: &str) -> Option<Node> {
         let node = self.node(expr)?;
         if self.checking {
             if let Some(at) = pdk_in(&node) {
                 return self.fail(at, NO_PDK);
             }
-            self.typer.position::<T>(&node, what);
+            self.typer.position_where::<T>(&node, what, &self.holds);
             let diagnostics = self.typer.take_diagnostics();
             if !diagnostics.is_empty() {
                 self.diagnostics.extend(diagnostics);
@@ -428,7 +469,7 @@ impl<'t> Reader<'t> {
 
     /// A path to a `message` of the parameters, `p().input`, at a position
     /// that a refusal calls `what`: no formula, as no formula yields a
-    /// message.
+    /// message. It is typed where what its entry's `when` says holds.
     fn path(&mut self, expr: &Py, what: &str, message: Message) -> Option<Path> {
         let mut fields = Vec::new();
         let mut at = expr;
@@ -462,7 +503,8 @@ impl<'t> Reader<'t> {
             range: span(expr.range()),
         };
         if self.checking
-            && let Err(diagnostic) = paths::type_path(self.schema, &path, message, what)
+            && let Err(diagnostic) =
+                paths::type_path(self.schema, &path, message, what, &self.holds)
         {
             self.diagnostics.push(diagnostic);
             return None;
@@ -637,20 +679,85 @@ impl<'t> Reader<'t> {
         }
     }
 
-    /// The drawing, one string whose text is its value (`file_drawing`).
+    /// The drawing: one string whose text is its value (`file_drawing`), or
+    /// a list of sheets, one or more, each `sheet(r"""...""", when = ...,
+    /// doc = ...)`.
     fn drawing(&mut self, expr: &Py) -> Option<Drawing> {
+        let range = span(expr.range());
+        match expr {
+            Py::List(list) if list.elts.is_empty() => {
+                self.fail(range, format!("{DRAWING}, and this list holds none"))
+            }
+            Py::List(list) => {
+                let mut sheets = Vec::new();
+                let mut ok = true;
+                for element in &list.elts {
+                    let sheet = self.sheet(element);
+                    self.holds = Holds::default();
+                    match sheet {
+                        Some(sheet) => sheets.push(sheet),
+                        None => ok = false,
+                    }
+                }
+                ok.then_some(Drawing { sheets, range })
+            }
+            Py::StringLiteral(_) => {
+                let (text, text_range) = self.drawing_text(expr)?;
+                let sheet = Sheet {
+                    text,
+                    range: text_range,
+                    when: None,
+                    doc: None,
+                    call: range,
+                };
+                Some(Drawing {
+                    sheets: vec![sheet],
+                    range,
+                })
+            }
+            Py::Call(call) if word(call) == Some("sheet") => self.fail(
+                range,
+                "a sheet stands in a list of sheets: `drawing = [sheet(r\"\"\"...\"\"\"), ...]`",
+            ),
+            _ => self.fail(range, DRAWING),
+        }
+    }
+
+    /// A drawing's string, whose text is its value (`file_drawing`), and
+    /// where that text stands.
+    fn drawing_text(&mut self, expr: &Py) -> Option<(String, Span)> {
         match file_drawing::read(self.text, expr) {
-            Ok(written) => Some(Drawing {
-                text: written.text.to_string(),
-                range: span(written.range),
-            }),
+            Ok(written) => Some((written.text.to_string(), span(written.range))),
             Err((range, why)) => self.fail(span(range), why),
         }
     }
 
+    /// A sheet of the drawing, `sheet(r"""...""", when = ..., doc = ...)`.
+    fn sheet(&mut self, expr: &Py) -> Option<Sheet> {
+        let (call, _) = self.call_at(expr, Position::Sheets)?;
+        let sig = Sig {
+            positional: &["drawing"],
+            keywords: Vec::new(),
+            when: true,
+            doc: true,
+        };
+        let args = self.bind(call, "sheet", &sig)?;
+        let (text, range) = self.drawing_text(args.positional[0])?;
+        Some(Sheet {
+            text,
+            range,
+            when: args.when,
+            doc: args.doc,
+            call: args.range,
+        })
+    }
+
     // Calls.
 
-    /// Binds `call`'s arguments to `word`'s signature.
+    /// Binds `call`'s arguments to `word`'s signature. Where the word takes
+    /// a `when`, the entry's formulas and paths, which its reader reads
+    /// after this, are typed where what its `when` says holds, until the
+    /// entry's reader is done.
     fn bind<'e>(&mut self, call: &'e ExprCall, word: &'static str, sig: &Sig) -> Option<Args<'e>> {
         let range = span(call.range());
         let mut ok = true;
@@ -659,6 +766,7 @@ impl<'t> Reader<'t> {
             range,
             positional: Vec::new(),
             keywords: BTreeMap::new(),
+            when: None,
             doc: None,
         };
         for arg in &call.arguments.args {
@@ -680,6 +788,9 @@ impl<'t> Reader<'t> {
         let mut seen: BTreeSet<String> = BTreeSet::new();
         let last = call.arguments.keywords.last().map(|keyword| keyword.range);
         let mut known: Vec<&str> = sig.keywords.iter().map(|(name, _)| *name).collect();
+        if sig.when {
+            known.push("when");
+        }
         if sig.doc {
             known.push("doc");
         }
@@ -722,8 +833,28 @@ impl<'t> Reader<'t> {
                 }
                 continue;
             }
+            if name == "when" && sig.when {
+                match formulas::read::when(self, &keyword.value) {
+                    Some(when) => {
+                        if self.checking {
+                            self.holds = self.holds_of(&when);
+                        }
+                        args.when = Some(when);
+                    }
+                    None => ok = false,
+                }
+                continue;
+            }
             if let Some((known, _)) = sig.keywords.iter().find(|(k, _)| *k == name) {
                 args.keywords.insert(known, &keyword.value);
+            } else if name == "when" && PortWord::named(word).is_some() {
+                self.error(
+                    at,
+                    "a port takes no `when`: every variant has the block's ports, as no drawn \
+                     block's ports follow from its parameters, and a block whose ports do is a \
+                     script",
+                );
+                ok = false;
             } else if sig.positional.contains(&name) {
                 self.error(
                     at,
@@ -821,6 +952,7 @@ impl<'t> Reader<'t> {
                 ("intents", false),
                 ("requires", false),
             ],
+            when: false,
             doc: true,
         };
         let args = self.bind(call, "schematic", &sig)?;
@@ -858,6 +990,7 @@ impl<'t> Reader<'t> {
         let sig = Sig {
             positional: &["name"],
             keywords: keywords(port.keywords()),
+            when: false,
             doc: true,
         };
         let args = self.bind(call, port.word, &sig)?;
@@ -969,6 +1102,7 @@ impl<'t> Reader<'t> {
             };
             let name = self.string(key, "a part's name");
             let read = self.part(&item.value);
+            self.holds = Holds::default();
             let Some(name) = name else {
                 continue;
             };
@@ -989,11 +1123,12 @@ impl<'t> Reader<'t> {
             {
                 self.error(name.range, refused.to_string());
             }
-            if let Some((kind, doc)) = read {
+            if let Some((kind, when, doc)) = read {
                 parts.push(Part {
                     range: Span::new(span(key.range()).start, span(item.value.range()).end),
                     name,
                     kind,
+                    when,
                     doc,
                 });
             }
@@ -1001,8 +1136,9 @@ impl<'t> Reader<'t> {
         parts
     }
 
-    /// A part's call, `nmos(...)` or `instance(...)`, and its doc.
-    fn part(&mut self, expr: &Py) -> Option<(PartKind, Option<Spanned<String>>)> {
+    /// A part's call, `nmos(...)` or `instance(...)`, its `when` and its
+    /// doc.
+    fn part(&mut self, expr: &Py) -> Option<(PartKind, Option<When>, Option<Spanned<String>>)> {
         let (call, word) = self.call_at(expr, Position::Parts)?;
         match word {
             Word::Device(device) => self.device(call, device),
@@ -1016,7 +1152,7 @@ impl<'t> Reader<'t> {
         &mut self,
         call: &ExprCall,
         word: &'static DeviceWord,
-    ) -> Option<(PartKind, Option<Spanned<String>>)> {
+    ) -> Option<(PartKind, Option<When>, Option<Spanned<String>>)> {
         let mut known: Vec<(&'static str, bool)> = word
             .sizes
             .iter()
@@ -1026,6 +1162,7 @@ impl<'t> Reader<'t> {
         let sig = Sig {
             positional: &["class"],
             keywords: known,
+            when: true,
             doc: true,
         };
         let args = self.bind(call, word.word, &sig)?;
@@ -1118,7 +1255,7 @@ impl<'t> Reader<'t> {
             sizing: sizing?,
             range: args.range,
         };
-        Some((PartKind::Device(device), args.doc))
+        Some((PartKind::Device(device), args.when, args.doc))
     }
 
     /// A dummy switch's size, `dummy_switch_size(p().switch, ratio)`, at a
@@ -1129,6 +1266,7 @@ impl<'t> Reader<'t> {
         let sig = Sig {
             positional: DUMMY_SWITCH_SIZE.positional,
             keywords: Vec::new(),
+            when: false,
             doc: false,
         };
         let args = self.bind(call, word, &sig)?;
@@ -1143,10 +1281,14 @@ impl<'t> Reader<'t> {
     }
 
     /// An instance of a child, `instance(child("field"))`.
-    fn instance(&mut self, call: &ExprCall) -> Option<(PartKind, Option<Spanned<String>>)> {
+    fn instance(
+        &mut self,
+        call: &ExprCall,
+    ) -> Option<(PartKind, Option<When>, Option<Spanned<String>>)> {
         let sig = Sig {
             positional: &["child"],
             keywords: Vec::new(),
+            when: true,
             doc: true,
         };
         let args = self.bind(call, "instance", &sig)?;
@@ -1162,6 +1304,7 @@ impl<'t> Reader<'t> {
         let child_sig = Sig {
             positional: &["field"],
             keywords: Vec::new(),
+            when: false,
             doc: false,
         };
         let child_args = self.bind(child_call, "child", &child_sig)?;
@@ -1170,11 +1313,18 @@ impl<'t> Reader<'t> {
             child: field,
             range: args.range,
         };
-        Some((PartKind::Instance(instance), args.doc))
+        Some((PartKind::Instance(instance), args.when, args.doc))
     }
 
     /// An intent, `mirrored("M1", "M2")`.
     fn intent(&mut self, expr: &Py) -> Option<Intent> {
+        let read = self.intent_call(expr);
+        self.holds = Holds::default();
+        read
+    }
+
+    /// An intent's call, read where what its `when` says holds.
+    fn intent_call(&mut self, expr: &Py) -> Option<Intent> {
         let (call, word) = self.call_at(expr, Position::Intents)?;
         let (kind, args) = match word {
             Word::Intent(word) => self.intent_of(call, word)?,
@@ -1184,6 +1334,7 @@ impl<'t> Reader<'t> {
         };
         Some(Intent {
             kind,
+            when: args.when,
             doc: args.doc,
             range: args.range,
         })
@@ -1199,6 +1350,7 @@ impl<'t> Reader<'t> {
         let sig = Sig {
             positional: table.positional,
             keywords: keywords(table.keywords),
+            when: true,
             doc: true,
         };
         let args = self.bind(call, table.word, &sig)?;
@@ -1311,6 +1463,7 @@ impl<'t> Reader<'t> {
         let sig = Sig {
             positional: GroupWord::POSITIONAL,
             keywords: Vec::new(),
+            when: true,
             doc: true,
         };
         let args = self.bind(call, word.word, &sig)?;
@@ -1326,6 +1479,7 @@ impl<'t> Reader<'t> {
         let sig = Sig {
             positional: &["members"],
             keywords: known,
+            when: true,
             doc: true,
         };
         let args = self.bind(call, "preset_match", &sig)?;
@@ -1407,6 +1561,7 @@ impl<'t> Reader<'t> {
         let sig = Sig {
             positional: &["test"],
             keywords: vec![("why", true)],
+            when: false,
             doc: false,
         };
         let args = self.bind(call, "require", &sig)?;
@@ -1457,6 +1612,13 @@ impl Host for Reader<'_> {
             }
             None => self.unbound.push((name.to_string(), range)),
         }
+    }
+
+    fn formula_type(&self, name: &str) -> Option<Type> {
+        if !self.checking {
+            return None;
+        }
+        self.typer.formula(name).cloned()
     }
 
     fn string_literal(&mut self, expr: &Py, what: &str) -> Option<Spanned<String>> {

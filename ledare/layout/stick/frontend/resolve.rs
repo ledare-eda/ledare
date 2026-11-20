@@ -164,7 +164,7 @@ impl<'a> Builder<'a> {
     }
 
     fn exists(&self, entry: &doc::Entry) -> bool {
-        self.switches.exists(entry) == Some(true)
+        self.switches.exists(entry.when.as_ref()) == Some(true)
     }
 
     // ---- The first pass: each definition, and whether it exists ----

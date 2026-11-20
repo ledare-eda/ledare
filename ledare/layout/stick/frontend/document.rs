@@ -11,7 +11,7 @@
 //!
 //! The formulas' tree, a [`Formula<T>`]'s [`Node`] and a [`Binding`] among
 //! it, is the crate `formulas`' (ledare/file_format/formulas/), which a
-//! drawn schematic's front end is to share.
+//! drawn schematic's front end shares, and so is an entry's [`When`].
 //!
 //! So a thing has one place in the `Document`, and every other mention of it is
 //! a `Ref`. A `Document` that [`read`](crate::read) returns resolves every name
@@ -25,7 +25,9 @@ use std::marker::PhantomData;
 use std::sync::Arc;
 
 use formulas::Schema;
-pub use formulas::{ArithOp, Binding, CompareOp, Expr, Formula, LogicOp, Node, Span, Spanned};
+pub use formulas::{
+    ArithOp, Binding, CompareOp, Expr, Formula, LogicOp, Node, Span, Spanned, When, WhenTerm,
+};
 
 /// A stick diagram that reads: its named formulas, in order, and its layout.
 #[derive(Clone, Debug, PartialEq)]
@@ -96,26 +98,6 @@ pub struct Entry {
     pub why: Option<Spanned<String>>,
     /// `when = ...`: the switches under which the entry exists.
     pub when: Option<When>,
-}
-
-/// `when = a and not b`: a conjunction of switches.
-#[derive(Clone, Debug, PartialEq)]
-pub struct When {
-    /// The switches, each maybe under `not`.
-    pub terms: Vec<WhenTerm>,
-    /// The whole condition.
-    pub range: Span,
-}
-
-/// A switch in a `when`, or `not` a switch.
-#[derive(Clone, Debug, PartialEq)]
-pub struct WhenTerm {
-    /// Whether it is written `not switch`.
-    pub negated: bool,
-    /// The name of a formula of type `Bool`.
-    pub switch: Spanned<String>,
-    /// The term, `not` included.
-    pub range: Span,
 }
 
 /// `layout(...)`.

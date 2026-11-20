@@ -1,0 +1,5 @@
+on = p().optional_leg != None
+wide = p().doubled
+schematic(ports=[inp('a'), ground('vss')], drawing=[sheet(r"""
+[a]---gM1b---[vss]
+""")], parts={'M1': nmos('core', when=(on), size=p().input), 'M2': nmos('core', size=p().optional_leg.size, when=on and not wide, doc="Two.")}, intents=[sensitive('a', when=(on and wide) and not on)])
