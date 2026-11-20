@@ -1,31 +1,42 @@
-//! The module: the drawing parsed with each part's pins, and the module's
-//! checks (proposals/schematic_format.md, "The front end", its fourth and
-//! fifth steps), each failure at its place: a part's at its entry, a port's
-//! and an intent's at its call, a drawn element's at its name in the
-//! drawing, and a label's at the label.
+//! The module: the variant's drawing, its sheets that exist, parsed with
+//! each part's pins, and the module's checks (proposals/schematic_format.md,
+//! "The front end", its fourth and fifth steps), each failure at its place:
+//! a part's at its entry, a port's and an intent's at its call, a drawn
+//! element's at its name in the sheet that draws it, and a label's at the
+//! label.
 //!
 //! The parse needs the variant, as an instance's pins are its child's
-//! ports. The checks are the host's (ledare/schematic/procedural/checks.rs)
-//! in the words of a drawing: every part is drawn and every drawn element
-//! is a part, as a bench's fixture holds its elements; every pin is
-//! connected and none alone on an unlabelled net, as `draw` holds them; the
-//! nets' rule, with the nearest net by name as a hint; and every part and
-//! net that an intent names is the module's. They aren't the host's code,
-//! as a drawn schematic's stand at places in the drawing.
+//! ports, and as its drawing is the sheets that exist in it, joined with
+//! an empty line between two (`file_drawing::Sheets`). The checks are the
+//! host's (ledare/schematic/procedural/checks.rs) in the words of a drawing:
+//! every part that exists is drawn and every drawn element is a part that
+//! exists, as a bench's fixture holds its elements; every pin is connected
+//! and none alone on an unlabelled net, as `draw` holds them; the nets'
+//! rule, with the nearest net by name as a hint; and every part and net
+//! that an intent names is the module's. They aren't the host's code, as a
+//! drawn schematic's stand at places in the drawing. Where a part, a sheet
+//! or an intent that is missing would exist but for its `when`, the
+//! refusal says so.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use circuit_rust_proto::ledare::Port as CircuitPort;
-use file_drawing::{At, Drawing as Drawn};
+use file_drawing::{At, Drawing as Drawn, Sheets};
 use formulas::{Diagnostic, Span};
 use schematic_parser::{Element, PinNames};
 
 use crate::document::*;
+use crate::variant::Present;
 
 /// Each part's pins, each with its net, in the order of its kind's pins or
-/// its child's ports, in the order of the schematic's parts.
+/// its child's ports, in the order of the parts that exist.
 pub(crate) type Pins = Vec<Vec<(String, String)>>;
+
+/// `when` as written, `dummies and not wide`.
+fn written(when: &When) -> String {
+    formulas::print::text(&when.node())
+}
 
 /// `items` as a reader reads a list of them: "`a`", "`a` and `b`", "`a`,
 /// `b` and `c`".
@@ -160,31 +171,95 @@ fn pins_are(pins: &[OnNet]) -> String {
     }
 }
 
-/// Where the label `[net]` stands first in `drawing`, which is `drawn`.
-fn label_at(drawing: &Drawing, drawn: &Drawn, net: &str) -> Option<At> {
+/// Where the label `[net]` stands first in `drawn`, the variant's drawing.
+fn label_at(drawn: &Sheets, net: &str) -> Option<At> {
     let label = format!("[{net}]");
-    let text = file_drawing::lines(&drawing.text);
-    text.split('\n').enumerate().find_map(|(index, line)| {
-        let byte = line.find(&label)?;
-        let column = line[..byte].chars().count() + 1;
-        drawn.at(index + 1, column, label.chars().count())
-    })
+    drawn
+        .text()
+        .split('\n')
+        .enumerate()
+        .find_map(|(index, line)| {
+            let byte = line.find(&label)?;
+            let column = line[..byte].chars().count() + 1;
+            drawn.at(index + 1, column, label.chars().count())
+        })
 }
 
-/// The drawing of `schematic`, a schematic of the file `text`, parsed with
-/// each part's pins, the ports of the child of each field of `children`
-/// for an instance; and the module held to its checks. Each part's pins and
-/// their nets, or every failure, in the order of the text.
+/// `sheet` where it stands in the file `text`, as `file_drawing` places a
+/// drawing.
+fn placed<'s>(text: &str, sheet: &'s Sheet) -> Drawn<'s> {
+    let (line, column) = line_and_column(text, sheet.range.start as usize);
+    Drawn {
+        text: &sheet.text,
+        place: Some(At {
+            line,
+            column,
+            start: sheet.range.start,
+            end: sheet.range.end,
+        }),
+    }
+}
+
+/// Why the part `part`, which exists, isn't in the variant's drawing: drawn
+/// on a sheet of `schematic` that doesn't exist, whose `when` it names, or
+/// drawn nowhere. Each sheet that doesn't exist is parsed alone, with
+/// `pin_names`, for its elements.
+fn undrawn(
+    text: &str,
+    schematic: &Schematic,
+    present: &Present,
+    pin_names: &PinNames,
+    part: &Part,
+) -> String {
+    let name = &part.name.value;
+    let absent = schematic.drawing.sheets.iter().filter(|sheet| {
+        !present
+            .sheets
+            .iter()
+            .any(|present| std::ptr::eq(*present, *sheet))
+    });
+    for sheet in absent {
+        let drawn = placed(text, sheet).parse(pin_names);
+        if let (Ok(drawn), Some(when)) = (drawn, &sheet.when)
+            && drawn.elements.iter().any(|element| element.name == *name)
+        {
+            return format!(
+                "`{name}` is drawn on a sheet that doesn't exist in this variant, as its `when`, \
+                 `{}`, fails: draw it on a sheet that exists wherever the part does, or give the \
+                 part that `when` too",
+                written(when)
+            );
+        }
+    }
+    format!("`{name}` is not in the drawing: draw it, or leave it out of `parts`")
+}
+
+/// The drawing of `schematic`, a schematic of the file `text`, in a variant
+/// whose entries that exist are `present`: its sheets that exist, parsed
+/// with each part's pins, the ports of the child of each field of
+/// `children` for an instance; and the module held to its checks. Each
+/// part's pins and their nets, in the order of the parts that exist, or
+/// every failure, in the order of the text.
 pub(crate) fn draw(
     text: &str,
     schematic: &Schematic,
+    present: &Present,
     children: &BTreeMap<String, Arc<Vec<CircuitPort>>>,
 ) -> Result<Pins, Vec<Diagnostic>> {
     let mut failures: Vec<Diagnostic> = Vec::new();
     let mut pin_names = PinNames::new();
+    let exists = |part: &Part| present.parts.iter().any(|p| std::ptr::eq(*p, part));
     for part in &schematic.parts {
         let names = match &part.kind {
             PartKind::Device(device) => device.word.pins.iter().map(|p| p.to_string()).collect(),
+            // A part that doesn't exist has its pins where its child is
+            // named, so that a sheet that draws it parses.
+            PartKind::Instance(instance) if !exists(part) => {
+                match children.get(&instance.child.value) {
+                    Some(ports) => ports.iter().map(|port| port.name.clone()).collect(),
+                    None => continue,
+                }
+            }
             PartKind::Instance(instance) => match children.get(&instance.child.value) {
                 Some(ports) => ports.iter().map(|port| port.name.clone()).collect(),
                 None => {
@@ -211,17 +286,13 @@ pub(crate) fn draw(
         return Err(failures);
     }
     let drawing = &schematic.drawing;
-    let start = drawing.range.start as usize;
-    let (line, column) = line_and_column(text, start);
-    let drawn = Drawn {
-        text: &drawing.text,
-        place: Some(At {
-            line,
-            column,
-            start: drawing.range.start,
-            end: drawing.range.end,
-        }),
-    };
+    let drawn = Sheets::new(
+        present
+            .sheets
+            .iter()
+            .map(|sheet| placed(text, sheet))
+            .collect(),
+    );
     let connectivity = match drawn.parse(&pin_names) {
         Ok(connectivity) => connectivity,
         Err(refusal) => {
@@ -234,22 +305,26 @@ pub(crate) fn draw(
         .iter()
         .map(|element| (element.name.as_str(), element))
         .collect();
-    let parts: BTreeSet<&str> = schematic
+    let parts: BTreeSet<&str> = present
         .parts
         .iter()
         .map(|part| part.name.value.as_str())
         .collect();
-    for part in &schematic.parts {
+    for part in &present.parts {
         if !elements.contains_key(part.name.value.as_str()) {
             failures.push(Diagnostic::new(
                 part.range,
-                format!(
-                    "`{}` is not in the drawing: draw it, or leave it out of `parts`",
-                    part.name.value
-                ),
+                undrawn(text, schematic, present, &pin_names, part),
             ));
         }
     }
+    // The parts that don't exist in the variant, each with its `when`.
+    let absent: BTreeMap<&str, &When> = schematic
+        .parts
+        .iter()
+        .filter(|part| !parts.contains(part.name.value.as_str()))
+        .filter_map(|part| Some((part.name.value.as_str(), part.when.as_ref()?)))
+        .collect();
     let labelled: BTreeSet<&str> = connectivity
         .labeled_nets
         .iter()
@@ -265,6 +340,18 @@ pub(crate) fn draw(
     }
     for element in &connectivity.elements {
         let at = drawn.element(element).map_or(drawing.range, range);
+        if let Some(when) = absent.get(element.name.as_str()) {
+            failures.push(Diagnostic::new(
+                at,
+                format!(
+                    "`{}` is drawn, and its part doesn't exist in this variant, as its `when`, \
+                     `{}`, fails: draw it on a sheet of that `when`",
+                    element.name,
+                    written(when)
+                ),
+            ));
+            continue;
+        }
         if !parts.contains(element.name.as_str()) {
             failures.push(Diagnostic::new(
                 at,
@@ -327,8 +414,8 @@ pub(crate) fn draw(
         failures.sort_by_key(|diagnostic| (diagnostic.range.start, diagnostic.range.end));
         return Err(failures);
     }
-    // Every part is drawn, with every pin on a net, from here.
-    let pins: Pins = schematic
+    // Every part that exists is drawn, with every pin on a net, from here.
+    let pins: Pins = present
         .parts
         .iter()
         .map(|part| {
@@ -339,7 +426,12 @@ pub(crate) fn draw(
                 .collect()
         })
         .collect();
-    failures.extend(nets(schematic, &drawn, &labelled, &pins, &elements));
+    let parsed = Parsed {
+        sheets: &drawn,
+        labelled: &labelled,
+        elements: &elements,
+    };
+    failures.extend(nets(schematic, present, &parsed, &pins, &absent));
     failures.sort_by_key(|diagnostic| (diagnostic.range.start, diagnostic.range.end));
     if failures.is_empty() {
         Ok(pins)
@@ -356,14 +448,25 @@ fn pin_list(pins: &[&str]) -> String {
     }
 }
 
-/// The failures of the nets' rule and of the names that the intents give,
-/// of a drawing whose every part is drawn with every pin on a net, `pins`.
+/// The variant's drawing, parsed: its sheets, its labelled nets and its
+/// elements by name.
+struct Parsed<'a> {
+    sheets: &'a Sheets<'a>,
+    labelled: &'a BTreeSet<&'a str>,
+    elements: &'a BTreeMap<&'a str, &'a Element>,
+}
+
+/// The failures of the nets' rule and of the names that the intents that
+/// exist give, of the variant's drawing, `drawn`, whose every part that
+/// exists, of `present`, is drawn with every pin on a net, `pins`. A part
+/// that an intent names and that doesn't exist in the variant is one of
+/// `absent`, with its `when`.
 fn nets(
     schematic: &Schematic,
-    drawn: &Drawn,
-    labelled: &BTreeSet<&str>,
+    present: &Present,
+    drawn: &Parsed,
     pins: &Pins,
-    elements: &BTreeMap<&str, &Element>,
+    absent: &BTreeMap<&str, &When>,
 ) -> Vec<Diagnostic> {
     let mut failures = Vec::new();
     let ports: BTreeSet<&str> = schematic
@@ -373,17 +476,19 @@ fn nets(
         .collect();
     // Each net with the pins on it, its parts in the order of their names,
     // as the declarations hold them.
-    let mut order: Vec<usize> = (0..schematic.parts.len()).collect();
+    let mut order: Vec<usize> = (0..present.parts.len()).collect();
     order.sort_by(|a, b| {
-        schematic.parts[*a]
+        present.parts[*a]
             .name
             .value
-            .cmp(&schematic.parts[*b].name.value)
+            .cmp(&present.parts[*b].name.value)
     });
     let mut on: BTreeMap<&str, Vec<OnNet>> = BTreeMap::new();
     for index in order {
-        let part = &schematic.parts[index];
-        let at = drawn.element(elements[part.name.value.as_str()]);
+        let part = present.parts[index];
+        let at = drawn
+            .sheets
+            .element(drawn.elements[part.name.value.as_str()]);
         for (pin, net) in &pins[index] {
             on.entry(net.as_str()).or_default().push(OnNet {
                 part: &part.name.value,
@@ -412,9 +517,9 @@ fn nets(
         }
     }
     let drawing = &schematic.drawing;
-    for label in labelled {
+    for label in drawn.labelled {
         if !ports.contains(label) && !on.contains_key(label) {
-            let at = label_at(drawing, drawn, label).map_or(drawing.range, range);
+            let at = label_at(drawn.sheets, label).map_or(drawing.range, range);
             failures.push(Diagnostic::new(
                 at,
                 format!(
@@ -446,16 +551,25 @@ fn nets(
             ));
         }
     }
-    let parts: BTreeSet<&str> = schematic
+    let parts: BTreeSet<&str> = present
         .parts
         .iter()
         .map(|part| part.name.value.as_str())
         .collect();
-    for intent in &schematic.intents {
+    for intent in &present.intents {
         let word = word(&intent.kind);
         let (named_parts, named_nets) = named(&intent.kind);
         for name in named_parts {
-            if !parts.contains(name) {
+            if let Some(when) = absent.get(name) {
+                failures.push(Diagnostic::new(
+                    intent.range,
+                    format!(
+                        "`{word}` names `{name}`, which doesn't exist in this variant, as its \
+                         `when`, `{}`, fails: give the intent that `when` too",
+                        written(when)
+                    ),
+                ));
+            } else if !parts.contains(name) {
                 failures.push(Diagnostic::new(
                     intent.range,
                     format!("`{word}` names `{name}`, which is no part of the module"),

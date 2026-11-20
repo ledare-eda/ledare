@@ -51,6 +51,32 @@ pub struct Drawing<'a> {
     pub place: Option<At>,
 }
 
+/// The connectivity of `text`, a drawing whose lines end at `\n`, its
+/// elements' pins named by `pins`; or why it is refused, at the parser's
+/// line and column, from 1, or 0 for its first character: past
+/// [`MOST_CELLS`], before it is parsed, or where its parser stops.
+fn parse(text: &str, pins: &PinNames) -> Result<Connectivity, (usize, usize, String)> {
+    let width = text.split('\n').map(str::len).max().unwrap_or(0);
+    let height = text.split('\n').count();
+    let cells = width.saturating_mul(height);
+    if cells > MOST_CELLS {
+        return Err((
+            0,
+            0,
+            format!(
+                "a drawing is at most {MOST_CELLS} cells, its widest line's width times its lines, and this is {width} by {height}: draw it smaller"
+            ),
+        ));
+    }
+    schematic_parser::parse(text, pins).map_err(|error| {
+        (
+            error.line,
+            error.column,
+            format!("the drawing doesn't parse: {}", error.message),
+        )
+    })
+}
+
 impl Drawing<'_> {
     /// The connectivity of the drawing, its elements' pins named by `pins`;
     /// or why it is refused: past [`MOST_CELLS`], before it is parsed, at
@@ -58,21 +84,9 @@ impl Drawing<'_> {
     pub fn parse(&self, pins: &PinNames) -> Result<Connectivity, Refusal> {
         // The parser reads lines that `\n` ends: a file's `\r\n` and `\r`
         // end them too, and places map back to the text as it is written.
-        let text = lines(self.text);
-        let width = text.split('\n').map(str::len).max().unwrap_or(0);
-        let height = text.split('\n').count();
-        let cells = width.saturating_mul(height);
-        if cells > MOST_CELLS {
-            return Err(Refusal {
-                at: self.at(0, 0, 1),
-                message: format!(
-                    "a drawing is at most {MOST_CELLS} cells, its widest line's width times its lines, and this is {width} by {height}: draw it smaller"
-                ),
-            });
-        }
-        schematic_parser::parse(&text, pins).map_err(|error| Refusal {
-            at: self.at(error.line, error.column, 1),
-            message: format!("the drawing doesn't parse: {}", error.message),
+        parse(&lines(self.text), pins).map_err(|(line, column, message)| Refusal {
+            at: self.at(line, column, 1),
+            message,
         })
     }
 
@@ -136,4 +150,90 @@ impl Drawing<'_> {
 
 fn to_u32(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+/// Drawings of one file that make one drawing together, as a drawn
+/// schematic's sheets (proposals/schematic_format.md, "The drawing"): their
+/// texts joined in order, each on lines of its own, and an empty line
+/// between two, so that nothing of one touches another; parsed as one, so
+/// that a net's label names one net across them; and each of the parser's
+/// places mapped back to the drawing that holds it.
+#[derive(Clone, Debug)]
+pub struct Sheets<'a> {
+    drawings: Vec<Drawing<'a>>,
+    /// The joined text, its lines ending at `\n`.
+    text: String,
+    /// The line, from 1, of the joined text that each drawing's first is,
+    /// and the number of its lines.
+    lines: Vec<(usize, usize)>,
+}
+
+impl<'a> Sheets<'a> {
+    /// The drawings `drawings` joined, in their order.
+    pub fn new(drawings: Vec<Drawing<'a>>) -> Sheets<'a> {
+        let mut text = String::new();
+        let mut placed = Vec::new();
+        let mut line = 1;
+        for (index, drawing) in drawings.iter().enumerate() {
+            if index > 0 {
+                // The first ends the last line of the drawing before; the
+                // second is the empty line between.
+                text.push_str("\n\n");
+            }
+            let own = lines(drawing.text);
+            let count = own.matches('\n').count() + 1;
+            text.push_str(&own);
+            placed.push((line, count));
+            line += count + 1;
+        }
+        Sheets {
+            drawings,
+            text,
+            lines: placed,
+        }
+    }
+
+    /// The joined text, its lines ending at `\n`, as the parser reads it.
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// The connectivity of the joined drawing, its elements' pins named by
+    /// `pins`; or why it is refused, as [`Drawing::parse`] refuses one, at
+    /// its place in the drawing that holds it.
+    pub fn parse(&self, pins: &PinNames) -> Result<Connectivity, Refusal> {
+        parse(&self.text, pins).map_err(|(line, column, message)| Refusal {
+            at: self.at(line, column, 1),
+            message,
+        })
+    }
+
+    /// Where `element`'s name stands in the file.
+    pub fn element(&self, element: &Element) -> Option<At> {
+        self.at(element.line, element.column, element.name.len())
+    }
+
+    /// The index of the drawing that holds the joined text's `line`, from 1,
+    /// and that line's number among its own; none for an empty line between
+    /// two.
+    pub fn drawing_of(&self, line: usize) -> Option<(usize, usize)> {
+        self.lines
+            .iter()
+            .enumerate()
+            .find(|(_, (first, count))| (*first..first + count).contains(&line))
+            .map(|(index, (first, _))| (index, line - first + 1))
+    }
+
+    /// Where the joined text's `line` and `column`, from 1, the column in
+    /// characters, as the parser counts both, stand in the file, for
+    /// `length` characters, as [`Drawing::at`] places them in the drawing
+    /// that holds them; the first drawing's first character where the
+    /// parser gives no place, 0, and none on an empty line between two.
+    pub fn at(&self, line: usize, column: usize, length: usize) -> Option<At> {
+        if line == 0 {
+            return self.drawings.first()?.at(0, 0, length);
+        }
+        let (index, own) = self.drawing_of(line)?;
+        self.drawings[index].at(own, column, length)
+    }
 }

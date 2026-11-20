@@ -1,31 +1,64 @@
 //! A file in one variant of its block (proposals/schematic_format.md, "The
-//! front end", its third step): its formulas evaluated on the variant's
-//! parameters, every one bound at its top and each of an entry, its
-//! `require`s held, and each path read, a file reading the fields that it
-//! names and no other ("What a file reads").
+//! front end", its third step): its switches, so which of its parts,
+//! intents and sheets exist there by their `when`s; its formulas evaluated
+//! on the variant's parameters, every one bound at its top and each of an
+//! entry that exists, its `require`s held, and each path of an entry that
+//! exists read, a file reading the fields that it names and no other ("What
+//! a file reads"). A formula of an entry that doesn't exist in the variant
+//! isn't evaluated there, so a path through a message that is unset there
+//! is never read.
 //!
 //! The formulas are the crate `formulas`' (`Evaluator::without_pdk`), whose
-//! words a formula's failure keeps. A size by its path reads each of its
-//! four fields as a formula reads `p().input.w`, so that a length that holds
-//! no whole number of nm fails in the formulas' words; a ratio by its path
-//! is read as `units.fraction` reads it, which refuses a denominator that
-//! isn't positive.
+//! words a formula's failure keeps, and so are the switches
+//! (`formulas::Switches`). A size by its path reads each of its four fields
+//! as a formula reads `p().input.w`, so that a length that holds no whole
+//! number of nm fails in the formulas' words; a ratio by its path is read
+//! as `units.fraction` reads it, which refuses a denominator that isn't
+//! positive.
+
+use std::collections::BTreeSet;
 
 use buffa_descriptor::reflect::{DynamicMessage, ReflectMessage, Value as Field};
-use formulas::{Diagnostic, Evaluated, Evaluator, Expr, Value};
+use formulas::{Diagnostic, Evaluated, Evaluator, Expr, Switches, Value};
 use schematic_words::{MosfetSize, PresetWord, Size, Sizes};
 
 use crate::document::*;
 use crate::paths::written;
 use crate::schema::Schema;
 
-/// What a variant gives each entry: each part's sizes, and each intent's
-/// ratio or preset where it has one.
+/// The entries of a schematic that exist in a variant, by their `when`s:
+/// its parts, its intents and its sheets, each in the file's order. Its
+/// ports always do.
+pub(crate) struct Present<'d> {
+    /// The parts that exist.
+    pub parts: Vec<&'d Part>,
+    /// The intents that exist.
+    pub intents: Vec<&'d Intent>,
+    /// The sheets that exist, whose drawing is the variant's.
+    pub sheets: Vec<&'d Sheet>,
+}
+
+/// A file in a variant: the entries that exist there, and what they take of
+/// it.
+pub(crate) struct InVariant<'d> {
+    /// The entries that exist; none where a switch that any `when` names
+    /// fails, even one that another switch of its `when` makes false, as
+    /// what the drawing would be is then unknown, which the variant's
+    /// failures say why.
+    pub present: Option<Present<'d>>,
+    /// What the entries that exist take of the variant, or every failure of
+    /// its formulas, its `require`s and its paths.
+    pub variant: Result<Variant, Vec<Diagnostic>>,
+}
+
+/// What a variant gives each entry that exists: each part's sizes, and each
+/// intent's ratio or preset where it has one.
 pub(crate) struct Variant {
-    /// Each part's sizes, in the order of the schematic's parts; none for an
+    /// Each part's sizes, in the order of the parts that exist; none for an
     /// instance.
     pub sizes: Vec<Option<Sizes>>,
-    /// What each intent took of the variant, in the order of its intents.
+    /// What each intent took of the variant, in the order of the intents
+    /// that exist.
     pub intents: Vec<Chosen>,
 }
 
@@ -47,26 +80,78 @@ const PRESETS: [(&str, PresetWord); 3] = [
     ("precise", PresetWord::PreciseMatch),
 ];
 
+/// The entries of `entries` that exist, each beside whether it does.
+fn existing<'d, T>(entries: &[(&'d T, Option<bool>)]) -> Vec<&'d T> {
+    entries
+        .iter()
+        .filter(|(_, exists)| *exists == Some(true))
+        .map(|(entry, _)| *entry)
+        .collect()
+}
+
+/// Each switch that a `when` of `schematic` names, by name.
+fn switch_names(schematic: &Schematic) -> BTreeSet<String> {
+    let whens = schematic
+        .parts
+        .iter()
+        .map(|part| &part.when)
+        .chain(schematic.intents.iter().map(|intent| &intent.when))
+        .chain(schematic.drawing.sheets.iter().map(|sheet| &sheet.when));
+    whens
+        .flatten()
+        .flat_map(|when| when.terms.iter().map(|term| term.switch.value.clone()))
+        .collect()
+}
+
 /// `document` in the variant of `parameters`, a message of `schema`'s
-/// parameters: what each entry takes of it, or every failure of its
-/// formulas, its `require`s and its paths, each at its place, in the order
-/// of the text.
-pub(crate) fn evaluate(
-    document: &Document,
+/// parameters: the entries that exist there, and what each takes of it, or
+/// every failure of its formulas, its `require`s and its paths, each at its
+/// place, in the order of the text.
+pub(crate) fn evaluate<'d>(
+    document: &'d Document,
     schema: &Schema,
     parameters: &DynamicMessage,
-) -> Result<Variant, Vec<Diagnostic>> {
+) -> InVariant<'d> {
     let schematic = &document.schematic;
     let mut evaluator = Evaluator::without_pdk(&document.formulas, schema.formulas(), parameters)
         .expect("the parameters are a message of the schema's parameters");
     for binding in &document.formulas {
         evaluator.named(&binding.name.value);
     }
+    // A switch that fails is unknown; its failure is the evaluator's. An
+    // entry whose `when` another of its switches decides, `off` of
+    // `broken and off`, is known not to exist, and its formulas aren't
+    // evaluated; but the variant's drawing is checked only where every
+    // switch is known, as what a failed switch would have chosen is not.
+    let switches = Switches::evaluate(&mut evaluator, switch_names(schematic));
+    let exists = |when: &Option<When>| switches.exists(when.as_ref());
+    let parts: Vec<(&Part, Option<bool>)> = schematic
+        .parts
+        .iter()
+        .map(|part| (part, exists(&part.when)))
+        .collect();
+    let intents: Vec<(&Intent, Option<bool>)> = schematic
+        .intents
+        .iter()
+        .map(|intent| (intent, exists(&intent.when)))
+        .collect();
+    let sheets: Vec<(&Sheet, Option<bool>)> = schematic
+        .drawing
+        .sheets
+        .iter()
+        .map(|sheet| (sheet, exists(&sheet.when)))
+        .collect();
+    let known = switches.iter().all(|(_, value)| value.is_some());
+    let present = Present {
+        parts: existing(&parts),
+        intents: existing(&intents),
+        sheets: existing(&sheets),
+    };
     for require in &schematic.requires {
         evaluator.require(&require.test, Some(&require.why));
     }
     let mut failures = Vec::new();
-    let sizes = schematic
+    let sizes = present
         .parts
         .iter()
         .map(|part| match &part.kind {
@@ -76,8 +161,8 @@ pub(crate) fn evaluate(
             PartKind::Instance(_) => None,
         })
         .collect();
-    let mut intents = Vec::new();
-    for intent in &schematic.intents {
+    let mut chosen_intents = Vec::new();
+    for intent in &present.intents {
         let chosen = match &intent.kind {
             IntentKind::DummySwitch { ratio, .. } => match self::ratio(parameters, ratio) {
                 Ok(ratio) => Chosen::Ratio(ratio),
@@ -114,16 +199,24 @@ pub(crate) fn evaluate(
             },
             _ => Chosen::Nothing,
         };
-        intents.push(chosen);
+        chosen_intents.push(chosen);
     }
     if let Err(diagnostics) = evaluator.finish() {
         failures.extend(diagnostics);
     }
-    if !failures.is_empty() {
+    let variant = if failures.is_empty() {
+        Ok(Variant {
+            sizes,
+            intents: chosen_intents,
+        })
+    } else {
         failures.sort_by_key(|diagnostic| (diagnostic.range.start, diagnostic.range.end));
-        return Err(failures);
+        Err(failures)
+    };
+    InVariant {
+        present: known.then_some(present),
+        variant,
     }
-    Ok(Variant { sizes, intents })
 }
 
 /// A device's sizes in the variant, as its call gives them, each that it

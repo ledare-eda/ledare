@@ -55,6 +55,10 @@ impl Host for TestHost {
         self.names.push(name.to_string());
     }
 
+    fn formula_type(&self, _name: &str) -> Option<Type> {
+        None
+    }
+
     fn string_literal(&mut self, expr: &Py, what: &str) -> Option<Spanned<String>> {
         match expr {
             Py::StringLiteral(literal) => Some(Spanned {
@@ -310,10 +314,149 @@ fn a_formula_that_does_not_type_is_refused_once_without_a_variant() {
             "`>` takes `Int`s, not of type `Int?`",
             "the table leaves out \"four_tracks\", which its key can be: a table names every \
              value of its key",
-            "`p().spare` may be unset, and a `T?` has no fields: a formula reads the fields of a \
-             message marked LEGACY_REQUIRED only",
+            "`p().spare` may be unset, and a `T?` has no fields: a formula reads a field of it \
+             where a test says that it is set, as on the right of `p().spare != None and ...`",
             "`p().ratio` is a `double`, which a formula can't read",
         ]
+    );
+}
+
+/// Each bound formula's value in the variant of `bytes`, by name.
+fn values_of(bindings: &[Binding], schema: &Schema, bytes: &[u8]) -> Vec<(String, Value)> {
+    evaluated(bindings, schema, &parameters(bytes))
+        .unwrap()
+        .into_iter()
+        .map(|(name, evaluated)| (name, evaluated.value))
+        .collect()
+}
+
+#[test]
+fn an_optional_message_is_tested_against_none_and_read_where_a_test_says_that_it_is_set() {
+    let schema = schema();
+    let (bindings, messages) = bindings(
+        "set = p().spare != None\n\
+         unset = None == p().spare\n\
+         fingers = p().spare.fingers if p().spare != None else 0\n\
+         many = p().spare != None and p().spare.fingers > 1\n\
+         few = p().spare == None or p().spare.fingers < 2\n",
+        &schema,
+    );
+    assert_eq!(messages, Vec::<String>::new());
+    let named = |values: [Value; 5]| -> Vec<(String, Value)> {
+        let mut named: Vec<(String, Value)> = ["set", "unset", "fingers", "many", "few"]
+            .into_iter()
+            .map(String::from)
+            .zip(values)
+            .collect();
+        named.sort_by(|a, b| a.0.cmp(&b.0));
+        named
+    };
+    // Unset: `and` and `or` read no field of it, nor `if` where it chooses
+    // the other side.
+    assert_eq!(
+        values_of(&bindings, &schema, &[]),
+        named([
+            Value::Bool(false),
+            Value::Bool(true),
+            Value::Int(0),
+            Value::Bool(false),
+            Value::Bool(true),
+        ])
+    );
+    // Set, with three fingers: field 8, a message of two bytes, its field 3.
+    assert_eq!(
+        values_of(&bindings, &schema, &[0x42, 2, 0x18, 3]),
+        named([
+            Value::Bool(true),
+            Value::Bool(false),
+            Value::Int(3),
+            Value::Bool(true),
+            Value::Bool(false),
+        ])
+    );
+    // Set with no field set, so its fingers are their default.
+    assert_eq!(
+        values_of(&bindings, &schema, &[0x42, 0]),
+        named([
+            Value::Bool(true),
+            Value::Bool(false),
+            Value::Int(1),
+            Value::Bool(false),
+            Value::Bool(true),
+        ])
+    );
+}
+
+#[test]
+fn nothing_but_a_test_says_that_an_optional_message_is_set() {
+    let schema = schema();
+    let (_, messages) = bindings(
+        "set = p().spare != None\n\
+         a = p().spare.fingers if set else 0\n\
+         b = p().spare\n\
+         c = p().unit == None\n\
+         d = p().spare != None or p().spare.fingers > 1\n",
+        &schema,
+    );
+    assert_eq!(
+        messages,
+        [
+            // A switch's name narrows nothing in a formula.
+            "`p().spare` may be unset, and a `T?` has no fields: a formula reads a field of it \
+             where a test says that it is set, as on the right of `p().spare != None and ...`",
+            "`p().spare` is a message that may be unset: a formula reads a field of it where a \
+             test says that it is set, or tests whether it is, `p().spare != None`",
+            "`p().unit` is a message marked LEGACY_REQUIRED, which is always set: `==` tests \
+             whether a message that may be unset is set",
+            // The right of an `or` is read where its left side fails.
+            "`p().spare` may be unset, and a `T?` has no fields: a formula reads a field of it \
+             where a test says that it is set, as on the right of `p().spare != None and ...`",
+        ]
+    );
+}
+
+#[test]
+fn a_position_is_typed_where_its_caller_says_what_holds() {
+    let schema = schema();
+    let (bindings, messages) = bindings(
+        "set = p().spare != None\nnarrow = not (p().width == None or p().count > 2)\n",
+        &schema,
+    );
+    assert_eq!(messages, Vec::<String>::new());
+    let (set, narrow) = (&bindings[0].value, &bindings[1].value);
+    let mut typer = Typer::new(&schema);
+    for binding in &bindings {
+        typer.bind(&binding.name.value, &binding.value);
+    }
+    let mut host = TestHost::default();
+    let parsed =
+        ruff_python_parser::parse_expression("p().spare.fingers + p().width").expect("Python");
+    let formula = node(&mut host, parsed.expr()).unwrap();
+    let mut messages = |holds: &Holds| -> Vec<String> {
+        typer.position_where::<types::Int>(&formula, "`n`", holds);
+        typer
+            .take_diagnostics()
+            .into_iter()
+            .map(|d| d.message)
+            .collect()
+    };
+    // Where `set` holds and `narrow` does, through `not` and `or`, the
+    // message is set and the width an `Int`.
+    let both = Holds::of(set, true).and(Holds::of(narrow, true));
+    assert!(both.parameter(&["spare".to_string()]));
+    assert!(both.parameter(&["width".to_string()]));
+    assert!(!both.parameter(&["count".to_string()]));
+    assert_eq!(messages(&both), Vec::<String>::new());
+    // Where `set` fails, or nothing is said, the message may be unset; and
+    // where only `set` holds, the width is an `Int?`.
+    let unset = "`p().spare` may be unset, and a `T?` has no fields: a formula reads a field of \
+                 it where a test says that it is set, as on the right of `p().spare != None and \
+                 ...`";
+    assert_eq!(messages(&Holds::of(set, false)), [unset]);
+    assert_eq!(messages(&Holds::default()), [unset]);
+    assert_eq!(
+        messages(&Holds::of(set, true)),
+        ["`+` takes `Int`s, not of type `Int?`"]
     );
 }
 
@@ -359,6 +502,83 @@ fn reading_gives_the_front_end_its_names_and_its_refusals() {
     );
 }
 
+/// The `when` that `text` writes, read by `host`.
+fn when(host: &mut TestHost, text: &str) -> Option<When> {
+    let parsed = ruff_python_parser::parse_expression(text).expect("Python");
+    read::when(host, parsed.expr())
+}
+
+#[test]
+fn a_when_reads_as_switches_joined_by_and_and_prints_as_written() {
+    let mut host = TestHost::default();
+    let read = when(&mut host, "a and not (b) and (c and not d)").unwrap();
+    assert_eq!(host.names, ["a", "b", "c", "d"]);
+    let terms: Vec<(bool, &str)> = read
+        .terms
+        .iter()
+        .map(|term| (term.negated, term.switch.value.as_str()))
+        .collect();
+    assert_eq!(
+        terms,
+        [(false, "a"), (true, "b"), (false, "c"), (true, "d")]
+    );
+    assert_eq!(print::text(&read.node()), "a and not b and c and not d");
+    assert_eq!(print::text(&when(&mut host, "a").unwrap().node()), "a");
+    for text in ["a or b", "not (a and b)", "p().count > 1", "not 1"] {
+        assert_eq!(when(&mut host, text), None, "{text}");
+    }
+    let messages: Vec<String> = host.diagnostics.into_iter().map(|d| d.message).collect();
+    assert_eq!(
+        messages,
+        [
+            "a `when` is a conjunction of switches: the names of `Bool` formulas, each maybe \
+             under `not`, joined by `and`; bind a condition to a name at the top of the file",
+            "a `when` is a conjunction of switches: the names of `Bool` formulas, each maybe \
+             under `not`, joined by `and`",
+            "a `when` is a conjunction of switches: the names of `Bool` formulas, each maybe \
+             under `not`, joined by `and`; bind a condition to a name at the top of the file",
+            "a `when` is a conjunction of switches: the names of `Bool` formulas, each maybe \
+             under `not`, joined by `and`",
+        ]
+    );
+}
+
+#[test]
+fn switches_hold_where_each_switch_does() {
+    let schema = schema();
+    let (bindings, messages) = bindings(
+        "big = p().count > 1\ndoubled = p().doubled\nbroken = p().count // 0 == 1\n",
+        &schema,
+    );
+    assert_eq!(messages, Vec::<String>::new());
+    // count = 5, and doubled unset.
+    let parameters = parameters(&[0x08, 5]);
+    let pdk = Pdk::new("sky130A");
+    let mut evaluator = Evaluator::new(&bindings, &schema, &parameters, &pdk).unwrap();
+    let names = ["big", "doubled", "broken"].map(String::from);
+    let switches = Switches::evaluate(&mut evaluator, names.clone());
+    assert_eq!(
+        switches.iter().collect::<Vec<_>>(),
+        [
+            ("big", Some(true)),
+            ("broken", None),
+            ("doubled", Some(false))
+        ]
+    );
+    let mut host = TestHost::default();
+    let mut holds = |text: &str| switches.holds(&when(&mut host, text).unwrap());
+    assert_eq!(holds("big and not doubled"), Some(true));
+    assert_eq!(holds("big and doubled"), Some(false));
+    // False and unknown is false; true and unknown is unknown.
+    assert_eq!(holds("doubled and broken"), Some(false));
+    assert_eq!(holds("big and broken"), None);
+    assert_eq!(switches.exists(None), Some(true));
+    assert_eq!(
+        Switches::unknown(names).iter().collect::<Vec<_>>(),
+        [("big", None), ("broken", None), ("doubled", None)]
+    );
+}
+
 #[test]
 fn a_require_that_fails_names_what_it_read() {
     let schema = schema();
@@ -386,6 +606,24 @@ fn a_require_that_fails_names_what_it_read() {
         messages,
         ["this `require` fails, where p().count = 2: the count"]
     );
+    // A message that it tests reads as `None`, or as set.
+    for (text, bytes, read) in [
+        ("p().spare != None", &[][..], "p().spare = None"),
+        ("p().spare == None", &[0x42, 0][..], "p().spare is set"),
+    ] {
+        let parsed = ruff_python_parser::parse_expression(text).expect("Python");
+        let test = node(&mut host, parsed.expr()).unwrap();
+        let parameters = self::parameters(bytes);
+        let mut evaluator = Evaluator::new(&bindings, &schema, &parameters, &pdk).unwrap();
+        evaluator.require(&test, None);
+        let messages: Vec<String> = evaluator
+            .finish()
+            .unwrap_err()
+            .into_iter()
+            .map(|d| d.message)
+            .collect();
+        assert_eq!(messages, [format!("this `require` fails, where {read}")]);
+    }
 }
 
 #[test]

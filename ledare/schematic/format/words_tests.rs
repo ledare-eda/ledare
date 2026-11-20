@@ -39,14 +39,15 @@ fn the_format_reads_the_tables_words_and_its_own_and_no_other() {
         let named = Word::named(word).unwrap_or_else(|| panic!("`{word}` is a word"));
         assert_eq!(named.name(), *word);
     }
-    // Neither the host's own words nor Python's are the format's.
+    // Neither the host's own words nor Python's are the format's, nor its
+    // keywords.
     for other in [
         "ports",
         "intents",
         "no_connect",
         "value_in",
         "pdk",
-        "sheet",
+        "when",
         "print",
     ] {
         assert_eq!(Word::named(other), None, "{other}");

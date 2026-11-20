@@ -11,14 +11,17 @@
 //! The formulas come first, one a line, then a blank line, then
 //! `schematic(...)`, its keywords in the order `ports`, `drawing`, `parts`,
 //! `intents`, `requires`, `doc`; each word's keywords in its signature's
-//! order, the vocabulary's table's, then `doc`, and a literal keyword whose
-//! value is its table's default left out, as it says nothing. `parts` and
-//! `intents` keep the author's order. A formula is printed as the crate
-//! `formulas` prints it, a table's keys in alphabetical order; a string as
-//! JSON writes it, on one line however long; the drawing as it is, raw
-//! (`file_drawing::print`); and prose as a `"""` block wrapped at its words
-//! where it doesn't fit on its line or holds a paragraph break, and where
-//! the block reads back as the string exactly (prose.rs).
+//! order, the vocabulary's table's, then `when`, then `doc`, and a literal
+//! keyword whose value is its table's default left out, as it says nothing.
+//! `parts` and `intents` keep the author's order. A formula is printed as
+//! the crate `formulas` prints it, a table's keys in alphabetical order, and
+//! a `when` as the formula that it is written as; a string as JSON writes
+//! it, on one line however long; the drawing as it is, raw
+//! (`file_drawing::print`), one string where it is one sheet with neither a
+//! `when` nor a doc, and else a list of sheets, each `sheet(...)` always
+//! broken, as a drawing holds lines; and prose as a `"""` block wrapped at
+//! its words where it doesn't fit on its line or holds a paragraph break,
+//! and where the block reads back as the string exactly (prose.rs).
 
 use formulas::print::{Page, quote};
 use schematic_words::Keyword;
@@ -225,6 +228,45 @@ fn with_doc(
     keywords
 }
 
+/// `keywords`, then `when` and `doc` after them where there is each.
+fn with_when_and_doc(
+    mut keywords: Vec<(&'static str, P)>,
+    when: &Option<When>,
+    doc: &Option<Spanned<String>>,
+) -> Vec<(&'static str, P)> {
+    if let Some(when) = when {
+        keywords.push(("when", P::Formula(when.node())));
+    }
+    with_doc(keywords, doc)
+}
+
+/// The drawing: its one sheet's string, where that sheet has neither a
+/// `when` nor a doc, and else its sheets.
+fn drawing(drawing: &Drawing) -> P {
+    match drawing.sheets.as_slice() {
+        [
+            Sheet {
+                text,
+                when: None,
+                doc: None,
+                ..
+            },
+        ] => P::Text(file_drawing::print(text)),
+        sheets => P::List {
+            items: sheets
+                .iter()
+                .map(|sheet| P::Call {
+                    word: "sheet",
+                    args: vec![P::Text(file_drawing::print(&sheet.text))],
+                    keywords: with_when_and_doc(Vec::new(), &sheet.when, &sheet.doc),
+                    force: true,
+                })
+                .collect(),
+            force: true,
+        },
+    }
+}
+
 fn path(path: &Path) -> P {
     P::Text(written(path, path.fields.len()))
 }
@@ -238,10 +280,7 @@ fn schematic(schematic: &Schematic) -> P {
                 force: true,
             },
         ),
-        (
-            "drawing",
-            P::Text(file_drawing::print(&schematic.drawing.text)),
-        ),
+        ("drawing", drawing(&schematic.drawing)),
         (
             "parts",
             P::Dict(
@@ -372,13 +411,13 @@ fn part(part: &Part) -> P {
             call(
                 device.word.word,
                 vec![string(&device.class)],
-                with_doc(keywords, &part.doc),
+                with_when_and_doc(keywords, &part.when, &part.doc),
             )
         }
         PartKind::Instance(instance) => call(
             "instance",
             vec![call("child", vec![string(&instance.child)], Vec::new())],
-            with_doc(Vec::new(), &part.doc),
+            with_when_and_doc(Vec::new(), &part.when, &part.doc),
         ),
     }
 }
@@ -490,7 +529,11 @@ fn intent(intent: &Intent) -> P {
         ),
         IntentKind::Group { word, members } => (word.word, vec![names(members)], Vec::new()),
     };
-    call(word, args, with_doc(keywords, &intent.doc))
+    call(
+        word,
+        args,
+        with_when_and_doc(keywords, &intent.when, &intent.doc),
+    )
 }
 
 fn require(require: &Require) -> P {

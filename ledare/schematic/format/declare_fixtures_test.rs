@@ -1,8 +1,9 @@
 //! Declares each of the front end's declare fixtures
 //! (declare_fixtures/*.schi) in its variant, format_test.proto's parameters
-//! of declare_fixtures/parameters.txtpb or the fixture's own beside it, with
-//! the child `leg` of declare_fixtures/children/, and compares what comes of
-//! it with declare_fixtures_golden.txt: the declarations as the scripts'
+//! of declare_fixtures/parameters.txtpb or the fixture's own beside it, and
+//! in each further variant beside it, `<fixture>.<variant>.txtpb`, with the
+//! child `leg` of declare_fixtures/children/, and compares what comes of it
+//! with declare_fixtures_golden.txt: the declarations as the scripts'
 //! host's `describe` writes them, so that a script's and a drawn
 //! schematic's read alike, or each error rendered at its place.
 //!
@@ -102,10 +103,22 @@ fn main() -> ExitCode {
             .file_name()
             .and_then(|name| name.to_str())
             .expect("a fixture's name");
+        // A further variant's parameters, `<fixture>.<variant>.binpb`, are
+        // named beside the fixture's.
+        let stem = name.trim_end_matches(".schi");
+        let variant = Path::new(&parameters)
+            .file_name()
+            .and_then(|given| given.to_str())
+            .and_then(|given| given.strip_prefix(&format!("{stem}.")))
+            .and_then(|rest| rest.strip_suffix(".binpb"));
+        let header = match variant {
+            Some(variant) => format!("{name} with {stem}.{variant}.txtpb"),
+            None => name.to_string(),
+        };
         let text = String::from_utf8(read(file)).expect("a fixture in UTF-8");
         let _ = write!(
             actual,
-            "\n== {name}\n{}",
+            "\n== {header}\n{}",
             outcome(name, &text, parameters_of(&parameters), &children)
         );
     }

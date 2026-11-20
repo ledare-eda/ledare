@@ -2,10 +2,11 @@
 //! `size`'s `ledare.MosfetSize`, a ratio's `ledare.Ratio`
 //! (proposals/schematic_format.md, "What a file reads"). No formula yields a
 //! message, so a path is no formula: it is typed here, against the
-//! parameters' descriptors, once, as a formula is typed against its schema.
+//! parameters' descriptors, once, as a formula is typed against its schema,
+//! and where its entry's `when` says what holds, as a formula is.
 
 use buffa_descriptor::{DescriptorPool, FieldKind, SingularKind};
-use formulas::Diagnostic;
+use formulas::{Diagnostic, Holds};
 
 use crate::document::Path;
 use crate::schema::Schema;
@@ -65,19 +66,27 @@ fn described(pool: &DescriptorPool, kind: &FieldKind) -> String {
 }
 
 /// Types `path` at a position that a refusal calls `what`, which takes a
-/// path to a `message`: each field along it a field of the message before
-/// it, each but the last a message that is always set, marked
-/// `LEGACY_REQUIRED`, as a formula reads the fields of one alone, and the
-/// last a `message` that is always set. Or the diagnostic of why it isn't
-/// one.
+/// path to a `message`, where `holds` does: each field along it a field of
+/// the message before it, each but the last a message, and the last a
+/// `message`, each of them set, as one marked `LEGACY_REQUIRED` always is
+/// and one that may be unset is where `holds` says that it is, as a
+/// formula reads them. Or the diagnostic of why it isn't one.
 pub(crate) fn type_path(
     schema: &Schema,
     path: &Path,
     message: Message,
     what: &str,
+    holds: &Holds,
 ) -> Result<(), Diagnostic> {
     let pool = schema.pool();
     let mut full_name = schema.parameters().to_string();
+    let set = |count: usize| {
+        let fields: Vec<String> = path.fields[..count]
+            .iter()
+            .map(|field| field.value.clone())
+            .collect();
+        holds.parameter(&fields)
+    };
     for (index, field) in path.fields.iter().enumerate() {
         let fields = file_format::fields(pool, &full_name).unwrap_or_default();
         let Some(found) = fields.iter().find(|f| f.name == field.value) else {
@@ -104,18 +113,19 @@ pub(crate) fn type_path(
                     described(pool, &found.kind)
                 ));
             }
-            (Some(_), false) if !found.required => {
+            (Some(_), false) if !found.required && !set(index + 1) => {
                 return refuse(format!(
-                    "`{at}` may be unset, and a path reads the fields of a message marked \
-                     LEGACY_REQUIRED only"
+                    "`{at}` may be unset, and a path reads a field of it only where its entry's \
+                     `when` says that it is set: a switch `{at} != None`"
                 ));
             }
             (Some(inner), false) => full_name = pool.message(inner).full_name().to_string(),
             (Some(inner), true) if pool.message(inner).full_name() == message.full_name() => {
-                if !found.required {
+                if !found.required && !set(index + 1) {
                     return refuse(format!(
-                        "`{at}` may be unset, and {what} reads a `{}` marked LEGACY_REQUIRED, \
-                         which is always set",
+                        "`{at}` may be unset, and {what} reads a `{}` that is set: one marked \
+                         LEGACY_REQUIRED, or one that its entry's `when` says is set, a switch \
+                         `{at} != None`",
                         message.full_name()
                     ));
                 }

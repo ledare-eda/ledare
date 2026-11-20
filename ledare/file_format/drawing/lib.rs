@@ -1,10 +1,12 @@
 //! A drawing in a file: an ASCII schematic (docs/schematic_syntax.md) that a
 //! file of Python's syntax holds as one string, as a bench's fixture holds
 //! its own (docs/bench_format.md, "Fixtures"; decisions/specs.md, "A bench
-//! file is `<block>.bench` and a spec file `<spec>.spec`, ..."), and a
-//! drawn schematic's file is to (proposals/schematic_format.md, "The
-//! drawing"). Benches' and specs' format (ledare/spec/format) uses it; it
-//! depends on neither that format nor Stick's, only on Ruff's syntax tree,
+//! file is `<block>.bench` and a spec file `<spec>.spec`, ..."), and as a
+//! drawn schematic's file holds its own, or its sheets
+//! (proposals/schematic_format.md, "The drawing"). Benches' and specs'
+//! format (ledare/spec/format) and a drawn schematic's
+//! (ledare/schematic/format) use it; it depends on neither, nor on Stick's,
+//! only on Ruff's syntax tree,
 //! which it reads a string of, and on the drawing's parser
 //! (ledare/schematic/parser), whose lines and columns it places.
 //!
@@ -23,12 +25,14 @@
 //! - [`print`]: a drawing as the printer writes it, raw and triple-quoted;
 //!   [`quotable`], whether a file can write it so, which a model, as a GUI's,
 //!   is held to, refused with [`UNQUOTABLE`].
+//! - [`Sheets`]: several drawings of one file that make one together, a
+//!   drawn schematic's sheets, each with its own place: their texts joined,
+//!   each on lines of its own with an empty line between two, parsed as one,
+//!   and each of the parser's places mapped to the drawing that holds it,
+//!   where that drawing's [`Drawing::at`] places it.
 //!
 //! Each refusal names a drawing and nothing that its format pairs it with,
-//! so each format gives it as it is, at its place. A file of several
-//! drawings, a schematic's sheets, each with its own place, maps a line of
-//! the text that they make together to the sheet that holds it and calls
-//! that sheet's [`Drawing::at`].
+//! so each format gives it as it is, at its place.
 
 #![deny(missing_docs)]
 
@@ -39,6 +43,6 @@ mod read;
 #[cfg(test)]
 mod tests;
 
-pub use place::{At, Drawing, MOST_CELLS, Refusal, lines};
+pub use place::{At, Drawing, MOST_CELLS, Refusal, Sheets, lines};
 pub use print::{UNQUOTABLE, holds, print, quotable};
 pub use read::{Written, read};

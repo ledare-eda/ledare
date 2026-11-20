@@ -10,7 +10,7 @@
 //! nothing. A keyword whose value is a formula is kept as written, a
 //! default's value too, as a formula is.
 
-pub use formulas::{Binding, Node, Span, Spanned};
+pub use formulas::{Binding, Node, Span, Spanned, When, WhenTerm};
 pub use schematic_words::{DeviceWord, GroupWord, NetWord, PairWord, PortWord, PresetWord, Size};
 
 use formulas::Expr;
@@ -53,6 +53,16 @@ fn optional<T>(value: &mut Option<Spanned<T>>) {
 
 fn names(names: &mut Names) {
     names.iter_mut().for_each(spanned);
+}
+
+fn when(when: &mut Option<When>) {
+    if let Some(when) = when {
+        for term in &mut when.terms {
+            spanned(&mut term.switch);
+            term.range = Span::default();
+        }
+        when.range = Span::default();
+    }
 }
 
 fn node(node: &mut Node) {
@@ -103,6 +113,12 @@ fn schematic(schematic: &mut Schematic) {
         port.range = Span::default();
     }
     schematic.ports_range = Span::default();
+    for sheet in &mut schematic.drawing.sheets {
+        sheet.range = Span::default();
+        when(&mut sheet.when);
+        optional(&mut sheet.doc);
+        sheet.call = Span::default();
+    }
     schematic.drawing.range = Span::default();
     for part in &mut schematic.parts {
         spanned(&mut part.name);
@@ -132,6 +148,7 @@ fn schematic(schematic: &mut Schematic) {
                 instance.range = Span::default();
             }
         }
+        when(&mut part.when);
         optional(&mut part.doc);
         part.range = Span::default();
     }
@@ -197,6 +214,7 @@ fn schematic(schematic: &mut Schematic) {
             }
             IntentKind::Group { members, .. } => names(members),
         }
+        when(&mut intent.when);
         optional(&mut intent.doc);
         intent.range = Span::default();
     }
@@ -251,14 +269,33 @@ pub struct Port {
     pub range: Span,
 }
 
-/// The drawing, one raw string: its text between its quotes, which is its
-/// value, and where that text stands in the file.
+/// The drawing: one raw string, or a list of sheets, `[sheet(r"""..."""),
+/// ...]`, each with the `when` of what it draws (proposals/schematic_format.md,
+/// "The drawing"). A variant's drawing is its sheets that exist, in order,
+/// with an empty line between two (`file_drawing::Sheets`). One sheet with
+/// neither a `when` nor a doc is the string alone, which the printer writes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Drawing {
+    /// The sheets, one or more, in order.
+    pub sheets: Vec<Sheet>,
+    /// The drawing as written: the string, or the list.
+    pub range: Span,
+}
+
+/// A sheet of the drawing: its text between its quotes, which is its value,
+/// where that text stands in the file, and the `when` of what it draws.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sheet {
     /// The text, its lines ending as the file writes them.
     pub text: String,
     /// Where the text between the quotes stands.
     pub range: Span,
+    /// `when = ...`: the switches under which it exists.
+    pub when: Option<When>,
+    /// Its doc.
+    pub doc: Option<Spanned<String>>,
+    /// The call of `sheet`, or the string where the drawing is one.
+    pub call: Span,
 }
 
 /// A part: a drawn element's name, its key in `parts`, and what it is.
@@ -268,6 +305,8 @@ pub struct Part {
     pub name: Spanned<String>,
     /// A device, or an instance of a child.
     pub kind: PartKind,
+    /// `when = ...`: the switches under which it exists.
+    pub when: Option<When>,
     /// Its doc.
     pub doc: Option<Spanned<String>>,
     /// The entry, its name to its word's call.
@@ -348,6 +387,8 @@ pub struct Instance {
 pub struct Intent {
     /// What it states.
     pub kind: IntentKind,
+    /// `when = ...`: the switches under which it exists.
+    pub when: Option<When>,
     /// Its doc.
     pub doc: Option<Spanned<String>>,
     /// The call of its word.

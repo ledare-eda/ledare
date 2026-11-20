@@ -1,0 +1,42 @@
+leg = p().optional_leg != None
+
+schematic(
+    ports = [
+        inp("a"),
+        out("y"),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    drawing = [
+        sheet(
+            r"""
+        [vdd]               [y]
+          |                  |
+          s                  s
+  [a]---gM1b---[vdd]  [a]--gMDb--[vdd]
+          d                  d
+          |                  |
+         [y]                [y]
+""",
+            doc = "M1 and the dummy, whose `when` this sheet hasn't.",
+        ),
+        sheet(
+            r"""
+         [y]
+          |
+          d
+  [a]---gM2b---[vss]
+          s
+          |
+        [vss]
+""",
+            when = leg,
+            doc = "M2, which every variant has, on a sheet that only some have.",
+        ),
+    ],
+    parts = {
+        "M1": pmos("core", size = p().load),
+        "M2": nmos("core", size = p().input),
+        "MD": pmos("core", size = p().load, when = leg),
+    },
+)

@@ -295,13 +295,14 @@ fn a_path_reads_a_required_message_of_its_type() {
     let refused = [
         (
             "nmos(\"core\", size = p().spare)",
-            "`p().spare` may be unset, and `size` reads a `ledare.MosfetSize` marked \
-             LEGACY_REQUIRED, which is always set",
+            "`p().spare` may be unset, and `size` reads a `ledare.MosfetSize` that is set: one \
+             marked LEGACY_REQUIRED, or one that its entry's `when` says is set, a switch \
+             `p().spare != None`",
         ),
         (
             "nmos(\"core\", size = p().optional_leg.size)",
-            "`p().optional_leg` may be unset, and a path reads the fields of a message marked \
-             LEGACY_REQUIRED only",
+            "`p().optional_leg` may be unset, and a path reads a field of it only where its \
+             entry's `when` says that it is set: a switch `p().optional_leg != None`",
         ),
         (
             "nmos(\"core\", size = p().width)",
@@ -321,6 +322,92 @@ fn a_path_reads_a_required_message_of_its_type() {
         let text = file("", part, "", "");
         assert_eq!(messages(&text), [message], "{part}");
     }
+}
+
+#[test]
+fn an_entrys_when_narrows_what_the_entry_reads() {
+    const LEG: &str = "leg = p().optional_leg != None\n";
+    const NO_LEG: &str = "no_leg = p().optional_leg == None\n";
+    const SPARE: &str = "spare = p().spare != None\n";
+    const WIDE: &str = "wide = p().width > 1000\n";
+    // Where its `when` says that a message is set, by a switch's test of
+    // it, under `not` or beside another switch, a part reads through it, a
+    // formula, a size's path and a ratio's, or reads it by its path.
+    let leg_and_wide = format!("{LEG}{WIDE}");
+    let typed = [
+        (
+            LEG,
+            "nmos(\"core\", w = p().optional_leg.length, l = 500, when = leg)",
+        ),
+        (
+            leg_and_wide.as_str(),
+            "nmos(\"core\", size = p().optional_leg.size, when = wide and leg)",
+        ),
+        (
+            NO_LEG,
+            "nmos(\"core\", size = p().optional_leg.size, when = not no_leg)",
+        ),
+        (
+            LEG,
+            "nmos(\"core\", size = dummy_switch_size(p().input, p().optional_leg.ratio), when = leg)",
+        ),
+        (SPARE, "nmos(\"core\", size = p().spare, when = spare)"),
+    ];
+    for (formulas, part) in typed {
+        let text = file(formulas, part, "", "");
+        assert_eq!(messages(&text), Vec::<String>::new(), "{part}");
+    }
+    let intents = "        dummy_switch(\"M1\", switch = \"M1\", node = \"a\", \
+                   ratio = p().optional_leg.ratio, when = leg),\n";
+    let text = file(LEG, "nmos(\"core\", size = p().input)", intents, "");
+    assert_eq!(messages(&text), Vec::<String>::new());
+    // Where it doesn't, or says that it is unset, it doesn't; nor does
+    // another entry's `when`.
+    let through = "`p().optional_leg` may be unset, and a path reads a field of it only where \
+                   its entry's `when` says that it is set: a switch `p().optional_leg != None`";
+    let refused = [
+        (
+            NO_LEG,
+            "nmos(\"core\", size = p().optional_leg.size, when = no_leg)",
+            through,
+        ),
+        (
+            LEG,
+            "nmos(\"core\", size = p().optional_leg.size, when = not leg)",
+            through,
+        ),
+        (
+            WIDE,
+            "nmos(\"core\", w = p().optional_leg.length, l = 500, when = wide)",
+            "`p().optional_leg` may be unset, and a `T?` has no fields: a formula reads a field \
+             of it where a test says that it is set, as on the right of \
+             `p().optional_leg != None and ...`",
+        ),
+    ];
+    for (formulas, part, message) in refused {
+        let text = file(formulas, part, "", "");
+        assert_eq!(messages(&text), [message], "{part}");
+    }
+    let intents = "        dummy_switch(\"M1\", switch = \"M1\", node = \"a\", \
+                   ratio = p().optional_leg.ratio),\n";
+    let text = file(
+        LEG,
+        "nmos(\"core\", size = p().optional_leg.size, when = leg)",
+        intents,
+        "",
+    );
+    assert_eq!(
+        messages(&text),
+        [
+            "`p().optional_leg` may be unset, and a path reads a field of it only where its \
+          entry's `when` says that it is set: a switch `p().optional_leg != None`"
+        ]
+    );
+    // A `require` takes no `when`, and a test of its own narrows it.
+    let requires = "        require(p().optional_leg == None or p().optional_leg.length > 0, \
+                    why = \"a positive length\"),\n";
+    let text = file("", "nmos(\"core\", size = p().input)", "", requires);
+    assert_eq!(messages(&text), Vec::<String>::new());
 }
 
 #[test]

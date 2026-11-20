@@ -1,9 +1,11 @@
 //! Reading: a formula of Ruff's syntax tree to its [`Node`], or the
-//! diagnostic of why it isn't one (stick_format.md, "Formulas", "Syntax").
+//! diagnostic of why it isn't one (stick_format.md, "Formulas", "Syntax");
+//! and an entry's condition to its [`When`] ("Entries and conditions").
 //!
 //! A front end parses its file with Ruff's parser and reads its own words; it
-//! reads each formula with [`node`], which is given what of the format is the
-//! front end's, a [`Host`]: where a name that a formula uses is bound, how a
+//! reads each formula with [`node`], and each `when` with [`when`], which are
+//! given what of the format is the front end's, a [`Host`]: where a name that
+//! a formula uses is bound, and the type of the formula that it names, how a
 //! string literal reads, and the words of what the format refuses in a
 //! formula that only the format can say.
 
@@ -12,15 +14,22 @@ use ruff_text_size::{Ranged, TextRange};
 
 use crate::diagnostic::Diagnostic;
 use crate::tree::{ArithOp, CompareOp, Expr, LogicOp, Node, Span, Spanned};
+use crate::typing::Type;
+use crate::when::{When, WhenTerm};
 
 /// What a front end gives the reading of its formulas.
 pub trait Host {
     /// Takes a diagnostic of reading.
     fn diagnostic(&mut self, diagnostic: Diagnostic);
 
-    /// A formula uses the name `name`, written at `range`: the name of a
-    /// formula bound above, or a diagnostic of why it isn't one.
+    /// A formula or a `when` uses the name `name`, written at `range`: the
+    /// name of a formula bound above, or a diagnostic of why it isn't one.
     fn formula_name(&mut self, name: &str, range: Span);
+
+    /// The type of the formula bound to `name`, where the front end types
+    /// its formulas and that one has a type: what a `when` holds each of
+    /// its switches to, a `Bool`.
+    fn formula_type(&self, name: &str) -> Option<Type>;
 
     /// The string literal `expr`, a diagnostic calls it `what`: its value, or
     /// `None` after a diagnostic of why it isn't one.
@@ -261,4 +270,76 @@ pub fn node(host: &mut impl Host, expr: &Py) -> Option<Node> {
         other => return fail(host, span(other.range()), refuse("this syntax")),
     };
     Some(Node { expr, range })
+}
+
+/// The condition that `expr`, an entry's `when`, writes: switches, the names
+/// of formulas of type `Bool`, each maybe under `not`, joined by `and`; or
+/// `None` after the diagnostic of why it is none, which `host` takes. Each
+/// switch's name is given to `host`, and a switch that the host types as
+/// other than a `Bool` is a diagnostic.
+pub fn when(host: &mut impl Host, expr: &Py) -> Option<When> {
+    // The terms of `and`s, also of one in parentheses: `(a and b) and c`.
+    fn conjuncts<'e>(expr: &'e Py, terms: &mut Vec<&'e Py>) {
+        match expr {
+            Py::BoolOp(logic) if logic.op == BoolOp::And => {
+                for value in &logic.values {
+                    conjuncts(value, terms);
+                }
+            }
+            other => terms.push(other),
+        }
+    }
+    let mut terms = Vec::new();
+    conjuncts(expr, &mut terms);
+    let mut read = Vec::new();
+    for term in terms {
+        let (negated, name) = match term {
+            Py::Name(name) => (false, name),
+            Py::UnaryOp(unary) if unary.op == UnaryOp::Not => match &*unary.operand {
+                Py::Name(name) => (true, name),
+                _ => {
+                    return fail(
+                        host,
+                        span(term.range()),
+                        "a `when` is a conjunction of switches: the names of `Bool` formulas, \
+                         each maybe under `not`, joined by `and`",
+                    );
+                }
+            },
+            _ => {
+                return fail(
+                    host,
+                    span(term.range()),
+                    "a `when` is a conjunction of switches: the names of `Bool` formulas, each \
+                     maybe under `not`, joined by `and`; bind a condition to a name at the top of \
+                     the file",
+                );
+            }
+        };
+        let switch = Spanned {
+            value: name.id.to_string(),
+            range: span(name.range),
+        };
+        host.formula_name(&switch.value, switch.range);
+        if let Some(ty) = host.formula_type(&switch.value)
+            && !ty.is_exactly_bool()
+        {
+            host.diagnostic(Diagnostic::new(
+                switch.range,
+                format!(
+                    "`when` names switches, formulas of type `Bool`, and `{}` is of type `{ty}`",
+                    switch.value
+                ),
+            ));
+        }
+        read.push(WhenTerm {
+            negated,
+            switch,
+            range: span(term.range()),
+        });
+    }
+    Some(When {
+        terms: read,
+        range: span(expr.range()),
+    })
 }

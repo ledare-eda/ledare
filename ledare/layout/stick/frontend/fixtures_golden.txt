@@ -379,7 +379,7 @@ a = p().missing
 parameters_that_do_not_read.stk:2:5: `p().unit` is a message: a formula reads a field of it
 b = p().unit
     ^^^^^^^^
-parameters_that_do_not_read.stk:3:5: `p().spare` may be unset, and a `T?` has no fields: a formula reads the fields of a message marked LEGACY_REQUIRED only
+parameters_that_do_not_read.stk:3:5: `p().spare` may be unset, and a `T?` has no fields: a formula reads a field of it where a test says that it is set, as on the right of `p().spare != None and ...`
 c = p().spare.fingers
     ^^^^^^^^^^^^^^^^^
 parameters_that_do_not_read.stk:4:5: `p().ratio` is a `double`, which a formula can't read

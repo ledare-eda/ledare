@@ -15,8 +15,11 @@ the guide, [schematic_format.md](../schematic_format.md), and the decisions.
 Step 5 has begun: the inverter, the current mirror, the preamplifier, the buck
 stage, the RC low-pass, the folded cascode and the Miller OTA are ported; the RC
 low-pass was the trial of the guide, ported from it and the first two files in
-one round. The other steps are outlined, each with what it is done by; a step's
-MR may detail it first, as the other proposals' steps were.
+one round. Step 6 is built: `when` on parts, intents and sheets, a drawing in
+sheets, and an optional message's test and the path through one where a `when`
+says that it is set ([Step 6 in detail](#step-6-in-detail)). The other steps are
+outlined, each with what it is done by; a step's MR may detail it first, as the
+other proposals' steps were.
 
 ## Why
 
@@ -833,6 +836,12 @@ touches Ledare, and the lint and format checks.
    diagnostic alone, and [stick_format.md](../stick_format.md) and the decisions
    say what widened.
 
+   Built in three commits ([Step 6 in detail](#step-6-in-detail)): 6a, a `when`
+   and its switches shared, in the formulas crate; 6b, an optional message's
+   test and the path through one there, and `Holds`, what a caller says holds;
+   and 6c, `when`, sheets and an entry's narrowing in the front end. Stick's
+   golden texts differ by that one diagnostic.
+
 7. **The double tail,** the last port.
 
 8. **The Python's end in block code:** the guides teach a drawn schematic as a
@@ -1040,6 +1049,107 @@ where its position doesn't take it.
 of reading, and `copies_fails`, `copies_multiply_beyond`, `dummy_size_fails` and
 `dummy_size_not_whole` each of a variant; `alike.schi` states its tail by
 `copies` and its dummy by `dummy_switch_size`, with the same bytes as before.
+
+## Step 6 in detail
+
+Three commits of code on one branch, then the guide's and the decisions': 6a
+shares a `when` and its switches, 6b widens the formulas by an optional message,
+and 6c reads, prints, evaluates and draws the conditions in the front end.
+
+### `when`, shared (6a)
+
+A stick diagram's `When`, `WhenTerm` and `Switches` move to the crate `formulas`
+(`when.rs`), with the reading of a `when` (`read::when`), as the notes of 2a
+allowed, so that the two formats read a `when` with one code and in one set of
+words. `When::node` is the formula that a printer writes. `Switches::evaluate`
+and `Switches::unknown` make a variant's switches, and `Switches::exists` takes
+an entry's `Option<&When>`, as what an entry is stays each format's. The
+`read::Host` gains `formula_type`, the type of a switch's formula, which a
+`when` holds to `Bool`. Stick re-exports them, and nothing that it does changed:
+its golden texts are the same.
+
+### An optional message in the formulas (6b)
+
+- **`p().msg != None` and `p().msg == None`** are a `Bool` of whether a message
+  that may be unset is set: the one place that reads a message whole. It
+  evaluates to `Value::Message` where the message is set and `None` where it
+  isn't, and a `require` that fails names it `p().msg is set` or
+  `p().msg = None`. A message marked `LEGACY_REQUIRED` compared with `None` is
+  refused, as it tests nothing, and an optional message alone is refused with
+  the hint of its test.
+- **`p().msg.field`** reads where a test says that the message is set, as a `T?`
+  is narrowed: on the right of an `and` that holds the test, of an `or` that
+  fails it, on the chosen side of an `if`, through `not`. Elsewhere it is
+  refused, as before, in words that say where it reads.
+- **`Holds`** is what a caller says holds where a position's formula is read:
+  `Holds::of(test, truth)`, the values that `test` says aren't `None` where it
+  is `truth`, by the typing's own reading of an `and`'s left side, and
+  `Holds::and`. `Typer::position_where` types a formula where it holds, and
+  `Holds::parameter` says whether it holds that a path is set, for a front end's
+  paths. The crate reads no `when` for what holds; its caller says. Stick's
+  front end says nothing, so a diagram's `when` narrows nothing, as before.
+
+### Conditions in the front end (6c)
+
+- **`when`** is a keyword of every part's word, every intent's, every group
+  property's, `preset_match`'s and `sheet`'s, after the signature's keywords and
+  before `doc`. A port takes none, refused in words of its own; nor do
+  `schematic`, `require`, `child` and `dummy_switch_size`, as any keyword that a
+  word doesn't take.
+- **An entry's `when` narrows what it reads.** The reader keeps each formula
+  bound at the top and, at an entry's `when`, reads each switch's formula for
+  what holds where the switch does, or fails under `not`
+  (`Holds::of(formula, !negated)`), and types the entry's formulas and paths
+  where all of it holds. A switch's formula is read through `and`, `or` and
+  `not`, as a formula's test is, and not through the names of other formulas in
+  it. A path is narrowed along it and at its end alike: with
+  `spare = p().spare != None`, `size = p().spare` reads where `when = spare`, as
+  `p().spare.w` does in a formula. A `require` takes no `when`, and its test
+  narrows itself.
+- **`drawing`** is one raw string or a list of one sheet or more,
+  `sheet(r"""...""", when = ..., doc = ...)`. The canonical text writes one
+  sheet with neither a `when` nor a doc as the string, and a list of sheets with
+  each `sheet(...)` broken, as a drawing holds lines.
+- **A variant's drawing** is `file_drawing::Sheets`: the sheets that exist,
+  their texts joined in order, each on lines of its own and an empty line
+  between two, so that nothing of one touches another and a label names one net
+  across them. Each of the parser's places, an error's or an element's, stands
+  at its character in the sheet that holds it. Where the Python joins two
+  strings with one empty line, the file has three; a drawing's places never
+  reach the circuit, so its bytes are the same.
+- **In a variant,** the switches are evaluated with the formulas bound at the
+  top, and each part, intent and sheet exists where its `when` holds. The
+  formulas and paths of an entry that doesn't exist aren't evaluated there.
+  Where a switch fails, whether an entry exists is unknown: the variant's
+  failures are given, and its drawing is neither parsed nor checked.
+- **The module's checks** are of the entries that exist, and say so where a
+  `when` is why one is missing: a part that exists and is drawn only on a sheet
+  that doesn't, a drawn element whose part doesn't exist, and an intent that
+  names a part that doesn't, each with the `when` that fails.
+
+The fixtures: `conditions.schi` of both sets reads, prints back to itself and
+declares without and with its optional message (the declare fixtures' test
+declares a fixture again in each variant beside it,
+`<fixture>.<variant>.txtpb`); `sheets_formatting` is printed canonical;
+`optional_messages`, `when_refused`, `sheets_refused`, `sheets_none` and
+`sheet_not_in_a_list` hold each refusal of reading, and `sheet_error`,
+`when_mismatched`, `intent_when_mismatched`, `switch_fails` and `not_evaluated`
+each of a variant.
+
+### What step 7 is to state
+
+The double tail's parts, intents and drawing are each stated by the above, and
+none needs more: `dummies = p().dummy_switches != None`; MD3, MD4 and MD11 with
+`when = dummies`, their sizes
+`dummy_switch_size(p().precharge, p().dummy_switches.precharge)` and the tail's;
+the three `dummy_switch` intents, with `ratio = p().dummy_switches.precharge` or
+`.tail2`, and the pair `symmetric("MD3", "MD4")`, each with `when = dummies`,
+after the intents that every variant has, as the Python appends them; and two
+sheets, the circuit and the dummy switches with `when = dummies`. One thing is
+the port's to judge: where `dummy_switch_size` refuses a size, the Python names
+the field and its ratio before the refusal (`_dummy_size`,
+"dummy_switches.precharge, 1/2 of precharge: ..."), and the file gives the
+vocabulary's refusal at the call, whose place names the field.
 
 ## Acceptance
 

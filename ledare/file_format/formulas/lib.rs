@@ -15,12 +15,14 @@
 //!   range; a [`Binding`] binds one to a name at the top of a file, and a
 //!   [`Formula<T>`] is one at a position of a type `T`, of [`types`].
 //! - [`read::node`] reads a formula of Ruff's syntax tree, given what of its
-//!   format is the front end's, a [`read::Host`].
+//!   format is the front end's, a [`read::Host`]; [`read::when`] reads an
+//!   entry's condition, a [`When`], whose [`Switches`] say in a variant
+//!   whether the entry exists.
 //! - [`Schema::new`] takes what types a block's formulas, its parameters'
 //!   descriptors and its PDKs, or [`Schema::without_pdks`] its parameters'
 //!   alone, for a format that reads no PDK, as a drawn schematic's; and a
 //!   [`Typer`] types the formulas against it, once, without any variant's
-//!   values.
+//!   values, a position's where what its front end says [`Holds`] there.
 //! - An [`Evaluator`] evaluates them in a variant, its parameters and its
 //!   PDK, or its parameters alone ([`Evaluator::without_pdk`]), to their
 //!   [`Values`], each with its [`Source`]: a formula that fails there is its
@@ -39,6 +41,7 @@ mod schema;
 pub mod tree;
 pub mod types;
 mod typing;
+mod when;
 
 #[cfg(test)]
 mod tests;
@@ -47,4 +50,5 @@ pub use diagnostic::Diagnostic;
 pub use evaluate::{EdgePin, Evaluated, Evaluator, Mismatch, Source, Value, Values};
 pub use schema::{MessageSchema, Pdk, Reading, Schema};
 pub use tree::{ArithOp, Binding, CompareOp, Expr, Formula, LogicOp, Node, Span, Spanned};
-pub use typing::{Expect, Strings, Type, Typer};
+pub use typing::{Expect, Holds, Strings, Type, Typer};
+pub use when::{Switches, When, WhenTerm};

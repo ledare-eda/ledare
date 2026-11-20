@@ -35,6 +35,9 @@ pub enum Value {
     List(Vec<String>),
     /// The parameters' pin placements.
     Pins(Vec<EdgePin>),
+    /// A message of the parameters that is set, which a formula only tests
+    /// against `None`: `p().spare != None`. One that is unset is `None`.
+    Message,
 }
 
 /// A pin's placement, a `ledare.EdgePin` of the parameters.
@@ -48,7 +51,8 @@ pub struct EdgePin {
 
 impl fmt::Display for Value {
     /// The value as a formula writes it: `None`, `True`, `3`, `"m2"`,
-    /// `["a", "b"]`.
+    /// `["a", "b"]`; a message that is set, which no formula writes, as
+    /// `set`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Value::None => f.write_str("None"),
@@ -67,6 +71,7 @@ impl fmt::Display for Value {
                 }
                 f.write_str("]")
             }
+            Value::Message => f.write_str("set"),
         }
     }
 }
@@ -511,7 +516,9 @@ impl<'a> Evaluator<'a> {
 
     /// The parameter at `path`: an unset scalar or enum is its default, an
     /// unset `T?` is `None`, and an unset message that is always set is read
-    /// as one with every field unset, as Python reads it.
+    /// as one with every field unset, as Python reads it. A message at its
+    /// end, which typing allows only where it is tested against `None`, is
+    /// [`Value::Message`] where it is set and `None` where it isn't.
     fn parameter(&mut self, node: &Node, path: &[Spanned<String>]) -> Result<Value, Failed> {
         let schema = self.schema;
         let mut index = schema.root();
@@ -591,6 +598,8 @@ impl<'a> Evaluator<'a> {
                     };
                     continue;
                 }
+                (Reading::Message { .. }, None) => Value::None,
+                (Reading::Message { .. }, Some(Field::Message(_))) => Value::Message,
                 (_, set) => {
                     return self.fail(
                         node.range,
@@ -658,7 +667,10 @@ impl<'a> Evaluator<'a> {
         {
             let values: Vec<String> = reads
                 .iter()
-                .map(|(written, value)| format!("{written} = {value}"))
+                .map(|(written, value)| match value {
+                    Value::Message => format!("{written} is set"),
+                    value => format!("{written} = {value}"),
+                })
                 .collect();
             let given = if values.is_empty() {
                 String::new()

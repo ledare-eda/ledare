@@ -3,63 +3,17 @@
 //!
 //! A variant is its parameters, a decoded message of the block's parameters
 //! message, and its PDK. The crate `formulas` evaluates each formula there
-//! (ledare/file_format/formulas/); this module evaluates the switches, so
-//! which entries exist, and each formula of the entries that exist.
+//! (ledare/file_format/formulas/), and its [`Switches`] each switch; this
+//! module evaluates the switches that the diagram's `when`s name, so which
+//! entries exist, and each formula of the entries that exist.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use buffa_descriptor::reflect::DynamicMessage;
-use formulas::{Diagnostic, Evaluated, Evaluator, Mismatch, Pdk, Value, Values};
+pub use formulas::Switches;
+use formulas::{Diagnostic, Evaluator, Mismatch, Pdk, Values};
 
 use crate::document::*;
-
-/// Each switch's value in a variant, and so each entry's presence. A switch
-/// is a formula of type `Bool` that a `when` names (stick_format.md,
-/// "Switches"). One that fails to evaluate is unknown, and its failure is
-/// [`evaluate`]'s diagnostic.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Switches {
-    values: BTreeMap<String, Option<bool>>,
-}
-
-impl Switches {
-    /// The switch `name`'s value: `None` where it is unknown, or isn't a
-    /// switch.
-    pub fn get(&self, name: &str) -> Option<bool> {
-        self.values.get(name).copied().flatten()
-    }
-
-    /// Each switch, by name, and its value: `None` where it is unknown.
-    pub fn iter(&self) -> impl Iterator<Item = (&str, Option<bool>)> {
-        self.values
-            .iter()
-            .map(|(name, value)| (name.as_str(), *value))
-    }
-
-    /// Whether `when` holds: `None` where it is unknown, as a switch that it
-    /// needs is.
-    pub fn holds(&self, when: &When) -> Option<bool> {
-        let mut known = true;
-        for term in &when.terms {
-            match self.get(&term.switch.value) {
-                Some(value) if value == term.negated => return Some(false),
-                Some(_) => {}
-                None => known = false,
-            }
-        }
-        known.then_some(true)
-    }
-
-    /// Whether an entry exists, by its own `when`: `None` where it is
-    /// unknown. An entry within another, a wire of a track or a track of a
-    /// row, exists only where the other does too.
-    pub fn exists(&self, entry: &Entry) -> Option<bool> {
-        entry
-            .when
-            .as_ref()
-            .map_or(Some(true), |when| self.holds(when))
-    }
-}
 
 /// Each switch's value in the variant of `parameters` on `pdk`: what `when`s
 /// name, so whether each entry exists. It never fails: a switch that fails to
@@ -71,24 +25,9 @@ pub fn switches(document: &Document, parameters: &DynamicMessage, pdk: Pdk) -> S
     });
     let Ok(mut evaluator) = Evaluator::new(&document.formulas, &document.schema, parameters, &pdk)
     else {
-        return Switches {
-            values: names.into_iter().map(|name| (name, None)).collect(),
-        };
+        return Switches::unknown(names);
     };
-    let values = names
-        .into_iter()
-        .map(|name| {
-            let value = match evaluator.named(&name) {
-                Some(Evaluated {
-                    value: Value::Bool(value),
-                    ..
-                }) => Some(value),
-                _ => None,
-            };
-            (name, value)
-        })
-        .collect();
-    Switches { values }
+    Switches::evaluate(&mut evaluator, names)
 }
 
 /// Every formula's value in the variant of `parameters` on `pdk`: each named
@@ -154,7 +93,7 @@ struct Walker<'e, 'a> {
 
 impl Walker<'_, '_> {
     fn exists(&self, entry: &Entry) -> bool {
-        self.switches.exists(entry) == Some(true)
+        self.switches.exists(entry.when.as_ref()) == Some(true)
     }
 
     fn formula<T>(&mut self, formula: &Formula<T>) {

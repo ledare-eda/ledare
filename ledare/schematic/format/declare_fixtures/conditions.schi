@@ -1,0 +1,74 @@
+leg = p().optional_leg != None
+narrow = not p().doubled
+copies = p().optional_leg.size.multiplier if p().optional_leg != None else 1
+
+schematic(
+    ports = [
+        inp("inp"),
+        out("out"),
+        clock("clk"),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    drawing = [
+        sheet(
+            r"""
+          [vdd]
+            |
+            s
+   [clk]--gM2b--[vdd]
+            d
+            |
+          [out]
+            |
+            d
+   [inp]--gM1b--[vss]
+            s
+            |
+          [vss]
+""",
+            doc = "The circuit.",
+        ),
+        sheet(
+            r"""
+          [out]                    [vss]
+            |                        |
+            s                       body
+   [clk]--gMDb--[vdd]      [out]---aR1b---[vss]
+            d
+            |
+          [out]
+""",
+            when = leg,
+            doc = "The dummy switch, its drain and source on its node, and the leg's resistor.",
+        ),
+        sheet(
+            r"""
+           [vss]
+             |
+            body
+   [out]---aR2b---[vss]
+""",
+            when = not leg and narrow,
+        ),
+    ],
+    parts = {
+        "M1": nmos("core", size = p().input),
+        "M2": pmos("core", size = p().load, copies = copies),
+        "MD": pmos(
+            "core",
+            size = dummy_switch_size(p().load, p().optional_leg.ratio),
+            when = leg,
+            doc = "The dummy switch.",
+        ),
+        "R1": resistor("poly_high", l = p().optional_leg.length, when = leg),
+        "R2": resistor("poly_high", l = p().length, when = not leg and narrow),
+    },
+    intents = [
+        sensitive("inp"),
+        dummy_switch("MD", switch = "M2", node = "out", ratio = p().optional_leg.ratio, when = leg),
+        aging_critical("MD", when = leg, doc = "Its gate swings as the switch's does."),
+        resistance_critical("out", when = not leg),
+    ],
+    doc = "A fixture of parts, intents and sheets that only some variants have.",
+)

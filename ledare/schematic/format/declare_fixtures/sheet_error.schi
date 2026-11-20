@@ -1,0 +1,40 @@
+narrow = not p().doubled
+
+schematic(
+    ports = [
+        inp("a"),
+        out("y"),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    drawing = [
+        sheet(
+            r"""
+        [vdd]
+          |
+          s
+  [a]---gM1b---[vdd]
+          d
+          |
+         [y]
+""",
+        ),
+        sheet(
+            r"""
+         [y]
+          |
+          d
+  [a]---gM2b---[vss]
+          s   é
+          |
+        [vss]
+""",
+            when = narrow,
+            doc = "The pull-down, whose error stands in this sheet.",
+        ),
+    ],
+    parts = {
+        "M1": pmos("core", size = p().load),
+        "M2": nmos("core", size = p().input),
+    },
+)

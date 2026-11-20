@@ -311,7 +311,13 @@ block's BUILD, and the PDKs that the block's parameters files are keyed by.
     `T`: `ledare.MosfetSize unit = 1 [... LEGACY_REQUIRED]`.
   - Another message field is a `T?`, `None` when unset:
     `ledare.Length vss_width = 5;`.
-  - A further `.field` of a `T?` is refused.
+  - A message that may be unset, `ledare.MosfetSize spare = 8;`, is read whole
+    only as a test against `None`, `p().spare != None` or `p().spare == None`, a
+    `Bool` of whether it is set. Its further `.field` is read only where a test
+    says that it is set, as a `T?` is narrowed (below):
+    `p().spare != None and p().spare.fingers > 1`. A message that is always set
+    is never `None`, and a test of it is refused.
+  - A further `.field` of any other `T?` is refused.
 - Other fields (`double`, `ledare.Ratio`, other repeated fields) have no reading
   and are refused.
 - `pdk()` is `PdkName`.
@@ -332,11 +338,13 @@ block's BUILD, and the PDKs that the block's parameters files are keyed by.
   position that takes `None` (see [Signatures](#signatures)). `Net`, `Device`
   and `Pattern` take any string formula, whose values each variant checks.
 - A test of `== None` or `!= None` narrows: where it says that a parameter, or a
-  formula's name, is not `None`, it is its `T` in what is read there. That is
-  the right side of an `and` whose left side holds it, the right side of an `or`
-  whose left side fails it, and the side of an `if` that its condition chooses:
+  formula's name, is not `None`, it is its `T` in what is read there, and a
+  message that it says is set has fields there. That is the right side of an
+  `and` whose left side holds it, the right side of an `or` whose left side
+  fails it, and the side of an `if` that its condition chooses:
   `p().rail_width == None or p().rail_width > 0`. It holds through `not`, and
-  `and` and `or` of tests. Nothing else narrows.
+  `and` and `or` of tests. Nothing else narrows: not a switch's name, so
+  `p().spare.fingers if spare_set else 0` is refused, nor an entry's `when`.
 
 A formula that fails in a declared variant, such as `//` by zero, is refused in
 that variant (see [Evaluation](#evaluation)).
@@ -347,7 +355,10 @@ In each variant, a formula takes the variant's merged parameters and its PDK's
 name, and evaluates as Python would evaluate it, but a table:
 
 - An unset scalar or enum reads its default, an unset `T?` reads `None`, and an
-  unset message marked `LEGACY_REQUIRED` reads as one with no field set.
+  unset message marked `LEGACY_REQUIRED` reads as one with no field set. A
+  message that may be unset is `None` where it is, and its test against `None`
+  reads whether it is set; a `require` that fails says which, `p().spare = None`
+  or `p().spare is set`.
 - `and`, `or` and `if` evaluate only what they need, so `x != None and x > 0`
   never compares `None`.
 - A table evaluates its key and the value that the key chooses, and no other

@@ -1,13 +1,14 @@
 //! A variant's declarations (proposals/schematic_format.md, "The front end"):
-//! the file read and typed, evaluated in the variant, its drawing parsed
-//! with each part's pins, its module checked, and the declarations written,
-//! the `Declarations` that a script's host writes, so that the same finish
-//! makes the circuit ("The same circuit"):
+//! the file read and typed, evaluated in the variant, its drawing, the
+//! sheets that exist there, parsed with each part's pins, its module
+//! checked, and the declarations written, the `Declarations` that a
+//! script's host writes, so that the same finish makes the circuit ("The
+//! same circuit"):
 //!
 //! - the module's name, the file's without `.schi`;
-//! - the ports and the intents in the file's order;
-//! - the parts sorted by name, as Python sorts strings, which is the order
-//!   in which `draw` places them, each pin on the parser's net;
+//! - the ports and the intents that exist in the file's order;
+//! - the parts that exist sorted by name, as Python sorts strings, which is
+//!   the order in which `draw` places them, each pin on the parser's net;
 //! - each size the integers that the Python gives the PDK's class, each
 //!   preset that a `preset_match`'s level chose, and each ratio as given;
 //! - each port, part and intent with the place of its entry, so that the
@@ -26,7 +27,7 @@ use crate::document::*;
 use crate::module::{self, Pins, line_and_column};
 use crate::read::read;
 use crate::schema::Schema;
-use crate::variant::{self, Chosen, Variant};
+use crate::variant::{self, Chosen, Present, Variant};
 
 /// What a file is declared with: its name and text, the variant's
 /// parameters and its schema, and the ports of the child of each field that
@@ -116,23 +117,31 @@ impl Inputs {
 
 /// The declarations of the file of `inputs` in its variant, or its errors,
 /// each at its place, in the order of the text: those of reading and
-/// typing, which every variant has; else those of the variant's formulas,
-/// `require`s and paths, with those of its drawing and its module's checks;
-/// else those of a declaration that the vocabulary refuses.
+/// typing, which every variant has; else those of the variant's switches,
+/// formulas, `require`s and paths, with those of its drawing and its
+/// module's checks where its switches say which entries exist; else those
+/// of a declaration that the vocabulary refuses.
 pub fn declare(inputs: &Inputs) -> Result<proto::Declarations, Vec<Diagnostic>> {
     let document = read(&inputs.text, &inputs.schema)?;
     let schematic = &document.schematic;
-    let variant = variant::evaluate(&document, &inputs.schema, &inputs.parameters);
-    let drawn = module::draw(&inputs.text, schematic, &inputs.children);
-    let (variant, pins) = match (variant, drawn) {
-        (Ok(variant), Ok(pins)) => (variant, pins),
-        (variant, drawn) => {
+    let evaluated = variant::evaluate(&document, &inputs.schema, &inputs.parameters);
+    let drawn = evaluated
+        .present
+        .as_ref()
+        .map(|present| module::draw(&inputs.text, schematic, present, &inputs.children));
+    let (present, variant, pins) = match (evaluated.present, evaluated.variant, drawn) {
+        (Some(present), Ok(variant), Some(Ok(pins))) => (present, variant, pins),
+        (_, variant, drawn) => {
             let mut failures: Vec<Diagnostic> = variant
                 .err()
                 .into_iter()
-                .chain(drawn.err())
+                .chain(drawn.and_then(Result::err))
                 .flatten()
                 .collect();
+            assert!(
+                !failures.is_empty(),
+                "a variant whose switches leave an entry unknown has a switch that failed"
+            );
             failures.sort_by_key(|diagnostic| (diagnostic.range.start, diagnostic.range.end));
             return Err(failures);
         }
@@ -141,7 +150,7 @@ pub fn declare(inputs: &Inputs) -> Result<proto::Declarations, Vec<Diagnostic>> 
         text: &inputs.text,
         failures: Vec::new(),
     }
-    .declarations(inputs, schematic, &variant, &pins)
+    .declarations(inputs, schematic, &present, &variant, &pins)
 }
 
 /// The declarations' writer: the file's text, which places are in, and the
@@ -174,28 +183,30 @@ impl Writer<'_> {
         self.failures.push(Diagnostic::new(range, message));
     }
 
+    /// The declarations of `schematic`, whose entries that exist in the
+    /// variant are `present`, which `variant` gives what each takes of it,
+    /// and whose parts' pins are on the nets of `pins`.
     fn declarations(
         mut self,
         inputs: &Inputs,
         schematic: &Schematic,
+        present: &Present,
         variant: &Variant,
         pins: &Pins,
     ) -> Result<proto::Declarations, Vec<Diagnostic>> {
         let ports = schematic.ports.iter().map(|port| self.port(port)).collect();
-        let mut order: Vec<usize> = (0..schematic.parts.len()).collect();
+        let mut order: Vec<usize> = (0..present.parts.len()).collect();
         order.sort_by(|a, b| {
-            schematic.parts[*a]
+            present.parts[*a]
                 .name
                 .value
-                .cmp(&schematic.parts[*b].name.value)
+                .cmp(&present.parts[*b].name.value)
         });
         let parts = order
             .into_iter()
-            .filter_map(|index| {
-                self.part(&schematic.parts[index], variant.sizes[index], &pins[index])
-            })
+            .filter_map(|index| self.part(present.parts[index], variant.sizes[index], &pins[index]))
             .collect();
-        let intents = schematic
+        let intents = present
             .intents
             .iter()
             .zip(&variant.intents)

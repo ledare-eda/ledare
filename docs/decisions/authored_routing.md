@@ -5295,13 +5295,26 @@ raw `FileDescriptorProto`, as buffa's reflection answers otherwise
 (pdks_and_tools.md, "Ledare's Rust reads and writes protobuf with buffa, ...").
 Where a test of `== None` or `!= None` says that a parameter or a formula's name
 isn't `None`, it is its `T` on the right of an `and` that holds the test, the
-right of an `or` that fails it, and the chosen side of an `if`, through `not`;
-nothing else narrows. A field with no reading (`double`, `ledare.Ratio`, a
-repeated field other than the pins) is refused until a diagram needs one.
-*Rejected:* no narrowing, as the format first had (three of the seven examples
-don't type without it, as the buck stage's
-`p().rail_width == None or p().rail_width > 0`); a schema of the front end's own
-(the real descriptors type the parameters as Python reads them).
+right of an `or` that fails it, and the chosen side of an `if`, through `not`. A
+message that may be unset is read whole only in that test, `p().spare != None`,
+a `Bool`, and its fields only where a test says that it is set, as
+`p().spare != None and p().spare.fingers > 1`; a test of a message that is
+always set is refused. In a diagram nothing else narrows, not a switch's name
+nor an entry's `when`. The crate `formulas` narrows a position's formula by what
+its caller says holds there, too (`Holds`): Stick's front end says nothing, and
+a drawn schematic's front end says what an entry's `when` holds (schematics.md,
+"A schematic's parts that some variants lack are entries with a `when`, ..."). A
+field with no reading (`double`, `ledare.Ratio`, a repeated field other than the
+pins) is refused until a diagram needs one. *Rejected:* no narrowing, as the
+format first had (three of the seven examples don't type without it, as the buck
+stage's `p().rail_width == None or p().rail_width > 0`); a schema of the front
+end's own (the real descriptors type the parameters as Python reads them); the
+fields of a message that may be unset read only where it is marked
+`LEGACY_REQUIRED`, as the format had until step 6 of
+proposals/schematic_format.md (the double tail's dummy switches are such a
+message, which its schematic reads where it is set); those fields read as their
+defaults where it is unset, as Python reads them (a formula would read a ratio
+of 0/0 where nothing is stated, and no test would say that it is set).
 
 **A choice by the PDK or an enum may be a table, which names every value that
 its key can take, with no default; a `Bool` stays `if`/`else`.**
