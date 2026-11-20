@@ -33,7 +33,7 @@ import importlib
 import re
 import sys
 import unittest
-from collections.abc import Callable
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 
 from google.protobuf import text_format
@@ -60,11 +60,48 @@ class Difference:
     change: Callable[[Declarations], bool]
 
 
-# The differences that stay, by block, each with its reason: none since the
-# buck stage, whose rings a diagram names by their top rails, and the power
-# switch, whose diagram ties its substrate with a tap row, draw from their
-# own diagrams (proposals/stick_blocks.md, "A port, steps 4 and 5").
-EXPECTED: dict[str, tuple[Difference, ...]] = {}
+def _taps(found: Declarations) -> Iterator[declarations_pb2.Taps]:
+    """Each row of taps of ``found``."""
+    for frame in found.frames:
+        for row in frame.rows:
+            if row.WhichOneof("row") == "taps":
+                yield row.taps
+
+
+def renamed_rings(names: Mapping[str, str]) -> Callable[[Declarations], bool]:
+    """The change that renames the rings that ``names`` maps, where the
+    taps state them, as their own ring and as the ring that it surrounds."""
+
+    def change(found: Declarations) -> bool:
+        changed = False
+        for taps in _taps(found):
+            for field in ("ring", "around"):
+                name = getattr(taps, field)
+                if name in names:
+                    setattr(taps, field, names[name])
+                    changed = True
+        return changed
+
+    return change
+
+
+# The differences that stay, by block, each with its reason. The buck
+# stage, whose rings a diagram names by their top rails, and the power
+# switch, whose diagram ties its substrate with a tap row, left with their
+# ports (proposals/stick_blocks.md, "A port, steps 4 and 5").
+EXPECTED: dict[str, tuple[Difference, ...]] = {
+    "ota_low_offset": (
+        Difference(
+            "its rings' names",
+            "A diagram names no ring: a rail's `ring` names the ring's top rail, "
+            "by whose label the expansion names the ring, where Python's "
+            "`ring(...)` names it (`load_ring`, `pair_ring`), on sky130A, the "
+            "PDK that rings the quads. A ring's name is the rows' placement's "
+            "word for it alone, which no check reads but its own.",
+            renamed_rings({"vdd": "load_ring", "vss2": "pair_ring"}),
+        ),
+    ),
+}
 
 # The variants whose layout declares no rows, as it draws its devices
 # otherwise, each with its reason: the test holds that it makes no request
@@ -96,8 +133,13 @@ class Variant:
 # port, steps 4 and 5").
 _GENERATORS = {
     "folded_cascode": "folded_cascode.folded_cascode_layout:folded_cascode_layout",
+    "ota_low_offset": "ota.ota_low_offset_layout:ota_low_offset_layout",
     "strongarm": "strongarm.strongarm_layout:strongarm_layout",
 }
+
+# The package of each block that another package than its own name's
+# declares, as the BUILD file's `_STICK_BLOCK_PACKAGES` gives it.
+_PACKAGES = {"ota_low_offset": "ota"}
 
 
 def pythons(variant: Variant) -> Declarations | None:
@@ -108,7 +150,7 @@ def pythons(variant: Variant) -> Declarations | None:
     assert isinstance(found, LayoutGenerator)
     generator: LayoutGenerator[Message] = found
     params = importlib.import_module(
-        f"blocks.{variant.block}.{variant.name}_parameters"
+        f"blocks.{_PACKAGES.get(variant.block, variant.block)}.{variant.name}_parameters"
     ).parameters(variant.pdk)
     with captured(stop=True) as made:
         try:

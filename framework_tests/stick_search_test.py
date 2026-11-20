@@ -4,8 +4,9 @@ checked-in one, `blocks/<block>/<block>.stk` for a block that draws from its
 own diagram, else its example, `framework_tests/stick/<block>.stk`; and that
 in the runfiles, which hold the source tree's diagrams as the BUILD file's
 `_STICK_FILES` names them, it is that file for each block that the runner
-takes. The test's arguments give the files, `--diagram=block:rlocationpath`
-each."""
+takes; and the files of each variant that it hands the search, in the
+package that declares the variant, the low-offset OTA's in the OTA's. The
+test's arguments give the files, `--diagram=block:rlocationpath` each."""
 
 from __future__ import annotations
 
@@ -62,6 +63,25 @@ class DefaultDiagramTest(unittest.TestCase):
                 found = stick_search.default_diagram(workspace, block)
                 self.assertEqual(found, workspace / path.removeprefix("_main/"))
                 self.assertTrue(found.exists(), found)
+
+
+class VariantInputsTest(unittest.TestCase):
+    def test_a_variant_of_another_package_reads_its_packages_files(self) -> None:
+        self.assertEqual(
+            stick_search.variant_inputs("ota_low_offset", "ota_low_offset", "sky130A"),
+            [
+                "blocks/ota/ota_low_offset_sky130A_parameters.binpb",
+                "blocks/ota/ota_low_offset_sky130A_schematic_circuit.binpb",
+                "blocks/ota/ota_low_offset_sky130A_net_images.binpb",
+                "ledare/pdk/sky130A.binpb",
+            ],
+        )
+
+    def test_a_blocks_own_variant_reads_its_blocks_files(self) -> None:
+        self.assertEqual(
+            stick_search.variant_inputs("strongarm", "strongarm", "gf180mcuD")[0],
+            "blocks/strongarm/strongarm_gf180mcuD_parameters.binpb",
+        )
 
 
 if __name__ == "__main__":

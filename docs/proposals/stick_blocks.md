@@ -566,6 +566,18 @@ against their blocks.
      normal form's test took the StrongARM's picture for the case that used its
      picture.
 
+   - Built, the low-offset OTA's first MR:
+     `framework_tests/stick/ota_low_offset.stk`, written from its two pictures,
+     `ROUTING` and `COLUMNS`, and held to them by `stick_pictures_test` with two
+     differences pinned, `ibias`'s pin on an m2 stub over the bias row's gate
+     strap, as the OTA's, and `vss`'s m2 strip on a track of its own below the
+     substrate tap's rail, where the picture draws it on the rail's line, which
+     no diagram can say. Its rows equal the Python's but the sky130A rings'
+     names. Both variants lower and pass `finish`, DRC and LVS in the harness.
+     It states !801's `no_end_pads` at the upper pair row's collectors by their
+     nets and layers, as no diagram names a join's vias yet; its port waits for
+     that form, to narrow them.
+
 6. **Reports in the diagram's names,** after lowering.md's step 6: each open
    choice's value, and the conflicts, by the diagram's labels and places.
 

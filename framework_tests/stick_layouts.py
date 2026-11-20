@@ -130,6 +130,7 @@ def _cpu_deadline(seconds: int) -> Iterator[None]:
 # their diagrams to.
 GENERATORS = {
     "folded_cascode": "folded_cascode.folded_cascode_layout:folded_cascode_layout",
+    "ota_low_offset": "ota.ota_low_offset_layout:ota_low_offset_layout",
     "strongarm": "strongarm.strongarm_layout:strongarm_layout",
 }
 
@@ -292,7 +293,7 @@ def schematic(block: str) -> Generator[Message]:
 # The package of each variant that another package than its block's
 # declares, by its name, as the BUILD file's `_STICK_VARIANT_PACKAGES`
 # gives it.
-PACKAGES = {"inverter_x3": "buffer"}
+PACKAGES = {"inverter_x3": "buffer", "ota_low_offset": "ota"}
 
 
 def package(variant: Variant) -> str:

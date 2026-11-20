@@ -829,6 +829,41 @@ EXPECTED: tuple[Difference, ...] = (
         picture=(r"net via of clk m2-m3 .+", r"net clk exports clk on m3 at top, .+"),
         diagram=(r"net via of clk m2-m3 .+", r"net clk exports clk on m3 at top, .+"),
     ),
+    Difference(
+        "ibias's pin is a stub over its gate strap, not its diode's strap",
+        "The picture exports ibias on the bias row's diode strap, the m1 "
+        "that joins M6's drain on the axis to its gate strap (`ibias.sd+g "
+        "@ibias`), where a diagram's strap takes no pin "
+        '(stick_format.md, "Straps"), nor can a wire on m1 take a gate '
+        "strap, whose via rises from m1. So the diagram writes the pin as a "
+        "stub on m2 over the gate strap, in the row's `above`, as the OTA's "
+        "diagram writes its ibias pin, which adds the stub's via.",
+        tuple(f"ota_low_offset on {pdk}" for pdk in ("gf180mcuD", "sky130A")),
+        picture=(
+            r"net ibias exports ibias on m1, its run by bias\.ibias\.gate\.0 "
+            r"bias\.ibias\.sd\.1",
+            r"net ibias segments on m1",
+        ),
+        diagram=(
+            r"net ibias exports ibias on m2, its run by bias\.ibias\.gate\.0",
+            r"net ibias segments on m1 m2",
+            r"net via of ibias m1-m2 by bias\.ibias\.gate\.0",
+        ),
+    ),
+    Difference(
+        "vss's m2 strip is a track below its rail, not on the rail",
+        "The picture's COLUMNS draws vss's m2 strip, from S's landing to "
+        "R's, on the line of the substrate tap's rail `vss2`, so that it "
+        "joins the m2 of S's and R's landings there, between the inputs' "
+        "crossing and the well. A diagram's wire stands on a track, and a "
+        "track stands between bands, never on one; a strap at a rail's "
+        "height lands on its ends, not within it (stick_format.md, "
+        '"Straps"). So the diagram writes the strip as a track of its own, '
+        "`vss_strip`, just below the rail, still between the crossing and "
+        "the well, which S and R join each by a via of their own.",
+        tuple(f"ota_low_offset on {pdk}" for pdk in ("gf180mcuD", "sky130A")),
+        diagram=(r"net via of vss m2-m3 1 via from vss2\.rail vss_pair\.rail ×2",),
+    ),
 )
 
 # The variants whose layout draws no picture, each with its reason: the

@@ -1909,6 +1909,9 @@ _STICK_DIAGRAMS = {
     "miller_ota": ("blocks.miller_ota.MillerOtaParameters", _PDKS),
     "mirror_bank": ("blocks.mirror_bank.MirrorBankParameters", _PDKS),
     "ota": ("blocks.ota.OtaParameters", _PDKS),
+    # Written from its pictures for its port (proposals/stick_blocks.md,
+    # step 5), as the block had no diagram.
+    "ota_low_offset": ("blocks.ota.OtaParameters", _PDKS),
     "power_switch": ("blocks.power_switch.PowerSwitchParameters", _PDKS),
     # Written from its picture for its port (proposals/stick_blocks.md,
     # step 5), as the block had no diagram; in its package since.
@@ -1949,11 +1952,19 @@ _STICK_PICTURE_BLOCKS = [
     if block not in ("buck_stage", "current_dac", "current_mirror", "inverter", "miller_ota", "mirror_bank", "ota", "power_switch", "preamp", "voltage_divider")
 ]
 
+# The package of each diagram's block that another package than its
+# own name's declares, by the block's name: the low-offset OTA in the OTA's,
+# whose proto it shares.
+_STICK_BLOCK_PACKAGES = {"ota_low_offset": "ota"}
+
 [
     descriptor_set(
         name = block + "_parameters_descriptors",
         testonly = True,
-        deps = ["//blocks/%s:%s_proto" % (block, block)],
+        deps = ["//blocks/%s:%s_proto" % (
+            _STICK_BLOCK_PACKAGES.get(block, block),
+            _STICK_BLOCK_PACKAGES.get(block, block),
+        )],
     )
     for block in _STICK_DIAGRAMS
 ]
@@ -1983,6 +1994,7 @@ _STICK_VARIANTS = {
         "ota",
         "ota_fast",
     ],
+    "ota_low_offset": ["ota_low_offset"],
     "power_switch": ["power_switch"],
     "preamp": ["preamp"],
     "strongarm": [
@@ -1997,8 +2009,12 @@ _STICK_VARIANTS = {
 
 # The package of each variant that another package than its block's
 # declares, by its name: the inverter's second stage in the buffer, which
-# draws it at its widths, with the well tap between the rows on sky130A.
-_STICK_VARIANT_PACKAGES = {"inverter_x3": "buffer"}
+# draws it at its widths, with the well tap between the rows on sky130A,
+# and the low-offset OTA in the OTA's (`_STICK_BLOCK_PACKAGES`).
+_STICK_VARIANT_PACKAGES = {
+    "inverter_x3": "buffer",
+    "ota_low_offset": "ota",
+}
 
 _STICK_VARIANT_FILES = {
     (block, variant, pdk): [
@@ -2226,7 +2242,8 @@ _STICK_DECLARATIONS = {
 # bank's two, the buck stage's two and the current DAC's two left it, and
 # the 26 with the current mirror's 12 took 0.9 s (2026-11-19), before the
 # power switch's two and the current mirror's twelve left it; with the
-# OTA's four, 22 took 1.2 s (2026-11-20).
+# OTA's four, 22 took 1.2 s, and the 7 with the low-offset OTA's two
+# 0.4 s (2026-11-20).
 py_test(
     name = "stick_declarations_test",
     size = "small",
@@ -2252,6 +2269,8 @@ py_test(
         "//blocks/folded_cascode:folded_cascode_parameters",
         "//blocks/miller_ota",
         "//blocks/miller_ota:miller_ota_parameters",
+        "//blocks/ota:ota_low_offset",
+        "//blocks/ota:ota_low_offset_parameters",
         "//blocks/strongarm",
         "//blocks/strongarm:strongarm_four_tracks_parameters",
         "//blocks/strongarm:strongarm_parameters",
@@ -2303,12 +2322,22 @@ py_library(
     ],
 )
 
+# Each diagram's block's target where it isn't `//blocks/<block>`: the
+# folded cascode's library, and the low-offset OTA in the OTA's package.
+_STICK_BLOCK_TARGETS = {
+    "folded_cascode": "//blocks/folded_cascode:folded_cascode_library",
+    "ota_low_offset": "//blocks/ota:ota_low_offset",
+}
+
 # The block's targets that the harness imports of each diagram's block:
 # its layout generator, or its schematic generator where it draws from its
 # own diagram, and each variant's parameters library.
 _STICK_BLOCK_DEPS = {
     block: [
-        "//blocks/folded_cascode:folded_cascode_library" if block == "folded_cascode" else "//blocks/" + block,
+        _STICK_BLOCK_TARGETS.get(
+            block,
+            "//blocks/" + block,
+        ),
     ] + [
         "//blocks/%s:%s_parameters" % (
             _STICK_VARIANT_PACKAGES.get(variant, block),
@@ -2386,6 +2415,9 @@ _STICK_CHECK_SIZES = {
     # Its four variants took 6.4 s on gf180mcuD and 4.5 s on sky130A, DRC
     # and LVS included (2026-11-20), so small.
     "ota": "small",
+    # Its one variant took 4 s on gf180mcuD and 7 s on sky130A, DRC and LVS
+    # included (2026-11-20), so small.
+    "ota_low_offset": "small",
     # Its two lowerings took 1.1 and 2.9 s, and DRC and LVS 2.2 and 1.4 s,
     # each test under 6 s (2026-11-20).
     "power_switch": "small",
@@ -2461,7 +2493,8 @@ _STICK_CHECK_SIZES = {
 # shows in review even while its lowering fails. Small: its 20 expansions,
 # each placing its rows and running stick_expand, took 2.5 s in all
 # (2026-11-15), and its 32 with the current mirror's 2.6 s (2026-11-19);
-# with the OTA's four, 24 took 3.1 s (2026-11-20).
+# with the OTA's four, 24 took 3.1 s, and the 42 with the low-offset OTA's
+# two 3 s (2026-11-20).
 py_test(
     name = "stick_expansions_golden",
     size = "small",
@@ -2585,9 +2618,9 @@ _STICK_PICTURES_DATA = [
 # draws from its own diagram has no picture to hold it to, and leaves the
 # test (proposals/stick_blocks.md, "A port, steps 4 and 5"). Small: its 26
 # variants, 22 of them drawn from both their diagram and their picture,
-# took 2.3 s in all (2026-11-19); with the OTA's four, 22 took 3.5 s
-# (2026-11-20). `bazel run` with `-- --update` writes the
-# golden file.
+# took 2.3 s in all (2026-11-19); with the OTA's four, 22 took 3.5 s, and
+# the 7 with the low-offset OTA's two 2.5 s (2026-11-20). `bazel run` with
+# `-- --update` writes the golden file.
 py_test(
     name = "stick_pictures_test",
     size = "small",
@@ -2638,7 +2671,10 @@ py_test(
     rules_for_tests.parameters_descriptors(
         name = block + "_code_descriptors",
         testonly = True,
-        deps = ["//blocks/folded_cascode:folded_cascode_library" if block == "folded_cascode" else "//blocks/" + block],
+        deps = [_STICK_BLOCK_TARGETS.get(
+            block,
+            "//blocks/" + block,
+        )],
     )
     for block in _STICK_DIAGRAMS
 ]
@@ -2650,8 +2686,9 @@ py_test(
 # in the test's process, as its action runs it, with no block code; Stick's
 # programs and the rows' step, place_rows, as processes. Small: the 20
 # variants' steps took 2 s in all (2026-11-18), and the 32 with the current
-# mirror's 2.9 s (2026-11-19); with the OTA's four, 24 took 3.2 s
-# (2026-11-20).
+# mirror's 2.9 s (2026-11-19); with the OTA's four, 24 took 3.2 s, and the
+# 42 with the low-offset OTA's two 23 s beside the other framework tests
+# at a load of 9 (2026-11-20).
 py_test(
     name = "stick_chain_test",
     size = "small",

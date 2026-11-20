@@ -1,0 +1,176 @@
+gf180 = pdk() == "gf180mcuD"
+outer_rows = None if gf180 else 2
+access_cuts = "two_x" if gf180 else None
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(vdd, load1, vdd_load, load2, vdd2, vss2, vss_pair, vss),
+                V := column("vdd"),
+                left_end(pair1, pair2),
+                K := column("tail"),
+                S := column("vss"),
+                E := column("inp", pin = [in_gates, feed1]),
+                G := column("inn"),
+                left_end(bias),
+                X := column("x"),
+                inn_step := column("inn", layer = "m2"),
+                T := column("tail", over = contact_set(pair2, "tail")),
+                inp_step := column("inp", layer = "m2"),
+                O := column("out", pin = [out_low, out1]),
+                right_end(bias),
+                P := column("inp"),
+                U := column("inn", pin = [in_gates, feed1]),
+                R := column("vss"),
+                Q := column("tail"),
+                right_end(pair1, pair2),
+                W := column("vdd"),
+                right_end(vdd, load1, vdd_load, load2, vdd2, vss2, vss_pair, vss),
+            ],
+            rows = [
+                vdd := rail(
+                    "vdd",
+                    contacts(load1, "vdd"),
+                    V,
+                    W,
+                    contact_rows = outer_rows,
+                    pin = True,
+                ),
+                out_top := track(wire("out", [contacts(load1, "out"), O])),
+                x_top := track(wire("x", [contacts(load1, "x"), X])),
+                load1 := row("M3 M4 | M3 M4", sd = "up"),
+                vdd_load := rail("vdd", V, W),
+                load2 := row("M4 M3 | M4 M3", sd = "down"),
+                out_low := track(wire("out", [contacts(load2, "out"), O])),
+                x_low := track(wire("x", [contacts(load2, "x"), X])),
+                vdd2 := rail("vdd", contacts(load2, "vdd"), V, W, when = gf180),
+                vdd2 := rail(
+                    "vdd",
+                    contacts(load2, "vdd"),
+                    V,
+                    W,
+                    contact_rows = outer_rows,
+                    ring = vdd,
+                    when = not gf180,
+                ),
+                vss2 := rail("vss", S, R, contact_rows = outer_rows),
+                vss_strip := track(wire("vss", S, R)),
+                i3 := track(wire("inn", G, end()), wire("inp", inp_step, P)),
+                i2 := track(wire("inp", E, inp_step), wire("inn", end(), U)),
+                i1 := track(wire("inp", E, end()), wire("inn", inn_step, U)),
+                i0 := track(wire("inn", G, inn_step), wire("inp", end(), P)),
+                in_gates := track(
+                    wire("inp", [gate(left(pair1), "inp"), E]),
+                    wire("inn", [gate(left(pair1), "inn"), G]),
+                    wire("inp", [gate(right(pair1), "inp"), P]),
+                    wire("inn", [gate(right(pair1), "inn"), U]),
+                ),
+                pair1 := row("M1 M2 | M1 M2", sd = "down"),
+                x1 := track(wire("x", [contacts(pair1, "x"), X])),
+                out1 := track(wire("out", [contacts(pair1, "out"), O])),
+                tail1 := track(wire("tail", [contacts(pair1, "tail"), K, Q])),
+                vss_pair := rail("vss", S, R),
+                feed1 := track(
+                    wire("inp", E, gate(left(pair2), "inp", cuts = access_cuts)),
+                    wire("inn", gate(right(pair2), "inn", cuts = access_cuts), U),
+                ),
+                feed2 := track(
+                    wire("inn", gate(left(pair2), "inn", cuts = access_cuts), G),
+                    wire("inp", P, gate(right(pair2), "inp", cuts = access_cuts)),
+                ),
+                pair2 := row("M2 M1 | M2 M1", sd = "down"),
+                out2 := track(wire("out", [contacts(pair2, "out"), O])),
+                x2 := track(wire("x", [contacts(pair2, "x"), X])),
+                tail2 := track(wire("tail", [contacts(pair2, "tail"), K, T, Q])),
+                bias := row(
+                    "M5 M6 | M6 M5",
+                    above = [
+                        t_ibias := track(
+                            wire(
+                                "ibias",
+                                end(),
+                                gate(bias, "ibias"),
+                                end(),
+                                pin = True,
+                                why = """
+                                    ibias's pin, over the diode's gate strap: a strap takes no pin
+                                """,
+                            ),
+                        ),
+                    ],
+                    below = [t_tail_bias := track(wire("tail", [contacts(bias, "tail"), T]))],
+                    sd = "down",
+                ),
+                vss := rail("vss", contacts(bias, "vss"), S, R, pin = True, when = gf180),
+                vss := rail(
+                    "vss",
+                    contacts(bias, "vss"),
+                    S,
+                    R,
+                    contact_rows = outer_rows,
+                    ring = vss2,
+                    pin = True,
+                    when = not gf180,
+                ),
+            ],
+            straps = [
+                strap("x", contacts(load1, "x"), gate(load1, "x")),
+                strap("x", contacts(load2, "x"), gate(load2, "x")),
+                strap("ibias", contacts(bias, "ibias"), gate(bias, "ibias")),
+            ],
+            symmetry = [
+                mirror_x(
+                    nets = {"inp": "inn", "x": "out"},
+                    columns = {V: W, K: Q, S: R, E: U, G: P, X: O, T: T, inn_step: inp_step},
+                ),
+                half_turn(nets = {"x": "out"}, columns = {X: O}, within = [out_top, x_top]),
+                half_turn(nets = {"x": "out"}, columns = {X: O}, within = [out_low, x_low]),
+                half_turn(
+                    nets = {"inn": "inp"},
+                    columns = {E: U, G: P, inn_step: inp_step},
+                    within = [i3, i0],
+                ),
+                half_turn(nets = {"x": "out"}, columns = {X: O}, within = [x1, out1]),
+                half_turn(nets = {"x": "out"}, columns = {X: O}, within = [out2, x2]),
+            ],
+        ),
+    ],
+    statements = [
+        clear(load1, load2),
+        clear(pair1, pair2),
+        least_spaces(
+            nets = ["out", "x"],
+            layers = ["m3"],
+            why = """
+                x's and out's m3 columns either side of the axis at the relaxed space would cover
+                1.09 % of M1's and M2's gates, past the 1 % that the pair's no unrelated conductors
+                allows
+            """,
+            when = gf180,
+        ),
+        no_end_pads(
+            nets = ["out", "x"],
+            layers = ["m3"],
+            why = """
+                x's and out's m3 columns stand at the least space between M1's and M2's gates, with
+                no room for their end pads
+            """,
+            when = gf180,
+        ),
+        no_end_pads(
+            nets = ["out", "tail", "x"],
+            layers = ["m2"],
+            why = """
+                the ends of the collectors stacked over the upper pair row, whose end pads' rooms
+                stand the pair's rows past the 5 um that its matching allows; matching wins in a
+                low-offset OTA
+            """,
+            when = gf180,
+        ),
+        single_cuts(["out", "x"], when = gf180),
+        single_cuts(["tail"]),
+        single_cuts(["vss"], when = gf180),
+        single_cuts(["vdd"], when = not gf180),
+    ],
+)
