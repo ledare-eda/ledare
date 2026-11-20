@@ -309,16 +309,20 @@ impl<'a> Expander<'a> {
             })
             .collect();
         // Each contact of the row below that faces one of the row above,
-        // with no column between them: its via is the upper one's.
+        // with no column between them: its via is the upper one's. So too
+        // each gate strap of the row below that faces one of the row above:
+        // a contact shares with a contact, a gate strap with a gate strap,
+        // never one with the other.
         let mut shared: BTreeMap<usize, usize> = BTreeMap::new();
         for (k, lower) in taken.iter().enumerate() {
-            if !lower.sd || lower.side != Some(Side::Up) {
+            if !(lower.sd || lower.gate) || lower.side != Some(Side::Up) {
                 continue;
             }
             let w = window(lower.contact);
             if let Some(u) = taken.iter().position(|upper| {
                 let v = window(upper.contact);
-                upper.sd
+                upper.sd == lower.sd
+                    && upper.gate == lower.gate
                     && upper.side == Some(Side::Down)
                     && upper.band != lower.band
                     && group_of(upper) == group_of(lower)

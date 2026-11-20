@@ -1186,6 +1186,37 @@ provenance:
   row.pair: free_centre.stk:14:17: the bound of `pair`, as the rows place it
   row.ground: free_centre.stk:16:17: the bound of `ground`, as the rows place it
 
+== gate_facing_contact.stk
+nodes:
+  pin upper.outn.gate.0 source upper.outn.gate.0 native_area auto
+  via t_outn.outn/upper.outn.gate.0.via m1 to m2
+  pin lower.outn.sd.1 source lower.outn.sd.1 native_area auto
+  via t_outn.outn/lower.outn.sd.1.via m1 to m2
+segments:
+  t_outn.outn/upper.outn.gate.0.escape on m1: upper.outn.gate.0 down to t_outn.outn/upper.outn.gate.0.via
+  t_outn.outn/lower.outn.sd.1.escape on m1: lower.outn.sd.1 up to t_outn.outn/lower.outn.sd.1.via
+  t_outn.outn/upper.outn.gate.0-lower.outn.sd.1 on m2: t_outn.outn/upper.outn.gate.0.via right to t_outn.outn/lower.outn.sd.1.via
+accesses:
+  t_outn.outn/upper.outn.gate.0 of upper.outn.gate.0 at t_outn.outn/upper.outn.gate.0.via down, envelope []
+  t_outn.outn/lower.outn.sd.1 of lower.outn.sd.1 at t_outn.outn/lower.outn.sd.1.via up, envelope [t_outn.outn/lower.outn.sd.1.via]
+orders:
+  above(upper, t_outn)/row.upper/t_outn.outn/upper.outn.gate.0-lower.outn.sd.1: row.upper above t_outn.outn/upper.outn.gate.0-lower.outn.sd.1, own, labelled above(upper, t_outn)
+  above(t_outn, lower)/t_outn.outn/upper.outn.gate.0-lower.outn.sd.1/row.lower: t_outn.outn/upper.outn.gate.0-lower.outn.sd.1 above row.lower, own, labelled above(t_outn, lower)
+provenance:
+  upper.outn.gate.0: gate_facing_contact.stk:11:46: one of `upper`'s gate straps of "outn"
+  t_outn.outn/upper.outn.gate.0.via: gate_facing_contact.stk:11:46: the via of the wire of "outn" on `t_outn` over one of `upper`'s gate straps of "outn"
+  lower.outn.sd.1: gate_facing_contact.stk:11:67: one of `lower`'s contacts of "outn"
+  t_outn.outn/lower.outn.sd.1.via: gate_facing_contact.stk:11:67: the via of the wire of "outn" on `t_outn` over one of `lower`'s contacts of "outn"
+  t_outn.outn/upper.outn.gate.0.escape: gate_facing_contact.stk:11:46: the escape from one of `upper`'s gate straps of "outn" to the wire of "outn" on `t_outn`
+  t_outn.outn/lower.outn.sd.1.escape: gate_facing_contact.stk:11:67: the escape from one of `lower`'s contacts of "outn" to the wire of "outn" on `t_outn`
+  t_outn.outn/upper.outn.gate.0-lower.outn.sd.1: gate_facing_contact.stk:11:33: a piece of the wire of "outn" on `t_outn`
+  t_outn.outn/upper.outn.gate.0: gate_facing_contact.stk:11:46: the access from the wire of "outn" on `t_outn` to one of `upper`'s gate straps of "outn"
+  t_outn.outn/lower.outn.sd.1: gate_facing_contact.stk:11:67: the access from the wire of "outn" on `t_outn` to one of `lower`'s contacts of "outn"
+  above(upper, t_outn)/row.upper/t_outn.outn/upper.outn.gate.0-lower.outn.sd.1: gate_facing_contact.stk:11:17: the order of `t_outn` below `upper`, the nearest band above it in `rows`
+  above(t_outn, lower)/t_outn.outn/upper.outn.gate.0-lower.outn.sd.1/row.lower: gate_facing_contact.stk:11:17: the order of `t_outn` above `lower`, the nearest band below it in `rows`
+  row.upper: gate_facing_contact.stk:10:17: the bound of `upper`, as the rows place it
+  row.lower: gate_facing_contact.stk:12:17: the bound of `lower`, as the rows place it
+
 == gates.stk
 nodes:
   pin pair.inp.gate.1 source pair.inp.gate.1 native_area auto
@@ -1227,6 +1258,89 @@ provenance:
   row.tail: gates.stk:19:17: the bound of `tail`, as the rows place it
   row.pair: gates.stk:9:17: the bound of `pair`, as the rows place it
   native.ground.rail: gates.stk:24:17: the rail of `ground`, as the rows place it
+
+== gates_facing.stk
+nodes:
+  boundary bias_col.top on m3 side TOP
+  pin upper.bias.gate.0 source upper.bias.gate.0 native_area auto
+  via t_bias.bias/upper.bias.gate.0.via m1 to m2
+  pin lower.bias.gate.0 source lower.bias.gate.0 native_area auto
+  via bias_col@t_bias m2 to m3
+segments:
+  bias_col/t_bias-top on m3: bias_col@t_bias up to bias_col.top
+  t_bias.bias/upper.bias.gate.0.escape on m1: upper.bias.gate.0 down to t_bias.bias/upper.bias.gate.0.via
+  t_bias.bias/lower.bias.gate.0.escape on m1: lower.bias.gate.0 up to t_bias.bias/upper.bias.gate.0.via
+  t_bias.bias/upper.bias.gate.0-bias_col on m2: t_bias.bias/upper.bias.gate.0.via right to bias_col@t_bias
+accesses:
+  t_bias.bias/upper.bias.gate.0 of upper.bias.gate.0 at t_bias.bias/upper.bias.gate.0.via down, envelope []
+  t_bias.bias/lower.bias.gate.0 of lower.bias.gate.0 at t_bias.bias/upper.bias.gate.0.via up, envelope []
+exports:
+  bias at bias_col/t_bias-top
+orders:
+  above(upper, t_bias)/row.upper/t_bias.bias/upper.bias.gate.0-bias_col: row.upper above t_bias.bias/upper.bias.gate.0-bias_col, own, labelled above(upper, t_bias)
+  above(t_bias, lower)/t_bias.bias/upper.bias.gate.0-bias_col/row.lower: t_bias.bias/upper.bias.gate.0-bias_col above row.lower, own, labelled above(t_bias, lower)
+withins:
+  left_end(upper), bias_col, right_end(upper)/bias_col/t_bias-top: bias_col/t_bias-top within row.upper, by its points, labelled left_end(upper), bias_col, right_end(upper)
+provenance:
+  bias_col.top: gates_facing.stk:6:17: the end of `bias_col` at the cell's top edge
+  upper.bias.gate.0: gates_facing.stk:11:46: one of `upper`'s gate straps of "bias"
+  t_bias.bias/upper.bias.gate.0.via: gates_facing.stk:11:46: the via of the wire of "bias" on `t_bias` over one of `upper`'s gate straps of "bias" and the one of `lower`'s gate straps of "bias" that faces it
+  lower.bias.gate.0: gates_facing.stk:11:67: one of `lower`'s gate straps of "bias"
+  bias_col@t_bias: gates_facing.stk:11:88: the via where `bias_col` joins the wire of "bias" on `t_bias`
+  bias_col/t_bias-top: gates_facing.stk:6:17: a piece of `bias_col`
+  t_bias.bias/upper.bias.gate.0.escape: gates_facing.stk:11:46: the escape from one of `upper`'s gate straps of "bias" to the wire of "bias" on `t_bias`
+  t_bias.bias/lower.bias.gate.0.escape: gates_facing.stk:11:67: the escape from one of `lower`'s gate straps of "bias" to the wire of "bias" on `t_bias`
+  t_bias.bias/upper.bias.gate.0-bias_col: gates_facing.stk:11:33: a piece of the wire of "bias" on `t_bias`
+  t_bias.bias/upper.bias.gate.0: gates_facing.stk:11:46: the access from the wire of "bias" on `t_bias` to one of `upper`'s gate straps of "bias"
+  t_bias.bias/lower.bias.gate.0: gates_facing.stk:11:67: the access from the wire of "bias" on `t_bias` to one of `lower`'s gate straps of "bias"
+  above(upper, t_bias)/row.upper/t_bias.bias/upper.bias.gate.0-bias_col: gates_facing.stk:11:17: the order of `t_bias` below `upper`, the nearest band above it in `rows`
+  above(t_bias, lower)/t_bias.bias/upper.bias.gate.0-bias_col/row.lower: gates_facing.stk:11:17: the order of `t_bias` above `lower`, the nearest band below it in `rows`
+  left_end(upper), bias_col, right_end(upper)/bias_col/t_bias-top: gates_facing.stk:6:17: the hold of `bias_col` within the width of `upper`, as `columns` writes it between the band's ends
+  row.upper: gates_facing.stk:10:17: the bound of `upper`, as the rows place it
+  row.lower: gates_facing.stk:12:17: the bound of `lower`, as the rows place it
+
+== gates_facing_mirrored.stk
+nodes:
+  boundary bias_col.top on m3 side TOP
+  pin upper.bias.gate.0 source upper.bias.gate.0 native_area auto
+  via t_bias.bias/upper.bias.gate.0.via m1 to m2
+  pin lower.bias.gate.0 source lower.bias.gate.0 native_area auto
+  via bias_col@t_bias m2 to m3 on t_bias.bias/upper.bias.gate.0.via t_bias.bias/upper.bias.gate.0.via
+segments:
+  bias_col/t_bias-top on m3: bias_col@t_bias up to bias_col.top
+  t_bias.bias/upper.bias.gate.0.escape on m1: upper.bias.gate.0 down to t_bias.bias/upper.bias.gate.0.via
+  t_bias.bias/lower.bias.gate.0.escape on m1: lower.bias.gate.0 up to t_bias.bias/upper.bias.gate.0.via
+accesses:
+  t_bias.bias/upper.bias.gate.0 of upper.bias.gate.0 at t_bias.bias/upper.bias.gate.0.via down, envelope []
+  t_bias.bias/lower.bias.gate.0 of lower.bias.gate.0 at t_bias.bias/upper.bias.gate.0.via up, envelope []
+exports:
+  bias at bias_col/t_bias-top
+orders:
+  above(upper, t_bias)/row.upper/t_bias.bias/upper.bias.gate.0.via: row.upper above t_bias.bias/upper.bias.gate.0.via, own, labelled above(upper, t_bias)
+  above(t_bias, lower)/t_bias.bias/upper.bias.gate.0.via/row.lower: t_bias.bias/upper.bias.gate.0.via above row.lower, own, labelled above(t_bias, lower)
+correspondences:
+  mirror_x(nets = {"outp": "outn"}, columns = {bias_col: bias_col}): mirror_x about upper.bias.gate.0, upper.bias.gate.0
+    bias_col@t_bias ~ bias_col@t_bias
+    t_bias.bias/upper.bias.gate.0.via ~ t_bias.bias/upper.bias.gate.0.via
+withins:
+  left_end(upper), bias_col, right_end(upper)/bias_col/t_bias-top: bias_col/t_bias-top within row.upper, by its points, labelled left_end(upper), bias_col, right_end(upper)
+provenance:
+  bias_col.top: gates_facing_mirrored.stk:6:17: the end of `bias_col` at the cell's top edge
+  upper.bias.gate.0: gates_facing_mirrored.stk:11:47: one of `upper`'s gate straps of "bias"
+  t_bias.bias/upper.bias.gate.0.via: gates_facing_mirrored.stk:11:47: the via of the wire of "bias" on `t_bias` over one of `upper`'s gate straps of "bias" and the one of `lower`'s gate straps of "bias" that faces it
+  lower.bias.gate.0: gates_facing_mirrored.stk:11:68: one of `lower`'s gate straps of "bias"
+  bias_col@t_bias: gates_facing_mirrored.stk:11:89: the landing of `bias_col` on the wire of "bias" on `t_bias` among the sets in its brackets
+  bias_col/t_bias-top: gates_facing_mirrored.stk:6:17: a piece of `bias_col`
+  t_bias.bias/upper.bias.gate.0.escape: gates_facing_mirrored.stk:11:47: the escape from one of `upper`'s gate straps of "bias" to the wire of "bias" on `t_bias`
+  t_bias.bias/lower.bias.gate.0.escape: gates_facing_mirrored.stk:11:68: the escape from one of `lower`'s gate straps of "bias" to the wire of "bias" on `t_bias`
+  t_bias.bias/upper.bias.gate.0: gates_facing_mirrored.stk:11:47: the access from the wire of "bias" on `t_bias` to one of `upper`'s gate straps of "bias"
+  t_bias.bias/lower.bias.gate.0: gates_facing_mirrored.stk:11:68: the access from the wire of "bias" on `t_bias` to one of `lower`'s gate straps of "bias"
+  above(upper, t_bias)/row.upper/t_bias.bias/upper.bias.gate.0.via: gates_facing_mirrored.stk:11:17: the order of `t_bias` below `upper`, the nearest band above it in `rows`
+  above(t_bias, lower)/t_bias.bias/upper.bias.gate.0.via/row.lower: gates_facing_mirrored.stk:11:17: the order of `t_bias` above `lower`, the nearest band below it in `rows`
+  mirror_x(nets = {"outp": "outn"}, columns = {bias_col: bias_col}): gates_facing_mirrored.stk:16:17: the correspondence of a mirror_x
+  left_end(upper), bias_col, right_end(upper)/bias_col/t_bias-top: gates_facing_mirrored.stk:6:17: the hold of `bias_col` within the width of `upper`, as `columns` writes it between the band's ends
+  row.upper: gates_facing_mirrored.stk:10:17: the bound of `upper`, as the rows place it
+  row.lower: gates_facing_mirrored.stk:12:17: the bound of `lower`, as the rows place it
 
 == half_turn.stk
 nodes:
