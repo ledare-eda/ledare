@@ -38,6 +38,7 @@ fn least_spaces() -> Vec<Relaxation> {
         nets: vec!["a".into(), "c".into()],
         layers: vec!["m2".into()],
         why: "the least".into(),
+        at: Vec::new(),
     }]
 }
 

@@ -96,6 +96,7 @@ fn relaxed(kind: Relaxed, nets: &[&str], layers: &[&str], why: &str) -> Stated {
         nets: v(nets),
         layers: v(layers),
         why: why.into(),
+        at: Vec::new(),
     })
 }
 
@@ -2237,6 +2238,7 @@ mod as_written {
             nets,
             layers,
             why,
+            at: Value::Tuple(Vec::new()),
         }
     }
 

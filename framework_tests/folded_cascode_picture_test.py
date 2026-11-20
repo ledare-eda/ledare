@@ -86,22 +86,26 @@ PDK = "gf180mcuD"
 # a wire's but not its ends' pads, the second and the sixth are 60 and
 # 370 nm nearer. Since the completion takes any relation that keeps two
 # objects apart, wherever the picture draws them, the fifth is 1010 nm
-# nearer.
+# nearer. With the rooms of the end pads (decisions/authored_routing.md,
+# "The lowering keeps the room of the end pad ..."), the second, third,
+# fifth, seventh and the ninth to eleventh and last 5 to 1050 nm wider; as
+# the rooms read the metal at G13's far stations, the second, seventh and
+# ninth to eleventh 190 to 700 nm wider again.
 BLOCK_GAPS: tuple[Gap, ...] = (
     1015,
-    8505,
-    545,
+    9675,
+    610,
     510,
-    3525,
+    3530,
     750,
-    1905,
+    2225,
     925,
-    8050,
-    2455,
-    2990,
+    9800,
+    3190,
+    4555,
     570,
     1015,
-    1225,
+    1630,
 )
 
 
@@ -276,8 +280,10 @@ class BDrawTest(unittest.TestCase):
         # the wires' length; 82 are of pairs that that rule related not, 68
         # of them against the rows' own objects.
         digest, listed = completed_digest(self.result.completed)
-        self.assertEqual(len(self.result.completed), 176)
-        self.assertEqual(digest, "23de66adb874631a", listed)
+        # With the rooms of the end pads' own candidates, 611; 478 since the
+        # rooms read the metal at G13's far stations.
+        self.assertEqual(len(self.result.completed), 478)
+        self.assertEqual(digest, "5102f5c759bf0a9d", listed)
 
 
 class CRelabelTest(unittest.TestCase):

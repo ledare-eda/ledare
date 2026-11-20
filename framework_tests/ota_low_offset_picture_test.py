@@ -45,6 +45,7 @@ from ledare.layout.routing.renaming import (
     drawn,
     fingerprints,
     relabelled_fingerprints,
+    relabelled_statements,
     relabelling,
 )
 from ledare.pdk import pdk as pdks
@@ -122,8 +123,12 @@ COVERED = (
 # its runs and vias and the first pair's inputs' accesses. On sky130A:
 # the loads' collectors' vias against vdd's landings, by line on m1, and 4
 # of those at the crossing.
+# On gf180mcuD the rooms of the end pads add candidates of their own
+# (decisions/authored_routing.md, "The lowering keeps the room of the end
+# pad ..."), which the count and the digest pin with the rest: 100, and 86
+# since the rooms read the metal at G13's far stations.
 DRAWS = {
-    "gf180mcuD": (80, "24ec9d8b950d44a8"),
+    "gf180mcuD": (86, "42f1dd76491dbb04"),
     "sky130A": (34, "ce439bbf202d2e1e"),
 }
 
@@ -254,12 +259,14 @@ class OtaLowOffsetPictureTest(unittest.TestCase):
             layout = Layout(ota(p, pdk), pdk)
             native = place_ota_low_offset(layout)
             below, top = texts
+            # The techniques that name vias (`no_end_pads`' `at`) named as
+            # the relabelled picture names them.
             expansion = expand(
                 overlay(parse(below), parse(top)),
                 native,
                 name="ota_low_offset",
                 symmetry=symmetry,
-                techniques=techniques(LOWERED),
+                techniques=relabelled_statements(techniques(LOWERED), names),
             )
             draw(layout, expansion, native)
             return layout.cell.fingerprint()

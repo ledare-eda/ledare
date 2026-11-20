@@ -318,7 +318,10 @@ class Drawn:
     of the same metal that it kept; why it kept vias at one cut; the vias
     that statements of single or of two cuts name that its graph held,
     with the cuts that the single ones drew; the statements of
-    orders whose two objects it held; and what its discovery problem found
+    orders whose two objects it held; the rooms of the end pads that it
+    kept, each with its via, which it draws none of
+    (decisions/authored_routing.md, "The lowering keeps the room of the end
+    pad ..."); and what its discovery problem found
     (`Discovery`); its objective's levels at what it drew (`Objective`);
     the CP-SAT work of the passes that drew it, a drawing request's
     first request's before its own (`Work`); and each open choice's value
@@ -345,6 +348,7 @@ class Drawn:
     vias_found: frozenset[str] = frozenset()
     named_cuts: tuple[NamedCut, ...] = ()
     orders_found: tuple[Ordered, ...] = ()
+    end_rooms: tuple[tuple[str, Shape], ...] = ()
     discovery: Discovery = field(default_factory=Discovery)
     objective: Objective = field(default_factory=Objective)
     work: Work = field(default_factory=Work, compare=False)

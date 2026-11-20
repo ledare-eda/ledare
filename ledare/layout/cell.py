@@ -163,11 +163,16 @@ class TransistorRowRecord:
 
 @dataclass(frozen=True)
 class RelaxationStatement:
-    """A block's scoped reason for keeping a G13 minimum."""
+    """A block's scoped reason for keeping a G13 minimum: by nets and
+    layers, and, for a `no_end_pads` that names the routing's vias, by
+    those vias (`at`), whose cuts alone it covers (`Cell.named_cuts`);
+    empty for every cut of its nets and layers, and for every other
+    kind."""
 
     nets: tuple[str, ...]
     layers: tuple[str, ...]
     why: str
+    at: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -507,7 +512,7 @@ class Cell:
             )
         for stated in self.no_end_pads:
             geometry.no_end_pads.add(
-                nets=stated.nets, layers=stated.layers, why=stated.why
+                nets=stated.nets, layers=stated.layers, why=stated.why, at=stated.at
             )
         for stated in self.least_rows:
             geometry.least_rows.add(
@@ -798,7 +803,7 @@ def from_library(library: cell_pb2.Library) -> Cell:
                 for s in proto.geometry.least_widths
             ]
             cell.no_end_pads = [
-                RelaxationStatement(tuple(s.nets), tuple(s.layers), s.why)
+                RelaxationStatement(tuple(s.nets), tuple(s.layers), s.why, tuple(s.at))
                 for s in proto.geometry.no_end_pads
             ]
             cell.least_rows = [

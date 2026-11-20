@@ -1178,10 +1178,12 @@ fn a_disconnected_native_piece_gets_a_holder_order_and_unheld_geometry_gets_none
         let (forced, choices) = order_candidates(
             &mut cs,
             &[pad],
+            &[],
             &native,
             &Candidating {
                 tech: &tech,
                 ways: &Ordered::new(),
+                room_ways: &Ordered::new(),
                 spaced: &Asked::default(),
                 clustered: &Clusters::default(),
                 one: &one,
@@ -1259,10 +1261,12 @@ fn completion_forces_the_held_old_array_relation_and_leaves_unheld_cuts_alone() 
         let (forced, choices) = order_candidates(
             &mut c,
             &routed,
+            &[],
             &base,
             &Candidating {
                 tech: &tech,
                 ways: &Ordered::new(),
+                room_ways: &Ordered::new(),
                 spaced: &Asked::default(),
                 clustered: &clusters,
                 one: &|_, _| false,

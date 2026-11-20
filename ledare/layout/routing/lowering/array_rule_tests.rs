@@ -959,6 +959,7 @@ fn a_geometric_array_order_reaches_the_grid_boundary_before_the_gap_message() {
                 tech: &tech,
                 extents,
                 own: Ordered::new(),
+                rooms: Ordered::new(),
                 widened_by: &Ordered::new(),
                 objects: &Ordered::new(),
                 default_space: tech.grid(),

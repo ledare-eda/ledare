@@ -606,6 +606,18 @@ py_library(
 
 # Draws a block of two inverters on gf180mcuD and measures it twice.
 py_test(
+    name = "excepted_end_pads_test",
+    size = "small",
+    srcs = ["excepted_end_pads_test.py"],
+    deps = [
+        ":main",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+    ],
+)
+
+py_test(
     name = "gaps_alike_test",
     size = "small",
     srcs = ["gaps_alike_test.py"],

@@ -24,6 +24,7 @@ from ledare.layout.layout import (
     Ordered,
     at_least,
     auto,
+    no_end_pads,
     row,
     single_cuts,
     tap,
@@ -78,6 +79,10 @@ _AUTO = {"gf180mcuD": (685, 735), "sky130A": (655, 500)}
 
 def _placed(pdk: pdks.Pdk, gaps: Sequence[Gap]) -> tuple[Layout, NativeRows]:
     layout = Layout(_CASE.block(pdk), pdk)
+    # The rooms of the end pads move what the test measures, which
+    # is not their subject (decisions/authored_routing.md, "The
+    # lowering keeps the room of the end pad ...").
+    layout.state(no_end_pads(why="the test's subject isn't the rooms"))
     native = layout.place_rows(
         row("M1 | M1", name="upper", sd="down"),
         row("M5 M0 | M0 M5", name="tail", sd="down"),
@@ -699,6 +704,10 @@ class StepTest(unittest.TestCase):
     def drawn(self, pdk: pdks.Pdk, gaps: Sequence[Gap] = FREE) -> NativeRows:
         """The quad's rows drawn on ``pdk`` at ``gaps``."""
         layout = Layout(self.QUAD.block(pdk), pdk)
+        # The rooms of the end pads move what the test measures, which
+        # is not their subject (decisions/authored_routing.md, "The
+        # lowering keeps the room of the end pad ...").
+        layout.state(no_end_pads(why="the test's subject isn't the rooms"))
         native = layout.place_rows(
             tap("vdd", name="vdd"),
             row("M3 | M4", name="load", sd="down"),

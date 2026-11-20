@@ -100,10 +100,12 @@ class DoubleTailLayoutTest(unittest.TestCase):
         # switches (the procedural layout's, double_tail_procedural's, are
         # its test's). The pictures' area on
         # gf180mcuD is at G13's relaxed spaces, with the rooms that the
-        # pads' line ends stand along their lines, and with the orders that
-        # the lowering completes keeping their objects' own shapes apart
-        # alone (267.09 um^2 before).
-        areas = {"gf180mcuD": 260.94, "sky130A": 166.67}
+        # pads' line ends stand along their lines, with the orders that the
+        # lowering completes keeping their objects' own shapes apart alone,
+        # and with the room that the lowering keeps for G13's end pads on
+        # gf180mcuD (260.94 um^2 before those rooms, 267.09 before the
+        # orders kept their objects' own shapes apart).
+        areas = {"gf180mcuD": 280.13, "sky130A": 166.67}
         for pdk_name in double_tail_parameters.PROCESSES:
             pdk = pdks.load(pdk_name)
             with self.subTest(pdk=pdk_name):

@@ -15,14 +15,14 @@
 entries {
   name: "miller_ota gf180mcuD"
   drawn {
-    sha256: "71245335c8b8e1bc384af9b4d9483bc05390b272419bad109f4412214e38ea30"
-    shapes: 4613
+    sha256: "946918ca1e9ab9d190745235842d7bb619468f4947396b72a153ff7c2223ba48"
+    shapes: 4669
     pins: 11
     cells: 1
     bbox { x0: -12.2 y0: -0.33 x1: 57.81 y1: 34.72 }
-    description_sha256: "6e37dcbca79b2b4538b84166f71e5aa76bc0d1aee2d762f90d835beb9455e585"
-    pins_sha256: "3842336e661eead3131c5759f38e3606bbfb6978bee2acd46f8d3b5c1a26c5e2"
-    shapes_sha256: "504da11a40102fa84b5bdd6db91d2af05578b24ba0ec5174cac12b882d602507"
-    other_sha256: "5c713799300c51ac8e5e34ee1ec53f029c5ef86716cf77a4410f19c70938f1f9"
+    description_sha256: "e8c115dc8d5cf79c8c8caa9d255088edd85e055de2f79da3aa32e0be1f817231"
+    pins_sha256: "96ab4841dee3f02016b7e45bac5f0567515d82f7a3bb55dbd15137f21fdb1b5e"
+    shapes_sha256: "83a3da35bdd18b618925d9e9ffebecc2f90c907a2a02683ef6af4ccfc89ed94c"
+    other_sha256: "486ede214ec706ed559d94e3941c76c9f345fc79c426835318809025efb7e17f"
   }
 }

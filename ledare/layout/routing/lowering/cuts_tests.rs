@@ -553,6 +553,7 @@ fn matched_metal_keeps_least_drawn_and_stated_spacing() {
             nets: vec!["other".into()],
             layers: vec!["m2".into()],
             why: "least space".into(),
+            at: Vec::new(),
         };
         let spacings = [spacing];
         let relaxations = [least];

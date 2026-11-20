@@ -18,7 +18,7 @@ from unittest.mock import patch
 
 from ledare.layout import layout as layouts
 from ledare.layout.geometry import Rect, union_area
-from ledare.layout.layout import Layout, NativeRows, Routed, Snapshot
+from ledare.layout.layout import Layout, NativeRows, Routed, Snapshot, no_end_pads
 from ledare.layout.routing import Lack, Unproven
 from ledare.layout.routing import graph as core
 from ledare.layout.routing.lowered import DrawnGraph
@@ -621,6 +621,10 @@ class PadsTest(unittest.TestCase):
                 pdk = pdks.load(pdk_name)
                 case = CASES["latch"]
                 layout = Layout(case.block(pdk), pdk)
+                # The rooms of the end pads move what the test measures, which
+                # is not their subject (decisions/authored_routing.md, "The
+                # lowering keeps the room of the end pad ...").
+                layout.state(no_end_pads(why="the test's subject isn't the rooms"))
                 native = case.place(layout)
                 expanded = expand(
                     parse(case.picture(pdk_name)),

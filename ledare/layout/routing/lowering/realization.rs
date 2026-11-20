@@ -1065,6 +1065,7 @@ pub struct Drawing<'a> {
     pub chosen: &'a Ordered<String, usize>,
     pub chosen_of: &'a Ordered<String, (CutChoice, BTreeSet<String>)>,
     pub nets: &'a Ordered<String, String>,
+    pub end_rooms: &'a [Footprint],
 }
 
 /// What the lowering draws (`drawn_graph`), its footprints at the solved
@@ -1081,6 +1082,18 @@ pub struct Drawing<'a> {
 /// (`Error::Cell`).
 pub fn drawn_graph(given: &Drawing<'_>) -> Result<Drawn, Error> {
     check_exports(given)?;
+    // The rooms of the end pads where the solve put them, which it reports
+    // and draws none of.
+    let end_rooms = given
+        .end_rooms
+        .iter()
+        .map(|f| {
+            Ok((
+                f.owner.clone(),
+                f.shape(given.coordinates).map_err(Error::Layout)?,
+            ))
+        })
+        .collect::<Result<Vec<(String, Shape)>, Error>>()?;
     let mut sorted: Vec<&Footprint> = given.footprints.iter().collect();
     sorted.sort_by(|a, b| (&a.owner, &a.layer).cmp(&(&b.owner, &b.layer)));
     let drawn: Vec<(String, Shape)> = sorted
@@ -1207,6 +1220,7 @@ pub fn drawn_graph(given: &Drawing<'_>) -> Result<Drawn, Error> {
         vias_found: BTreeSet::new(),
         named_cuts: Vec::new(),
         orders_found: Vec::new(),
+        end_rooms,
         discovery: Discovery::default(),
         // Its pass's caller's: the objective's levels at the solve's point
         // (assembly's `objective_at`), the pads' sides that the solve took

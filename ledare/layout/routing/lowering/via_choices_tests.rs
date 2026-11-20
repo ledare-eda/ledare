@@ -543,6 +543,7 @@ fn a_drawing_finds_the_stated_vias_and_the_cuts_that_they_drew() {
         vias_found: BTreeSet::new(),
         named_cuts: vec![],
         orders_found: vec![],
+        end_rooms: vec![],
         discovery: Default::default(),
         objective: Default::default(),
         work: Default::default(),
@@ -554,7 +555,7 @@ fn a_drawing_finds_the_stated_vias_and_the_cuts_that_they_drew() {
         (cuts(&["v"]), cuts(&["u"])),
         (cuts(&["u", "zz"]), cuts(&[])),
     ] {
-        let d = drew(&tech, &drawn, &stated, &two);
+        let d = drew(&tech, &drawn, &stated, &two, &BTreeSet::new());
         let found: Vec<String> = d.vias_found.iter().map(|v| repr(v)).collect();
         let named: Vec<String> = d
             .named_cuts

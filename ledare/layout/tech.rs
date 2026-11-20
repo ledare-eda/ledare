@@ -642,6 +642,38 @@ impl Tech {
         Ok(&self.cut(cut)?.end_pad_layers)
     }
 
+    /// How far the pad that the PDK's end-pad guideline asks for at `cut`'s
+    /// end of a narrow line of `layer` reaches past the line's sides, and
+    /// past the cut along the line: the cut's end enclosure by `layer`,
+    /// which G13 draws (`relaxed_rules.end_pad_candidates_at_cut`) and the
+    /// lowering keeps room for (decisions/authored_routing.md, "The
+    /// lowering keeps the room of the end pad ..."). None where the
+    /// guideline asks for no pad on `layer` at `cut` (`end_pad_layers`).
+    pub fn end_pad_reach(&self, layer: &str, cut: &str) -> Result<Option<i64>> {
+        if !self.end_pad_layers(cut)?.iter().any(|l| l == layer) {
+            return Ok(None);
+        }
+        Ok(Some(self.enclosure(layer, cut)?.ends))
+    }
+
+    /// How far the lowering's room of an end pad on `layer` reaches past the
+    /// pad on every side (decisions/authored_routing.md, "The lowering keeps
+    /// the room of the end pad ..."): as far as G13's width pass widens each
+    /// edge of another net's least-wide line of `layer` toward the pad, as it
+    /// gives a line's free edges equal shares, half the relaxed width's
+    /// increase (`relaxed_width`) rounded up to the grid; 0 where the PDK
+    /// gives no relaxed width. A cell's box, beyond which no line widens,
+    /// holds the room less this.
+    pub fn end_room_growth(&self, layer: &str) -> Result<i64> {
+        let least = self.width(layer)?;
+        let Some(relaxed) = self.relaxed_width(layer)? else {
+            return Ok(0);
+        };
+        let grid = self.grid();
+        let half = (relaxed - least + 1).div_euclid(2);
+        Ok(-(-half).div_euclid(grid) * grid)
+    }
+
     pub fn is_cut(&self, layer: &str) -> bool {
         self.cuts.contains_key(layer)
     }

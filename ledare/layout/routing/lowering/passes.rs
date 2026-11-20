@@ -26,7 +26,7 @@
 //! none of the lowering's failures is a bug's, a panic, after which the
 //! program writes no result.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use assembly::{Built, How};
 use exact::Ordered;
@@ -662,11 +662,20 @@ fn drew_checked(
             Pass::Draw,
         )
     })?;
+    // Each via's net, as its drawn shapes have it.
+    let mut nets: HashMap<String, String> = HashMap::new();
+    for (owner, shape) in &drawn.shapes {
+        nets.entry(owner.clone())
+            .or_insert_with(|| shape.net.clone());
+    }
+    let pads = via_choices::end_pad_vias(request, graph, nodes, &nets, tech)
+        .map_err(|error| failed(chose(error), Pass::Draw))?;
     Ok(via_choices::drew(
         tech,
         drawn,
         stated,
         &via_choices::named_vias(request, graph),
+        &pads,
     ))
 }
 

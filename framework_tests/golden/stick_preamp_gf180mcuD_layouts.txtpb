@@ -15,14 +15,14 @@
 entries {
   name: "preamp gf180mcuD"
   drawn {
-    sha256: "3e5a93e299660a6b9aaeab5c0d42c63cdf4089850152acf86a2e88f25053f197"
-    shapes: 1327
+    sha256: "1af6ecfa1bb13216cbd402b9c04fefc6c048b3ddbcf878e4523f2ea3a4670773"
+    shapes: 1426
     pins: 9
     cells: 1
-    bbox { x0: -11.25 y0: -0.16 x1: 11.25 y1: 25.585 }
-    description_sha256: "b8227d3a44d79caf275d6cd6d34d9d84ee7cf89fd6cac1f1291396e2182e3bd5"
-    pins_sha256: "909d9dd185eace10735022f5063f93c178e95c4a0d098da38b7f0512f0fd8816"
-    shapes_sha256: "65ec506509f5a366e2f2cbf51bfeb6fc9554dfad5223dec68f16326268f7212a"
-    other_sha256: "bd4f18bd0472d2650fd9cea2a72ee461f1f331b1b7fa1224ff1ae322609c772f"
+    bbox { x0: -11.25 y0: -0.16 x1: 11.25 y1: 26.655 }
+    description_sha256: "80bf6364839dc24043bc53a4d1217f8d322d48167ffce94ad3e7258d1f9931ce"
+    pins_sha256: "72fa5b631baa6c22e157aba8bd6ec3b96ae694854dd232d5c80b36bd22b89e97"
+    shapes_sha256: "2f62a6418558a83e6990b097f7e5efa380c85a78857c2732c70c8680bf409ed1"
+    other_sha256: "169cf72e431fff66eae10ecc9c9e992bd726c430b808a31e96596a9ecd365258"
   }
 }

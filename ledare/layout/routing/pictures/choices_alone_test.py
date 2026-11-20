@@ -49,11 +49,15 @@ EVERY = frozenset({"groups", "orders", "gaps"})
 # needs no draw; each bucket strides over the choices that chosen() returns.
 CHOICE_BUCKETS = 24
 # The last field pins the active inventory (rooms, orders, free gaps). A
-# changed solve must not silently remove the individual-choice coverage.
+# changed solve must not silently remove the individual-choice coverage. On
+# gf180mcuD the rooms of the end pads add orders' candidates of their own
+# (decisions/authored_routing.md, "The lowering keeps the room of the end
+# pad ..."): the latch's 53 to 113 (119 before the rooms read the metal at
+# G13's far stations), the mirrored frames' 0 to 5.
 CASES = (
-    ("crossings", "latch", "gf180mcuD", True, EVERY, (12, 53, 0)),
+    ("crossings", "latch", "gf180mcuD", True, EVERY, (12, 113, 0)),
     ("crossings", "latch", "sky130A", True, EVERY, (12, 53, 0)),
-    ("frames", "mirrored gaps=auto", "gf180mcuD", False, EVERY, (10, 0, 3)),
+    ("frames", "mirrored gaps=auto", "gf180mcuD", False, EVERY, (10, 5, 3)),
     ("frames", "mirrored gaps=auto", "sky130A", False, EVERY, (10, 8, 3)),
     ("frames", "bottom gaps=at_least_2500_1000", "sky130A", False, EVERY, (27, 31, 9)),
     (

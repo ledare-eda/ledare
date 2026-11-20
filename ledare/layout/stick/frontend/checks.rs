@@ -2018,6 +2018,53 @@ impl<'a> Checker<'a> {
                         }
                     }
                 }
+                StatementKind::NoEndPads { nets, layers } => {
+                    for layer in layers {
+                        if !metals.contains(layer) {
+                            self.fail(range, format!("{layer:?} is none of the PDK's metals"));
+                        }
+                    }
+                    for o in statements {
+                        if std::ptr::eq(o, s) {
+                            break;
+                        }
+                        let StatementKind::NoEndPads { nets: n, layers: l } = &o.kind else {
+                            continue;
+                        };
+                        let nets_meet =
+                            nets.is_empty() || n.is_empty() || nets.iter().any(|x| n.contains(x));
+                        let layers_meet = layers.is_empty()
+                            || l.is_empty()
+                            || layers.iter().any(|x| l.contains(x));
+                        if nets_meet && layers_meet {
+                            self.fail(
+                                range,
+                                "another `no_end_pads` covers some of the same nets on the same \
+                                 layers: a line's end pads are released by one statement",
+                            );
+                        }
+                    }
+                    for net in nets {
+                        let image = self.facts.image(net);
+                        if image == net {
+                            continue;
+                        }
+                        let covered = statements.iter().any(|o| {
+                            matches!(&o.kind, StatementKind::NoEndPads { nets: n, layers: l }
+                                if same_layers(l) == same_layers(layers)
+                                    && (n.is_empty() || n.iter().any(|x| x == image)))
+                        });
+                        if !covered {
+                            self.fail(
+                                range,
+                                format!(
+                                    "{net:?}'s image under the schematic's pairs, {image:?}, needs \
+                                     the same `no_end_pads` on the same layers"
+                                ),
+                            );
+                        }
+                    }
+                }
                 StatementKind::SingleCuts { nets } => {
                     if nets.is_empty() {
                         self.fail(range, "this `single_cuts` names no net");

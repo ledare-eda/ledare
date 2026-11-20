@@ -25,6 +25,7 @@ from ledare.layout.layout import (
     capacitors,
     clear,
     frame,
+    no_end_pads,
     order,
     resistors,
     row,
@@ -432,6 +433,10 @@ def _placed(
     its picture draws it (`_RIGHT_OF_THE_RAIL`)."""
     loaded = pdks.load(pdk)
     layout = Layout(CASES[name].block(loaded), loaded)
+    # The rooms of the end pads move what the test measures, which
+    # is not their subject (decisions/authored_routing.md, "The
+    # lowering keeps the room of the end pad ...").
+    layout.state(no_end_pads(why="the test's subject isn't the rooms"))
     if single:
         layout.state(
             single_cuts(single, why="the test's subject is the frames, not the cuts")

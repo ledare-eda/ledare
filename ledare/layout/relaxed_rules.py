@@ -1313,58 +1313,6 @@ def room_findings(
     return result
 
 
-def _span_at(
-    rects: Sequence[Rect], center: int, station: int, vertical: bool
-) -> tuple[int, int] | None:
-    """The merged conductor span through a cut's centre at one station: one
-    whose edge is at the centre is through it, as the deck's span is, so
-    that a gate whose edge stands under its head's contact's centre is the
-    contact's line on either side of the cell's mirror axis."""
-    intervals = sorted(
-        (
-            (r.x0, r.x1) if vertical else (r.y0, r.y1)
-            for r in rects
-            if (r.y0 <= station < r.y1 if vertical else r.x0 <= station < r.x1)
-        )
-    )
-    merged: list[tuple[int, int]] = []
-    for low, high in intervals:
-        if merged and low <= merged[-1][1]:
-            merged[-1] = (merged[-1][0], max(high, merged[-1][1]))
-        else:
-            merged.append((low, high))
-    return next((span for span in merged if span[0] <= center <= span[1]), None)
-
-
-def _landing_components(
-    rects: Sequence[Rect], cut: Rect
-) -> tuple[tuple[Rect, ...], ...]:
-    """Connected metal polygons at a cut, as the end-pad guideline's deck
-    visits them."""
-    remaining = list(rects)
-    components: list[tuple[Rect, ...]] = []
-    while seed := next((r for r in remaining if r.overlaps(cut)), None):
-        remaining.remove(seed)
-        component = [seed]
-        pending = [seed]
-        while pending:
-            near = pending.pop()
-            joined = [
-                r
-                for r in remaining
-                if r.x0 <= near.x1
-                and near.x0 <= r.x1
-                and r.y0 <= near.y1
-                and near.y0 <= r.y1
-            ]
-            for rect in joined:
-                remaining.remove(rect)
-                component.append(rect)
-                pending.append(rect)
-        components.append(tuple(component))
-    return tuple(components)
-
-
 def end_pad_candidates_at_cut(
     tech: Tech, cut: Shape, shapes: Sequence[Shape]
 ) -> list[tuple[Shape, Shape]]:
@@ -1372,7 +1320,10 @@ def end_pad_candidates_at_cut(
     reads them, on the conductors that it names for the cut
     (`Tech.end_pad_layers`), each with the pad that it asks for there:
     the end of a line at most twice the cut's width, widened by the cut's
-    end enclosure on each side, and about the cut."""
+    end enclosure on each side, and about the cut. The reading is the crate
+    `end_pads`' (`Tech.end_pad_candidates`), which the routing lowering's
+    rooms of the end pads read too (decisions/authored_routing.md, "The
+    lowering keeps the room of the end pad ...")."""
     result: list[tuple[Shape, Shape]] = []
     for layer in tech.end_pad_layers(cut.layer):
         connected = [
@@ -1380,81 +1331,8 @@ def end_pad_candidates_at_cut(
             for shape in shapes
             if shape.layer == layer and shape.net == cut.net
         ]
-        c = cut.rect
-        excess = tech.enclosure(layer, cut.layer).ends
-        for rects in _landing_components(connected, c):
-            for vertical in (True, False):
-                center = c.cx if vertical else c.cy
-                at = c.cy if vertical else c.cx
-                first = c.y0 - 500 if vertical else c.x0 - 500
-                last = c.y1 + 500 if vertical else c.x1 + 500
-                near = _span_at(rects, center, at, vertical)
-                remote = [
-                    _span_at(rects, center, first, vertical),
-                    _span_at(rects, center, last, vertical),
-                ]
-                if near is None or sum(span is not None for span in remote) != 1:
-                    continue
-                span = next(span for span in remote if span is not None)
-                assert span is not None
-                cut_width = c.width if vertical else c.height
-                if span[1] - span[0] > 2 * cut_width:
-                    continue
-                if span[0] - near[0] >= excess and near[1] - span[1] >= excess:
-                    continue
-                # The far side must end within 150 nm of the cut, as the
-                # package's end-landing reading requires.
-                continuing_after = remote[0] is not None
-                if vertical:
-                    corridor = (
-                        Rect(c.x0 - 1000, c.y1 + 150, c.x1 + 1000, c.y1 + 500)
-                        if continuing_after
-                        else Rect(c.x0 - 1000, c.y0 - 500, c.x1 + 1000, c.y0 - 150)
-                    )
-                    line_rect = Rect(
-                        span[0],
-                        min(c.y0, first if continuing_after else last),
-                        span[1],
-                        max(c.y1, first if continuing_after else last),
-                    )
-                    pad_rect = Rect(
-                        span[0] - excess,
-                        c.y0 - excess,
-                        span[1] + excess,
-                        c.y1 + excess,
-                    )
-                else:
-                    corridor = (
-                        Rect(c.x1 + 150, c.y0 - 1000, c.x1 + 500, c.y1 + 1000)
-                        if continuing_after
-                        else Rect(c.x0 - 500, c.y0 - 1000, c.x0 - 150, c.y1 + 1000)
-                    )
-                    line_rect = Rect(
-                        min(c.x0, first if continuing_after else last),
-                        span[0],
-                        max(c.x1, first if continuing_after else last),
-                        span[1],
-                    )
-                    pad_rect = Rect(
-                        c.x0 - excess,
-                        span[0] - excess,
-                        c.x1 + excess,
-                        span[1] + excess,
-                    )
-                if any(rect.overlaps(corridor) for rect in rects):
-                    continue
-                least = tech.width(layer)
-                if pad_rect.width < least:
-                    pad_rect = Rect.centered(
-                        pad_rect.cx, pad_rect.cy, least, pad_rect.height
-                    )
-                if pad_rect.height < least:
-                    pad_rect = Rect.centered(
-                        pad_rect.cx, pad_rect.cy, pad_rect.width, least
-                    )
-                result.append(
-                    (Shape(layer, line_rect, cut.net), Shape(layer, pad_rect, cut.net))
-                )
+        for line, pad in tech.end_pad_candidates(cut.layer, cut.rect, layer, connected):
+            result.append((Shape(layer, line, cut.net), Shape(layer, pad, cut.net)))
     return result
 
 
@@ -1752,6 +1630,28 @@ def _signature(pad: Shape, fills: Sequence[Shape]) -> tuple[object, ...]:
     return pad.layer, pad.rect.width, pad.rect.height, min(views)
 
 
+def covers(
+    statement: NoEndPads | NoNotchFill | LeastEnclosures,
+    line: Shape,
+    cut: Shape | None,
+    cut_vias: Mapping[tuple[str, Rect], str] | None,
+) -> bool:
+    """Whether `statement` covers the end of `line` at `cut`: by the line's
+    net and layer, and, where it names vias (`NoEndPads.at`), by the via
+    that drew the cut, which `cut_vias` gives by the cut's layer and
+    rectangle (decisions/authored_routing.md, "The lowering keeps the room
+    of the end pad ...")."""
+    at = statement.at if isinstance(statement, NoEndPads) else ()
+    return (
+        (not statement.nets or line.net in statement.nets)
+        and (not statement.layers or line.layer in statement.layers)
+        and (
+            not at
+            or (cut is not None and (cut_vias or {}).get((cut.layer, cut.rect)) in at)
+        )
+    )
+
+
 def end_pads(
     tech: Tech,
     cuts: Sequence[Shape],
@@ -1768,6 +1668,7 @@ def end_pads(
     stated_why: str = STATED_PADS,
     keep_pins: bool = False,
     match_pads: bool = False,
+    cut_vias: Mapping[tuple[str, Rect], str] | None = None,
 ) -> list[EndPad]:
     """The end pads that `cuts` take among `obstacles`, at the ends of
     narrow lines (`end_pad_candidates_at_cut`), or the pads of another
@@ -1804,7 +1705,10 @@ def end_pads(
     (`_match_fills`). A cut whose line a `no_end_pads`
     statement covers, or a `least_enclosures` one for the relaxed
     enclosures (`stated_why`), by its net and conductor, takes none, and
-    nor does its mirror image; one that a `no_notch_fill` statement covers
+    nor does its mirror image, of a `no_end_pads` that names vias (`at`)
+    only a cut that one of them drew, by `cut_vias`, each routing via's
+    cuts by their layer and rectangle, as the lowering named them
+    (`Cell.named_cuts`); one that a `no_notch_fill` statement covers
     takes no pad that needs a fill. Where `keep_pins`, as for the relaxed
     enclosures, no pad or fill overlaps a pin of its net on its layer
     (`ON_PIN`): what a parent lands on stays as drawn, as a child's
@@ -1827,13 +1731,11 @@ def end_pads(
         return cut, line.layer, line.rect.height > line.rect.width
 
     def stated(
-        line: Shape, statements: Sequence[NoEndPads | NoNotchFill | LeastEnclosures]
+        line: Shape,
+        statements: Sequence[NoEndPads | NoNotchFill | LeastEnclosures],
+        cut: Shape | None = None,
     ) -> bool:
-        return any(
-            (not s.nets or line.net in s.nets)
-            and (not s.layers or line.layer in s.layers)
-            for s in statements
-        )
+        return any(covers(s, line, cut, cut_vias) for s in statements)
 
     for _ in range(4):
         found = [
@@ -1874,7 +1776,7 @@ def end_pads(
             if len(group) == 1 and images.get(cut.net, cut.net) != cut.net:
                 decided[key(cut, line)] = EndPad(cut, line, None, NO_IMAGE_PAD)
                 continue
-            if any(stated(member[1], no_end_pads) for member in group):
+            if any(stated(member[1], no_end_pads, member[0]) for member in group):
                 for c, l, _ in group:
                     decided[key(c, l)] = EndPad(c, l, None, stated_why)
                 continue

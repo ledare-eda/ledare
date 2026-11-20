@@ -60,6 +60,7 @@ from ledare.layout.layout import (
     Snapshot,
     auto,
     frame,
+    no_end_pads,
     order,
     row,
     side,
@@ -711,8 +712,13 @@ class RequestsTest(unittest.TestCase):
         # each, the same in both passes, the last of the landing's with the
         # collector's bus naming the bus's end that faces it; and the decide
         # pass's selection, the two landings held apart on via2 and tight on
-        # via1, with those two layers' gaps.
+        # via1, with those two layers' gaps. The rooms of the end pads,
+        # which add candidates of their own, are released: the test's
+        # subject is the report (decisions/authored_routing.md, "The
+        # lowering keeps the room of the end pad ...").
         given = _picture("widths", "neighbours", "gf180mcuD")
+        released = no_end_pads(why="the test's subject is the discovery's report")
+        given = dataclasses.replace(given, snapshot=given.snapshot.state(released))
         arguments = (given.snapshot, given.graph, given.pins, given.objects)
         request = lowered.request_of(*arguments)
         first = lowered.first(request)
@@ -1101,8 +1107,15 @@ class StatedBackTest(unittest.TestCase):
         # the solve's: the report gives the key once, with the side that
         # all its pads stand on of all the item's shapes, which the way
         # back requires of a key; stated back, the cell is the same
-        # (`assert_stated_back`).
-        derived, _ = self.assert_stated_back(_picture("crossings", "quad", "gf180mcuD"))
+        # (`assert_stated_back`). The rooms of the end pads, which orders
+        # keep apart, would keep the pads apart too, which leaves no side
+        # to choose: the test states them released, as its subject is the
+        # sides (decisions/authored_routing.md, "The lowering keeps the
+        # room of the end pad ...").
+        given = _picture("crossings", "quad", "gf180mcuD")
+        released = no_end_pads(why="the test's subject is the pads' sides")
+        given = dataclasses.replace(given, snapshot=given.snapshot.state(released))
+        derived, _ = self.assert_stated_back(given)
         keys = [(s.via, s.layer, s.other) for s in derived.choices.sides]
         self.assertEqual(len(keys), len(set(keys)))
         self.assertIn(

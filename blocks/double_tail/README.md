@@ -693,6 +693,19 @@ before; gf180mcuD's take them. As the double tail's layout, it passed the
 unchanged spec after layout on both PDKs, before the dummy switches (the
 qualification); its block's suite reruns the nominal part of it.
 
+On gf180mcuD the lowering keeps the room of DMF.5's end pads at its vias' cuts
+([decisions](../../docs/decisions/authored_routing.md#routing-statements), "The
+lowering keeps the room of the end pad ..."). The procedural layout's clkb drop,
+whose via stands between the ground's tap row and the input row, keeps its room
+on m2 there, which stands the two rows 0.12 µm further apart than their least:
+the input pair's sources, on tail1, then stand 0.51 µm from the tap row, past
+the 0.39 µm of a tap row stacked beside their row (GF180MCU 14.3.4 item 3, a
+guideline). The gap pinned at the least can't hold the room, and at 150 nm, the
+least that holds it, the sources stand 0.44 µm off; releasing the drop's room
+(`no_end_pads` at its vias) would keep them at 0.39 µm, but leave the drop
+without its pads. The block declines the two sources (`_PROCEDURAL_FAR_SOURCES`
+in `BUILD.bazel`); the latch-up tap distance still holds them.
+
 ### Plain pair or quad
 
 The first layout, the rows engine's, offered the input pair as a cross-coupled

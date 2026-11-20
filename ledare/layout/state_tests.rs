@@ -297,6 +297,18 @@ fn relaxed(kind: Relaxed, nets: &[&str], layers: &[&str], why: &str) -> Stated {
         nets: v(nets),
         layers: v(layers),
         why: why.into(),
+        at: Vec::new(),
+    })
+}
+
+/// A `no_end_pads` of `nets` on `layers` at the routing's vias `at`.
+fn no_end_pads_at(nets: &[&str], layers: &[&str], at: &[&str], why: &str) -> Stated {
+    Stated::Relaxation(Relaxation {
+        kind: Relaxed::NoEndPads,
+        nets: v(nets),
+        layers: v(layers),
+        why: why.into(),
+        at: v(at),
     })
 }
 
@@ -958,6 +970,36 @@ fn relaxations_name_nets_and_layers_and_cover_each_line_once() {
     ] {
         assert_eq!(problem(&at, std::slice::from_ref(&t_m3), &[statement]), "");
     }
+    // Two `no_end_pads` that name vias cover the same lines only at a via
+    // of both.
+    let at_v1 = no_end_pads_at(&["t"], &["m3"], &["v1"], "w");
+    assert_eq!(
+        problem(
+            &at,
+            std::slice::from_ref(&at_v1),
+            &[no_end_pads_at(&["t"], &["m3"], &["v2"], "v")]
+        ),
+        ""
+    );
+    let at_both = no_end_pads_at(&["t"], &["m3"], &["v1", "v2"], "v");
+    assert_eq!(
+        problem(
+            &at,
+            std::slice::from_ref(&at_v1),
+            std::slice::from_ref(&at_both)
+        ),
+        format!("blk: {at_both}: {at_v1} covers t's lines on m3 too")
+    );
+    // One that names no via covers every via's.
+    let whole = relaxed(Relaxed::NoEndPads, &["t"], &["m3"], "v");
+    assert_eq!(
+        problem(
+            &at,
+            std::slice::from_ref(&at_v1),
+            std::slice::from_ref(&whole)
+        ),
+        format!("blk: {whole}: {at_v1} covers t's lines on m3 too")
+    );
 }
 
 #[test]

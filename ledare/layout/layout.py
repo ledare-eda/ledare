@@ -577,10 +577,15 @@ def no_end_pads(
     *,
     layers: str | Sequence[str] = (),
     why: str,
+    at: str | Sequence[str] = (),
 ) -> NoEndPads:
-    """State why these nets or layers omit G13 route end pads."""
+    """State why these nets or layers omit G13 route end pads, and the
+    room that the routing lowering keeps for them; with `at`, only the
+    cuts of the routing's vias that it names, by name, as `single_cuts`
+    names them (decisions/authored_routing.md, "The lowering keeps the
+    room of the end pad ...")."""
     on, metals = techniques.relaxation_scope(nets, layers)
-    return _written(NoEndPads(on, metals, why))
+    return _written(NoEndPads(on, metals, why, techniques.no_end_pad_vias(at)))
 
 
 def no_notch_fill(
@@ -1084,7 +1089,9 @@ class Routed:
     the cuts that they drew; the statements of orders whose two objects it
     held; and each open choice's value as it drew it, its rooms' ways and
     the orders that it took among them (`choices.Choices`), none where no
-    lowering made it."""
+    lowering made it; and the rooms that it kept for G13's end pads at its
+    vias' cuts (decisions/authored_routing.md, "The lowering keeps the room
+    of the end pad ..."), whose pads the cell's box holds."""
 
     snapshot: Snapshot
     shapes: tuple[Shape, ...]
@@ -1097,6 +1104,7 @@ class Routed:
     named_cuts: tuple[NamedCut, ...] = ()
     orders_found: tuple[Ordered, ...] = ()
     choices: Choices = field(default_factory=Choices)
+    end_rooms: tuple[Shape, ...] = ()
 
 
 class Layout:
@@ -1173,6 +1181,13 @@ class Layout:
         self._vias_found: set[str] = set()
         self._orders_found: set[Ordered] = set()
         self._named_cuts: list[NamedCut] = []
+        # The pads of the rooms that the lowerings kept for G13's end pads,
+        # each room less what it keeps for a line that G13 widens toward
+        # the pad (`Tech.end_room_growth`): the box that G13 reads holds
+        # them, and so does what a later lowering reads as drawn, on every
+        # side, a boundary's or not (decisions/authored_routing.md, "The
+        # lowering keeps the room of the end pad ...").
+        self._reserved_pads: list[Rect] = []
         # Additions made by G13 after all ordinary drawing is present.
         self._relaxed_lines: list[relaxed_rules.Widening] = []
         self._end_pads: list[relaxed_rules.EndPad] = []
@@ -1513,7 +1528,7 @@ class Layout:
         draws nothing into the layout; its caller applies what it drew
         (`apply`)."""
         try:
-            extent: Rect | None = self._extent()
+            extent: Rect | None = self._held(self._extent())
         except LayoutError:
             extent = None  # nothing drawn yet
         # The layout's rules with its own options as they stand, which a
@@ -1593,6 +1608,10 @@ class Layout:
         self._vias_found |= routed.vias_found
         self._orders_found.update(routed.orders_found)
         self._named_cuts += routed.named_cuts
+        for room in routed.end_rooms:
+            by = self.tech.end_room_growth(room.layer)
+            r = room.rect
+            self._reserved_pads.append(Rect(r.x0 + by, r.y0 + by, r.x1 - by, r.y1 - by))
 
     def state(self, *statements: Stated) -> None:
         """States techniques of the routing on the native rows
@@ -2450,6 +2469,11 @@ class Layout:
                 rect = Rect(x - wide // 2, box.y0, x - wide // 2 + wide, box.y1)
                 shapes.append(Shape(layer, rect, net))
         return shapes
+
+    def _held(self, box: Rect) -> Rect:
+        """`box` with the pads of the rooms that the lowerings kept for G13's
+        end pads (`_reserved_pads`), which it holds on every side."""
+        return Rect.bounding([box, *self._reserved_pads])
 
     def _extent(self) -> Rect:
         """The bounding box of everything drawn so far, columns included."""
@@ -3360,7 +3384,7 @@ class Layout:
         # finally stand, which the sign-off table names.
         self.cell.gaps_alike = _gaps_alike(self.native_rows, self._stated)
         self.cell.no_end_pads = [
-            RelaxationStatement(s.nets, s.layers, s.why)
+            RelaxationStatement(s.nets, s.layers, s.why, s.at)
             for s in self._stated
             if isinstance(s, NoEndPads)
         ]
@@ -3444,9 +3468,14 @@ class Layout:
         ] + self._unrelated_metal_gates()
         widths = tuple(s for s in self._stated if isinstance(s, LeastWidths))
         pads = tuple(s for s in self._stated if isinstance(s, NoEndPads))
+        # The routing's vias' cuts that statements name, by their layer and
+        # rectangle, which a `no_end_pads` that names vias covers alone.
+        cut_vias = {
+            (named.cut.layer, named.cut.rect): named.via for named in self._named_cuts
+        }
         unfilled = tuple(s for s in self._stated if isinstance(s, NoNotchFill))
         lines = relaxed_rules.least_width_lines(self.tech, self.cell.shapes)
-        box = self.cell.bbox
+        box = self._held(self.cell.bbox)
         outcomes: list[relaxed_rules.WidthOutcome] = []
         spaces = tuple(s for s in self._stated if isinstance(s, LeastSpaces))
         self._relaxed_lines = relaxed_rules.widen_lines(
@@ -3548,6 +3577,7 @@ class Layout:
             matched_groups=matched_groups,
             no_end_pads=pads,
             no_notch_fill=unfilled,
+            cut_vias=cut_vias,
         )
         for outcome in self._end_pads:
             if outcome.pad is not None:
@@ -3561,14 +3591,13 @@ class Layout:
                     )
 
         def stated_why(
-            line: Shape, statements: Sequence[NoEndPads | NoNotchFill]
+            cut: Shape, line: Shape, statements: Sequence[NoEndPads | NoNotchFill]
         ) -> str:
             return next(
                 (
                     s.why
                     for s in statements
-                    if (not s.nets or line.net in s.nets)
-                    and (not s.layers or line.layer in s.layers)
+                    if relaxed_rules.covers(s, line, cut, cut_vias)
                 ),
                 "",
             )
@@ -3579,9 +3608,9 @@ class Layout:
                 outcome.line.layer,
                 outcome.pad is not None,
                 "" if outcome.why == relaxed_rules.STATED_PADS else outcome.why,
-                stated_why(outcome.line, pads)
+                stated_why(outcome.cut, outcome.line, pads)
                 if outcome.why == relaxed_rules.STATED_PADS
-                else stated_why(outcome.line, unfilled)
+                else stated_why(outcome.cut, outcome.line, unfilled)
                 if outcome.why == relaxed_rules.STATED_FILL
                 else "",
             )
@@ -3734,6 +3763,15 @@ class Layout:
             if missing:
                 problems.append(
                     f"{two}: {' and '.join(missing)} "
+                    f"{'is' if len(missing) == 1 else 'are'} no via of the layout's "
+                    "routing: name the vias as its routing names them, and again "
+                    "after an edit renames them"
+                )
+        for pads in (s for s in self._stated if isinstance(s, NoEndPads)):
+            missing = [v for v in pads.at if v not in self._vias_found]
+            if missing:
+                problems.append(
+                    f"{pads}: {' and '.join(missing)} "
                     f"{'is' if len(missing) == 1 else 'are'} no via of the layout's "
                     "routing: name the vias as its routing names them, and again "
                     "after an edit renames them"

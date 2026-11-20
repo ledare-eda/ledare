@@ -138,7 +138,7 @@ class ChoiceBucketsTest(unittest.TestCase):
                         previous.intersection(drawn), "choice shared by shards"
                     )
                     previous.update(drawn)
-                self.assertEqual(len(expected), 394)
+                self.assertEqual(len(expected), 459)
                 self.assertEqual(previous, set(expected))
 
     def test_buckets_follow_the_reported_length_and_original_gap_indices(self) -> None:

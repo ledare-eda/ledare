@@ -1089,6 +1089,17 @@ fn drawn_of(message: &lowering::Drawn, field: &str) -> Result<Drawn, String> {
             ))
         })
         .collect::<Result<Vec<(String, Shape)>, String>>()?;
+    let end_rooms = message
+        .end_rooms
+        .iter()
+        .enumerate()
+        .map(|(i, o)| {
+            Ok((
+                o.owner.clone(),
+                held(o.shape.as_option(), &format!("{field}.end_rooms[{i}]"))?,
+            ))
+        })
+        .collect::<Result<Vec<(String, Shape)>, String>>()?;
     let access_bounds = message
         .access_bounds
         .iter()
@@ -1179,6 +1190,7 @@ fn drawn_of(message: &lowering::Drawn, field: &str) -> Result<Drawn, String> {
         vias_found: vias_found.into_iter().collect(),
         named_cuts,
         orders_found,
+        end_rooms,
         discovery,
         objective: objective_of(objective),
         work,

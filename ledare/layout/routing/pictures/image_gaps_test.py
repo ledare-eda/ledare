@@ -27,6 +27,7 @@ from ledare.layout.layout import (
     alike,
     at_least,
     auto,
+    no_end_pads,
     row,
     tap,
 )
@@ -83,6 +84,10 @@ def _block(pdk: pdks.Pdk) -> Block:
 
 def _placed(pdk: pdks.Pdk, gaps: Sequence[Gap] = (auto,) * 4) -> Layout:
     layout = Layout(_block(pdk), pdk)
+    # The rooms of the end pads move what the test measures, which
+    # is not their subject (decisions/authored_routing.md, "The
+    # lowering keeps the room of the end pad ...").
+    layout.state(no_end_pads(why="the test's subject isn't the rooms"))
     layout.place_rows(
         row("M1 M1 M1 M1", name="a", sd="down"),
         row("M2 M2 M2 M2", name="b", sd="up"),

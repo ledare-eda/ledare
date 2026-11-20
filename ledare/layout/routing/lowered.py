@@ -196,6 +196,10 @@ class DrawnGraph:
     # routing.md gives for its kind ("The lowering's choices and their
     # statements"); none where no lowering made it, as a test's own.
     choices: Choices = field(default_factory=Choices, kw_only=True)
+    # The rooms of the end pads that it kept, each with its via, which it
+    # drew none of (decisions/authored_routing.md, "The lowering keeps the
+    # room of the end pad ..."): G13 draws the pads, in `Layout.finish`.
+    end_rooms: tuple[tuple[str, Shape], ...] = field(default=(), kw_only=True)
 
 
 def apply_lowering(
@@ -502,11 +506,13 @@ def _drawn_graph(drawn: Drawn, snapshot: Snapshot) -> DrawnGraph:
             drawn.named_cuts,
             drawn.orders_found,
             choices=drawn.choices,
+            end_rooms=tuple(shape for _, shape in drawn.end_rooms),
         ),
         limits=drawn.limits,
         objective=drawn.objective,
         work=drawn.work,
         choices=drawn.choices,
+        end_rooms=drawn.end_rooms,
     )
 
 

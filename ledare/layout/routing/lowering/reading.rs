@@ -90,7 +90,8 @@ impl From<tech::Error> for Error {
 /// landings' tracks; the vias whose pads a segment or a track joins; the
 /// rails' pins; the segments that meet each point, by its alias; the pins
 /// whose native metal meets its layer's area, each with its layer; the
-/// spacings for `finish`; and the spaces that they ask.
+/// spacings for `finish`; the spaces that they ask; and the block's
+/// `no_end_pads` statements, which release the room of the end pads.
 pub struct Read<'a> {
     pub request: &'a Request,
     pub tech: &'a Tech,
@@ -118,6 +119,23 @@ pub struct Read<'a> {
     pub native_area: BTreeSet<(String, String)>,
     pub kept: Vec<Spaced>,
     pub spaced: Asked,
+    pub no_end_pads: Vec<Relaxation>,
+}
+
+impl Read<'_> {
+    /// Whether the block's `no_end_pads` statements release the room of
+    /// the end pads of via `via`, of net `net`, on `layer`, which the
+    /// lowering keeps otherwise (decisions/authored_routing.md, "The
+    /// lowering keeps the room of the end pad ..."): one that names the
+    /// net, or no nets, on the layer, or on every layer, and the via, or no
+    /// vias.
+    pub fn releases_end_pads(&self, via: &str, net: &str, layer: &str) -> bool {
+        self.no_end_pads.iter().any(|s| {
+            (s.nets.is_empty() || s.nets.iter().any(|n| n == net))
+                && (s.layers.is_empty() || s.layers.iter().any(|l| l == layer))
+                && (s.at.is_empty() || s.at.iter().any(|v| v == via))
+        })
+    }
 }
 
 /// What moves with a lowering's native rows (`RowsHeld`): the rows as
@@ -244,7 +262,23 @@ pub fn read<'a>(
             _ => None,
         })
         .collect();
-    let spaced = spacings::spaces_asked(tech, &graph.spacings, &least_spaces)?;
+    let mut spaced = spacings::spaces_asked(tech, &graph.spacings, &least_spaces)?;
+    spaced.shields = request
+        .stated
+        .iter()
+        .filter_map(|s| match s {
+            Stated::Shielded(shield) => Some((shield.net.clone(), shield.by.clone())),
+            _ => None,
+        })
+        .collect();
+    let no_end_pads: Vec<Relaxation> = request
+        .stated
+        .iter()
+        .filter_map(|s| match s {
+            Stated::Relaxation(r) if r.kind == Relaxed::NoEndPads => Some(r.clone()),
+            _ => None,
+        })
+        .collect();
     let native_area = native_area(tech, &graph, &terminals, &base_shapes)?;
     Ok(Read {
         request,
@@ -273,6 +307,7 @@ pub fn read<'a>(
         native_area,
         kept,
         spaced,
+        no_end_pads,
     })
 }
 

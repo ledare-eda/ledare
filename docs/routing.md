@@ -119,15 +119,20 @@ when the circuit needs it. At a route-end cut, the same pass adds the PDK's end
 pad when it fits, filling the notch that it would leave beside more of the
 wire's net; a block can state `no_end_pads(nets=..., layers=..., why=...)`, or
 `no_notch_fill(...)` for the pads that need a fill, for a justified exception.
-The pass also grows a cut's metal past its least enclosure, except over a pin of
-its net, and lengthens a gate's end cap, where room allows;
-`least_enclosures(...)` and `least_end_caps(...)` keep the least. On such a PDK
-the lowering draws two nets' shapes at Ledare's relaxed space too, in its orders
-and its proof; `least_spaces(...)` lets the pairs it covers stand at the least.
-A PDK without G13's descriptor figure draws its old widths. A wire marked
-`continues=True` continues a tap row's rail, whose pin its start is, beyond the
-rail's end and along it, left or right, as a picture takes a rail on to the
-cell's edge:
+The lowering keeps each such pad's room at the vias that it draws, on the metals
+above the first, as it keeps a pad's, so that the pass finds it there;
+`no_end_pads` releases the room too, and a lowering that can't keep one names
+the `no_end_pads` that would release it, with the via; with `at`, the statement
+names the vias whose cuts alone go without, by their routing names, and a via's
+mirror images must go without on the same metals. The pass also grows a cut's
+metal past its least enclosure, except over a pin of its net, and lengthens a
+gate's end cap, where room allows; `least_enclosures(...)` and
+`least_end_caps(...)` keep the least. On such a PDK the lowering draws two nets'
+shapes at Ledare's relaxed space too, in its orders and its proof;
+`least_spaces(...)` lets the pairs it covers stand at the least. A PDK without
+G13's descriptor figure draws its old widths. A wire marked `continues=True`
+continues a tap row's rail, whose pin its start is, beyond the rail's end and
+along it, left or right, as a picture takes a rail on to the cell's edge:
 `d.wire("rail", end, edge, layer="m1", direction="left", continues=True)`. The
 lowering puts the pin at the rail's end on the wire's side, in its middle, and
 draws the wire as tall as the rail; what else touches the rail joins the wire
@@ -282,12 +287,12 @@ picture: its lowering takes a few seconds, and deriving its gaps, in 19
 lowerings, about 10 s. Its [README](../blocks/folded_cascode/README.md#layout)
 gives its results against the unchanged spec.
 
-The voltage divider's authored construction on passive terminals is a
-procedural layout since its port
+The voltage divider's authored construction on passive terminals is a procedural
+layout since its port
 ([voltage_divider_procedural_layout.star](../blocks/voltage_divider/voltage_divider_procedural_layout.star),
-[procedural_layouts.md](procedural_layouts.md)), which writes the graph that
-its Python wrote, which went with `Design`. Both place the units and their
-tap in the pictures' row of resistors (below;
+[procedural_layouts.md](procedural_layouts.md)), which writes the graph that its
+Python wrote, which went with `Design`. Both place the units and their tap in
+the pictures' row of resistors (below;
 [pictures.md](pictures.md#passive-terminals)), bind their pins to the row's
 terminals (`chain.R0.a`, `chain.rail`) and lower on the row's pins and objects
 (`native.pins`, `objects_of(native)`); on SKY130 straight M1 wires join them,
@@ -978,9 +983,8 @@ A complete two-transistor example exercises explicit reflection, lowering and
 inspection together, its graph kept in textproto
 (`ledare/layout/routing/testdata/assisted_pair*.txtpb`), as `Design` wrote it
 with its terminals selected explicitly or by `MatchedNets`' selection, which
-went with `Design`; built from either
-net of each pair, it passes DRC/LVS on both PDKs. Generate its GDS and textproto
-reports with the pinned Bazel version:
+went with `Design`; built from either net of each pair, it passes DRC/LVS on
+both PDKs. Generate its GDS and textproto reports with the pinned Bazel version:
 
 ```sh
 timeout 180s bazelisk run //ledare/layout/routing:inspection_example -- \
@@ -1662,15 +1666,14 @@ each request where the caller's side hands it to the program
 
 ## Implementation and migration
 
-The supported package separates `graph.py`, `transforms.py`, `orders.py` and
-the lowering's package, `lowering/`, whose Rust crates are the
-lowering and whose Python holds its requests and results and their messages.
-Neither production code nor its tests depend on the research package or blocks.
-Tests use placed passive devices and synthetic native metal; the tests of
-routing on native rows that use real blocks, the current mirror's among them,
-are in `framework_tests`. The terminal-window utility lives in
-`layout/native_ports.py`, shared with rows; `routing/native_ports.py` preserves
-its earlier import and LayoutError contract.
+The supported package separates `graph.py`, `transforms.py`, `orders.py` and the
+lowering's package, `lowering/`, whose Rust crates are the lowering and whose
+Python holds its requests and results and their messages. Neither production
+code nor its tests depend on the research package or blocks. Tests use placed
+passive devices and synthetic native metal; the tests of routing on native rows
+that use real blocks, the current mirror's among them, are in `framework_tests`.
+The terminal-window utility lives in `layout/native_ports.py`, shared with rows;
+`routing/native_ports.py` preserves its earlier import and LayoutError contract.
 
 The complete research history is checkpointed separately at `b5873ab`
 (`t3/routing-research-checkpoint`). Legacy sketch scheduling, pairing proposal

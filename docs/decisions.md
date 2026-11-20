@@ -367,9 +367,11 @@ that it needs. [Details](decisions/authored_routing.md#authored-routing).
 PDK's least.** `Tech.drawn_space` is where shapes are placed: on gf180mcuD two
 nets' metal and the rows' poly to COMP stand at Ledare's relaxed figures,
 derived from the PDK's, where no `least_spaces` statement keeps the least, a
-via's second cut's included; `Tech.space`, the PDK's least, is what a check of
-legality reads. The descriptor holds the PDK's figures unchanged.
-[Details](decisions/layout_library.md#the-layout-library).
+via's second cut's included, and the lowering keeps the room of G13's end pads
+at its vias' cuts so, unless `no_end_pads` releases it; `Tech.space`, the PDK's
+least, is what a check of legality reads. The descriptor holds the PDK's figures
+unchanged. [Details](decisions/layout_library.md#the-layout-library);
+[the end pads' room](decisions/authored_routing.md#routing-statements).
 
 **Layout techniques need a statement, drawing rule, independent check and reward
 before a search chooses them.** Intent can supply the requirement while a

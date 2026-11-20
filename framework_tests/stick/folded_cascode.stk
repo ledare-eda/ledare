@@ -338,6 +338,14 @@ layout(
                 from the metal beside them
             """,
         ),
+        no_end_pads(
+            nets = ["f1", "f2"],
+            layers = ["m2"],
+            why = """
+                f1's and f2's m2 collectors end facing each other between the NMOS cascodes'
+                contacts, with no room for their end pads
+            """,
+        ),
         allow_unrelated_conductors(
             ["M1", "M2"],
             why = """

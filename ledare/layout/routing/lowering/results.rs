@@ -728,6 +728,10 @@ pub struct Drawn {
     pub vias_found: BTreeSet<String>,
     pub named_cuts: Vec<NamedCut>,
     pub orders_found: Vec<Order>,
+    /// The rooms of the end pads that it kept, each with its via, which it
+    /// draws none of (decisions/authored_routing.md, "The lowering keeps
+    /// the room of the end pad ...").
+    pub end_rooms: Vec<(String, Shape)>,
     pub discovery: Discovery,
     pub objective: Objective,
     pub work: Work,

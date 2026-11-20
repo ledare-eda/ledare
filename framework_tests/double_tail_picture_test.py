@@ -269,29 +269,18 @@ class DoubleTailPictureTest(unittest.TestCase):
         k, l = "wire.K.vdd_top+1-latch_p+4", "wire.L.vdd_top+1-latch_p+4"
         n, p = "wire.N.high-low", "wire.P.high-low"
         t, u = "wire.F+21.high-low", "wire.L+3.high-low"
-        tail2, outp, outn = (
-            "latch_p.tail2.sd.collect.via",
-            "latch_p.outp.sd.collect.via0",
-            "latch_p.outn.sd.collect.via0",
-        )
         completed: dict[str, list[tuple[str, tuple[str, ...]]]] = {
+            # Since the rooms read the metal at G13's far stations, the
+            # rows stand far enough apart that the latch_p tail2
+            # collector's vias need no order below the outputs' collectors',
+            # nor fn's and fp's accesses beside N's and P's lows.
             "gf180mcuD": [
-                (above, (f"{tail2}1", outp)),
-                (above, (f"{tail2}2", outp)),
-                (above, (f"{tail2}2", outn)),
-                (above, (f"{tail2}3", outn)),
                 (beside, (access, "via.N.high")),
                 (beside, (access, "wire.high.N-N+3")),
                 (beside, (access, n)),
                 (beside, ("via.P.high", access2)),
                 (beside, ("wire.high.N+19-P", access2)),
                 (beside, (p, access2)),
-                (above, ("wire.low+1.F-N+3", "latch_n.outn.gate.access.via")),
-                (above, ("wire.low+1.N+19-G", "latch_n.outp.gate.access.via")),
-                (above, ("latch_n.fn.gate.access.via", "via.N.low")),
-                (above, ("latch_n.fn.gate.access.via", "wire.low.K-N")),
-                (above, ("latch_n.fp.gate.access.via", "via.P.low")),
-                (above, ("latch_n.fp.gate.access.via", "wire.low.P-L")),
                 (beside, ("via.O.high", t)),
                 (beside, (k, "via.N.high")),
                 (beside, ("via.P.high", l)),
@@ -331,7 +320,11 @@ class DoubleTailPictureTest(unittest.TestCase):
             ],
         }
         taken = {
-            "gf180mcuD": (110, "bcf30d3f34265381"),
+            # With the rooms of the end pads' own candidates
+            # (decisions/authored_routing.md, "The lowering keeps the room
+            # of the end pad ..."), 140; 121 since the rooms read the metal
+            # at G13's far stations.
+            "gf180mcuD": (121, "23284c7113230fa6"),
             "sky130A": (64, "6b55ddea527fe962"),
         }
         for pdk_name, among in completed.items():
@@ -423,23 +416,33 @@ class DoubleTailPictureTest(unittest.TestCase):
             (above, ("via.P.low", access2)),
             (beside, ("wire.high.N+19-P", access2)),
         }
-        tail2, outp, outn = (
-            "latch_p.tail2.sd.collect.via",
-            "latch_p.outp.sd.collect.via0",
-            "latch_p.outn.sd.collect.via0",
-        )
-        collectors: list[tuple[str, tuple[str, ...]]] = [
-            (above, (f"{tail2}2", outp)),
-            (above, (f"{tail2}3", outp)),
-            (above, (f"{tail2}3", outn)),
-            (above, (f"{tail2}4", outn)),
-        ]
+        # On gf180mcuD the rooms of the end pads' own orders keep these apart
+        # otherwise (decisions/authored_routing.md, "The lowering keeps the
+        # room of the end pad ...").
+        sky_only: set[tuple[str, tuple[str, ...]]] = {
+            (above, ("wire.low+2.F-N+3", clk)),
+            (above, ("wire.latch_n.O-K+1", clk)),
+            (above, ("latch_n.outn.sd.collect.bus0", clk2)),
+            (above, ("wire.low+2.N+19-G", clk2)),
+        }
+        # Since the rooms read the metal at G13's far stations, the rows
+        # stand far enough apart that neither the latch_p tail2 collector's
+        # vias' orders below the outputs' collectors' first vias nor the clkb
+        # accesses' against N's and P's lows and highs' runs are taken.
+        apart: set[tuple[str, tuple[str, ...]]] = {
+            (above, ("via.N.low", access)),
+            (beside, (access, "wire.high.N-N+3")),
+            (above, ("via.P.low", access2)),
+            (beside, ("wire.high.N+19-P", access2)),
+        }
         completed: dict[str, list[tuple[str, tuple[str, ...]]]] = {
-            "gf180mcuD": collectors + latch + rest,
+            "gf180mcuD": [o for o in latch if o not in sky_only | apart] + rest,
             "sky130A": [o for o in latch if o not in gf_only] + rest,
         }
         taken = {
-            "gf180mcuD": (196, "97edb966482436d2"),
+            # With the rooms of the end pads' own candidates, 272; 245
+            # since the rooms read the metal at G13's far stations.
+            "gf180mcuD": (245, "389e7d609534baa5"),
             "sky130A": (124, "3309ac2bcb243396"),
         }
         for pdk_name, among in completed.items():

@@ -4474,14 +4474,16 @@ matched group alike, or two neighbouring pads that wanted the same room, each
 named; one at a cut where the pass recorded no blocker, or drew the pad, or
 found the end already covered, fails, as a difference between Ledare's reading
 of DMF.5 and the deck's. A `no_end_pads` statement's cuts show as
-`Accepts no_end_pads (count): <why>`, a pad that a `no_notch_fill` statement
-keeps out as `Accepts no_notch_fill (count): <why>`, and a block's own landing
-needs its decline. *Rejected:* treating the PDK's recommendation as a hard DRC
-rule (it allows density trade-offs), a silent opt-out (hides the circuit cost),
-calling a blocked line a width failure (the condition is "where room allows"),
-comparing the pass with itself run without the block's statements (finds no line
-that the pass skips by its own pairing), and passing every generated DMF.5
-finding (hides a difference between Ledare's reading and the deck's).
+`Accepts no_end_pads (count): <why>`, of one that names the routing's vias
+(`at`) the cuts that they drew alone, which the cell records (`Cell.named_cuts`,
+as single cuts' are), a pad that a `no_notch_fill` statement keeps out as
+`Accepts no_notch_fill (count): <why>`, and a block's own landing needs its
+decline. *Rejected:* treating the PDK's recommendation as a hard DRC rule (it
+allows density trade-offs), a silent opt-out (hides the circuit cost), calling a
+blocked line a width failure (the condition is "where room allows"), comparing
+the pass with itself run without the block's statements (finds no line that the
+pass skips by its own pairing), and passing every generated DMF.5 finding (hides
+a difference between Ledare's reading and the deck's).
 
 **Each process has separate Rules and Guidelines parts; guideline findings are
 on by default and a block declines one by ID, with a reason and a pin of each

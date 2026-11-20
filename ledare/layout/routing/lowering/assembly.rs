@@ -394,11 +394,16 @@ fn discovery<S: Solver + Clone>(
         &held_rows.row_names,
         &held_rows.free_rows,
     );
+    // The rooms of the end pads count as routing metal, which the keep-off
+    // keeps off the gates as a pad (decisions/authored_routing.md, "The
+    // lowering keeps the room of the end pad ...").
+    let mut routing = assembled.footprints.clone();
+    routing.extend(assembled.pad_sets.rooms());
     let kept = kept_off(
         read.request,
         &read.graph,
         &mut assembled.constraints,
-        &assembled.footprints,
+        &routing,
         &read.base_shapes,
         &held_rows.shape_rows,
         &held_rows.shape_frames,
@@ -492,6 +497,7 @@ fn orders_opened<S: Solver + Clone>(
                 &held_rows.shape_frames,
             )
         };
+        let rooms = assembled.pad_sets.rooms();
         let given = Opening {
             request: read.request,
             graph: &read.graph,
@@ -503,6 +509,8 @@ fn orders_opened<S: Solver + Clone>(
             places: &read.places,
             moving: &moving,
             kind_pads: &assembled.pad_sets.kind_pads,
+            rooms: &rooms,
+            room_ways: &assembled.pad_sets.room_ways,
             spaced: &read.spaced,
             clustered: &clustered,
             terminals: &read.terminals,
@@ -1804,10 +1812,12 @@ fn filled_and_proven<S: Solver + Clone>(
     let is_one = |a: &Footprint, b: &Footprint| one.is_one(a, b, &read.continued);
     // Every separation that the proof lacks: an error, the first named in
     // full.
+    let rooms = assembled.pad_sets.rooms();
     let (lacks, pairs) = proofs::lacks(
         read.tech,
         &mut assembled.constraints,
         &assembled.footprints,
+        &rooms,
         &moved.base_shapes,
         &assembled.joints,
         &moved.objects,
@@ -1955,6 +1965,7 @@ fn realized<S: Solver + Clone>(
     )?;
     clusters_checked(tech, &footprints, &moved.base_shapes, &coordinates)?;
     let constraints = &assembled.constraints;
+    let end_rooms = assembled.pad_sets.rooms();
     let drawn = realization::drawn_graph(&realization::Drawing {
         request: read.request,
         tech,
@@ -1978,6 +1989,7 @@ fn realized<S: Solver + Clone>(
         chosen: &solved.chosen,
         chosen_of: &assembled.pad_sets.chosen_of,
         nets: &read.nets,
+        end_rooms: &end_rooms,
     })?;
     events(traces::drawn(&drawn.shapes));
     // The sides that the pads took, which the drawing reports beside its
@@ -2047,6 +2059,7 @@ fn chosen_pads<S: Solver + Clone>(
         &read.alias,
     );
     assembled.pad_sets.choose(chosen);
+    assembled.pad_sets.choose_rooms(chosen);
 }
 
 /// One lowering of a request's, of `graph` on what `request` places, by the

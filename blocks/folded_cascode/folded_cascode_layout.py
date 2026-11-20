@@ -63,6 +63,7 @@ from ledare.layout.layout import (
     auto,
     layout,
     least_spaces,
+    no_end_pads,
     row,
     tap,
     two_cuts,
@@ -543,8 +544,10 @@ def cut_statements() -> tuple[Stated, ...]:
     """The vias' cuts that the layout states (README.md, "Single cuts"):
     two along x and two along y as the lowering's solve stood them with
     every via open (`ALONG_X`, `ALONG_Y`), so that its solve decides none;
-    and inn's and inp's m2 at the least space, where the input pair's gate
-    accesses' second cuts fit only so."""
+    inn's and inp's m2 at the least space, where the input pair's gate
+    accesses' second cuts fit only so; and no room for the end pads of f1's
+    and f2's m2 collectors, which end facing each other between the NMOS
+    cascodes' contacts (README.md, "Single cuts")."""
     return (
         two_cuts(ALONG_X, along="x"),
         two_cuts(ALONG_Y, along="y"),
@@ -553,6 +556,13 @@ def cut_statements() -> tuple[Stated, ...]:
             layers="m2",
             why="the input pair's gate accesses' second cuts, on quad1, fit only "
             "at the least space from the metal beside them",
+        ),
+        no_end_pads(
+            ("f1", "f2"),
+            layers="m2",
+            at=("ncas.f1.sd.collect.via2", "ncas.f2.sd.collect.via0"),
+            why="f1's and f2's m2 collectors end facing each other between the "
+            "NMOS cascodes' contacts, with no room for their end pads",
         ),
     )
 

@@ -14,7 +14,7 @@ import unittest
 from ledare import units
 from ledare.layout.cell import Shape
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout
+from ledare.layout.layout import Layout, no_end_pads
 from ledare.layout.routing.graph import Graph, Junction, Pin, Segment, Via
 from ledare.layout.routing.lowered import apply_lowering
 from ledare.layout.routing.lowering import Object
@@ -68,6 +68,11 @@ class LoweringTest(unittest.TestCase):
         # v's cut stood 0.35 um from the array's, within the decks' reach
         # under the array's space; it keeps the array's space from arr.
         layout = _layout()
+        # The order keeps v's pads, not the room of their end pads, which an
+        # object of its own net's metal would keep off too, from arr
+        # (decisions/authored_routing.md, "The lowering keeps the room of
+        # the end pad ...").
+        layout.state(no_end_pads(why="the test's subject is the cuts' space"))
         for shape in ARRAY_CUTS:
             layout.add(shape.layer, shape.rect, NET)
         box = Rect(0, 0, EDGE, EDGE)

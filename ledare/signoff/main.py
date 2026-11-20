@@ -49,7 +49,7 @@ from pathlib import Path
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout import fingers as fingers_lib
-from ledare.layout.cell import Cell, from_library
+from ledare.layout.cell import Cell, Shape, from_library
 from ledare.layout.fingers import Finger, FingerError
 from ledare.layout.geometry import Transform
 from ledare.layout.taps import taps
@@ -182,46 +182,29 @@ def measure(
                             why=stated.why,
                         )
                     break
-            if not tech.is_cut(shape.layer):
-                continue
-            for metal in tech.end_pad_layers(shape.layer):
-                for stated in part.no_end_pads:
-                    if (stated.nets and shape.net not in stated.nets) or (
-                        stated.layers and metal not in stated.layers
-                    ):
-                        continue
-                    owners = (
-                        ((part.name, shape.rect),)
-                        if not path
-                        else (
-                            (part.name, shape.rect),
-                            (cell.name, to_top.rect(shape.rect)),
-                        )
-                    )
-                    for owner, rect in owners:
-                        key = (
-                            owner,
-                            metal,
-                            rect.x0,
-                            rect.y0,
-                            rect.x1,
-                            rect.y1,
-                            stated.why,
-                        )
-                        if key in recorded_pads:
-                            continue
-                        recorded_pads.add(key)
-                        found.stated_no_end_pads.add(
-                            cell=owner,
-                            net=shape.net,
-                            metal=metal,
-                            cut=cell_pb2.Shape(
-                                layer=shape.layer,
-                                net=shape.net,
-                                rect=rect.proto(),
-                            ),
-                            why=stated.why,
-                        )
+        for shape, metal, why in excepted_end_pads(tech, part):
+            owners = (
+                ((part.name, shape.rect),)
+                if not path
+                else (
+                    (part.name, shape.rect),
+                    (cell.name, to_top.rect(shape.rect)),
+                )
+            )
+            for owner, rect in owners:
+                key = (owner, metal, rect.x0, rect.y0, rect.x1, rect.y1, why)
+                if key in recorded_pads:
+                    continue
+                recorded_pads.add(key)
+                found.stated_no_end_pads.add(
+                    cell=owner,
+                    net=shape.net,
+                    metal=metal,
+                    cut=cell_pb2.Shape(
+                        layer=shape.layer, net=shape.net, rect=rect.proto()
+                    ),
+                    why=why,
+                )
         for outcome in part.end_pad_outcomes:
             for owner, rect in (
                 ((part.name, outcome.cut.rect),)
@@ -392,6 +375,34 @@ def measure(
         _checked(found, resistor_routing.HAZARD, signoff.routing_over_resistors)
     check_circuit(found, package, pdk, filled, held, dummies(library), bins)
     return found
+
+
+def excepted_end_pads(tech: Tech, part: Cell) -> Iterator[tuple[Shape, str, str]]:
+    """The cuts of `part`'s own whose end pads on a metal a `no_end_pads`
+    statement of the cell's excepts, each with the metal and the
+    statement's reason, in the cell's order of its shapes and statements:
+    by the cut's net and the metal, and, where the statement names the
+    routing's vias (`at`), the cuts that those vias drew alone, as the cell
+    records them (`Cell.named_cuts`), as single cuts' are
+    (decisions/authored_routing.md, "The lowering keeps the room of the
+    end pad ...")."""
+    named_vias = {
+        (named.cut.layer, named.cut.rect): named.via for named in part.named_cuts
+    }
+    for shape in part.shapes:
+        if not tech.is_cut(shape.layer):
+            continue
+        for metal in tech.end_pad_layers(shape.layer):
+            for stated in part.no_end_pads:
+                if (stated.nets and shape.net not in stated.nets) or (
+                    stated.layers and metal not in stated.layers
+                ):
+                    continue
+                if stated.at and named_vias.get((shape.layer, shape.rect)) not in (
+                    stated.at
+                ):
+                    continue
+                yield shape, metal, stated.why
 
 
 def measure_circuit(

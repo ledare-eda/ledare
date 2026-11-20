@@ -267,6 +267,9 @@ pub struct Relaxation {
     pub nets: Vec<String>,
     pub layers: Vec<String>,
     pub why: String,
+    /// A `NoEndPads`'s routing vias, by name, whose cuts alone it covers;
+    /// empty for every cut, and for every other kind.
+    pub at: Vec<String>,
 }
 
 impl Relaxation {
@@ -860,6 +863,7 @@ pub enum Written {
         nets: Value,
         layers: Value,
         why: Value,
+        at: Value,
     },
     NoMatchedEnclosures {
         devices: Value,
@@ -988,6 +992,7 @@ impl Written {
                 nets,
                 layers,
                 why,
+                at,
             } => {
                 let nets = given(nets, "nets=", ", ")?;
                 // A cap is poly: least_end_caps writes no layers.
@@ -996,7 +1001,8 @@ impl Written {
                 } else {
                     given(layers, "layers=", ", ")?
                 };
-                format!("{}({nets}{layers}why={})", kind.name(), why.repr()?)
+                let at = given(at, "at=", ", ")?;
+                format!("{}({nets}{layers}{at}why={})", kind.name(), why.repr()?)
             }
             Written::NoMatchedEnclosures { devices, why } => format!(
                 "no_matched_enclosures({}why={})",
@@ -1191,6 +1197,7 @@ pub fn written(statement: &Stated) -> Written {
             nets: t(&x.nets),
             layers: t(&x.layers),
             why: s(&x.why),
+            at: t(&x.at),
         },
         Stated::NoMatchedEnclosures(x) => Written::NoMatchedEnclosures {
             devices: t(&x.devices),
@@ -1451,6 +1458,7 @@ fn statement_of(message: &messages::Statement) -> Result<Stated, String> {
             nets: strings(&r.nets),
             layers: strings(&r.layers),
             why: r.why.clone(),
+            at: strings(&r.at),
         })
     };
     Ok(match &message.kind {
@@ -2089,6 +2097,7 @@ pub fn checked(statement: &Written) -> Result<Result<Option<Stated>, Refusal>, F
             nets,
             layers,
             why,
+            at,
         } => {
             let Some(why) = why_of(why)? else {
                 return wrong("say why the block keeps this minimum rule");
@@ -2099,11 +2108,18 @@ pub fn checked(statement: &Written) -> Result<Result<Option<Stated>, Refusal>, F
             let Some(layers) = layers.names(Blank::Stripped)? else {
                 return wrong("name valid metal layers");
             };
+            let Some(at) = at.names(Blank::Stripped)? else {
+                return wrong("name valid routing vias");
+            };
+            if !at.is_empty() && *kind != Relaxed::NoEndPads {
+                return wrong("name no vias: only no_end_pads names them");
+            }
             typed(Stated::Relaxation(Relaxation {
                 kind: *kind,
                 nets,
                 layers,
                 why,
+                at,
             }))
         }
         Written::Alike { gaps, why } => {

@@ -825,6 +825,14 @@ pub enum StatementKind {
         /// The layers; every metal where empty.
         layers: Vec<String>,
     },
+    /// `no_end_pads(nets = [...], layers = [...])`: an empty list is none
+    /// written.
+    NoEndPads {
+        /// The nets; every net where empty.
+        nets: Vec<String>,
+        /// The layers; every metal where empty.
+        layers: Vec<String>,
+    },
     /// `clear(first, last)`.
     Clear {
         /// The first band.

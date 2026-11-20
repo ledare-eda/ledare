@@ -4,6 +4,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//blocks:butted_taps.bzl", "unbutted")
 load("//blocks:hot_carriers.bzl", "with_least_lengths")
+load("//blocks:source_taps.bzl", "far_sources")
 load("//blocks:voltages.bzl", "excursions")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ledare:ledare.bzl", "ledare_block", "picture_explain", "simulation_schedule")
@@ -649,6 +650,18 @@ _ORIGINAL_GUIDELINES_DOUBLE_TAIL_PROCEDURAL = {
     for pdk in _SHORTFALLS
 }
 
+# The procedural layout's input pair, whose sources on tail1 stand 0.51 um
+# from the ground's tap row, past the 0.39 um at which a tap row stacked
+# beside their row would stand: the clkb drop's via between the two rows
+# keeps the room of its end pad on m2 (decisions/authored_routing.md, "The
+# lowering keeps the room of the end pad ..."), which the gap holds; pinned
+# at the least, the gap can't hold the room, and at 150 nm, the least that
+# holds it, the sources stand 0.44 um off (README.md, "Layout").
+_PROCEDURAL_FAR_SOURCES = {
+    device: "the procedural layout's clkb drop between the ground's tap row and the input row keeps the room of its end pad on m2, which stands the rows 0.12 um further apart than their least"
+    for device in ("M1", "M2")
+}
+
 # The double tail's construction as a procedural layout, a block of its own
 # beside the double tail, whose pictures were drawn from it: the example of
 # routes that depend on the parameters, its layout a script,
@@ -665,20 +678,23 @@ _ORIGINAL_GUIDELINES_DOUBLE_TAIL_PROCEDURAL = {
 # :double_tail_procedural_size_variants_golden.
 ledare_block(
     name = "double_tail_procedural",
-    guideline_declines = unbutted(
-        with_least_lengths(
-            {
-                pdk: _ORIGINAL_GUIDELINES_DOUBLE_TAIL_PROCEDURAL.get(pdk, {}) | _SINGLE_CUT_DECLINES["double_tail_procedural"].get(pdk, {})
-                for pdk in [
-                    "gf180mcuD",
-                    "sky130A",
-                ]
-                if pdk in _ORIGINAL_GUIDELINES_DOUBLE_TAIL_PROCEDURAL or pdk in _SINGLE_CUT_DECLINES["double_tail_procedural"]
-            },
-            _HOT_CARRIERS,
-            _HOT_CARRIER_REASONS,
+    guideline_declines = far_sources(
+        unbutted(
+            with_least_lengths(
+                {
+                    pdk: _ORIGINAL_GUIDELINES_DOUBLE_TAIL_PROCEDURAL.get(pdk, {}) | _SINGLE_CUT_DECLINES["double_tail_procedural"].get(pdk, {})
+                    for pdk in [
+                        "gf180mcuD",
+                        "sky130A",
+                    ]
+                    if pdk in _ORIGINAL_GUIDELINES_DOUBLE_TAIL_PROCEDURAL or pdk in _SINGLE_CUT_DECLINES["double_tail_procedural"]
+                },
+                _HOT_CARRIERS,
+                _HOT_CARRIER_REASONS,
+            ),
+            _UNBUTTED,
         ),
-        _UNBUTTED,
+        _PROCEDURAL_FAR_SOURCES,
     ),
     known_violations = {
         pdk: {

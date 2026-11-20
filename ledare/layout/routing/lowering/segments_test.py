@@ -12,7 +12,7 @@ from typing import cast
 from ledare.layout.cell import Shape
 from ledare.layout.devices import primitives
 from ledare.layout.geometry import Rect, union_area
-from ledare.layout.layout import Layout, LayoutError, single_cuts
+from ledare.layout.layout import Layout, LayoutError, no_end_pads, single_cuts
 from ledare.layout.routing import segment_cases as cases
 from ledare.layout.routing.graph import (
     Correspondence,
@@ -279,6 +279,11 @@ class SegmentsTest(unittest.TestCase):
                 with self.subTest(pdk=name, close=close):
                     gap = space - tech.grid if close else space + tech.grid
                     layout = Layout(fixture.block, pdk)
+                    # The wall keeps the via's pads, not the rooms of their
+                    # end pads, its drawn space away.
+                    layout.state(
+                        no_end_pads("link", why="the test's subject is the pads")
+                    )
                     layout.add("m1", rail, "link")
                     graph = Graph(
                         (Pin("a", "a"), Via("v", "m1", "m2")),
@@ -814,6 +819,10 @@ def _joined_vias(
     fixture = cases.prepare(pdk, "bend")
     tech = fixture.layout.tech
     layout = Layout(fixture.block, pdk)
+    # The wall keeps the upper via's pads, not the rooms of their end pads,
+    # its drawn space away (decisions/authored_routing.md, "The lowering
+    # keeps the room of the end pad ...").
+    layout.state(no_end_pads("link", why="the test's subject is the pads"))
     if single:
         layout.state(single_cuts("link", why="the test's subject is the pads' area"))
     low = primitives.via(tech, "m1", "m2", 0, 0, "link", landed={"m1", "m2"})

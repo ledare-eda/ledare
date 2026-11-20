@@ -523,6 +523,10 @@ message Drawn {
   // Each open choice's value as it drew it, by the graph's and the rows'
   // names.
   Choices choices = 20;
+  // The rooms of the end pads that it kept, each with its via, which it
+  // draws none of (decisions/authored_routing.md, "The lowering keeps the
+  // room of the end pad ...").
+  repeated Owned end_rooms = 21;
 }
 
 message DrawnPoint {

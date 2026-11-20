@@ -276,11 +276,18 @@ class LeastWidths:
 
 @dataclass(frozen=True)
 class NoEndPads:
-    """Nets and metal layers whose route ends omit extra pads for `why`."""
+    """Nets and metal layers whose route ends omit extra pads for `why`,
+    and the room that the routing lowering keeps for them
+    (decisions/authored_routing.md, "The lowering keeps the room of the end
+    pad ..."). With `at`, the routing's vias of the nets, by name, whose
+    cuts alone omit them: the lowering keeps the room at every other via,
+    and G13 pads every other cut. `no_end_pad_vias` writes the vias
+    sorted."""
 
     nets: tuple[str, ...]
     layers: tuple[str, ...]
     why: str
+    at: tuple[str, ...] = ()
 
     def __str__(self) -> str:
         parts = []
@@ -288,6 +295,8 @@ class NoEndPads:
             parts.append(f"nets={_side_text(self.nets)}")
         if self.layers:
             parts.append(f"layers={_side_text(self.layers)}")
+        if self.at:
+            parts.append(f"at={_side_text(self.at)}")
         parts.append(f"why={self.why!r}")
         return "no_end_pads(" + ", ".join(parts) + ")"
 
@@ -536,6 +545,16 @@ def single_cut_nets(
     if all(isinstance(v, str) for v in vias):
         vias = tuple(sorted(vias))
     return SingleCuts(_side(nets), why, vias)
+
+
+def no_end_pad_vias(at: str | Sequence[str]) -> tuple[str, ...]:
+    """The vias `at` of a `NoEndPads`, written as a via or a sequence of
+    vias, sorted, a via named twice kept twice; `stated_problem` says what
+    is wrong with them."""
+    vias = (at,) if isinstance(at, str) else tuple(at)
+    if all(isinstance(v, str) for v in vias):
+        vias = tuple(sorted(vias))
+    return vias
 
 
 def two_cut_vias(at: str | Sequence[str], along: str) -> TwoCuts:

@@ -15,28 +15,28 @@
 entries {
   name: "ota gf180mcuD"
   drawn {
-    sha256: "9ac38f4d1428148ef87fe49e3af7ae92f520be74d209d36989a7e80e89965f05"
-    shapes: 795
+    sha256: "334b7ebbad6553eec4ee7437272f51d4d0a01c6625e16d471b5d59e04cb84ecb"
+    shapes: 789
     pins: 6
     cells: 1
-    bbox { x0: -15.73 y0: -0.16 x1: 15.73 y1: 11.145 }
-    description_sha256: "b30e7d97dd3222c94ecfb88f00dee008505e4542d7b1344733a98cb9080c842b"
-    pins_sha256: "fe4589569cfec4e911541a39859ab911d2a0002d09b1b12f87f7af53ce2f5bb7"
-    shapes_sha256: "0348bce5ef0e2ed475cd23c2c880ec8710fc3f642fab4812c69e9a073405ad64"
-    other_sha256: "0851118842469aac9682183580ceede26105b563afc03a00141283bc1e4dc665"
+    bbox { x0: -15.73 y0: -0.16 x1: 15.73 y1: 11.295 }
+    description_sha256: "feb25bd463f214953fb08f926a27dfa10c3570da2159dada77c71b14e81c7b9e"
+    pins_sha256: "d5ef8a20241c56ded168505dc71e46f70f7470204791bb21140a743d2a5b2098"
+    shapes_sha256: "c3c39e58b30d59318bfac8b5f2eee0e1f38ff7b3b06138ccfc5f26abc03ad19f"
+    other_sha256: "355ad2ef284e010f00b5a93cbe9557f28c96e01b19f7baeea5d0603f10b09ec0"
   }
 }
 entries {
   name: "ota_fast gf180mcuD"
   drawn {
-    sha256: "f7d3727a5893f0e3cdaa083ace4948af2ca10f34ecca4e1bbdbc6db95785069b"
-    shapes: 770
+    sha256: "8bad0df3c2fbff59497a01c877989eb14a7914a0a608aeef472de80d5a978f7d"
+    shapes: 766
     pins: 6
     cells: 1
-    bbox { x0: -10.81 y0: -0.16 x1: 10.81 y1: 11.175 }
-    description_sha256: "242fd36ed547ad41762755407da3758f948532f853c5c71bea3194d5e6eee312"
-    pins_sha256: "1c36d9351b9909e47fec668ba0a177efe0382a360f8644a6d2f44da37a110ffe"
-    shapes_sha256: "7e8b6fe58bb65987cc2e59bdbfa7858faa44966e00f206909da63ee345b4e39c"
-    other_sha256: "2bc5ae7192d540efc0df4728f5d686daf77363623dc9c006da218987afef7874"
+    bbox { x0: -10.81 y0: -0.16 x1: 10.81 y1: 11.325 }
+    description_sha256: "f07bd3f3849ceafa6c051dbec2cf4b0a553cdd9fbaf32dd369d7623564784d9b"
+    pins_sha256: "a270cc0393e40300b96ea80ef372bf96ac97e0fa7a980c2f3e1d424a367f6c77"
+    shapes_sha256: "5e3b754affe98fa026e1d3750c3bf12fe5959830c6f6170d749a6efffb02335a"
+    other_sha256: "14c46dd1ea5bc06a405a19ab135359c1fea3a6d2e1a3c71bf19bc38fd4c9077c"
   }
 }

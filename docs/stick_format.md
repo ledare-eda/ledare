@@ -1349,6 +1349,7 @@ What follows from the statements:
 ```
 spacing(a: F<List[Net]>, b: F<List[Net]>, *, times: F<Int>) -> Statement
 least_spaces(*, nets: F<List[Net]>? = [], layers: F<List[PdkLayer]>? = [], why: Text) -> Statement
+no_end_pads(*, nets: F<List[Net]>? = [], layers: F<List[PdkLayer]>? = [], why: Text) -> Statement
 clear(first: Ref<Band>, last: Ref<Band>? = None) -> Statement
 same_metal(devices: F<List[Device]>, *, coverage: F<Coverage>) -> Statement
 width(nets: F<List[Net]>, value: F<Int?>, *, layers: F<List[Layer]>? = None) -> Statement
@@ -1364,6 +1365,7 @@ require(test: F<Bool>, *, why: Text) -> Statement
 | -- | -- |
 | `spacing(nets, nets, times = k)` | Wires of the first nets stand at least `k` times each metal's least space from those of the second, from m2 up: today's technique. |
 | `least_spaces(nets = [...], layers = [...], why = "...")` | Today's technique of that name: two nets' metal on the named layers may stand at the PDK's least space, where the layout draws it at Ledare's relaxed space otherwise; with `nets`, only where one of the two is of those nets. `"poly"` or `"diff"`, with no nets and no metal, keeps the rows' own figures at the least. |
+| `no_end_pads(nets = [...], layers = [...], why = "...")` | Today's statement of that name, of nets and layers: G13 draws no end pad at the cuts of those nets' lines on those metals, and the lowering keeps no room for one ([decisions/authored_routing.md](decisions/authored_routing.md#routing-statements), "The lowering keeps the room of the end pad ..."). A diagram can't yet name the vias of a join, as today's `no_end_pads(..., at = ...)` names a routing's: a keyword of its own on a join, as `cuts` is, is to come. |
 | `clear(row)`, `clear(first, last)` | No wire or column passes over the row except those of nets that its own transistors (dummies too) are on. With two names: over everything from `first` to `last` in `rows`, rails and channels too, except those of nets that the transistors and rails from `first` to `last` are on. |
 | `same_metal(devices, coverage = "none")` | Today's technique of that name, for the members of one matched group of the schematic's that asks for the same metal (`EqualMetalCoverage`): no metal over their gates (`"none"`), or the same share of each one's gates under each metal, within 1 % (`"equal"`). |
 | `width(nets, value, layers = [...])` | Wires, columns and straps of those nets have that width, more than 0 nm, on the metals from m2 up that `layers` names, or without `layers` on all of them. |
@@ -1593,6 +1595,11 @@ today, as below.
   Not OK with each statement's count and `why` where there are some. A statement
   of `"poly"` or `"diff"` is rated Not OK on a line of its own, with its cells
   and `why`.
+- **`no_end_pads(nets = [...], layers = [...], why = ...)`.** `resolve`: the
+  layers, two statements over one line, and images. The lowering: it keeps no
+  room for the end pads of the cuts of those nets' lines on those metals. G13:
+  it draws none there. Sign-off: their DMF.5 findings show as
+  `Accepts no_end_pads (count): <why>`.
 - **`single_cuts(nets)` and `cuts = `.** `resolve`: the nets, no join of theirs
   with `cuts`, and partners and images alike. The lowering: it states them
   before it draws, makes no room for a second cut on those nets or at a `"one"`
@@ -1859,6 +1866,9 @@ These need the variant's parameters, its PDK and its schematic:
   them cover one net on one layer, two identical ones too, which `Layout.state`
   lets pass; a list of layers is read as a set; a net's image under the
   schematic's pairs is covered on the same layers.
+- **No end pads:** a `no_end_pads`' `layers` are the PDK's metals; no two of
+  them cover one net on one layer; a net's image under the schematic's pairs is
+  covered on the same layers.
 
 A diagram that passes these can still be refused where a statement needs the
 placed rows or the PDK's figures, by the expansion, the lowering or `finish`

@@ -354,6 +354,14 @@ pub fn statement_text(st: &Statement) -> String {
                 r.why
             )
         }
+        Some(statement::Kind::NoEndPads(r)) => {
+            format!(
+                "no end pads of {} on {}: {}",
+                list(&r.nets),
+                list(&r.layers),
+                r.why
+            )
+        }
         Some(statement::Kind::AllowUnrelatedConductors(a)) => {
             format!("allow unrelated conductors {}: {}", list(&a.members), a.why)
         }

@@ -99,9 +99,11 @@ from collections.abc import Sequence
 from blocks.strongarm.strongarm import strongarm
 from blocks.strongarm.strongarm_pb2 import StrongArmParameters
 from ledare.layout.layout import (
+    Gap,
     Layout,
     LayoutError,
     NativeRows,
+    auto,
     layout,
     least_spaces,
     row,
@@ -115,6 +117,7 @@ from ledare.layout.routing.pictures import (
     expand,
     half_turn,
     mirror_x,
+    no_end_pads,
     overlay,
     parse,
     spacing,
@@ -293,6 +296,51 @@ def four_tracks_routing() -> Picture:
 # that known_violations lists (BUILD.bazel).
 _CLOCK_COLUMNS = {"gf180mcuD": (spacing("clk", "tail", times=3),)}
 
+# On gf180mcuD three m3 lines end between inp's and inn's pins, where the
+# parameters state them 1.18 um apart: the clock's columns E and F over the
+# pins, inp's and inn's, and the tail's spine between them. At the relaxed
+# space they leave no room for the end pads that DMF.5 asks, which the
+# lowering would keep (decisions/authored_routing.md, "The lowering keeps
+# the room of the end pad ..."; README.md, "The clock and the outputs").
+_END_PADS = {
+    "gf180mcuD": (
+        no_end_pads(
+            ("inp", "tail", "inn"),
+            layers="m3",
+            at=(
+                "pair.tail.sd.collect.via3",
+                "tail.tail.sd.collect.spine",
+                "via.E.clock+1",
+                "via.F.clock+1",
+            ),
+            why=(
+                "inp's, the tail's and inn's m3 lines end between inp's and "
+                "inn's pins, 1.18 um apart, with no room for their end pads"
+            ),
+        ),
+        # The ends of M1's and M10's drain collectors over the pair, whose
+        # rooms of end pads stand above the tail's collector, which then has
+        # no room for its second cuts with the pair at the least from vss2
+        # (_GAPS): all four are needed for every connection to keep two cuts
+        # (the user's decision, 2026-11-19).
+        no_end_pads(
+            ("M1.d", "M10.d"),
+            layers="m2",
+            at=(
+                "pair.M1.d.sd.collect.via0",
+                "pair.M1.d.sd.collect.via2",
+                "pair.M10.d.sd.collect.via0",
+                "pair.M10.d.sd.collect.via2",
+            ),
+            why=(
+                "M1's and M10's drain collectors' ends stand over the tail's "
+                "collector, whose second cuts need their rooms with the pair "
+                "at the least from vss2, its sources within 0.39 um of it"
+            ),
+        ),
+    )
+}
+
 # On gf180mcuD the PMOS row's steps keep the least wider-gate region that
 # DFM.11 relaxes: each of its ten steps would move its drains outward from
 # the pair's, 90 nm at M7's and M5's, and the picture stands the rows at
@@ -337,6 +385,21 @@ def pmos_row(p: StrongArmParameters) -> str:
     return _PMOS_ROWS[(p.reset.fingers * p.reset.multiplier + 1) % 2]
 
 
+# The gaps between the rows, by PDK, top to bottom; omitted, each `auto`. On
+# gf180mcuD the gap between vss2 and the pair pinned at the least that the
+# rules let: auto, the solve derived it 30 nm wider for the rooms of the
+# end pads that the lowering keeps (decisions/authored_routing.md, "The
+# lowering keeps the room of the end pad ..."), the tail's collector's
+# second cuts' room, which stood M1's and M2's sources 0.42 um from vss2,
+# past the 0.39 um of a tap row stacked beside their row (GF180MCU 14.3.4
+# item 3, a guideline); at the least, M1's and M10's drain collectors' ends
+# go without their rooms (_END_PADS), so that every connection keeps two
+# cuts.
+_GAPS: dict[str, tuple[Gap, ...]] = {
+    "gf180mcuD": (auto, auto, auto, 0, auto, auto),
+}
+
+
 def place_strongarm(p: StrongArmParameters, layout: Layout) -> NativeRows:
     """The plain pair's rows, which both pictures route, as near as the
     rules let them, with a tap row between the latch and the pair (vss2),
@@ -348,7 +411,8 @@ def place_strongarm(p: StrongArmParameters, layout: Layout) -> NativeRows:
     between vss2 and the pair, whose tracks are over it; the tail's clock
     and, below it, the inputs' jogs; and none for the tail's straps
     (`Layout.native_rows` gives the rows as drawn). On gf180mcuD the PMOS
-    row's steps keep the least wider-gate region (_LEAST_ROWS)."""
+    row's steps keep the least wider-gate region (_LEAST_ROWS), and the
+    pair stands at the least from vss2 (_GAPS)."""
     layout.state(*_LEAST_ROWS.get(layout.pdk.name, ()))
     return layout.place_rows(
         tap("vdd", name="vdd"),
@@ -358,6 +422,7 @@ def place_strongarm(p: StrongArmParameters, layout: Layout) -> NativeRows:
         row("M1 | M2", name="pair", sd="up"),
         row("M0 | M0", name="tail", sd="down"),
         tap("vss", name="vss"),
+        gaps=_GAPS.get(layout.pdk.name, ()),
     )
 
 
@@ -372,7 +437,9 @@ def draw_from_picture(
     neighbours, its inputs' pins where the parameters state (`pins`), if
     they do. Both pictures, the three levels' and the four tracks', state
     on gf180mcuD the clock's columns off the pair's gates
-    (_CLOCK_COLUMNS)."""
+    (_CLOCK_COLUMNS), and the m3 lines between the inputs' pins and the
+    ends of M1's and M10's drain collectors without their end pads' room
+    (_END_PADS)."""
     native = place_strongarm(p, layout)
     layout.abut("top", "bottom", "left", "right")
     layout.pins_at(p.pins)
@@ -381,7 +448,10 @@ def draw_from_picture(
         native,
         name="strongarm",
         symmetry=symmetry,
-        techniques=_CLOCK_COLUMNS.get(layout.pdk.name, ()),
+        techniques=(
+            *_CLOCK_COLUMNS.get(layout.pdk.name, ()),
+            *_END_PADS.get(layout.pdk.name, ()),
+        ),
     )
     return draw(layout, expansion, native)
 

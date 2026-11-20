@@ -292,6 +292,38 @@ class PdkTest(unittest.TestCase):
         for cut in self.sky130.rules.cuts:
             self.assertEqual(self.sky130.end_pad_layers(cut.name), (), cut.name)
 
+    def test_end_pad_reach(self) -> None:
+        """A pad reaches the cut's end enclosure past a narrow line's sides
+        and past the cut, on the conductors that the guideline names; none
+        elsewhere, nor on sky130A."""
+        for layer in ("m1", "m2"):
+            self.assertEqual(
+                self.gf180.end_pad_reach(layer, "via1"),
+                self.gf180.enclosure(layer, "via1").ends,
+            )
+        self.assertIsNone(self.gf180.end_pad_reach("m1", "contact"))
+        self.assertIsNone(self.gf180.end_pad_reach("m3", "via1"))
+        for cut in self.sky130.rules.cuts:
+            for layer in self.sky130.connects(cut.name):
+                self.assertIsNone(self.sky130.end_pad_reach(layer, cut.name))
+
+    def test_end_room_growth(self) -> None:
+        """A room reaches past its pad by half the relaxed width's increase,
+        rounded up to the grid: 15 nm on gf180mcuD's m2 to m4, whose 0.28 um
+        lines G13 widens by 30 nm, and 25 nm on its m5, by 45 nm; none on
+        sky130A, which gives no relaxed width."""
+        for layer, increase, growth in (
+            ("m2", 30, 15),
+            ("m3", 30, 15),
+            ("m4", 30, 15),
+            ("m5", 45, 25),
+        ):
+            relaxed = self.gf180.relaxed_width(layer)
+            assert relaxed is not None
+            self.assertEqual(relaxed - self.gf180.width(layer), increase, layer)
+            self.assertEqual(self.gf180.end_room_growth(layer), growth, layer)
+        self.assertEqual(self.sky130.end_room_growth("m2"), 0)
+
     def test_kinds_of_layers(self) -> None:
         for tech in (self.gf180, self.sky130):
             with self.subTest(tech.name):

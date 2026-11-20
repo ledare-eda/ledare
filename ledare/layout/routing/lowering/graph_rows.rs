@@ -1047,7 +1047,8 @@ type GapKey = (Vec<String>, Option<Vec<String>>, Option<Vec<String>>);
 
 /// What `order_differences` reads of a lowering's (`OrderSpaces`): its
 /// rules, each object's footprints (`extents`), each segment's own (`own`,
-/// of an order of its items' own shapes), what widens some, the objects'
+/// of an order of its items' own shapes), the rooms of each object's end
+/// pads, which it keeps from other nets' shapes (`rooms`), what widens some, the objects'
 /// layers and spaces of their own, the space that a layerless object keeps,
 /// the stated spaces and the clusters' gaps; and its caches, of the space
 /// between two layers' shapes and of the wide metal's space at a width.
@@ -1055,6 +1056,7 @@ pub struct OrderSpaces<'a> {
     pub tech: &'a Tech,
     pub extents: Ordered<String, Vec<Footprint>>,
     pub own: Ordered<String, Vec<Footprint>>,
+    pub rooms: Ordered<String, Vec<Footprint>>,
     pub widened_by: &'a Ordered<String, String>,
     pub objects: &'a Ordered<String, Object>,
     pub default_space: i64,
@@ -1133,6 +1135,13 @@ pub fn order_differences(
         };
         found.unwrap_or_else(|| spaces.extents.get(item).expect("an item's footprints"))
     };
+    // The rooms of an item's end pads, but of a segment's own shapes.
+    let rooms = |item: &str| -> &[Footprint] {
+        if order.own && spaces.own.contains_key(item) {
+            return &[];
+        }
+        spaces.rooms.get(item).map_or(&[], Vec::as_slice)
+    };
     let x = routing_ir::axis(order) == "x";
     let top_down = order.direction.as_known() == Some(OrderDirection::TOP_TO_BOTTOM);
     let no_tight = BTreeSet::new();
@@ -1156,93 +1165,138 @@ pub fn order_differences(
             format!("{a} {word} {b}")
         };
         let reason = format!("{label}: {pair}{on}{sizes}");
+        // Every pair of the items' shapes, then each room of an end pad
+        // with the other item's shapes and rooms of other nets, which it
+        // keeps apart as a pad, though the lowering draws no room
+        // (decisions/authored_routing.md, "The lowering keeps the room of
+        // the end pad ...").
+        let mut pairs: Vec<(&Footprint, &Footprint, Option<&Footprint>)> = Vec::new();
         for first in shapes(&a) {
             for second in shapes(&b) {
-                let key: GapKey = (
-                    order.layers.clone(),
-                    layers_of(spaces.objects, first),
-                    layers_of(spaces.objects, second),
-                );
-                let cached = spaces.gaps.borrow().get(&key).copied();
-                let gap = match cached {
-                    Some(gap) => gap,
-                    None => {
-                        let gap = order_gap(
-                            tech,
-                            &order.layers,
-                            key.1.as_deref(),
-                            key.2.as_deref(),
-                            spaces.default_space,
-                        )?;
-                        spaces.gaps.borrow_mut().insert(key, gap);
-                        gap
-                    }
-                };
-                let Some(mut gap) = gap else {
-                    continue;
-                };
-                if !first.layer.is_empty() && first.layer == second.layer {
-                    gap = gap.max(wide_space(first)?).max(wide_space(second)?);
-                }
-                let mut why = reason.clone();
-                let (own, of) = own_space(spaces.objects, &order.layers, first, second);
-                if own > gap || (!of.is_empty() && own == 0) {
-                    gap = own;
-                    why = format!("{reason}, {} um apart on {of}", um(own.into()));
-                }
-                if let Some(least) = spacings::least(spaces.spaced, first, second)
-                    && least.distance > gap
-                {
-                    gap = least.distance;
-                    why = format!(
-                        "{reason}, {} um apart on {} by {}",
-                        um(gap.into()),
-                        first.layer,
-                        least.by
-                    );
-                }
-                // Exact from here, as the arrays' gap may pass 64 bits,
-                // which the Constraints refuse where they hold the
-                // difference.
-                let mut gap = i128::from(gap);
-                let array = spaces
-                    .clustered
-                    .gap(first, second, &no_tight)
-                    .max(spaces.clustered.before_gap(first, second, &no_tight))
-                    .max(spaces.clustered.before_gap(second, first, &no_tight));
-                if array > gap {
-                    gap = array;
-                    let on_layer = if first.layer.is_empty() {
-                        &second.layer
-                    } else {
-                        &first.layer
-                    };
-                    why = format!(
-                        "{reason}, {} um apart on {on_layer} as cuts of an array",
-                        um(gap)
-                    );
-                }
-                let (high, low) = if x {
-                    (&first.x1, &second.x0)
-                } else {
-                    (&first.y1, &second.y0)
-                };
-                let kept = if !of.is_empty() && own == 0 {
-                    gap
-                } else {
-                    gap.max(tech.grid().into())
-                };
-                out.push(Wide {
-                    before: high.variable.clone(),
-                    after: low.variable.clone(),
-                    distance: high.offset - low.offset + kept,
-                    reason: why,
-                    names: vec![a.clone(), b.clone()],
-                });
+                pairs.push((first, second, None));
             }
+        }
+        let kept = |room: &Footprint, other: &Footprint| {
+            room.net != other.net && spaces.spaced.room_kept(&room.net, &other.net)
+        };
+        for room in rooms(&a) {
+            for second in shapes(&b).iter().chain(rooms(&b)) {
+                if kept(room, second) {
+                    pairs.push((room, second, Some(room)));
+                }
+            }
+        }
+        for first in shapes(&a) {
+            for room in rooms(&b) {
+                if kept(room, first) {
+                    pairs.push((first, room, Some(room)));
+                }
+            }
+        }
+        for (first, second, room) in pairs {
+            let reason = match room {
+                None => reason.clone(),
+                Some(room) => end_room_words(&reason, room),
+            };
+            let key: GapKey = (
+                order.layers.clone(),
+                layers_of(spaces.objects, first),
+                layers_of(spaces.objects, second),
+            );
+            let cached = spaces.gaps.borrow().get(&key).copied();
+            let gap = match cached {
+                Some(gap) => gap,
+                None => {
+                    let gap = order_gap(
+                        tech,
+                        &order.layers,
+                        key.1.as_deref(),
+                        key.2.as_deref(),
+                        spaces.default_space,
+                    )?;
+                    spaces.gaps.borrow_mut().insert(key, gap);
+                    gap
+                }
+            };
+            let Some(mut gap) = gap else {
+                continue;
+            };
+            if !first.layer.is_empty() && first.layer == second.layer {
+                gap = gap.max(wide_space(first)?).max(wide_space(second)?);
+            }
+            let mut why = reason.clone();
+            let (own, of) = own_space(spaces.objects, &order.layers, first, second);
+            if own > gap || (!of.is_empty() && own == 0) {
+                gap = own;
+                why = format!("{reason}, {} um apart on {of}", um(own.into()));
+            }
+            if let Some(least) = spacings::least(spaces.spaced, first, second)
+                && least.distance > gap
+            {
+                gap = least.distance;
+                why = format!(
+                    "{reason}, {} um apart on {} by {}",
+                    um(gap.into()),
+                    first.layer,
+                    least.by
+                );
+            }
+            // Exact from here, as the arrays' gap may pass 64 bits,
+            // which the Constraints refuse where they hold the
+            // difference.
+            let mut gap = i128::from(gap);
+            let array = spaces
+                .clustered
+                .gap(first, second, &no_tight)
+                .max(spaces.clustered.before_gap(first, second, &no_tight))
+                .max(spaces.clustered.before_gap(second, first, &no_tight));
+            if array > gap {
+                gap = array;
+                let on_layer = if first.layer.is_empty() {
+                    &second.layer
+                } else {
+                    &first.layer
+                };
+                why = format!(
+                    "{reason}, {} um apart on {on_layer} as cuts of an array",
+                    um(gap)
+                );
+            }
+            let (high, low) = if x {
+                (&first.x1, &second.x0)
+            } else {
+                (&first.y1, &second.y0)
+            };
+            let kept = if !of.is_empty() && own == 0 {
+                gap
+            } else {
+                gap.max(tech.grid().into())
+            };
+            out.push(Wide {
+                before: high.variable.clone(),
+                after: low.variable.clone(),
+                distance: high.offset - low.offset + kept,
+                reason: why,
+                names: vec![a.clone(), b.clone()],
+            });
         }
     }
     Ok(out)
+}
+
+/// `reason`, a relation's, with the room of the end pad that it keeps
+/// apart (`end_room_words`), and the statement that releases it, as the
+/// relaxed space's words name `least_spaces` (`spacings::DRAWN`).
+pub fn end_room_words(reason: &str, room: &Footprint) -> String {
+    format!(
+        "{reason}, keeping the room of {}'s end pad on {}, which no_end_pads({}, layers={}, \
+         at={}, why=...) would release",
+        room.owner,
+        room.layer,
+        python_format::repr(&room.net),
+        python_format::repr(&room.layer),
+        python_format::repr(&room.owner)
+    )
 }
 
 /// The differences of the graph's orders but `held`'s (`graph_orders`),

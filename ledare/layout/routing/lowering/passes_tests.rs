@@ -2166,6 +2166,7 @@ fn a_drawings_single_cuts_are_held_to_the_single_cut_pass() {
         vias_found: BTreeSet::new(),
         named_cuts: Vec::new(),
         orders_found: Vec::new(),
+        end_rooms: Vec::new(),
         discovery: Discovery::default(),
         objective: Default::default(),
         work: Default::default(),

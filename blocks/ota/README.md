@@ -694,7 +694,19 @@ On gf180mcuD the layout draws two nets' metal at G13's relaxed space, 10 % above
 the least, but the picture states `least_spaces` for x's and out's `m3`: their
 columns either side of the axis, at the relaxed space, would each stand 15 nm
 further out over M1's and M2's gates, 1.09 % of each gate's area, past the 1 %
-that the pair's no unrelated conductors allows.
+that the pair's no unrelated conductors allows. For the same columns it states
+`no_end_pads`: the lowering keeps the room of DMF.5's end pads at its vias' cuts
+([decisions](../../docs/decisions/authored_routing.md#routing-statements), "The
+lowering keeps the room of the end pad ..."), and the room at the landing where
+x's column ends would stand out's column further off, which its native pin
+window doesn't let it, while x's must stand between M2's gates; G13 found no
+room for those pads before either. It states `no_end_pads` on `m2` too at the
+six ends of the tail's, out's and x's collectors stacked over the upper pair row
+(`pair1.tail.sd.collect.via0` and `via4`, `pair1.out.sd.collect.via0` and
+`via1`, `pair1.x.sd.collect.via0` and `via1`): once the rooms covered the metal
+that G13's far station may hold, theirs stood the pair's two rows 5.17 µm apart,
+past the 5 µm that the pair's matching allows for compactness, and the rows fit
+only with all six released. Here matching wins over the pad guideline.
 
 ### Results
 

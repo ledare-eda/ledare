@@ -608,8 +608,9 @@ pub struct About {
 pub struct Statement {
     /// Which, and its arguments.
     pub kind: StatementKind,
-    /// Its `why` and `when`. `least_spaces`, `allow_unrelated_conductors`,
-    /// `leave_open` and `require` always have a `why`.
+    /// Its `why` and `when`. `least_spaces`, `no_end_pads`,
+    /// `allow_unrelated_conductors`, `leave_open` and `require` always have a
+    /// `why`.
     pub entry: Entry,
     /// The call.
     pub range: Span,
@@ -632,6 +633,13 @@ pub enum StatementKind {
         /// Between wires of these nets only.
         nets: Option<Formula<Option<types::List<types::Net>>>>,
         /// The layers that use their least spaces.
+        layers: Option<Formula<Option<types::List<types::PdkLayer>>>>,
+    },
+    /// `no_end_pads(nets = [...], layers = [...], why = ...)`.
+    NoEndPads {
+        /// The nets whose cuts take no end pads, every net where none.
+        nets: Option<Formula<Option<types::List<types::Net>>>>,
+        /// The layers, every metal where none.
         layers: Option<Formula<Option<types::List<types::PdkLayer>>>>,
     },
     /// `clear(first, last)`.

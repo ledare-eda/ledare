@@ -555,10 +555,12 @@ def _two_quads_rows(layout: Layout) -> NativeRows:
     # As the quad's, with a track more in two channels on gf180mcuD; but
     # between the lower quad and the tail, whose t contacts share a track,
     # the least that the picture fits in: on gf180mcuD, with two nets'
-    # metal at the layout's drawn space (`Tech.drawn_space`), 1.92 um, at
-    # the least 1.83 um.
+    # metal at the layout's drawn space (`Tech.drawn_space`) and the rooms
+    # of its vias' end pads (decisions/authored_routing.md, "The lowering
+    # keeps the room of the end pad ..."), 2.34 um, without them 1.92 um, at
+    # the least space 1.83 um.
     gaps = {
-        "gf180mcuD": (840, 2670, 3280, 840, 1450, 3280, 1920, 840),
+        "gf180mcuD": (840, 2670, 3280, 840, 1450, 3280, 2340, 840),
         "sky130A": (600, 2600, 3100, 600, 1100, 3100, 1760, 600),
     }
     if layout.pdk.name == "sky130A":

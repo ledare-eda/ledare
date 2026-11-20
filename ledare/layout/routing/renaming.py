@@ -29,7 +29,7 @@ from ledare.layout.routing.graph import (
 from ledare.layout.routing.lowered import lower, objects_of
 from ledare.layout.routing.lowering import Object
 from ledare.layout.routing.pictures import Expansion, Symmetry, draw, parse
-from ledare.layout.techniques import SingleCuts, Stated, TwoCuts
+from ledare.layout.techniques import NoEndPads, SingleCuts, Stated, TwoCuts
 
 
 def reversing(
@@ -113,8 +113,9 @@ def _reversed(graph: Graph, objects: Mapping[str, Object]) -> dict[str, str]:
 
 def _restated(layout: Layout, names: Callable[[str], str]) -> None:
     """``layout``'s statements of the vias that keep one cut
-    (`single_cuts`'s `at`) and of those of two (`two_cuts`) with each via
-    renamed by ``names``, as the graph that it lowers next names them
+    (`single_cuts`'s `at`), of those of two (`two_cuts`) and of those
+    without end pads (`no_end_pads`'s `at`) with each via renamed by
+    ``names``, as the graph that it lowers next names them
     (`renamed_statements`)."""
     layout._stated = list(renamed_statements(layout._stated, names))
 
@@ -123,11 +124,12 @@ def renamed_statements(
     statements: Sequence[Stated], names: Callable[[str], str]
 ) -> tuple[Stated, ...]:
     """``statements``, each of the vias that keep one cut (`single_cuts`'s
-    `at`) or two (`two_cuts`) with its vias renamed by ``names``, written as
+    `at`), two (`two_cuts`) or no end pads (`no_end_pads`'s `at`) with its
+    vias renamed by ``names``, written as
     the statements write them, sorted; the others as they are."""
     return tuple(
         replace(s, at=tuple(sorted(names(v) for v in s.at)))
-        if isinstance(s, SingleCuts | TwoCuts) and s.at
+        if isinstance(s, SingleCuts | TwoCuts | NoEndPads) and s.at
         else s
         for s in statements
     )
