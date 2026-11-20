@@ -44,7 +44,10 @@ message Rows {
   repeated Stepped stepped = 9;
   // Each gap's least, for each gap of `stated`, in their order: how far
   // above the lower row's offset the upper row's stands at least, as
-  // placement places them with no gap stated.
+  // placement places them with no gap stated; or as placed, where a row of
+  // cells keeps the rules from a row beyond its neighbour, so that no sum of
+  // gaps that held a bound between two rows narrows (rows/stacking.rs's
+  // `least_apart`).
   repeated int64 least = 10;
   // The gaps between the rows as the layout stated them, each frame's in
   // turn, top to bottom.

@@ -209,6 +209,58 @@ fn the_right_moves_as_far_as_its_nearest_shape_needs() {
 }
 
 #[test]
+fn the_shapes_above_move_up_as_far_as_their_nearest_needs_but_from_none_that_they_join() {
+    let tech = sky130(|_| {});
+    let least = LeastRows::default();
+    let none = |_: usize, _: usize| false;
+    let below = [
+        shape("m1", 0, 0, 100, 100, "a"),
+        shape("m3", 1000, 0, 1300, 100, "p"),
+    ];
+    // Level with the m1 below: its space from its top edge.
+    let above = [shape("m1", 0, 0, 100, 100, "b")];
+    assert_eq!(
+        clearance_above(&tech, &below, &above, least, &none, (&[], &[])),
+        Ok(100 + 140)
+    );
+    // Beside it by its space or more, it needn't move.
+    let beside = [shape("m1", 240, 0, 300, 100, "b")];
+    assert_eq!(
+        clearance_above(&tech, &below, &beside, least, &none, (&[], &[])),
+        Ok(0)
+    );
+    // Over the m3 below, m3's space; but where the two join, as a meet's
+    // pins, none.
+    let over = [shape("m3", 1000, 100, 1300, 400, "p")];
+    assert_eq!(
+        clearance_above(&tech, &below, &over, least, &none, (&[], &[])),
+        Ok(300)
+    );
+    let joined = |i: usize, j: usize| (i, j) == (1, 0);
+    assert_eq!(
+        clearance_above(&tech, &below, &over, least, &joined, (&[], &[])),
+        Ok(0)
+    );
+    // A join of other shapes keeps the space of those that don't.
+    let not = |i: usize, j: usize| (i, j) == (0, 0);
+    assert_eq!(
+        clearance_above(&tech, &below, &over, least, &not, (&[], &[])),
+        Ok(300)
+    );
+    // A floor keeps a shape's space at least its own, as a piece of wide
+    // metal keeps the whole's: the m1 above, level with the m1 below, a
+    // floor of 500 on either.
+    assert_eq!(
+        clearance_above(&tech, &below, &above, least, &none, (&[500], &[])),
+        Ok(100 + 500)
+    );
+    assert_eq!(
+        clearance_above(&tech, &below, &above, least, &none, (&[], &[500])),
+        Ok(100 + 500)
+    );
+}
+
+#[test]
 fn a_projection_clears_what_is_apart_or_encloses_it_and_a_space_by_its_square() {
     let plate = Obstacle {
         of: 0,

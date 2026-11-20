@@ -160,8 +160,9 @@ def check_pairs(
     """Checks that rows with an axis mirror each of the symmetric and
     mirrored pairs of `module`, a schematic's module in `package`, that
     they draw, and put on the axis no device that is in one; and that the
-    schematic declares each pair of transistors and of resistors that they
-    mirror, so that their parasitics are checked as far as the circuit
+    schematic declares each pair of transistors, of resistors and of
+    instances that they mirror, so that their parasitics are checked as far
+    as the circuit
     allows (`rows_inputs::check_pairs`). Pairs that are a symmetry of the
     circuit, with the pairs of other parts that it needs, must be symmetric
     pairs; others, such as a current mirror's, whose diode is on one side,
@@ -171,11 +172,11 @@ def check_pairs(
     source, which a problem of a row starts with, then its declaration: a
     capacitor row's capacitor is in a row without an axis. Where no row has
     an axis, rows of transistors aren't checked, as a common centroid row
-    is symmetric another way; but a device that the schematic pairs, in a
-    passive row without an axis, is refused whatever the other rows, as a
-    passive row names each device once and so one without an axis mirrors
-    no pair. Raises a RowsError, or the circuit's `SymmetryError` where its
-    pairs are no pairs."""
+    is symmetric another way; but a device or an instance that the
+    schematic pairs, in a passive row or a row of cells without an axis, is
+    refused whatever the other rows, as such a row names each once and so
+    one without an axis mirrors no pair. Raises a RowsError, or the
+    circuit's `SymmetryError` where its pairs are no pairs."""
     _PAIRS.check(
         package.SerializeToString(),
         module.SerializeToString(),

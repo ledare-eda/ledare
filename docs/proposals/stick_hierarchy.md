@@ -667,15 +667,21 @@ of this proposal read the entries that a rule leans on again at 724250725.
 - The rows' check of the schematic's pairs (`check_pairs`, rows/inputs.rs)
   refuses a paired device that a row mirrors to another than its pair's, one on
   the axis, and one in a passive row without an axis. Where no row has an axis
-  it checks no row of transistors (checked).
+  it checks no row of transistors (checked). It reads a row of cells as a
+  passive row since R2b.
 - The clearance between two sets of shapes across is Rust's already
   (`spacing::clearance`), which `side_by_side` calls; frames side by side stand
   apart by the rows' own, `facing::clearance` (rows/facing.rs), not by it
   (corrected at R2a, checked). The gap between two rows is cruder, each layer's
   extreme edges whatever their place across, so it is safe and may be wide under
-  cells of irregular outline.
+  cells of irregular outline; so wide that the DAC comparator's
+  `exact_gap(comparator, arrays, 0)` couldn't hold, as each array's top plate's
+  column reaches its top edge, where its Python placed the arrays touching the
+  comparator, unchecked (corrected at R2b: rows of cells stack by the clearance
+  between their shapes where they face, a meet's pins' metal keeping none, step
+  2).
 - A rail in a frame where no row has transistors is refused (rows/checking.rs,
-  "no row has transistors") (checked).
+  "no row has transistors") (checked); since R2b, not beside a row of cells.
 - A ring surrounds rows of transistors and taps alone; a passive row in one is
   refused, where it is declared and where it is placed, by a recorded decision
   (decisions/rows.md, under "What a ring surrounds") (checked). Its sides are
@@ -754,7 +760,9 @@ they are reached.
    cells as an input, the cells across, a mirrored row, `meet`'s place, the
    bound by layer, the pins as contacts, the placements in the placed message; a
    frame of cells with a rail; a lone cell's axis on the frame's, and the pairs'
-   check of a row of cells; a cell in each of the eight ways it can stand.
+   check of a row of cells; a cell in each of the eight ways it can stand; rows
+   of cells stacked by the clearance between their shapes where they face, a
+   meet's pins' metal keeping none, so that two rows of cells can abut.
 3. **The pad on a pin** ([above](#the-pad-on-a-pin)).
 4. **The expansion:** the joins on a row of cells' pins, tracks over the row, a
    cell's rail continued (the expansion's `continues` segments alone: the

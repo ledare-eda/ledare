@@ -42,6 +42,25 @@
 //! well, as a row of another implant does, so that the rows' implants and
 //! wells reach past their diffusion only by their own enclosures there.
 //!
+//! A row of cells ([`Cells`], rows/instances.rs) ends those runs alike, and
+//! stacks by the rules between its cells' shapes and the other rows' where
+//! they stand across (`spacing::clearance_above`), as its cells stand side
+//! by side by them, not by each layer's highest and lowest edges whatever
+//! their place across, which would keep cells of irregular outline apart
+//! by what doesn't face; its envelope is its cells' boxes, which a gap
+//! keeps apart from the other row's. It keeps them from every row below
+//! from which a row of cells may leave it nearer than its neighbour
+//! ([`faced`]); a row of transistors' or taps' implant and well face it as
+//! [`edged`] draws them, across the frame's rows ([`Across`]); each pair of
+//! shapes that face keeps the largest space that any rule asks between
+//! their layers, as cells keep it at a seam (`seams::clearance_above`);
+//! and cuts that face across the seam, on a layer whose PDK holds an
+//! array's further apart, keep the array's reach, every layer checked
+//! again at each move ([`clear_of_arrays`]). The metal within the pins that a meet joins, in
+//! the two rows, keeps no space from each other, so that two rows of cells
+//! stand edge to edge where only those face; the rest of a shape that such
+//! a pin overlaps keeps its whole shape's space (`Cells::floors`).
+//!
 //! A row's kind (`mos::Row::kind`) says what it needs: NMOS rows and well
 //! taps are on n+ implant ("nplus") and the others on p+ ("pplus"), taps'
 //! diffusion is "tap" and transistors' "diff", and PMOS rows and well taps
@@ -62,16 +81,19 @@
 //! that Python made them. An edge of an implant or a well is set by a row
 //! given ([`Setter`]), which native placement reads by where it was given.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use devices::mos;
 use devices::passives::Drawing;
 use devices::{Rect, Shape, floor};
+use pdk_rust_proto::ledare::Cut;
 use tech::{LeastRows, Tech};
 
 use crate::checking::in_well;
-use crate::{Error, Result, least, most};
+use crate::{Error, Result, least, most, seams};
 
-/// A row as stacking sees it: a row of transistors or taps, or a passive
-/// row's drawing.
+/// A row as stacking sees it: a row of transistors or taps, a passive
+/// row's drawing, or a row of cells.
 ///
 // One per row, in a Vec, made once per call: a box would cost an
 // allocation each for no saving.
@@ -80,6 +102,53 @@ use crate::{Error, Result, least, most};
 pub enum Stacked {
     Row(mos::Row),
     Drawing(Drawing),
+    Cells(Cells),
+}
+
+/// A row of cells as stacking reads it (rows/instances.rs): its cells'
+/// shapes, every one at every depth, on the layout's nets, a shape that a
+/// meet's pin overlaps cut into the part within the pin and the rest; the
+/// least space that each keeps from other shapes of its layer, its whole
+/// shape's (`floors`, 0 for none of its own); its box, its cells' boxes',
+/// which is its envelope; and, of its shapes by index, the meets that join
+/// each, the parts within the meets' pins, to those of the same meets in a
+/// neighbouring row of cells, which keep no space between them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Cells {
+    pub shapes: Vec<Shape>,
+    pub floors: Vec<i64>,
+    pub bbox: Rect,
+    pub joins: BTreeMap<usize, BTreeSet<usize>>,
+}
+
+impl Cells {
+    /// Moved up by `dy`, its shapes and its box.
+    pub fn raised(&self, dy: i64) -> Cells {
+        Cells {
+            shapes: self
+                .shapes
+                .iter()
+                .map(|s| Shape::new(&s.layer, s.rect.moved(0, dy), &s.net))
+                .collect(),
+            floors: self.floors.clone(),
+            bbox: self.bbox.moved(0, dy),
+            joins: self.joins.clone(),
+        }
+    }
+
+    /// Whether its shape `i` and the shape `j` of `other` join: parts of a
+    /// meet's pins of both, on one layer, as touching joins one layer's
+    /// metal alone. Two parts of one meet on two layers keep the rules
+    /// between those layers, as a pin on m2 and another's on m3 keep any
+    /// space that a rule asks between m2 and m3.
+    fn joined(&self, i: usize, other: &Cells, j: usize) -> bool {
+        match (self.joins.get(&i), other.joins.get(&j)) {
+            (Some(here), Some(there)) => {
+                !here.is_disjoint(there) && self.shapes[i].layer == other.shapes[j].layer
+            }
+            _ => false,
+        }
+    }
 }
 
 /// A row as stacking reads it, borrowed: of a [`Stacked`], or a row of
@@ -88,20 +157,24 @@ pub enum Stacked {
 enum Of<'a> {
     Row(&'a mos::Row),
     Drawing(&'a Drawing),
+    Cells(&'a Cells),
 }
 
 fn of(row: &Stacked) -> Of<'_> {
     match row {
         Stacked::Row(r) => Of::Row(r),
         Stacked::Drawing(d) => Of::Drawing(d),
+        Stacked::Cells(c) => Of::Cells(c),
     }
 }
 
-/// Where a row's envelope ends at the top: a passive row's drawing's.
+/// Where a row's envelope ends at the top: a passive row's drawing's, a
+/// row of cells' box's.
 fn top(row: Of<'_>) -> Result<i64> {
     Ok(match row {
         Of::Row(r) => r.top,
         Of::Drawing(d) => d.bbox()?.y1,
+        Of::Cells(c) => c.bbox.y1,
     })
 }
 
@@ -109,10 +182,11 @@ fn bottom(row: Of<'_>) -> Result<i64> {
     Ok(match row {
         Of::Row(r) => r.bottom,
         Of::Drawing(d) => d.bbox()?.y0,
+        Of::Cells(c) => c.bbox.y0,
     })
 }
 
-/// A row in an n-well; a passive row never is.
+/// A row in an n-well; a passive row or a row of cells never is.
 fn welled(row: &Stacked) -> Option<&mos::Row> {
     match row {
         Stacked::Row(r) if in_well(&r.kind) => Some(r),
@@ -124,6 +198,7 @@ fn shapes(row: Of<'_>) -> &[Shape] {
     match row {
         Of::Row(r) => &r.shapes,
         Of::Drawing(d) => &d.shapes,
+        Of::Cells(c) => &c.shapes,
     }
 }
 
@@ -168,12 +243,24 @@ pub fn native_offsets(
     if let Some(first) = built.first() {
         reached(i128::from(top(of(first))?), "a row's top")?;
     }
+    // Only a row of cells faces the frame's implants and wells as drawn,
+    // which their enclosures size: rows of transistors and taps alone don't
+    // read them.
+    let across = if built.iter().any(|r| matches!(r, Stacked::Cells(_))) {
+        Across::of(tech, built)?
+    } else {
+        None
+    };
     for i in 1..built.len() {
         let (a, b) = (&built[i - 1], &built[i]);
         let mut gap = gaps[i - 1];
         match (a, b) {
             (Stacked::Row(a), Stacked::Row(b)) => {
                 gap = gap.max(least_gap(tech, least_rows, a, b)?);
+            }
+            (Stacked::Cells(_), _) | (_, Stacked::Cells(_)) => {
+                let cells = cells_gap(tech, least_rows, of(a), of(b), across.as_ref())?;
+                gap = gap.max(cells).max(tap_array_gap(tech, of(a), of(b))?);
             }
             _ => {
                 let passive = passive_gap(tech, of(a), of(b))?;
@@ -194,22 +281,151 @@ pub fn native_offsets(
             let bottom = top + tech.space("nwell", None)? + well_reach(tech, b)?;
             offset = offset.max(bottom - b.active.y0);
         }
-        let offset = tech.snap_up(offset)?;
+        let mut offset = tech.snap_up(offset)?;
+        if built[..=i].iter().any(|r| matches!(r, Stacked::Cells(_))) {
+            offset = faced(tech, least_rows, built, &offsets, offset, across.as_ref())?;
+        }
         reached(wide(offset) + wide(top(of(b))?), "a row's top")?;
         offsets.push(offset);
     }
     Ok(offsets)
 }
 
+/// Where the rows of transistors and taps of a frame draw their implants
+/// and wells across (`edged`): from the leftmost of their extents to the
+/// rightmost, each implant past them by the most that it encloses
+/// diffusion or a tap, and each well by the most that any row's well
+/// reaches past its diffusion. None where the frame has no such rows.
+pub struct Across {
+    left: i64,
+    right: i64,
+    implant: i64,
+    well: i64,
+}
+
+impl Across {
+    /// The span of the rows of transistors and taps of `built`.
+    fn of(tech: &Tech, built: &[Stacked]) -> Result<Option<Across>> {
+        let rows = rows_of(built);
+        if rows.is_empty() {
+            return Ok(None);
+        }
+        let mut implant = 0;
+        for layer in ["nplus", "pplus"] {
+            for active in ["diff", "tap"] {
+                implant = implant.max(tech.enclosure(layer, active)?.sides);
+            }
+        }
+        let mut well = 0;
+        for (_, r) in rows.iter().filter(|(_, r)| in_well(&r.kind)) {
+            well = well.max(well_reach(tech, r)?);
+        }
+        Ok(Some(Across {
+            left: least(rows.iter().map(|(_, r)| r.extent().x0))?,
+            right: most(rows.iter().map(|(_, r)| r.extent().x1))?,
+            implant,
+            well,
+        }))
+    }
+}
+
+/// The offset of row `i` of `built` (bottom up, `offsets` those of the rows
+/// below it), at `offset` or above, where a row of cells stands among the
+/// rows from one below it to it: as near as the rules between their shapes
+/// allow where they face ([`cells_gap`]) to each row below of which it or a
+/// row between is a row of cells, not its neighbour's alone, as a thin row
+/// of cells between two rows leaves them as near each other as its height;
+/// and then the cuts of each such row and its, on a layer whose PDK holds
+/// an array's cuts further apart, past an array's reach wherever they face
+/// across the seam, whether or not they would join into an array, every cut
+/// layer checked again at each move, on the grid, until none asks for more
+/// ([`clear_of_arrays`] ungated, from the rules' place). Each such gap is a least that the
+/// stacking keeps of the row's neighbour, which the lowering widens and
+/// never narrows, so that what held here holds there: wider, the rules
+/// hold, and cuts already past the reach of each other stay parted, where
+/// a cluster that the array gate passed could widen into an array.
+fn faced(
+    tech: &Tech,
+    least_rows: LeastRows,
+    built: &[Stacked],
+    offsets: &[i64],
+    offset: i64,
+    across: Option<&Across>,
+) -> Result<i64> {
+    let i = offsets.len();
+    let b = of(&built[i]);
+    let wide = i128::from;
+    // The rows below that the row keeps the rules from, by index.
+    let below: Vec<usize> = (0..i)
+        .filter(|&j| built[j..=i].iter().any(|r| matches!(r, Stacked::Cells(_))))
+        .collect();
+    let mut offset = offset;
+    for &j in &below {
+        let a = of(&built[j]);
+        let gap = cells_gap(tech, least_rows, a, b, across)?;
+        let least = reached(
+            wide(offsets[j]) + wide(top(a)?) + wide(gap) - wide(bottom(b)?),
+            "a row",
+        )?;
+        offset = offset.max(least);
+    }
+    let offset = tech.snap_up(offset)?;
+    let mut lower = Vec::new();
+    for &j in &below {
+        lower.extend(raised_shapes(
+            &stacked_shapes(tech, of(&built[j]), across)?,
+            offsets[j],
+        ));
+    }
+    let upper = stacked_shapes(tech, b, across)?;
+    clear_of_arrays(tech, &lower, &upper, offset, true, false)
+}
+
+/// `shapes` moved up by `dy`.
+fn raised_shapes(shapes: &[Shape], dy: i64) -> Vec<Shape> {
+    shapes
+        .iter()
+        .map(|s| Shape::new(&s.layer, s.rect.moved(0, dy), &s.net))
+        .collect()
+}
+
 /// How far above each row of `built`, bottom up, the next one's offset
-/// stands at least, as [`native_offsets`] places them with no gap asked
-/// for.
-pub fn least_apart(tech: &Tech, least_rows: LeastRows, built: &[Stacked]) -> Result<Vec<i64>> {
+/// stands at least, which the lowering keeps of each gap as it widens them
+/// (placed.proto's `Rows.least`): as [`native_offsets`] places them with
+/// no gap asked for; but where a row keeps the rules from a row beyond its
+/// neighbour ([`beyond_neighbours`]), each gap as placed (`placed`, the
+/// rows' offsets where they stand, bottom up). A bound between two rows
+/// that aren't neighbours bounds a sum of gaps, which no least of one gap
+/// holds: the stacking, placing each row as low as it can, folds it into
+/// the gap below the upper row, which a meet may pin at 0 where a gap
+/// further down holds it, as a gap stated wider below the middle of three
+/// rows does; and a least of each gap with no gap asked for lets the gaps
+/// trade, one narrowed as another widens, where only their sum held the
+/// bound. As placed, every bound held, and a lowering that never narrows a
+/// gap below these keeps every sum at least as placed: more than the rules
+/// ask where the rows could trade gaps, never less.
+pub fn least_apart(
+    tech: &Tech,
+    least_rows: LeastRows,
+    built: &[Stacked],
+    placed: &[i64],
+) -> Result<Vec<i64>> {
+    if beyond_neighbours(built) {
+        return Ok(placed.windows(2).map(|w| w[1] - w[0]).collect());
+    }
     // As Python's `(0,) * (len(built) - 1)`: no gap for no rows, which
     // native_offsets refuses.
     let gaps = vec![0; built.len().saturating_sub(1)];
     let offsets = native_offsets(tech, least_rows, built, &gaps)?;
     Ok(offsets.windows(2).map(|w| w[1] - w[0]).collect())
+}
+
+/// Whether a row of `built` keeps the rules from a row beyond its
+/// neighbour ([`faced`]): a row of cells among three rows or more, as a
+/// row keeps them from every row below from which a row of cells may leave
+/// it nearer than its neighbour.
+pub fn beyond_neighbours(built: &[Stacked]) -> bool {
+    built.len() >= 3 && built.iter().any(|r| matches!(r, Stacked::Cells(_)))
 }
 
 /// The least gap from row `a`'s `top` to the `bottom` of row `b` above it,
@@ -293,10 +509,10 @@ fn tap_array_gap(tech: &Tech, a: Of<'_>, b: Of<'_>) -> Result<i64> {
         return Ok(0);
     }
     let shortest = (i64::from(cut.array_cuts) - 1) * (cut.size_nm + cut.array_space_nm);
-    let passive = [a, b].iter().any(|r| matches!(r, Of::Drawing(_)));
+    let passive = [a, b].iter().any(|r| !matches!(r, Of::Row(_)));
     let arrayed = [a, b].iter().any(|r| match r {
         Of::Row(r) => r.contact_rows > 1 && (passive || r.active.width() >= shortest),
-        Of::Drawing(_) => false,
+        Of::Drawing(_) | Of::Cells(_) => false,
     });
     if !arrayed {
         return Ok(0);
@@ -324,17 +540,342 @@ fn tap_array_gap(tech: &Tech, a: Of<'_>, b: Of<'_>) -> Result<i64> {
 /// ([`reaching`]), on every layer that has a rule; and the passive rows'
 /// clearances, which the other's shapes keep from their bounding boxes.
 fn passive_gap(tech: &Tech, a: Of<'_>, b: Of<'_>) -> Result<i64> {
-    let lower = match a {
-        Of::Row(r) => reaching(tech, r)?,
-        Of::Drawing(d) => d.shapes.clone(),
-    };
-    let upper = match b {
-        Of::Row(r) => reaching(tech, r)?,
-        Of::Drawing(d) => d.shapes.clone(),
-    };
+    let (lower, upper) = (
+        stacked_shapes(tech, a, None)?,
+        stacked_shapes(tech, b, None)?,
+    );
     let (a_top, b_bottom) = (top(a)?, bottom(b)?);
     let space = |tech: &Tech, la: &str, lb: &str| Ok(spacing::layer_space(tech, la, lb)?);
-    let mut gap = rules_gap(tech, &lower, a_top, &upper, b_bottom, &space)?;
+    let gap = rules_gap(tech, &lower, a_top, &upper, b_bottom, &space)?;
+    drawings_clear(gap, a, b, &lower, &upper)
+}
+
+/// The least gap between row `a` and row `b` above it, where one of them
+/// is a row of cells or one stands between them: as near as the rules
+/// between their shapes allow where they stand across
+/// (`spacing::clearance_above`, as rows of cells' cells stand side by side
+/// by `spacing::clearance`), a row of transistors' or taps' implant and
+/// well among them as `across` says they are drawn ([`drawn_reach`]), each
+/// piece of a row of cells' shape keeping its whole shape's space
+/// (`Cells::floors`), but no space between two parts within a meet's pins
+/// (`Cells::joins`); each pair of their shapes where they face the largest
+/// space that any rule asks between their layers, as cells side by side
+/// keep it at a seam ([`seams::clearance_above`]), the implant and well
+/// among them, but those parts; a row of transistors' or taps' implant and
+/// well kept out of a row of cells' box; and a passive row's drawing's
+/// clearance, which the other's shapes keep from its box. A gap below 0 is none: the
+/// rows' envelopes, a row of cells' its cells' boxes, don't overlap. The
+/// arrays' reach between cuts is [`faced`]'s, where the rows stand.
+fn cells_gap(
+    tech: &Tech,
+    least_rows: LeastRows,
+    a: Of<'_>,
+    b: Of<'_>,
+    across: Option<&Across>,
+) -> Result<i64> {
+    let (lower, upper) = (
+        stacked_shapes(tech, a, across)?,
+        stacked_shapes(tech, b, across)?,
+    );
+    let (a_top, b_bottom) = (top(a)?, bottom(b)?);
+    // `b` standing on `a`, its bottom at `a`'s top: the gap 0.
+    let dy = reached(i128::from(a_top) - i128::from(b_bottom), "a row")?;
+    let raised = raised_shapes(&upper, dy);
+    let joined = |i: usize, j: usize| match (a, b) {
+        (Of::Cells(below), Of::Cells(above)) => below.joined(i, above, j),
+        _ => false,
+    };
+    let floors = |row: Of<'_>| -> Vec<i64> {
+        match row {
+            Of::Cells(c) => c.floors.clone(),
+            _ => Vec::new(),
+        }
+    };
+    let mut gap = spacing::clearance_above(
+        tech,
+        &spacing_shapes(&lower),
+        &spacing_shapes(&raised),
+        least_rows,
+        &joined,
+        (&floors(a), &floors(b)),
+    )?
+    .max(seams::clearance_above(
+        tech, least_rows, &lower, &raised, &joined,
+    )?);
+    // A row of transistors' or taps' implant and well stay out of a row of
+    // cells' box, as no rule spaces n+ from p+, and the row of cells is
+    // outside wells.
+    if let (Of::Row(_), Of::Cells(_)) = (a, b) {
+        gap = gap.max(most(lower.iter().map(|s| s.rect.y1))? - a_top);
+    }
+    if let (Of::Cells(_), Of::Row(_)) = (a, b) {
+        gap = gap.max(b_bottom - least(upper.iter().map(|s| s.rect.y0))?);
+    }
+    drawings_clear(gap, a, b, &lower, &upper)
+}
+
+/// Where `second` stands, moved right, or where `up`, up, from where it
+/// stands by `from`, the move that the rules between the shapes ask, or
+/// more, for its cuts to stand clear of `first`'s arrays on every cut layer
+/// ([`array_pass`], `gated` as it says) at the place that it moves to: each
+/// move widens the clusters that it doesn't part, which can make one an
+/// array on another layer, as a 15 nm move that a via3 cluster asks for
+/// widens a via2 cluster of 16 cuts from 1.81 um across to 1.825, whose cuts
+/// across the seam still face 375 nm apart; so every cut layer is checked
+/// again at each place, on the grid, until none asks for more. It ends: a
+/// move that a layer asks for stands every cut of `second` on it that faces
+/// one of `first`'s past the reach, which further moves only widen, so that
+/// the layer asks for nothing again, and each move but the last settles one
+/// layer at least. Cells side by side take it gated (`instances::beside`),
+/// rows one above the other not ([`faced`]). Refused past [`REACH`].
+pub(crate) fn clear_of_arrays(
+    tech: &Tech,
+    first: &[Shape],
+    second: &[Shape],
+    from: i64,
+    up: bool,
+    gated: bool,
+) -> Result<i64> {
+    let ruled = tech
+        .pdk()
+        .layout
+        .cuts
+        .iter()
+        .filter(|c| c.array_space_nm > 0)
+        .count();
+    let mut d = from;
+    for _ in 0..=ruled {
+        let there: Vec<Shape> = second
+            .iter()
+            .map(|s| {
+                let rect = if up {
+                    s.rect.moved(0, d)
+                } else {
+                    s.rect.moved(d, 0)
+                };
+                Shape::new(&s.layer, rect, &s.net)
+            })
+            .collect();
+        let further = array_pass(tech, first, &there, up, gated)?;
+        if further == 0 {
+            return Ok(d);
+        }
+        let what = if up {
+            "a row clear of the cuts below it"
+        } else {
+            "a cell clear of the cuts before it"
+        };
+        d = tech.snap_up(reached(i128::from(d) + i128::from(further), what)?)?;
+    }
+    unreachable!("each move settles a cut layer for good, and {ruled} have an array rule")
+}
+
+/// How much further `second` must move right, or where `up`, up, from
+/// where it stands, for its cuts to stand clear of `first`'s on each cut
+/// layer whose PDK holds the cuts of an array further apart than others
+/// (`Cut::array_space_nm`, GF180MCU's V*.2b), where the two sides' cuts
+/// would join across the seam, as they stand, into a cluster that the PDK
+/// reads as an array ([`joins_into_an_array`]): further apart than the
+/// reach at which its decks join two cuts into one cluster
+/// (`array_reach_nm`), corner to corner too, by a grid step, or the array's
+/// space where the descriptor gives no reach; else the ordinary space
+/// holds, which the clearance keeps. Where not `gated`, the reach is kept
+/// between every two cuts that face across the seam on such a layer,
+/// whether or not they would make an array: across two rows, whose seam a
+/// lowering may widen, which widens a cluster that it doesn't part, a
+/// cluster that the gate passes could become an array; parted past the
+/// reach, no widening joins them. One pass over the cut layers, each read
+/// where the shapes stand; the most of their asks (again at each move:
+/// [`clear_of_arrays`]).
+pub fn array_pass(
+    tech: &Tech,
+    first: &[Shape],
+    second: &[Shape],
+    up: bool,
+    gated: bool,
+) -> Result<i64> {
+    let w = i128::from;
+    // A rectangle's ends along the way that `second` moves, and across it.
+    let along = |r: &Rect| if up { (r.y0, r.y1) } else { (r.x0, r.x1) };
+    let across = |r: &Rect| if up { (r.x0, r.x1) } else { (r.y0, r.y1) };
+    let mut need: i128 = 0;
+    for cut in &tech.pdk().layout.cuts {
+        if cut.array_space_nm <= 0 {
+            continue;
+        }
+        let keep = w(if cut.array_reach_nm > 0 {
+            cut.array_reach_nm + tech.grid()
+        } else {
+            cut.array_space_nm
+        });
+        let on = |shapes: &[Shape]| -> Vec<Rect> {
+            shapes
+                .iter()
+                .filter(|s| s.layer == cut.name)
+                .map(|s| s.rect)
+                .collect()
+        };
+        let (before, after) = (on(first), on(second));
+        if gated && !joins_into_an_array(cut, &before, &after) {
+            continue;
+        }
+        for a in &before {
+            for b in &after {
+                let ((a0, a1), (b0, b1)) = (across(a), across(b));
+                if w(b0) < w(a1) + keep && w(a0) < w(b1) + keep {
+                    need = need.max(w(along(a).1) + keep - w(along(b).0));
+                }
+            }
+        }
+    }
+    reached(need, "a cell clear of the cuts before it")
+}
+
+/// Whether cuts of `cut`'s layer, `left`'s and `right`'s as they stand, join
+/// across the seam between two cells, side by side or one above the other,
+/// into a cluster that the PDK reads as an array, as its decks read cuts
+/// (pdk.proto's `Cut`; drc/gf180mcuD/sections/cuts.drc): two cuts join
+/// where they stand at most the reach apart along x and along y, which
+/// joins diagonal neighbours that the decks join only where other cuts fill
+/// between them too, so that it errs towards an array; and a
+/// cluster that holds a cut of each side is an array where it holds
+/// `array_cuts` squared cuts or more and spans `array_extent_nm` or more
+/// both ways, where the descriptor gives it. A cluster of each side alone is
+/// that cell's own, held by its own checks. It counts and spans a cluster
+/// as it stands, without the decks' closing, which holds a cluster with
+/// parts narrower than `array_narrow_nm` an array only in its cores
+/// (cuts.drc's `cores`): a one-cut-wide L of 16 cuts across the seam, which
+/// has no core, is taken for an array and kept the reach, more than either
+/// deck asks, which is safe, where reading the closing again here could
+/// fall short of the decks wherever it read them otherwise. Without a reach
+/// in the descriptor, any two cuts nearer than the arrays' space join and
+/// are taken for an array; a cut without the arrays' space
+/// (`array_space_nm`, as every one of sky130A's) is never read here.
+pub(crate) fn joins_into_an_array(cut: &Cut, left: &[Rect], right: &[Rect]) -> bool {
+    let w = i128::from;
+    let near = |a: &Rect, b: &Rect, by: i128| {
+        let gap_x = (w(b.x0) - w(a.x1)).max(w(a.x0) - w(b.x1));
+        let gap_y = (w(b.y0) - w(a.y1)).max(w(a.y0) - w(b.y1));
+        gap_x <= by && gap_y <= by
+    };
+    if cut.array_reach_nm <= 0 {
+        let space = w(cut.array_space_nm) - 1;
+        return left.iter().any(|a| right.iter().any(|b| near(a, b, space)));
+    }
+    let reach = w(cut.array_reach_nm);
+    let cuts: Vec<(&Rect, bool)> = left
+        .iter()
+        .map(|r| (r, false))
+        .chain(right.iter().map(|r| (r, true)))
+        .collect();
+    let mut seen = vec![false; cuts.len()];
+    for first in 0..cuts.len() {
+        if seen[first] {
+            continue;
+        }
+        // The cluster of `first`, by every cut that joins one of it.
+        seen[first] = true;
+        let mut cluster = vec![first];
+        let mut next = 0;
+        while next < cluster.len() {
+            let at = cuts[cluster[next]].0;
+            next += 1;
+            for other in 0..cuts.len() {
+                if !seen[other] && near(at, cuts[other].0, reach) {
+                    seen[other] = true;
+                    cluster.push(other);
+                }
+            }
+        }
+        let sides = (
+            cluster.iter().any(|&k| !cuts[k].1),
+            cluster.iter().any(|&k| cuts[k].1),
+        );
+        if sides != (true, true) {
+            continue;
+        }
+        let count = i128::try_from(cluster.len()).unwrap_or(i128::MAX);
+        let least = w(i64::from(cut.array_cuts));
+        let Some(bbox) = Rect::bounding(cluster.iter().map(|&k| *cuts[k].0)) else {
+            continue;
+        };
+        let extent = w(cut.array_extent_nm);
+        let wide = |low: i64, high: i64| w(high) - w(low) >= extent;
+        if count >= least * least && wide(bbox.x0, bbox.x1) && wide(bbox.y0, bbox.y1) {
+            return true;
+        }
+    }
+    false
+}
+
+/// What stacking reads of a row's shapes: a row of transistors' or taps'
+/// with its implant and well as far as they reach past its diffusion
+/// ([`reaching`]), or, where `across` gives the frame's rows' span, as far
+/// across as they are drawn ([`drawn_reach`]); and a drawing's or a row of
+/// cells' own.
+fn stacked_shapes(tech: &Tech, row: Of<'_>, across: Option<&Across>) -> Result<Vec<Shape>> {
+    Ok(match (row, across) {
+        (Of::Row(r), Some(across)) => drawn_reach(tech, r, across)?,
+        (Of::Row(r), None) => reaching(tech, r)?,
+        (Of::Drawing(d), _) => d.shapes.clone(),
+        (Of::Cells(c), _) => c.shapes.clone(),
+    })
+}
+
+/// A row of transistors' or taps' shapes, with its implant and, in a well,
+/// its well as `edged` draws them where the row ends a run: up and down as
+/// far as they reach past its diffusion, but across the frame's every row
+/// of transistors and taps (`across`), past their extents by the most that
+/// an implant encloses and that a well reaches, which is wider than the row
+/// itself where a wider row shares the run; and where it has butted taps,
+/// the other implant across alike. A row of cells beside it keeps the rules
+/// from them as drawn, not from the row's own width.
+fn drawn_reach(tech: &Tech, row: &mos::Row, across: &Across) -> Result<Vec<Shape>> {
+    let active = row.extent();
+    let (below, above) = implant_reach(tech, row)?;
+    let (x0, x1) = (across.left - across.implant, across.right + across.implant);
+    let band = Rect::checked(x0, active.y0 - below, x1, active.y1 + above)?;
+    let layer = implant_of(&row.kind);
+    let mut shapes = row.shapes.clone();
+    shapes.push(Shape::new(layer, band, ""));
+    if !row.butts.is_empty() {
+        let other = if layer == "nplus" { "pplus" } else { "nplus" };
+        shapes.push(Shape::new(other, band, ""));
+    }
+    if in_well(&row.kind) {
+        let reach = well_reach(tech, row)?;
+        shapes.push(Shape::new(
+            "nwell",
+            Rect::checked(
+                across.left - across.well,
+                active.y0 - reach,
+                across.right + across.well,
+                active.y1 + reach,
+            )?,
+            "",
+        ));
+    }
+    Ok(shapes)
+}
+
+fn spacing_shapes(shapes: &[Shape]) -> Vec<spacing::Shape<'_>> {
+    shapes
+        .iter()
+        .map(|s| spacing::Shape {
+            layer: &s.layer,
+            rect: s.rect,
+            net: &s.net,
+        })
+        .collect()
+}
+
+/// `gap`, between row `a` and row `b` above it, of shapes `lower` and
+/// `upper` as [`stacked_shapes`] reads them, wide enough that a passive
+/// row's drawing's clearance stands between its box and the other's
+/// shapes.
+fn drawings_clear(gap: i64, a: Of<'_>, b: Of<'_>, lower: &[Shape], upper: &[Shape]) -> Result<i64> {
+    let (a_top, b_bottom) = (top(a)?, bottom(b)?);
+    let mut gap = gap;
     if let Of::Drawing(d) = b {
         let highest = most(lower.iter().map(|s| s.rect.y1))?;
         gap = gap.max(d.clearance - (a_top - highest));
@@ -562,7 +1103,7 @@ fn rows_of(placed: &[Stacked]) -> Vec<(usize, &mos::Row)> {
         .enumerate()
         .filter_map(|(i, r)| match r {
             Stacked::Row(r) => Some((i, r)),
-            Stacked::Drawing(_) => None,
+            Stacked::Drawing(_) | Stacked::Cells(_) => None,
         })
         .collect()
 }
@@ -659,7 +1200,7 @@ fn segments(placed: &[Stacked]) -> Vec<Segment<'_>> {
     for (i, r) in placed.iter().enumerate() {
         match r {
             Stacked::Row(r) => segments.last_mut().expect("a run").push((i, r)),
-            Stacked::Drawing(_) => {
+            Stacked::Drawing(_) | Stacked::Cells(_) => {
                 if !segments.last().expect("a run").is_empty() {
                     segments.push(Vec::new());
                 }

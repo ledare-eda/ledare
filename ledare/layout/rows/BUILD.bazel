@@ -222,6 +222,7 @@ py_library(
     deps = [
         ":placement",
         ":placement_extension",
+        ":placement_py_pb2",
         ":redrawing",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cells",
@@ -299,9 +300,10 @@ py_test(
 )
 
 # Rows of cells in native placement: what the declaration refuses and its
-# code, the cells side by side, mirrored and turned, their pins, bound and
-# objects, their place among the rows, and the row read from its message,
-# of the cells and modules of testdata/.
+# code, the cells side by side, mirrored and turned, a mirrored row's halves,
+# a lone cell's axis, meets, their pins, bound and objects, their place among
+# the rows, and the row read from its message, of the cells and modules of
+# testdata/.
 py_test(
     name = "instance_rows_test",
     size = "small",
@@ -309,6 +311,8 @@ py_test(
     data = [
         "testdata/cells.txtpb",
         "testdata/cells_circuit.txtpb",
+        "testdata/half.txtpb",
+        "testdata/latch.txtpb",
     ],
     deps = [
         ":inputs",
@@ -476,6 +480,8 @@ descriptor_set(
     for name, message, proto in [
         ("cells", "ledare.Library", "ledare/layout/cell.proto"),
         ("cells_circuit", "ledare.Package", "ledare/circuit/circuit.proto"),
+        ("half", "ledare.Library", "ledare/layout/cell.proto"),
+        ("latch", "ledare.Library", "ledare/layout/cell.proto"),
     ]
 ]
 
@@ -484,11 +490,15 @@ descriptor_set(
 _CELLS = [
     "testdata/cells.binpb",
     "testdata/cells_circuit.binpb",
+    "testdata/half.binpb",
+    "testdata/latch.binpb",
 ]
 
 _CELLS_ENV = {
     "CELLS": "$(rlocationpath testdata/cells.binpb)",
     "CELLS_CIRCUIT": "$(rlocationpath testdata/cells_circuit.binpb)",
+    "HALF": "$(rlocationpath testdata/half.binpb)",
+    "LATCH": "$(rlocationpath testdata/latch.binpb)",
 }
 
 rust_test(

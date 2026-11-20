@@ -1,9 +1,9 @@
 use super::*;
 use circuit_rust_proto::ledare::{
-    Device, Intent, MatchGroup, Mosfet, Netlist, Polarity, Port, device, intent,
+    Device, Intent, MatchGroup, Mosfet, Netlist, Polarity, Port, device, intent, module,
 };
 use parameters_rust_proto::ledare as parameters;
-use rows::declarations::{CellRow, Taps, Transistors};
+use rows::declarations::{CellRow, Half, Meet, Pins, Taps, Transistors};
 use rows::messages::row_message;
 use rows::native::Native;
 use rows::text::Value as RowValue;
@@ -456,4 +456,81 @@ fn the_diagrams_statements_are_checked_as_a_layout_states_them() {
              diffusion figures are the block's, of no net, and of no metal"
         )
     );
+}
+
+/// testdata's latch's and half's Libraries on gf180mcuD.
+fn dac_libraries() -> Vec<Library> {
+    ["LATCH", "HALF"]
+        .into_iter()
+        .map(|variable| {
+            let mut found =
+                Library::decode_from_slice(&runfile(variable)).expect("the cells decode");
+            found.pdk = "gf180mcuD".to_string();
+            found
+        })
+        .collect()
+}
+
+#[test]
+fn rows_of_cells_that_meet_are_placed_edge_to_edge_their_pairs_checked() {
+    // testdata/cells_circuit.txtpb's dac: its comparator, XC, over its
+    // arrays, XP | XN, a symmetric pair, which the rows mirror.
+    let mut package = placing();
+    package.top = "dac".to_string();
+    let row = |name: &str, left: &[&str], right: Option<&[&str]>, mirrored: &[&str]| {
+        Native::Instances(rows::declarations::Instances {
+            left: strings(left),
+            right: right.map(strings),
+            name: RowValue::from(name),
+            mirrored: strings(mirrored),
+            turned: Vec::new(),
+            source: Some("dac.stk:4".to_string()),
+        })
+    };
+    let mut declared = declarations(&[
+        row("comparator", &["XC"], None, &[]),
+        row("arrays", &["XP"], Some(&["XN"]), &["XP"]),
+    ]);
+    declared.frames[0].gaps = vec![rows::messages::gap_message(&rows::native::StatedGap::Nm(0))];
+    let pins = |row: &str, half: Half, net: &str| Pins {
+        row: row.to_string(),
+        half,
+        net: net.to_string(),
+    };
+    declared.meets = [("topp", Half::Left), ("topn", Half::Right)]
+        .into_iter()
+        .map(|(net, half)| {
+            rows::messages::meet_message(&Meet {
+                a: pins("comparator", Half::Whole, net),
+                b: pins("arrays", half, net),
+                source: Some("dac.stk:9".to_string()),
+            })
+        })
+        .collect();
+    let found = place_with(&package, &declared, None, Vec::new(), &dac_libraries())
+        .expect("the rows are placed");
+    let envelope = |k: usize| {
+        found.rows[k]
+            .envelope
+            .as_option()
+            .cloned()
+            .unwrap_or_default()
+    };
+    assert_eq!(envelope(1).y1, envelope(0).y0);
+    // Mirrored without the schematic's pair, the rows are refused.
+    let Some(module::Body::Netlist(netlist)) = package
+        .modules
+        .iter_mut()
+        .find(|m| m.name == "dac")
+        .and_then(|m| m.body.as_mut())
+    else {
+        panic!("dac has a netlist");
+    };
+    netlist.intents.clear();
+    let Err(Failed::Refused(words)) =
+        place_with(&package, &declared, None, Vec::new(), &dac_libraries())
+    else {
+        panic!("rows that mirror instances that the schematic doesn't pair are refused");
+    };
+    assert!(words.contains("the rows mirror (XN, XP)"), "{words}");
 }

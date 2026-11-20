@@ -1,0 +1,47 @@
+# proto-file: ledare/layout/cell.proto
+# proto-message: ledare.Library
+#
+# One of a pair of cells that a mirrored row of cells places, as the DAC
+# comparator's arrays, for the rows of cells' tests (instances_tests.rs,
+# native_tests.rs, place_rows_tests.rs, instance_rows_test.py), drawn by
+# hand as cells.txtpb's are, of cells_circuit.txtpb's module half; a test
+# sets `pdk` to the PDK that it places on.
+#
+# half, 1600 by 1200 nm: its vss m1 rail along its bottom, from its left
+# edge to its right, a pin, a rail; an m3 column of top near its left edge,
+# from the rail up to its top edge, pinned at the top edge, 400 nm down, as
+# the latch's inputs are, where a meet joins a row above to it; and an m2
+# square of its own net n. It fills every layer.
+
+cells {
+  name: "half"
+  geometry {
+    shapes {
+      layer: "m1"
+      net: "vss"
+      rect { x0: 0 y0: 0 x1: 1600 y1: 300 }
+    }
+    shapes {
+      layer: "m3"
+      net: "top"
+      rect { x0: 200 y0: 300 x1: 500 y1: 1200 }
+    }
+    shapes {
+      layer: "m2"
+      net: "n"
+      rect { x0: 800 y0: 500 x1: 1300 y1: 800 }
+    }
+    pins {
+      net: "vss"
+      layer: "m1"
+      rect { x0: 0 y0: 0 x1: 1600 y1: 300 }
+    }
+    pins {
+      net: "top"
+      layer: "m3"
+      rect { x0: 200 y0: 800 x1: 500 y1: 1200 }
+    }
+  }
+}
+top: "half"
+pdk: "sky130A"

@@ -12,9 +12,13 @@ rail, are named contacts as a row's are.
 A row of cells (`instances`) places the schematic's instances as the
 cells that their blocks' own layouts drew, which a request carries
 (`PlaceRequest.cells`): side by side, each mirrored and turned as the row
-says, centred on the axis, stacking among the rows by its cells' shapes;
-its cells' pins are named contacts, and its cells' placements are where
-`Layout` places them, as instances of its cell (`NativeRow.placements`).
+says, centred on the axis, a lone cell with an axis of its own on it, a
+mirrored row's halves mirror images about it, and moved across where a
+stick diagram's meet joins its pins to a neighbouring row's; it stacks
+among the rows by the rules between its cells' shapes and theirs where
+they stand across; its cells' pins are named contacts, and its cells'
+placements are where `Layout` places them, as instances of its cell
+(`NativeRow.placements`).
 
 Rows so placed are one frame (`Layout.place_rows`). Several frames
 (`frame`) stand side by side (`Layout.place_frames`), each placed as one is, aligned at their top
@@ -203,10 +207,13 @@ class Instances(_Statement):
     before they are turned; and ``turned``, each instance turned
     counterclockwise, by its name, by 90, 180 or 270 degrees, in the order
     given. The rows' placement places the cells side by side, as near as
-    the rules between their shapes allow, centred on the axis, and refuses
-    a row with an axis, which it doesn't place yet; `Layout` places each
-    cell as an instance of its cell where the placement puts it. A row
-    that isn't one is a RowsError."""
+    the rules between their shapes allow, centred on the axis, but a lone
+    cell whose module declares pairs with its own axis, its x = 0, on it,
+    unless it is turned a quarter; a mirrored row's halves mirror images
+    about the axis, each two cells at mirrored places one cell, one of them
+    mirrored and each turned the other's way. `Layout` places each cell as
+    an instance of its cell where the placement puts it. A row that isn't
+    one is a RowsError."""
 
     left: tuple[str, ...]
     right: tuple[str, ...] | None
@@ -636,9 +643,7 @@ class NativeRows:
     Where one frame is placed (`Layout.place_rows`), ``frames`` and ``frame_gaps`` are
     empty and ``align`` None. ``least`` is, for each gap that ``stated``
     counts, in their order, how far above the lower row's offset the upper
-    row's stands at least, as placement places them with no gap stated:
-    the rules between the rows' own shapes and the wells' spaces
-    (rows/stacking.rs's `least_apart`), which a lowering's discovery reads
+    row's stands at least, as placement places them with no gap stated: the rules between the rows' own shapes and the wells' spaces; or as placed, where a row of cells keeps the rules from a row beyond its neighbour (rows/stacking.rs's `least_apart`), which a lowering's discovery reads
     (decisions/routing.md, "The lowering's input, the IR and the
     statements, ..."). ``edges`` gives each implant's, well's and guard
     ring's tap's bottom and top, which no row owns, by the row that sets it
@@ -844,6 +849,7 @@ def request(
     apart: Sequence[int] | None = None,
     cells: Sequence[cell_pb2.Library] = (),
     modules: Sequence[circuit_pb2.Module] = (),
+    meets: Sequence[declarations_pb2.Meet] = (),
 ) -> placement_pb2.PlaceRequest:
     """The request that places the declarations of `declared` with the
     inputs that a test gives (rows/testing.py): ``circuit`` the module whose
@@ -851,8 +857,10 @@ def request(
     rules with the rows' figures that it keeps at the least, the devices of
     ``matched``, the groups of ``current`` and the nets of ``single``, each
     sorted, as the rows' inputs' crate writes a layout's of its module and
-    statements (rows/inputs.py's `place`); and the children's ``cells``
-    and ``modules``, as given (`PlaceRequest.cells`, `modules`)."""
+    statements (rows/inputs.py's `place`); the children's ``cells`` and
+    ``modules``, as given (`PlaceRequest.cells`, `modules`); and the meets
+    between rows of cells, ``meets``, which only a stick diagram states, as
+    their messages (`Declarations.meets`)."""
     found = declared(
         rows=rows,
         frames=frames,
@@ -871,6 +879,7 @@ def request(
     found.single.extend(sorted(single))
     found.cells.extend(cells)
     found.modules.extend(modules)
+    found.declarations.meets.extend(meets)
     return found
 
 

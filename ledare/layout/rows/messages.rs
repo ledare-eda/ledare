@@ -21,7 +21,9 @@ use placed_rust_proto::ledare::rows as view;
 use placement_rust_proto::ledare::rows as message;
 use tech::{LeastRows, Tech};
 
-use crate::declarations::{self, Capacitors, CellRow, Instances, Resistors, Taps, Transistors};
+use crate::declarations::{
+    self, Capacitors, CellRow, Half, Instances, Meet, Pins, Resistors, Taps, Transistors,
+};
 use crate::instances::Children;
 use crate::native::{self, Failure, Frame, Given, Native, Placement, StatedGap};
 use crate::text::Value;
@@ -111,6 +113,7 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
     let apart: Option<Vec<i64>> = again
         .and_then(|a| a.apart.as_option())
         .map(|apart| apart.nm.clone());
+    let meets: Vec<Meet> = declarations.meets.iter().map(meet_of).collect();
     if let Some(frame) = rows_of(&declarations) {
         let rows: Vec<Native> = frame.rows.iter().map(native_of).collect();
         let declared: Vec<StatedGap> = frame.gaps.iter().map(gap_of).collect();
@@ -122,9 +125,9 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
                 } else {
                     declared
                 };
-                native::place(&given, &rows, &gaps, Some(&stated), &rail_widths)
+                native::place(&given, &rows, &gaps, Some(&stated), &rail_widths, &meets)
             }
-            None => native::place(&given, &rows, &declared, None, &rail_widths),
+            None => native::place(&given, &rows, &declared, None, &rail_widths, &meets),
         };
     }
     let frames: Vec<Option<Frame>> = declarations
@@ -147,7 +150,51 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
         &rail_widths,
         at.as_deref(),
         apart.as_deref(),
+        &meets,
     )
+}
+
+/// A meet of a declarations' message, its pins' halves as given, an
+/// unknown one the whole row's.
+pub fn meet_of(meet: &message::Meet) -> Meet {
+    let pins = |p: Option<&message::PinSet>| {
+        let p = p.cloned().unwrap_or_default();
+        Pins {
+            row: p.row,
+            half: match p.half.as_known() {
+                Some(message::pin_set::Half::LEFT) => Half::Left,
+                Some(message::pin_set::Half::RIGHT) => Half::Right,
+                _ => Half::Whole,
+            },
+            net: p.net,
+        }
+    };
+    Meet {
+        a: pins(meet.a.as_option()),
+        b: pins(meet.b.as_option()),
+        source: meet.source.clone(),
+    }
+}
+
+/// A meet as its message holds it.
+pub fn meet_message(meet: &Meet) -> message::Meet {
+    let pins = |p: &Pins| message::PinSet {
+        row: p.row.clone(),
+        half: match p.half {
+            Half::Whole => message::pin_set::Half::WHOLE,
+            Half::Left => message::pin_set::Half::LEFT,
+            Half::Right => message::pin_set::Half::RIGHT,
+        }
+        .into(),
+        net: p.net.clone(),
+        ..Default::default()
+    };
+    message::Meet {
+        a: MessageField::some(pins(&meet.a)),
+        b: MessageField::some(pins(&meet.b)),
+        source: meet.source.clone(),
+        ..Default::default()
+    }
 }
 
 /// The children's cells of a request, `libraries`, by the module that each

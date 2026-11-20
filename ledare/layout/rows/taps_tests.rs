@@ -55,7 +55,7 @@ fn placement(tech: &Tech, rows: &[CellRow], devices: &Devices, gaps: &[i64]) -> 
     };
     let declared: Vec<Native> = rows.iter().cloned().map(Native::Cell).collect();
     let gaps: Vec<StatedGap> = gaps.iter().map(|&g| StatedGap::Nm(g)).collect();
-    native::place(&given, &declared, &gaps, None, &[]).unwrap_or_else(|f| panic!("{f:?}"))
+    native::place(&given, &declared, &gaps, None, &[], &[]).unwrap_or_else(|f| panic!("{f:?}"))
 }
 
 /// How native placement holds `rows`, of transistors and taps alone, placed
@@ -648,7 +648,7 @@ fn a_pdk_that_gives_no_latch_up_distance_is_refused() {
         .zip(offsets)
         .map(|(r, y)| match r {
             Stacked::Row(r) => building::shifted(r, 0, y),
-            Stacked::Drawing(_) => unreachable!("rows of transistors and taps"),
+            Stacked::Drawing(_) | Stacked::Cells(_) => unreachable!("rows of transistors and taps"),
         })
         .collect();
     let stacked: Vec<Stacked> = placed.iter().cloned().map(Stacked::Row).collect();

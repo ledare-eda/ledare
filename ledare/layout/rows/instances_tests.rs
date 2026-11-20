@@ -1,42 +1,62 @@
-//! A row of cells in its own coordinates, of testdata/cells.txtpb's cells
-//! and testdata/cells_circuit.txtpb's modules: each of the eight ways that
-//! a cell stands, its pins and its rails where its placement puts them, the
-//! cells side by side as near as the rules between their shapes allow,
-//! their bottoms level and the row centred on the axis, its shapes' nets
-//! read through the modules at every depth, the layers that its bound
-//! stands for, and what it refuses.
+//! A row of cells in its own coordinates, of testdata's cells
+//! (cells.txtpb, latch.txtpb, half.txtpb) and testdata/cells_circuit.txtpb's
+//! modules: each of the eight ways that a cell stands, its pins and its
+//! rails where its placement puts them, the cells side by side as near as
+//! the rules between their shapes allow, their bottoms level and the row
+//! centred on the axis, a lone cell with an axis of its own on it, a
+//! mirrored row's halves mirror images about it, its shapes' nets read
+//! through the modules at every depth, the layers that its bound stands
+//! for, the meets that move rows across, and what it refuses.
+
+use pdk_rust_proto::ledare::Cut;
 
 use super::*;
+use crate::declarations::{Half, Pins};
 use crate::fixtures::{PDKS, cell_modules, libraries, tech, unit};
+use crate::stacking::joins_into_an_array;
 
-/// The instances of testdata/cells_circuit.txtpb's top, by name.
-fn top_instances(modules: &BTreeMap<String, Module>) -> BTreeMap<String, Instance> {
-    match &modules["top"].body {
+/// The instances of testdata/cells_circuit.txtpb's `module`, by name.
+fn instances_of(modules: &BTreeMap<String, Module>, module: &str) -> BTreeMap<String, Instance> {
+    match &modules[module].body {
         Some(module::Body::Netlist(netlist)) => netlist
             .instances
             .iter()
             .map(|i| (i.name.clone(), i.clone()))
             .collect(),
-        _ => panic!("top has a netlist"),
+        _ => panic!("{module} has a netlist"),
     }
 }
 
-/// A row of cells of `names`, mirrored and turned as given.
-fn row(names: &[&str], mirrored: &[&str], turned: &[(&str, i64)]) -> Instances {
+/// A row of cells named `name` of `names`, `right` its right half where it
+/// has an axis, mirrored and turned as given.
+fn named(
+    name: &str,
+    names: &[&str],
+    right: Option<&[&str]>,
+    mirrored: &[&str],
+    turned: &[(&str, i64)],
+) -> Instances {
+    let strings = |names: &[&str]| names.iter().map(|n| n.to_string()).collect();
     Instances {
-        left: names.iter().map(|n| n.to_string()).collect(),
-        right: None,
-        name: "cells".into(),
-        mirrored: mirrored.iter().map(|n| n.to_string()).collect(),
+        left: strings(names),
+        right: right.map(strings),
+        name: name.into(),
+        mirrored: strings(mirrored),
         turned: turned.iter().map(|(n, d)| (n.to_string(), *d)).collect(),
         source: Some("cells.stk:3".into()),
     }
 }
 
-/// `row` placed on `pdk` of the fixtures' cells and modules.
-fn placed(pdk: &str, row: &Instances) -> Result<Drawn> {
+/// A row of cells of `names`, mirrored and turned as given.
+fn row(names: &[&str], mirrored: &[&str], turned: &[(&str, i64)]) -> Instances {
+    named("cells", names, None, mirrored, turned)
+}
+
+/// `row` placed on `pdk` of the fixtures' cells and modules, its
+/// instances `module`'s.
+fn placed_in(pdk: &str, module: &str, row: &Instances) -> Result<Drawn> {
     let modules = cell_modules();
-    let instances = top_instances(&modules);
+    let instances = instances_of(&modules, module);
     let cells = libraries(pdk);
     let children = Children {
         instances: &instances,
@@ -45,6 +65,12 @@ fn placed(pdk: &str, row: &Instances) -> Result<Drawn> {
         modules: &modules,
     };
     drawn(&tech(pdk), LeastRows::default(), &children, row)
+}
+
+/// `row` placed on `pdk` of the fixtures' cells and modules, its
+/// instances top's.
+fn placed(pdk: &str, row: &Instances) -> Result<Drawn> {
+    placed_in(pdk, "top", row)
 }
 
 fn r(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
@@ -93,19 +119,13 @@ fn cells_stand_side_by_side_as_near_as_the_rules_allow_and_centred() {
         }
         // As near as the rules allow: the shapes keep the rules' space and
         // the seam's spaces between their layers (`seams`), and a grid step
-        // nearer they wouldn't. The shapes of each cell are its share of
-        // the row's, in order.
-        let mut start = 0;
-        let mut shares = Vec::new();
+        // nearer they wouldn't. Each cell's shapes are within its box, and
+        // the row's are theirs, in order.
+        let shares: Vec<&[Shape]> = found.cells.iter().map(|c| c.shapes.as_slice()).collect();
         for cell in &found.cells {
-            let count = found.shapes[start..]
-                .iter()
-                .take_while(|s| cell.bbox.contains(&s.rect))
-                .count();
-            shares.push(&found.shapes[start..start + count]);
-            start += count;
+            assert!(cell.shapes.iter().all(|s| cell.bbox.contains(&s.rect)));
         }
-        assert_eq!(start, found.shapes.len(), "{pdk}");
+        assert_eq!(found.shapes(), shares.concat(), "{pdk}");
         for k in 1..shares.len() {
             let before: Vec<Shape> = shares[..k].concat();
             let after = shares[k];
@@ -252,7 +272,7 @@ fn a_cell_s_shapes_on_its_open_layers_are_of_the_layout_s_nets_at_every_depth() 
     );
     // Its shapes of every depth, the n-wells with no net among them.
     let wells = found
-        .shapes
+        .shapes()
         .iter()
         .filter(|s| s.layer == "nwell" && s.net.is_empty())
         .count();
@@ -296,12 +316,18 @@ fn a_row_moves_whole() {
         assert_eq!(b.open[0].shape.rect, a.open[0].shape.rect.moved(7, -5));
         assert_eq!(b.open[0].space, a.open[0].space);
     }
-    assert_eq!(moved.shapes[0].rect, found.shapes[0].rect.moved(7, -5));
-    let drawing = found.drawing();
+    assert_eq!(moved.shapes()[0].rect, found.shapes()[0].rect.moved(7, -5));
+    // As the stacking reads it where no meet joins it: its shapes whole,
+    // with no floors of their own, its box, and nothing joined.
+    let tech = tech("sky130A");
+    let stacked = found
+        .stacked(&tech, LeastRows::default(), &[])
+        .expect("a box");
     assert_eq!(
-        (drawing.shapes, drawing.terminals.len(), drawing.clearance),
-        (found.shapes, 0, 0)
+        (&stacked.shapes, stacked.bbox, stacked.joins.is_empty()),
+        (&found.shapes(), found.bbox().expect("a box"), true)
     );
+    assert!(stacked.floors.iter().all(|&f| f == 0));
 }
 
 #[test]
@@ -313,19 +339,10 @@ fn what_it_can_t_place_is_refused_after_its_source_and_its_code() {
             "{opening}X9 is no instance of the schematic"
         )))
     );
-    let mut axis = row(&["X1"], &[], &[]);
-    axis.right = Some(vec!["X2".into()]);
-    let Err(Error::Rows(words)) = placed("sky130A", &axis) else {
-        panic!("a row with an axis is refused");
-    };
-    assert!(
-        words.contains("with an axis, \"|\", isn't placed yet"),
-        "{words}"
-    );
     // No cells of a module, cells of another PDK, cells drawn elsewhere and
     // a cell that places cells of a module that the request doesn't give.
     let modules = cell_modules();
-    let instances = top_instances(&modules);
+    let instances = instances_of(&modules, "top");
     let refusal = |cells: BTreeMap<String, Library>, modules: &BTreeMap<String, Module>| {
         let children = Children {
             instances: &instances,
@@ -668,7 +685,7 @@ fn a_cell_moved_clear_of_one_layer_s_array_is_checked_again_on_every_layer() {
     // edge, its box 345 nm from the first's, its via3 cut past the reach
     // too.
     assert_eq!(
-        clear_of_arrays(&tech, &before, &shapes(&second, 2120), 300),
+        clear_of_arrays(&tech, &before, &shapes(&second, 2120), 300, false, true),
         Ok(300 + (keep - 390) + (keep - 375))
     );
     let found = beside(
@@ -683,7 +700,7 @@ fn a_cell_moved_clear_of_one_layer_s_array_is_checked_again_on_every_layer() {
     assert_eq!(right.x0 - left.x1, 2060 + keep - 2120);
     let placed = |layer: &str| -> Vec<Rect> {
         found
-            .shapes
+            .shapes()
             .iter()
             .filter(|s| s.layer == layer)
             .map(|s| s.rect)
@@ -728,7 +745,7 @@ fn facing_gap(found: &Drawn, layer: &str) -> i64 {
     let edge = found.cells[0].bbox.x1;
     let on = |at: &dyn Fn(&Rect) -> bool| -> Vec<Rect> {
         found
-            .shapes
+            .shapes()
             .iter()
             .filter(|s| s.layer == layer && at(&s.rect))
             .map(|s| s.rect)
@@ -934,7 +951,7 @@ fn a_poly_contact_keeps_its_space_from_the_other_cell_s_p_implant() {
     let at = |layer: &str, cell: usize| -> Rect {
         let bbox = found.cells[cell].bbox;
         found
-            .shapes
+            .shapes()
             .iter()
             .find(|s| s.layer == layer && bbox.contains(&s.rect))
             .expect("a shape")
@@ -951,14 +968,14 @@ fn a_poly_contact_keeps_its_space_from_the_other_cell_s_p_implant() {
 fn gap_between(found: &Drawn, layer: &str, other: &str) -> i64 {
     let edge = found.cells[0].bbox.x1;
     let right = found
-        .shapes
+        .shapes()
         .iter()
         .filter(|s| s.layer == layer && s.rect.x1 <= edge)
         .map(|s| s.rect.x1)
         .max()
         .expect("a shape of the first");
     found
-        .shapes
+        .shapes()
         .iter()
         .filter(|s| s.layer == other && s.rect.x0 >= edge)
         .map(|s| s.rect.x0 - right)
@@ -1094,7 +1111,7 @@ fn the_bound_keeps_what_any_rule_asks_of_a_layer_that_its_cells_fill_at_its_edge
     let m2 = sky.layer("m2").expect("m2");
     let m3 = sky.layer("m3").expect("m3");
     let modules = cell_modules();
-    let instances = top_instances(&modules);
+    let instances = instances_of(&modules, "top");
     let mut cells = libraries("sky130A");
     let place = |cells: &BTreeMap<String, Library>, turned: &[(&str, i64)]| {
         let children = Children {
@@ -1159,7 +1176,7 @@ fn the_bound_keeps_a_wide_plates_space_where_only_its_stub_reaches_the_edge() {
     let m1 = gf.layer("m1").expect("m1");
     let m5 = gf.layer("m5").expect("m5");
     let modules = cell_modules();
-    let instances = top_instances(&modules);
+    let instances = instances_of(&modules, "top");
     let shape = |layer: &str, r: (i64, i64, i64, i64)| Drawn_ {
         layer: layer.into(),
         net: "y".into(),
@@ -1224,4 +1241,802 @@ fn the_bound_keeps_a_wide_plates_space_where_only_its_stub_reaches_the_edge() {
         drawn_with((100, 100, 13900, 13900), false).bound_spaces,
         [("m1".to_string(), 300), ("m5".to_string(), 500)]
     );
+}
+
+/// The mirror image of `rect` about x = 0.
+fn reflected(rect: &Rect) -> Rect {
+    r(-rect.x1, rect.y0, -rect.x0, rect.y1)
+}
+
+/// The DAC's arrays, "XP | XN", mirrored and turned as given.
+fn arrays(mirrored: &[&str], turned: &[(&str, i64)]) -> Instances {
+    named("arrays", &["XP"], Some(&["XN"]), mirrored, turned)
+}
+
+/// The DAC's comparator, "XC", alone.
+fn comparator() -> Instances {
+    named("comparator", &["XC"], None, &[], &[])
+}
+
+#[test]
+fn a_mirrored_row_s_halves_are_mirror_images_as_near_the_axis_as_the_rules_allow() {
+    for pdk in PDKS {
+        let tech = tech(pdk);
+        for (mirrored, turned) in [
+            (vec!["XP"], vec![]),
+            (vec!["XN"], vec![]),
+            (vec!["XP"], vec![("XP", 270), ("XN", 90)]),
+            (vec!["XN"], vec![("XP", 180), ("XN", 180)]),
+        ] {
+            let what = format!("{pdk} {mirrored:?} {turned:?}");
+            let found = placed_in(pdk, "dac", &arrays(&mirrored, &turned)).expect("placed");
+            let [xp, xn] = found.cells.as_slice() else {
+                panic!("two cells");
+            };
+            assert_eq!((xp.instance.as_str(), xn.instance.as_str()), ("XP", "XN"));
+            // Each the other's mirror image: its box, its shapes and its
+            // pins, in its cell's order.
+            assert_eq!(xp.bbox, reflected(&xn.bbox), "{what}");
+            let image = |shapes: &[Shape]| -> Vec<(String, Rect)> {
+                shapes
+                    .iter()
+                    .map(|s| (s.layer.clone(), reflected(&s.rect)))
+                    .collect()
+            };
+            let own = |shapes: &[Shape]| -> Vec<(String, Rect)> {
+                shapes.iter().map(|s| (s.layer.clone(), s.rect)).collect()
+            };
+            assert_eq!(own(&xp.shapes), image(&xn.shapes), "{what}");
+            let pins = |cell: &Placed| -> Vec<Shape> {
+                cell.pins.iter().map(|p| p.shape.clone()).collect()
+            };
+            assert_eq!(own(&pins(xp)), image(&pins(xn)), "{what}");
+            // The right half at or right of the axis, on the grid, as near
+            // it as the rules between a cell and its image allow, the seam's
+            // spaces among them (`seams`).
+            assert!(xn.bbox.x0 >= 0, "{what}");
+            assert_eq!(xn.transform.x.rem_euclid(tech.grid()), 0, "{what}");
+            let need = |left: &[Shape], right: &[Shape]| {
+                let least = LeastRows::default();
+                spacing::clearance(&tech, &spacing_shapes(left), &spacing_shapes(right), least)
+                    .expect("a clearance")
+                    .max(seams::clearance(&tech, least, left, right).expect("a clearance"))
+            };
+            assert_eq!(need(&xp.shapes, &xn.shapes), 0, "{what}");
+            let nearer = |cell: &Placed, dx: i64| -> Vec<Shape> {
+                cell.shapes.iter().map(|s| moved(s, dx, 0)).collect()
+            };
+            assert!(
+                need(&nearer(xp, tech.grid()), &nearer(xn, -tech.grid())) > 0,
+                "{what}"
+            );
+        }
+    }
+}
+
+#[test]
+fn halves_that_can_t_be_mirror_images_are_refused_after_the_row_s_code() {
+    for (mirrored, turned, words) in [
+        (
+            vec![],
+            vec![],
+            "XP and XN stand at mirrored places, but neither is mirrored: one of the two is \
+             (mirrored), so that each is the other's mirror image",
+        ),
+        (vec!["XP", "XN"], vec![], "but both are mirrored"),
+        (
+            vec!["XP"],
+            vec![("XP", 90), ("XN", 90)],
+            "but XP is turned by 90 degrees and XN by 90: a mirror image turns the other way, \
+             so XP turns by 270",
+        ),
+    ] {
+        let Err(Error::Rows(found)) = placed_in("sky130A", "dac", &arrays(&mirrored, &turned))
+        else {
+            panic!("{mirrored:?} {turned:?} is refused");
+        };
+        assert!(
+            found.starts_with("cells.stk:3: instances('XP | XN', name='arrays'"),
+            "{found}"
+        );
+        assert!(found.contains(words), "{found}");
+    }
+    let Err(Error::Rows(found)) = placed(
+        "sky130A",
+        &named("cells", &["X1"], Some(&["X3"]), &["X1"], &[]),
+    ) else {
+        panic!("two cells of different blocks at mirrored places are refused");
+    };
+    assert!(
+        found.contains(
+            "X1 and X3 stand at mirrored places, but their cells differ, unit and double"
+        ),
+        "{found}"
+    );
+}
+
+#[test]
+fn a_lone_cell_with_an_axis_of_its_own_stands_on_it_unless_turned_a_quarter() {
+    for pdk in PDKS {
+        for (mirrored, turn) in [(false, 0), (true, 0), (false, 180), (true, 180)] {
+            let mirror: &[&str] = if mirrored { &["XC"] } else { &[] };
+            let turned: Vec<(&str, i64)> = if turn == 0 {
+                vec![]
+            } else {
+                vec![("XC", turn)]
+            };
+            let found = placed_in(pdk, "dac", &row(&["XC"], mirror, &turned)).expect("placed");
+            let cell = &found.cells[0];
+            // Its x = 0, its axis, on the row's, and not its box's middle:
+            // the box from -1500 to 2000, or its mirror image.
+            assert_eq!(cell.transform.x, 0, "{pdk} {mirrored} {turn}");
+            let across = if mirrored != (turn == 180) {
+                (-2000, 1500)
+            } else {
+                (-1500, 2000)
+            };
+            assert_eq!(
+                (cell.bbox.x0, cell.bbox.x1),
+                across,
+                "{pdk} {mirrored} {turn}"
+            );
+            assert_eq!(cell.bbox.y0, 0, "{pdk} {mirrored} {turn}");
+        }
+        // Turned a quarter, its axis lies across: it is centred, as a cell
+        // of no pairs is (unit, a_cell_s_pins_stand_on_the_layout_s_nets...).
+        for turn in [90, 270] {
+            let found = placed_in(pdk, "dac", &row(&["XC"], &[], &[("XC", turn)])).expect("placed");
+            let bbox = found.bbox().expect("a box");
+            assert!(
+                (bbox.x0 + bbox.x1).abs() < 2 * tech(pdk).grid(),
+                "{pdk} {turn} {bbox}"
+            );
+        }
+    }
+    // Where the request gives no module of it, its pairs can't be read.
+    let mut modules = cell_modules();
+    let instances = instances_of(&modules, "dac");
+    modules.remove("latch");
+    let cells = libraries("sky130A");
+    let children = Children {
+        differing: &BTreeSet::new(),
+        instances: &instances,
+        cells: &cells,
+        modules: &modules,
+    };
+    assert_eq!(
+        drawn(
+            &tech("sky130A"),
+            LeastRows::default(),
+            &children,
+            &row(&["XC"], &[], &[])
+        ),
+        Err(Error::Rows(
+            "cells.stk:3: instances('XC', name='cells'): the request gives no module latch, \
+             whose pairs say whether XC's cell has an axis of its own"
+                .to_string()
+        ))
+    );
+}
+
+/// A set of a meet's pins.
+fn pins(row: &str, half: Half, net: &str) -> Pins {
+    Pins {
+        row: row.to_string(),
+        half,
+        net: net.to_string(),
+    }
+}
+
+/// A meet written at the diagram's line 9.
+fn meet(a: Pins, b: Pins) -> Meet {
+    Meet {
+        a,
+        b,
+        source: Some("cells.stk:9".to_string()),
+    }
+}
+
+/// The DAC's meets: each array's top under the comparator's input of its
+/// net.
+fn dac_meets() -> Vec<Meet> {
+    vec![
+        meet(
+            pins("comparator", Half::Whole, "topp"),
+            pins("arrays", Half::Left, "topp"),
+        ),
+        meet(
+            pins("comparator", Half::Whole, "topn"),
+            pins("arrays", Half::Right, "topn"),
+        ),
+    ]
+}
+
+/// The rows of `declared` placed on `pdk` of `cells`, each as `drawn`
+/// places it, and then by `meets`.
+fn met_rows(
+    pdk: &str,
+    cells: &BTreeMap<String, Library>,
+    declared: &[Instances],
+    meets: &[Meet],
+) -> Result<(Vec<Drawn>, Vec<Pairs>)> {
+    let modules = cell_modules();
+    let instances = instances_of(&modules, "dac");
+    let children = Children {
+        differing: &BTreeSet::new(),
+        instances: &instances,
+        cells,
+        modules: &modules,
+    };
+    let tech = tech(pdk);
+    let mut rows = Vec::new();
+    for row in declared {
+        rows.push(Named {
+            name: row.name.str().expect("a name").to_string(),
+            declared: row,
+            drawn: drawn(&tech, LeastRows::default(), &children, row)?,
+        });
+    }
+    let pairs = met(&tech, LeastRows::default(), &mut rows, meets)?;
+    Ok((rows.into_iter().map(|r| r.drawn).collect(), pairs))
+}
+
+/// The pin of `port` of `cell`.
+fn pin_of<'a>(cell: &'a Placed, port: &str) -> &'a Pin {
+    cell.pins.iter().find(|p| p.port == port).expect("a pin")
+}
+
+#[test]
+fn a_meet_moves_its_row_s_half_and_its_image_so_that_its_pins_stand_at_the_others() {
+    for pdk in PDKS {
+        let declared = [comparator(), arrays(&["XP"], &[])];
+        let all = dac_meets();
+        for meets in [&all[..], &all[..1], &all[1..]] {
+            let what = format!("{pdk} {} meets", meets.len());
+            let (alone, _) = met_rows(pdk, &libraries(pdk), &declared, &[]).expect("placed");
+            let (rows, pairs) = met_rows(pdk, &libraries(pdk), &declared, meets).expect("met");
+            // The comparator stands where it stood, on its axis.
+            assert_eq!(rows[0], alone[0], "{what}");
+            assert_eq!(rows[0].cells[0].transform.x, 0, "{what}");
+            // The arrays mirror images still, each's top's middle under the
+            // comparator's input of its net.
+            let [xp, xn] = rows[1].cells.as_slice() else {
+                panic!("two cells");
+            };
+            assert_eq!(xp.bbox, reflected(&xn.bbox), "{what}");
+            let middle = |r: Rect| r.x0 + r.x1;
+            let latch = &rows[0].cells[0];
+            assert_eq!(
+                middle(pin_of(xp, "top").shape.rect),
+                middle(pin_of(latch, "inp").shape.rect),
+                "{what}"
+            );
+            assert_eq!(
+                middle(pin_of(xn, "top").shape.rect),
+                middle(pin_of(latch, "inn").shape.rect),
+                "{what}"
+            );
+            // Each meet's pair, the comparator's pin and the array's.
+            for (meet, found) in meets.iter().zip(&pairs) {
+                let [(a, b)] = found.as_slice() else {
+                    panic!("a pair of pins");
+                };
+                assert_eq!(rows[0].pin(*a).shape.net, meet.a.net, "{what}");
+                assert_eq!(rows[1].pin(*b).shape.net, meet.b.net, "{what}");
+            }
+        }
+        // The metal within the pins that a meet joins: the comparator's inp
+        // column's within its pin, and XP's top column's within its, each
+        // its pin's rectangle; as the stacking reads the rows, those parts
+        // joined, and the rest of each column a piece of its own that keeps
+        // its space.
+        let (rows, pairs) = met_rows(pdk, &libraries(pdk), &declared, &all).expect("met");
+        let tech = tech(pdk);
+        let least = LeastRows::default();
+        let (a, b) = pairs[0][0];
+        let ours = rows[0].parts(&tech, least, &[(0, vec![a])]).expect("parts");
+        let theirs = rows[1].parts(&tech, least, &[(0, vec![b])]).expect("parts");
+        let rects = |parts: &[Part]| parts.iter().map(|p| p.shape.rect).collect::<Vec<_>>();
+        assert_eq!(rects(&ours), [rows[0].pin(a).shape.rect], "{pdk}");
+        assert_eq!(rects(&theirs), [rows[1].pin(b).shape.rect], "{pdk}");
+        let stacked = rows[1]
+            .stacked(&tech, least, &[(0, vec![b])])
+            .expect("stacked");
+        let joined: Vec<Rect> = stacked
+            .joins
+            .keys()
+            .map(|&k| stacked.shapes[k].rect)
+            .collect();
+        assert_eq!(joined, [rows[1].pin(b).shape.rect], "{pdk}");
+        let column = rows[1].cells[0].shapes[1].rect;
+        let rest = Rect::new(
+            column.x0,
+            column.y0,
+            column.x1,
+            rows[1].pin(b).shape.rect.y0,
+        );
+        let k = stacked
+            .shapes
+            .iter()
+            .position(|s| s.rect == rest)
+            .expect("the rest of XP's column");
+        assert!(stacked.floors[k] > 0, "{pdk}");
+    }
+}
+
+/// A Library of `cells` with the shape and the pin of `net` of its cell
+/// `name` on `layer` and from `x0` to `x1`, each where given.
+fn redrawn(
+    cells: &mut BTreeMap<String, Library>,
+    name: &str,
+    net: &str,
+    layer: Option<&str>,
+    across: Option<(i64, i64)>,
+) {
+    let library = cells.get_mut(name).expect("its Library");
+    let Some(cell::Body::Geometry(geometry)) = &mut library.cells[0].body else {
+        panic!("its geometry");
+    };
+    for s in geometry.shapes.iter_mut().filter(|s| s.net == net) {
+        if let Some(layer) = layer {
+            s.layer = layer.to_string();
+        }
+        if let Some((x0, x1)) = across {
+            let rect = s.rect.get_or_insert_default();
+            (rect.x0, rect.x1) = (x0, x1);
+        }
+    }
+    for p in geometry.pins.iter_mut().filter(|p| p.net == net) {
+        if let Some(layer) = layer {
+            p.layer = layer.to_string();
+        }
+        if let Some((x0, x1)) = across {
+            let rect = p.rect.get_or_insert_default();
+            (rect.x0, rect.x1) = (x0, x1);
+        }
+    }
+}
+
+#[test]
+fn a_meet_that_can_t_be_met_is_refused_after_its_source_and_its_code() {
+    let pdk = "sky130A";
+    let declared = [comparator(), arrays(&["XP"], &[])];
+    let refusal = |cells: &BTreeMap<String, Library>, meets: &[Meet]| -> String {
+        match met_rows(pdk, cells, &declared, meets) {
+            Err(Error::Rows(words)) => words,
+            found => panic!("{found:?}"),
+        }
+    };
+    let opening = "cells.stk:9: meet(contact_set(comparator, \"topp\"), \
+                   contact_set(left(arrays), \"topp\")): ";
+    let [left, right] = dac_meets().try_into().expect("two meets");
+    let on = |a: Pins, b: Pins| meet(a, b);
+    for (meets, words) in [
+        (
+            vec![on(pins("nowhere", Half::Whole, "topp"), left.b.clone())],
+            "'nowhere' is no row of cells of the frame: a meet joins cells' pins",
+        ),
+        (
+            vec![on(left.b.clone(), right.b.clone())],
+            "it joins row arrays to itself",
+        ),
+        (
+            vec![on(left.b.clone(), pins("comparator", Half::Left, "topp"))],
+            "row comparator has no axis, and so no halves",
+        ),
+        (
+            vec![on(left.a.clone(), pins("arrays", Half::Whole, "topp"))],
+            "it would move mirrored row arrays whole, off the axis",
+        ),
+        (
+            vec![
+                on(left.b.clone(), pins("comparator", Half::Whole, "topp")),
+                right.clone(),
+            ],
+            "the meets place rows arrays, comparator each by another",
+        ),
+        (
+            vec![on(
+                pins("comparator", Half::Whole, "vdd"),
+                pins("arrays", Half::Left, "vdd"),
+            )],
+            "there are no pins of vdd in the left half of row arrays",
+        ),
+        (
+            vec![on(
+                pins("arrays", Half::Whole, "vss"),
+                pins("comparator", Half::Whole, "vss"),
+            )],
+            "the pins of vss in row arrays are 2 and the pins of vss in row comparator 1",
+        ),
+        (
+            vec![
+                left.clone(),
+                on(
+                    pins("comparator", Half::Whole, "vss"),
+                    pins("arrays", Half::Left, "vss"),
+                ),
+            ],
+            "it moves the pins of vss in the left half of row arrays by",
+        ),
+        (
+            vec![
+                left.clone(),
+                on(
+                    pins("comparator", Half::Whole, "topp"),
+                    pins("arrays", Half::Right, "topn"),
+                ),
+            ],
+            "it joins pins of topp to pins of topn, which touching would short: a meet joins \
+             one net's pins",
+        ),
+        (
+            vec![on(left.b.clone(), pins("comparator", Half::Whole, "topp"))],
+            "it would move XC, which stands with its own axis on the frame's,",
+        ),
+    ] {
+        let found = refusal(&libraries(pdk), &meets);
+        assert!(found.starts_with("cells.stk:9: meet("), "{found}");
+        assert!(found.contains(words), "{words}: {found}");
+    }
+    // The two meets of a mirrored row's halves that move them other than as
+    // mirror images: the comparator's inputs no mirror images.
+    let mut cells = libraries(pdk);
+    redrawn(&mut cells, "latch", "inn", None, Some((500, 800)));
+    let found = refusal(&cells, &dac_meets());
+    assert!(
+        found.starts_with("cells.stk:9: meet(contact_set(comparator, \"topn\")"),
+        "{found}"
+    );
+    assert!(
+        found.contains("it moves the right half of mirrored row arrays by"),
+        "{found}"
+    );
+    // Pins on two layers, which touching doesn't join.
+    let mut cells = libraries(pdk);
+    redrawn(&mut cells, "half", "top", Some("m2"), None);
+    assert_eq!(
+        refusal(&cells, std::slice::from_ref(&left)),
+        format!(
+            "{opening}XC's pin of topp is on m3 and XP's on m2: pins join by touching on one \
+             layer"
+        )
+    );
+    // Middles an odd number of grid steps apart.
+    let mut cells = libraries(pdk);
+    redrawn(&mut cells, "latch", "inp", None, Some((-700, -395)));
+    assert!(
+        refusal(&cells, std::slice::from_ref(&left))
+            .contains("stand an odd number of sky130A's 5 nm grid steps apart"),
+    );
+    // Halves moved across each other, and a grid step nearer each than the
+    // rules allow.
+    let mut cells = libraries(pdk);
+    redrawn(&mut cells, "latch", "inp", None, Some((-300, 0)));
+    redrawn(&mut cells, "latch", "inn", None, Some((0, 300)));
+    let found = refusal(&cells, &dac_meets());
+    assert!(found.starts_with(opening), "{found}");
+    assert!(
+        found.contains("towards the axis each, their boxes"),
+        "{found}"
+    );
+    let (alone, _) = met_rows(pdk, &libraries(pdk), &declared, &[]).expect("placed");
+    let x0 = alone[1].cells[1].bbox.x0;
+    let mut cells = libraries(pdk);
+    redrawn(
+        &mut cells,
+        "latch",
+        "inp",
+        None,
+        Some((-x0 - 495, -x0 - 195)),
+    );
+    redrawn(&mut cells, "latch", "inn", None, Some((x0 + 195, x0 + 495)));
+    let found = refusal(&cells, &dac_meets());
+    assert!(found.starts_with(opening), "{found}");
+    assert!(
+        found.contains(
+            "it moves the halves of mirrored row arrays 5 nm towards the axis each, 10 nm nearer \
+             each other than the rules between their shapes allow"
+        ),
+        "{found}"
+    );
+}
+
+#[test]
+fn a_mirrored_row_keeps_cuts_clear_of_an_array_that_only_its_finished_halves_make() {
+    // Four gf180mcuD cells of 1 by 4 via2 cuts, two a half: placed one by
+    // one against those before them and their own images, each pair would
+    // see 8 or 12 cuts, and the finished row would make a 4 by 4 array whose
+    // seams stand under the arrays' space. Placed, no seam of the row joins
+    // cuts into an array, the halves still mirror images.
+    let pdk = "gf180mcuD";
+    let tech = tech(pdk);
+    let via2 = via2(&tech);
+    let instance = |name: &str| Instance {
+        name: name.to_string(),
+        module: "arrayed".to_string(),
+        connections: vec![circuit_rust_proto::ledare::Connection {
+            port: "n".to_string(),
+            net: "n".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let instances: BTreeMap<String, Instance> = ["A1", "A2", "A3", "A4"]
+        .into_iter()
+        .map(|n| (n.to_string(), instance(n)))
+        .collect();
+    let cells: BTreeMap<String, Library> = [(
+        "arrayed".to_string(),
+        arrayed(pdk, 1, 4, via2.size_nm, via2.array_space_nm),
+    )]
+    .into_iter()
+    .collect();
+    let children = Children {
+        differing: &BTreeSet::new(),
+        instances: &instances,
+        cells: &cells,
+        modules: &BTreeMap::new(),
+    };
+    let row = named(
+        "arrays",
+        &["A1", "A2"],
+        Some(&["A3", "A4"]),
+        &["A1", "A2"],
+        &[],
+    );
+    let found = drawn(&tech, LeastRows::default(), &children, &row).expect("placed");
+    for k in 1..4 {
+        let shapes = |cells: &[Placed]| -> Vec<Shape> {
+            cells.iter().flat_map(|c| c.shapes.clone()).collect()
+        };
+        let (left, right) = found.cells.split_at(k);
+        assert_eq!(
+            array_clearance(&tech, &shapes(left), &shapes(right)).expect("a clearance"),
+            0,
+            "the seam after {k}"
+        );
+    }
+    assert_eq!(found.cells[0].bbox, reflected(&found.cells[3].bbox));
+    assert_eq!(found.cells[1].bbox, reflected(&found.cells[2].bbox));
+}
+
+/// A Library of one cell `name`, its pins of port p on each of `layers` at
+/// one place, (0, `y0`) to (300, `y0` + 300), in that order, each on its
+/// metal, and an m1 square of no net at the other edge, which sets its box
+/// 1000 nm tall.
+fn coincident(pdk: &str, name: &str, layers: &[&str], y0: i64) -> Library {
+    use cell_rust_proto::ledare::{
+        Cell, Geometry, Pin as PinMessage, Rect as RectMessage, Shape as ShapeMessage,
+    };
+    let rect = |x0: i64, y0: i64, x1: i64, y1: i64| {
+        buffa::MessageField::some(RectMessage {
+            x0,
+            y0,
+            x1,
+            y1,
+            ..Default::default()
+        })
+    };
+    let mut shapes: Vec<ShapeMessage> = layers
+        .iter()
+        .map(|layer| ShapeMessage {
+            layer: layer.to_string(),
+            net: "p".to_string(),
+            rect: rect(0, y0, 300, y0 + 300),
+            ..Default::default()
+        })
+        .collect();
+    let far = if y0 == 0 { 700 } else { 0 };
+    shapes.push(ShapeMessage {
+        layer: "m1".to_string(),
+        rect: rect(1000, far, 1300, far + 300),
+        ..Default::default()
+    });
+    let pins = layers
+        .iter()
+        .map(|layer| PinMessage {
+            net: "p".to_string(),
+            layer: layer.to_string(),
+            rect: rect(0, y0, 300, y0 + 300),
+            ..Default::default()
+        })
+        .collect();
+    Library {
+        cells: vec![Cell {
+            name: name.to_string(),
+            body: Some(cell::Body::from(Geometry {
+                shapes,
+                pins,
+                ..Default::default()
+            })),
+            ..Default::default()
+        }],
+        top: name.to_string(),
+        pdk: pdk.to_string(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn pins_at_one_place_pair_by_their_layers_whatever_their_cells_order() {
+    // A cell above whose pins of p, on m2 and m3 at one place on its bottom
+    // edge, it records m3 first, over one that records them m2 first at its
+    // top edge: the meet pairs m2 with m2 and m3 with m3.
+    let pdk = "sky130A";
+    let tech = tech(pdk);
+    let instance = |name: &str, module: &str| Instance {
+        name: name.to_string(),
+        module: module.to_string(),
+        connections: vec![circuit_rust_proto::ledare::Connection {
+            port: "p".to_string(),
+            net: "j".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let instances: BTreeMap<String, Instance> = [instance("XU", "upper"), instance("XL", "lower")]
+        .into_iter()
+        .map(|i| (i.name.clone(), i))
+        .collect();
+    let cells: BTreeMap<String, Library> = [
+        coincident(pdk, "upper", &["m3", "m2"], 0),
+        coincident(pdk, "lower", &["m2", "m3"], 700),
+    ]
+    .into_iter()
+    .map(|l| (l.top.clone(), l))
+    .collect();
+    let modules: BTreeMap<String, Module> = ["upper", "lower"]
+        .into_iter()
+        .map(|name| {
+            (
+                name.to_string(),
+                Module {
+                    name: name.to_string(),
+                    ..Default::default()
+                },
+            )
+        })
+        .collect();
+    let children = Children {
+        differing: &BTreeSet::new(),
+        instances: &instances,
+        cells: &cells,
+        modules: &modules,
+    };
+    let (above, below) = (
+        named("above", &["XU"], None, &[], &[]),
+        named("below", &["XL"], None, &[], &[]),
+    );
+    let mut rows = Vec::new();
+    for row in [&above, &below] {
+        rows.push(Named {
+            name: row.name.str().expect("a name").to_string(),
+            declared: row,
+            drawn: drawn(&tech, LeastRows::default(), &children, row).expect("placed"),
+        });
+    }
+    let found = met(
+        &tech,
+        LeastRows::default(),
+        &mut rows,
+        &[meet(
+            pins("above", Half::Whole, "j"),
+            pins("below", Half::Whole, "j"),
+        )],
+    )
+    .expect("met");
+    let [pairs] = found.as_slice() else {
+        panic!("one meet's pairs");
+    };
+    assert_eq!(pairs.len(), 2);
+    for (a, b) in pairs {
+        assert_eq!(
+            rows[0].drawn.pin(*a).shape.layer,
+            rows[1].drawn.pin(*b).shape.layer
+        );
+    }
+}
+
+#[test]
+fn a_seam_s_metal_is_read_merged_on_each_layer() {
+    let r = |x0: i64, y0: i64, x1: i64, y1: i64| Rect::new(x0, y0, x1, y1);
+    let space = 300;
+    let of = |rects: &[Rect]| -> Vec<(Rect, i64)> { rects.iter().map(|&r| (r, space)).collect() };
+    let seam_of = |first: &[Rect], second: &[Rect]| seam(&of(first), &of(second));
+    let below = r(0, 0, 300, 400);
+    let above = r(0, 400, 300, 800);
+    // Edge to edge, they join.
+    assert_eq!(seam_of(&[below], &[above]), Seam::Joined);
+    // A rectangle that the column covers, stopping 100 nm short of the
+    // seam, adds nothing: taken alone, it would stand under the space.
+    assert_eq!(
+        seam_of(&[below, r(50, 100, 250, 300)], &[above]),
+        Seam::Joined
+    );
+    // A column to the seam and a bar across stopping 100 nm short of it,
+    // under metal as wide as the bar: joined at the column, a notch either
+    // side of it.
+    let (column, bar) = (r(100, 0, 200, 400), r(0, 100, 300, 300));
+    assert_eq!(
+        seam_of(&[column, bar], &[above]),
+        Seam::Gap {
+            first: bar,
+            second: above,
+            squared: 100 * 100,
+            space,
+        }
+    );
+    // Filled between, from the column out, no notch.
+    assert_eq!(
+        seam_of(&[column, bar, r(0, 300, 300, 400)], &[above]),
+        Seam::Joined
+    );
+    // Apart: under the space a gap, at the space or more none, and no join.
+    let gap = |dy: i64| seam_of(&[below], &[r(0, 400 + dy, 300, 800 + dy)]);
+    assert!(matches!(
+        gap(200),
+        Seam::Gap {
+            squared: 40_000,
+            ..
+        }
+    ));
+    assert_eq!(gap(300), Seam::Apart);
+    // At a corner alone, a gap of 0; an inner corner of one piece, none.
+    assert!(matches!(
+        seam_of(&[below], &[r(300, 400, 600, 800)]),
+        Seam::Gap { squared: 0, .. }
+    ));
+    assert_eq!(seam_of(&[below], &[r(0, 400, 600, 800)]), Seam::Joined);
+    // Corner to corner, Euclidean: 100 across and 50 up, under the space;
+    // 300 across and 50 up, past it.
+    assert!(matches!(
+        seam_of(&[below], &[r(400, 450, 700, 850)]),
+        Seam::Gap {
+            squared: 12_500,
+            ..
+        }
+    ));
+    assert_eq!(seam_of(&[below], &[r(600, 450, 900, 850)]), Seam::Apart);
+    // The larger space of the two holds.
+    assert_eq!(
+        seam(&[(below, 100)], &[(r(0, 600, 300, 900), 250)]),
+        Seam::Gap {
+            first: below,
+            second: r(0, 600, 300, 900),
+            squared: 40_000,
+            space: 250
+        }
+    );
+    // On two layers, each merged alone: m2 50 nm beside the m3 across the
+    // seam keeps no space from it, and each layer joins.
+    let part = |layer: &str, rect: Rect| Part {
+        shape: Shape::new(layer, rect, "top"),
+        meets: [0].into(),
+        space,
+    };
+    let first = [part("m3", below), part("m2", r(350, 0, 650, 400))];
+    let second = [part("m3", above), part("m2", r(350, 400, 650, 800))];
+    let none = BTreeSet::new();
+    assert_eq!(unjoined(&first, &second, &none), None);
+    // A layer on which one row alone has metal joins nothing there.
+    let found = unjoined(&first, &second[..1], &none);
+    assert_eq!(found, Some(("m2".to_string(), Seam::Apart)));
+    // Nor one of the meet's pins' layers on which neither has any, as pins
+    // that no metal backs.
+    let pinned: BTreeSet<String> = ["m3".to_string(), "m4".to_string()].into();
+    assert_eq!(
+        unjoined(&first, &second, &pinned),
+        Some(("m4".to_string(), Seam::Apart))
+    );
+    // The first layer that doesn't join, by name.
+    let notched = [
+        part("m3", column),
+        part("m3", bar),
+        part("m2", r(350, 0, 650, 400)),
+    ];
+    assert!(matches!(
+        unjoined(&notched, &second, &none),
+        Some((layer, Seam::Gap { .. })) if layer == "m3"
+    ));
 }

@@ -431,6 +431,48 @@ fn row_relations_hold_gaps_alignment_latchup_and_frame_clearance() {
 }
 
 #[test]
+fn each_gaps_least_as_placed_holds_a_pinned_gap_and_every_sum_of_gaps() {
+    // The three rows' leasts as the rows' placement gives them where a row
+    // of cells keeps the rules from a row beyond its neighbour, each gap as
+    // placed (rows/stacking.rs's `least_apart`), the top gap pinned, as a
+    // meet pins it, and the one below free: the discovery and what joins
+    // the solve after it hold together, and in the single-cut pass, which
+    // frees every gap, each row stays at least as far above the bottom one
+    // as placed, so that no sum of gaps that held a bound narrows. A least
+    // with the bound folded into the pinned gap, more than it stands as
+    // placed, conflicts with its pin (rows/stacking_tests.rs's
+    // `bounds_beyond_neighbours_hold_where_the_lowering_moves_the_rows`).
+    let mut given = three_rows();
+    given.stated = vec![gap(0, false), gap(0, true)];
+    let at: Vec<i64> = given.rows.iter().map(|r| r.offset).collect();
+    let as_placed = vec![at[0] - at[1], at[1] - at[2]];
+    given.least = as_placed.clone();
+    let (mut c, _) = placed_constraints(given.clone(), &[], false).expect("the constraints");
+    assert_eq!(c.check_differences(), Ok(()));
+    let (mut dry, _) = placed_constraints(given.clone(), &[], true).expect("the constraints");
+    // The bottom row stays where it stands, the origin's distance to each
+    // row the least of its offset.
+    assert_eq!(
+        dry.distance("$zero", "$row.cc"),
+        Ok(Some(i128::from(at[1])))
+    );
+    assert_eq!(
+        dry.distance("$zero", "$row.upper"),
+        Ok(Some(i128::from(at[0])))
+    );
+    let mut folded = given;
+    folded.least = vec![as_placed[0] + 20, as_placed[1] - 20];
+    let (mut c, _) = placed_constraints(folded, &[], false).expect("the constraints");
+    let conflict = c
+        .check_differences()
+        .expect_err("the pin conflicts with the least");
+    assert!(
+        format!("{conflict:?}").contains("upper above cc as placed, pinned"),
+        "{conflict:?}"
+    );
+}
+
+#[test]
 fn the_span_is_held_of_one_stack_or_of_two_frames_or_more() {
     // Rows that the discovery's relations, the span and what joins the
     // solve after it all build (`placed_constraints`, as a room's

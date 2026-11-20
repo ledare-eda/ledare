@@ -13,7 +13,8 @@
 //!   that keep single cuts (`statements::single_nets`), each sorted as
 //!   Python's request sorted them.
 //! - [`check_pairs`] compares the rows' mirror images, which the rows'
-//!   crate gives (`mirroring::images`, `resistor_images`), with the
+//!   crate gives (`mirroring::images`, `resistor_images`,
+//!   `instance_images`), with the
 //!   schematic's symmetric and mirrored pairs (`circuit::symmetry`), in
 //!   rows/inputs.py's words, each problem of a row after its source.
 //!
@@ -32,7 +33,9 @@ use circuit_rust_proto::ledare::{Module, Package, PdkResistor, device, match_gro
 use pdk_rust_proto::ledare::Pdk;
 use placement_rust_proto::ledare::rows::{self as message, Declarations, PlaceRequest};
 use python_format::repr;
-use rows::declarations::{CellRow, Resistors, located, resistor_images, resistors_repr};
+use rows::declarations::{
+    CellRow, Resistors, instance_images, located, resistor_images, resistors_repr,
+};
 use rows::messages::native_of;
 use rows::mirroring;
 use rows::native::Native;
@@ -210,7 +213,8 @@ type Pictured = BTreeMap<String, (String, usize)>;
 /// Checks that rows with an axis mirror each of the symmetric and mirrored
 /// pairs of `module`, a schematic's module in `package`, that they draw,
 /// and put on the axis no device that is in one; and that the schematic
-/// declares each pair of transistors and of resistors that they mirror, so
+/// declares each pair of transistors, of resistors and of instances that
+/// they mirror, so
 /// that their parasitics are checked as far as the circuit allows
 /// (rows/inputs.py's `check_pairs`). Pairs that are a symmetry of the
 /// circuit, with the pairs of other parts that it needs, must be symmetric
@@ -221,12 +225,15 @@ type Pictured = BTreeMap<String, (String, usize)>;
 /// frame's axis, as placed: an item that is no declaration, which the
 /// placement refuses first, is none of them. They are numbered as the
 /// Python numbered them, the rows of transistors and taps first, then the
-/// passive rows, in the frames' order; a problem of a row stands after its
-/// source and its code. Where no row has an axis, rows of transistors
-/// aren't checked, as a common centroid row is symmetric another way; but
-/// a device that the schematic pairs, in a passive row without an axis, is
-/// refused whatever the other rows, as a passive row names each device
-/// once and so one without an axis mirrors no pair.
+/// passive rows and the rows of cells, in the frames' order; a problem of
+/// a row stands after its source and its code. Where no row has an axis,
+/// rows of transistors aren't checked, as a common centroid row is
+/// symmetric another way; but a device or an instance that the schematic
+/// pairs, in a passive row or a row of cells without an axis, is refused
+/// whatever the other rows, as such a row names each once and so one
+/// without an axis mirrors no pair. A mirrored row of cells mirrors each
+/// instance to the one at its mirrored place, as a row of resistors does
+/// (decisions/rows.md, "A row's axis mirrors the schematic's pairs.").
 pub fn check_pairs(
     package: &Package,
     module: &Module,
@@ -245,9 +252,17 @@ pub fn check_pairs(
             _ => None,
         })
         .collect();
+    // The rows that name each device or instance once, passive rows and
+    // rows of cells, whose pairs are refused in a row without an axis
+    // whatever the other rows.
     let passive: Vec<&Native> = rows
         .iter()
-        .filter(|row| matches!(row, Native::Resistors(_) | Native::Capacitors(_)))
+        .filter(|row| {
+            matches!(
+                row,
+                Native::Resistors(_) | Native::Capacitors(_) | Native::Instances(_)
+            )
+        })
         .collect();
     let listed: Vec<Native> = cells
         .iter()
@@ -264,10 +279,13 @@ pub fn check_pairs(
         .into_iter()
         .collect();
     for (k, row) in passive.iter().enumerate() {
-        if let Native::Resistors(resistors) = row {
-            for (device, image) in resistor_images(resistors) {
-                pictured.entry(device).or_insert((image, cells.len() + k));
-            }
+        let images = match row {
+            Native::Resistors(resistors) => resistor_images(resistors),
+            Native::Instances(instances) => instance_images(instances),
+            _ => Vec::new(),
+        };
+        for (device, image) in images {
+            pictured.entry(device).or_insert((image, cells.len() + k));
         }
     }
     if pictured.is_empty() && passive.is_empty() {
@@ -315,6 +333,7 @@ pub fn check_pairs(
             }
             Native::Resistors(r) => r.names(),
             Native::Capacitors(c) => c.names.clone(),
+            Native::Instances(i) => i.names(),
             _ => Vec::new(),
         };
         for name in names {

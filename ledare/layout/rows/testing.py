@@ -26,6 +26,7 @@ from types import MappingProxyType
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Shape
+from ledare.layout.rows import declarations_pb2
 from ledare.layout.rows.declarations import (
     CellRow,
     RowsError,
@@ -568,12 +569,14 @@ def place(
     instances: Sequence[circuit_pb2.Instance] = (),
     cells: Sequence[cell_pb2.Library] = (),
     modules: Sequence[circuit_pb2.Module] = (),
+    meets: Sequence[declarations_pb2.Meet] = (),
 ) -> NativeRows:
     """``rows`` placed as `Layout.place_rows` places a layout's, from the
     top down, of the schematic's ``devices`` given by name, with minimum
     adjacent gaps in nm, through the placement's request (`request`). A
     row of cells places the schematic's ``instances`` as ``cells``, their
-    blocks' Libraries, of ``modules``, their blocks' modules.
+    blocks' Libraries, of ``modules``, their blocks' modules, and ``meets``
+    join rows of cells' pins, as a stick diagram's do.
 
     Orientations must be stated. Omitted, every gap is ``auto``: as near as
     the PDK's clearances let the rows be. Tap rails span the native diffusion
@@ -605,6 +608,7 @@ def place(
         at=None if stated is None else [[_nm(g) for g in gaps]],
         cells=cells,
         modules=modules,
+        meets=meets,
     )
     return placed_request(found, rows=rows, mosfets=devices, rail_widths=rail_widths)
 

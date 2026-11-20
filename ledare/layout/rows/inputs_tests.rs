@@ -513,3 +513,84 @@ fn the_modules_below_are_each_named_once_sorted() {
     // A leaf places none.
     assert!(modules(&package, &placing("c", &[])).is_empty());
 }
+
+/// A layout, "cell", of ports topp, topn and vss, that places two
+/// instances of a block "half", XP and XN, their tops on topp and topn,
+/// with `intents`; and half's module, of ports top and vss.
+fn halves(intents: Vec<Intent>) -> Package {
+    let instance = |name: &str, top: &str| circuit_rust_proto::ledare::Instance {
+        name: name.to_string(),
+        module: "half".to_string(),
+        connections: [("top", top), ("vss", "vss")]
+            .into_iter()
+            .map(|(port, net)| circuit_rust_proto::ledare::Connection {
+                port: port.to_string(),
+                net: net.to_string(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let mut cell = module(&["topp", "topn", "vss"], Vec::new(), intents);
+    if let Some(module::Body::Netlist(netlist)) = cell.body.as_mut() {
+        netlist.instances = vec![instance("XN", "topn"), instance("XP", "topp")];
+    }
+    let mut half = module(&["top", "vss"], Vec::new(), Vec::new());
+    half.name = "half".to_string();
+    Package {
+        modules: vec![cell, half],
+        ..Default::default()
+    }
+}
+
+/// A row of cells of `left`, `right` its right half where it has an axis,
+/// XP mirrored, written at a diagram's line 3.
+fn instances(left: &str, right: Option<&str>) -> Native {
+    Native::Instances(rows::declarations::Instances {
+        left: names(left),
+        right: right.map(names),
+        name: Value::from("arrays"),
+        mirrored: vec!["XP".to_string()],
+        turned: Vec::new(),
+        source: Some("dac.stk:3".to_string()),
+    })
+}
+
+#[test]
+fn paired_instances_stand_in_a_mirrored_row_each_the_other_s_image() {
+    let package = halves(vec![sym("XP", "XN")]);
+    let rows = [instances("XP", Some("XN"))];
+    assert_eq!(
+        check_pairs(&package, &package.modules[0], &declarations(&rows)),
+        Ok(())
+    );
+    // In a row without an axis, refused, whatever the other rows.
+    let rows = [instances("XP XN", None)];
+    let Err(Failure::Rows(words)) =
+        check_pairs(&package, &package.modules[0], &declarations(&rows))
+    else {
+        panic!("paired instances in a row without an axis pass");
+    };
+    assert_eq!(
+        words,
+        "dac.stk:3: instances('XP XN', name='arrays', mirrored=('XP',)): the schematic pairs \
+         XN with XP, but XN is in no row with an axis; dac.stk:3: instances('XP XN', \
+         name='arrays', mirrored=('XP',)): the schematic pairs XP with XN, but XP is in no row \
+         with an axis"
+    );
+}
+
+#[test]
+fn instances_that_a_row_mirrors_and_the_schematic_doesn_t_pair_are_to_be_declared() {
+    let package = halves(Vec::new());
+    let rows = [instances("XP", Some("XN"))];
+    let Err(Failure::Rows(words)) =
+        check_pairs(&package, &package.modules[0], &declarations(&rows))
+    else {
+        panic!("a row that mirrors instances that the schematic doesn't pair passes");
+    };
+    assert!(
+        words.starts_with("the rows mirror (XN, XP), which "),
+        "{words}"
+    );
+}

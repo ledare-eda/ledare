@@ -19,9 +19,14 @@
 //!   `MosRow` holds a row of transistors.
 //! - [`building`]: each row's shapes in its own coordinates, turned and
 //!   moved, and a row that a cell records drawn again (rows/redrawing.py).
-//! - [`stacking`]: the rows' places one above the other, and the implants
-//!   and wells over them, which native placement calls whole, and the least
-//!   gap between two rows, which sign-off reads (rows/redrawing.py).
+//! - [`seams`]: the largest space that any rule asks between two layers
+//!   across a seam between cells, which a row of cells keeps between its
+//!   cells and stacking between a row of cells and the rows that it faces.
+//! - [`stacking`]: the rows' places one above the other, a row of cells by
+//!   the rules between its shapes and its neighbours' where they face, and
+//!   the implants and wells over them, which native placement calls whole,
+//!   and the least gap between two rows, which sign-off reads
+//!   (rows/redrawing.py).
 //! - [`rings`]: a guard ring's columns, where they stand and what they draw,
 //!   and a ring's that a cell records drawn again (rows/redrawing.py).
 //! - [`taps`]: the tap rows that reach a transistor row, its tap distance
@@ -31,8 +36,10 @@
 //! - [`instances`]: a row of cells, the cells that the blocks' own layouts
 //!   drew, which the placement is given as data, found, mirrored and turned,
 //!   side by side by the clearance between their shapes and centred on the
-//!   axis, their pins on the layout's nets and the layers that their bound
-//!   stands for.
+//!   axis, a mirrored row's halves mirror images about it and a lone cell
+//!   with an axis of its own on it, moved across by the meets between rows
+//!   of cells, their pins on the layout's nets and the layers that their
+//!   bound stands for.
 //! - [`native`]: the rows placed, one frame or frames side by side, passive
 //!   rows and rows of cells among them, their contacts, pins, objects and
 //!   bounds, the reaches, steps, least gaps and edges, and placing them

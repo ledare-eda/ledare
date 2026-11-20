@@ -9,16 +9,20 @@
 //! devices' (`passives::resistors`, `passives::capacitor`), centred on the
 //! axis, which stacks among them. A row of cells (`instances`) is the
 //! cells that its blocks' own layouts drew, side by side, centred on the
-//! axis, which stacks among them by its cells' shapes as a passive row's
-//! drawing does, outside wells, and of which no shape is the rows': its
-//! pins are its contacts, its bound stands for the layers that a cell of it
-//! doesn't leave open, its cells' shapes on the layers that they leave open
-//! are objects of their nets, and its cells' placements are what the
-//! drawing step places. The rows placed give their contacts and
-//! their pins' windows on their metal (`placed::window`), the objects that
-//! a lowering's orders name, the rows that own each shape, the edges of the
-//! implants, wells and guard rings' taps that none owns, the latch-up
-//! reaches and steps, and each gap's least.
+//! axis or mirror images about it, placed across by the meets between rows
+//! of cells, which join neighbouring rows across a pinned gap, their pins
+//! touching once stacked. It stacks among the rows by the rules between
+//! its cells' shapes and theirs where they face, outside wells, and tap
+//! rows of no transistors stand beside it, each a substrate tie. No shape
+//! of it is the rows': its pins are its contacts, its bound stands for the
+//! layers that a cell of it doesn't leave open, its cells' shapes on the
+//! layers that they leave open are objects of their nets, and its cells'
+//! placements are what the drawing step places. The rows placed give
+//! their contacts and their pins' windows on their metal
+//! (`placed::window`), the objects that a lowering's orders name, the rows
+//! that own each shape, the edges of the implants, wells and guard rings'
+//! taps that none owns, the latch-up reaches and steps, and each gap's
+//! least.
 //!
 //! Every answer is Python's: the shapes in the order that native.py drew
 //! them, a dict's entries in the order of their keys' first insertion,
@@ -35,15 +39,15 @@ use tech::{LeastRows, Tech};
 
 use crate::checking::{self, Devices, Problem};
 use crate::declarations::{
-    Capacitors, CellRow, Instances, Resistors, Taps, capacitors_repr, instances_repr, located,
-    resistor_images, resistors_repr,
+    Capacitors, CellRow, Instances, Meet, Resistors, Taps, capacitors_repr, instances_repr,
+    located, meet_repr, resistor_images, resistors_repr,
 };
-use crate::instances::{self as cells, Children};
+use crate::instances::{self as cells, Children, Named, Pairs};
 use crate::planning::{self, MosRow};
 use crate::stacking::{self, Second, Setter, Stacked};
 use crate::taps::{self as row_taps, Held, Hold, Limits};
 use crate::text::{Value, set_order, tuple};
-use crate::{Error, Result, building, mirroring, rings};
+use crate::{Error, Result, building, mirroring, rings, seams};
 
 /// A native row's declaration: transistors or taps, resistors, a
 /// capacitor, a row of cells, or any other item given among the rows, by
@@ -966,6 +970,15 @@ fn metal(
     Ok(named)
 }
 
+/// A row as stacking reads it moved up by `dy`.
+fn raised(row: &Stacked, dy: i64) -> Stacked {
+    match row {
+        Stacked::Drawing(d) => Stacked::Drawing(moved_drawing(d, dy)),
+        Stacked::Cells(c) => Stacked::Cells(c.raised(dy)),
+        Stacked::Row(r) => Stacked::Row(building::shifted(r, 0, dy)),
+    }
+}
+
 /// `drawing` moved up by `dy` (native.py's `_moved`).
 fn moved_drawing(drawing: &Drawing, dy: i64) -> Drawing {
     Drawing {
@@ -1686,10 +1699,7 @@ fn least_measured(
     let placed: Vec<Stacked> = built
         .iter()
         .zip(&least)
-        .map(|(r, &dy)| match r {
-            Stacked::Drawing(d) => Stacked::Drawing(moved_drawing(d, dy)),
-            Stacked::Row(r) => Stacked::Row(building::shifted(r, 0, dy)),
-        })
+        .map(|(r, &dy)| raised(r, dy))
         .collect();
     let (cells, at, cell_of) = cells_of(&placed, &least);
     let wells: Vec<Well> = stacking::wells(tech, &placed)?
@@ -1750,7 +1760,7 @@ fn cells_of(placed: &[Stacked], offsets: &[i64]) -> (Vec<mos::Row>, Vec<i64>, Ve
                 cells.push(r.clone());
                 at.push(dy);
             }
-            Stacked::Drawing(_) => of.push(None),
+            Stacked::Drawing(_) | Stacked::Cells(_) => of.push(None),
         }
     }
     (cells, at, of)
@@ -1894,13 +1904,15 @@ fn dummies_of(given: &Given<'_>, row: &mos::Row, plan: Option<&MosRow>) -> Vec<M
 /// The rows of one frame placed (native.py's `place`), as `place_rows`
 /// places them: `gaps` between them, or where a lowering places them
 /// again, the gaps that it found, `stated` the gaps as the layout stated
-/// them.
+/// them; its rows of cells' `meets` (declarations.proto's `Meet`), which
+/// only a stick diagram states.
 pub fn place(
     given: &Given<'_>,
     rows: &[Native],
     gaps: &[StatedGap],
     stated: Option<&[StatedGap]>,
     rail_widths: &[(String, Value)],
+    meets: &[Meet],
 ) -> Placing<Placement> {
     owned(place_frame(
         given,
@@ -1908,6 +1920,7 @@ pub fn place(
         gaps,
         stated,
         rail_widths,
+        meets,
         "place_rows",
         "",
         0,
@@ -1926,7 +1939,8 @@ fn owned<T>(found: Placing<T>) -> Placing<T> {
     })
 }
 
-/// Validate and place one frame's rows (native.py's `_place`).
+/// Validate and place one frame's rows (native.py's `_place`), with the
+/// meets between its rows of cells.
 #[allow(clippy::too_many_arguments)]
 fn place_frame(
     given: &Given<'_>,
@@ -1934,6 +1948,7 @@ fn place_frame(
     gaps: &[StatedGap],
     stated: Option<&[StatedGap]>,
     rail_widths: &[(String, Value)],
+    meets: &[Meet],
     what: &str,
     frame: &str,
     index: usize,
@@ -2007,10 +2022,13 @@ fn place_frame(
             breaks.insert(seen);
         }
     }
+    // A frame of cells may hold tap rows and no transistors: each a
+    // substrate tie beside its cells.
+    let beside = rows.iter().any(|r| matches!(r, Native::Instances(_)));
     if !cells.is_empty() || whole.is_empty() {
         let owned_cells: Vec<CellRow> = cells.iter().map(|c| (*c).clone()).collect();
         let problems =
-            checking::native_problems(&owned_cells, given.devices, given.grounds, &breaks);
+            checking::native_problems(&owned_cells, given.devices, given.grounds, &breaks, beside);
         if !problems.is_empty() {
             return Err(Failure::Problems {
                 problems,
@@ -2105,6 +2123,21 @@ fn place_frame(
         .iter()
         .map(|g| g.gap().unwrap_or(Gap::Pinned(0)))
         .collect();
+    // Each row of cells, top to bottom, in its own coordinates, and placed
+    // across by the meets, which join neighbouring rows across a pinned
+    // gap.
+    let mut instance_rows: Vec<Named<'_>> = Vec::new();
+    for r in rows {
+        if let Native::Instances(declared) = r {
+            instance_rows.push(Named {
+                name: r.name(),
+                declared,
+                drawn: cells::drawn(tech, given.least, &given.children, declared)?,
+            });
+        }
+    }
+    let pairs = cells::met(tech, given.least, &mut instance_rows, meets)?;
+    neighbours(rows, meets, &stated, &stated_words)?;
     let mut planned: Vec<planning::Row> = Vec::new();
     let mut built_cells: Vec<mos::Row> = Vec::new();
     let mut plans: Vec<(String, MosRow)> = Vec::new();
@@ -2145,13 +2178,32 @@ fn place_frame(
             }
         }
         let only: Vec<&mos::Row> = built.iter().filter(|r| r.rail.is_none()).collect();
+        // Tap rows span the rows of transistors, or in a frame of cells with
+        // none, the rows of cells.
+        let span: Vec<Rect> = if only.is_empty() {
+            instance_rows
+                .iter()
+                .map(|r| r.drawn.bbox())
+                .collect::<Result<_>>()?
+        } else {
+            Vec::new()
+        };
         let only: Vec<&mos::Row> = if only.is_empty() {
             built.iter().collect()
         } else {
             only
         };
-        let left = crate::least(only.iter().map(|r| r.extent().x0))?;
-        let right = crate::most(only.iter().map(|r| r.extent().x1))?;
+        let (left, right) = if span.is_empty() {
+            (
+                crate::least(only.iter().map(|r| r.extent().x0))?,
+                crate::most(only.iter().map(|r| r.extent().x1))?,
+            )
+        } else {
+            (
+                crate::least(span.iter().map(|r| r.x0))?,
+                crate::most(span.iter().map(|r| r.x1))?,
+            )
+        };
         let matched_nets: BTreeSet<String> = built
             .iter()
             .flat_map(|r| {
@@ -2205,13 +2257,13 @@ fn place_frame(
             _ => {}
         }
     }
-    // Each row of cells, top to bottom, in its own coordinates.
-    let mut instance_rows: Vec<(String, cells::Drawn)> = Vec::new();
-    for r in rows {
-        if let Native::Instances(declaration) = r {
-            let drawn = cells::drawn(tech, given.least, &given.children, declaration)?;
-            instance_rows.push((r.name(), drawn));
-        }
+    // Of each row of cells, the pins of it that each meet joins, by the
+    // meet's index, whose metal keeps no space from the other row's.
+    let met_pins = met_pins(meets, &pairs, &instance_rows);
+    let mut stacked_cells: Vec<(String, Stacked)> = Vec::with_capacity(instance_rows.len());
+    for (r, pins) in instance_rows.iter().zip(&met_pins) {
+        let found = r.drawn.stacked(tech, given.least, pins)?;
+        stacked_cells.push((r.name.clone(), Stacked::Cells(found)));
     }
     let mut cell_rows = built_cells.into_iter();
     let mut built: Vec<Stacked> = Vec::with_capacity(rows.len());
@@ -2226,12 +2278,12 @@ fn place_frame(
             built.push(Stacked::Drawing(drawing));
         } else if let Native::Instances(_) = r {
             let name = r.name();
-            let drawn = instance_rows
+            let drawn = stacked_cells
                 .iter()
                 .find(|(n, _)| *n == name)
-                .map(|(_, d)| d.drawing())
+                .map(|(_, d)| d.clone())
                 .expect("a row of cells as placed");
-            built.push(Stacked::Drawing(drawn));
+            built.push(drawn);
         } else {
             built.push(Stacked::Row(cell_rows.next().expect("a row as built")));
         }
@@ -2241,11 +2293,17 @@ fn place_frame(
     let placed: Vec<Stacked> = built
         .iter()
         .zip(&offsets)
-        .map(|(r, &dy)| match r {
-            Stacked::Drawing(d) => Stacked::Drawing(moved_drawing(d, dy)),
-            Stacked::Row(r) => Stacked::Row(building::shifted(r, 0, dy)),
-        })
+        .map(|(r, &dy)| raised(r, dy))
         .collect();
+    touching(
+        given,
+        rows,
+        meets,
+        &pairs,
+        &instance_rows,
+        &met_pins,
+        &offsets,
+    )?;
     let (placed_cells, _, _) = cells_of(&placed, &offsets);
     let drawing = row_taps::drawing(tech, &placed)?;
     let held = row_taps::check_distances(tech, &planned, &placed_cells, &drawing, &rising)?;
@@ -2284,8 +2342,8 @@ fn place_frame(
         if let Native::Instances(declared) = declaration {
             let drawn = instance_rows
                 .iter()
-                .find(|(n, _)| *n == name)
-                .map(|(_, d)| d.moved(0, offset))
+                .find(|r| r.name == name)
+                .map(|r| r.drawn.moved(0, offset))
                 .expect("a row of cells as placed");
             native.push(instance_row(
                 tech,
@@ -2299,6 +2357,7 @@ fn place_frame(
             continue;
         }
         let drawn = match drawn {
+            Stacked::Cells(_) => unreachable!("a row of cells, placed above"),
             Stacked::Drawing(d) => {
                 native.push(passive_row(
                     tech,
@@ -2421,7 +2480,7 @@ fn place_frame(
         let (low, high) = (index_of(&ring.taps.1), index_of(&ring.taps.0));
         let row = |i: usize| match &placed[i] {
             Stacked::Row(r) => r.clone(),
-            Stacked::Drawing(_) => unreachable!("a ring's tap row"),
+            Stacked::Drawing(_) | Stacked::Cells(_) => unreachable!("a ring's tap row"),
         };
         let found = &columns
             .iter()
@@ -2446,7 +2505,7 @@ fn place_frame(
         let (low, high) = (index_of(&ring.taps.1), index_of(&ring.taps.0));
         let row = |i: usize| match &placed[i] {
             Stacked::Row(r) => r.clone(),
-            Stacked::Drawing(_) => unreachable!("a ring's tap row"),
+            Stacked::Drawing(_) | Stacked::Cells(_) => unreachable!("a ring's tap row"),
         };
         let mut around = vec![inner.columns.0, inner.columns.1];
         for name in [&inner.taps.0, &inner.taps.1] {
@@ -2466,10 +2525,10 @@ fn place_frame(
     // The rows' shapes, bottom up: a row of cells' none, its cells' shapes
     // being the instances' that the drawing step places.
     let mut shapes: Vec<Shape> = Vec::new();
-    for (r, declaration) in placed.iter().zip(rows.iter().rev()) {
+    for r in &placed {
         match r {
             Stacked::Row(r) => shapes.extend(r.shapes.iter().cloned()),
-            Stacked::Drawing(_) if matches!(declaration, Native::Instances(_)) => {}
+            Stacked::Cells(_) => {}
             Stacked::Drawing(d) => shapes.extend(d.shapes.iter().cloned()),
         }
     }
@@ -2551,7 +2610,7 @@ fn place_frame(
             );
         }
     }
-    let least = stacking::least_apart(tech, given.least, &built)?;
+    let least = stacking::least_apart(tech, given.least, &built, &offsets)?;
     let mut object_spaces: ByName<Vec<(String, i64)>> = ByName::default();
     for (n, by) in spaces {
         object_spaces.insert(&format!("row.{n}"), by);
@@ -2655,6 +2714,203 @@ fn ringless(rows: &[Native]) -> Placing<()> {
     Ok(())
 }
 
+/// Refuse a meet whose rows, `rows`' (top to bottom), aren't neighbours,
+/// or stand across a gap that the layout doesn't pin (`stated`, top to
+/// bottom, as `words` write them), which a lowering may widen: a meet's
+/// pins join by touching.
+fn neighbours(rows: &[Native], meets: &[Meet], stated: &[Gap], words: &[String]) -> Placing<()> {
+    for meet in meets {
+        let at = |name: &str| {
+            rows.iter()
+                .position(|r| r.name() == name)
+                .expect("a meet's row of cells")
+        };
+        let (a, b) = (at(&meet.a.row), at(&meet.b.row));
+        let code = located(&meet.source, &meet_repr(meet));
+        if a.abs_diff(b) != 1 {
+            return refused(format!(
+                "{code}: rows {} and {} aren't neighbours, so their pins can't touch: a meet \
+                 joins the pins of two neighbouring rows",
+                meet.a.row, meet.b.row
+            ));
+        }
+        let k = a.min(b);
+        if !matches!(stated[k], Gap::Pinned(_)) {
+            return refused(format!(
+                "{code}: the gap between rows {} and {} is {}, which a lowering may widen: a \
+                 meet's pins join by touching, so pin that gap at 0",
+                rows[k].name(),
+                rows[k + 1].name(),
+                words[k]
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Of each of `instance_rows`, the pins of it that each of `meets` joins,
+/// by the meet's index: its `a` pins or its `b` pins of `pairs`.
+fn met_pins(
+    meets: &[Meet],
+    pairs: &[Pairs],
+    instance_rows: &[Named<'_>],
+) -> Vec<Vec<(usize, Vec<cells::PinAt>)>> {
+    let mut found: Vec<Vec<(usize, Vec<cells::PinAt>)>> = vec![Vec::new(); instance_rows.len()];
+    for (m, (meet, at)) in meets.iter().zip(pairs).enumerate() {
+        for (pins, a) in [(&meet.a, true), (&meet.b, false)] {
+            let k = instance_rows
+                .iter()
+                .position(|r| r.name == pins.row)
+                .expect("a meet's row of cells");
+            let these = at.iter().map(|p| if a { p.0 } else { p.1 }).collect();
+            found[k].push((m, these));
+        }
+    }
+    found
+}
+
+/// Refuse a meet whose pairs of pins, `pairs`', don't touch once the rows
+/// stand at `offsets` (bottom up), or whose net's metal within its pins
+/// (`met_pins`, by row of `instance_rows`, `rows`' rows of cells as placed
+/// across), merged on each layer alone, doesn't join on the layer where
+/// the rows meet, or leaves a gap under the layer's space between the two
+/// rows' metal, a notch, corner to corner too ([`cells::unjoined`]): the
+/// stacking keeps no space within the metal that a meet joins. Metal
+/// outside the pins keeps its space from the other row as any other does,
+/// and metal of two layers none.
+#[allow(clippy::too_many_arguments)]
+fn touching(
+    given: &Given<'_>,
+    rows: &[Native],
+    meets: &[Meet],
+    pairs: &[Pairs],
+    instance_rows: &[Named<'_>],
+    met_pins: &[Vec<(usize, Vec<cells::PinAt>)>],
+    offsets: &[i64],
+) -> Placing<()> {
+    // A row of cells as placed, its cells where they stand, and its index
+    // among `instance_rows`.
+    let standing = |name: &str| -> (cells::Drawn, usize) {
+        let k = rows
+            .iter()
+            .position(|r| r.name() == name)
+            .expect("a meet's row of cells");
+        let at = instance_rows
+            .iter()
+            .position(|r| r.name == name)
+            .expect("a row of cells");
+        let drawn = instance_rows[at]
+            .drawn
+            .moved(0, offsets[rows.len() - 1 - k]);
+        (drawn, at)
+    };
+    for (m, (meet, found)) in meets.iter().zip(pairs).enumerate() {
+        let code = located(&meet.source, &meet_repr(meet));
+        let ((a, ka), (b, kb)) = (standing(&meet.a.row), standing(&meet.b.row));
+        for (x, y) in found {
+            let (p, q) = (a.pin(*x).shape.rect, b.pin(*y).shape.rect);
+            if p.touches(&q) {
+                continue;
+            }
+            let (above, below) = if a.bbox()?.y0 >= b.bbox()?.y1 {
+                (a.bbox()?, b.bbox()?)
+            } else {
+                (b.bbox()?, a.bbox()?)
+            };
+            let apart = above.y0 - below.y1;
+            let why = if apart > 0 {
+                format!(
+                    "rows {} and {} stand {apart} nm apart, as the gap stated between them or \
+                     the rules between their other shapes ask",
+                    meet.a.row, meet.b.row
+                )
+            } else {
+                "a pin doesn't reach the edge of its cell that faces the other row".to_string()
+            };
+            return refused(format!(
+                "{code}: {}'s pin of {} and {}'s of {} don't touch: {why}",
+                a.cells[x.cell].instance, meet.a.net, b.cells[y.cell].instance, meet.b.net
+            ));
+        }
+        let this = |pins: &[(usize, Vec<cells::PinAt>)]| -> Vec<(usize, Vec<cells::PinAt>)> {
+            pins.iter().filter(|(n, _)| *n == m).cloned().collect()
+        };
+        // Each part keeps at least the space that the seam's table asks
+        // between two shapes of its layer, as the stacking keeps the rest
+        // of the two rows' shapes (`seams::clearance_above`).
+        let (shapes_a, shapes_b) = (a.shapes(), b.shapes());
+        let present: BTreeSet<&str> = shapes_a
+            .iter()
+            .chain(&shapes_b)
+            .map(|s| s.layer.as_str())
+            .collect();
+        let seamed = |parts: Vec<cells::Part>| -> Result<Vec<cells::Part>> {
+            parts
+                .into_iter()
+                .map(|p| {
+                    let layer = p.shape.layer.as_str();
+                    let space = seams::space(given.tech, given.least, layer, layer, &present)?;
+                    Ok(cells::Part {
+                        space: p.space.max(space),
+                        ..p
+                    })
+                })
+                .collect()
+        };
+        let ours = seamed(a.parts(given.tech, given.least, &this(&met_pins[ka]))?)?;
+        let theirs = seamed(b.parts(given.tech, given.least, &this(&met_pins[kb]))?)?;
+        // Every layer of the meet's pins, backed by metal or not.
+        let layers: BTreeSet<String> = found
+            .iter()
+            .flat_map(|(x, y)| [a.pin(*x).shape.layer.clone(), b.pin(*y).shape.layer.clone()])
+            .collect();
+        let Some((layer, seam)) = cells::unjoined(&ours, &theirs, &layers) else {
+            continue;
+        };
+        let opening = format!(
+            "{code}: the metal of {} on {layer} within the pins of rows {} and {} doesn't join \
+             where they meet",
+            meet.a.net, meet.a.row, meet.b.row
+        );
+        let (ra, rb) = (&meet.a.row, &meet.b.row);
+        return refused(match seam {
+            cells::Seam::Gap {
+                first,
+                second,
+                squared,
+                space,
+            } => {
+                let how = if squared == 0 {
+                    "meet at a corner alone".to_string()
+                } else {
+                    format!(
+                        "stand {} nm apart, under {layer}'s space of {space} nm",
+                        (squared as f64).sqrt().round()
+                    )
+                };
+                format!("{opening}: {ra}'s at {first} and {rb}'s at {second} {how}")
+            }
+            _ => {
+                let drawn = |parts: &[cells::Part]| parts.iter().any(|p| p.shape.layer == layer);
+                match (drawn(&ours), drawn(&theirs)) {
+                    (false, false) => format!(
+                        "{opening}: neither row's cells draw metal of it within the pins there, \
+                         and pins join only by their metal"
+                    ),
+                    (false, true) => {
+                        format!("{opening}: {ra}'s cells draw no metal of it within the pins there")
+                    }
+                    (true, false) => {
+                        format!("{opening}: {rb}'s cells draw no metal of it within the pins there")
+                    }
+                    (true, true) => format!("{opening}: none of {ra}'s there touches {rb}'s"),
+                }
+            }
+        });
+    }
+    Ok(())
+}
+
 /// The nets of a row of cells' instances' connections, sorted.
 fn instance_nets(given: &Given<'_>, declared: &Instances) -> BTreeSet<String> {
     declared
@@ -2690,7 +2946,8 @@ fn planning_failure(error: planning::Error) -> Failure {
 /// shapes allow, but at least the gap stated from the one before. Placed
 /// again, `at` are each frame's gaps between its rows, and `apart` the gaps
 /// between the frames. A frame of `frames` that is None is an item given
-/// among them that is no frame.
+/// among them that is no frame. A meet among `meets` is refused, as frames
+/// side by side place no rows of cells yet.
 #[allow(clippy::too_many_arguments)]
 pub fn place_frames(
     given: &Given<'_>,
@@ -2700,6 +2957,7 @@ pub fn place_frames(
     rail_widths: &[(String, Value)],
     at: Option<&[Vec<i64>]>,
     apart: Option<&[i64]>,
+    meets: &[Meet],
 ) -> Placing<Placement> {
     owned(frames_placed(
         given,
@@ -2709,10 +2967,12 @@ pub fn place_frames(
         rail_widths,
         at,
         apart,
+        meets,
     ))
 }
 
-/// Validate and place frames side by side (native.py's `_place_frames`).
+/// Validate and place frames side by side (native.py's `_place_frames`),
+/// refusing a meet, which joins rows of cells, which they don't place yet.
 #[allow(clippy::too_many_arguments)]
 fn frames_placed(
     given: &Given<'_>,
@@ -2722,6 +2982,7 @@ fn frames_placed(
     rail_widths: &[(String, Value)],
     at: Option<&[Vec<i64>]>,
     apart: Option<&[i64]>,
+    meets: &[Meet],
 ) -> Placing<Placement> {
     let tech = given.tech;
     let Some(frames) = frames.iter().cloned().collect::<Option<Vec<Frame>>>() else {
@@ -2743,7 +3004,15 @@ fn frames_placed(
         return refused(format!("place_frames repeats frame name {}", repr(first)));
     }
     // The frames' facing, here and in a lowering that places them again,
-    // reads the rows' shapes, of which a row of cells has none.
+    // reads the rows' shapes, of which a row of cells has none; and a meet
+    // joins rows of cells.
+    if let Some(meet) = meets.first() {
+        return refused(format!(
+            "{}: frames side by side don't place a meet yet, as they don't place rows of cells: \
+             place the rows of cells that it joins in one frame's rows (place_rows)",
+            located(&meet.source, &meet_repr(meet))
+        ));
+    }
     if let Some(f) = frames
         .iter()
         .find(|f| f.rows.iter().any(|r| matches!(r, Native::Instances(_))))
@@ -2841,6 +3110,7 @@ fn frames_placed(
                     &gaps,
                     Some(&defaulted),
                     &own,
+                    &[],
                     &format!("frame {}", repr(&f.name)),
                     &f.name,
                     k,
@@ -2852,6 +3122,7 @@ fn frames_placed(
                 &f.gaps,
                 None,
                 &own,
+                &[],
                 &format!("frame {}", repr(&f.name)),
                 &f.name,
                 k,
