@@ -9,7 +9,7 @@ and the dummy transistors that its shapes draw beyond its module's devices
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -23,6 +23,26 @@ from ledare.layout.geometry import Rect, Transform
 # cell: intent, which the cell's pins must keep (`pinning`), and the sides
 # on which a cell abuts its neighbours (`abutment`).
 Edge = Literal["top", "bottom", "left", "right"]
+
+# The edges in the order a cell records them, and each as cell.proto has it.
+_SIDES: tuple[Edge, ...] = ("top", "bottom", "left", "right")
+_EDGES: dict[Edge, circuit_pb2.Port.Edge] = {
+    "top": circuit_pb2.Port.TOP,
+    "bottom": circuit_pb2.Port.BOTTOM,
+    "left": circuit_pb2.Port.LEFT,
+    "right": circuit_pb2.Port.RIGHT,
+}
+_SIDE_OF: dict[int, Edge] = {edge: side for side, edge in _EDGES.items()}
+
+
+def _abutting(name: str, edges: Iterable[int]) -> frozenset[Edge]:
+    """The sides of a cell's recorded abutting edges (`Geometry.abutting`)."""
+    sides: list[Edge] = []
+    for edge in edges:
+        if edge not in _SIDE_OF:
+            raise CellError(f"{name} records that it abuts at no edge ({edge})")
+        sides.append(_SIDE_OF[edge])
+    return frozenset(sides)
 
 
 class CellError(ValueError):
@@ -343,6 +363,9 @@ class Cell:
         # Whether the drawing is its own image top to bottom (see
         # cell.proto).
         self.top_to_bottom = False
+        # The edges at which the block states that the cell abuts its
+        # neighbours (see cell.proto).
+        self.abutting: frozenset[Edge] = frozenset()
         self.g13_lines: list[G13Line] = []
         self.g13_outcomes: list[G13Outcome] = []
         # The guard rings that the block states around its rows (see
@@ -521,6 +544,9 @@ class Cell:
         for opened in self.open_layers:
             geometry.open_layers.add(layers=opened.layers, why=opened.why)
         geometry.top_to_bottom = self.top_to_bottom
+        geometry.abutting.extend(
+            _EDGES[side] for side in _SIDES if side in self.abutting
+        )
         for finding in self.g13_lines:
             geometry.g13_lines.add(
                 line=cell_pb2.Shape(
@@ -661,8 +687,11 @@ class Cell:
         )
 
     def fingerprint(self) -> str:
-        """A hash of the cell's contents, independent of the order shapes
-        were added in, and of the contents of the cells it places."""
+        """A hash of the cell's contents and of the contents of every cell
+        below it, independent of the order its shapes were added in: its
+        shapes, placements, pins and dummies, and the edges where it abuts,
+        which a parent that places it reads, so that two cells of one name
+        that abut at different edges are different cells (`cells`)."""
         cell = self.proto()
         if cell.HasField("geometry"):
             geometry = cell.geometry
@@ -678,11 +707,13 @@ class Cell:
             placements = sorted(geometry.placements, key=key)
             pins = sorted(geometry.pins, key=key)
             dummies = sorted(geometry.dummies, key=key)
+            abutting = list(geometry.abutting)
             geometry.Clear()
             geometry.shapes.extend(shapes)
             geometry.placements.extend(placements)
             geometry.pins.extend(pins)
             geometry.dummies.extend(dummies)
+            geometry.abutting.extend(abutting)
         digest = hashlib.sha256(cell.SerializeToString(deterministic=True))
         for instance in sorted(self.instances, key=lambda i: i.name):
             digest.update(instance.cell.fingerprint().encode())
@@ -815,6 +846,7 @@ def from_library(library: cell_pb2.Library) -> Cell:
                 for s in proto.geometry.open_layers
             ]
             cell.top_to_bottom = proto.geometry.top_to_bottom
+            cell.abutting = _abutting(name, proto.geometry.abutting)
             cell.g13_lines = [
                 G13Line(
                     Shape(

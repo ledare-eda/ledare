@@ -199,6 +199,8 @@ def _serialized(message: Message) -> bytes:
 # repeated field of Geometry that isn't named here, such as one added later:
 # it is hashed as made, so that a change of its order shows rather than
 # hides. Name a field here once its order is known to mean nothing.
+# `abutting` isn't, though its order means nothing: cell.py writes it in one
+# canonical order (top, bottom, left, right), and it holds no messages.
 _SORTED: dict[str, Callable[[Any], Any]] = {
     "shapes": lambda s: (s.layer, s.net, *_rect(s.rect), s.relaxed_strip),
     "placements": lambda p: p.name,

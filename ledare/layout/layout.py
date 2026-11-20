@@ -3385,6 +3385,9 @@ class Layout:
             if isinstance(s, LeastSpaces) and {"poly", "diff"} & set(s.layers)
         ]
         self.cell.named_cuts = list(self._named_cuts)
+        # The edges at which the cell abuts its neighbours, which a parent
+        # that places it reads in its library.
+        self.cell.abutting = self._abutting
         self.cell.freeze()
         return self.cell
 

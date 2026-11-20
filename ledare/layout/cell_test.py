@@ -9,6 +9,7 @@ from ledare.layout import cell_pb2
 from ledare.layout.cell import (
     Cell,
     CellError,
+    Edge,
     EndPadOutcome,
     G13Line,
     G13Outcome,
@@ -334,6 +335,29 @@ class ProtoTest(unittest.TestCase):
                 self.assertEqual(getattr(made, field), getattr(cell, field))
         self.assertEqual(made.library("gf180mcuD"), cell.library("gf180mcuD"))
 
+    def test_abutting_edges_round_trip(self) -> None:
+        """A cell records the edges where it abuts, each once and in the
+        order top, bottom, left, right, and its library gives them back;
+        a cell that abuts nowhere records none."""
+        self.assertFalse(_leaf("plain").proto().geometry.abutting)
+        cell = Cell("abutting")
+        cell.add("m1", Rect(0, 0, 10, 10), "y")
+        cell.abutting = frozenset({"right", "top"})
+        cell.freeze()
+        self.assertEqual(
+            list(cell.proto().geometry.abutting),
+            [circuit_pb2.Port.TOP, circuit_pb2.Port.RIGHT],
+        )
+        made = from_library(cell.library("sky130A"))
+        self.assertEqual(made.abutting, {"top", "right"})
+        self.assertEqual(made.library("sky130A"), cell.library("sky130A"))
+
+    def test_an_unspecified_abutting_edge_is_refused(self) -> None:
+        library = _leaf("leaf").library("sky130A")
+        library.cells[0].geometry.abutting.append(circuit_pb2.Port.EDGE_UNSPECIFIED)
+        with self.assertRaisesRegex(CellError, "leaf records that it abuts at no"):
+            from_library(library)
+
     def test_from_library_needs_every_cell(self) -> None:
         top, _, _ = _hierarchy()
         library = top.library("sky130A")
@@ -432,6 +456,39 @@ class CellsTest(unittest.TestCase):
             top.cells()
         with self.assertRaisesRegex(CellError, "two different cells are named leaf"):
             top.library("sky130A")
+
+    def test_cells_of_one_name_that_abut_differently_are_an_error(self) -> None:
+        """A parent reads where a child abuts in its library, so two cells
+        of one name and drawing that abut at different edges (at its top
+        and nowhere, or at its top and at its bottom) are two cells,
+        whichever the parent places first."""
+
+        def leaf(abutting: frozenset[Edge]) -> Cell:
+            cell = Cell("leaf")
+            cell.add("m1", Rect(0, 0, 100, 50), "a")
+            cell.abutting = abutting
+            cell.freeze()
+            return cell
+
+        nowhere: frozenset[Edge] = frozenset()
+        at_top: frozenset[Edge] = frozenset({"top"})
+        at_bottom: frozenset[Edge] = frozenset({"bottom"})
+        for first, second in (
+            (nowhere, at_top),
+            (at_top, nowhere),
+            (at_top, at_bottom),
+            (at_bottom, at_top),
+        ):
+            with self.subTest(first=sorted(first), second=sorted(second)):
+                top = Cell("top")
+                top.place("X1", leaf(first))
+                top.place("X2", leaf(second))
+                top.freeze()
+                with self.assertRaisesRegex(
+                    CellError, "two different cells are named leaf"
+                ):
+                    top.cells()
+        self.assertEqual(leaf(at_top).fingerprint(), leaf(at_top).fingerprint())
 
     def test_different_cells_of_one_name_deeper_down(self) -> None:
         mid = Cell("mid")

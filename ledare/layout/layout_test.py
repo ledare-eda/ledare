@@ -16,6 +16,7 @@ from typing import Any, cast
 from google.protobuf.message import Message
 
 from ledare import units, units_pb2
+from ledare.circuit import circuit_pb2
 from ledare.layout import (
     cell_pb2,
     child_cells,
@@ -727,6 +728,23 @@ class FinishTest(unittest.TestCase):
         self.assertEqual([d.mosfet for d in cell.dummies], layout.dummies)
         inverter_case.draw_inverter(self.layout)
         self.assertFalse(self.layout.finish().dummies)
+
+    def test_the_abutting_edges_are_recorded_in_the_cell(self) -> None:
+        """The edges where the block states that its cell abuts
+        (`abut`) are the cell's, in its library too, where a parent reads
+        them; a block that states none records none."""
+        inverter_case.draw_inverter(self.layout)
+        self.assertFalse(self.layout.finish().abutting)
+        layout = Layout(inverter(units.um(1), self.pdk), self.pdk)
+        layout.abut("bottom", "top")
+        inverter_case.draw_inverter(layout)
+        cell = layout.finish()
+        self.assertEqual(cell.abutting, {"top", "bottom"})
+        top = cell.library("gf180mcuD").cells[0]
+        self.assertEqual(
+            list(top.geometry.abutting),
+            [circuit_pb2.Port.TOP, circuit_pb2.Port.BOTTOM],
+        )
 
     def test_short(self) -> None:
         inverter_case.draw_inverter(self.layout)

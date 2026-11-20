@@ -969,6 +969,8 @@ takes a rail on to it, and a pin of a port that the schematic joins there. The
 lowering of a picture, a diagram or a script keeps that margin where it places
 the edges that its wires reach, and `finish` checks it from the drawn cell,
 naming each shape too near an abutting edge. Rules between two layers are DRC's.
+The cell records the sides where it abuts (`Geometry.abutting` in
+`ledare/layout/cell.proto`), so that a parent reads them in the child's library.
 A cell that abuts is larger by its margins (the StrongARM, drawn to abut on
 every side with its inputs' jogs, is 16 % larger on gf180mcuD, whose wells keep
 0.7 um from its edges, and 20 % on sky130A), and a parent that places cells with

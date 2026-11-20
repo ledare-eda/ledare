@@ -2054,6 +2054,7 @@ py_test(
         "//ledare:parameters_py_pb2",
         "//ledare:units",
         "//ledare:units_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout/routing/pictures",
         "//ledare/layout/rows:inputs",
         "//ledare/layout/rows:placement",
