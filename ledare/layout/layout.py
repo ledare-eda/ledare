@@ -120,7 +120,7 @@ from ledare.layout.cell import (
     TapRowRecord,
     TransistorRowRecord,
 )
-from ledare.layout.child_cells import ChildCells
+from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.choices import Choices
 from ledare.layout.connectivity import PlacedPin
 from ledare.layout.devices import mos, passives, primitives
@@ -748,13 +748,31 @@ def _state_problem(
 
 
 @dataclass(frozen=True)
+class _RowCell:
+    """A cell that a row of cells, ``row``, placed (`Layout.place_rows`'s
+    `instances`), as its instance ``name`` holds it unmoved: its shapes at
+    every depth, with the layout's nets as `_flat` names them, and its
+    box, each in the cell's own coordinates, which a snapshot places
+    where the rows placed again put the instance (`Snapshot._moved`)."""
+
+    name: str
+    row: str
+    shapes: tuple[Shape, ...]
+    bbox: Rect
+
+
+@dataclass(frozen=True)
 class _Again:
     """What placing a layout's native rows again needs beside the rows, as
     `place_rows` or `place_frames` took it: the schematic's module, whose
     devices the rows draw, and the layout's statements, which the
     placement's inputs read (`rows.inputs`); whether the cell is finished,
     and whether nothing but the rows is drawn in it, as placing them again
-    needs; and how many shapes they drew in it."""
+    needs; and how many shapes they drew in it. Where rows of cells place
+    the schematic's instances, the Libraries of their cells (``cells``) and
+    the modules below the schematic's (``children``), which the request
+    carries, and the cells as placed (``row_cells``), whose shapes a
+    snapshot moves with the rows."""
 
     name: str
     tech: Tech
@@ -763,6 +781,9 @@ class _Again:
     frozen: bool
     alone: bool
     count: int
+    cells: tuple[cell_pb2.Library, ...] = ()
+    children: tuple[circuit_pb2.Module, ...] = ()
+    row_cells: tuple[_RowCell, ...] = ()
 
     def placed_at(
         self,
@@ -790,6 +811,8 @@ class _Again:
             rail_widths=rail_widths,
             at=at,
             apart=apart,
+            cells=self.cells,
+            children=self.children,
         )
 
     def place(
@@ -978,6 +1001,20 @@ class Snapshot:
         """As `Layout._single_nets`."""
         return _single_nets(self.stated)
 
+    def cell_shapes(self) -> tuple[tuple[Shape, str], ...]:
+        """Each shape, among `shapes`, of the cells that the rows of cells
+        placed, where the snapshot's rows put them, with the name of the
+        row that placed its cell: what the lowering moves with that row,
+        as it moves a row's own shapes (`routing.lowered.rows_of`)."""
+        if self.native_rows is None:
+            return ()
+        at = _placements(self.native_rows)
+        return tuple(
+            (s.transformed(at[c.name]), c.row)
+            for c in self.again.row_cells
+            for s in c.shapes
+        )
+
     def state(self, *statements: Stated) -> Snapshot:
         """This snapshot with `statements` stated, refused as `Layout.state`
         refuses them, as it would state them of the layout, which it
@@ -1049,19 +1086,26 @@ class Snapshot:
     def _moved(self, moved: NativeRows) -> Snapshot:
         """This snapshot with the native rows placed again as ``moved``. A
         layout whose rows can be placed again holds nothing but them, so the
-        snapshot's shapes are the rows' as placed again, and its extent
-        theirs."""
-        assert len(self.shapes) == self.again.count
-        shapes = tuple(
+        snapshot's shapes are the rows' as placed again, then the shapes of
+        the cells that its rows of cells placed, where the rows placed again
+        put them, as `Layout._drawn_shapes` reads them, and its extent
+        theirs and those cells' boxes."""
+        placed = self.again.row_cells
+        assert len(self.shapes) == self.again.count + sum(len(c.shapes) for c in placed)
+        own = tuple(
             Shape(s.layer, s.rect, s.net, cell_pb2.Shape.GENERATED)
             for s in moved.shapes
         )
+        at = _placements(moved)
+        cells = tuple(s.transformed(at[c.name]) for c in placed for s in c.shapes)
         return replace(
             self,
             native_rows=moved,
-            shapes=shapes,
-            extent=Rect.bounding(s.rect for s in shapes),
-            again=replace(self.again, count=len(shapes)),
+            shapes=own + cells,
+            extent=Rect.bounding(
+                [*(s.rect for s in own), *(at[c.name].rect(c.bbox) for c in placed)]
+            ),
+            again=replace(self.again, count=len(own)),
         )
 
     def widened(self, gaps: Sequence[int], apart: Sequence[int] = ()) -> Snapshot:
@@ -1144,6 +1188,14 @@ class Layout:
         self._native_at: tuple[int, int, int] = (0, 0, 0)
         self._before_rows: tuple[int, ...] = ()
         self._after_rows: tuple[int, ...] = ()
+        # What rows of cells place: the Libraries of their cells and the
+        # modules below the schematic's, which the placement's request
+        # carries; and the cells that they placed, as instances of the
+        # cell, and as a snapshot moves them (_RowCell).
+        self._row_libraries: tuple[cell_pb2.Library, ...] = ()
+        self._row_modules: tuple[circuit_pb2.Module, ...] = ()
+        self._row_instances: dict[str, Instance] = {}
+        self._row_cells: tuple[_RowCell, ...] = ()
         # The dummy transistors that the rows drew (`Transistors.dummies`),
         # which `finish` names and reports in the cell.
         self._dummies: list[circuit_pb2.Mosfet] = []
@@ -1309,10 +1361,10 @@ class Layout:
         """Draw native devices, taps and wells for explicitly authored routing.
 
         Rows are named row(...), tap(...), resistors(...) and capacitors(...)
-        objects, from top to bottom; a row of cells, instances(...), which
-        the rows' placement places, is refused, as a layout doesn't draw
-        one yet. Every transistor row states sd, and
-        every capacitor row its contacts. A resistor row draws
+        objects, and rows of cells, rows/native.py's instances(...), which a
+        stick diagram declares (`place_declarations`), from top to bottom.
+        Every transistor row states sd, and every capacitor row its
+        contacts. A resistor row draws
         the schematic's resistors that it names as matched resistors are
         drawn, side by side above a substrate tap whose rail is their body
         terminal, centred on the axis, x = 0, a mirrored one's halves
@@ -1320,7 +1372,14 @@ class Layout:
         places are on nets that are mirror images, its terminals' "m1" at
         least a via's pad either way. A capacitor row draws the schematic's
         MIM capacitor that it names as `capacitor` does, its top plates
-        centred on the axis. A passive row stacks among the other rows by the
+        centred on the axis. A row of cells places the schematic's
+        instances that it names, each as the cell that its block's own
+        layout drew, found among `children` by its module's name
+        (`ChildCells.of_module`), mirrored and turned as the row says, side
+        by side as near as the rules between their shapes allow, centred on
+        the axis: each an instance of the cell, as `instance` places one,
+        which no other call places again (see docs/layout.md, "Rows of
+        cells"). A passive row stacks among the other rows by the
         rules between their shapes and its drawing's clearance, and ends a
         well, being outside wells (see docs/layout.md, "Rows of resistors
         and of a capacitor"). Gaps are between adjacent native
@@ -1340,9 +1399,11 @@ class Layout:
         for taps without a declared width; supplying both is an error.
         No routing is generated and no pins exported. Nothing may be drawn
         before the routing that widens a gap, which would stay where it is
-        as the rows move.
+        as the rows move; the cells that a row of cells placed move with
+        it.
         """
         self._check_unplaced(rows)
+        found = self._row_children(rows)
         try:
             drawn = self._again().placed_at(
                 rows=rows, gaps=gaps, rail_widths=rail_widths or {}
@@ -1350,7 +1411,7 @@ class Layout:
             rows_inputs.check_pairs(self.schematic.package, self.schematic.module, rows)
         except RowsError as error:
             raise LayoutError(f"{self.schematic.name}: {error}") from error
-        return self._draw_native(drawn)
+        return self._draw_native(drawn, found)
 
     def place_frames(
         self,
@@ -1393,6 +1454,7 @@ class Layout:
         exported."""
         rows = [r for f in frames if isinstance(f, Frame) for r in f.rows]
         self._check_unplaced(rows)
+        found = self._row_children(rows)
         try:
             drawn = self._again().placed_at(
                 frames=frames, gaps=gaps, align=align, rail_widths=rail_widths or {}
@@ -1400,7 +1462,7 @@ class Layout:
             rows_inputs.check_pairs(self.schematic.package, self.schematic.module, rows)
         except RowsError as error:
             raise LayoutError(f"{self.schematic.name}: {error}") from error
-        return self._draw_native(drawn)
+        return self._draw_native(drawn, found)
 
     def place_declarations(
         self, declarations: rows_declarations_pb2.Declarations
@@ -1428,25 +1490,29 @@ class Layout:
         return self.place_frames(*found.frames, gaps=found.gaps, align=found.align)
 
     def _check_unplaced(self, rows: Sequence[Native]) -> None:
-        """That no rows are drawn yet in this cell, and none of the passive
-        devices that ``rows`` draw, as place_rows and place_frames draw one
-        set of rows, and each device once; and that ``rows`` hold no row
-        of cells, which the rows' placement places but a layout doesn't
-        draw yet (proposals/stick_hierarchy.md, step 5)."""
+        """That no rows are drawn yet in this cell, none of the passive
+        devices that ``rows`` draw, and none of the instances that their
+        rows of cells place, as place_rows and place_frames draw one set of
+        rows, and each device and instance once."""
         if self._descriptions:
             raise LayoutError(
                 f"{self.schematic.name}: place_rows and place_frames draw one set "
                 "of rows per cell"
             )
-        cells = next((r for r in rows if isinstance(r, Instances)), None)
-        if cells is not None:
-            refused = (
-                f"{cells!r}: a layout doesn't draw a row of cells yet; the rows' "
-                "placement places one, but its cells aren't placed in the layout's cell"
-            )
-            raise LayoutError(
-                f"{self.schematic.name}: {located(cells.source, refused)}"
-            )
+        placed = {i.name for i in self.cell.instances}
+        for cells in rows:
+            if isinstance(cells, Instances):
+                twice = [n for n in cells.names if n in placed]
+                if twice:
+                    raise LayoutError(
+                        f"{self.schematic.name}: "
+                        + located(
+                            cells.source,
+                            f"{cells!r}: {', '.join(twice)} "
+                            f"{'is' if len(twice) == 1 else 'are'} placed more "
+                            "than once",
+                        )
+                    )
         drawn_before = sorted(
             n
             for r in rows
@@ -1460,15 +1526,86 @@ class Layout:
                 f"{'is' if len(drawn_before) == 1 else 'are'} drawn more than once"
             )
 
-    def _draw_native(self, drawn: NativeRows) -> NativeRows:
+    def _row_children(self, rows: Sequence[Native]) -> dict[str, ChildCell]:
+        """The cells given of each instance that the rows of cells among
+        ``rows`` place, by the instance's name, found by its module's name
+        (`ChildCells.of_module`), a LayoutError after the row's source where
+        none or two different ones are given, or they are another PDK's;
+        and, where any are, the Libraries and the modules that the
+        placement's request carries of them, kept for placing the rows
+        again (`_again`): only those of the modules that the rows place,
+        which alone are looked up and checked, as the rows' placement looks
+        up a module's cells only where a row places it. An instance that the
+        schematic lacks is left to the rows' placement, which refuses it
+        after the row's source."""
+        modules = {i.name: i.module for i in self.schematic.module.netlist.instances}
+        found: dict[str, ChildCell] = {}
+        for cells in rows:
+            if isinstance(cells, Instances):
+                for name in cells.names:
+                    if name not in modules:
+                        continue
+                    try:
+                        found[name] = self.children.of_module(
+                            name, modules[name], self.pdk
+                        )
+                    except LayoutError as error:
+                        raise LayoutError(
+                            f"{self.schematic.name}: "
+                            + located(cells.source, f"{cells!r}: {error}")
+                        ) from error
+        libraries: dict[str, cell_pb2.Library] = {}
+        for child in found.values():
+            libraries.setdefault(child.library.top, child.library)
+        self._row_libraries = tuple(libraries.values())
+        self._row_modules = (
+            rows_inputs.modules(self.schematic.package, self.schematic.module)
+            if any(isinstance(r, Instances) for r in rows)
+            else ()
+        )
+        return found
+
+    def _draw_native(
+        self, drawn: NativeRows, children: Mapping[str, ChildCell]
+    ) -> NativeRows:
         """Draw native placement ``drawn``, which place_rows or place_frames
-        made, in the cell."""
+        made, in the cell: its shapes, and each cell that a row of cells
+        placed, of ``children`` (`_row_children`), as an instance where the
+        placement puts it."""
         # Anything drawn before the rows would stay where it is if a
         # lowering widened them (_widened).
         self._before_rows = self._drawn_counts()
         start = len(self.cell.shapes)
         for shape in drawn.shapes:
             self.cell.add(shape.layer, shape.rect, shape.net, cell_pb2.Shape.GENERATED)
+        connections = {
+            i.name: {c.port: c.net for c in i.connections}
+            for i in self.schematic.module.netlist.instances
+        }
+        cells: list[_RowCell] = []
+        rows = {p.name: r.declaration.name for r in drawn.rows for p in r.placements}
+        for name, transform in _placements(drawn).items():
+            cell = self.children.cell_of(children[name])
+            instance = self.cell.place(name, cell)
+            instance.orient(transform.rotation, transform.mirror)
+            instance.move(transform.x, transform.y)
+            self._row_instances[name] = instance
+            cells.append(
+                _RowCell(
+                    name,
+                    rows[name],
+                    tuple(
+                        _flat(
+                            cell,
+                            self.schematic.instance(name),
+                            f"{name}/",
+                            connections[name],
+                        )
+                    ),
+                    cell.bbox,
+                )
+            )
+        self._row_cells = tuple(cells)
         for device, fingers in (
             *drawn.fingers.items(),
             *drawn.strips.items(),
@@ -1521,16 +1658,24 @@ class Layout:
             self.cell.frozen,
             self._drawn_counts() == self._after_rows and not any(self._before_rows),
             end - start,
+            self._row_libraries,
+            self._row_modules,
+            self._row_cells,
         )
 
     def _place_again(self, moved: NativeRows) -> None:
         """``moved``, the native rows placed again, in the cell in place of
-        those that place_rows drew, and described in their place."""
+        those that place_rows drew, the cells that its rows of cells placed
+        moved to where it puts them, and described in their place."""
         start, end, description = self._native_at
         self.cell.shapes[start:end] = [
             Shape(s.layer, s.rect, s.net, cell_pb2.Shape.GENERATED)
             for s in moved.shapes
         ]
+        at = _placements(moved)
+        assert at.keys() == self._row_instances.keys()
+        for name, instance in self._row_instances.items():
+            instance.transform = at[name]
         self._native_at = (start, start + len(moved.shapes), description)
         self._after_rows = self._drawn_counts()
         self._descriptions[description] = moved.description
@@ -1956,9 +2101,10 @@ class Layout:
         the parent as data, ..."). Move it with the instance's `move` or
         `place`.
 
-        Every instance of the schematic is placed exactly once. A
-        LayoutError names the instance and the fix where no cells of it
-        are given.
+        Every instance of the schematic is placed exactly once, by this
+        or by a row of cells (`place_rows`'s `instances`, which finds the
+        cell by its module's name instead). A LayoutError names the
+        instance and the fix where no cells of it are given.
         """
         if any(i.name == name for i in self.cell.instances):
             raise LayoutError(f"{name} is placed more than once")
@@ -3125,7 +3271,8 @@ class Layout:
         unplaced = sorted({i.name for i in netlist.instances} - placed)
         if unplaced:
             problems.append(
-                f"instance {', '.join(unplaced)} is not placed (with Layout.instance)"
+                f"instance {', '.join(unplaced)} is not placed (with "
+                "Layout.instance, or in a row of cells)"
             )
         for device in netlist.devices:
             expected = _fingers(device)
@@ -3226,6 +3373,10 @@ class Layout:
                     )
                     if isinstance(r.declaration, Transistors | Taps)
                 ]
+                if placed is None and not native.shapes:
+                    # Rows of cells alone draw no shapes of their own, and
+                    # hold no transistors or taps for these checks.
+                    continue
                 stacks.append(
                     (
                         [r for _, r in indexed],
@@ -4157,6 +4308,12 @@ def _flattened(
             connections[instance.name],
         ):
             yield item.transformed(instance.transform)
+
+
+def _placements(native: NativeRows) -> dict[str, Transform]:
+    """Where the rows of cells of ``native`` place their cells, each
+    instance's placement, by its name, row by row, left to right."""
+    return {p.name: p.transform for r in native.rows for p in r.placements}
 
 
 def _flat_by_instance(cell: Cell, block: Block) -> list[tuple[str, Shape]]:

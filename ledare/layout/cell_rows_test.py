@@ -1,0 +1,522 @@
+"""`Layout.place_rows` draws a row of cells (rows/native.py's `instances`,
+Stick's `cells`): each instance that it names placed as the cell that its
+block's own layout drew, found among the layout's children by its module's
+name (`ChildCells.of_module`), where the rows' placement puts it, mirrored
+and turned as the row says; the cells moved with the rows that a lowering
+places again, in the layout and in its snapshot; what `finish` checks of
+them; and what placing them refuses. The children are an inverter's cells,
+given by their module alone, as a diagram parent's draw step is given
+them."""
+
+from __future__ import annotations
+
+import unittest
+from collections.abc import Sequence
+
+from ledare import units, units_pb2
+from ledare.layout import cell_pb2
+from ledare.layout.cell import Shape
+from ledare.layout.child_cells import ChildCell, ChildCells
+from ledare.layout.devices import primitives
+from ledare.layout.geometry import Rect, Transform
+from ledare.layout.inverter_case import draw_inverter
+from ledare.layout.layout import (
+    Layout,
+    LayoutError,
+    NativeRows,
+    Routed,
+    Snapshot,
+    layout,
+    resistors,
+)
+from ledare.layout.routing import graph as g
+from ledare.layout.routing.lowered import apply_lowering, objects_of, rows_of
+from ledare.layout.routing.orders import bottom_to_top
+from ledare.layout.rows import native
+from ledare.layout.tech import Tech
+from ledare.pdk import pdk as pdk_lib
+from ledare.schematic.schematic import (
+    Block,
+    Netlist,
+    generator,
+    ground,
+    inp,
+    out,
+    supply,
+)
+
+_PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
+
+
+@generator(parameters=units_pb2.Length, ports=_PORTS)
+def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """An inverter whose NMOS is `p` wide and its PMOS twice as wide."""
+    core = pdk.device_class("core")
+    width, length = units.length_nm(p), core.min_length_nm
+    netlist.add("MP", core.pmos(w=2 * width, l=length), d="y", g="a", s="vdd", b="vdd")
+    netlist.add("MN", core.nmos(w=width, l=length), d="y", g="a", s="vss", b="vss")
+
+
+@layout(schematic=inverter)
+def inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
+    draw_inverter(layout)
+
+
+@generator(parameters=units_pb2.Length, ports=_PORTS)
+def chain(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """Two inverters in a chain, the first 1 um wide and the second `p`."""
+    netlist.add("X1", inverter(units.um(1), pdk), a="a", y="mid", vdd="vdd", vss="vss")
+    netlist.add("X2", inverter(p, pdk), a="mid", y="y", vdd="vdd", vss="vss")
+
+
+@generator(parameters=units_pb2.Length, ports=_PORTS)
+def loaded(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """The chain, its output loaded by a resistor R1 to vss."""
+    netlist.add("X1", inverter(units.um(1), pdk), a="a", y="mid", vdd="vdd", vss="vss")
+    netlist.add("X2", inverter(p, pdk), a="mid", y="y", vdd="vdd", vss="vss")
+    unit = pdk.resistor_class("poly_high").resistor(l=units.um(2))
+    netlist.add("R1", unit, a="y", b="vss", body="vss")
+
+
+def _children(pdk: pdk_lib.Pdk, *widths: int) -> ChildCells:
+    """The inverter's cells at each of `widths`, in um, on `pdk`, given by
+    their module alone (`ChildCell.of_library`)."""
+    return ChildCells(
+        ChildCell.of_library(
+            inverter_layout(units.um(w), pdk).library(pdk.name),
+            f"//test:inverter_{w}um's layout",
+        )
+        for w in widths
+    )
+
+
+def _layout(pdk: pdk_lib.Pdk) -> Layout:
+    """A layout of the chain at 2 um, given its inverters' cells."""
+    return Layout(chain(units.um(2), pdk), pdk, _children(pdk, 1, 2))
+
+
+def _loaded(pdk: pdk_lib.Pdk) -> Layout:
+    """A layout of the loaded chain at 2 um, given its inverters' cells."""
+    return Layout(loaded(units.um(2), pdk), pdk, _children(pdk, 1, 2))
+
+
+def _pads(tech: Tech) -> list[Shape]:
+    """An m2-m3 via's cut and pads at the origin, landed on both."""
+    return primitives.via(tech, "m2", "m3", 0, 0, "y", landed={"m2", "m3"})
+
+
+def _cell(
+    pdk: pdk_lib.Pdk,
+    name: str,
+    ports: dict[str, list[tuple[str, Rect]]],
+    open_layers: Sequence[str] = ("m1", "m2", "m3", "m4"),
+) -> tuple[Block, cell_pb2.Library]:
+    """A block `name` of one NMOS joining its `ports`, and its cell, drawn
+    by hand: each port's shapes, each a pin, the metals `open_layers` left
+    open."""
+    core = pdk.device_class("core")
+    nets = list(ports)
+    netlist = Netlist()
+    netlist.add(
+        "MN",
+        core.nmos(w=units.um(1), l=core.min_length_nm),
+        d=nets[0],
+        g=nets[0],
+        s=nets[-1],
+        b=nets[-1],
+    )
+    block = netlist.build(name, [out(n) for n in nets])
+    cell = cell_pb2.Cell(name=block.name)
+    for net, shapes in ports.items():
+        for layer, r in shapes:
+            rect = cell_pb2.Rect(x0=r.x0, y0=r.y0, x1=r.x1, y1=r.y1)
+            cell.geometry.shapes.add(layer=layer, net=net, rect=rect)
+            cell.geometry.pins.add(net=net, layer=layer, rect=rect)
+    cell.geometry.open_layers.add(layers=list(open_layers), why="test")
+    return block, cell_pb2.Library(pdk=pdk.name, top=block.name, cells=[cell])
+
+
+def _row_shapes(layout: Layout) -> list[Shape]:
+    """What a snapshot of `layout` reads of it."""
+    return list(layout.snapshot().shapes)
+
+
+def _drawn_on(snapshot: Snapshot, terminal: str) -> Routed:
+    """What a lowering drew on `snapshot`, its rows placed again: an m1
+    pad over the top of contact `terminal` where the rows stand, as a via
+    on it would draw one."""
+    assert snapshot.native_rows is not None
+    rect = snapshot.native_rows.pins[terminal].rect
+    pad = Shape("m1", Rect(rect.x0, rect.y1 - 300, rect.x1, rect.y1), "y")
+    return Routed(snapshot, (pad,))
+
+
+class CellRowsTest(unittest.TestCase):
+    def test_the_cells_stand_where_the_rows_put_them(self) -> None:
+        """X1 mirrored and X2 turned by a quarter, each an instance whose
+        placement is the rows', its pins the row's contacts."""
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                pdk = pdk_lib.load(name)
+                layout = _layout(pdk)
+                stages = native.instances(
+                    "X1 X2", name="stages", mirrored=("X1",), turned={"X2": 90}
+                )
+                placed = layout.place_rows(stages).row(stages)
+                instances = {i.name: i for i in layout.cell.instances}
+                self.assertEqual(
+                    {n: i.transform for n, i in instances.items()},
+                    {p.name: p.transform for p in placed.placements},
+                )
+                # Mirrored left to right is cell.proto's mirror, about the x
+                # axis, turned by 180.
+                self.assertEqual(
+                    [
+                        (i.transform.rotation, i.transform.mirror)
+                        for i in instances.values()
+                    ],
+                    [(180, True), (90, False)],
+                )
+                # Each placed pin is the row's contact of its port, which
+                # the routing lands on.
+                for contact in placed.contacts:
+                    _, instance, port = contact.name.split(".")[:3]
+                    self.assertIn(
+                        contact.shape.rect,
+                        [p.rect for p in instances[instance].pins(port)],
+                        contact.name,
+                    )
+                self.assertEqual(
+                    placed.active, Rect.bounding(i.bbox for i in instances.values())
+                )
+                # The rows draw none of the cells' shapes: they are the
+                # instances'.
+                self.assertEqual(layout.cell.shapes, [])
+                self.assertEqual(
+                    {i.cell.name for i in instances.values()},
+                    {b.name for b in layout.schematic.blocks.values()},
+                )
+
+    def test_the_cells_move_with_the_rows_placed_again(self) -> None:
+        """A lowering that widens the gap below the row of cells moves its
+        cells up with it, in the layout and in a snapshot of it alike."""
+        pdk = pdk_lib.load("sky130A")
+        stages = native.instances("X1 X2", name="stages", mirrored=("X2",))
+
+        def placed() -> tuple[Layout, NativeRows]:
+            layout = _loaded(pdk)
+            return layout, layout.place_rows(stages, resistors("R1", name="load"))
+
+        layout, rows = placed()
+        before = {i.name: i.transform for i in layout.cell.instances}
+        (gap,) = (
+            rows.rows[i].envelope.y0 - rows.rows[j].envelope.y1
+            for i, j in rows.adjacent
+        )
+        snapshot = layout.snapshot()
+        self.assertEqual(snapshot.shapes, tuple(_row_shapes(layout)))
+        widened = snapshot.widened([gap + 500])
+        moved = layout._widened([gap + 500])
+        after = {i.name: i.transform for i in layout.cell.instances}
+        self.assertEqual(
+            after,
+            {p.name: p.transform for p in moved.row(stages).placements},
+        )
+        for name, transform in before.items():
+            self.assertEqual(
+                (after[name].x, after[name].y, after[name].mirror),
+                (transform.x, transform.y + 500, transform.mirror),
+            )
+        # The snapshot placed again reads what the layout placed again
+        # holds, the cells' shapes where they now stand, and its extent.
+        self.assertEqual(widened.shapes, tuple(_row_shapes(layout)))
+        self.assertEqual(widened.extent, layout.snapshot().extent)
+        # A layout placed so from the start draws the same.
+        again, _ = placed()
+        again._widened([gap + 500])
+        self.assertEqual(
+            [(i.name, i.transform) for i in again.cell.instances],
+            [(i.name, i.transform) for i in layout.cell.instances],
+        )
+        # Anything else drawn after the rows would stay, so they can't move.
+        layout.add("m1", Rect(0, -1000, 500, -500), "vss")
+        with self.assertRaisesRegex(LayoutError, "would no longer stand"):
+            layout._widened([gap + 1000])
+
+    def test_a_lowering_that_widens_the_gap_moves_the_cells(self) -> None:
+        """What a lowering does where its solve widens a gap
+        (`routing.lower`): it places the rows again on its snapshot, draws
+        there and applies the snapshot to the layout, which takes the rows
+        as the snapshot placed them, the cells moved up with their row; a
+        via drawn on the snapshot, on the resistor's upper terminal, stays
+        where it was drawn."""
+        pdk = pdk_lib.load("sky130A")
+        layout = _loaded(pdk)
+        stages = native.instances("X1 X2", name="stages", turned={"X2": 180})
+        rows = layout.place_rows(stages, resistors("R1", name="load"))
+        placed, load = rows.row(stages), rows.row("load")
+        (gap,) = (
+            rows.rows[i].envelope.y0 - rows.rows[j].envelope.y1
+            for i, j in rows.adjacent
+        )
+        before = {i.name: i.transform for i in layout.cell.instances}
+        widened = layout.snapshot().widened([gap + 700])
+        upper = max(load.contacts, key=lambda c: c.shape.rect.y1)
+        drawn = _drawn_on(widened, upper.name)
+        layout.apply(drawn)
+        assert widened.native_rows is not None
+        self.assertIs(layout.native_rows, widened.native_rows)
+        by = widened.native_rows.row(stages).offset - placed.offset
+        self.assertEqual(by, 700)
+        self.assertEqual(
+            {i.name: i.transform for i in layout.cell.instances},
+            {
+                n: Transform(t.x, t.y + by, t.rotation, t.mirror)
+                for n, t in before.items()
+            },
+        )
+        # The snapshot that it drew on held the cells' shapes where the
+        # layout now has them, and the layout holds what it drew.
+        self.assertEqual(
+            widened.shapes,
+            tuple(s for s in layout.snapshot().shapes if s not in drawn.shapes),
+        )
+        for shape in drawn.shapes:
+            self.assertIn(shape, layout.cell.shapes)
+
+    def test_a_solve_that_widens_the_gap_moves_the_cells_pins_and_metal(
+        self,
+    ) -> None:
+        """A row of cells above another, fixed at the bottom: the upper
+        cell's y pin a narrow m3 column at its bottom edge, an m3 bar of
+        another net above it across the same lane, with room between them
+        for an m2-m3 via, which a native access up from the pin lands on;
+        the lower cell's m2 bar, a wire on which the via stands above by five
+        times m2's least space (a `Spacing` of their nets, which an order
+        keeps between routing items, not objects). The room
+        stands the via too low for that space:
+        the lowering's solve widens the gap, and draws the via between the
+        pin and the bar where the row moved them both. Where its rows held
+        the upper cell's shapes unowned, the bar stood where it was placed,
+        a ceiling below the via's floor, and its single-cut pass failed."""
+        pdk = pdk_lib.load("gf180mcuD")
+        tech = Tech(pdk)
+        (pad3,) = (s.rect for s in _pads(tech) if s.layer == "m3")
+        # The pin, as narrow as an m3 wire, so that the access's lane is
+        # fixed, and as tall as m3's least area asks; and the bar a pad of
+        # the via and m3's space above it, and a grid step: room for the via
+        # over the pin alone.
+        wide = tech.width("m3")
+        pin = Rect(1100 - wide // 2, 0, 1100 - wide // 2 + wide, 800)
+        bottom = pin.y1 + pad3.height + tech.drawn_space("m3") + tech.grid
+        bar = Rect(0, bottom, 2200, bottom + 300)
+        upper, upper_cells = _cell(
+            pdk, "upper", {"y": [("m3", pin)], "w": [("m3", bar)]}
+        )
+        # The lower cell fills m1, and leaves m2 open, its bar, its z pin, an
+        # object of its own; the bar as wide as an m2 wire, so that the wire
+        # on it is the bar, whose own metal the proof holds to the spacing
+        # too, which no order keeps, as an object's footprint has no net.
+        floor, floor_cells = _cell(
+            pdk,
+            "floor",
+            {
+                "z": [
+                    ("m1", Rect(0, 0, 2200, 300)),
+                    ("m2", Rect(100, 600 - tech.width("m2"), 2100, 600)),
+                ]
+            },
+            open_layers=["m2", "m3", "m4"],
+        )
+        netlist = Netlist()
+        netlist.add("X1", upper, y="out", w="w")
+        netlist.add("X2", floor, z="z")
+        parent = netlist.build("stacked", [out("out"), out("w"), out("z")])
+        layout = Layout(
+            parent,
+            pdk,
+            ChildCells(
+                ChildCell.of_library(c, f"//test:{c.top}")
+                for c in (upper_cells, floor_cells)
+            ),
+        )
+        uppers = native.instances("X1", name="uppers")
+        floors = native.instances("X2", name="floors")
+        rows = layout.place_rows(uppers, floors)
+        before = rows.row(uppers).offset
+        # The z pin on m2 (z has two, `.0` on m1 and `.1` on m2).
+        (shelf,) = (c for c in rows.row(floors).contacts if c.shape.layer == "m2")
+        # The lowering's rows hold the upper cell's shapes as the snapshot's,
+        # each owned by its row.
+        snapshot = layout.snapshot()
+        assert snapshot.native_rows is not None
+        cells = snapshot.cell_shapes()
+        owned = rows_of(snapshot.native_rows, cells)
+        self.assertEqual(
+            sorted((s.rect.y0, r) for s, r in cells),
+            sorted(
+                [(before, "uppers"), (before + bar.y0, "uppers")]
+                + [
+                    (rows.row(floors).offset, "floors"),
+                    (rows.row(floors).offset + 600 - tech.width("m2"), "floors"),
+                ]
+            ),
+        )
+        for shape, name in cells:
+            self.assertIn(shape, snapshot.shapes)
+            self.assertIn(shape, owned.shapes)
+            self.assertEqual(owned.owners[shape], name)
+        apply_lowering(
+            layout,
+            g.Graph(
+                (
+                    g.Pin("native", "uppers.X1.y", native_area=True),
+                    g.Via("landing", "m2", "m3"),
+                    g.Pin("shelf", shelf.name),
+                    g.Junction("end", "m2"),
+                ),
+                (
+                    g.Segment("escape", "m3", "native", "landing", "up"),
+                    g.Segment("ledge", "m2", "shelf", "end", "right"),
+                ),
+                orders=(bottom_to_top(["ledge", "landing"]),),
+                accesses=(g.NativeAccess("access", "native", "landing", "up"),),
+                spacings=(g.Spacing("apart", ("out",), ("z",), 5),),
+            ),
+            rows.pins,
+            objects_of(rows),
+        )
+        widened = layout.native_rows
+        assert widened is not None
+        by = widened.row(uppers).offset - before
+        self.assertGreater(by, 0)
+        self.assertEqual(widened.row(floors).offset, rows.row(floors).offset)
+        x1 = next(i for i in layout.cell.instances if i.name == "X1")
+        (moved,) = x1.pins("w")
+        # The via's cuts stand below the bar where it moved, and reach above
+        # where it was placed: a bar that stayed would have been a ceiling
+        # below the via's floor.
+        cuts = [s.rect for s in layout.cell.shapes if s.layer == "via2"]
+        self.assertTrue(cuts)
+        for cut in cuts:
+            self.assertLessEqual(cut.y1, moved.rect.y0)
+        self.assertGreater(max(c.y1 for c in cuts), before + bar.y0)
+
+    def test_a_layout_of_a_row_of_cells_finishes(self) -> None:
+        """The chain's inverters in a row, the first mirrored, joined by
+        `connect` as blocks side by side are: `finish` checks the placed
+        instances as it checks those that `instance` placed."""
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                pdk = pdk_lib.load(name)
+                layout = _layout(pdk)
+                layout.place_rows(
+                    native.instances("X1 X2", name="stages", mirrored=("X1",))
+                )
+                layout.connect("vss")
+                layout.connect("vdd", width=1000)
+                for net in ("a", "mid", "y"):
+                    layout.connect(net)
+                cell = layout.finish()
+                self.assertEqual(
+                    sorted((i.name, i.transform.rotation) for i in cell.instances),
+                    [("X1", 180), ("X2", 0)],
+                )
+                # Of one module, the cells given of it are one cell.
+                self.assertEqual(len(cell.cells()), 3)
+
+    def test_an_instance_left_out_is_unplaced(self) -> None:
+        pdk = pdk_lib.load("sky130A")
+        layout = _layout(pdk)
+        layout.place_rows(native.instances("X1", name="stages"))
+        with self.assertRaisesRegex(LayoutError, "instance X2 is not placed"):
+            layout.finish()
+
+    def test_an_instance_is_placed_once(self) -> None:
+        # Given with what drew them, as a parent in Python is, the cells are
+        # found both ways: by `instance` and by a row of cells.
+        pdk = pdk_lib.load("sky130A")
+        children = ChildCells(
+            ChildCell(
+                inverter,
+                units.um(w),
+                inverter_layout(units.um(w), pdk).library(pdk.name),
+                f"//test:inverter_{w}um's layout",
+            )
+            for w in (1, 2)
+        )
+        layout = Layout(chain(units.um(2), pdk), pdk, children)
+        layout.instance("X1")
+        with self.assertRaisesRegex(
+            LayoutError,
+            r"cell_rows_test\.py:\d+: instances\('X1 X2', name='stages'\): X1 is "
+            "placed more than once",
+        ):
+            layout.place_rows(native.instances("X1 X2", name="stages"))
+        layout = _layout(pdk)
+        layout.place_rows(native.instances("X1 X2", name="stages"))
+        with self.assertRaisesRegex(LayoutError, "X2 is placed more than once"):
+            layout.instance("X2")
+
+    def test_a_cell_not_given_is_refused_after_the_rows_source(self) -> None:
+        """Where no cells of an instance's module are given, or two
+        different ones, or another PDK's, the row is refused after its
+        source and its code, naming the instance, its module and the fix,
+        before anything is placed."""
+        pdk = pdk_lib.load("sky130A")
+        block = chain(units.um(2), pdk)
+        module = block.instance("X2").name
+        # X2's cells with a shape fewer: another Library of its module.
+        other = inverter_layout(units.um(2), pdk).library(pdk.name)
+        (top,) = (c for c in other.cells if c.name == module)
+        top.geometry.shapes.pop()
+        gf180 = pdk_lib.load("gf180mcuD")
+        elsewhere = inverter_layout(units.um(2), gf180).library(gf180.name)
+        elsewhere.top = module
+        for children, message in (
+            (
+                _children(pdk, 1),
+                f"no cells of its module, {module}, are given.*`children`",
+            ),
+            (
+                ChildCells(
+                    [*_children(pdk, 1, 2), ChildCell.of_library(other, "elsewhere")]
+                ),
+                f"two different cells are named {module}",
+            ),
+            (
+                ChildCells(
+                    [*_children(pdk, 1), ChildCell.of_library(elsewhere, "gf180")]
+                ),
+                "drawn on gf180mcuD, not on sky130A",
+            ),
+        ):
+            with self.subTest(message=message):
+                layout = Layout(block, pdk, children)
+                with self.assertRaisesRegex(
+                    LayoutError,
+                    f"^{block.name}: cell_rows_test\\.py:\\d+: "
+                    r"instances\('X1 X2', name='stages'\): X2\b.*" + message,
+                ):
+                    layout.place_rows(native.instances("X1 X2", name="stages"))
+                self.assertEqual(layout.cell.instances, [])
+
+    def test_a_row_from_its_message_places_the_cells_alike(self) -> None:
+        """A stick diagram's row of cells, as its declarations' message
+        holds it, places the cells as the row written in Python does."""
+        pdk = pdk_lib.load("gf180mcuD")
+        python = _layout(pdk)
+        rows = python.place_rows(
+            native.instances("X1 X2", name="stages", turned={"X1": 180})
+        )
+        message = native.declared(rows=[r.declaration for r in rows.rows])
+        again = _layout(pdk)
+        again.place_declarations(message.declarations)
+        self.assertEqual(
+            [(i.name, i.cell.name, i.transform) for i in again.cell.instances],
+            [(i.name, i.cell.name, i.transform) for i in python.cell.instances],
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

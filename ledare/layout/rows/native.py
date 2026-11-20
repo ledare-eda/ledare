@@ -13,9 +13,8 @@ A row of cells (`instances`) places the schematic's instances as the
 cells that their blocks' own layouts drew, which a request carries
 (`PlaceRequest.cells`): side by side, each mirrored and turned as the row
 says, centred on the axis, stacking among the rows by its cells' shapes;
-its cells' pins are named contacts, and its cells' placements are what
-the drawing step places (`NativeRow.placements`). `Layout` doesn't draw
-one yet.
+its cells' pins are named contacts, and its cells' placements are where
+`Layout` places them, as instances of its cell (`NativeRow.placements`).
 
 Rows so placed are one frame (`Layout.place_rows`). Several frames
 (`frame`) stand side by side (`Layout.place_frames`), each placed as one is, aligned at their top
@@ -205,8 +204,9 @@ class Instances(_Statement):
     counterclockwise, by its name, by 90, 180 or 270 degrees, in the order
     given. The rows' placement places the cells side by side, as near as
     the rules between their shapes allow, centred on the axis, and refuses
-    a row with an axis, which it doesn't place yet; `Layout` doesn't draw
-    a row of cells yet. A row that isn't one is a RowsError."""
+    a row with an axis, which it doesn't place yet; `Layout` places each
+    cell as an instance of its cell where the placement puts it. A row
+    that isn't one is a RowsError."""
 
     left: tuple[str, ...]
     right: tuple[str, ...] | None
@@ -419,7 +419,7 @@ class MosRow:
 
 @dataclass(frozen=True)
 class NativePlacement:
-    """A cell that a row of cells places, as the drawing step is to place
+    """A cell that a row of cells places, as `Layout` places it
     it in the layout's cell (`Instance`): its instance's ``name``, its
     ``cell``, its module's name, and its ``transform``, where the rows
     stand, mirrored about the x axis, then turned counterclockwise, then

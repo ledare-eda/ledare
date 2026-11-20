@@ -1340,6 +1340,29 @@ py_test(
     ],
 )
 
+# Rows of cells drawn by a layout: the cells placed where the rows' placement
+# puts them, found by their module's name, and moved with the rows.
+py_test(
+    name = "cell_rows_test",
+    size = "small",
+    srcs = ["cell_rows_test.py"],
+    deps = [
+        ":cell_py_pb2",
+        ":cells",
+        ":inverter_case",
+        ":layout",
+        "//ledare:units",
+        "//ledare:units_py_pb2",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:ir",
+        "//ledare/layout/rows:placement",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic",
+    ],
+)
+
 # The layout action, and that the checks that read what it writes measure
 # what they would draw.
 py_test(

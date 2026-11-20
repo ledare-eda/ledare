@@ -199,23 +199,6 @@ class PlaceDeclarationsTest(unittest.TestCase):
         ):
             layout.place_declarations(declarations)
 
-    def test_a_row_of_cells_is_refused_as_a_layout_doesnt_draw_one_yet(self) -> None:
-        # The rows' placement places a row of cells, but a layout doesn't
-        # place its cells in its own (proposals/stick_hierarchy.md, step 5).
-        pdk = pdk_lib.load("sky130A")
-        _, _, declarations = _placed(pdk, _one_frame)
-        cells = declarations.frames[0].rows.add().instances
-        cells.left.append("X1")
-        cells.name.str = "stages"
-        cells.source = "example.stk:20"
-        layout = Layout(block(pdk), pdk)
-        with self.assertRaisesRegex(
-            LayoutError,
-            r"example\.stk:20: instances\('X1', name='stages'\): a layout doesn't "
-            "draw a row of cells yet",
-        ):
-            layout.place_declarations(declarations)
-
 
 if __name__ == "__main__":
     unittest.main()

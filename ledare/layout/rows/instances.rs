@@ -57,11 +57,15 @@ use crate::{Error, Result, seams};
 
 /// What the placement is given of the blocks that rows of cells place: the
 /// layout's module's instances, by name; the cells that each block's own
-/// layout drew, by the module that they lay out (`Library.top`); and the
-/// modules of the blocks, and of those that they place, by name.
+/// layout drew, by the module that they lay out (`Library.top`), the first
+/// given of each; the modules of which two different Libraries are given
+/// (`differing`), which a row of cells that places one refuses, as a layout
+/// holds one cell of a name, and no other; and the modules of the blocks,
+/// and of those that they place, by name.
 pub struct Children<'a> {
     pub instances: &'a BTreeMap<String, Instance>,
     pub cells: &'a BTreeMap<String, Library>,
+    pub differing: &'a BTreeSet<String>,
     pub modules: &'a BTreeMap<String, Module>,
 }
 
@@ -612,6 +616,12 @@ fn flat(
 fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<Own, String> {
     let instance = &children.instances[name];
     let module = &instance.module;
+    if children.differing.contains(module) {
+        return Err(format!(
+            "the request's cells hold two different Libraries of {name}'s module, {module}, \
+             and a layout holds one cell of a name: two different cells are named {module}"
+        ));
+    }
     let Some(library) = children.cells.get(module) else {
         return Err(format!(
             "no cells are given of {name}'s module, {module}: the request's cells are the \

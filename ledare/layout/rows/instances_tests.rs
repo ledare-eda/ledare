@@ -41,6 +41,7 @@ fn placed(pdk: &str, row: &Instances) -> Result<Drawn> {
     let children = Children {
         instances: &instances,
         cells: &cells,
+        differing: &BTreeSet::new(),
         modules: &modules,
     };
     drawn(&tech(pdk), LeastRows::default(), &children, row)
@@ -329,6 +330,7 @@ fn what_it_can_t_place_is_refused_after_its_source_and_its_code() {
         let children = Children {
             instances: &instances,
             cells: &cells,
+            differing: &BTreeSet::new(),
             modules,
         };
         match drawn(
@@ -444,6 +446,7 @@ fn beside(tech: &Tech, left: Library, right: Library) -> Drawn {
     let children = Children {
         instances: &instances,
         cells: &cells,
+        differing: &BTreeSet::new(),
         modules: &BTreeMap::new(),
     };
     drawn(
@@ -1097,6 +1100,7 @@ fn the_bound_keeps_what_any_rule_asks_of_a_layer_that_its_cells_fill_at_its_edge
         let children = Children {
             instances: &instances,
             cells,
+            differing: &BTreeSet::new(),
             modules: &modules,
         };
         drawn(
@@ -1186,6 +1190,7 @@ fn the_bound_keeps_a_wide_plates_space_where_only_its_stub_reaches_the_edge() {
         let children = Children {
             instances: &instances,
             cells: &cells,
+            differing: &BTreeSet::new(),
             modules: &modules,
         };
         drawn(

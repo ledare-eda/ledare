@@ -6,7 +6,8 @@ mirrored and turned as the row says, centred on the axis; their pins as
 the row's contacts, on the layout's nets, rails where they span their cells
 edge to edge; their bound by layer and their shapes on the layers that they
 leave open; their placements; their place among the rows, outside wells;
-and the row read from its message."""
+the row read from its message; and a layout's request of them, which
+carries its children's cells and the modules below its own (inputs.py)."""
 
 from __future__ import annotations
 
@@ -19,7 +20,7 @@ from google.protobuf import text_format
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.geometry import Rect, Transform
-from ledare.layout.rows import declarations_pb2, from_message, native, testing
+from ledare.layout.rows import declarations_pb2, from_message, inputs, native, testing
 from ledare.layout.rows.declarations import RowsError, row, tap
 from ledare.layout.tech import Tech
 
@@ -45,10 +46,14 @@ def _libraries(pdk: str) -> list[cell_pb2.Library]:
     return found
 
 
-def _modules() -> dict[str, circuit_pb2.Module]:
+def _package() -> circuit_pb2.Package:
     package = circuit_pb2.Package()
     _text("cells_circuit.txtpb", package)
-    return {m.name: m for m in package.modules}
+    return package
+
+
+def _modules() -> dict[str, circuit_pb2.Module]:
+    return {m.name: m for m in _package().modules}
 
 
 def _place(
@@ -357,6 +362,84 @@ class PlacementTest(unittest.TestCase):
         ):
             with self.subTest(rows=rows), self.assertRaisesRegex(RowsError, message):
                 _place(tech, rows)
+
+
+class LayoutsRequestTest(unittest.TestCase):
+    """What `Layout` asks of the placement (rows/inputs.py): the request
+    that the crate derives of a layout's schematic, with its children's
+    cells and the modules below its own, as `place_rows` fills it."""
+
+    def test_the_modules_below_the_layouts_each_once_by_name(self) -> None:
+        package = _package()
+        top = _modules()["top"]
+        self.assertEqual(
+            [m.name for m in inputs.modules(package, top)], ["double", "unit", "wide"]
+        )
+        self.assertEqual(inputs.modules(package, _modules()["unit"]), ())
+
+    def test_a_layouts_placement_places_its_cells_as_given(self) -> None:
+        tech = testing.tech("sky130A")
+        stages = native.instances("X1 X3", name="stages", turned={"X3": 270})
+        package = _package()
+        top = _modules()["top"]
+        found = inputs.place(
+            tech,
+            top,
+            (),
+            rows=(stages,),
+            cells=_libraries(tech.pdk.name),
+            children=inputs.modules(package, top),
+        )
+        self.assertEqual(found.rows, _place(tech, (stages,)).rows)
+        with self.assertRaisesRegex(
+            RowsError, "no cells are given of X1's module, unit"
+        ):
+            inputs.place(tech, top, (), rows=(stages,))
+
+    def test_only_the_modules_that_the_rows_place_are_looked_up(self) -> None:
+        # `Layout` sends the Libraries of the modules that its rows place,
+        # and `place_rows` every child's: a Library of a module that no row
+        # places, given once or twice and different, changes nothing of
+        # the rows placed, byte for byte; two different of a module that a
+        # row places are refused.
+        tech = testing.tech("sky130A")
+        stages = native.instances("X1 X2", name="stages")
+        package = _package()
+        top = _modules()["top"]
+        double, unit, wide = _libraries(tech.pdk.name)
+        other = cell_pb2.Library()
+        other.CopyFrom(wide)
+        other.cells[0].geometry.shapes.pop()
+
+        def placed(cells: Sequence[cell_pb2.Library]) -> native.NativeRows:
+            return inputs.place(
+                tech,
+                top,
+                (),
+                rows=(stages,),
+                cells=cells,
+                children=inputs.modules(package, top),
+            )
+
+        alone = placed([unit]).placed
+        assert alone is not None
+        for cells in ([double, unit, wide], [wide, unit, other, double]):
+            with self.subTest(cells=[c.top for c in cells]):
+                found = placed(cells).placed
+                assert found is not None
+                self.assertEqual(
+                    found.SerializeToString(deterministic=True),
+                    alone.SerializeToString(deterministic=True),
+                )
+        changed = cell_pb2.Library()
+        changed.CopyFrom(unit)
+        changed.cells[0].geometry.shapes.pop()
+        with self.assertRaisesRegex(
+            RowsError,
+            "two different Libraries of X1's module, unit, .*two different cells "
+            "are named unit",
+        ):
+            placed([unit, changed])
 
 
 if __name__ == "__main__":

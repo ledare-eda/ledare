@@ -613,6 +613,25 @@ mod _placement {
             .collect())
     }
 
+    /// The bytes of each module of the package of `package`'s bytes that
+    /// the module of `module`'s instances name, and those that theirs name
+    /// in turn, each once, sorted by name: what a request carries of the
+    /// blocks that rows of cells place (`rows_inputs::modules`,
+    /// `PlaceRequest.modules`).
+    #[pyfunction]
+    fn modules<'py>(
+        py: Python<'py>,
+        package: &[u8],
+        module: &[u8],
+    ) -> PyResult<Vec<Bound<'py, PyBytes>>> {
+        let package = decoded::<Package>(package, "package")?;
+        let module = decoded::<Module>(module, "module")?;
+        Ok(rows_inputs::modules(&package, &module)
+            .iter()
+            .map(|m| PyBytes::new(py, &m.encode_to_vec()))
+            .collect())
+    }
+
     /// The bytes of the request that places the declarations of the
     /// `PlaceRequest` of `declared`'s bytes, which holds what no
     /// derivation gives (the declarations, the legacy rail widths and the
