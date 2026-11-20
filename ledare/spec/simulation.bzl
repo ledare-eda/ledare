@@ -451,6 +451,11 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
         found.name: ctx.actions.declare_file("%s/first/%s_requests.binpb" % (ctx.label.name, found.name))
         for found in types
     }
+
+    # A spec that measures nothing, whose bench instantiates no type, plans
+    # no call: its planning checks its files and writes a mark, which the
+    # rounds take as their first round's, so that the check plans it.
+    checked = None if types else ctx.actions.declare_file("%s/first/checked" % ctx.label.name)
     single_cpu_action(
         ctx,
         runner = runner,
@@ -463,13 +468,13 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
         ] + [
             "--requests=%s=%s" % (found.name, requests[found.name].path)
             for found in types
-        ],
+        ] + (["--checked=" + checked.path] if checked else []),
         inputs = named.inputs + [block],
-        outputs = requests.values(),
+        outputs = requests.values() + ([checked] if checked else []),
         mnemonic = "LedareRunnerPlan",
         progress_message = "Planning %{label}",
     )
-    first = [requests[found.name] for found in types]
+    first = [requests[found.name] for found in types] + ([checked] if checked else [])
     first_args = ["--first=%s=%s" % (found.name, requests[found.name].path) for found in types]
     results = []
     mismatch_results = []
@@ -479,11 +484,13 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
         if stage == 0:
             calls = requests
         else:
-            # A search's advances of its last stage.
+            # A search's advances of its last stage, of no type where the spec
+            # measures nothing.
             calls = {
                 found.name: ctx.actions.declare_file("%s/round_%d/%s_requests.binpb" % (ctx.label.name, stage, found.name))
                 for found in types
             }
+        if stage > 0 and calls:
             single_cpu_action(
                 ctx,
                 runner = runner,

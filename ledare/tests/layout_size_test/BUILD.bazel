@@ -1,4 +1,7 @@
-load("//ledare:ledare.bzl", "ledare_block")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
+load("//ledare:spec_check_test.bzl", "spec_measures_nothing_report_test", "spec_measures_nothing_test")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
 package(default_testonly = True)
 
@@ -9,8 +12,10 @@ _UNBUTTED = {"M1": {"why": "a fixture whose subject isn't the butted taps"}}
 
 # A block whose spec measures its layout, for testing that `ledare_block`
 # gives the cells that its layout action drew to its spec tests before and
-# after layout: without them, `Spec.layout_size` raises, and both tests
-# fail.
+# after layout: without them, `layout().area` has nothing to read, and both
+# tests fail. Its spec measures nothing else, so its bench instantiates no
+# type, and its checks plan no simulation (decisions/specs.md, "A spec of
+# data that measures nothing plans no simulation, ...").
 _SINGLE_CUT_DECLINES = {
     "measured": {
         "gf180mcuD": {
@@ -47,15 +52,19 @@ _SINGLE_CUT_DECLINES = {
 
 ledare_block(
     name = "measured",
-    srcs = [
-        "measured.py",
-        "measured_spec.py",
-    ],
+    srcs = ["measured.py"],
     generator = "measured:measured",
     guideline_declines = _SINGLE_CUT_DECLINES["measured"],
     layout_py = "measured:measured_layout",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
-    spec = "measured_spec:MeasuredSpec",
+    spec = spec_of_data(
+        bench = "measured.bench",
+        descriptors = ":measured_descriptors",
+        parameters_type = "ledare.NoParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "measured.spec",
+        types = [],
+    ),
     unchecked = {
         "electromigration": "a fixture of the layout's size, which simulates nothing: its spec declares no DC state and no activity",
         "hot_carriers": "a fixture of the layout's size, which simulates nothing: its spec declares no DC state and no activity",
@@ -68,3 +77,53 @@ ledare_block(
         "//ledare/quantity",
     ],
 )
+
+# The descriptors of its messages and the condition's, which its spec of
+# data is checked against (docs/bench_format.md).
+descriptor_set(
+    name = "measured_descriptors",
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# The block's sweep, of one variant at its own parameters, through layout,
+# DRC, LVS and its spec before and after layout, whose tests measure nothing
+# but the cell's area, so that the sweep plans no simulation for them
+# (measured_sweep_test.py). Small: one cell of a transistor, through
+# extraction, in about 2 s.
+py_test(
+    name = "measured_sweep_test",
+    size = "small",
+    srcs = ["measured_sweep_test.py"],
+    args = ["$(rlocationpath :measured_sweep_arguments)"],
+    data = [
+        ":measured_sweep",
+        ":measured_sweep_arguments",
+    ],
+    deps = [
+        "//ledare/sweep",
+        "//ledare/sweep:sweep_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+# Its spec measures nothing, so each check's planning checks its files and
+# writes their mark, plans no call, and the runner reports it, before layout
+# and after (ledare/spec_check_test.bzl).
+[
+    spec_measures_nothing_test(
+        name = "measured_gf180mcuD%s_planning_test" % check,
+        target_under_test = ":measured_gf180mcuD%s_simulations" % check,
+    )
+    for check in ("", "_postlayout")
+]
+
+[
+    spec_measures_nothing_report_test(
+        name = "measured_gf180mcuD%s_reporting_test" % check,
+        target_under_test = ":measured_gf180mcuD%s_report" % check,
+    )
+    for check in ("", "_postlayout")
+]

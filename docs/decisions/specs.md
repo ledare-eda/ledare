@@ -3293,6 +3293,34 @@ repeat one testbench 100 times); the runner's own resolution of conditions,
 other than conditions.py's (a test would plan at other conditions than its
 Python form, whose reports the runner's were held to).
 
+**A spec of data that measures nothing, whose bench instantiates no type, plans
+no simulation and is checked and reported as any other: its planning checks the
+bench and the spec against the block and writes their mark
+(`spec_runner plan --checked=<path>`, given only where no type is), which its
+rounds take, and its rounds, extraction and report run on no calls.** A spec may
+hold only its layout or its schematic, as Ledare's fixtures' do, `layout().area`
+of the cell that the block's layout action drew. The format reads such a spec,
+and nothing recorded asks a spec to measure something, so such a spec failed to
+build at analysis, a planning action without outputs, where its file is valid. A
+block's spec still bounds its power, and its area once it has a layout
+([../decisions.md](../decisions.md), "What a use requires of a block is data,
+..."; "Every block's spec bounds its power, ..." below): that is what a use
+requires of a spec, not a rule of the runner, so this serves the specs that test
+a layout or a schematic alone. `//ledare/tests/layout_size_test:measured`'s
+checks hold it: their planning writes the mark alone and no type answers a call
+or advances (`spec_measures_nothing_test` of ledare/spec_check_test.bzl), the
+runner reports them (`spec_measures_nothing_report_test`), as the runner's tests
+plan and report such a spec (`a_spec_that_measures_nothing_plans_no_call`,
+`a_spec_that_measures_nothing_is_reported_on_no_calls`), and its sweep runs it
+(`measured_sweep_test`). A spec whose bench instantiates a type passes no mark,
+and the runner refuses one given with a type, so no other check's action
+changed. *Rejected:* a measure added to every such spec, an operating point that
+each fixture's bench would simulate (some thirty checks' solver work, for what
+isn't their subject); the mark written by every check's planning (every check's
+planning would rerun, for an output that only a spec that measures nothing
+needs); no planning for such a spec (its files would go unchecked until its
+report).
+
 **What only Python builds of a spec check's block, a program of the framework's
 writes for the runner, one action a check (`ledare/spec/dut`, `BlockUnderTest`
 of dut.proto): the block under test, from its generator or extracted from its

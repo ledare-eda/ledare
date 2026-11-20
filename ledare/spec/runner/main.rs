@@ -6,13 +6,17 @@
 //!         --descriptors=<FileDescriptorSet> --parameters-type=<full name>
 //!         --requirements-type=<full name> --block=<BlockUnderTest>
 //!         --stages=<n> [--unsimulated=<kind>]...
-//!         --type=<name>=<description>... --requests=<name>=<path>...
+//!         (--type=<name>=<description>... --requests=<name>=<path>...
+//!          | --checked=<path>)
 //!
 //! reads the bench and the spec, checks them against the descriptors of the
 //! block's messages and the condition's, the types' descriptions and the
 //! ports of the block under test, and writes each type's calls that plan
 //! the spec's tests, a binary `Requests`, to the path that `--requests`
-//! gives it, which the type's program answers in an action of its own.
+//! gives it, which the type's program answers in an action of its own. A
+//! spec that measures nothing, whose bench instantiates no type, plans no
+//! call: given no `--type`, it writes an empty file to `--checked` once the
+//! files check, so that its action has an output.
 //!
 //!     spec_runner advance --previous=<plan> --first=<name>=<requests>...
 //!         --block=<BlockUnderTest> [--results=<dir>]...
@@ -231,6 +235,13 @@ fn plan_command(flags: &Flags) -> Result<(), Vec<String>> {
             "--requests names each --type's requests once".to_string()
         ));
     }
+    // A spec that measures nothing marks its checked files, and only it.
+    let checked = flags.optional("--checked").map_err(one)?;
+    if checked.is_some() != described.is_empty() {
+        return Err(one(
+            "--checked marks the plan of a spec that measures nothing: give it where no --type is, and only there".to_string(),
+        ));
+    }
     let loaded = read_checked(flags)?;
     let planned = plan(&Check {
         bench: &loaded.bench,
@@ -246,6 +257,9 @@ fn plan_command(flags: &Flags) -> Result<(), Vec<String>> {
     })?;
     for (name, requests) in planned {
         write(&requested[&name], &requests.encode_to_vec()).map_err(one)?;
+    }
+    if let Some(path) = checked {
+        write(path, &[]).map_err(one)?;
     }
     Ok(())
 }
@@ -433,6 +447,7 @@ fn run(arguments: &[String]) -> Result<(), Vec<String>> {
                     "--unsimulated",
                     "--type",
                     "--requests",
+                    "--checked",
                 ],
                 &[],
             )

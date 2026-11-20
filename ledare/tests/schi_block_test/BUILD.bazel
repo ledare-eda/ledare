@@ -2,7 +2,8 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
-load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "simulation_schedule")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "simulation_schedule", "spec_of_data")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
 package(default_testonly = True)
 
@@ -35,7 +36,6 @@ py_proto_library(
 
 ledare_block(
     name = "stage",
-    srcs = ["stage_spec.py"],
     parameters = {
         pdk: {
             "input": {
@@ -48,7 +48,14 @@ ledare_block(
     },
     parameters_type = "ledare.tests.schi_block_test.StageParameters",
     schematic = "stage.schi",
-    spec = "stage_spec:StageSpec",
+    spec = spec_of_data(
+        bench = "stage.bench",
+        descriptors = ":stage_descriptors",
+        parameters_type = "ledare.tests.schi_block_test.StageParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "stage.spec",
+        types = [],
+    ),
     deps = [
         ":schi_block_py_pb2",
         "//ledare/quantity",
@@ -84,7 +91,14 @@ ledare_block(
     },
     parameters_type = "ledare.tests.schi_block_test.StageParameters",
     schematic = "stage.schi",
-    spec = "stage_spec:StageSpec",
+    spec = spec_of_data(
+        bench = "stage.bench",
+        descriptors = ":second_stage_descriptors",
+        parameters_type = "ledare.tests.schi_block_test.StageParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "stage.spec",
+        types = [],
+    ),
     deps = [
         ":schi_block_py_pb2",
         ":stage_schematic",
@@ -126,7 +140,14 @@ ledare_block(
     },
     parameters_type = "ledare.tests.schi_block_test.BiasParameters",
     schematic = "bias.schi",
-    spec = "bias_spec:BiasSpec",
+    spec = spec_of_data(
+        bench = "bias.bench",
+        descriptors = ":second_bias_descriptors",
+        parameters_type = "ledare.tests.schi_block_test.BiasParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "bias.spec",
+        types = [],
+    ),
     deps = [
         ":bias_schematic",
         ":schi_block_py_pb2",
@@ -135,7 +156,6 @@ ledare_block(
 
 ledare_block(
     name = "bias",
-    srcs = ["bias_spec.py"],
     parameters = {
         pdk: {
             "diode": {
@@ -148,7 +168,14 @@ ledare_block(
     },
     parameters_type = "ledare.tests.schi_block_test.BiasParameters",
     schematic = "bias.schi",
-    spec = "bias_spec:BiasSpec",
+    spec = spec_of_data(
+        bench = "bias.bench",
+        descriptors = ":bias_descriptors",
+        parameters_type = "ledare.tests.schi_block_test.BiasParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "bias.spec",
+        types = [],
+    ),
     deps = [
         ":schi_block_py_pb2",
         "//ledare/quantity",
@@ -169,11 +196,9 @@ ledare_block(
         requirements_files = {pdk: "ledare/tests/schi_block_test/%s_%s_requirements.txtpb" % (block, pdk) for pdk in _PDKS},
         script = "ledare/tests/schi_block_test/stage.schi",
         simulations = json.encode(simulation_schedule()),
-        sources = [
-            "ledare/tests/schi_block_test/stage.py",
-            "ledare/tests/schi_block_test/stage_spec.py",
-        ],
-        spec = "ledare.tests.schi_block_test.stage_spec:StageSpec",
+        sources = ["ledare/tests/schi_block_test/stage.py"],
+        # Its spec of data's hooks, a variant's its block's.
+        spec = "ledare.spec.data_spec:_main/ledare/tests/schi_block_test/%s_hooks_spec.binpb" % ("stage" if block == "stage_long" else block),
         symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
         target_under_test = ":" + block,
     )
@@ -195,11 +220,8 @@ ledare_block(
         requirements_files = {pdk: "ledare/tests/schi_block_test/%s_%s_requirements.txtpb" % (block, pdk) for pdk in _PDKS},
         script = "ledare/tests/schi_block_test/bias.schi",
         simulations = json.encode(simulation_schedule()),
-        sources = [
-            "ledare/tests/schi_block_test/bias.py",
-            "ledare/tests/schi_block_test/bias_spec.py",
-        ],
-        spec = "ledare.tests.schi_block_test.bias_spec:BiasSpec",
+        sources = ["ledare/tests/schi_block_test/bias.py"],
+        spec = "ledare.spec.data_spec:_main/ledare/tests/schi_block_test/%s_hooks_spec.binpb" % block,
         symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
         target_under_test = ":" + block,
     )
@@ -236,8 +258,9 @@ block_info_test(
 
 # The circuits that the actions wrote: the stage's, of each of the two
 # blocks of its file at its own parameters, and the variant's, a transistor
-# and its load on their nets; and the parent's, which holds the stage's
-# module, placed twice in series.
+# and its load on their nets; the bias's, of each of its two blocks, a
+# diode-connected transistor and the resistor that feeds it; and the
+# parent's, which holds the stage's module, placed twice in series.
 py_test(
     name = "circuits_test",
     size = "small",
@@ -251,13 +274,22 @@ py_test(
         ]
         for pdk in _PDKS
     ] + [
+        "--bias=%s:%s:$(rlocationpath :%s_%s_schematic_circuit.binpb)" % (block, pdk, block, pdk)
+        for block in [
+            "bias",
+            "second_bias",
+        ]
+        for pdk in _PDKS
+    ] + [
         "--chain=%s:$(rlocationpath :chain_%s_schematic_circuit.binpb)" % (pdk, pdk)
         for pdk in _PDKS
     ],
     data = [
         ":%s_%s_schematic_circuit.binpb" % (block, pdk)
         for block in [
+            "bias",
             "chain",
+            "second_bias",
             "stage",
             "second_stage",
             "stage_long",
@@ -289,4 +321,48 @@ py_test(
         ":stage_long_parameters",
         "//ledare/schematic/procedural:generated_module_circuits",
     ] + ["//ledare/pdk:%s_descriptor" % pdk for pdk in _PDKS],
+)
+
+# The descriptors of stage's messages and the condition's, which its
+# spec of data is checked against (docs/bench_format.md).
+descriptor_set(
+    name = "stage_descriptors",
+    deps = [
+        ":schi_block_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# The descriptors of second_stage's messages and the condition's, which its
+# spec of data is checked against (docs/bench_format.md).
+descriptor_set(
+    name = "second_stage_descriptors",
+    deps = [
+        ":schi_block_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# The descriptors of bias's messages and the condition's, which its
+# spec of data is checked against (docs/bench_format.md).
+descriptor_set(
+    name = "bias_descriptors",
+    deps = [
+        ":schi_block_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# The descriptors of second_bias's messages and the condition's, which its
+# spec of data is checked against (docs/bench_format.md).
+descriptor_set(
+    name = "second_bias_descriptors",
+    deps = [
+        ":schi_block_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
 )

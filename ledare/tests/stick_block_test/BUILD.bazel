@@ -3,8 +3,9 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:layout_check_test.bzl", "layout_action_test")
-load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule")
+load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule", "spec_of_data")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 
 package(default_testonly = True)
@@ -62,13 +63,19 @@ ledare_block(
     name = "drawn",
     srcs = [
         "drawn.py",
-        "drawn_spec.py",
     ],
     generator = "drawn:drawn",
     guideline_declines = _GUIDELINE_DECLINES,
     layout = "drawn.stk",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
-    spec = "drawn_spec:DrawnSpec",
+    spec = spec_of_data(
+        bench = "drawn.bench",
+        descriptors = ":drawn_descriptors",
+        parameters_type = "ledare.tests.stick_block_test.DrawnParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "drawn.spec",
+        types = [],
+    ),
     unchecked = _UNCHECKED,
     visibility = [
         "//framework_tests:__pkg__",
@@ -192,7 +199,7 @@ py_test(
         requirements_files = {"gf180mcuD": "ledare/tests/stick_block_test/%s_gf180mcuD_requirements.txtpb" % name},
         simulations = json.encode(simulation_schedule()),
         sources = ["ledare/tests/stick_block_test/drawn.py"],
-        spec = "ledare.tests.stick_block_test.drawn_spec:DrawnSpec",
+        spec = "ledare.spec.data_spec:_main/ledare/tests/stick_block_test/drawn_hooks_spec.binpb",
         symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
         target_under_test = ":" + name,
         unchecked = _UNCHECKED,
@@ -257,7 +264,6 @@ ledare_block(
     name = "placing",
     srcs = [
         "placing.py",
-        "placing_spec.py",
     ],
     children = {"drawn": ":drawn"},
     generator = "placing:placing",
@@ -279,7 +285,14 @@ ledare_block(
     layout_py = "placing:placing_layout",
     # None of its own: its child's are all its parameters.
     parameters = {"gf180mcuD": {}},
-    spec = "placing_spec:PlacingSpec",
+    spec = spec_of_data(
+        bench = "placing.bench",
+        descriptors = ":placing_descriptors",
+        parameters_type = "ledare.tests.stick_block_test.PlacingParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "placing.spec",
+        types = [],
+    ),
     unchecked = _UNCHECKED,
     deps = [":placing_py_pb2"],
 )
@@ -393,5 +406,27 @@ py_test(
     deps = [
         "//ledare/layout/stick:edit",
         "@rules_python//python/runfiles",
+    ],
+)
+
+# The descriptors of drawn's messages and the condition's, which its
+# spec of data is checked against (docs/bench_format.md).
+descriptor_set(
+    name = "drawn_descriptors",
+    deps = [
+        ":drawn_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# The descriptors of placing's messages and the condition's, which its
+# spec of data is checked against (docs/bench_format.md).
+descriptor_set(
+    name = "placing_descriptors",
+    deps = [
+        ":placing_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
     ],
 )

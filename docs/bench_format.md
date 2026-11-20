@@ -229,7 +229,13 @@ bench(
 The top of the file binds its formulas first, then its fixtures, each to its
 name once, `follower = fixture(...)`, and holds nothing else; then `bench(...)`
 ends it. A bench's fixtures and its measurements are one namespace, as a spec
-reads both by name, `bench().follower` and `bench().offset`.
+reads both by name, `bench().follower` and `bench().offset`. A spec that
+measures nothing, whose tests read only the layout or the schematic, as a
+fixture of Ledare's may, has a bench of no measurements,
+`bench(measurements = {})`, and its BUILD names no type (`types = []`): its
+checks plan no simulation ([decisions/specs.md](decisions/specs.md#the-runner),
+"A spec of data that measures nothing plans no simulation, ..."). A block's spec
+measures its power at least.
 
 ### Fixtures
 

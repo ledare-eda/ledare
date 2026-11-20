@@ -1247,6 +1247,25 @@ fn a_spec_s_formulas_report_as_their_expressions_in_place() {
     assert_eq!(found.measurements.len(), 4 * 2 + 3 + 1);
 }
 
+/// A spec that measures nothing is reported on no calls, as any other:
+/// its tests read the block's layout alone (decisions/specs.md, "A spec of
+/// data that measures nothing plans no simulation, ...").
+#[test]
+fn a_spec_that_measures_nothing_is_reported_on_no_calls() {
+    let found = simple_report(
+        r#""area": test(expect = [at_most(layout().area, q("1 um^2"), label = "area")]),"#,
+        &protocol::Responses::default(),
+    );
+    assert_eq!(found.errors, Vec::new());
+    let recorded: Vec<(&str, &str, bool)> = found
+        .measurements
+        .iter()
+        .map(|m| (m.test.as_str(), m.label.as_str(), m.passed))
+        .collect();
+    assert_eq!(recorded, [("test_area", "area", true)]);
+    assert_eq!(found.measurements[0].value, 0.25);
+}
+
 #[test]
 fn a_test_that_states_no_expectation_records_so() {
     let pool = pool();
