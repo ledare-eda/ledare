@@ -146,6 +146,8 @@ pub enum Def {
     Resistors(Resistors),
     /// `capacitors(...)`.
     Capacitors(Capacitors),
+    /// `cells(...)`.
+    Cells(Cells),
     /// `rail(...)`, a resistors' body too.
     Rail(Rail),
     /// `track(...)`.
@@ -166,6 +168,7 @@ impl Def {
             Def::Row(_) => "row",
             Def::Resistors(_) => "resistors",
             Def::Capacitors(_) => "capacitors",
+            Def::Cells(_) => "cells",
             Def::Rail(_) => "rail",
             Def::Track(_) => "track",
             Def::Column(_) => "column",
@@ -180,8 +183,9 @@ impl Def {
 pub struct Frame {
     /// The columns and the bands' ends, left to right.
     pub columns: Vec<ColumnsEntry>,
-    /// The rows, passive rows, rails and tracks, top to bottom: a row's own
-    /// tracks are in its `above` and `below`, and a resistors' body in it.
+    /// The rows, passive rows, rows of cells, rails and tracks, top to
+    /// bottom: a row's own tracks, and a row of cells', are in its `above`
+    /// and `below`, and a resistors' body in it.
     pub rows: Vec<Id>,
     /// The straps whose joins are all of this frame.
     pub straps: Vec<Strap>,
@@ -200,7 +204,8 @@ pub enum ColumnsEntry {
     RightEnd(Vec<Id>),
 }
 
-/// A row's or a passive row's pattern, in `place_rows`'s syntax.
+/// A row's, a passive row's or a row of cells' pattern, in `place_rows`'s
+/// syntax.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pattern {
     /// The pattern as written, which the rows' placement reads.
@@ -271,6 +276,23 @@ pub struct Capacitors {
     /// The side of its top plates on which its bottom plate's cuts stand,
     /// `Edge::Left` or `Edge::Right`.
     pub contacts: Edge,
+}
+
+/// `cells(...)`: a row of cells, the schematic's instances, each placed as
+/// the cell that its block's own target drew.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Cells {
+    /// Its pattern: its instances, left to right, `|` the axis.
+    pub pattern: Pattern,
+    /// The tracks that may lie over it, above its middle, top to bottom.
+    pub above: Vec<Id>,
+    /// The tracks that may lie over it, below its middle, top to bottom.
+    pub below: Vec<Id>,
+    /// The instances that it mirrors left to right, before they are
+    /// turned, in the order written, each once.
+    pub mirrored: Vec<String>,
+    /// The instances that it turns, each by 90, 180 or 270.
+    pub turned: Turned,
 }
 
 /// `rail(...)`: a row of taps and its metal 1 rail.

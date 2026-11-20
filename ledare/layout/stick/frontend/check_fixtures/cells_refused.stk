@@ -1,0 +1,16 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stages, again, pair, arrays),
+                right_end(stages, again, pair, arrays),
+            ],
+            rows = [
+                stages := cells("X1 X2 X9 M1", mirrored = ["X3"], turned = {"X1": 45, "X4": 90}),
+                again := cells("X2", turned = ["X2", "X5"]),
+                pair := row("XC", sd = "up"),
+                arrays := cells("XP | XN | XC", mirrored = ["XP", "XP"] if p().doubled else []),
+            ],
+        ),
+    ],
+)

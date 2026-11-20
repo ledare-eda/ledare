@@ -2,9 +2,11 @@
 //! variant on gf180mcuD and on sky130A, and compares what comes of it with
 //! check_fixtures_golden.txt. A fixture's variant is its parameters,
 //! `<name>.txtpb` beside it, a `StickTestParameters`, and the block that its
-//! diagram is of, the same for every fixture: check_fixtures/circuit.txtpb,
-//! a `ledare.Package`, the images of its nets under its pairs,
-//! check_fixtures/net_images.txtpb, and the PDK's layers,
+//! diagram is of: check_fixtures/circuit.txtpb, a `ledare.Package`, and the
+//! images of its nets under its pairs, check_fixtures/net_images.txtpb, or,
+//! for a fixture that names them after its parameters
+//! (`DIAGRAM:PARAMETERS:CIRCUIT:IMAGES`), another block's, as the rows of
+//! cells' fixtures name cells_circuit.txtpb's; and the PDK's layers,
 //! check_fixtures/pdk.txtpb, a `ledare.Pdk`, all of which the build encodes
 //! in binary. Where every variant passes, the golden file holds the points
 //! that the symmetry statements leave without an image; else each
@@ -81,8 +83,12 @@ fn main() -> ExitCode {
             update = true;
         } else if let Some((flag, value)) = arg.split_once('=') {
             flags.insert(flag.to_string(), value.to_string());
-        } else if let Some((diagram, parameters)) = arg.split_once(':') {
-            fixtures.push((diagram.to_string(), parameters.to_string()));
+        } else if arg.contains(':') {
+            let mut parts = arg.splitn(4, ':').map(str::to_string);
+            let diagram = parts.next().unwrap_or_default();
+            let parameters = parts.next().unwrap_or_default();
+            let block = parts.next().zip(parts.next());
+            fixtures.push((diagram, parameters, block));
         }
     }
     let needed = [
@@ -95,7 +101,7 @@ fn main() -> ExitCode {
     ];
     if needed.iter().any(|flag| !flags.contains_key(*flag)) {
         eprintln!(
-            "usage: check_fixtures_test {} [--update] DIAGRAM:PARAMETERS...",
+            "usage: check_fixtures_test {} [--update] DIAGRAM:PARAMETERS[:CIRCUIT:IMAGES]...",
             needed.map(|f| format!("{f}=PATH")).join(" ")
         );
         return ExitCode::from(2);
@@ -106,7 +112,7 @@ fn main() -> ExitCode {
     let pdk_pool =
         Arc::new(DescriptorPool::decode(&bytes("--pdk-descriptors")).expect("a descriptor set"));
     let layers = PdkLayers::decode(&pdk_pool, &bytes("--pdk")).expect("the fixtures' PDK");
-    let facts = Facts::decode(&bytes("--circuit"), &bytes("--images"), layers)
+    let facts = Facts::decode(&bytes("--circuit"), &bytes("--images"), layers.clone())
         .expect("the fixtures' block");
     let pdks: Vec<Pdk> = PDKS.iter().map(|pdk| Pdk::new(*pdk)).collect();
     let schema = Schema::new(&pool, PARAMETERS, &pdks).expect("the fixtures' schema");
@@ -114,7 +120,7 @@ fn main() -> ExitCode {
     let mut actual = String::from(
         "# What each fixture of check_fixtures/ checks to, as check_fixtures_test writes it.\n",
     );
-    for (fixture, parameters) in &fixtures {
+    for (fixture, parameters, block) in &fixtures {
         let name = Path::new(fixture)
             .file_name()
             .and_then(|name| name.to_str())
@@ -124,10 +130,20 @@ fn main() -> ExitCode {
         let mut parameters =
             DynamicMessage::new_by_name(pool.clone(), PARAMETERS).expect("the parameters message");
         parameters.merge(&bytes).expect("the fixture's parameters");
+        let other = block.as_ref().map(|(circuit, images)| {
+            let read = |path: &str| std::fs::read(runfile(&runfiles, path)).expect(path);
+            Facts::decode(&read(circuit), &read(images), layers.clone()).expect("a fixture's block")
+        });
         let _ = write!(
             actual,
             "\n== {name}\n{}",
-            outcome(name, &text, &schema, &parameters, &facts)
+            outcome(
+                name,
+                &text,
+                &schema,
+                &parameters,
+                other.as_ref().unwrap_or(&facts)
+            )
         );
     }
     let golden = &flags["--golden"];

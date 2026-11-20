@@ -1,0 +1,32 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stages, pair, bottom),
+                clk_left := column("clk", layer = "m5"),
+                clk_right := column("clk", layer = "m5"),
+                right_end(stages, pair, bottom),
+            ],
+            rows = [
+                stages := cells(
+                    "X1 X2",
+                    above = [
+                        t_clk := track(wire("clk", clk_left, clk_right, layer = "m5")),
+                        t_a := track(wire("a", contacts(stages, "a"), layer = "m1")),
+                        t_y := track(wire("y", contacts(stages, "y"), layer = "m4")),
+                    ],
+                ),
+                pair := row("M1", sd = "up"),
+                t_vss := track(wire("vss", contacts(pair, "vss"))),
+                bottom := rail("vss", contacts(pair, "vss")),
+            ],
+        ),
+    ],
+    statements = [
+        spacing(["a"], ["vss"], times = 2),
+        width(["a"], 400),
+        spacing(["y"], ["vss"], times = 2),
+        spacing(["y"], ["clk"], times = 2),
+        spacing(["vdd"], ["y"], times = 2),
+    ],
+)

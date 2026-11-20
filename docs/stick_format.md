@@ -215,6 +215,7 @@ Composite:
 | `Row` | `row(...)` | always |
 | `Resistors` | `resistors(...)` | always |
 | `Capacitors` | `capacitors(...)` | always |
+| `Cells` | `cells(...)` | always |
 | `Rail` | `rail(...)` | always |
 | `Track` | `track(...)` | always |
 | `Column` | `column(...)` | always |
@@ -225,8 +226,8 @@ Composite:
 
 Unions of kinds that the signatures use:
 
-- `Band` = `Row` | `Resistors` | `Capacitors` | `Rail`: what `left_end`,
-  `right_end`, `clear` and the gaps name.
+- `Band` = `Row` | `Resistors` | `Capacitors` | `Cells` | `Rail`: what
+  `left_end`, `right_end`, `clear` and the gaps name.
 - `Line` = `Band` | `Track`: what `within` names.
 - `Orderable` = `Column` | `Track` | `Wire` | `Via`: what `left_of` and `above`
   name.
@@ -235,9 +236,9 @@ Unions of kinds that the signatures use:
 
 ### References made by reference words
 
-- `Half` = `left(Ref<Row>)` | `right(Ref<Row>)`.
+- `Half` = `left(Ref<Row | Cells>)` | `right(Ref<Row | Cells>)`.
 - `Of` = `Ref<Row>` | `Half`: whose contacts or gate straps a join takes.
-- `ContactsOf` = `Of` | `Ref<Resistors | Capacitors>`.
+- `ContactsOf` = `Of` | `Ref<Resistors | Capacitors | Cells>`.
 - `ContactSet` = `contact_set(ContactsOf, Net)` |
   `inner(ContactSet, F<Int> = 1)` | `outer(ContactSet, F<Int> = 1)`: a net's
   contacts that exist, or a part of them (see [Halves](#halves)), which `over`,
@@ -536,7 +537,7 @@ layout(
 frame(
     *,
     columns: [Column | LeftEnd | RightEnd],
-    rows: [Row | Resistors | Capacitors | Rail | Track],
+    rows: [Row | Resistors | Capacitors | Cells | Rail | Track],
     straps: [Strap] = [],
     symmetry: [Symmetry] = [],
 ) -> Frame
@@ -614,13 +615,13 @@ of tracks, and against the bands beyond the row (see
 #### Halves
 
 ```
-left(row: Ref<Row>) -> Half
-right(row: Ref<Row>) -> Half
+left(row: Ref<Row | Cells>) -> Half
+right(row: Ref<Row | Cells>) -> Half
 ```
 
-The part of a row left or right of the `|` of its pattern. A half stands where a
-row's name stands in `contacts`, `gate` and `contact_set`, and nowhere else. A
-row whose pattern has no `|` has no halves.
+The part of a row, or of a row of cells, left or right of the `|` of its
+pattern. A half stands where a row's name stands in `contacts`, `gate` and
+`contact_set`, and nowhere else. A row whose pattern has no `|` has no halves.
 
 | Written | Says |
 | -- | -- |
@@ -768,6 +769,81 @@ the bottom of its unit; `turned` decides that. A wire of a neighbouring frame
 may list a passive row's terminal; its track then stands at the terminal's
 height.
 
+#### Rows of cells
+
+```
+cells(
+    pattern: F<Pattern>,
+    *,
+    mirrored: F<List[Device]>? = [],
+    turned: F<List[Device]>? | {Device: F<Int>} = [],
+    above: [Track] = [],
+    below: [Track] = [],
+) -> Cells
+```
+
+A row of cells: the schematic's instances by name, left to right, each placed as
+the cell that its block's own target drew
+([proposals/stick_hierarchy.md](proposals/stick_hierarchy.md), "Phase 1").
+`pattern` is written as a row's, `|` the axis, `"XP | XN"`, and names instances
+only, each once; an instance stands in one row of cells at most in a variant.
+The rows' declaration that it writes is declarations.proto's `Instances`,
+Python's `instances(...)`: the crates call it a row of instances, as their
+`CellRow` names a row of transistors or of taps already, and only Stick's word
+is `cells`.
+
+`mirrored` lists the instances mirrored left to right, each about its cell's own
+y axis, and `turned` turns an instance counterclockwise about its cell's origin,
+as on a row of resistors (see [Passive rows](#passive-rows)): a dict gives each
+turn, 90, 180 or 270 degrees, `turned = {"X2": 90}`, and a list is the shorthand
+for half turns, `turned = ["X2"]` being `{"X2": 180}`. A row of cells takes
+quarter turns. A cell is mirrored first and turned after, so a cell flipped top
+to bottom is `mirrored` and turned 180. Each names only the row's own instances,
+each once: a literal list that writes a name twice is refused where it is read,
+and a computed one by each variant.
+
+| Written | Says |
+| -- | -- |
+| `stages := cells("X1 X2")` | X1 and X2 side by side, as their targets drew them. |
+| `arrays := cells("XP \| XN", mirrored = ["XP"])` | XP mirrored, left of the axis, and XN right of it. |
+| `cells("XC", turned = {"XC": 90})` | XC turned a quarter, counterclockwise. |
+| `cells("XC", mirrored = ["XC"], turned = ["XC"])` | XC flipped top to bottom. |
+
+A row of cells' contacts are its cells' pins. `contacts(row, net)` names every
+pin of the row's cells on the parent's net `net`, whatever the port, read
+through the schematic's connections, as it names a passive row's terminals of a
+net: in the buffer, `contacts(stages, "mid")` is X1's `y` pin and X2's `a` pin.
+`contact_set`, the halves `left(row)` and `right(row)` of a row whose pattern
+has a `|`, and the parts `inner` and `outer` of a half's pins, counted from the
+axis, take a row of cells as they take a row of transistors (see
+[Halves](#halves)). A row of cells has no gate straps, so `gate` refuses one,
+and a rail joins none: a rail's joins are the contacts of a row of transistors
+on m1, where a cell's pins needn't be, so a wire or a strap joins them.
+
+The front end checks a row of cells against the schematic alone: its instances
+and the nets of their connections. It doesn't read the children's cells, so
+whether a pin of a net stands where a join takes it, and on which layer, is
+checked where the cells are, in the rows' placement and the expansion, at the
+diagram's place. A wire or a strap that lands on a cell's pins has metal on its
+own layer for certain, and maybe on the layers below it, down to the pin's, as
+the via from a pin rises to the route: a `width`'s checks read the route's
+layers, which settle them, and a `spacing` between lists that share a layer only
+maybe isn't refused (see [Each variant checks](#each-variant-checks)).
+
+A row of cells has tracks of its own, which a passive row hasn't: `above` and
+`below` are the tracks that may lie over the row, as a row of transistors' do,
+where its cells leave a layer open or a pin stands under them, as in the buffer,
+whose tracks of `vdd`, `y`, `mid`, `a` and `vss` all lie over its two stages. A
+wire names a row of cells' pins as it names a row of transistors' contacts (see
+[Wires and joins](#wires-and-joins)), and a `clear` keeps none.
+
+Not placed yet: the rows' placement refuses a row of cells with an axis until it
+places the halves as mirror images, so `"XP | XN"` is read and checked but not
+yet drawn; and the expansion takes no row of cells' pins yet, so a diagram with
+a row of cells is checked and declared, and the expansion refuses it at its
+place ([proposals/stick_hierarchy.md](proposals/stick_hierarchy.md), "Steps",
+steps 2 and 4).
+
 #### Rails
 
 ```
@@ -869,6 +945,7 @@ join to its rightmost. The joins:
 | -- | -- |
 | a column of the wire's net | The column is joined to the wire where they cross. |
 | `contacts(row, net)` | Every source/drain contact of `net` in `row`. Each is strapped on metal 1 straight up or down to the wire. |
+| `contacts(cells, net)` | Every pin of `net` of the cells of a row of cells (see [Rows of cells](#rows-of-cells)). |
 | `via(column, cuts = )` | The same join with a column of the wire's net, written so where it says something of its own via or where a statement names it (`tail_via := via(tail_left)`, which `left_of`, `above` and `no_end_pads`' `at` name). Without either it is written as the column's bare name, and reads as it. |
 | `gate(row, net)` | One via on each gate strap of `net` in `row`. A gate strap is what a `net.g` label counts as one gate contact today; neighbouring gates on one net share one strap. |
 | `inner(contacts(left(row), net), n)`, `outer(gate(...), n)` | The part's contacts or gate straps alone, beside its complement (see [Joins on parts](#joins-on-parts)). |
@@ -908,8 +985,9 @@ name the nearest row above it too; a track in a row's `below` names that row,
 and may name the nearest row below it too. A track in `rows` names the nearest
 row above it or the nearest row below it, or both, or none (a track of a
 crossing joins columns only). Other tracks may lie between the wire and the row,
-any number of them, never another row or a rail. A wire may also list a terminal
-of a passive row of the neighbouring frame.
+any number of them, never another row or a rail. A row of cells is a row here,
+its own tracks in its `above` and `below` (see [Rows of cells](#rows-of-cells)).
+A wire may also list a terminal of a passive row of the neighbouring frame.
 
 A wire's net and a join's net are the same net: `contacts(pair, "tail")` in a
 wire on `"tail"`.
@@ -1767,7 +1845,8 @@ those checks in some variants.
   positional parameter written as a keyword; `turned` on a row of capacitors,
   which says why (see [Passive rows](#passive-rows)); a `turned` dict whose key
   isn't a string literal, or that names a unit twice, and a literal `turned`
-  list that names a unit twice (a computed one, each variant refuses);
+  list, or a row of cells' literal `mirrored` list, that names a unit twice (a
+  computed one, each variant refuses);
 - a `no_end_pads`' `at` that isn't a list of labels, or is empty, or written
   with `nets`;
 - strings written side by side, which Python joins, and an escape of a lone
@@ -1788,25 +1867,28 @@ These need the variant's parameters, its PDK and its schematic:
   holds; each turn of a `turned` dict is 90, 180 or 270.
 - **The schematic:** each `Net`, `Device` and `Pattern` value against it, and a
   `turned` dict's names; a `row`'s devices are transistors, a `resistors`'
-  resistors and a `capacitors`' capacitors; a `resistors`' body is on its
-  resistors' body net, on which the row draws its tap whatever the rail's net
-  says.
+  resistors, a `capacitors`' capacitors and a `cells`' instances, each instance
+  in one row of cells at most; a `resistors`' body is on its resistors' body
+  net, on which the row draws its tap whatever the rail's net says.
 - **The rows' declarations:** what the rows' placement refuses of a declaration,
   by its crate (`rows`) and in its words: a `row`'s pattern (an axis and marks
   apart from the names, one axis at most, marks between two names, halves of one
   length, the right half's marks the left's mirrored) and its `dummies`; a
   `resistors`' pattern (an axis apart from the names, one at most, halves of one
   length, no unit twice) and its `turned` units, the row's own, each turned a
-  half; a `capacitors`' one capacitor, without an axis; and a rail's
-  `contact_rows` and `width`, `rail_width` of today, which a row of resistors'
-  body states neither of. A ring's rails are the rows' placement's to check, but
-  that a body is none.
+  half; a `capacitors`' one capacitor, without an axis; a `cells`' pattern (an
+  axis apart from the names, one at most, halves of one length, no instance
+  twice) and its `mirrored` and `turned` instances, the row's own, each once;
+  and a rail's `contact_rows` and `width`, `rail_width` of today, which a row of
+  resistors' body states neither of. A ring's rails are the rows' placement's to
+  check, but that a body is none.
 - **Existence:** an existing entry's references are to things that exist; at
   most one of a label's definitions exists; each set of contacts or gate straps
   that a join or `contact_set` names exists: the row, half or passive row has a
   device whose terminal of that kind (a source or drain, a gate or a passive
-  unit's end) is on that net, and a row with dummies has gate straps on its
-  bulk's net too.
+  unit's end) is on that net, a row with dummies has gate straps on its bulk's
+  net too, and a row of cells, or a half of one, has an instance that the
+  schematic joins to that net, and no gate straps.
 - **Counts:** the counted references (see
   [Counted references](#counted-references)).
 - **Order:** the order of a wire's or strap's joins; the columns in a wire's
@@ -1816,8 +1898,9 @@ These need the variant's parameters, its PDK and its schematic:
   neighbours.
 - **Nets:** a wire, rail or strap lists only columns of its own net, and its
   joins' nets are its own.
-- **Rows:** which rows a wire may name, and a passive row only of a neighbouring
-  frame; `left` and `right` only of a row whose pattern has a `|`.
+- **Rows:** which rows a wire may name, a row of cells as a row of transistors,
+  and a passive row only of a neighbouring frame; a rail's joins of no row of
+  cells; `left` and `right` only of a row whose pattern has a `|`.
 - **Cuts:** a `single_cuts` names a net at least; a net that it names has no
   `cuts` on its joins; a via and its image say the same; no two `single_cuts`
   name one net; a net that it names has its partner under each symmetry
@@ -1839,9 +1922,14 @@ These need the variant's parameters, its PDK and its schematic:
   of the same value and layers, its list of layers read as a set. A net's metal
   includes the layers that its landings pass through: a column's, from what it
   lands on to its own, and a wire's or strap's contacts and gate straps, from m1
-  to its layer. A column's `width` is more than 0 nm, at least its layer's least
-  width and a multiple of twice the PDK's grid; two columns that a symmetry
-  statement pairs are drawn as wide as each other.
+  to its layer; a landing on a row of cells' pins, the wire's or the strap's own
+  layer for certain, and maybe the layers below it, down to a pin's, which is
+  its child's and on a layer that the front end doesn't know: the expansion
+  lands a route on a pin by a via up from the pin's metal, never down, so such a
+  landing never gives a net metal above its route's layer, and the route's
+  layers settle what a `width` checks. A column's `width` is more than 0 nm, at
+  least its layer's least width and a multiple of twice the PDK's grid; two
+  columns that a symmetry statement pairs are drawn as wide as each other.
 - **Gaps:** `a` and `b` are neighbours.
 - **Open layers:** a `leave_open` names a layer at least, each a layer that the
   PDK draws, and no layer is left open twice, by one statement or two.
@@ -1908,12 +1996,12 @@ These need the variant's parameters, its PDK and its schematic:
   column and that metal. Metal of `net`'s own is passed over, and metal whose
   side the written order doesn't bind is `finish`'s.
 - **Clears:** a `clear`'s bands are of one frame; a row of transistors is among
-  them, and no row of resistors or capacitors; no column, wire, strap or join of
-  a net that isn't theirs (their devices' terminals and bulks, and their rails'
-  nets) stands within the ends of their rows of transistors on a band or track
-  from the first to the last. A wire or strap is judged where the written order
-  certainly puts it: its columns and the edges in its `to`, its landing on a
-  rail's end, and each of its sets of contacts or gate straps somewhere within
+  them, and no row of resistors, capacitors or cells; no column, wire, strap or
+  join of a net that isn't theirs (their devices' terminals and bulks, and their
+  rails' nets) stands within the ends of their rows of transistors on a band or
+  track from the first to the last. A wire or strap is judged where the written
+  order certainly puts it: its columns and the edges in its `to`, its landing on
+  a rail's end, and each of its sets of contacts or gate straps somewhere within
   its band's ends, on its side of the columns written around it. It is refused
   where the stretch that it certainly runs, from the least of its joins'
   rightmost places to the greatest of their leftmost, meets a cleared row's
@@ -1923,6 +2011,15 @@ These need the variant's parameters, its PDK and its schematic:
 - **Spacings:** a `spacing`'s two lists each name a net at least, and share no
   net; `times` is at least 2; each list has metal from m2 up in the diagram, and
   the two on one such layer; it doesn't keep a net from the net that shields it.
+  A list with a net that lands on a row of cells' pins may have metal on the
+  layers below its route's (see Widths), which count as its metal for both: a
+  list has metal from m2 up where it may, and two lists share a layer where they
+  may. So two lists that share one only maybe, as a route on m4 on a cell's pin
+  and a route on m2, aren't refused, and whether they share it is the pin's
+  layer's, which the front end leaves to the lowering: it counts each via
+  stack's metal, a pin's included, keeps the two apart on each layer that they
+  share, and refuses the `spacing` where the drawn metal of the two shares no
+  layer, as `Layout.finish` does.
 - **Same metal:** a `same_metal`'s devices, none twice, are MOSFETs and exactly
   the members of one matched group of the schematic's that asks for the same
   metal (`EqualMetalCoverage`), and each is in a row of transistors of the

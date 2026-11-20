@@ -5579,14 +5579,14 @@ labelled, and a wire, a via, a join on contacts or gate straps or a frame where
 a statement names it, so a statement or a report names what it means, by a name
 that an edit elsewhere doesn't move, never by its count in a list. Keywords that
 mustn't be written together are one keyword: `pin` takes an edge, `True` or two
-things; `row` is for transistors, and `resistors` and `capacitors` for passive
-rows; one `cuts` takes `"one"`, `"two_x"` or `"two_y"`; `least_gap` and
-`exact_gap` are two words. *Rejected:* `pin_between` beside `pin`, and
-`gap(a, b, least=, exactly=)` (exactly one of two keywords, which a signature
-can't say); `row` for passive rows, with `turned` and no `sd` (the schematic
-would decide which keywords it takes); `cuts = 1` or `2` with `along =` exactly
-where it is 2 (two keywords that constrain each other); labels as values (a
-thing could stand in two places).
+things; `row` is for transistors, `resistors` and `capacitors` for passive rows,
+and `cells` for the schematic's instances; one `cuts` takes `"one"`, `"two_x"`
+or `"two_y"`; `least_gap` and `exact_gap` are two words. *Rejected:*
+`pin_between` beside `pin`, and `gap(a, b, least=, exactly=)` (exactly one of
+two keywords, which a signature can't say); `row` for passive rows, with
+`turned` and no `sd` (the schematic would decide which keywords it takes);
+`cuts = 1` or `2` with `along =` exactly where it is 2 (two keywords that
+constrain each other); labels as values (a thing could stand in two places).
 
 **`turned` turns a row's units counterclockwise, by a dict of each name's angle,
 90, 180 or 270, or a list whose names each turn a half; a row of resistors takes
@@ -5618,6 +5618,55 @@ counterclockwise); a map sorted by name (the declaration's `flipped` keeps the
 order written, so that no golden moves); merging a name written twice in a list
 into one (it would change what a list declared before, which named it in
 `flipped` twice, and hide a slip).
+
+**A row of cells is a word of its own,
+`cells(pattern, mirrored = [...], turned = {...}, above = [...], below = [...])`,
+which names the schematic's instances, each in one row of cells, and has tracks
+of its own; its contacts are its instances' pins, named by the parent's nets
+that the schematic's connections give, and the front end checks it against the
+schematic alone.** It writes the rows' declaration `Instances` ("A row of cells
+places the schematic's instances as the cells that their blocks' own layouts
+drew, ..."), whose name is the crates', as their `CellRow` is a row of
+transistors or of taps; only Stick's word is `cells`
+(proposals/stick_hierarchy.md, "The words"). It shares `turned` with a row of
+resistors, in its forms and its evaluated type ("`turned` turns a row's units
+counterclockwise, ..."), and takes quarter turns too, where a row of resistors
+takes half turns only and a row of capacitors refuses the word; `mirrored` lists
+the instances mirrored before they are turned, each the row's own and once, as
+the rows' crate checks (`instances_mirrored`, `instances_turned`).
+`contacts(row, net)`, `contact_set`, the halves and their parts take a row of
+cells as a row of transistors: a pin is named by the net that the parent joins
+it to, whatever its port, as a diagram names every other contact, so that
+`contacts(stages, "mid")` is one stage's output and the next's input; `left` and
+`right` take a row of transistors or of cells, and no passive row, as before. A
+row of cells has no gate straps, and a rail joins none, as a rail's joins are a
+row of transistors' contacts on m1, where no cell's pins need be. Unlike a
+passive row, it has tracks of its own, which lie over it as a row of
+transistors' do, as the buffer's lie over its stages, and a track in `rows`
+names it as it names a row of transistors. The front end reads the schematic's
+instances and their connections, which `Facts` holds, and not the children's
+cells: a join on a net that no pin of the net can reach is refused where the
+cells are, by the rows' placement or the expansion, at the diagram's place (the
+user's choice for Phase 1, deferring the proposal's front end that knows each
+cell's pins). So a landing on a cell's pin gives its net metal on the route's
+own layer for certain and maybe on each layer below it, as the expansion lands a
+route on a pin by a via up from the pin, never down: a `width`'s checks, that a
+net and a partner have metal from m2 up, are settled by the route's layers, as
+before, and a `spacing` whose lists share a layer only maybe isn't refused, the
+pin's layer deciding whether they share one, which the lowering, counting each
+via stack's metal, refuses where the drawn metal shares none. An expansion that
+lands a route on a pin above it must check widths on the placed pins' layers,
+which no stage after the front end checks today. *Rejected:* `row` for a row of
+cells (the schematic would decide which keywords it takes, "Each thing is
+defined in one place ..."); a pin named by its instance and port, `"X1.y"` (a
+diagram joins nets, and the parent's net is what two pins of one share); the
+children's pins in the front end now (the cells as inputs to the front end's
+three programs and the editor's targets, for refusals that the placement and the
+expansion make anyway); a row of cells without tracks of its own, as a passive
+row (the buffer's tracks lie over its cells, where their pins are); `gate` on
+its pins (a cell has none of a transistor's gate straps); a cell's pin read as
+on m1, as a row's contact is (a `spacing` would be held or refused on layers
+that its net may not have).
 
 **Everything in a stick diagram is written out, with no shorthand for a mirrored
 half or a crossing; a symmetry is a statement, which `resolve` checks, and a

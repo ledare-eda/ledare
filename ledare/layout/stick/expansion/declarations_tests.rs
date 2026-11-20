@@ -1,8 +1,9 @@
 //! Tests of the rows' declarations, on small diagrams of a block of the
 //! tests' own: a differential pair M1 and M2 on a tail M0, their loads M3
-//! and M4, two resistors R1 and R2 and a capacitor C1, each read, evaluated
-//! and resolved on gf180mcuD against expansion_test.proto's parameters,
-//! unset.
+//! and M4, two resistors R1 and R2, a capacitor C1, and instances of child
+//! blocks, two stages X1 and X2 and two arrays XP and XN, each read,
+//! evaluated and resolved on gf180mcuD against expansion_test.proto's
+//! parameters, unset.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -50,6 +51,13 @@ fn facts() -> Facts {
             &[("d", d), ("g", g), ("s", "vdd"), ("b", "vdd")],
         )
     };
+    let stage = |a, y| {
+        device(
+            DeviceKind::Instance,
+            &[("a", a), ("y", y), ("vdd", "vdd"), ("vss", "vss")],
+        )
+    };
+    let array = |top| device(DeviceKind::Instance, &[("top", top), ("vss", "vss")]);
     let devices: BTreeMap<String, Device> = [
         ("M0", nmos("tail", "bias", "vss")),
         ("M1", nmos("outn", "inp", "tail")),
@@ -74,6 +82,10 @@ fn facts() -> Facts {
             "C1",
             device(DeviceKind::Capacitor, &[("a", "outp"), ("b", "vss")]),
         ),
+        ("X1", stage("inp", "mid")),
+        ("X2", stage("mid", "outp")),
+        ("XP", array("outp")),
+        ("XN", array("outn")),
     ]
     .into_iter()
     .map(|(name, device)| (name.to_string(), device))
@@ -304,6 +316,60 @@ fn a_dict_of_half_turns_declares_what_a_list_does() {
     };
     assert_eq!(chain.flipped_names, ["R2", "R1"], "in the order written");
     assert_eq!(declared("{\"R2\": 180, \"R1\": 180}"), listed);
+}
+
+fn instances(row: &message::DeclaredRow) -> &message::Instances {
+    match &row.row {
+        Some(message::declared_row::Row::Instances(i)) => i,
+        other => panic!("{other:?} is no row of cells"),
+    }
+}
+
+#[test]
+fn a_row_of_cells_declares_its_instances_halves_mirrors_and_turns() {
+    let text = layout(
+        &[frame(
+            "",
+            "stages, arrays",
+            "                stages := cells(
+                    \"X1 X2\",
+                    turned = {\"X2\": 90},
+                    above = [t := track(wire(\"mid\", contacts(stages, \"mid\")))],
+                ),
+                arrays := cells(\"XP | XN\", mirrored = [\"XP\"], turned = [\"XN\", \"XP\"]),
+",
+            "",
+        )],
+        "",
+    );
+    let found = expanded(&text).unwrap();
+    let frame = &found.frames[0];
+    assert_eq!(frame.rows.len(), 2, "a row of cells' own track is no row");
+    let turns = |row: &message::Instances| -> Vec<(String, i64)> {
+        row.turned
+            .iter()
+            .map(|t| (t.instance.clone(), t.degrees))
+            .collect()
+    };
+
+    let stages = instances(&frame.rows[0]);
+    assert_eq!(value(&stages.name), "stages".into());
+    assert_eq!(stages.left, ["X1", "X2"]);
+    assert!(stages.right.as_option().is_none(), "no axis");
+    assert!(stages.mirrored.is_empty());
+    assert_eq!(turns(stages), [("X2".to_string(), 90)]);
+    assert_eq!(stages.source.as_deref(), Some("test.stk:9"));
+
+    let arrays = instances(&frame.rows[1]);
+    assert_eq!(arrays.left, ["XP"]);
+    assert_eq!(arrays.right.as_option().unwrap().names, ["XN"]);
+    assert_eq!(arrays.mirrored, ["XP"]);
+    assert_eq!(
+        turns(arrays),
+        [("XN".to_string(), 180), ("XP".to_string(), 180)],
+        "a list turns each a half, in the order written"
+    );
+    assert_eq!(arrays.source.as_deref(), Some("test.stk:14"));
 }
 
 #[test]

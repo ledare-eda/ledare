@@ -187,6 +187,7 @@ impl<'a> Points<'a> {
         let halves = match &self.ix.variant.thing(of.band).def {
             Def::Row(row) => row.pattern.right.is_some(),
             Def::Resistors(r) => r.pattern.right.is_some(),
+            Def::Cells(c) => c.pattern.right.is_some(),
             _ => false,
         };
         match (of.half, halves) {
@@ -275,16 +276,20 @@ fn points<'a>(ix: &'a Index<'a>, facts: &'a Facts) -> Points<'a> {
         released,
         metals,
     };
-    // Every row's contacts and gate straps, by net and half.
+    // Every row's contacts and gate straps, by net and half: a row of
+    // cells' contacts its instances' pins, of every port, on no layer that
+    // the front end knows.
     for (f, lines) in ix.lines.iter().enumerate() {
         for &line in lines {
             let (pattern, contacts, dummies): (&Pattern, &[&str], i64) = match &v.thing(line).def {
                 Def::Row(row) => (&row.pattern, &["d", "s"], row.dummies),
                 Def::Resistors(r) => (&r.pattern, &["a", "b"], 0),
                 Def::Capacitors(c) => (&c.pattern, &["a", "b"], 0),
+                Def::Cells(c) => (&c.pattern, &[], 0),
                 _ => continue,
             };
             let row = matches!(v.thing(line).def, Def::Row(_));
+            let cells = matches!(v.thing(line).def, Def::Cells(_));
             let halves: Vec<Option<Half>> = if pattern.right.is_some() {
                 vec![Some(Half::Left), Some(Half::Right)]
             } else {
@@ -300,6 +305,9 @@ fn points<'a>(ix: &'a Index<'a>, facts: &'a Facts) -> Points<'a> {
                         if let Some(net) = d.get(*t) {
                             sets.insert((net.clone(), false));
                         }
+                    }
+                    if cells {
+                        sets.extend(d.values().map(|net| (net.clone(), false)));
                     }
                     if row {
                         if let Some(net) = d.get("g") {
@@ -326,7 +334,7 @@ fn points<'a>(ix: &'a Index<'a>, facts: &'a Facts) -> Points<'a> {
                         ),
                         f,
                         &net,
-                        &["m1"],
+                        if cells { &[] } else { &["m1"] },
                         &[],
                         v.thing(line).range,
                         || what,
@@ -482,11 +490,18 @@ fn wire_points(p: &mut Points, id: Id, wire: &Wire) {
                 // A part's join states its cuts of its part alone: the
                 // set's point holds them by the part.
                 let whole = parts.is_empty().then_some(*cuts);
+                // A cell's pin is on a layer of its child's, which the
+                // front end doesn't know; a row's contact is on m1.
+                let layers: Vec<&str> = if matches!(v.thing(of.band).def, Def::Cells(_)) {
+                    vec![wire.layer.as_str()]
+                } else {
+                    vec![wire.layer.as_str(), "m1"]
+                };
                 p.add(
                     key.clone(),
                     f,
                     &wire.net,
-                    &[wire.layer.as_str(), "m1"],
+                    &layers,
                     &dirs,
                     *range,
                     || what,
@@ -919,13 +934,15 @@ fn line_images(ix: &Index, frame: usize, s: &Symmetry) -> BTreeMap<Line, Option<
             } else {
                 (last, first, b, a)
             };
-            // A row's own tracks go with it.
+            // A row's own tracks go with it, a row of cells' too.
             let above = match &v.thing(first).def {
                 Def::Row(row) => row.above.len(),
+                Def::Cells(c) => c.above.len(),
                 _ => 0,
             };
             let below = match &v.thing(last).def {
                 Def::Row(row) => row.below.len(),
+                Def::Cells(c) => c.below.len(),
                 _ => 0,
             };
             (a.saturating_sub(above), (b + below).min(lines.len() - 1))
@@ -971,10 +988,10 @@ fn line_images(ix: &Index, frame: usize, s: &Symmetry) -> BTreeMap<Line, Option<
     for i in 0..n {
         let (a, b) = (bands[i], bands[n - 1 - i]);
         pair(a, b, &mut images);
-        if let (Def::Row(ra), Def::Row(rb)) = (&v.thing(a).def, &v.thing(b).def) {
-            // A row's `above`, counted from the row outward, with its
-            // partner's `below`.
-            for (x, y) in ra.above.iter().rev().zip(&rb.below) {
+        // A row's `above`, counted from the row outward, with its
+        // partner's `below`, a row of cells' too.
+        if let (Some((above, _)), Some((_, below))) = (own_tracks(v, a), own_tracks(v, b)) {
+            for (x, y) in above.iter().rev().zip(below) {
                 pair(*x, *y, &mut images);
             }
         }
@@ -1640,4 +1657,14 @@ fn end_image(
         .get(&image_key)
         .is_some_and(|other| !pinned || other.pin_end)
         .then_some(image_key)
+}
+
+/// A row's own tracks, `above` and `below`, a row of cells' too; `None`
+/// for a band that has none.
+fn own_tracks(v: &Variant, band: Id) -> Option<(&[Id], &[Id])> {
+    match &v.thing(band).def {
+        Def::Row(row) => Some((&row.above, &row.below)),
+        Def::Cells(c) => Some((&c.above, &c.below)),
+        _ => None,
+    }
 }

@@ -1,0 +1,47 @@
+doubled = p().doubled
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stages, comparator, arrays),
+                vss_left := column("vss", over = outer(contact_set(left(arrays), "vss"))),
+                right_end(stages, comparator, arrays),
+                vss_right := column("vss", over = outer(contact_set(right(arrays), "vss"))),
+            ],
+            rows = [
+                stages := cells(
+                    "X1 X2",
+                    above = [
+                        t_vdd := track(
+                            wire(
+                                "vdd",
+                                contacts(stages, "vdd"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                            ),
+                        ),
+                    ],
+                    below = [t_mid := track(wire("mid", contacts(stages, "mid"), layer = "m4"))],
+                ),
+                comparator := cells("XC", turned = ["XC"], when = doubled),
+                arrays := cells(
+                    "XP | XN",
+                    mirrored = ["XP"],
+                    turned = {"XP": 90, "XN": 270 if p().doubled else 90},
+                    below = [
+                        t_vss := track(
+                            wire(
+                                "vss",
+                                vss_left,
+                                contacts(left(arrays), "vss"),
+                                contacts(right(arrays), "vss"),
+                                vss_right,
+                            ),
+                        ),
+                    ],
+                ),
+            ],
+        ),
+    ],
+)

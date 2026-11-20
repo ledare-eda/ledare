@@ -240,6 +240,7 @@ fn tracks_of(document: &Document) -> BTreeMap<String, &Labelled<Track>> {
             let tracks: Vec<&Labelled<Track>> = match entry {
                 RowsEntry::Track(track) => vec![track],
                 RowsEntry::Row(row) => row.thing.above.iter().chain(&row.thing.below).collect(),
+                RowsEntry::Cells(row) => row.thing.above.iter().chain(&row.thing.below).collect(),
                 _ => Vec::new(),
             };
             for track in tracks {
