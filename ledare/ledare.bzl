@@ -1293,12 +1293,18 @@ _DependedOnInfo = provider(
 )
 
 def _modules(target):
-    """The dotted modules of `target`'s own Python sources, its PyInfo's."""
-    return tuple([
+    """The dotted modules of `target`'s own Python sources, its PyInfo's.
+
+    Sorted, as ledare/child.py reads them as a set: so the `--other`
+    arguments that list them don't change with the order of a block's
+    `srcs`, nor with where the module that the build writes of its
+    schematic's file comes among them.
+    """
+    return tuple(sorted([
         file.short_path.removesuffix(".py").replace("/", ".")
         for file in target[PyInfo].direct_original_sources.to_list()
         if file.extension == "py" and not file.short_path.startswith("../")
-    ])
+    ]))
 
 def _depended_on_impl(target, ctx):
     # Whose code a block is, its declared generator and the modules of its
