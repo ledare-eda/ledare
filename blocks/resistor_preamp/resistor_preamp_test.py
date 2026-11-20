@@ -55,6 +55,18 @@ class ResistorPreampTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "fingers divisible"):
             resistor_preamp(p, pdk_lib.load("sky130A"))
 
+    def test_a_zero_ratio_is_refused_by_its_require_alone(self) -> None:
+        # The `require` guards the replica's `//` and the tail's `copies`, so
+        # neither fails beside it.
+        p = _params()
+        p.tail_ratio = 0
+        with self.assertRaises(ValueError) as refused:
+            resistor_preamp(p, pdk_lib.load("sky130A"))
+        error = str(refused.exception)
+        self.assertEqual(error.count("resistor_preamp.schi:"), 1, error)
+        self.assertIn("this `require` fails, where p().tail_ratio = 0", error)
+        self.assertIn("divisible by positive tail_ratio", error)
+
 
 if __name__ == "__main__":
     unittest.main()

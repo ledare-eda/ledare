@@ -1,12 +1,19 @@
 //! A file in one variant of its block (proposals/schematic_format.md, "The
-//! front end", its third step): its switches, so which of its parts,
-//! intents and sheets exist there by their `when`s; its formulas evaluated
-//! on the variant's parameters, every one bound at its top and each of an
-//! entry that exists, its `require`s held, and each path of an entry that
+//! front end", its third step): first its `require`s held, with the
+//! formulas that they read; then, where every one holds, its switches, so
+//! which of its parts, intents and sheets exist there by their `when`s, its
+//! formulas evaluated on the variant's parameters, every one bound at its
+//! top and each of an entry that exists, and each path of an entry that
 //! exists read, a file reading the fields that it names and no other ("What
 //! a file reads"). A formula of an entry that doesn't exist in the variant
 //! isn't evaluated there, so a path through a message that is unset there
 //! is never read.
+//!
+//! A variant that fails a `require` stops there, its failures every
+//! `require` that fails and each error of a formula that one reads: the
+//! parameters are none that the schematic is for, so the errors of what the
+//! `require`s guard, a `//` by zero or a `copies` of 0, would only repeat
+//! them (docs/schematic_format.md, "`require`").
 //!
 //! The formulas are the crate `formulas`' (`Evaluator::without_pdk`), whose
 //! words a formula's failure keeps, and so are the switches
@@ -41,10 +48,11 @@ pub(crate) struct Present<'d> {
 /// A file in a variant: the entries that exist there, and what they take of
 /// it.
 pub(crate) struct InVariant<'d> {
-    /// The entries that exist; none where a switch that any `when` names
-    /// fails, even one that another switch of its `when` makes false, as
-    /// what the drawing would be is then unknown, which the variant's
-    /// failures say why.
+    /// The entries that exist; none where a `require` fails, as the
+    /// variant stops there, or where a switch that any `when` names fails,
+    /// even one that another switch of its `when` makes false, as what the
+    /// drawing would be is then unknown, which the variant's failures say
+    /// why.
     pub present: Option<Present<'d>>,
     /// What the entries that exist take of the variant, or every failure of
     /// its formulas, its `require`s and its paths.
@@ -105,16 +113,34 @@ fn switch_names(schematic: &Schematic) -> BTreeSet<String> {
 
 /// `document` in the variant of `parameters`, a message of `schema`'s
 /// parameters: the entries that exist there, and what each takes of it, or
-/// every failure of its formulas, its `require`s and its paths, each at its
-/// place, in the order of the text.
+/// its failures, each at its place, in the order of the text: every
+/// `require` that fails, and each error of a formula that one reads, where
+/// any fails; else every failure of its formulas and its paths.
 pub(crate) fn evaluate<'d>(
     document: &'d Document,
     schema: &Schema,
     parameters: &DynamicMessage,
 ) -> InVariant<'d> {
     let schematic = &document.schematic;
-    let mut evaluator = Evaluator::without_pdk(&document.formulas, schema.formulas(), parameters)
-        .expect("the parameters are a message of the schema's parameters");
+    let evaluator = || {
+        Evaluator::without_pdk(&document.formulas, schema.formulas(), parameters)
+            .expect("the parameters are a message of the schema's parameters")
+    };
+    // The `require`s first, in an evaluator of their own, so that it holds
+    // the failures of the formulas that they read and no other's. The
+    // evaluator that follows evaluates those formulas again, a few
+    // operations, rather than the crate keeping what one evaluator has.
+    let mut requires = evaluator();
+    for require in &schematic.requires {
+        requires.require(&require.test, Some(&require.why));
+    }
+    if let Err(failures) = requires.finish() {
+        return InVariant {
+            present: None,
+            variant: Err(failures),
+        };
+    }
+    let mut evaluator = evaluator();
     for binding in &document.formulas {
         evaluator.named(&binding.name.value);
     }
@@ -147,9 +173,6 @@ pub(crate) fn evaluate<'d>(
         intents: existing(&intents),
         sheets: existing(&sheets),
     };
-    for require in &schematic.requires {
-        evaluator.require(&require.test, Some(&require.why));
-    }
     let mut failures = Vec::new();
     let sizes = present
         .parts

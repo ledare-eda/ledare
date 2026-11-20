@@ -443,6 +443,31 @@ blocks/x/x.schi:47:13: this `require` fails, where p().load.w = 4000 and p().loa
             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 ```
 
+A variant evaluates its `require`s first, with the formulas that they read, and
+one that fails any stops there: its errors are every `require` that fails, and
+any error of a formula that a `require` reads, and none of the other formulas,
+the parts, the drawing or the module's checks, whose errors would be what the
+`require`s exist to prevent. So a `require` guards a formula that would fail
+without it: with the resistor preamplifier's `tail_ratio = 0`,
+
+```python
+replica_width = p().input.w // p().tail_ratio
+...
+        "M0": nmos("core", size = p().bias, copies = p().tail_ratio),
+...
+    requires = [
+        require(
+            p().tail_ratio > 0 and p().input.fingers % p().tail_ratio == 0,
+            why = "replica bias requires input fingers divisible by positive tail_ratio",
+        ),
+```
+
+is refused by the `require` alone, not by the `//` by zero at `replica_width`
+and the `copies` of 0 at `M0` as well. A test that guards a division states the
+guard first, `p().tail_ratio > 0 and ...`, or `p().tail_ratio <= 0 or ...`, as
+`and` and `or` evaluate only what they need; a formula that a test reads and
+that fails is reported at its binding, beside the `require`.
+
 What a word refuses by itself needs no `require`: a `copies` or a dummy switch's
 ratio that isn't positive, a level that names no preset.
 
@@ -517,16 +542,17 @@ blocks/x/x.schi:20:10: the net `vs` is on one pin, `b` of `M2`, and a net that i
 Reading the file reports every error of its shape and types, without a variant:
 a word or a keyword that the format doesn't know, an argument too many or left
 out, a word that can't stand where it is, a name stated twice, a formula that
-doesn't type, a comment. A variant's build reports its own, together and in the
-order of the text: a switch, a formula, a `require` or a path that fails at its
-parameters, a drawing that doesn't parse, a part that exists not drawn or a
-drawn element of no part that exists, each naming the `when` that fails where
-one does, a pin not connected, the nets' rule, a child that the BUILD doesn't
-name, and a part or net that an intent names and the module lacks. The finish
-then makes each part from the PDK's class, with its checks of the size and the
-grid, and expands each preset; its errors stand at the part's or the intent's
-entry. Validation reads the module whole, so its errors, as a floating gate,
-stand at no place.
+doesn't type, a comment. A variant's build reports its own: first every
+`require` that fails, with any error of a formula that one reads, and nothing
+else where one does ([`require`](#require)); else, together and in the order of
+the text, a switch, a formula or a path that fails at its parameters, a drawing
+that doesn't parse, a part that exists not drawn or a drawn element of no part
+that exists, each naming the `when` that fails where one does, a pin not
+connected, the nets' rule, a child that the BUILD doesn't name, and a part or
+net that an intent names and the module lacks. The finish then makes each part
+from the PDK's class, with its checks of the size and the grid, and expands each
+preset; its errors stand at the part's or the intent's entry. Validation reads
+the module whole, so its errors, as a floating gate, stand at no place.
 
 Every declared variant on each PDK builds the file, and the action fails, naming
 the block's `name_<pdk>_schematic_circuit` target, with the errors on its

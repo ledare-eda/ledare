@@ -1,0 +1,37 @@
+ratio = p().copies - 3
+replica_width = p().width // ratio
+
+schematic(
+    ports = [
+        inp("a"),
+        out("y"),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    drawing = r"""
+        [vdd]
+          |
+          s
+  [a]---gM1b---[vdd]
+          d
+          |
+         [y]
+          |
+          d
+  [a]---gM2b---[vss]
+          s
+          |
+        [vss]
+""",
+    parts = {
+        "M1": pmos("core", w = replica_width, l = 500),
+        "M2": nmos("core", size = p().input, copies = ratio),
+    },
+    requires = [
+        require(
+            ratio > 0 and p().width % ratio == 0,
+            why = "the width splits into a positive ratio's copies",
+        ),
+        require(ratio <= 0 or p().width // ratio >= 1000, why = "a copy is 1 µm wide at least"),
+    ],
+)

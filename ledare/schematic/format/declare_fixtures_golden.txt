@@ -270,6 +270,48 @@ require_fails.schi:32:17: this `require` fails, where p().copies = 0: a copy at 
         require(p().copies > 0, why = "a copy at least"),
                 ^^^^^^^^^^^^^^
 
+== require_guards.schi
+require_guards.schi:32:13: this `require` fails, where p().copies = 3: the width splits into a positive ratio's copies
+            ratio > 0 and p().width % ratio == 0,
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== require_guards.schi with require_guards.holds.txtpb
+module require_guards of require_guards.schi
+ports at 5:13
+port a input signal at 6:9
+port y output signal at 7:9
+port vdd inout supply at 8:9
+port vss inout ground at 9:9
+part M1 pmos core d=y g=a s=vdd b=vdd width_nm=2000 length_nm=500 fingers=1 multiplier=1 at 27:9
+part M2 nmos core d=y g=a s=vss b=vss width_nm=2000 length_nm=500 fingers=2 multiplier=2 at 28:9
+
+== require_reads_failing_formula.schi
+require_reads_failing_formula.schi:1:14: `//` by zero: 4000 // 0
+per_finger = p().width // (p().fingers - 2)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== require_why_paragraphs.schi
+require_why_paragraphs.schi:29:13: this `require` fails, where p().copies = 3: A copy beyond three.
+
+The fourth carries the tail, which golden_test reads in two places.
+            p().copies > 3,
+            ^^^^^^^^^^^^^^
+
+== require_why_paragraphs_moved.schi
+require_why_paragraphs_moved.schi:32:13: this `require` fails, where p().copies = 3: A copy beyond three.
+
+The fourth carries the tail, which golden_test reads in two places.
+            p().copies > 3,
+            ^^^^^^^^^^^^^^
+
+== requires_fail_together.schi
+requires_fail_together.schi:30:17: this `require` fails, where p().copies = 3: a copy beyond three
+        require(p().copies > 3, why = "a copy beyond three"),
+                ^^^^^^^^^^^^^^
+requires_fail_together.schi:31:17: this `require` fails, where p().fingers = 2: a finger beyond two
+        require(p().fingers > 2, why = "a finger beyond two"),
+                ^^^^^^^^^^^^^^^
+
 == sheet_error.schi
 sheet_error.schi:28:15: the drawing doesn't parse: non-ASCII character 'é'
           s   é

@@ -284,6 +284,26 @@ fail.star:8:1: called here
 check(value_in(p().reference_current, "A") - 1)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== fail_paragraphs.star
+fail_paragraphs.star:6:9: fail: the reference current is -0.99999 A, and no current is.
+
+A bias needs one.
+        fail("the reference current is %r A, and no current is.\n\nA bias needs one." % current)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+fail_paragraphs.star:8:1: called here
+check(value_in(p().reference_current, "A") - 1)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== fail_paragraphs_moved.star
+fail_paragraphs_moved.star:10:13: fail: the reference current is -0.99999 A, and no current is.
+
+A bias needs one.
+            fail("the reference current is %r A, and no current is.\n\nA bias needs one." % current)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+fail_paragraphs_moved.star:13:11: called here
+checked = check(current)
+          ^^^^^^^^^^^^^^
+
 == functions.star
 module functions of functions.star
 ports at 15:1

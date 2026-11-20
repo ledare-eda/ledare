@@ -1595,49 +1595,56 @@ library does. An error is pinned word for word, as its type's name and its
 message, with the numbers that some messages print with `%g` (such as how far
 the nearest tap row is): a port has to give the same errors, and a change that
 rewords one shows it as another error, both texts in the golden file's diff for
-its reviewer to read. A failing test names each entry that changed and how
-(which facts did, or that the drawing, or only the description or the orders
-that `draw` completed, differ, or how the error changed, on one line with its
-line breaks as `\n`, from where the errors first differ if that is past the 160
-characters shown), and writes the golden file it would write into its outputs,
-with every error in full. The summary, also when updating, names the entries
-that drew before and now fail, so accepting new errors doesn't hide lost
-coverage; `--dump` writes each entry's Drawing with a shape, pin or placement
-per line, and an order that `draw` completed per line, so that a diff of two
-runs shows each one that changed whole, with its layer and net.
-`layout:golden_test`, `block_golden_test` and `golden_update_test` test the
-machinery itself, so that a mistake in it doesn't first show when the golden
-files are needed. *Rejected:* hashing GDS bytes (they follow the order in which
-shapes were added, which a refactor may change without changing the layout, and
-say nothing of the fingers drawn or the rows' description); a cell's shapes,
-placements, pins and dummies alone, as the Drawing had them (a change to what
-the fill, the checks or the sign-off read of a cell, such as whether a stick
-diagram's cell is drawn top to bottom, passed every golden, and so would one to
-a field added later); sorting every repeated field of `Geometry`, also one added
-later (a field whose order means something would hide a change of its order,
-where one kept in its order at worst shows a refactor's reordering); checking in
-GDS files (binary diffs that say nothing, of megabytes); the drawings themselves
-as golden files (hundreds of thousands of lines to review, where a hash with
-facts says which layouts changed and `--dump` how); hashing only the shapes (a
-change to the fingers drawn or to the rows' description would pass); one hash of
-the drawing and its description (rewording the description would change the hash
-of every entry with rows, and the update would accept any shape that the same
-change moved); pinning only an error's type (a picture that fails for another
-reason, another net shorted or another rule broken, would pass); hashing an
-error's message apart, as the description is (the diff would show that an error
-changed, not what it says now; the description is hashed as every entry with
-rows has one, of many lines, where errors are few); the orders that `draw`
-completed listed in the golden file (the StrongARM's draw completes 85 on
-gf180mcuD, and about as many at each of its size variants, so their golden file,
-of 30 entries, would grow by thousands of lines); leaving them to the framework
-tests' digests of them (those pin each picture block's own parameters, not its
-size variants); showing only an error's first line (`Layout.finish` puts only
-the cell's name there); leaving cells' names out of the Drawing, so that a
-schematic's change that draws the same shapes changes no hash (the placements
-would have to name their cells otherwise, and the GDS, which has the names,
-would differ all the same); dumping a Drawing as `text_format` prints it, a
-field per line (a diff shows the number that changed, such as `y0: 3765`,
-without its shape's layer or net).
+its reviewer to read. But not its places in source files, which an edit above
+them moves: a Python file's line, and a schematic file's (`.schi`, `.star`) line
+and column, with the file's line and the carets that its front end prints under
+them, are dropped, the file's name, the messages and their values kept, so that
+a refused variant's `require` stays one entry however its `.schi` file's lines
+move (golden.py, `failed`); the front ends' own fixtures pin the rendering with
+its places. *Rejected:* the places pinned too (an edit of a `.schi` file that
+moved its lines changed the golden of a block's size variants). A failing test
+names each entry that changed and how (which facts did, or that the drawing, or
+only the description or the orders that `draw` completed, differ, or how the
+error changed, on one line with its line breaks as `\n`, from where the errors
+first differ if that is past the 160 characters shown), and writes the golden
+file it would write into its outputs, with every error in full. The summary,
+also when updating, names the entries that drew before and now fail, so
+accepting new errors doesn't hide lost coverage; `--dump` writes each entry's
+Drawing with a shape, pin or placement per line, and an order that `draw`
+completed per line, so that a diff of two runs shows each one that changed
+whole, with its layer and net. `layout:golden_test`, `block_golden_test` and
+`golden_update_test` test the machinery itself, so that a mistake in it doesn't
+first show when the golden files are needed. *Rejected:* hashing GDS bytes (they
+follow the order in which shapes were added, which a refactor may change without
+changing the layout, and say nothing of the fingers drawn or the rows'
+description); a cell's shapes, placements, pins and dummies alone, as the
+Drawing had them (a change to what the fill, the checks or the sign-off read of
+a cell, such as whether a stick diagram's cell is drawn top to bottom, passed
+every golden, and so would one to a field added later); sorting every repeated
+field of `Geometry`, also one added later (a field whose order means something
+would hide a change of its order, where one kept in its order at worst shows a
+refactor's reordering); checking in GDS files (binary diffs that say nothing, of
+megabytes); the drawings themselves as golden files (hundreds of thousands of
+lines to review, where a hash with facts says which layouts changed and `--dump`
+how); hashing only the shapes (a change to the fingers drawn or to the rows'
+description would pass); one hash of the drawing and its description (rewording
+the description would change the hash of every entry with rows, and the update
+would accept any shape that the same change moved); pinning only an error's type
+(a picture that fails for another reason, another net shorted or another rule
+broken, would pass); hashing an error's message apart, as the description is
+(the diff would show that an error changed, not what it says now; the
+description is hashed as every entry with rows has one, of many lines, where
+errors are few); the orders that `draw` completed listed in the golden file (the
+StrongARM's draw completes 85 on gf180mcuD, and about as many at each of its
+size variants, so their golden file, of 30 entries, would grow by thousands of
+lines); leaving them to the framework tests' digests of them (those pin each
+picture block's own parameters, not its size variants); showing only an error's
+first line (`Layout.finish` puts only the cell's name there); leaving cells'
+names out of the Drawing, so that a schematic's change that draws the same
+shapes changes no hash (the placements would have to name their cells otherwise,
+and the GDS, which has the names, would differ all the same); dumping a Drawing
+as `text_format` prints it, a field per line (a diff shows the number that
+changed, such as `y0: 3765`, without its shape's layer or net).
 
 **A block's golden test pins the block's own parameters.** Each block with a
 layout has a golden test, `<block>_layout_golden`, made by `ledare_block` in its

@@ -19,6 +19,7 @@ from unittest import mock
 from google.protobuf import text_format
 from google.protobuf.descriptor import Descriptor, FieldDescriptor
 from google.protobuf.message import Message
+from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, golden, golden_pb2
@@ -331,6 +332,72 @@ class CanonicalFormTest(unittest.TestCase):
         ]:
             entry = golden.golden(golden.failed("x", ValueError(text)))
             self.assertEqual(entry.error, f"ValueError: {recorded}")
+
+    def test_moving_a_schematic_files_lines_leaves_its_error_alike(self) -> None:
+        # A drawn schematic's `require` whose `why` is two paragraphs, as its
+        # front end renders it, and the same `require` lines below it in
+        # another file: the golden's error keeps every line of the message
+        # and neither the place nor the file's line and carets.
+        before = _error(_DECLARE, "require_why_paragraphs.schi")
+        after = _error(_DECLARE, "require_why_paragraphs_moved.schi")
+        self.assertEqual(
+            before,
+            "ValueError: require_why_paragraphs.schi: this `require` fails, "
+            "where p().copies = 3: A copy beyond three.\n\nThe fourth carries "
+            "the tail, which golden_test reads in two places.",
+        )
+        self.assertEqual(after.replace("_moved", ""), before)
+        # Several diagnostics, each of one line.
+        self.assertEqual(
+            _error(_DECLARE, "require_fails.schi").split("\n"),
+            [
+                "ValueError: require_fails.schi: this `require` fails, where "
+                "p().width = 4000 and p().fingers = 3: the width splits into "
+                "whole fingers",
+                "require_fails.schi: this `require` fails, where p().copies = 0: "
+                "copies, and doubled",
+                "require_fails.schi: this `require` fails, where p().copies = 0: "
+                "a copy at least",
+            ],
+        )
+
+    def test_a_scripts_error_keeps_its_calls_without_their_places(self) -> None:
+        # A script's `fail` of two paragraphs and its call, as its host
+        # renders them, and the same at other lines and columns.
+        before = _error(_SCRIPT, "fail_paragraphs.star")
+        after = _error(_SCRIPT, "fail_paragraphs_moved.star")
+        self.assertEqual(
+            before,
+            "ValueError: fail_paragraphs.star: fail: the reference current is "
+            "-0.99999 A, and no current is.\n\nA bias needs one.\n"
+            "fail_paragraphs.star: called here",
+        )
+        self.assertEqual(after.replace("_moved", ""), before)
+        # A place that no line and carets follow keeps its file alone.
+        entry = golden.golden(
+            golden.failed("x", ValueError("blocks/x/x.schi:3:7: no room"))
+        )
+        self.assertEqual(entry.error, "ValueError: blocks/x/x.schi: no room")
+
+
+# The golden files of the schematic front ends' fixtures, by the environment
+# variable that names each's rlocation: what the front ends render of each.
+_DECLARE = "DECLARE_FIXTURES_GOLDEN"
+_SCRIPT = "SCRIPT_FIXTURES_GOLDEN"
+
+
+def _error(variable: str, fixture: str) -> str:
+    """What a golden entry records of the errors that the golden file named
+    by `variable` holds of `fixture`, rendered by its front end."""
+    files = runfiles.Create()
+    located = files.Rlocation(os.environ[variable]) if files is not None else None
+    assert located is not None, f"{variable} is not in the runfiles"
+    text = Path(located).read_text()
+    header = f"\n== {fixture}\n"
+    start = text.index(header) + len(header)
+    end = text.find("\n== ", start)
+    rendered = text[start : end if end >= 0 else len(text)].rstrip("\n")
+    return golden.golden(golden.failed("x", ValueError(rendered))).error
 
 
 class ComponentHashesTest(unittest.TestCase):
