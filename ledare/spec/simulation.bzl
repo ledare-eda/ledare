@@ -6,9 +6,7 @@ A spec check's pool is planned by its spec's own program, a Python spec's
 LedareBlockInfo: both under the check's one name, `<check>_simulations`,
 with one layout of directories, so that a request that both plan is one
 solver action (decisions/specs.md, "The runner's pool is the Python pool's
-rounds, ..."). A port's comparison names a spec of data of its own
-(`spec_data`), which the runner checks a block of a Python spec against,
-beside its Python check (ledare/spec/comparison.bzl).
+rounds, ...").
 """
 
 load("//ledare:block_info.bzl", "LedareBlockInfo", "check_process", "spec_arguments")
@@ -16,7 +14,6 @@ load("//ledare:listing.bzl", "estimate_arguments", "planned_estimate_arguments")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
 load("//ledare:users.bzl", "USERS")
 load("//ledare/layout:layout.bzl", "LedareExtractionInfo", "LedareLayoutInfo", "extracted_netlist", "layout_process")
-load("//ledare/spec/runner:runner.bzl", "LedareSpecDataInfo")
 
 visibility(USERS)
 
@@ -371,24 +368,17 @@ def runner_files(data):
         inputs = [data.bench, data.spec, data.descriptors] + [found.description for found in data.types],
     )
 
-def spec_data_of(ctx, info):
+def spec_data_of(info):
     """The spec of data that a spec check's rule checks its block against.
 
-    The rule's own, `spec_data`, which a port's comparison names beside the
-    block's Python check, with the module of the gradients that it assumes
-    (`process`); else the block's, where its spec is data.
-
     Args:
-      ctx: The rule's context, with `spec_data` and `process`.
       info: The block's LedareBlockInfo.
 
     Returns:
       A struct of `data`, the LedareSpecDataInfo, and `process`, the module
-      of the gradients or None; or None where the block's spec is Python
-      and the rule names none.
+      of the gradients that it assumes or None; or None where the block's
+      spec is Python.
     """
-    if ctx.attr.spec_data:
-        return struct(data = ctx.attr.spec_data[LedareSpecDataInfo], process = ctx.attr.process or None)
     if info.spec_data:
         return struct(data = info.spec_data, process = info.process)
     return None
@@ -610,7 +600,7 @@ def _spec_simulations_impl(ctx):
     pdk = ctx.attr.pdk
     check_process(info, pdk)
     cells = spec_cells(ctx.label, info, pdk, ctx.attr.layout)
-    of_data = spec_data_of(ctx, info)
+    of_data = spec_data_of(info)
     if of_data:
         return _runner_pool(ctx, info, of_data, pdk, cells)
     return _pool(
@@ -658,9 +648,6 @@ spec_simulations = rule(
         "layout": attr.label(providers = [LedareLayoutInfo]),
         "lvs": attr.label(allow_single_file = True),
         "pdk": attr.string(mandatory = True),
-        # Of a port's comparison, the module of the gradients that its
-        # `spec_data` assumes, as `spec_of_data`'s `process` names one.
-        "process": attr.string(),
         # Of a Python spec, the planner: the spec check's own program,
         # ledare/spec/runner.py as a binary that imports the block's code
         # without its layout's (`name_schematic`) and its PDK's descriptor,
@@ -668,10 +655,6 @@ spec_simulations = rule(
         # provider's: with it, every planner would enter the closure of
         # everything that depends on a block.
         "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
-        # Of a port's comparison, the spec of data that the runner checks
-        # the block against in place of its Python spec, beside the block's
-        # own check (ledare/spec/comparison.bzl); else the block's spec.
-        "spec_data": attr.label(providers = [LedareSpecDataInfo]),
         "_answer": attr.label(
             default = "//ledare/spec/runner:answer",
             executable = True,

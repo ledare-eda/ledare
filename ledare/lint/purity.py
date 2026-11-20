@@ -40,16 +40,13 @@ ALLOWED_MODULES = (
     # figure for its transients, the blocks drawn from their stick diagram
     # and from their procedural layout, which parents place, the blocks
     # whose schematics are scripts and those whose schematics are drawn
-    # schematics' files, whose specs read their parameters' messages, and
-    # the spec comparison's, whose Python spec its spec of data is compared
-    # with.
+    # schematics' files, whose specs read their parameters' messages.
     "ledare.tests.estimates_test",
     "ledare.tests.known_failure_test",
     "ledare.tests.requirements_files_test",
     "ledare.tests.schi_block_test",
     "ledare.tests.script_block_test",
     "ledare.tests.script_layout_test",
-    "ledare.tests.spec_comparison_test",
     "ledare.tests.stick_block_test",
     "ledare.tests.transient_figures_test",
     "ledare.tests.variant_test",

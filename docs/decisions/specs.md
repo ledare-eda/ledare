@@ -1615,23 +1615,24 @@ Every simulation that a type plans is its bench's request to the byte, on both
 PDKs, the double tail's offsets' since its port dropped those probes, so that
 neither port reruns a solver action for it, and its figures from the bench's own
 simulations are the bench's readers', the double tail's to the bit and the
-StrongARM's within those moves (each port's types test until its switch, at
-which no solver action reran); each port lists the StrongARM's moved figures in
-its comparison, each with its tolerance and why. A type reads its fixture's
-clock from its role `clock`, its pulse's period, edges and width, which give the
-Python's windows' doubles at the clocks' 5 and 3 ns, the inputs' common mode
-from their sources' DC values, as InputRecovery does, and the supply's voltage
-from its source's (ledare/spec/measurements/comparator.py, which the types
-share). It refuses a clock whose times would put a reading where its cycles
-aren't, before it plans: times that aren't finite and more than 0, a clock that
-doesn't fall at its period's end, within its times' sum's rounding, so that a
-cycle's outputs would be read in the next cycle or past the transient, and edges
-longer than a quarter of its period, in which the inputs, which change a quarter
-of a period in, wouldn't settle while it is low; and a reading past the
-transient's end, of results that don't cover it, where `analysis.value_at` would
-give the last sample's value for another time. Its transient takes a 400th of a
-period a step by the trapezoidal rule, as the benches' did; ComparatorCycles'
-and DecisionThreshold's parameters may refine the step and integrate by Gear's
+StrongARM's within those moves (each port's tests of its types held them until
+its switch, at which no solver action reran); each port listed the StrongARM's
+moved figures in its comparison, each with its tolerance and why
+(proposals/done/measurements.md, step 6). A type reads its fixture's clock from
+its role `clock`, its pulse's period, edges and width, which give the Python's
+windows' doubles at the clocks' 5 and 3 ns, the inputs' common mode from their
+sources' DC values, as InputRecovery does, and the supply's voltage from its
+source's (ledare/spec/measurements/comparator.py, which the types share). It
+refuses a clock whose times would put a reading where its cycles aren't, before
+it plans: times that aren't finite and more than 0, a clock that doesn't fall at
+its period's end, within its times' sum's rounding, so that a cycle's outputs
+would be read in the next cycle or past the transient, and edges longer than a
+quarter of its period, in which the inputs, which change a quarter of a period
+in, wouldn't settle while it is low; and a reading past the transient's end, of
+results that don't cover it, where `analysis.value_at` would give the last
+sample's value for another time. Its transient takes a 400th of a period a step
+by the trapezoidal rule, as the benches' did; ComparatorCycles' and
+DecisionThreshold's parameters may refine the step and integrate by Gear's
 method (`max_step`, `gear`), which a spec leaves unset, for a test or a script
 that measures beyond its spec, as CodeTransition's do: the StrongARM's history
 test and its characterization. *Rejected:* two families of custom types, the
@@ -2897,9 +2898,9 @@ each value with every later axis's, the values of a condition sorted by name,
 two conditions one where their values are, in one unit; a report's condition
 records them, `swept`, as conditions.py's `proto`, and a type's call crosses
 with them, as `condition_proto`; and an expression reads one at its call's
-condition, each a quantity, as `condition[name]` gives one. The comparison's
-fixture sweeps an axis in a test, Python and data alike, so that the comparison
-holds records of swept conditions (ledare/tests/spec_comparison_test, `driven`).
+condition, each a quantity, as `condition[name]` gives one, which the runner's
+tests hold (`a_block_s_own_axis_resolves_as_conditions_py_s_sweep_in_its_place`
+in ledare/spec/runner/tests.rs), and the current mirror's reports record.
 *Rejected:* the axis read in the spec alone, an instance's free parameter that a
 test fills in, `bench().ratio(input = condition()["iin"])` (the proposal's
 decision 7 rejects it: a measurement's parameters between bench and spec); the
@@ -3043,12 +3044,13 @@ source's are, for the formulas and the axes that they read, which the hooks'
 file keeps (`source_values`, ledare/spec/format/transient.rs, which states a
 source's expressions once). An activity on a pulsed fixture is parts.py's
 testbench to the byte at two conditions (`//ledare/spec:data_spec_test`), and
-the power switch's comparison holds its gate's energy to its Python's. Every
-time is written, `q("0 s")` too: parts.py's `pulse` defaults each to 0, which
-ngspice reads as a default of its own, its time step for an edge and its stop
-for a width or a period, so a time left out would be a choice made unseen. The
-same defaults are why a pulse's times are checked where its fixture is built, at
-its condition, once its formulas are evaluated (`pulse_times_hold`,
+the power switch's comparison held its gate's energy to its Python's until its
+switch (proposals/done/measurements.md, step 6). Every time is written,
+`q("0 s")` too: parts.py's `pulse` defaults each to 0, which ngspice reads as a
+default of its own, its time step for an edge and its stop for a width or a
+period, so a time left out would be a choice made unseen. The same defaults are
+why a pulse's times are checked where its fixture is built, at its condition,
+once its formulas are evaluated (`pulse_times_hold`,
 ledare/spec/runner/testbench.rs): ngspice replaces a rise or a fall that isn't
 more than 0 with its time step, a period that isn't with its stop, and a
 negative width with its stop, each a waveform other than the bench's, without a
@@ -3187,16 +3189,16 @@ module of the gradients that every spec assumes; and its spec checks are the
 Python spec's rules, `spec_simulations` and `spec_report`, under the same names,
 which choose the runner's actions or the Python's by the block's LedareBlockInfo
 when the build is analysed, as the macro makes both kinds of program for every
-check, or by a spec of data of their own, a port's comparison's (below).** A
-variant's macro can't know its block's spec when BUILD files load, as a variant
-is in any package (`//blocks/buffer:inverter_x3` of the inverter), so the rules
-choose; and a program that no action runs costs its target's analysis alone. The
-block bundles its files in one, `name_data_spec` (`spec_data`, a `DataSpec`),
-and writes of it its hooks, `name_hooks_spec`; its LedareBlockInfo's `spec` is
-the hooks' reference, `ledare.spec.data_spec:<its runfile>`, its `spec_file` the
-hooks' file and its `spec_data` the files, which the runner's actions read, each
-an input of what reads it alone ("A spec of data reaches only the actions that
-read it, ..."); its code, `name_code` and `name_schematic_code`, carries neither
+check.** A variant's macro can't know its block's spec when BUILD files load, as
+a variant is in any package (`//blocks/buffer:inverter_x3` of the inverter), so
+the rules choose; and a program that no action runs costs its target's analysis
+alone. The block bundles its files in one, `name_data_spec` (`spec_data`, a
+`DataSpec`), and writes of it its hooks, `name_hooks_spec`; its
+LedareBlockInfo's `spec` is the hooks' reference,
+`ledare.spec.data_spec:<its runfile>`, its `spec_file` the hooks' file and its
+`spec_data` the files, which the runner's actions read, each an input of what
+reads it alone ("A spec of data reaches only the actions that read it, ...");
+its code, `name_code` and `name_schematic_code`, carries neither
 `//ledare/spec:data_spec` nor the gradients' module, which the programs that
 read the spec depend on through its LedareBlockInfo, so that every program that
 imports a spec by its reference imports it unchanged; and the types' libraries
@@ -3262,87 +3264,6 @@ spec, by its macro (a variant's macro can't know its block's spec when BUILD
 files load, so a Python block's programs would carry them too); the hooks
 checked first against the block's circuits, for their ports (the circuit is
 built of the block's target, which names the hooks' file: a cycle).
-
-**A port holds each check of its spec of data to its Python spec's, from its
-data files until its switch: `spec_comparison` (ledare/spec/comparison.bzl) runs
-the runner on the spec of data beside each of the block's checks, of each target
-that it names, the block and its variants, on each PDK, before layout and after
-it, and its test holds that check's report to the Python check's, record by
-record, every test, condition, expectation and figure, but each figure that the
-port lists as moved, each with its tolerance and why; at the switch the block
-names the spec of data as its spec and the comparison goes, as the rule and its
-own tests stay.** Every port needs the check that the OTA's made with five tests
-of its own, deleted at its switch (proposals/done/measurements.md, step 5), and
-the user's decision on a port is that it keeps its reports' figures or names
-each that it moves. The comparison's pool and report are the spec checks' rules,
-`spec_simulations` and `spec_report`, given a spec of data of their own
-(`spec_data`, and the gradients' module, `process`), which they check the block
-against in place of its Python spec (`spec_data_of`), on the block under test
-that the Python check's own `dut` program writes, so that neither the block nor
-ledare.bzl's wiring changes; under its own pool's name, so that its solver
-actions are its own, which a port's requests may need, and which simulate again
-what both plan, the divider's 16 checks in minutes; and in as many shards as the
-Python check, as many as its report target's files (`spec_report`'s
-`shards_as`), a block's or a variant's own `shard_count`, which no provider
-carries, so that the runner deals each shard the cases of the Python's of its
-number, as runner.py deals them. A target whose block is unfinished, its `name`
-failing to build, is compared through its `name_library`, which its checks read
-(ledare.bzl, `_library`), as the folded cascode, which lists shortfalls after
-layout, is. Its test (ledare/spec/comparison.py) holds each shard's report to
-the Python's of its number, whole, and, where every shard is the Python's, their
-merged reports (`reading.merge`): each measurement by its test, its condition,
-its label, its key of several and its number among those so named, every field
-the Python's, in the Python's order; each summary by its test and label and
-number, as its shard holds it; each error by its test and condition and number,
-in their order, not its words, which are each runner's own ("The runner writes
-each shard's report of a spec check as runner.py writes it, ..."); and the rest
-of each shard's report the same. A report may hold several records of one name,
-as two supplies that the cap makes one condition record two measurements of it,
-so a record is compared with the one of its name and number, never by its name
-alone, and a report's count of them counts; and a merge rebuilds the summaries
-of the measurements and keeps of the shards' other fields the first's alone, so
-the shards are compared before it. A moved figure is listed by its check and its
-item, as `known_violations` lists one,
-`{"<check>": {"<test>: <label>": {"tolerance": <fraction>, "why": "..."}}}`: its
-value, its limit and its estimate within that fraction of the Python's, its
-margins, which the expectation core computes of them alike, not compared, and
-every other field the same; a listed figure that moves nowhere in its check
-fails, as an obsolete exception does. A failure names its record, "test_ratio at
-tt, 27 °C, vdd 3.3 V: ratio: value is ... in the spec of data's report, ... in
-the Python spec's". Its own tests are on Ledare's own fixture, a block whose
-spec is Python and data alike (ledare/tests/spec_comparison_test), whose reports
-compare, in one shard and in two (`held_sharded`), and changed, a figure, a test
-removed, a figure moved unlisted, beyond its tolerance and within it, a listed
-one that moves nowhere, a record of one report, another order, an error of one,
-a record of a repeated name, an error more at a test and condition, a summary
-that a merge would rebuild, the rest of a later shard's report and shards of
-another count, fail as they should, each through the test's main where a merge
-would hide it (`//ledare/spec:comparison_test`). Where the spec of data plans
-other requests than its Python spec, the data files' MR changes the Python's
-preparations first to plan the data's, the comparison holding their figures, so
-that the switch, whose pool takes the block's name and so its solver actions'
-keys, finds every request simulated and reruns no solver action: the RC
-low-pass's Python bench read its passband gain of an analysis of its own, which
-its LowPassResponse reads of the cutoff's, and reads it there now, every record
-the same bytes; and the folded cascode's read its follower's operating point and
-AC analysis of one simulation, which its AmplifierOffset, its OperatingPoint and
-its OpenLoopResponse plan apart, and reads each of its own now, no figure moved,
-its report after layout counting the sessions more that simulate its fingers'
-stress (proposals/done/measurements.md, step 6). *Rejected:* records by their
-names alone (a report's second of a name would hide its first), or a refusal of
-names repeated (a report repeats them where a cap makes two conditions one); the
-merged reports alone (a merge rebuilds what a shard says of its summaries); the
-data in one shard (two shards' merged measurements stand in another order than
-one report's, so the same records fail); each port's own tests, as the OTA's
-(five files written and deleted at every port); the comparison in ledare_block,
-a spec of data beside the Python spec (ledare.bzl's wiring of a spec of data,
-which changes apart, and every block's targets for what a port needs for a few
-MRs); the comparison's pool under the Python pool's name (one pool per check
-name, and a port's requests may differ); reports compared to the byte (a moved
-figure, and an error's words, would fail it, with nothing to list); a tolerance
-of every figure of the check (a figure that moves unnamed); the requests that a
-port changes simulated again at its switch (its execution log could no longer
-show that the switch moved nothing).
 
 **The runner plans a spec check as calls on its types' programs: one action,
 `spec_runner plan`, reads the bench and the spec, checks them, and writes each
