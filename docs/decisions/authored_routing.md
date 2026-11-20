@@ -5356,6 +5356,42 @@ variants that don't draw it); integers without bound (a length beyond 64 bits of
 nm is a mistake, which a diagnostic names where it is written, rather than a
 value carried to the lowering).
 
+**A frame takes `when`, as an entry does: a frame that doesn't exist in a
+variant takes every entry of its lists with it, and the frames that exist stand
+side by side in their written order.** The Miller OTA draws three frames on
+gf180mcuD, the core, the second stage in a well of its own and the compensation,
+and two on sky130A, the core with the second stage in its rows and the
+compensation, each construction qualified on its PDK (blocks/miller_ota/
+README.md, "The pictures"); so one diagram of both needs a frame that some
+variants lack, and a frame whose rows differ by PDK, an alternative of its
+label, as any thing's (`core := frame(..., when = gf180)` beside
+`core := frame(..., when = not gf180)`). The front end gives a frame that
+doesn't exist no `Id`, nor any entry of its lists, so the `Variant`'s frames,
+which the rows' declarations and the expansion read, are those that exist,
+indexed among themselves, and neither changes; two frames are neighbours, for a
+gap statement, where no frame between them exists; and a statement or a strap
+that names a frame, or a thing of one, that doesn't exist is refused at its
+place, as a reference to any entry that doesn't exist is. *Rejected:* one
+construction for both PDKs (it redraws a qualified layout: sky130A's second
+stage in the core's rows keeps every diffusion within the PDK's 6 µm of a tap,
+and gf180mcuD's in a frame of its own keeps its well 5 µm from the pair's, so
+either redraw moves the matching, symmetry and post-layout margins that the
+block qualified at, sky130A's tightest of them, the gain at the output's low
+end, 0.55 dB to spare after layout); a frame that every variant keeps, its
+entries all under `when` where it isn't wanted (it stays a frame of the variant,
+between its neighbours for the gap statements and the placement, though the text
+means it absent); two diagrams of one block (a block has one diagram, which
+`stick_edit` and the search check in every variant at once).
+
+**A rail takes a row's gate straps among its joins as it takes its contacts,
+each strapped on m1 to it.** sky130A's Miller OTA ties its input pair's dummies'
+gates to the well tap above them so, as its picture's rail straps did (`vdd.g↑`
+in the pair's band). *Rejected:* a strap between the rail and the gate straps (a
+strap one above the other joins contacts and gate straps of rows, and one that
+lists a rail runs beside it, at its height); columns and a track to the gates,
+as gf180mcuD's diagram writes them (another construction than sky130A's picture,
+which a port would have to qualify).
+
 **Each statement of a stick diagram is today's technique or choice of its name,
 with its meaning, and is checked where today's is; the schematic's intents stay
 the schematic's.** A diagram neither states nor weakens an intent: its symmetry

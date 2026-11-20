@@ -316,6 +316,11 @@ fn grounded(ix: &Index, by: &str) -> BTreeSet<Id> {
                                 link(node, set);
                             }
                         }
+                        RailJoin::Gate(g) => {
+                            for set in sets(ix, g.of, true) {
+                                link(node, set);
+                            }
+                        }
                     }
                 }
             }

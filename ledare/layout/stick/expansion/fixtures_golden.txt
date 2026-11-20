@@ -1052,6 +1052,24 @@ provenance:
   ground/right_end-link: frames_ordered.stk:11:17: `ground`'s metal taken on beyond its right end
   roof/left_end-link: frames_ordered.stk:20:17: `roof`'s metal taken on beyond its left end
 
+== frames_per_variant.stk
+nodes:
+  boundary vdd.top on m3 side TOP
+  pin vdd@roof.pin source roof.rail native_area off
+  via vdd@roof m1 to m3 at vdd@roof.pin
+segments:
+  vdd/roof-top on m3: vdd@roof up to vdd.top
+accesses:
+withins:
+  left_end(roof), vdd, right_end(roof)/vdd/roof-top: vdd/roof-top within row.roof, by its points, labelled left_end(roof), vdd, right_end(roof)
+provenance:
+  vdd.top: frames_per_variant.stk:30:17: the end of `vdd` at the cell's top edge
+  vdd@roof.pin: frames_per_variant.stk:34:37: the pin of `roof` where `vdd` lands on `roof`
+  vdd@roof: frames_per_variant.stk:34:37: the via where `vdd` lands on `roof`
+  vdd/roof-top: frames_per_variant.stk:30:17: a piece of `vdd`
+  left_end(roof), vdd, right_end(roof)/vdd/roof-top: frames_per_variant.stk:30:17: the hold of `vdd` within the width of `roof`, as `columns` writes it between the band's ends
+  row.roof: frames_per_variant.stk:34:17: the bound of `roof`, as the rows place it
+
 == frames_unordered.stk
 refused: frames_unordered.stk:7:17: `link` joins `ground` and `roof`, in two frames, whose heights the text doesn't relate, and no statement says which of its joins there stands above the other: label them, as `x := via(link)`, and write `above(x, y)` for the one above
                 link := column("vss"),
@@ -4766,6 +4784,24 @@ provenance:
 refused: placed_order.stk:11:73: the rows place `pair`'s contacts of "tail" left of `tail`'s contacts of "tail", which the wire of "tail" on `t_tail` writes before it with a column between
                 t_tail := track(wire("tail", contacts(tail, "tail"), a, contacts(pair, "tail"))),
                                                                         ^^^^^^^^^^^^^^^^^^^^^^
+
+== rail_gates.stk
+nodes:
+  pin pair.vss.gate.2 source pair.vss.gate.2 native_area auto
+  pin top/pair.vss.gate.2 source top.rail native_area off
+  pin pair.vss.gate.3 source pair.vss.gate.3 native_area auto
+  pin top/pair.vss.gate.3 source top.rail native_area off
+segments:
+  top/pair.vss.gate.2.strap on m1: pair.vss.gate.2 up to top/pair.vss.gate.2
+  top/pair.vss.gate.3.strap on m1: pair.vss.gate.3 up to top/pair.vss.gate.3
+accesses:
+provenance:
+  pair.vss.gate.2: rail_gates.stk:9:36: one of `pair`'s gate straps of "vss"
+  top/pair.vss.gate.2: rail_gates.stk:9:36: the pin of `top` where one of `pair`'s gate straps of "vss" is strapped to it
+  pair.vss.gate.3: rail_gates.stk:9:36: one of `pair`'s gate straps of "vss"
+  top/pair.vss.gate.3: rail_gates.stk:9:36: the pin of `top` where one of `pair`'s gate straps of "vss" is strapped to it
+  top/pair.vss.gate.2.strap: rail_gates.stk:9:36: the strap on m1 from one of `pair`'s gate straps of "vss" to `top`
+  top/pair.vss.gate.3.strap: rail_gates.stk:9:36: the strap on m1 from one of `pair`'s gate straps of "vss" to `top`
 
 == rail_landing_brackets.stk
 nodes:

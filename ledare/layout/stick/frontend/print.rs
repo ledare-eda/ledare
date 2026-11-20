@@ -362,7 +362,7 @@ fn frame(frame: &Frame) -> P {
                 frame.symmetry.iter().map(symmetry).collect(),
                 true,
             )
-            .done(),
+            .entry(&frame.entry),
     )
 }
 
@@ -514,6 +514,7 @@ fn rail(rail: &Rail) -> P {
         RailJoin::Column(column) => name(column),
         RailJoin::Via(via) => self::via(via),
         RailJoin::Contacts(set) => contacts(set, of),
+        RailJoin::Gate(set) => gate(set),
     }));
     call(
         "rail",

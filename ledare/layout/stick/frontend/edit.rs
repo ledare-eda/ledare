@@ -500,6 +500,7 @@ fn ranges(document: &Document) -> Vec<Span> {
             RailJoin::Column(c) => c.range,
             RailJoin::Via(via) => via.range,
             RailJoin::Contacts(c) => c.range,
+            RailJoin::Gate(g) => g.range,
         }));
     }
     fn track(found: &mut Vec<Span>, track: &Labelled<Track>) {

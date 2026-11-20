@@ -126,6 +126,9 @@ pub struct Frame {
     pub straps: Vec<Strap>,
     /// Its symmetry statements.
     pub symmetry: Vec<Symmetry>,
+    /// Its `why` and `when`: a frame that doesn't exist in a variant takes
+    /// every entry of its lists with it.
+    pub entry: Entry,
     /// The call.
     pub range: Span,
 }
@@ -252,6 +255,8 @@ pub enum RailJoin {
     Via(Labelled<Via>),
     /// `contacts(row, net)`: contacts strapped to the rail.
     Contacts(Contacts<Of>),
+    /// `gate(row, net)`: gate straps strapped to the rail.
+    Gate(Gate),
 }
 
 /// `pin = ...`: a formula, or the piece between two things.

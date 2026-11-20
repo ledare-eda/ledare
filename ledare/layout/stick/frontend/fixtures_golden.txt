@@ -248,6 +248,9 @@ formula_used_above_its_binding.stk:3:5: `c` is used above its binding: a formula
 c = c
     ^
 
+== frame_entries.stk
+reads, and prints back to itself
+
 == joins.stk
 joins.stk:12:44: brackets inside brackets among a wire's joins: there is one level
                 t := track(wire("a", [vss, [vss]], [end()], gate(nope(pair), "a"), contacts(pair, 1))),
@@ -264,10 +267,7 @@ joins.stk:12:99: the net of `contacts` is a string literal, `"..."`
 joins.stk:13:39: brackets among a rail's joins: the order of a rail's joins says nothing of where they stand
                 bottom := rail("vss", [vss], gate(pair, "vss"), end()),
                                       ^^^^^
-joins.stk:13:46: `gate(...)` can't stand here: a rail's joins takes `via(...)` or `contacts(...)`
-                bottom := rail("vss", [vss], gate(pair, "vss"), end()),
-                                             ^^^^^^^^^^^^^^^^^
-joins.stk:13:65: `end(...)` can't stand here: a rail's joins takes `via(...)` or `contacts(...)`
+joins.stk:13:65: `end(...)` can't stand here: a rail's joins takes `via(...)`, `contacts(...)` or `gate(...)`
                 bottom := rail("vss", [vss], gate(pair, "vss"), end()),
                                                                 ^^^^^
 joins.stk:16:30: `end(...)` can't stand here: a strap's joins takes `via(...)`, `contacts(...)` or `gate(...)`

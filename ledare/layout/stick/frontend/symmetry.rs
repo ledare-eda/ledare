@@ -635,35 +635,40 @@ fn rail_points(p: &mut Points, id: Id, rail: &Rail) {
                 );
                 keys.push(key);
             }
-            RailJoin::Contacts(c) => {
-                let toward = p.toward(id, c.of.band);
+            RailJoin::Contacts(_) | RailJoin::Gate(_) => {
+                let (of, net, gate, cuts, range) = match join {
+                    RailJoin::Contacts(c) => (c.of, &c.net, false, c.cuts, c.range),
+                    RailJoin::Gate(g) => (g.of, &g.net, true, g.cuts, g.range),
+                    RailJoin::Via(_) => unreachable!("matched above"),
+                };
+                let toward = p.toward(id, of.band);
                 let mut dirs = vec![Dir::Left, Dir::Right];
                 dirs.extend(&toward);
                 let what = format!(
                     "{:?} at {} on {}",
                     rail.net,
-                    p.set_name(c.of, &c.net, false),
+                    p.set_name(of, net, gate),
                     v.name(id)
                 );
                 p.add(
                     (
                         line,
                         Place::Set(Set {
-                            of: c.of,
-                            net: c.net.clone(),
-                            gate: false,
+                            of,
+                            net: net.clone(),
+                            gate,
                         }),
                     ),
                     f,
                     &rail.net,
                     &["m1"],
                     &dirs,
-                    c.range,
+                    range,
                     || what,
-                    Some(c.cuts),
+                    Some(cuts),
                 );
                 for dir in toward {
-                    p.reach_row(c.of, &c.net, false, opposite(dir));
+                    p.reach_row(of, net, gate, opposite(dir));
                 }
             }
         }

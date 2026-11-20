@@ -1,0 +1,47 @@
+gf180 = pdk() == "gf180mcuD"
+
+layout(
+    frames = [
+        core := frame(
+            columns = [
+                left_end(pair, low, ground),
+                right_end(pair, low, ground),
+            ],
+            rows = [
+                pair := row("M1 M2", sd = "up"),
+                low := row("M0", sd = "down", when = gf180),
+                ground := rail("vss"),
+            ],
+        ),
+        second := frame(
+            columns = [
+                left_end(tail, ground2),
+                right_end(tail, ground2),
+            ],
+            rows = [
+                tail := row("M0", sd = "down"),
+                ground2 := rail("vss"),
+            ],
+            when = not gf180,
+        ),
+        last := frame(
+            columns = [
+                left_end(roof, load),
+                vdd := column("vdd", to = "top"),
+                right_end(roof, load),
+            ],
+            rows = [
+                roof := rail("vdd", vdd),
+                load := row("M3 M4", sd = "down"),
+            ],
+        ),
+    ],
+    align = "bottom",
+    straps = [
+        strap("vss", ground, ground2, layer = "m2", when = not gf180),
+    ],
+    statements = [
+        least_gap(core, last, 1000, when = gf180),
+        least_gap(second, last, 1000, when = not gf180),
+    ],
+)

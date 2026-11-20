@@ -115,7 +115,11 @@ impl Walker<'_, '_> {
     fn layout(&mut self, layout: &Layout) {
         self.optional(&layout.align);
         for frame in &layout.frames {
-            self.frame(&frame.thing);
+            // A frame that doesn't exist takes its entries with it, whose
+            // formulas aren't evaluated, as an entry's that doesn't exist.
+            if self.exists(&frame.thing.entry) {
+                self.frame(&frame.thing);
+            }
         }
         for strap in &layout.straps {
             self.strap(strap);
@@ -209,6 +213,7 @@ impl Walker<'_, '_> {
                 RailJoin::Column(_) => {}
                 RailJoin::Via(via) => self.optional(&via.thing.cuts),
                 RailJoin::Contacts(contacts) => self.optional(&contacts.cuts),
+                RailJoin::Gate(gate) => self.optional(&gate.cuts),
             }
         }
         self.optional(&rail.contact_rows);
@@ -350,6 +355,7 @@ fn walk_whens(layout: &Layout, visit: &mut impl FnMut(&When)) {
         }
     }
     for frame in &layout.frames {
+        entry(&frame.thing.entry);
         for column in &frame.thing.columns {
             if let ColumnsEntry::Column(column) = column {
                 entry(&column.thing.entry);

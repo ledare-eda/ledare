@@ -1272,8 +1272,8 @@ impl<'a> Checker<'a> {
              track in `rows` the nearest row above or below it, with only tracks between, and \
              a passive row of a neighbouring frame"
         } else {
-            "a rail's contacts are of the nearest row above or below it, with only tracks \
-             between"
+            "a rail's contacts and gate straps are of the nearest row above or below it, with \
+             only tracks between"
         };
         self.fail(
             range,
@@ -1544,12 +1544,23 @@ impl<'a> Checker<'a> {
                     if seen_column {
                         self.fail(
                             c.range,
-                            "a rail's `contacts` are written first, then its columns",
+                            "a rail's `contacts` and `gate` are written first, then its columns",
                         );
                     }
                     self.join_net(&rail.net, &c.net, c.range);
                     self.set(c.of, &c.net, false, c.range);
                     self.names_row(id, c.of.band, false, c.range);
+                }
+                RailJoin::Gate(g) => {
+                    if seen_column {
+                        self.fail(
+                            g.range,
+                            "a rail's `contacts` and `gate` are written first, then its columns",
+                        );
+                    }
+                    self.join_net(&rail.net, &g.net, g.range);
+                    self.set(g.of, &g.net, true, g.range);
+                    self.names_row(id, g.of.band, false, g.range);
                 }
             }
         }
