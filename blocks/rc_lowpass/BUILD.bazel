@@ -23,10 +23,10 @@ py_proto_library(
 )
 
 # The filter's own measurement type, the capacitance that its input
-# presents (input_capacitance.py).
+# presents (measurements/input_capacitance.py).
 proto_library(
     name = "input_capacitance_proto",
-    srcs = ["input_capacitance.proto"],
+    srcs = ["measurements/input_capacitance.proto"],
     deps = [
         "//ledare/quantity:quantity_proto",
         "//ledare/spec/measurements:roles_proto",
@@ -35,7 +35,7 @@ proto_library(
 
 ledare_measurement(
     name = "input_capacitance",
-    src = "input_capacitance.py",
+    src = "measurements/input_capacitance.py",
     parameters = ":input_capacitance_proto",
     result = ":input_capacitance_proto",
     deps = [
@@ -52,7 +52,7 @@ ledare_measurement(
 py_test(
     name = "input_capacitance_test",
     size = "small",
-    srcs = ["input_capacitance_test.py"],
+    srcs = ["measurements/input_capacitance_test.py"],
     data = [":input_capacitance_program"],
     deps = [
         ":input_capacitance_library",

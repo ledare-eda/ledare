@@ -961,11 +961,11 @@ py_test(
 )
 
 # The StrongARM's own measurement type, its decision threshold from three
-# stages of scans (decision_threshold.py), which reads its fixture, its
+# stages of scans (measurements/decision_threshold.py), which reads its fixture, its
 # stimulus and its decisions as the library's comparators' types do.
 proto_library(
     name = "decision_threshold_proto",
-    srcs = ["decision_threshold.proto"],
+    srcs = ["measurements/decision_threshold.proto"],
     deps = [
         "//ledare/quantity:quantity_proto",
         "//ledare/spec/measurements:roles_proto",
@@ -974,7 +974,7 @@ proto_library(
 
 ledare_measurement(
     name = "decision_threshold",
-    src = "decision_threshold.py",
+    src = "measurements/decision_threshold.py",
     parameters = ":decision_threshold_proto",
     result = ":decision_threshold_proto",
     deps = [
@@ -990,7 +990,7 @@ ledare_measurement(
 py_test(
     name = "decision_threshold_test",
     size = "small",
-    srcs = ["decision_threshold_test.py"],
+    srcs = ["measurements/decision_threshold_test.py"],
     deps = [
         ":decision_threshold_library",
         "//ledare/quantity",

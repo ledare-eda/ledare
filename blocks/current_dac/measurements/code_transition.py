@@ -22,9 +22,15 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from blocks.current_dac import code_transition_pb2
-from blocks.current_dac.code_transfer import check_code, codes, driven, high, levels
-from blocks.current_dac.code_transition_pb2 import CodeTransitionParameters
+from blocks.current_dac.measurements import code_transition_pb2
+from blocks.current_dac.measurements.code_transfer import (
+    check_code,
+    codes,
+    driven,
+    high,
+    levels,
+)
+from blocks.current_dac.measurements.code_transition_pb2 import CodeTransitionParameters
 from ledare import analysis
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.sim.simulator import Op, Tran

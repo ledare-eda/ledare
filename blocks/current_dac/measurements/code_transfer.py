@@ -20,7 +20,7 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from blocks.current_dac.code_transfer_pb2 import (
+from blocks.current_dac.measurements.code_transfer_pb2 import (
     CodeTransferParameters,
     TransferCurve,
 )

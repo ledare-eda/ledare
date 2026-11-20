@@ -1797,6 +1797,29 @@ names as arguments of the rule (a second statement beside the class's,
 unchecked); the description asked of the program when the runner first calls it
 (the checker reads a bench before anything runs).
 
+**A block's own measurement types live in its `measurements/`: each type's
+module, its proto and its tests, which the block's BUILD.bazel declares with
+their paths, as a block's parameters and requirements live in `parameters/` and
+`requirements/` without a BUILD file of their own.** A block's folder is then,
+at its top, its BUILD.bazel and README, its proto, its schematic, its layout,
+its `.bench` and `.spec` with their format test, the code that runs its bench
+(`bench_calls.py`, `characterize.py`) and the tests of the block and of its
+bench as a whole; and beside them `parameters/` and `requirements/`, its
+parameters' and its uses' files, and `measurements/`, its types, as Ledare's
+library types live in ledare/spec/measurements (the user's decision of
+2026-11-20, proposals/measurements.md, "The user's decisions", 6), so that the
+folder is taken in at a glance. The targets stay the block's package's,
+`//blocks/ota:amplifier_swing`, so that no bench's `deps` and no label change;
+the module is `blocks.ota.measurements.amplifier_swing`, a namespace package, as
+Python's directories are without an `__init__.py` here, which
+`ledare_measurement` derives from `src` and the spec of data records; a proto
+keeps the block's package, `blocks.ota`, so that its messages' full names, and
+the requests and reports that pack them by name, stay the same. *Rejected:* a
+package of its own, `//blocks/ota/measurements` (its labels would change, and
+the block's protos and its types' would be in two packages that depend on each
+other's); a type's files at the block's top (a block of several types, the
+current DAC's, mixes their six files with its own).
+
 **A type's modules are block code, which its purity test holds, as a block's
 code is held: `ledare_measurement` adds `<name>_purity` over its module, its own
 helpers (`srcs`) and every application's Python source that they carry in their

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from blocks.ota.amplifier_swing_pb2 import AmplifierSwingParameters
+from blocks.ota.measurements.amplifier_swing_pb2 import AmplifierSwingParameters
 from blocks.ota.ota_pb2 import TransferCurve
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.sim.simulator import Dc

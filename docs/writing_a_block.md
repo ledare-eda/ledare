@@ -22,6 +22,16 @@ blocks/inverter/
   requirements/gf180mcuD.txtpb
 ```
 
+The inverter's bench calls Ledare's types alone. A block that measures with a
+type of its own keeps it in `measurements/`, its module, its proto and its
+tests, as the RC low-pass keeps InputCapacitance:
+
+```text
+  measurements/input_capacitance.py
+  measurements/input_capacitance.proto
+  measurements/input_capacitance_test.py
+```
+
 ## Parameters
 
 The parameters are a proto message, so parameter files are type checked:
@@ -361,9 +371,9 @@ it, `inverter.py`, which the tests and other blocks' code import
 
 A new block writes its bench as data, `<block>.bench`: its fixtures, drawn, and
 its instances of measurement types, each a type of Ledare's library or of the
-block's own ([bench_format.md](bench_format.md),
-[measurement_types.md](measurement_types.md)), as the ported blocks do, the
-folded cascode's
+block's own, in its `measurements/` ([bench_format.md](bench_format.md),
+[measurement_types.md](measurement_types.md#declaring-it)), as the ported blocks
+do, the folded cascode's
 ([folded_cascode.bench](../blocks/folded_cascode/folded_cascode.bench)) among
 them. The blocks not yet ported write their benches in Python, which this
 section describes ([simulations.md](simulations.md)).
@@ -452,8 +462,9 @@ that one analysis cannot change a later analysis's integration method. Both
 options are part of the declared `Simulation` request.
 
 For switching and multi-code measurements, the current-steering DAC's
-measurement types, [CodeTransfer](../blocks/current_dac/code_transfer.py) and
-[CodeTransition](../blocks/current_dac/code_transition.py), and its
+measurement types,
+[CodeTransfer](../blocks/current_dac/measurements/code_transfer.py) and
+[CodeTransition](../blocks/current_dac/measurements/code_transition.py), and its
 [bench tests](../blocks/current_dac/current_dac_bench_test.py), which simulate
 its bench's instances through them, give reusable examples:
 

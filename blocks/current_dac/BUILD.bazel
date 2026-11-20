@@ -159,12 +159,12 @@ py_proto_library(
 )
 
 # The DAC's own measurement types (proposals/measurements.md, "Custom
-# types"): its code transfer, a testbench each code (code_transfer.py),
-# and an update of its code into its receiver (code_transition.py), each
+# types"): its code transfer, a testbench each code (measurements/code_transfer.py),
+# and an update of its code into its receiver (measurements/code_transition.py), each
 # driving its controls by code.
 proto_library(
     name = "code_transfer_proto",
-    srcs = ["code_transfer.proto"],
+    srcs = ["measurements/code_transfer.proto"],
     deps = [
         "//ledare/quantity:quantity_proto",
         "//ledare/spec/measurements:roles_proto",
@@ -173,7 +173,7 @@ proto_library(
 
 ledare_measurement(
     name = "code_transfer",
-    src = "code_transfer.py",
+    src = "measurements/code_transfer.py",
     parameters = ":code_transfer_proto",
     result = ":code_transfer_proto",
     deps = [
@@ -186,7 +186,7 @@ ledare_measurement(
 
 proto_library(
     name = "code_transition_proto",
-    srcs = ["code_transition.proto"],
+    srcs = ["measurements/code_transition.proto"],
     deps = [
         "//ledare/quantity:quantity_proto",
         "//ledare/spec/measurements:roles_proto",
@@ -195,7 +195,7 @@ proto_library(
 
 ledare_measurement(
     name = "code_transition",
-    src = "code_transition.py",
+    src = "measurements/code_transition.py",
     parameters = ":code_transition_proto",
     result = ":code_transition_proto",
     deps = [
@@ -213,7 +213,7 @@ ledare_measurement(
 py_test(
     name = "code_transfer_test",
     size = "small",
-    srcs = ["code_transfer_test.py"],
+    srcs = ["measurements/code_transfer_test.py"],
     deps = [
         ":code_transfer_library",
         ":code_transfer_py_pb2",
@@ -234,7 +234,7 @@ py_test(
 py_test(
     name = "code_transition_test",
     size = "small",
-    srcs = ["code_transition_test.py"],
+    srcs = ["measurements/code_transition_test.py"],
     deps = [
         ":code_transition_library",
         ":code_transition_py_pb2",

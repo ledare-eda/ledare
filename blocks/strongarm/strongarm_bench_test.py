@@ -13,8 +13,10 @@ from __future__ import annotations
 import unittest
 
 from blocks.strongarm import bench_calls, strongarm_parameters
-from blocks.strongarm.decision_threshold import DecisionThreshold
-from blocks.strongarm.decision_threshold_pb2 import DecisionThresholdParameters
+from blocks.strongarm.measurements.decision_threshold import DecisionThreshold
+from blocks.strongarm.measurements.decision_threshold_pb2 import (
+    DecisionThresholdParameters,
+)
 from blocks.strongarm.strongarm import strongarm
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in

@@ -25,10 +25,10 @@ py_proto_library(
 )
 
 # The stage's own measurement type, the converter's last period and what it
-# does to the stage (converter_period.py).
+# does to the stage (measurements/converter_period.py).
 proto_library(
     name = "converter_period_proto",
-    srcs = ["converter_period.proto"],
+    srcs = ["measurements/converter_period.proto"],
     deps = [
         "//ledare/quantity:quantity_proto",
         "//ledare/spec/measurements:roles_proto",
@@ -37,7 +37,7 @@ proto_library(
 
 ledare_measurement(
     name = "converter_period",
-    src = "converter_period.py",
+    src = "measurements/converter_period.py",
     parameters = ":converter_period_proto",
     result = ":converter_period_proto",
     deps = [
@@ -56,7 +56,7 @@ ledare_measurement(
 py_test(
     name = "converter_period_test",
     size = "small",
-    srcs = ["converter_period_test.py"],
+    srcs = ["measurements/converter_period_test.py"],
     data = [":converter_period_program"],
     deps = [
         ":converter_period_py_pb2",

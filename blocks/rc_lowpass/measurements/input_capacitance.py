@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from blocks.rc_lowpass.input_capacitance_pb2 import (
+from blocks.rc_lowpass.measurements.input_capacitance_pb2 import (
     InputCapacitanceParameters,
     InputCapacitanceResult,
 )

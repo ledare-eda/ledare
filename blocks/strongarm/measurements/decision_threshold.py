@@ -22,7 +22,7 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from blocks.strongarm.decision_threshold_pb2 import (
+from blocks.strongarm.measurements.decision_threshold_pb2 import (
     DecisionThresholdParameters,
     DecisionThresholdResult,
     DecisionThresholdState,

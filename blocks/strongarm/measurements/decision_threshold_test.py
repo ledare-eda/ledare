@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import unittest
 
-from blocks.strongarm.decision_threshold import (
+from blocks.strongarm.measurements.decision_threshold import (
     decision_bracket,
     offset_bracket,
     refined_bracket,

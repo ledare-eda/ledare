@@ -14,8 +14,8 @@ import math
 import unittest
 from collections.abc import Sequence
 
-from blocks.rc_lowpass.input_capacitance import InputCapacitance
-from blocks.rc_lowpass.input_capacitance_pb2 import (
+from blocks.rc_lowpass.measurements.input_capacitance import InputCapacitance
+from blocks.rc_lowpass.measurements.input_capacitance_pb2 import (
     InputCapacitanceParameters,
     InputCapacitanceResult,
 )

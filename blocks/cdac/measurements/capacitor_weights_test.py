@@ -15,8 +15,8 @@ import unittest
 
 import numpy as np
 
-from blocks.cdac.capacitor_weights import CapacitorWeights, nonlinearity
-from blocks.cdac.capacitor_weights_pb2 import (
+from blocks.cdac.measurements.capacitor_weights import CapacitorWeights, nonlinearity
+from blocks.cdac.measurements.capacitor_weights_pb2 import (
     CapacitorWeightsParameters,
     CapacitorWeightsResult,
 )

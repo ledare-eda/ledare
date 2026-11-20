@@ -16,8 +16,8 @@ from collections.abc import Sequence
 from dataclasses import replace
 
 from blocks.strongarm import bench_calls, strongarm_parameters
-from blocks.strongarm.decision_threshold import DecisionThreshold
-from blocks.strongarm.decision_threshold_pb2 import DecisionThresholdResult
+from blocks.strongarm.measurements.decision_threshold import DecisionThreshold
+from blocks.strongarm.measurements.decision_threshold_pb2 import DecisionThresholdResult
 from blocks.strongarm.strongarm import strongarm
 from blocks.strongarm.strongarm_layout import strongarm_layout
 from ledare.circuit import circuit_pb2

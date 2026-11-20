@@ -19,10 +19,10 @@ while the clock is low. `outp` ends high when `inp` is above `inn`.
   clkb on time and late, ComparatorOffset, which steps the input difference, and
   RegenerationOffset, which finds the offset from where the latch's regeneration
   starts, for what a gradient across the die changes it by, both at half the
-  supply, and its own DecisionThreshold (`decision_threshold.py`), which
-  brackets its threshold in three stages of scans. Timing, reset level, energy
-  and offset figures are quantities in s, V and J; threshold brackets expose
-  their endpoints, midpoint and half-width in V.
+  supply, and its own DecisionThreshold (`measurements/decision_threshold.py`),
+  which brackets its threshold in three stages of scans. Timing, reset level,
+  energy and offset figures are quantities in s, V and J; threshold brackets
+  expose their endpoints, midpoint and half-width in V.
 - `strongarm_layout.py`: the layout, `strongarm_layout`, the plain pair routed
   from a routing picture ([pictures.md](../../docs/pictures.md)), drawn to abut
   its neighbours, its inputs' pins where a SAR ADC's DAC meets them; see
