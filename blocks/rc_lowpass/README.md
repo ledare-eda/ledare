@@ -26,27 +26,27 @@ capacitor.
   of 0 V and 1 V of AC, of which a LowPassResponse, the library's, reads the
   response from a hundredth of the target cutoff to a hundred times it, 50
   points a decade, its gain at the start and its bandwidth, where it has fallen
-  3 dB; and an InputCapacitance, the filter's own type (`input_capacitance.py`),
-  at a hundredth of the target cutoff: the imaginary part of the current into
-  the input, per volt of its source, over 2πf. The spec holds the cutoff, the
-  bandwidth, within 15 % of the target the dimensions were chosen for, over
-  corners and temperatures, and the passband gain at 0 dB. Corners vary only the
-  transistors, so the spread is that of temperature. The type gives the gain in
-  V/V, and the spec holds it within 0.05 dB of 0 dB, so that `expect` records it
-  in dB, as its Python spec did. The filter is passive: what it costs what
-  drives it is the capacitance that its input presents, which a driver charges
-  every time it moves the input. No use gives it a budget, so that capacitance
-  may be at most a quarter more than it was when the limit was set, 816 fF
-  before layout and 858 fF after on SKY130, 817 and 826 fF on GF180MCU, and the
-  cell's area at most a quarter more than its 696 µm² on SKY130 and 599 µm² on
-  GF180MCU. The capacitance is at least that of the capacitor's plates alone at
-  the PDK's 2 fF/µm², 800 fF, without their edges or the wiring: a floor that
-  checks the measurement (the sign of the source's current, the frequency)
-  rather than a requirement. Before the switch, the runner's check on each PDK,
-  before layout and after it, was the Python check's, record by record, none
-  moved; its Python bench read the passband gain of the cutoff's analysis first,
-  as the type does, rather than of an analysis of its own, so that both planned
-  the same requests
+  3 dB; and an InputCapacitance, the filter's own type
+  (`measurements/input_capacitance.py`), at a hundredth of the target cutoff:
+  the imaginary part of the current into the input, per volt of its source, over
+  2πf. The spec holds the cutoff, the bandwidth, within 15 % of the target the
+  dimensions were chosen for, over corners and temperatures, and the passband
+  gain at 0 dB. Corners vary only the transistors, so the spread is that of
+  temperature. The type gives the gain in V/V, and the spec holds it within 0.05
+  dB of 0 dB, so that `expect` records it in dB, as its Python spec did. The
+  filter is passive: what it costs what drives it is the capacitance that its
+  input presents, which a driver charges every time it moves the input. No use
+  gives it a budget, so that capacitance may be at most a quarter more than it
+  was when the limit was set, 816 fF before layout and 858 fF after on SKY130,
+  817 and 826 fF on GF180MCU, and the cell's area at most a quarter more than
+  its 696 µm² on SKY130 and 599 µm² on GF180MCU. The capacitance is at least
+  that of the capacitor's plates alone at the PDK's 2 fF/µm², 800 fF, without
+  their edges or the wiring: a floor that checks the measurement (the sign of
+  the source's current, the frequency) rather than a requirement. Before the
+  switch, the runner's check on each PDK, before layout and after it, was the
+  Python check's, record by record, none moved; its Python bench read the
+  passband gain of the cutoff's analysis first, as the type does, rather than of
+  an analysis of its own, so that both planned the same requests
   ([proposals/measurements.md](../../docs/proposals/measurements.md), step 6).
 - `requirements/`: what a use requires on each PDK, which the spec reads: the
   limits on the cutoff's error, the capacitance and the area

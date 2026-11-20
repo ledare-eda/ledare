@@ -18,7 +18,7 @@ from __future__ import annotations
 import unittest
 from collections.abc import Sequence
 
-from blocks.buck_stage.converter_period_pb2 import (
+from blocks.buck_stage.measurements.converter_period_pb2 import (
     ConverterPeriodParameters,
     ConverterPeriodResult,
 )

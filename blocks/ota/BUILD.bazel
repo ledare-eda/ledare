@@ -176,10 +176,10 @@ py_proto_library(
 )
 
 # The OTA's own measurement type, its open-loop transfer curve
-# (amplifier_swing.py), whose result is ota.proto's TransferCurve.
+# (measurements/amplifier_swing.py), whose result is ota.proto's TransferCurve.
 proto_library(
     name = "amplifier_swing_proto",
-    srcs = ["amplifier_swing.proto"],
+    srcs = ["measurements/amplifier_swing.proto"],
     deps = [
         "//ledare/quantity:quantity_proto",
         "//ledare/spec/measurements:roles_proto",
@@ -188,7 +188,7 @@ proto_library(
 
 ledare_measurement(
     name = "amplifier_swing",
-    src = "amplifier_swing.py",
+    src = "measurements/amplifier_swing.py",
     parameters = ":amplifier_swing_proto",
     result = ":ota_proto",
     deps = [
@@ -205,7 +205,7 @@ ledare_measurement(
 py_test(
     name = "amplifier_swing_test",
     size = "small",
-    srcs = ["amplifier_swing_test.py"],
+    srcs = ["measurements/amplifier_swing_test.py"],
     deps = [
         ":amplifier_swing_library",
         ":amplifier_swing_py_pb2",

@@ -9,12 +9,12 @@ import unittest
 
 import numpy as np
 
-from blocks.current_dac.code_transfer import (
+from blocks.current_dac.measurements.code_transfer import (
     CodeTransfer,
     levels,
     transfer_curve,
 )
-from blocks.current_dac.code_transfer_pb2 import (
+from blocks.current_dac.measurements.code_transfer_pb2 import (
     CodeTransferParameters,
     TransferCurve,
 )

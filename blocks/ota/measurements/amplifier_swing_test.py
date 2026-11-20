@@ -18,8 +18,8 @@ import unittest
 
 import numpy as np
 
-from blocks.ota.amplifier_swing import AmplifierSwing
-from blocks.ota.amplifier_swing_pb2 import AmplifierSwingParameters
+from blocks.ota.measurements.amplifier_swing import AmplifierSwing
+from blocks.ota.measurements.amplifier_swing_pb2 import AmplifierSwingParameters
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in

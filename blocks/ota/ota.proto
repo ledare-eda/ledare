@@ -174,7 +174,7 @@ message OtaLowOffsetRequirements {
 
 // The open-loop DC transfer curve, with `inn` at the common mode: the
 // result of the OTA's own measurement type, AmplifierSwing
-// (amplifier_swing.py), whose figures are quantities (ledare.Quantity),
+// (measurements/amplifier_swing.py), whose figures are quantities (ledare.Quantity),
 // which a spec's expectation converts into its limit's unit.
 message TransferCurve {
   // The input differences (inp - inn) and the output's voltages, in volts:

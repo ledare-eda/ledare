@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from blocks.buck_stage.converter_period_pb2 import (
+from blocks.buck_stage.measurements.converter_period_pb2 import (
     ConverterPeriodParameters,
     ConverterPeriodResult,
 )

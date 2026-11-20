@@ -25,13 +25,14 @@ and rings it.
   and supplies, and the cell's area; and its activity, the converter switching.
   `buck_stage_format_test.rs` holds both files to their canonical text and
   checks them against the block's messages, its types and its ports.
-- `converter_period.py`, its schemas in `converter_period.proto`:
-  ConverterPeriod, the stage's own measurement type, the converter's last period
-  of a transient from both switches off and the inductor without current: how
-  far `lx` falls below `vss` and rises above the supply, the energy that the
-  period loses, and the inductor's average and least currents and its drift from
-  the period before. `converter_period_test.py` runs it on an ideal converter
-  whose figures its circuit gives.
+- `measurements/`: `converter_period.py`, its schemas in
+  `converter_period.proto`: ConverterPeriod, the stage's own measurement type,
+  the converter's last period of a transient from both switches off and the
+  inductor without current: how far `lx` falls below `vss` and rises above the
+  supply, the energy that the period loses, and the inductor's average and least
+  currents and its drift from the period before.
+  `measurements/converter_period_test.py` runs it on an ideal converter whose
+  figures its circuit gives.
 - `buck_stage.stk`: the layout's stick diagram, MP's fingers in two rows either
   side of the tap of their n-well, as the power switch's, and MN's in a row in a
   guard ring of the substrate's taps, on gf180mcuD in a second ring of n-well

@@ -18,17 +18,18 @@ substrate, which the top plate's parasitic capacitance is to.
   ratios set its linearity (see "Matching helpers and overrides" in
   `docs/intents.md` and "Blocks declare their groups at the levels their targets
   ask for" in `docs/decisions/blocks.md`).
-- `cdac.bench` and its type, CapacitorWeights (`capacitor_weights.py`): each
-  bit's weight, the fraction of a step on its bottom plate that reaches the
-  floating top plate, C_k / (C_total + C_parasitic), and from the weights the
-  DAC's DNL and INL (from the line through the end points) and gain. One AC
-  simulation gives every weight: with the top plate driven and the bottom plates
-  at AC ground, a bit's weight is the ratio of its bottom plate's current to the
-  top plate's, which by reciprocity is the divider's ratio. Measured bit by bit
-  as a divider (one bottom plate driven, the top plate to ground through an
-  inductor), the weights agree within 2e-11, before and after layout. Gain is a
-  quantity in V/V, capacitances in F, and DNL and INL are lists of quantities in
-  LSB, by the code, with separate magnitudes for systematic limits.
+- `cdac.bench` and its type, CapacitorWeights
+  (`measurements/capacitor_weights.py`): each bit's weight, the fraction of a
+  step on its bottom plate that reaches the floating top plate, C_k / (C_total +
+  C_parasitic), and from the weights the DAC's DNL and INL (from the line
+  through the end points) and gain. One AC simulation gives every weight: with
+  the top plate driven and the bottom plates at AC ground, a bit's weight is the
+  ratio of its bottom plate's current to the top plate's, which by reciprocity
+  is the divider's ratio. Measured bit by bit as a divider (one bottom plate
+  driven, the top plate to ground through an inductor), the weights agree within
+  2e-11, before and after layout. Gain is a quantity in V/V, capacitances in F,
+  and DNL and INL are lists of quantities in LSB, by the code, with separate
+  magnitudes for systematic limits.
 - `cdac.spec`: without mismatch, |DNL| and |INL| at most 0.05 LSB and a gain of
   at least 0.97; with mismatch, the 3-sigma spread of DNL and INL, at the code
   where it is largest over 50 Monte Carlo samples, at most 0.25 LSB. Only at the
@@ -80,16 +81,17 @@ The bench and spec are data, `cdac.bench` and `cdac.spec`
 checks they recorded the same, record by record, before layout and after it on
 both PDKs, and on the same solver requests
 ([proposals/measurements.md](../../docs/proposals/measurements.md), step 6). Its
-instance is of the array's own type, CapacitorWeights (`capacitor_weights.py`):
-one AC point of a fixture that drives the top plate and holds each bottom plate
-by a source of its own, LSB first, then the dummy's. Its DNL is by the code,
-code 0's 0, as no step reaches it, so that `every(weights.dnl_magnitude[1:])`
-holds every step, each by the code that it reaches, as the Python's
-`every(..., start=1)` named them, and `every(3 * sigma(weights.dnl[1:]))` each
-step's spread. Its fixture draws the five bits that both PDKs' parameters have,
-`DUT([top] [b0] ... [bd] [vss])`, where the Python bench bound the plates from
-the DUT's pins: a variant of other `bits` is refused by its check, its DUT's
-ports not the drawing's, until its drawing and its plates change.
+instance is of the array's own type, CapacitorWeights
+(`measurements/capacitor_weights.py`): one AC point of a fixture that drives the
+top plate and holds each bottom plate by a source of its own, LSB first, then
+the dummy's. Its DNL is by the code, code 0's 0, as no step reaches it, so that
+`every(weights.dnl_magnitude[1:])` holds every step, each by the code that it
+reaches, as the Python's `every(..., start=1)` named them, and
+`every(3 * sigma(weights.dnl[1:]))` each step's spread. Its fixture draws the
+five bits that both PDKs' parameters have, `DUT([top] [b0] ... [bd] [vss])`,
+where the Python bench bound the plates from the DUT's pins: a variant of other
+`bits` is refused by its check, its DUT's ports not the drawing's, until its
+drawing and its plates change.
 
 ## Layout
 

@@ -32,18 +32,18 @@ import numpy as np
 from google.protobuf import text_format
 
 from blocks.current_dac import bench_calls, current_dac_parameters
-from blocks.current_dac.code_transfer import CodeTransfer
-from blocks.current_dac.code_transfer_pb2 import TransferCurve
-from blocks.current_dac.code_transition import MAX_STEP_S
-from blocks.current_dac.code_transition import CodeTransition as Transition
-from blocks.current_dac.code_transition_pb2 import (
-    CodeTransition,
-    CodeTransitionParameters,
-)
 from blocks.current_dac.current_dac import current_dac
 from blocks.current_dac.current_dac_pb2 import (
     CurrentDacParameters,
     CurrentDacRequirements,
+)
+from blocks.current_dac.measurements.code_transfer import CodeTransfer
+from blocks.current_dac.measurements.code_transfer_pb2 import TransferCurve
+from blocks.current_dac.measurements.code_transition import MAX_STEP_S
+from blocks.current_dac.measurements.code_transition import CodeTransition as Transition
+from blocks.current_dac.measurements.code_transition_pb2 import (
+    CodeTransition,
+    CodeTransitionParameters,
 )
 from ledare import parameters
 from ledare.circuit import external_spice

@@ -26,7 +26,7 @@ simulates, and the program that answers its calls.""",
 `ledare.measurements.Description` (description.proto): its parameters' and
 result's messages' full names and their files, whether it searches and in
 how many stages at most, and its roles.""",
-        "module": """The module that defines it, "blocks.ota.amplifier_swing",
+        "module": """The module that defines it, "blocks.ota.measurements.amplifier_swing",
 whose attribute of its description's `type` is its class, which a sweep
 answers its calls through in process (`program.respond`).""",
         "name": """Its name, as a bench calls it: `ledare_measurement`'s

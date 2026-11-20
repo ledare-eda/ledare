@@ -19,8 +19,8 @@ from pathlib import Path
 from google.protobuf import text_format
 
 from blocks.strongarm import bench_calls, characterize_pb2, strongarm_parameters
-from blocks.strongarm.decision_threshold import DecisionThreshold
-from blocks.strongarm.decision_threshold_pb2 import (
+from blocks.strongarm.measurements.decision_threshold import DecisionThreshold
+from blocks.strongarm.measurements.decision_threshold_pb2 import (
     DecisionThresholdParameters,
     DecisionThresholdResult,
 )

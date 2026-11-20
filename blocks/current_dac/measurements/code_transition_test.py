@@ -11,17 +11,17 @@ import unittest
 
 import numpy as np
 
-from blocks.current_dac.code_transfer import levels
-from blocks.current_dac.code_transition import (
+from blocks.current_dac.measurements.code_transfer import levels
+from blocks.current_dac.measurements.code_transition import (
     MAX_STEP_S,
     CodeTransition,
     code_transition,
     edges,
 )
-from blocks.current_dac.code_transition_pb2 import (
+from blocks.current_dac.measurements.code_transition_pb2 import (
     CodeTransition as Transition,
 )
-from blocks.current_dac.code_transition_pb2 import (
+from blocks.current_dac.measurements.code_transition_pb2 import (
     CodeTransitionParameters,
 )
 from ledare.circuit import circuit_pb2

@@ -148,11 +148,11 @@ The bench and spec are data, `current_dac.bench` and `current_dac.spec`
 checks they recorded the same, record by record, before layout and after it on
 both PDKs, and on the same solver requests
 ([proposals/measurements.md](../../docs/proposals/measurements.md), step 6). Its
-instances are of the DAC's own types: CodeTransfer (`code_transfer.py`), a
-testbench a code, whose controls it drives at each code's levels, and
-CodeTransition (`code_transition.py`), whose controls it drives from code to
-code, against the final code's operating point
-([decisions/specs.md](../../docs/decisions/specs.md#measurement-types),
+instances are of the DAC's own types: CodeTransfer
+(`measurements/code_transfer.py`), a testbench a code, whose controls it drives
+at each code's levels, and CodeTransition (`measurements/code_transition.py`),
+whose controls it drives from code to code, against the final code's operating
+point ([decisions/specs.md](../../docs/decisions/specs.md#measurement-types),
 "CurrentSettling is no library type: ..."). Its tables choose the outputs'
 levels by the output case and the codes by the transition,
 `{0: lowest, 1: middle, ...}[condition()["output_case"]]`, and its expectations

@@ -2,8 +2,8 @@
 instances as its spec's tests call them, at the nominal corner and
 temperature, each run alone by its type (bench_calls.py), as the spec
 measures it or with a finer step, another integration or other samples.
-The types' arithmetic and plans are their own tests' (code_transfer_test.py,
-code_transition_test.py)."""
+The types' arithmetic and plans are their own tests' (measurements/code_transfer_test.py,
+measurements/code_transition_test.py)."""
 
 from __future__ import annotations
 
@@ -12,17 +12,17 @@ import unittest
 import numpy as np
 
 from blocks.current_dac import bench_calls, current_dac_parameters
-from blocks.current_dac.code_transfer import CodeTransfer, levels
-from blocks.current_dac.code_transfer_pb2 import (
+from blocks.current_dac.current_dac import current_dac
+from blocks.current_dac.measurements.code_transfer import CodeTransfer, levels
+from blocks.current_dac.measurements.code_transfer_pb2 import (
     CodeTransferParameters,
     TransferCurve,
 )
-from blocks.current_dac.code_transition import CodeTransition as Transition
-from blocks.current_dac.code_transition_pb2 import (
+from blocks.current_dac.measurements.code_transition import CodeTransition as Transition
+from blocks.current_dac.measurements.code_transition_pb2 import (
     CodeTransition,
     CodeTransitionParameters,
 )
-from blocks.current_dac.current_dac import current_dac
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.sim.simulator import Op

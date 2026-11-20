@@ -166,10 +166,10 @@ py_proto_library(
 # The array's own measurement type (proposals/measurements.md, "Custom
 # types"): its bits' weights, by reciprocity, from one AC analysis of a
 # fixture that drives its top plate and holds each bottom plate, and the
-# DNL, INL and gain that they make (capacitor_weights.py).
+# DNL, INL and gain that they make (measurements/capacitor_weights.py).
 proto_library(
     name = "capacitor_weights_proto",
-    srcs = ["capacitor_weights.proto"],
+    srcs = ["measurements/capacitor_weights.proto"],
     deps = [
         "//ledare/quantity:quantity_proto",
         "//ledare/spec/measurements:roles_proto",
@@ -178,7 +178,7 @@ proto_library(
 
 ledare_measurement(
     name = "capacitor_weights",
-    src = "capacitor_weights.py",
+    src = "measurements/capacitor_weights.py",
     parameters = ":capacitor_weights_proto",
     result = ":capacitor_weights_proto",
     deps = [
@@ -195,7 +195,7 @@ ledare_measurement(
 py_test(
     name = "capacitor_weights_test",
     size = "small",
-    srcs = ["capacitor_weights_test.py"],
+    srcs = ["measurements/capacitor_weights_test.py"],
     data = [":capacitor_weights_program"],
     deps = [
         ":capacitor_weights_library",

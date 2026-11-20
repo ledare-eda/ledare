@@ -693,7 +693,7 @@ action.
 | OutputCompliance | mirror_bank `output_curve` | The band around half the sweep in which an output's current stays; one user |
 | AmplifierSwing | ota `transfer_curve` | Where the open-loop gain is at least half its peak; one user |
 | InputCapacitance | rc_lowpass `input_capacitance` | The imaginary part of the input's current over 2πf; one user |
-| DecisionThreshold | strongarm `decision_threshold` | Three stages of scans, a bracket in the sources' difference; one user (blocks/strongarm/decision_threshold.py), its fixture, stimulus and decisions the library's comparators' |
+| DecisionThreshold | strongarm `decision_threshold` | Three stages of scans, a bracket in the sources' difference; one user (blocks/strongarm/measurements/decision_threshold.py), its fixture, stimulus and decisions the library's comparators' |
 
 ## Steps
 
@@ -1887,14 +1887,15 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    budgets hold a supply's wiring, `holds = "SUPPLY_WIRING"`; its gates are
    pulses, which its bench's formulas time from its requirements as its Python's
    `timing` timed them; and its switching is its own type, ConverterPeriod
-   (blocks/buck_stage/converter_period.py), the transient of `periods` periods
-   of the converter around the stage and its last, read as its Python bench read
-   it, the same operations in their order. Its activity is the converter
-   switching, 12 periods at steps of an edge. The format lacked nothing for it.
-   Its Python's `timing` refused a duty cycle and a dead time that leave the low
-   side's gate no more than an edge, whose pulse's width, `low - edge`, the
-   runner refuses as it isn't more than 0, where it builds the fixture, as it
-   refuses every pulse's times that ngspice would replace, built for this port
+   (blocks/buck_stage/measurements/converter_period.py), the transient of
+   `periods` periods of the converter around the stage and its last, read as its
+   Python bench read it, the same operations in their order. Its activity is the
+   converter switching, 12 periods at steps of an edge. The format lacked
+   nothing for it. Its Python's `timing` refused a duty cycle and a dead time
+   that leave the low side's gate no more than an edge, whose pulse's width,
+   `low - edge`, the runner refuses as it isn't more than 0, where it builds the
+   fixture, as it refuses every pulse's times that ngspice would replace, built
+   for this port
    ([decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs),
    "A source's waveform in a transient that its bench fixes is its fixture's,
    ..."). At the switch its reports and tables were the same bytes, and no
@@ -2101,7 +2102,11 @@ requests and rerun simulations (the user's decision of 2026-11-18).
     user's decision of 2026-11-18).
 06. **Where a custom type lives** is decided: in any package, declared by
     `ledare_measurement` and named by a bench's `deps` (the user's decision of
-    2026-11-18), with its schemas (5).
+    2026-11-18), with its schemas (5); a block's own types in its
+    `measurements/`, each type's module, proto and tests, declared in the
+    block's BUILD.bazel, as Ledare's library types live in
+    ledare/spec/measurements (the user's decision of 2026-11-20; specs.md, "A
+    block's own measurement types live in its `measurements/`, ...").
 07. **A spec names a measurement instance by its name in the bench alone,**
     decided: every variant is an instance of its own, as the folded cascode's
     open loop at its low and high outputs, `open_loop_low` and `open_loop_high`,

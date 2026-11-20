@@ -24,12 +24,13 @@ mirrors the bias current fed into `ibias` through the diode-connected M6,
   (`loop`, a LoopGain, T / (1 - T) of the follower's response T), from which the
   specs read the unity-gain frequency and the phase margin; and the open-loop DC
   transfer curve (`transfer_curve`, an AmplifierSwing, the OTA's own measurement
-  type, `amplifier_swing.py`, whose test, `amplifier_swing_test.py`, holds its
-  arithmetic on a curve of its own), for the output range over which it still
-  amplifies. Each figure is a quantity, the gain a magnitude in V/V, which the
-  specs hold to the requirements' limits, in dB for the gain, as their reports
-  record it. `nominal_offset` is the offset at the nominal condition, from which
-  the low-offset spec's drift is the offset's departure, scaled with the supply.
+  type, `measurements/amplifier_swing.py`, whose test, `amplifier_swing_test.py`
+  beside it, holds its arithmetic on a curve of its own), for the output range
+  over which it still amplifies. Each figure is a quantity, the gain a magnitude
+  in V/V, which the specs hold to the requirements' limits, in dB for the gain,
+  as their reports record it. `nominal_offset` is the offset at the nominal
+  condition, from which the low-offset spec's drift is the offset's departure,
+  scaled with the supply.
 - `ota.stk`: the layout, which `ota_fast` draws too: the rows and their routing
   as a [stick diagram](../../docs/stick_format.md), which the build draws in its
   actions (see [Layout](#layout)). `ota_layout_test.py` checks that the cells

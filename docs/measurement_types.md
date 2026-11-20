@@ -5,10 +5,11 @@ simulates of a fixture, and how it reads its figures from the results. A bench
 in data is its fixtures and its instances of types, each a type, a fixture, the
 bindings of the type's roles to the fixture's nets and elements, and the type's
 parameters ([proposals/measurements.md](proposals/measurements.md)). Ledare's
-library of types is in `ledare/spec/measurements`; a block declares a type of
-its own in its package, as the OTA declares AmplifierSwing
-(`blocks/ota/amplifier_swing.py`) and the RC low-pass InputCapacitance
-(`blocks/rc_lowpass/input_capacitance.py`). A type follows the decisions of
+library of types is in `ledare/spec/measurements`; a block's own types are in
+its `measurements/` directory, as the OTA's AmplifierSwing
+(`blocks/ota/measurements/amplifier_swing.py`) and the RC low-pass's
+InputCapacitance (`blocks/rc_lowpass/measurements/input_capacitance.py`), and
+declared in its package (below). A type follows the decisions of
 [decisions/specs.md, Measurement types](decisions/specs.md#measurement-types).
 
 Until the runner of benches in data is built, today's Python benches
@@ -200,7 +201,8 @@ DAC's step leaves on them otherwise, and gives both outputs' reset levels,
 them (see "The comparators' types read one kind of fixture, ..." in
 [decisions/specs.md](decisions/specs.md#measurement-types)). A block's own type
 of such a fixture calls them too, as the StrongARM's DecisionThreshold
-(`blocks/strongarm/decision_threshold.py`) reads its scans' decisions.
+(`blocks/strongarm/measurements/decision_threshold.py`) reads its scans'
+decisions.
 
 ## A search of several stages
 
@@ -224,12 +226,24 @@ are refused.
 
 ## Declaring it
 
+A block's own type goes in its `measurements/` directory: its module, its proto
+and its tests, as `measurements/amplifier_swing.py`,
+`measurements/amplifier_swing.proto` and `measurements/amplifier_swing_test.py`.
+The directory has no BUILD file, as `parameters/` and `requirements/` have none:
+the block's BUILD.bazel declares the type, its proto and its tests with their
+paths, so that its labels are the package's, `//blocks/ota:amplifier_swing`. Its
+module is `blocks.ota.measurements.amplifier_swing`, a namespace package, as the
+directory needs no `__init__.py`, and its proto keeps the block's package,
+`blocks.ota`. A test that holds the block's bench as a whole stays beside the
+bench (see "A block's own measurement types live in its `measurements/`, ..." in
+[decisions/specs.md](decisions/specs.md#measurement-types)).
+
 ```python
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
 
 proto_library(
     name = "amplifier_swing_proto",
-    srcs = ["amplifier_swing.proto"],
+    srcs = ["measurements/amplifier_swing.proto"],
     deps = [
         "//ledare/quantity:quantity_proto",
         "//ledare/spec/measurements:roles_proto",
@@ -238,7 +252,7 @@ proto_library(
 
 ledare_measurement(
     name = "amplifier_swing",
-    src = "amplifier_swing.py",
+    src = "measurements/amplifier_swing.py",
     parameters = ":amplifier_swing_proto",
     result = ":ota_proto",
     deps = [
