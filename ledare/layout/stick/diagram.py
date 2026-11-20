@@ -12,10 +12,12 @@ here, whose outputs are build outputs that a target shows
 1. `declarations`: Stick's front end, `stick_declarations`, which reads
    the diagram, evaluates it in the variant and writes the rows'
    declarations and the statements that the rows draw by;
-2. `rows` (`place`): the rows placed from those declarations, through the rows'
-   crate, with the inputs that rows/inputs.py computes from the
-   schematic's intents and the statements (`Layout.place_declarations`),
-   whose placed rows (rows/placed.proto's `Rows`) are written;
+2. `rows`: the rows placed from those declarations by a program of
+   Rust's, `place_rows` (ledare/layout/rows/place_rows.rs), which runs no
+   Python: through the rows' crate, with the inputs that the rows' inputs'
+   crate derives from the schematic's intents and the statements, as
+   `place` places them here (`Layout.place_declarations`), and writes the
+   placed rows (rows/placed.proto's `Rows`);
 3. `expand`: Stick's expansion, `stick_expand`, on those rows: the graph,
    its statements, the cell's abutting edges, its pins' places and each
    name's provenance;
@@ -251,7 +253,8 @@ def place(
     statements: Statements,
     block: str,
 ) -> NativeRows:
-    """Steps 2 and 4: the rows that `declared` declares placed on `layout`,
+    """Step 4, and step 2 where a tool runs the steps in its process
+    (`drawn`): the rows that `declared` declares placed on `layout`,
     as `Layout.place_declarations` places them, after the statements that
     the rows draw by, `statements`, and the parameters' matched devices
     that keep their layers' least enclosures are stated. A block on a
@@ -262,7 +265,8 @@ def place(
     pins' places in two fields (`stated_pins`), before anything is placed.
     The rows' errors are a DiagramError at the stage `placement`, each
     naming the diagram's line that declares the row
-    (`Declaration.source`)."""
+    (`Declaration.source`). The build's step 2, `place_rows`, places
+    them and refuses the parameters alike, in these words."""
     stated_pins(parameters, block)
     if parameters_single_cuts(parameters):
         raise LayoutError(
@@ -534,8 +538,9 @@ def drawn(
 ) -> Layout:
     """`layout` drawn from `diagram` in `variant`, the four steps run one
     after another in `work`, as a tool draws at parameters that no target
-    declares: the same steps as the build's actions, the rows placed once
-    for the expansion and the lowering both."""
+    declares: the same steps as the build's actions, but the rows placed
+    once, here, for the expansion and the lowering both, as `place_rows`
+    places them through the same Rust."""
     declared, statements = work / "declarations.binpb", work / "statements.binpb"
     declarations(programs, diagram, variant, declared, statements)
     native = place(

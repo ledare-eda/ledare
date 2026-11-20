@@ -1,12 +1,13 @@
 # Proposal: procedural layouts in Starlark
 
-Status: proposed, decided; steps 1, 2a and 2b are built: what the hosts share,
-the crate `procedural_host` (ledare/procedural/), on which the schematic's host
+Status: proposed, decided; steps 1 and 2 are built: what the hosts share, the
+crate `procedural_host` (ledare/procedural/), on which the schematic's host
 runs; the rows' request and pairs' check in Rust, the crate `rows_inputs`
-(ledare/layout/rows/inputs.rs), which rows/inputs.py calls; and `Layout.state`'s
+(ledare/layout/rows/inputs.rs), which rows/inputs.py calls; `Layout.state`'s
 check, `statements::state_problem` (ledare/layout/state.rs), which
-`Layout.state` and `Snapshot.state` call through `_core`. The user settled every
-question that the proposal left open on 2026-11-19, as
+`Layout.state` and `Snapshot.state` call through `_core`; and Stick's rows step,
+`place_rows` (ledare/layout/rows/place_rows.rs), a program of Rust's. The user
+settled every question that the proposal left open on 2026-11-19, as
 [The user's decisions](#the-users-decisions) records, each with its reason.
 
 ## Why
@@ -1150,8 +1151,8 @@ host's outputs, as `name_<pdk>_stick` shows Stick's steps'.
     of [What it changes of the decisions](#what-it-changes-of-the-decisions)
     that the steps before haven't edited. Done when they say what the code does.
 
-Steps 1 and 2 are independent; 3 needs both, 4 needs 3, and the ports need 4.
-Steps 5a and 6a may land any time before their ports.
+Steps 1 and 2 are independent; 2c needs 2a and 2b, 3 needs 1 and 2, 4 needs 3,
+and the ports need 4. Steps 5a and 6a may land any time before their ports.
 
 ## Step 2 in detail
 
@@ -1293,11 +1294,18 @@ As built:
 `rows_inputs_rust`, reads what `stick_layout rows` reads, the declarations, the
 rows' statements, the parameters with their descriptors, the circuit and the
 PDK's descriptor, and writes the placed rows; it refuses what `diagram.place`
-refuses of the parameters (single cuts, two fields of stated pins) in its words,
-and states their least enclosures before the diagram's statements, as
-`diagram.place` does. `LedareStickRows` runs it; `stick_layout rows` goes. Done
-when `stick_chain_test` and every diagram block's drawing pass, the drawing
-step's comparison holding the rows, byte for byte. The declarations' and the
+refuses of the parameters (single cuts, two fields of stated pins, a pin's place
+that is no whole number of nm, a statement that its own check refuses) in its
+words, and states their least enclosures before the diagram's statements, as
+`diagram.place` does. Each stating runs `Layout.state`'s check, 2b's
+`statements::state_problem`, on an empty layout (no rows, nothing drawn, no
+lowering), the parameters' least enclosures and then the diagram's statements,
+as `diagram.place` states them, so that what it refuses of them stands at the
+rows step in its words, not at the drawing's; 2c so depends on 2b as well as 2a.
+`LedareStickRows` runs it; `stick_layout rows` goes. Done when
+`stick_chain_test` and every diagram block's drawing pass, the drawing step's
+comparison holding the rows, byte for byte, and a fixture holds a refusal of the
+parameters' least enclosures at the rows step. The declarations' and the
 expansion's steps still run their Rust programs through stick_layout.py, which
 they need no Python for either; this proposal doesn't ask it.
 

@@ -55,6 +55,9 @@ fn of_two_shortest_that_tie_the_even() {
     assert_eq!(repr(2227192530308166.0 + 0.25), "2227192530308166.2");
     assert_eq!(repr(2227192530308166.0 + 0.75), "2227192530308166.8");
     assert_eq!(repr(-(2227192530308166.0 + 0.25)), "-2227192530308166.2");
+    // 2**-25: ...3125 is as near ...312 as ...313, in an exponent's form.
+    assert_eq!(format!("{:e}", 2f64.powi(-25)), "2.9802322387695313e-8");
+    assert_eq!(repr(2f64.powi(-25)), "2.9802322387695312e-08");
 }
 
 #[test]

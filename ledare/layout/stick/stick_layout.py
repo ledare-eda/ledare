@@ -1,10 +1,10 @@
 """The build actions that draw a block's layout from its stick diagram, a
-step each (diagram.py; ledare/layout/layout.bzl, `block_layout`):
+step each (diagram.py; ledare/layout/layout.bzl, `block_layout`), but the
+rows' step, a program of Rust's, `place_rows` (ledare/layout/rows/
+place_rows.rs), which runs no Python:
 
     stick_layout declarations COMMON --stick-declarations=<program>
         --output=<declarations.binpb> --statements=<statements.binpb>
-    stick_layout rows COMMON --declarations=<declarations.binpb>
-        --statements=<statements.binpb> --output=<rows.binpb>
     stick_layout expand COMMON --stick-expand=<program> --rows=<rows.binpb>
         --output=<expanded.binpb> --text=<expanded.txt>
     stick_layout draw COMMON --declarations=... --statements=...
@@ -22,8 +22,9 @@ where COMMON is what every step reads of the diagram and the variant:
     --pdk-descriptor=<the PDK's descriptor, binary>
 
 `draw` writes what a Python layout's action writes (generate.py, `write`).
-`rows` and `draw` place the rows alike, and `draw` fails where they differ,
-as the expansion read the rows that `rows` wrote. A step that fails prints
+`place_rows` and `draw` place the rows alike, through the same Rust, and
+`draw` fails where they differ, as the expansion read the rows that
+`place_rows` wrote. A step that fails prints
 why, at the diagram's places, saying which block's layout on which process
 fails, and exits 1; nothing that reads the layout can then be built.
 """
@@ -54,7 +55,7 @@ from ledare.schematic.schematic import Block
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="stick_layout")
-    parser.add_argument("step", choices=("declarations", "rows", "expand", "draw"))
+    parser.add_argument("step", choices=("declarations", "expand", "draw"))
     for flag in (
         "--block",
         "--variant",
@@ -103,8 +104,8 @@ def _required(args: argparse.Namespace, *names: str) -> list[str]:
 def _placed(
     args: argparse.Namespace, diagram_: diagram.Diagram, variant: diagram.Variant
 ) -> tuple[Layout, Message, NativeRows]:
-    """The variant's layout, of its circuit, with its rows placed (steps 2
-    and 4), and its parameters, decoded by the descriptors of the block's
+    """The variant's layout, of its circuit, with its rows placed again
+    (`draw`), and its parameters, decoded by the descriptors of the block's
     protos."""
     declared, statements = _required(args, "declarations", "statements")
     parameters = diagram.parameters_of(
@@ -161,10 +162,6 @@ def run(args: argparse.Namespace) -> None:
             Path(output),
             Path(statements),
         )
-    elif args.step == "rows":
-        (output,) = _required(args, "output")
-        _, _, native = _placed(args, diagram_, variant)
-        Path(output).write_bytes(diagram.rows_of(native))
     elif args.step == "expand":
         program, rows, output, text = _required(
             args, "stick_expand", "rows", "output", "text"
@@ -185,8 +182,9 @@ def run(args: argparse.Namespace) -> None:
         if diagram.rows_of(native) != Path(rows).read_bytes():
             raise RuntimeError(
                 f"{args.block}: its rows placed again differ from those that "
-                f"Stick's expansion read ({rows}): the rows' placement isn't "
-                "deterministic"
+                f"place_rows placed and Stick's expansion read ({rows}): the "
+                "two place them through the same Rust, so this is a fault of "
+                "Ledare's"
             )
         diagram.draw(
             layout,

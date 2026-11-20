@@ -2256,7 +2256,7 @@ py_test(
 # their declarations and rows' statements the harness's genrules', and their
 # expansions golden/stick_expansions/ (stick_chain_test.py). Each step runs
 # in the test's process, as its action runs it, with no block code; Stick's
-# programs as processes. Small: the 20 variants' steps took 2 s in all
+# programs and the rows' step, place_rows, as processes. Small: the 20 variants' steps took 2 s in all
 # (2026-11-18).
 py_test(
     name = "stick_chain_test",
@@ -2265,6 +2265,7 @@ py_test(
     args = [
         "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
         "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--place-rows=$(rlocationpath //ledare/layout/rows:place_rows)",
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
     ] + [
         "--diagram=%s:$(rlocationpath %s):$(rlocationpath :%s_code_descriptors):%s" % (
@@ -2289,6 +2290,7 @@ py_test(
         for f in glob(["golden/stick_expansions/*.txt"])
     ],
     data = [
+        "//ledare/layout/rows:place_rows",
         "//ledare/layout/stick:stick_declarations",
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",

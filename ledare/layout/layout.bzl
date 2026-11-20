@@ -151,7 +151,8 @@ def _stick_actions(ctx, info, pdk, drawn):
     A step an action (ledare/layout/stick/diagram.py), each a program's run
     on build outputs, so that each is cached by what it reads and an edit
     reruns only the steps whose inputs it changes: the front end's
-    declarations, the rows placed, the expansion on them, and the drawing,
+    declarations, the rows placed by a program of Rust's, `place_rows`,
+    which runs no Python, the expansion on them, and the drawing,
     whose lowering is the costly CP-SAT solve, which the layout's outputs
     then hold (decisions/authored_routing.md, "A block's stick diagram is
     drawn by a chain of build actions, ...").
@@ -211,11 +212,25 @@ def _stick_actions(ctx, info, pdk, drawn):
     )
     placed = ["--declarations=" + declarations.path, "--statements=" + statements.path]
     ctx.actions.run(
-        executable = program,
-        arguments = ["rows"] + common + placed + ["--output=" + rows.path],
+        # A program of Rust's, place_rows (ledare/layout/rows/place_rows.rs),
+        # which runs no Python: an edit of the layout's Python places no
+        # rows again.
+        executable = ctx.attr._place_rows[DefaultInfo].files_to_run,
+        arguments = [
+            "--block=" + info.block,
+            "--pdk=" + pdk,
+            # Named, never read: its name is in what a refusal says.
+            "--diagram=" + diagram.file.path,
+            "--descriptors=" + diagram.descriptors.path,
+            "--parameters-text=" + parameters_text.path,
+            "--parameters=" + parameters.path,
+            "--circuit=" + circuit.path,
+            "--pdk-descriptor=" + descriptor.path,
+            "--output=" + rows.path,
+        ] + placed,
         # Not the diagram, which it doesn't read: an edit of the diagram
         # that declares the same rows places none again.
-        inputs = [declarations, statements] + variant,
+        inputs = [declarations, statements, diagram.descriptors, parameters_text, parameters, circuit, descriptor],
         outputs = [rows],
         mnemonic = "LedareStickRows",
         progress_message = "Placing the rows of the stick diagram of %{label}",
@@ -385,6 +400,7 @@ block_layout = rule(
         "_magic": attr.label(default = "//tools/magic", executable = True, cfg = "exec"),
         # Stick's programs and the actions' own (_stick_actions).
         "_pdk_descriptors": attr.label(default = "//ledare/layout/stick/frontend:pdk_descriptors", allow_single_file = True),
+        "_place_rows": attr.label(default = "//ledare/layout/rows:place_rows", executable = True, cfg = "exec"),
         "_stick_declarations": attr.label(default = "//ledare/layout/stick:stick_declarations", executable = True, cfg = "exec"),
         "_stick_expand": attr.label(default = "//ledare/layout/stick:stick_expand", executable = True, cfg = "exec"),
         "_stick_layout": attr.label(default = "//ledare/layout/stick:stick_layout", executable = True, cfg = "exec"),
