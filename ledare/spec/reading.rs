@@ -1,5 +1,5 @@
 //! The expectation core's part of reading spec checks' reports
-//! (proposals/measurements.md, step 3; decisions/specs.md, "The expectation
+//! (proposals/done/measurements.md, step 3; decisions/specs.md, "The expectation
 //! core is the crate `expectations`, ..."): the merge of a check's shards
 //! (`merges`), and the words in which the spec test and the tables describe
 //! a report (`words`), on spec_report.proto's messages, which reading.py

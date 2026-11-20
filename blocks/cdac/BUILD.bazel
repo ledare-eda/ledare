@@ -163,7 +163,7 @@ py_proto_library(
     deps = [":cdac_proto"],
 )
 
-# The array's own measurement type (proposals/measurements.md, "Custom
+# The array's own measurement type (proposals/done/measurements.md, "Custom
 # types"): its bits' weights, by reciprocity, from one AC analysis of a
 # fixture that drives its top plate and holds each bottom plate, and the
 # DNL, INL and gain that they make (measurements/capacitor_weights.py).

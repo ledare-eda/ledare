@@ -6,7 +6,7 @@ levels at the reset's end, the residual where an input repeats, and the
 energy that it draws (comparator.py, which states its fixture, its
 stimulus and its reading).
 
-The stimulus is the type's (proposals/measurements.md, "The user's
+The stimulus is the type's (proposals/done/measurements.md, "The user's
 decisions", 1): it drives its fixture's input sources through the
 differences, and saves the precharged nets as probes, and nothing else.
 """

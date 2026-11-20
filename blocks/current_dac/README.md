@@ -147,8 +147,8 @@ The bench and spec are data, `current_dac.bench` and `current_dac.spec`
 ([bench_format.md](../../docs/bench_format.md)), ported from the Python's, whose
 checks they recorded the same, record by record, before layout and after it on
 both PDKs, and on the same solver requests
-([proposals/measurements.md](../../docs/proposals/measurements.md), step 6). Its
-instances are of the DAC's own types: CodeTransfer
+([proposals/done/measurements.md](../../docs/proposals/done/measurements.md),
+step 6). Its instances are of the DAC's own types: CodeTransfer
 (`measurements/code_transfer.py`), a testbench a code, whose controls it drives
 at each code's levels, and CodeTransition (`measurements/code_transition.py`),
 whose controls it drives from code to code, against the final code's operating

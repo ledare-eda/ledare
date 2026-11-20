@@ -58,7 +58,8 @@ its [layout findings](#layout-findings) record why that composition was needed.
   the Python bench read the follower's operating point and AC analysis where it
   idles of two simulations, as the bench of data does; and at the switch no
   solver action reran
-  ([proposals/measurements.md](../../docs/proposals/measurements.md), step 6).
+  ([proposals/done/measurements.md](../../docs/proposals/done/measurements.md),
+  step 6).
 - `miller_ota.stk`: the layout, its stick diagram, a construction per PDK by
   frames per variant: frames of rows side by side (see [Layout](#layout) and
   [The stick diagram](#the-stick-diagram)).

@@ -11,7 +11,7 @@ the outputs' order, with each one's weight, which the bench reads of the
 block's schematic, each transistor's multiplier over the reference's
 (decisions/specs.md, "A bench's and a spec's expressions read the block's
 source schematic, ..."). It names each output by its ammeter's `n`, the
-output's net. One user (proposals/measurements.md, "Custom types").
+output's net. One user (proposals/done/measurements.md, "Custom types").
 """
 
 from __future__ import annotations

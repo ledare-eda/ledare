@@ -1,5 +1,5 @@
 //! The expectation core's part of what a spec check's report holds beside
-//! its measurements (proposals/measurements.md, step 3; decisions/specs.md,
+//! its measurements (proposals/done/measurements.md, step 3; decisions/specs.md,
 //! "The expectation core is the crate `expectations`, ..."): a report's
 //! summaries and the one check of a label's units (`summaries`), and the
 //! report written in protobuf's text format, as Python's protobuf writes it

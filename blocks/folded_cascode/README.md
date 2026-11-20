@@ -50,7 +50,8 @@ supply (`nb`, `pb`). The ports are `vdd`, `vss`, `inp`, `inn`, `out` and
   extracted fingers' stress too, once the port had the Python bench read the
   follower's operating point and AC analysis where it idles of two simulations,
   as the bench of data does; and at the switch no solver action reran
-  ([proposals/measurements.md](../../docs/proposals/measurements.md), step 6).
+  ([proposals/done/measurements.md](../../docs/proposals/done/measurements.md),
+  step 6).
 - `folded_cascode_layout.py`: the layout (see below).
 
 The block has parameters for gf180mcuD only: on sky130A, no sizes that were

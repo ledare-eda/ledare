@@ -2,7 +2,7 @@
 input when a small one of the other sign follows it, as a SAR conversion
 steps its comparator's inputs, clock period by clock period.
 
-The stimulus is the type's (proposals/measurements.md, "The user's
+The stimulus is the type's (proposals/done/measurements.md, "The user's
 decisions", 1): it drives its fixture's input sources through the inputs'
 differences, a period each, equal inputs, then `large`, `-small` for two
 periods, `-large`, and `small`, each step taking `edge` at the period's

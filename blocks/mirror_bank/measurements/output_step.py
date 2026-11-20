@@ -12,7 +12,7 @@ each, so that the drive and the reading can't disagree on when the ramp
 ends (decisions/specs.md, "A source's waveform in a transient that its
 bench fixes is its fixture's, ..."). It names each output by its ammeter's
 `n`, the output's net. One user, the mirror bank's half of what
-CurrentSettling would have been (proposals/measurements.md, "Custom
+CurrentSettling would have been (proposals/done/measurements.md, "Custom
 types"; decisions/specs.md, "CurrentSettling is no library type: ...").
 """
 

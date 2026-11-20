@@ -2,12 +2,12 @@
 
 A block's bench and spec can be written as data files, which the crate
 `spec_format` (`ledare/spec/format`) reads and type-checks before anything
-simulates ([proposals/measurements.md](proposals/measurements.md), step 5). The
-runner (`ledare/spec/runner`) plans a check from them, simulates it, extracts
-each call's figures and writes its report, as a Python check does; the checks
-that read a spec's DC states and activities read a spec of data's through a
-spec's class that `ledare/spec/data_spec.py` makes of it; a sweep runs its tests
-for each variant as its check does
+simulates ([proposals/done/measurements.md](proposals/done/measurements.md),
+step 5). The runner (`ledare/spec/runner`) plans a check from them, simulates
+it, extracts each call's figures and writes its report, as a Python check does;
+the checks that read a spec's DC states and activities read a spec of data's
+through a spec's class that `ledare/spec/data_spec.py` makes of it; a sweep runs
+its tests for each variant as its check does
 ([sweeps.md, A spec of data](sweeps.md#a-spec-of-data)). A block names its files
 in `ledare_block`'s `spec`, `spec_of_data(...)` (below). The OTA's, the voltage
 divider's, the current mirror's, the RC low-pass's, the power switch's, the

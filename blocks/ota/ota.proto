@@ -179,7 +179,7 @@ message OtaLowOffsetRequirements {
 message TransferCurve {
   // The input differences (inp - inn) and the output's voltages, in volts:
   // arrays of figures, repeated doubles, as a result's schema keeps them
-  // (proposals/measurements.md, "Measurement types: the library").
+  // (proposals/done/measurements.md, "Measurement types: the library").
   repeated double difference = 1;
   repeated double output = 2;
   // The highest and lowest output at which the gain is at least half its

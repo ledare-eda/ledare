@@ -40,12 +40,12 @@ the guides teach and no check enforces. A block's bench and spec are files in
 the format of benches and specs (`<block>.bench`, `<spec>.spec`), which the
 runner, in Rust, reads and checks, and checks the block against, each type's
 program answering its calls: every block's since its port, the OTA's first, at
-step 5 of proposals/measurements.md, and the double tail's last; only Ledare's
-own fixtures write a Python bench and spec. A block's stick diagram is no Python
-either: a `.stk` file, which people and agents read and write and Stick's front
-end, in Rust, types and checks. A drawn schematic's file, a diagram, a bench and
-a spec are written in Python's syntax, with none of Python's meaning.
-[Details](decisions/blocks.md#all-blocks);
+step 5 of proposals/done/measurements.md, and the double tail's last; only
+Ledare's own fixtures write a Python bench and spec. A block's stick diagram is
+no Python either: a `.stk` file, which people and agents read and write and
+Stick's front end, in Rust, types and checks. A drawn schematic's file, a
+diagram, a bench and a spec are written in Python's syntax, with none of
+Python's meaning. [Details](decisions/blocks.md#all-blocks);
 [scripts](decisions/schematics.md#scripts), "A schematic in code is a script,
 ..." and "A block's code makes no generator in code, ...";
 [drawn schematics' files](decisions/schematics.md#drawn-schematics-files);

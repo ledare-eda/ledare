@@ -1,7 +1,7 @@
 """ConverterPeriod, the buck stage's own measurement type: a buck
 converter's periodic state, its last period of a transient from both
 switches off and the inductor without current, and what it does to the
-stage. One user (proposals/measurements.md, "Custom types").
+stage. One user (proposals/done/measurements.md, "Custom types").
 
 Its fixture is the converter around the stage, whose gates' sources drive
 them apart with pulses of `period`, which its bench times, and whose

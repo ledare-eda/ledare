@@ -8,7 +8,7 @@ source's magnitude. A fixture in unity feedback is LoopGain's
 (loop_gain.py), which shares the rest (gain.py). It gives the OTA's
 `dc_gain` (blocks/ota/ota.bench): the folded cascode's and the Miller
 OTA's `open_loop` find the same figures by the same lines, and are its
-next users (proposals/measurements.md, "Inventory").
+next users (proposals/done/measurements.md, "Inventory").
 """
 
 from __future__ import annotations

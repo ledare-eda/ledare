@@ -1,5 +1,5 @@
 """A block's spec of data held to its Python spec, check by check, through
-its port (proposals/measurements.md, step 6; decisions/specs.md, "A port
+its port (proposals/done/measurements.md, step 6; decisions/specs.md, "A port
 holds each check of its spec of data to its Python spec's, ...").
 
 `spec_comparison` (ledare/spec/comparison.bzl) runs the spec of data's

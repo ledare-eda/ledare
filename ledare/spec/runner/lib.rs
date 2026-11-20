@@ -1,4 +1,4 @@
-//! The runner of benches and specs as data (proposals/measurements.md, "The
+//! The runner of benches and specs as data (proposals/done/measurements.md, "The
 //! runner, in Rust from the start"; decisions/specs.md, "The runner"): it
 //! reads a block's bench file and spec file through the format
 //! (`spec_format`), checks them against the block's messages and its

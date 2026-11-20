@@ -1,6 +1,6 @@
 //! The roles that the checker recognizes, and the elements of a fixture: in
 //! one place, as a type's parameters name its roles by these messages' full
-//! names (proposals/measurements.md, the user's decision 2), which the
+//! names (proposals/done/measurements.md, the user's decision 2), which the
 //! library of types defines in ledare/spec/measurements.
 
 /// A driver's pins, a logic gate's: its input, its output and its supplies,

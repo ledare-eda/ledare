@@ -1,4 +1,4 @@
-//! The file format that benches and specs share (proposals/measurements.md,
+//! The file format that benches and specs share (proposals/done/measurements.md,
 //! "Expressions"; decisions/specs.md, "The format of benches and specs";
 //! docs/bench_format.md): its model, the protos of format.proto; its reader
 //! of a file into the model, through Ruff's parser; and its type checker.

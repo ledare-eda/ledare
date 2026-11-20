@@ -1,6 +1,6 @@
 //! The checker: a bench and a spec checked against the schemas of their
 //! block, its condition and its measurement types, before anything runs
-//! (proposals/measurements.md, "Typed throughout"). It checks:
+//! (proposals/done/measurements.md, "Typed throughout"). It checks:
 //!
 //! - every expression's dimensions, by the quantity crate's checker, each
 //!   name resolved first: the words' fields, the block's parameters
@@ -79,7 +79,7 @@ use crate::transient;
 /// The figures that the framework gives expressions beside the block's
 /// messages, the condition's fields and a test's measures, each with its
 /// unit, and whether only a spec's expressions read it: what no bench
-/// measures (proposals/measurements.md, "Specs: data").
+/// measures (proposals/done/measurements.md, "Specs: data").
 pub const FRAMEWORK: &[(&str, &str, bool)] = &[
     // The condition's supply over the nominal one, which `supplies` sets.
     ("condition().supply_scale", "1", false),

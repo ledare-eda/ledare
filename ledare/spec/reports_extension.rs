@@ -1,6 +1,6 @@
 //! `ledare.spec._reports`: the expectation core's part of what a spec
 //! check's report holds beside its measurements, of the crate `reports`
-//! (proposals/measurements.md, step 3), an extension of its own, which
+//! (proposals/done/measurements.md, step 3), an extension of its own, which
 //! reports.py imports, so that spec.py's, `ledare.spec._expectations`, which
 //! block code carries, holds none of the report's types, and apart from
 //! `ledare.spec._reading`, which the runner doesn't carry. A report crosses

@@ -1935,15 +1935,15 @@ Python calls it (layout_library.md, "A ported piece's Python holds its Rust
 value and keeps its API, ..."); rows.md's "The rows' placement is a package of
 its own, ..." lists the crates and what each extension links. Six extensions, as
 the Bazel targets are kept apart (proposals/done/rows_in_rust.md, "The
-extension"; proposals/done/units.md, "The library"; proposals/measurements.md,
-step 3): `ledare.layout._core` (//ledare/layout:core_extension), which the
-lowering's records and conversions (`routing/lowering:lowering`) may import,
-with the helpers whose crates the lowering's program links and `Layout`, the
-checks and the pictures call through it (proposals/done/lowering_in_rust.md,
-"Helpers outside the package"), and `ledare.layout.rows._placement`
-(//ledare/layout/rows:placement_extension), the placement's stages and its
-entry, `place`, which they may not: they depend on no module of the rows but
-rows:placed; and `ledare.quantity._quantity`
+extension"; proposals/done/units.md, "The library";
+proposals/done/measurements.md, step 3): `ledare.layout._core`
+(//ledare/layout:core_extension), which the lowering's records and conversions
+(`routing/lowering:lowering`) may import, with the helpers whose crates the
+lowering's program links and `Layout`, the checks and the pictures call through
+it (proposals/done/lowering_in_rust.md, "Helpers outside the package"), and
+`ledare.layout.rows._placement` (//ledare/layout/rows:placement_extension), the
+placement's stages and its entry, `place`, which they may not: they depend on no
+module of the rows but rows:placed; and `ledare.quantity._quantity`
 (//ledare/quantity:quantity_extension), quantities' units, which only
 ledare/quantity/quantity.py imports, an extension of its own so that specs,
 which read units, don't import the layout's `_core` (specs.md, "Quantities'

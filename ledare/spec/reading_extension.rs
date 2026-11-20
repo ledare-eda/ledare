@@ -1,5 +1,5 @@
 //! `ledare.spec._reading`: the expectation core's part of reading spec
-//! checks' reports, of the crate `reading` (proposals/measurements.md, step
+//! checks' reports, of the crate `reading` (proposals/done/measurements.md, step
 //! 3), an extension of its own, which reading.py imports, so that the
 //! runner, which carries `ledare.spec._reports`, carries nothing of how
 //! reports are read. A report crosses as `ledare.SpecReport`'s bytes, both

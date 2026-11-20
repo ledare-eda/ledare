@@ -38,7 +38,8 @@ kickback off the capacitor DAC, which the spec doesn't measure (see below).
   and then in one each, as the types plan them, which moved the operating
   point's and the response's figures in their last digits; the runner's check on
   gf180mcuD, before layout and after it, was then the Python check's, record by
-  record ([proposals/measurements.md](../../docs/proposals/measurements.md),
+  record
+  ([proposals/done/measurements.md](../../docs/proposals/done/measurements.md),
   step 6).
 - `preamp.stk`: the layout, its stick diagram (see below).
 

@@ -1970,7 +1970,7 @@ fn a_sharded_check_deals_each_case_to_one_shard() {
         assert_eq!(found.errors, expected.errors, "{count} shards: errors");
         // Each summary that of all the shards, but which of the worst cases
         // that tie it keeps, which the shards' order decides, as a Python
-        // check's (proposals/measurements.md, step 5, MR (e)).
+        // check's (proposals/done/measurements.md, step 5, MR (e)).
         let summaries = |found: &[Vec<u8>]| {
             let mut summaries: Vec<_> = found
                 .iter()
@@ -2008,7 +2008,7 @@ fn a_sharded_check_deals_each_case_to_one_shard() {
 }
 
 // ---------------------------------------------------------------------------
-// What the voltage divider's port added (proposals/measurements.md, step
+// What the voltage divider's port added (proposals/done/measurements.md, step
 // 6): what a limit holds, the PDK's descriptor, exact lengths, and a
 // statistic of an expression of each sample's figures.
 // ---------------------------------------------------------------------------

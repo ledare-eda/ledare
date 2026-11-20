@@ -1,4 +1,4 @@
-//! Several values in one statement (proposals/measurements.md, step 3):
+//! Several values in one statement (proposals/done/measurements.md, step 3):
 //! every one of them held to one limit (`every`), or each held to its
 //! limit as a measurement of its own (`each`), and a functional check's
 //! conditions, as spec.py's `every`, `each`, `Expectations` and

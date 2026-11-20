@@ -1,4 +1,4 @@
-//! Recording a measurement (proposals/measurements.md, step 3): an
+//! Recording a measurement (proposals/done/measurements.md, step 3): an
 //! expectation of values (`values`), each quantity checked whole when it is
 //! stated, and every value against what its limit holds beside the use's
 //! requirement (`holds`); its limit made of quantities, into whose unit

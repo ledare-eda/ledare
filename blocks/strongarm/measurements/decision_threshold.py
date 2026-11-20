@@ -1,7 +1,7 @@
 """DecisionThreshold, the StrongARM's own measurement type: its decision
 threshold without extrapolating its regeneration, a bracket of decisions
 in its sources' difference, from three stages of scans. One user
-(proposals/measurements.md, "Custom types").
+(proposals/done/measurements.md, "Custom types").
 
 A 41-point scan over +/-10 mV locates the transition; a scan at steps of
 at most 25 uV over +/-0.75 mV about it, or a fine step more than its
