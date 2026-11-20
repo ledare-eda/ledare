@@ -92,12 +92,31 @@ def drawn(name: str, drawing: golden_pb2.Drawing) -> Entry:
 # A source location in an error's text, `strongarm_layout.py:128:`.
 _SOURCE_LINE = re.compile(r"(\b[\w.-]+\.py):\d+\b")
 
+# A diagnostic of a schematic's front end, a drawn schematic's (`.schi`) or
+# a script's (`.star`), as `file_format::render` writes it: the file's path,
+# line and column, the message, which may hold lines of its own (a `why` of
+# paragraphs, a `fail` of several lines), then the line of the file and
+# carets under what it names. Each `called here` of a script's function is
+# one too. The message is its fewest lines that a line of the file and a
+# line of carets follow, none of them the place of a diagnostic.
+_RENDERED = re.compile(
+    r"(\b[\w.-]+\.(?:schi|star)):\d+:\d+:"
+    r"([^\n]*(?:\n(?![\w./-]+\.(?:schi|star):\d+:\d+:)[^\n]*)*?)"
+    r"\n[^\n]*\n *\^+(?=\n|$)"
+)
+# A place in such a file that no line and carets follow.
+_PLACE = re.compile(r"(\b[\w.-]+\.(?:schi|star)):\d+:\d+\b")
+
 
 def failed(name: str, error: Exception) -> Entry:
     """An entry that can't be drawn, with the error's type and text. A
     source location in the text keeps its file but not its line, so that
-    editing a block's source above it doesn't change the golden."""
+    editing a block's source above it doesn't change the golden: a Python
+    file's line, and a schematic file's line and column, with the line of
+    the file and the carets that its front end prints under them; its
+    messages, every line of each, and the values in them stay."""
     text = _SOURCE_LINE.sub(r"\1", f"{type(error).__name__}: {error}")
+    text = _PLACE.sub(r"\1", _RENDERED.sub(r"\1:\2", text))
     return Entry(name, error=text)
 
 

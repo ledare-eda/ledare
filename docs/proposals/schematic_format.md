@@ -330,7 +330,9 @@ drawing names them, an unlabelled net too, by its alphabetically first pin
   what parameters the schematic is for, where the Python raises `ValueError`:
   the front end refuses a variant whose parameters make a test false, with its
   `why` and the values of the parameters that the test reads, and reports every
-  one that fails. It is Stick's `require`.
+  one that fails. It is Stick's `require`. A variant evaluates its `require`s
+  first, and one that fails any stops there, so that what a `require` guards, a
+  `//` by its divisor, fails nothing more.
 - **`doc = "..."`** is the bench format's
   ([bench_format.md, Docs, not comments](../bench_format.md#docs-not-comments)):
   a file has no comments, as a GUI is to edit the model and print it back. A
@@ -473,8 +475,9 @@ What `schi_declarations` does, in order:
    `schematic`, each word with its keywords, each part's name once.
 2. **Types** every formula and path against the parameters' descriptor, without
    a variant's values. A file that types is typed for every variant.
-3. **Evaluates** the switches, the `require`s and the formulas of the entries
-   that exist, on the variant's parameters.
+3. **Evaluates** the `require`s, with the formulas that they read, on the
+   variant's parameters, and stops where any fails, reporting each that fails;
+   else the switches and the formulas of the entries that exist.
 4. **Parses** the variant's drawing with the parser's crate
    (`ledare/schematic/parser`), given each existing part's pins: a MOSFET's `d`,
    `g`, `s` and `b`, a resistor's `a`, `b` and `body`, a capacitor's `a` and
@@ -972,18 +975,25 @@ one that doesn't read.
 `Inputs::new(name, text, parameters, children)` and
 `declare(&inputs) -> Result<Declarations, Vec<Diagnostic>>`, as the host's: the
 file's schema is its parameters' own descriptors and message, and a child is its
-top module's ports. `declare` stops where a file doesn't read or type; else it
-evaluates the variant, parses the drawing and checks the module, and reports the
-failures of all three together, in the order of the text; else it writes the
-declarations, refusing what the vocabulary's constructors refuse, a count beyond
-32 bits, at its entry.
+top module's ports. `declare` stops where a file doesn't read or type; else
+where a `require` fails, reporting every one that fails with any error of a
+formula that one reads; else it evaluates the rest of the variant, parses the
+drawing and checks the module, and reports the failures of all three together,
+in the order of the text; else it writes the declarations, refusing what the
+vocabulary's constructors refuse, a count beyond 32 bits, at its entry.
 
-- **The variant** (`variant.rs`): every formula bound at the top, every
-  `require`, and the formulas of every entry, on `Evaluator::without_pdk`, whose
-  words a failure keeps. A size by its path reads its four fields as formulas,
-  `p().input.w` and the others at the path's place, so that a length that holds
-  no whole number of nm fails in the formulas' words; a ratio by its path is
-  read as `units.fraction` reads it, and refused in its words where its
+- **The variant** (`variant.rs`): first every `require`, in an evaluator of its
+  own on `Evaluator::without_pdk`, so that its failures are the `require`s' and
+  those of the formulas that they read; where none fails, every formula bound at
+  the top and the formulas of every entry that exists, on a second, whose words
+  a failure keeps. A variant that fails a `require` reports neither the other
+  formulas' failures nor the drawing's nor the module's, which are what the
+  `require`s exist to prevent: the resistor preamplifier's `tail_ratio = 0` is
+  refused by its `require` alone, not by a `//` by zero at both replica formulas
+  and a `copies` of 0 at M0 too. A size by its path reads its four fields as
+  formulas, `p().input.w` and the others at the path's place, so that a length
+  that holds no whole number of nm fails in the formulas' words; a ratio by its
+  path is read as `units.fraction` reads it, and refused in its words where its
   denominator isn't positive: "`p().dummies`: a ratio's denominator is positive,
   got 1/0". A `preset_match` whose level is `"level_unspecified"` is refused at
   the level.

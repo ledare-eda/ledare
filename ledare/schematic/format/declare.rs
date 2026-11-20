@@ -117,10 +117,11 @@ impl Inputs {
 
 /// The declarations of the file of `inputs` in its variant, or its errors,
 /// each at its place, in the order of the text: those of reading and
-/// typing, which every variant has; else those of the variant's switches,
-/// formulas, `require`s and paths, with those of its drawing and its
-/// module's checks where its switches say which entries exist; else those
-/// of a declaration that the vocabulary refuses.
+/// typing, which every variant has; else every `require` that fails, with
+/// the errors of the formulas that they read; else those of the variant's
+/// switches, formulas and paths, with those of its drawing and its module's
+/// checks where its switches say which entries exist; else those of a
+/// declaration that the vocabulary refuses.
 pub fn declare(inputs: &Inputs) -> Result<proto::Declarations, Vec<Diagnostic>> {
     let document = read(&inputs.text, &inputs.schema)?;
     let schematic = &document.schematic;

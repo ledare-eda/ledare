@@ -1,0 +1,34 @@
+per_finger = p().width // (p().fingers - 2)
+spare = p().width // (p().copies - 3)
+
+schematic(
+    ports = [
+        inp("a"),
+        out("y"),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    drawing = r"""
+        [vdd]
+          |
+          s
+  [a]---gM1b---[vdd]
+          d
+          |
+         [y]
+          |
+          d
+  [a]---gM2b---[vss]
+          s
+          |
+        [vss]
+""",
+    parts = {
+        "M1": pmos("core", w = spare, l = 500),
+        "M2": nmos("core", size = p().input, copies = p().copies - 3),
+    },
+    requires = [
+        require(per_finger >= 1000, why = "a finger is 1 µm wide at least"),
+        require(p().copies > 0, why = "a copy at least"),
+    ],
+)
