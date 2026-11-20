@@ -27,8 +27,10 @@ pub enum Role {
 }
 
 /// An object that a lowering keeps the routing's shapes from (`Object`):
-/// its rectangle, the layers that it stands for (every layer where none),
-/// its spaces by layer, and of a native row's its row, role and net.
+/// its rectangle, the layers that it stands for (every layer where none,
+/// but none at all where `no_layers`: a row of cells' bound where every
+/// cell leaves every layer open, from which an order keeps nothing), its
+/// spaces by layer, and of a native row's its row, role and net.
 #[derive(Clone, Debug)]
 pub struct Object {
     pub rect: Rect,
@@ -37,6 +39,7 @@ pub struct Object {
     pub row: String,
     pub role: Option<Role>,
     pub net: String,
+    pub no_layers: bool,
 }
 
 impl Object {
@@ -49,6 +52,7 @@ impl Object {
             row: String::new(),
             role: None,
             net: String::new(),
+            no_layers: false,
         }
     }
 }

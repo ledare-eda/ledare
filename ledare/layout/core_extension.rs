@@ -3519,6 +3519,22 @@ mod _core {
             }
         }
 
+        /// geometry.py's `Transform`, by its attributes.
+        struct Tf(geometry::Transform);
+
+        impl<'py> FromPyObject<'_, 'py> for Tf {
+            type Error = PyErr;
+
+            fn extract(transform: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+                Ok(Tf(geometry::Transform {
+                    x: transform.getattr("x")?.extract()?,
+                    y: transform.getattr("y")?.extract()?,
+                    rotation: transform.getattr("rotation")?.extract()?,
+                    mirror: transform.getattr("mirror")?.extract()?,
+                }))
+            }
+        }
+
         /// spacing.py's `Obstacle`, as the spacing reads it: its
         /// rectangle, space, whether it joins and whether it is a plate's
         /// projection; its layer the extension doesn't read.
@@ -3765,6 +3781,13 @@ mod _core {
             geometry::Rect::Ord::cmp as "Rect.__lt__" => |a: R, b: R| a.0.cmp(&b.0) as i8;
             geometry::Rect::PartialOrd::partial_cmp as "Rect.__le__"
                 => |a: R, b: R| a.0.partial_cmp(&b.0).map(|o| o as i8);
+            geometry::Transform::rect as "Transform.rect"
+                => |t: Tf, a: R| sides(t.0.rect(&a.0));
+            geometry::Transform::moved as "Instance.move: Transform(t.x + dx, t.y + dy, ...)"
+                => |t: Tf, dx: i64, dy: i64| {
+                    let m = t.0.moved(dx, dy);
+                    (m.x, m.y, m.rotation, m.mirror)
+                };
             spacing::Obstacle::clears as "Obstacle.clears"
                 => |o: O, r: R, space: i64| o.0.clears(&r.0, space);
             joined::Shape::key_order as "relaxed_rules._shape_key"

@@ -9,6 +9,14 @@ rows by the rules between their shapes and its drawing's clearance
 (rows/stacking.rs's `native_offsets`); its terminals, and a resistor row's tap's
 rail, are named contacts as a row's are.
 
+A row of cells (`instances`) places the schematic's instances as the
+cells that their blocks' own layouts drew, which a request carries
+(`PlaceRequest.cells`): side by side, each mirrored and turned as the row
+says, centred on the axis, stacking among the rows by its cells' shapes;
+its cells' pins are named contacts, and its cells' placements are what
+the drawing step places (`NativeRow.placements`). `Layout` doesn't draw
+one yet.
+
 Rows so placed are one frame (`Layout.place_rows`). Several frames
 (`frame`) stand side by side (`Layout.place_frames`), each placed as one is, aligned at their top
 rows' tops, their bottom rows' bottoms or the middles of a named row's
@@ -41,7 +49,7 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Shape
 from ledare.layout.devices import mos
-from ledare.layout.geometry import Rect
+from ledare.layout.geometry import Rect, Transform
 from ledare.layout.rows import (
     _placement,
     declarations_pb2,
@@ -57,6 +65,7 @@ from ledare.layout.rows.declarations import (
     _caller,
     _Statement,
     crate,
+    located,
 )
 from ledare.layout.rows.facing import Edges
 from ledare.layout.rows.facing import Facing as Facing
@@ -182,8 +191,112 @@ def capacitors(
     return Capacitors(tuple(words), name, contacts, source=source)
 
 
-# A native row's declaration: transistors, taps, resistors or a capacitor.
-Native = Transistors | Taps | Resistors | Capacitors
+@dataclass(frozen=True, repr=False)
+class Instances(_Statement):
+    """A row of cells (Stick's `cells`): the schematic's instances, each
+    placed as the cell that its block's own layout drew, which the rows'
+    placement is given as data (`PlaceRequest.cells`, by its module), as
+    the item `instances` writes it, and where it was written (`source`):
+    ``left``, the whole row or the left half of a mirrored one, and
+    ``right``, a mirrored row's right half, as many as ``left`` (None if the
+    row isn't mirrored), each instance named once; ``mirrored``, the
+    instances mirrored left to right, about their cells' own y axes,
+    before they are turned; and ``turned``, each instance turned
+    counterclockwise, by its name, by 90, 180 or 270 degrees, in the order
+    given. The rows' placement places the cells side by side, as near as
+    the rules between their shapes allow, centred on the axis, and refuses
+    a row with an axis, which it doesn't place yet; `Layout` doesn't draw
+    a row of cells yet. A row that isn't one is a RowsError."""
+
+    left: tuple[str, ...]
+    right: tuple[str, ...] | None
+    name: str
+    mirrored: tuple[str, ...] = ()
+    turned: tuple[tuple[str, int], ...] = ()
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        names = " ".join(self.names)
+        mirrored, turned = self.mirrored, self.turned
+        if isinstance(mirrored, str) or not all(isinstance(n, str) for n in mirrored):
+            raise _mirrored_wrong(self.source, names, self.name, mirrored)
+        if not all(
+            isinstance(t, tuple)
+            and len(t) == 2
+            and isinstance(t[0], str)
+            and isinstance(t[1], int)
+            and not isinstance(t[1], bool)
+            for t in turned
+        ):
+            raise RowsError(
+                located(
+                    self.source,
+                    f"instances({names!r}, name={self.name!r}): turned is "
+                    f"{turned!r}; it gives instances their turns in degrees, as "
+                    "turned=(('X1', 90),)",
+                )
+            )
+        crate.check_instances(self)
+
+    @property
+    def names(self) -> tuple[str, ...]:
+        """The instances, left to right."""
+        return self.left + (self.right or ())
+
+    def __repr__(self) -> str:
+        return crate.instances_code(self)
+
+
+def _mirrored_wrong(
+    source: Source, names: str, name: str, mirrored: object
+) -> RowsError:
+    """The error of a row of cells whose ``mirrored`` names no instances:
+    a str, as if it were one, or anything but strs."""
+    example = (mirrored,) if isinstance(mirrored, str) else ("X1",)
+    return RowsError(
+        located(
+            source,
+            f"instances({names!r}, name={name!r}): mirrored is {mirrored!r}; it "
+            f"names instances, as mirrored={example!r}",
+        )
+    )
+
+
+def instances(
+    names: str,
+    *,
+    name: str,
+    mirrored: Collection[str] = (),
+    turned: Mapping[str, int] | None = None,
+) -> Instances:
+    """A row of cells for the rows' placement, as an item among its rows
+    (Stick's `cells`): ``names``, the schematic's instances, left to right,
+    separated by spaces, with ``|``, the axis, between the halves of a
+    mirrored row; ``mirrored``, those mirrored left to right; and
+    ``turned``, each turned counterclockwise after it is mirrored, by name,
+    by 90, 180 or 270 degrees, so that a cell flipped top to bottom is
+    mirrored and turned by 180: instances("X1 X2", name="stages"),
+    instances("X1 X2", name="pair", mirrored=("X1",), turned={"X2": 180}).
+    A row string that isn't one, a name twice, a mirrored or turned
+    instance that isn't the row's, and a turn of none of the three, are a
+    RowsError, after this call's line."""
+    source = _caller()
+    left, right = crate.instances(names, name, source)
+    if isinstance(mirrored, str):
+        raise _mirrored_wrong(source, names, name, mirrored)
+    return Instances(
+        tuple(left),
+        None if right is None else tuple(right),
+        name,
+        tuple(mirrored),
+        tuple((turned or {}).items()),
+        source=source,
+    )
+
+
+# A native row's declaration: transistors, taps, resistors, a capacitor or
+# cells.
+Native = Transistors | Taps | Resistors | Capacitors | Instances
 
 # A passive row's declaration, which native placement draws as one drawing
 # (`passives.Drawing`) and stacks among the rows.
@@ -302,23 +415,45 @@ class MosRow:
 
 
 @dataclass(frozen=True)
+class NativePlacement:
+    """A cell that a row of cells places, as the drawing step is to place
+    it in the layout's cell (`Instance`): its instance's ``name``, its
+    ``cell``, its module's name, and its ``transform``, where the rows
+    stand, mirrored about the x axis, then turned counterclockwise, then
+    moved (cell.proto's `Placement`), so that a cell mirrored left to right
+    is ``mirror`` with a turn of 180."""
+
+    name: str
+    cell: str
+    transform: Transform
+
+
+@dataclass(frozen=True)
 class NativeRow:
     """One placed declaration, with contacts ordered physically left to right.
 
-    ``active`` is a transistor row's diffusion, a tap row's tap, and a
-    passive row's conductors and cuts, its bound (``obstacle``).
-    ``nets`` are the row's own: its devices' terminals and bulks, or its
-    tap's net, whose metal may cross a row kept clear (`Cleared`).
+    ``active`` is a transistor row's diffusion, a tap row's tap, a
+    passive row's conductors and cuts, its bound (``obstacle``), and the
+    box of a row of cells' cells.
+    ``nets`` are the row's own: its devices' terminals and bulks, its
+    tap's net, or its instances' connections', whose metal may cross a row
+    kept clear (`Cleared`).
     ``offset`` is how far up the row was moved from its own coordinates,
     which every shape, contact and bound of the row moves with. A passive
     row's contacts are its devices' terminals a and b (``terminal``); a
     resistor row's ``rail`` is its tap's, their body terminal, and a
-    capacitor row has none. ``frame`` names the frame that the row is in,
+    capacitor row has none. A row of cells' contacts are its cells' pins,
+    ``<row>.<instance>.<port>`` (``.<k>`` after it where a port has
+    several), each a ``rail`` where it spans its cell from edge to edge and
+    else a ``terminal``; it has no ``rail`` of its own, and its
+    ``placements`` are its cells, left to right, where the rows stand,
+    which the drawing step places. ``frame`` names the frame that the row is in,
     where several stand side by side (`Layout.place_frames`), else "".
     ``clearance`` is a passive row's drawing's clearance
     (`passives.Drawing.clearance`), which other rows' shapes keep from its
     envelope; 0 for other rows. ``metal`` names the row's boxes of one net's
-    "m1" among NativeRows.objects, each with its net. ``plan`` is a
+    "m1" among NativeRows.objects, and a row of cells' cells' shapes on the
+    layers that they leave open, each with its net. ``plan`` is a
     transistor row's as planned, which the rows' crate draws
     (rows/building.rs's `build_mos`), and which a cell records for the
     source's distance to its taps' check to draw again
@@ -338,6 +473,7 @@ class NativeRow:
     metal: tuple[tuple[str, str], ...] = ()
     # Not compared: a plan is mutable, and the row is its placement.
     plan: MosRow | None = field(default=None, compare=False)
+    placements: tuple[NativePlacement, ...] = ()
 
     @property
     def name(self) -> str:
@@ -450,10 +586,16 @@ class NativeRows:
     ``rows`` follows declaration order, top to bottom. ``pins`` binds routing
     sources to real native metal; these are not module-port exports. ``objects``
     supplies active regions, tap rails, individual contact supports and per-net
-    M1 bounding boxes for explicitly authored spatial orders. ``object_layers``
+    M1 bounding boxes for explicitly authored spatial orders, and a row of
+    cells' cells' shapes on the layers that they leave open. ``object_layers``
     gives a row's active region the row's own layers (its diffusion, poly,
-    contacts and metal), which an order keeps other shapes from by their
-    layers' rules; the other objects stand for every layer.
+    contacts and metal), a row of cells' bound the layers that a cell of it
+    doesn't leave open, and a cell's shape its layer, which an order keeps
+    other shapes from by their layers' rules; the other objects stand for
+    every layer, but those of ``no_layers``, a row of cells' bound where
+    every cell leaves every layer open, which stand for none. A cell's metal
+    on a layer that it leaves open has its own space in ``object_spaces``,
+    the wide-metal rule's at its width where that asks more.
 
     What moves with each row, for a lowering that asks how far apart the
     rows would have to be (see docs/lowering.md, "When
@@ -530,6 +672,10 @@ class NativeRows:
     # The message that the rows were read from, None for rows made
     # otherwise: its lowering's rows are rows/placed.proto's.
     placed: placement_pb2.Placed | None = field(default=None, compare=False, repr=False)
+    # The objects that stand for no layer, their `object_layers` empty: a
+    # row of cells' bound where every cell leaves every layer open, from
+    # which an order keeps nothing.
+    no_layers: frozenset[str] = frozenset()
 
     @property
     def matched(self) -> frozenset[str]:
@@ -634,7 +780,7 @@ def tap_width(tech: Tech, declaration: Taps) -> int:
 # Python's classes of the declarations, of which the extension writes a
 # request's.
 _REQUESTS = _placement.Requests(
-    Taps, Transistors, Resistors, Capacitors, Frame, AtLeast
+    Taps, Transistors, Resistors, Capacitors, Instances, Frame, AtLeast
 )
 
 
@@ -693,14 +839,17 @@ def request(
     single: Collection[str] = (),
     at: Sequence[Sequence[int]] | None = None,
     apart: Sequence[int] | None = None,
+    cells: Sequence[cell_pb2.Library] = (),
+    modules: Sequence[circuit_pb2.Module] = (),
 ) -> placement_pb2.PlaceRequest:
     """The request that places the declarations of `declared` with the
     inputs that a test gives (rows/testing.py): ``circuit`` the module whose
-    devices they draw, ``tech``'s rules with the rows' figures that it
-    keeps at the least, the devices of ``matched``, the groups of
-    ``current`` and the nets of ``single``, each sorted, as the rows'
-    inputs' crate writes a layout's of its module and statements
-    (rows/inputs.py's `place`)."""
+    devices they draw and whose instances rows of cells place, ``tech``'s
+    rules with the rows' figures that it keeps at the least, the devices of
+    ``matched``, the groups of ``current`` and the nets of ``single``, each
+    sorted, as the rows' inputs' crate writes a layout's of its module and
+    statements (rows/inputs.py's `place`); and the children's ``cells``
+    and ``modules``, as given (`PlaceRequest.cells`, `modules`)."""
     found = declared(
         rows=rows,
         frames=frames,
@@ -717,6 +866,8 @@ def request(
     for members in current:
         found.current.add(members=sorted(members))
     found.single.extend(sorted(single))
+    found.cells.extend(cells)
+    found.modules.extend(modules)
     return found
 
 
@@ -859,6 +1010,12 @@ def _view(
                 distance,
                 tuple((m.object, m.net) for m in extra.metal),
                 plan,
+                tuple(
+                    NativePlacement(
+                        p.name, p.cell, Transform(p.x, p.y, p.rotation, p.mirror)
+                    )
+                    for p in extra.placements
+                ),
             )
         )
     objects = rows.objects
@@ -877,9 +1034,7 @@ def _view(
         MappingProxyType(pins),
         MappingProxyType({o.name: _rect(o.rect) for o in objects}),
         found.description,
-        MappingProxyType(
-            {o.name: tuple(o.layers) for o in objects if o.role == _BOUND}
-        ),
+        MappingProxyType({o.name: tuple(o.layers) for o in objects if o.layers}),
         MappingProxyType({a.name: a.row for a in rows.anchors}),
         MappingProxyType({shapes[o.shape]: o.row for o in rows.owners}),
         tuple(Reach(r.lower, r.upper, r.most, r.reason) for r in rows.reaches),
@@ -943,6 +1098,7 @@ def _view(
             for s in rows.stepped
         ),
         found,
+        no_layers=frozenset(o.name for o in objects if o.no_layers),
     )
 
 
@@ -976,4 +1132,3 @@ _KINDS: dict[int, Literal["gate", "sd", "rail", "terminal"]] = {
     placed_pb2.Contact.RAIL: "rail",
     placed_pb2.Contact.TERMINAL: "terminal",
 }
-_BOUND = placed_pb2.Object.BOUND

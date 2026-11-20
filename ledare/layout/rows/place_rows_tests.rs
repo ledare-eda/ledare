@@ -98,6 +98,18 @@ fn every_flag_is_given_once() {
 }
 
 #[test]
+fn the_childrens_cells_are_given_once_each_in_order() {
+    let mut args: Vec<String> = FLAGS.iter().map(|f| format!("{f}=x")).collect();
+    let (_, none) = flags(args.clone()).expect("a leaf's flags");
+    assert!(none.is_empty());
+    args.insert(2, "--cells=a.binpb".to_string());
+    args.push("--cells=b.binpb".to_string());
+    let (found, cells) = flags(args).expect("a parent's flags");
+    assert_eq!(cells, strings(&["a.binpb", "b.binpb"]));
+    assert!(!found.contains_key("--cells"));
+}
+
+#[test]
 fn a_refusal_names_the_block_its_process_and_its_diagram() {
     let flags: BTreeMap<String, String> = [
         ("--block", BLOCK),
@@ -237,6 +249,17 @@ fn place(
     parameters: Option<DynamicMessage>,
     statements: Vec<Statement>,
 ) -> Result<Rows, Failed> {
+    place_with(package, declarations, parameters, statements, &[])
+}
+
+/// [`place`]'s rows, with the children's `cells`.
+fn place_with(
+    package: &Package,
+    declarations: &Declarations,
+    parameters: Option<DynamicMessage>,
+    statements: Vec<Statement>,
+    cells: &[Library],
+) -> Result<Rows, Failed> {
     let parameters = parameters.unwrap_or_else(|| self::parameters("Pinned", &[]));
     let rules = Pdk::decode_from_slice(&runfile("GF180MCUD")).expect("the descriptor decodes");
     placed(&Inputs {
@@ -249,7 +272,62 @@ fn place(
             statements,
             ..Default::default()
         },
+        cells,
     })
+}
+
+/// testdata/cells_circuit.txtpb's package, its top a layout of instances.
+fn placing() -> Package {
+    Package::decode_from_slice(&runfile("CELLS_CIRCUIT")).expect("the circuit decodes")
+}
+
+/// testdata/cells.txtpb's Library on gf180mcuD, of double and unit, and
+/// unit's own of its cell.
+fn libraries() -> Vec<Library> {
+    let mut double = Library::decode_from_slice(&runfile("CELLS")).expect("the cells decode");
+    double.pdk = "gf180mcuD".to_string();
+    let mut unit = double.clone();
+    unit.cells.retain(|c| c.name == "unit");
+    unit.top = "unit".to_string();
+    vec![double, unit]
+}
+
+/// A row of cells of `names`.
+fn cells_row(names: &[&str]) -> Native {
+    Native::Instances(rows::declarations::Instances {
+        left: strings(names),
+        right: None,
+        name: RowValue::from("stages"),
+        mirrored: Vec::new(),
+        turned: Vec::new(),
+        source: Some("placing.stk:4".to_string()),
+    })
+}
+
+#[test]
+fn a_row_of_cells_is_placed_of_the_cells_given() {
+    let declared = declarations(&[cells_row(&["X1", "X3"])]);
+    let found = place_with(&placing(), &declared, None, Vec::new(), &libraries())
+        .expect("the row of cells is placed");
+    let names: Vec<&str> = found.rows[0]
+        .contacts
+        .iter()
+        .map(|c| c.name.as_str())
+        .collect();
+    assert!(names.contains(&"stages.X3.y"), "{names:?}");
+    assert!(found.shapes.is_empty());
+    // Without its cells, it can't be.
+    let Err(Failed::Refused(words)) = place(&placing(), &declared, None, Vec::new()) else {
+        panic!("a row of cells with no cells given is refused");
+    };
+    assert!(
+        words.starts_with(&format!(
+            "{BLOCK}: the rows that its stick diagram declares can't be placed:\ntop: \
+             placing.stk:4: instances('X1 X3', name='stages'): no cells are given of X1's \
+             module, unit"
+        )),
+        "{words}"
+    );
 }
 
 #[test]

@@ -769,8 +769,11 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
                     Native::Resistors(_) => RowKind::Resistors,
                     Native::Capacitors(_) => RowKind::Capacitors,
                     // Of any other, a row of taps, as techniques.py's
-                    // `row_kind` reads it; no word declares one.
-                    Native::Cell(CellRow::Taps(_)) | Native::Other(_) => RowKind::Taps,
+                    // `row_kind` reads it; no word declares one, nor a row
+                    // of cells, which a script doesn't place.
+                    Native::Cell(CellRow::Taps(_)) | Native::Instances(_) | Native::Other(_) => {
+                        RowKind::Taps
+                    }
                 },
             })
             .collect();

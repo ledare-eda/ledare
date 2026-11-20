@@ -39,6 +39,17 @@ message PlaceRequest {
   // Where the rows are placed again at the gaps that a lowering found,
   // beside the declarations' own; unset where they are placed first.
   Again again = 9;
+  // The cells of the blocks that the rows of cells place, each the Library
+  // of the cells that a child's own layout drew, found by its `top`, the
+  // module that an instance of `circuit` names: two of one top are refused
+  // unless they are alike, as a layout holds one cell of a name. None where
+  // no row places cells.
+  repeated ledare.Library cells = 10;
+  // The modules that `circuit`'s instances name, and those that theirs
+  // name in turn, each once, by name: what a placed cell's shapes' nets are
+  // of the layout's, through the instances' connections, and, of a child
+  // with pairs of its own, its axis.
+  repeated ledare.Module modules = 11;
 }
 
 message Members {
@@ -99,17 +110,26 @@ message Placed {
 
 // What only the caller reads of a row.
 message PlacedRow {
-  // A transistor row's diffusion, a tap row's tap, and a passive row's
-  // conductors and cuts.
+  // A transistor row's diffusion, a tap row's tap, a passive row's
+  // conductors and cuts, and the box of a row of cells' cells.
   ledare.Rect active = 1;
-  // The row's own nets, sorted.
+  // The row's own nets, sorted: a row of cells' its instances' connections'.
   repeated string nets = 2;
   // A transistor row's tap distance as placed; unset for other rows.
   TapDistance tap_distance = 3;
-  // The row's boxes of one net's "m1" among the objects, each with its net.
+  // The row's boxes of one net's "m1" among the objects, and a row of
+  // cells' shapes on the layers that their cells leave open, each with its
+  // net.
   repeated Metal metal = 4;
   // A transistor row's plan; unset for other rows.
   Plan plan = 5;
+  // A row of cells' cells, left to right, each as its instance's placement
+  // in the layout's cell, where the rows stand (cell.proto's convention:
+  // mirrored about the x axis, then turned counterclockwise, then moved, so
+  // that a cell mirrored left to right is `mirror` with a turn of 180);
+  // none for other rows. The lowering never reads them, as it never looks
+  // inside a cell: the drawing step writes them into the layout's cell.
+  repeated ledare.Placement placements = 6;
 }
 
 message TapDistance {

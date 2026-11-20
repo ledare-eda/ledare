@@ -47,8 +47,10 @@ class Object:
     the row that holds it, what it is of that row (``role``) and its net, ""
     for a bound, which the graph's order reads (graph_order.rs's `places`) in
     place of the object's name. One that no row holds has no row, role or
-    net. Its layers are a tuple and its spaces a read-only copy, whatever
-    it is given."""
+    net. ``no_layers`` says that it stands for no layer at all, which empty
+    ``layers`` can't say: a row of cells' bound where every cell leaves
+    every layer open, from which an order keeps nothing. Its layers are a
+    tuple and its spaces a read-only copy, whatever it is given."""
 
     rect: Rect
     layers: tuple[str, ...] = ()
@@ -56,6 +58,7 @@ class Object:
     row: str = ""
     role: Role | None = None
     net: str = ""
+    no_layers: bool = False
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "layers", tuple(self.layers))

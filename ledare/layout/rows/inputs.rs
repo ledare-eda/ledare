@@ -132,6 +132,39 @@ pub fn request(
     }
 }
 
+/// The modules of `package` that `module`'s instances name, and those that
+/// theirs name in turn, each once, sorted by name: what a request carries
+/// of the blocks that rows of cells place (`PlaceRequest.modules`). A
+/// module that the package lacks is none of them; the placement refuses a
+/// row of cells that needs it.
+pub fn modules(package: &Package, module: &Module) -> Vec<Module> {
+    let by_name: BTreeMap<&str, &Module> = package
+        .modules
+        .iter()
+        .map(|m| (m.name.as_str(), m))
+        .collect();
+    let named = |m: &Module| -> Vec<String> {
+        match &m.body {
+            Some(module::Body::Netlist(netlist)) => {
+                netlist.instances.iter().map(|i| i.module.clone()).collect()
+            }
+            _ => Vec::new(),
+        }
+    };
+    let mut found: BTreeMap<String, Module> = BTreeMap::new();
+    let mut next = named(module);
+    while let Some(name) = next.pop() {
+        if found.contains_key(&name) {
+            continue;
+        }
+        if let Some(m) = by_name.get(name.as_str()) {
+            next.extend(named(m));
+            found.insert(name, (*m).clone());
+        }
+    }
+    found.into_values().collect()
+}
+
 /// Why the rows' pairs can't be checked, or what is wrong with them: each
 /// the error that rows/inputs.py's `check_pairs` raised.
 #[derive(Clone, Debug, PartialEq, Eq)]

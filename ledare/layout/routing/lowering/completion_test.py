@@ -1,7 +1,8 @@
 """The order completion on what no object holds: an order names objects, so
 the completion relates none with a shape drawn before the routing that no
 object holds, and the proof lacks it; and a segment or an object named as
-those shapes' owner is refused. The completion's rule, its terms and the
+those shapes' owner is refused; and an object holds only the shapes of
+the layers it stands for, none where it stands for no layer. The completion's rule, its terms and the
 joins that it reads are held by the crate `open_orders`' tests, and the rule
 reversed by requests_test's `PathsTest`."""
 
@@ -21,7 +22,7 @@ from ledare.layout.routing.graph import (
     Segment,
 )
 from ledare.layout.routing.lowered import apply_lowering
-from ledare.layout.routing.lowering import Unproven
+from ledare.layout.routing.lowering import Object, Unproven
 from ledare.layout.routing.lowering.failures import Unseparated
 from ledare.layout.routing.lowering.results import Lack
 from ledare.pdk import pdk as pdks
@@ -104,6 +105,42 @@ class UnheldTest(unittest.TestCase):
             LayoutError, f"^object '{unheld}': the name is the lowering's own"
         ):
             apply_lowering(f.layout, graph, f.pins, objects)
+
+
+class HolderLayersTest(unittest.TestCase):
+    def test_an_object_of_no_layer_holds_none_of_the_shapes_in_it(self) -> None:
+        # The dogleg without its order completes its spine left of R1, the
+        # holder of R1's shapes. An object at R1's box that stands for no
+        # layer, a row of cells' bound where every cell leaves every layer
+        # open, comes first by its name among the two, but holds none of
+        # them: it faces nothing, so an order against it would keep the
+        # spine from none of them, and the proof would lack them still. The
+        # spine is completed left of R1, where the lowering draws it so
+        # without the object.
+        pdk = pdks.load("gf180mcuD")
+        graph = replace(segment_cases.program("dogleg"), orders=())
+        f = segment_cases.prepare(pdk, "dogleg")
+        alone = apply_lowering(f.layout, graph, f.pins, f.objects)
+        f = segment_cases.prepare(pdk, "dogleg")
+        objects = {"A.open": Object(f.objects["R1"].rect, no_layers=True), **f.objects}
+        drawn = apply_lowering(f.layout, graph, f.pins, objects)
+        self.assertEqual(drawn.routed.shapes, alone.routed.shapes)
+
+    def test_an_object_holds_none_of_the_shapes_of_other_layers(self) -> None:
+        # So too an object at R1's box of m4 alone, a cell's m4 plate where
+        # R1's shapes and the dogleg's lie on the layers below: it comes
+        # first by its name, but faces none of them, so an order against it
+        # would keep the spine from none of them. R1 holds them, and the
+        # spine is completed left of R1 as without the object.
+        pdk = pdks.load("gf180mcuD")
+        graph = replace(segment_cases.program("dogleg"), orders=())
+        f = segment_cases.prepare(pdk, "dogleg")
+        self.assertNotIn("m4", {s.layer for s in f.layout.cell.shapes})
+        alone = apply_lowering(f.layout, graph, f.pins, f.objects)
+        f = segment_cases.prepare(pdk, "dogleg")
+        objects = {"A.m4": Object(f.objects["R1"].rect, layers=("m4",)), **f.objects}
+        drawn = apply_lowering(f.layout, graph, f.pins, objects)
+        self.assertEqual(drawn.routed.shapes, alone.routed.shapes)
 
 
 if __name__ == "__main__":

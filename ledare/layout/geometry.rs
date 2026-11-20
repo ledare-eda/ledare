@@ -10,7 +10,8 @@
 //! Python's `Rect`'s or of its arithmetic, which
 //! core_extension.rs's `mirrored!` lists and mirrored_test.py holds to it
 //! (decisions/layout_library.md, "A value type's data may be in both
-//! languages, ...").
+//! languages, ..."). So is a placement's `Transform`, of which the rows'
+//! placement reads where a row of cells puts each cell's shapes and pins.
 //!
 //! The answers are Python's, to the bit: lengths are whole nm, a product or
 //! a sum that could pass 64 bits is computed in 128, and where Python
@@ -67,6 +68,56 @@ pub enum Side {
     Bottom,
     Left,
     Right,
+}
+
+/// A cell's placement in another, as cell.proto's `Placement` holds it and
+/// a GDS reference transforms its cell: mirrored about the x axis where
+/// `mirror`, then turned counterclockwise by `rotation` degrees, 0, 90, 180
+/// or 270, then moved by (x, y).
+///
+/// Mirrored: `ledare.layout.geometry.Transform`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Transform {
+    pub x: i64,
+    pub y: i64,
+    pub rotation: i32,
+    pub mirror: bool,
+}
+
+impl Transform {
+    /// `rect` where the transform puts it, the box of its two corners'
+    /// images: Python's `Transform.rect`. It panics where a coordinate
+    /// passes 64 bits, where Python's int goes on, each corner turned in
+    /// 128 so that only the answer's coordinates do; and on a rotation of
+    /// none of the four, which Python's `Transform` refuses when made.
+    pub fn rect(&self, rect: &Rect) -> Rect {
+        let point = |x: i64, y: i64| -> (i64, i64) {
+            let (x, y) = (i128::from(x), i128::from(y));
+            let y = if self.mirror { -y } else { y };
+            let (x, y) = match self.rotation {
+                0 => (x, y),
+                90 => (-y, x),
+                180 => (-x, -y),
+                270 => (y, -x),
+                other => panic!("a rotation of 0, 90, 180 or 270 degrees, not {other}"),
+            };
+            let moved = |at: i128, by: i64| in_64_bits(i64::try_from(at + i128::from(by)).ok());
+            (moved(x, self.x), moved(y, self.y))
+        };
+        let (ax, ay) = point(rect.x0, rect.y0);
+        let (bx, by) = point(rect.x1, rect.y1);
+        Rect::new(ax.min(bx), ay.min(by), ax.max(bx), ay.max(by))
+    }
+
+    /// The transform moved by (dx, dy), its mirror and its turn kept, as
+    /// `Instance.move` moves an instance's; it panics past 64 bits.
+    pub fn moved(&self, dx: i64, dy: i64) -> Transform {
+        Transform {
+            x: in_64_bits(self.x.checked_add(dx)),
+            y: in_64_bits(self.y.checked_add(dy)),
+            ..*self
+        }
+    }
 }
 
 impl Rect {

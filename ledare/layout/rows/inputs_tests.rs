@@ -473,3 +473,43 @@ fn halves_of_different_lengths_are_a_rows_error() {
     };
     assert!(words.starts_with("a.py:1: "), "{words}");
 }
+
+#[test]
+fn the_modules_below_are_each_named_once_sorted() {
+    // top places a and b; a places c, and b places a and c again; d is
+    // placed nowhere, and e, which b names, is no module of the package.
+    let placing = |name: &str, children: &[&str]| -> Module {
+        let mut found = module(&[], Vec::new(), Vec::new());
+        found.name = name.to_string();
+        if let Some(module::Body::Netlist(netlist)) = found.body.as_mut() {
+            netlist.instances = children
+                .iter()
+                .enumerate()
+                .map(|(k, child)| circuit_rust_proto::ledare::Instance {
+                    name: format!("X{k}"),
+                    module: child.to_string(),
+                    ..Default::default()
+                })
+                .collect();
+        }
+        found
+    };
+    let top = placing("top", &["b", "a"]);
+    let package = Package {
+        modules: vec![
+            placing("a", &["c"]),
+            placing("b", &["a", "c", "e"]),
+            placing("c", &[]),
+            placing("d", &[]),
+            top.clone(),
+        ],
+        ..Default::default()
+    };
+    let found: Vec<String> = modules(&package, &top)
+        .into_iter()
+        .map(|m| m.name)
+        .collect();
+    assert_eq!(found, ["a", "b", "c"]);
+    // A leaf places none.
+    assert!(modules(&package, &placing("c", &[])).is_empty());
+}

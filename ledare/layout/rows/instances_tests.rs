@@ -1,0 +1,1074 @@
+//! A row of cells in its own coordinates, of testdata/cells.txtpb's cells
+//! and testdata/cells_circuit.txtpb's modules: each of the eight ways that
+//! a cell stands, its pins and its rails where its placement puts them, the
+//! cells side by side as near as the rules between their shapes allow,
+//! their bottoms level and the row centred on the axis, its shapes' nets
+//! read through the modules at every depth, the layers that its bound
+//! stands for, and what it refuses.
+
+use super::*;
+use crate::fixtures::{PDKS, cell_modules, libraries, tech, unit};
+
+/// The instances of testdata/cells_circuit.txtpb's top, by name.
+fn top_instances(modules: &BTreeMap<String, Module>) -> BTreeMap<String, Instance> {
+    match &modules["top"].body {
+        Some(module::Body::Netlist(netlist)) => netlist
+            .instances
+            .iter()
+            .map(|i| (i.name.clone(), i.clone()))
+            .collect(),
+        _ => panic!("top has a netlist"),
+    }
+}
+
+/// A row of cells of `names`, mirrored and turned as given.
+fn row(names: &[&str], mirrored: &[&str], turned: &[(&str, i64)]) -> Instances {
+    Instances {
+        left: names.iter().map(|n| n.to_string()).collect(),
+        right: None,
+        name: "cells".into(),
+        mirrored: mirrored.iter().map(|n| n.to_string()).collect(),
+        turned: turned.iter().map(|(n, d)| (n.to_string(), *d)).collect(),
+        source: Some("cells.stk:3".into()),
+    }
+}
+
+/// `row` placed on `pdk` of the fixtures' cells and modules.
+fn placed(pdk: &str, row: &Instances) -> Result<Drawn> {
+    let modules = cell_modules();
+    let instances = top_instances(&modules);
+    let cells = libraries(pdk);
+    let children = Children {
+        instances: &instances,
+        cells: &cells,
+        modules: &modules,
+    };
+    drawn(&tech(pdk), LeastRows::default(), &children, row)
+}
+
+fn r(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
+    Rect::new(x0, y0, x1, y1)
+}
+
+#[test]
+fn a_cell_stands_in_each_of_eight_ways_mirrored_left_to_right_then_turned() {
+    let cell = r(0, 0, 10, 20);
+    // Unmirrored, a cell turns about its origin; mirrored left to right,
+    // its x is negated first, which cell.proto writes as a mirror about x
+    // and a further half turn.
+    for (mirrored, turn, rotation, mirror, expected) in [
+        (false, 0, 0, false, r(0, 0, 10, 20)),
+        (false, 90, 90, false, r(-20, 0, 0, 10)),
+        (false, 180, 180, false, r(-10, -20, 0, 0)),
+        (false, 270, 270, false, r(0, -10, 20, 0)),
+        (true, 0, 180, true, r(-10, 0, 0, 20)),
+        (true, 90, 270, true, r(-20, -10, 0, 0)),
+        (true, 180, 0, true, r(0, -20, 10, 0)),
+        (true, 270, 90, true, r(0, 0, 20, 10)),
+    ] {
+        let found = oriented(mirrored, turn);
+        assert_eq!(
+            (found.rotation, found.mirror),
+            (rotation, mirror),
+            "{mirrored} {turn}"
+        );
+        assert_eq!(found.rect(&cell), expected, "{mirrored} {turn}");
+    }
+}
+
+#[test]
+fn cells_stand_side_by_side_as_near_as_the_rules_allow_and_centred() {
+    for pdk in PDKS {
+        let tech = tech(pdk);
+        let found = placed(pdk, &row(&["X1", "X2", "X3"], &[], &[])).expect("placed");
+        let names: Vec<&str> = found.cells.iter().map(|c| c.instance.as_str()).collect();
+        assert_eq!(names, ["X1", "X2", "X3"], "{pdk}");
+        // Their bottoms level, at the row's own y = 0, and each right of
+        // the one before it.
+        for pair in found.cells.windows(2) {
+            assert_eq!(pair[0].bbox.y0, 0, "{pdk}");
+            assert_eq!(pair[1].bbox.y0, 0, "{pdk}");
+            assert!(pair[0].bbox.x1 <= pair[1].bbox.x0, "{pdk}");
+        }
+        // As near as the rules allow: the shapes keep the rules' space and
+        // the seam's spaces between their layers (`seams`), and a grid step
+        // nearer they wouldn't. The shapes of each cell are its share of
+        // the row's, in order.
+        let mut start = 0;
+        let mut shares = Vec::new();
+        for cell in &found.cells {
+            let count = found.shapes[start..]
+                .iter()
+                .take_while(|s| cell.bbox.contains(&s.rect))
+                .count();
+            shares.push(&found.shapes[start..start + count]);
+            start += count;
+        }
+        assert_eq!(start, found.shapes.len(), "{pdk}");
+        for k in 1..shares.len() {
+            let before: Vec<Shape> = shares[..k].concat();
+            let after = shares[k];
+            let need = |after: &[Shape]| {
+                let least = LeastRows::default();
+                let rules = spacing::clearance(
+                    &tech,
+                    &spacing_shapes(&before),
+                    &spacing_shapes(after),
+                    least,
+                )
+                .expect("a clearance");
+                rules.max(seams::clearance(&tech, least, &before, after).expect("a clearance"))
+            };
+            assert_eq!(need(after), 0, "{pdk} {k}");
+            let nearer: Vec<Shape> = after.iter().map(|s| moved(s, -tech.grid(), 0)).collect();
+            assert!(need(&nearer) > 0, "{pdk} {k}");
+        }
+        // The row's middle on the axis, on the grid.
+        let bbox = found.bbox().expect("a box");
+        assert!((bbox.x0 + bbox.x1).abs() < 2 * tech.grid(), "{pdk} {bbox}");
+        assert_eq!(bbox.x0.rem_euclid(tech.grid()), 0, "{pdk}");
+    }
+}
+
+#[test]
+fn a_cell_s_pins_stand_on_the_layout_s_nets_its_rails_from_edge_to_edge() {
+    let found = placed("sky130A", &row(&["X1"], &[], &[])).expect("placed");
+    let [cell] = found.cells.as_slice() else {
+        panic!("one cell");
+    };
+    assert_eq!((cell.instance.as_str(), cell.cell.as_str()), ("X1", "unit"));
+    assert_eq!(cell.bbox, r(-1000, 0, 1000, 2400));
+    assert_eq!(
+        cell.transform,
+        Transform {
+            x: -1000,
+            y: 0,
+            rotation: 0,
+            mirror: false
+        }
+    );
+    let pins: Vec<(&str, &str, &str, Rect, bool)> = cell
+        .pins
+        .iter()
+        .map(|p| {
+            (
+                p.port.as_str(),
+                p.shape.layer.as_str(),
+                p.shape.net.as_str(),
+                p.shape.rect,
+                p.rail,
+            )
+        })
+        .collect();
+    assert_eq!(
+        pins,
+        [
+            ("vss", "m1", "vss", r(-1000, 0, 1000, 300), true),
+            ("vdd", "m1", "vdd", r(-1000, 2100, 1000, 2400), true),
+            ("a", "m2", "in", r(-1000, 900, -700, 1100), false),
+            ("y", "m3", "mid", r(500, 1800, 800, 2100), false),
+        ]
+    );
+    // The layers that it states open, and via3, which joins only those.
+    assert_eq!(cell.opened, ["m3", "m4", "via3"].map(String::from).into());
+}
+
+#[test]
+fn a_cell_turned_a_quarter_has_its_rails_from_bottom_to_top() {
+    for (mirrored, turn) in [(false, 90), (true, 90), (false, 270), (true, 270)] {
+        let mirror: &[&str] = if mirrored { &["X1"] } else { &[] };
+        let found = placed("sky130A", &row(&["X1"], mirror, &[("X1", turn)])).expect("placed");
+        let cell = &found.cells[0];
+        assert_eq!(cell.transform.rotation, oriented(mirrored, turn).rotation);
+        assert_eq!(cell.transform.mirror, mirrored);
+        // 2400 nm wide and 2000 tall, standing at y = 0.
+        assert_eq!(
+            (cell.bbox.width(), cell.bbox.height(), cell.bbox.y0),
+            (2400, 2000, 0)
+        );
+        let library = unit("sky130A");
+        let Some(cell::Body::Geometry(geometry)) = &library.cells[0].body else {
+            panic!("unit's geometry");
+        };
+        for pin in &cell.pins {
+            let own = geometry
+                .pins
+                .iter()
+                .find(|p| p.net == pin.port)
+                .expect("the cell's pin");
+            let rect = own.rect.as_option().expect("a rect");
+            let expected = cell
+                .transform
+                .rect(&Rect::new(rect.x0, rect.y0, rect.x1, rect.y1));
+            assert_eq!(pin.shape.rect, expected, "{mirrored} {turn} {}", pin.port);
+            if pin.rail {
+                assert_eq!(
+                    (pin.shape.rect.y0, pin.shape.rect.y1),
+                    (cell.bbox.y0, cell.bbox.y1)
+                );
+            }
+        }
+        let rails: Vec<&str> = cell
+            .pins
+            .iter()
+            .filter(|p| p.rail)
+            .map(|p| p.port.as_str())
+            .collect();
+        assert_eq!(rails, ["vss", "vdd"]);
+    }
+}
+
+#[test]
+fn a_cell_s_shapes_on_its_open_layers_are_of_the_layout_s_nets_at_every_depth() {
+    let found = placed("gf180mcuD", &row(&["X1", "X3"], &[], &[])).expect("placed");
+    let open = |k: usize| -> Vec<(String, String)> {
+        found.cells[k]
+            .open
+            .iter()
+            .map(|o| (o.shape.layer.clone(), o.shape.net.clone()))
+            .collect()
+    };
+    let pairs = |items: &[(&str, &str)]| -> Vec<(String, String)> {
+        items
+            .iter()
+            .map(|(a, b)| (a.to_string(), b.to_string()))
+            .collect()
+    };
+    // X1's own net n is its path; its y is the layout's mid. Its m2 isn't
+    // among them, as it fills m2.
+    assert_eq!(open(0), pairs(&[("m3", "X1/n"), ("m3", "mid")]));
+    // X3's own m4 is its y, the layout's out; U1's y is X3's own m, and
+    // U2's the layout's out; each unit's own n is its path through X3.
+    assert_eq!(
+        open(1),
+        pairs(&[
+            ("m4", "out"),
+            ("m3", "X3/U1/n"),
+            ("m3", "X3/m"),
+            ("m3", "X3/U2/n"),
+            ("m3", "out"),
+        ])
+    );
+    // Its shapes of every depth, the n-wells with no net among them.
+    let wells = found
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "nwell" && s.net.is_empty())
+        .count();
+    assert_eq!(wells, 3);
+    // X3's box is its own and its units', 4500 by 2800 nm.
+    assert_eq!(
+        (found.cells[1].bbox.width(), found.cells[1].bbox.height()),
+        (4500, 2800)
+    );
+}
+
+#[test]
+fn the_bound_stands_for_every_layer_but_those_that_each_cell_leaves_open() {
+    let tech = tech("sky130A");
+    let found = placed("sky130A", &row(&["X1", "X2"], &[], &[])).expect("placed");
+    let layers = bound_layers(&tech, &found.cells);
+    for layer in ["m1", "m2", "m5", "poly", "via2", "via4"] {
+        assert!(layers.iter().any(|l| l == layer), "{layer}: {layers:?}");
+    }
+    // m3 and m4, and via3, which joins only them.
+    for layer in ["m3", "m4", "via3"] {
+        assert!(!layers.iter().any(|l| l == layer), "{layer}: {layers:?}");
+    }
+    // A cell that fills m3 makes the row's bound stand for it.
+    let mut closed = found.cells.clone();
+    closed[1].opened = ["m4"].map(String::from).into();
+    let layers = bound_layers(&tech, &closed);
+    assert!(layers.iter().any(|l| l == "m3"), "{layers:?}");
+    assert!(layers.iter().any(|l| l == "via3"), "{layers:?}");
+    assert!(!layers.iter().any(|l| l == "m4"), "{layers:?}");
+}
+
+#[test]
+fn a_row_moves_whole() {
+    let found = placed("sky130A", &row(&["X1", "X2"], &["X2"], &[])).expect("placed");
+    let moved = found.moved(7, -5);
+    for (a, b) in found.cells.iter().zip(&moved.cells) {
+        assert_eq!(b.bbox, a.bbox.moved(7, -5));
+        assert_eq!(b.transform, a.transform.moved(7, -5));
+        assert_eq!(b.pins[0].shape.rect, a.pins[0].shape.rect.moved(7, -5));
+        assert_eq!(b.open[0].shape.rect, a.open[0].shape.rect.moved(7, -5));
+        assert_eq!(b.open[0].space, a.open[0].space);
+    }
+    assert_eq!(moved.shapes[0].rect, found.shapes[0].rect.moved(7, -5));
+    let drawing = found.drawing();
+    assert_eq!(
+        (drawing.shapes, drawing.terminals.len(), drawing.clearance),
+        (found.shapes, 0, 0)
+    );
+}
+
+#[test]
+fn what_it_can_t_place_is_refused_after_its_source_and_its_code() {
+    let opening = "cells.stk:3: instances('X1 X9', name='cells'): ";
+    assert_eq!(
+        placed("sky130A", &row(&["X1", "X9"], &[], &[])),
+        Err(Error::Rows(format!(
+            "{opening}X9 is no instance of the schematic"
+        )))
+    );
+    let mut axis = row(&["X1"], &[], &[]);
+    axis.right = Some(vec!["X2".into()]);
+    let Err(Error::Rows(words)) = placed("sky130A", &axis) else {
+        panic!("a row with an axis is refused");
+    };
+    assert!(
+        words.contains("with an axis, \"|\", isn't placed yet"),
+        "{words}"
+    );
+    // No cells of a module, cells of another PDK, cells drawn elsewhere and
+    // a cell that places cells of a module that the request doesn't give.
+    let modules = cell_modules();
+    let instances = top_instances(&modules);
+    let refusal = |cells: BTreeMap<String, Library>, modules: &BTreeMap<String, Module>| {
+        let children = Children {
+            instances: &instances,
+            cells: &cells,
+            modules,
+        };
+        match drawn(
+            &tech("sky130A"),
+            LeastRows::default(),
+            &children,
+            &row(&["X3"], &[], &[]),
+        ) {
+            Err(Error::Rows(words)) => words,
+            found => panic!("{found:?}"),
+        }
+    };
+    let words = refusal(BTreeMap::new(), &modules);
+    assert!(
+        words.contains("no cells are given of X3's module, double"),
+        "{words}"
+    );
+    let words = refusal(libraries("gf180mcuD"), &modules);
+    assert!(
+        words.contains("are drawn on 'gf180mcuD', not on sky130A"),
+        "{words}"
+    );
+    let words = refusal(libraries("sky130A"), &BTreeMap::new());
+    assert!(
+        words.contains("its cell double places cells, but the request gives no module double"),
+        "{words}"
+    );
+    let mut elsewhere = libraries("sky130A");
+    let double = elsewhere.get_mut("double").expect("double's cells");
+    double.cells[1].body = Some(cell::Body::from(
+        cell_rust_proto::ledare::ExternalGds::default(),
+    ));
+    let words = refusal(elsewhere, &modules);
+    assert!(
+        words.contains("its cell unit is drawn elsewhere"),
+        "{words}"
+    );
+}
+
+/// A Library of one cell, `name`, drawing `shapes`, each a layer and its
+/// rectangle, of net n, on `pdk`.
+fn drawing(pdk: &str, name: &str, shapes: &[(&str, Rect)]) -> Library {
+    use cell_rust_proto::ledare::{Cell, Geometry, Rect as RectMessage, Shape as ShapeMessage};
+    let shapes = shapes
+        .iter()
+        .map(|(layer, rect)| ShapeMessage {
+            layer: layer.to_string(),
+            net: "n".to_string(),
+            rect: buffa::MessageField::some(RectMessage {
+                x0: rect.x0,
+                y0: rect.y0,
+                x1: rect.x1,
+                y1: rect.y1,
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+        .collect();
+    Library {
+        cells: vec![Cell {
+            name: name.to_string(),
+            body: Some(cell::Body::from(Geometry {
+                shapes,
+                ..Default::default()
+            })),
+            ..Default::default()
+        }],
+        top: name.to_string(),
+        pdk: pdk.to_string(),
+        ..Default::default()
+    }
+}
+
+/// A Library of one cell, `arrayed`: m2 and m3 plates of net n, joined by
+/// `columns` by `rows` via2 cuts, each `size` nm at a pitch of `size` and
+/// `space`, 10 nm in from the plates' edges, on `pdk`.
+fn arrayed(pdk: &str, columns: i64, rows: i64, size: i64, space: i64) -> Library {
+    let across = |count: i64| 20 + count * size + (count - 1) * space;
+    let (wide, tall) = (across(columns), across(rows));
+    let mut shapes = vec![("m2", r(0, 0, wide, tall)), ("m3", r(0, 0, wide, tall))];
+    for i in 0..columns {
+        for j in 0..rows {
+            let (x, y) = (10 + i * (size + space), 10 + j * (size + space));
+            shapes.push(("via2", r(x, y, x + size, y + size)));
+        }
+    }
+    drawing(pdk, "arrayed", &shapes)
+}
+
+/// Two cells, `left`'s top and then `right`'s, as instances A1 and A2 of
+/// their tops, each joining its port n to the net n, placed side by side
+/// on `tech`'s rules.
+fn beside(tech: &Tech, left: Library, right: Library) -> Drawn {
+    let instance = |name: &str, module: &str| Instance {
+        name: name.to_string(),
+        module: module.to_string(),
+        connections: vec![circuit_rust_proto::ledare::Connection {
+            port: "n".to_string(),
+            net: "n".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let instances: BTreeMap<String, Instance> =
+        [instance("A1", &left.top), instance("A2", &right.top)]
+            .into_iter()
+            .map(|i| (i.name.clone(), i))
+            .collect();
+    let cells: BTreeMap<String, Library> = [left, right]
+        .into_iter()
+        .map(|l| (l.top.clone(), l))
+        .collect();
+    let children = Children {
+        instances: &instances,
+        cells: &cells,
+        modules: &BTreeMap::new(),
+    };
+    drawn(
+        tech,
+        LeastRows::default(),
+        &children,
+        &row(&["A1", "A2"], &[], &[]),
+    )
+    .expect("placed")
+}
+
+/// The gap between the boxes of two cells of `columns` by `rows` via2
+/// cuts each ([`arrayed`]), at gf180mcuD's arrays' space, placed side by
+/// side on gf180mcuD.
+fn arrayed_gap(columns: i64, rows: i64) -> i64 {
+    let pdk = "gf180mcuD";
+    let tech = tech(pdk);
+    let via2 = via2(&tech);
+    let cell = || arrayed(pdk, columns, rows, via2.size_nm, via2.array_space_nm);
+    let found = beside(&tech, cell(), cell());
+    found.cells[1].bbox.x0 - found.cells[0].bbox.x1
+}
+
+fn via2(tech: &Tech) -> Cut {
+    tech.pdk()
+        .layout
+        .cuts
+        .iter()
+        .find(|c| c.name == "via2")
+        .expect("via2")
+        .clone()
+}
+
+#[test]
+fn cells_keep_their_cuts_beyond_an_array_s_reach_where_an_array_can_form() {
+    // Two cells of via2 cuts at gf180mcuD's arrays' space, 10 nm of metal
+    // outside the cuts on the facing edges. As near as the seam lets them
+    // stand, the metal the larger of its drawn and its wide space apart,
+    // their cuts the arrays' space, whatever the cuts (`seams`), the decks
+    // join the cuts that stand at most the arrays' reach apart into one
+    // cluster, which is an array where it holds 4 by 4 cuts and spans
+    // 1.82 um both ways (V2.2b): there the second cell's cuts stand past the
+    // reach of the first's, by a grid step; where the cluster is too small,
+    // at the ordinary space. Each expected gap is the descriptor's figures',
+    // not the placement's helpers'.
+    let tech = tech("gf180mcuD");
+    let via2 = via2(&tech);
+    assert!(via2.array_space_nm > via2.space_nm && via2.array_reach_nm > 0);
+    let least = LeastRows::default();
+    let metal = |layer: &str| {
+        let wide = tech.layer(layer).expect("a metal").wide_space_nm;
+        tech.drawn_space(layer, None, least)
+            .expect("a space")
+            .max(wide)
+    };
+    let ordinary = metal("m2").max(metal("m3")).max(via2.array_space_nm - 20);
+    let held = via2.array_reach_nm + tech.grid() - 20;
+    // The cuts at the ordinary gap join across the seam.
+    assert!(ordinary + 20 <= via2.array_reach_nm && held > ordinary);
+    for (columns, rows, expected, why) in [
+        // 4 by 4 a side: an array each.
+        (4, 4, held, "two arrays"),
+        // 2 by 4 a side: 16 cuts, 4 by 4, across the seam.
+        (2, 4, held, "an array across the seam"),
+        // 2 by 3 a side: 12 cuts, 3 rows.
+        (2, 3, ordinary, "12 cuts"),
+        // 1 by 2 a side: 4 cuts.
+        (1, 2, ordinary, "4 cuts"),
+    ] {
+        assert_eq!(arrayed_gap(columns, rows), expected, "{why}");
+    }
+    // Held, the cuts stand past the reach, and so at least the arrays'
+    // space apart.
+    assert!(held + 20 > via2.array_reach_nm && held + 20 >= via2.array_space_nm);
+}
+
+#[test]
+fn an_array_across_the_seam_is_kept_its_reach_corner_to_corner_too() {
+    let tech = tech("gf180mcuD");
+    let via2 = via2(&tech);
+    let pitch = via2.size_nm + via2.array_space_nm;
+    let cut = |x0: i64, y0: i64| Shape::new("via2", r(x0, y0, x0 + 260, y0 + 260), "n");
+    // A 4 by 4 array whose last column ends at x = 3 * pitch + 260, and its
+    // top row at y = 3 * pitch + 260.
+    let array: Vec<Shape> = (0..4)
+        .flat_map(|i| (0..4).map(move |j| (i, j)))
+        .map(|(i, j)| cut(i * pitch, j * pitch))
+        .collect();
+    let (right, top) = (3 * pitch + 260, 3 * pitch + 260);
+    let keep = via2.array_reach_nm + tech.grid();
+    // A cut facing its last column, 300 nm from it: joined, so held the
+    // reach and a grid step, 105 nm further.
+    assert_eq!(
+        array_clearance(&tech, &array, &[cut(right + 300, 0)]),
+        Ok(keep - 300)
+    );
+    // Corner to corner past its top right, at most the reach apart each way:
+    // joined too.
+    let reach = via2.array_reach_nm;
+    assert_eq!(
+        array_clearance(&tech, &array, &[cut(right + 300, top + reach)]),
+        Ok(keep - 300)
+    );
+    // Past the reach: apart already.
+    assert_eq!(
+        array_clearance(&tech, &array, &[cut(right + 300, top + reach + 5)]),
+        Ok(0)
+    );
+    // Two cuts a side, facing: no array, so nothing further.
+    assert_eq!(
+        array_clearance(
+            &tech,
+            &[cut(0, 0), cut(0, pitch)],
+            &[cut(560, 0), cut(560, pitch)]
+        ),
+        Ok(0)
+    );
+    // Another cut layer's, and sky130A's, whose via2 has no array rule.
+    let other: Vec<Shape> = array
+        .iter()
+        .map(|s| Shape::new("via1", s.rect, "n"))
+        .collect();
+    assert_eq!(array_clearance(&tech, &array, &other), Ok(0));
+    let sky = crate::fixtures::tech("sky130A");
+    assert_eq!(array_clearance(&sky, &array, &[cut(right + 300, 0)]), Ok(0));
+}
+
+#[test]
+fn a_cell_moved_clear_of_one_layer_s_array_is_checked_again_on_every_layer() {
+    // gf180mcuD's via1, via2 and via3: cuts 260 nm across and 260 apart, an
+    // array's 360 apart, two joined into one cluster at most 400 nm apart,
+    // an array of 16 cuts or more 1.82 um across both ways (V*.2b).
+    let tech = tech("gf180mcuD");
+    for name in ["via1", "via2", "via3"] {
+        let cut = tech
+            .pdk()
+            .layout
+            .cuts
+            .iter()
+            .find(|c| c.name == name)
+            .expect("a cut");
+        let figures = (
+            cut.size_nm,
+            cut.space_nm,
+            cut.array_space_nm,
+            cut.array_reach_nm,
+        );
+        assert_eq!(figures, (260, 260, 360, 400), "{name}");
+        assert_eq!((cut.array_cuts, cut.array_extent_nm), (4, 1820), "{name}");
+    }
+    assert_eq!(tech.grid(), 5);
+    let keep = 400 + 5;
+    let at = |x0: i64, y0: i64| r(x0, y0, x0 + 260, y0 + 260);
+    // The first cell, from x 0 to 2120: a 4 by 4 via3 array at the arrays'
+    // pitch, its last column ending at 2120, and two columns of 4 via2 cuts
+    // at the least pitch, the second ending at 2060.
+    let mut first = Vec::new();
+    for i in 0..4 {
+        for j in 0..4 {
+            first.push(("via3", at(620 * i, 620 * j)));
+        }
+    }
+    for x0 in [1280, 1800] {
+        for j in 0..4 {
+            first.push(("via2", at(x0, 520 * j)));
+        }
+    }
+    // The second, from its x 0: a column of 4 via2 cuts at its left edge,
+    // which the seam holds the arrays' space, 360 nm, from the first's
+    // (`seams`), the most that any two shapes ask at the ordinary place,
+    // 300 nm right of the first cell's box; a via3 cut 90 nm in, there
+    // 390 nm from the first's array; and above the column four end cuts
+    // staggered 410 nm apart, the last ending 670 nm in, so that the via2
+    // cluster of the first's two columns, this one and the end cuts spans
+    // 1.81 um, too little for an array.
+    let mut second = vec![("via3", at(90, 0))];
+    for j in 0..4 {
+        second.push(("via2", at(0, 520 * j)));
+    }
+    for (k, x0) in [0, 410, 0, 410].into_iter().enumerate() {
+        let k = i64::try_from(k).expect("a few");
+        second.push(("via2", at(x0, 2080 + 520 * k)));
+    }
+    let shapes = |of: &[(&str, Rect)], dx: i64| -> Vec<Shape> {
+        of.iter()
+            .map(|(layer, rect)| Shape::new(layer, rect.moved(dx, 0), "n"))
+            .collect()
+    };
+    let (before, ordinary) = (shapes(&first, 0), 2120 + 300);
+    let via2 = via2(&tech);
+    let rects = |of: &[Shape], layer: &str| -> Vec<Rect> {
+        of.iter()
+            .filter(|s| s.layer == layer)
+            .map(|s| s.rect)
+            .collect()
+    };
+    // At the ordinary place, the via3 cluster across the seam is an array,
+    // which asks the reach and a grid step, 15 nm more; the via2 one isn't.
+    let there = shapes(&second, ordinary);
+    assert!(!joins_into_an_array(
+        &via2,
+        &rects(&before, "via2"),
+        &rects(&there, "via2")
+    ));
+    assert_eq!(array_clearance(&tech, &before, &there), Ok(keep - 390));
+    // Moved so, the via2 cluster, joined still, spans 1.825 um, an array
+    // whose cuts face 375 nm apart, within the reach: it asks 30 nm more,
+    // which a single check at the ordinary place never asked.
+    let there = shapes(&second, ordinary + keep - 390);
+    assert!(joins_into_an_array(
+        &via2,
+        &rects(&before, "via2"),
+        &rects(&there, "via2")
+    ));
+    assert_eq!(array_clearance(&tech, &before, &there), Ok(keep - 375));
+    // So the placement checks every layer again where it moves the cell,
+    // until none asks for more: the second cell's via2 column stands the
+    // reach and a grid step from the first's, at 2060 + 405, at its left
+    // edge, its box 345 nm from the first's, its via3 cut past the reach
+    // too.
+    assert_eq!(
+        clear_of_arrays(&tech, &before, &shapes(&second, 2120), 300),
+        Ok(300 + (keep - 390) + (keep - 375))
+    );
+    let found = beside(
+        &tech,
+        drawing("gf180mcuD", "first", &first),
+        drawing("gf180mcuD", "second", &second),
+    );
+    // The row stands centred on its axis: the first cell from `ox`.
+    let (left, right) = (found.cells[0].bbox, found.cells[1].bbox);
+    let ox = left.x0;
+    assert_eq!(left.x1 - ox, 2120);
+    assert_eq!(right.x0 - left.x1, 2060 + keep - 2120);
+    let placed = |layer: &str| -> Vec<Rect> {
+        found
+            .shapes
+            .iter()
+            .filter(|s| s.layer == layer)
+            .map(|s| s.rect)
+            .collect()
+    };
+    let facing = |layer: &str, edge: i64| -> i64 {
+        placed(layer)
+            .iter()
+            .filter(|c| c.x0 > left.x1)
+            .map(|c| c.x0 - edge)
+            .min()
+            .expect("a cut of the second cell")
+    };
+    assert_eq!(facing("via2", ox + 2060), keep);
+    assert_eq!(facing("via3", ox + 2120), keep + keep - 375);
+    assert_eq!(
+        array_clearance(&tech, &before, &shapes(&second, right.x0 - ox)),
+        Ok(0)
+    );
+}
+
+/// `library` with its one cell leaving `layers` open.
+fn leaving_open(mut library: Library, layers: &[&str]) -> Library {
+    let Some(cell::Body::Geometry(geometry)) = library.cells[0].body.as_mut() else {
+        panic!("a cell of shapes");
+    };
+    geometry
+        .open_layers
+        .push(cell_rust_proto::ledare::OpenLayers {
+            layers: layers.iter().map(|l| l.to_string()).collect(),
+            why: "a parent's joins run over it".to_string(),
+            ..Default::default()
+        });
+    library
+}
+
+/// Of two cells placed side by side ([`beside`]), the gap on `layer`
+/// between the first's shapes and the second's that face them: the least
+/// from a shape of the second, right of the first's box, to the first's
+/// right edge on the layer.
+fn facing_gap(found: &Drawn, layer: &str) -> i64 {
+    let edge = found.cells[0].bbox.x1;
+    let on = |at: &dyn Fn(&Rect) -> bool| -> Vec<Rect> {
+        found
+            .shapes
+            .iter()
+            .filter(|s| s.layer == layer && at(&s.rect))
+            .map(|s| s.rect)
+            .collect()
+    };
+    let first = on(&|r| r.x1 <= edge);
+    let second = on(&|r| r.x0 > edge);
+    let right = first
+        .iter()
+        .map(|r| r.x1)
+        .max()
+        .expect("a shape of the first");
+    second
+        .iter()
+        .map(|r| r.x0 - right)
+        .min()
+        .expect("a shape of the second")
+}
+
+#[test]
+fn a_piece_of_metal_is_wide_by_its_box_corner_to_corner_too() {
+    // sky130A's m3 is wide from 3.000 um, as Magic's deck holds it
+    // (magic_metal.drc), though its descriptor gives the least on the grid
+    // past "wider than 3 um", 3005 nm: a grid step under that is wide.
+    let sky = tech("sky130A");
+    let m3 = sky.layer("m3").expect("m3");
+    assert_eq!((m3.wide_width_nm, m3.wide_space_nm), (3005, 400));
+    assert_eq!(wide_from(&sky, "m3"), Ok(Some(3000)));
+    assert_eq!(wide_from(&sky, "li"), Ok(None));
+    assert_eq!(wide_from(&sky, "via3"), Ok(None));
+    let of = |shapes: &[(&str, Rect)]| {
+        let shapes: Vec<Shape> = shapes
+            .iter()
+            .map(|(layer, rect)| Shape::new(layer, *rect, "n"))
+            .collect();
+        wide_metal(&sky, &shapes).expect("pieces")
+    };
+    // A plate exactly 3 um square, its stub and a pad apart: the plate and
+    // its stub are wide metal, the pad isn't.
+    let plate = [
+        ("m3", r(0, 0, 3000, 3000)),
+        ("m3", r(3000, 1000, 4000, 1300)),
+        ("m3", r(5000, 0, 5300, 300)),
+    ];
+    assert_eq!(of(&plate), [400, 400, 0]);
+    // Two grid steps under: narrow.
+    assert_eq!(of(&[("m3", r(0, 0, 2990, 3000))]), [0]);
+    // An L of narrow wires whose box spans 3 um both ways is taken for wide
+    // metal, more than the decks ask; joined at a corner too.
+    let l = [("m3", r(0, 0, 300, 3000)), ("m3", r(300, 3000, 3000, 3300))];
+    assert_eq!(of(&l), [400, 400]);
+    // Apart, each piece is narrow; on m2, each is m2's.
+    let apart = [("m3", r(0, 0, 300, 3000)), ("m3", r(305, 3000, 3000, 3300))];
+    assert_eq!(of(&apart), [0, 0]);
+    let m2 = [("m2", r(0, 0, 3000, 3000))];
+    assert_eq!(of(&m2), [280]);
+    // Pieces: three joined through the middle one, one apart.
+    let rects = [
+        r(0, 0, 10, 10),
+        r(10, 5, 20, 15),
+        r(20, 15, 30, 30),
+        r(31, 0, 40, 10),
+    ];
+    let found = pieces(&rects);
+    assert!(found[0] == found[1] && found[1] == found[2] && found[3] != found[0]);
+}
+
+#[test]
+fn a_cell_keeps_wide_metal_s_space_from_the_other_s_on_its_layer_at_the_seam() {
+    // sky130A: a plate of m3 exactly 3 um square, which Magic's deck holds
+    // wide (m3.3d: 0.400 um from other metal3, magic_metal.drc), beside a
+    // narrow pad of the other cell, on either side, which `spacing` keeps
+    // only m3's own space, as it takes the plate for narrow below 3005 nm.
+    // Each cell leaves m3 open: the plate's object keeps 0.400 um as its
+    // own too.
+    let sky = tech("sky130A");
+    let plate = |side: i64| {
+        leaving_open(
+            drawing("sky130A", "plate", &[("m3", r(0, 0, side, 3000))]),
+            &["m3"],
+        )
+    };
+    let pad = || {
+        leaving_open(
+            drawing("sky130A", "pad", &[("m3", r(0, 1350, 300, 1650))]),
+            &["m3"],
+        )
+    };
+    let found = beside(&sky, plate(3000), pad());
+    assert_eq!(facing_gap(&found, "m3"), 400);
+    assert_eq!(found.cells[0].open[0].space, 400);
+    assert!(found.cells[1].open[0].space < 400);
+    let found = beside(&sky, pad(), plate(3000));
+    assert_eq!(facing_gap(&found, "m3"), 400);
+    assert_eq!(found.cells[1].open[0].space, 400);
+    // Two grid steps narrower, its object keeps the ordinary space, but
+    // across a seam m3 keeps the wide space whatever its width.
+    let found = beside(&sky, plate(2990), pad());
+    let ordinary = sky
+        .drawn_space("m3", None, LeastRows::default())
+        .expect("m3's space");
+    assert!(ordinary < 400);
+    assert_eq!(found.cells[0].open[0].space, ordinary);
+    assert_eq!(facing_gap(&found, "m3"), 400);
+    // gf180mcuD: a 12 um MetalTop plate with a 1 um stub facing the other
+    // cell's narrow pad, on either side. MT.2b holds the plate wide at its
+    // stub (0.600 um, drc/gf180mcuD/sections/metal.drc), which `spacing`
+    // sizes as narrow metal of its own width; so does the plate's own
+    // object, of the stub's too.
+    let gf = tech("gf180mcuD");
+    let stubbed = |stub: Rect, plate: Rect| {
+        leaving_open(
+            drawing("gf180mcuD", "stubbed", &[("m5", plate), ("m5", stub)]),
+            &["m5"],
+        )
+    };
+    // The pad's cell's box starts at y = 0 by a dot of m1, which no shape
+    // of the other faces, so that the pad faces the stub.
+    let pad = || {
+        drawing(
+            "gf180mcuD",
+            "pad",
+            &[("m1", r(0, 0, 230, 230)), ("m5", r(0, 5750, 500, 6250))],
+        )
+    };
+    let right = stubbed(r(12000, 5500, 13000, 6500), r(0, 0, 12000, 12000));
+    let found = beside(&gf, right, pad());
+    assert_eq!(facing_gap(&found, "m5"), 600);
+    let spaces: Vec<i64> = found.cells[0].open.iter().map(|o| o.space).collect();
+    assert_eq!(spaces, [600, 600]);
+    let left = stubbed(r(0, 5500, 1000, 6500), r(1000, 0, 13000, 12000));
+    let found = beside(&gf, pad(), left);
+    assert_eq!(facing_gap(&found, "m5"), 600);
+}
+
+#[test]
+fn a_mim_capacitor_s_bottom_plate_keeps_its_space_from_a_strip_beside_it() {
+    // A MIM capacitor's bottom plate metal split at the top plate's facing
+    // edge: a strip touching it beyond the plate supplies the enclosure.
+    // The decks measure the plate merged, strip and all, 1.2 um from other
+    // metal of its layer (sky130A's capm.2b_a, sky130A_mr.drc; gf180mcuD's
+    // MIMTM.1, mim_b.rb), where `spacing` held the capacitor's space only
+    // from the shape that overlaps the top plate, 1.06 um and 0.6 um from
+    // the strip. Each cell leaves the metal open: the strip's object keeps
+    // 1.2 um too.
+    for (pdk, metal, top, enclosure, pad) in [
+        ("sky130A", "m3", 2000, 140, 300),
+        ("gf180mcuD", "m4", 5000, 600, 300),
+    ] {
+        let tech = tech(pdk);
+        let e = enclosure;
+        let capacitor = leaving_open(
+            drawing(
+                pdk,
+                "capacitor",
+                &[
+                    ("capm", r(0, 0, top, top)),
+                    (metal, r(-e, -e, top, top + e)),
+                    (metal, r(top, -e, top + e, top + e)),
+                ],
+            ),
+            &[metal],
+        );
+        let other = drawing(pdk, "pad", &[(metal, r(0, 0, pad, pad))]);
+        let found = beside(&tech, capacitor, other);
+        assert_eq!(facing_gap(&found, metal), 1200, "{pdk}");
+        let strip: Vec<i64> = found.cells[0]
+            .open
+            .iter()
+            .filter(|o| o.shape.layer == metal)
+            .map(|o| o.space)
+            .collect();
+        assert_eq!(strip, [1200, 1200], "{pdk}");
+    }
+}
+
+#[test]
+fn a_poly_contact_keeps_its_space_from_the_other_cell_s_p_implant() {
+    // sky130A: a contact on poly 100 nm inside its cell's NPC edge, the
+    // other cell's p+ implant reaching the seam and its tap set back
+    // 400 nm, past poly.6's reach: the contact to tap rule holds, and
+    // licon.9 asks 110 nm from the poly contact to the implant itself
+    // (drc/sky130A/sections/contacts.drc), which `spacing` doesn't hold.
+    let sky = tech("sky130A");
+    let contact = drawing(
+        "sky130A",
+        "contact",
+        &[
+            ("poly", r(0, 0, 950, 1000)),
+            ("contact", r(700, 415, 870, 585)),
+            ("npc", r(0, 0, 970, 1000)),
+        ],
+    );
+    let implant = drawing(
+        "sky130A",
+        "implant",
+        &[
+            ("pplus", r(0, 0, 800, 1000)),
+            ("tap", r(400, 300, 800, 700)),
+        ],
+    );
+    let found = beside(&sky, contact, implant);
+    let at = |layer: &str, cell: usize| -> Rect {
+        let bbox = found.cells[cell].bbox;
+        found
+            .shapes
+            .iter()
+            .find(|s| s.layer == layer && bbox.contains(&s.rect))
+            .expect("a shape")
+            .rect
+    };
+    assert_eq!(at("pplus", 1).x0 - at("contact", 0).x1, 110);
+    assert!(at("tap", 1).x0 - at("poly", 0).x1 >= 300);
+}
+
+/// Of two cells placed side by side ([`beside`]), the gap from the first's
+/// shapes on `layer` to the second's on `other`: the least from a shape of
+/// the second, from the first's box's edge on, to the right edge of the
+/// first's, 0 where they touch.
+fn gap_between(found: &Drawn, layer: &str, other: &str) -> i64 {
+    let edge = found.cells[0].bbox.x1;
+    let right = found
+        .shapes
+        .iter()
+        .filter(|s| s.layer == layer && s.rect.x1 <= edge)
+        .map(|s| s.rect.x1)
+        .max()
+        .expect("a shape of the first");
+    found
+        .shapes
+        .iter()
+        .filter(|s| s.layer == other && s.rect.x0 >= edge)
+        .map(|s| s.rect.x0 - right)
+        .min()
+        .expect("a shape of the second")
+}
+
+#[test]
+fn resistor_markers_stand_20_um_apart_on_gf180mcu() {
+    // PRES.9b, LRES.9b and HRES.12b ask 20 um from a large RES_MK to any
+    // other (pres.rb, lres.rb, hres.rb), which the pinned deck reads by
+    // area and edge length alone: across a seam every RES_MK keeps it,
+    // a small one too.
+    let gf = tech("gf180mcuD");
+    let marker = |name: &str| drawing("gf180mcuD", name, &[("res_mk", r(0, 0, 1000, 1000))]);
+    let found = beside(&gf, marker("a"), marker("b"));
+    assert_eq!(gap_between(&found, "res_mk", "res_mk"), 20000);
+}
+
+#[test]
+fn a_p_implant_keeps_0_43_um_from_the_other_cell_s_n_well() {
+    // gf180mcuD's PP.5d II: a P+ implant within 0.43 um of an n-well must
+    // extend 0.16 um past its COMP (drc/gf180mcuD/sections/implants.drc).
+    // A P+ tap whose implant extends 155 nm past it passes alone; beside
+    // another cell's n-well 0.43 um from the tap, as DF.16 asks, its edge
+    // would stand 275 nm from the well, and need 0.16 um. The implant keeps
+    // 0.43 um from the well across the seam.
+    let gf = tech("gf180mcuD");
+    let tap = drawing(
+        "gf180mcuD",
+        "tap",
+        &[
+            ("tap", r(0, 0, 1000, 1000)),
+            ("pplus", r(-155, -155, 1155, 1155)),
+        ],
+    );
+    let well = drawing("gf180mcuD", "well", &[("nwell", r(0, 0, 2000, 2000))]);
+    let found = beside(&gf, tap, well);
+    assert_eq!(gap_between(&found, "pplus", "nwell"), 430);
+    assert_eq!(gap_between(&found, "tap", "nwell"), 430 + 155);
+}
+
+#[test]
+fn a_marker_keeps_the_other_cell_s_shapes_unmarked() {
+    // sky130A's poly.res makes resistor poly of all the poly that it
+    // touches (resistors.drc), held 0.48 um from other poly (poly.9): a
+    // cell's poly.res reaching past its own poly to its box's edge would
+    // touch the next cell's poly there, which then were resistor poly
+    // 0.48 um too near the first's. The marker keeps 0.48 um from the next
+    // cell's poly; so does gf180mcuD's RES_MK, 0.6 um (PRES.4, LRES.4),
+    // and its SAB.
+    let sky = tech("sky130A");
+    let resistor = drawing(
+        "sky130A",
+        "resistor",
+        &[
+            ("poly", r(0, 0, 350, 2000)),
+            ("polyres", r(0, 500, 1000, 1500)),
+        ],
+    );
+    let poly = drawing("sky130A", "poly", &[("poly", r(0, 0, 350, 1000))]);
+    let found = beside(&sky, resistor, poly);
+    assert_eq!(gap_between(&found, "polyres", "poly"), 480);
+    let gf = tech("gf180mcuD");
+    let marker = drawing("gf180mcuD", "marker", &[("res_mk", r(0, 0, 1000, 1000))]);
+    let poly = drawing("gf180mcuD", "poly", &[("poly", r(0, 0, 500, 500))]);
+    let found = beside(&gf, marker, poly);
+    assert_eq!(gap_between(&found, "res_mk", "poly"), 600);
+    // And SAB, which makes resistor poly of the implanted poly that it
+    // touches (pres.rb, lres.rb): 0.6 um from the next cell's poly.
+    let block = drawing("gf180mcuD", "block", &[("sab", r(0, 0, 1000, 1000))]);
+    let poly = drawing("gf180mcuD", "poly", &[("poly", r(0, 0, 500, 500))]);
+    let found = beside(&gf, block, poly);
+    assert_eq!(gap_between(&found, "sab", "poly"), 600);
+}
+
+#[test]
+fn a_cell_s_shapes_on_what_it_leaves_open_keep_their_own_space() {
+    // wide's m3 plate is 4 um wide, which sky130A's wide-metal rule holds
+    // 400 nm from other m3, where its narrow m3 keeps 300; its via3, between
+    // m3 and m4, which it leaves open, is open too, and so not among the
+    // layers that the row's bound stands for.
+    let sky = tech("sky130A");
+    let found = placed("sky130A", &row(&["X4"], &[], &[])).expect("placed");
+    let cell = &found.cells[0];
+    assert!(cell.opened.contains("via3"), "{:?}", cell.opened);
+    let open: Vec<(&str, &str, i64)> = cell
+        .open
+        .iter()
+        .map(|o| (o.shape.layer.as_str(), o.shape.net.as_str(), o.space))
+        .collect();
+    let m3 = sky.layer("m3").expect("m3");
+    let m4 = sky.layer("m4").expect("m4");
+    let via3 = sky
+        .pdk()
+        .layout
+        .cuts
+        .iter()
+        .find(|c| c.name == "via3")
+        .expect("via3");
+    assert!(4000 >= m3.wide_width_nm && m3.wide_space_nm > m3.min_space_nm);
+    assert_eq!(
+        open,
+        [
+            ("m3", "out", m3.wide_space_nm),
+            ("via3", "out", via3.space_nm),
+            ("m4", "out", m4.min_space_nm),
+            ("m3", "in", m3.min_space_nm),
+        ]
+    );
+    let layers = bound_layers(&sky, &found.cells);
+    assert!(!layers.iter().any(|l| l == "via3"), "{layers:?}");
+    // A cell that leaves m4 open alone fills via3.
+    let stated: BTreeSet<String> = ["m4"].map(String::from).into();
+    assert!(!open_layers(&sky, &stated).contains("via3"));
+}

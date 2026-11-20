@@ -72,9 +72,12 @@ message Row {
   // rows of "", which names no frame of the request, and refuses rows of two
   // names where it moves them as one stack.
   string frame = 4;
-  // Its tap's rail; unset where it has none.
+  // Its tap's rail; unset where it has none, as a row of cells, whose cells'
+  // rails are among its contacts.
   Contact rail = 5;
-  // Its contacts, left to right.
+  // Its contacts, left to right: a row of cells' its cells' pins, each
+  // `<row>.<instance>.<port>`, or `<row>.<instance>.<port>.<k>` where a port
+  // has several, k from 0 in the cell's order of its pins.
   repeated Contact contacts = 6;
   // A passive row's drawing's clearance, 0 for other rows.
   int64 clearance = 7;
@@ -91,10 +94,15 @@ message Contact {
   }
 
   string name = 1;
-  // A transistor contact's fixed-x window, a tap's whole rail or a passive
-  // device's terminal's metal.
+  // A transistor contact's fixed-x window, a tap's whole rail, a passive
+  // device's terminal's metal, or a placed cell's pin, on the layout's net
+  // that the instance's connection of its port names.
   ledare.Shape shape = 2;
   ledare.Rect region = 3;
+  // A cell's pin is a RAIL where it spans its cell from its left edge to
+  // its right, in the cell's own coordinates, as a tap row's rail drawn to
+  // both edges does, and so from its bottom to its top after a quarter
+  // turn; any other is a TERMINAL.
   Kind kind = 4;
   // Its native escape's direction, up or down; unset for a tap's rail and
   // a terminal.
@@ -143,15 +151,28 @@ message Object {
   // The name that keys it among the objects.
   string name = 1;
   ledare.Rect rect = 2;
-  // The layers that it stands for, every layer where it gives none.
+  // The layers that it stands for, every layer where it gives none but
+  // `no_layers` says that it stands for none: a row's bound its own
+  // layers, a row of cells' those that a cell of it doesn't leave open, and
+  // a cell's shape on a layer that it leaves open that layer.
   repeated string layers = 3;
-  // Its space of its own from other metal, by layer.
+  // Its space of its own from other metal, by layer: a cell's metal on a
+  // layer that it leaves open the space that other shapes there keep from
+  // it, as the wide-metal rule asks more of a wide one.
   repeated Space spaces = 4;
   // Of a native row's: the row that holds it, "" for none.
   string row = 5;
   Role role = 6;
-  // Its net, "" for a bound.
+  // Its net, "" for a bound; a cell's shape's the layout's net that its
+  // instance joins it to, or, of a net within the cell, its path,
+  // "X1/n", "X1/X3/n" one level further down, which names no net of the
+  // layout's.
   string net = 7;
+  // Whether it stands for no layer at all, which `layers` can't say, as
+  // none there is every layer: a row of cells' bound where every cell of it
+  // leaves every layer open, from which an order keeps nothing. Its
+  // `layers` and `spaces` are then empty.
+  bool no_layers = 8;
 }
 
 message Space {

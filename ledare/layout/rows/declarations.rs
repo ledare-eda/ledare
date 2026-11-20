@@ -1,7 +1,8 @@
 //! The rows' declarations, as rows/declarations.py and rows/native.py make
 //! them: their values ([`Transistors`], [`Taps`], [`Resistors`],
-//! [`Capacitors`]), a row's pattern ([`parse_row`]), what each constructor
-//! refuses, and each declaration written as the code that makes it.
+//! [`Capacitors`], and [`Instances`], a row of cells), a row's pattern
+//! ([`parse_row`]), what each constructor refuses, and each declaration
+//! written as the code that makes it.
 //!
 //! A check returns what is wrong, its [`Wrong`], which the caller puts
 //! after what it called: Python's `row` and `tap` after the call and the
@@ -186,6 +187,35 @@ pub struct Capacitors {
     pub contacts: Value,
     /// Where it was written, which its refusals stand after.
     pub source: Source,
+}
+
+/// A row of cells, the schematic's instances by name, as native.py's
+/// `Instances` holds it (Stick's `cells`; declarations.proto's
+/// `Instances`): `left`, the whole row or a mirrored row's left half, and
+/// `right`, a mirrored row's right half; the instances mirrored left to
+/// right before they are turned; and each instance turned, by its name,
+/// counterclockwise, in degrees, as given.
+/// Mirrored: `ledare.layout.rows.native.Instances`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Instances {
+    pub left: Vec<String>,
+    pub right: Option<Vec<String>>,
+    pub name: Value,
+    pub mirrored: Vec<String>,
+    pub turned: Vec<(String, i64)>,
+    /// Where it was written, which its refusals stand after.
+    pub source: Source,
+}
+
+impl Instances {
+    /// Its instances, left to right.
+    pub fn names(&self) -> Vec<String> {
+        self.left
+            .iter()
+            .chain(self.right.iter().flatten())
+            .cloned()
+            .collect()
+    }
 }
 
 // --- Patterns ---------------------------------------------------------------
@@ -755,7 +785,7 @@ fn flipped_str(flipped: &str) -> Wrong {
 
 /// The sides of `resistors(names, name=..., flipped=...)` (native.py), or
 /// what is wrong with them: flipped given as a str, the str that it was
-/// given as if it was; a "|" against a name; and more than one axis.
+/// given as if it was; then its string's ([`halves`]).
 pub fn resistors(
     names: &str,
     flipped: Option<&str>,
@@ -763,6 +793,13 @@ pub fn resistors(
     if let Some(flipped) = flipped {
         return Err(flipped_str(flipped));
     }
+    halves(names)
+}
+
+/// The sides of the string of a row of resistors or of cells, `names`,
+/// names apart at Python's whitespace, "|" between a mirrored row's halves,
+/// or what is wrong with it: a "|" against a name, and more than one axis.
+fn halves(names: &str) -> Result<(Vec<String>, Option<Vec<String>>), Wrong> {
     let words = split(names);
     if words.iter().any(|word| word.contains('|') && *word != "|") {
         return wrong("\"|\", the axis, stands apart from the names");
@@ -792,9 +829,26 @@ pub fn check_resistors(row: &Resistors) -> Result<(), Wrong> {
 /// What is wrong with a row of resistors' sides: no names, halves of
 /// different lengths, and a name twice.
 pub fn resistor_sides(left: &[String], right: Option<&[String]>) -> Result<(), Wrong> {
+    sides_of(
+        left,
+        right,
+        "resistors",
+        "a resistor row draws each resistor once, each multiplier a strip of its own",
+    )
+}
+
+/// What is wrong with the sides of a row of `kind`, resistors or
+/// instances: no names, halves of different lengths, and a name twice,
+/// which `once` says why.
+fn sides_of(
+    left: &[String],
+    right: Option<&[String]>,
+    kind: &str,
+    once: &str,
+) -> Result<(), Wrong> {
     let names: Vec<&String> = left.iter().chain(right.into_iter().flatten()).collect();
     if names.is_empty() {
-        return wrong("it names no resistors; a row names one or more");
+        return wrong(format!("it names no {kind}; a row names one or more"));
     }
     if let Some(right) = right
         && left.len() != right.len()
@@ -814,11 +868,7 @@ pub fn resistor_sides(left: &[String], right: Option<&[String]>) -> Result<(), W
     twice.sort();
     twice.dedup();
     if !twice.is_empty() {
-        return wrong(format!(
-            "names {} more than once; a resistor row draws each resistor once, each multiplier a \
-             strip of its own",
-            twice.join(", ")
-        ));
+        return wrong(format!("names {} more than once; {once}", twice.join(", ")));
     }
     Ok(())
 }
@@ -899,6 +949,128 @@ pub fn resistor_images(row: &Resistors) -> Vec<(String, String)> {
         found.insert(b.clone(), a.clone());
     }
     found.0
+}
+
+/// What `instances(names, name=...)` writes, as code.
+pub fn instances_call(names: &str, name: &Value) -> String {
+    format!("instances({}, name={})", repr(names), name.repr())
+}
+
+/// The sides of `instances(names, name=..., ...)` (native.py), the row of
+/// cells of Stick's `cells`, or what is wrong with its string
+/// ([`halves`]).
+pub fn instances(names: &str) -> Result<(Vec<String>, Option<Vec<String>>), Wrong> {
+    halves(names)
+}
+
+/// What is wrong with a row of cells (`Instances.__post_init__`), in this
+/// order: its sides (no names, halves of different lengths, a name twice),
+/// the instances that it mirrors ([`instances_mirrored`]), and those that
+/// it turns ([`instances_turned`]).
+pub fn check_instances(row: &Instances) -> Result<(), Wrong> {
+    sides_of(
+        &row.left,
+        row.right.as_deref(),
+        "instances",
+        "a row of cells places each instance once",
+    )?;
+    instances_mirrored(&row.names(), &row.mirrored)?;
+    instances_turned(&row.names(), &row.turned)
+}
+
+/// The names of `listed` that `names` lacks, and those that it lists more
+/// than once, each sorted, once.
+fn strays_and_twice<'a>(
+    names: &[String],
+    listed: impl Iterator<Item = &'a String> + Clone,
+) -> (Vec<&'a str>, Vec<&'a str>) {
+    let mut strays: Vec<&str> = listed
+        .clone()
+        .filter(|n| !names.contains(n))
+        .map(String::as_str)
+        .collect();
+    strays.sort();
+    strays.dedup();
+    let mut twice: Vec<&str> = listed
+        .clone()
+        .filter(|n| listed.clone().filter(|m| m == n).count() > 1)
+        .map(String::as_str)
+        .collect();
+    twice.sort();
+    twice.dedup();
+    (strays, twice)
+}
+
+/// What is wrong with the instances that a row of cells of `names` mirrors,
+/// `mirrored`: one that isn't the row's, and one named twice.
+pub fn instances_mirrored(names: &[String], mirrored: &[String]) -> Result<(), Wrong> {
+    let (strays, twice) = strays_and_twice(names, mirrored.iter());
+    if !strays.is_empty() {
+        return wrong(format!(
+            "mirrors {}, which it doesn't name",
+            strays.join(", ")
+        ));
+    }
+    if !twice.is_empty() {
+        return wrong(format!(
+            "mirrors {} twice; name each instance that it mirrors once",
+            twice.join(", ")
+        ));
+    }
+    Ok(())
+}
+
+/// What is wrong with the instances that a row of cells of `names` turns,
+/// `turned`: one that isn't the row's, one named twice, and a turn of none
+/// of [`TURNS`] ([`check_turn`]), as a cell turns in any of them.
+pub fn instances_turned(names: &[String], turned: &[(String, i64)]) -> Result<(), Wrong> {
+    let (strays, twice) = strays_and_twice(names, turned.iter().map(|(n, _)| n));
+    if !strays.is_empty() {
+        return wrong(format!(
+            "turns {}, which it doesn't name",
+            strays.join(", ")
+        ));
+    }
+    if !twice.is_empty() {
+        return wrong(format!(
+            "turns {} twice; give each instance that it turns one turn",
+            twice.join(", ")
+        ));
+    }
+    for (name, degrees) in turned {
+        check_turn(name, *degrees)?;
+    }
+    Ok(())
+}
+
+/// A row of cells as the code that makes it, `instances(...)`, its
+/// mirrored and its turned instances where it has some.
+pub fn instances_repr(row: &Instances) -> String {
+    let mut text = row.left.join(" ");
+    if let Some(right) = &row.right {
+        text += " | ";
+        text += &right.join(" ");
+    }
+    let mirrored = if row.mirrored.is_empty() {
+        String::new()
+    } else {
+        format!(", mirrored={}", crate::text::strs_repr(&row.mirrored))
+    };
+    let turned = if row.turned.is_empty() {
+        String::new()
+    } else {
+        let items: Vec<String> = row
+            .turned
+            .iter()
+            .map(|(n, d)| format!("{}: {d}", repr(n)))
+            .collect();
+        format!(", turned={{{}}}", items.join(", "))
+    };
+    format!(
+        "instances({}, name={}{mirrored}{turned})",
+        repr(&text),
+        row.name.repr()
+    )
 }
 
 /// What `capacitors(names, name=..., contacts=...)` writes, as code.

@@ -28,10 +28,15 @@
 //!   once the rows are placed, and how far apart its tap rows may move,
 //!   by the tap distance of the crate `taps`, which native placement calls
 //!   whole.
+//! - [`instances`]: a row of cells, the cells that the blocks' own layouts
+//!   drew, which the placement is given as data, found, mirrored and turned,
+//!   side by side by the clearance between their shapes and centred on the
+//!   axis, their pins on the layout's nets and the layers that their bound
+//!   stands for.
 //! - [`native`]: the rows placed, one frame or frames side by side, passive
-//!   rows among them, their contacts, pins, objects and bounds, the
-//!   reaches, steps, least gaps and edges, and placing them again at given
-//!   gaps (rows/native.py).
+//!   rows and rows of cells among them, their contacts, pins, objects and
+//!   bounds, the reaches, steps, least gaps and edges, and placing them
+//!   again at given gaps (rows/native.py).
 //! - [`messages`]: the placement on messages, `place(PlaceRequest) ->
 //!   PlaceResult` (rows/placement.proto).
 //! - [`text`]: what these read of Python's text and values, so that their
@@ -45,11 +50,13 @@ use std::fmt;
 pub mod building;
 pub mod checking;
 pub mod declarations;
+pub mod instances;
 pub mod messages;
 pub mod mirroring;
 pub mod native;
 pub mod planning;
 pub mod rings;
+pub mod seams;
 pub mod stacking;
 pub mod taps;
 pub mod text;

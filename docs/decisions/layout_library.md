@@ -245,18 +245,19 @@ apart from the crate).
 holds the Rust's copy to Python's: a method of the Rust's type, listed and
 tested, which the build checks, and nothing inline, which review checks.**
 Python's value types (`Rect`, `Shape`, `Obstacle`, `Group`, the devices' other
-dataclasses, and `Transform` and `Pin` as they move) have Rust structs of the
-same data, which the extension reads Python's values into, each marked where it
-is defined by a doc line among its attributes that names the Python type
-("Mirrored: `ledare.layout.geometry.Rect`."). A method of theirs that the Rust
-needs, or a function on them as relaxed_rules.py's `_shape_key`, is a method of
-the marked struct, in the file that defines it, never a free function or
-arithmetic written inline on its fields, and is listed in the `mirrored!` of the
-extension that links its crate (the macro is the crate `mirrored`'s):
-core_extension.rs's, or placement_extension.rs's for the rows' crate, which
-`_core` doesn't link, as the lowering may import `_core` but not the placement.
-It is listed by its path, its crate's and module's, and its trait's for a
-trait's (`devices::mos::Group::region`, `geometry::Rect::Display::fmt`,
+dataclasses, `Transform`, which the rows' placement reads of a row of cells, and
+`Pin` as it moves) have Rust structs of the same data, which the extension reads
+Python's values into, each marked where it is defined by a doc line among its
+attributes that names the Python type ("Mirrored:
+`ledare.layout.geometry.Rect`."). A method of theirs that the Rust needs, or a
+function on them as relaxed_rules.py's `_shape_key`, is a method of the marked
+struct, in the file that defines it, never a free function or arithmetic written
+inline on its fields, and is listed in the `mirrored!` of the extension that
+links its crate (the macro is the crate `mirrored`'s): core_extension.rs's, or
+placement_extension.rs's for the rows' crate, which `_core` doesn't link, as the
+lowering may import `_core` but not the placement. It is listed by its path, its
+crate's and module's, and its trait's for a trait's
+(`devices::mos::Group::region`, `geometry::Rect::Display::fmt`,
 `rows::declarations::Taps::on`, whose defaults are `Taps`'), with the Python
 that it copies. mirrored_test.py calls each listed copy through its extension's
 `_testing_copies` and `_testing_call`, apart from the API, and holds it to
@@ -1223,38 +1224,43 @@ predictable).
 moves each until its shapes keep the PDK's spacing rules (on one layer, and
 between layers, such as n-well to diffusion) from those of the blocks before it,
 horizontally wherever two shapes are closer together vertically than the rule.
-The buffer's inverters, whose `vss` rails reach their cells' sides at one
-height, are then as close as those rails' `m1` spacing allows (0.14 µm on
-SKY130, 0.23 µm on GF180MCU), their n-wells 1.62 and 1.63 µm apart, as each
-keeps its margin from its cell's sides; its glayout layout had a fixed 4 µm gap.
-`Layout.connect` puts a net's wire as low as it and its vias keep the rules'
-space from the shapes drawn so far (in the cell, inside the blocks placed in it,
-and the resistors and capacitors that join the cell when it is finished), and
-the vias' pads stay on the pins, beside the wires of the calls before it in its
-run, which take their heights together (next entry). The candidate heights
-include where a pad meets or aligns with metal of its own net, judged by the
-same spacing and notch checks: a short pin beside its access via may have room
-only at that via's pad. The space between two shapes on one layer is the
-layer's, or more next to wide metal (`wide_width_nm` and `wide_space_nm` of a
-`Layer`: SKY130's met1.3b, met2.3b, met3.3d and met4.5b, GF180MCU's M1.2b to
-M4.2b and MT.2b), or a capacitor's `space_nm` next to its bottom plate, which
-both `side_by_side` and `connect` recognise as the shape on the plate's metal
-under a top plate, as the DRC decks do. A wire keeps it from shapes of its own
-net too, unless it joins them: DRC measures space between shapes, not nets, and
-a bottom plate can't be joined at all. Joining one shape of a polygon, it keeps
-the space from that polygon's others too where no metal of the polygon fills the
-gap between them, which would be a notch: the buffer's middle node's via on the
-first inverter's output pin stood 0.195 µm above the pad of the via that the pin
-starts at, both 15 nm wider than the pin, and failed met3.2. With only the
-layer's space from other nets, a parent's wires across two blocks with
-capacitors passed `finish` and failed DRC on both PDKs (MIMTM.1 and M4.2b;
-met4.5b and met4.2). *Rejected:* a gap chosen by the block (a guess, wider than
-the rules need on one PDK and maybe too narrow on another); cells that abut and
-share their wells (their rows would have to be drawn to fit together); placing
-`connect`'s wires a pitch from the ones it drew before (it assumed they were all
-as wide as the new one, and missed shapes inside the blocks); keep-outs around
-capacitors carried in the cell's data (a new kind of shape, where the rules
-already say it from the shapes).
+The rows' placement places a row of cells so, by the same clearance
+(`spacing::clearance`), where a stick diagram's parent places its children
+(routing.md, "A row of cells places the schematic's instances as the cells that
+their blocks' own layouts drew, ..."), and this entry moves there with
+`side_by_side`, once no parent in Python places blocks
+(proposals/stick_hierarchy.md, step 9). The buffer's inverters, whose `vss`
+rails reach their cells' sides at one height, are then as close as those rails'
+`m1` spacing allows (0.14 µm on SKY130, 0.23 µm on GF180MCU), their n-wells 1.62
+and 1.63 µm apart, as each keeps its margin from its cell's sides; its glayout
+layout had a fixed 4 µm gap. `Layout.connect` puts a net's wire as low as it and
+its vias keep the rules' space from the shapes drawn so far (in the cell, inside
+the blocks placed in it, and the resistors and capacitors that join the cell
+when it is finished), and the vias' pads stay on the pins, beside the wires of
+the calls before it in its run, which take their heights together (next entry).
+The candidate heights include where a pad meets or aligns with metal of its own
+net, judged by the same spacing and notch checks: a short pin beside its access
+via may have room only at that via's pad. The space between two shapes on one
+layer is the layer's, or more next to wide metal (`wide_width_nm` and
+`wide_space_nm` of a `Layer`: SKY130's met1.3b, met2.3b, met3.3d and met4.5b,
+GF180MCU's M1.2b to M4.2b and MT.2b), or a capacitor's `space_nm` next to its
+bottom plate, which both `side_by_side` and `connect` recognise as the shape on
+the plate's metal under a top plate, as the DRC decks do. A wire keeps it from
+shapes of its own net too, unless it joins them: DRC measures space between
+shapes, not nets, and a bottom plate can't be joined at all. Joining one shape
+of a polygon, it keeps the space from that polygon's others too where no metal
+of the polygon fills the gap between them, which would be a notch: the buffer's
+middle node's via on the first inverter's output pin stood 0.195 µm above the
+pad of the via that the pin starts at, both 15 nm wider than the pin, and failed
+met3.2. With only the layer's space from other nets, a parent's wires across two
+blocks with capacitors passed `finish` and failed DRC on both PDKs (MIMTM.1 and
+M4.2b; met4.5b and met4.2). *Rejected:* a gap chosen by the block (a guess,
+wider than the rules need on one PDK and maybe too narrow on another); cells
+that abut and share their wells (their rows would have to be drawn to fit
+together); placing `connect`'s wires a pitch from the ones it drew before (it
+assumed they were all as wide as the new one, and missed shapes inside the
+blocks); keep-outs around capacitors carried in the cell's data (a new kind of
+shape, where the rules already say it from the shapes).
 
 **A run of `connect` calls, made one after another with nothing else drawn
 between them, takes its wires' heights together: each as low as it can, the

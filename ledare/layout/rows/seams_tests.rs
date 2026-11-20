@@ -1,0 +1,323 @@
+//! The seam's spaces hold every spacing rule audited of both PDKs' decks
+//! between layers that can face across a seam, each at its figure, and the
+//! extras name layers of their descriptors.
+
+use super::*;
+use crate::fixtures::tech;
+
+/// An audited rule: its PDK, its name, its two layers, its figure in nm
+/// and its markers ([`AUDITED`]).
+type Audited = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    i64,
+    &'static [&'static str],
+);
+
+/// The audited rules: each a PDK, a rule, the two layers whose shapes it
+/// measures, reduced to one operand where it measures an intersection, its
+/// figure in nm, and the layers one of which either side must draw for it
+/// to hold (decisions/routing.md, "At a seam between two cells, each pair
+/// of their shapes keeps the largest space ...", lists them and those set
+/// aside). The figures are the decks', not the descriptor's.
+const AUDITED: &[Audited] = &[
+    ("sky130A", "nwell.2a", "nwell", "nwell", 1270, &[]),
+    ("sky130A", "difftap.3", "diff", "diff", 270, &[]),
+    ("sky130A", "difftap.3", "tap", "tap", 270, &[]),
+    ("sky130A", "difftap.3", "diff", "tap", 270, &[]),
+    ("sky130A", "difftap.7", "diff", "tap", 130, &[]),
+    ("sky130A", "difftap.9", "nwell", "diff", 340, &[]),
+    ("sky130A", "difftap.11", "nwell", "tap", 130, &[]),
+    ("sky130A", "poly.2", "poly", "poly", 210, &[]),
+    ("sky130A", "poly.4", "poly", "diff", 75, &[]),
+    ("sky130A", "poly.5", "poly", "tap", 55, &[]),
+    ("sky130A", "poly.6", "poly", "tap", 300, &[]),
+    ("sky130A", "poly.9", "poly", "poly", 480, &["polyres"]),
+    ("sky130A", "poly.9", "poly", "diff", 480, &["polyres"]),
+    ("sky130A", "poly.9", "poly", "tap", 480, &["polyres"]),
+    ("sky130A", "rpm.2", "rpm", "rpm", 840, &[]),
+    ("sky130A", "rpm.6", "rpm", "nplus", 200, &[]),
+    ("sky130A", "rpm.7", "rpm", "poly", 200, &[]),
+    ("sky130A", "varac.4", "contact", "poly", 250, &[]),
+    ("sky130A", "varac.6", "tap", "diff", 270, &[]),
+    ("sky130A", "varac.6", "tap", "tap", 270, &[]),
+    ("sky130A", "n/psd.2", "nplus", "nplus", 380, &[]),
+    ("sky130A", "n/psd.2", "pplus", "pplus", 380, &[]),
+    ("sky130A", "n/psd.7", "nplus", "diff", 130, &[]),
+    ("sky130A", "n/psd.7", "nplus", "tap", 130, &[]),
+    ("sky130A", "n/psd.7", "pplus", "diff", 130, &[]),
+    ("sky130A", "n/psd.7", "pplus", "tap", 130, &[]),
+    ("sky130A", "npc.2", "npc", "npc", 270, &[]),
+    ("sky130A", "npc.4", "npc", "poly", 90, &[]),
+    ("sky130A", "licon.2", "contact", "contact", 170, &[]),
+    ("sky130A", "licon.2b", "contact", "contact", 350, &[]),
+    ("sky130A", "licon.2c", "contact", "contact", 510, &[]),
+    ("sky130A", "licon.2d", "contact", "contact", 510, &[]),
+    ("sky130A", "licon.5b", "contact", "tap", 60, &[]),
+    ("sky130A", "licon.9", "contact", "pplus", 110, &[]),
+    ("sky130A", "licon.10", "contact", "poly", 250, &[]),
+    ("sky130A", "licon.11", "contact", "poly", 55, &[]),
+    ("sky130A", "licon.13", "npc", "contact", 90, &[]),
+    ("sky130A", "licon.14", "contact", "diff", 190, &[]),
+    ("sky130A", "licon.14", "contact", "tap", 190, &[]),
+    ("sky130A", "ct.2", "mcon", "mcon", 190, &[]),
+    ("sky130A", "li.3", "li", "li", 170, &[]),
+    ("sky130A", "capm.2a", "capm", "capm", 840, &[]),
+    ("sky130A", "capm.2b", "m3", "m3", 1200, &["capm"]),
+    ("sky130A", "capm.2b_a", "m3", "m3", 1200, &["capm"]),
+    ("sky130A", "capm.5", "capm", "via3", 140, &[]),
+    ("sky130A", "capm.11", "capm", "m3", 500, &[]),
+    ("sky130A", "capm.8", "capm", "via2", 140, &[]),
+    ("sky130A", "poly.9", "polyres", "poly", 480, &[]),
+    ("sky130A", "m1.2", "m1", "m1", 140, &[]),
+    ("sky130A", "m1.3a", "m1", "m1", 280, &[]),
+    ("sky130A", "m1.3b", "m1", "m1", 280, &[]),
+    ("sky130A", "via.2", "via1", "via1", 170, &[]),
+    ("sky130A", "m2.2", "m2", "m2", 140, &[]),
+    ("sky130A", "m2.3a", "m2", "m2", 280, &[]),
+    ("sky130A", "m2.3b", "m2", "m2", 280, &[]),
+    ("sky130A", "via2.2", "via2", "via2", 200, &[]),
+    ("sky130A", "m3.2", "m3", "m3", 300, &[]),
+    ("sky130A", "m3.3c", "m3", "m3", 400, &[]),
+    ("sky130A", "m3.3d", "m3", "m3", 400, &[]),
+    ("sky130A", "via3.2", "via3", "via3", 200, &[]),
+    ("sky130A", "m4.2", "m4", "m4", 300, &[]),
+    ("sky130A", "m4.5a", "m4", "m4", 400, &[]),
+    ("sky130A", "m4.5b", "m4", "m4", 400, &[]),
+    ("sky130A", "m5.2", "m5", "m5", 1600, &[]),
+    ("sky130A", "via4.2", "via4", "via4", 800, &[]),
+    ("sky130A", "FOMCDSP", "diff", "diff", 270, &[]),
+    ("sky130A", "FOMCDSP", "tap", "tap", 270, &[]),
+    ("sky130A", "FOMCDSP", "diff", "tap", 270, &[]),
+    ("sky130A", "NWMCDSP", "nwell", "nwell", 1270, &[]),
+    ("sky130A", "RPMCDSP", "rpm", "rpm", 840, &[]),
+    ("sky130A", "P1G", "poly", "poly", 210, &[]),
+    ("sky130A", "P1MCDSP", "poly", "poly", 140, &[]),
+    ("sky130A", "NPCMCDSP", "npc", "npc", 270, &[]),
+    ("sky130A", "PSDMCDSP", "pplus", "pplus", 380, &[]),
+    ("sky130A", "NSDMCDSP", "nplus", "nplus", 380, &[]),
+    ("sky130A", "LICM1SLCDSP", "contact", "contact", 170, &[]),
+    ("sky130A", "LI1MCDSP", "li", "li", 170, &[]),
+    ("sky130A", "CTM1CDSP", "mcon", "mcon", 190, &[]),
+    ("sky130A", "MM1CDSP", "m1", "m1", 140, &[]),
+    ("sky130A", "VIMCDSP", "via1", "via1", 170, &[]),
+    ("sky130A", "CAPMCDSP", "capm", "capm", 840, &[]),
+    ("sky130A", "MM2CDSP", "m2", "m2", 140, &[]),
+    ("sky130A", "VIM2CDSP", "via2", "via2", 200, &[]),
+    ("sky130A", "MM3CDSP", "m3", "m3", 300, &[]),
+    ("sky130A", "VIM3CDSP", "via3", "via3", 200, &[]),
+    ("sky130A", "MM4CDSP", "m4", "m4", 300, &[]),
+    ("sky130A", "VIM4CDSP", "via4", "via4", 800, &[]),
+    ("sky130A", "MM5CDSP", "m5", "m5", 1600, &[]),
+    ("sky130A", "PFDSE", "poly", "diff", 65, &[]),
+    ("sky130A", "PFTSE", "poly", "tap", 5, &[]),
+    ("sky130A", "NPNWLU", "nwell", "diff", 230, &[]),
+    ("sky130A", "NPNWLU", "nwell", "tap", 230, &[]),
+    ("sky130A", "NWPTS", "nwell", "nwell", 835, &[]),
+    ("sky130A", "DPTS", "diff", "diff", 230, &[]),
+    ("sky130A", "DPTS", "tap", "tap", 230, &[]),
+    ("sky130A", "PNPTS", "nwell", "diff", 150, &[]),
+    ("gf180mcuD", "NW.2a", "nwell", "nwell", 600, &[]),
+    ("gf180mcuD", "NW.2b", "nwell", "nwell", 1400, &[]),
+    ("gf180mcuD", "DF.3a", "diff", "diff", 280, &[]),
+    ("gf180mcuD", "DF.3a", "tap", "tap", 280, &[]),
+    ("gf180mcuD", "DF.3a", "diff", "tap", 280, &[]),
+    ("gf180mcuD", "DF.16", "nwell", "diff", 430, &[]),
+    ("gf180mcuD", "DF.16", "nwell", "tap", 430, &[]),
+    ("gf180mcuD", "DF.17", "nwell", "diff", 120, &[]),
+    ("gf180mcuD", "DF.17", "nwell", "tap", 120, &[]),
+    ("gf180mcuD", "PL.3a", "poly", "poly", 240, &[]),
+    ("gf180mcuD", "PL.5a", "poly", "diff", 100, &[]),
+    ("gf180mcuD", "PL.5a", "poly", "tap", 100, &[]),
+    ("gf180mcuD", "PL.5b", "poly", "diff", 100, &[]),
+    ("gf180mcuD", "NP.2", "nplus", "nplus", 400, &[]),
+    ("gf180mcuD", "NP.3a", "nplus", "diff", 160, &[]),
+    ("gf180mcuD", "NP.3a", "nplus", "tap", 160, &[]),
+    ("gf180mcuD", "NP.3c", "nplus", "diff", 160, &[]),
+    ("gf180mcuD", "NP.3c", "nplus", "tap", 160, &[]),
+    ("gf180mcuD", "NP.4a", "nplus", "poly", 320, &[]),
+    ("gf180mcuD", "NP.4b", "nplus", "poly", 220, &[]),
+    ("gf180mcuD", "NP.7", "nplus", "sab", 180, &[]),
+    ("gf180mcuD", "PP.2", "pplus", "pplus", 400, &[]),
+    ("gf180mcuD", "PP.3a", "pplus", "diff", 160, &[]),
+    ("gf180mcuD", "PP.3a", "pplus", "tap", 160, &[]),
+    ("gf180mcuD", "PP.3c", "pplus", "diff", 160, &[]),
+    ("gf180mcuD", "PP.3c", "pplus", "tap", 160, &[]),
+    ("gf180mcuD", "PP.4a", "pplus", "poly", 320, &[]),
+    ("gf180mcuD", "PP.4b", "pplus", "poly", 220, &[]),
+    ("gf180mcuD", "PP.7", "pplus", "sab", 180, &[]),
+    ("gf180mcuD", "SB.2", "sab", "sab", 420, &[]),
+    ("gf180mcuD", "SB.3", "sab", "diff", 220, &[]),
+    ("gf180mcuD", "SB.3", "sab", "tap", 220, &[]),
+    ("gf180mcuD", "SB.4", "sab", "contact", 150, &[]),
+    ("gf180mcuD", "SB.5a", "sab", "poly", 300, &[]),
+    ("gf180mcuD", "SB.5b", "sab", "poly", 280, &[]),
+    ("gf180mcuD", "SB.14a", "sab", "sab", 560, &[]),
+    ("gf180mcuD", "SB.14b", "sab", "poly", 560, &[]),
+    ("gf180mcuD", "SB.15a", "sab", "nplus", 180, &[]),
+    ("gf180mcuD", "SB.15a", "sab", "pplus", 180, &[]),
+    ("gf180mcuD", "SB.15b", "sab", "nplus", 320, &[]),
+    ("gf180mcuD", "SB.15b", "sab", "pplus", 320, &[]),
+    ("gf180mcuD", "CO.2a", "contact", "contact", 250, &[]),
+    ("gf180mcuD", "CO.2b", "contact", "contact", 280, &[]),
+    ("gf180mcuD", "CO.7", "contact", "poly", 150, &[]),
+    ("gf180mcuD", "CO.8", "contact", "diff", 170, &[]),
+    ("gf180mcuD", "CO.8", "contact", "tap", 170, &[]),
+    ("gf180mcuD", "Mn.2a", "m1", "m1", 230, &[]),
+    ("gf180mcuD", "Mn.2b", "m1", "m1", 300, &[]),
+    ("gf180mcuD", "Mn.2a", "m2", "m2", 280, &[]),
+    ("gf180mcuD", "Mn.2b", "m2", "m2", 300, &[]),
+    ("gf180mcuD", "Mn.2a", "m3", "m3", 280, &[]),
+    ("gf180mcuD", "Mn.2b", "m3", "m3", 300, &[]),
+    ("gf180mcuD", "Mn.2a", "m4", "m4", 280, &[]),
+    ("gf180mcuD", "Mn.2b", "m4", "m4", 300, &[]),
+    ("gf180mcuD", "Vn.2a", "via1", "via1", 260, &[]),
+    ("gf180mcuD", "Vn.2b", "via1", "via1", 360, &[]),
+    ("gf180mcuD", "Vn.2a", "via2", "via2", 260, &[]),
+    ("gf180mcuD", "Vn.2b", "via2", "via2", 360, &[]),
+    ("gf180mcuD", "Vn.2a", "via3", "via3", 260, &[]),
+    ("gf180mcuD", "Vn.2b", "via3", "via3", 360, &[]),
+    ("gf180mcuD", "Vn.2a", "via4", "via4", 260, &[]),
+    ("gf180mcuD", "Vn.2b", "via4", "via4", 360, &[]),
+    ("gf180mcuD", "MT.2a", "m5", "m5", 460, &[]),
+    ("gf180mcuD", "MT.2b", "m5", "m5", 600, &[]),
+    ("gf180mcuD", "PRES.2", "poly", "poly", 400, &["res_mk"]),
+    ("gf180mcuD", "PRES.3", "poly", "diff", 600, &["res_mk"]),
+    ("gf180mcuD", "PRES.3", "poly", "tap", 600, &["res_mk"]),
+    ("gf180mcuD", "PRES.4", "poly", "poly", 600, &["res_mk"]),
+    ("gf180mcuD", "PRES.7", "contact", "sab", 220, &[]),
+    ("gf180mcuD", "LRES.2", "poly", "poly", 400, &["res_mk"]),
+    ("gf180mcuD", "LRES.3", "poly", "diff", 600, &["res_mk"]),
+    ("gf180mcuD", "LRES.3", "poly", "tap", 600, &["res_mk"]),
+    ("gf180mcuD", "LRES.4", "poly", "poly", 600, &["res_mk"]),
+    ("gf180mcuD", "LRES.7", "contact", "sab", 220, &[]),
+    ("gf180mcuD", "HRES.1", "hres", "hres", 400, &[]),
+    ("gf180mcuD", "HRES.3", "poly", "poly", 400, &["hres"]),
+    ("gf180mcuD", "HRES.5", "hres", "poly", 300, &[]),
+    ("gf180mcuD", "HRES.6", "hres", "diff", 300, &[]),
+    ("gf180mcuD", "HRES.6", "hres", "tap", 300, &[]),
+    ("gf180mcuD", "HRES.8", "contact", "sab", 220, &[]),
+    ("gf180mcuD", "MIMTM.1", "m4", "m4", 1200, &["capm"]),
+    ("gf180mcuD", "MIMTM.5", "capm", "via4", 400, &[]),
+    ("gf180mcuD", "MIMTM.6", "capm", "capm", 600, &[]),
+    ("gf180mcuD", "MIMTM.9", "via4", "via4", 500, &["capm"]),
+    ("gf180mcuD", "DE.4", "ndmy", "ndmy", 20000, &[]),
+    ("gf180mcuD", "LPW.2b", "lvpwell", "lvpwell", 860, &[]),
+    ("gf180mcuD", "PRES.9b", "res_mk", "res_mk", 20000, &[]),
+    ("gf180mcuD", "LRES.9b", "res_mk", "res_mk", 20000, &[]),
+    ("gf180mcuD", "HRES.12b", "res_mk", "res_mk", 20000, &[]),
+    ("gf180mcuD", "PP.5d", "nwell", "pplus", 430, &[]),
+    ("gf180mcuD", "NP.11", "nwell", "diff", 430, &[]),
+    ("gf180mcuD", "NP.11", "nwell", "tap", 430, &[]),
+    ("gf180mcuD", "PP.11", "nwell", "diff", 430, &[]),
+    ("gf180mcuD", "PP.11", "nwell", "tap", 430, &[]),
+    ("gf180mcuD", "PRES.3", "res_mk", "poly", 600, &[]),
+    ("gf180mcuD", "PRES.4", "res_mk", "poly", 600, &[]),
+    ("gf180mcuD", "LRES.3", "res_mk", "poly", 600, &[]),
+    ("gf180mcuD", "LRES.4", "res_mk", "poly", 600, &[]),
+    ("gf180mcuD", "PRES.3", "sab", "poly", 600, &[]),
+    ("gf180mcuD", "PRES.4", "sab", "poly", 600, &[]),
+    ("gf180mcuD", "LRES.3", "sab", "poly", 600, &[]),
+    ("gf180mcuD", "LRES.4", "sab", "poly", 600, &[]),
+    ("gf180mcuD", "HRES.3", "hres", "poly", 400, &[]),
+];
+
+#[test]
+fn the_seam_keeps_every_audited_rule_s_space() {
+    for (pdk, rule, layer, other, figure, when) in AUDITED {
+        let tech = tech(pdk);
+        let mut present: BTreeSet<&str> = [*layer, *other].into();
+        present.extend(when.iter().copied());
+        for (a, b) in [(layer, other), (other, layer)] {
+            let found = space(&tech, LeastRows::default(), a, b, &present).expect("a space");
+            assert!(
+                found >= *figure,
+                "{pdk} {rule}: {a} to {b} keeps {found} nm, under {figure}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_rule_of_a_marker_holds_where_a_side_draws_it_and_the_marker_keeps_off() {
+    // poly.9 keeps a poly resistor's poly 0.48 um from other poly, where
+    // a side draws the resistor's marker; else poly.2's 0.21.
+    let sky = tech("sky130A");
+    let least = LeastRows::default();
+    let plain: BTreeSet<&str> = ["poly"].into();
+    let marked: BTreeSet<&str> = ["poly", "polyres"].into();
+    assert_eq!(space(&sky, least, "poly", "poly", &plain), Ok(210));
+    assert_eq!(space(&sky, least, "poly", "poly", &marked), Ok(480));
+    // A resistor's body is poly to the decks, its own name aside.
+    assert_eq!(space(&sky, least, "resistor", "poly", &marked), Ok(480));
+    // A MIM capacitor's bottom plate metal keeps 1.2 um where a side draws
+    // the top plate (capm.2b_a; MIMTM.1); m3's wide space otherwise.
+    let m3: BTreeSet<&str> = ["m3"].into();
+    let capm: BTreeSet<&str> = ["m3", "capm"].into();
+    assert_eq!(space(&sky, least, "m3", "m3", &m3), Ok(400));
+    assert_eq!(space(&sky, least, "m3", "m3", &capm), Ok(1200));
+    let gf = tech("gf180mcuD");
+    let m4: BTreeSet<&str> = ["m4", "capm"].into();
+    assert_eq!(space(&gf, least, "m4", "m4", &m4), Ok(1200));
+    // A marker that makes resistor poly of what it touches keeps the other
+    // cell's poly the resistor's space, though no poly of its own cell
+    // stands there: poly.9's 0.48 um from poly.res, PRES.4's 0.6 um from
+    // RES_MK; and large RES_MK keeps 20 um from RES_MK whatever its size.
+    let marker: BTreeSet<&str> = ["polyres", "poly"].into();
+    assert_eq!(space(&sky, least, "polyres", "poly", &marker), Ok(480));
+    let mk: BTreeSet<&str> = ["res_mk", "poly"].into();
+    assert_eq!(space(&gf, least, "res_mk", "poly", &mk), Ok(600));
+    assert_eq!(space(&gf, least, "res_mk", "res_mk", &mk), Ok(20000));
+    // capm.8: via2 0.14 um from a top plate, beside m3's own bound.
+    let via2: BTreeSet<&str> = ["capm", "via2"].into();
+    assert_eq!(space(&sky, least, "capm", "via2", &via2), Ok(140));
+    // gf180mcuD's diff and tap are one layer, COMP, to its decks: DF.16's
+    // 0.43 um from nwell holds for a tap as for diff.
+    let comp: BTreeSet<&str> = ["nwell", "tap"].into();
+    assert_eq!(space(&gf, least, "nwell", "tap", &comp), Ok(430));
+}
+
+#[test]
+fn every_extra_names_its_descriptor_s_layers_and_its_rules() {
+    for pdk in ["sky130A", "gf180mcuD"] {
+        let tech = tech(pdk);
+        let names: BTreeSet<&str> = tech
+            .pdk()
+            .layout
+            .layers
+            .iter()
+            .map(|l| l.name.as_str())
+            .collect();
+        for e in extras(pdk) {
+            for layer in [e.layer, e.other].iter().chain(e.when) {
+                assert!(names.contains(layer), "{pdk}: {e:?} names no layer {layer}");
+            }
+            assert!(!e.rules.is_empty() && e.space_nm > 0, "{pdk}: {e:?}");
+            // Each is needed: the descriptor's figures alone keep less.
+            let present: BTreeSet<&str> = e.when.iter().copied().collect();
+            let mut without = tech.pdk().clone();
+            without.name = String::new();
+            let bare = Tech::new(without).expect("the descriptor");
+            let found =
+                space(&bare, LeastRows::default(), e.layer, e.other, &present).expect("a space");
+            assert!(found < e.space_nm, "{pdk}: {e:?} adds nothing to {found}");
+        }
+        // And each cites rules that the audit read.
+        let audited: BTreeSet<&str> = AUDITED
+            .iter()
+            .filter(|row| row.0 == pdk)
+            .map(|row| row.1)
+            .collect();
+        for e in extras(pdk) {
+            for rule in e.rules {
+                assert!(
+                    audited.contains(rule),
+                    "{pdk}: {rule} isn't among the audited"
+                );
+            }
+        }
+    }
+    assert!(extras("other").is_empty());
+}

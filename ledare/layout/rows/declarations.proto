@@ -3,8 +3,9 @@
 // right, each with its rows from the top down and its gaps, the gaps
 // between the frames and the alignment (proposals/done/rows_in_rust.md, "The
 // messages"). The rows' crate (rows/declarations.rs) holds them so, and
-// checks them, as Python's `row`, `tap`, `ring`, `frame`, `resistors` and
-// `capacitors` make them and the Stick front end reads a diagram's.
+// checks them, as Python's `row`, `tap`, `ring`, `frame`, `resistors`,
+// `capacitors` and `instances` make them and the Stick front end reads a
+// diagram's.
 //
 // A declaration holds an argument as it was given (`Value`), which the
 // rows' checks may find of the wrong type and write as the code that gave
@@ -46,6 +47,7 @@ message DeclaredRow {
     // An item given among the rows that is no declaration: the name that
     // it has, None where it has none.
     Value other = 5;
+    Instances instances = 6;
   }
 }
 
@@ -96,6 +98,37 @@ message Capacitors {
   Value contacts = 3;
   // The place that wrote it, as a row of transistors' (`Transistors`).
   optional string source = 4;
+}
+
+// A row of cells (Stick's `cells`): the schematic's instances, by name,
+// each placed as the cell that its block's own layout drew, which the
+// request gives by its module (`PlaceRequest.cells`), mirrored and turned as
+// the row states. The crates call it a row of instances: their `CellRow` is a
+// row of transistors or of taps already (rows/declarations.rs).
+message Instances {
+  // The instances, left to right: the whole row, or a mirrored row's left
+  // half.
+  repeated string left = 1;
+  // A mirrored row's right half, as many; unset where it has no axis.
+  Names right = 2;
+  Value name = 3;
+  // The instances mirrored left to right, about their cells' own y axes,
+  // before they are turned.
+  repeated string mirrored = 4;
+  // The instances turned, each once, in the order given; one not named
+  // isn't turned.
+  repeated Turn turned = 5;
+  // The place that wrote it, as a row of transistors' (`Transistors`).
+  optional string source = 6;
+}
+
+// An instance of a row of cells turned counterclockwise, after it is
+// mirrored where it is: by 90, 180 or 270 degrees, which the rows' checks
+// hold `degrees` to. So a cell flipped top to bottom is mirrored and turned
+// by 180.
+message Turn {
+  string instance = 1;
+  int64 degrees = 2;
 }
 
 message Names {

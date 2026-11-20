@@ -331,15 +331,22 @@ def object_message(name: str, o: Object) -> placed_pb2.Object:
         row=o.row,
         role=_ROLES[o.role],
         net=o.net,
+        no_layers=o.no_layers,
     )
 
 
 def object_of_message(m: placed_pb2.Object, field: str = "object") -> Object:
     """The object that ``m`` holds, `object_message`'s inverse; a
     ValueError where its role is none of an object's, its rectangle,
-    ``field``'s, is empty or a space's layer comes twice."""
+    ``field``'s, is empty, a space's layer comes twice, or it stands for no
+    layer but lists layers or spaces."""
     if m.role not in _ROLES.values():
         raise ValueError(f"object {m.name!r}: role {m.role} is none of an object's")
+    if m.no_layers and (m.layers or m.spaces):
+        raise ValueError(
+            f"object {m.name!r}: it stands for no layer, so it lists no layers "
+            "and no spaces of its own"
+        )
     role = next(k for k, v in _ROLES.items() if v == m.role)
     return Object(
         _rect_of(m.rect, f"{field}.rect"),
@@ -348,6 +355,7 @@ def object_of_message(m: placed_pb2.Object, field: str = "object") -> Object:
         m.row,
         role,
         m.net,
+        m.no_layers,
     )
 
 

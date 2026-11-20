@@ -1,0 +1,96 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+#
+# The modules of cells.txtpb's cells and a layout that places them, for the
+# rows of cells' tests: unit, of ports a, y, vdd and vss and a net n of its
+# own; double, of the same ports, which places unit as U1, a to a and y to
+# m, its own net, and as U2, a to m and y to y; wide, of ports a and y; and
+# top, the layout, which places unit as X1, from in to mid, and as X2, from
+# mid to out, double as X3, from in to out, and wide as X4, from in to out.
+# A test adds top's devices that its rows of transistors draw.
+
+modules {
+  name: "double"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: INPUT role: SIGNAL }
+  ports { name: "y" direction: OUTPUT role: SIGNAL }
+  ports { name: "vdd" direction: INOUT role: SUPPLY }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: [ "a", "m", "vdd", "vss", "y" ]
+    instances {
+      name: "U1"
+      module: "unit"
+      connections { port: "a" net: "a" }
+      connections { port: "vdd" net: "vdd" }
+      connections { port: "vss" net: "vss" }
+      connections { port: "y" net: "m" }
+    }
+    instances {
+      name: "U2"
+      module: "unit"
+      connections { port: "a" net: "m" }
+      connections { port: "vdd" net: "vdd" }
+      connections { port: "vss" net: "vss" }
+      connections { port: "y" net: "y" }
+    }
+  }
+}
+modules {
+  name: "top"
+  kind: MANUFACTURABLE
+  ports { name: "in" direction: INPUT role: SIGNAL }
+  ports { name: "out" direction: OUTPUT role: SIGNAL }
+  ports { name: "vdd" direction: INOUT role: SUPPLY }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: [ "in", "mid", "out", "vdd", "vss" ]
+    instances {
+      name: "X1"
+      module: "unit"
+      connections { port: "a" net: "in" }
+      connections { port: "vdd" net: "vdd" }
+      connections { port: "vss" net: "vss" }
+      connections { port: "y" net: "mid" }
+    }
+    instances {
+      name: "X2"
+      module: "unit"
+      connections { port: "a" net: "mid" }
+      connections { port: "vdd" net: "vdd" }
+      connections { port: "vss" net: "vss" }
+      connections { port: "y" net: "out" }
+    }
+    instances {
+      name: "X3"
+      module: "double"
+      connections { port: "a" net: "in" }
+      connections { port: "vdd" net: "vdd" }
+      connections { port: "vss" net: "vss" }
+      connections { port: "y" net: "out" }
+    }
+    instances {
+      name: "X4"
+      module: "wide"
+      connections { port: "a" net: "in" }
+      connections { port: "y" net: "out" }
+    }
+  }
+}
+modules {
+  name: "unit"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: INPUT role: SIGNAL }
+  ports { name: "y" direction: OUTPUT role: SIGNAL }
+  ports { name: "vdd" direction: INOUT role: SUPPLY }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist { nets: [ "a", "n", "vdd", "vss", "y" ] }
+}
+modules {
+  name: "wide"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: INPUT role: SIGNAL }
+  ports { name: "y" direction: OUTPUT role: SIGNAL }
+  netlist { nets: [ "a", "y" ] }
+}
+top: "top"

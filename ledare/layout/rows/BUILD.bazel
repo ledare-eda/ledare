@@ -4,6 +4,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare/layout:rust_sources.bzl", "rust_sources")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/pdk:pdks.bzl", "PDKS")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
@@ -296,6 +297,29 @@ py_test(
     ],
 )
 
+# Rows of cells in native placement: what the declaration refuses and its
+# code, the cells side by side, mirrored and turned, their pins, bound and
+# objects, their place among the rows, and the row read from its message,
+# of the cells and modules of testdata/.
+py_test(
+    name = "instance_rows_test",
+    size = "small",
+    srcs = ["instance_rows_test.py"],
+    data = [
+        "testdata/cells.txtpb",
+        "testdata/cells_circuit.txtpb",
+    ],
+    deps = [
+        ":placement",
+        ":placement_py_pb2",
+        ":testing",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//tools/python:protobuf",
+    ],
+)
+
 py_test(
     name = "native_test",
     size = "small",
@@ -373,6 +397,8 @@ rust_library(
         "declarations.rs",
         "declarations_tests.rs",
         "fixtures_tests.rs",
+        "instances.rs",
+        "instances_tests.rs",
         "messages.rs",
         "messages_tests.rs",
         "mirroring.rs",
@@ -384,6 +410,8 @@ rust_library(
         "rings.rs",
         "rings_tests.rs",
         "rows.rs",
+        "seams.rs",
+        "seams_tests.rs",
         "stacking.rs",
         "stacking_tests.rs",
         "taps.rs",
@@ -416,6 +444,51 @@ rust_library(
 # and each stage's rows, its steps among them. What is placed through
 # Layout or the placement's request is tested through them in Python
 # (native_test.py, frames_test.py, ...).
+# The protos of the rows of cells' fixtures (testdata/cells.txtpb, a
+# Library, and testdata/cells_circuit.txtpb, its modules' Package), which
+# protoc encodes them by for the Rust tests; the Python tests read the text.
+descriptor_set(
+    name = "cells_fixture_descriptors",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/circuit:circuit_proto",
+        "//ledare/layout:cell_proto",
+    ],
+)
+
+[
+    genrule(
+        name = "cells_fixture_" + name,
+        testonly = True,
+        srcs = [
+            "testdata/%s.txtpb" % name,
+            ":cells_fixture_descriptors",
+        ],
+        outs = ["testdata/%s.binpb" % name],
+        cmd = "$(execpath @protobuf//:protoc) --descriptor_set_in=$(execpath :cells_fixture_descriptors) " +
+              "--encode=%s %s < $(execpath testdata/%s.txtpb) > $@" % (message, proto, name),
+        tools = ["@protobuf//:protoc"],
+        visibility = ["//visibility:private"],
+    )
+    for name, message, proto in [
+        ("cells", "ledare.Library", "ledare/layout/cell.proto"),
+        ("cells_circuit", "ledare.Package", "ledare/circuit/circuit.proto"),
+    ]
+]
+
+# The rows of cells' fixtures in binary, and their variables, for the Rust
+# tests that read them.
+_CELLS = [
+    "testdata/cells.binpb",
+    "testdata/cells_circuit.binpb",
+]
+
+_CELLS_ENV = {
+    "CELLS": "$(rlocationpath testdata/cells.binpb)",
+    "CELLS_CIRCUIT": "$(rlocationpath testdata/cells_circuit.binpb)",
+}
+
 rust_test(
     name = "rows_rust_test",
     size = "small",
@@ -423,11 +496,11 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":rows_rust",
-    data = ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS],
+    data = ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS] + _CELLS,
     env = {
         pdk.upper(): "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk
         for pdk in PDKS
-    },
+    } | _CELLS_ENV,
     deps = [
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
@@ -563,11 +636,11 @@ rust_test(
     data = [
         "//ledare/layout/stick:stated_descriptors",
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
-    ],
+    ] + _CELLS,
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "STATED": "$(rlocationpath //ledare/layout/stick:stated_descriptors)",
-    },
+    } | _CELLS_ENV,
     deps = [
         "//ledare:parameters_rust_proto",
         "@rules_rust//rust/runfiles",

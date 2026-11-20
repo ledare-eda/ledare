@@ -3,11 +3,11 @@
 The rows' placement (`//ledare/layout/rows:placement`), which
 `Layout.place_rows` and `Layout.place_frames` draw with: rows declared with
 `row` and `tap`, fingers and shared diffusion, mirrored rows and the schematic's
-pairs, taps and wells, and dummies. Native rows' gaps, passive rows and frames,
-and the routing on rows, are in [routing.md](routing.md). The automatic rows
-engine, which routed rows from a plan of its decisions, was deleted in !230; git
-keeps its decisions. Mentions of layout.md mean the usage guide,
-[../layout.md](../layout.md).
+pairs, taps and wells, and dummies. Native rows' gaps, passive rows, rows of
+cells and frames, and the routing on rows, are in [routing.md](routing.md). The
+automatic rows engine, which routed rows from a plan of its decisions, was
+deleted in !230; git keeps its decisions. Mentions of layout.md mean the usage
+guide, [../layout.md](../layout.md).
 
 Every change here reads "Rows"; a change to the tests reads "Tests" too, and any
 entry elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
@@ -512,7 +512,11 @@ to read (G7, the forward-biased diffusions that rings surround).
   rings.
 - **What a ring surrounds.** Rows on its net, transistors whose bulk it is and
   its taps, so that a ring of the substrate's taps surrounds NMOS rows and a
-  ring of a well's taps PMOS rows, in its well; no passive row; in no other ring
+  ring of a well's taps PMOS rows, in its well; no passive row and no row of
+  cells (a ring around cells is later work: proposals/stick_hierarchy.md,
+  "Later"), which the placement refuses where it stands among all the rows as
+  declared, after its own source, so that one between an outer ring's tap and
+  its inner ring's is found too (rows/native.rs's `ringless`); in no other ring
   (`checking::rings`), but for a ring around a ring ("A ring may surround one
   ring of the other region's taps, ...", below). A butted row in it faces its
   columns with its taps, of their implant and net, at the taps' space.
@@ -986,12 +990,16 @@ diffusion), `building` (each row's shapes in its own coordinates, a mirrored
 row's halves `axis_clearance` from the axis where their diffusion doesn't meet),
 `stacking` (the rows' y, implants and wells), `rings`, `taps` (the tap rows that
 reach a row, and the latch-up distance once the rows are placed, by shared tap
-geometry, ledare/layout/taps/taps.py) and `native` (the assembly: the rows
-placed, their contacts and bounds, for `place_rows` and `place_frames`). Each
-stage is the module of its name in the crate `rows` (rows/checking.rs, ...),
-which says what it relies on and guarantees, so that a change to one stage needs
-only that module and what it names, and each uses only those of earlier stages;
-its tests are the crate's, beside it (rows/planning_tests.rs, ...;
+geometry, ledare/layout/taps/taps.py), `instances` (a row of cells: the cells
+that the children's own layouts drew, which the request carries, mirrored,
+turned and side by side; routing.md, "A row of cells places the schematic's
+instances ..."), `seams` (the spaces across a seam between two cells;
+routing.md, "At a seam between two cells, ...") and `native` (the assembly: the
+rows placed, their contacts and bounds, for `place_rows` and `place_frames`).
+Each stage is the module of its name in the crate `rows` (rows/checking.rs,
+...), which says what it relies on and guarantees, so that a change to one stage
+needs only that module and what it names, and each uses only those of earlier
+stages; its tests are the crate's, beside it (rows/planning_tests.rs, ...;
 proposals/done/rows_in_rust.md). Python calls a stage through the extension
 `_placement` only where a caller outside the crate needs it: declarations.py
 checks the declarations and reads a row's pattern (rows/declarations.rs),
@@ -1025,8 +1033,9 @@ their messages' bytes.
 The crates, each a `rust_library` with its tests beside it:
 
 - `rows` (rows/): the declarations' checks and patterns, the rows' checks and
-  each stage, the assembly and `place`, the rows' problems in words
-  (`messages::rendered`), and Python's words and set order (`text`);
+  each stage, a row of cells among them, the assembly and `place`, the rows'
+  problems in words (`messages::rendered`), and Python's words and set order
+  (`text`);
 - `rows_inputs` (rows/): the request's derivation and the rows' pairs' check, on
   `rows`, `circuit` and `statements`, a crate of its own so that `rows` depends
   on neither the circuit's library nor the statements';
@@ -1063,7 +1072,9 @@ What stays Python's:
 - the calls of the crate that callers outside it need (above), as thin wrappers;
 - the declarations' types, whose constructors take their source from the stack
   before they call the crate, so that an error stands at the call that wrote the
-  row ("A row's declaration records the line of code that made it");
+  row ("A row's declaration records the line of code that made it"), and a row
+  of cells' (`Instances`), which checks the types of what it mirrors and turns
+  before the crate checks the rest;
 - `DeclarationError`, which raises the problems in the crate's words with the
   declarations placed ("Native placement's problems are plain data, ...");
 - `NativeRows`, Python's values read from `Placed`, which the lowering, the
@@ -1099,30 +1110,31 @@ test it beside it); the request's inputs and the pairs' check in layout.py
 (`Layout` would hold what the placement reads, apart from it).
 
 **A row's declaration records the line of code that made it.** Each row (`Taps`,
-`Transistors`, and the passive rows, `Resistors` and `Capacitors`) has a
-`source`: the file and line of the call that made it ("ota_layout.py:31"), from
-the first frame whose module isn't in the rows package, so that a helper that
-returns rows names its own line; a stick diagram's rows have the diagram's line
-("mirror_bank.stk:12"), which Stick's expansion writes. A source stays out of
-equality. `source` is keyword-only, declared once on a private base class whose
-`__post_init__` sets it, so that an argument too many isn't taken for a source.
-`row` refuses at once, after its line, a string that isn't a row (a second `|`,
-sides of different lengths, no names, several lines, `tap ...` or `#`), a
-turning that is none of "up" and "down", and dummies that aren't a whole number
-from 0: a `DeclarationError`, which `place_rows` and `place_frames` turn into a
-`LayoutError` that names the block. `resistors` and `capacitors` refuse after
-theirs (a `RowsError`), and so do the placement and the pairs' check of a
-passive row, as of a row of transistors: until
-proposals/done/procedural_layouts.md's step 2a, a passive row had no source, and
-its refusals named it by its declaration alone. What a declaration refuses, its
-pattern and its code are the rows' crate's (rows/declarations.rs), which the
-constructors call after taking their source from the stack, and which the Stick
-front end checks a diagram's rows with. *Rejected:* rows named only by their
-content (the line is cheap and says where to change the layout); `source` as
-each declaration's last positional field (an argument too many would be taken
-for it); a passive row's place found by a procedural layout's host alone, from a
-problem's path (a passive row's refusals carry no path, and a source on the
-declaration serves Python's and Stick's errors too).
+`Transistors`, the passive rows, `Resistors` and `Capacitors`, and a row of
+cells, `Instances`) has a `source`: the file and line of the call that made it
+("ota_layout.py:31"), from the first frame whose module isn't in the rows
+package, so that a helper that returns rows names its own line; a stick
+diagram's rows have the diagram's line ("mirror_bank.stk:12"), which Stick's
+expansion writes. A source stays out of equality. `source` is keyword-only,
+declared once on a private base class whose `__post_init__` sets it, so that an
+argument too many isn't taken for a source. `row` refuses at once, after its
+line, a string that isn't a row (a second `|`, sides of different lengths, no
+names, several lines, `tap ...` or `#`), a turning that is none of "up" and
+"down", and dummies that aren't a whole number from 0: a `DeclarationError`,
+which `place_rows` and `place_frames` turn into a `LayoutError` that names the
+block. `resistors` and `capacitors` refuse after theirs (a `RowsError`), and so
+do the placement and the pairs' check of a passive row, as of a row of
+transistors: until proposals/done/procedural_layouts.md's step 2a, a passive row
+had no source, and its refusals named it by its declaration alone. What a
+declaration refuses, its pattern and its code are the rows' crate's
+(rows/declarations.rs), which the constructors call after taking their source
+from the stack, and which the Stick front end checks a diagram's rows with.
+*Rejected:* rows named only by their content (the line is cheap and says where
+to change the layout); `source` as each declaration's last positional field (an
+argument too many would be taken for it); a passive row's place found by a
+procedural layout's host alone, from a problem's path (a passive row's refusals
+carry no path, and a source on the declaration serves Python's and Stick's
+errors too).
 
 **Native placement's problems are plain data, which the rows' crate says in
 words and `DeclarationError` raises.** The rows' checks

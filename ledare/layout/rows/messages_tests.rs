@@ -58,6 +58,14 @@ fn declarations() -> message::Declarations {
             contacts: Value::List(vec![Value::Int(-3), Value::None]),
             source: None,
         }),
+        Native::Instances(Instances {
+            left: vec!["X1".into(), "X2".into()],
+            right: Some(vec!["X3".into(), "X4".into()]),
+            name: Value::Int(7),
+            mirrored: vec!["X2".into(), "X9".into()],
+            turned: vec![("X4".into(), 270), ("X1".into(), 45)],
+            source: Some("buffer.stk:5".into()),
+        }),
         Native::Other(Value::Str("a".into())),
         Native::Other(Value::None),
     ];
@@ -582,4 +590,171 @@ fn a_leading_row_is_a_number_in_brackets() {
     assert_eq!(leading_row("rows[x]"), None);
     assert_eq!(leading_row("frames[1].rows[2]"), None);
     assert_eq!(leading_row("rows[99999999999999999999999]"), None);
+}
+
+mod rows_of_cells {
+    //! A row of cells through the placement's messages: the children's
+    //! cells and modules that the request carries, the placements that the
+    //! result carries, and two different cells of one name refused.
+
+    use super::*;
+    use crate::fixtures::{cell_modules, cells, unit};
+
+    /// The request that places the row of cells `names` on gf180mcuD, of
+    /// testdata/cells_circuit.txtpb's top, with `libraries`.
+    fn request(names: &[&str], libraries: Vec<Library>) -> message::PlaceRequest {
+        let modules = cell_modules();
+        let row = Native::Instances(Instances {
+            left: names.iter().map(|n| n.to_string()).collect(),
+            right: None,
+            name: Value::from("stages"),
+            mirrored: vec!["X2".into()],
+            turned: vec![("X2".into(), 90)],
+            source: None,
+        });
+        message::PlaceRequest {
+            rules: MessageField::some(crate::fixtures::descriptor("gf180mcuD")),
+            declarations: MessageField::some(message::Declarations {
+                frames: vec![message::DeclaredFrame {
+                    rows: vec![row_message(&row)],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            circuit: MessageField::some(modules["top"].clone()),
+            cells: libraries,
+            modules: modules.into_values().filter(|m| m.name != "top").collect(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_result_carries_the_cells_placements() {
+        let found = place(&request(
+            &["X1", "X2"],
+            vec![unit("gf180mcuD"), unit("gf180mcuD"), cells("gf180mcuD")],
+        ));
+        let Some(message::place_result::Result::Placed(placed)) = found.result else {
+            panic!("the row of cells is placed: {found:?}");
+        };
+        let placements = &placed.placed_rows[0].placements;
+        let found: Vec<(&str, &str, i32, bool)> = placements
+            .iter()
+            .map(|p| (p.name.as_str(), p.cell.as_str(), p.rotation, p.mirror))
+            .collect();
+        // X2 mirrored left to right and turned a quarter: a mirror about x
+        // and three quarters.
+        assert_eq!(found, [("X1", "unit", 0, false), ("X2", "unit", 270, true)]);
+        assert!(placed.rows.as_option().expect("rows").shapes.is_empty());
+        // Its cells' shapes on m3 are metal objects of their layer.
+        let rows = placed.rows.as_option().expect("rows");
+        let metal = rows
+            .objects
+            .iter()
+            .find(|o| o.name == "metal.stages.X1.1")
+            .expect("X1's y column");
+        assert_eq!(
+            (metal.layers.as_slice(), metal.net.as_str()),
+            (&["m3".to_string()][..], "mid")
+        );
+        let rail = rows.rows[0]
+            .contacts
+            .iter()
+            .find(|c| c.name == "stages.X2.vss")
+            .expect("X2's vss rail");
+        assert_eq!(
+            rail.kind,
+            EnumValue::from(view::contact::Kind::RAIL),
+            "a rail turned a quarter is a rail still"
+        );
+    }
+
+    #[test]
+    fn two_different_cells_of_one_name_are_refused() {
+        let mut other = unit("gf180mcuD");
+        other.pdk = "sky130A".into();
+        let found = place(&request(&["X1"], vec![unit("gf180mcuD"), other]));
+        let Some(message::place_result::Result::Problems(problems)) = found.result else {
+            panic!("two different cells of one name are refused");
+        };
+        let failure = problems.failure.as_option().expect("a failure");
+        assert_eq!(failure.kind, EnumValue::from(message::failure::Kind::ROWS));
+        assert!(
+            failure
+                .words
+                .ends_with("two different cells are named unit"),
+            "{}",
+            failure.words
+        );
+    }
+
+    #[test]
+    fn a_row_of_cells_that_its_constructor_refuses_is_refused_after_its_code() {
+        let mut found = request(&["X1"], vec![unit("gf180mcuD")]);
+        let declarations = found.declarations.as_option_mut().expect("declarations");
+        let Some(message::declared_row::Row::Instances(row)) =
+            declarations.frames[0].rows[0].row.as_mut()
+        else {
+            panic!("a row of cells");
+        };
+        row.turned[0].degrees = 45;
+        row.turned[0].instance = "X1".into();
+        row.mirrored.clear();
+        let result = place(&found);
+        let Some(message::place_result::Result::Problems(problems)) = result.result else {
+            panic!("a turn of 45 degrees is refused");
+        };
+        assert_eq!(
+            problems.failure.as_option().expect("a failure").words,
+            "instances('X1', name='stages', turned={'X1': 45}): turns X1 45 degrees; a turn is \
+             counterclockwise, 90, 180 or 270"
+        );
+    }
+}
+
+#[test]
+fn a_bound_of_no_layer_says_so_in_its_message() {
+    // unit's cells leave every layer open: the row's bound stands for none,
+    // its layers empty and `no_layers` set; every other object's unset.
+    let pdk = crate::fixtures::descriptor("sky130A");
+    let tech = Tech::new(pdk.clone()).expect("the rules");
+    let mut unit = crate::fixtures::unit("sky130A");
+    let Some(cell_rust_proto::ledare::cell::Body::Geometry(geometry)) = unit.cells[0].body.as_mut()
+    else {
+        panic!("unit's geometry");
+    };
+    geometry.open_layers[0].layers = tech.conducting().map(str::to_string).collect();
+    let modules = crate::fixtures::cell_modules();
+    let row = Native::Instances(Instances {
+        left: vec!["X1".into()],
+        right: None,
+        name: Value::from("stages"),
+        mirrored: Vec::new(),
+        turned: Vec::new(),
+        source: None,
+    });
+    let request = message::PlaceRequest {
+        rules: MessageField::some(pdk),
+        declarations: MessageField::some(message::Declarations {
+            frames: vec![message::DeclaredFrame {
+                rows: vec![row_message(&row)],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        circuit: MessageField::some(modules["top"].clone()),
+        cells: vec![unit],
+        ..Default::default()
+    };
+    let Some(message::place_result::Result::Placed(placed)) = place(&request).result else {
+        panic!("the row of cells is placed");
+    };
+    let rows = placed.rows.as_option().expect("rows");
+    for o in &rows.objects {
+        assert_eq!(o.no_layers, o.name == "row.stages", "{}", o.name);
+        if o.no_layers {
+            assert!(o.layers.is_empty() && o.spaces.is_empty());
+            assert_eq!(o.role, EnumValue::from(view::object::Role::BOUND));
+        }
+    }
 }

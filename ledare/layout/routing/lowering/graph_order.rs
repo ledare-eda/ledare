@@ -217,18 +217,33 @@ fn frames_of(placed: &Rows) -> HashMap<String, (i64, i64)> {
 /// holds (`UNHELD`), which no order can name.
 pub const UNHELD: &str = "existing geometry";
 
-/// The native object that holds a shape drawn before the routing at `rect`
-/// (`holder`): the smallest whose rectangle contains it, by area, the first
-/// by the native objects' key among those as small, then by name; `UNHELD`
-/// where none does. An area is exact for every rectangle of 64-bit edges,
-/// the product of two spans below 2^64 in u128, which holds it, so that
-/// two areas compare exactly.
-pub fn holder(objects: &Ordered<String, Object>, rect: &Rect, places: &Places) -> String {
+/// The native object that holds a shape drawn before the routing
+/// (`holder`): of the objects that stand for the shape's layer and whose
+/// rectangles contain the shape's, the smallest by area, the first by the
+/// native objects' key among those as small, then by name; `UNHELD` where
+/// none does. An object stands for the layers it lists, or for every layer
+/// where it lists none, unless it stands for no layer (`no_layers`, a row of
+/// cells' bound where every cell leaves every layer open), which holds no
+/// shape. An object of other layers holds none of the shape's either: an
+/// order that named as the shape's holder an object that faces nothing on
+/// the shape's layer would keep nothing from the shape, though a row's bound
+/// comes first among objects of one rectangle and a cell's m2 object can lie
+/// on its m3 plate. An area is exact for every rectangle of 64-bit edges,
+/// the product of two spans below 2^64 in u128, which holds it, so that two
+/// areas compare exactly.
+pub fn holder(objects: &Ordered<String, Object>, shape: &Shape, places: &Places) -> String {
+    let rect = &shape.rect;
     objects
         .iter()
         .filter(|(_, o)| {
             let b = &o.rect;
-            b.x0 <= rect.x0 && b.y0 <= rect.y0 && b.x1 >= rect.x1 && b.y1 >= rect.y1
+            let of_layer = o.layers.is_empty() || o.layers.contains(&shape.layer);
+            !o.no_layers
+                && of_layer
+                && b.x0 <= rect.x0
+                && b.y0 <= rect.y0
+                && b.x1 >= rect.x1
+                && b.y1 >= rect.y1
         })
         .map(|(name, o)| {
             let b = &o.rect;

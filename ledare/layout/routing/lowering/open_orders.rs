@@ -1336,7 +1336,7 @@ pub fn opened_orders<S: Solver + Clone>(
         .zip(given.joints)
         .map(|(shape, j)| Footprint {
             joins: j.clone(),
-            ..(given.moving)(&holder(given.objects, &shape.rect, given.places), shape)
+            ..(given.moving)(&holder(given.objects, shape, given.places), shape)
         })
         .collect();
     let one =

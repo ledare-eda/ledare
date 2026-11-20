@@ -2,8 +2,8 @@
 (rows/declarations.proto) as Python's API makes them, which
 `Layout.place_declarations` places as `place_rows` or `place_frames`
 places those that a layout writes: a row of transistors and of taps, a
-ring's taps, a row of resistors or of a capacitor, a frame, the gaps and
-the alignment. A stick diagram's declarations are such a message, which
+ring's taps, a row of resistors, of a capacitor or of cells, a frame, the
+gaps and the alignment. A stick diagram's declarations are such a message, which
 Stick's expansion writes (`stick_declarations`), and which the rows'
 placement reads in place of a layout's Python
 (proposals/stick_blocks.md, step 1).
@@ -32,6 +32,7 @@ from ledare.layout.rows.declarations import (
 from ledare.layout.rows.native import (
     Capacitors,
     Frame,
+    Instances,
     Native,
     Resistors,
 )
@@ -127,6 +128,16 @@ def _row(row: declarations_pb2.DeclaredRow, frame: str, index: int) -> Native:
             _str(capacitors.name, f"{where}'s name"),
             _side(capacitors.contacts, where),
             source=capacitors.source if capacitors.HasField("source") else None,
+        )
+    if kind == "instances":
+        cells = row.instances
+        return Instances(
+            tuple(cells.left),
+            tuple(cells.right.names) if cells.HasField("right") else None,
+            _str(cells.name, f"{where}'s name"),
+            tuple(cells.mirrored),
+            tuple((t.instance, t.degrees) for t in cells.turned),
+            source=cells.source if cells.HasField("source") else None,
         )
     raise RowsError(f"{where} is no row's declaration")
 

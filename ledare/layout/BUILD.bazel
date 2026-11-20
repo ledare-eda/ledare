@@ -958,7 +958,7 @@ py_library(
     ],
 )
 
-# All 30,530,439 visits in 887 method/family/outer units, four one-CPU shards.
+# All 30,536,979 visits in 890 method/family/outer units, four one-CPU shards.
 # Six order-only methods retain complete small orders and conversion sentinels;
 # all other grids remain. Paired warm runs: 60.9 -> 55.3 s aggregate CPU,
 # 15.8 -> 14.7 s wall. Four avoids extra setup and scheduling waves.

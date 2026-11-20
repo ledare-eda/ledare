@@ -463,7 +463,7 @@ fn orders_opened<S: Solver + Clone>(
             .iter()
             .filter(|s| read.tech.is_cut(&s.layer))
             .map(|s| {
-                let owner = holder(&read.objects, &s.rect, &read.places);
+                let owner = holder(&read.objects, s, &read.places);
                 (assembled.moving(held_rows, &owner, s), s.clone())
             })
             .collect();
@@ -1231,7 +1231,7 @@ fn base_footprints<S: Solver + Clone>(
         .iter()
         .zip(&assembled.joints)
         .map(|(s, j)| {
-            let owner = holder(&read.objects, &s.rect, &read.places);
+            let owner = holder(&read.objects, s, &read.places);
             let mut f = assembled.moving(held_rows, &owner, s);
             f.joins = j.clone();
             (f, s.clone())

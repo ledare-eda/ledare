@@ -29,8 +29,14 @@
 //!     --parameters-text=<the built parameters> --parameters=<in binary>
 //!     --circuit=<the schematic's circuit> --pdk-descriptor=<the PDK's, binary>
 //!     --declarations=<declarations.binpb> --statements=<statements.binpb>
-//!     --output=<rows.binpb>
+//!     [--cells=<a child's cells.binpb> ...] --output=<rows.binpb>
 //! ```
+//!
+//! Each `--cells`, given once for each child, none for a leaf, is a binary
+//! `ledare.Library`, the cells that a child's own layout drew, which the
+//! diagram's rows of cells place (rows/instances.rs); the request carries
+//! them, and the modules that the circuit's instances name, as it carries
+//! the rest (`PlaceRequest.cells`, `modules`).
 //!
 //! The diagram is named, never read: its name is in what a refusal says.
 //! The parameters' message is the one that the head of their text names
@@ -46,6 +52,7 @@ use std::sync::Arc;
 use buffa::Message;
 use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::DynamicMessage;
+use cell_rust_proto::ledare::Library;
 use circuit_rust_proto::ledare::{Module, Package};
 use pdk_rust_proto::ledare::Pdk;
 use placed_rust_proto::ledare::rows::Rows;
@@ -58,7 +65,7 @@ use stated_parameters::{
 use statements::Stated;
 use statements_rust_proto::ledare::Statements;
 
-/// The flags that the step reads, each required.
+/// The flags that the step reads once each, each required.
 const FLAGS: [&str; 11] = [
     "--block",
     "--pdk",
@@ -73,15 +80,18 @@ const FLAGS: [&str; 11] = [
     "--output",
 ];
 
+/// The flag that the step reads once for each child, none for a leaf.
+const CELLS: &str = "--cells";
+
 fn main() -> ExitCode {
-    let flags = match flags(std::env::args().skip(1)) {
-        Ok(flags) => flags,
+    let (flags, cells) = match flags(std::env::args().skip(1)) {
+        Ok(found) => found,
         Err(error) => {
             eprintln!("place_rows: {error}");
             return ExitCode::from(2);
         }
     };
-    match run(&flags) {
+    match run(&flags, &cells) {
         Ok(()) => ExitCode::SUCCESS,
         Err(Failed::Refused(words)) => {
             eprintln!("{}", refusal(&flags, &words));
@@ -106,15 +116,20 @@ pub(crate) enum Failed {
 }
 
 /// Each flag's value, `--flag=value`, by its flag: every one of [`FLAGS`],
-/// once, and no other.
+/// once, and no other; and the values of [`CELLS`], in the order given.
 pub(crate) fn flags(
     args: impl IntoIterator<Item = String>,
-) -> Result<BTreeMap<String, String>, String> {
+) -> Result<(BTreeMap<String, String>, Vec<String>), String> {
     let mut found = BTreeMap::new();
+    let mut cells = Vec::new();
     for arg in args {
         let Some((flag, value)) = arg.split_once('=') else {
             return Err(format!("{arg}: not --flag=value"));
         };
+        if flag == CELLS {
+            cells.push(value.to_string());
+            continue;
+        }
         if !FLAGS.contains(&flag) {
             return Err(format!("{flag} is no flag of place_rows"));
         }
@@ -125,7 +140,7 @@ pub(crate) fn flags(
     if let Some(missing) = FLAGS.iter().find(|f| !found.contains_key(**f)) {
         return Err(format!("{missing} is required"));
     }
-    Ok(found)
+    Ok((found, cells))
 }
 
 /// What the step prints where it refuses, as the Python step printed it:
@@ -151,8 +166,9 @@ fn decoded<M: Message + Default>(path: &str) -> Result<M, Failed> {
     M::decode_from_slice(&read(path)?).map_err(|e| Failed::Unreadable(format!("{path}: {e}")))
 }
 
-/// Reads the inputs that `flags` name, places the rows and writes them.
-fn run(flags: &BTreeMap<String, String>) -> Result<(), Failed> {
+/// Reads the inputs that `flags` and `cells` name, places the rows and
+/// writes them.
+fn run(flags: &BTreeMap<String, String>, cells: &[String]) -> Result<(), Failed> {
     let flag = |name: &str| flags.get(name).map(String::as_str).unwrap_or_default();
     let text_path = flag("--parameters-text");
     let text = String::from_utf8(read(text_path)?)
@@ -170,6 +186,10 @@ fn run(flags: &BTreeMap<String, String>) -> Result<(), Failed> {
     found
         .merge(&read(parameters_path)?)
         .map_err(|e| Failed::Unreadable(format!("{parameters_path}: {e}")))?;
+    let cells: Vec<Library> = cells
+        .iter()
+        .map(|path| decoded(path))
+        .collect::<Result<_, _>>()?;
     let rows = placed(&Inputs {
         block: flag("--block"),
         parameters: &found,
@@ -177,6 +197,7 @@ fn run(flags: &BTreeMap<String, String>) -> Result<(), Failed> {
         rules: &decoded(flag("--pdk-descriptor"))?,
         declarations: &decoded(flag("--declarations"))?,
         statements: &decoded(flag("--statements"))?,
+        cells: &cells,
     })?;
     let output = flag("--output");
     std::fs::write(output, rows.encode_to_vec())
@@ -184,8 +205,9 @@ fn run(flags: &BTreeMap<String, String>) -> Result<(), Failed> {
 }
 
 /// What the rows are placed of: the block's label, which refusals name,
-/// its parameters, its schematic's circuit, the PDK's descriptor, and the
-/// rows' declarations and statements that the front end wrote.
+/// its parameters, its schematic's circuit, the PDK's descriptor, the
+/// rows' declarations and statements that the front end wrote, and the
+/// cells that its children's own layouts drew.
 pub(crate) struct Inputs<'a> {
     pub block: &'a str,
     pub parameters: &'a DynamicMessage,
@@ -193,6 +215,7 @@ pub(crate) struct Inputs<'a> {
     pub rules: &'a Pdk,
     pub declarations: &'a Declarations,
     pub statements: &'a Statements,
+    pub cells: &'a [Library],
 }
 
 /// The rows that `inputs` declare, placed as the drawing step places them
@@ -201,7 +224,8 @@ pub(crate) struct Inputs<'a> {
 /// refused; their matched devices' least enclosures stated, then the
 /// diagram's statements, each stating checked as `Layout.state` checks it
 /// on a layout of nothing drawn yet (`stating`); the rows placed by the
-/// request that those derive, and their pairs checked against the
+/// request that those derive, with the children's cells and the modules
+/// that the circuit's instances name, and their pairs checked against the
 /// schematic's symmetry. Each refusal in the words that the Python raised.
 pub(crate) fn placed(inputs: &Inputs<'_>) -> Result<Rows, Failed> {
     let block = inputs.block;
@@ -256,7 +280,9 @@ pub(crate) fn placed(inputs: &Inputs<'_>) -> Result<Rows, Failed> {
         );
     }
     let stated = stating(&layout, stated, diagram).map_err(refused)?;
-    let request = rows_inputs::request(inputs.rules, inputs.declarations, module, &stated);
+    let mut request = rows_inputs::request(inputs.rules, inputs.declarations, module, &stated);
+    request.cells = inputs.cells.to_vec();
+    request.modules = rows_inputs::modules(package, module);
     let found = match rows::messages::place(&request).result {
         Some(place_result::Result::Placed(found)) => found,
         Some(place_result::Result::Problems(problems)) => {
