@@ -101,6 +101,7 @@ no_dependency_test(
         ":measurements",
         ":open_loop_response_program",
         ":operating_point_program",
+        ":switched_capacitor_step_program",
     ],
     why = "a measurement type reads conditions (//ledare/spec:conditions), not the spec library, so that an edit of spec.py reruns no type's description or calls",
 )
@@ -282,6 +283,29 @@ ledare_measurement(
     ],
 )
 
+proto_library(
+    name = "switched_capacitor_step_proto",
+    srcs = ["switched_capacitor_step.proto"],
+    deps = [
+        ":roles_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "switched_capacitor_step",
+    src = "switched_capacitor_step.py",
+    parameters = ":switched_capacitor_step_proto",
+    result = ":switched_capacitor_step_proto",
+    deps = [
+        "//ledare:analysis",
+        "//ledare/quantity",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "@pypi//numpy",
+    ],
+)
+
 py_test(
     name = "measurement_type_test",
     size = "small",
@@ -355,8 +379,10 @@ py_test(
 # Each library type's program, planning and extracting, on an ideal
 # amplifier or RC low-pass simulated with gf180mcuD's models, whose
 # sections each deck includes: seven instances, two program runs and a
-# simulation each; and the energy of a cycle, of a pulse into a capacitor
-# and of a supply, four instances in two program runs, three simulated.
+# simulation each; the energy of a cycle, of a pulse into a capacitor and
+# of a supply, four instances in two program runs, three simulated; and a
+# switched-capacitor stage's step, two instances in two program runs, one
+# simulated.
 py_test(
     name = "library_test",
     size = "small",
@@ -368,6 +394,7 @@ py_test(
         ":low_pass_response_program",
         ":open_loop_response_program",
         ":operating_point_program",
+        ":switched_capacitor_step_program",
     ],
     deps = [
         ":amplifier_offset_py_pb2",
@@ -381,6 +408,8 @@ py_test(
         ":operating_point_py_pb2",
         ":protocol_py_pb2",
         ":roles_py_pb2",
+        ":switched_capacitor_step_library",
+        ":switched_capacitor_step_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",

@@ -953,6 +953,35 @@ fn pulsed_with(old: &str, new: &str) -> Vec<String> {
     )
 }
 
+/// The buffer's activity, its transient's most step stated.
+const BOUNDED: &str = r#"activities = {"run": activity(bench().buffer, stop = q("2 us"), step = q("1 ns"), max_step = q("1 ns"), period = q("1 us"))},"#;
+
+#[test]
+fn an_activitys_most_step_is_a_time_where_it_states_one() {
+    let spec = replaced(SPEC, "no_activity = \"biased at DC\",", BOUNDED);
+    assert_eq!(diagnostics(BENCH, &spec), Vec::<String>::new());
+    let model = read_spec(&spec).expect("it reads");
+    assert_eq!(model.activities[0].max_step.text, "q(\"1 ns\")");
+    // Left out, the transient states none.
+    let unbounded = replaced(&spec, "max_step = q(\"1 ns\"), ", "");
+    assert_eq!(diagnostics(BENCH, &unbounded), Vec::<String>::new());
+    assert!(
+        read_spec(&unbounded).expect("it reads").activities[0]
+            .max_step
+            .as_option()
+            .is_none()
+    );
+    let refused = diagnostics(
+        BENCH,
+        &replaced(&spec, "max_step = q(\"1 ns\")", "max_step = q(\"1 V\")"),
+    );
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert!(
+        refused[0].ends_with("an activity's most step is of dimension s, and this is in V"),
+        "{refused:?}"
+    );
+}
+
 #[test]
 fn a_sources_transient_is_a_pulse_of_its_levels_and_times() {
     assert_eq!(pulsed_with("", ""), Vec::<String>::new());

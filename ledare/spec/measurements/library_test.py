@@ -3,7 +3,9 @@ Ledare's own: an ideal amplifier of one pole, a transconductance `_GM`
 into `_R` and `_C`, whose figures its circuit gives; an ideal RC low-pass,
 `_R_FILTER` into `_C`, unloaded; and, for the energy of a cycle, a pulse
 that charges a capacitor through a resistor and a supply that drives a
-resistor.
+resistor; and, for a switched-capacitor stage's step, a plate's source
+into `_R_STEP` and `_C_STEP`, whose node an ideal inverter of gain 1 makes
+the output.
 
 The amplifier's gain is A = gm R / (1 + s R C): 1000 at DC, falling to 1 at
 sqrt((gm R)^2 - 1) / (2 pi R C), about 159 MHz, where its phase is
@@ -22,6 +24,16 @@ The pulse rises from 0 to `_PULSED` at 1 ns and falls at 5 ns, each edge
 capacitor fully, `_CP * _PULSED`, before it falls, and taken it back to
 ground by 9 ns; the supply drives `_SUPPLY` into `_RS`, its current
 constant.
+
+The step's plate steps from `_SWING` to 0 V half of `_SETTLING_S` in, in an
+edge e of a hundredth of it, into `_R_STEP` and `_C_STEP`, a time constant
+tau of 1 ns, and back a phase of two settling times later, so that the
+output, the node's negative, rises from -`_SWING` towards 0 V and falls
+back. After the edge, the node is (tau / e)(exp(e / tau) - 1) exp(-t / tau)
+of the swing, t from the edge's start, so that the output settles within
+`_TOLERANCE` of 0 V at tau ln((tau / e)(exp(e / tau) - 1) `_SWING` /
+`_TOLERANCE`), and slews fastest between 10 and 20 % of the way, at a tenth
+of the swing over tau ln(0.9 / 0.8).
 """
 
 from __future__ import annotations
@@ -56,6 +68,7 @@ from ledare.spec.measurements.low_pass_response_pb2 import (
     LowPassResponseParameters,
     LowPassResponseResult,
 )
+from ledare.spec.measurements.measurement_type import Fixture, Simulation
 from ledare.spec.measurements.open_loop_response_pb2 import (
     OpenLoopResponseParameters,
 )
@@ -71,6 +84,11 @@ from ledare.spec.measurements.protocol import (
     unpack,
 )
 from ledare.spec.measurements.roles_pb2 import Net, Source
+from ledare.spec.measurements.switched_capacitor_step import SwitchedCapacitorStep
+from ledare.spec.measurements.switched_capacitor_step_pb2 import (
+    SwitchedCapacitorStepParameters,
+    SwitchedCapacitorStepResult,
+)
 
 _PDK = pdk_lib.load("gf180mcuD")
 
@@ -94,6 +112,18 @@ _CP = 100e-15
 _SUPPLY = 1.2
 _RS = 2e3
 
+_SWING = 1.0
+_SETTLING_S = 20e-9
+_TOLERANCE = 1e-3
+_R_STEP = 1e3
+_C_STEP = 1e-12
+_TAU = _R_STEP * _C_STEP
+_EDGE = _SETTLING_S / 100
+_SETTLED_S = _TAU * math.log(
+    (_TAU / _EDGE) * (math.exp(_EDGE / _TAU) - 1) * _SWING / _TOLERANCE
+)
+_SLEW = 0.1 * _SWING / (_TAU * math.log(0.9 / 0.8))
+
 
 def _cycled() -> Block:
     """VP's pulse into CP through RP, and VS's supply into RS (above)."""
@@ -113,6 +143,18 @@ def _cycled() -> Block:
     netlist.add("VS", parts.vsource(_SUPPLY), p="s", n="gnd")
     netlist.add("RS", parts.resistor(_RS), a="s", b="gnd")
     return netlist.build("cycled", [ground("gnd")])
+
+
+def _stepped() -> Block:
+    """VSTEP, which the step drives, into RS and CS, whose node c EI makes
+    the output's negative, into RL (above)."""
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("VSTEP", parts.vsource(0.0), p="p", n="gnd")
+    netlist.add("RS", parts.resistor(_R_STEP), a="p", b="c")
+    netlist.add("CS", parts.capacitor(_C_STEP), a="c", b="gnd")
+    netlist.add("EI", parts.vcvs(1.0), p="out", n="gnd", cp="gnd", cn="c")
+    netlist.add("RL", parts.resistor(1e6), a="out", b="gnd")
+    return netlist.build("stepped", [ground("gnd")])
 
 
 def _amplifier(closed: bool) -> Block:
@@ -368,6 +410,61 @@ class LibraryTest(unittest.TestCase):
         self.assertIn(
             "a window from 1e-09 s to 1.1e-08 s, of a transient from 0 to 1e-08 s",
             answered["past"].error,
+        )
+
+    def test_switched_capacitor_step(self) -> None:
+        """The output's settling each way and its slew rates, the circuit's
+        (above), and its levels; the plate driven as parts.py's `vsource`
+        makes a piecewise linear source; and a settling time that isn't
+        positive the call's error."""
+
+        def step(settling_s: float) -> SwitchedCapacitorStepParameters:
+            return SwitchedCapacitorStepParameters(
+                source=Source(name="VSTEP"),
+                output=Net(name="out"),
+                swing=Quantity(value=_SWING, unit="V"),
+                settling_time=Quantity(value=settling_s, unit="s"),
+                tolerance=Quantity(value=_TOLERANCE, unit="V"),
+            )
+
+        answered = _answered(
+            "switched_capacitor_step",
+            {"step": step(_SETTLING_S), "none": step(0.0)},
+            _stepped(),
+        )
+        self.assertIn("a settling time of 0 s", answered["none"].error)
+        found = unpack(answered["step"].result, SwitchedCapacitorStepResult)
+        for settled in (found.settling_rising, found.settling_falling):
+            self.assertEqual(settled.unit, "s")
+            self.assertAlmostEqual(value_in(settled, "s") / _SETTLED_S, 1.0, places=2)
+        for slew in (found.slew_rising, found.slew_falling):
+            self.assertEqual(slew.unit, "V/s")
+            self.assertAlmostEqual(value_in(slew, "V/s") / _SLEW, 1.0, places=2)
+        self.assertAlmostEqual(value_in(found.low, "V"), -_SWING, places=6)
+        self.assertAlmostEqual(value_in(found.high, "V"), 0.0, places=6)
+        self.assertEqual(len(found.time), len(found.output))
+        self.assertAlmostEqual(found.time[-1], 4.5 * _SETTLING_S, places=15)
+        # The plate's drive, as parts.py's vsource makes the source.
+        rise, fall = _SETTLING_S / 2, _SETTLING_S / 2 + 2 * _SETTLING_S
+        (condition,) = nominal.resolve(_PDK)
+        planned = SwitchedCapacitorStep().plan(
+            step(_SETTLING_S), Fixture(_stepped()), condition
+        )
+        assert isinstance(planned, Simulation)
+        (driven,) = planned.drives
+        self.assertEqual(driven.source, "VSTEP")
+        self.assertEqual(
+            driven.value,
+            parts.vsource(
+                _SWING,
+                transient=[
+                    (0.0, _SWING),
+                    (rise, _SWING),
+                    (rise + _EDGE, 0.0),
+                    (fall, 0.0),
+                    (fall + _EDGE, _SWING),
+                ],
+            ).template.voltage_source.value,
         )
 
     def test_a_gain_that_never_falls_to_1(self) -> None:

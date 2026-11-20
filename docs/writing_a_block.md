@@ -358,7 +358,16 @@ it, `inverter.py`, which the layout and the tests import
 
 ## Bench
 
-A bench inherits `Bench` and holds its fixtures, its preparations and its
+A new block writes its bench as data, `<block>.bench`: its fixtures, drawn, and
+its instances of measurement types, each a type of Ledare's library or of the
+block's own ([bench_format.md](bench_format.md),
+[measurement_types.md](measurement_types.md)), as the ported blocks do, the
+folded cascode's
+([folded_cascode.bench](../blocks/folded_cascode/folded_cascode.bench)) among
+them. The blocks not yet ported write their benches in Python, which this
+section describes ([simulations.md](simulations.md)).
+
+A Python bench inherits `Bench` and holds its fixtures, its preparations and its
 readers apart ([decisions/specs.md](decisions/specs.md), "A bench holds its
 fixtures, its preparations and its readers apart, ..."). A fixture builds a
 testbench containing the block as `DUT`, ideal sources and loads, from the
@@ -468,8 +477,13 @@ For switching and multi-code measurements, the
 
 ## Spec
 
-What the block must do, as test methods run at each of their conditions, with
-the requirements' conditions and limits:
+A new block writes its spec as data, `<spec>.spec`: its hooks and its tests,
+each of conditions, the bench's instances that it measures and expectations of
+their figures ([bench_format.md](bench_format.md#a-spec)), as the folded
+cascode's ([folded_cascode.spec](../blocks/folded_cascode/folded_cascode.spec))
+does. The blocks not yet ported write their specs in Python, which this section
+describes: what the block must do, as test methods run at each of their
+conditions, with the requirements' conditions and limits:
 
 ```python
 class InverterSpec(
@@ -764,34 +778,38 @@ finger is. What common centroids, interdigitation and cross-coupled quads cancel
 is a gradient across the die: a threshold voltage or a current factor that
 changes steadily with position. A spec whose block draws them for an offset, or
 whose offset a gradient across its layout would move, declares its offset
-measurements under gradients, as the folded cascode's spec does, whose
-`_gradient_bench` returns `use(bench, FoldedCascodeBench.offset.call(...))`:
+measurements under gradients, as the folded cascode's spec does
+(folded_cascode.spec), of its bench's AmplifierOffset, `offset`, its budget a
+formula of the spec's,
+`gradient_budget = 0.1 * r().max_offset_3sigma_per_full_scale * full_scale`:
 
 ```python
-@spec(offsets=Gradients(_gradient_bench))
-def test_gradient(self, condition: Condition, offsets: Samples[Quantity]) -> None:
-    gradient = gradient_sensitivity(offsets)
-    budget = (
-        _GRADIENT_SHARE
-        * value_in(self.requirements.max_offset_3sigma_per_full_scale, "1")
-        * self._full_scale(condition)
-    )
-    threshold = budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
-    current_factor = budget / process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[self.pdk.name]
-    expect(gradient.threshold.worst, "offset_per_threshold_gradient").at_most(
-        Quantity(value=threshold, unit="m")
-    )
-    expect(
-        gradient.current_factor.worst, "offset_per_current_factor_gradient"
-    ).at_most(Quantity(value=current_factor, unit="V/(%/mm)"))
+"gradient": test(
+    measures = {"cases": gradients(bench().offset)},
+    expect = [
+        at_most(
+            threshold_sensitivity(cases.offset),
+            to(gradient_budget / process().threshold_gradient, "m"),
+            label = "offset_per_threshold_gradient",
+        ),
+        at_most(
+            current_factor_sensitivity(cases.offset),
+            gradient_budget / process().current_factor_gradient,
+            label = "offset_per_current_factor_gradient",
+        ),
+    ],
+),
 ```
 
-`Gradients(declaration)` prepares sixteen conditions, each with a `Gradient` of
-threshold or current factor, of NMOS or PMOS fingers, along x or y, both ways,
-about the centre of the block's cell, and `gradient_sensitivity` returns the
-measurement's change per V/m of threshold gradient (a measurement in volts gives
-metres: 1 µm is 1 µV per mV/mm) and per %/mm of current factor, for each
-polarity along x and along y. `worst` adds the two polarities' worst directions.
+A Python spec declares the same as `@spec(offsets=Gradients(declaration))` and
+reads `gradient_sensitivity(offsets).threshold.worst`. Either prepares sixteen
+conditions, each with a `Gradient` of threshold or current factor, of NMOS or
+PMOS fingers, along x or y, both ways, about the centre of the block's cell; a
+sensitivity is the measurement's change per V/m of threshold gradient (a
+measurement in volts gives metres: 1 µm is 1 µV per mV/mm) and per %/mm of
+current factor, for each polarity along x and along y, and
+`threshold_sensitivity` and `current_factor_sensitivity`, as a Python spec's
+`worst`, add the two polarities' worst directions. A Python spec's
 `gradient_sensitivities` reduces several measurements that one simulation gives,
 by key, such as the mirror bank's four outputs' ratios. Neither PDK publishes a
 gradient, so the size is an assumption about the process, which every spec reads
@@ -801,13 +819,13 @@ that it gives each gradient over the gradient assumed, a tenth of its budget for
 the random offset at 3 sigma in every spec so far, said beside it
 ([the blocks' table](../blocks/README.md#gradients) lists each block's). The
 measurement should be cheap and precise to well below the effect: the folded
-cascode's offset from an operating point (`FoldedCascodeBench.offset`), not a
-step search. A clocked comparator has no operating point to give it, and its
-step search over decisions is good to its step, 2 mV, where a gradient moves its
-offset by microvolts: its bench finds the offset from where the latch's
-regeneration starts instead (`StrongArmBench.regeneration_offset`, from
-`analysis.regeneration_offset`), with cycles centred on it, and a test of the
-bench checks that under gradients, and with an offset 5 mV from zero, the
+cascode's offset from an operating point (its bench's `offset`, an
+AmplifierOffset), not a step search. A clocked comparator has no operating point
+to give it, and its step search over decisions is good to its step, 2 mV, where
+a gradient moves its offset by microvolts: its bench finds the offset from where
+the latch's regeneration starts instead (`StrongArmBench.regeneration_offset`,
+from `analysis.regeneration_offset`), with cycles centred on it, and a test of
+the bench checks that under gradients, and with an offset 5 mV from zero, the
 decisions change within a microvolt of it (`strongarm_bench_test.py`).
 
 The block needs a layout generator: the spec check reads the cells that the
@@ -876,8 +894,9 @@ block's limits and where they come from.
   area test that it passes would claim nothing.
 
 - **Power.** A bench measures it, and the spec bounds it with a fixed limit: the
-  supply current where the block idles (`FoldedCascodeBench` reads the current
-  of the testbench's supply source, `-op.scalar_i("VDD")`); for a block that
+  supply current where the block idles (the folded cascode's bench measures it
+  with an OperatingPoint of the testbench's supply source, `currents = ["VDD"]`,
+  the source's current into the circuit, ngspice's negated); for a block that
   switches, the energy that a cycle takes from the supply, its current
   (`result.i("VDD")`) over the cycle of a transient (`analysis.integral`) at the
   supply's voltage, and for a clocked block from its clocks' drivers too, the

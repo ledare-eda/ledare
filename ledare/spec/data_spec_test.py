@@ -3,8 +3,8 @@ tests' loaded inverter (ledare/signoff/testing.py) and its bench and spec
 as data (ledare/tests/data_spec_test): its hooks declared as a Python
 spec's, typical and steered; each DC state's testbench the one that a
 Python spec's method draws, around the instance's own block under test, of
-the bench's and the spec's formulas at its condition;
-an activity's period, its testbench and its times, of a pulse too, the
+the bench's and the spec's formulas at its condition; an activity's
+period, its testbench and its times, its most step too, and of a pulse the
 testbench that parts.py's `pulse` draws; that the file of its hooks alone
 makes the same class; and what it refuses."""
 
@@ -213,6 +213,15 @@ class DataSpecTest(unittest.TestCase):
         )
         self.assertEqual(period.period_s, seconds(10, "ns"))
         self.assertEqual(period.start_s, seconds(20, "ns") - seconds(10, "ns"))
+        # Its transient's most step, where it states one.
+        self.assertEqual(
+            cycling.activity(spec, self.condition).transient,
+            Tran(
+                step_s=seconds(10, "ps"),
+                stop_s=seconds(20, "ns"),
+                max_step_s=seconds(10, "ps"),
+            ),
+        )
         # A source's pulse, its times in s, the testbench to the byte that
         # parts.py's `pulse` makes, at the condition that the check asks for.
         hot = Condition(self.pdk, temperature_c=125.0, supply_scale=1.1)

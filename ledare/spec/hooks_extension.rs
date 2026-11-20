@@ -22,6 +22,11 @@ mod _hooks {
     use spec_fixtures::{BlockUnderTest, protocol};
     use spec_format::{FileDescriptorSet, MeasurementType, read_spec};
 
+    /// An activity's period as Python takes it: its testbench's bytes, its
+    /// transient's stop and step, its most step or None, and the period
+    /// that the transient ends with, in seconds.
+    type Period<'py> = (Bound<'py, PyBytes>, f64, f64, Option<f64>, f64);
+
     fn refused(why: impl Into<String>) -> PyErr {
         PyValueError::new_err(why.into())
     }
@@ -187,13 +192,14 @@ mod _hooks {
 
         /// The period of the activity `name` at `condition`, as `testbench`
         /// gives a state's: its testbench, and its transient's stop and
-        /// step and the period that the transient ends with, in seconds.
+        /// step, its most step or None where it states none, and the period
+        /// that the transient ends with, in seconds.
         fn activity<'py>(
             &self,
             py: Python<'py>,
             name: &str,
             condition: &[u8],
-        ) -> PyResult<(Bound<'py, PyBytes>, f64, f64, f64)> {
+        ) -> PyResult<Period<'py>> {
             let condition = decoded::<protocol::Condition>(condition, "the condition")?;
             let period = Builder {
                 loaded: &self.loaded,
@@ -204,6 +210,7 @@ mod _hooks {
                 PyBytes::new(py, &period.testbench.encode_to_vec()),
                 period.stop_s,
                 period.step_s,
+                period.max_step_s,
                 period.period_s,
             ))
         }

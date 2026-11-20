@@ -145,9 +145,14 @@ fn hooks(bench: &Bench, spec: &Spec) -> (Bench, Spec) {
     for activity in &hooked.activities {
         read.extend(read_in(bindings(activity.fixture.as_option())));
         read.extend(read_in(
-            [&activity.stop, &activity.step, &activity.period]
-                .into_iter()
-                .filter_map(|expression| expression.as_option()),
+            [
+                &activity.stop,
+                &activity.step,
+                &activity.max_step,
+                &activity.period,
+            ]
+            .into_iter()
+            .filter_map(|expression| expression.as_option()),
         ));
         used.extend(
             activity

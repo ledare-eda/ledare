@@ -26,6 +26,7 @@ spec(
             bench().pulsed,
             stop = q("20 ns"),
             step = q("10 ps"),
+            max_step = q("10 ps"),
             period = q("10 ns"),
             doc = "An activity whose input a pulse drives.",
         ),

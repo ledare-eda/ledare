@@ -147,6 +147,7 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
 | LoopGain | The loop gain T / (1 − T), of a fixture in unity feedback whose response is T | `GainFigures` |
 | LowPassResponse | The gain from the AC source to the output at the analysis's start, and where it has fallen 3 dB from there, of a fixture that drives a low-pass circuit from one AC source | `gain` V/V, `bandwidth` Hz |
 | EnergyPerCycle | The energy that a window of a transient takes from a supply: the charge that a voltage source drives into the circuit from `start` to `end`, times the supply's voltage, `supply`; of a fixture whose sources drive a cycle | `energy` J |
+| SwitchedCapacitorStep | A switched-capacitor stage's output as the type steps its sampling capacitor's plate down by `swing` and up again a phase of two settling times later: each step's settling within `tolerance` and its slew rate; of the stage in its amplifying phase | `settling_rising`, `settling_falling` s, `slew_rising`, `slew_falling` V/s, `low`, `high` V, `time`, `output` |
 
 EnergyPerCycle plans the transient that its parameters state, `step`, `stop` and
 `max_step`, and reads its source's charge over a window within it, refusing one
@@ -160,6 +161,14 @@ gate's source, whose window is from sleep's rise to its fall, since falling it
 takes the charge back to ground at no cost to the driver's supply (see
 "EnergyPerCycle is the energy that a window of a fixture's transient takes from
 a supply, ..." in [decisions/specs.md](decisions/specs.md#measurement-types)).
+
+SwitchedCapacitorStep, unlike EnergyPerCycle, drives its fixture: the step's
+size and its times are its parameters', `swing` and `settling_time`, and its
+reading reads at those times, so it drives the plate's source, its role
+`source`, through `drive(...)`, as the Python benches' sources were, piecewise
+linear, and the fixture's value of it is replaced (see "SwitchedCapacitorStep is
+a switched-capacitor stage's step up and down: ..." in
+[decisions/specs.md](decisions/specs.md#measurement-types)).
 
 ## A search of several stages
 

@@ -8,7 +8,13 @@
 # feedback_capacitance, the output's range, the offset's fractions of it,
 # min_phase_margin and max_supply_current, is SAR_ADC's
 # (blocks/cdac/requirements/sar_adc.bzl), which BUILD merges over this
-# file. These are the amplifier's other costs.
+# file. These are where the stage holds the amplifier's inputs, and the
+# amplifier's other costs.
+
+# The inputs' common mode, the stage's virtual ground: 0.3 of the supply,
+# low, where the PMOS input pair's tail has room to work, and where NMOS
+# switches conduct well (README.md, "Spec").
+input_level_per_supply { value: 0.3 unit: "1" }
 
 # No floorplan gives the stage's amplifier room: it is in front of the
 # converter, but the READMEs don't place it. 1.25 times the 3469 um^2 (40.74

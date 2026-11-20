@@ -25,23 +25,33 @@ supply (`nb`, `pb`). The ports are `vdd`, `vss`, `inp`, `inn`, `out` and
   on one side, so the circuit isn't symmetric, but the input pair, the sinks,
   the cascodes and the mirror are mirrored pairs, which the layout mirrors; and
   its matched groups say how well each must match (see [Matching](#matching)).
-- `folded_cascode_bench.py`: two testbenches. A follower whose feedback has a
+- `folded_cascode.bench` and `folded_cascode.spec`: the bench and spec, as data
+  ([bench_format.md](../../docs/bench_format.md)), which the runner checks the
+  amplifier against. The bench's fixtures are a follower whose feedback has a
   level shift, closed at DC through a large inductor and open for AC through a
-  large capacitor, holds the output at a chosen level with the inputs at their
-  own common mode: the offset and supply current (operating point) and the
-  open-loop gain, unity-gain frequency and phase margin (AC) in one simulation.
-  And the switched-capacitor stage itself, in its amplifying phase: a sampling
-  capacitor into `inn`, a feedback capacitor to `out` and the load, stepped
-  across the output's range and back, for the time each step takes to settle.
-  Its fixtures, the follower and the step, its preparations and its readers
-  stand apart, as `docs/decisions/specs.md` ("A bench holds its fixtures, its
-  preparations and its readers apart, ...") asks.
+  large capacitor, which holds the output at a level that it is given, with the
+  inputs at their own common mode; the switched-capacitor stage itself, in its
+  amplifying phase, a sampling capacitor into `inn`, a feedback capacitor to
+  `out` and the load; and the stage stepping without pause, its plate a pulse,
+  which the slewing activity simulates. Its instances, on the follower: an
+  AmplifierOffset, an OperatingPoint of the supply and an OpenLoopResponse where
+  the amplifier idles, and an OpenLoopResponse at each end of the output's
+  range; and a SwitchedCapacitorStep of the stage, which steps its plate across
+  the output's range and back, for the time each step takes to settle, its swing
+  the range's span times the feedback capacitor over the sampling one. The spec
+  holds the requirements below over corners, temperatures (-40, 27 and 125 °C)
+  and supplies (0.9, 1 and 1.1 of the nominal one), the 3-sigma offset from
+  mismatch over 50 Monte Carlo samples at the nominal condition, the offset per
+  unit of a gradient across the die, and the cell's area; its least gain and
+  unity-gain frequency are derived from the requirements, the feedback factor, a
+  ratio of capacitances in F/F, a number over `q("1 F/F")`. Before the switch,
+  the runner's check of the amplifier, before layout and after it, 455 records
+  each, was its Python check's, record by record, none moved, its record of the
+  extracted fingers' stress too, once the port had the Python bench read the
+  follower's operating point and AC analysis where it idles of two simulations,
+  as the bench of data does; and at the switch no solver action reran
+  ([proposals/measurements.md](../../docs/proposals/measurements.md), step 6).
 - `folded_cascode_layout.py`: the layout (see below).
-- `folded_cascode_spec.py`: the requirements below, over corners, temperatures
-  (-40, 27 and 125 °C) and supplies (0.9, 1 and 1.1 of the nominal one), the
-  3-sigma offset from mismatch over 50 Monte Carlo samples at the nominal
-  condition, the offset per unit of a gradient across the die, and the cell's
-  area.
 
 The block has parameters for gf180mcuD only: on sky130A, no sizes that were
 tried pass both the offset limit, over the spec's 50 samples, and the phase
@@ -151,14 +161,15 @@ what the SAR ADC states about the stage, the load, the 8 bits, the 50 ns, the
 0.5 pF capacitors, the output's range on gf180mcuD, the offset as fractions of
 it and the phase margin, is `SAR_ADC`'s
 ([sar_adc.bzl](../cdac/requirements/sar_adc.bzl)), which the Miller OTA takes
-too, and the supply current and the area are in `requirements/gf180mcuD.txtpb`.
+too, and the inputs' common mode, the supply current and the area are in
+`requirements/gf180mcuD.txtpb`: the common mode is the stage's virtual ground, a
+fraction of the supply by PDK, which the bench reads there as it reads no PDK.
 The block has no sizes for sky130A, so it has no requirements there; `SAR_ADC`'s
 range there is the Miller OTA's, and the range above for sky130A is the README's
 alone. The least gain and unity-gain frequency are derived from the
 requirements, and the amplifier idles in the middle of the range. How the tests
-measure stays in the spec: the conditions, the inputs' common mode, the supply
-current within 20 % of the copies', the 50 samples, and the gradients' tenth of
-the offset budget.
+measure stays in the spec: the conditions, the supply current within 20 % of the
+copies', the 50 samples, and the gradients' tenth of the offset budget.
 
 ## Design
 
@@ -809,19 +820,19 @@ its ends, leaves it without `m3`, 0 %.
 
 After layout, the symmetry test (`:folded_cascode_gf180mcuD_symmetry`) compares
 the groups' members by the parasitic rules of their levels, at the typical DC
-state that the spec declares (`idle` in `folded_cascode_spec.py`: the output
-where it idles, as `test_operating_point` and `test_offset` simulate the stage).
-The same drops are within their limits, a tenth of two units' random offset
-scaled to the members' fingers, the mirrors that set the currents nearest them:
-MB1's and MB2's sources' mean potentials on `vss` are 126 µV apart (limit 257
-µV; 199 µV in the rows engine's layout), MB3's and M0's on `vdd` 80.6 µV (limit
-188 µV; 203 µV), and the sinks' and MB1's 59.1 µV (limit 189 µV; 193 µV); the
-input pair's, the sinks' and the mirror's at most 0.072 µV. The wider supplies
-cut the drops themselves to a third (MB1's source 1.25 mV above `vss`'s pin,
-3.61 mV in the rows engine's layout). MB1's and MB2's drops depend on how far
-the lower sink row's ground track is from the substrate's tap: with the folding
-nodes crossing between them, four tracks further apart, they were 267 µV apart,
-past the limit. The mirror M9, M10 falls short of the same coupling, which
+state that the spec declares (`idle` in `folded_cascode.spec`: the output where
+it idles, as its operating point's and offset's tests simulate the stage). The
+same drops are within their limits, a tenth of two units' random offset scaled
+to the members' fingers, the mirrors that set the currents nearest them: MB1's
+and MB2's sources' mean potentials on `vss` are 126 µV apart (limit 257 µV; 199
+µV in the rows engine's layout), MB3's and M0's on `vdd` 80.6 µV (limit 188 µV;
+203 µV), and the sinks' and MB1's 59.1 µV (limit 189 µV; 193 µV); the input
+pair's, the sinks' and the mirror's at most 0.072 µV. The wider supplies cut the
+drops themselves to a third (MB1's source 1.25 mV above `vss`'s pin, 3.61 mV in
+the rows engine's layout). MB1's and MB2's drops depend on how far the lower
+sink row's ground track is from the substrate's tap: with the folding nodes
+crossing between them, four tracks further apart, they were 267 µV apart, past
+the limit. The mirror M9, M10 falls short of the same coupling, which
 `known_violations` lists: `x`, the mirror's diode, is M7's drain, on M9's side,
 and has no mirror image (M8's drain is `out`), so in the channel between the
 mirror and the cascodes `x`'s track and column stand among `p1`'s, M9's drain's,

@@ -285,14 +285,17 @@ message DcState {
 }
 
 // A period of the block's activity: a fixture driven as its use drives it,
-// the transient that simulates it, its stop and step in s, and the period,
-// in s, that the transient ends with.
+// the transient that simulates it, its stop and step in s, and the most
+// step that its solver takes, in s, where it bounds it, and the period, in
+// s, that the transient ends with.
 message Activity {
   string name = 1;
   Place place = 2;
   FixtureUse fixture = 3;
   Expression stop = 4;
   Expression step = 5;
+  // Unset, the transient states none, and its solver takes its own.
+  Expression max_step = 9;
   Expression period = 6;
   // The input ports that the period holds above their mirror images.
   repeated Reference steered = 7;

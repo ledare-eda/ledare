@@ -10,8 +10,8 @@ spec's class that `ledare/spec/data_spec.py` makes of it; a sweep runs its tests
 for each variant as its check does
 ([sweeps.md, A spec of data](sweeps.md#a-spec-of-data)). A block names its files
 in `ledare_block`'s `spec`, `spec_of_data(...)` (below). The OTA's, the voltage
-divider's, the current mirror's, the RC low-pass's and the power switch's are
-data, and every other block's bench and spec are Python
+divider's, the current mirror's, the RC low-pass's, the power switch's and the
+folded cascode's are data, and every other block's bench and spec are Python
 ([simulations.md](simulations.md)) until its port, which checks its spec of data
 beside its Python spec until its switch
 ([A port, until its switch](#a-port-until-its-switch)). The OTA's are the
@@ -24,10 +24,14 @@ reads the PDK's descriptor and holds a guideline, the current mirror's
 sweeps an axis of its own ([Axes of the block's own](#axes-of-the-blocks-own)),
 the RC low-pass's ([rc_lowpass.bench](../blocks/rc_lowpass/rc_lowpass.bench),
 [rc_lowpass.spec](../blocks/rc_lowpass/rc_lowpass.spec)), which measures with a
-type of its own and holds a gain in V/V to limits in dB, and the power switch's
+type of its own and holds a gain in V/V to limits in dB, the power switch's
 ([power_switch.bench](../blocks/power_switch/power_switch.bench),
 [power_switch.spec](../blocks/power_switch/power_switch.spec)), whose gate a
-pulse drives ([A source's waveform](#a-sources-waveform)):
+pulse drives ([A source's waveform](#a-sources-waveform)), and the folded
+cascode's
+([folded_cascode.bench](../blocks/folded_cascode/folded_cascode.bench),
+[folded_cascode.spec](../blocks/folded_cascode/folded_cascode.spec)), whose
+settling step its type drives and whose activity states its most step:
 [ota.bench](../blocks/ota/ota.bench), [ota.spec](../blocks/ota/ota.spec) and
 [ota_low_offset.spec](../blocks/ota/ota_low_offset.spec). The decisions are
 [decisions/specs.md, The format of benches and specs](decisions/specs.md#the-format-of-benches-and-specs).
@@ -250,9 +254,14 @@ ns, each edge 100 ps, its bench's formulas naming the times:
   a comparator's scan of input differences, is the type's, which drives the
   source that a role binds ([measurement_types.md](measurement_types.md),
   "Drives").
-- A piecewise linear waveform, which the folded cascode's and the Miller OTA's
-  steps need, is to be another word of `transient` at the port that first needs
-  it in a fixture.
+- So the amplifiers' settling step, piecewise linear in their Python benches, is
+  their type's, `switched_capacitor_step(step, source = "VSTEP", ...)`, which
+  drives the plate's source from its swing and its settling time and reads the
+  output at the times that it chose; the fixture's `VSTEP` holds a value that
+  the drive replaces, and its doc says so. Their slewing activities step the
+  plate with a pulse, the fixture's, as an activity has no type.
+- A piecewise linear waveform that a bench fixes is to be another word of
+  `transient` at the port that first needs one in a fixture.
 
 ### Measurements
 
@@ -300,8 +309,11 @@ spec(
 - The hooks: `dc_states`, each a fixture of the bench, `bench().follower` or
   `testbench(bench().open_loop, ...)`, one `typical = True`, or
   `no_dc_state = "why"`; `activities`, each
-  `activity(fixture, stop = ..., step = ..., period = ..., steered = ...)`, or
-  `no_activity = "why"`; and `no_steering = "why"` where nothing is steered
+  `activity(fixture, stop = ..., step = ..., max_step = ..., period = ..., steered = ...)`,
+  its transient's stop and time step, the most step that its solver takes where
+  it bounds it, as `Tran`'s `max_step_s`, and the period that it ends with, each
+  in s, or `no_activity = "why"`; and `no_steering = "why"` where nothing is
+  steered
   ([decisions/specs.md, Hooks, DC states and activities](decisions/specs.md#hooks-dc-states-and-activities)).
   The DC states and the activities are one namespace.
 - A test is named without `test_`. Its `conditions` are a product of
@@ -520,8 +532,10 @@ figure, each record of a name that a report repeats by its number among them,
 and what else the reports record, but each figure that `moved` lists for the
 check, by its item, `"<test>: <label>"`, within its tolerance, a fraction, with
 why. A failure names its record, by its test, condition and label; a listed
-figure that moves nowhere fails too. At the switch, the block names `spec` in
-`ledare_block`'s `spec`, and its Python bench and spec and the comparison go.
+figure that moves nowhere fails too. A target whose block is unfinished, its
+`name` failing to build, is compared through its `name_library`. At the switch,
+the block names `spec` in `ledare_block`'s `spec`, and its Python bench and spec
+and the comparison go.
 
 ## Checking
 
@@ -583,11 +597,11 @@ to their canonical texts, as `//blocks/ota:ota_format_test` does the OTA's.
   `drawing`, `ground` and `elements`; a spec's `dc_states`, `no_dc_state`,
   `activities`, `no_activity`, `no_steering` and `tests`; a test's `conditions`,
   `measures` and `expect`; a DC state's `typical` and `steered`; an activity's
-  `stop`, `step`, `period` and `steered`; `pvt(...)`'s `corner`, `temperature`
-  and `supply`; a source's `ac` and `transient`; a pulse's `delay`, `rise`,
-  `fall`, `width` and `period`; an expectation's `label`. An instance's type's
-  parameters stand in the model's order, as the formatter knows no type's
-  fields, and then `at`. `doc` is last.
+  `stop`, `step`, `max_step`, `period` and `steered`; `pvt(...)`'s `corner`,
+  `temperature` and `supply`; a source's `ac` and `transient`; a pulse's
+  `delay`, `rise`, `fall`, `width` and `period`; an expectation's `label`. An
+  instance's type's parameters stand in the model's order, as the formatter
+  knows no type's fields, and then `at`. `doc` is last.
 - What says nothing is left out: an empty `parameters`, `dc_states`,
   `activities`, `conditions`, `measures` or `steered`, `typical = False`, and a
   `testbench(...)` that gives no parameter. An activity's `steered` is a string

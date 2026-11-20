@@ -55,44 +55,49 @@ its block's DC states, `@operating_point` methods that build a testbench, or
 refuses them, as the inverter, which draws no current at rest but leakage, does
 (`no_operating_point`); and a block with a differential pair at its inputs marks
 the hooks that hold each input above the other, `steered=`, or refuses with
-`no_steering="why"`, as the folded cascode marks its slewing activity,
-`@activity(steered=("inp", "inn"))`, and the preamplifier its two DC states,
-`@operating_point(steered="inp")` and `steered="inn"`
-([writing_a_block.md](writing_a_block.md#spec)).
+`no_steering="why"`, as the double tail marks its activities of a large input of
+either sign, `@activity(steered="inp")` and `@activity(steered="inn")`, and the
+preamplifier its two DC states, `@operating_point(steered="inp")` and
+`steered="inn"` ([writing_a_block.md](writing_a_block.md#spec)).
 
 Each name declares one measurement, so a test that reads several declares a name
-for each, in any order, as the folded cascode's open-loop gain at either end of
-its output's range, each name's call made by a factory (below):
+for each, in any order, as the buffer's delays and its cycle's energy, each
+name's call made by a factory (below):
 
 ```python
-@spec(pvt, at_low=_output_low_bench, at_high=_output_high_bench)
-def test_output_swing(
-    self, condition: Condition, at_low: OpenLoop, at_high: OpenLoop
-) -> None:
-    expect(at_low.dc_gain, "dc_gain_at_output_low").at_least(self._min_dc_gain())
-    expect(at_high.dc_gain, "dc_gain_at_output_high").at_least(self._min_dc_gain())
+@spec(corners(), delays=_delays_bench, energy=_energy_bench)
+def test_delay(self, condition: Condition, delays: Delays, energy: Quantity) -> None:
+    limit = self.requirements.max_delay
+    expect(delays.rising, "rising_delay").at_most(limit)
+    expect(delays.falling, "falling_delay").at_most(limit)
 ```
 
 The test's parameters after `condition` must be the declared names, which
 `@spec` checks as the class is defined; `conditions` is positional, so any name
-is free. Declaring by name keeps two results of one type apart, as `at_low` and
-`at_high` are, or a measurement at the test's condition and the same at a
-nominal one, which an order would swap silently. The test's annotations are its
-own: ty can't check them against the measurements' return types through the
-decorator. Two names whose measurements make the same request share its
-simulation, as the pool runs each request once.
+is free. Declaring by name keeps two results of one type apart, as a figure at
+either end of a range would be, or a measurement at the test's condition and the
+same at a nominal one, which an order would swap silently. The test's
+annotations are its own: ty can't check them against the measurements' return
+types through the decorator. Two names whose measurements make the same request
+share its simulation, as the pool runs each request once.
 
 When measurement arguments depend on the condition, the parameters or the
 requirements (a load), or a bench's method gives the call (a call builder,
 below), use a factory returning `BenchUse` of one call instead of evaluating
-them in the decorator, as the folded cascode's output's ends and the buffer's
-load:
+them in the decorator, as the double tail's common mode and inputs and the
+buffer's load:
 
 ```python
-# FoldedCascodeSpec's:
-def _output_low_bench(self, condition: Condition) -> BenchUse[FoldedCascodeBench]:
-    low, _ = self._output_range(condition)
-    return use(self._bench(condition), FoldedCascodeBench.open_loop.call(low))
+# DoubleTailSpec's:
+def _late_clkb_bench(self, condition: Condition) -> BenchUse[DoubleTailBench]:
+    required = self.requirements
+    common_mode = value_in(condition["common_mode"], "1") * condition.vdd
+    delay = value_in(required.clkb_delay_period_fraction, "1") * value_in(
+        required.clock_period, "s"
+    )
+    sequence = self._inputs(1, -1, 1, -1)
+    bench = self._bench(condition, delay)
+    return use(bench, bench.cycles(sequence, common_mode))
 
 # BufferSpec's:
 def _delays_bench(self, condition: Condition) -> BenchUse[BufferBench]:
@@ -118,34 +123,40 @@ and reads them and its measurement's parameters alone: its `self` is an
 `object`, which ty refuses to read anything of:
 
 ```python
-class FoldedCascodeBench(Bench):
-    def follower_testbench(self, output_level: float) -> Block:
-        netlist = self._netlist(output_level)
-        netlist.add("LF", parts.inductor(_FEEDBACK_HENRIES), a="fb", b="inn")
-        netlist.add("CF", parts.capacitor(_HOLD_FARADS), a="inn", b=GROUND)
+class BuckStageBench(Bench):
+    def conducting_testbench(self, high_side: bool) -> Block:
+        vdd = self.condition.vdd
+        gate = 0.0 if high_side else vdd
+        netlist = self._netlist(parts.vsource(gate), parts.vsource(gate))
+        netlist.add(
+            "LOAD", parts.isource(self.converter.load_current_a), p="lx", n=GROUND
+        )
         return netlist.build("testbench", [ground(GROUND)])
 
-    def _prepare_offset(self, output_level: float) -> Simulation:
+    def _prepare_drop(self, high_side: bool, supply: float) -> Simulation:
         return Simulation(
-            bench=self.follower_testbench(output_level),
+            bench=self.conducting_testbench(high_side),
             condition=self.condition,
             analyses=(Op(),),
         )
 
-    @measurement(prepare=_prepare_offset, result=dimension("V"))
-    def offset(self: object, data: MeasurementData, output_level: float) -> Quantity:
-        op = data.sessions[0][0]
-        return Quantity(value=op.scalar_v("inp") - op.scalar_v("inn"), unit="V")
+    @measurement(prepare=_prepare_drop, result=dimension("V"))
+    def _drop(
+        self: object, data: MeasurementData, high_side: bool, supply: float
+    ) -> Quantity:
+        lx = data.sessions[0][0].scalar_v("lx")
+        return Quantity(value=supply - lx if high_side else -lx, unit="V")
 ```
 
 What a reader needs beside its results is a parameter of its measurement, which
 its preparation takes, and ignores where only the reader reads it; what the
 simulation holds, as a sweep's x values, it reads of its data. A parameter that
 the spec chooses, as a load, its call passes. One that the bench's configuration
-fixes, as the supply at which the buffer's delays are timed, the bench binds:
-the measurement is private, and a method of the bench of its name, a call
-builder, returns its call with the value bound from the configuration, which the
-spec declares and never states:
+fixes, as the supply below which the buck stage's drop above is taken, or at
+which the buffer's delays are timed, the bench binds: the measurement is
+private, and a method of the bench of its name, a call builder, returns its call
+with the value bound from the configuration, which the spec declares and never
+states:
 
 ```python
 class BufferBench(Bench):
@@ -174,12 +185,12 @@ made into one, `Quantity(value=0.95 * condition.vdd, unit="V")`, and a statistic
 of quantities has their unit ([decisions/specs.md](decisions/specs.md), "A
 measurement's figures reach `expect` as quantities, ..."). A measurement returns
 its figures as quantities, or as a message of its block's proto whose figures
-are, as the folded cascode's `open_loop` returns its `OpenLoop`, a gain, a
-frequency and an angle among them, each a `Quantity` field that states its
-dimension. The bench states each figure's unit where it computes it, as `offset`
+are, as the buck stage's `_switching` returns its `Switching`, voltages, an
+energy and currents among them, each a `Quantity` field that states its
+dimension. The bench states each figure's unit where it computes it, as `_drop`
 above does in V; the spec passes it straight to `expect`, as the inverter's
 `test_delay` passes its `delay`. `result` declares what the reader returns: a
-message class, `result=OpenLoop`, or `dimension("V")`, a `Quantity` of that
+message class, `result=Switching`, or `dimension("V")`, a `Quantity` of that
 dimension in any of its units, as a proto's field states one, so that
 `dimension("V/V")` takes a gain in dB too. Each reading of a result checks it
 against its declaration, a message's every quantity against its field's
@@ -196,16 +207,15 @@ statistic of samples takes quantities,
 unit string beside the value and a message that isn't a quantity.
 
 A test of Monte Carlo samples or gradients reads a measurement that simulates
-only what it reads, as the folded cascode's `test_offset` reads `offset`, an
-operating point, rather than `open_loop`, which reads the same offset but
-simulates an AC analysis too, since each sample simulates its measurement's
-analyses again ([decisions/specs.md](decisions/specs.md), "A test of Monte Carlo
-samples or gradients reads ..."). A bench may give each figure its own
-measurement at no cost in sessions: measurements that prepare the same request
-read one simulation of it, as the buffer's `_delays` and `_energy_per_cycle` do,
-both prepared by `_prepare_cycle`, and the requests of a testbench's operating
-points and AC analyses that differ only in those analyses and its own sources'
-DC values simulate in one session, a Monte Carlo chunk's seed by seed
+only what it reads, rather than one that reads the same figure and simulates
+another analysis too, since each sample simulates its measurement's analyses
+again ([decisions/specs.md](decisions/specs.md), "A test of Monte Carlo samples
+or gradients reads ..."). A bench may give each figure its own measurement at no
+cost in sessions: measurements that prepare the same request read one simulation
+of it, as the buffer's `_delays` and `_energy_per_cycle` do, both prepared by
+`_prepare_cycle`, and the requests of a testbench's operating points and AC
+analyses that differ only in those analyses and its own sources' DC values
+simulate in one session, a Monte Carlo chunk's seed by seed
 ([Bazel ownership and caching](#bazel-ownership-and-caching)). So a bench
 needn't set sources between operating points to share a session: the current
 DAC's transfer prepares each code's own testbench.
@@ -241,26 +251,23 @@ final target remains independent of the transient's last sample.
 
 Wrap a measurement's declaration in `MonteCarlo` or `Gradients`, from
 `ledare.spec.spec`; the test receives a `Samples` of its results, one a sample,
-as the folded cascode's offset over 50 samples (`_SAMPLES`):
+as the double tail's offset over its samples (`_OFFSET_SAMPLES`):
 
 ```python
-def _offset_bench(self, condition: Condition) -> BenchUse[FoldedCascodeBench]:
+def _offset_bench(self, condition: Condition) -> BenchUse[DoubleTailBench]:
+    bench = self._bench(condition)
     return use(
-        self._bench(condition),
-        FoldedCascodeBench.offset.call(self._output_idle(condition)),
+        bench,
+        bench.offset(_OFFSET_COMMON_MODE * condition.vdd, span=0.06, steps=60),
     )
 
-@spec(offsets=MonteCarlo(_offset_bench, samples=_SAMPLES))
+@spec(offsets=MonteCarlo(_offset_bench, samples=_OFFSET_SAMPLES))
 def test_offset(self, condition: Condition, offsets: Samples[Quantity]) -> None:
-    required = self.requirements
-    full_scale = self._full_scale(condition)
-    spread = value_in(required.max_offset_3sigma_per_full_scale, "1")
-    systematic = value_in(required.max_systematic_offset_per_full_scale, "1")
     expect(3 * sigma(offsets), "offset_3sigma").at_most(
-        Quantity(value=spread * full_scale, unit="V")
+        self.requirements.max_offset_3sigma
     )
     expect(abs(mean(offsets)), "offset_mean").at_most(
-        Quantity(value=systematic * full_scale, unit="V")
+        self.requirements.max_mean_offset
     )
 ```
 
@@ -431,7 +438,7 @@ and reports are rules that read the block's LedareBlockInfo, ..." in
 Judge a method alone without adding BUILD targets:
 
 ```sh
-bazel test //blocks/folded_cascode:folded_cascode_gf180mcuD --test_arg=--test=test_offset
+bazel test //blocks/double_tail:double_tail_gf180mcuD --test_arg=--test=test_offset
 ```
 
 The test's `--test` option can be repeated. It selects what the test judges from
@@ -447,9 +454,9 @@ metrics. For example:
 
 ```sh
 timeout -k 60 -s INT 3600 bazel build \
-  //blocks/folded_cascode:folded_cascode_gf180mcuD_simulations \
-  --execution_log_json_file=/tmp/folded-cascode-execution.json \
-  --build_event_json_file=/tmp/folded-cascode-events.json \
+  //blocks/double_tail:double_tail_gf180mcuD_simulations \
+  --execution_log_json_file=/tmp/double-tail-execution.json \
+  --build_event_json_file=/tmp/double-tail-events.json \
   --experimental_record_metrics_for_all_mnemonics
 ```
 

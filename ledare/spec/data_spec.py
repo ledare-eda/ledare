@@ -253,11 +253,13 @@ def made(found: data_spec_pb2.DataSpec) -> type[Spec[Any, Any]]:
 
     def period(name: str) -> Callable[[Spec[Any, Any], Condition], Activity]:
         def build(self: Spec[Any, Any], condition: Condition) -> Activity:
-            fixture, stop_s, step_s, period_s = hooks(self).activity(
+            fixture, stop_s, step_s, max_step_s, period_s = hooks(self).activity(
                 name, _condition_bytes(condition)
             )
             return Activity(
-                _placed(self, fixture), Tran(step_s=step_s, stop_s=stop_s), period_s
+                _placed(self, fixture),
+                Tran(step_s=step_s, stop_s=stop_s, max_step_s=max_step_s),
+                period_s,
             )
 
         return build
