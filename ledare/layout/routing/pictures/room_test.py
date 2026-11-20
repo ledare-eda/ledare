@@ -28,7 +28,7 @@ from ledare.layout.layout import (
     single_cuts,
     tap,
 )
-from ledare.layout.routing import Design, lowered
+from ledare.layout.routing import lowered
 from ledare.layout.routing.lowered import apply_lowering, lower, objects_of
 from ledare.layout.routing.lowering import Object
 from ledare.layout.routing.lowering.metric import ConstraintError, RowGap
@@ -41,6 +41,7 @@ from ledare.layout.routing.pictures import (
     mirror_x,
     parse,
 )
+from ledare.layout.routing.pictures._design import Design
 from ledare.layout.routing.pictures.landing_cases import CASES
 from ledare.layout.rows.native import Gap, NativeRow
 from ledare.layout.taps import taps as tap_distance

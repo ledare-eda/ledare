@@ -1395,9 +1395,10 @@ So a block that draws more after the picture, such as pins over the cell's
 height across the rows, can't state what the picture keeps. A layout without a
 picture states them with `Layout.state`, `shield`, `clear`, `spacing`, `width`
 and `same_metal` from `ledare.layout.layout`, which raise a `LayoutError` rather
-than a `PictureError`; authored routing keeps a spacing with `Design.spacing`
-too, draws a width with `Design.width`, and keeps its metal off a matched
-group's gates, or covers them alike, with `Design.same_metal`.
+than a `PictureError`; a procedural layout keeps a spacing with `spacing` too,
+draws a width with `width`, and keeps its metal off a matched group's gates, or
+covers them alike, with `same_metal`
+([procedural_layouts.md](procedural_layouts.md)).
 
 Explain lists each statement and whether it holds, and for a spacing, the layers
 where both sets are drawn, the generated orders that keep it on each, and, as

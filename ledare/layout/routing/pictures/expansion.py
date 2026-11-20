@@ -23,7 +23,17 @@ from typing import Literal
 from ledare.circuit import circuit_pb2
 from ledare.layout.layout import Layout, LayoutError, Snapshot
 from ledare.layout.routing import graph as core
-from ledare.layout.routing.authoring import (
+from ledare.layout.routing.lowered import DrawnGraph, lower, objects_of
+from ledare.layout.routing.lowering import Lack, Unproven
+from ledare.layout.routing.lowering.metric import (
+    ConstraintError,
+    Room,
+    Unanchored,
+    named_like,
+)
+from ledare.layout.routing.orders import SpatialOrder
+from ledare.layout.routing.pictures import contacts, glyphs, statements
+from ledare.layout.routing.pictures._design import (
     Boundary,
     Bundle,
     Collector,
@@ -35,23 +45,12 @@ from ledare.layout.routing.authoring import (
     Named,
     Obstacle,
     OrderDirection,
-    Path,
     Point,
     Routing,
     Terminal,
     Via,
     Wire,
 )
-from ledare.layout.routing.lowered import DrawnGraph, lower, objects_of
-from ledare.layout.routing.lowering import Lack, Unproven
-from ledare.layout.routing.lowering.metric import (
-    ConstraintError,
-    Room,
-    Unanchored,
-    named_like,
-)
-from ledare.layout.routing.orders import SpatialOrder
-from ledare.layout.routing.pictures import contacts, glyphs, statements
 from ledare.layout.routing.pictures.naming import Names
 from ledare.layout.routing.pictures.picture import Attached as _Attached
 from ledare.layout.routing.pictures.picture import (
@@ -400,8 +399,6 @@ def _members(group: Group) -> list[str]:
         names.append(member.name)
         if isinstance(member, Group):
             names += _members(member)
-        elif isinstance(member, Path):
-            names += [wire.name for wire in member.segments]
     return names
 
 

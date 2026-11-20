@@ -21,30 +21,29 @@ class PurityTest(unittest.TestCase):
         )
         self.assertEqual(check_source(source, "block.py"), [])
 
-    def test_public_routing_constructions_are_allowed(self) -> None:
-        self.assertEqual(
-            check_source(
-                "from ledare.layout.routing import MatchedNets, Path, lower\n",
-                "layout.py",
-            ),
-            [],
-        )
-        self.assertTrue(
-            check_source("from ledare.layout.routing.lowering import os\n", "layout.py")
-        )
+    def test_the_routing_package_is_refused(self) -> None:
+        # Its Python is no block's: a procedural layout is a script.
+        for source in (
+            "from ledare.layout.routing import MatchedNets, lower\n",
+            "import ledare.layout.routing\n",
+            "from ledare.layout.routing.lowering import os\n",
+        ):
+            with self.subTest(source=source):
+                self.assertTrue(check_source(source, "layout.py"))
         self.assertTrue(check_source("from pathlib import Path\n", "layout.py"))
 
     def test_the_pictures_package_is_allowed_but_not_paths_below_it(self) -> None:
-        # Like the routing package: a dotted path into a module is refused;
-        # the lint does not resolve names imported from the package itself.
+        # A dotted path into a module is refused, its private builder
+        # among them; the lint does not resolve names imported from the
+        # package itself.
         source = "from ledare.layout.routing.pictures import expand, parse\n"
         self.assertEqual(check_source(source, "layout.py"), [])
-        self.assertTrue(
-            check_source(
-                "from ledare.layout.routing.pictures.picture import re\n",
-                "layout.py",
-            )
-        )
+        for below in (
+            "from ledare.layout.routing.pictures.picture import re\n",
+            "from ledare.layout.routing.pictures._design import Routing\n",
+        ):
+            with self.subTest(source=below):
+                self.assertTrue(check_source(below, "layout.py"))
 
     def test_parameters_libraries(self) -> None:
         # A block's parameters library reads files, and would let a parent

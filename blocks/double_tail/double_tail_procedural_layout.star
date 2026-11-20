@@ -2,10 +2,10 @@
 pictures route, and the construction that its pictures were drawn from,
 which routes them, the example of routes that depend on the sizes
 (decisions/blocks.md, "The double tail's procedural layout is a block of
-its own, ..."). The parity test, double_tail_procedural_test, holds its
-graph to the Python's that it was ported from, double_tail_authored_layout.py,
-byte for byte; docs/proposals/procedural_layouts.md, "The format", quotes
-it as it stands here.
+its own, ..."). It was ported from the authored construction's Python,
+to whose graph a parity test held it, byte for byte, until step 8 of
+docs/proposals/procedural_layouts.md deleted the Python; that proposal's
+"The format" quotes it as it stands here.
 
 The rows, top to bottom, about one vertical axis: `vdd_top`, a tap; the
 PMOS latch with its tail at the row's ends; the NMOS latch outside its

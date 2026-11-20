@@ -57,7 +57,7 @@ Python's syntax, with none of Python's meaning.
 **Strict scope, enforced by the build.** Block code has no side effects, and
 generators never simulate: simulation is declared to the framework, and sizing
 searches live outside block code. A purity test (an import allowlist, which
-admits the public routing packages and no other layout module beside
+admits the routing pictures' package and no other layout module beside
 `layout.layout`, and banned calls), a determinism test and ty enforce it. A
 schematic script's purity is its host's, which gives it no file, clock or
 environment, so it has no purity test, nor has a procedural layout, whose host
@@ -345,13 +345,13 @@ fails `finish`, which names both.
 
 **Routing is authored on placed terminals, and automatic routing is to be
 rebuilt on top of it.** Pictures are the default where they can state the
-construction; Python routing complements them. Stick diagrams, texts of a leaf
-block's rows and routing, which its BUILD names as its layout and the
-framework's build actions draw, are to replace the pictures as the blocks are
-ported; a procedural layout, a script that builds the same IR by a program,
-which the same actions draw, complements them where Python did; a block's layout
-is a diagram, a script or Python, one of them. The lowering sizes and places it
-by the PDK's rules without choosing a topology, layer or detour. It preserves
+construction. Stick diagrams, texts of a leaf block's rows and routing, which
+its BUILD names as its layout and the framework's build actions draw, are to
+replace the pictures as the blocks are ported; a procedural layout, a script
+that builds the same IR by a program, which the same actions draw, complements
+them where Python's routing API did until it went; a block's layout is a
+diagram, a script or Python, one of them. The lowering sizes and places it by
+the PDK's rules without choosing a topology, layer or detour. It preserves
 stated orders and moves only within the placement freedoms that the layout
 declares. A block adopts it once qualified against its unchanged spec.
 [Details](decisions/authored_routing.md#authored-routing);

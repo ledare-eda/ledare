@@ -156,7 +156,9 @@ FORBIDDEN_ATTRIBUTES = {
 
 
 # Public packages whose internals stay private: a block imports the package.
-PUBLIC_PACKAGES = ("ledare.layout.routing", "ledare.layout.routing.pictures")
+# The routing package's Python is no block's (a procedural layout is a
+# script), so only the pictures' is, until they go.
+PUBLIC_PACKAGES = ("ledare.layout.routing.pictures",)
 
 # The package of Ledare's measurement types, whose schemas' modules
 # (`<type>_pb2`) a type's module imports.
@@ -340,8 +342,6 @@ def check_source(source: str, filename: str) -> list[str]:
                 reason = FORBIDDEN_IMPORTS.get(
                     (module, alias.name)
                 ) or FORBIDDEN_IMPORTED_NAMES.get(alias.name)
-                if module == "ledare.layout.routing" and alias.name == "Path":
-                    reason = None  # A retained wire path, not pathlib.Path.
                 if reason:
                     problems.append(
                         f"{where}: block code may not import {module}.{alias.name} "

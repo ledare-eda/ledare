@@ -31,33 +31,35 @@ before adding one.
 rebuilt on top of it.** The rows engine routed automatically, tuned by editing
 its plan, but its routing was often inefficient, and neither fixes nor more ways
 to tune it made it good (!101); it was deleted once no block drew with it
-(!230). `ledare.layout.routing` instead records a chosen construction: layout
-Python names terminals, wires, vias, paths and transformed groups by typed
-objects, not coordinates, and states their topology, layers and local spatial
-orders explicitly, as a stick diagram's expansion and a procedural layout's
-script name the same things of the routing IR ("A layout in code is a procedural
-layout, ..."). Lowering sizes and places that construction on already placed
-geometry (`Layout.place_rows` for transistors) by the PDK's rules, and checks
-its modelled clearances: it never chooses a detour, a layer or a topology.
-Placement reserves no routing space beyond its explicit gaps, and lowering
-widens only the gaps that the layout states, between rows or between frames, as
-`auto` (normally) or `at_least(n)`, to the room that its constraints need, every
-row's order and its x within its frame kept, a frame moving across as a whole,
-which a pinned gap between frames, set again by the rules at the rows' new
-heights, may let move nearer ("A gap between native rows is pinned, or at least
-a value, ..."); a construction fails where no gaps fit it, or only gaps that the
-layout pins, saying what room it needs, for its author to change the routing or
-the gaps. Reflecting a construction is a geometric constraint, not a claim that
-its parasitics match. Intents may help select what to route (`MatchedNets`),
-optionally, without making physical choices. Higher-level helpers, including
-ones that take hints from intents, and a quick automatic default are to be built
-on this API; routing pictures, which expand into it, are the first (blocks.md,
-"A block's default layout is a routing picture wherever pictures can draw it,
-..."). Blocks adopted it one at a time, each qualified against its unchanged
-spec, and kept their rows-engine layouts until then. *Rejected:* further tuning
-of the automatic router; topology search inside lowering; a joint placement and
-routing solver before a concrete need; adopting blocks without their own
-qualification.
+(!230). The routing IR instead records a chosen construction: a procedural
+layout's script, a stick diagram's expansion and a routing picture's expansion
+name its terminals, segments, vias and correspondences, not coordinates, and
+state their topology, layers and local spatial orders explicitly ("A layout in
+code is a procedural layout, ..."). Block code writes no Python of it: a
+script's host checks each value at its word, and the pictures' expansion builds
+the IR through the pictures' private builder, pictures/\_design.py, which no
+block imports (proposals/procedural_layouts.md, step 8). Lowering sizes and
+places that construction on already placed geometry (`Layout.place_rows` for
+transistors) by the PDK's rules, and checks its modelled clearances: it never
+chooses a detour, a layer or a topology. Placement reserves no routing space
+beyond its explicit gaps, and lowering widens only the gaps that the layout
+states, between rows or between frames, as `auto` (normally) or `at_least(n)`,
+to the room that its constraints need, every row's order and its x within its
+frame kept, a frame moving across as a whole, which a pinned gap between frames,
+set again by the rules at the rows' new heights, may let move nearer ("A gap
+between native rows is pinned, or at least a value, ..."); a construction fails
+where no gaps fit it, or only gaps that the layout pins, saying what room it
+needs, for its author to change the routing or the gaps. Reflecting a
+construction is a geometric constraint, not a claim that its parasitics match.
+Intents may help select what to route (a script's `matched_nets`), optionally,
+without making physical choices. Higher-level helpers, including ones that take
+hints from intents, and a quick automatic default are to be built on this IR;
+routing pictures, which expand into it, are the first (blocks.md, "A block's
+default layout is a routing picture wherever pictures can draw it, ..."). Blocks
+adopted it one at a time, each qualified against its unchanged spec, and kept
+their rows-engine layouts until then. *Rejected:* further tuning of the
+automatic router; topology search inside lowering; a joint placement and routing
+solver before a concrete need; adopting blocks without their own qualification.
 
 **G13 finishes metal after pictures, authored routing and direct drawing have
 joined the same cell.** It measures the complete local geometry, including a
@@ -78,25 +80,25 @@ authored and direct routes), and reconstructing which drawing made a cut from a
 flattened GDS (loses it).
 
 **Extract the routing-construction core on placed terminals first.**
-`layout/routing` owns typed authoring, retained groups and paths, graph values,
-spatial orders, transforms, metric constraints and geometry lowering. Explicit
-metal layers, topology and obstacle-side choices stay above lowering, but for
-the discrete choices that the IR marks open ("The IR fixes what is discrete;
-...") and the coordinates that statements bound, as the side of a matched
-device's gate that a shape stands on where a statement of the same metal keeps
-the routing off the gates, and where along a row of them a shape crosses where
-it covers them alike, which the metric solve chooses as it chooses a coordinate
-("A statement of the same metal over a matched group's gates, ...", and "... by
-equal coverage, ..."); bounded metric solving assigns coordinates, and clearance
-proofs use the original constraints, with each such choice's option that the
-solve's point stands in (`Constraints::settle`), rather than an optimizer's
-selected solution. Names remain inspectable while layout Python uses typed
-object references. The production dependency graph excludes experiments, blocks,
-baseline-generation workflows and private row reconstruction. *Rejected:*
-promoting the whole research package; requiring source round-trip or automatic
-routing before integration; using an already routed rows result as a public
-placement API. Native placement through rows and block-default changes are later
-steps, with separate qualification.
+`layout/routing` owns graph values, spatial orders, transforms, metric
+constraints and geometry lowering. Explicit metal layers, topology and
+obstacle-side choices stay above lowering, but for the discrete choices that the
+IR marks open ("The IR fixes what is discrete; ...") and the coordinates that
+statements bound, as the side of a matched device's gate that a shape stands on
+where a statement of the same metal keeps the routing off the gates, and where
+along a row of them a shape crosses where it covers them alike, which the metric
+solve chooses as it chooses a coordinate ("A statement of the same metal over a
+matched group's gates, ...", and "... by equal coverage, ..."); bounded metric
+solving assigns coordinates, and clearance proofs use the original constraints,
+with each such choice's option that the solve's point stands in
+(`Constraints::settle`), rather than an optimizer's selected solution. Names
+remain inspectable while layout Python uses typed object references. The
+production dependency graph excludes experiments, blocks, baseline-generation
+workflows and private row reconstruction. *Rejected:* promoting the whole
+research package; requiring source round-trip or automatic routing before
+integration; using an already routed rows result as a public placement API.
+Native placement through rows and block-default changes are later steps, with
+separate qualification.
 
 **Preserve physical meaning while extracting the core.** Pre-extraction resistor
 specimens pin bends, branches, doglegs and explicit layer transitions on both
@@ -594,23 +596,26 @@ identity, is read as the crate reads it, and its result may differ from the old
 Python's; in the request's records too, the graph's, the pins' and the objects',
 a value whose Python type contradicts its field's annotation fails where the
 request is encoded, as protobuf's type check raises it, a None in a str field
-taken as empty, which block code can't reach, as ty checks what it hands Design;
-and in a graph's record or a request's object built by hand, a value whose word
-contradicts its field's annotation is refused where the caller's side encodes
-the request, a `LayoutError` in the message's words (routing/lowered.py), which
-takes away what the Python lowering drew of a pin's `native_area="maybe"`, a
-correspondence's free axis "z" and an object's role "wall", and refuses a pair
-or a landing of other than two names, which it refused in other words or raised
-a bare ValueError of, and which block code can't reach, as ty holds what it
-gives Design to its annotations and the pictures write their own words; a
-shape's source that is none of cell.proto's `Shape.Source`, refused alike as the
-request is encoded, in the message's words, a restriction of its own, as the
-field is typed int, which the rule of the annotations doesn't cover, and which
-takes away what the Python lowering drew of a pin of such a source; a via whose
-pads `devices::primitives::via` could compute past the 64 bits of their area,
-refused before it computes them (the crate `graph_footprints`' `pads_held`), by
-one bound from its stack's largest figures and its cuts' regions that covers
-every sum that it computes, which also takes away descriptors that gave a result
+taken as empty, which block code can't reach, as it writes scripts, whose host
+checks each value at its word, and the pictures' private builder,
+pictures/\_design.py, is Ledare's, which ty checks; and in a graph's record or a
+request's object built by hand, a value whose word contradicts its field's
+annotation is refused where the caller's side encodes the request, a
+`LayoutError` in the message's words (routing/lowered.py), which takes away what
+the Python lowering drew of a pin's `native_area="maybe"`, a correspondence's
+free axis "z" and an object's role "wall", and refuses a pair or a landing of
+other than two names, which it refused in other words or raised a bare
+ValueError of, and which block code can't reach, as a script's host refuses such
+a word at its call and the pictures' expansion writes its own through their
+private builder, which ty holds to its annotations; a shape's source that is
+none of cell.proto's `Shape.Source`, refused alike as the request is encoded, in
+the message's words, a restriction of its own, as the field is typed int, which
+the rule of the annotations doesn't cover, and which takes away what the Python
+lowering drew of a pin of such a source; a via whose pads
+`devices::primitives::via` could compute past the 64 bits of their area, refused
+before it computes them (the crate `graph_footprints`' `pads_held`), by one
+bound from its stack's largest figures and its cuts' regions that covers every
+sum that it computes, which also takes away descriptors that gave a result
 before, as a cut space of 2^62 nm at a via whose cuts fill a region (a conflict
 before) or an array space of 2^63 − 1 nm (a decision before); a descriptor whose
 grid isn't positive, refused as the rules' error where the lowering builds its
@@ -1386,19 +1391,21 @@ draw otherwise, each following its own code or pass); a room for each layer of a
 stack (a statement would need its layers, and the solve a choice for each, for a
 difference that kept no single cut).
 
-**Allow block authors to import the public routing package.** The purity
-boundary (decisions.md, "Strict scope, enforced by the build") admits exactly
-`ledare.layout.routing` and `ledare.layout.routing.pictures`, alongside
-`layout.layout`; the routing `Path` is a routing object, not a filesystem path.
-Internal layout imports and filesystem `Path` remain forbidden. *Rejected:*
-allowing all layout internals, or making block authors bypass the purity check
-to use the supported construction API.
-
-**Block code imports the pictures package as it imports the routing package.**
+**Block code imports the pictures package, and no other routing package.**
 `ledare.layout.routing.pictures` is a front end to the routing IR, made for
-layout code, so the purity boundary admits it beside `ledare.layout.routing`.
-*Rejected:* re-exporting the pictures from `ledare.layout.routing`, which would
-make the IR package depend on its own front end.
+layout code, so the purity boundary (blocks.md, "Strict scope, enforced by the
+build") admits it, alongside `layout.layout`, until the pictures go. It admits
+`ledare.layout.routing` no longer: its construction API, `Design`, went for
+procedural layouts, scripts that no purity check needs to read
+(proposals/procedural_layouts.md, step 8), and no block's code lowers, as the
+drawing step and the pictures' `draw` do. The pictures' private builder,
+`pictures/_design.py`, is a path below the package, which the boundary refuses,
+as it refuses internal layout imports and filesystem I/O. *Rejected:* allowing
+all layout internals; keeping `ledare.layout.routing` admitted, with its
+`MatchedNets` and `lower`, for a block's Python (no block calls them, and a
+construction in code is a script); re-exporting the pictures from
+`ledare.layout.routing`, which would make the IR package depend on its own front
+end.
 
 ## Native rows and frames
 
@@ -2074,16 +2081,16 @@ didn't use).
 
 **Keep intent assistance optional and bound to the authoring context.**
 `MatchedNets` validates full flat circuit symmetry and directly scoped parasitic
-requirements, including additive capacitance exclusions. Both public
-construction forms validate; device matching alone cannot manufacture a net
-pair. The query retains its schematic identity and snapshot, and terminal
-selection resolves the actual row declaration through `Layout.native_rows`. One
-atomic native bundle prevents a missing, ambiguous or colliding second terminal
-from leaving partial state. Layers, escape sides, topology, orders and physical
-frames remain explicit. *Rejected:* querying intents implicitly during lowering;
-selecting the first of several contacts; accepting another schematic merely
-because net strings match; silently extending partial correspondence or
-descending through hierarchy.
+requirements, including additive capacitance exclusions, for the inspection, and
+a script's `matched_nets` as it does. Both public construction forms validate;
+device matching alone cannot manufacture a net pair. A script selects each net's
+contacts itself, by the pair's names (`MatchedNets.terminals`, which selected
+one atomic bundle of both through `Layout.native_rows`, went with `Design`,
+proposals/procedural_layouts.md, step 8). Layers, escape sides, topology, orders
+and physical frames remain explicit. *Rejected:* querying intents implicitly
+during lowering; selecting the first of several contacts; accepting another
+schematic merely because net strings match; silently extending partial
+correspondence or descending through hierarchy.
 
 **Inspect exact geometric unions with explicit scope and candidate provenance.**
 The optional `routing:inspection` library accepts named lowering results and a
@@ -2974,14 +2981,15 @@ between a pad and the native metal that its run leaves" rejects.
 
 ## Routing statements
 
-**Export a native terminal as a port without a wire.** `Design.export` accepts a
-`Terminal` as well as a `Wire`; the port's pin is then the terminal's placed
-window, which already carries the net. Lowering accepts such a terminal without
-an incident segment or via, constraining its point to its window; an unexported
-terminal without one is still an error. The divider's input has nothing to
-connect inside the cell. *Rejected:* a stub wire whose only purpose is to carry
-the pin; pinning the terminal with `Layout.pin` outside the routing design,
-which would leave the retained `Routing` without the complete port interface.
+**Export a native terminal as a port without a wire.** A script's `export`
+accepts a terminal as well as a segment (graph `Export.segment`); the port's pin
+is then the terminal's placed window, which already carries the net. Lowering
+accepts such a terminal without an incident segment or via, constraining its
+point to its window; an unexported terminal without one is still an error. The
+divider's input has nothing to connect inside the cell. *Rejected:* a stub wire
+whose only purpose is to carry the pin; pinning the terminal with `Layout.pin`
+outside the routing graph, which would leave the graph without the complete port
+interface.
 
 **A boundary ends a wire at the cell's edge, which the lowering finds.**
 `Design.boundary(name, layer=, side=)` (graph `Boundary`) ends one segment,
@@ -3016,16 +3024,16 @@ at their greatest values in the difference solve, which would keep other wires
 where they were (it takes the larger cell on a tie, and the vias and bends on
 the way need it too).
 
-**An authored transform frees any axis that it reflects.** `Design.transform`
-and `half_turn` take `free`, the axes on which the pairs reflect about a centre
-where they stand, the same for all of them, rather than about `about`'s pins
-(`Correspondence.free`), as a picture's declaration over channel lines frees y
-("A declaration over channel lines keeps its centre across them free."). An axis
-that the transform keeps is refused, as the pairs have no centre on it.
-*Rejected:* y alone, as pictures free it (a picture's lines are why it frees y,
-not the lowering, whose reflection about a free centre is the same on x);
-accepting an axis that the transform keeps, as the lowering does, which holds
-the pairs alike on it (a `free` that frees nothing).
+**An image frees any axis that it reflects.** A script's `image` takes `free`,
+the axes on which the pairs reflect about a centre where they stand, the same
+for all of them, rather than about `about`'s pins (`Correspondence.free`), as a
+picture's declaration over channel lines frees y ("A declaration over channel
+lines keeps its centre across them free."). An axis that the transform keeps is
+refused, as the pairs have no centre on it. *Rejected:* y alone, as pictures
+free it (a picture's lines are why it frees y, not the lowering, whose
+reflection about a free centre is the same on x); accepting an axis that the
+transform keeps, as the lowering does, which holds the pairs alike on it (a
+`free` that frees nothing).
 
 **A client labels its orders, spacings and widths by a field, `label`, which the
 lowering's reasons quote; without one, the lowering names them `order <name>`,
@@ -6182,16 +6190,16 @@ drew. A tool or a test that reads what a script's host writes at parameters that
 no target declares, or what its lowering drew, takes it from `ScriptLayout`:
 `written`, the host's run alone, its outputs read as their messages, and
 `drawn`, the layout drawn with the host's `Expanded` and the lowering's
-`DrawnGraph`, as the double tail's parity test, its layout test and its
-inspection read them (blocks.md, "The double tail's procedural layout is a block
-of its own, ..."). *Rejected:* a file of the diagram's arguments found by the
-layout's generator in the runfiles (!685: a name built from a module, and a
-repository's name written into Ledare's Python); the tools refusing a diagram
-block (a sweep is how a block's sizes are explored); each tool writing the
-variant's files and running the host itself (three copies of `ScriptLayout`'s
-steps, as the parity, renaming and derived gaps tests had them); a tool wrapping
-the drawing step's `apply_lowering` to keep what it drew (a private name of
-diagram.py's that each such tool would patch alike).
+`DrawnGraph`, as the double tail's layout test and its inspection read them
+(blocks.md, "The double tail's procedural layout is a block of its own, ...").
+*Rejected:* a file of the diagram's arguments found by the layout's generator in
+the runfiles (!685: a name built from a module, and a repository's name written
+into Ledare's Python); the tools refusing a diagram block (a sweep is how a
+block's sizes are explored); each tool writing the variant's files and running
+the host itself (three copies of `ScriptLayout`'s steps, as the parity, renaming
+and derived gaps tests had them); a tool wrapping the drawing step's
+`apply_lowering` to keep what it drew (a private name of diagram.py's that each
+such tool would patch alike).
 
 **What fails in a diagram is reported at the diagram's places: the front end's
 diagnostics and the expansion's refusals as their programs render them, the

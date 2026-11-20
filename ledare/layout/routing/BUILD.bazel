@@ -9,7 +9,7 @@ load("//tools/proto:binary_proto.bzl", "binary_proto")
 
 package(default_visibility = ["//ledare:users"])
 
-# The routing IR, which pictures and authored routing expand into and the
+# The routing IR, which pictures, diagrams and scripts write and the
 # lowering binds to placed geometry: a library of its own, which the
 # lowering's records and messages read without the package's __init__.py,
 # which re-exports them.
@@ -139,18 +139,17 @@ py_test(
     ],
 )
 
-# Authored routing (authoring.py, assistance.py), the lowering's caller's
-# side (lowered.py), which builds the lowering's requests from a snapshot of
-# a layout, runs the lowering's program on each as a process of its own,
-# and applies what they drew, apart from the lowering's records and
-# messages; and the graph's straight runs (runs.py), which the pictures'
-# expansion reads.
+# The intent query that the inspection reads (assistance.py), the
+# lowering's caller's side (lowered.py), which builds the lowering's
+# requests from a snapshot of a layout, runs the lowering's program on each
+# as a process of its own, and applies what they drew, apart from the
+# lowering's records and messages; and the graph's straight runs (runs.py),
+# which the pictures' expansion reads.
 py_library(
     name = "routing",
     srcs = [
         "__init__.py",
         "assistance.py",
-        "authoring.py",
         "lowered.py",
         "native_ports.py",
         "runs.py",
@@ -162,7 +161,6 @@ py_library(
         "//ledare/layout",
         "//ledare/layout:cells",
         "//ledare/layout:errors",
-        "//ledare/layout:techniques",
         "//ledare/layout/routing/lowering",
         "//ledare/layout/routing/lowering:lowering_py_pb2",
         "//ledare/layout/rows:placement",

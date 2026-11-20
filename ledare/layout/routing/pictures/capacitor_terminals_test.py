@@ -23,7 +23,7 @@ from ledare.layout.layout import (
     row,
     tap,
 )
-from ledare.layout.routing import Design, Unproven
+from ledare.layout.routing import Unproven
 from ledare.layout.routing import graph as core
 from ledare.layout.routing.lowered import apply_lowering, objects_of
 from ledare.layout.routing.lowering import Object
@@ -36,6 +36,7 @@ from ledare.layout.routing.pictures import (
     expand,
     parse,
 )
+from ledare.layout.routing.pictures._design import Design
 from ledare.layout.routing.pictures.capacitor_cases import (
     AMONG_GF180MCUD,
     AMONG_SKY130A,

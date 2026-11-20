@@ -45,10 +45,6 @@ as they turn off (see [Dummy switches](#dummy-switches)).
   as a procedural layout, the example of routes that depend on the parameters:
   the layout of a block of its own, `double_tail_procedural`, beside the double
   tail (see [The procedural layout](#the-procedural-layout)).
-- `double_tail_authored_layout.py`: the same construction in Python, with the
-  authored routing API, which the script was ported from: test code, which no
-  layout draws, to which the script's parity test,
-  `double_tail_procedural_test`, holds its graph until `Design` goes.
 - `double_tail_spec.py`: the requirements (see below).
 - `double_tail_inspection.py`: reports of either layout's route pairs, the
   pictures' or the procedural layout's (`--layout=procedural`), each against its
@@ -610,19 +606,19 @@ where its parameters chose it (`routing: AUTHORED`), as the variant
 `double_tail_authored` did, until its port made it a block of its own, its cells
 the same, byte for byte, and `routing` went from the parameters
 (proposals/procedural_layouts.md, step 6b; decisions/blocks.md, "The double
-tail's procedural layout is a block of its own, ..."). Its Python is test code
-now, to which the script's parity test, `double_tail_procedural_test`, holds the
-script's graph, rows' declarations and statements, byte for byte but for the
-rows' sources, at its sizes and every size variant whose rows place. The
-pictures were drawn from it, and draw the same construction, but for the
-crossing's turns and ends (above), `clkb`'s jogs to the dummy switches (below)
-and where the lowering puts some tracks, tens of nanometres apart; its cell is
-0.40 µm wider and 1.36 µm taller on gf180mcuD, and 0.63 µm narrower and 0.075 µm
-taller on sky130A. The lowering completes the orders that it leaves open, as it
-completes a picture's: on sky130A, two of them, the precharge row's `vdd` metal
-and supply below `clk_hub` on `m1`, take 0.19 µm of its height. It is kept as
-the example of routes that depend on the parameters, which it chooses from the
-placed rows and the PDK's figures:
+tail's procedural layout is a block of its own, ..."). Its Python was test code
+after it, to which a parity test held the script's graph, rows' declarations and
+statements, byte for byte but for the rows' sources, at its sizes and every size
+variant whose rows place, until step 8 of that proposal deleted it with
+`Design`. The pictures were drawn from it, and draw the same construction, but
+for the crossing's turns and ends (above), `clkb`'s jogs to the dummy switches
+(below) and where the lowering puts some tracks, tens of nanometres apart; its
+cell is 0.40 µm wider and 1.36 µm taller on gf180mcuD, and 0.63 µm narrower and
+0.075 µm taller on sky130A. The lowering completes the orders that it leaves
+open, as it completes a picture's: on sky130A, two of them, the precharge row's
+`vdd` metal and supply below `clk_hub` on `m1`, take 0.19 µm of its height. It
+is kept as the example of routes that depend on the parameters, which it chooses
+from the placed rows and the PDK's figures:
 
 - a supply's landing beside the rail's outer strap where the rail leaves room
   for it, else beyond the rail, on an `m1` extension of the rail;

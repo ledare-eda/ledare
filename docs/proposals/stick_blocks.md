@@ -1124,9 +1124,9 @@ As CLAUDE.md's "Where a test goes" says:
 ### What the pictures' Python is the reference for
 
 The pictures' expansion (ledare/layout/routing/pictures/expansion.py) makes what
-the expansion makes, through the `Design` API (routing/authoring.py), whose
-`Routing.graph` gives the IR; each part of the expansion follows the functions
-below, and makes graph.proto's messages directly:
+the expansion makes, through the `Design` API (routing/pictures/\_design.py),
+whose `Routing.graph` gives the IR; each part of the expansion follows the
+functions below, and makes graph.proto's messages directly:
 
 | The expansion's part | Its reference |
 | -- | -- |
@@ -1134,7 +1134,7 @@ below, and makes graph.proto's messages directly:
 | A wire's `gate`: a via on each strap | `_accesses`, `_access`, `Design.access` |
 | A column in brackets with contacts or gate straps | `_track_landings`, `_land`, `Design.land` |
 | `over` | `Design.collect`'s `spine`, `_spine` |
-| A column's joins with wires, and its segments | `_generic`, `_column`, `_column_end`, `Design.via`, `Design.wire`, `Design.path` |
+| A column's joins with wires, and its segments | `_generic`, `_column`, `_column_end`, `Design.via`, `Design.wire` |
 | A rail's contacts, a column landing on it, its continuation, `to` | `_rail_straps`, `_landings`, `_landing`, `_rail_beyond`, `_beyond`, `_rails_to_edges` |
 | A diode, a join of two rows, a passive row's terminals | `_diode`, `_join`, `_facing_pairs`, `_terminals`, `_capacitor_landing` |
 | `end()`, `to`, `pin` | `Design.junction(reaching=True)`, `_edges_drawn`, `Design.boundary`, `_exports`, `_rail_exports`, `Design.export` |
