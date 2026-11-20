@@ -38,4 +38,15 @@ message ProbeResult {
   ledare.Quantity gain = 1 [(ledare.dimension) = "V/V"];
   // A figure of no dimension, a quantity in 1.
   ledare.Quantity fraction = 2 [(ledare.dimension) = "1"];
+  // Figures by name, which an expectation reads each of apart,
+  // `each(gain.levels)`.
+  map<string, ledare.Quantity> levels = 3 [(ledare.dimension) = "V"];
+  // Named groups of such figures, of which an expectation reads one's
+  // apart, `each(gain.groups["bias"].voltages)`.
+  repeated ProbeGroup groups = 4;
+}
+
+message ProbeGroup {
+  string name = 1;
+  map<string, ledare.Quantity> voltages = 2 [(ledare.dimension) = "V"];
 }

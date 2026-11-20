@@ -14,7 +14,7 @@ use quantity::evaluator::Value;
 
 use crate::protocol;
 use crate::protocol::response::Outcome;
-use crate::scope::read;
+use crate::scope::{entries, read};
 
 /// Every call's extraction, by its id.
 pub struct Extracted {
@@ -81,6 +81,22 @@ impl Extracted {
     ) -> Result<(Value, bool), String> {
         match self.outcomes.get(id) {
             Some(Ok(message)) => read(&self.pool, message, measure, path),
+            Some(Err(why)) => Err(format!("{id}: {why}")),
+            None => Err(format!("{id}: the pool extracted no result of it")),
+        }
+    }
+
+    /// Each figure of the map that `path` reads of the call `id`'s result,
+    /// whose measure `measure` names, by its key, in the keys' order
+    /// (`scope::entries`).
+    pub fn entries(
+        &self,
+        id: &str,
+        measure: &str,
+        path: &[String],
+    ) -> Result<Vec<(String, Value)>, String> {
+        match self.outcomes.get(id) {
+            Some(Ok(message)) => entries(&self.pool, message, measure, path),
             Some(Err(why)) => Err(format!("{id}: {why}")),
             None => Err(format!("{id}: the pool extracted no result of it")),
         }

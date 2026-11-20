@@ -36,9 +36,9 @@ pub fn pulse_times(pulse: &Pulse) -> [(&'static str, &Expression); 5] {
 }
 
 /// Each expression of `source` that is set, in the order of its file: its
-/// DC value, its AC magnitude and its transient's.
+/// DC value, its AC magnitude and phase and its transient's.
 pub fn source_values(source: &Source) -> Vec<&Expression> {
-    let mut values: Vec<&Expression> = [&source.dc, &source.ac]
+    let mut values: Vec<&Expression> = [&source.dc, &source.ac, &source.ac_phase]
         .into_iter()
         .filter_map(|expression| expression.as_option())
         .collect();

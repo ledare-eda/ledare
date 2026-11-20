@@ -19,7 +19,9 @@ import "ledare/spec/preparation.proto";
 // its type in an action, on one PDK.
 message Requests {
   // The descriptor of the PDK that every condition is of, which a plan
-  // lowers its simulations by; unset where no request plans or advances.
+  // lowers its simulations by, and on which a fixture's SPICE text, an
+  // extracted block's, is read, where a probe finds its net
+  // (`Fixture.pdk`): every call's, an extraction's too.
   ledare.Pdk pdk = 1;
   repeated Request requests = 2;
   // The fixtures on which the requests' instances measure, by the names

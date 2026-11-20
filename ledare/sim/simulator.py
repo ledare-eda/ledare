@@ -1107,14 +1107,31 @@ def _spice_nodes(module: str, spice: str, pdk: pdk_pb2.Pdk | None) -> set[str]:
     return {*parsed.pins, *(node for card in parsed.cards for node in card.nodes)}
 
 
-def probe_vector(bench: Block, probe: str, pdk: pdk_pb2.Pdk | None = None) -> str:
-    """The vector of a net inside an instance of `bench`, by its path of
-    instances: "DUT.mid", "DUT.X1.mid", or "DUT.M1.d" for a net named "M1.d".
+@dataclass(frozen=True)
+class Probed:
+    """The net that a probe's path names inside an instance of a testbench
+    (`probed`): the instances that hold it, outermost first, and its name
+    inside the innermost, by which a result reads it
+    (`Result.v(net, inside)`), and the vector that a simulation saves of it
+    (`probe_vector`)."""
+
+    inside: tuple[str, ...]
+    net: str
+    vector: str
+
+
+def probed(bench: Block, probe: str, pdk: pdk_pb2.Pdk | None = None) -> Probed:
+    """The net inside an instance of `bench` that `probe` names by its path
+    of instances: "DUT.mid", "DUT.X1.mid", or "DUT.M1.d" for a net named
+    "M1.d", as a module's net of the name comes before its instance's.
 
     In a module of SPICE text, such as an extracted layout, the rest of the
     path names a net of its netlist, where the nets inside the blocks that
     the layout placed are named with the SPICE names of their instances
-    (`XX1.mid`), as ngspice names them when it flattens the schematic.
+    (`XX1.mid`), as ngspice names them when it flattens the schematic: of
+    "DUT.X1.mid" there, `inside` is DUT and X1 and `net` mid, as of the
+    schematic, which `Result.v` reads alike, as ngspice's vectors' names
+    are lower case.
     """
     modules = {m.name: m for m in bench.package.modules}
     parts = probe.split(".")
@@ -1131,9 +1148,12 @@ def probe_vector(bench: Block, probe: str, pdk: pdk_pb2.Pdk | None = None) -> st
         if module.WhichOneof("body") == "external_spice":
             nodes = _spice_nodes(module.name, module.external_spice.spice, pdk)
             for k in range(len(rest)):
-                net = ".".join([f"X{p}" for p in rest[:k]] + [".".join(rest[k:])])
-                if net in nodes:
-                    return f"v({'.'.join([*path, net])})"
+                net = ".".join(rest[k:])
+                node = ".".join([f"X{p}" for p in rest[:k]] + [net])
+                if node in nodes:
+                    return Probed(
+                        tuple(parts[: index + k]), net, f"v({'.'.join([*path, node])})"
+                    )
             raise SimulationError(
                 f"probe {probe!r}: {module.name} has no net {'.'.join(rest)!r}"
             )
@@ -1143,7 +1163,8 @@ def probe_vector(bench: Block, probe: str, pdk: pdk_pb2.Pdk | None = None) -> st
                     f"probe {probe!r} is not inside an instance; the testbench's "
                     "own nets are always saved"
                 )
-            return f"v({'.'.join([*path, '.'.join(rest)])})"
+            net = ".".join(rest)
+            return Probed(tuple(parts[:index]), net, f"v({'.'.join([*path, net])})")
         instance = next((i for i in module.netlist.instances if i.name == part), None)
         if instance is None:
             raise SimulationError(
@@ -1153,6 +1174,12 @@ def probe_vector(bench: Block, probe: str, pdk: pdk_pb2.Pdk | None = None) -> st
         path.append(f"x{part}")
         module = modules[instance.module]
     raise SimulationError(f"probe {probe!r} is an instance, not a net")
+
+
+def probe_vector(bench: Block, probe: str, pdk: pdk_pb2.Pdk | None = None) -> str:
+    """The vector of the net inside an instance of `bench` that `probe`
+    names by its path of instances (`probed`), which a simulation saves."""
+    return probed(bench, probe, pdk).vector
 
 
 def cache_capacity() -> int:

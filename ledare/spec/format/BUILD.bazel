@@ -109,34 +109,67 @@ descriptor_set(
     deps = [":format_proto"],
 )
 
-rust_test(
-    name = "format_test",
-    size = "small",
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    crate = ":format",
-    # The descriptors of the tests' own block and type, and the descriptions
-    # of the library's three types that the tests' bench instantiates; the
-    # model's descriptors; and Ledare's own bench and spec, which are held
-    # canonical.
-    data = [
-        ":format_descriptors",
-        ":format_test_descriptors",
-        "//ledare/spec/measurements:amplifier_offset_description",
-        "//ledare/spec/measurements:open_loop_response_description",
-        "//ledare/spec/measurements:operating_point_description",
-        "//ledare/tests/data_spec_test:loaded.bench",
-        "//ledare/tests/data_spec_test:loaded.spec",
-    ],
-    env = {
-        "AMPLIFIER_OFFSET": "$(rlocationpath //ledare/spec/measurements:amplifier_offset_description)",
-        "FORMAT_DESCRIPTORS": "$(rlocationpath :format_descriptors)",
-        "FORMAT_TEST_DESCRIPTORS": "$(rlocationpath :format_test_descriptors)",
-        "LOADED_BENCH": "$(rlocationpath //ledare/tests/data_spec_test:loaded.bench)",
-        "LOADED_SPEC": "$(rlocationpath //ledare/tests/data_spec_test:loaded.spec)",
-        "OPEN_LOOP_RESPONSE": "$(rlocationpath //ledare/spec/measurements:open_loop_response_description)",
-        "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements:operating_point_description)",
-    },
-    deps = ["@rules_rust//rust/runfiles"],
-)
+# The crate's two slow tests, which format_slow_test runs apart: the
+# models made at random, printed and read back (print_tests.rs), and the
+# chain of 20000 formulas (formulas_tests.rs).
+_SLOW = [
+    "print_tests::models_made_at_random_print_and_read_back",
+    "formulas_tests::a_chain_of_formulas_costs_its_own_texts_alone",
+]
+
+# The format's crate's tests, in two targets, as rules_rust's rust_test runs
+# every test in each shard:
+#
+# - format_test, every test but the slow two. Small: its 117 tests 6.5 s at
+#   a load of 15 on 2026-11-20, so that the 60 s of its size hold under the
+#   shared machine's loads, under which all 119 ran 44 to 52 s.
+# - format_slow_test, the slow two alone. Medium: 16.7 s at a load of 15, the
+#   models made at random 9.7 s and the chain 7.0, which under those loads
+#   could pass the 60 s of a small test.
+[
+    rust_test(
+        name = name,
+        size = size,
+        # One thread, as every test uses one CPU unless it declares more
+        # (decisions/netlists_and_simulation.md).
+        args = ["--test-threads=1"] + chosen,
+        crate = ":format",
+        # The descriptors of the tests' own block and type, and the
+        # descriptions of the library's three types that the tests' bench
+        # instantiates; the model's descriptors; and Ledare's own bench and
+        # spec, which are held canonical.
+        data = [
+            ":format_descriptors",
+            ":format_test_descriptors",
+            "//ledare/spec/measurements:amplifier_offset_description",
+            "//ledare/spec/measurements:open_loop_response_description",
+            "//ledare/spec/measurements:operating_point_description",
+            "//ledare/tests/data_spec_test:loaded.bench",
+            "//ledare/tests/data_spec_test:loaded.spec",
+        ],
+        env = {
+            "AMPLIFIER_OFFSET": "$(rlocationpath //ledare/spec/measurements:amplifier_offset_description)",
+            "FORMAT_DESCRIPTORS": "$(rlocationpath :format_descriptors)",
+            "FORMAT_TEST_DESCRIPTORS": "$(rlocationpath :format_test_descriptors)",
+            "LOADED_BENCH": "$(rlocationpath //ledare/tests/data_spec_test:loaded.bench)",
+            "LOADED_SPEC": "$(rlocationpath //ledare/tests/data_spec_test:loaded.spec)",
+            "OPEN_LOOP_RESPONSE": "$(rlocationpath //ledare/spec/measurements:open_loop_response_description)",
+            "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements:operating_point_description)",
+        },
+        deps = ["@rules_rust//rust/runfiles"],
+    )
+    for name, size, chosen in [
+        (
+            "format_test",
+            "small",
+            # Exact, so that a later test whose name holds a slow one's
+            # is skipped by neither target.
+            ["--exact"] + [arg for test in _SLOW for arg in ("--skip", test)],
+        ),
+        (
+            "format_slow_test",
+            "medium",
+            ["--exact"] + _SLOW,
+        ),
+    ]
+]

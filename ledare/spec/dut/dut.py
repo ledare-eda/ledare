@@ -218,6 +218,7 @@ def block_under_test(
     size = layout_size(area)
     if size is not None:
         found.area.CopyFrom(size().area)
+        found.width.CopyFrom(size().width)
     if process:
         threshold, current_factor = gradients(process, pdk.name)
         found.threshold_gradient.CopyFrom(threshold)

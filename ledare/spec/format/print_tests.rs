@@ -1425,14 +1425,14 @@ impl Maker {
     }
 
     fn element(&mut self, names: &mut Vec<String>) -> Element {
-        let source = |maker: &mut Maker| Source {
-            dc: maker.expressions(),
-            ac: if maker.chance(50) {
+        let source = |maker: &mut Maker| {
+            let dc = maker.expressions();
+            let ac = if maker.chance(50) {
                 maker.expressions()
             } else {
                 MessageField::none()
-            },
-            transient: maker.chance(50).then(|| {
+            };
+            let transient = maker.chance(50).then(|| {
                 source::Transient::Pulse(Box::new(Pulse {
                     initial: maker.expressions(),
                     pulsed: maker.expressions(),
@@ -1443,8 +1443,19 @@ impl Maker {
                     period: maker.expressions(),
                     ..Default::default()
                 }))
-            }),
-            ..Default::default()
+            });
+            let ac_phase = if ac.is_set() && maker.chance(50) {
+                maker.expressions()
+            } else {
+                MessageField::none()
+            };
+            Source {
+                dc,
+                ac,
+                ac_phase,
+                transient,
+                ..Default::default()
+            }
         };
         let passive = |maker: &mut Maker| Passive {
             value: maker.expressions(),
@@ -1682,6 +1693,9 @@ impl Maker {
                     limit: Some(kind),
                     doc: self.doc(),
                     holds,
+                    // After every other draw of the expectation's, so that
+                    // the models before it are as they were.
+                    each: self.chance(10),
                     ..Default::default()
                 }
             })
@@ -1723,7 +1737,8 @@ fn covered(message: &DynamicMessage, seen: &mut BTreeSet<String>) {
 }
 
 /// How many benches and specs the test makes: each kind of entry, field and
-/// form at least a few dozen times, in about a second.
+/// form at least a few dozen times, in about 10 s at a load of 15, which
+/// format_slow_test runs apart from the crate's other tests (BUILD.bazel).
 const MODELS: usize = 200;
 
 #[test]

@@ -890,7 +890,11 @@ impl<'t> Reader<'t> {
             };
             let kind = ElementKind::of_word(word).expect("a word of a kind");
             const DUT: Signature = entry(0, 0, &[]);
-            const SOURCE: Signature = entry(1, 1, &[("ac", false), ("transient", false)]);
+            const SOURCE: Signature = entry(
+                1,
+                1,
+                &[("ac", false), ("ac_phase", false), ("transient", false)],
+            );
             const PASSIVE: Signature = entry(1, 1, &[]);
             let signature = match kind {
                 ElementKind::Dut => &DUT,
@@ -939,6 +943,10 @@ impl<'t> Reader<'t> {
             Some(ac) => Some(self.expression(ac, false)?),
             None => None,
         };
+        let ac_phase = match bound.keyword("ac_phase") {
+            Some(phase) => Some(self.expression(phase, false)?),
+            None => None,
+        };
         let transient = match bound.keyword("transient") {
             Some(transient) => Some(self.transient(transient)?),
             None => None,
@@ -946,6 +954,7 @@ impl<'t> Reader<'t> {
         Some(Source {
             dc: dc?.into(),
             ac: ac.into(),
+            ac_phase: ac_phase.into(),
             transient,
             ..Default::default()
         })
@@ -1752,8 +1761,31 @@ impl<'t> Reader<'t> {
                 "a label names the expectation in its report: it is empty",
             );
         }
+        // A value written `each(...)`, a map of a measure's figures, each
+        // key's held to the limit apart: the map's read, and the flag.
+        let mut each = false;
         let mut operands = Vec::new();
-        for arg in &bound.positional {
+        for (index, arg) in bound.positional.iter().enumerate() {
+            let arg = match arg {
+                Py::Call(call) if index == 0 && word_of(call) == Some(EACH) => {
+                    let read = &call.arguments;
+                    let [map] = read.args.as_ref() else {
+                        return self.fail(
+                            call.range(),
+                            "each(...) reads one map of a measure's figures, as each(headroom.voltages)",
+                        );
+                    };
+                    if !read.keywords.is_empty() {
+                        return self.fail(
+                            call.range(),
+                            "each(...) reads one map of a measure's figures, as each(headroom.voltages)",
+                        );
+                    }
+                    each = true;
+                    map
+                }
+                other => other,
+            };
             operands.push(self.expression(arg, true));
         }
         let operands: Vec<Expression> = operands.into_iter().collect::<Option<_>>()?;
@@ -1788,10 +1820,15 @@ impl<'t> Reader<'t> {
             limit: Some(limit),
             doc: bound.doc,
             holds: holds.into(),
+            each,
             ..Default::default()
         })
     }
 }
+
+/// The word of an expectation's value of several, a map of a measure's
+/// figures, each held to the limit apart: `each(headroom.voltages)`.
+pub(crate) const EACH: &str = "each";
 
 /// Why a file of `length` bytes, as written or as the format writes it,
 /// is too long.

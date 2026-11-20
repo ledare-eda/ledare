@@ -56,9 +56,10 @@ the OTA's files bind, every request, report and table the same bytes (the user's
 decision of 2026-11-19, 10;
 [decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs), "A
 bench or a spec binds formulas at its top, ..."). Step 6 is under way: the
-voltage divider's, the current mirror's, the RC low-pass's, the power switch's
-and the folded cascode's benches and specs are data, each port's checks compared
-with its Python's check by check (`spec_comparison`) before its switch.
+voltage divider's, the current mirror's, the RC low-pass's, the power switch's,
+the folded cascode's and the preamplifiers' benches and specs are data, each
+port's checks compared with its Python's check by check (`spec_comparison`)
+before its switch.
 
 ## Why
 
@@ -656,7 +657,7 @@ subclass. Its roles are what an instance binds of its fixture.
 | RegenerationOffset | the common mode, the first span, the step, the centring tolerance and count, the fraction of the supply read; several stages | as ComparatorCycles | `offset` V | double_tail, strongarm |
 | SwitchedCapacitorStep | the plate's swing, which the bench computes of low, high and the sampling and feedback capacitors; the settling time; the tolerance | the stepped source, which it drives; out | `settling_rising`, `settling_falling` s, `slew_rising`, `slew_falling` V/s, `low`, `high` V, `time`, `output` (repeated doubles) | folded_cascode, miller_ota |
 | CurrentSettling | the ramp, its time and the observation's; the reference, the initial currents or a final DC point; the scale, fractional or LSB; the times at which errors are read and the bands of settling | the ramped source; the outputs' ammeters; the bias net | `bias_kick` V; by output, `error` at each time and `settling` s in each band; for the DAC, drive energy J and residual charge C | current_dac, mirror_bank |
-| InputRecovery | period, large and small inputs; nodes to bound | inp, inn sources; outp, outn | `recovery` V; by node, least and greatest V | preamp, resistor_preamp |
+| InputRecovery | period, large and small inputs, the steps' edge | inp, inn sources; outp, outn; the nets and probes that it bounds | `recovery` V; by node, least and greatest V | preamp, resistor_preamp |
 
 ComparatorCycles and CurrentSettling are the weakest: their two users differ in
 fixtures, references and arithmetic (the double tail integrates the supply's and
@@ -1632,25 +1633,22 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    type gives a figure in one unit, ..."). What it leaves to the preamplifiers'
    port is their differential response, v(outp) − v(outn), per volt of the
    inputs' difference, which two sources drive, 0.5 V each and 180° apart, so 1
-   V between them. That port adds a type of its own for a fixture driven and
-   read differentially, DifferentialLowPassResponse: its roles a pair of outputs
-   and a pair of sources, each required, its response the outputs' difference
-   per volt of the full differential excitation, the difference of the two
-   sources' AC phasors, and its result LowPassResponseResult, whose figures one
-   function that both types call extracts from a response, moved out of
-   LowPassResponse's `extract`, as LoopGain shares OpenLoopResponse's result and
-   figures through gain.py
+   V between them. That port added a type of its own for a fixture driven and
+   read differentially, DifferentialLowPassResponse (below): its roles a pair of
+   outputs and a pair of sources, each required, its response the outputs'
+   difference per volt of the full differential excitation, the difference of
+   the two sources' AC phasors, and its result LowPassResponseResult, whose
+   figures one function that both types call extracts from a response, moved out
+   of LowPassResponse's `extract`, as LoopGain shares OpenLoopResponse's result
+   and figures through gain.py
    ([decisions/specs.md](../decisions/specs.md#measurement-types), "A
    measurement type measures one thing of one kind of fixture; ..."). So the RC
-   low-pass's files stay as they are, and every role stays bound. *Not chosen:*
-   a second output and a second source on LowPassResponse, roles that a
+   low-pass's files stayed as they were, and every role stays bound. *Not
+   chosen:* a second output and a second source on LowPassResponse, roles that a
    single-ended instance leaves unbound (a format addition, as every singular
    role is bound today, "A type's roles are ...", for one type that would
    compute two responses by which of its roles are bound, a flag by another
-   name, which "A measurement type measures one thing ..." rejects). Its AC
-   analysis, 20 points a decade from 1 kHz to 100 GHz, which its one session
-   today shares with an operating point and the offset's sweep, is an instance
-   beside an OperatingPoint and a SweptOffset on one fixture.
+   name, which "A measurement type measures one thing ..." rejects).
 
    Ported: the power switch, its bench and spec as data, compared check by check
    with its Python's before the switch, all 4 checks, the switch on both PDKs
@@ -1682,13 +1680,13 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    their fixtures (`step_testbench`; their slewing activities' stepping is
    pulses), the buck stage's gates and the comparators' activities' inputs, and
    which needs a list of pairs of expressions, of which the format has no form
-   yet, and validate.py's check of its times; an AC phase, the preamplifier's
-   `ac_phase_degrees=180`; and a fixture that drives its input through copies of
-   its block's first stage, as the logic blocks' activities do
-   (`blocks/drivers.py`). EnergyPerCycle, the energy that a window of a
-   transient takes from a supply, its source's charge into the circuit times the
-   supply's voltage, plans the transient that its parameters state, its window
-   within it ([decisions/specs.md](../decisions/specs.md#measurement-types),
+   yet, and validate.py's check of its times; and a fixture that drives its
+   input through copies of its block's first stage, as the logic blocks'
+   activities do (`blocks/drivers.py`). EnergyPerCycle, the energy that a window
+   of a transient takes from a supply, its source's charge into the circuit
+   times the supply's voltage, plans the transient that its parameters state,
+   its window within it
+   ([decisions/specs.md](../decisions/specs.md#measurement-types),
    "EnergyPerCycle is the energy that a window of a fixture's transient takes
    from a supply, ..."). It serves the inverter and the buffer as built, of
    their supply, `source = "VDD"`, over their cycle, `start = q("0 s")` and
@@ -1739,6 +1737,50 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    ends, `each({end: loop.dc_gain for end, loop in ends.items()})`; its slew
    rate's limit, the full scale over its share of the settling time; and its
    inputs' level on sky130A, 0.1 of the supply, its requirement there.
+
+   Ported: the preamplifiers, together, as the resistor-load preamplifier's
+   Python bench subclassed the preamplifier's: their benches and specs as data,
+   compared check by check with their Pythons' before the switch, all 4 checks,
+   the preamplifier on gf180mcuD and the resistor-load preamplifier on sky130A,
+   before layout and after it, every record the Python's, none listed as moved.
+   One fixture, the Python bench's testbench, its inputs held `held` apart about
+   half the supply, each driving 0.5 V of AC, the negative input's 180° from the
+   positive's, serves an OperatingPoint of the outputs and the supply's current,
+   a DifferentialLowPassResponse, a SweptOffset, which the Monte Carlo and
+   gradients' tests read too, and an InputRecovery; the resistor-load
+   preamplifier's bounds its bias nodes, `ibias` and the replica's probes
+   `DUT.tail` and `DUT.ref`, through an OperatingPoint of them and the
+   recovery's least and greatest of each. The Python's choice first: its
+   `measure` read the operating point, the AC response and the offset's sweep of
+   one simulation, where each type plans its own, so its Python measured each in
+   a simulation of its own first, which moved the preamplifier's `gain`,
+   `bandwidth`, `output_common_mode`, `supply_current` and
+   `supply_current_budget` on gf180mcuD in their last digits, by at most 5e-15
+   of each before layout and 1.6e-11 after, as the solver starts each from
+   another point; every other figure, all of the resistor-load preamplifier's,
+   and the four tables stayed main's. At the switch their reports and tables
+   were the same bytes, and no solver action reran.
+
+   Built at the preamplifiers' port: DifferentialLowPassResponse (above);
+   SweptOffset, the input difference at which a differential pair of outputs are
+   equal, a DC sweep of one input's source `span` either way of its level in
+   steps of `step`, unset where they don't cross within it; and InputRecovery,
+   how far the outputs differ in a small input's direction half a clock period
+   after a large one of the other sign, and the least and greatest voltage of
+   each net and probe that it bounds, whose sequence of inputs, which its
+   parameters choose, is the type's, which drives the fixture's two sources
+   itself
+   ([decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs),
+   "A source's waveform in a transient that its bench fixes is its fixture's,
+   ..."). And what the format lacked for them, each recorded in
+   [decisions/specs.md](../decisions/specs.md): a role of a net inside the block
+   under test by its path, `ledare.Probe`, which OperatingPoint and
+   InputRecovery read and which the comparators' internal probes will; a
+   source's AC phase, `ac_phase = q("180 deg")`, beside its magnitude, as
+   parts.py's `ac_phase_degrees`; an expectation of every key of a measure's
+   map, `each(recovery.least)`, labelled by its key,
+   `label = "{}_recovery_min"`; and the layout's width, `layout().width`, beside
+   its area.
 
    A port is two MRs, the data files and then the switch, each keeping every
    report's figures or naming each that it moves:

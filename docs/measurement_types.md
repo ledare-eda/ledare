@@ -72,8 +72,9 @@ if __name__ == "__main__":
 
 The class gives `MeasurementType`'s members (`measurement_type.py`) and derives
 from nothing; what types share is a function that they call, as
-OpenLoopResponse, LoopGain and LowPassResponse call `gain.py`'s, and may share a
-result message, as the first two share `GainFigures`.
+OpenLoopResponse, LoopGain and the low-pass responses call `gain.py`'s, and may
+share a result message, as the first two share `GainFigures`, and
+LowPassResponse and DifferentialLowPassResponse `LowPassResponseResult`.
 
 A type measures one thing of one kind of fixture, and its docstring and its
 parameters' comment say which fixture it expects. A configuration of the fixture
@@ -84,20 +85,26 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
 ..." in [decisions/specs.md](decisions/specs.md#measurement-types)).
 
 - **Roles** are fields of the parameters whose type is `ledare.Net`, a net of
-  the fixture's testbench's own module, or `ledare.Source`, an independent
-  voltage source there (`roles.proto`); a role may be repeated, as
-  OperatingPoint's. The type reads a role through its fixture,
-  `fixture.net(parameters.output)` or `fixture.source(parameters.source)`, which
-  refuse a name that the fixture doesn't have of the role's kind, and the
-  program refuses an instance whose singular role is unbound before it calls the
-  type. Never name a net by convention.
+  the fixture's testbench's own module, `ledare.Source`, an independent voltage
+  source there, or `ledare.Probe`, a net inside the block under test by its
+  path, `DUT.tail` (`roles.proto`); a role may be repeated, as OperatingPoint's.
+  The type reads a role through its fixture, `fixture.net(parameters.output)`,
+  `fixture.source(parameters.source)` or `fixture.probe(probe)`, which refuse a
+  name that the fixture doesn't have of the role's kind, and the program refuses
+  an instance whose singular role is unbound before it calls the type. A probe
+  the type saves (`Simulation.probes`), reads where `fixture.probe(probe)` finds
+  it, `result.v(probed.net, inside=probed.inside)`, as the simulator walks to
+  it, and gives by its path inside its instance, `probed.name`, `tail`, beside
+  the nets' figures of its kind. Never name a net by convention.
 
-- **The fixture** is the testbench as built (`Fixture.testbench`, a `Block`).
-  What the type needs of its values it reads through a role: AmplifierSwing
-  sweeps about its source's DC value, which the fixture set, rather than taking
-  the common mode again as a parameter. The fixture and the condition's PDK are
-  the call's own: the program lowers the simulations from its own, so what a
-  type does to its views, or keeps of them, reaches no request.
+- **The fixture** is the testbench as built (`Fixture.testbench`, a `Block`),
+  and its condition's PDK (`Fixture.pdk`), on which its SPICE text, an extracted
+  block's, is read, at a plan and at an extraction. What the type needs of its
+  values it reads through a role: AmplifierSwing sweeps about its source's DC
+  value, which the fixture set, rather than taking the common mode again as a
+  parameter. The fixture and the condition's PDK are the call's own: the program
+  lowers the simulations from its own, so what a type does to its views, or
+  keeps of them, reaches no request.
 
 - **`plan`** gives the simulations of its fixture at the condition that it is
   given: a `Simulation` of analyses, each the framework's `Op`, `Dc`, `Ac` or

@@ -144,9 +144,10 @@ message Element {
 message Dut {}
 
 // A source's DC value, and its AC analysis's magnitude where it drives one,
-// in V for a voltage source and A for a current source; and its waveform in
-// a transient analysis where it has one, as circuit.proto's SourceValue
-// holds a source's.
+// in V for a voltage source and A for a current source, that drive's phase,
+// an angle, where it isn't 0, as a differential pair's negative input is
+// driven at 180 degrees; and its waveform in a transient analysis where it
+// has one, as circuit.proto's SourceValue holds a source's.
 message Source {
   Expression dc = 1;
   Expression ac = 2;
@@ -155,6 +156,7 @@ message Source {
   oneof transient {
     Pulse pulse = 3;
   }
+  Expression ac_phase = 4;
 }
 
 // A pulse, `pulse(initial, pulsed, delay = ..., rise = ..., fall = ...,
@@ -393,6 +395,11 @@ message Expectation {
   // PDK's, by its name in ledare.Holds (ledare/spec/holds.proto),
   // `holds = "RESISTOR_SIZE"`; unset where it holds none.
   Reference holds = 10;
+  // Whether `value` reads a map of a measure's figures, written
+  // `each(headroom.voltages)`, each key's figure held to the limit as a
+  // measurement of its own, by the map's keys in their order, labelled by
+  // its key in the label's `{}`.
+  bool each = 11;
 }
 
 message Range {

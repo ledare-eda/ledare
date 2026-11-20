@@ -91,11 +91,19 @@ area is in `requirements/sky130A.txtpb`. The bandwidth and the offset's limit
 are derived. How the tests measure stays in the spec: the conditions, the inputs
 at half the supply, the settling in half a clock period, the supply current
 within 12.5 % of the bias's, the bias nodes between ground and the supply, the
-50 samples, and the gradients' tenth of the offset budget. The bench,
-`resistor_preamp_bench.py`, is the preamplifier's with the bias nodes probed;
-its fixtures, its preparations and its readers stand apart, as
-`docs/decisions/specs.md` ("A bench holds its fixtures, its preparations and its
-readers apart, ...") asks.
+50 samples, and the gradients' tenth of the offset budget.
+
+`resistor_preamp.bench` and `resistor_preamp.spec` are its bench and spec, as
+data ([bench_format.md](../../docs/bench_format.md)), which the runner checks
+the block against: the preamplifier's ([preamp.bench](../preamp/preamp.bench))
+with its bias nodes read through probes, `DUT.tail` and `DUT.ref`, beside ibias:
+an OperatingPoint of them, which the bias headroom's test holds each of within
+the supply, `between(each(headroom.voltages), ...)`, and the InputRecovery's
+least and greatest of each over its transient, `each(recovery.least)` and
+`each(recovery.greatest)`, by their names in the labels, `tail_voltage` and
+`tail_recovery_min`. Before the switch, the runner's check on sky130A, before
+layout and after it, was its Python check's, record by record
+([proposals/measurements.md](../../docs/proposals/measurements.md), step 6).
 
 ## Verification
 
@@ -516,8 +524,8 @@ block with a differential pair at its inputs declares its steered states, ..."):
 held apart, 100.0 % of the pair's current, 0.398 mA, runs through one side at
 its most even (the replica, `M6`/`M7`, whose gates are on the inputs too but
 whose drains are joined, isn't a pair). They are the typical state's testbench
-with its inputs' DC values moved (`PreampBench.testbench(held=...)`), so they
-share its simulator sessions: 50 for the three states, where a testbench of
+with its inputs' DC values moved (`testbench(bench().inputs, held = ...)`), so
+they share its simulator sessions: 50 for the three states, where a testbench of
 their own took 25 more. The steered states put the most through the outputs'
 wires and `vdd`'s landings, the state with the inputs equal through `vss`'s and
 `vdd`'s run and straps (below). The tail's current, eight times the bias

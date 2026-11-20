@@ -10,10 +10,10 @@ spec's class that `ledare/spec/data_spec.py` makes of it; a sweep runs its tests
 for each variant as its check does
 ([sweeps.md, A spec of data](sweeps.md#a-spec-of-data)). A block names its files
 in `ledare_block`'s `spec`, `spec_of_data(...)` (below). The OTA's, the voltage
-divider's, the current mirror's, the RC low-pass's, the power switch's and the
-folded cascode's are data, and every other block's bench and spec are Python
-([simulations.md](simulations.md)) until its port, which checks its spec of data
-beside its Python spec until its switch
+divider's, the current mirror's, the RC low-pass's, the power switch's, the
+folded cascode's and the preamplifiers' are data, and every other block's bench
+and spec are Python ([simulations.md](simulations.md)) until its port, which
+checks its spec of data beside its Python spec until its switch
 ([A port, until its switch](#a-port-until-its-switch)). The OTA's are the
 example, with the divider's
 ([voltage_divider.bench](../blocks/voltage_divider/voltage_divider.bench),
@@ -27,12 +27,17 @@ the RC low-pass's ([rc_lowpass.bench](../blocks/rc_lowpass/rc_lowpass.bench),
 type of its own and holds a gain in V/V to limits in dB, the power switch's
 ([power_switch.bench](../blocks/power_switch/power_switch.bench),
 [power_switch.spec](../blocks/power_switch/power_switch.spec)), whose gate a
-pulse drives ([A source's waveform](#a-sources-waveform)), and the folded
-cascode's
+pulse drives ([A source's waveform](#a-sources-waveform)), the folded cascode's
 ([folded_cascode.bench](../blocks/folded_cascode/folded_cascode.bench),
 [folded_cascode.spec](../blocks/folded_cascode/folded_cascode.spec)), whose
-settling step its type drives and whose activity states its most step:
-[ota.bench](../blocks/ota/ota.bench), [ota.spec](../blocks/ota/ota.spec) and
+settling step its type drives and whose activity states its most step, and the
+resistor-load preamplifier's
+([resistor_preamp.bench](../blocks/resistor_preamp/resistor_preamp.bench),
+[resistor_preamp.spec](../blocks/resistor_preamp/resistor_preamp.spec)), whose
+inputs two sources drive 180° apart, `ac_phase`, and which bounds the nets
+inside its instance that a probe reads, each key of a map,
+`each(recovery.least)`: [ota.bench](../blocks/ota/ota.bench),
+[ota.spec](../blocks/ota/ota.spec) and
 [ota_low_offset.spec](../blocks/ota/ota_low_offset.spec). The decisions are
 [decisions/specs.md, The format of benches and specs](decisions/specs.md#the-format-of-benches-and-specs).
 
@@ -48,7 +53,7 @@ and names follow Stick's rule
   `p().bias_current`, the block's parameters, `r().load`, its use's
   requirements, `condition().vdd`, the condition, `condition()["iin"]`, an axis
   of the block's own, and in a spec `bench().offset`, what its bench names,
-  `layout().area`, `process().threshold_gradient` and
+  `layout().area`, `layout().width`, `process().threshold_gradient` and
   `pdk().resistor_classes["poly_high"].sheet_resistance`, the PDK's descriptor.
 - A keyword stands before `=` inside a call: `ground = "vss"`.
 - Any other bare name is one that the file binds: a formula, `half_supply`, a
@@ -198,8 +203,9 @@ follower = fixture(
 
 - Each element of the drawing has one entry in `elements`, and each entry is
   drawn: `dut()`, the block under test, once, whose pins are its ports;
-  `vsource(dc, ac = ..., transient = ...)` and `isource(...)`, pins `p` and `n`,
-  in V and A, a waveform in a transient their fixture's
+  `vsource(dc, ac = ..., ac_phase = ..., transient = ...)` and `isource(...)`,
+  pins `p` and `n`, in V and A, the AC drive's phase an angle, `q("180 deg")`,
+  beside its magnitude alone, and a waveform in a transient their fixture's
   ([below](#a-sources-waveform)); `resistor`, `capacitor` and `inductor`, pins
   `a` and `b`, in ohm, F and H. The entries' order is the netlist's.
 - `ground` is a labelled net of the drawing, the circuit's ground.
@@ -271,8 +277,10 @@ parameters by keyword, each a field of its parameters message:
 
 - a role, a field of `ledare.Net` or `ledare.Source`, binds a labelled net, or a
   voltage source, of the fixture's drawing by its name, `output = "out"`, or by
-  a list of names where it is repeated, `currents = ["VDD"]`; every role is
-  bound;
+  a list of names where it is repeated, `currents = ["VDD"]`, and one of
+  `ledare.Probe` a net inside the block under test by its path,
+  `probes = ["DUT.tail"]`, whose figure the type gives by its path inside the
+  instance, `voltages["tail"]` (`X1.mid` of `DUT.X1.mid`); every role is bound;
 - a quantity is an expression of its field's dimension, a number of `1`, a bool
   `True` or `False`, a string a string;
 - `at = pvt(corner = "tt", temperature = 27, supply = 1.0)` measures at that
@@ -336,7 +344,13 @@ spec(
   `supply_current.currents["VDD"]`; a population through a statistic,
   `3 * sigma(offsets.offset)`, `abs(mean(offsets.offset))`,
   `threshold_sensitivity(cases.offset)`; and the framework's `layout().area`,
-  `process().threshold_gradient` and `process().current_factor_gradient`.
+  `layout().width`, `process().threshold_gradient` and
+  `process().current_factor_gradient`.
+- A map of a measure's figures that the report names apart is
+  `each(headroom.voltages)`, the expectation's whole value, each key's figure
+  held to the limit as a measurement of its own, in the map's keys' order,
+  labelled by its key in the label's `{}`:
+  `between(each(headroom.voltages), q("0 V"), condition().vdd, label = "{}_voltage")`.
 - A statistic reads one figure of its population, or an expression of its
   figures, which each sample or case gives a value of before the statistic takes
   them, as a Python spec's comprehension does:

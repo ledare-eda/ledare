@@ -85,20 +85,19 @@ impl First {
 
     /// A call of `id` on its type, of `call`, with its first round's
     /// parameters and fixture, added to `into`'s calls of its type, with
-    /// its fixture, and with the PDK where `pdk` says.
+    /// its fixture and the PDK: an extraction's too, as a fixture's SPICE
+    /// text, an extracted block's, is read on its PDK, where a probe finds
+    /// its net (protocol.proto, `Requests.pdk`).
     fn add(
         &self,
         into: &mut BTreeMap<String, protocol::Requests>,
         id: &str,
         call: Call,
-        pdk: bool,
     ) -> Result<(), String> {
         let (name, first) = self.call(id)?;
         let given = &self.calls[name];
         let requests = into.entry(name.to_string()).or_default();
-        if pdk {
-            requests.pdk = given.pdk.clone();
-        }
+        requests.pdk = given.pdk.clone();
         let fixture = given
             .fixtures
             .get(&first.fixture)
@@ -190,12 +189,7 @@ pub fn advances(
             stage: invocation.stages,
             ..Default::default()
         };
-        first.add(
-            &mut calls,
-            &invocation.id,
-            Call::Advance(Box::new(advance)),
-            true,
-        )?;
+        first.add(&mut calls, &invocation.id, Call::Advance(Box::new(advance)))?;
     }
     Ok(calls)
 }
@@ -462,12 +456,7 @@ pub fn extractions(
                     results: found,
                     ..Default::default()
                 };
-                first.add(
-                    &mut calls,
-                    &invocation.id,
-                    Call::Extract(Box::new(extract)),
-                    false,
-                )?;
+                first.add(&mut calls, &invocation.id, Call::Extract(Box::new(extract)))?;
             }
             Err(Unread::Data(why)) => refused.responses.push(protocol::Response {
                 id: invocation.id.clone(),

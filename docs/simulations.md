@@ -56,9 +56,8 @@ refuses them, as the inverter, which draws no current at rest but leakage, does
 (`no_operating_point`); and a block with a differential pair at its inputs marks
 the hooks that hold each input above the other, `steered=`, or refuses with
 `no_steering="why"`, as the double tail marks its activities of a large input of
-either sign, `@activity(steered="inp")` and `@activity(steered="inn")`, and the
-preamplifier its two DC states, `@operating_point(steered="inp")` and
-`steered="inn"` ([writing_a_block.md](writing_a_block.md#spec)).
+either sign, `@activity(steered="inp")` and `@activity(steered="inn")`
+([writing_a_block.md](writing_a_block.md#spec)).
 
 Each name declares one measurement, so a test that reads several declares a name
 for each, in any order, as the buffer's delays and its cycle's energy, each

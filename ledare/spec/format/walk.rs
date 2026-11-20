@@ -104,6 +104,7 @@ impl Walk<'_> {
                     | Some(element::Kind::CurrentSource(source)) => {
                         self.field(&mut source.dc);
                         self.field(&mut source.ac);
+                        self.field(&mut source.ac_phase);
                         match &mut source.transient {
                             Some(source::Transient::Pulse(pulse)) => {
                                 for value in [

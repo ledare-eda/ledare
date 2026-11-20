@@ -1,15 +1,18 @@
 """What the types that read a gain from an AC analysis share: the analysis
-that they plan and the response that they read of it, OpenLoopResponse's,
-LoopGain's and LowPassResponse's; and the figures that the first two
-report of the gain that each makes of that response, `GainFigures`
-(gain.proto).
+that they plan (`sweep`), the response of an output to one source that
+OpenLoopResponse, LoopGain and LowPassResponse read of it (`plan`,
+`response`), and the figures that they report of it, `GainFigures`
+(gain.proto) of the first two and a low-pass response's, of LowPassResponse
+and DifferentialLowPassResponse (`low_pass`).
 
 OpenLoopResponse and LoopGain differ in what fixture they measure, and so
 in how they make the gain of the response, which each type's `extract`
 states; everything else is here, once (decisions/specs.md, "A measurement
 type measures one thing of one kind of fixture; ..."). LowPassResponse
-reads its response as OpenLoopResponse does, and reports other figures of
-it (low_pass_response.py).
+reads its response as OpenLoopResponse does, and DifferentialLowPassResponse
+its own, of a pair of outputs per volt of a pair of sources' difference;
+both report a low-pass response's figures of it (low_pass_response.py,
+differential_low_pass_response.py).
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ from ledare import analysis
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.sim.simulator import Ac
 from ledare.spec.measurements.gain_pb2 import GainFigures
+from ledare.spec.measurements.low_pass_response_pb2 import LowPassResponseResult
 from ledare.spec.measurements.measurement_type import (
     Fixture,
     Results,
@@ -32,10 +36,25 @@ from ledare.spec.measurements.measurement_type import (
 from ledare.spec.measurements.roles_pb2 import Net, Source
 
 
+class AcSweep(Protocol):
+    """The AC analysis of a type that reads a gain from one: from `start`
+    to `stop`, `per_decade` points a decade."""
+
+    @property
+    def start(self) -> Quantity: ...
+
+    @property
+    def stop(self) -> Quantity: ...
+
+    @property
+    def per_decade(self) -> int: ...
+
+
 class AcParameters(Protocol):
-    """The parameters of a type that reads a gain from an AC analysis: its
-    roles, the output and the source that drives the analysis, and the
-    analysis, from `start` to `stop`, `per_decade` points a decade."""
+    """The parameters of a type that reads the gain of one output's
+    response to one source from an AC analysis: its roles, the output and
+    the source that drives the analysis, and the analysis, from `start` to
+    `stop`, `per_decade` points a decade, as `AcSweep`'s."""
 
     @property
     def output(self) -> Net: ...
@@ -58,6 +77,12 @@ def plan(parameters: AcParameters, fixture: Fixture) -> Simulation:
     it checks; raises ValueError for an analysis that can't run."""
     fixture.net(parameters.output)
     _magnitude(parameters, fixture)
+    return sweep(parameters)
+
+
+def sweep(parameters: AcSweep) -> Simulation:
+    """The AC analysis that `parameters` state; raises ValueError for one
+    that can't run."""
     start = value_in(parameters.start, "Hz")
     stop = value_in(parameters.stop, "Hz")
     if not 0 < start < stop:
@@ -90,6 +115,26 @@ def figures(
         return found
     found.unity_gain_frequency.CopyFrom(Quantity(value=unity_gain_hz, unit="Hz"))
     found.phase_margin.CopyFrom(Quantity(value=phase_margin_deg, unit="deg"))
+    return found
+
+
+def low_pass(
+    frequency: npt.NDArray[np.float64], response: npt.NDArray[np.complex128]
+) -> LowPassResponseResult:
+    """A low-pass response's figures: its magnitude at the lowest
+    frequency, the passband's gain, and the first frequency where it has
+    fallen 3 dB below that, interpolated in decibels against the
+    frequency's logarithm (`analysis.cutoff_frequency`), unset where it
+    doesn't fall so far, which an expectation that reads it records as its
+    error."""
+    found = LowPassResponseResult(
+        gain=Quantity(value=float(np.abs(response)[0]), unit="V/V")
+    )
+    try:
+        bandwidth_hz = analysis.cutoff_frequency(frequency, response)
+    except ValueError:
+        return found
+    found.bandwidth.CopyFrom(Quantity(value=bandwidth_hz, unit="Hz"))
     return found
 
 

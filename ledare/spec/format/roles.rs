@@ -75,6 +75,9 @@ pub enum Binds {
     Net,
     /// An element of the fixture of this kind.
     Element(ElementKind),
+    /// A net inside the block under test, by its path, the block's
+    /// element's name and the net's, `DUT.tail`.
+    Probe,
 }
 
 /// A role: the message whose full name marks a field of a type's parameters
@@ -95,6 +98,9 @@ impl Role {
             Binds::Element(kind) => {
                 format!("{} of the fixture, by its element's name", kind.what())
             }
+            Binds::Probe => {
+                "a net inside the block under test, by its path, as DUT.tail".to_string()
+            }
         }
     }
 }
@@ -111,6 +117,10 @@ pub const ROLES: &[Role] = &[
     Role {
         message: "ledare.Source",
         binds: Binds::Element(ElementKind::VoltageSource),
+    },
+    Role {
+        message: "ledare.Probe",
+        binds: Binds::Probe,
     },
 ];
 

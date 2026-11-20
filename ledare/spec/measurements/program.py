@@ -166,9 +166,13 @@ class _Given:
         self.own: dict[str, Fixture] = {}
 
     def _pdk(self) -> Pdk | None:
+        descriptor = self._descriptor()
+        return None if descriptor is None else Pdk(descriptor)
+
+    def _descriptor(self) -> pdk_pb2.Pdk | None:
         if self.descriptor is None:
             return None
-        return Pdk(pdk_pb2.Pdk.FromString(self.descriptor))
+        return pdk_pb2.Pdk.FromString(self.descriptor)
 
     def _fixture(self, name: str) -> protocol_pb2.Fixture:
         if name not in self.fixtures:
@@ -176,13 +180,14 @@ class _Given:
         return self.fixtures[name]
 
     def view(self, name: str) -> Fixture:
-        """A view of fixture `name` for a call's type, its own."""
-        return fixture_of(self._fixture(name))
+        """A view of fixture `name` for a call's type, its own, on a PDK
+        of its own."""
+        return fixture_of(self._fixture(name), self._descriptor())
 
     def lowered_from(self, name: str) -> Fixture:
         """The program's own fixture `name`, which it lowers from."""
         if name not in self.own:
-            self.own[name] = fixture_of(self._fixture(name))
+            self.own[name] = fixture_of(self._fixture(name), self._descriptor())
         return self.own[name]
 
     def conditions(

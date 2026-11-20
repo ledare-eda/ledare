@@ -143,6 +143,10 @@ pub fn built(
                 if let Some(ac) = source.ac.as_option() {
                     given.ac_magnitude = value(ac, unit, "AC magnitude")?;
                 }
+                // In degrees, as circuit.proto's SourceValue holds it.
+                if let Some(phase) = source.ac_phase.as_option() {
+                    given.ac_phase_degrees = value(phase, "deg", "AC phase")?;
+                }
                 // As parts.py's `pulse` makes one, each figure in its field.
                 match &source.transient {
                     Some(source::Transient::Pulse(pulse)) => {

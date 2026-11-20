@@ -1607,14 +1607,137 @@ fn a_types_description_states_the_roles_of_its_parameters() {
     );
     assert_eq!(
         with(vec![role("inp", "Element", false), role("held", "Net", false)]),
-        Some("amplifier_offset's role inp is a ledare.Element, which the format's checker doesn't recognize: it recognizes ledare.Net and ledare.Source".to_string())
+        Some("amplifier_offset's role inp is a ledare.Element, which the format's checker doesn't recognize: it recognizes ledare.Net, ledare.Source and ledare.Probe".to_string())
+    );
+}
+
+#[test]
+fn a_probe_binds_a_net_inside_the_block_under_test() {
+    // By its path, the block's element's name and the net's; the net
+    // inside the block the type's program finds, which the checker can't.
+    let levels = "operating_point(buffer, voltages = [\"out\"], currents = [\"VDD\", \"VIN\"])";
+    let probed = |probes: &str| {
+        bench_with(
+            levels,
+            &format!(
+                "operating_point(buffer, voltages = [\"out\"], currents = [\"VDD\", \"VIN\"], probes = {probes})"
+            ),
+        )
+    };
+    assert_eq!(probed("[\"DUT.mid\"]"), Vec::<String>::new());
+    // Its voltage is the instance's by its path inside the instance,
+    // beside the nets', a net's name that holds a dot whole.
+    let level = "within(levels.voltages[\"out\"]";
+    let with_probe = |probe: &str, read: &str| {
+        let bench = replaced(
+            BENCH,
+            levels,
+            &format!(
+                "operating_point(buffer, voltages = [\"out\"], currents = [\"VDD\", \"VIN\"], probes = [\"{probe}\"])"
+            ),
+        );
+        diagnostics(&bench, &replaced(SPEC, level, read))
+    };
+    assert_eq!(
+        with_probe("DUT.mid", "within(levels.voltages[\"mid\"]"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        with_probe("DUT.mid", "within(levels.voltages[\"tail\"]"),
+        ["spec:23:24: levels.voltages has no \"tail\": its instance reads voltages of out and mid"]
+    );
+    assert_eq!(
+        with_probe("DUT.R1.b", "within(levels.voltages[\"R1.b\"]"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        with_probe("DUT.R1.b", "within(levels.voltages[\"b\"]"),
+        ["spec:23:24: levels.voltages has no \"b\": its instance reads voltages of out and R1.b"]
+    );
+    assert_eq!(
+        probed("[\"mid\"]"),
+        [
+            "bench:55:100: mid isn't a net inside buffer's block under test, where probes binds a net inside the block under test, by its path, as DUT.tail: its block under test is DUT"
+        ]
+    );
+    assert_eq!(
+        probed("[\"VIN.p\"]"),
+        [
+            "bench:55:100: VIN.p isn't a net inside buffer's block under test, where probes binds a net inside the block under test, by its path, as DUT.tail: its block under test is DUT"
+        ]
+    );
+}
+
+#[test]
+fn each_reads_a_map_of_a_measures_figures_apart() {
+    // Each key's figure held to the limit, as a measurement of its own
+    // labelled by its key in the label's {}.
+    let level =
+        "within(levels.voltages[\"out\"], condition().vdd / 2, r().max_offset, label = \"level\")";
+    let with = |expectation: &str| spec_with(level, expectation);
+    assert_eq!(
+        with("between(each(levels.voltages), q(\"0 V\"), condition().vdd, label = \"{}_voltage\")"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        with("between(each(levels.voltages), q(\"0 V\"), condition().vdd, label = \"voltage\")"),
+        [
+            "spec:23:83: voltage: each(...)'s expectations are each labelled by its key in the label's {}, once, as \"{}_voltage\""
+        ]
+    );
+    assert_eq!(
+        with("at_most(each(levels.voltages[\"out\"]), condition().vdd, label = \"{}_voltage\")"),
+        [
+            "spec:23:30: levels.voltages[\"out\"] is no map of quantities, which each(...) reads a map of a measure's figures by its path, as each(headroom.voltages)"
+        ]
+    );
+    assert_eq!(
+        with("at_most(each(levels.voltages), q(\"1 A\"), label = \"{}_voltage\")"),
+        [
+            "spec:23:48: {}_voltage's value is in V and its limit in A, two dimensions: hold a figure to a limit of its own dimension"
+        ]
+    );
+    // It prints as it is written, and reads back.
+    let spec = replaced(
+        SPEC,
+        level,
+        "between(each(levels.voltages), q(\"0 V\"), condition().vdd, label = \"{}_voltage\")",
+    );
+    let formatted = crate::format(&spec, File::Spec).expect("formats");
+    assert!(
+        formatted.contains(
+            "between(each(levels.voltages), q(\"0 V\"), condition().vdd, label = \"{}_voltage\")"
+        ),
+        "{formatted}"
+    );
+    let read = read_spec(&formatted).expect("reads");
+    assert!(read.tests[0].expectations[3].each);
+}
+
+#[test]
+fn a_sources_ac_phase_is_an_angle_of_its_ac_drive() {
+    let vin = "\"VIN\": vsource(condition().vdd / 2, ac = q(\"1 V\")),";
+    let with = |source: &str| bench_with(vin, source);
+    assert_eq!(
+        with("\"VIN\": vsource(condition().vdd / 2, ac = q(\"1 V\"), ac_phase = q(\"180 deg\")),"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        with("\"VIN\": vsource(condition().vdd / 2, ac = q(\"1 V\"), ac_phase = q(\"180 V\")),"),
+        ["bench:17:71: VIN's AC phase is of dimension rad, and this is in V"]
+    );
+    assert_eq!(
+        with("\"VIN\": vsource(condition().vdd / 2, ac_phase = q(\"180 deg\")),"),
+        [
+            "bench:17:56: VIN has an AC phase and no AC magnitude: give ac = ..., the drive whose phase it is"
+        ]
     );
 }
 
 #[test]
 fn the_roles_are_recognized_by_their_full_names() {
     let names: Vec<&str> = ROLES.iter().map(|role| role.message).collect();
-    assert_eq!(names, ["ledare.Net", "ledare.Source"]);
+    assert_eq!(names, ["ledare.Net", "ledare.Source", "ledare.Probe"]);
     assert!(crate::role("ledare.Net").is_some());
     assert!(crate::role("ledare.format_test.Net").is_none());
 }
@@ -2344,6 +2467,7 @@ fn a_types_description_reads_into_its_type() {
         (6, Varint(1)),
         (7, encoded("voltages", "ledare.Net", true)),
         (7, encoded("currents", "ledare.Source", true)),
+        (7, encoded("probes", "ledare.Probe", true)),
         // A field that a newer description adds is skipped.
         (99, Varint(7)),
     ]);
@@ -2365,6 +2489,7 @@ fn a_types_description_reads_into_its_type() {
     let roles = vec![
         role("voltages", "Net", true),
         role("currents", "Source", true),
+        role("probes", "Probe", true),
     ];
     assert_eq!(read.roles, roles);
     // As the library's description of the type gives it.

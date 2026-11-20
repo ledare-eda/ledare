@@ -652,6 +652,45 @@ fn a_sources_pulse_is_built_as_parts_py_makes_one() {
 }
 
 #[test]
+fn a_sources_ac_phase_reaches_its_value_in_degrees() {
+    // As circuit.proto's SourceValue holds it, of a quantity of an angle in
+    // any unit of it: a differential pair's negative input's 180 degrees.
+    let phased = |phase: &str| {
+        let pool = pool();
+        let messages = messages(&pool);
+        let given = r#""VIN": vsource(condition().vdd / 2, ac = q("1 V"))"#;
+        assert!(BENCH.contains(given));
+        let bench = read_bench(&BENCH.replace(
+            given,
+            &format!(r#""VIN": vsource(condition().vdd / 2, ac = q("1 V"), ac_phase = {phase})"#),
+        ))
+        .expect("the bench reads");
+        let none = BTreeMap::new();
+        let formulas = no_formulas();
+        let values = Values::new(&formulas, "test.bench");
+        let at = condition("tt", 0.9);
+        let scope = Scope {
+            messages: &messages,
+            condition: &at,
+            vdd: at.vdd(&pdk()).expect("a supply"),
+            local: &none,
+            formulas: &values,
+            block: None,
+        };
+        let found = built(&bench.fixtures[0], &scope, &dut(), "test.bench").expect("it builds");
+        let package = found.testbench.as_option().expect("a package");
+        let netlist = netlist(&package.modules[1]);
+        let Some(device::Kind::VoltageSource(vin)) = &netlist.devices[2].kind else {
+            panic!("VIN is no voltage source");
+        };
+        let value = vin.value.as_option().expect("its value").clone();
+        (value.ac_magnitude, value.ac_phase_degrees)
+    };
+    assert_eq!(phased(r#"q("180 deg")"#), (1.0, 180.0));
+    assert_eq!(phased(r#"q("0.5 rad")"#).1, 0.5_f64.to_degrees());
+}
+
+#[test]
 fn a_testbench_is_named_by_its_content() {
     let at = condition("tt", 0.9);
     assert_eq!(follower(&at), follower(&at));

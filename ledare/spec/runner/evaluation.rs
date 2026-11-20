@@ -27,6 +27,7 @@ use buffa::{EnumValue, Enumeration, MessageField};
 use expectations::estimates::{Estimate, Refusal};
 use expectations::gradients::{COUNT, sensitivity};
 use expectations::recording::Expectation as Stated;
+use expectations::several::{Bound, Each, Expectations, Fault, Offered, PerKey, Stated as Several};
 use expectations::statistics::{mean, samples, sigma};
 use expectations::values::Given;
 use holds_rust_proto::ledare::Holds;
@@ -150,10 +151,12 @@ impl Evaluation<'_> {
         };
         for stated in &test.expectations {
             match at.expectation(stated) {
-                Ok(mut measurement) => {
-                    measurement.test = format!("test_{}", test.name);
-                    measurement.condition = MessageField::some(condition.recorded(vdd));
-                    recorded.measurements.push(measurement);
+                Ok(measurements) => {
+                    for mut measurement in measurements {
+                        measurement.test = format!("test_{}", test.name);
+                        measurement.condition = MessageField::some(condition.recorded(vdd));
+                        recorded.measurements.push(measurement);
+                    }
                 }
                 Err(why) => {
                     recorded.error = Some(why);
@@ -190,29 +193,21 @@ impl Reading<'_> {
         }
     }
 
-    /// The measurement that `stated` records: its value held to its limit,
-    /// each evaluated, the value first, as a Python test states its value
-    /// before its limit; or why it can't be.
-    fn expectation(&self, stated: &Expectation) -> Result<Measurement, String> {
+    /// The measurements that `stated` records: its value held to its
+    /// limit, each evaluated, the value first, as a Python test states its
+    /// value before its limit, one measurement, or one of each key's figure
+    /// of a map that its value reads, `each(...)`; or why it can't be.
+    fn expectation(&self, stated: &Expectation) -> Result<Vec<Measurement>, String> {
+        if stated.each {
+            return self.each(stated);
+        }
         let value = self.figure(&stated.value, true)?;
         let given = match value {
             Figure::Estimate(estimate) => Given::Statistic(estimate.0),
             other => Given::Quantity(other.quantity().expect("a number or a quantity")),
         };
         let at = |why: String| self.at(stated, &why);
-        // What the limit holds, by its name in `ledare.Holds`, which the
-        // checker held it to.
-        let holds = match stated.holds.as_option() {
-            None => EnumValue::from(Holds::HOLDS_UNSPECIFIED),
-            Some(holds) => {
-                EnumValue::from(Holds::from_proto_name(&holds.name).ok_or_else(|| {
-                    at(format!(
-                        "{:?} is no guideline that a limit holds",
-                        holds.name
-                    ))
-                })?)
-            }
-        };
+        let holds = self.holds(stated)?;
         let expectation = Stated::new(&stated.label, false, vec![(String::new(), given)], holds)
             .map_err(|refusal| at(refusal.to_string()))?;
         let made = match &stated.limit {
@@ -241,7 +236,100 @@ impl Reading<'_> {
             None => return Err(at(format!("{} states no limit", stated.label))),
         }
         .map_err(|refusal| at(refusal.to_string()))?;
-        made.record().map_err(|error| at(error.to_string()))
+        made.record()
+            .map(|measurement| vec![measurement])
+            .map_err(|error| at(error.to_string()))
+    }
+
+    /// What `holds` names of `stated`'s, a guideline of the PDK's by its
+    /// name in `ledare.Holds`, which the checker held it to.
+    fn holds(&self, stated: &Expectation) -> Result<EnumValue<Holds>, String> {
+        match stated.holds.as_option() {
+            None => Ok(EnumValue::from(Holds::HOLDS_UNSPECIFIED)),
+            Some(holds) => Holds::from_proto_name(&holds.name)
+                .map(EnumValue::from)
+                .ok_or_else(|| {
+                    self.at(
+                        stated,
+                        &format!("{:?} is no guideline that a limit holds", holds.name),
+                    )
+                }),
+        }
+    }
+
+    /// The measurements that `stated`, whose value reads a map of a
+    /// measure's figures, `each(...)`, records: each key's figure held to
+    /// the limit as a measurement of its own, labelled by its key in the
+    /// label's `{}`, in the keys' order, as spec.py's `each` records a
+    /// mapping that a Python spec sorted (`several::Expectations`).
+    fn each(&self, stated: &Expectation) -> Result<Vec<Measurement>, String> {
+        let at = |why: String| self.at(stated, &why);
+        let converted = spec_format::tree(&stated.value, true)
+            .map_err(|_| at("each(...) reads a map of a measure's figures".to_string()))?;
+        let Node::Name(path) = &converted.tree.node else {
+            return Err(at(
+                "each(...) reads a map of a measure's figures".to_string()
+            ));
+        };
+        let [root, rest @ ..] = path.as_slice() else {
+            return Err(at(
+                "each(...) reads a map of a measure's figures".to_string()
+            ));
+        };
+        let id = format!("{}/{}/{root}/0", self.test.name, self.index);
+        let entries = self
+            .evaluation
+            .extracted
+            .entries(&id, root, rest)
+            .map_err(&at)?;
+        let (keys, values): (Vec<String>, Vec<Several>) = entries
+            .into_iter()
+            .map(|(key, value)| {
+                (
+                    key,
+                    Several::One(Offered::Given(Given::Quantity(quantity(&value)))),
+                )
+            })
+            .unzip();
+        let fault = |fault: Fault| at(fault.to_string());
+        let each = Each::new(Some(keys), 0, values).map_err(fault)?;
+        let expectations =
+            Expectations::new(&each, &stated.label, self.holds(stated)?).map_err(fault)?;
+        let same = |bound: Quantity| PerKey::Same(Bound::Quantity(bound));
+        let made = match &stated.limit {
+            Some(expectation::Limit::AtLeast(limit)) => {
+                expectations.at_least(&same(self.limit(limit)?))
+            }
+            Some(expectation::Limit::AtMost(limit)) => {
+                expectations.at_most(&same(self.limit(limit)?))
+            }
+            Some(expectation::Limit::Between(range)) => expectations.between(
+                &same(self.limit(&range.low)?),
+                &same(self.limit(&range.high)?),
+            ),
+            Some(expectation::Limit::Within(tolerance)) => expectations.within(
+                &same(self.limit(&tolerance.target)?),
+                &same(self.limit(&tolerance.tolerance)?),
+            ),
+            Some(expectation::Limit::WithinRelative(tolerance)) => {
+                let target = same(self.limit(&tolerance.target)?);
+                let fraction = match self.figure(&tolerance.tolerance, false)? {
+                    Figure::Number(fraction) => fraction,
+                    Figure::Quantity(fraction) => {
+                        value_in(&fraction, "1", "a relative tolerance").map_err(&at)?
+                    }
+                    Figure::Estimate(_) => {
+                        return Err(at("a relative tolerance is a number".to_string()));
+                    }
+                };
+                expectations.within_relative(&target, &PerKey::Same(fraction), |found| Ok(*found))
+            }
+            None => return Err(at(format!("{} states no limit", stated.label))),
+        }
+        .map_err(fault)?;
+        made.iter()
+            .map(|made| made.record().map_err(|error| at(error.to_string())))
+            .collect()
     }
 
     /// A limit's bound, `expression`, a quantity.

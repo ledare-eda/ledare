@@ -1,0 +1,34 @@
+// The parameters of the measurement type DifferentialLowPassResponse
+// (differential_low_pass_response.py), whose result is LowPassResponse's,
+// LowPassResponseResult (low_pass_response.proto).
+
+syntax = "proto3";
+
+package ledare.measurements;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/spec/measurements/roles.proto";
+
+// Of a fixture that drives a low-pass circuit differentially, from a pair
+// of AC sources 180 degrees apart, and reads it from a pair of outputs, as
+// a fully differential amplifier's inputs and outputs, whose response is
+// the outputs' difference per volt of the sources' difference. A fixture
+// driven and read at one source and one output is LowPassResponse's
+// (low_pass_response.proto).
+message DifferentialLowPassResponseParameters {
+  // The outputs, whose voltages' difference, `positive_output`'s less
+  // `negative_output`'s, is the response.
+  ledare.Net positive_output = 1;
+  ledare.Net negative_output = 2;
+  // The voltage sources that drive the AC analysis, `positive_source` at
+  // phase 0 and `negative_source` at 180 degrees, so that the excitation,
+  // the difference of their phasors, is the sum of their AC magnitudes.
+  ledare.Source positive_source = 3;
+  ledare.Source negative_source = 4;
+  // The AC analysis: from `start`, in the passband, where the gain is
+  // read, to `stop`, past where it has fallen 3 dB, `per_decade` points a
+  // decade.
+  ledare.Quantity start = 5 [(ledare.dimension) = "Hz"];
+  ledare.Quantity stop = 6 [(ledare.dimension) = "Hz"];
+  int32 per_decade = 7;
+}

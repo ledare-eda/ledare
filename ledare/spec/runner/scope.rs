@@ -4,7 +4,7 @@
 //! number, read from the binary messages that the block's Python writes
 //! (ledare/spec/dut); the condition's figures, `condition().vdd`; of a
 //! spec's expectations, the framework's figures that its Python wrote of the
-//! block, `layout().area` and `process().threshold_gradient`, and the PDK's
+//! block, `layout().area`, `layout().width` and `process().threshold_gradient`, and the PDK's
 //! descriptor, `pdk().resistor_classes["poly_high"].sheet_resistance`; the
 //! condition's axes of the block's own, `condition()["iin"]`; a fixture's
 //! own parameters; and the file's formulas, each evaluated once a condition,
@@ -23,7 +23,7 @@ use std::sync::{Arc, OnceLock};
 use buffa::Message;
 use buffa_descriptor::generated::descriptor::field_descriptor_proto::Type;
 use buffa_descriptor::generated::descriptor::{DescriptorProto, FieldDescriptorProto};
-use buffa_descriptor::reflect::{DynamicMessage, ReflectMessage, Value as Field};
+use buffa_descriptor::reflect::{DynamicMessage, MapKey, ReflectMessage, Value as Field};
 use buffa_descriptor::{DescriptorPool, FieldDescriptor, FieldKind, ScalarType, SingularKind};
 use quantity::evaluator::{Value, check, evaluate};
 use quantity_rust_proto::ledare::Quantity;
@@ -130,6 +130,31 @@ pub fn read(
     root: &str,
     path: &[String],
 ) -> Result<(Value, bool), String> {
+    match walk(pool, message, root, path)? {
+        Walked::Figure(value, number, _) => Ok((value, number)),
+        Walked::Message(_, named) => Err(format!(
+            "{named} is a message, of which an expression reads a figure"
+        )),
+    }
+}
+
+/// Where a path leads through a message, as `read` walks it: a figure,
+/// whether it is a number's, and its name; or a message that isn't a
+/// quantity, by its name, where the path ends at one, the message that
+/// holds the map that `entries` reads.
+enum Walked<'m> {
+    Figure(Value, bool, String),
+    Message(&'m DynamicMessage, String),
+}
+
+/// The walk of `path` through `message`, which `root` names, that `read`
+/// and `entries` share (`Walked`).
+fn walk<'m>(
+    pool: &DescriptorPool,
+    message: &'m DynamicMessage,
+    root: &str,
+    path: &[String],
+) -> Result<Walked<'m>, String> {
     let mut current = message;
     let mut named = root.to_string();
     let mut parts = path.iter().peekable();
@@ -212,7 +237,7 @@ pub fn read(
                     } else {
                         length_of(found, &named)
                     };
-                    return value.map(|value| (value, false));
+                    return value.map(|value| Walked::Figure(value, false, named));
                 }
                 current = found;
             }
@@ -232,9 +257,10 @@ pub fn read(
                             | ScalarType::Sfixed64
                     );
                 let unit = if length { "nm" } else { "1" };
-                return number(found, scalar, || default_of(pool, &owner, field))
-                    .map(|value| (Value::new(value, unit), !length))
-                    .ok_or_else(|| format!("{named} is no number, which an expression reads"));
+                let Some(value) = number(found, scalar, || default_of(pool, &owner, field)) else {
+                    return Err(format!("{named} is no number, which an expression reads"));
+                };
+                return Ok(Walked::Figure(Value::new(value, unit), !length, named));
             }
             _ => {
                 return Err(format!(
@@ -243,9 +269,57 @@ pub fn read(
             }
         }
     }
-    Err(format!(
-        "{named} is a message, of which an expression reads a figure"
-    ))
+    Ok(Walked::Message(current, named))
+}
+
+/// Each figure of the map of quantities that `path` names of `message`,
+/// whose root is `root`, by its key, in the keys' order, which a Python
+/// spec sorts a map's items in, by their code points, as its strings' bytes
+/// sort (decisions/specs.md, "A spec reads a result's map in an order that
+/// it states, ..."): the map that an expectation's value `each(...)` reads,
+/// none where it isn't set, the message that holds it walked to as `read`
+/// walks a path, through maps' values and named elements too
+/// (`groups["bias"].voltages`), and each figure read as `read` reads it by
+/// its key.
+pub fn entries(
+    pool: &DescriptorPool,
+    message: &DynamicMessage,
+    root: &str,
+    path: &[String],
+) -> Result<Vec<(String, Value)>, String> {
+    let Some((last, inner)) = path.split_last() else {
+        return Err(format!(
+            "{root} is a message, of which each(...) reads a map"
+        ));
+    };
+    let (current, named) = match walk(pool, message, root, inner)? {
+        Walked::Message(current, named) => (current, named),
+        Walked::Figure(_, _, named) => {
+            return Err(format!("{named} is a figure, which holds no map {last}"));
+        }
+    };
+    let descriptor = current.message_descriptor();
+    let Some(field) = descriptor.field_by_name(last) else {
+        return Err(format!("{named} has no field {last}"));
+    };
+    let keys: Vec<String> = match current.field_by_number(field.number()) {
+        Some(Field::Map(map)) => map
+            .iter()
+            .filter_map(|(key, _)| match key {
+                MapKey::String(key) => Some(key.clone()),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    let mut found = Vec::with_capacity(keys.len());
+    for key in keys {
+        let mut keyed = path.to_vec();
+        keyed.push(format!("[{key}]"));
+        let (value, _) = read(pool, message, root, &keyed)?;
+        found.push((key, value));
+    }
+    Ok(found)
 }
 
 /// The key that `part`, a path's part, names, `[VDD]` of `currents["VDD"]`
@@ -506,13 +580,18 @@ impl Scope<'_> {
                     ));
                 };
                 match (root.as_str(), rest) {
-                    (LAYOUT, [field]) if field == "area" => {
+                    (LAYOUT, [field]) if field == "area" || field == "width" => {
                         let module = block
                             .report
                             .as_option()
                             .map_or("the block", |report| report.module.as_str());
+                        let found = if field == "area" {
+                            block.area.as_option()
+                        } else {
+                            block.width.as_option()
+                        };
                         quantity(given(
-                            block.area.as_option(),
+                            found,
                             &format!(
                                 "{module} has no layout generator, so its spec can't measure its layout"
                             ),
