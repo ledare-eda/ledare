@@ -130,7 +130,6 @@ def _cpu_deadline(seconds: int) -> Iterator[None]:
 # their diagrams to, and of the resistor preamplifier, which has no diagram
 # yet, whose picture stick_pictures_normal_form_test probes.
 GENERATORS = {
-    "folded_cascode": "folded_cascode.folded_cascode_layout:folded_cascode_layout",
     "resistor_preamp": "resistor_preamp.resistor_preamp_layout:resistor_preamp_layout",
 }
 
@@ -142,6 +141,7 @@ SCHEMATICS = {
     "current_dac": "current_dac.current_dac:current_dac",
     "current_mirror": "current_mirror.current_mirror:current_mirror",
     "double_tail": "double_tail.double_tail:double_tail",
+    "folded_cascode": "folded_cascode.folded_cascode:folded_cascode",
     "inverter": "inverter.inverter:inverter",
     "miller_ota": "miller_ota.miller_ota:miller_ota",
     "mirror_bank": "mirror_bank.mirror_bank:mirror_bank",

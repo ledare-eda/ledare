@@ -327,11 +327,12 @@ sweeps, even though the blocks’ declared targets still work:
 - **Counts named by a picture or a diagram:** the mirror bank's stick diagram
   requires four reference fingers, one per place, the current DAC's four
   reference fingers and two of each LSB switch, and the preamplifier's eight
-  fingers of each input transistor (`require`); the folded cascode and
-  resistor-load preamplifier reject unsupported finger counts in `drawable`. The
-  resistor-load preamplifier also fixes its tail ratio and requires at least two
-  strips per load. These are restrictions of the blocks' pictures and diagrams,
-  not a native-placement limit. [Mirror bank][mirror-bank],
+  fingers of each input transistor, and the folded cascode's the parameter
+  file's counts of every device (`require`); the resistor-load preamplifier
+  rejects unsupported finger counts in `drawable`. The resistor-load
+  preamplifier also fixes its tail ratio and requires at least two strips per
+  load. These are restrictions of the blocks' pictures and diagrams, not a
+  native-placement limit. [Mirror bank][mirror-bank],
   [current DAC][current-dac], [preamplifier][preamp],
   [folded cascode][folded-cascode] and [resistor preamp][resistor-preamp]
   contain the guards. A collector of one side of a bundle
@@ -447,7 +448,7 @@ implemented.
 [estimates-decisions]: decisions/pdks_and_tools.md#estimates
 [feedback]: proposals/framework_feedback.md
 [fingers]: ../ledare/layout/fingers.py
-[folded-cascode]: ../blocks/folded_cascode/folded_cascode_layout.py
+[folded-cascode]: ../blocks/folded_cascode/folded_cascode.stk
 [four-tracks]: ../blocks/strongarm/strongarm.stk
 [frame-cases]: ../ledare/layout/routing/pictures/frame_cases.py
 [frame-symmetry-tests]: ../ledare/layout/routing/pictures/frame_symmetry_test.py

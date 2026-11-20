@@ -117,7 +117,7 @@ layout(
                         ],
                     ),
                 ),
-                t_pb_pcas := track(wire("pb", contacts(pcas, "pb", cuts = "one"))),
+                t_pb_pcas := track(wire("pb", contacts(pcas, "pb"))),
                 pcas := row("MB9 MB7 M7 | M8 MB7 MB9", sd = "up"),
                 t_bpc_pcas := track(wire("bpc", [gate(pcas, "bpc"), bpc_left, bpc_right])),
                 vdd_mid := rail("vdd", vdd_left, vdd_right),
@@ -216,8 +216,8 @@ layout(
                 quad1 := row("M1 M2 | M1 M2", sd = "up"),
                 t_inp_inn_quad1 := track(
                     wire("inp", gate(left(quad1), "inp"), inp_left),
-                    wire("inn", via(inn_pin, cuts = "one"), gate(left(quad1), "inn")),
-                    wire("inp", gate(right(quad1), "inp"), via(inp_pin, cuts = "one")),
+                    wire("inn", inn_pin, gate(left(quad1), "inn")),
+                    wire("inp", gate(right(quad1), "inp"), inp_pin),
                     wire("inn", inn_right, gate(right(quad1), "inn")),
                 ),
                 tail2 := track(
@@ -245,8 +245,8 @@ layout(
                 ),
                 quad2 := row("M2 M1 | M2 M1", sd = "up"),
                 t_inn_inp_quad2 := track(
-                    wire("inn", gate(left(quad2), "inn"), via(inn_pin, cuts = "one")),
-                    wire("inp", via(inp_pin, cuts = "one"), gate(right(quad2), "inp")),
+                    wire("inn", gate(left(quad2), "inn"), inn_pin),
+                    wire("inp", inp_pin, gate(right(quad2), "inp")),
                 ),
                 t_inp_inn_quad2 := track(
                     wire("inp", inp_left, gate(left(quad2), "inp")),
@@ -266,16 +266,8 @@ layout(
                 drain0 := track(wire("tail", [contacts(tail, "tail"), tail_left, tail_right])),
                 t_bnc_bp_tail := track(
                     wire("bnc", contacts(left(tail), "bnc"), bnc_left),
-                    wire(
-                        "bp",
-                        via(bp_left, cuts = "one"),
-                        contacts(left(tail), "bp", cuts = "one"),
-                    ),
-                    wire(
-                        "bp",
-                        contacts(right(tail), "bp", cuts = "one"),
-                        via(bp_right, cuts = "one"),
-                    ),
+                    wire("bp", bp_left, contacts(left(tail), "bp")),
+                    wire("bp", contacts(right(tail), "bp"), bp_right),
                     wire("bnc", bnc_right, contacts(right(tail), "bnc")),
                 ),
                 vdd_bot := rail("vdd", contacts(tail, "vdd"), vdd_left, vdd_right),
@@ -308,6 +300,12 @@ layout(
                     columns = {p1_left: p2_right, p2_left: p1_right, p2_step: p1_step},
                     within = [pc3, pc0],
                 ),
+                mirror_x(nets = {"p1": "p2"}, columns = {p2_left: p1_right}, within = [pc3, pc3]),
+                mirror_x(nets = {"p1": "p2"}, columns = {p2_left: p1_right}, within = [pc0, pc0]),
+                mirror_x(nets = {"inp": "inn"}, columns = {inn_pin: inp_pin}, within = [ic3, ic3]),
+                mirror_x(nets = {"inp": "inn"}, columns = {inn_pin: inp_pin}, within = [ic0, ic0]),
+                mirror_x(nets = {"f1": "f2"}, columns = {f1_left: f2_right}, within = [fc3, fc3]),
+                mirror_x(nets = {"f1": "f2"}, columns = {f1_left: f2_right}, within = [fc0, fc0]),
                 half_turn(
                     nets = {"f1": "f2"},
                     columns = {f2_left: f1_right, f1_left: f2_right, f1_step: f2_step},
@@ -359,31 +357,27 @@ layout(
         allow_unrelated_conductors(
             ["M1", "M2"],
             why = """
-                the ports' straps over the cell's height stand near the axis, over the quads' and
-                the mirror's gates (ibias's, vdd's and vss's, 0.90 um wide, and the inputs'), and so
-                do x's and out's columns, over the input pair and the sinks too, and bnc's over the
-                sinks; vss's strap fits between none of their gates, and standing the straps beside
-                the rows would make the cell wider, with pins that no parent asks for there
+                the ports' straps over the cell's height stand near the axis, ibias's, vdd's and
+                vss's over the input pair's gates, the supplies' 0.90 um wide; vss's strap fits
+                between none of their gates, and standing the straps beside the rows would make the
+                cell wider, with pins that no parent asks for there
             """,
         ),
         allow_unrelated_conductors(
             ["M3", "M4"],
             why = """
-                the ports' straps over the cell's height stand near the axis, over the quads' and
-                the mirror's gates (ibias's, vdd's and vss's, 0.90 um wide, and the inputs'), and so
-                do x's and out's columns, over the input pair and the sinks too, and bnc's over the
-                sinks; vss's strap fits between none of their gates, and standing the straps beside
-                the rows would make the cell wider, with pins that no parent asks for there
+                the columns of bp, the inputs, out, vdd and x stand near the axis and cross the
+                sinks' rows over their gates; standing them beside the rows would make the cell
+                wider, with pins that no parent asks for there
             """,
         ),
         allow_unrelated_conductors(
             ["M9", "M10"],
             why = """
-                the ports' straps over the cell's height stand near the axis, over the quads' and
-                the mirror's gates (ibias's, vdd's and vss's, 0.90 um wide, and the inputs'), and so
-                do x's and out's columns, over the input pair and the sinks too, and bnc's over the
-                sinks; vss's strap fits between none of their gates, and standing the straps beside
-                the rows would make the cell wider, with pins that no parent asks for there
+                the ports' straps over the cell's height stand near the axis, ibias's and vss's over
+                the mirror's gates, vss's 0.90 um wide, which fits between none of them; standing
+                the straps beside the rows would make the cell wider, with pins that no parent asks
+                for there
             """,
         ),
         require(
@@ -391,6 +385,43 @@ layout(
             why = """
                 the parameters give no supply_width, the width of vdd's and vss's wires, which each
                 layer's least width is too narrow for (README.md, finding 6)
+            """,
+        ),
+        require(
+            (
+                p().input.fingers * p().input.multiplier == 24
+                and p().n_bias.fingers * p().n_bias.multiplier * p().sink_ratio == 24
+                and p().p_bias.fingers * p().p_bias.multiplier * p().tail_ratio == 24
+                and p().load.fingers * p().load.multiplier == 8
+            ),
+            why = """
+                the diagram is drawn for 24 fingers of the input pair, of each sink and of the tail,
+                and 8 of the mirror, whose drains it accesses place by place and whose single cuts
+                it states at those counts' contacts
+            """,
+        ),
+        require(
+            (
+                p().n_cascode.fingers * p().n_cascode.multiplier == 4
+                and p().p_cascode.fingers * p().p_cascode.multiplier == 8
+            ),
+            why = """
+                the diagram is drawn for 4 fingers of each NMOS cascode and 8 of each PMOS cascode,
+                whose rows' contacts its columns and single cuts stand at
+            """,
+        ),
+        require(
+            (
+                p().n_bias.fingers * p().n_bias.multiplier == 2
+                and p().p_bias.fingers * p().p_bias.multiplier == 2
+                and p().n_cascode_bias.fingers * p().n_cascode_bias.multiplier == 2
+                and p().n_cascode_shift.fingers * p().n_cascode_shift.multiplier == 2
+                and p().p_cascode_bias.fingers * p().p_cascode_bias.multiplier == 2
+                and p().p_cascode_shift.fingers * p().p_cascode_shift.multiplier == 2
+            ),
+            why = """
+                the diagram is drawn for 2 fingers of each bias device, one at each end of its row,
+                whose contacts it accesses at the rows' ends
             """,
         ),
     ],

@@ -38,16 +38,16 @@ message FoldedCascodeParameters {
     (ledare.dimension) = "A"
   ];
   // How wide the layout draws vdd's and vss's wires from m2 up, which
-  // carry the amplifier's current (width(...) in its picture): the straps
+  // carry the amplifier's current (`width` in folded_cascode.stk): the straps
   // that are their pins and the tracks that collect the mirror's sources and
   // the lower sink row's. The layout refuses parameters without it, as
   // each layer's least width is too narrow for the current.
   ledare.Length supply_width = 14;
 
-  // The nets whose connections keep one cut where the layout would draw
-  // two, with why, which the layout generator states before it draws
-  // (ledare.SingleCuts): each variant states what it needs.
-  repeated ledare.SingleCuts single_cuts = 15 [(ledare.variant) = true];
+  // Once the nets whose connections keep one cut, which its stick diagram
+  // states since it draws from it (`single_cuts` and `cuts`,
+  // folded_cascode.stk), as a diagram's block's parameters state none.
+  reserved 15;
 }
 
 // What a use requires of the folded-cascode OTA, as the amplifier of the

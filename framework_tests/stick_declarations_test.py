@@ -95,9 +95,7 @@ class Variant:
 # of. A block that draws from its own diagram has no Python to hold its
 # declarations to, and leaves this test (proposals/stick_blocks.md, "A
 # port, steps 4 and 5").
-_GENERATORS = {
-    "folded_cascode": "folded_cascode.folded_cascode_layout:folded_cascode_layout",
-}
+_GENERATORS = {}
 
 # The package of each block that another package than its own name's
 # declares, as the BUILD file's `_STICK_BLOCK_PACKAGES` gives it.

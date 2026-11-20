@@ -5,50 +5,42 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//blocks:butted_taps.bzl", "unbutted")
 load("//blocks:source_taps.bzl", "far_sources")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
-load("//ledare:ledare.bzl", "ledare_block", "picture_explain", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
 package(default_visibility = ["//blocks:users"])
 
-# The routing parameters state why these single cuts remain; the BUILD
-# pins each guideline item and count for sign-off review.
+_F = "second cuts on f1's and f2's vias on the folding nodes' tracks in the upper sink row, measured on the stick diagram's cell, make it 260 nm taller, 3828.5 um^2 rather than 3818.0 um^2"
+
+_P = "with second cuts on p1's and p2's vias by the axis, measured on the stick diagram's cell, the solve finds no room for one of p1's, which keeps one cut where its mirror image, p2's, takes two"
+
+_VSS = "with vss's connections left to the lowering, measured on the stick diagram's cell, it draws the cell 60 nm taller, 3820.4 um^2 rather than 3818.0 um^2"
+
+# Why the single cuts that the stick diagram states remain (`cuts` and
+# `single_cuts` in folded_cascode.stk), each measured on its cell with its
+# second cuts drawn; the BUILD pins each guideline item and count for
+# sign-off review.
 _REDUNDANT_CUT_DECLINES = {
     "gf180mcuD": {
-        "bp: via1": {
-            "at_most": 2,
-            "why": "with tail's vias two cuts, second cuts' pads on them can't be proven apart from the shapes beside them",
-        },
-        "bp: via2": {
-            "at_most": 2,
-            "why": "with the other vias of f1, f2, p1, p2, pb, tail and bp two cuts, they stand between native pins that the rows fix",
-        },
         "f1: via1": {
             "at_most": 2,
-            "why": "second cuts on them contradict the routing's constraints, on the folding nodes' tracks in the upper sink row; they stand between native pins that the rows fix, on the folding nodes' tracks in the upper sink row",
+            "why": _F,
         },
         "f1: via2": {
             "at_most": 2,
-            "why": "second cuts on them contradict the routing's constraints, on the folding nodes' tracks in the upper sink row; they stand between native pins that the rows fix, on the folding nodes' tracks in the upper sink row",
+            "why": _F,
         },
         "f2: via1": {
             "at_most": 2,
-            "why": "second cuts on them contradict the routing's constraints, on the folding nodes' tracks in the upper sink row; they stand between native pins that the rows fix, on the folding nodes' tracks in the upper sink row",
+            "why": _F,
         },
         "f2: via2": {
             "at_most": 2,
-            "why": "second cuts on them contradict the routing's constraints, on the folding nodes' tracks in the upper sink row; they stand between native pins that the rows fix, on the folding nodes' tracks in the upper sink row",
+            "why": _F,
         },
         "ibias: via2": {
             "at_most": 2,
-            "why": "with p1's and p2's vias two cuts, they stand between native pins that the rows fix",
-        },
-        "inn: via2": {
-            "at_most": 2,
-            "why": "with p1's and p2's vias two cuts, they stand between native pins that the rows fix",
-        },
-        "inp: via2": {
-            "at_most": 2,
-            "why": "with p1's and p2's vias two cuts, they stand between native pins that the rows fix",
+            "why": "second cuts on ibias's vias on the bias track, measured on the stick diagram's cell, make it 410 nm taller, 3834.7 um^2 rather than 3818.0 um^2",
         },
         "nb: contact": {
             "at_most": 2,
@@ -60,27 +52,23 @@ _REDUNDANT_CUT_DECLINES = {
         },
         "p1: via1": {
             "at_most": 1,
-            "why": "second cuts' pads by the axis, at y = 68.92 um, can't be proven apart from the shapes beside them",
+            "why": _P,
         },
         "p2: via1": {
             "at_most": 1,
-            "why": "second cuts' pads by the axis, at y = 68.92 um, can't be proven apart from the shapes beside them",
-        },
-        "pb: via1": {
-            "at_most": 4,
-            "why": "second cuts' pads on them can't be proven apart from the shapes beside them",
+            "why": _P,
         },
         "tail: via1": {
             "at_most": 2,
-            "why": "second cuts' pads on them can't be proven apart from the shapes beside them",
+            "why": "second cuts on the tail's two collector vias in the lower input row, measured on the stick diagram's cell, make it 185 nm taller, 3825.5 um^2 rather than 3818.0 um^2",
         },
         "vss: contact": {
             "at_most": 2,
-            "why": "with two cuts on its vias, two of its connections between diffusion and m1 keep one contact, at (-8.29, 47.54) um",
+            "why": _VSS,
         },
         "vss: via1": {
             "at_most": 13,
-            "why": "with two cuts on its vias, two of its connections between diffusion and m1 keep one contact, at (-8.29, 47.54) um",
+            "why": _VSS,
         },
     },
 }
@@ -104,13 +92,13 @@ py_proto_library(
     deps = [":folded_cascode_proto"],
 )
 
-_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), proposals/done/matching.md, step 6): with a dummy at each end of every row the input pair, the sinks, their diode's group and the mirror would meet this rule, for more width, and the rows that end on bpc and ibias would need their dummies' gates routed to vss, which the picture doesn't draw; only another picture could try that, as this one draws the parameter file's sizes only, and the spec after layout would have to show it worth it; with gf180mcuD's diffusion's stress by Ledare's estimate, one or two at each row's end, measured by lengthening the end fingers' diffusion as they would, leave the gains, the mean offset and the settling short after layout (postlayout, below)"
+_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), proposals/done/matching.md, step 6): with a dummy at each end of every row the input pair, the sinks, their diode's group and the mirror would meet this rule, for more width, and the rows that end on bpc and ibias would need their dummies' gates routed to vss, which the stick diagram doesn't draw; only another diagram could try that, as this one draws the parameter file's sizes only, and the spec after layout would have to show it worth it; with gf180mcuD's diffusion's stress by Ledare's estimate, one or two at each row's end, measured by lengthening the end fingers' diffusion as they would, leave the gains, the mean offset and the settling short after layout (postlayout, below)"
 
-_METAL = "keeping all metal off the members' gates (same_metal(..., coverage=\"none\")) can't hold, as the picture's columns cross their rows where no place between their gates fits them, and neither can the same share of each member's gates under each metal (coverage=\"equal\"), as no column reaches MB1's gates, at the lower sink row's ends, while each of the 16 that cross the sinks' rows covers 0.28 um or more of M4's gates' length where it can stand"
+_METAL = "keeping all metal off the members' gates (same_metal(..., coverage=\"none\")) can't hold, as the stick diagram's columns cross their rows where no place between their gates fits them, and neither can the same share of each member's gates under each metal (coverage=\"equal\"), as no column reaches MB1's gates, at the lower sink row's ends, while the columns that cross the sinks' rows cover 14.6 % of M3's and M4's gate area"
 
 # The input pair, the sinks and the mirror: common centroids, without
 # dummies, under other nets' columns.
-_QUAD_METAL = "the ports' straps over the cell's height stand near the axis, over the quads' and the mirror's gates (ibias's, vdd's and vss's, 0.90 um wide, and the inputs'), and so do x's and out's columns, over the input pair and the sinks too, and bnc's over the sinks: 18.5 % of the input pair's gate area, 11.7 % of the sinks', 22.3 and 21.9 % of the mirror's members' (at 0.5 um long, 17, 11.7 and 18.5 %, and 8.2, 7.3 and 11 % with the supplies at their least width); keeping all metal off the members' gates (same_metal(..., coverage=\"none\")) was tried and can't hold, as vss's strap, 0.9 um wide, fits between none of their gates; the picture could stand them beside the rows and state the rows clear (clear(...)), for a wider cell and pins that no parent asks for there; only another picture could try that, as this one draws the parameter file's sizes only, and the spec after layout would have to show it worth it"
+_QUAD_METAL = "the ports' straps over the cell's height stand near the axis, over the quads' and the mirror's gates, 0.90 um wide for the supplies, and the columns that cross the sinks' rows over theirs: m3 of ibias, vdd and vss over 13.7 % of each input's gate area, of bp, inn, inp, out, vdd and x over 8.67 % of each sink's, and of ibias and vss over 12.1 % of each of the mirror's members'; keeping all metal off the members' gates (same_metal(..., coverage=\"none\")) was tried and can't hold, as vss's strap, 0.9 um wide, fits between none of their gates; the stick diagram could stand them beside the rows and state the rows clear (clear(...)), for a wider cell and pins that no parent asks for there; only another diagram could try that, as this one draws the parameter file's sizes only, and the spec after layout would have to show it worth it"
 
 # The input pair's well, on its source.
 _SOURCE_TIED = "the input pair's bulk is its source, tail, so that its n-well is on tail, below vdd by M0's source-drain voltage, not on the highest potential that LU.9 asks for: it removes the body effect from the pair's threshold and the mismatch of its body-effect coefficient, for the well's capacitance on tail (README.md, Design; layout_coverage.md, Separate wells)"
@@ -145,7 +133,7 @@ _UNBUTTED = {
     "M3": {"why": "its sink1 row stands beside the NMOS cascodes', ncas, NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/done/pdk_rules.md, G3)"},
     "M4": {"why": "its sink1 row stands beside the NMOS cascodes', ncas, NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/done/pdk_rules.md, G3)"},
     "M9": {"why": "its mirror's row stands beside the PMOS cascodes', pcas, PMOS beside PMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/done/pdk_rules.md, G3)"},
-    "MB1": {"why": "its sink2 row, butted, gives ibias three gate contacts where its picture labels one, which the picture would need redrawn for (proposals/done/pdk_rules.md, G3)"},
+    "MB1": {"why": "its sink2 row, butted, gives ibias three gate contacts where its stick diagram joins one, which the diagram would need rewritten for (proposals/done/pdk_rules.md, G3)"},
     "MB4": {"why": "its tail row, of PMOS, stands beside the substrate's tap row vss_tail, p+ beside p+, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/done/pdk_rules.md, G3)"},
     "MB6": {"why": "its NMOS cascodes' row, ncas, stands beside sink1's, NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/done/pdk_rules.md, G3)"},
     "MB9": {"why": "its PMOS cascodes' row, pcas, stands beside the mirror's, PMOS beside PMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/done/pdk_rules.md, G3)"},
@@ -157,7 +145,7 @@ _UNBUTTED = {
 # between (blocks/source_taps.bzl).
 _CASCODE_GATES = "its PMOS cascodes' row, pcas, turns its gates down to the vdd_mid tap row below it, and bpc's gate track, which collects the cascodes' gates, stands between them, which the lowering widens the gap for; the tap row above, vdd_top, stands beyond the mirror's row"
 
-_FOLD_TRACKS = "its NMOS cascodes' row, ncas, turns its sources and drains up to the vss_mid tap row above it, and the tracks of the fold's nodes, f1 and f2, of x and out, and of the bias nodes, bnc, bp, bpc and nb, which the picture draws between them, stand in the gap, which the lowering widens for them; the tap row below, vss_sink, stands beyond the sinks' row"
+_FOLD_TRACKS = "its NMOS cascodes' row, ncas, turns its sources and drains up to the vss_mid tap row above it, and the tracks of the fold's nodes, f1 and f2, of x and out, and of the bias nodes, bnc, bp, bpc and nb, which the stick diagram draws between them, stand in the gap, which the lowering widens for them; the tap row below, vss_sink, stands beyond the sinks' row"
 
 _FAR_SOURCES = {
     "M5": _FOLD_TRACKS,
@@ -228,23 +216,21 @@ ledare_block(
             "MB1/M3/M4: interdigitation": {"why": "MB1's two fingers are both in the lower sink row, at its ends, and the sinks' centroid is between their two rows"},
             "MB1/M3/M4: same diffusion lengths": {"why": "MB1's fingers end the lower sink row's diffusion, the sinks' are within it"},
             "MB1/M3/M4: same metal": {"why": "the columns over the sinks' array cover their gates but not MB1's, at its ends; " + _METAL},
-            "MB1/M3/M4: same wiring": {"why": "MB1's fingers, at the lower sink row's ends, are 8.22 ohms a finger from vss's pins, and M3's and M4's, in the quad, 5.42; on ibias, MB1's gates, at the ends of that row's gate bar, 10.7, and M3's and M4's 7.56: MB1 stands where the rows engine drew it (README.md, The picture drawn); the symmetry test's same drops, which weigh the wiring by the currents, are within their limits"},
+            "MB1/M3/M4: same wiring": {"why": "MB1's fingers, at the lower sink row's ends, are 8.33 ohms a finger from vss's pins, and M3's and M4's, in the quad, 5.52 (on ibias, MB1's gates, at the ends of that row's gate bar, were 10.7 ohms and M3's and M4's 7.56 in the picture's layout): MB1 stands where the rows engine drew it (README.md, The picture drawn); the symmetry test's same drops, which weigh the wiring by the currents, are within their limits"},
             "MB1/MB2: dummies": {"why": "MB1's fingers end the lower sink row, and MB2's share a run of diffusion only with MB6's, which ends at MB2's drain, beside MB8's narrower fingers: the rows' dummies at the rows' ends, which the layout doesn't choose yet, would reach MB1's, not MB2's"},
             "MB1/MB2: interdigitation": {"why": "MB2 is in the NMOS cascodes' row with MB6, above the upper sink row and the tap row over MB1's: at the lower sink row's ends beside MB1 the two made the cell 48.1 um wide rather than 40.7 um (README.md, The picture drawn)"},
             "MB1/MB2: same diffusion lengths": {"why": "MB1's fingers end the lower sink row's diffusion, 39.9 um long, and MB2's a run of 3.4 um that it shares with MB6"},
-            "MB1/MB2: same wiring": {"why": "MB1's sources, at the lower sink row's ends, are 8.22 ohms a finger from vss's pins, and MB2's, at the NMOS cascodes' row's ends, 6.82; on ibias, MB1's gates, at the ends of that row's gate bar, which ibias feeds from the axis, 10.7, and MB2's 9.21: the bias devices stand at the rows' ends, as the rows engine drew them (README.md, The picture drawn); no current crosses the gates"},
+            "MB1/MB2: same wiring": {"why": "MB1's sources, at the lower sink row's ends, are 8.33 ohms a finger from vss's pins, and MB2's, at the NMOS cascodes' row's ends, 6.52 (on ibias, MB1's gates, at the ends of that row's gate bar, which ibias feeds from the axis, were 10.7 ohms and MB2's 9.21 in the picture's layout): the bias devices stand at the rows' ends, as the rows engine drew them (README.md, The picture drawn); no current crosses the gates"},
             "MB3/M0: dummies": {"why": "MB3's fingers share a run of diffusion with MB4's at each end of the tail's row, which ends at MB3's drain, beside M0's source; M0's outermost fingers end its run: the rows' dummies at the row's ends, which the layout doesn't choose yet, would leave MB3's two fingers at the ends of their runs"},
             "MB3/M0: same diffusion lengths": {"why": "MB3's fingers are in runs of 2.52 um with MB4's, at the row's ends, and M0's in one of 26.28 um"},
-            "MB3/M0: same wiring": {"why": "MB3's sources, outside M0's in the tail's row (`MB4 MB3 M0 | M0 MB3 MB4`), are 6.94 ohms a finger from vdd's pin, and M0's 5.63: MB3 stands where the rows engine drew it (README.md, The picture drawn); the symmetry test's same drops, which weigh the wiring by the currents, are within their limits"},
+            "MB3/M0: same wiring": {"why": "MB3's sources, outside M0's in the tail's row (`MB4 MB3 M0 | M0 MB3 MB4`), are 7.13 ohms a finger from vdd's pin, and M0's 5.79: MB3 stands where the rows engine drew it (README.md, The picture drawn); the symmetry test's same drops, which weigh the wiring by the currents, are within their limits"},
         },
         "postlayout": _POSTLAYOUT,
         "symmetry": {
-            "M9/M10: same coupling": {"why": "x, the mirror's diode, is M7's drain, on M9's side, and has no mirror image (M8's drain is out), so in the channel between the mirror and the cascodes x's track and column stand among p1's, M9's drain's, on the left, and out's among p2's on the right: M9's drain couples 0.591 fF per finger to x, M10's 0.181 (README.md, Matching)"},
+            "M9/M10: same coupling": {"why": "x, the mirror's diode, is M7's drain, on M9's side, and has no mirror image (M8's drain is out), so in the channel between the mirror and the cascodes x's track and column stand among p1's, M9's drain's, on the left, and out's among p2's on the right: M9's drain couples 0.808 fF per finger to x, M10's 0.214 (README.md, Matching)"},
         },
     }},
-    layout_deps = ["//ledare/layout/routing/pictures"],
-    layout_py = "folded_cascode_layout:folded_cascode_layout",
-    layout_py_srcs = ["folded_cascode_layout.py"],
+    layout = "folded_cascode.stk",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.folded_cascode.FoldedCascodeParameters",
     # What the SAR ADC states about the switched-capacitor stage in front
@@ -279,31 +265,53 @@ ledare_block(
     ],
 )
 
-# What each element of the routing picture expands to, for reading it:
-# `bazel run //blocks/folded_cascode:folded_cascode_picture_explain`.
-picture_explain(
-    name = "folded_cascode_picture_explain",
-    layout_py = "folded_cascode_layout:folded_cascode_layout",
-    parameters = ":folded_cascode_parameters",
-)
-
-# The picture's kept form, each port's pin a strap, and the finger counts
-# and supplies' width that the picture draws, none of which lowers the
-# picture. The tests of Ledare on the picture are
-# //framework_tests:folded_cascode_picture_test.
+# The cells that its layout action drew from its diagram, each port's pin
+# a strap over the cell's height; and parameters that the diagram isn't
+# drawn for, other finger counts and supplies without their width, refused
+# by its `require`s before any row is declared, drawn in the test's process
+# (folded_cascode_layout_test.py). The tests of Ledare on the diagram are
+# //framework_tests:folded_cascode_stick_test.
 py_test(
     name = "folded_cascode_layout_test",
     size = "small",
     srcs = ["folded_cascode_layout_test.py"],
+    args = [
+        "--cells=$(rlocationpath :folded_cascode_gf180mcuD_cells.binpb)",
+        "--diagram=$(rlocationpath folded_cascode.stk)",
+        "--descriptors=$(rlocationpath :folded_cascode_parameters_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = [
+        "folded_cascode.stk",
+        ":folded_cascode_gf180mcuD_cells.binpb",
+        ":folded_cascode_parameters_descriptors",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
     deps = [
         ":folded_cascode_library",
         ":folded_cascode_parameters",
         ":folded_cascode_py_pb2",
-        "//ledare/layout",
-        "//ledare/layout/routing/pictures",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
+        "@rules_python//python/runfiles",
     ],
+)
+
+# The diagram, which Ledare's tests in framework_tests take as a specimen:
+# the stick harness draws it, stick_diagrams_test pins the points that its
+# symmetry statements leave without an image, and folded_cascode_stick_test
+# holds what its picture's test held on it (framework_tests/README.md).
+filegroup(
+    name = "folded_cascode_diagram",
+    srcs = ["folded_cascode.stk"],
+    visibility = ["//framework_tests:__pkg__"],
 )
 
 # The descriptors of the amplifier's messages and the condition's.

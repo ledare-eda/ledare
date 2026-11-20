@@ -25,9 +25,10 @@ actions draw it
 as they draw Ledare's fixture, the mirror bank, the first block ported from its
 picture, the current DAC, the power switch, the current mirror, the
 preamplifier, the OTA, the inverter, the Miller OTA, the voltage divider, the
-StrongARM, the double tail and the low-offset OTA. The decisions behind it are
-in [decisions/routing.md, Stick diagrams](decisions/routing.md#stick-diagrams),
-and how the front end was built in
+StrongARM, the double tail, the low-offset OTA and the folded cascode. The
+decisions behind it are in
+[decisions/routing.md, Stick diagrams](decisions/routing.md#stick-diagrams), and
+how the front end was built in
 [proposals/done/stick.md](proposals/done/stick.md).
 [proposals/routing_view.md](proposals/routing_view.md) plans the view that draws
 it, and [proposals/stick_blocks.md](proposals/stick_blocks.md) its expansion and

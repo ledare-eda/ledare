@@ -28,7 +28,7 @@ class GraphMessagesTest(unittest.TestCase):
                     self.assertEqual(repr(back), repr(graph))
                     self.assertEqual(message_of(back), message)
                     count += 1
-        self.assertEqual(count, 2)
+        self.assertEqual(count, 1)
 
 
 if __name__ == "__main__":
