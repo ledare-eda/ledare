@@ -966,6 +966,25 @@ class EachTest(unittest.TestCase):
         )
         self.assertEqual((spread.label, spread.sampled.estimate), ("spread_0", 3.0))
 
+    def test_a_key_whose_record_raises_keeps_those_before(self) -> None:
+        """Each key's measurement is recorded in turn: where one's record
+        raises, as of samples that spread by none, the keys' before it stay
+        in the test's recording, as the runner of specs as data keeps them
+        (ledare/spec/runner/report_tests.rs,
+        `each_keeps_the_figures_recorded_before_one_whose_record_raises`)."""
+        (condition,) = nominal.resolve(_sky130())
+        recording = record("test_x", condition)
+        with self.assertRaisesRegex(
+            ValueError, r"^bad_offset: its 5 samples don't spread"
+        ):
+            expect(
+                each({"good": _v(1.0), "bad": 0 * sigma(_SAMPLES)}), "{}_offset"
+            ).at_most(_v(2.0))
+        self.assertEqual(
+            [(m.label, m.value, m.unit, m.passed) for m in recording.measurements],
+            [("good_offset", 1.0, "V", True)],
+        )
+
     def test_a_label_and_a_limit_name_every_key(self) -> None:
         (condition,) = nominal.resolve(_sky130())
         recording = record("test_x", condition)

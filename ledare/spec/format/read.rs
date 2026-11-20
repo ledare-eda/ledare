@@ -1761,27 +1761,27 @@ impl<'t> Reader<'t> {
                 "a label names the expectation in its report: it is empty",
             );
         }
-        // A value written `each(...)`, a map of a measure's figures, each
-        // key's held to the limit apart: the map's read, and the flag.
+        // A value written `each(...)`, several figures, each held to the
+        // limit apart: a map of a measure's figures, read whole, or a dict
+        // written here, its entries in their order; and the flag.
         let mut each = false;
+        let mut entries = Some(Vec::new());
         let mut operands = Vec::new();
         for (index, arg) in bound.positional.iter().enumerate() {
             let arg = match arg {
                 Py::Call(call) if index == 0 && word_of(call) == Some(EACH) => {
                     let read = &call.arguments;
                     let [map] = read.args.as_ref() else {
-                        return self.fail(
-                            call.range(),
-                            "each(...) reads one map of a measure's figures, as each(headroom.voltages)",
-                        );
+                        return self.fail(call.range(), EACH_READS);
                     };
                     if !read.keywords.is_empty() {
-                        return self.fail(
-                            call.range(),
-                            "each(...) reads one map of a measure's figures, as each(headroom.voltages)",
-                        );
+                        return self.fail(call.range(), EACH_READS);
                     }
                     each = true;
+                    if let Py::Dict(_) = map {
+                        entries = self.each_entries(map);
+                        continue;
+                    }
                     map
                 }
                 other => other,
@@ -1789,8 +1789,13 @@ impl<'t> Reader<'t> {
             operands.push(self.expression(arg, true));
         }
         let operands: Vec<Expression> = operands.into_iter().collect::<Option<_>>()?;
+        let entries = entries?;
         let mut operands = operands.into_iter();
-        let value = operands.next().expect("a value");
+        let value = if entries.is_empty() {
+            Some(operands.next().expect("a value"))
+        } else {
+            None
+        };
         let mut next = || operands.next().expect("the form's operands");
         let limit = match form {
             "at_least" => expectation::Limit::AtLeast(Box::new(next())),
@@ -1821,14 +1826,43 @@ impl<'t> Reader<'t> {
             doc: bound.doc,
             holds: holds.into(),
             each,
+            entries,
             ..Default::default()
         })
     }
+
+    /// The figures of `each({...})`, its dict `map`: each key a name, once,
+    /// and each value an expression as an expectation's value is, in their
+    /// written order; at least one.
+    fn each_entries(&mut self, map: &Py) -> Option<Vec<Binding>> {
+        let found = self.dict(map, names::EACH_DICT, Key::Name)?;
+        if found.is_empty() {
+            return self.fail(map.range(), names::EACH_EMPTY);
+        }
+        let mut entries = Vec::new();
+        let mut ok = true;
+        for (name, range, value) in found {
+            match self.expression(value, true) {
+                Some(value) => entries.push(Binding {
+                    name,
+                    place: self.place(range).into(),
+                    value: value.into(),
+                    ..Default::default()
+                }),
+                None => ok = false,
+            }
+        }
+        ok.then_some(entries)
+    }
 }
 
-/// The word of an expectation's value of several, a map of a measure's
-/// figures, each held to the limit apart: `each(headroom.voltages)`.
+/// The word of an expectation's value of several, each held to the limit
+/// apart: a map of a measure's figures, `each(headroom.voltages)`, or a
+/// dict written in the file, `each({"low": low.dc_gain, ...})`.
 pub(crate) const EACH: &str = "each";
+
+/// What `each(...)` reads, as its refusals say.
+const EACH_READS: &str = "each(...) reads one map of a measure's figures, as each(headroom.voltages), or one dict of figures, as each({\"low\": low.dc_gain, \"high\": high.dc_gain})";
 
 /// Why a file of `length` bytes, as written or as the format writes it,
 /// is too long.

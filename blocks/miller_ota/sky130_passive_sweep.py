@@ -1,8 +1,8 @@
 """Characterize the Miller OTA with SKY130's independent passive corners.
 
-This exploration tool uses the block's normal sweep and specification,
-`MillerOtaSpec`, whose `test_output_swing` checks the phase margin at the
-output's endpoints, whose conditions name no passive corner: it runs them
+This exploration tool uses the block's normal sweep and specification, its
+spec of data (miller_ota.spec), whose `output_swing` test checks the phase
+margin at the output's endpoints, whose conditions name no passive corner: it runs them
 with a passive corner of the descriptor's in place of the typical one. It
 leaves the ordinary block spec unchanged.
 """

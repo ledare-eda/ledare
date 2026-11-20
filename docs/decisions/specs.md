@@ -964,16 +964,23 @@ ASLR), so `each(headroom.voltages)` would record a report's measurements in
 another order at every run. So a test gives `each` and `every` the map sorted by
 key, `dict(sorted(m.items()))`, or, where the block already lists the keys in an
 order of its own, as the mirror bank's outputs, which its bench reads from its
-circuit, in that list's order. A spec of data states the order by its form:
-`each(headroom.voltages)` reads the map in its keys' order, sorted by their code
-points as Python sorts strs, which is the order of the Python specs that it
-replaces (the resistor-load preamplifier's, proposals/measurements.md, step 6);
-a block whose keys have an order of their own states it at its port. *Rejected:*
-named fields in place of a map (the proposal's operating point gives its figures
-by name, and a dict's keys stay data); a list of keys stated only for the spec
-to read (a second statement of the keys beside the map's); sorting in Python's
-`each` (a Python dict keeps the order in which a spec builds it, which reports
-record today).
+circuit, in that list's order. A spec of data states the order by its form, one
+rule of both of `each`'s: `each(headroom.voltages)`, a result's map, which has
+no order of its own, reads in its keys' order, sorted by their code points as
+Python sorts strs, which is the order of the Python specs that it replaces (the
+resistor-load preamplifier's, proposals/measurements.md, step 6); and
+`each({"low": low.dc_gain, "high": high.dc_gain})`, a dict written in the file,
+in its written order, which its canonical text keeps, as it keeps every dict's,
+and in which a Python dict kept the figures that its spec built (the Miller
+OTA's, its range's ends, low then high); a block whose keys have an order of
+their own states it at its port. *Rejected:* named fields in place of a map (the
+proposal's operating point gives its figures by name, and a dict's keys stay
+data); a list of keys stated only for the spec to read (a second statement of
+the keys beside the map's); sorting in Python's `each` (a Python dict keeps the
+order in which a spec builds it, which reports record today); a written dict
+sorted too (its writer states its order, which the file shows and the printer
+keeps, so a sorted report would read in an order that no file states, and the
+Miller OTA's Python spec's insertion order is its reports').
 
 **A margin is the signed distance from the value to the bound that applies,
 positive on a pass, in the limit's unit, a difference, in dB of a level and in K
@@ -2329,30 +2336,52 @@ its whole nanometres (a path of the message's own field that would mean more
 than the field).
 
 **An expectation's value of several figures that the report names apart is
-`each(<map>)`, a map of quantities of a measure's result read whole by its path,
-`each(headroom.voltages)`, each key's figure held to the limit as a measurement
-of its own, labelled by its key in the label's `{}`, once,
-`label = "{}_voltage"`, in the map's keys' order; it is the whole value, and the
-limit is one for every key.** It is Python's `each` of a map that a spec sorted
-("Values that the report names apart are expectations of `each`, ...", and "A
-spec reads a result's map in an order that it states, ..."), built at the
-resistor-load preamplifier's port, the first spec of data that needs it (the
-proposal's user's decision 11), for its bias nodes' voltages and their ranges
-over the recovery: the model holds the map's path as the expectation's value and
-`each` as a flag (format.proto), which the printer writes as the call; the
-checker types it by the map's values' dimension, refusing a path that reads no
-map of quantities, a population's, or a label without one `{}`; and the runner
-reads the map (`scope::entries`), its path walked as any figure's is, through
-maps' values and named elements, `groups["bias"].voltages` (`scope::walk`), so
-that the checker and the runner take the same paths, and records each key's
-measurement through the expectation core's `Each` and `Expectations`, as
-spec.py's `each` does. A limit of each key's own, `every` of a figure over its
-cases, a field read across a repeated message and `each` of an expression of
-figures are the ports' that first need them (step 6: the comparators', the
-current DAC's, the mirror bank's). *Rejected:* a loop of expectations (as
-"Values that the report names apart ..." rejects); `each` of a list of
-expressions, keyed by position (the figures' names are the map's keys, which the
-labels read); the map's order unstated (a protobuf map has none).
+`each(...)`, of a map of quantities of a measure's result read whole by its
+path, `each(headroom.voltages)`, in its keys' order, sorted, or of a dict
+written in the file, `each({"low": low.dc_gain, "high": high.dc_gain})`, each
+key a name and its value an expression as an expectation's value is, in its
+written order: each key's figure held to the limit as a measurement of its own,
+labelled by its key in the label's `{}`, once, `label = "{}_voltage"`; it is the
+whole value, and the limit is one for every key.** It is Python's `each` of a
+mapping, a map that a spec sorted or a dict that it built ("Values that the
+report names apart are expectations of `each`, ...", and "A spec reads a
+result's map in an order that it states, ...", which states both orders as one
+rule). The map's form was built at the resistor-load preamplifier's port, the
+first spec of data that needs it (the proposal's user's decision 11), for its
+bias nodes' voltages and their ranges over the recovery: the model holds the
+map's path as the expectation's value and `each` as a flag (format.proto), which
+the printer writes as the call; the checker types it by the map's values'
+dimension, refusing a path that reads no map of quantities, a population's, or a
+label without one `{}`; and the runner reads the map (`scope::entries`), its
+path walked as any figure's is, through maps' values and named elements,
+`groups["bias"].voltages` (`scope::walk`), so that the checker and the runner
+take the same paths, and records each key's measurement through the expectation
+core's `Each` and `Expectations`, as spec.py's `each` does. The dict's form was
+built at the Miller OTA's port, for its gain and phase margin at its output's
+ends, which its Python spec held as
+`each({end: loop.dc_gain for end, loop in ends.items()})`: the model holds its
+entries, each a key and its expression (`entries`, `Binding`s), beside the flag
+and in place of the value, which the printer writes as a dict in their order;
+the reader and the structure refuse a key that is no name, as a measure's, a key
+twice and a dict of none, and a model's entries without the flag or beside a
+value; the checker types each figure as an expectation's value, a statistic of a
+population too, and refuses figures of two dimensions, which one limit can't
+hold; and the runner evaluates each and records them through the same `Each` and
+`Expectations`. Of either form, the runner records each key's measurement in
+turn, and keeps those before one whose record raises, as of samples that spread
+by none, beside the test's error, as spec.py's `_all_recorded` appends each
+before it records the next, so that the report holds the Python's measurements
+and summaries. A limit of each key's own, `every` of a figure over its cases, a
+field read across a repeated message and `each` of an expression of a map's
+figures, `each(levels.voltages / 2)`, are the ports' that first need them (step
+6: the comparators', the current DAC's, the mirror bank's). *Rejected:* a loop
+of expectations (as "Values that the report names apart ..." rejects); `each` of
+a list of expressions, keyed by position (the figures' names are the keys, which
+the labels read); the map's order unstated (a protobuf map has none); a written
+dict's keys free text (a key names a measurement in its label, as a measure's
+name does, and a dict of the file takes names as its keys, as its other dicts
+do); an expectation for each figure in its place (the Python spec's one
+requirement of its range's ends would be written twice, its limit too).
 
 **A statistic reads one figure of its population, `sigma(offsets.offset)`, or an
 expression of its figures, `sigma(dividers.voltages["out"] / condition().vdd)`:
@@ -2514,19 +2543,20 @@ parameters' and its reading's, which reads each step's settling from when the
 plate moves and its settled level at the next phase's start, so that a fixture's
 waveform would state the times again, beside the type's, with nothing to hold
 them alike; their slewing activities' stepping is a pulse, the fixture's, as an
-activity has no type (blocks/switched_capacitor.py). A piecewise linear waveform
-that a bench fixes, as the buck stage's gates' may be, is to be another member
-of the oneof, `transient = pwl(...)`, at the port that first needs one, with its
-points' form, a list of pairs of expressions, which the format has no form of
-yet, and validate.py's check of its times, sorted and not none, in the runner's
-`problems`. *Rejected:* the pulse the type's, EnergyPerCycle driving its source
-(the inverter's energy is its supply's, not its input source's, so the type
-would drive one source and read another, its delay, of another type on the same
-cycle, would drive it again, which nothing holds alike, and no activity has a
-type); a word of its own, `vpulse(...)` (a source's kind is its element, and the
-oneof keeps one element with its DC and AC values, as SourceValue does); the
-times by position, as SPICE writes them (seven figures that read only by their
-order); times defaulting to 0 (above).
+activity has no type (folded_cascode.bench's and miller_ota.bench's `stepping`).
+A piecewise linear waveform that a bench fixes, as the buck stage's gates' may
+be, is to be another member of the oneof, `transient = pwl(...)`, at the port
+that first needs one, with its points' form, a list of pairs of expressions,
+which the format has no form of yet, and validate.py's check of its times,
+sorted and not none, in the runner's `problems`. *Rejected:* the pulse the
+type's, EnergyPerCycle driving its source (the inverter's energy is its
+supply's, not its input source's, so the type would drive one source and read
+another, its delay, of another type on the same cycle, would drive it again,
+which nothing holds alike, and no activity has a type); a word of its own,
+`vpulse(...)` (a source's kind is its element, and the oneof keeps one element
+with its DC and AC values, as SourceValue does); the times by position, as SPICE
+writes them (seven figures that read only by their order); times defaulting to 0
+(above).
 
 **A source states its AC drive's phase as `ac_phase`, an angle, beside its
 magnitude, `ac`, which the runner gives circuit.proto's `ac_phase_degrees` in
@@ -3054,21 +3084,22 @@ analysis that the test doesn't read costs it at every sample: the OTA's
 `test_offset` read the offset of a measurement that ran an AC analysis too,
 whose chunk of 8 seeds after layout on sky130A took 2.50 s where the operating
 point alone takes 2.21 s (the low-offset OTA's, 8.21 and 6.35 s). So the OTAs'
-offsets (ota.bench's `offset`, an AmplifierOffset, as folded_cascode.bench's
-is), and the Miller OTA's beside its `open_loop`, are measurements of an
-operating point alone. A bench may give each figure a measurement of its own, as
-the OTA's its offset, supply current and DC gain, which costs no session: the
-requests of a testbench's operating points and AC analyses at a corner and
-temperature, with the same probes, in one stage, share one, a Monte Carlo
-chunk's seed by seed, as their decks differ only in the lines of their own
-("Requests that differ only in their testbenches' own sources' DC values ..." in
-netlists_and_simulation.md); or, for its tests at other conditions, it may keep
-together the figures of one simulation that they read, as the Miller OTA's
-`open_loop`. *Rejected:* a measurement of all that a simulation gives for a test
-of samples (the OTA's former `follower`, above); a measurement for each figure
-in every bench (the figures of one analysis are read together, as the OTA's
-`loop`'s unity-gain frequency and phase margin, and a bundle costs nothing where
-its requests share a session).
+offsets (ota.bench's `offset`, an AmplifierOffset, as folded_cascode.bench's and
+miller_ota.bench's are) are measurements of an operating point alone. A bench
+may give each figure a measurement of its own, as the OTA's its offset, supply
+current and DC gain, which costs no session: the requests of a testbench's
+operating points and AC analyses at a corner and temperature, with the same
+probes, in one stage, share one, a Monte Carlo chunk's seed by seed, as their
+decks differ only in the lines of their own ("Requests that differ only in their
+testbenches' own sources' DC values ..." in netlists_and_simulation.md); or, for
+its tests at other conditions, it may keep together the figures of one
+simulation that they read, as the StrongARM's `cycles`, each cycle's decision,
+its time, its reset level and its energy of one transient. *Rejected:* a
+measurement of all that a simulation gives for a test of samples (the OTA's
+former `follower`, above); a measurement for each figure in every bench (the
+figures of one analysis are read together, as the OTA's `loop`'s unity-gain
+frequency and phase margin, and a bundle costs nothing where its requests share
+a session).
 
 ## Requirements
 

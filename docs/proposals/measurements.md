@@ -57,9 +57,9 @@ decision of 2026-11-19, 10;
 [decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs), "A
 bench or a spec binds formulas at its top, ..."). Step 6 is under way: the
 voltage divider's, the current mirror's, the RC low-pass's, the power switch's,
-the folded cascode's and the preamplifiers' benches and specs are data, each
-port's checks compared with its Python's check by check (`spec_comparison`)
-before its switch.
+the folded cascode's, the preamplifiers' and the Miller OTA's benches and specs
+are data, each port's checks compared with its Python's check by check
+(`spec_comparison`) before its switch.
 
 ## Why
 
@@ -1781,6 +1781,32 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    map, `each(recovery.least)`, labelled by its key,
    `label = "{}_recovery_min"`; and the layout's width, `layout().width`, beside
    its area.
+
+   Ported: the Miller OTA, its bench and spec as data, compared check by check
+   with its Python's before the switch, on both PDKs before layout and after it,
+   633 records each, every record the Python's, none moved. Its bench is the
+   folded cascode's but for its bias, a sink that draws the bias current out of
+   `ibias`, and its stage's step, a SwitchedCapacitorStep whose slew rates its
+   spec holds too, to at least the full scale over their share of the settling
+   time, `to(full_scale / (slewing_fraction * r().max_settling_time), "V/s")`.
+   As at the folded cascode's port, the Python bench was changed first, so that
+   both planned the same requests: its `open_loop` reads the operating point and
+   the AC analysis where the amplifier idles of two simulations, and its gain at
+   the range's ends, `response`, the AC analysis alone; no figure moved, and
+   gf180mcuD's report after layout counted 45 sessions more that simulate its
+   extracted fingers' stress, 232 where it had counted 187. Its inputs' level is
+   its requirement on each PDK, `input_level_per_supply`, 0.1 of the supply on
+   sky130A and 0.3 on gf180mcuD. And what the format lacked for it, built at the
+   port: an expectation of a dict written in the file, its gain and its phase
+   margin at its range's ends,
+   `each({"low": low.dc_gain, "high": high.dc_gain})`, in its written order, low
+   then high, as its Python spec's dict held them, where a result's map reads
+   sorted
+   ([decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs),
+   "An expectation's value of several figures that the report names apart is
+   `each(...)`, ..."). At the switch its reports and tables were the same bytes,
+   and no solver action reran; the switched-capacitor stage's stepping in Python
+   (blocks/switched_capacitor.py), which no bench builds since, went with it.
 
    A port is two MRs, the data files and then the switch, each keeping every
    report's figures or naming each that it moves:

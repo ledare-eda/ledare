@@ -2,10 +2,12 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//blocks:butted_taps.bzl", "unbutted")
 load("//blocks:source_taps.bzl", "far_sources")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
-load("//ledare:ledare.bzl", "ledare_block", "picture_explain")
+load("//ledare:ledare.bzl", "ledare_block", "picture_explain", "spec_of_data")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
 package(default_visibility = ["//blocks:users"])
 
@@ -164,12 +166,29 @@ _FAR_SOURCES = {
     "M2": _PAIR_TRACKS,
 }
 
+# The amplifier's bench and spec as data (docs/bench_format.md), which the
+# runner checks it against (ledare/spec/runner): on its follower, which
+# holds its output at a level, an AmplifierOffset, an OperatingPoint of its
+# supply and an OpenLoopResponse where it idles and at its range's ends; and
+# a SwitchedCapacitorStep of the switched-capacitor stage, whose plate the
+# type steps.
+_SPEC_OF_DATA = spec_of_data(
+    bench = "miller_ota.bench",
+    descriptors = ":miller_ota_format_descriptors",
+    parameters_type = "blocks.miller_ota.MillerOtaParameters",
+    requirements_type = "blocks.miller_ota.MillerOtaRequirements",
+    spec = "miller_ota.spec",
+    types = [
+        "//ledare/spec/measurements:amplifier_offset",
+        "//ledare/spec/measurements:open_loop_response",
+        "//ledare/spec/measurements:operating_point",
+        "//ledare/spec/measurements:switched_capacitor_step",
+    ],
+)
+
 ledare_block(
     name = "miller_ota",
-    srcs = [
-        "miller_ota_bench.py",
-        "miller_ota_spec.py",
-    ],
+    srcs = [],
     guideline_declines = far_sources(
         unbutted(
             {
@@ -228,11 +247,58 @@ ledare_block(
         "sky130A": "requirements/sky130A.txtpb",
     },
     schematic = "miller_ota.schi",
-    spec = "miller_ota_spec:MillerOtaSpec",
+    spec = _SPEC_OF_DATA,
     deps = [
         ":miller_ota_py_pb2",
-        "//blocks:switched_capacitor",
         "//ledare/quantity",
+    ],
+)
+
+# The descriptors of the amplifier's messages and the condition's.
+descriptor_set(
+    name = "miller_ota_format_descriptors",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":miller_ota_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# Its bench and spec read and checked against those descriptors, its types'
+# descriptions and the ports of its schematic, each its canonical text, and
+# what the port holds refused where it would fail.
+rust_test(
+    name = "miller_ota_format_test",
+    size = "small",
+    srcs = ["miller_ota_format_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "miller_ota.bench",
+        "miller_ota.spec",
+        ":miller_ota_format_descriptors",
+        ":miller_ota_gf180mcuD_schematic_circuit.binpb",
+        "//ledare/spec/measurements:amplifier_offset_description",
+        "//ledare/spec/measurements:open_loop_response_description",
+        "//ledare/spec/measurements:operating_point_description",
+        "//ledare/spec/measurements:switched_capacitor_step_description",
+    ],
+    env = {
+        "AMPLIFIER_OFFSET": "$(rlocationpath //ledare/spec/measurements:amplifier_offset_description)",
+        "BENCH": "$(rlocationpath miller_ota.bench)",
+        "CIRCUIT": "$(rlocationpath :miller_ota_gf180mcuD_schematic_circuit.binpb)",
+        "DESCRIPTORS": "$(rlocationpath :miller_ota_format_descriptors)",
+        "OPEN_LOOP_RESPONSE": "$(rlocationpath //ledare/spec/measurements:open_loop_response_description)",
+        "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements:operating_point_description)",
+        "SPEC": "$(rlocationpath miller_ota.spec)",
+        "SWITCHED_CAPACITOR_STEP": "$(rlocationpath //ledare/spec/measurements:switched_capacitor_step_description)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
     ],
 )
 
@@ -282,23 +348,26 @@ py_binary(
     args = [
         "--block=//blocks/miller_ota:miller_ota",
         "--generator=blocks.miller_ota.miller_ota:miller_ota",
-        "--spec=blocks.miller_ota.miller_ota_spec:MillerOtaSpec",
+        "--spec=ledare.spec.data_spec:$(rlocationpath :miller_ota_data_spec)",
         "--layout=blocks.miller_ota.miller_ota_layout:miller_ota_layout",
         "--magic=$(rlocationpath //tools/magic)",
         "--netgen=$(rlocationpath //tools/netgen)",
         "--klayout=$(rlocationpath //tools/klayout:strmrun)",
     ],
     data = [
+        ":miller_ota_data_spec",
         "//tools/klayout:strmrun",
         "//tools/magic",
         "//tools/netgen",
     ],
     deps = [
         ":miller_ota",
+        ":miller_ota_measurement_types",
         ":miller_ota_parameters",
         "//ledare/pdk",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:sky130A",
+        "//ledare/spec:data_spec",
         "//ledare/sweep",
         "//tools/python:protobuf",
     ],
@@ -320,8 +389,11 @@ py_binary(
     name = "sky130_overlap_sensitivity",
     testonly = True,
     srcs = ["sky130_overlap_sensitivity.py"],
+    args = ["--spec=$(rlocationpath :miller_ota_data_spec)"],
+    data = [":miller_ota_data_spec"],
     deps = [
         ":miller_ota",
+        ":miller_ota_measurement_types",
         ":miller_ota_parameters",
         ":miller_ota_py_pb2",
         ":sky130_passive_sweep",
@@ -333,8 +405,11 @@ py_binary(
         "//ledare/pdk:mismatch_estimates",
         "//ledare/pdk:sky130A",
         "//ledare/schematic",
-        "//ledare/spec",
-        "//ledare/spec:runner",
+        "//ledare/spec:data_run",
+        "//ledare/spec:data_spec",
+        "//ledare/spec:spec_report_py_pb2",
+        "//ledare/spec/dut",
+        "//ledare/spec/dut:dut_py_pb2",
         "//ledare/sweep:sweep_py_pb2",
         "//tools/python:protobuf",
     ],
@@ -353,5 +428,35 @@ py_test(
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/sweep:sweep_py_pb2",
         "//tools/python:protobuf",
+    ],
+)
+
+# The sensitivity circuit of the block's own extraction on sky130A, run
+# through the runner as the script runs it, up to its first simulation,
+# which it doesn't start: its tests' 135 requests planned, answered and
+# gathered. Small: it reads the extraction that the block's checks make,
+# and plans in a few seconds.
+py_test(
+    name = "sky130_overlap_sensitivity_plan_test",
+    size = "small",
+    srcs = ["sky130_overlap_sensitivity_plan_test.py"],
+    data = [
+        ":miller_ota_data_spec",
+        ":miller_ota_sky130A_extracted.spice",
+        ":miller_ota_sky130A_lvs_report.binpb",
+    ],
+    deps = [
+        ":miller_ota",
+        ":miller_ota_measurement_types",
+        ":miller_ota_parameters",
+        ":sky130_overlap_sensitivity",
+        ":sky130_passive_sweep",
+        "//ledare/layout:extracted",
+        "//ledare/pdk",
+        "//ledare/pdk:sky130A",
+        "//ledare/signoff/lvs:lvs_report_py_pb2",
+        "//ledare/spec:data_run",
+        "//ledare/spec:data_spec",
+        "@rules_python//python/runfiles",
     ],
 )

@@ -192,6 +192,10 @@ impl Walk<'_> {
                 unplace(&mut expected.place);
                 self.reference(&mut expected.holds);
                 self.field(&mut expected.value);
+                for entry in &mut expected.entries {
+                    unplace(&mut entry.place);
+                    self.field(&mut entry.value);
+                }
                 match &mut expected.limit {
                     Some(expectation::Limit::AtLeast(limit))
                     | Some(expectation::Limit::AtMost(limit)) => self.expression(limit),

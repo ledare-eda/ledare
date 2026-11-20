@@ -73,9 +73,16 @@ mod _runner {
         Ok(spec.tests.iter().map(|test| reported(&test.name)).collect())
     }
 
-    /// Every expression of `found`: its value and its limit's operands.
+    /// Every expression of `found`: its value, or the figures of its
+    /// `each({...})`, and its limit's operands.
     fn expressions(found: &Expectation) -> Vec<&Expression> {
         let mut all: Vec<&Expression> = found.value.as_option().into_iter().collect();
+        all.extend(
+            found
+                .entries
+                .iter()
+                .filter_map(|entry| entry.value.as_option()),
+        );
         match &found.limit {
             Some(expectation::Limit::AtLeast(bound)) | Some(expectation::Limit::AtMost(bound)) => {
                 all.push(bound);

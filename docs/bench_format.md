@@ -11,9 +11,9 @@ for each variant as its check does
 ([sweeps.md, A spec of data](sweeps.md#a-spec-of-data)). A block names its files
 in `ledare_block`'s `spec`, `spec_of_data(...)` (below). The OTA's, the voltage
 divider's, the current mirror's, the RC low-pass's, the power switch's, the
-folded cascode's and the preamplifiers' are data, and every other block's bench
-and spec are Python ([simulations.md](simulations.md)) until its port, which
-checks its spec of data beside its Python spec until its switch
+folded cascode's, the preamplifiers' and the Miller OTA's are data, and every
+other block's bench and spec are Python ([simulations.md](simulations.md)) until
+its port, which checks its spec of data beside its Python spec until its switch
 ([A port, until its switch](#a-port-until-its-switch)). The OTA's are the
 example, with the divider's
 ([voltage_divider.bench](../blocks/voltage_divider/voltage_divider.bench),
@@ -30,14 +30,18 @@ type of its own and holds a gain in V/V to limits in dB, the power switch's
 pulse drives ([A source's waveform](#a-sources-waveform)), the folded cascode's
 ([folded_cascode.bench](../blocks/folded_cascode/folded_cascode.bench),
 [folded_cascode.spec](../blocks/folded_cascode/folded_cascode.spec)), whose
-settling step its type drives and whose activity states its most step, and the
+settling step its type drives and whose activity states its most step, the
 resistor-load preamplifier's
 ([resistor_preamp.bench](../blocks/resistor_preamp/resistor_preamp.bench),
 [resistor_preamp.spec](../blocks/resistor_preamp/resistor_preamp.spec)), whose
 inputs two sources drive 180° apart, `ac_phase`, and which bounds the nets
 inside its instance that a probe reads, each key of a map,
-`each(recovery.least)`: [ota.bench](../blocks/ota/ota.bench),
-[ota.spec](../blocks/ota/ota.spec) and
+`each(recovery.least)`, and the Miller OTA's
+([miller_ota.bench](../blocks/miller_ota/miller_ota.bench),
+[miller_ota.spec](../blocks/miller_ota/miller_ota.spec)), which holds its gain
+and its phase margin at its output's ends apart, a dict written in the file,
+`each({"low": low.dc_gain, "high": high.dc_gain})`:
+[ota.bench](../blocks/ota/ota.bench), [ota.spec](../blocks/ota/ota.spec) and
 [ota_low_offset.spec](../blocks/ota/ota_low_offset.spec). The decisions are
 [decisions/specs.md, The format of benches and specs](decisions/specs.md#the-format-of-benches-and-specs).
 
@@ -346,11 +350,14 @@ spec(
   `threshold_sensitivity(cases.offset)`; and the framework's `layout().area`,
   `layout().width`, `process().threshold_gradient` and
   `process().current_factor_gradient`.
-- A map of a measure's figures that the report names apart is
-  `each(headroom.voltages)`, the expectation's whole value, each key's figure
-  held to the limit as a measurement of its own, in the map's keys' order,
-  labelled by its key in the label's `{}`:
-  `between(each(headroom.voltages), q("0 V"), condition().vdd, label = "{}_voltage")`.
+- Several figures that the report names apart are `each(...)`, the expectation's
+  whole value, each key's figure held to the limit as a measurement of its own,
+  labelled by its key in the label's `{}`: a map of a measure's figures, read in
+  its keys' order, sorted by their code points,
+  `between(each(headroom.voltages), q("0 V"), condition().vdd, label = "{}_voltage")`;
+  or a dict written in the file, each key a name and each value an expression as
+  an expectation's value is, all of one dimension, in its written order,
+  `at_least(each({"low": low.dc_gain, "high": high.dc_gain}), min_dc_gain, label = "dc_gain_at_output_{}")`.
 - A statistic reads one figure of its population, or an expression of its
   figures, which each sample or case gives a value of before the statistic takes
   them, as a Python spec's comprehension does:

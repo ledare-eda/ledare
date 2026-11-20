@@ -15,7 +15,9 @@ use quantity::evaluator::{Binary, Node};
 
 use crate::diagnostic::{At, Diagnostic, File};
 use crate::expression;
-use crate::model::{Axis, Bench, FixtureUse, Formula, Place, Reason, Spec, axis, formula, measure};
+use crate::model::{
+    Axis, Bench, Expectation, FixtureUse, Formula, Place, Reason, Spec, axis, formula, measure,
+};
 use crate::names::{self, Key, LEAST_SAMPLES};
 use crate::print;
 
@@ -79,6 +81,43 @@ impl Structure {
     fn fixture_use(&mut self, used: &FixtureUse) {
         self.identifier(&used.fixture.place, &used.fixture.name);
         self.keywords(used.parameters.iter().map(|b| (b.name.as_str(), &*b.place)));
+    }
+
+    /// That `expectation`'s value is one of its forms: a value, a map of
+    /// a measure's figures that `each` reads, or `each`'s entries, a dict
+    /// written in the file, each key a name, once, and at least one, in
+    /// the reader's words.
+    fn each(&mut self, expectation: &Expectation) {
+        let place = &expectation.place;
+        let valued = expectation.value.as_option().is_some();
+        match (expectation.each, expectation.entries.is_empty(), valued) {
+            (false, false, _) => self.error(
+                place,
+                "an expectation's entries are each({...})'s figures, which each marks: set each, or state the value",
+            ),
+            (true, false, true) => self.error(
+                place,
+                "an expectation of each({...})'s figures has its entries for its value: unset the value",
+            ),
+            (true, true, false) => self.error(place, names::EACH_EMPTY),
+            _ => {}
+        }
+        self.keys(
+            names::EACH_DICT,
+            Some(Key::Name),
+            expectation
+                .entries
+                .iter()
+                .map(|entry| (entry.name.as_str(), &*entry.place)),
+        );
+        for entry in &expectation.entries {
+            if entry.value.as_option().is_none() {
+                self.error(
+                    &entry.place,
+                    format!("{}'s figure {} has no value", names::EACH_DICT, entry.name),
+                );
+            }
+        }
     }
 
     /// What the reader refuses of the model as the format writes it, each at
@@ -475,6 +514,7 @@ pub fn spec(spec: &Spec) -> Vec<Diagnostic> {
                     "a label names the expectation in its report: it is empty",
                 );
             }
+            structure.each(expectation);
         }
     }
     structure.canonical(print::faults_spec(spec));

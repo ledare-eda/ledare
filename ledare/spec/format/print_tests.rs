@@ -1686,16 +1686,41 @@ impl Maker {
                 } else {
                     MessageField::none()
                 };
+                let label = self.words();
+                let place = self.place();
+                let value = self.expression(true);
+                let doc = self.doc();
+                // After every other draw of the expectation's, so that
+                // the models before it are as they were.
+                let each = self.chance(10);
+                // And after it, a dict written in the file in place of the
+                // value, of figures each under its key.
+                let mut keys = Vec::new();
+                let entries: Vec<Binding> = if each && self.chance(50) {
+                    (0..self.below(3) + 1)
+                        .map(|_| Binding {
+                            name: self.name(&mut keys, &[]),
+                            place: self.place(),
+                            value: self.expression(true).into(),
+                            ..Default::default()
+                        })
+                        .collect()
+                } else {
+                    Vec::new()
+                };
                 Expectation {
-                    label: self.words(),
-                    place: self.place(),
-                    value: self.expression(true).into(),
+                    label,
+                    place,
+                    value: if entries.is_empty() {
+                        value.into()
+                    } else {
+                        MessageField::none()
+                    },
                     limit: Some(kind),
-                    doc: self.doc(),
+                    doc,
                     holds,
-                    // After every other draw of the expectation's, so that
-                    // the models before it are as they were.
-                    each: self.chance(10),
+                    each,
+                    entries,
                     ..Default::default()
                 }
             })
