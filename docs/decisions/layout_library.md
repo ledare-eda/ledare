@@ -1410,23 +1410,26 @@ shape keeps. Exempt are the wires that the routing ends at that edge and exports
 of a port that the schematic joins there, whose extent along the edge an allowed
 shape covers: a wire at the edge that is no pin meets nothing. The lowering
 keeps the margins where it places the edges that its boundaries reach, and
-`finish` checks them from the drawn cell (`abutment.crowded`). Rules between two
-layers are left to DRC: half of each layer's own spacing covers an n-well
-against diffusion on both PDKs. The rule holds only for cells that state it:
-measured on every block's default layout (31 on the two PDKs; the table is in
-!138's description), every one has shapes within the margins of all four edges,
-and keeping them everywhere would make the cells a median 11 % larger, up to 187
-% where GF180MCU's NDMY keeps 10 um from each edge, put four past their specs'
-area limits and change every golden, for parents that place cells with
-`side_by_side` or `connect`, by the clearance between their actual shapes, and
-gain nothing from it. *Rejected:* enforcing it everywhere (above); half the
-layer's spacing for every shape (wide metal facing a neighbour's narrow shape,
-or a bottom plate, would be too near it); a boundary stored in each cell, wider
-than its shapes (a parent would place by a box that nothing drew, and a side
-without a rail or a pin would have nothing to meet); margins from the rows' own
-placement (the edge is where the routing ends, which only the lowering knows);
-exempting markers whose shapes merge with a neighbour's, such as NDMY (no cell
-that abuts draws one yet).
+`finish` checks them from the drawn cell (`abutment.crowded`), and records the
+sides in the cell (`Geometry.abutting`), so that a parent that places it reads
+from the child's library, as it reads its pins, which edges it may place a
+neighbour against, rather than from the child's generator, which a cell drawn
+from a stick diagram doesn't have. Rules between two layers are left to DRC:
+half of each layer's own spacing covers an n-well against diffusion on both
+PDKs. The rule holds only for cells that state it: measured on every block's
+default layout (31 on the two PDKs; the table is in !138's description), every
+one has shapes within the margins of all four edges, and keeping them everywhere
+would make the cells a median 11 % larger, up to 187 % where GF180MCU's NDMY
+keeps 10 um from each edge, put four past their specs' area limits and change
+every golden, for parents that place cells with `side_by_side` or `connect`, by
+the clearance between their actual shapes, and gain nothing from it. *Rejected:*
+enforcing it everywhere (above); half the layer's spacing for every shape (wide
+metal facing a neighbour's narrow shape, or a bottom plate, would be too near
+it); a boundary stored in each cell, wider than its shapes (a parent would place
+by a box that nothing drew, and a side without a rail or a pin would have
+nothing to meet); margins from the rows' own placement (the edge is where the
+routing ends, which only the lowering knows); exempting markers whose shapes
+merge with a neighbour's, such as NDMY (no cell that abuts draws one yet).
 
 **Supplies compose by rails and straps, by a convention of each PDK.** A cell's
 supplies reach its neighbours as its signals do, at its edges, so that a parent

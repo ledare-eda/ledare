@@ -13,7 +13,8 @@
 // first metal on every PDK.
 //
 // Repeated fields are in the order the generator made them; the order has no
-// meaning. See docs/layout.md.
+// meaning. Of `Geometry`'s fields, `abutting` alone is written in one
+// canonical order (top, bottom, left, right). See docs/layout.md.
 
 syntax = "proto3";
 
@@ -133,6 +134,12 @@ message Geometry {
   // the picture's declarations keep each other's images), which the
   // sign-off table names.
   repeated GapsAlike gaps_alike = 20;
+  // The edges at which the block states that the cell abuts its
+  // neighbours (`Layout.abut`, a stick diagram's `abut`), in the order
+  // top, bottom, left, right, each once: a parent that places the cell
+  // reads them here, and may place a neighbour edge to edge with it there.
+  // Edges are the cell's own, before a parent turns it.
+  repeated Port.Edge abutting = 21;
 }
 
 // A statement that gaps between native rows are held equal, as a cell

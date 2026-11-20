@@ -15,7 +15,7 @@
 entries {
   name: "inverter sky130A"
   drawn {
-    sha256: "7d7e165a5386f06981f3d82e1cdd644d67b8e2e9001f631235185dda061e8df7"
+    sha256: "34b796136b1a4447792027fd029b6079b4c62a3ba7c6e4eb408c2e4c4bb0cfde"
     shapes: 137
     pins: 4
     cells: 1
@@ -23,13 +23,13 @@ entries {
     description_sha256: "0bd5366a5a98b02dde1f45d49ac996fa4aec8e7fe066371b7188134d3ad8a796"
     pins_sha256: "2bda382ffd25866c29aa6779b2ece7b7a7923a06c93a1434f031484112253a86"
     shapes_sha256: "4423a74894bc2dd30a2cd82d7b190133a5fc4e63f4120b18021d051ea59cc7f8"
-    other_sha256: "dc33417ce4349b8813982ebb81fb1b452e89affff6eb2d7a40c8a05423d24ef9"
+    other_sha256: "dc2cc3ef27ed789a67902321d6cae176da9397149cbed8fe402266558d354e8d"
   }
 }
 entries {
   name: "inverter_x3 sky130A"
   drawn {
-    sha256: "024905af24a513be26994c10c9ec1a879eb8d4003c64f78de4bfefbc5a126115"
+    sha256: "68d87bfd000ac623ed7bbc0da186eaaca190d3b69213954dd6c6bd2f262667bb"
     shapes: 212
     pins: 4
     cells: 1
@@ -37,6 +37,6 @@ entries {
     description_sha256: "488bcc581c835eaefd310e8f1a20a822130238d77a2e2b75b66a5f05b6d0591a"
     pins_sha256: "930821af79b40cb0d5d76300690cf0a2e9be9c2db9a5193b06082e38854690b9"
     shapes_sha256: "f360b8eaa3b54fac111ad649dffd66872e2153c26cbf3c0616e9fdc94adca27c"
-    other_sha256: "c88ef7f55bb802a1cfdec89ff24139c612344443824d381a887e305218179cb1"
+    other_sha256: "4478161ce57ff59815c5b71249323ca041504ef9c6f5a54f05cb5b82147a5491"
   }
 }

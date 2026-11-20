@@ -674,6 +674,7 @@ class WholeGeometryTest(unittest.TestCase):
                 line=cell_pb2.Shape(layer="m1", net="a"), reason="no room"
             ),
             "an open layer": lambda g: g.open_layers.add(layers=["m3"], why="over"),
+            "an abutting edge": lambda g: g.abutting.append(circuit_pb2.Port.TOP),
         }
         for what, edit in edits.items():
             with self.subTest(what):
