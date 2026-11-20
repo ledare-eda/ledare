@@ -1158,8 +1158,19 @@ of the same circuit. `Layout.finish` checks its whole hierarchy with
 conflict as a `LayoutError` before checking connections. Equal cells (including
 parameters written differently, such as `um: 0.84` and `nm: 840`, that make the
 same circuit and layout) are one cell in the library; the parent's equal direct
-children share a cell object too. Finishing a parent changes only its own
-placements, leaving frozen child cells and the layout generators' caches alone.
+children share a cell object too. Equal means the same shapes, placements, pins
+and dummies, and the same of what a parent reads of a placed cell: the edges
+where it abuts, and its fill's settings, the layers that it leaves open (without
+the reasons) and whether it is drawn top to bottom (`Cell.fingerprint`). Two
+cells that differ only there would otherwise be one, the first placed, and the
+parent would fill, reserve or abut by its settings for both. The other records
+that a parent reads of a placed cell (the cut checks', the rows' and the
+sign-off's statements, and its shapes' provenance) are a known gap, left out for
+now: they name the routing's vias, whose names a lowering's renaming changes, so
+a finished cell's records would hash differently under renaming until the vias'
+names are resolved to their cuts before hashing. Finishing a parent changes only
+its own placements, leaving frozen child cells and the layout generators' caches
+alone.
 
 This replaces the process-wide `_block_cells` registry: sweep workers can check
 several variants, and a previous layout, successful or failed, must not
