@@ -1,13 +1,18 @@
-"""Native access bounds and retained collectors without OTA-specific knowledge."""
+"""Native access bounds and collectors lowered without OTA-specific
+knowledge: the collectors' graphs kept in textproto (testdata/native_*.txtpb).
+What builds a collector, and what it refuses, is the procedural layouts'
+host's (ledare/layout/procedural/fixtures/collect_*.star,
+image_collector_*.star)."""
 
 from __future__ import annotations
 
 import unittest
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from itertools import pairwise
-from typing import Literal, assert_type, cast
+from pathlib import Path
+from typing import Literal
 
 from ledare.layout.cell import Shape
 from ledare.layout.devices import primitives
@@ -21,14 +26,7 @@ from ledare.layout.layout import (
     two_cuts,
 )
 from ledare.layout.routing import graph as core
-from ledare.layout.routing import segment_cases
-from ledare.layout.routing.authoring import (
-    Access,
-    Collector,
-    Design,
-    EscapeSide,
-    Routing,
-)
+from ledare.layout.routing import graph_texts, segment_cases
 from ledare.layout.routing.lowered import DrawnGraph, apply_lowering
 from ledare.layout.routing.lowering import Object, Unproven
 from ledare.layout.routing.lowering.metric import UnspecifiedGeometry
@@ -37,6 +35,11 @@ from ledare.layout.routing.orders import bottom_to_top
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
 from ledare.pdk import pdk_pb2
+
+
+def _graph(name: str) -> core.Graph:
+    """The graph of testdata/<name>.txtpb."""
+    return graph_texts.read(Path(__file__).parent / "testdata" / f"{name}.txtpb")
 
 
 class NativeAccessTest(unittest.TestCase):
@@ -210,15 +213,13 @@ class NativeAccessTest(unittest.TestCase):
             # which the escapes along the pins keep from it too.
             space = tech.drawn_space("m1")
             floor = Shape("m1", Rect(-2000, -space - 200, 6000, -space), "b0")
-            d = Design("collector")
-            terminals = d.bundle("terminals", sources=tuple(pins), layer="m1")
-            collector = d.collect("collector", terminals, layer="m2", side="up")
-            program = d.finish()
-            namespace: dict[str, object] = {}
-            exec(program.python(), namespace)
-            replay = cast(Callable[[], Routing], namespace["build"])()
-            self.assertEqual(replay.graph(), program.graph())
-            self.assertIsInstance(replay.definitions[-1], Collector)
+            # a and b collected on one m2 track, each escaping up; its
+            # vias, which the accesses land on, the track's taps, the
+            # spine the second.
+            graph = _graph("native_collector")
+            taps = [a.landing for a in graph.accesses]
+            self.assertEqual(taps, ["collector.via0", "collector.via1"])
+            spine = "collector.via1"
             snapshots = []
             for offset in (0, -500):
                 native_floor = replace(floor, rect=floor.rect.moved(0, offset))
@@ -228,18 +229,16 @@ class NativeAccessTest(unittest.TestCase):
                     for shape in (*pins.values(), native_floor):
                         target.add(shape.layer, shape.rect, shape.net)
                 before = tuple(actual.cell.shapes)
-                drawn = apply_lowering(actual, replay.graph(), pins)
+                drawn = apply_lowering(actual, graph, pins)
                 if offset == 0:
                     self.assertTrue(drawn.access_bounds)
                     self.assertTrue(
                         all(b.obstacle == native_floor for b in drawn.access_bounds)
                     )
                     manual = replace(
-                        program.graph(),
+                        graph,
                         accesses=(),
-                        orders=tuple(
-                            bottom_to_top(["floor", tap.name]) for tap in collector.taps
-                        ),
+                        orders=tuple(bottom_to_top(["floor", tap]) for tap in taps),
                     )
                     old = apply_lowering(
                         explicit, manual, pins, {"floor": Object(native_floor.rect)}
@@ -252,8 +251,7 @@ class NativeAccessTest(unittest.TestCase):
                     for shape in reversed(before):
                         reordered.add(shape.layer, shape.rect, shape.net)
                     reverse_graph = replace(
-                        replay.graph(),
-                        accesses=tuple(reversed(replay.graph().accesses)),
+                        graph, accesses=tuple(reversed(graph.accesses))
                     )
                     reverse_drawn = apply_lowering(reordered, reverse_graph, pins)
                     self.assertEqual(
@@ -262,10 +260,7 @@ class NativeAccessTest(unittest.TestCase):
                     )
                 self.assertEqual(tuple(actual.cell.shapes[: len(before)]), before)
                 snapshots.append(dict((n, (x, y)) for n, x, y in drawn.points))
-            self.assertLess(
-                snapshots[1][collector.spine.name][1],
-                snapshots[0][collector.spine.name][1],
-            )
+            self.assertLess(snapshots[1][spine][1], snapshots[0][spine][1])
             # A window straddling a nearby obstacle does not select above/below it.
             blocked = Layout(fixture.block, pdk)
             for pin in pins.values():
@@ -273,23 +268,20 @@ class NativeAccessTest(unittest.TestCase):
             blocked.add("m1", Rect(half + tech.space("m1"), 500, 1000, 1500), "b0")
             before = tuple(blocked.cell.shapes)
             with self.assertRaisesRegex(LayoutError, "collector.access0:.*obstructs"):
-                apply_lowering(blocked, program.graph(), pins)
+                apply_lowering(blocked, graph, pins)
             self.assertEqual(tuple(blocked.cell.shapes), before)
 
-            # A layer edit is lowered against the same actual native interface.
+            # A layer edit is lowered against the same actual native
+            # interface: a and b collected on a track named bus, on m2 or
+            # m3, whose first wire is bus.bus0.
             for layer in ("m2", "m3"):
-                edited = Design("layer_edit")
-                bundle = edited.bundle("ports", sources=tuple(pins), layer="m1")
-                chosen = edited.collect("bus", bundle, layer=layer, side="up")
                 layout = Layout(fixture.block, pdk)
                 for pin in pins.values():
                     layout.add(pin.layer, pin.rect, pin.net)
-                lowered = apply_lowering(layout, edited.finish().graph(), pins)
+                edited = _graph(f"native_collector_{layer}")
+                lowered = apply_lowering(layout, edited, pins)
                 self.assertTrue(
-                    any(
-                        s.layer == layer and n == chosen.wires[0].name
-                        for n, s in lowered.shapes
-                    )
+                    any(s.layer == layer and n == "bus.bus0" for n, s in lowered.shapes)
                 )
 
     def test_a_collector_between_two_rows_takes_each_contact_from_its_side(
@@ -312,20 +304,14 @@ class NativeAccessTest(unittest.TestCase):
                 Shape("m1", Rect(-1000, 5000, 1000, 5400), "b0"),
                 Shape("m1", Rect(3000, 3000, 5000, 3400), "b0"),
             )
-            d = Design("between")
-            contacts = d.bundle("contacts", sources=("a", "b"), layer="m1")
-            collector = d.collect("track", contacts, layer="m2", side=("up", "down"))
-            self.assertEqual(collector.sides, ("up", "down"))
-            self.assertEqual([a.side for a in collector.accesses], ["up", "down"])
-            program = d.finish()
-            namespace: dict[str, object] = {}
-            exec(program.python(), namespace)
-            replay = cast(Callable[[], Routing], namespace["build"])()
-            self.assertEqual(replay.graph(), program.graph())
+            # a and b collected on one m2 track, a's escape up and b's
+            # down.
+            graph = _graph("native_between")
+            self.assertEqual([a.side for a in graph.accesses], ["up", "down"])
             layout = Layout(fixture.block, pdk)
             for shape in (*pins.values(), *bars):
                 layout.add(shape.layer, shape.rect, shape.net)
-            drawn = apply_lowering(layout, program.graph(), pins)
+            drawn = apply_lowering(layout, graph, pins)
             at = {n: y for n, _, y in drawn.points}
             low, high = at["track.via0"], at["track.via1"]
             self.assertEqual(low, high)
@@ -342,105 +328,6 @@ class NativeAccessTest(unittest.TestCase):
             up, down = escapes["track.escape0"], escapes["track.escape1"]
             self.assertTrue(up.y0 <= pins["a"].rect.y1 and up.y1 >= low)
             self.assertTrue(down.y0 <= low and down.y1 >= pins["b"].rect.y0)
-        # A sequence of sides gives one for each contact, in the bundle's
-        # order; and a transform turns each.
-        d = Design("sides")
-        both = d.bundle("both", sources=["a", "b", "c"], layer="m1")
-        wrong: tuple[tuple[str, ...], ...] = (("up", "down"), ("up", "down", "left"))
-        for sides in wrong:
-            with self.assertRaisesRegex(LayoutError, "one for each contact"):
-                d.collect(
-                    "bad", both, layer="m2", side=cast(Sequence[EscapeSide], sides)
-                )
-        route = d.collect("route", both, layer="m2", side=["down", "up", "down"])
-        self.assertEqual(route.side, ("down", "up", "down"))
-        other = d.bundle("other", sources=["d", "e", "f"], layer="m1")
-        turned = d.transform(
-            "turned",
-            route,
-            kind="mirror_y",
-            attach=dict(zip(both.contacts, other.contacts, strict=True)),
-            about=(both.first, other.first),
-        )
-        copy = assert_type(turned.counterpart(route), Collector)
-        self.assertEqual(copy.sides, ("up", "down", "up"))
-        self.assertEqual([a.side for a in copy.accesses], ["up", "down", "up"])
-        # One side for all is kept as one.
-        self.assertEqual(d.collect("one", other, layer="m2", side="up").side, "up")
-
-    def test_named_spines_layers_and_transformed_collector_survive_replay(self) -> None:
-        d = Design("references")
-        left = d.bundle("left", sources=["a", "b", "c"], layer="m1")
-        right = d.bundle("right", sources=["d", "e", "f"], layer="m1")
-        route = d.collect(
-            "route", left, layer="m2", side="up", spine=left.middle, spine_layer="m3"
-        )
-        other = d.transform(
-            "other",
-            route,
-            kind="half_turn",
-            attach=dict(zip(left.contacts, right.contacts, strict=True)),
-            about=(left.first, right.first),
-        )
-        copy = assert_type(other.counterpart(route), Collector)
-        self.assertEqual(copy.side, "down")
-        self.assertIs(copy.selection, right.middle)
-        self.assertEqual(copy.spine_layer, "m3")
-        self.assertEqual(len(copy.accesses), 3)
-        for access in copy.accesses:
-            assert_type(access, Access)
-            self.assertEqual(access.side, "down")
-            self.assertEqual(access.envelope, copy.taps)
-        d.export("port", "link", route.accesses[0].wire)
-        source = d.finish().python()
-        self.assertIn("collect(", source)
-        self.assertNotIn(".access0'", source)
-        namespace: dict[str, object] = {}
-        exec(source, namespace)
-        replay = cast(Callable[[], Routing], namespace["build"])()
-        self.assertEqual(replay.graph(), d.finish().graph())
-
-    def test_invalid_bundle_and_spine_choices_fail_before_registration(self) -> None:
-        d = Design("invalid")
-        for sources in ([], ["a", "a"]):
-            with self.assertRaisesRegex(LayoutError, "nonempty distinct"):
-                d.bundle("bad", sources=sources, layer="m1")
-        bundle = d.bundle("bundle", sources=["a", "b", "c", "d"], layer="m1")
-        foreign = Design("elsewhere").bundle("other", sources=["e"], layer="m1")
-        with self.assertRaisesRegex(LayoutError, "unique middle"):
-            _ = bundle.middle
-        with self.assertRaisesRegex(LayoutError, "expected one"):
-            _ = bundle.only
-        before = d.finish()
-        for selection in ((bundle.last, bundle.first), (bundle.first, bundle.last)):
-            with self.assertRaisesRegex(LayoutError, "adjacent"):
-                d.collect(
-                    "bad",
-                    bundle,
-                    layer="m2",
-                    side="up",
-                    spine=selection,
-                    spine_layer="m3",
-                )
-        with self.assertRaisesRegex(LayoutError, "foreign or stale"):
-            d.collect(
-                "bad",
-                bundle,
-                layer="m2",
-                side="up",
-                spine=foreign.only,
-                spine_layer="m3",
-            )
-        with self.assertRaisesRegex(LayoutError, "layers must ascend"):
-            d.collect(
-                "bad",
-                bundle,
-                layer="m2",
-                side="up",
-                spine=bundle.first,
-                spine_layer="m1",
-            )
-        self.assertEqual(d.finish(), before)
 
 
 def _notch_pads(tech: Tech) -> tuple[Rect, Rect]:
