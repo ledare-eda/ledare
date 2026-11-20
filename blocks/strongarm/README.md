@@ -4,10 +4,11 @@ A clocked StrongARM latch comparator: an NMOS input pair over a clocked tail, a
 cross-coupled latch, and PMOS switches that reset the outputs and internal nodes
 while the clock is low. `outp` ends high when `inp` is above `inn`.
 
-- `strongarm.py`: the schematic. The latch's cross-coupled gates are drawn with
-  net labels rather than crossing wires. Its matched groups say how well each
-  pair must match (see [Matching](#matching)). Each reset switch has a dummy
-  switch on `clkb`, the clock's complement (see
+- `strongarm.schi`: the schematic
+  ([schematic_format.md](../../docs/schematic_format.md)). The latch's
+  cross-coupled gates are drawn with net labels rather than crossing wires. Its
+  matched groups say how well each pair must match (see [Matching](#matching)).
+  Each reset switch has a dummy switch on `clkb`, the clock's complement (see
   [Dummy switches](#dummy-switches)).
 - `strongarm_bench.py`: runs sequences of clock cycles with given input
   differences in one transient simulation, and finds the input-referred offset
@@ -309,10 +310,10 @@ dummy switches the internal nodes' junctions were forward-biased by 0.251 V on
 gf180mcuD and 0.363 V on sky130A before layout, and the outputs' by 0.170 and
 0.119 V. Each reset switch now has a dummy switch: a PMOS with its drain and
 source on the switch's node, gated by `clkb`, the clock's complement, a port of
-its own, each port naming the other (`clock("clk", complement="clkb")`,
-`clock("clkb", complement="clk")`), which takes the charge back as it turns on.
-MD7 and MD8 are on the outputs, MD9 and MD10 on the internal nodes, each a
-`DummySwitch` statement of the schematic, sized by `dummy_switch_size` from its
+its own, each port naming the other (`clock("clk", complement = "clkb")`,
+`clock("clkb", complement = "clk")`), which takes the charge back as it turns
+on. MD7 and MD8 are on the outputs, MD9 and MD10 on the internal nodes, each a
+`dummy_switch` intent of the schematic, sized by `dummy_switch_size` from its
 switch and the parameters' ratios (`output_dummy_switches`,
 `internal_dummy_switches`):
 
@@ -870,14 +871,12 @@ GF180 numerical-refinement checks. The override used ordinary `with_columns` and
 numerical limits remained unchanged. Size variants underwent normal validation
 and golden checks.
 
-StrongARM keeps its five structural `Symmetric` pairs and every matching group
+StrongARM keeps its seven structural `symmetric` pairs and every matching group
 requirement. Its electrical contract applies to both PDKs and every layout
 variant, independently of how the outputs cross:
 
 ```python
-ParasiticSymmetry(
-    exclude_capacitances=(("outp", "vdd"), ("outp", "vss")),
-)
+parasitic_symmetry(exclude_capacitances = [("outp", "vdd"), ("outp", "vss")])
 ```
 
 This retains all resistance and capacitance comparisons except two: `outp`–`vdd`
@@ -2195,7 +2194,7 @@ proposals/done/signoff.md, step 7), so the listing is no bound.
 
 ## Matching
 
-The schematic's matched groups (`intents=` in `strongarm.py`; see "Matching
+The schematic's matched groups (`intents` in `strongarm.schi`; see "Matching
 helpers and overrides" in
 [intents.md](../../docs/intents.md#matching-helpers-and-overrides) and "Blocks
 declare their groups at the levels their targets ask for" in
@@ -2706,7 +2705,7 @@ what checked it and what came of it, is in its sign-off table, which
 tracks' by `strongarm_four_tracks_signoff_table`
 ([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)).
 
-Its clocks are speed-critical (`SpeedCritical` in `strongarm.py`): the spec
+Its clocks are speed-critical (`speed_critical` in `strongarm.schi`): the spec
 times its decisions from the clock's edge, and holds them right with `clkb` late
 (see [Spec](#spec)). The speed-critical fanout's line holds the devices whose
 gates each drives to GF180MCU's 14.1.4.1 c, at most 10, and on sky130A to

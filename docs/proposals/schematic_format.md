@@ -13,15 +13,15 @@ holds to a `@schematic`'s circuit, the same bytes (3b), and reads `copies` and
 built: the build of a `.schi` file, its formatter's hookup, a fixture package,
 the guide, [schematic_format.md](../schematic_format.md), and the decisions.
 Step 5 has begun: the inverter, the current mirror, the preamplifier, the buck
-stage, the RC low-pass, the folded cascode, the Miller OTA, the buffer and the
-mirror bank are ported, the mirror bank's Python bench and spec reading its
-outputs' nets and weights from its circuit; the RC low-pass was the trial of the
-guide, ported from it and the first two files in one round. Step 6 is built:
-`when` on parts, intents and sheets, a drawing in sheets, and an optional
-message's test and the path through one where a `when` says that it is set
-([Step 6 in detail](#step-6-in-detail)). The other steps are outlined, each with
-what it is done by; a step's MR may detail it first, as the other proposals'
-steps were.
+stage, the RC low-pass, the folded cascode, the Miller OTA, the buffer, the
+mirror bank and the StrongARM are ported, the mirror bank's Python bench and
+spec reading its outputs' nets and weights from its circuit; the RC low-pass was
+the trial of the guide, ported from it and the first two files in one round.
+Step 6 is built: `when` on parts, intents and sheets, a drawing in sheets, and
+an optional message's test and the path through one where a `when` says that it
+is set ([Step 6 in detail](#step-6-in-detail)). The other steps are outlined,
+each with what it is done by; a step's MR may detail it first, as the other
+proposals' steps were.
 
 ## Why
 
