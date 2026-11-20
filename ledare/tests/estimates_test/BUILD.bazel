@@ -1,9 +1,11 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "rules_for_tests", "spec_of_data")
 load("//ledare:spec_check_test.bzl", "spec_runner_report_test", "spec_runner_simulations_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
 load(":pool_estimates.bzl", "pool_estimates_tests")
 
@@ -131,6 +133,25 @@ rules_for_tests.spec_check_report(
     # The code that it forwards, the resistor's, without its layout's.
     schematic = ":resistor_schematic",
     shard_count = 1,
+)
+
+# Its check's program that builds the block under test, which has no imports
+# tests of `ledare_block`'s: it carries no PDK's files nor copy of the
+# models, as every block's checks' programs (`name_check_imports_test`), and
+# no scipy, as every block's spec checks' (`name_planner_imports_test`).
+no_dependency_test(
+    name = "resistor_declined_imports_test",
+    size = "small",
+    forbidden_targets = [
+        "@" + REPOSITORIES[pdk] + "//:" + pdk
+        for pdk in PDKS
+    ] + [
+        "//ledare/pdk:%s_%s" % (pdk, copy)
+        for pdk in PDKS
+        for copy in ("models", "mismatch_models")
+    ] + ["@pypi//scipy"],
+    programs = [":resistor_declined_gf180mcuD_block_under_test"],
+    why = "A spec check's program that builds the block under test depends on its block's code without its layout's and on its PDK's descriptor, no PDK file nor copy of the models, and carries no scipy, as the runner plans and reports (decisions/pdks_and_tools.md, \"DRC, LVS and extraction depend on the PDK's files that their tools read, ...\"; decisions/netlists_and_simulation.md, \"A spec check's simulations and reports are rules ...\")",
 )
 
 py_test(

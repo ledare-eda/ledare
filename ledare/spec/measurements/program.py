@@ -22,7 +22,7 @@ description (`describe`) instead, which `ledare_measurement` makes at
 build time. The responses are
 deterministic: an error's traceback names files by their paths in the
 runfiles, and no object by its address, as a spec's report does
-(ledare/spec/runner.py, `portable`). An OSError or a MemoryError, which
+(ledare/spec/dut/block.py, `portable`). An OSError or a MemoryError, which
 says something of the machine rather than of the request, fails the
 program, so that Bazel caches no response of it.
 """
@@ -68,7 +68,7 @@ from ledare.spec.measurements.protocol import (
     unpack,
 )
 
-# As ledare/spec/runner.py's: where a program ran, and an object's address.
+# As ledare/spec/dut/block.py's: where a program ran, and an object's address.
 _RUNFILES_ROOT = re.compile(r"[^\s\"']*\.runfiles/")
 _EXECUTION_ROOT = re.compile(r"[^\s\"']*/execroot/_main/")
 _ADDRESS = re.compile(r"\b0x[0-9a-fA-F]{6,}\b")
@@ -79,7 +79,7 @@ _TRANSIENT = (OSError, MemoryError)
 
 def _portable(message: str) -> str:
     """`message` with each file named by its path in the runfiles or the
-    execution root, and no object's address, as runner.py's `portable`."""
+    execution root, and no object's address, as block.py's `portable`."""
     message = message.replace(os.getcwd() + "/", "")
     message = _EXECUTION_ROOT.sub("", _RUNFILES_ROOT.sub("", message))
     return _ADDRESS.sub("0x...", message)

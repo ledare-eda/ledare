@@ -1441,28 +1441,28 @@ any decision in [decisions/](../decisions); git keeps this list's history.
   planning.
 
 - **A change to how a Monte Carlo sample is netlisted redraws every layout, and
-  reruns every LVS and extraction** (!319, !322). A block's code imports the
-  spec library, through its spec module, and the library imports the simulator
-  and the netlister, so each block's `name_layout_generator`, and each check's
-  program that imports the block's code, carries ledare/spec/conditions.py,
-  sim/simulator.py, sim/netlister.py, sim/mismatch.py and the spec's
-  measurement_pb2.py (which conditions.py imports for `Condition.proto`); and
-  LVS's and the extraction's programs import the netlister through
-  layout/dummies.py, for the schematic's netlist, where a sample's dealing lives
-  too. So !319, whose estimate a sample's netlist deals, redraws all 57 layouts
-  and reruns their LVS, their extractions and the seven check reports that
-  import the block's code, on both PDKs, though nothing drawn or measured
-  changes: in its runs, a layout took 6.4 s, an extraction 2.8 s, an LVS 2.6 s
-  and a symmetry report 4.2 s, beside planning's 3.3 s and merging's 2.7 s an
-  action. !322, which leaves a declined estimate's units undealt (netlister.py,
-  mismatch.py) and changes the runner, reran the same kinds again, with
-  byte-identical outputs: 248 actions, 607 s, for three blocks on both PDKs,
-  about 2.2 h projected over the blocks. It moved the report's own messages out
-  of what block code imports, as block code writes only what measurement.proto
-  holds, so that a field of the report reruns no layout and no check of one; the
-  dealing stays in block code's closure. *Proposal:* a sample's dealing in a
-  module that the simulator imports and the netlister takes as an argument, so
-  that a change to it reruns planning and the reports alone.
+  reruns every LVS and extraction** (!319, !322). A block's code carries the
+  simulator (`//ledare/sim:simulator`, which ledare.bzl gives every block's
+  code), which imports the netlister, so each block's `name_layout_generator`,
+  and each check's program that imports the block's code, carries
+  sim/simulator.py, sim/netlister.py and sim/mismatch.py, though no longer the
+  spec library, since a block's spec is data; and LVS's and the extraction's
+  programs import the netlister through layout/dummies.py, for the schematic's
+  netlist, where a sample's dealing lives too. So !319, whose estimate a
+  sample's netlist deals, redraws all 57 layouts and reruns their LVS, their
+  extractions and the seven check reports that import the block's code, on both
+  PDKs, though nothing drawn or measured changes: in its runs, a layout took 6.4
+  s, an extraction 2.8 s, an LVS 2.6 s and a symmetry report 4.2 s, beside
+  planning's 3.3 s and merging's 2.7 s an action. !322, which leaves a declined
+  estimate's units undealt (netlister.py, mismatch.py) and changes the runner,
+  reran the same kinds again, with byte-identical outputs: 248 actions, 607 s,
+  for three blocks on both PDKs, about 2.2 h projected over the blocks. It moved
+  the report's own messages out of what block code imports, as block code writes
+  only what measurement.proto holds, so that a field of the report reruns no
+  layout and no check of one; the dealing stays in block code's closure.
+  *Proposal:* a sample's dealing in a module that the simulator imports and the
+  netlister takes as an argument, so that a change to it reruns planning and the
+  reports alone.
 
 - **A check's action can be rerun only from its command line** (!237). To time a
   spec check's report action, or to step through a check in it, its arguments

@@ -62,7 +62,6 @@ ALLOWED_MODULES = (
     "ledare.schematic.intents",
     "ledare.schematic.schematic",
     "ledare.sim.simulator",
-    "ledare.spec.bench",
     "ledare.spec.conditions",
     # A measurement type's interface, and its roles' messages; and what the
     # types that read a gain from an AC analysis share, and the comparators'
@@ -72,7 +71,6 @@ ALLOWED_MODULES = (
     "ledare.spec.measurements.gain",
     "ledare.spec.measurements.measurement_type",
     "ledare.spec.measurements.roles_pb2",
-    "ledare.spec.spec",
     "ledare.units",
     "ledare.units_pb2",
     "itertools",
@@ -108,9 +106,9 @@ FORBIDDEN_IMPORTS = {
 }
 
 # Names that must not be imported from any module, since allowed modules may
-# themselves import them (e.g. `from ledare.spec.spec import os`).
+# themselves import them (e.g. `from ledare.spec.conditions import os`).
 FORBIDDEN_IMPORTED_NAMES = {
-    "_monte_carlo_conditions": "inline sampling; declare a MonteCarlo population",
+    "_monte_carlo_conditions": "inline sampling; declare a Monte Carlo population in the spec, monte_carlo(...)",
     "_Simulator": "immediate simulation; declare bench measurements",
     "Path": "file I/O",
     "environ": "reading the environment",

@@ -216,7 +216,7 @@ class Block(Part):
     # (see ledare/sim/stress.py): 1 the estimate's own, 0 where the block
     # declines it, or the block's own scale, given by a spec check from the
     # block's choice, or by a tool from what a check's report records of it
-    # (ledare/spec/runner.py, `with_stress`, `with_recorded_stress`).
+    # (ledare/spec/dut/block.py, `with_stress`, `with_recorded_stress`).
     # On a PDK whose subcircuits take it, the netlister refuses an extracted
     # MOSFET's instance without one. Not part of the circuit, but of a plan's
     # identity (ledare/spec/preparation.py).
