@@ -546,6 +546,7 @@ fn a_drawing_finds_the_stated_vias_and_the_cuts_that_they_drew() {
         end_rooms: vec![],
         discovery: Default::default(),
         objective: Default::default(),
+        decided: None,
         work: Default::default(),
         choices: Default::default(),
     };

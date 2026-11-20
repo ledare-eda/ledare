@@ -280,14 +280,15 @@ enum Decided {
 /// every way (`every_way`), which decides them and what the discovery
 /// finds; where it leaves every row where it stands, the draw pass on the
 /// rows, each choice, order and finding as decided (`draw_pass`), with what
-/// the decide pass found, the vias that statements of single cuts name
+/// the decide pass found and its levels of the objective at its point
+/// (`Drawn.decided`), the vias that statements of single cuts name
 /// (`single`) left out of the connections by one cut that it reports; else
 /// what the decide pass decided, for the decision. Where nothing is open,
-/// the decide pass draws. Each pass's work is counted as its own
-/// (`Recorder::pass`). A failure is the entry's (`failed`), a work limit of
-/// the pass that met it. Its recorder's solver is any, as are those of the
-/// passes that it runs, so that a test can answer in the native solver's
-/// place.
+/// the decide pass draws, and reports no levels of its own. Each pass's
+/// work is counted as its own (`Recorder::pass`). A failure is the entry's
+/// (`failed`), a work limit of the pass that met it. Its recorder's solver
+/// is any, as are those of the passes that it runs, so that a test can
+/// answer in the native solver's place.
 #[allow(clippy::too_many_arguments)]
 fn lower_decided<'e, S: Solver + Clone>(
     request: &Request,
@@ -341,6 +342,7 @@ fn lower_decided<'e, S: Solver + Clone>(
     .map_err(|error| failed(error, Pass::Draw))?;
     Ok(Decided::Drawn(Box::new(Drawn {
         discovery: Discovery::default().then(std::slice::from_ref(&found.found)),
+        decided: Some(found.levels),
         ..drawn
     })))
 }
@@ -436,7 +438,8 @@ fn draw_pass<'e, S: Solver + Clone>(
 }
 
 /// What the decide pass `decided` and the single-cut pass `found` give the
-/// drawing request (`Decision`), with the two passes' `work`; refused where
+/// drawing request (`Decision`), with the two passes' `work` and the decide
+/// pass's levels of the objective at its point; refused where
 /// a crossing's band passes the 64 bits in which the decision's message
 /// holds it (`results::band_unheld`).
 fn decision(decided: assembly::Decided, found: &Choices, work: Work) -> Result<Decision, Stopped> {
@@ -472,6 +475,7 @@ fn decision(decided: assembly::Decided, found: &Choices, work: Work) -> Result<D
         stated: found.stated.clone(),
         discovery: found.discovery().then(std::slice::from_ref(&decided.found)),
         work,
+        levels: decided.levels,
     })
 }
 
@@ -489,9 +493,10 @@ fn decision(decided: assembly::Decided, found: &Choices, work: Work) -> Result<D
 /// events going to `events`; its connections by one cut checked against the
 /// single-cut pass's as the first request's are (`drew_checked`); and what
 /// it drew with the CP-SAT work of the first request's passes, which its
-/// decision carries, and then of its own (`Work::of`), and with its
-/// choices' values, its gaps' statements the first request's rows'
-/// (`with_choices`).
+/// decision carries, and then of its own (`Work::of`), with the decide
+/// pass's levels of the objective at its point that its decision carries
+/// (`Drawn.decided`), and with its choices' values, its gaps' statements
+/// the first request's rows' (`with_choices`).
 pub fn drawing(
     request: &Drawing,
     limits: Limits,
@@ -564,6 +569,7 @@ pub fn drawing(
     let drawn = Drawn {
         orders_found: used,
         discovery: decision.discovery.clone(),
+        decided: Some(decision.levels),
         work: Work::of(passes),
         ..drawn
     };

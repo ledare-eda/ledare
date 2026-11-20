@@ -1150,24 +1150,31 @@ what it draws (`DrawnGraph.limits`) and on a failure that it raises
   cut, but at the vias that statements of single cuts name, the line ends, the
   rows' span in height and, of frames side by side, in width, each unset without
   them, the wire length, the bounded edges' reach and the choices other than
-  their preferred options; the CP-SAT work of its passes (`Work`), each pass in
-  the order that it ran, a drawing request's first request's before its own,
-  each kind of call of the native solver with how many and their deterministic
-  units, and its units in all, the passes' added in their order; and each open
-  choice's value that it took, its rooms', its orders', its sides' and its
-  gaps', by the graph's and the rows' names (`Choices`; "The lowering's choices
-  and their statements"). The caller's side gives them on what it draws
-  (`DrawnGraph.objective`, `DrawnGraph.work`, `DrawnGraph.choices`, and
-  `Routed.choices` with what it applies, which the layout keeps, one a lowering,
-  `Layout.lowered_choices`), the work outside its equality, as a lowering with
-  its choices stated spends otherwise and draws the same; and what each pass's
-  discovery found names that pass (`Found.pass`);
+  their preferred options; where its decide pass solved, that pass's wire length
+  and bounded edges' reach at its own point (`decided`, `DecidedLevels`), which
+  the draw pass, drawing what it decided, is meant to draw at, unset where
+  nothing was open and the decide pass drew; the CP-SAT work of its passes
+  (`Work`), each pass in the order that it ran, a drawing request's first
+  request's before its own, each kind of call of the native solver with how many
+  and their deterministic units, and its units in all, the passes' added in
+  their order; and each open choice's value that it took, its rooms', its
+  orders', its sides' and its gaps', by the graph's and the rows' names
+  (`Choices`; "The lowering's choices and their statements"). The caller's side
+  gives them on what it draws (`DrawnGraph.objective`, `DrawnGraph.decided`,
+  `DrawnGraph.work`, `DrawnGraph.choices`, and `Routed.choices` with what it
+  applies, which the layout keeps, one a lowering, `Layout.lowered_choices`),
+  the decide pass's levels and the work outside its equality, as a lowering with
+  its choices stated spends otherwise, and with every choice stated decides
+  nothing, and draws the same; and what each pass's discovery found names that
+  pass (`Found.pass`);
 - `decision`, where a first request's solve moves the native rows, which its
   caller places there before it asks for the drawing: the gaps, and the offsets
   of the rows and the frames that the solve placed, each by its row's or its
   frame's name (`row_offsets`, `frame_offsets`), which the drawing request holds
-  the rows placed again to, and the work of its two passes, which the drawing
-  reports before its own;
+  the rows placed again to, the work of its two passes, which the drawing
+  reports before its own, and the decide pass's wire length and bounded edges'
+  reach at its point (`levels`), which the drawing reports beside its own
+  (`decided`);
 - `room`, or `no_room` where the rows aren't native or no room answers the
   conflict, as where a conflict stops the room's builds;
 - `failure` (`Failure`): a conflict, an unanchored coordinate, values that the

@@ -237,7 +237,9 @@ py_library(
 
 # The picture fixtures whose rows leave a gap to the lowering, each drawn,
 # then again at its derived gaps stated, pinned and at least, a class a
-# family, dealt to the shards. It complements
+# family, dealt to the shards; and every fixture's first draw at its decide
+# passes' wire length and bounded edges, but the fixtures that
+# `LEVELS_UNLIKE` lists, which reads what the draw lowers and adds no draw. It complements
 # //framework_tests:derived_gaps_test, on the blocks' layouts, which
 # //ledare/... doesn't run. Medium: the longest shard, the frames
 # fixtures' with the capacitors', took 69 s at a load average under 2

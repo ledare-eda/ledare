@@ -33,8 +33,8 @@ use lowering_rust_proto::ledare::lowering;
 use num_bigint::{BigInt, BigUint};
 use placed::Gap;
 use results::{
-    AccessBound, BoundSide, Choices, Clusters, Crossing, CutChoice, Decision, Discovery, Drawn,
-    Kept, Objective, Room, RoomMode, RuledOut, Way, Work,
+    AccessBound, BoundSide, Choices, Clusters, Crossing, CutChoice, DecidedLevels, Decision,
+    Discovery, Drawn, Kept, Objective, Room, RoomMode, RuledOut, Way, Work,
 };
 use shapes::{Edge, Shape};
 use statements_rust_proto::ledare as statement_messages;
@@ -104,6 +104,7 @@ pub fn decision_message(decision: &Decision) -> lowering::Decision {
         stated: decision.stated.iter().cloned().collect(),
         discovery: MessageField::some(discovery_message(&decision.discovery)),
         work: MessageField::some(work_message(&decision.work)),
+        levels: MessageField::some(levels_message(&decision.levels)),
         ..Default::default()
     }
 }
@@ -172,6 +173,16 @@ fn objective_message(objective: &Objective) -> lowering::Objective {
         wire_length: objective.wire_length,
         bounded_edges: objective.bounded_edges,
         choices_not_preferred: objective.choices_not_preferred,
+        ..Default::default()
+    }
+}
+
+/// A decide pass's levels of the objective as their message
+/// (`_levels_message`).
+fn levels_message(levels: &DecidedLevels) -> lowering::DecidedLevels {
+    lowering::DecidedLevels {
+        wire_length: levels.wire_length,
+        bounded_edges: levels.bounded_edges,
         ..Default::default()
     }
 }
@@ -369,6 +380,10 @@ pub fn drawn_message(drawn: &Drawn) -> lowering::Drawn {
         orders_found: drawn.orders_found.iter().map(ordered_message).collect(),
         discovery: MessageField::some(discovery_message(&drawn.discovery)),
         objective: MessageField::some(objective_message(&drawn.objective)),
+        decided: match &drawn.decided {
+            Some(levels) => MessageField::some(levels_message(levels)),
+            None => MessageField::none(),
+        },
         work: MessageField::some(work_message(&drawn.work)),
         choices: MessageField::some(choices_message(&drawn.choices)),
         ..Default::default()

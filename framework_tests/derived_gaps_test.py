@@ -27,7 +27,10 @@ that the block states itself, `order`, and `side`, but the sides that
 and with those rooms alone stated, the gaps and the orders left to the
 lowering, and compares the cells,
 byte for byte as the action writes them, the gaps where each placed the
-rows, and the orders that `draw` completed.
+rows, and the orders that `draw` completed. And it holds each lowering of
+the first draw to the wire length and the bounded edges' reach that its
+decide pass reached at its own point, but for the layouts that
+`LEVELS_UNLIKE` lists, which it holds to the list both ways.
 
 It and that package's derived_gaps_test, on Ledare's picture fixtures,
 complement each other, and `//ledare/...` doesn't run this one: an
@@ -59,6 +62,8 @@ from ledare.layout.procedural import script_layout
 from ledare.layout.routing.pictures.derived_gaps import (
     chosen,
     compared,
+    levels_unlike,
+    lowerings,
     orders_taken,
     pinned_gaps,
     stated,
@@ -217,6 +222,28 @@ UNREPRODUCED_SIDES: dict[tuple[str, str], frozenset[tuple[str, str, str, str]]] 
 }
 
 
+# The layouts whose drawings stand at another wire length or bounded edges'
+# reach than their decide passes reached at their own points, by layout and
+# PDK, each lowering's two differences in nm, the drawing's less the decide
+# pass's, in the order lowered (`levels_unlike`), which the test holds them
+# to both ways: an entry goes once its layout's passes agree, and a layout
+# whose passes come to differ is listed. The draw pass assembles its
+# constraints again on the rows as placed, and reads some of them otherwise
+# than the decide pass did: the inverter_x3's and the current DAC's a
+# landing's bound by native metal, 75 and 15 nm looser, and the folded
+# cascode's a completed order's distance, 280 nm looser
+# (docs/proposals/lowering_objective.md, "What the passes disagree on"),
+# which step 2 of that proposal mends, emptying the list. The study measured
+# the first three; it left out the procedural double tail's two layouts, of
+# which the one on sky130A differs too, by a cause that it didn't find.
+LEVELS_UNLIKE: dict[tuple[str, str], tuple[tuple[int, int], ...]] = {
+    ("current_dac", "gf180mcuD"): ((-60, 0),),
+    ("inverter_x3", "sky130A"): ((-75, 0),),
+    ("folded_cascode", "gf180mcuD"): ((-13145, 0),),
+    ("double_tail_procedural", "sky130A"): ((-150, 0),),
+}
+
+
 def _runfile(rlocation: str) -> Path:
     files = runfiles.Create()
     located = files.Rlocation(rlocation) if files is not None else None
@@ -320,7 +347,23 @@ class DerivedGapsTest(unittest.TestCase):
         generator = _drawer(target)
         pdk = pdk_lib.load(target.pdk)
         params = importlib.import_module(target.parameters).parameters(target.pdk)
-        derived = generator.draw(params, pdk)
+        with lowerings() as drawn:
+            derived = generator.draw(params, pdk)
+        # Each lowering draws at its decide pass's wire length and bounded
+        # edges' reach, but for the layouts that `LEVELS_UNLIKE` lists, each
+        # with its differences; and the decide pass of a layout whose rows'
+        # gaps derive solves.
+        self.assertTrue(
+            any(d.decided is not None for d in drawn),
+            f"{target.name}: no decide pass solved",
+        )
+        self.assertEqual(
+            levels_unlike(drawn),
+            LEVELS_UNLIKE.get((target.name, target.pdk), ()),
+            f"{target.name} on {target.pdk}: its drawings' wire length and "
+            "bounded edges less its decide passes', where they differ: update "
+            "LEVELS_UNLIKE",
+        )
         native = derived.native_rows
         assert native is not None, f"{target.name} places no native rows"
         pins = chosen(derived)
@@ -399,6 +442,14 @@ class DerivedGapsTest(unittest.TestCase):
             f"as chosen: {result.unlike}",
         )
         self.assertEqual(orders_taken(alone), orders_taken(derived))
+
+
+class LevelsUnlikeTest(unittest.TestCase):
+    def test_each_listed_layout_is_drawn(self) -> None:
+        # So that an entry of a layout that `LAYOUTS` no longer draws
+        # shows, as no group's test reads it.
+        drawn = {(t.name, t.pdk) for targets in LAYOUTS.values() for t in targets}
+        self.assertLessEqual(set(LEVELS_UNLIKE), drawn)
 
 
 for _group in LAYOUTS:

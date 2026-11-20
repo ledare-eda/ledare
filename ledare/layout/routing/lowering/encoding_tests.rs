@@ -65,6 +65,12 @@ fn the_written_results_are_written_again_as_they_are() {
     let decision = drawing.decision.as_option().expect("a decision");
     let value = decision_of_message(decision).expect("the written decision");
     assert_eq!(decision_message(&value), *decision);
+    // A drawing whose decide pass drew, which reports no levels of its
+    // own, is written again without them.
+    let (mut undecided, _) = written::<lowering::Drawn>("DRAWN");
+    drop(undecided.decided.take());
+    let value = drawn_of_message(&undecided).expect("a drawing whose decide pass drew");
+    assert_eq!(drawn_message(&value), undecided);
     let (request, _) = written::<lowering::RoomRequest>("ROOM_REQUEST");
     let conflict = request.conflict.as_option().expect("a conflict");
     let value = room_request_of_message(&request).expect("the written request");

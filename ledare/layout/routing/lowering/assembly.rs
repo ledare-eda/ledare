@@ -40,8 +40,8 @@ use placing::{Coordinates, Footprint, Wide};
 use reading::{Read, RowsHeld};
 use request::Request;
 use results::{
-    AccessBound, Clusters, Crossing, CutChoice, Drawn, FirstPass, Found, Objective, RuledOut,
-    SideTaken, ruled_pair, way,
+    AccessBound, Clusters, Crossing, CutChoice, DecidedLevels, Drawn, FirstPass, Found, Objective,
+    RuledOut, SideTaken, ruled_pair, way,
 };
 use row_places::InSolve;
 use shapes::Shape;
@@ -623,10 +623,35 @@ pub fn at_point(terms: &Ordered<String, i64>, point: &HashMap<&str, i128>) -> Op
 /// where the drawing reports it (decisions/routing.md, "The
 /// lowering's requests and its results, ...").
 pub fn held_nm(what: &str, value: Option<i128>) -> Result<i64, Error> {
+    held_in("drawing", what, value)
+}
+
+/// `value`, `whose` `what` in nm, as `held_nm` holds a drawing's, in the
+/// 64 bits of `whose` message (`held_in`).
+fn held_in(whose: &str, what: &str, value: Option<i128>) -> Result<i64, Error> {
     value.and_then(|v| i64::try_from(v).ok()).ok_or_else(|| {
         Error::Layout(format!(
-            "the drawing's {what} passes the 64 bits in which its message holds it"
+            "the {whose}'s {what} passes the 64 bits in which its message holds it"
         ))
+    })
+}
+
+/// The decide pass's levels of the objective at its point `decided`
+/// (`decided_levels`): the wire length and the reach of the cell's bounded
+/// edges of `constraints`' terms, evaluated as a drawing's are
+/// (`at_point`), each refused where it passes the 64 bits in which the
+/// decision's message holds it (`held_in`).
+fn decided_levels<S: Solver + Clone>(
+    constraints: &Constraints<S>,
+    decided: &HashMap<String, i128>,
+) -> Result<DecidedLevels, Error> {
+    let point: HashMap<&str, i128> = decided.iter().map(|(n, v)| (n.as_str(), *v)).collect();
+    let held = |what: &str, terms: &Ordered<String, i64>| {
+        held_in("decision", what, at_point(terms, &point))
+    };
+    Ok(DecidedLevels {
+        wire_length: held("wire length", &constraints.objective)?,
+        bounded_edges: held("reach of the cell's bounded edges", &constraints.extent)?,
     })
 }
 
@@ -961,8 +986,9 @@ fn decide<S: Solver + Clone>(
         // it put them, which the lowering's caller places again where it
         // moved them, each choice as decided, the arrays' rule holding its
         // selection.
+        let levels = decided_levels(constraints, &decided)?;
         return Ok(Chosen::Decided(Box::new(decided_pass(
-            chosen, &decided, opened, held_rows, discovered,
+            chosen, &decided, levels, opened, held_rows, discovered,
         )?)));
     }
     // The single-cut pass solves the rest with the rows fixed where they
@@ -995,9 +1021,11 @@ enum Chosen {
 /// row's and the frame's name; the gaps between the rows there, top to
 /// bottom, and between frames side by side, left to right, or None where it
 /// put every row and frame where it stands; the orders that it took of
-/// those that the picture leaves open; and what it found in the discovery
-/// problem: the vias that the arrays' rule holds apart, its selection, the
-/// shapes that cross a matched band, and what `lower` gives it.
+/// those that the picture leaves open; its levels of the objective at its
+/// point, the wire length and the reach of the cell's bounded edges; and
+/// what it found in the discovery problem: the vias that the arrays' rule
+/// holds apart, its selection, the shapes that cross a matched band, and
+/// what `lower` gives it.
 pub struct Decided {
     pub chosen: Ordered<String, usize>,
     pub row_offsets: Ordered<String, i128>,
@@ -1005,6 +1033,7 @@ pub struct Decided {
     pub gaps: Option<Vec<i64>>,
     pub orders: Vec<SpatialOrder>,
     pub apart: Vec<i64>,
+    pub levels: DecidedLevels,
     pub clusters: Clusters,
     pub crossings: BTreeSet<Crossing>,
     pub found: Found,
@@ -1015,10 +1044,12 @@ pub struct Decided {
 /// free variables, by the row's and the frame's name, in their order; the
 /// gaps between the rows there, refused past the 64 bits in which the
 /// decision holds them (`row_places::gaps_at`, `frame_gaps_at`); the orders
-/// that it took; and what it found in the discovery problem (`discovered`).
+/// that it took; its `levels` of the objective at its point; and what it
+/// found in the discovery problem (`discovered`).
 fn decided_pass(
     chosen: Ordered<String, usize>,
     decided: &HashMap<String, i128>,
+    levels: DecidedLevels,
     opened: &Opened,
     held_rows: &RowsHeld<'_>,
     discovered: (&Clusters, &BTreeSet<Crossing>),
@@ -1063,6 +1094,7 @@ fn decided_pass(
         gaps,
         orders: opened.chosen(decided),
         apart,
+        levels,
         clusters: discovered.0.clone(),
         crossings: discovered.1.clone(),
         found: Found::of(Pass::Decide),
