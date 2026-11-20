@@ -22,7 +22,9 @@ pictures (`stick_pictures.picture`), changed in memory:
   on the other, as a picture's via from m1 to m3 and a diagram's two.
 
 Its arguments are stick_pictures_test's, of which it reads `--variant`:
-the variants, by their rlocation paths (`stick_layouts.Variant`)."""
+the variants, by their rlocation paths (`stick_layouts.Variant`). It probes
+the resistor preamplifier's picture besides, which no argument gives, as
+the block has no diagram (`_RESISTOR_PREAMP`)."""
 
 from __future__ import annotations
 
@@ -56,6 +58,14 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.units import nm
 
 _VARIANTS: dict[str, stick_layouts.Variant] = {}
+
+# The resistor preamplifier on sky130A, its one PDK: the last block whose
+# port waits, for Stick's hierarchy (proposals/stick_blocks.md, step 5), so
+# its picture stays while the others' go, and the cases probe it where they
+# probed a block that has left the pictures. It has no diagram, so
+# stick_pictures_test's arguments give no variant of it: the test makes
+# its own, of which `picture` reads the block, the name and the PDK alone.
+_RESISTOR_PREAMP = "resistor_preamp on sky130A"
 
 
 @functools.cache
@@ -247,15 +257,15 @@ class NormalFormTest(unittest.TestCase):
                 )
 
     def test_an_access_on_another_layer_differs(self) -> None:
-        # The low-offset OTA's access of inp's gate in its lower pair row to
-        # its column E, moved from m2 to m3, its access's via then a stack
-        # up to m3: the net has m2 and m3 elsewhere, so its layers alone
-        # don't change.
-        label = "ota_low_offset on gf180mcuD"
+        # The resistor preamplifier's access of inp's gate in its upper quad
+        # row to its column E, moved from m2 to m3, its access's via then a
+        # stack up to m3: the net has m2 and m3 elsewhere, so its layers
+        # alone don't change.
+        label = _RESISTOR_PREAMP
         asked = _picture(label)
 
         def moved(request: Request) -> Request:
-            vias = {"pair2.inp.gate.access.via": {"top": "m3"}}
+            vias = {"quad1.inp.gate.access.via": {"top": "m3"}}
             return _graph(
                 request,
                 nodes=tuple(
@@ -264,7 +274,7 @@ class NormalFormTest(unittest.TestCase):
                 ),
                 segments=tuple(
                     dataclasses.replace(s, layer="m3")
-                    if s.name == "wire.feed1.E-G"
+                    if s.name == "wire.quad1+2.E-S+19"
                     else s
                     for s in request.graph.segments
                 ),
@@ -301,9 +311,9 @@ class NormalFormTest(unittest.TestCase):
         # drew from its diagram, has its draw set it on the cell after its
         # lowering, outside the request, for its fill: a diagram's draw
         # that didn't set it differs, on a line that no kind explains, as
-        # the mirror bank's once did. No picture left is, so the low-offset
-        # OTA's is marked so in memory.
-        label = "ota_low_offset on gf180mcuD"
+        # the mirror bank's once did. No picture left is, so the resistor
+        # preamplifier's is marked so in memory.
+        label = _RESISTOR_PREAMP
         asked = _picture(label)
         self.assertFalse(asked.outside.top_to_bottom)
         marked = dataclasses.replace(
@@ -317,9 +327,9 @@ class NormalFormTest(unittest.TestCase):
         )
 
     def test_a_cell_marked_after_the_lowering_is_captured(self) -> None:
-        # The low-offset OTA's picture is no image of itself top to bottom;
-        # its cell marked so after the lowering is read at `finish`.
-        label = "ota_low_offset on gf180mcuD"
+        # The resistor preamplifier's picture is no image of itself top to
+        # bottom; its cell marked so after the lowering is read at `finish`.
+        label = _RESISTOR_PREAMP
         asked = _picture(label)
         self.assertFalse(asked.outside.top_to_bottom)
 
@@ -333,9 +343,11 @@ class NormalFormTest(unittest.TestCase):
 
     def test_a_layer_left_open_after_the_lowering_is_captured(self) -> None:
         # A layer that the draw leaves open, which the fill reads: a
-        # diagram that doesn't leave it open (`leave_open`), as the
-        # low-offset OTA's doesn't, differs on a line that no kind explains.
-        label = "ota_low_offset on gf180mcuD"
+        # diagram that doesn't leave it open (`leave_open`), where the
+        # picture's draw does, differs on a line that no kind explains: the
+        # resistor preamplifier's leaves none open, so its draw leaves one
+        # open here.
+        label = _RESISTOR_PREAMP
         asked = _picture(label)
         self.assertEqual(asked.outside.open_layers, ())
         opened = _drawn_after(
@@ -352,7 +364,7 @@ class NormalFormTest(unittest.TestCase):
         # An order stated after the request, which `finish` checks against
         # the drawn cell, a line by the things that it names, though the
         # request's orders are none of the normal form's.
-        label = "ota_low_offset on gf180mcuD"
+        label = _RESISTOR_PREAMP
         asked = _picture(label)
         self.assertEqual(asked.outside.stated_after, ())
         first, second = (s.name for s in asked.request.graph.segments[:2])
@@ -365,9 +377,10 @@ class NormalFormTest(unittest.TestCase):
         self.assertNotIn(first, after)
 
     def test_edges_abutted_after_the_lowering_are_captured(self) -> None:
-        # The low-offset OTA abuts at no edge in its request; abutting at its
-        # left after the lowering changes what `finish` checks.
-        label = "ota_low_offset on gf180mcuD"
+        # The resistor preamplifier abuts at no edge in its request;
+        # abutting at its left after the lowering changes what `finish`
+        # checks.
+        label = _RESISTOR_PREAMP
         asked = _picture(label)
         self.assertEqual(asked.outside.abutting, None)
         self.assertNotEqual(asked.request.placed.abutting, {"left"})
@@ -410,11 +423,11 @@ class NormalFormTest(unittest.TestCase):
         # outside the request, as the power switch's picture's layout drew
         # its own before it drew from its diagram, is read at `finish` with
         # the cell's taps outside wells, so that a diagram's draw without
-        # the tie differs, on a line that no kind explains. The low-offset
-        # OTA's rows tie its substrate to vss already, so the tap drawn here
-        # ties it to vdd, a net of its schematic, which its rows tie no
-        # substrate to, so that the line is the tap's alone.
-        label = "ota_low_offset on gf180mcuD"
+        # the tie differs, on a line that no kind explains. The resistor
+        # preamplifier's rows tie its substrate to vss already, so the tap
+        # drawn here ties it to vdd, a net of its schematic, which its rows
+        # tie no substrate to, so that the line is the tap's alone.
+        label = _RESISTOR_PREAMP
         asked = _picture(label)
         self.assertEqual(asked.outside.substrate_ties, ("vss",))
 
@@ -438,8 +451,9 @@ class NormalFormTest(unittest.TestCase):
     ) -> None:
         # Two cuts along x at a via, which EXPECTED pins for the folded
         # cascode on gf180mcuD alone ("its two cuts"), stated on the
-        # low-offset OTA on sky130A, at the first via of its picture's graph.
-        label = "ota_low_offset on sky130A"
+        # resistor preamplifier on sky130A, at the first via of its
+        # picture's graph.
+        label = _RESISTOR_PREAMP
         asked = _picture(label)
         via = next(n.name for n in asked.request.graph.nodes if isinstance(n, Via))
 
@@ -476,7 +490,7 @@ class NormalFormTest(unittest.TestCase):
                 )
 
     def test_renamed_graph_names_read_alike(self) -> None:
-        for label in ("folded_cascode on gf180mcuD", "ota_low_offset on gf180mcuD"):
+        for label in ("folded_cascode on gf180mcuD", _RESISTOR_PREAMP):
             with self.subTest(label):
                 asked = _picture(label)
                 self.assertEqual(
@@ -484,18 +498,16 @@ class NormalFormTest(unittest.TestCase):
                 )
 
     def test_a_stack_drawn_as_two_vias_reads_alike(self) -> None:
-        # The low-offset OTA's collector of the tail in its lower pair row,
-        # landing its column from m1 to m3.
-        label = "ota_low_offset on gf180mcuD"
+        # The resistor preamplifier's access of ibias's gate in its
+        # reference row, landing its column from m1 to m3.
+        label = _RESISTOR_PREAMP
         asked = _picture(label)
+        name = "reference.ibias.gate.access.via"
+        (via,) = (n for n in asked.request.graph.nodes if n.name == name)
+        assert isinstance(via, Via)
+        self.assertEqual((via.bottom, via.top), ("m1", "m3"))
         self.assertEqual(
-            _said(
-                label,
-                _changed(
-                    asked,
-                    lambda r: _unstacked(r, "pair2.tail.sd.collect.via2", "m2"),
-                ),
-            ),
+            _said(label, _changed(asked, lambda r: _unstacked(r, name, "m2"))),
             _said(label, asked),
         )
 
@@ -518,6 +530,9 @@ def main() -> None:
     for given in args.variant:
         variant = stick_layouts.Variant.parse(given).located(_runfile)
         _VARIANTS[variant.label] = variant
+    _VARIANTS[_RESISTOR_PREAMP] = stick_layouts.Variant(
+        "resistor_preamp", "resistor_preamp", "sky130A", "", "", "", "", "", ""
+    )
     unittest.main(argv=[sys.argv[0], *rest])
 
 

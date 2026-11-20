@@ -1297,13 +1297,13 @@ outputs' next to the supply's rail, and the inputs' columns over the quad's
 drains on their x. Its [README](../blocks/preamp/README.md#layout) gives its
 results against the unchanged spec.
 
-The [low-offset OTA](../blocks/ota/ota_low_offset_layout.py) routes its pair's
-and its load's cross-coupled quads from a picture on both PDKs: `x`'s and
-`out`'s drains on tracks across the axis, which a column each lands on, the
-inputs crossing on four tracks above the pair, under an `m2` strip of `vss` that
-keeps them from the well, and both quads kept clear (`clear`). Its
-[README](../blocks/ota/README.md#layout-2) gives its results against the
-unchanged spec.
+The [low-offset OTA](../blocks/ota/ota_low_offset.stk) routes its pair's and its
+load's cross-coupled quads from its stick diagram on both PDKs, written from the
+picture that drew it before: `x`'s and `out`'s drains on tracks across the axis,
+which a column each lands on, the inputs crossing on four tracks above the pair,
+under an `m2` strip of `vss` that keeps them from the well, and both quads kept
+clear (`clear`). Its [README](../blocks/ota/README.md#layout-2) gives its
+results against the unchanged spec.
 
 The [folded cascode](../blocks/folded_cascode/folded_cascode_layout.py) routes
 fifteen rows from one picture on gf180mcuD, its three pairs of nets that cross

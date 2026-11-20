@@ -242,23 +242,3 @@ folded_cascode on gf180mcuD: its two cuts
   picture: states two_cuts along y at via of x m2-m3 1 via from mirror.x.gate.0
   picture: states two_cuts along y at via of x m2-m3 1 via from ncas.x.sd.{30-31}
   picture: states two_cuts along y at via of x m2-m3 1 via from pcas.x.sd.{28,31}
-
-ota_low_offset on gf180mcuD: ibias's pin is a stub over its gate strap, not its diode's strap
-  picture: net ibias exports ibias on m1, its run by bias.ibias.gate.0 bias.ibias.sd.1
-  picture: net ibias segments on m1
-  diagram: net ibias exports ibias on m2, its run by bias.ibias.gate.0
-  diagram: net ibias segments on m1 m2
-  diagram: net via of ibias m1-m2 by bias.ibias.gate.0
-
-ota_low_offset on gf180mcuD: vss's m2 strip is a track below its rail, not on the rail
-  diagram: net via of vss m2-m3 1 via from vss2.rail vss_pair.rail ×2
-
-ota_low_offset on sky130A: ibias's pin is a stub over its gate strap, not its diode's strap
-  picture: net ibias exports ibias on m1, its run by bias.ibias.gate.0 bias.ibias.sd.1
-  picture: net ibias segments on m1
-  diagram: net ibias exports ibias on m2, its run by bias.ibias.gate.0
-  diagram: net ibias segments on m1 m2
-  diagram: net via of ibias m1-m2 by bias.ibias.gate.0
-
-ota_low_offset on sky130A: vss's m2 strip is a track below its rail, not on the rail
-  diagram: net via of vss m2-m3 1 via from vss2.rail vss_pair.rail ×2

@@ -25,9 +25,9 @@ actions draw it
 as they draw Ledare's fixture, the mirror bank, the first block ported from its
 picture, the current DAC, the power switch, the current mirror, the
 preamplifier, the OTA, the inverter, the Miller OTA, the voltage divider, the
-StrongARM and the double tail. The decisions behind it are in
-[decisions/routing.md, Stick diagrams](decisions/routing.md#stick-diagrams), and
-how the front end was built in
+StrongARM, the double tail and the low-offset OTA. The decisions behind it are
+in [decisions/routing.md, Stick diagrams](decisions/routing.md#stick-diagrams),
+and how the front end was built in
 [proposals/done/stick.md](proposals/done/stick.md).
 [proposals/routing_view.md](proposals/routing_view.md) plans the view that draws
 it, and [proposals/stick_blocks.md](proposals/stick_blocks.md) its expansion and
@@ -1916,8 +1916,9 @@ that it holds in, then the points that the symmetry statements give no image.
 `//framework_tests:stick_diagrams_test` checks the example diagrams so, those in
 `framework_tests/stick/` and the mirror bank's, the buck stage's, the current
 DAC's, the power switch's, the current mirror's, the preamplifier's, the OTA's,
-the inverter's and the Miller OTA's in their packages, which they draw from, and
-pins their unpaired points in `framework_tests/stick/`, in
+the inverter's, the Miller OTA's, the voltage divider's, the StrongARM's, the
+double tail's and the low-offset OTA's in their packages, which they draw from,
+and pins their unpaired points in `framework_tests/stick/`, in
 `<block>_unpaired.txt` each.
 
 ## Formatting

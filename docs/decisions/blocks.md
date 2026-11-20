@@ -360,26 +360,26 @@ reports are rules that read the block's ..."). An unfinished block's
 `name_schematic` fails to build, as its `name` does, and its checks depend on
 `name_library_schematic`. A block that uses another's code other than as a child
 depends on its `name_schematic` in `deps`, and on its `name` in `layout_deps`
-only where its layout uses the other's layout code: the low-offset OTA's
-generator is the OTA's, and the resistor preamp's bench extends the preamp's. No
-check draws the other block's cells (layout_library.md, "A placed block's cell
-is the one that its own layout drew, ..."). The `_depended_on` aspect counts the
-two as one where a block depends on both, as `name_schematic` names the block's
-modules as its `name` does. A block whose layout is in its generator's module,
-as Ledare's fixtures', has no `layout_py_srcs`, and its `name_schematic` is all
-its code. A block drawn from its stick diagram or its procedural layout has no
-layout code: its diagram or script is the framework's actions' input, in no
-program's sandbox, and `name_check_imports_test` holds the checks' programs to
-carry none of what draws a diagram or a script either
-(`//ledare/layout/stick:diagram`, `//ledare/layout/procedural:script`; "A
-block's layout is its stick diagram, its procedural layout or Python, one of
-them: ..."). *Rejected:* the layout's files found from `layout_py` (a module
-that only the layout imports, as the CDAC's placement, would be in neither);
-`name` without the layout, with `name_layout` beside it (every parent, test and
-binary that draws would name a second target, where the programs that draw
-nothing are a few of Ledare's); the planners on `name`, as they were (each
-carried the routing, scipy and HiGHS, and an edit of its block's layout code
-reran every planning action of the block).
+only where its layout uses the other's layout code, as the low-offset OTA's used
+the OTA's Python until both drew from their stick diagrams; the resistor
+preamp's bench extends the preamp's. No check draws the other block's cells
+(layout_library.md, "A placed block's cell is the one that its own layout drew,
+..."). The `_depended_on` aspect counts the two as one where a block depends on
+both, as `name_schematic` names the block's modules as its `name` does. A block
+whose layout is in its generator's module, as Ledare's fixtures', has no
+`layout_py_srcs`, and its `name_schematic` is all its code. A block drawn from
+its stick diagram or its procedural layout has no layout code: its diagram or
+script is the framework's actions' input, in no program's sandbox, and
+`name_check_imports_test` holds the checks' programs to carry none of what draws
+a diagram or a script either (`//ledare/layout/stick:diagram`,
+`//ledare/layout/procedural:script`; "A block's layout is its stick diagram, its
+procedural layout or Python, one of them: ..."). *Rejected:* the layout's files
+found from `layout_py` (a module that only the layout imports, as the CDAC's
+placement, would be in neither); `name` without the layout, with `name_layout`
+beside it (every parent, test and binary that draws would name a second target,
+where the programs that draw nothing are a few of Ledare's); the planners on
+`name`, as they were (each carried the routing, scipy and HiGHS, and an edit of
+its block's layout code reran every planning action of the block).
 
 **A block's layout is its stick diagram, its procedural layout or Python, one of
 them: `layout = "<block>.stk"` or `layout = "<block>.stk.star"`, which the
@@ -1961,7 +1961,7 @@ SKY130, and in a follower can't join `inn` to `out` on either, as their pins
 don't overlap in height. `vdd`'s pin, the strap on M3's side as the picture
 exported it, also moved the load's drops apart, 24.1 and 30.9 µV on GF180MCU and
 SKY130 rather than 0.06 and 1.55 µV, against limits of 170 and 215 µV; the
-diagram's pin is the rail. The low-offset OTA's picture exports its pins so too
+diagram's pin is the rail. The low-offset OTA's diagram exports its pins so too
 (`inp`'s and `inn`'s on their outer columns beside the pair), which keeps the
 bias's and the supplies' columns off its quads, so that both are kept clear, but
 for the supplies', which are its rails, the top one `vdd`'s and the bottom one
@@ -1981,7 +1981,7 @@ OTA, whose rows-engine layout had such columns, has half the wiring on `out` and
 worst-case bandwidth after layout); edges and arrows now (deciding the interface
 for a parent that does not exist yet).
 
-**The low-offset OTA's picture crosses its inputs above its pair, with an `m2`
+**The low-offset OTA's layout crosses its inputs above its pair, with an `m2`
 strip of `vss` between the crossing and the well.** Each input has a gate on
 both sides of the axis in both rows of the pair's quad, so the inputs cross on
 four `m2` tracks between the substrate tap and the pair's upper row, on a column
@@ -1989,20 +1989,24 @@ per input and side standing on that row's gates, whose feeds below it reach the
 lower row's. A four-track crossing's middle tracks and steps are images under a
 half turn, not mirror images: next to the substrate tap's rail, with the well
 beyond it, the crossing coupled the inputs to `vdd` 0.43 and 0.49 fF on SKY130,
-13 % apart, which the symmetry test fails, so a strip of `vss` on `m2` over that
-rail stands between, and they couple 0.161 fF each. The upper row's gates are
-accessed on a line of their own below the crossing, so that each input's path
-between its gates takes as many vias as the other's. *Rejected:* the crossing
-above the load, as the rows engine drew it (the inputs' columns over the load's
-gates); the crossing without the strip (above); a track of `vss` between the
-rail and the crossing (as symmetric, a track higher); the upper row's gates
-accessed on the crossing's own vias (a line lower, but `inp`'s path between its
-gates then takes four via2s more than `inn`'s, 8 to 14 Ω apart, which the
-symmetry test fails); a picture per PDK (one serves both, the load's gates
-joined by a diode connection rather than a landing, as their contacts stand in
-another order against `x`'s column on each PDK).
+13 % apart, which the symmetry test fails, so a strip of `vss` on `m2` stands
+between: the picture drew it over that rail, where they coupled 0.161 fF each
+when it was written and 0.4791 and 0.4805 fF before its port, 10 % of the test's
+limit apart; its stick diagram writes it on a track of its own just below the
+rail, as a track stands between bands, never on one, and they couple 0.3655 and
+0.3678 fF, 17 % of the limit apart. The upper row's gates are accessed on a line
+of their own below the crossing, so that each input's path between its gates
+takes as many vias as the other's. *Rejected:* the crossing above the load, as
+the rows engine drew it (the inputs' columns over the load's gates); the
+crossing without the strip (above); a track of `vss` between the rail and the
+crossing (as symmetric, a track higher); the upper row's gates accessed on the
+crossing's own vias (a line lower, but `inp`'s path between its gates then takes
+four via2s more than `inn`'s, 8 to 14 Ω apart, which the symmetry test fails); a
+picture or a diagram per PDK (one serves both, the load's gates joined by a
+diode connection rather than a landing, as their contacts stand in another order
+against `x`'s column on each PDK).
 
-**The low-offset OTA's picture has a tap row between each quad's rows, on both
+**The low-offset OTA's layout has a tap row between each quad's rows, on both
 PDKs, which holds every diffusion within sky130A's 6 µm of a tap.** sky130A
 holds blocks to 6 µm (proposals/done/signoff.md, decision 4), which the quads'
 rows, 6 and 6.25 µm tall there, meet only between two tap rows: a well tap
@@ -2012,16 +2016,49 @@ below the upper row's tracks and above the feeds to the lower row's gates
 upper row's (`x.g↕`), are strapped to that row's own `x` drains (`x.sd+g`), as
 the upper row's are, as `vdd_load` stands between them. The worst diffusion on
 sky130A is then the pair's lower row's, 5.92 µm from its taps, where it was
-10.62 µm. One picture draws both PDKs, so gf180mcuD, whose 20 µm its four tap
+10.62 µm. One layout draws both PDKs, so gf180mcuD, whose 20 µm its four tap
 rows met, has the two as well ("Where one picture draws a block on both PDKs,
 its tap rows go on both, ..."): its cell is 1.11 µm taller, 924 µm² rather than
-893 (3.5 %), and its worst 6.22 µm. *Rejected:* a picture per PDK, the two tap
-rows on sky130A alone (that entry rejects it); a third, between the pair's lower
-row's tracks and the bias transistor (the pair's lower row 4.52 µm from its taps
-rather than 5.92, a margin that cost a third of the resistors that the tap rows
-add to sky130A's extraction, 1,687 of 5,383); the load's lower row's gates
-joined to the upper row's across `vdd_load` (a join's straps are `m1`, as the
-rail is).
+893 (3.5 %), and its worst 6.22 µm (the picture's figures). *Rejected:* a
+picture per PDK, the two tap rows on sky130A alone (that entry rejects it); a
+third, between the pair's lower row's tracks and the bias transistor (the pair's
+lower row 4.52 µm from its taps rather than 5.92, a margin that cost a third of
+the resistors that the tap rows add to sky130A's extraction, 1,687 of 5,383);
+the load's lower row's gates joined to the upper row's across `vdd_load` (a
+join's straps are `m1`, as the rail is).
+
+**The low-offset OTA's layout is its stick diagram, which keeps one cut at its
+upper pair row's drain landings on sky130A, so that the pair's drains couple to
+the tail alike.** `ota_low_offset.stk`, which the block's BUILD names
+(`layout = "ota_low_offset.stk"`), was written from the picture that drew the
+block until its port in proposals/stick_blocks.md's step 5, and states what the
+picture's Python stated beside it: `clear` over each quad with its tap row, the
+frame's `mirror_x` and five half turns, gf180mcuD's `least_spaces` of `x`'s and
+`out`'s `m3` and its per-via `no_end_pads`, the lower pair row's gate joins' two
+cuts along x there, sky130A's rings and two rows of contacts in its outer tap
+rows, and the single cuts, each re-measured: `x`'s, `out`'s, the tail's and
+`vss`'s on gf180mcuD (two make the cell 2.37 µm, 965 nm and 60 nm taller,
+`vss`'s also 12 more landings without DMF.5's pads), and none of the tail's and
+`vdd`'s on sky130A, which take two cuts in the same cell. `stick_pictures_test`
+held it to the picture with two differences pinned, `ibias`'s pin on an `m2`
+stub over the bias row's gate strap and `vss`'s strip on a track below its rail
+(above). The lowering, which no level of its objective tells where across,
+stands `x`'s and `out`'s columns at ±4.62 µm on sky130A, beside the other net's
+innermost drain contacts of the upper pair row, where the picture drew them at
+±0.515 µm; two cuts side by side at their landings there held that row's drain
+tracks 410 nm apart, where the lower row's stand 350, so that M2's drain coupled
+0.0109 fF a finger more to the tail than M1's, 72 % of the symmetry test's
+limit, against the picture's 39 %: one cut at those two landings (`pair1_cuts`),
+which the `mirror_x` keeps alike, takes both channels to 350 nm and the
+difference to 0.0049 fF, 32 %. Its cells are 2.2 % smaller on gf180mcuD (1066
+µm²) and 4.0 % on sky130A (3417 µm²); its checks and its spec after layout pass
+with the same shortfalls, but gf180mcuD's relaxed cut enclosure (G13), 8 cuts at
+a corner beside a same-net pad, and its figures move by at most the unity-gain
+frequency's last digit and the gradients' noise. *Rejected:* two cuts at the
+upper pair row's landings (above); `left_of` between those columns and the
+contacts beside them (it holds a column's run, not its joins' pads, and the
+columns already stand right of them); two cuts on gf180mcuD's `vss`, for 14 cuts
+doubled at the cost above.
 
 **`ota_fast` is a variant of the OTA; `ota_low_offset` is a block of its own.**
 A target for another use is a variant of its block, and a block of its own only
