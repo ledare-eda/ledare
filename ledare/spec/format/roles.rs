@@ -3,6 +3,34 @@
 //! names (proposals/measurements.md, the user's decision 2), which the
 //! library of types defines in ledare/spec/measurements.
 
+/// A driver's pins, a logic gate's: its input, its output and its supplies,
+/// which each copy of the gate has (`DRIVER_INTERFACE`'s names).
+pub const DRIVER_PINS: [&str; 4] = ["a", "y", "vdd", "vss"];
+
+/// A driver's gate's interface: its input `a`, its output `y`, its supply
+/// `vdd` and its ground `vss`, each by its port's direction and role, as
+/// circuit.proto's `Port` names them, so that its copies chain as a gate's
+/// output drives the next one's input.
+pub const DRIVER_INTERFACE: [(&str, &str, &str); 4] = [
+    ("a", "INPUT", "SIGNAL"),
+    ("y", "OUTPUT", "SIGNAL"),
+    ("vdd", "INOUT", "SUPPLY"),
+    ("vss", "INOUT", "GROUND"),
+];
+
+/// A port of `direction` and `role`, circuit.proto's names, in words: an
+/// input or an output of a signal, a supply or a ground, or its role and
+/// direction else, `a bias input`.
+pub fn port_words(direction: &str, role: &str) -> String {
+    match (direction, role) {
+        ("INPUT", "SIGNAL") => "an input".to_string(),
+        ("OUTPUT", "SIGNAL") => "an output".to_string(),
+        ("INOUT", "SUPPLY") => "a supply".to_string(),
+        ("INOUT", "GROUND") => "a ground".to_string(),
+        _ => format!("a {} {}", role.to_lowercase(), direction.to_lowercase()),
+    }
+}
+
 /// The kinds of a fixture's elements, each with its word in a bench file and
 /// its pins, in order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,17 +42,21 @@ pub enum ElementKind {
     Resistor,
     Capacitor,
     Inductor,
+    /// A chain of copies of a logic gate, which drives a logic block's
+    /// input: the runner builds it (ledare/spec/runner, `testbench`).
+    Driver,
 }
 
 impl ElementKind {
     /// Every kind, in the order in which a message lists them.
-    pub const ALL: [ElementKind; 6] = [
+    pub const ALL: [ElementKind; 7] = [
         ElementKind::Dut,
         ElementKind::VoltageSource,
         ElementKind::CurrentSource,
         ElementKind::Resistor,
         ElementKind::Capacitor,
         ElementKind::Inductor,
+        ElementKind::Driver,
     ];
 
     /// Its word in a bench file.
@@ -36,6 +68,7 @@ impl ElementKind {
             ElementKind::Resistor => "resistor",
             ElementKind::Capacitor => "capacitor",
             ElementKind::Inductor => "inductor",
+            ElementKind::Driver => "driver",
         }
     }
 
@@ -48,6 +81,7 @@ impl ElementKind {
             ElementKind::Resistor => "a resistor",
             ElementKind::Capacitor => "a capacitor",
             ElementKind::Inductor => "an inductor",
+            ElementKind::Driver => "a driver of copies of a gate",
         }
     }
 
@@ -57,6 +91,7 @@ impl ElementKind {
             ElementKind::Dut => &[],
             ElementKind::VoltageSource | ElementKind::CurrentSource => &["p", "n"],
             ElementKind::Resistor | ElementKind::Capacitor | ElementKind::Inductor => &["a", "b"],
+            ElementKind::Driver => &DRIVER_PINS,
         }
     }
 

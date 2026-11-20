@@ -12,47 +12,55 @@ its port to data ([bench_format.md](bench_format.md)).
 
 A bench factory constructs a configured bench. Refer to the unbound factory
 inside the spec class; `self` does not exist while decorators are evaluated, as
-in the inverter's spec:
+in the buck stage's spec:
 
 ```python
-class InverterSpec(
-    Spec[InverterParameters, InverterRequirements],
-    no_operating_point="CMOS logic: no current at rest but leakage",
+class BuckStageSpec(
+    Spec[BuckStageParameters, BuckStageRequirements],
+    no_operating_point=(
+        "a converter's stage switches without pause: its use ... never holds "
+        "either switch on, as a converter in dropout holds its high side"
+    ),
 ):
-    def _bench(self, condition: Condition) -> InverterBench:
-        return InverterBench(self.dut, condition)
+    def _bench(self, condition: Condition) -> BuckStageBench:
+        """The stage in the converter that its use's requirements state."""
+        return BuckStageBench(self.dut, condition, converter_of(self.requirements))
 
     @activity
-    def cycling(self, condition: Condition) -> Activity:
-        """The input cycling without pause at the use's rate, a rising and a
-        falling edge a period, into the use's load."""
-        period = 1 / value_in(self.requirements.rate, "Hz")
+    def switching(self, condition: Condition) -> Activity:
+        """The converter switching at its use's rate, duty cycle and dead
+        time, into its inductor and its load at the load's current."""
         bench = self._bench(condition)
         return Activity(
-            bench.cycling(period, value_in(self.requirements.load, "F")),
-            bench.cycling_transient(period, _ACTIVITY_PERIODS),
-            period,
+            bench.converter_testbench(),
+            bench.converter_transient(),
+            period_s(bench.converter),
         )
 
-    @spec(
-        corners() * temperatures(-40, 125) * supplies(0.9, 1.1),
-        curve=(_bench, InverterBench.transfer_curve.call()),
-    )
-    def test_static_levels(self, condition: Condition, curve: TransferCurve) -> None:
-        vdd = condition.vdd
-        expect(curve.high, "output_high").at_least(Quantity(value=0.95 * vdd, unit="V"))
-        expect(curve.low, "output_low").at_most(Quantity(value=0.05 * vdd, unit="V"))
+    def _high_side_drop(self, condition: Condition) -> BenchUse[BuckStageBench]:
+        """MP's drop, from the condition's supply, which the bench binds."""
+        bench = self._bench(condition)
+        return use(bench, bench.drop(high_side=True))
+
+    @spec(pvt, drop=_high_side_drop)
+    def test_high_side_drop(self, condition: Condition, drop: Quantity) -> None:
+        expect(drop, "drop").at_least(Quantity(value=0, unit="V"))
+        expect(drop, "drop_budget", holds=SUPPLY_WIRING).at_most(
+            self._drop_budget(condition)
+        )
 ```
 
-`InverterBench.transfer_curve.call()` is a typed declaration, not an invocation;
-the test receives what `InverterBench.transfer_curve` returns, a `TransferCurve`
-message whose figures are quantities, as its parameter `curve`, which `expect`
-holds to limits that it computes from the condition. The `@activity` method is a
-hook that checks of the layout read, the input cycling as its use drives it,
-which builds its testbench, its transient and the period that it ends with,
-without simulating them; every spec declares its activities or refuses them, and
-its block's DC states, `@operating_point` methods that build a testbench, or
-refuses them, as the inverter, which draws no current at rest but leakage, does
+`bench.drop(high_side=True)` is a typed declaration, not an invocation; the test
+receives what the bench's `_drop` returns, a `Quantity` of a voltage, as its
+parameter `drop`, which `expect` holds to limits, one that it computes from the
+condition. A call whose arguments neither the condition nor the spec gives is
+declared as a tuple of the factory and the call,
+`curve=(_bench, Bench.transfer_curve.call())`. The `@activity` method is a hook
+that checks of the layout read, the stage switching as its use drives it, which
+builds its testbench, its transient and the period that it ends with, without
+simulating them; every spec declares its activities or refuses them, and its
+block's DC states, `@operating_point` methods that build a testbench, or refuses
+them, as the buck stage, which its use never holds still, does
 (`no_operating_point`); and a block with a differential pair at its inputs marks
 the hooks that hold each input above the other, `steered=`, or refuses with
 `no_steering="why"`, as the double tail marks its activities of a large input of
@@ -187,10 +195,10 @@ its figures as quantities, or as a message of its block's proto whose figures
 are, as the buck stage's `_switching` returns its `Switching`, voltages, an
 energy and currents among them, each a `Quantity` field that states its
 dimension. The bench states each figure's unit where it computes it, as `_drop`
-above does in V; the spec passes it straight to `expect`, as the inverter's
-`test_delay` passes its `delay`. `result` declares what the reader returns: a
-message class, `result=Switching`, or `dimension("V")`, a `Quantity` of that
-dimension in any of its units, as a proto's field states one, so that
+above does in V; the spec passes it straight to `expect`, as the buck stage's
+`test_high_side_drop` passes its `drop`. `result` declares what the reader
+returns: a message class, `result=Switching`, or `dimension("V")`, a `Quantity`
+of that dimension in any of its units, as a proto's field states one, so that
 `dimension("V/V")` takes a gain in dB too. Each reading of a result checks it
 against its declaration, a message's every quantity against its field's
 dimension; a result that isn't what its measurement declares fails the test at

@@ -125,7 +125,7 @@ impl Walk<'_> {
                     Some(element::Kind::Resistor(passive))
                     | Some(element::Kind::Capacitor(passive))
                     | Some(element::Kind::Inductor(passive)) => self.field(&mut passive.value),
-                    Some(element::Kind::Dut(_)) | None => {}
+                    Some(element::Kind::Dut(_)) | Some(element::Kind::Driver(_)) | None => {}
                 }
             }
         }

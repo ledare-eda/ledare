@@ -106,10 +106,6 @@ of the block's parameters message, as a script's does
 ```starlark
 ledare_block(
     name = "inverter",
-    srcs = [
-        "inverter_bench.py",
-        "inverter_spec.py",
-    ],
     parameters_type = "blocks.inverter.InverterParameters",
     schematic = "inverter.schi",
     ...

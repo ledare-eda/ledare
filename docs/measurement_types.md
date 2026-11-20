@@ -155,6 +155,11 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
 | LowPassResponse | The gain from the AC source to the output at the analysis's start, and where it has fallen 3 dB from there, of a fixture that drives a low-pass circuit from one AC source | `gain` V/V, `bandwidth` Hz |
 | EnergyPerCycle | The energy that a window of a transient takes from a supply: the charge that a voltage source drives into the circuit from `start` to `end`, times the supply's voltage, `supply`; of a fixture whose sources drive a cycle | `energy` J |
 | SwitchedCapacitorStep | A switched-capacitor stage's output as the type steps its sampling capacitor's plate down by `swing` and up again a phase of two settling times later: each step's settling within `tolerance` and its slew rate; of the stage in its amplifying phase | `settling_rising`, `settling_falling` s, `slew_rising`, `slew_falling` V/s, `low`, `high` V, `time`, `output` |
+| DifferentialLowPassResponse | LowPassResponse's figures of a pair of outputs driven by a pair of AC sources 180° apart, the outputs' difference per volt of the full differential drive | `gain` V/V, `bandwidth` Hz |
+| SweptOffset | The input difference at which a differential pair of outputs are equal, of a DC sweep of one input's source `span` either way of its level in steps of `step` | `offset` V |
+| InputRecovery | How far a differential amplifier's outputs differ in a small input's direction half a clock period after a large one of the other sign, the type driving both inputs' sources; and the least and greatest voltage of each net and probe that it bounds | `recovery` V, `least` and `greatest` V by name |
+| LogicTransfer | A logic gate's levels at the ends of a DC sweep of its input from ground to `supply`, its threshold, where its output crosses `level` or, without one, its input, unset where it doesn't, and its steepest slope, each in its output's direction, `inverting` or not | `high`, `low`, `threshold` V, `gain` V/V |
+| PropagationDelay | A logic gate's delays from each edge of its input to the output's edge that it drives, each timed at `level`, of a transient that its parameters state | `rising`, `falling` s |
 
 EnergyPerCycle plans the transient that its parameters state, `step`, `stop` and
 `max_step`, and reads its source's charge over a window within it, refusing one

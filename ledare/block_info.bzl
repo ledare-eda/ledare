@@ -186,7 +186,7 @@ is Python's; a variant's is its block's.""",
 `simulation_schedule(...)` struct of `stages`, by
 which each spec check's pool (`spec_simulations`) plans and simulates.""",
         "spec": """The spec class, "module:Class" as `generator`, e.g.
-"blocks.inverter.inverter_spec:InverterSpec"; of a spec of data,
+"blocks.my_block.my_spec:MySpec"; of a spec of data,
 "ledare.spec.data_spec:<path>", `<path>` its hooks' file's in the runfiles
 (`spec_file`), which a program that has the file in its runfiles imports
 as a spec's class (ledare/spec/data_spec.py), and an action's program by

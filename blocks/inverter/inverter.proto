@@ -85,16 +85,3 @@ message InverterRequirements {
   // wires and cuts to the PDK's limits (ledare/signoff/electromigration).
   ledare.Lifetime lifetime = 6;
 }
-
-// What InverterBench (inverter_bench.py) measures beside single quantities:
-// the DC transfer curve, the input swept from ground to the supply, the
-// output unloaded.
-message TransferCurve {
-  // The output's voltage with the input at ground and at the supply.
-  ledare.Quantity high = 1 [(ledare.dimension) = "V"];
-  ledare.Quantity low = 2 [(ledare.dimension) = "V"];
-  // The input's voltage at which the output equals the input.
-  ledare.Quantity threshold = 3 [(ledare.dimension) = "V"];
-  // The largest magnitude of the small-signal gain.
-  ledare.Quantity gain = 4 [(ledare.dimension) = "V/V"];
-}

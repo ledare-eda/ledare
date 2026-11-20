@@ -1093,6 +1093,12 @@ fn element(element: &Element) -> P {
             vec![expression(&passive.value)],
             Keywords::new(),
         ),
+        // Its gate, the block under test.
+        Some(element::Kind::Driver(_)) => (
+            "driver",
+            vec![call("dut", Vec::new(), Vec::new())],
+            Keywords::new(),
+        ),
         None => return P::Text("None".to_string()),
     };
     call(word, args, keywords.doc(&element.doc))

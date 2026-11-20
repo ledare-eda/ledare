@@ -321,7 +321,7 @@ fn wrong_variants_are_refused_at_their_places() {
             "        \"CF\": capacitor(q(\"1 F\")),\n",
             "",
             &[
-                "ota.bench:8:52: CF is drawn and has no entry in elements: give its kind and value there, as \"CF\": capacitor(q(\"1 pF\")); the kinds are dut(), vsource(...), isource(...), resistor(...), capacitor(...) and inductor(...)",
+                "ota.bench:8:52: CF is drawn and has no entry in elements: give its kind and value there, as \"CF\": capacitor(q(\"1 pF\")); the kinds are dut(), vsource(...), isource(...), resistor(...), capacitor(...), inductor(...) and driver(...)",
             ],
         ),
         (

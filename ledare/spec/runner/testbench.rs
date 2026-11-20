@@ -6,7 +6,9 @@
 //! ground, `gnd`, every Python testbench's (`schematic.GROUND`), on which
 //! the fixture's ground net lies; its nets, its labelled ones and its pins',
 //! sorted; the block under test an instance of its top module, its ports
-//! on the nets of its pins; each other element a device; named
+//! on the nets of its pins; a driver an instance of its chain of copies
+//! of the block, a module of its own (`driver`); each other element a
+//! device; named
 //! `testbench_` and the first twelve hexadecimal digits of the hash of its
 //! content, as `canonical.module_hash` takes it, in a package with the
 //! block's modules, canonical as `canonical.canonicalize` makes it; and
@@ -31,6 +33,16 @@ pub const GROUND: &str = "gnd";
 /// The name that `Netlist.build` gives a testbench: this, `_`, and the
 /// first twelve digits of its content's hash.
 const BASE: &str = "testbench";
+
+/// How many copies of a logic gate a driver chains: the fewest after which
+/// one more moves what the driven block sees by less than its transient's
+/// tolerance, and an even number, so that its input rises when the
+/// bench's source does (decisions/specs.md, "A logic block's activity
+/// drives its input from gates, ...").
+pub const COPIES: usize = 4;
+
+/// The name that a driver's chain is built under, as a module of its own.
+const DRIVER: &str = "logic_driver";
 
 /// The testbench of `fixture`, of `file`, whose element values `scope`
 /// evaluates, around `dut`, the block under test as a fixture of it alone:
@@ -85,6 +97,7 @@ pub fn built(
     }
     let mut instances = Vec::new();
     let mut devices = Vec::new();
+    let mut chains: Vec<Module> = Vec::new();
     for element in &fixture.elements {
         let drawn = connectivity
             .elements
@@ -131,6 +144,27 @@ pub fn built(
                     connections,
                     ..Default::default()
                 });
+            }
+            Some(element::Kind::Driver(_)) => {
+                let chain = driver(package, &package.top)
+                    .map_err(|why| format!("{file}: {name}'s {}: {why}", element.name))?;
+                let mut connections = Vec::new();
+                for pin in spec_format::DRIVER_PINS {
+                    connections.push(Connection {
+                        port: pin.to_string(),
+                        net: on(pin)?,
+                        ..Default::default()
+                    });
+                }
+                instances.push(Instance {
+                    name: element.name.clone(),
+                    module: chain.name.clone(),
+                    connections,
+                    ..Default::default()
+                });
+                if !chains.iter().any(|found| found.name == chain.name) {
+                    chains.push(chain);
+                }
             }
             Some(element::Kind::VoltageSource(source))
             | Some(element::Kind::CurrentSource(source)) => {
@@ -249,6 +283,7 @@ pub fn built(
         modules: package.modules.clone(),
         ..Default::default()
     };
+    whole.modules.extend(chains);
     whole.modules.push(module);
     let digest = module_hash(&whole, "")?;
     let top_name = format!("{BASE}_{}", &digest[..12]);
@@ -385,7 +420,125 @@ fn kind(element: &spec_format::model::Element) -> Option<ElementKind> {
         element::Kind::Resistor(_) => ElementKind::Resistor,
         element::Kind::Capacitor(_) => ElementKind::Capacitor,
         element::Kind::Inductor(_) => ElementKind::Inductor,
+        element::Kind::Driver(_) => ElementKind::Driver,
     })
+}
+
+/// The chain of `COPIES` copies of `gate`, a module of `package` whose
+/// ports are a logic gate's, its input `a`, its output `y`, its supply
+/// `vdd` and its ground `vss`, each of its direction and role
+/// (`spec_format::DRIVER_INTERFACE`), each copy's
+/// output driving the next one's input: a module of kind MANUFACTURABLE
+/// with the gate's ports, its `a` the first copy's and its `y` the last
+/// one's, as `Netlist.build` builds one of `COPIES` instances placed so,
+/// `X1` to `X4` on nets `a`, `n1`, ..., `y`: its ports in that order, an
+/// input, an output, a supply and a ground, its nets sorted, and named
+/// `logic_driver_` and the first twelve digits of the hash of its content
+/// with the gate's modules; or why there is none, a gate of other ports, or
+/// of ports of other directions or roles, whose copies would chain
+/// otherwise than a gate's output driving the next one's input.
+pub fn driver(package: &Package, gate: &str) -> Result<Module, String> {
+    let found = package
+        .modules
+        .iter()
+        .find(|found| found.name == gate)
+        .ok_or_else(|| format!("the block's package has no module {gate}"))?;
+    let mut ports: Vec<&str> = found.ports.iter().map(|port| port.name.as_str()).collect();
+    ports.sort_unstable();
+    let mut pins = spec_format::DRIVER_PINS;
+    pins.sort_unstable();
+    if ports != pins {
+        return Err(format!(
+            "a driver chains copies of a logic gate by its ports {}, and {gate}'s are {}",
+            spec_format::DRIVER_PINS.join(", "),
+            ports.join(", ")
+        ));
+    }
+    let otherwise: Vec<String> = found
+        .ports
+        .iter()
+        .map(crate::load::port_kind)
+        .filter_map(|(name, is, as_)| {
+            let (pin, direction, role) = spec_format::DRIVER_INTERFACE
+                .iter()
+                .find(|(pin, _, _)| *pin == name)?;
+            (is != *direction || as_ != *role)
+                .then(|| format!("its {pin} is {}", spec_format::port_words(&is, &as_)))
+        })
+        .collect();
+    if !otherwise.is_empty() {
+        let interface: Vec<String> = spec_format::DRIVER_INTERFACE
+            .iter()
+            .map(|(pin, direction, role)| {
+                format!("{pin} {}", spec_format::port_words(direction, role))
+            })
+            .collect();
+        let [first, second, third, fourth] = &interface[..] else {
+            unreachable!("a gate's interface is of four ports");
+        };
+        return Err(format!(
+            "a driver chains copies of {gate} as a logic gate, {first}, {second}, {third} and {fourth}, and {}",
+            otherwise.join(" and ")
+        ));
+    }
+    let chained: Vec<String> = std::iter::once("a".to_string())
+        .chain((1..COPIES).map(|k| format!("n{k}")))
+        .chain(std::iter::once("y".to_string()))
+        .collect();
+    let instances = (0..COPIES)
+        .map(|k| Instance {
+            name: format!("X{}", k + 1),
+            module: gate.to_string(),
+            connections: [
+                ("a", chained[k].as_str()),
+                ("vdd", "vdd"),
+                ("vss", "vss"),
+                ("y", chained[k + 1].as_str()),
+            ]
+            .into_iter()
+            .map(|(port, net)| Connection {
+                port: port.to_string(),
+                net: net.to_string(),
+                ..Default::default()
+            })
+            .collect(),
+            ..Default::default()
+        })
+        .collect();
+    let mut nets = chained.clone();
+    nets.extend(["vdd".to_string(), "vss".to_string()]);
+    nets.sort();
+    let port = |name: &str, direction: port::Direction, role: port::Role| Port {
+        name: name.to_string(),
+        direction: EnumValue::from(direction),
+        role: EnumValue::from(role),
+        ..Default::default()
+    };
+    let mut module = Module {
+        name: String::new(),
+        kind: EnumValue::from(module::Kind::MANUFACTURABLE),
+        ports: vec![
+            port("a", port::Direction::INPUT, port::Role::SIGNAL),
+            port("y", port::Direction::OUTPUT, port::Role::SIGNAL),
+            port("vdd", port::Direction::INOUT, port::Role::SUPPLY),
+            port("vss", port::Direction::INOUT, port::Role::GROUND),
+        ],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets,
+            instances,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let mut closure = Package {
+        top: String::new(),
+        modules: package.modules.clone(),
+        ..Default::default()
+    };
+    closure.modules.push(module.clone());
+    let digest = module_hash(&closure, "")?;
+    module.name = format!("{DRIVER}_{}", &digest[..12]);
+    Ok(module)
 }
 
 /// `package` sorted as `canonical.canonicalize` sorts it: its modules by

@@ -19,10 +19,10 @@ use ruff_text_size::{TextRange, TextSize};
 
 use crate::model::{
     Activity, Argument, Axis, Bench, Binding, ConditionOverride, Conditions, DcState, Drawing,
-    Element, Expectation, Expression, Fixture, FixtureParameter, FixtureUse, Flag, Formula,
-    Gradients, Instance, Measure, MonteCarlo, Names, Numbers, Passive, Place, Pulse, Range, Reason,
-    Reference, References, Source, Spec, Sweep, Test, Tolerance, argument, axis, element,
-    expectation, formula, measure, source,
+    Driver, Dut, Element, Expectation, Expression, Fixture, FixtureParameter, FixtureUse, Flag,
+    Formula, Gradients, Instance, Measure, MonteCarlo, Names, Numbers, Passive, Place, Pulse,
+    Range, Reason, Reference, References, Source, Spec, Sweep, Test, Tolerance, argument, axis,
+    element, expectation, formula, measure, source,
 };
 use crate::print::{float, quote};
 use crate::{File, check_bench, format, print_bench, print_spec, read_bench, read_spec};
@@ -1461,13 +1461,17 @@ impl Maker {
             value: maker.expressions(),
             ..Default::default()
         };
-        let kind = match self.below(6) {
+        let kind = match self.below(7) {
             0 => element::Kind::Dut(Box::default()),
             1 => element::Kind::VoltageSource(Box::new(source(self))),
             2 => element::Kind::CurrentSource(Box::new(source(self))),
             3 => element::Kind::Resistor(Box::new(passive(self))),
             4 => element::Kind::Capacitor(Box::new(passive(self))),
-            _ => element::Kind::Inductor(Box::new(passive(self))),
+            5 => element::Kind::Inductor(Box::new(passive(self))),
+            _ => element::Kind::Driver(Box::new(Driver {
+                gate: MessageField::some(Dut::default()),
+                ..Default::default()
+            })),
         };
         Element {
             name: self.element_name(names),

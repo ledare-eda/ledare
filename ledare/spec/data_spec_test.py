@@ -24,7 +24,15 @@ from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
-from ledare.schematic.schematic import GROUND, Block, Netlist, ground
+from ledare.schematic.schematic import (
+    GROUND,
+    Block,
+    Netlist,
+    ground,
+    inp,
+    out,
+    supply,
+)
 from ledare.signoff import testing
 from ledare.signoff.electromigration.testing import lifetime
 from ledare.signoff.electromigration.testing_pb2 import Use
@@ -127,6 +135,35 @@ def _pulsed(dut: Block, condition: Condition) -> Block:
     return netlist.build("testbench", [ground(GROUND)])
 
 
+def _driven(dut: Block, condition: Condition) -> Block:
+    """The inverter, its input driven by four copies of itself in a chain,
+    a module of its own, which `_pulsed`'s pulse drives, as `driven` draws
+    it, each module as `Netlist.build` builds it."""
+    chain = Netlist()
+    nets = ["a", "n1", "n2", "n3", "y"]
+    for k in range(4):
+        chain.add(f"X{k + 1}", dut, a=nets[k], y=nets[k + 1], vdd="vdd", vss="vss")
+    driver = chain.build(
+        "logic_driver", [inp("a"), out("y"), supply("vdd"), ground("vss")]
+    )
+    edge = 20e-12
+    pulse = parts.pulse(
+        0,
+        condition.vdd,
+        delay_s=2.5e-9,
+        rise_s=edge,
+        fall_s=edge,
+        width_s=5e-9 - edge,
+        period_s=10e-9,
+    )
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("DUT", dut, a="a", y="y", vdd="vdd", vss=GROUND)
+    netlist.add("XDRIVER", driver, a="asource", y="a", vdd="vdd", vss=GROUND)
+    netlist.add("VDD", parts.vsource(condition.vdd), p="vdd", n=GROUND)
+    netlist.add("VA", parts.vsource(0, transient=pulse), p="asource", n=GROUND)
+    return netlist.build("testbench", [ground(GROUND)])
+
+
 def _spec(pdk: pdk_lib.Pdk, files: Files | None = None) -> Spec[Any, Any]:
     """The loaded inverter's spec of data, 2 um wide, at its use's
     lifetime, as `testing.loaded_spec`'s."""
@@ -155,7 +192,7 @@ class DataSpecTest(unittest.TestCase):
         self.assertEqual(state.name, "midway")
         self.assertEqual(
             [(a.name, a.steered) for a in activities(made)],
-            [("cycling", ()), ("rising", ("a",))],
+            [("cycling", ()), ("driven", ()), ("rising", ("a",))],
         )
         self.assertEqual(
             (
@@ -198,7 +235,7 @@ class DataSpecTest(unittest.TestCase):
 
     def test_an_activity_is_its_testbench_and_its_times(self) -> None:
         spec = _spec(self.pdk)
-        cycling, rising = activities(type(spec))
+        cycling, driven, rising = activities(type(spec))
         period = rising.activity(spec, self.condition)
         self.assertEqual(
             period.testbench.package,
@@ -230,6 +267,19 @@ class DataSpecTest(unittest.TestCase):
             python = _pulsed(spec.dut, condition)
             self.assertEqual(cycled.package, python.package)
             self.assertEqual(fixture_proto(cycled), fixture_proto(python))
+        # A driver, its chain of copies of the block the module that
+        # `Netlist.build` makes of them, to the byte, each copy the
+        # instance's own block, as the block under test is.
+        chained = driven.activity(spec, self.condition).testbench
+        python = _driven(spec.dut, self.condition)
+        self.assertEqual(chained.package, python.package)
+        self.assertEqual(fixture_proto(chained), fixture_proto(python))
+        self.assertIs(chained.instance("DUT"), spec.dut)
+        copies = chained.instance("XDRIVER")
+        self.assertEqual(copies.package, python.instance("XDRIVER").package)
+        self.assertEqual(sorted(copies.blocks), ["X1", "X2", "X3", "X4"])
+        for copy in copies.blocks.values():
+            self.assertIs(copy, spec.dut)
 
     def test_a_plan_s_identity_names_its_class(self) -> None:
         # As a Python spec's names its class, so that a plan of the spec of

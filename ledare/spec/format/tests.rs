@@ -463,7 +463,7 @@ fn a_call_takes_its_words_arguments() {
     assert_eq!(
         bench_with("\"CL\": capacitor(", "\"CL\": transistor("),
         [
-            "bench:18:15: element CL is dut(...), vsource(...), isource(...), resistor(...), capacitor(...) or inductor(...)"
+            "bench:18:15: element CL is dut(...), vsource(...), isource(...), resistor(...), capacitor(...), inductor(...) or driver(...)"
         ]
     );
     assert_eq!(
@@ -1092,7 +1092,7 @@ fn a_drawing_parses_with_each_element_drawn_once() {
             "    VDD      VIN       CL      C2"
         ),
         [
-            "bench:6:32: C2 is drawn and has no entry in elements: give its kind and value there, as \"C2\": capacitor(q(\"1 pF\")); the kinds are dut(), vsource(...), isource(...), resistor(...), capacitor(...) and inductor(...)"
+            "bench:6:32: C2 is drawn and has no entry in elements: give its kind and value there, as \"C2\": capacitor(q(\"1 pF\")); the kinds are dut(), vsource(...), isource(...), resistor(...), capacitor(...), inductor(...) and driver(...)"
         ]
     );
     assert_eq!(
@@ -1611,6 +1611,118 @@ fn a_types_description_states_the_roles_of_its_parameters() {
         with(vec![role("inp", "Element", false), role("held", "Net", false)]),
         Some("amplifier_offset's role inp is a ledare.Element, which the format's checker doesn't recognize: it recognizes ledare.Net, ledare.Source and ledare.Probe".to_string())
     );
+}
+
+/// A fixture of a logic gate, its input driven by copies of itself from
+/// `src`, its driver's gate `gate`.
+fn driven(gate: &str) -> String {
+    format!(
+        r#"driven = fixture(
+    drawing = r"""
+   [vdd]     [src]
+     |         |
+     p         p
+    VDD       VIN
+     n         n
+     |         |
+   [vss]     [vss]
+
+      XDRIVER(a y [vdd] [vss])
+              | |
+              | *---[a]
+              |
+              [src]
+
+      DUT([a] [y] [vdd] [vss])
+""",
+    ground = "vss",
+    elements = {{
+        "DUT": dut(),
+        "XDRIVER": {gate},
+        "VDD": vsource(condition().vdd),
+        "VIN": vsource(q("0 V")),
+    }},
+)
+
+bench(
+    measurements = {{
+        "levels": operating_point(driven, voltages = ["y"]),
+    }},
+)
+"#
+    )
+}
+
+#[test]
+fn a_driver_chains_copies_of_the_block_by_a_logic_gates_ports() {
+    // Its pins a, y, vdd and vss, each copy's: of a block whose ports are
+    // a logic gate's, and printed as it reads.
+    // Its interface, each port's direction and role, where the schema
+    // carries them as the runner's does: its input a, its output y, its
+    // supply and its ground.
+    let gate = |a: &str, y: &str| {
+        Schema::new(
+            descriptors(),
+            "ledare.format_test.TestParameters",
+            "ledare.format_test.TestRequirements",
+            "ledare.Condition",
+            types(),
+            &["a", "y", "vdd", "vss"].map(String::from),
+        )
+        .expect("a gate's schema")
+        .with_port_kinds(
+            [
+                ("a", a, "SIGNAL"),
+                ("y", y, "SIGNAL"),
+                ("vdd", "INOUT", "SUPPLY"),
+                ("vss", "INOUT", "GROUND"),
+            ]
+            .map(|(name, direction, role)| {
+                (name.to_string(), direction.to_string(), role.to_string())
+            }),
+        )
+    };
+    let text = driven("driver(dut())");
+    let bench = read_bench(&text).expect("it reads");
+    crate::print_tests::round_trips_bench(&bench);
+    assert_eq!(check_bench(&bench, &gate("INPUT", "OUTPUT")), Vec::new());
+    // A gate whose names are a gate's, its interface reversed, `out("a")`
+    // and `inp("y")`, whose copies would chain backwards, is refused.
+    assert_eq!(
+        rendered(&check_bench(&bench, &gate("OUTPUT", "INPUT")), &text, ""),
+        [
+            "bench:22:9: XDRIVER chains copies of the block under test as a logic gate, a an input, y an output, vdd a supply and vss a ground, and its a is an output and its y is an input"
+        ]
+    );
+    let driver = &bench.fixtures[0].elements[1];
+    assert!(matches!(driver.kind, Some(element::Kind::Driver(_))));
+    // Of the tests' block, whose ports are a buffer's, it is refused.
+    let checked = check_bench(&bench, &schema());
+    assert_eq!(
+        rendered(&checked, &text, ""),
+        [
+            "bench:17:11: the drawing doesn't parse: element DUT has no pin 'a' (its pins are: inp, out, vdd, vss)",
+            "bench:22:9: XDRIVER chains copies of the block under test by a logic gate's ports, a, y, vdd and vss, and the block's are inp, out, vdd and vss"
+        ]
+    );
+    // Its gate is the block under test, by its word, and nothing else.
+    for (gate, why) in [
+        (
+            "driver(vsource(q(\"0 V\")))",
+            "bench:22:27: XDRIVER's gate is dut(...)",
+        ),
+        (
+            "driver()",
+            "bench:22:20: driver takes one argument by position, not 0",
+        ),
+        (
+            "driver(dut(1))",
+            "bench:22:31: dut takes no argument by position",
+        ),
+    ] {
+        let found = read_bench(&driven(gate)).expect_err("it doesn't read");
+        assert_eq!(rendered(&found, &driven(gate), ""), [why], "{gate}");
+    }
 }
 
 #[test]
@@ -2535,7 +2647,7 @@ fn a_model_edited_as_a_proto_is_held_to_the_readers_rules() {
         rendered(&check(&bench, &spec, &schema()), BENCH, SPEC),
         [
             format!("bench:1:1: {blank}"),
-            "bench:6:24: CL is drawn and has no entry in elements: give its kind and value there, as \"CL\": capacitor(q(\"1 pF\")); the kinds are dut(), vsource(...), isource(...), resistor(...), capacitor(...) and inductor(...)".to_string(),
+            "bench:6:24: CL is drawn and has no entry in elements: give its kind and value there, as \"CL\": capacitor(q(\"1 pF\")); the kinds are dut(), vsource(...), isource(...), resistor(...), capacitor(...), inductor(...) and driver(...)".to_string(),
             "bench:18:9: \"Cl\" is no name of elements: a name is an element's name in the drawing: an upper-case letter, then upper-case letters and digits, as \"VDD\"".to_string(),
             "bench:18:9: Cl is not in the drawing: draw it, or leave it out".to_string(),
             "bench:22:1: fixtures has biased twice".to_string(),

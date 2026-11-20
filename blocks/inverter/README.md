@@ -8,20 +8,24 @@ that Ledare works on every PDK.
   input and the output at the cell's top edge (`edge = "top"`). The build writes
   `inverter.py` from it, whose `inverter` is the generator that the layout and
   the buffer import.
-- `inverter_bench.py`: measures the DC transfer curve and the propagation delay,
-  and builds the input cycling without pause (`cycling`), the spec's activity.
-  Its fixtures, its preparations and its readers stand apart, as
-  `docs/decisions/specs.md` ("A bench holds its fixtures, its preparations and
-  its readers apart, ...") asks.
+- `inverter.bench`: the bench as data
+  ([bench_format.md](../../docs/bench_format.md)): its fixtures, the input at a
+  source that the transfer curve sweeps, the input's ideal edges of one cycle,
+  and the input cycling without pause, driven by copies of the inverter,
+  `driver(dut())`; a LogicTransfer of the input swept from ground to the supply,
+  and a PropagationDelay and an EnergyPerCycle of the cycle, which plan one
+  request.
 - `inverter_layout.py`: the layout, the PMOS above the NMOS, placed with
   `Layout.place_rows` and routed from its
   [routing picture](../../docs/pictures.md), `ROUTING`, or, where the parameters
   ask for a well tap between the rows, `WELL_TAP` (see [Layout](#layout)).
-- `inverter_spec.py`: output levels, switching threshold and gain over corners,
-  temperatures and supply; delay driving 10 fF over corners, and the energy that
-  a cycle of the input, a rising and a falling edge, takes from the supply; and
-  the cell's area. Its activity, `cycling`, is what the electromigration test
-  holds the layout to (see [Electromigration](#electromigration)).
+- `inverter.spec`: the spec as data: output levels, switching threshold and gain
+  over corners, temperatures and supply; delay, the mean of the two edges',
+  driving 10 fF over corners, and the energy that a cycle of the input, a rising
+  and a falling edge, takes from the supply; and the cell's area. Its activity,
+  `cycling`, is what the electromigration test holds the layout to (see
+  [Electromigration](#electromigration)). `inverter_format_test.rs` holds both
+  files to their canonical text and checks them.
 - `requirements/`: what a use requires on each PDK, which the spec reads: the 10
   fF load, how often the input cycles (`rate`), where the chip runs for its
   lifetime (`lifetime`) and the limits on the delay, the energy and the area
@@ -254,7 +258,8 @@ layout's wires and cuts to the PDK's limits over the inverter's activity
 sky130A): its input cycling without pause at its use's rate, a rising and a
 falling edge a period, into its 10 fF, from a gate, in place of the driver that
 no use states: four copies of itself, the first taking the bench's 20 ps edges
-(`COPIES` of blocks/drivers.py). No use gives the inverter a rate, so its
+(`driver(dut())` of its bench, decisions/specs.md, "A logic block's driver is an
+element of its fixture, ..."). No use gives the inverter a rate, so its
 requirements state the fastest clock of any block here, the SAR ADC's
 comparator's, at which a buffer of that clock would cycle: 200 MHz on gf180mcuD
 and 333333333.333 Hz (about 333.333 MHz) on sky130A; and no product states its

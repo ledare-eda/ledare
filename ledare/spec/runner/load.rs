@@ -7,6 +7,7 @@
 use std::sync::Arc;
 
 use buffa_descriptor::DescriptorPool;
+use circuit_rust_proto::ledare::Port;
 use spec_format::model::{Bench, Spec};
 use spec_format::{
     Diagnostic, File, FileDescriptorSet, Formulas, MeasurementType, Schema, check, read_bench,
@@ -85,10 +86,11 @@ pub fn loaded(bench: Text, spec: Text, block: Block) -> Result<Loaded, Vec<Strin
         .as_option()
         .and_then(|dut| dut.testbench.as_option())
         .ok_or_else(|| one("the block under test has no circuit".to_string()))?;
-    let ports: Vec<String> = package
+    let top = package
         .modules
         .iter()
-        .find(|module| module.name == package.top)
+        .find(|module| module.name == package.top);
+    let ports: Vec<String> = top
         .map(|top| top.ports.iter().map(|port| port.name.clone()).collect())
         .unwrap_or_default();
     let schema = Schema::new(
@@ -99,7 +101,11 @@ pub fn loaded(bench: Text, spec: Text, block: Block) -> Result<Loaded, Vec<Strin
         block.types.clone(),
         &ports,
     )
-    .map_err(one)?;
+    .map_err(one)?
+    .with_port_kinds(
+        top.into_iter()
+            .flat_map(|top| top.ports.iter().map(port_kind)),
+    );
     let diagnostics = check(&read, &specified, &schema);
     if !diagnostics.is_empty() {
         return Err(rendered(&diagnostics, bench, spec));
@@ -133,4 +139,15 @@ pub fn loaded(bench: Text, spec: Text, block: Block) -> Result<Loaded, Vec<Strin
         pool,
         messages,
     })
+}
+
+/// `port`'s name, direction and role, by circuit.proto's names, `INPUT`
+/// and `SIGNAL`, as a schema carries them (`Schema::with_port_kinds`).
+pub fn port_kind(port: &Port) -> (String, String, String) {
+    let name = |known: Option<String>| known.unwrap_or_else(|| "UNKNOWN".to_string());
+    (
+        port.name.clone(),
+        name(port.direction.as_known().map(|found| format!("{found:?}"))),
+        name(port.role.as_known().map(|found| format!("{found:?}"))),
+    )
 }

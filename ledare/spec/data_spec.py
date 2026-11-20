@@ -56,6 +56,7 @@ from google.protobuf import descriptor_pb2, message_factory, symbol_database
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
+from ledare.circuit import circuit_pb2
 from ledare.schematic.schematic import Block
 from ledare.sim.simulator import Tran
 from ledare.spec import _hooks, data_spec_pb2
@@ -174,19 +175,42 @@ def _message(full_name: str, descriptors: bytes) -> type[Message]:
 def _placed(spec: Spec[Any, Any], fixture: bytes) -> Block:
     """The testbench that `fixture`, `ledare.measurements.Fixture`'s bytes,
     holds, with `spec`'s block under test placed at each instance of its
-    module, as `Netlist.build` places a block: so that what the block
-    carries beside its circuit is the instance's own. Raises ValueError for
-    an instance of another module, which a fixture of data can't place."""
+    module, and at each copy in a driver's chain, a module whose every
+    instance places it (ledare/spec/runner, `testbench`'s `driver`), as
+    `Netlist.build` places a block: so that what the block carries beside
+    its circuit is the instance's own. Raises ValueError for an instance of
+    another module, which a fixture of data can't place."""
     package = protocol_pb2.Fixture.FromString(fixture).testbench
-    top = next(module for module in package.modules if module.name == package.top)
+    modules = {module.name: module for module in package.modules}
     placed: dict[str, Block] = {}
-    for instance in top.netlist.instances:
-        if instance.module != spec.dut.name:
+    for instance in modules[package.top].netlist.instances:
+        if instance.module == spec.dut.name:
+            placed[instance.name] = spec.dut
+            continue
+        chain = modules.get(instance.module)
+        copies = (
+            chain.netlist.instances
+            if chain is not None and chain.WhichOneof("body") == "netlist"
+            else []
+        )
+        if not copies or any(copy.module != spec.dut.name for copy in copies):
             raise ValueError(
-                f"the testbench {package.top} places {instance.module}, not the "
-                f"block under test, {spec.dut.name}"
+                f"the testbench {package.top} places {instance.module}, neither "
+                f"the block under test, {spec.dut.name}, nor a driver's chain of "
+                "copies of it"
             )
-        placed[instance.name] = spec.dut
+        placed[instance.name] = Block(
+            circuit_pb2.Package(
+                top=instance.module,
+                modules=[
+                    module
+                    for module in package.modules
+                    if module.name == instance.module
+                    or module.name in {found.name for found in spec.dut.package.modules}
+                ],
+            ),
+            _blocks={copy.name: spec.dut for copy in copies},
+        )
     return Block(package, _blocks=placed)
 
 

@@ -1,11 +1,13 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//blocks:butted_taps.bzl", "unbutted")
 load("//blocks:hot_carriers.bzl", "with_least_lengths")
 load("//blocks:voltages.bzl", "LOGIC_TRANSIENT_FIGURES", "excursions")
 load("//ledare:layout_check_test.bzl", "check_arguments_test")
-load("//ledare:ledare.bzl", "ledare_block", "picture_explain")
+load("//ledare:ledare.bzl", "ledare_block", "picture_explain", "spec_of_data")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
 package(default_visibility = ["//blocks:users"])
 
@@ -88,12 +90,27 @@ _UNBUTTED = {
     "MP": {"why": "its NMOS and PMOS rows stand side by side: both butted, each one's taps' implant would meet the other's beside them, which the rows refuse; the NMOS row butted alone moves its drain's contact 15 nm off the column that its picture draws through both rows' drains, y's, and the PMOS row alone its gate's off a's (proposals/done/pdk_rules.md, G3)"},
 }
 
+# The inverter's bench and spec as data (docs/bench_format.md), which the
+# runner checks it against (ledare/spec/runner): a LogicTransfer of its input swept from ground to
+# the supply, a PropagationDelay and an EnergyPerCycle of one cycle of its
+# input's ideal edges, which plan one request, and its activity, its input
+# driven by copies of itself (`driver(dut())`).
+_SPEC_OF_DATA = spec_of_data(
+    bench = "inverter.bench",
+    descriptors = ":inverter_format_descriptors",
+    parameters_type = "blocks.inverter.InverterParameters",
+    requirements_type = "blocks.inverter.InverterRequirements",
+    spec = "inverter.spec",
+    types = [
+        "//ledare/spec/measurements:energy_per_cycle",
+        "//ledare/spec/measurements:logic_transfer",
+        "//ledare/spec/measurements:propagation_delay",
+    ],
+)
+
 ledare_block(
     name = "inverter",
-    srcs = [
-        "inverter_bench.py",
-        "inverter_spec.py",
-    ],
+    srcs = [],
     guideline_declines = unbutted(
         with_least_lengths(
             {"gf180mcuD": {
@@ -117,13 +134,12 @@ ledare_block(
         "sky130A": "requirements/sky130A.txtpb",
     },
     schematic = "inverter.schi",
-    spec = "inverter_spec:InverterSpec",
+    spec = _SPEC_OF_DATA,
     # The logic blocks' own figure for its core devices' transients, in
     # place of those that hold DC, with why (blocks/voltages.bzl).
     transient_figures = LOGIC_TRANSIENT_FIGURES,
     deps = [
         ":inverter_py_pb2",
-        "//blocks:drivers",
         "//ledare/quantity",
     ],
 )
@@ -168,5 +184,51 @@ py_test(
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/signoff",
+    ],
+)
+
+# The descriptors of the inverter's messages and the condition's.
+descriptor_set(
+    name = "inverter_format_descriptors",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":inverter_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# Its bench and spec read and checked against those descriptors, its
+# types' descriptions and the ports of its schematic, each its canonical
+# text, and what the port holds refused where it would fail.
+rust_test(
+    name = "inverter_format_test",
+    size = "small",
+    srcs = ["inverter_format_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "inverter.bench",
+        "inverter.spec",
+        ":inverter_format_descriptors",
+        ":inverter_gf180mcuD_schematic_circuit.binpb",
+        "//ledare/spec/measurements:energy_per_cycle_description",
+        "//ledare/spec/measurements:logic_transfer_description",
+        "//ledare/spec/measurements:propagation_delay_description",
+    ],
+    env = {
+        "BENCH": "$(rlocationpath inverter.bench)",
+        "CIRCUIT": "$(rlocationpath :inverter_gf180mcuD_schematic_circuit.binpb)",
+        "DESCRIPTORS": "$(rlocationpath :inverter_format_descriptors)",
+        "ENERGY_PER_CYCLE": "$(rlocationpath //ledare/spec/measurements:energy_per_cycle_description)",
+        "LOGIC_TRANSFER": "$(rlocationpath //ledare/spec/measurements:logic_transfer_description)",
+        "PROPAGATION_DELAY": "$(rlocationpath //ledare/spec/measurements:propagation_delay_description)",
+        "SPEC": "$(rlocationpath inverter.spec)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
     ],
 )
