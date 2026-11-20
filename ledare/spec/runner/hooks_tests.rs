@@ -1,6 +1,7 @@
 //! hooks.rs's tests, on the tests' own block and type (tests.rs): a spec's
 //! DC states' and activities' testbenches, each its fixture's at the
-//! condition, used with its own parameters' values; an activity's times;
+//! condition, used with its own parameters' values; an activity's times, its
+//! most step too;
 //! and a condition crossed back as protocol.py's `condition_proto` crosses
 //! it.
 
@@ -30,6 +31,13 @@ spec(
             testbench(bench().open, level = condition().vdd),
             stop = q("2 us"),
             step = q("1 ns"),
+            period = q("1 us"),
+        ),
+        "bounded": activity(
+            bench().follower,
+            stop = q("2 us"),
+            step = q("1 ns"),
+            max_step = q("500 ps"),
             period = q("1 us"),
         ),
     },
@@ -176,9 +184,14 @@ fn an_activity_is_its_fixture_s_testbench_and_its_times_in_seconds() {
             testbench: fixture(1, &at, Some(at.vdd(&pdk()).expect("a supply"))),
             stop_s: seconds(2.0, "us"),
             step_s: seconds(1.0, "ns"),
+            max_step_s: None,
             period_s: seconds(1.0, "us"),
         })
     );
+    // Its most step where it states one, in seconds too.
+    let bounded = hooks.activity("bounded", &at.proto(&[])).expect("a period");
+    assert_eq!(bounded.max_step_s, Some(seconds(500.0, "ps")));
+    assert_eq!(bounded.step_s, seconds(1.0, "ns"));
     assert_eq!(
         hooks.activity("follower", &at.proto(&[])),
         Err("the spec declares no activity follower".to_string())

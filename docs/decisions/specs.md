@@ -235,10 +235,15 @@ its port. A fraction that scales a quantity into a limit of its dimension is a
 number, in `1`, as the OTA's `*_per_supply` are: the power switch's drop per
 supply, which its spec multiplies by the supply, would make `(V/V)*V`, which is
 no `V`, where its budget holds a guideline of a drop in V (`SUPPLY_WIRING`), so
-its port kept it, and its off current per load, in `1`. *Rejected:* a function
-that states a ratio of one dimension in `1` (the collapse of `V/V` to `1` that
-the units decision rejects, by another door); a custom measurement type that
-gives the ratio in `1` (it hides the same choice in Python).
+its port kept it, and its off current per load, in `1`. A ratio that a spec
+computes of two quantities of one dimension and uses as a number, as the
+amplifiers' feedback factor, the feedback capacitance over the sum of both, in
+`F/F`, by which a gain in `V/V` is scaled, is made one over a ratio of one,
+`/ q("1 F/F")`, which cancels its unit and divides its value by 1, exactly.
+*Rejected:* a function that states a ratio of one dimension in `1` (the collapse
+of `V/V` to `1` that the units decision rejects, by another door); a custom
+measurement type that gives the ratio in `1` (it hides the same choice in
+Python).
 
 **What the proposal leaves open of levels: a level over a unit of `Hz`'s
 dimension or its square root is a density, over any other unit a slope; a
@@ -895,11 +900,11 @@ what it computes itself.** A figure's unit is stated where the figure is
 computed, the bench's code, which knows it, rather than where the spec holds it
 to a limit, where nothing checked it against the bench and every spec that read
 the figure restated it. A bench's measurement returns a `Quantity`, or a message
-whose figures are quantities, of its block's proto, as the folded cascode's
-`OpenLoop`: a list a repeated field, a dict a map, and arrays that it computes
+whose figures are quantities, of its block's proto, as the buck stage's
+`Switching`: a list a repeated field, a dict a map, and arrays that it computes
 with stay numbers, a message's repeated doubles, their unit in the field's
 comment. `@measurement` takes the result's type, `result=`, which it requires: a
-message class, `result=OpenLoop`, or `result=dimension("V")`, a `Quantity` of
+message class, `result=Switching`, or `result=dimension("V")`, a `Quantity` of
 the dimension that a proto's field would state (`(ledare.dimension)`), in any
 unit of it, so that `dimension("V/V")` takes a gain in dB.
 `MeasurementCall.read`, through which `Catalog.read` gives a test its results
@@ -1408,6 +1413,35 @@ as sleep falls, a net of nothing); the type driving its source with the pulse
 ("A source's waveform in a transient that its bench fixes is its fixture's,
 ..."); the charge as the result beside the energy (no spec reads it).
 
+**SwitchedCapacitorStep is a switched-capacitor stage's step up and down: the
+type drives the plate of the stage's sampling capacitor, its role `source`, at
+`swing`, down to 0 V half a settling time in and up again a phase of two
+settling times later, each edge a hundredth of one, plans the transient over
+both phases in steps of a thousandth, and reads at `output` each step's settling
+within `tolerance` of where it ends, its slew rate and the levels; its fixture
+is the stage, whose capacitors and DC levels its bench states.** Its users are
+the folded cascode and the Miller OTA, whose Python benches built the same step
+(`step_testbench`) and read it alike, the Miller OTA its slew rates besides, the
+fastest slope over a tenth of the step between 10 and 90 % of the way: one type
+gives every figure, and leaves unset a slew rate whose levels the output doesn't
+cross. The step is the type's, through a drive of the plate, not a waveform of
+the fixture's ("A source's waveform in a transient that its bench fixes is its
+fixture's, ..."): its size and its times are the type's parameters', and its
+reading reads at those times, so that the drive and the reading can't disagree;
+the drive is the Python bench's source to the byte, as parts.py's `vsource`
+makes one of piecewise linear points. The swing is a parameter, the output's
+step times the feedback capacitor over the sampling one, which the bench
+computes of the use's range and capacitors as the Python spec did, so that the
+type reads no capacitor of its fixture's; the phases', the edges' and the time
+steps' fractions are the type's constants, both benches' alike. *Rejected:* the
+step a piecewise linear source of the fixture's (its times stated in the fixture
+and again in the type's window, which nothing holds alike); the capacitors as
+parameters, of which the type computes the swing (the fixture states them too),
+or as roles of a new kind (a role for a figure that a parameter gives); the slew
+rates as a type of their own (one simulation of one step, which both users
+read); the fractions as parameters (both users' alike, which a later user that
+steps otherwise adds).
+
 **A type's roles are the fields of its parameters message whose types are
 `ledare.Net`, a net of its fixture's testbench's own module, and
 `ledare.Source`, an independent voltage source there, each by its name
@@ -1660,12 +1694,15 @@ what the inventory adds: a fixture's parameters, a condition override, an
 activity's transient and its steered inputs, the passive corners; what the
 voltage divider's port added, an expectation's guideline that its limit holds
 (`holds`, below); what the current mirror's added, an axis of the block's own
-(`Sweep`, below); and what the power switch's added, a source's waveform in a
-transient (`Pulse`, below). *Rejected:* maps by name (no order); the compiler's
-types, as Stick's model is (the proposal's "Rejected"); a field for everything
-of the inventory now (fixtures that a program generates, stimuli from files,
-`every`, `each` and functional checks, a sweep's own dimensions), which each
-port adds when it needs it.
+(`Sweep`, below); what the power switch's added, a source's waveform in a
+transient (`Pulse`, below); and what the folded cascode's added, an activity's
+most step, `max_step`, optional, as `Tran`'s `max_step_s` is, which its slewing
+activity's transient states, as the Python spec's did, and which the hooks give
+the checks' `Tran` where it is set. *Rejected:* maps by name (no order); the
+compiler's types, as Stick's model is (the proposal's "Rejected"); a field for
+everything of the inventory now (fixtures that a program generates, stimuli from
+files, `every`, `each` and functional checks, a sweep's own dimensions), which
+each port adds when it needs it.
 
 **An expression is held as its text, as its file writes it, with the place of
 its first character, and parsed again when it is checked: Ruff's parser reads it
@@ -2220,20 +2257,25 @@ squares, a length over a width, are a ratio of lengths, by the user's decision
 of 2026-11-19 ("A square, `sq`, is the ratio of two lengths, ..."). A bench
 reads no `pdk()`, as it reads no `process()`: a bench measures what is
 simulated, and the checks that read a spec's hooks build its fixtures without
-the descriptor. Where the Python spec read a class's width as
-`fixed_width_nm or min_width_nm`, the spec of data reads both as the descriptor
-states them and takes the larger, `max(...)`: a fixed width is at least the
-least, as pdk.py and pdk_classes.rs refuse a resistor narrower than the least,
-so the larger is the width at which the class draws a resistor that states none,
-with or without a fixed one, the same double. *Rejected:* Python's `or` (a
-fallback on a value's truth, of no other use, by which 0 means unset); a width
-of Ledare's beside the descriptor's fields (a figure that the descriptor doesn't
-state, in a path of its fields); the descriptor's integers all numbers (the
-squares would be a length over a number, a length, which no sheet resistance
-makes a resistance); `*_nm` read as lengths in every message (only the
-descriptor names its lengths so; a block's parameters state an exact length as
-`ledare.Length`); a word for each kind of class, `resistor_class("poly_high")`
-(one word reads every field of the descriptor, as `p()` reads the parameters').
+the descriptor. So a figure of a fixture's that a Python spec chose by the PDK's
+name is the block's requirement on each PDK, as the folded cascode's inputs'
+level, the stage's virtual ground as a fraction of the supply
+(`input_level_per_supply`), which its Python spec took of a table by PDK and
+reads of its requirements since its port. Where the Python spec read a class's
+width as `fixed_width_nm or min_width_nm`, the spec of data reads both as the
+descriptor states them and takes the larger, `max(...)`: a fixed width is at
+least the least, as pdk.py and pdk_classes.rs refuse a resistor narrower than
+the least, so the larger is the width at which the class draws a resistor that
+states none, with or without a fixed one, the same double. *Rejected:* Python's
+`or` (a fallback on a value's truth, of no other use, by which 0 means unset); a
+width of Ledare's beside the descriptor's fields (a figure that the descriptor
+doesn't state, in a path of its fields); the descriptor's integers all numbers
+(the squares would be a length over a number, a length, which no sheet
+resistance makes a resistance); `*_nm` read as lengths in every message (only
+the descriptor names its lengths so; a block's parameters state an exact length
+as `ledare.Length`); a word for each kind of class,
+`resistor_class("poly_high")` (one word reads every field of the descriptor, as
+`p()` reads the parameters').
 
 **An exact length, a field of `ledare.Length`, reads as a quantity of length in
 nm, its whole nanometres as `units.length_nm` reads them, nm as stated and um
@@ -2400,13 +2442,19 @@ the byte at two conditions (`//ledare/spec:data_spec_test`), and the power
 switch's comparison holds its gate's energy to its Python's. Every time is
 written, `q("0 s")` too: parts.py's `pulse` defaults each to 0, which ngspice
 reads as a default of its own, its time step for an edge and its stop for a
-width or a period, so a time left out would be a choice made unseen. A piecewise
-linear waveform, which the folded cascode's and the Miller OTA's settling steps
-need in their fixtures (`step_testbench`; their slewing activities' stepping is
-pulses, blocks/switched_capacitor.py), is to be another member of the oneof,
-`transient = pwl(...)`, at the port that first needs it, with its points' form,
-a list of pairs of expressions, which the format has no form of yet, and
-validate.py's check of its times, sorted and not none, in the runner's
+width or a period, so a time left out would be a choice made unseen. The folded
+cascode's and the Miller OTA's settling steps, piecewise linear in their Python
+benches' `step_testbench`, are their type's, SwitchedCapacitorStep's, which
+drives the stage's plate: the step's size and its times are the type's
+parameters' and its reading's, which reads each step's settling from when the
+plate moves and its settled level at the next phase's start, so that a fixture's
+waveform would state the times again, beside the type's, with nothing to hold
+them alike; their slewing activities' stepping is a pulse, the fixture's, as an
+activity has no type (blocks/switched_capacitor.py). A piecewise linear waveform
+that a bench fixes, as the buck stage's gates' may be, is to be another member
+of the oneof, `transient = pwl(...)`, at the port that first needs one, with its
+points' form, a list of pairs of expressions, which the format has no form of
+yet, and validate.py's check of its times, sorted and not none, in the runner's
 `problems`. *Rejected:* the pulse the type's, EnergyPerCycle driving its source
 (the inverter's energy is its supply's, not its input source's, so the type
 would drive one source and read another, its delay, of another type on the same
@@ -2547,21 +2595,24 @@ what both plan, the divider's 16 checks in minutes; and in as many shards as the
 Python check, as many as its report target's files (`spec_report`'s
 `shards_as`), a block's or a variant's own `shard_count`, which no provider
 carries, so that the runner deals each shard the cases of the Python's of its
-number, as runner.py deals them. Its test (ledare/spec/comparison.py) holds each
-shard's report to the Python's of its number, whole, and, where every shard is
-the Python's, their merged reports (`reading.merge`): each measurement by its
-test, its condition, its label, its key of several and its number among those so
-named, every field the Python's, in the Python's order; each summary by its test
-and label and number, as its shard holds it; each error by its test and
-condition and number, in their order, not its words, which are each runner's own
-("The runner writes each shard's report of a spec check as runner.py writes it,
-..."); and the rest of each shard's report the same. A report may hold several
-records of one name, as two supplies that the cap makes one condition record two
-measurements of it, so a record is compared with the one of its name and number,
-never by its name alone, and a report's count of them counts; and a merge
-rebuilds the summaries of the measurements and keeps of the shards' other fields
-the first's alone, so the shards are compared before it. A moved figure is
-listed by its check and its item, as `known_violations` lists one,
+number, as runner.py deals them. A target whose block is unfinished, its `name`
+failing to build, is compared through its `name_library`, which its checks read
+(ledare.bzl, `_library`), as the folded cascode, which lists shortfalls after
+layout, is. Its test (ledare/spec/comparison.py) holds each shard's report to
+the Python's of its number, whole, and, where every shard is the Python's, their
+merged reports (`reading.merge`): each measurement by its test, its condition,
+its label, its key of several and its number among those so named, every field
+the Python's, in the Python's order; each summary by its test and label and
+number, as its shard holds it; each error by its test and condition and number,
+in their order, not its words, which are each runner's own ("The runner writes
+each shard's report of a spec check as runner.py writes it, ..."); and the rest
+of each shard's report the same. A report may hold several records of one name,
+as two supplies that the cap makes one condition record two measurements of it,
+so a record is compared with the one of its name and number, never by its name
+alone, and a report's count of them counts; and a merge rebuilds the summaries
+of the measurements and keeps of the shards' other fields the first's alone, so
+the shards are compared before it. A moved figure is listed by its check and its
+item, as `known_violations` lists one,
 `{"<check>": {"<test>: <label>": {"tolerance": <fraction>, "why": "..."}}}`: its
 value, its limit and its estimate within that fraction of the Python's, its
 margins, which the expectation core computes of them alike, not compared, and
@@ -2583,9 +2634,13 @@ that the switch, whose pool takes the block's name and so its solver actions'
 keys, finds every request simulated and reruns no solver action: the RC
 low-pass's Python bench read its passband gain of an analysis of its own, which
 its LowPassResponse reads of the cutoff's, and reads it there now, every record
-the same bytes (proposals/measurements.md, step 6). *Rejected:* records by their
-names alone (a report's second of a name would hide its first), or a refusal of
-names repeated (a report repeats them where a cap makes two conditions one); the
+the same bytes; and the folded cascode's read its follower's operating point and
+AC analysis of one simulation, which its AmplifierOffset, its OperatingPoint and
+its OpenLoopResponse plan apart, and reads each of its own now, no figure moved,
+its report after layout counting the sessions more that simulate its fingers'
+stress (proposals/measurements.md, step 6). *Rejected:* records by their names
+alone (a report's second of a name would hide its first), or a refusal of names
+repeated (a report repeats them where a cap makes two conditions one); the
 merged reports alone (a merge rebuilds what a shard says of its summaries); the
 data in one shard (two shards' merged measurements stand in another order than
 one report's, so the same records fail); each port's own tests, as the OTA's
@@ -2922,21 +2977,21 @@ analysis that the test doesn't read costs it at every sample: the OTA's
 `test_offset` read the offset of a measurement that ran an AC analysis too,
 whose chunk of 8 seeds after layout on sky130A took 2.50 s where the operating
 point alone takes 2.21 s (the low-offset OTA's, 8.21 and 6.35 s). So the OTAs'
-offsets (ota.bench's `offset`, an AmplifierOffset), and the folded cascode's and
-the Miller OTA's beside their `open_loop`, are measurements of an operating
-point alone. A bench may give each figure a measurement of its own, as the OTA's
-its offset, supply current and DC gain, which costs no session: the requests of
-a testbench's operating points and AC analyses at a corner and temperature, with
-the same probes, in one stage, share one, a Monte Carlo chunk's seed by seed, as
-their decks differ only in the lines of their own ("Requests that differ only in
-their testbenches' own sources' DC values ..." in netlists_and_simulation.md);
-or, for its tests at other conditions, it may keep together the figures of one
-simulation that they read, as the folded cascode's `open_loop`. *Rejected:* a
-measurement of all that a simulation gives for a test of samples (the OTA's
-former `follower`, above); a measurement for each figure in every bench (the
-figures of one analysis are read together, as the OTA's `loop`'s unity-gain
-frequency and phase margin, and a bundle costs nothing where its requests share
-a session).
+offsets (ota.bench's `offset`, an AmplifierOffset, as folded_cascode.bench's
+is), and the Miller OTA's beside its `open_loop`, are measurements of an
+operating point alone. A bench may give each figure a measurement of its own, as
+the OTA's its offset, supply current and DC gain, which costs no session: the
+requests of a testbench's operating points and AC analyses at a corner and
+temperature, with the same probes, in one stage, share one, a Monte Carlo
+chunk's seed by seed, as their decks differ only in the lines of their own
+("Requests that differ only in their testbenches' own sources' DC values ..." in
+netlists_and_simulation.md); or, for its tests at other conditions, it may keep
+together the figures of one simulation that they read, as the Miller OTA's
+`open_loop`. *Rejected:* a measurement of all that a simulation gives for a test
+of samples (the OTA's former `follower`, above); a measurement for each figure
+in every bench (the figures of one analysis are read together, as the OTA's
+`loop`'s unity-gain frequency and phase margin, and a bundle costs nothing where
+its requests share a session).
 
 ## Requirements
 
@@ -3029,16 +3084,17 @@ quality, such as the StrongARM's on the half-width of the bracket in which it
 finds its threshold. What a use holds the block to, or needs it to swing over,
 is a requirement, though a bench factory reads it as a stimulus: the voltages at
 which the mirror bank's loads and the current DAC's receiver hold their outputs,
-and the OTAs' output ranges. How a bench drives the block to measure it stays
-the spec's or the bench's, though a use would drive it alike: the low-offset
-OTA's reference at half the supply, the follower's input, the stage's
-amplifiers' inputs at its virtual ground, low where their PMOS pairs work, and
-the current DAC's 1 ns control edges through 100 Ω drivers. *Rejected:*
-requirements as fields of the parameters message (a sweep varies parameters, and
-a variant would carry its own limits; a use's requirements and a block's sizes
-are chosen by different people, the parent's designer and the block's); the
-limits as constants of the spec (another use of the block, such as the buffer's
-second inverter, would need another spec, the subclass that
+the OTAs' output ranges, and the stage's virtual ground, at which its
+amplifiers' inputs stand, low where their PMOS pairs work, a fraction of the
+supply by PDK (`input_level_per_supply`). How a bench drives the block to
+measure it stays the spec's or the bench's, though a use would drive it alike:
+the low-offset OTA's reference at half the supply, the follower's input, and the
+current DAC's 1 ns control edges through 100 Ω drivers. *Rejected:* requirements
+as fields of the parameters message (a sweep varies parameters, and a variant
+would carry its own limits; a use's requirements and a block's sizes are chosen
+by different people, the parent's designer and the block's); the limits as
+constants of the spec (another use of the block, such as the buffer's second
+inverter, would need another spec, the subclass that
 proposals/done/block_instances.md rejects); a limit that is constant per process
 stored as its inputs, `area_taken` and `area_room: 1.25` (two fields for one
 number, which the comment gives as well); a figure as a number in a unit that

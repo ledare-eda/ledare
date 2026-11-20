@@ -1577,6 +1577,11 @@ impl Maker {
                 fixture: self.fixture_use(&fixtures),
                 stop: self.expressions(),
                 step: self.expressions(),
+                max_step: if self.chance(50) {
+                    self.expressions()
+                } else {
+                    MessageField::none()
+                },
                 period: self.expressions(),
                 steered: (0..self.below(3))
                     .map(|_| {

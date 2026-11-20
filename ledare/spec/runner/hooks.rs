@@ -123,12 +123,14 @@ pub fn condition_of(found: &protocol::Condition, pdk: &Pdk) -> Result<(Condition
 }
 
 /// A period of an activity: its testbench, and its transient's stop and
-/// step and the period that the transient ends with, in seconds.
+/// step, its most step where it states one, and the period that the
+/// transient ends with, in seconds.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Period {
     pub testbench: protocol::Fixture,
     pub stop_s: f64,
     pub step_s: f64,
+    pub max_step_s: Option<f64>,
     pub period_s: f64,
 }
 
@@ -232,6 +234,10 @@ impl Hooks<'_> {
             testbench: self.testbench(&activity.fixture, &condition, vdd)?,
             stop_s: seconds(&activity.stop, "stop")?,
             step_s: seconds(&activity.step, "step")?,
+            max_step_s: match activity.max_step.as_option() {
+                Some(max_step) => Some(seconds(max_step, "most step")?),
+                None => None,
+            },
             period_s: seconds(&activity.period, "period")?,
         })
     }

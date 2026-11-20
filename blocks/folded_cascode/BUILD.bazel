@@ -1,10 +1,12 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//blocks:butted_taps.bzl", "unbutted")
 load("//blocks:source_taps.bzl", "far_sources")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
-load("//ledare:ledare.bzl", "ledare_block", "picture_explain")
+load("//ledare:ledare.bzl", "ledare_block", "picture_explain", "spec_of_data")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
 package(default_visibility = ["//blocks:users"])
 
@@ -166,12 +168,30 @@ _FAR_SOURCES = {
     "MB7": _CASCODE_GATES,
 }
 
+# The amplifier's bench and spec as data (docs/bench_format.md), which the
+# runner checks it against (ledare/spec/runner): on its follower, which
+# holds its output at a level, an AmplifierOffset, an OperatingPoint of its
+# supply and an OpenLoopResponse where it idles and at its range's ends; and
+# a SwitchedCapacitorStep of the switched-capacitor stage, whose plate the
+# type steps.
+_SPEC_OF_DATA = spec_of_data(
+    bench = "folded_cascode.bench",
+    descriptors = ":folded_cascode_format_descriptors",
+    parameters_type = "blocks.folded_cascode.FoldedCascodeParameters",
+    process = "//blocks:process",
+    requirements_type = "blocks.folded_cascode.FoldedCascodeRequirements",
+    spec = "folded_cascode.spec",
+    types = [
+        "//ledare/spec/measurements:amplifier_offset",
+        "//ledare/spec/measurements:open_loop_response",
+        "//ledare/spec/measurements:operating_point",
+        "//ledare/spec/measurements:switched_capacitor_step",
+    ],
+)
+
 ledare_block(
     name = "folded_cascode",
-    srcs = [
-        "folded_cascode_bench.py",
-        "folded_cascode_spec.py",
-    ],
+    srcs = [],
     guideline_declines = far_sources(
         unbutted(
             {"gf180mcuD": {
@@ -252,11 +272,9 @@ ledare_block(
     },
     requirements_files = {"gf180mcuD": "requirements/gf180mcuD.txtpb"},
     schematic = "folded_cascode.schi",
-    spec = "folded_cascode_spec:FoldedCascodeSpec",
+    spec = _SPEC_OF_DATA,
     deps = [
         ":folded_cascode_py_pb2",
-        "//blocks:process",
-        "//blocks:switched_capacitor",
         "//ledare/quantity",
     ],
 )
@@ -285,5 +303,53 @@ py_test(
         "//ledare/layout/routing/pictures",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
+    ],
+)
+
+# The descriptors of the amplifier's messages and the condition's.
+descriptor_set(
+    name = "folded_cascode_format_descriptors",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":folded_cascode_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# Its bench and spec read and checked against those descriptors, its types'
+# descriptions and the ports of its schematic, each its canonical text, and
+# what the port holds refused where it would fail.
+rust_test(
+    name = "folded_cascode_format_test",
+    size = "small",
+    srcs = ["folded_cascode_format_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "folded_cascode.bench",
+        "folded_cascode.spec",
+        ":folded_cascode_format_descriptors",
+        ":folded_cascode_gf180mcuD_schematic_circuit.binpb",
+        "//ledare/spec/measurements:amplifier_offset_description",
+        "//ledare/spec/measurements:open_loop_response_description",
+        "//ledare/spec/measurements:operating_point_description",
+        "//ledare/spec/measurements:switched_capacitor_step_description",
+    ],
+    env = {
+        "AMPLIFIER_OFFSET": "$(rlocationpath //ledare/spec/measurements:amplifier_offset_description)",
+        "BENCH": "$(rlocationpath folded_cascode.bench)",
+        "CIRCUIT": "$(rlocationpath :folded_cascode_gf180mcuD_schematic_circuit.binpb)",
+        "DESCRIPTORS": "$(rlocationpath :folded_cascode_format_descriptors)",
+        "OPEN_LOOP_RESPONSE": "$(rlocationpath //ledare/spec/measurements:open_loop_response_description)",
+        "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements:operating_point_description)",
+        "SPEC": "$(rlocationpath folded_cascode.spec)",
+        "SWITCHED_CAPACITOR_STEP": "$(rlocationpath //ledare/spec/measurements:switched_capacitor_step_description)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
     ],
 )

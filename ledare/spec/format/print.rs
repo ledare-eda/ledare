@@ -1197,6 +1197,7 @@ fn activity(activity: &Activity) -> P {
         Keywords::new()
             .add("stop", expression(&activity.stop))
             .add("step", expression(&activity.step))
+            .some("max_step", activity.max_step.as_option().map(expression))
             .add("period", expression(&activity.period))
             .some("steered", steered)
             .doc(&activity.doc),

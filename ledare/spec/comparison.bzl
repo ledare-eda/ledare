@@ -30,6 +30,22 @@ def _quoted(text):
     """
     return "'" + text.replace("'", "'\"'\"'") + "'"
 
+def _block(target):
+    """The target of `target`'s block that its checks read.
+
+    An unfinished block's `name` fails to build, and its checks read its
+    `name_library` (ledare.bzl, `_library`), which the BUILD file defines
+    before the comparison; a finished block's are its `name`.
+
+    Args:
+      target: The block's `name` or a variant's.
+
+    Returns:
+      The label, in this package.
+    """
+    library = target + "_library"
+    return ":" + (library if native.existing_rule(library) else target)
+
 def spec_comparison(name, spec, targets, layout = True, moved = {}, visibility = None):
     """The block's spec of data checked beside each of its Python checks.
 
@@ -51,7 +67,9 @@ def spec_comparison(name, spec, targets, layout = True, moved = {}, visibility =
       spec: The block's spec of data, `spec_of_data(...)`, as its
         `ledare_block` will name it at the switch.
       targets: Dict from each target to compare, the block's `name` or a
-        variant's, in this package, to its processes.
+        variant's, in this package, defined above the comparison, to its
+        processes; an unfinished one too, whose checks read its
+        `name_library`.
       layout: Whether the targets have layouts: their checks read their
         cells, and their checks after layout are compared too.
       moved: Dict from a check, `<target>_<pdk>` or
@@ -94,7 +112,7 @@ def spec_comparison(name, spec, targets, layout = True, moved = {}, visibility =
                 spec_simulations(
                     name = prefix + "_simulations",
                     testonly = True,
-                    block = ":" + target,
+                    block = _block(target),
                     pdk = pdk,
                     dut = ":" + check + "_block_under_test",
                     runner = ":" + check + "_simulations_plan",
@@ -110,7 +128,7 @@ def spec_comparison(name, spec, targets, layout = True, moved = {}, visibility =
                 spec_report(
                     name = prefix + "_report",
                     testonly = True,
-                    block = ":" + target,
+                    block = _block(target),
                     pdk = pdk,
                     runner = ":" + check + "_report_tool",
                     simulations = ":" + prefix + "_simulations",

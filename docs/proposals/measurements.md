@@ -56,9 +56,9 @@ the OTA's files bind, every request, report and table the same bytes (the user's
 decision of 2026-11-19, 10;
 [decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs), "A
 bench or a spec binds formulas at its top, ..."). Step 6 is under way: the
-voltage divider's, the current mirror's, the RC low-pass's and the power
-switch's benches and specs are data, each port's checks compared with its
-Python's check by check (`spec_comparison`) before its switch.
+voltage divider's, the current mirror's, the RC low-pass's, the power switch's
+and the folded cascode's benches and specs are data, each port's checks compared
+with its Python's check by check (`spec_comparison`) before its switch.
 
 ## Why
 
@@ -654,7 +654,7 @@ subclass. Its roles are what an instance binds of its fixture.
 | ComparatorCycles | the differences, the common mode, the clock's period and edges; the reset level as the higher or lower output; where the input is read | inp, inn, clk, clkb, outp, outn, the supply; internal probes | repeated `Cycle`: input_difference V, decision, decision_time s, reset_level V, energy J, and where the fixture gives them input_at_edge, precharge_level, kickback, residual V | double_tail, strongarm |
 | ComparatorOffset | the common mode, span, steps; the input as set or as read at the edge | as ComparatorCycles | `offset` V | double_tail, strongarm |
 | RegenerationOffset | the common mode, the first span, the step, the centring tolerance and count, the fraction of the supply read; several stages | as ComparatorCycles | `offset` V | double_tail, strongarm |
-| SwitchedCapacitorStep | low, high, sampling and feedback capacitors, settling time, tolerance | the stepped source, out | `settling_rising`, `settling_falling` s, `slew_rising`, `slew_falling` V/s, `low`, `high` V, `time`, `output` (repeated doubles) | folded_cascode, miller_ota |
+| SwitchedCapacitorStep | the plate's swing, which the bench computes of low, high and the sampling and feedback capacitors; the settling time; the tolerance | the stepped source, which it drives; out | `settling_rising`, `settling_falling` s, `slew_rising`, `slew_falling` V/s, `low`, `high` V, `time`, `output` (repeated doubles) | folded_cascode, miller_ota |
 | CurrentSettling | the ramp, its time and the observation's; the reference, the initial currents or a final DC point; the scale, fractional or LSB; the times at which errors are read and the bands of settling | the ramped source; the outputs' ammeters; the bias net | `bias_kick` V; by output, `error` at each time and `settling` s in each band; for the DAC, drive energy J and residual charge C | current_dac, mirror_bank |
 | InputRecovery | period, large and small inputs; nodes to bound | inp, inn sources; outp, outn | `recovery` V; by node, least and greatest V | preamp, resistor_preamp |
 
@@ -1695,6 +1695,50 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    `end` its stop, at the condition's supply, beside a PropagationDelay of the
    same fixture and transient; the comparators' cycles and the buck stage's
    period carry energies of their own types'.
+
+   Ported: the folded cascode, its bench and spec as data, compared check by
+   check with its Python's before the switch, both checks, on gf180mcuD before
+   layout and after it, 455 records each, every record the Python's, none moved.
+   On its follower, which holds its output at a level: an AmplifierOffset, an
+   OperatingPoint of its supply and an OpenLoopResponse where it idles, and an
+   OpenLoopResponse at each end of its range, where the Python bench's
+   `open_loop` read all of them of one simulation's operating point and AC
+   analysis, which the port's first MR planned apart in the Python first, the
+   operating point and the AC analysis where it idles each a simulation of its
+   own and the gain alone at the range's ends, so that both planned the same
+   requests; no figure moved, and its check's report after layout counted 45
+   sessions more that simulate its extracted fingers' stress, 248 where it had
+   counted 203. And SwitchedCapacitorStep, a library type (below). Its Python
+   spec's inputs' level, which it took of a table by the PDK's name, is its
+   requirement on each PDK since the port, `input_level_per_supply`, as a bench
+   reads no PDK
+   ([decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs),
+   "A spec reads the descriptor of the PDK that its check is on ..."); its
+   feedback factor, a ratio of capacitances in `F/F`, is a number over
+   `q("1 F/F")`, which its least DC gain, `to(q("1 V/V") * ..., "dB")`, and its
+   least unity-gain frequency scale; and what the format lacked for it was built
+   at the port, an activity's most step, `max_step`, which its slewing
+   activity's transient states, and the comparison of a block that lists a
+   shortfall after layout, through its `name_library`. At the switch its reports
+   and tables were the same bytes, and no solver action reran.
+
+   SwitchedCapacitorStep, built at the folded cascode's port: of a
+   switched-capacitor stage in its amplifying phase, its roles the plate's
+   source, which it drives, and the output; its parameters the plate's swing,
+   which the bench computes as the Python spec did, the settling time and the
+   tolerance; a phase of two settling times, edges of a hundredth of one and
+   time steps of a thousandth its constants; its result each step's settling and
+   slew rate, the levels, and the times and the output for looking at. The step
+   is the type's drive, not the fixture's waveform, as its size and times are
+   its parameters' and its reading reads at them
+   ([decisions/specs.md](../decisions/specs.md#measurement-types),
+   "SwitchedCapacitorStep is a switched-capacitor stage's step up and down:
+   ..."); so the format gained no piecewise linear waveform at this port. What
+   it leaves to the Miller OTA's port: no field, as its slew rates are the
+   type's already; its `each` of the gain and the phase margin at its range's
+   ends, `each({end: loop.dc_gain for end, loop in ends.items()})`; its slew
+   rate's limit, the full scale over its share of the settling time; and its
+   inputs' level on sky130A, 0.1 of the supply, its requirement there.
 
    A port is two MRs, the data files and then the switch, each keeping every
    report's figures or naming each that it moves:

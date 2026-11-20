@@ -1344,6 +1344,7 @@ impl<'t> Reader<'t> {
             &[
                 ("stop", true),
                 ("step", true),
+                ("max_step", false),
                 ("period", true),
                 ("steered", false),
             ],
@@ -1358,6 +1359,10 @@ impl<'t> Reader<'t> {
                 let fixture = self.fixture_use(bound.positional[0]);
                 let stop = self.expression(bound.keyword("stop")?, false);
                 let step = self.expression(bound.keyword("step")?, false);
+                let max_step = match bound.keyword("max_step") {
+                    Some(max_step) => Some(self.expression(max_step, false)?),
+                    None => None,
+                };
                 let period = self.expression(bound.keyword("period")?, false);
                 let steered = match bound.keyword("steered") {
                     Some(Py::List(list)) => {
@@ -1378,6 +1383,7 @@ impl<'t> Reader<'t> {
                     fixture: fixture?.into(),
                     stop: stop?.into(),
                     step: step?.into(),
+                    max_step: max_step.into(),
                     period: period?.into(),
                     steered,
                     doc: bound.doc,

@@ -2140,6 +2140,15 @@ impl Checker<'_> {
             ] {
                 self.of_dimension(file, expression, &Scope::Bench, "s", what);
             }
+            if let Some(max_step) = activity.max_step.as_option() {
+                self.of_dimension(
+                    file,
+                    max_step,
+                    &Scope::Bench,
+                    "s",
+                    "an activity's most step",
+                );
+            }
             self.unswept_hook(
                 &format!("the activity {}", activity.name),
                 &activity.fixture,

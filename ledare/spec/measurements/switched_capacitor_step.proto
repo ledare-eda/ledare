@@ -1,0 +1,51 @@
+// The schemas of the measurement type SwitchedCapacitorStep
+// (switched_capacitor_step.py).
+
+syntax = "proto3";
+
+package ledare.measurements;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/spec/measurements/roles.proto";
+
+// Of a switched-capacitor stage in its amplifying phase: an amplifier whose
+// sampling capacitor goes from a source, its plate, into its inverting
+// input, and whose feedback capacitor goes from there to its output, its
+// DC levels held, so that the output steps up as the plate steps down.
+message SwitchedCapacitorStepParameters {
+  // The source of the sampling capacitor's plate, which the type drives:
+  // at `swing` from the start, down to 0 V half a settling time in, and up
+  // to `swing` again a phase of two settling times later, each edge a
+  // hundredth of a settling time.
+  ledare.Source source = 1;
+  // The stage's output.
+  ledare.Net output = 2;
+  // How far the plate steps: the output's step times the feedback
+  // capacitor over the sampling one.
+  ledare.Quantity swing = 3 [(ledare.dimension) = "V"];
+  // The time within which each step is to settle, of which each phase
+  // lasts two.
+  ledare.Quantity settling_time = 4 [(ledare.dimension) = "s"];
+  // How close to where each step ends the output settles.
+  ledare.Quantity tolerance = 5 [(ledare.dimension) = "V"];
+}
+
+message SwitchedCapacitorStepResult {
+  // From each step, up as the plate steps down and down as it steps up,
+  // until the output stays within the tolerance of where it ends, a phase
+  // later; infinite where it never does.
+  ledare.Quantity settling_rising = 1 [(ledare.dimension) = "s"];
+  ledare.Quantity settling_falling = 2 [(ledare.dimension) = "s"];
+  // Each step's slew rate: the output's fastest slope over a tenth of its
+  // step, between 10 and 90 % of the way, a positive rate either way;
+  // unset where the output doesn't cross those levels.
+  ledare.Quantity slew_rising = 3 [(ledare.dimension) = "V/s"];
+  ledare.Quantity slew_falling = 4 [(ledare.dimension) = "V/s"];
+  // The output's levels before the step up and where it ends.
+  ledare.Quantity low = 5 [(ledare.dimension) = "V"];
+  ledare.Quantity high = 6 [(ledare.dimension) = "V"];
+  // The times, in seconds, and the output, in volts, for looking at:
+  // arrays of samples, repeated doubles, as a result's schema keeps them.
+  repeated double time = 7;
+  repeated double output = 8;
+}

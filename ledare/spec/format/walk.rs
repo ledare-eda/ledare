@@ -167,6 +167,7 @@ impl Walk<'_> {
             self.fixture_use(&mut activity.fixture);
             self.field(&mut activity.stop);
             self.field(&mut activity.step);
+            self.field(&mut activity.max_step);
             self.field(&mut activity.period);
             for port in &mut activity.steered {
                 unplace(&mut port.place);
