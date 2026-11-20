@@ -1812,59 +1812,60 @@ the choice arbitrary).
 schematic's mirror map (see `signoff/symmetry/mirror.py`), where the module's
 own `ParasiticSymmetry` intents ask for it (capacitances, resistances or both,
 on the nets that they name if they name any, less the capacitances that they
-exclude; schematics.md, "Schematic intents compose through `intents=`"): each
-capacitance between two nets (or a net and the substrate) with that between
-their mirror images, and each resistance between two terminals of a net's
-network (a device's, as `M1.d`, or the pin's) with that between the terminals'
-mirror images. The copies of a device with multipliers are compared as sorted
-lists. A part's two ends are one terminal there, as either may be on a net's
-mirror image. The bulk terminals are left out, as no current flows through them,
-and so are pins of nets on the axis, which are on one side where the parent
-connects them. Terminals that the network doesn't connect are an error. With
-mirrored pairs, the map is partial (see above), and a net without a mirror image
-is left out, its capacitances and its resistances, unless the module has
-symmetric pairs too, whose symmetry compares it. Only a block whose own module
-has symmetric or mirrored pairs is compared through a mirror map: a parent
-without pairs needn't use a symmetric block symmetrically, and the block's own
-test checks it. (The members of the block's own matched groups are compared too,
-also without pairs; see "The symmetry test compares the members of matched
-groups".) Magic's extraction of a symmetric layout is not exactly symmetric: the
-first StrongARM layout's capacitances differed by up to 0.035 fF, 0.6 %
-(GF180MCU) and 0.012 fF, 1.1 % (SKY130), and its resistances by up to 2 % (0.65
-ohms on the tail, GF180MCU) and 1.3 % (19 of 1500 ohms between latch sources on
-vdd, SKY130). So capacitances may differ by 0.01 fF plus 1 %, which still finds
-the 0.3 fF (2.5 %) by which a shared tie ring made the StrongARM's outputs
-differ, and resistances by 1 ohm plus 2 %. A test extracts a mirrored pair and
-finds no difference, and one with a 5 µm wire on one drain and finds it. The
-test runs for every block with a layout, also an unfinished one, and passes
-trivially without `ParasiticSymmetry` intents, or matched groups with electrical
-properties, which it compares too. Sweeps report it too, in column `sym`. Its
-report keeps every comparison with its limit, passing or not (`comparisons`),
-rather than only the one nearest its limit, which a group's rule keeps: an
-author tuning a layout follows particular pairs (the StrongARM's clock's
-coupling to each output). The StrongARM drawn with rows failed it at first: its
-latch's outputs crossed once, on two tracks at different distances from the vdd
-rail, which gave them up to 16 % different capacitances to vdd and to vss (all
-else matched within 0.011 fF and 0.17 %). With the outputs crossing on four
-tracks (see "Nets that cross the axis"), it passes, as do the preamplifier,
-whose inputs and outputs both cross, and the pictures with crossings in
-`rows_check_test`. The OTA failed it at first, for another reason: `out` has no
-mirror image, so its pin column went where its terminals are, a column pitch
-outside `inn`'s, with nothing beside `inp`'s, and took some of `inn`'s field:
-`inn` had 7 % less capacitance to vss than `inp` (0.24 fF on GF180MCU, 0.27 fF
-on SKY130) and 31 % and 24 % less to vdd, while the other 68 parasitics
-compared, the tail's and the inputs' resistances among them, matched. With `x`'s
-column and tracks placed as `out`'s mirror images (see "Two nets without an
-image that the picture mirrors only to each other are twins"), it passes, within
-0.004 of the tolerance. A target accepts a parasitic that differs from its
-mirror image's by listing it under `symmetry` in its `known_violations`, named
-as the report names it, `capacitance between M1.d and vss`, which keeps the test
-running for its other parasitics (see "The symmetry test reads `symmetry` and
-`drops`, ..."). *Rejected:* comparing each net's total resistance (the pair test
-did; it says nothing about where the resistance is); comparing the geometry
-(only parasitics say what the circuit sees, and the routing of nets that cross
-the axis isn't symmetric); the resistance from the pin only (on a net on the
-axis, its pin is on one side).
+exclude; schematics.md, "Schematic intents compose through the schematic's one
+list of them, `intents`"): each capacitance between two nets (or a net and the
+substrate) with that between their mirror images, and each resistance between
+two terminals of a net's network (a device's, as `M1.d`, or the pin's) with that
+between the terminals' mirror images. The copies of a device with multipliers
+are compared as sorted lists. A part's two ends are one terminal there, as
+either may be on a net's mirror image. The bulk terminals are left out, as no
+current flows through them, and so are pins of nets on the axis, which are on
+one side where the parent connects them. Terminals that the network doesn't
+connect are an error. With mirrored pairs, the map is partial (see above), and a
+net without a mirror image is left out, its capacitances and its resistances,
+unless the module has symmetric pairs too, whose symmetry compares it. Only a
+block whose own module has symmetric or mirrored pairs is compared through a
+mirror map: a parent without pairs needn't use a symmetric block symmetrically,
+and the block's own test checks it. (The members of the block's own matched
+groups are compared too, also without pairs; see "The symmetry test compares the
+members of matched groups".) Magic's extraction of a symmetric layout is not
+exactly symmetric: the first StrongARM layout's capacitances differed by up to
+0.035 fF, 0.6 % (GF180MCU) and 0.012 fF, 1.1 % (SKY130), and its resistances by
+up to 2 % (0.65 ohms on the tail, GF180MCU) and 1.3 % (19 of 1500 ohms between
+latch sources on vdd, SKY130). So capacitances may differ by 0.01 fF plus 1 %,
+which still finds the 0.3 fF (2.5 %) by which a shared tie ring made the
+StrongARM's outputs differ, and resistances by 1 ohm plus 2 %. A test extracts a
+mirrored pair and finds no difference, and one with a 5 µm wire on one drain and
+finds it. The test runs for every block with a layout, also an unfinished one,
+and passes trivially without `ParasiticSymmetry` intents, or matched groups with
+electrical properties, which it compares too. Sweeps report it too, in column
+`sym`. Its report keeps every comparison with its limit, passing or not
+(`comparisons`), rather than only the one nearest its limit, which a group's
+rule keeps: an author tuning a layout follows particular pairs (the StrongARM's
+clock's coupling to each output). The StrongARM drawn with rows failed it at
+first: its latch's outputs crossed once, on two tracks at different distances
+from the vdd rail, which gave them up to 16 % different capacitances to vdd and
+to vss (all else matched within 0.011 fF and 0.17 %). With the outputs crossing
+on four tracks (see "Nets that cross the axis"), it passes, as do the
+preamplifier, whose inputs and outputs both cross, and the pictures with
+crossings in `rows_check_test`. The OTA failed it at first, for another reason:
+`out` has no mirror image, so its pin column went where its terminals are, a
+column pitch outside `inn`'s, with nothing beside `inp`'s, and took some of
+`inn`'s field: `inn` had 7 % less capacitance to vss than `inp` (0.24 fF on
+GF180MCU, 0.27 fF on SKY130) and 31 % and 24 % less to vdd, while the other 68
+parasitics compared, the tail's and the inputs' resistances among them, matched.
+With `x`'s column and tracks placed as `out`'s mirror images (see "Two nets
+without an image that the picture mirrors only to each other are twins"), it
+passes, within 0.004 of the tolerance. A target accepts a parasitic that differs
+from its mirror image's by listing it under `symmetry` in its
+`known_violations`, named as the report names it,
+`capacitance between M1.d and vss`, which keeps the test running for its other
+parasitics (see "The symmetry test reads `symmetry` and `drops`, ...").
+*Rejected:* comparing each net's total resistance (the pair test did; it says
+nothing about where the resistance is); comparing the geometry (only parasitics
+say what the circuit sees, and the routing of nets that cross the axis isn't
+symmetric); the resistance from the pin only (on a net on the axis, its pin is
+on one side).
 
 **Resistances between terminals come from a sparse factorization of the net's
 network.** The symmetry test compares the effective resistance between two

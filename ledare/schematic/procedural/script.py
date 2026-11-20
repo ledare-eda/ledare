@@ -10,7 +10,7 @@ which takes the host's flags, on the file, the parameters and the
 children's circuits, and then the finish, `script_circuit`, on the
 declarations that it writes, the PDK's descriptor and the children's
 circuits (proposals/done/procedural_schematics.md, "The switch";
-proposals/schematic_format.md, "The build"). They are Ledare's programs,
+proposals/done/schematic_format.md, "The build"). They are Ledare's programs,
 deterministic functions of their inputs, as the drawing parser is
 (drawing.py).
 """

@@ -1,7 +1,7 @@
 //! The words of a schematic, the crate `schematic_words`: the vocabulary
 //! that a schematic script's host (ledare/schematic/procedural/) reads, and
 //! that a drawn schematic's front end is to read, so that a word means one
-//! thing in both (proposals/schematic_format.md, "The words, shared"); the
+//! thing in both (proposals/done/schematic_format.md, "The words, shared"); the
 //! finish reads its group properties' words. It is on the declarations' and
 //! the circuit's protos alone, and Python's formats (`python_format`) for
 //! a refusal's float, with neither Starlark nor a parser of Python's syntax: reading a word's arguments, and where an error stands,

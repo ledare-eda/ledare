@@ -28,7 +28,6 @@ ledare_block(
 # what its `name` returns says so (staged_block_info_test).
 ledare_block(
     name = "staged",
-    srcs = [],
     generator = "scheduled:scheduled",
     parameters = {"gf180mcuD": {}},
     parameters_files = {"gf180mcuD": "parameters.txtpb"},

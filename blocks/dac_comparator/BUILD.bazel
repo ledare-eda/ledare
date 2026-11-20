@@ -349,7 +349,6 @@ py_proto_library(
 # `:dac_comparator_<pdk>_children` tests that the schematic places them so.
 ledare_block(
     name = "dac_comparator",
-    srcs = [],
     children = {
         "comparator": "//blocks/strongarm",
         "dac": "//blocks/cdac",

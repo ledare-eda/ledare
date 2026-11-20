@@ -8,8 +8,8 @@ are is in [decisions/schematics.md, Scripts](decisions/schematics.md#scripts).
 
 ## When a schematic is a script
 
-A schematic that a person designs is drawn
-([schematic_syntax.md](schematic_syntax.md)). A script is for what a drawing
+A schematic that a person designs is drawn, a `.schi` file
+([schematic_format.md](schematic_format.md)). A script is for what a drawing
 can't say well: parts that follow from a parameter, as a capacitor array's bits
 or a divider's taps, ports that follow from a child's, and wiring that only
 connects pins to named nets, which a loop or a connection list says better than
@@ -20,9 +20,9 @@ a picture
 ## The file and its BUILD
 
 The script is `<block>.star` in the block's package. Its first statement is a
-docstring that says what the block is, as a drawn block's Python module does;
-Buildifier's lint asks for it. The BUILD names it in place of a drawn
-schematic's `generator`, with the full name of the block's parameters message:
+docstring that says what the block is, as a `.schi` file's `doc` does;
+Buildifier's lint asks for it. The BUILD names it as its `schematic`, with the
+full name of the block's parameters message:
 
 ```starlark
 ledare_block(
@@ -47,14 +47,15 @@ looks among the `deps` of other packages and the proto libraries of the block's
 own package declared above it in the BUILD file, as the proto's usually are.
 
 A block's schematic is a file, a script or a drawn schematic's `.schi`
-([schematic_format.md](schematic_format.md)), or Python's, never both, and its
-BUILD file fails to load, saying why, where it names both or neither, a
-`schematic` that is neither a `.star` nor a `.schi` file of its package, a
-script whose name without `.star` isn't a module's name (a letter, then letters,
-digits and `_`, and no keyword of Python's, nor `ScriptGenerator` or the
-parameters' class, which the module imports), `parameters_type` without a script
-or a script without it, or a file of `srcs` or `layout_py_srcs` of the name that
-the build gives the script's Python module, `cdac.py`
+([schematic_format.md](schematic_format.md)), or, in Ledare's fixture blocks
+alone, Python's `generator`, never both, and its BUILD file fails to load,
+saying why, where it names both or neither, a `schematic` that is neither a
+`.star` nor a `.schi` file of its package, a script whose name without `.star`
+isn't a module's name (a letter, then letters, digits and `_`, and no keyword of
+Python's, nor `ScriptGenerator` or the parameters' class, which the module
+imports), `parameters_type` without a script or a script without it, or a file
+of `srcs` or `layout_py_srcs` of the name that the build gives the script's
+Python module, `cdac.py`
 ([The Python that imports its generator](#the-python-that-imports-its-generator)).
 
 A parent names its children in `children`, as any parent does: the field of its
@@ -351,7 +352,10 @@ better, is checked by the circuit's bytes:
    `name_<pdk>_schematic_circuit`, the block's and its variants'
    (`bazel query 'filter("_schematic_circuit$", //blocks/<block>:*)'`), and
    those of each parent that places it, whose module holds the block's, and keep
-   a copy of each `*_schematic_circuit.binpb` in `bazel-bin`.
+   a copy of each `*_schematic_circuit.binpb` in `bazel-bin` and of the nets'
+   images beside it, `*_net_images.binpb`, which the same target writes and
+   which the layout's checks read. A block without symmetric or mirrored pairs
+   has empty images, a file of no bytes, as every net is its own image.
 2. Change the script. A module's devices are sorted by name, so the order of the
    parts' calls doesn't change the circuit, but each part's name, class, pins'
    nets and size do.
@@ -361,7 +365,11 @@ better, is checked by the circuit's bytes:
    from it are unchanged. Where a bench changes too, as to read a name from its
    block under test, its simulations' requests stay the same bytes: compare the
    request and result files of the block's `*_simulations` targets, built before
-   and after with `--remote_download_all`, which only then are all on disk.
+   and after with `--remote_download_all`, which only then are all on disk. A
+   bench that gives a measurement a new argument, as the names that it reads
+   from its block, changes its plan files' `identity`, which hashes each
+   reader's arguments (`Preparation.identity`, ledare/spec/preparation.py), and
+   that is expected: the requests' bytes are what must stay.
 
 ## Starlark is not Python
 

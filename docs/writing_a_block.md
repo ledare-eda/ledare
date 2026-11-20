@@ -251,28 +251,26 @@ schematic(
 )
 ```
 
-The drawn blocks not yet ported to a file
-([proposals/schematic_format.md](proposals/schematic_format.md), step 5) state
-the same in Python, `@schematic`: the drawing, and a function of the parameters
-that returns the parts placed in it, as the buffer does
-([Blocks of blocks](#blocks-of-blocks)). The Python forms below, as `intents=`
-and `ledare.schematic.intents`, are theirs; a file's are its words
-([schematic_format.md, Intents](schematic_format.md#intents)).
+The build reads the file in a build action and writes the block's generator from
+it, `inverter.py`, which the layout and the tests import
+([schematic_format.md, The Python that imports its generator](schematic_format.md#the-python-that-imports-its-generator)).
 
 - The drawing syntax is in [schematic_syntax.md](schematic_syntax.md). Ports are
   labeled nets. A port's role is a claim that checks read: `supply(...)` and
   `ground(...)` mark the highest and the lowest potential, on whose nets the
   sign-off test's well bias holds each PMOS's n-well and each NMOS's and
   resistor's substrate (see [Checks](layout.md#checks)).
-- Devices come from a device class (`core`, `thick_oxide`) rather than a PDK
-  cell, so the generator works on every PDK. `w` is the total width; `fingers`
-  splits it into fingers, and `multiplier` puts that many copies in parallel.
+- Devices come from a device class (`"core"`, `"thick_oxide"`) rather than a PDK
+  cell, so the schematic works on every PDK. `w` is the total width; `fingers`
+  splits it into fingers, and `multiplier` puts that many copies in parallel;
+  `size = p().input` takes the four from a `ledare.MosfetSize` parameter.
   Layouts draw all the fingers of all the copies in a row, sharing source and
   drain diffusion, and netlists give the transistors the junction capacitance of
   that diffusion. The PDK checks minimum sizes and the grid.
-- Other blocks are parts too: place the result of calling another generator, and
-  connect its ports by name (in a drawing, with a pin list such as
-  `X1(a y vdd vss)`).
+- Other blocks are parts too: `instance(child("first"))` places the circuit of
+  the child that the BUILD names for that field, and the drawing connects its
+  ports by name, with a pin list such as `X1(a y vdd vss)`
+  ([Blocks of blocks](#blocks-of-blocks)).
 - Use a drawing when its arrangement and wires help a reader follow the
   topology. For structure that follows from parameters (arrays, chains), or
   wiring that only connects pins to named nets, including bracketed pins, where
@@ -291,27 +289,28 @@ and `ledare.schematic.intents`, are theirs; a file's are its words
   `instance("X1", child("comparator"), outn = no_connect(), ...)`, which puts it
   on a net of its own, `X1.outn`, or `no_connect("spare")`'s; a drawing can't,
   so a schematic that must is a script. A port that no pin is on says so, as the
-  capacitor array's substrate: `ground("vss", no_connect=True)`. Neither changes
-  the circuit. A bench's netlist isn't held to it. See
+  capacitor array's substrate: `ground("vss", no_connect = True)`. Neither
+  changes the circuit. A bench's netlist isn't held to it. See
   [schematics.md](decisions/schematics.md#circuits-and-drawings), "A
   manufacturable module's net that is no port ...".
-- A schematic's generator is a pure function: the framework caches it and checks
-  that it is deterministic.
-- Declare schematic requirements with `intents=[...]`, using values from
-  `ledare.schematic.intents`. `Symmetric(("M1", "M2"))` names two parts related
-  by a symmetry of the circuit. `Mirrored(("M1", "M2"))` names alike parts the
-  layout mirrors even in an asymmetric circuit, as an OTA's load is. Rows must
-  mirror declared pairs, and every pair the rows mirror must be declared. Add
-  `ParasiticSymmetry()` to require their mirror-related wiring capacitances and
-  resistances to agree; structural declarations alone do not impose electrical
-  equality.
-- Use `*precise_match(("M1", "M2"))`, `*moderate_match(...)` or
-  `*minimal_match(...)` in `intents` for the standard matching combinations. The
-  helpers return tuples of explicit requirements. Moderate includes
-  `WiringDropMatch`; precise also includes `EqualCouplingPerUnit`. To keep
+- A schematic is pure by construction: a file is data, and a script calls only
+  what its host gives it, so the build caches the circuit that it makes.
+- Declare schematic requirements in the file's `intents`, a list of the
+  vocabulary's words
+  ([schematic_format.md, Intents](schematic_format.md#intents)).
+  `symmetric("M1", "M2")` names two parts related by a symmetry of the circuit.
+  `mirrored("M1", "M2")` names alike parts the layout mirrors even in an
+  asymmetric circuit, as an OTA's load is. Rows must mirror declared pairs, and
+  every pair the rows mirror must be declared. Add `parasitic_symmetry()` to
+  require their mirror-related wiring capacitances and resistances to agree;
+  structural declarations alone do not impose electrical equality.
+- Use `precise_match(["M1", "M2"])`, `moderate_match(...)` or
+  `minimal_match(...)` in `intents` for the standard matching combinations, each
+  of which expands into explicit requirements. Moderate includes
+  `wiring_drop_match`; precise also includes `equal_coupling_per_unit`. To keep
   precise geometry but ask only for matched wiring drops, write
-  `*precise_match(("M1", "M2"), electrical=(WiringDropMatch(),))`. Omitting the
-  argument uses the preset; `electrical=()` contributes no electrical
+  `precise_match(["M1", "M2"], electrical = ["wiring_drop_match"])`. Omitting
+  the argument uses the preset; `electrical = []` contributes no electrical
   requirements. Requirements contributed elsewhere still apply.
 - A matched group has two or more parts of one kind and one unit: MOSFETs of one
   polarity, cell, finger width and length; resistors or capacitors of one cell
@@ -339,9 +338,10 @@ and `ledare.schematic.intents`, are theirs; a file's are its words
   checks of resistor, capacitor and instance matching are still unimplemented
   and reported as unchecked where applicable.
 - A port whose parent joins it at an edge of the cell says so:
-  `out("y", edge="top")`, `inp("a", edge="bottom")`, or `"left"` or `"right"`,
-  which a picture's arrows reach. That is intent, like the pairs: the layout's
-  pins must reach that edge (`finish` checks), and need reach no other (see
+  `out("y", edge = "top")`, `inp("a", edge = "bottom")`, or `"left"` or
+  `"right"`, which a picture's arrows reach. That is intent, like the pairs: the
+  layout's pins must reach that edge (`finish` checks), and need reach no other
+  (see
   [Pins and the edges a parent joins](layout.md#pins-and-the-edges-a-parent-joins)).
   A port without an edge promises a parent none: a parent joins it where its
   pins are, and explain notes one whose pins reach one edge only, the edge to
@@ -731,9 +731,10 @@ class InverterSpec(
 
 ### Extracted wiring coupling
 
-Classify victims with `Sensitive(net)` and switching nets with `Aggressor(net)`
-in the schematic's `intents=`; bias ports and clock ports supply those defaults.
-`self.coupling(net)` is a pure Spec query, with no declared solver work:
+Classify victims with `sensitive("net")` and switching nets with
+`aggressor("net")` in the schematic's `intents`; bias ports and clock ports
+supply those defaults. `self.coupling(net)` is a pure Spec query, with no
+declared solver work:
 
 ```python
 @spec()

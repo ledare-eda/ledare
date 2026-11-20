@@ -1,6 +1,6 @@
 //! A path to a message of the parameters, where a position takes one:
 //! `size`'s `ledare.MosfetSize`, a ratio's `ledare.Ratio`
-//! (proposals/schematic_format.md, "What a file reads"). No formula yields a
+//! (proposals/done/schematic_format.md, "What a file reads"). No formula yields a
 //! message, so a path is no formula: it is typed here, against the
 //! parameters' descriptors, once, as a formula is typed against its schema,
 //! and where its entry's `when` says what holds, as a formula is.

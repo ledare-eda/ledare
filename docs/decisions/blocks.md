@@ -22,13 +22,12 @@ or a reusable tool that assumes all blocks live under `blocks`.
 
 **A block is its schematic, bench and spec, and its layout once drawn.** Its
 schematic is a file, a drawing, `<block>.schi`, or a script, `<block>.star`,
-whose `<block>.py` the build writes, or, until its port, `<block>.py`, a drawing
-in Python ("A block's schematic is a file or Python's, never both, ..."); its
-bench and spec are `<block>.bench` and `<spec>.spec`, data (specs.md, "A bench
-file is `<block>.bench` and a spec file `<spec>.spec`, ..."), or, until its
-port, `<block>_bench.py` and `<block>_spec.py`; and its layout is
-`<block>_layout.py` or `<block>.stk`, its stick diagram; with their tests,
-beside the proto of its parameters and requirements and their files
+whose `<block>.py` the build writes ("A block's schematic is a file or Python's,
+never both, ..."); its bench and spec are `<block>.bench` and `<spec>.spec`,
+data (specs.md, "A bench file is `<block>.bench` and a spec file `<spec>.spec`,
+..."), or, until its port, `<block>_bench.py` and `<block>_spec.py`; and its
+layout is `<block>_layout.py` or `<block>.stk`, its stick diagram; with their
+tests, beside the proto of its parameters and requirements and their files
 (`parameters/`, `requirements/`). Ledare accepts a block with only a schematic,
 a bench and a spec (`ledare_block` without `layout_py`, and its variants with
 `has_layout = False`), which is useful work, though not silicon-ready: it has
@@ -423,11 +422,12 @@ its parameters library).
 with `parameters_type`, or `generator`; a file's circuit is written by two
 actions of its own, and its generator by a module that the build writes, the
 file's, which two blocks of a package that name the file share
-(proposals/done/procedural_schematics.md, step 4; proposals/schematic_format.md,
-"The build").** Python's is a drawing, `@schematic`, until its block's port
-(schematics.md, "A block's code makes no generator in code, ..."); Ledare's
-fixture blocks may state theirs with `@generator`. The attribute tells the two
-kinds of file by their extension, `SCHEMATIC_KINDS` in
+(proposals/done/procedural_schematics.md, step 4;
+proposals/done/schematic_format.md, "The build").** Every block's is a file
+(proposals/done/schematic_format.md, steps 5 and 7; schematics.md, "A block's
+code makes no generator in code, ..."); only Ledare's fixture blocks state
+theirs in Python, with `@generator`, and its tests with `@schematic`. The
+attribute tells the two kinds of file by their extension, `SCHEMATIC_KINDS` in
 ledare/schematic/procedural/script.bzl, which gives each its front end, the
 program that writes a variant's declarations of it: a drawn schematic's
 `schi_declarations` (schematics.md, "A drawn schematic is a file,
@@ -821,12 +821,11 @@ there).
 
 **Python for block code, but a schematic in code is a Starlark script, and a
 drawn schematic, a bench and a spec are data.** Layout generators and
-measurement types are Python, and so is the generator of a drawn schematic until
-its block's port. Layout generators were first written with glayout, the only
-primitive library covering both SKY130 and GF180MCU, which is Python; Ledare now
-draws layouts itself (layout_library.md, "Ledare draws layouts itself, and
-layouts are data"), still in Python. A schematic in code is a script,
-`<block>.star`, Starlark that a Rust host evaluates in a build action
+measurement types are Python. Layout generators were first written with glayout,
+the only primitive library covering both SKY130 and GF180MCU, which is Python;
+Ledare now draws layouts itself (layout_library.md, "Ledare draws layouts
+itself, and layouts are data"), still in Python. A schematic in code is a
+script, `<block>.star`, Starlark that a Rust host evaluates in a build action
 (schematics.md, "A schematic in code is a script, ..."): it is pure by
 construction, needs neither the numerics, which are the measurement types', nor
 the layout library, and lets Ledare's programs build a block's circuit without
@@ -838,12 +837,12 @@ its intents in Python's syntax with none of Python's meaning, which a Rust front
 end reads and types and writes the declarations of in a build action, so that no
 Python of the block's stands between its parameters and its circuit
 (schematics.md, "A drawn schematic is a file, `<block>.schi`, ..."), the user's
-decision of 2026-11-19 (proposals/schematic_format.md, "The user's decisions",
-01); a drawn block's `@schematic` stays Python until its port (step 5 of the
-proposal). Python also brings numpy and scipy for the types' extractions. A
-block's bench and spec are data, `<block>.bench` and `<spec>.spec` in the format
-of benches and specs, which state what to measure and what to require of it, not
-how (specs.md, "A bench file is `<block>.bench` and a spec file `<spec>.spec`,
+decision of 2026-11-19 (proposals/done/schematic_format.md, "The user's
+decisions", 01), which ported all thirteen drawn blocks (its steps 5 and 7).
+Python also brings numpy and scipy for the types' extractions. A block's bench
+and spec are data, `<block>.bench` and `<spec>.spec` in the format of benches
+and specs, which state what to measure and what to require of it, not how
+(specs.md, "A bench file is `<block>.bench` and a spec file `<spec>.spec`,
 ..."); the runner, Rust, reads and checks them and checks the block against
 them, and each measurement type, Python, plans and extracts its measurements in
 a program of its own (specs.md, "The runner plans a spec check as calls on its
@@ -870,7 +869,7 @@ only as they run, so that a limit of the wrong dimension fails at the end of its
 pool, and much of each bench written twice, proposals/measurements.md, "Why");
 drawn schematics in Python until the format with geometry (thirteen blocks would
 keep their Python until its editor, and all of a `.schi` file but its drawing is
-what that format states too, proposals/schematic_format.md, "Not chosen").
+what that format states too, proposals/done/schematic_format.md, "Not chosen").
 
 **Strict scope, enforced by the build.** Block code may compute anything but has
 no side effects (AGENTS.md, "Conventions"), so that the framework can cache and

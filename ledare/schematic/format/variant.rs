@@ -1,5 +1,5 @@
-//! A file in one variant of its block (proposals/schematic_format.md, "The
-//! front end", its third step): first its `require`s held, with the
+//! A file in one variant of its block (proposals/done/schematic_format.md,
+//! "The front end", its third step): first its `require`s held, with the
 //! formulas that they read; then, where every one holds, its switches, so
 //! which of its parts, intents and sheets exist there by their `when`s, its
 //! formulas evaluated on the variant's parameters, every one bound at its

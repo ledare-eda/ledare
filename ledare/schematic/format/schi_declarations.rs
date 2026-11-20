@@ -1,4 +1,4 @@
-//! A drawn schematic's front end (proposals/schematic_format.md, "The front
+//! A drawn schematic's front end (proposals/done/schematic_format.md, "The front
 //! end"): reads a `.schi` file, evaluates it in one variant of its block and
 //! writes its declarations, a binary `ledare.procedural.Declarations`, which
 //! the scripts' finish makes the circuit from, and exits 0. Where the file

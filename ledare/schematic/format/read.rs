@@ -1,5 +1,5 @@
 //! Reading: a `.schi` file's text to its [`Document`], or its diagnostics
-//! (proposals/schematic_format.md, "The format"; "The front end", its first
+//! (proposals/done/schematic_format.md, "The format"; "The front end", its first
 //! two steps). Ruff's syntax tree stays in this module, in the crate
 //! `formulas`, which reads each formula of it (`formulas::read`), and in
 //! `file_drawing`, which reads the drawing's string: this module is the
@@ -19,7 +19,7 @@
 //! does, or fail under `not` (`formulas::Holds`), and types the entry's
 //! formulas and paths where they hold, so that `when = dummies`, with
 //! `dummies = p().dummy_switches != None`, reads
-//! `p().dummy_switches.precharge` (proposals/schematic_format.md, "What a
+//! `p().dummy_switches.precharge` (proposals/done/schematic_format.md, "What a
 //! file reads").
 
 use std::collections::{BTreeMap, BTreeSet};

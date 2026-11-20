@@ -4,7 +4,7 @@ package(default_visibility = ["//ledare:users"])
 
 # The crate `file_drawing`: a drawing in a file of Python's syntax, as a
 # bench's fixture holds one and a drawn schematic's file is to
-# (proposals/schematic_format.md, "Where the code lives"): its string read
+# (proposals/done/schematic_format.md, "Where the code lives"): its string read
 # from Ruff's tree, raw or holding no `\`; its lines' endings and the bound
 # of its cells; its parser's lines and columns as places in the file; and
 # how a printer writes it. Benches' and specs' format (ledare/spec/format)

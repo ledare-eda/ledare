@@ -13,7 +13,7 @@
 //! The group properties, by their words, with each one's class and
 //! property, are the vocabulary's, `schematic_words::GROUP_WORDS`, which a
 //! group's `kind` and a preset's `without` and `electrical` name
-//! (proposals/schematic_format.md, "The words, shared").
+//! (proposals/done/schematic_format.md, "The words, shared").
 
 use std::fmt;
 

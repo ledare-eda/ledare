@@ -3,7 +3,7 @@
 //! its own (docs/bench_format.md, "Fixtures"; decisions/specs.md, "A bench
 //! file is `<block>.bench` and a spec file `<spec>.spec`, ..."), and as a
 //! drawn schematic's file holds its own, or its sheets
-//! (proposals/schematic_format.md, "The drawing"). Benches' and specs'
+//! (proposals/done/schematic_format.md, "The drawing"). Benches' and specs'
 //! format (ledare/spec/format) and a drawn schematic's
 //! (ledare/schematic/format) use it; it depends on neither, nor on Stick's,
 //! only on Ruff's syntax tree,

@@ -1,5 +1,5 @@
 //! The words that the reader reads are the vocabulary's, every one and no
-//! other, but the format's own (proposals/schematic_format.md, "The words,
+//! other, but the format's own (proposals/done/schematic_format.md, "The words,
 //! shared").
 
 use std::collections::BTreeSet;

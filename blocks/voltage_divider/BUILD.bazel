@@ -128,7 +128,6 @@ _SPEC_OF_DATA = spec_of_data(
 
 ledare_block(
     name = "voltage_divider",
-    srcs = [],
     guideline_declines = _DECLINES["voltage_divider"],
     known_violations = _MATCHING["voltage_divider"],
     layout_deps = [

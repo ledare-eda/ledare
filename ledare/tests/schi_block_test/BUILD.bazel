@@ -11,7 +11,7 @@ package(default_testonly = True)
 # variant; a block of its own that shares its file, `second_stage`; a block
 # that places two stages in series, `chain`; and two blocks of another file
 # declared the other way round, `second_bias` before `bias`; each on both
-# PDKs (proposals/schematic_format.md, step 4). The macro makes each block's
+# PDKs (proposals/done/schematic_format.md, step 4). The macro makes each block's
 # children, purity and generated module tests.
 
 _PDKS = [
@@ -71,7 +71,6 @@ ledare_variant(
 # :stage's.
 ledare_block(
     name = "second_stage",
-    srcs = [],
     parameters = {
         pdk: {
             "input": {
@@ -114,7 +113,6 @@ ledare_block(
 # module, which would make a cycle.
 ledare_block(
     name = "second_bias",
-    srcs = [],
     parameters = {
         pdk: {
             "diode": {

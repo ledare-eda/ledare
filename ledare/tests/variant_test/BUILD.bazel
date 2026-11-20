@@ -376,7 +376,6 @@ layout_action_test(
 # through its library, which its package can use.
 ledare_block(
     name = "unspecified",
-    srcs = [],
     generator = "unlaid:unlaid",
     parameters = {"gf180mcuD": {}},
     # Visible to ./elsewhere, whose unspecified_parameters_test checks that

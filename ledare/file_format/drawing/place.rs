@@ -153,7 +153,7 @@ fn to_u32(n: usize) -> u32 {
 }
 
 /// Drawings of one file that make one drawing together, as a drawn
-/// schematic's sheets (proposals/schematic_format.md, "The drawing"): their
+/// schematic's sheets (proposals/done/schematic_format.md, "The drawing"): their
 /// texts joined in order, each on lines of its own, and an empty line
 /// between two, so that nothing of one touches another; parsed as one, so
 /// that a net's label names one net across them; and each of the parser's

@@ -3,12 +3,12 @@
 //! with none of Python's meaning (stick_format.md, "Formulas"). A stick
 //! diagram's front end, in ledare/layout/stick/frontend/, reads its formulas
 //! with this crate, and so does a drawn schematic's, in
-//! ledare/schematic/format/ (proposals/schematic_format.md, "What a file
+//! ledare/schematic/format/ (proposals/done/schematic_format.md, "What a file
 //! reads").
 //!
 //! This crate is `formulas`. It depends on neither front end, on no layout's
 //! check, and on Ruff's syntax tree, which the crate `file_format` that it
-//! stands beneath doesn't link (proposals/schematic_format.md, "Where the code
+//! stands beneath doesn't link (proposals/done/schematic_format.md, "Where the code
 //! lives").
 //!
 //! - [`tree`]'s [`Node`] is a formula as written, each node with its text

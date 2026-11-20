@@ -11,7 +11,7 @@
 //! What a word is, its port's direction and role, its device's kind, pins
 //! and sizes, what it takes by keyword and its defaults, and the messages
 //! that it declares, is the vocabulary's, the crate `schematic_words`
-//! (proposals/schematic_format.md, "The words, shared"); reading a call's
+//! (proposals/done/schematic_format.md, "The words, shared"); reading a call's
 //! arguments as Starlark's values, and where its errors stand, is the
 //! host's. The macro needs each function's name when it compiles, so the
 //! host names its words itself, and its test holds them, with every host's,

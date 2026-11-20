@@ -2074,7 +2074,6 @@ check_arguments_test(
 # block can use, as nothing can judge it.
 ledare_block(
     name = "unjudged",
-    srcs = [],
     generator = "mismatched:mismatched",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
     deps = [":mismatched"],

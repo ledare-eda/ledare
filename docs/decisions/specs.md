@@ -1791,17 +1791,17 @@ its parser allocates eight connection points a cell, and its lines end at `\n`,
 written. What a file does with a drawing, its string, this bound, its lines and
 its places, and its printing (below), is the crate `file_drawing`'s
 (ledare/file_format/drawing), which a drawn schematic's file is to share
-(proposals/schematic_format.md, "Where the code lives"); a fixture's elements
-are the format's. Both kinds of file are formatted by the format's own formatter
-("There is one canonical text of a bench or a spec, ...", below). *Rejected:*
-one extension for both (a BUILD file and a reader see the kind by the name);
-`.py` (a file that isn't Python's would be linted, typed and imported as one);
-the fixtures as a dict of `bench(...)`, `fixtures = {"follower": fixture(...)}`,
-as the format had until the user's decision of 2026-11-19 (below); the fixture
-with its parameters as a tuple or a keyword of the instance's (a word of the
-format's beside the type's parameters), or as a call of its name,
-`open_loop(common_mode = ...)`, as the format had (a name before `(`, where
-Stick's rule has a word); quantities in a test's axes,
+(proposals/done/schematic_format.md, "Where the code lives"); a fixture's
+elements are the format's. Both kinds of file are formatted by the format's own
+formatter ("There is one canonical text of a bench or a spec, ...", below).
+*Rejected:* one extension for both (a BUILD file and a reader see the kind by
+the name); `.py` (a file that isn't Python's would be linted, typed and imported
+as one); the fixtures as a dict of `bench(...)`,
+`fixtures = {"follower": fixture(...)}`, as the format had until the user's
+decision of 2026-11-19 (below); the fixture with its parameters as a tuple or a
+keyword of the instance's (a word of the format's beside the type's parameters),
+or as a call of its name, `open_loop(common_mode = ...)`, as the format had (a
+name before `(`, where Stick's rule has a word); quantities in a test's axes,
 `temperatures(q("-40 degC"), ...)` (conditions.py's API takes numbers in these
 units, which reports record as quantities); a drawing with escapes (its
 locations would differ from the file's); a map's key as an attribute,

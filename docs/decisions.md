@@ -28,22 +28,20 @@ group, which enforces that direction. [Details](decisions/blocks.md#all-blocks).
 
 **Python for block code, but a schematic in code is a Starlark script, and a
 drawn schematic, a bench and a spec are data.** Layouts and measurement types
-share one language, and drawn schematics' generators until their blocks' ports;
-tools that work only on protos may use another. A schematic in code is a script,
-`<block>.star`, which a Rust host evaluates in a build action, and a drawn
-schematic a file, `<block>.schi`, which a Rust front end reads in one, or
-Python's, `@schematic`, until its block's port; Python that imports either
-file's generator imports a module that the build writes; a block's code makes no
-generator in Python but a drawing's, which the guides teach and no check
-enforces. A block's bench and spec are files in the format of benches and specs
-(`<block>.bench`, `<spec>.spec`), which the runner, in Rust, reads and checks,
-and checks the block against, each type's program answering its calls: the OTA's
-since step 5 of proposals/measurements.md, every other block's at its port, its
-Python bench and spec until then. A block's stick diagram is no Python either: a
-`.stk` file, which people and agents read and write and Stick's front end, in
-Rust, types and checks. A drawn schematic's file, a diagram, a bench and a spec
-are written in Python's syntax, with none of Python's meaning.
-[Details](decisions/blocks.md#all-blocks);
+share one language; tools that work only on protos may use another. A schematic
+in code is a script, `<block>.star`, which a Rust host evaluates in a build
+action, and a drawn schematic a file, `<block>.schi`, which a Rust front end
+reads in one; Python that imports either file's generator imports a module that
+the build writes; a block's code makes no generator in Python, which the guides
+teach and no check enforces. A block's bench and spec are files in the format of
+benches and specs (`<block>.bench`, `<spec>.spec`), which the runner, in Rust,
+reads and checks, and checks the block against, each type's program answering
+its calls: the OTA's since step 5 of proposals/measurements.md, every other
+block's at its port, its Python bench and spec until then. A block's stick
+diagram is no Python either: a `.stk` file, which people and agents read and
+write and Stick's front end, in Rust, types and checks. A drawn schematic's
+file, a diagram, a bench and a spec are written in Python's syntax, with none of
+Python's meaning. [Details](decisions/blocks.md#all-blocks);
 [scripts](decisions/schematics.md#scripts), "A schematic in code is a script,
 ..." and "A block's code makes no generator in code, ...";
 [drawn schematics' files](decisions/schematics.md#drawn-schematics-files);

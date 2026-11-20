@@ -10,7 +10,7 @@ block of its package names (`shared_module_problems`); the two actions that
 write its circuit on a process, its front end's and the finish's
 (`script_circuit_actions`); and the rule that writes the Python module of
 its generator (`generated_module`) (proposals/done/procedural_schematics.md,
-"Step 4 in detail"; proposals/schematic_format.md, "The build").
+"Step 4 in detail"; proposals/done/schematic_format.md, "The build").
 """
 
 load("//ledare:block_info.bzl", "LedareBlockInfo", "check_process")
@@ -24,7 +24,7 @@ visibility(USERS)
 # scripts' host's flags and exits as it does, so that the build's action and
 # the generated module run either the same way; and that action's mnemonic
 # and progress message. The finish is one for both
-# (proposals/schematic_format.md, "The front end").
+# (proposals/done/schematic_format.md, "The front end").
 SCHEMATIC_KINDS = {
     ".schi": struct(
         noun = "drawn schematic",
@@ -195,7 +195,7 @@ def shared_module_problems(name, schematic, parameters_type, children, found):
     depends on it, as two would both declare `<stem>.py`, which Bazel
     refuses. The module imports one class of parameters and one generator
     for each child, so the later block's `parameters_type` and `children`
-    are the first's (proposals/schematic_format.md, "The build").
+    are the first's (proposals/done/schematic_format.md, "The build").
 
     Args:
       name: The later block's name.
@@ -267,7 +267,7 @@ def script_circuit_actions(ctx, info, pdk, parameters, pdk_descriptor, front_end
     finish's, `LedareScriptCircuit`, writes the circuit and the images of
     its nets from them, the file, the PDK's descriptor and the children's
     circuits (proposals/done/procedural_schematics.md, "The actions";
-    proposals/schematic_format.md, "The build").
+    proposals/done/schematic_format.md, "The build").
 
     Args:
       ctx: The context of `name_<pdk>_schematic_circuit`, whose name, without

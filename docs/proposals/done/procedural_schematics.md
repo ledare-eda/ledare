@@ -441,8 +441,8 @@ its own beside the host's ([Step 7 in detail](#step-7-in-detail)).
    front end and the host share, into a crate of their own, and 2b is the host
    ([Step 2 in detail](#step-2-in-detail)). Built: 2a, the crate now
    `file_format`, in `ledare/file_format/` (renamed by
-   [schematic_format.md](../schematic_format.md), step 1); 2b, the host, the
-   crate `procedural_schematic` and its program `script_declarations`, in
+   [schematic_format.md](schematic_format.md), step 1); 2b, the host, the crate
+   `procedural_schematic` and its program `script_declarations`, in
    `ledare/schematic/procedural/`.
 
 3. **The finish in Python and the `Generator` of a script,** with a fixture in
@@ -558,7 +558,7 @@ crate and program, and their fixtures. Step 1's crate and 2a come before 2b.
 The host reads a block's parameters as Stick's front end reads them, and renders
 its errors as the front end renders its diagnostics. Both move out of
 `stick_frontend` into a crate of their own, now `file_format`, in
-`ledare/file_format/` (renamed by [schematic_format.md](../schematic_format.md),
+`ledare/file_format/` (renamed by [schematic_format.md](schematic_format.md),
 step 1), which Stick's front end and the host depend on, and which depends on
 neither, nor on Ruff's parser or the `starlark` crate:
 
@@ -1694,8 +1694,8 @@ what the layout and sign-off read (`speed_critical`, `resistance_critical`,
   lower case, `end_dummies`, which is its class's name in snake case, with the
   class's name, `EndDummies`, the source of a group that its word states: the
   one table that a preset's `without` and `electrical` and a group's `kind`
-  read. Since step 2c of [schematic_format.md](../schematic_format.md), it is
-  the vocabulary's, `schematic_words::GROUP_WORDS`, which the finish reads.
+  read. Since step 2c of [schematic_format.md](schematic_format.md), it is the
+  vocabulary's, `schematic_words::GROUP_WORDS`, which the finish reads.
 - `expand(&DeclaredIntent) -> Result<Vec<Sourced>, Refused>`, each intent with
   its source, a `&'static str`, the preset's word or its class's name,
   `CommonCentroid`, as Python's carries it:
@@ -1728,7 +1728,7 @@ what the layout and sign-off read (`speed_critical`, `resistance_critical`,
 These are the only constructor checks and normalizations that the arms reach:
 the other intents' classes take their values as given. `describe` and
 `EffectiveIntent` stay Python's; `dummy_switch_size` did too, until step 2d of
-[schematic_format.md](../schematic_format.md) made it a word of the shared
+[schematic_format.md](schematic_format.md) made it a word of the shared
 vocabulary, `schematic_words`, whose Rust a test holds to the Python's.
 
 **Symmetry, exclusions and images (7c).**
@@ -2465,10 +2465,13 @@ parity and its finish change ([Step 7 in detail](#step-7-in-detail)).
   decisions.md's "Python for block code, ..." cites, and blocks.md's "A block's
   schematic is a script or Python's, never both, ..." too; in schematics.md,
   "Schematic intents compose through `intents=`" (a script states them with its
-  words, and `Netlist`'s `add_intents` is the Python of fixtures and benches),
-  "ASCII drawings for hand-designed cells, ..." (a block's schematic is one of
-  the two) and "A drawing may be a function of the parameters, ..." (the
-  alternative rejected is a script).
+  words, and `Netlist`'s `add_intents` is the Python of fixtures and benches;
+  since retitled "Schematic intents compose through the schematic's one list of
+  them, ..."), "ASCII drawings for hand-designed cells, ..." (a block's
+  schematic is one of the two) and "A drawing may be a function of the
+  parameters, ..." (the alternative rejected is a script; since folded into "A
+  schematic's parts that some variants lack are entries with a `when`, ...", by
+  [schematic_format.md](schematic_format.md)'s step 8).
 - Step 7, 7a:
   [decisions/schematics.md](../../decisions/schematics.md#circuits-and-drawings)
   gains an entry: the circuit's library is Python's and Rust's, the crates
