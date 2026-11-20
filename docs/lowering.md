@@ -1305,13 +1305,14 @@ under an `m2` strip of `vss` that keeps them from the well, and both quads kept
 clear (`clear`). Its [README](../blocks/ota/README.md#layout-2) gives its
 results against the unchanged spec.
 
-The [folded cascode](../blocks/folded_cascode/folded_cascode_layout.py) routes
-fifteen rows from one picture on gf180mcuD, its three pairs of nets that cross
-the axis each crossing on four tracks in the channel where its contacts are, and
-its supplies' straps as wide as their current asks (`width`). It is the largest
-picture: its lowering takes a few seconds, and deriving its gaps, in 19
-lowerings, about 10 s. Its [README](../blocks/folded_cascode/README.md#layout)
-gives its results against the unchanged spec.
+The [folded cascode](../blocks/folded_cascode/folded_cascode.stk) routes fifteen
+rows from its stick diagram on gf180mcuD, since its port from its picture, its
+three pairs of nets that cross the axis each crossing on four tracks in the
+channel where its contacts are, and its supplies' straps as wide as their
+current asks (`width`). It is the largest diagram: its one lowering, which
+derives its gaps, takes about 60 s. Its
+[README](../blocks/folded_cascode/README.md#layout) gives its results against
+the unchanged spec.
 
 The voltage divider's procedural layout routes on passive terminals
 ([voltage_divider.stk.star](../blocks/voltage_divider/voltage_divider.stk.star),

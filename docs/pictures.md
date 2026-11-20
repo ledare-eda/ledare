@@ -11,11 +11,11 @@ routing construction (see [lowering.md](lowering.md)).
 placed rows (its things and spatial orders), and `draw` lowers that as a
 diagram's or a script's ([lowering.md](lowering.md)). Block code imports them
 from `ledare.layout.routing.pictures`. The blocks drawn so far are the examples:
-`blocks/{folded_cascode,resistor_preamp}/*_layout.py`; the mirror bank's, the
-first ported, the buck stage's, the current DAC's, the power switch's, the
-current mirror's, the preamplifier's, the OTA's, the inverter's, the Miller
-OTA's, the voltage divider's, the StrongARM's, the double tail's and the
-low-offset OTA's draw from their stick diagrams
+`blocks/resistor_preamp/resistor_preamp_layout.py`; the mirror bank's, the first
+ported, the buck stage's, the current DAC's, the power switch's, the current
+mirror's, the preamplifier's, the OTA's, the inverter's, the Miller OTA's, the
+voltage divider's, the StrongARM's, the double tail's, the low-offset OTA's and
+the folded cascode's draw from their stick diagrams
 ([proposals/stick_blocks.md](proposals/stick_blocks.md)). The design and its
 history are in [proposals/routing_pictures.md](proposals/routing_pictures.md).
 

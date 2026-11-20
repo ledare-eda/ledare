@@ -52,7 +52,7 @@ supply (`nb`, `pb`). The ports are `vdd`, `vss`, `inp`, `inn`, `out` and
   as the bench of data does; and at the switch no solver action reran
   ([proposals/done/measurements.md](../../docs/proposals/done/measurements.md),
   step 6).
-- `folded_cascode_layout.py`: the layout (see below).
+- `folded_cascode.stk`: the layout, its stick diagram (see below).
 
 The block has parameters for gf180mcuD only: on sky130A, no sizes that were
 tried pass both the offset limit, over the spec's 50 samples, and the phase
@@ -370,6 +370,60 @@ sizes were tried for that range.
 
 ## Layout
 
+### The stick diagram
+
+The block draws from `folded_cascode.stk` (proposals/stick_blocks.md, step 5),
+which writes the rows and the routing that its picture drew, the constructions
+that the sections below describe. Its cell is **40.74 × 93.715 µm (3818 µm²)**,
+4.2 % smaller than the picture's 40.74 × 97.81 µm (3985 µm²): the lowering,
+which derives the rows' gaps in its one solve, packs them nearer. Before layout
+the spec's figures are unchanged but for the gradients' (within 0.3 %), which
+read the fingers' places, and after layout each is within 0.2 % of the
+picture's, the seven that the block lists (`postlayout`) still short by as much.
+The sign-off's ratings are unchanged, its route end pads (DMF.5) leaving 88
+landings without a pad where the picture left 68, and the symmetry test's
+nearest point is 44 % of its tolerance, where the picture's was 61 %.
+
+**What it writes beyond the picture:**
+
+- **Each crossing's outer tracks mirrored.** Each of the three crossings, `p1`
+  and `p2` between the mirror and the PMOS cascodes, the folding nodes below the
+  lower sink row's tracks and the inputs below the input pair, is a half turn
+  (`half_turn(..., within = [pc3, pc0])` and so on), and on each of its outer
+  tracks one net's wire runs from its column to a step column and the other's
+  from a free end to its own. Each outer track is its own mirror image across
+  the axis, as the picture drew it, which the diagram states with a `mirror_x`
+  over each alone (`within = [fc3, fc3]` and so on), pairing the nets' columns
+  and leaving the steps out. Without them the lowering stood the free ends where
+  it chose, and the capacitances between `f1` and `ibias` and between `f2` and
+  `ibias`, whose diode track stands above `fc3`, came 86.2 % of the symmetry
+  test's tolerance apart; with them 24.5 % (the picture's 12.4 %), and `p1`'s
+  and `p2`'s to `vdd` 14.8 % rather than 24.1 %.
+- **Its finger counts required.** Its `require`s refuse the finger counts that
+  it isn't drawn for, as the picture's layout did (`drawable`): it accesses the
+  quads' and the mirror's drains place by place and states its single cuts at
+  those counts' contacts.
+
+**What it no longer states:**
+
+- **The 244 vias' two cuts.** The picture's layout stated two cuts at 244 vias,
+  82 along x and 162 along y, the values that its solve chose with every via
+  open before the rows' latch-up distance was a step of the solve's (Single
+  cuts, below). The diagram leaves them to the lowering: without them every
+  connection but those that it states single still holds two cuts, the
+  electromigration test's worst is 0.93 of its limit as before, and the matching
+  test's groups meet and fall short of the same rules. A diagram could state
+  every one at its join: a contact or gate strap within a set by nested parts'
+  `cuts` (`inner(outer(contacts(...), n), cuts = "two_y")`), a column's landing
+  on a track or a rail by `via(column, cuts = "two_x")`; it leaves them to the
+  lowering because nothing measured needs them.
+- **Four nets' single cuts.** `pb`'s four via1s, `inn`'s and `inp`'s four via2s
+  at their pins, and `bp`'s two via1s and two via2s by the tail row, which the
+  picture needed one cut at, take two in the same cell (Single cuts).
+
+The sections below, but Single cuts, describe the picture that it replaced; the
+picture's letters (N, Q, L ...) name its columns, and git keeps it.
+
 ### The picture wanted
 
 Before trying the rows engine, from layout principles (Hastings, *The Art of
@@ -479,12 +533,11 @@ centroid `M9 M10 | M10 M9`, as the rows engine did, and a first draft drew the
 mirror as a cross-coupled quad in two rows instead, 10.1 µm taller; the four
 places of ABBA BAAB draw (finding 2).
 
-`folded_cascode_layout.py` places these rows natively and routes them from a
-routing picture ([pictures.md](../../docs/pictures.md)), as every block's
-default layout is where pictures can draw it
-([decisions/blocks.md](../../docs/decisions/blocks.md), "All blocks"). The rows
-engine drew the same rows before (git keeps its layout); the picture keeps its
-rows, and its pins but for a second strap of `ibias` (9 pins, where the rows
+The picture's layout placed these rows natively and routed them from a routing
+picture ([pictures.md](../../docs/pictures.md)), until the stick diagram
+replaced it (The stick diagram, above), which places and routes them alike. The
+rows engine drew the same rows before (git keeps its layout); the picture kept
+its rows, and its pins but for a second strap of `ibias` (9 pins, where the rows
 engine drew 8), and routes them so:
 
 - **Pins.** Each port's pin is a strap over the cell's height, as the rows
@@ -513,14 +566,14 @@ engine drew 8), and routes them so:
   its side's column; the mirror's drains are accessed one by one alike (gap 20
   of [the proposal](../../docs/proposals/routing_pictures.md)). So the picture
   is drawn for the parameter file's finger counts of the input pair, the sinks,
-  the mirror and the bias devices, which the layout checks before it places the
-  rows (`drawable`).
+  the mirror and the bias devices, which the layout checked before it placed the
+  rows (`drawable`), and the diagram is too (its `require`s).
 - **Widths.** `vdd`'s and `vss`'s wires from `m2` up, their straps and the two
   tracks that collect sources, are 0.90 µm wide (`supply_width`, `width(...)` in
-  the picture), for the current that one strap and its vias may carry (finding
-  6).
-- **Gaps.** The gaps between the rows are `auto`: the lowering derives each, the
-  least that the picture draws in, 410, 5985, 390, 540, 2680, 320, 1165, 250,
+  the picture, `width` in the diagram), for the current that one strap and its
+  vias may carry (finding 6).
+- **Gaps.** The gaps between the rows were `auto`: the lowering derived each,
+  the least that the picture drew in, 410, 5985, 390, 540, 2680, 320, 1165, 250,
   5810, 1665, 2765, 650, 410 and 1105 nm from the top. It places the rows again
   twice to get there: `auto` costs 19 lowerings here, the longest a few seconds
   each, about 10 s in all on a quiet machine (178 s before gap 21 of the
@@ -538,13 +591,15 @@ engine drew 8), and routes them so:
 
 ### Critique
 
-The layout is 40.74 × 91.795 µm on gf180mcuD (3740 µm²; 3376 µm² when the
-picture replaced the rows engine's 40.74 × 85.16 µm, 3469 µm², before two cuts
-by default and the vias that keep one cut stated by name, "Single cuts"), and
-passes DRC, LVS and the symmetry test. The picture draws the parameter file's
-finger counts only, so the closest sizes on sky130A (see sky130A), whose input
-pair has 20 fingers, aren't drawn; their numbers below are of the rows engine's
-layout.
+The picture's layout was 40.74 × 97.81 µm on gf180mcuD (3985 µm²) when the stick
+diagram replaced it, whose cell is 40.74 × 93.715 µm (3818 µm²; The stick
+diagram, above), and the figures of this section are the picture's where they
+don't say otherwise (3740 µm² at an earlier count, and 3376 µm² when the picture
+replaced the rows engine's 40.74 × 85.16 µm, 3469 µm², before two cuts by
+default and the vias that keep one cut stated by name, "Single cuts"); both pass
+DRC, LVS and the symmetry test. Both draw the parameter file's finger counts
+only, so the closest sizes on sky130A (see sky130A), whose input pair has 20
+fingers, aren't drawn; their numbers below are of the rows engine's layout.
 
 **Symmetry.** None of the 3958 parasitics that the symmetry test compares
 differs from its mirror image's. It doesn't compare `x` with `out`, which have
@@ -610,27 +665,32 @@ it. Aspect ratio 2.3. See findings 3 and 7.
 
 ### Single cuts
 
-The parameters name the vias that keep one cut (`single_cuts`'s `at`,
-[lowering.md, Single cuts](../../docs/lowering.md#single-cuts)), each that the
-lowering finds no room for a second cut at, and every other connection holds
-two:
+The stick diagram states the connections that keep one cut (`cuts = "one"` at
+its joins, and `single_cuts` of two nets whole,
+[stick_format.md, Stating a choice](../../docs/stick_format.md#stating-a-choice)),
+and every other connection holds two; the sign-off accepts each with its reason
+(BUILD.bazel, `_REDUNDANT_CUT_DECLINES`), each measured on the diagram's cell
+with its second cuts drawn, which the lowering then finds room for:
 
-- four of `f1`'s and four of `f2`'s on the folding nodes' tracks in the upper
-  sink row, two via1s at y = 41.70 µm and two via2s at 41.70 and 42.37 µm of
-  each, which stand between native pins that the rows fix or whose second cuts
-  contradict the routing's constraints;
-- a via1 of `p1` and of `p2` by the axis, at y = 68.92 µm, whose second cut's
-  pads can't be proven apart from the shapes beside them, and, with those two
-  cuts, two via2s each of `ibias`, `inn` and `inp`, which stand between native
-  pins;
-- `pb`'s four via1s, two of `tail`'s, and, with `tail`'s two cuts, `bp`'s two
-  accesses, whose pads can't be proven apart; and `bp`'s two via2s at the tail
-  row's drains (`drain0+1`), between native pins, once every other via takes
-  two.
+- two via1s and two via2s each of `f1` and `f2` on the folding nodes' tracks in
+  the upper sink row: with two cuts the cell is 260 nm taller;
+- `ibias`'s two via2s on the bias track: 410 nm taller;
+- `tail`'s two via1s on quad2's collector: 185 nm taller;
+- a via1 of `p1` and of `p2` by the axis, at the PMOS cascodes' innermost
+  contacts: with two cuts the solve finds no room at one of `p1`'s, which then
+  keeps one cut where its mirror image takes two;
+- `nb` whole, whose bias stack's fingers are too narrow for two contacts, and
+  `vss` whole: with its connections left to the lowering the cell is 60 nm
+  taller.
 
-`nb` and `vss` keep theirs stated whole: their single cuts include the rows'
-contacts, which no statement of vias names. Measured on gf180mcuD (!332),
-against the six nets stated whole, as main had them:
+The picture needed one cut at four nets' more, which take two in the diagram's
+cell, the same cell: `pb`'s four via1s, `inn`'s and `inp`'s four via2s at their
+pins, and `bp`'s two via1s and two via2s by the tail row. So the sign-off
+accepts 35 single cuts, where the picture's 47.
+
+The picture's layout stated its single cuts in the parameters (`single_cuts`,
+since reserved), by the vias' names in its picture. Measured on gf180mcuD
+(!332), against the six nets stated whole, as main had them:
 
 |  | Stated whole | Stated by vias |
 | -- | -- | -- |
@@ -650,14 +710,14 @@ and accepted 113, at 261 solves; the draw's cost is framework_feedback.md's
 solves").
 
 Since the lowering chooses the vias' cuts and the rows' gaps in one solve (step
-3 of proposals/lowering.md), the layout states two things more (`cut_statements`
-in folded_cascode_layout.py):
+3 of proposals/lowering.md), the picture's layout stated two things more
+(`cut_statements` in its module):
 
 - `inn`'s and `inp`'s m2 may stand at the least space (`least_spaces`): the
   input pair's gate accesses on quad1, two groups of two via1s, hold their
   second cuts only so, which the lowering's passes before that step drew without
   a statement (the 4 pairs of "Relaxed metal space"); without it the solve keeps
-  them one cut each;
+  them one cut each, and the diagram states it too;
 - two cuts at each of the 244 vias whose cuts the solve chooses, as it stood
   them with every via open before the rows' latch-up distance was a step of the
   solve's, 82 along x and 162 along y (`ALONG_X`, `ALONG_Y`, `two_cuts`), so
@@ -670,8 +730,14 @@ rows, ..."). Open, it then takes 21 of the 244 vias the other way, 71 along x
 and 173 along y, and draws the cell 1.775 µm taller, 3871 rather than 3798 µm²,
 with 120 of its landings left without an end pad rather than 108, its worst tap
 distance 0.86 of 20 µm rather than 0.75, and its systematic offset and its mean
-offset's 95 % bound, which it accepts, each 2 µV worse after layout. The layout
-keeps the rooms that its solve chose before, which draw the cell as it was.
+offset's 95 % bound, which it accepts, each 2 µV worse after layout. The
+picture's layout kept the rooms that its solve chose before, which drew the cell
+as it was. The diagram states none of them: its cell, 40.74 × 93.715 µm, is
+smaller than either, and without them the sign-off accepts no single cut beyond
+those that it states, the electromigration test's worst is 0.93 of its limit as
+before, and the symmetry and matching tests meet and fall short of the same
+rules; its landings without an end pad are 88, where the picture's were 68 (The
+stick diagram, above).
 
 Measured on gf180mcuD in one process, the CPU time of the layout's draw, the
 lowering counting each connection by its vias' rooms, with the pads' line ends:
@@ -690,10 +756,12 @@ statements, which the redundant cuts' check would fail.
 
 The lowering keeps the room of DMF.5's end pads at its vias' cuts on `m2` and up
 ([decisions](../../docs/decisions/routing.md#routing-statements), "The lowering
-keeps the room of the end pad ..."). `cut_statements` states `no_end_pads` for
-`f1`'s and `f2`'s `m2`: their collectors end facing each other between the NMOS
-cascodes' contacts, whose native pin windows fix the collectors' end vias, with
-no room for either end's pad; G13 found none there before either.
+keeps the room of the end pad ..."). The diagram states `no_end_pads` at the
+ends of `f1`'s and `f2`'s `m2` collectors that face each other
+(`at = [f1_end, f2_end]`), as the picture's layout did at its vias: their
+collectors end facing each other between the NMOS cascodes' contacts, whose
+native pin windows fix the collectors' end vias, with no room for either end's
+pad; G13 found none there before either.
 
 ## Matching
 
@@ -709,9 +777,9 @@ declare their groups at the levels their targets ask for" in
   picture wanted"), and the spec holds it to 1 % of the full scale;
 - the sinks with their diode, MB1, M3 and M4, moderate: each sink is
   `sink_ratio` units of MB1, a ratio that sets the sinks' current against the
-  tail's (see Design, "Tail and sinks of the same current"), and the picture
-  puts MB1 at the sinks' centroid along x, in the same orientation, at the ends
-  of the lower sink row, where the sinks' dummies would be;
+  tail's (see Design, "Tail and sinks of the same current"), and the layout puts
+  MB1 at the sinks' centroid along x, in the same orientation, at the ends of
+  the lower sink row, where the sinks' dummies would be;
 - the tail's side of that balance, MB1 and MB2, and MB3 and M0, moderate too:
   MB2, a copy of MB1, feeds the tail's diode MB3, and M0 is `tail_ratio` units
   of MB3, so the tail's current is `ibias` times MB2's ratio to MB1 times M0's
@@ -735,12 +803,12 @@ group falls short of are those that `known_violations` in `BUILD.bazel` lists):
 
 | Group | Level | Meets | Falls short of |
 | -- | -- | -- | -- |
-| M1, M2 | precise | minimal | dummies, no unrelated conductors (18.5 % of each one's gate area) |
-| M3, M4 | precise | minimal | dummies, no unrelated conductors (11.7 %) |
-| M9, M10 | precise | minimal | dummies, no unrelated conductors (22.3 and 21.9 %) |
-| MB1, M3, M4 | moderate | minimal | interdigitation (centroids 3.29 µm apart along y, 0.50 of the group's extent there), dummies, same diffusion lengths (174 % apart), same metal (17.3 % of each sink's gate area, none of MB1's), same wiring (on `vss`, MB1's sources 8.22 ohms a finger against the sinks' 5.42, 34.1 % apart; on `ibias`, 29.4 %) |
-| MB1, MB2 | moderate | minimal | interdigitation (centroids 12.2 µm apart along y, all of the group's extent there), dummies, same diffusion lengths (29.8 % apart), same wiring (on `vss`, MB1's 8.22 ohms a finger against MB2's 6.82, 17.1 %; on `ibias`, 14.1 %) |
-| MB3, M0 | moderate | minimal | dummies, same diffusion lengths (139 % apart), same wiring (on `vdd`, MB3's sources 6.94 ohms a finger against M0's 5.63, 18.8 %) |
+| M1, M2 | precise | minimal | dummies, no unrelated conductors (13.7 % of each one's gate area, under `m3` of `ibias`, `vdd` and `vss`) |
+| M3, M4 | precise | minimal | dummies, no unrelated conductors (8.67 %, under `m3` of `bp`, `inn`, `inp`, `out`, `vdd` and `x`) |
+| M9, M10 | precise | minimal | dummies, no unrelated conductors (12.1 % each, under `m3` of `ibias` and `vss`) |
+| MB1, M3, M4 | moderate | minimal | interdigitation (centroids 3.93 µm apart along y, 0.50 of the group's extent there, 7.87 µm), dummies, same diffusion lengths (174 % apart), same metal (14.6 % of each sink's gate area, none of MB1's), same wiring (on `vss`, MB1's sources 8.33 ohms a finger against the sinks' 5.52, 33.7 % apart; on `ibias`, 29.4 % in the picture's layout) |
+| MB1, MB2 | moderate | minimal | interdigitation (centroids 14.4 µm apart along y, all of the group's extent there), dummies, same diffusion lengths (29.8 % apart), same wiring (on `vss`, MB1's 8.33 ohms a finger against MB2's 6.52, 21.7 %; on `ibias`, 14.1 % in the picture's layout) |
+| MB3, M0 | moderate | minimal | dummies, same diffusion lengths (139 % apart), same wiring (on `vdd`, MB3's sources 7.13 ohms a finger against M0's 5.79, 18.8 %) |
 | M5, M6; M7, M8 | minimal | minimal |  |
 | MB1, MB6; MB3, MB4 | minimal | minimal |  |
 
@@ -753,39 +821,42 @@ dummy at each end of every row, the input pair, the sinks, their diode's group
 and the mirror would meet the dummies rule, for a wider cell (8 % larger in the
 rows engine's layout), and the rows that end on `bpc` and `ibias` would need
 their dummies' gates routed to `vss`. And the ports' straps over the cell's
-height run over their gates near the axis: `ibias`'s, `vdd`'s and `vss`'s, 0.90
-µm wide (finding 6), and the inputs', and so do `x`'s and `out`'s columns, over
-the input pair and the sinks too, and `bnc`'s over the sinks: 18.5, 11.7 and
-22.3 % of the input pair's, the sinks' and the mirror's gate area at 0.56 µm
-long (Results), 17, 11.7 and 18.5 % at 0.5 µm. At 0.5 µm with the supplies at
-their least width they covered 8.2, 7.3 and 11 %, against 14.7, 8.5 and 7.25 %
-in the rows engine's layout, whose folding nodes' columns ran up over the quads
-to cross above the top row. The picture could stand the straps beside the rows
-and state the rows clear (`clear(...)`, which it checks), for a wider cell and
-pins that no parent asks for there; only another picture could try that, as this
-one draws the parameter file's sizes only, and the spec after layout would have
-to show it worth it. So the layout allows other nets' conductors over the three
-groups' gates (`allow_unrelated_conductors`, `unrelated_statements`, with
-BUILD.bazel's `_QUAD_METAL` as the reason), which the lowering would otherwise
-keep off them within MP.10's 1 %: the quad's `vss` trunk, 0.9 µm wide, crosses
-the input pair's band and fits between none of its gates, so no layout of this
-picture keeps it off. The matching test measures the groups as before, and the
-known violations record their shortfall. With Ledare's estimate of gf180mcuD's
-stress, a dummy at each end of every row, or two, measured by lengthening the
-end fingers' diffusion as they would, leave the gains, the mean offset and the
-settling short after layout ([Results](#results)), so the layout draws none.
+height run over their gates near the axis, and the columns that cross the sinks'
+rows over theirs: in the diagram's layout, `m3` of `ibias`, `vdd` and `vss`
+covers 13.7 % of each input's gate area, the supplies' straps 0.90 µm wide
+(finding 6); of `bp`, `inn`, `inp`, `out`, `vdd` and `x` 8.67 % of each sink's;
+and of `ibias` and `vss` 12.1 % of each of the mirror's members'. In the
+picture's layout `x`'s and `out`'s columns crossed the input pair too, and
+`bnc`'s the sinks: 18.5, 11.7 and 22.3 % of the input pair's, the sinks' and the
+mirror's gate area at 0.56 µm long (Results), 17, 11.7 and 18.5 % at 0.5 µm, and
+at 0.5 µm with the supplies at their least width 8.2, 7.3 and 11 %, against
+14.7, 8.5 and 7.25 % in the rows engine's layout, whose folding nodes' columns
+ran up over the quads to cross above the top row. The diagram could stand the
+straps beside the rows and state the rows clear (`clear(...)`, which it checks),
+for a wider cell and pins that no parent asks for there; only another diagram
+could try that, as this one draws the parameter file's sizes only, and the spec
+after layout would have to show it worth it. So the layout allows other nets'
+conductors over the three groups' gates (`allow_unrelated_conductors` in
+`folded_cascode.stk`, with BUILD.bazel's `_QUAD_METAL` naming the shortfall),
+which the lowering would otherwise keep off them within MP.10's 1 %: `vss`'s
+strap, 0.9 µm wide, crosses the input pair's and the mirror's bands and fits
+between none of their gates, so no layout of these rows keeps it off. The
+matching test measures the groups as before, and the known violations record
+their shortfall. With Ledare's estimate of gf180mcuD's stress, a dummy at each
+end of every row, or two, measured by lengthening the end fingers' diffusion as
+they would, leave the gains, the mean offset and the settling short after layout
+([Results](#results)), so the layout draws none.
 
 MB1's two fingers stand at the ends of the lower sink row, where the picture
 wanted puts them, as the sinks' dummies and at their centroid along x. But both
-are in one of the sinks' two rows, so MB1's centroid is 3.25 µm from the sinks'
-along y, half the group's extent there; they end the row's diffusion, so their
-stress term, 1/(SA + L/2) + 1/(SB + L/2), is 1.09 per µm against the sinks'
-0.212; the columns over the sinks' array cover 17.3 % of the sinks' gate area
-and miss MB1, and the same share for MB1 can't hold
-(`same_metal("MB1", "M3", "M4", coverage="equal")`, which the lowering refuses),
-as no column reaches MB1's gates while each of the 16 that cross the sinks' rows
-covers 0.28 µm or more of M4's gates' length where it can stand; and nothing
-stands at the upper sink row's ends.
+are in one of the sinks' two rows, so MB1's centroid is 3.93 µm from the sinks'
+along y, half the group's extent there, 7.87 µm; they end the row's diffusion,
+so their stress term, 1/(SA + L/2) + 1/(SB + L/2), is 1.09 per µm against the
+sinks' 0.212; the columns over the sinks' array cover 14.6 % of the sinks' gate
+area and miss MB1, and the same share for MB1 can't hold
+(`same_metal("MB1", "M3", "M4", coverage="equal")`, which the lowering refused
+on the picture), as no column reaches MB1's gates, at the row's ends; and
+nothing stands at the upper sink row's ends.
 
 MB2 is in the NMOS cascodes' row with MB6, above the upper sink row and the tap
 row over MB1's: at the lower sink row's ends beside MB1 they made the cell 48.1
@@ -795,10 +866,10 @@ alike but placed apart: MB2's fingers share a run of diffusion with MB6's only,
 term of 1.47 per µm against MB1's 1.09). The tracks that join MB6's drain to
 `bpc`'s column and MB2's to `bp`'s run inside the row's outline, over MB2's and
 MB6's fingers, narrower than the row's widest, where the lowering put them over
-14 % of MB2's gate area (`m2`), with nothing over MB1's; the picture states the
-same metal over the two kept off their gates
-(`same_metal("MB1", "MB2", coverage="none")`, `techniques` in
-`folded_cascode_layout.py`), so the lowering stands the tracks clear of MB2's
+14 % of MB2's gate area (`m2`) in the picture's layout before the statement,
+with nothing over MB1's; the diagram states the same metal over the two kept off
+their gates (`same_metal(["MB1", "MB2"], coverage = "none")` in
+`folded_cascode.stk`), so the lowering stands the tracks clear of MB2's
 channels, at no cost of area, and the two meet the same metal. The tail's diode
 MB3 is at M0's centroid, a finger at each end of the tail's row, in the same
 orientation, so the two meet interdigitation and the current direction. But
@@ -813,18 +884,18 @@ length (Results), MB3's gate grew away from its drain contact under `bnc`'s
 column, which covered 0.24 µm of each finger's 0.56 µm, 42.9 % against 21.3 %
 (M0's all `m3`: `vss`'s straps 8.04 %, `vdd`'s 5.65 %, `ibias`'s 2.38 %, `inn`'s
 and `inp`'s 2.08 % each, `tail`'s columns 0.74 %, `x`'s and `out`'s 0.15 %
-each). So the picture states the same share of the two's gates under each metal
-(`same_metal("MB3", "M0", coverage="equal")`, `techniques` in
-`folded_cascode_layout.py`), and the lowering places the two columns for it:
-over 22.3 % of MB3's gate area against M0's 21.4 %, at no area, where the user
-accepted more within the spec's limit to follow GF180MCU's MP.5
-(decisions/blocks.md, the folded cascode's lengths). The same metal kept off
-both (`coverage="none"`) can't hold: the supplies' straps, 0.9 µm wide, fit
-between none of M0's gates, and the picture holds them over its row; wider
-straps (`supply_width`) bring M0 to 29.6 % at most, at 1.43 µm, the widest that
-draws, for 3.8 % more area, where matching MB3 would take about 2.3 µm,
-extrapolated linearly from 0.9 and 1.43 µm; and the tail's row reordered, MB3 at
-its ends, leaves it without `m3`, 0 %.
+each). So the diagram states the same share of the two's gates under each metal
+(`same_metal(["MB3", "M0"], coverage = "equal")` in `folded_cascode.stk`), and
+the lowering places the two columns for it: over 14.3 % of MB3's gate area
+against M0's 14.4 % in the diagram's layout (22.3 and 21.4 % in the picture's),
+at no area, where the user accepted more within the spec's limit to follow
+GF180MCU's MP.5 (decisions/blocks.md, the folded cascode's lengths). The same
+metal kept off both (`coverage="none"`) can't hold: the supplies' straps, 0.9 µm
+wide, fit between none of M0's gates, and the layout holds them over its row; in
+the picture's layout, wider straps (`supply_width`) bring M0 to 29.6 % at most,
+at 1.43 µm, the widest that draws, for 3.8 % more area, where matching MB3 would
+take about 2.3 µm, extrapolated linearly from 0.9 and 1.43 µm; and the tail's
+row reordered, MB3 at its ends, leaves it without `m3`, 0 %.
 
 After layout, the symmetry test (`:folded_cascode_gf180mcuD_symmetry`) compares
 the groups' members by the parasitic rules of their levels, at the typical DC
@@ -832,20 +903,20 @@ state that the spec declares (`idle` in `folded_cascode.spec`: the output where
 it idles, as its operating point's and offset's tests simulate the stage). The
 same drops are within their limits, a tenth of two units' random offset scaled
 to the members' fingers, the mirrors that set the currents nearest them: MB1's
-and MB2's sources' mean potentials on `vss` are 126 µV apart (limit 257 µV; 199
-µV in the rows engine's layout), MB3's and M0's on `vdd` 80.6 µV (limit 188 µV;
-203 µV), and the sinks' and MB1's 59.1 µV (limit 189 µV; 193 µV); the input
-pair's, the sinks' and the mirror's at most 0.072 µV. The wider supplies cut the
-drops themselves to a third (MB1's source 1.25 mV above `vss`'s pin, 3.61 mV in
-the rows engine's layout). MB1's and MB2's drops depend on how far the lower
-sink row's ground track is from the substrate's tap: with the folding nodes
-crossing between them, four tracks further apart, they were 267 µV apart, past
-the limit. The mirror M9, M10 falls short of the same coupling, which
+and MB2's sources' mean potentials on `vss` are 151 µV apart (limit 257 µV; 199
+µV in the rows engine's layout), MB3's and M0's on `vdd` 80.8 µV (limit 188 µV;
+203 µV), and the sinks' and MB1's 67.4 µV (limit 189 µV; 193 µV); the input
+pair's, the sinks' and the mirror's at most 0.05 µV. The wider supplies cut the
+drops themselves to about a third (MB1's source 1.38 mV above `vss`'s pin, 3.61
+mV in the rows engine's layout). MB1's and MB2's drops depend on how far the
+lower sink row's ground track is from the substrate's tap: with the folding
+nodes crossing between them, four tracks further apart, they were 267 µV apart,
+past the limit. The mirror M9, M10 falls short of the same coupling, which
 `known_violations` lists: `x`, the mirror's diode, is M7's drain, on M9's side,
 and has no mirror image (M8's drain is `out`), so in the channel between the
 mirror and the cascodes `x`'s track and column stand among `p1`'s, M9's drain's,
-on the left, and `out`'s among `p2`'s on the right: M9's drain couples 0.591 fF
-per finger to `x`, M10's 0.181 fF (limit 0.016 fF; 0.520 and 0.252 fF in the
+on the left, and `out`'s among `p2`'s on the right: M9's drain couples 0.808 fF
+per finger to `x`, M10's 0.214 fF (limit 0.0181 fF; 0.520 and 0.252 fF in the
 rows engine's layout). The input pair's and the sinks' coupling is left to the
 symmetry test's pairs, which find them alike.
 

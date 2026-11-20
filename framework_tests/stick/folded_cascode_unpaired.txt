@@ -1,19 +1,19 @@
 # The points that folded_cascode.stk's symmetry statements leave without an image, in the variants that pass, as stick_diagrams_test writes them.
-folded_cascode.stk:46:17: `out`'s end at the bottom edge has no image under the symmetry statement at line 284 that compares it (in folded_cascode on gf180mcuD)
+folded_cascode.stk:46:17: `out`'s end at the bottom edge has no image under the symmetry statement at line 276 that compares it (in folded_cascode on gf180mcuD)
                 out := column("out", to = ["top", "bottom"], pin = True),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-folded_cascode.stk:46:17: `out`'s end at the top edge has no image under the symmetry statement at line 284 that compares it (in folded_cascode on gf180mcuD)
+folded_cascode.stk:46:17: `out`'s end at the top edge has no image under the symmetry statement at line 276 that compares it (in folded_cascode on gf180mcuD)
                 out := column("out", to = ["top", "bottom"], pin = True),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-folded_cascode.stk:76:41: "x" at `x` on `gate` has no image under the symmetry statement at line 284 that compares it (in folded_cascode on gf180mcuD)
+folded_cascode.stk:76:41: "x" at `x` on `gate` has no image under the symmetry statement at line 276 that compares it (in folded_cascode on gf180mcuD)
                 gate := track(wire("x", x, gate(mirror, "x"))),
                                         ^
-folded_cascode.stk:76:44: "x" at `mirror`'s gate straps of "x" on `gate` has no image under the symmetry statement at line 284 that compares it (in folded_cascode on gf180mcuD)
+folded_cascode.stk:76:44: "x" at `mirror`'s gate straps of "x" on `gate` has no image under the symmetry statement at line 276 that compares it (in folded_cascode on gf180mcuD)
                 gate := track(wire("x", x, gate(mirror, "x"))),
                                            ^^^^^^^^^^^^^^^^^
-folded_cascode.stk:77:17: `mirror`'s gate straps of "x" in its left half has no image under the symmetry statement at line 284 that compares it (in folded_cascode on gf180mcuD)
+folded_cascode.stk:77:17: `mirror`'s gate straps of "x" in its left half has no image under the symmetry statement at line 276 that compares it (in folded_cascode on gf180mcuD)
                 mirror := row("M9 M10 M10 M9 | M10 M9 M9 M10", sd = "down"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-folded_cascode.stk:77:17: `mirror`'s gate straps of "x" in its right half has no image under the symmetry statement at line 284 that compares it (in folded_cascode on gf180mcuD)
+folded_cascode.stk:77:17: `mirror`'s gate straps of "x" in its right half has no image under the symmetry statement at line 276 that compares it (in folded_cascode on gf180mcuD)
                 mirror := row("M9 M10 M10 M9 | M10 M9 M9 M10", sd = "down"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

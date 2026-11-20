@@ -705,8 +705,6 @@ py_library(
         "//blocks/buffer:inverter_x3_parameters",
         "//blocks/double_tail",
         "//blocks/double_tail:double_tail_parameters",
-        "//blocks/folded_cascode:folded_cascode_library",
-        "//blocks/folded_cascode:folded_cascode_parameters",
         "//blocks/inverter",
         "//blocks/inverter:inverter_parameters",
         "//blocks/miller_ota",
@@ -782,20 +780,20 @@ py_test(
 # Rows with derived gaps draw the cells that they draw stated
 # (decisions/routing.md, "A gap between native rows is pinned, or
 # at least a value, ..."): each block's and variant's layout whose rows'
-# gaps derive (derived_gaps_test.py's LAYOUTS, which says why the folded
-# cascode's isn't among them), the current DAC's, the current mirror's,
-# the double tail's, the inverter's, the mirror bank's, the OTA's, the power switch's and the
-# preamplifier's from their stick diagrams in the test's process, and the
-# double tail's procedural layout from its script, which its arguments give,
-# drawn, then again with the gaps that its
-# lowerings reported pinned, with its rooms and open orders too, as
-# reported, and with its rooms alone; and the folded cascode's open draw
-# against its pinned one. It
-# complements //ledare/layout/routing/pictures:derived_gaps_test, on
-# Ledare's fixtures, and //ledare/... doesn't run it. Large, in five
-# shards, a group of layouts each, balanced by the draws' times, and the
-# folded cascode in a shard of its own: the groups took 70 to 100 s by
-# unittest and the folded cascode's 132 s, at a load average of 2 to 3
+# gaps derive (derived_gaps_test.py's LAYOUTS), the current DAC's, the
+# current mirror's, the double tail's, the folded cascode's, the inverter's,
+# the mirror bank's, the OTA's, the power switch's and the preamplifier's
+# from their stick diagrams in the test's process, and the double tail's
+# procedural layout from its script, which its arguments give, drawn, then
+# again with the gaps that its lowerings reported pinned, with its rooms,
+# open orders and sides too, as reported, but six sides of the folded
+# cascode's that don't reproduce pinned (`UNREPRODUCED_SIDES`), and with its
+# rooms alone. It complements
+# //ledare/layout/routing/pictures:derived_gaps_test, on Ledare's fixtures,
+# and //ledare/... doesn't run it. Large, in five shards, a group of layouts
+# each, balanced by the draws' times, the folded cascode a group of its own:
+# the groups took 70 to 100 s by unittest and the folded cascode's
+# picture's 132 s, at a load average of 2 to 3
 # (2026-11-11), which a loaded machine's slower draws, as the groups' took
 # 33 to 45 s with three draws each at a load of 20 to 23, would take past
 # medium's 300 s. See decisions/netlists_and_simulation.md, "A test's size
@@ -808,6 +806,7 @@ py_test(
         "--diagram=current_dac:$(rlocationpath //blocks/current_dac:current_dac_diagram):$(rlocationpath :current_dac_code_descriptors)",
         "--diagram=current_mirror:$(rlocationpath //blocks/current_mirror:current_mirror_diagram):$(rlocationpath :current_mirror_code_descriptors)",
         "--diagram=double_tail:$(rlocationpath //blocks/double_tail:double_tail_diagram):$(rlocationpath :double_tail_code_descriptors)",
+        "--diagram=folded_cascode:$(rlocationpath //blocks/folded_cascode:folded_cascode_diagram):$(rlocationpath :folded_cascode_code_descriptors)",
         "--diagram=inverter:$(rlocationpath //blocks/inverter:inverter_diagram):$(rlocationpath :inverter_code_descriptors)",
         "--diagram=miller_ota:$(rlocationpath //blocks/miller_ota:miller_ota_diagram):$(rlocationpath :miller_ota_code_descriptors)",
         "--diagram=mirror_bank:$(rlocationpath //blocks/mirror_bank:mirror_bank_diagram):$(rlocationpath :mirror_bank_code_descriptors)",
@@ -825,6 +824,7 @@ py_test(
     data = _DOUBLE_TAIL_SCRIPT + [
         ":current_dac_code_descriptors",
         ":current_mirror_code_descriptors",
+        ":folded_cascode_code_descriptors",
         ":inverter_code_descriptors",
         ":miller_ota_code_descriptors",
         ":mirror_bank_code_descriptors",
@@ -836,6 +836,7 @@ py_test(
         "//blocks/current_dac:current_dac_diagram",
         "//blocks/current_mirror:current_mirror_diagram",
         "//blocks/double_tail:double_tail_diagram",
+        "//blocks/folded_cascode:folded_cascode_diagram",
         "//blocks/inverter:inverter_diagram",
         "//blocks/miller_ota:miller_ota_diagram",
         "//blocks/mirror_bank:mirror_bank_diagram",
@@ -899,52 +900,40 @@ py_test(
     ],
 )
 
-# The folded cascode's picture (blocks/folded_cascode), in five shards,
-# a test class each: the expansion's (the symmetry report, and every edit
-# of a line or a column that the edit tools accept, of 783 tries), the
-# moves' (every move and swap of columns that they accept, of 22,100), the
-# block's draw (its gaps derived, auto), the relabelled picture's (drawn
-# twice at the block's gaps, stated) and the reversed names' (drawn once,
-# then its graph lowered twice). The edits are split by kind as, in one
-# shard, they set the critical path of a full run after a change to the
-# pictures library, 277 s of its 286 s. Run side by side at a load average
-# of 34 to 36 on 32 threads, the unsplit check took 448 s, and its two
-# shards 281 s (the edits of lines and columns) and 178 s (the moves and
-# swaps); at that load the draws' shards took 22 to 25 s, before two cuts
-# by default (!325), since which the block's draw takes about 160 s alone.
-# The five run side by side on 2026-11-01, at a load average of 2 to 5 on
-# 32 threads, took 140 s (the edits), 82 s (the moves), 166 s (the
-# block's draw), 116 s (the relabelled picture) and 169 s (the reversed
-# names); in a full run the block's draw took 190 s. Enormous still: in a
-# full run under a heavier load, when the current DAC's picture test took
-# 387 s rather than its usual 64 to 122 s, the longer edits' shard took
-# 470 s, half of the 900 s that a large test gets. With the block's vias
-# that keep one cut stated by name (!332), whose draw takes 1.64 times the
-# solves, a run of //ledare/... and //framework_tests/... that
-# started at a load of 8 took 163 s (the edits), 104 s (the moves), 289 s
-# (the block's draw), 91 s (the relabelled picture) and 112 s (the
-# reversed names): four times the draw's shard is 1156 s, past a large
-# test's 900 s. With the orders in the lowering's one solve (step 3 of
-# proposals/lowering.md), the block's draw took 20 to 35 s, and the three
-# draws' classes 121 s together, run beside other tests (2026-11-11),
-# which no full run has timed yet.
+# The folded cascode, which draws from its own stick diagram: the
+# counterparts on Stick of what its picture's test held
+# (folded_cascode_stick_test.py), each draw in the test's process, of its
+# diagram or of a copy changed in memory. Large: its two draws take 75 s
+# each at a low load (2026-11-20), four times which is past medium's 300 s.
+# See decisions/netlists_and_simulation.md, "A test's size is the least
+# whose timeout ...".
 py_test(
-    name = "folded_cascode_picture_test",
-    size = "enormous",
-    srcs = ["folded_cascode_picture_test.py"],
-    shard_count = 5,
+    name = "folded_cascode_stick_test",
+    size = "large",
+    srcs = ["folded_cascode_stick_test.py"],
+    args = [
+        "--diagram=$(rlocationpath //blocks/folded_cascode:folded_cascode_diagram)",
+        "--descriptors=$(rlocationpath :folded_cascode_code_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = [
+        ":folded_cascode_code_descriptors",
+        "//blocks/folded_cascode:folded_cascode_diagram",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
     deps = [
         "//blocks/folded_cascode:folded_cascode_library",
         "//blocks/folded_cascode:folded_cascode_parameters",
         "//blocks/folded_cascode:folded_cascode_py_pb2",
         "//ledare/layout",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:renaming",
-        "//ledare/layout/routing/pictures",
-        "//ledare/layout/routing/pictures:testing",
+        "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
-        "//tools/python:sharded_unittest",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -1363,60 +1352,51 @@ layout_golden_test(
     }.items()
 ]
 
-# And of the other picture layouts, the blocks' and the variants' whose
-# sizes no golden test varies, from their parameters on each PDK, given
-# here: the layout generator, blocks.<package>.<package>_layout's
-# <package>_layout, and the built parameters of <name> on each PDK, a PDK
-# a shard: the folded cascode's alone now, whose took 105 s, so it is
-# large.
-[
-    py_test(
-        name = name + "_proof_soundness_test",
-        size = size,
-        srcs = ["proof_soundness_test.py"],
-        args = ["--layout=blocks.%s.%s_layout:%s_layout" % (package, package, package)] + [
-            "--parameters-file=%s=$(rlocationpath //blocks/%s:%s_%s_parameters)" % (
-                pdk,
-                package,
-                name,
-                pdk,
-            )
-            for pdk in processes
-        ],
-        data = [
-            "//blocks/%s:%s_%s_parameters" % (package, name, pdk)
-            for pdk in processes
-        ],
-        main = "proof_soundness_test.py",
-        shard_count = len(processes),
-        deps = [
-            block,
-            "//ledare:arguments",
-            "//ledare:parameters",
-            "//ledare/layout",
-            "//ledare/layout:block_golden",
-            "//ledare/layout:cells",
-            "//ledare/layout:golden",
-            "//ledare/layout:references",
-            "//ledare/layout:statements",
-            "//ledare/layout/routing",
-            "//ledare/layout/routing:ir",
-            "//ledare/layout/routing/lowering",
-            "//ledare/layout/routing/lowering:array_conformance_py",
-            "//ledare/pdk",
-            "//tools/python:protobuf",
-            "@rules_python//python/runfiles",
-        ] + ["//ledare/pdk:" + pdk + "_descriptor" for pdk in processes],
-    )
-    for name, (package, block, processes, size) in {
-        "folded_cascode": (
-            "folded_cascode",
-            "//blocks/folded_cascode:folded_cascode_library",
-            ["gf180mcuD"],
-            "large",
-        ),
-    }.items()
-]
+# And of the folded cascode, drawn from its stick diagram in the test's
+# process, from its parameters on gf180mcuD, as the power switch's below:
+# its arguments are its block's reference to its diagram and its
+# parameters, as a golden test's rule writes them of a block
+# (`rules_for_tests.golden_arguments`), no golden file read, of its
+# library, as the block is known to fail after layout. Large: its
+# picture's took 105 s, and its diagram's draw takes 75 s alone
+# (2026-11-20).
+rules_for_tests.golden_arguments(
+    name = "folded_cascode_proof_soundness_arguments",
+    testonly = True,
+    block = "//blocks/folded_cascode:folded_cascode_library",
+    processes = ["gf180mcuD"],
+    source = "",
+    tags = ["manual"],
+    target = "//framework_tests:folded_cascode_proof_soundness_test",
+)
+
+py_test(
+    name = "folded_cascode_proof_soundness_test",
+    size = "large",
+    srcs = ["proof_soundness_test.py"],
+    args = ["@$(rlocationpath :folded_cascode_proof_soundness_arguments)"],
+    data = [":folded_cascode_proof_soundness_arguments"],
+    main = "proof_soundness_test.py",
+    deps = [
+        "//blocks/folded_cascode:folded_cascode_library",
+        "//ledare:arguments",
+        "//ledare:parameters",
+        "//ledare/layout",
+        "//ledare/layout:block_golden",
+        "//ledare/layout:cells",
+        "//ledare/layout:golden",
+        "//ledare/layout:references",
+        "//ledare/layout:statements",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:ir",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/routing/lowering:array_conformance_py",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
 
 # And of the power switch, drawn from its stick diagram in the test's
 # process, from its parameters on each PDK, a PDK a shard, as the buck
@@ -1701,12 +1681,6 @@ check_arguments_test(
 # Each picture layout's explanation on every PDK, as its block's
 # `<block>_picture_explain` binary prints it.
 picture_explain_test(
-    name = "folded_cascode_picture_explain_test",
-    layout_py = "folded_cascode_layout:folded_cascode_layout",
-    parameters = "//blocks/folded_cascode:folded_cascode_parameters",
-)
-
-picture_explain_test(
     name = "resistor_preamp_picture_explain_test",
     layout_py = "resistor_preamp_layout:resistor_preamp_layout",
     parameters = "//blocks/resistor_preamp:resistor_preamp_parameters",
@@ -1952,6 +1926,7 @@ _STICK_FILES = {
     "current_dac": "//blocks/current_dac:current_dac_diagram",
     "current_mirror": "//blocks/current_mirror:current_mirror_diagram",
     "double_tail": "//blocks/double_tail:double_tail_diagram",
+    "folded_cascode": "//blocks/folded_cascode:folded_cascode_diagram",
     "inverter": "//blocks/inverter:inverter_diagram",
     "miller_ota": "//blocks/miller_ota:miller_ota_diagram",
     "mirror_bank": "//blocks/mirror_bank:mirror_bank_diagram",
@@ -1970,7 +1945,7 @@ _STICK_FILES = {
 _STICK_PICTURE_BLOCKS = [
     block
     for block in _STICK_DIAGRAMS
-    if block not in ("buck_stage", "current_dac", "current_mirror", "double_tail", "inverter", "miller_ota", "mirror_bank", "ota", "ota_low_offset", "power_switch", "preamp", "strongarm", "voltage_divider")
+    if block not in ("buck_stage", "current_dac", "current_mirror", "double_tail", "folded_cascode", "inverter", "miller_ota", "mirror_bank", "ota", "ota_low_offset", "power_switch", "preamp", "strongarm", "voltage_divider")
 ]
 
 # The package of each diagram's block that another package than its
@@ -2279,8 +2254,6 @@ py_test(
         if block in _STICK_PICTURE_BLOCKS
     ],
     deps = [
-        "//blocks/folded_cascode:folded_cascode_library",
-        "//blocks/folded_cascode:folded_cascode_parameters",
         "//blocks/miller_ota",
         "//blocks/miller_ota:miller_ota_parameters",
         "//blocks/strongarm",

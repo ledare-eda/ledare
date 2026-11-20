@@ -310,8 +310,8 @@ against their blocks.
    1. the current DAC and the buck stage, ported in parallel;
    2. the StrongARM and the folded cascode, once a wire's joins on parts of a
       set state their single cuts at some contacts of a set (stick_format.md,
-      "Joins on parts"), which their diagrams in `framework_tests/stick/` now
-      write;
+      "Joins on parts"), which their diagrams in `framework_tests/stick/` wrote;
+      both done;
    3. the voltage divider, after a small change that lets `cuts` reach a strap's
       landing on a rail, for its single cut at vss's landing on gf180mcuD; its
       authored variants are a block of their own, `voltage_divider_procedural`,
@@ -700,6 +700,44 @@ against their blocks.
      left the comparisons with its Python, and the normal form's test took the
      resistor preamplifier's picture, which it draws itself, as no diagram gives
      it, for the ten cases that used the low-offset OTA's.
+
+   - Built, the folded cascode: `blocks/folded_cascode/folded_cascode.stk`,
+     moved from `framework_tests/stick/`, as the block's `layout`, its layout
+     module and `picture_explain` gone, and its parameters' single cuts, which
+     the diagram states, the field reserved. It keeps what the Python stated
+     beside its picture: the supplies' width, the two same metals, the inputs'
+     least spaces, the per-via `no_end_pads` (above), the unrelated conductors
+     that it allows, its single cuts, and the finger counts that it is drawn
+     for, the picture's `drawable`, as `require`s. It states each crossing's
+     outer tracks their own mirror images, a `mirror_x` over each alone, which
+     the picture's drawing held without a statement, as the preamplifier's and
+     the Miller OTA's do: without them the capacitances between f1 and ibias and
+     between f2 and ibias came 86 % of the symmetry test's tolerance apart, with
+     them 24.5 % (decisions/blocks.md, "The folded cascode draws from its stick
+     diagram, ..."). It states none of the picture's 244 vias' two cuts, which
+     pinned a solve's choices on the picture's graph: without them every
+     connection but those stated single still holds two cuts, electromigration's
+     worst stays 0.93 of its limit, and the symmetry and matching tests meet and
+     fall short of the same rules. Of its single cuts, pb's, the inputs' at
+     their pins and bp's take two cuts in the same cell and go, 12 of 47; the
+     others stay, each reason re-measured on the diagram's cell (f1's and f2's,
+     ibias's, the tail's and vss's each make it 60 to 410 nm taller, and p1's
+     and p2's leave one of p1's single where p2's takes two). Its cell is 4.2 %
+     smaller (3818 µm²); its checks and its spec pass with the same shortfalls
+     and ratings, each figure after layout within 0.2 % of the picture's,
+     gf180mcuD's DMF.5 end pads leaving 88 landings without a pad where the
+     picture left 68, and its MR gives the tables. No block places it.
+     `folded_cascode_stick_test` holds the counterparts of its picture's test
+     (its rows, the gaps that its one lowering derives, each crossing's outer
+     tracks mirrored, labels renamed drawing the same cell), its layout test its
+     pins and the parameters that it refuses, `stick_diagrams_test` its unpaired
+     points, and `derived_gaps_test` and its proof's soundness test draw it from
+     its diagram, the former leaving out of the pins that it states six sides
+     that the lowering's draw pass chose and that don't reproduce pinned
+     (decisions/routing.md, the sides' entry), pending the lowering's design
+     study of its staged solves; it left the comparisons with its Python, and
+     the normal form's test took the resistor preamplifier's picture for the six
+     cases that used its picture.
 
 6. **Reports in the diagram's names,** after lowering.md's step 6: each open
    choice's value, and the conflicts, by the diagram's labels and places.

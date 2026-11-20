@@ -39,7 +39,14 @@ from unittest import mock
 from python.runfiles import runfiles
 
 from framework_tests import stick_layouts
-from framework_tests.stick_pictures import EXPECTED, Asked, picture, said, sort_out
+from framework_tests.stick_pictures import (
+    EXPECTED,
+    Asked,
+    Difference,
+    picture,
+    said,
+    sort_out,
+)
 from ledare.layout.layout import Layout, Routed, order
 from ledare.layout.routing.graph import (
     Boundary,
@@ -228,16 +235,26 @@ def _unstacked(request: Request, name: str, middle: str) -> Request:
 
 class NormalFormTest(unittest.TestCase):
     def test_a_single_cut_at_one_via_fewer_differs(self) -> None:
-        label = "folded_cascode on gf180mcuD"
-        asked = _picture(label)
-        for via in ("sink1.f1.sd.access.5.via", "sink1.f2.sd.access.2.via"):
+        # No picture left states a single cut at some of a net's vias (the
+        # resistor preamplifier states vss's whole), so the case states one
+        # on its request, at two of inp's vias, and takes one of them away.
+        label = _RESISTOR_PREAMP
+        named = sorted(
+            n.name
+            for n in _picture(label).request.graph.nodes
+            if isinstance(n, Via) and ".inp." in n.name
+        )[:2]
+        self.assertEqual(len(named), 2)
+
+        def single(request: Request) -> Request:
+            return dataclasses.replace(
+                request,
+                stated=(*request.stated, SingleCuts(("inp",), why="", at=tuple(named))),
+            )
+
+        asked = _changed(_picture(label), single)
+        for via in named:
             with self.subTest(via):
-                self.assertTrue(
-                    any(
-                        isinstance(s, SingleCuts) and via in s.at
-                        for s in asked.request.stated
-                    )
-                )
 
                 def without(request: Request, via: str = via) -> Request:
                     return dataclasses.replace(
@@ -283,17 +300,14 @@ class NormalFormTest(unittest.TestCase):
         self.assertNotEqual(_said(label, _changed(asked, moved)), _said(label, asked))
 
     def test_one_of_two_like_exports_fewer_differs(self) -> None:
-        # The folded cascode's ibias, exported at the top on columns O and P.
-        for label, net, segment in (
-            ("folded_cascode on gf180mcuD", "ibias", "wire.P."),
-        ):
+        # The resistor preamplifier's vdd, exported on a strap each side of
+        # the axis, the left one taken away.
+        for label, net in ((_RESISTOR_PREAMP, "vdd"),):
             with self.subTest(label):
                 asked = _picture(label)
-                (export,) = [
-                    e
-                    for e in asked.request.graph.exports
-                    if e.net == net and e.segment.startswith(segment)
-                ]
+                exports = [e for e in asked.request.graph.exports if e.net == net]
+                self.assertEqual(len(exports), 2)
+                export = exports[0]
 
                 def without(request: Request, export: object = export) -> Request:
                     return _graph(
@@ -391,7 +405,7 @@ class NormalFormTest(unittest.TestCase):
         )
 
     def test_pins_placed_after_the_lowering_are_captured(self) -> None:
-        # The folded cascode's parameters state no pin's place, so its
+        # The resistor preamplifier's parameters state no pin's place, so its
         # request carries none; a place stated after the lowering is one that
         # `finish` checks. No picture left declares a port's edge, which
         # `pins_at` asks of a port that it places, so that check is left out
@@ -399,11 +413,11 @@ class NormalFormTest(unittest.TestCase):
         # parameters' pins alone (a block whose parameters state them gives
         # them to `pins_at` as stated, which its generator holds after it
         # draws).
-        label = "folded_cascode on gf180mcuD"
+        label = _RESISTOR_PREAMP
         asked = _picture(label)
         self.assertEqual(asked.outside.pin_positions, ())
         stated = dict(asked.request.placed.pin_positions)
-        self.assertNotIn("out", stated)
+        self.assertNotIn("outp", stated)
         pins = [EdgePin(port=port, at=nm(at)) for port, at in stated.items()]
         with (
             mock.patch("ledare.layout.layout.parameters_pins_field", return_value=None),
@@ -411,11 +425,11 @@ class NormalFormTest(unittest.TestCase):
         ):
             placed = _drawn_after(
                 label,
-                lambda layout: layout.pins_at([*pins, EdgePin(port="out", at=nm(0))]),
+                lambda layout: layout.pins_at([*pins, EdgePin(port="outp", at=nm(0))]),
             )
         self.assertEqual(
             _said(label, placed) - _said(label, asked),
-            {"after the request pin out at 0"},
+            {"after the request pin outp at 0"},
         )
 
     def test_a_substrate_tie_drawn_after_the_lowering_is_captured(self) -> None:
@@ -449,10 +463,10 @@ class NormalFormTest(unittest.TestCase):
     def test_a_difference_pinned_for_one_pdk_is_unexplained_on_another(
         self,
     ) -> None:
-        # Two cuts along x at a via, which EXPECTED pins for the folded
-        # cascode on gf180mcuD alone ("its two cuts"), stated on the
-        # resistor preamplifier on sky130A, at the first via of its
-        # picture's graph.
+        # Two cuts along x at a via, which a kind made here pins for the
+        # resistor preamplifier on gf180mcuD alone, as EXPECTED pins none
+        # now, stated on it on sky130A, at the first via of its picture's
+        # graph.
         label = _RESISTOR_PREAMP
         asked = _picture(label)
         via = next(n.name for n in asked.request.graph.nodes if isinstance(n, Via))
@@ -465,22 +479,32 @@ class NormalFormTest(unittest.TestCase):
 
         added = _said(label, _changed(asked, cut)) - _said(label, asked)
         self.assertEqual(len(added), 1)
+        expected = (
+            *EXPECTED,
+            Difference(
+                "its two cuts",
+                "Two cuts stated on gf180mcuD alone.",
+                ("resistor_preamp on gf180mcuD",),
+                picture=(r"states two_cuts along [xy] at via of .+",),
+            ),
+        )
         self.assertEqual(
-            sort_out(label, added, (), EXPECTED).unexplained,
+            sort_out(label, added, (), expected).unexplained,
             tuple(f"picture: {line}" for line in sorted(added)),
         )
-        explained = sort_out("folded_cascode on gf180mcuD", added, (), EXPECTED)
+        explained = sort_out("resistor_preamp on gf180mcuD", added, (), expected)
         self.assertEqual(explained.unexplained, ())
         self.assertEqual(list(explained.pinned), ["its two cuts"])
 
     def test_a_segment_split_in_two_reads_alike(self) -> None:
-        for label, segment in (
-            # The folded cascode's export of ibias on column P, its run the
-            # same.
-            ("folded_cascode on gf180mcuD", "wire.P.top-bias"),
-        ):
+        # The resistor preamplifier's exported segments of vdd's straps, each
+        # split, its run the same.
+        label = _RESISTOR_PREAMP
+        asked = _picture(label)
+        segments = [e.segment for e in asked.request.graph.exports if e.net == "vdd"]
+        self.assertTrue(segments)
+        for segment in segments:
             with self.subTest(segment):
-                asked = _picture(label)
                 self.assertEqual(
                     _said(
                         label,
@@ -490,7 +514,7 @@ class NormalFormTest(unittest.TestCase):
                 )
 
     def test_renamed_graph_names_read_alike(self) -> None:
-        for label in ("folded_cascode on gf180mcuD", _RESISTOR_PREAMP):
+        for label in (_RESISTOR_PREAMP,):
             with self.subTest(label):
                 asked = _picture(label)
                 self.assertEqual(

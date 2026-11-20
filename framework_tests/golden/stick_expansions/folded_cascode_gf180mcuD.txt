@@ -5728,6 +5728,24 @@ correspondences:
     p1_step@t_p1_p2 ~ p2_step@t_p1_p2_2
     p2_right@t_p1_p2 ~ p1_left@t_p1_p2_2
     t_p1_p2.p2.left ~ t_p1_p2_2.p1.right
+  mirror_x(nets = {"p1": "p2"}, columns = {p2_left: p1_right}, within = [pc3, pc3]): mirror_x about mirror.p1.sd.1, mirror.p2.sd.8
+    p2_left@pc3 ~ p1_right@pc3
+    p1_step@pc3 ~ pc3.p2.right
+  mirror_x(nets = {"p1": "p2"}, columns = {p2_left: p1_right}, within = [pc0, pc0]): mirror_x about mirror.p1.sd.1, mirror.p2.sd.8
+    p2_left@pc0 ~ p1_right@pc0
+    p2_step@pc0 ~ pc0.p1.left
+  mirror_x(nets = {"inp": "inn"}, columns = {inn_pin: inp_pin}, within = [ic3, ic3]): mirror_x about mirror.vdd.sd.9, mirror.vdd.sd.17
+    inn_pin@ic3 ~ inp_pin@ic3
+    inp_step@ic3 ~ ic3.inn.right
+  mirror_x(nets = {"inp": "inn"}, columns = {inn_pin: inp_pin}, within = [ic0, ic0]): mirror_x about mirror.vdd.sd.9, mirror.vdd.sd.17
+    inn_pin@ic0 ~ inp_pin@ic0
+    inn_step@ic0 ~ ic0.inp.left
+  mirror_x(nets = {"f1": "f2"}, columns = {f1_left: f2_right}, within = [fc3, fc3]): mirror_x about mirror.vdd.sd.9, mirror.vdd.sd.17
+    f1_left@fc3 ~ f2_right@fc3
+    f2_step@fc3 ~ fc3.f1.right
+  mirror_x(nets = {"f1": "f2"}, columns = {f1_left: f2_right}, within = [fc0, fc0]): mirror_x about mirror.vdd.sd.9, mirror.vdd.sd.17
+    f1_left@fc0 ~ f2_right@fc0
+    f1_step@fc0 ~ fc0.f2.left
   half_turn(nets = {"f1": "f2"}, columns = {f2_left: f1_right, f1_left: f2_right, f1_step: f2_step}, within = [fc3, fc0]): half_turn about mirror.vdd.sd.9, mirror.vdd.sd.17, free in y
     f1_left@fc3 ~ f2_right@fc0
     f2_step@fc3 ~ f1_step@fc0
@@ -5964,19 +5982,15 @@ statements:
   same metal [MB3, M0] coverage equal
   least spaces of [inn, inp] on [m2]: the input pair's gate accesses' second cuts, on quad1, fit only at the least space from the metal beside them
   no end pads of [f1, f2] on [m2] at [fold.f1/ncas.f1.sd.16.via, fold.f2/ncas.f2.sd.17.via]: f1's and f2's m2 collectors end facing each other between the NMOS cascodes' contacts, with no room for their end pads
-  allow unrelated conductors [M1, M2]: the ports' straps over the cell's height stand near the axis, over the quads' and the mirror's gates (ibias's, vdd's and vss's, 0.90 um wide, and the inputs'), and so do x's and out's columns, over the input pair and the sinks too, and bnc's over the sinks; vss's strap fits between none of their gates, and standing the straps beside the rows would make the cell wider, with pins that no parent asks for there
-  allow unrelated conductors [M3, M4]: the ports' straps over the cell's height stand near the axis, over the quads' and the mirror's gates (ibias's, vdd's and vss's, 0.90 um wide, and the inputs'), and so do x's and out's columns, over the input pair and the sinks too, and bnc's over the sinks; vss's strap fits between none of their gates, and standing the straps beside the rows would make the cell wider, with pins that no parent asks for there
-  allow unrelated conductors [M9, M10]: the ports' straps over the cell's height stand near the axis, over the quads' and the mirror's gates (ibias's, vdd's and vss's, 0.90 um wide, and the inputs'), and so do x's and out's columns, over the input pair and the sinks too, and bnc's over the sinks; vss's strap fits between none of their gates, and standing the straps beside the rows would make the cell wider, with pins that no parent asks for there
+  allow unrelated conductors [M1, M2]: the ports' straps over the cell's height stand near the axis, ibias's, vdd's and vss's over the input pair's gates, the supplies' 0.90 um wide; vss's strap fits between none of their gates, and standing the straps beside the rows would make the cell wider, with pins that no parent asks for there
+  allow unrelated conductors [M3, M4]: the columns of bp, the inputs, out, vdd and x stand near the axis and cross the sinks' rows over their gates; standing them beside the rows would make the cell wider, with pins that no parent asks for there
+  allow unrelated conductors [M9, M10]: the ports' straps over the cell's height stand near the axis, ibias's and vss's over the mirror's gates, vss's 0.90 um wide, which fits between none of them; standing the straps beside the rows would make the cell wider, with pins that no parent asks for there
   single cuts [p1] at [casp.p1/pcas.p1.sd.16.via]: the block's stick diagram states it; the block's BUILD gives the reason
   single cuts [p2] at [casp.p2/pcas.p2.sd.17.via]: the block's stick diagram states it; the block's BUILD gives the reason
-  single cuts [pb] at [t_pb_pcas.pb/pcas.pb.sd.22.via, t_pb_pcas.pb/pcas.pb.sd.23.via, t_pb_pcas.pb/pcas.pb.sd.24.via, t_pb_pcas.pb/pcas.pb.sd.25.via]: the block's stick diagram states it; the block's BUILD gives the reason
   single cuts [ibias] at [ibias_left@bias, ibias_right@bias]: the block's stick diagram states it; the block's BUILD gives the reason
   single cuts [f1] at [f1_left@t_f1_f2_sink1, f1_right@t_f2_f1_sink1, t_f2_f1_sink1.f1/sink1.f1.sd.5.via, t_f2_f1_sink1.f1/sink1.f1.sd.6.via]: the block's stick diagram states it; the block's BUILD gives the reason
   single cuts [f2] at [f2_left@t_f2_f1_sink1, f2_right@t_f1_f2_sink1, t_f2_f1_sink1.f2/sink1.f2.sd.7.via, t_f2_f1_sink1.f2/sink1.f2.sd.8.via]: the block's stick diagram states it; the block's BUILD gives the reason
-  single cuts [inn] at [inn_pin@t_inn_inp_quad2, inn_pin@t_inp_inn_quad1]: the block's stick diagram states it; the block's BUILD gives the reason
-  single cuts [inp] at [inp_pin@t_inn_inp_quad2, inp_pin@t_inp_inn_quad1]: the block's stick diagram states it; the block's BUILD gives the reason
   single cuts [tail] at [tail2.tail/quad2.tail.sd.18.via, tail2.tail/quad2.tail.sd.26.via]: the block's stick diagram states it; the block's BUILD gives the reason
-  single cuts [bp] at [bp_left@t_bnc_bp_tail, bp_right@t_bnc_bp_tail, t_bnc_bp_tail.bp.bp_left/tail.bp.sd.5.via, t_bnc_bp_tail.bp.tail.right/tail.bp.sd.6.via]: the block's stick diagram states it; the block's BUILD gives the reason
 provenance:
   inn_pin.top: folded_cascode.stk:29:17: the end of `inn_pin` at the cell's top edge
   inn_pin.bottom: folded_cascode.stk:29:17: the end of `inn_pin` at the cell's bottom edge
@@ -6420,8 +6434,8 @@ provenance:
   quad1.inp.gate.2: folded_cascode.stk:218:33: one of `quad1`'s gate straps of "inp" in its left half
   t_inp_inn_quad1.inp.quad1.left.gate/quad1.inp.gate.2.via: folded_cascode.stk:218:33: the via of the wire of "inp" on `t_inp_inn_quad1` over one of `quad1`'s gate straps of "inp" in its left half
   inp_left@t_inp_inn_quad1: folded_cascode.stk:218:59: the via where `inp_left` joins the wire of "inp" on `t_inp_inn_quad1`
-  quad1.inn.gate.0: folded_cascode.stk:219:61: one of `quad1`'s gate straps of "inn" in its left half
-  t_inp_inn_quad1.inn.inn_pin/quad1.inn.gate.0.via: folded_cascode.stk:219:61: the via of the wire of "inn" on `t_inp_inn_quad1` over one of `quad1`'s gate straps of "inn" in its left half
+  quad1.inn.gate.0: folded_cascode.stk:219:42: one of `quad1`'s gate straps of "inn" in its left half
+  t_inp_inn_quad1.inn.inn_pin/quad1.inn.gate.0.via: folded_cascode.stk:219:42: the via of the wire of "inn" on `t_inp_inn_quad1` over one of `quad1`'s gate straps of "inn" in its left half
   inn_pin@t_inp_inn_quad1: folded_cascode.stk:219:33: the via where `inn_pin` joins the wire of "inn" on `t_inp_inn_quad1`
   quad1.inp.gate.3: folded_cascode.stk:220:33: one of `quad1`'s gate straps of "inp" in its right half
   t_inp_inn_quad1.inp.quad1.right.gate/quad1.inp.gate.3.via: folded_cascode.stk:220:33: the via of the wire of "inp" on `t_inp_inn_quad1` over one of `quad1`'s gate straps of "inp" in its right half
@@ -6488,8 +6502,8 @@ provenance:
   quad2.inn.gate.0: folded_cascode.stk:248:33: one of `quad2`'s gate straps of "inn" in its left half
   t_inn_inp_quad2.inn/quad2.inn.gate.0.via: folded_cascode.stk:248:33: the via of the wire of "inn" on `t_inn_inp_quad2` over one of `quad2`'s gate straps of "inn" in its left half
   inn_pin@t_inn_inp_quad2: folded_cascode.stk:248:59: the via where `inn_pin` joins the wire of "inn" on `t_inn_inp_quad2`
-  quad2.inp.gate.3: folded_cascode.stk:249:61: one of `quad2`'s gate straps of "inp" in its right half
-  t_inn_inp_quad2.inp/quad2.inp.gate.3.via: folded_cascode.stk:249:61: the via of the wire of "inp" on `t_inn_inp_quad2` over one of `quad2`'s gate straps of "inp" in its right half
+  quad2.inp.gate.3: folded_cascode.stk:249:42: one of `quad2`'s gate straps of "inp" in its right half
+  t_inn_inp_quad2.inp/quad2.inp.gate.3.via: folded_cascode.stk:249:42: the via of the wire of "inp" on `t_inn_inp_quad2` over one of `quad2`'s gate straps of "inp" in its right half
   inp_pin@t_inn_inp_quad2: folded_cascode.stk:249:33: the via where `inp_pin` joins the wire of "inp" on `t_inn_inp_quad2`
   quad2.inp.gate.2: folded_cascode.stk:252:43: one of `quad2`'s gate straps of "inp" in its left half
   t_inp_inn_quad2.inp/quad2.inp.gate.2.via: folded_cascode.stk:252:43: the via of the wire of "inp" on `t_inp_inn_quad2` over one of `quad2`'s gate straps of "inp" in its left half
@@ -6558,49 +6572,49 @@ provenance:
   tail.bnc.sd.3: folded_cascode.stk:268:33: one of `tail`'s contacts of "bnc" in its left half
   t_bnc_bp_tail.bnc.tail.left/tail.bnc.sd.3.via: folded_cascode.stk:268:33: the via of the wire of "bnc" on `t_bnc_bp_tail` over one of `tail`'s contacts of "bnc" in its left half
   bnc_left@t_bnc_bp_tail: folded_cascode.stk:268:62: the via where `bnc_left` joins the wire of "bnc" on `t_bnc_bp_tail`
-  tail.bp.sd.5: folded_cascode.stk:272:25: one of `tail`'s contacts of "bp" in its left half
-  t_bnc_bp_tail.bp.bp_left/tail.bp.sd.5.via: folded_cascode.stk:272:25: the via of the wire of "bp" on `t_bnc_bp_tail` over one of `tail`'s contacts of "bp" in its left half
-  bp_left@t_bnc_bp_tail: folded_cascode.stk:271:25: the via where `bp_left` joins the wire of "bp" on `t_bnc_bp_tail`
-  tail.bp.sd.6: folded_cascode.stk:276:25: one of `tail`'s contacts of "bp" in its right half
-  t_bnc_bp_tail.bp.tail.right/tail.bp.sd.6.via: folded_cascode.stk:276:25: the via of the wire of "bp" on `t_bnc_bp_tail` over one of `tail`'s contacts of "bp" in its right half
-  bp_right@t_bnc_bp_tail: folded_cascode.stk:277:25: the via where `bp_right` joins the wire of "bp" on `t_bnc_bp_tail`
-  tail.bnc.sd.4: folded_cascode.stk:279:44: one of `tail`'s contacts of "bnc" in its right half
-  t_bnc_bp_tail.bnc.bnc_right/tail.bnc.sd.4.via: folded_cascode.stk:279:44: the via of the wire of "bnc" on `t_bnc_bp_tail` over one of `tail`'s contacts of "bnc" in its right half
-  bnc_right@t_bnc_bp_tail: folded_cascode.stk:279:33: the via where `bnc_right` joins the wire of "bnc" on `t_bnc_bp_tail`
-  tail.vdd.sd.19: folded_cascode.stk:281:40: one of `tail`'s contacts of "vdd"
-  vdd_bot/tail.vdd.sd.19: folded_cascode.stk:281:40: the pin of `vdd_bot` where one of `tail`'s contacts of "vdd" is strapped to it
-  tail.vdd.sd.20: folded_cascode.stk:281:40: one of `tail`'s contacts of "vdd"
-  vdd_bot/tail.vdd.sd.20: folded_cascode.stk:281:40: the pin of `vdd_bot` where one of `tail`'s contacts of "vdd" is strapped to it
-  tail.vdd.sd.21: folded_cascode.stk:281:40: one of `tail`'s contacts of "vdd"
-  vdd_bot/tail.vdd.sd.21: folded_cascode.stk:281:40: the pin of `vdd_bot` where one of `tail`'s contacts of "vdd" is strapped to it
-  tail.vdd.sd.22: folded_cascode.stk:281:40: one of `tail`'s contacts of "vdd"
-  vdd_bot/tail.vdd.sd.22: folded_cascode.stk:281:40: the pin of `vdd_bot` where one of `tail`'s contacts of "vdd" is strapped to it
-  tail.vdd.sd.23: folded_cascode.stk:281:40: one of `tail`'s contacts of "vdd"
-  vdd_bot/tail.vdd.sd.23: folded_cascode.stk:281:40: the pin of `vdd_bot` where one of `tail`'s contacts of "vdd" is strapped to it
-  tail.vdd.sd.24: folded_cascode.stk:281:40: one of `tail`'s contacts of "vdd"
-  vdd_bot/tail.vdd.sd.24: folded_cascode.stk:281:40: the pin of `vdd_bot` where one of `tail`'s contacts of "vdd" is strapped to it
-  tail.vdd.sd.25: folded_cascode.stk:281:40: one of `tail`'s contacts of "vdd"
-  vdd_bot/tail.vdd.sd.25: folded_cascode.stk:281:40: the pin of `vdd_bot` where one of `tail`'s contacts of "vdd" is strapped to it
-  tail.vdd.sd.26: folded_cascode.stk:281:40: one of `tail`'s contacts of "vdd"
-  vdd_bot/tail.vdd.sd.26: folded_cascode.stk:281:40: the pin of `vdd_bot` where one of `tail`'s contacts of "vdd" is strapped to it
-  tail.vdd.sd.27: folded_cascode.stk:281:40: one of `tail`'s contacts of "vdd"
-  vdd_bot/tail.vdd.sd.27: folded_cascode.stk:281:40: the pin of `vdd_bot` where one of `tail`'s contacts of "vdd" is strapped to it
-  tail.vdd.sd.28: folded_cascode.stk:281:40: one of `tail`'s contacts of "vdd"
-  vdd_bot/tail.vdd.sd.28: folded_cascode.stk:281:40: the pin of `vdd_bot` where one of `tail`'s contacts of "vdd" is strapped to it
-  tail.vdd.sd.29: folded_cascode.stk:281:40: one of `tail`'s contacts of "vdd"
-  vdd_bot/tail.vdd.sd.29: folded_cascode.stk:281:40: the pin of `vdd_bot` where one of `tail`'s contacts of "vdd" is strapped to it
-  tail.vdd.sd.30: folded_cascode.stk:281:40: one of `tail`'s contacts of "vdd"
-  vdd_bot/tail.vdd.sd.30: folded_cascode.stk:281:40: the pin of `vdd_bot` where one of `tail`'s contacts of "vdd" is strapped to it
-  tail.vdd.sd.31: folded_cascode.stk:281:40: one of `tail`'s contacts of "vdd"
-  vdd_bot/tail.vdd.sd.31: folded_cascode.stk:281:40: the pin of `vdd_bot` where one of `tail`'s contacts of "vdd" is strapped to it
-  tail.vdd.sd.32: folded_cascode.stk:281:40: one of `tail`'s contacts of "vdd"
-  vdd_bot/tail.vdd.sd.32: folded_cascode.stk:281:40: the pin of `vdd_bot` where one of `tail`'s contacts of "vdd" is strapped to it
-  tail.vdd.sd.33: folded_cascode.stk:281:40: one of `tail`'s contacts of "vdd"
-  vdd_bot/tail.vdd.sd.33: folded_cascode.stk:281:40: the pin of `vdd_bot` where one of `tail`'s contacts of "vdd" is strapped to it
-  vdd_left@vdd_bot.pin: folded_cascode.stk:281:63: the pin of `vdd_bot` where `vdd_left` lands on `vdd_bot`
-  vdd_left@vdd_bot: folded_cascode.stk:281:63: the via where `vdd_left` lands on `vdd_bot`
-  vdd_right@vdd_bot.pin: folded_cascode.stk:281:73: the pin of `vdd_bot` where `vdd_right` lands on `vdd_bot`
-  vdd_right@vdd_bot: folded_cascode.stk:281:73: the via where `vdd_right` lands on `vdd_bot`
+  tail.bp.sd.5: folded_cascode.stk:269:41: one of `tail`'s contacts of "bp" in its left half
+  t_bnc_bp_tail.bp.bp_left/tail.bp.sd.5.via: folded_cascode.stk:269:41: the via of the wire of "bp" on `t_bnc_bp_tail` over one of `tail`'s contacts of "bp" in its left half
+  bp_left@t_bnc_bp_tail: folded_cascode.stk:269:32: the via where `bp_left` joins the wire of "bp" on `t_bnc_bp_tail`
+  tail.bp.sd.6: folded_cascode.stk:270:32: one of `tail`'s contacts of "bp" in its right half
+  t_bnc_bp_tail.bp.tail.right/tail.bp.sd.6.via: folded_cascode.stk:270:32: the via of the wire of "bp" on `t_bnc_bp_tail` over one of `tail`'s contacts of "bp" in its right half
+  bp_right@t_bnc_bp_tail: folded_cascode.stk:270:61: the via where `bp_right` joins the wire of "bp" on `t_bnc_bp_tail`
+  tail.bnc.sd.4: folded_cascode.stk:271:44: one of `tail`'s contacts of "bnc" in its right half
+  t_bnc_bp_tail.bnc.bnc_right/tail.bnc.sd.4.via: folded_cascode.stk:271:44: the via of the wire of "bnc" on `t_bnc_bp_tail` over one of `tail`'s contacts of "bnc" in its right half
+  bnc_right@t_bnc_bp_tail: folded_cascode.stk:271:33: the via where `bnc_right` joins the wire of "bnc" on `t_bnc_bp_tail`
+  tail.vdd.sd.19: folded_cascode.stk:273:40: one of `tail`'s contacts of "vdd"
+  vdd_bot/tail.vdd.sd.19: folded_cascode.stk:273:40: the pin of `vdd_bot` where one of `tail`'s contacts of "vdd" is strapped to it
+  tail.vdd.sd.20: folded_cascode.stk:273:40: one of `tail`'s contacts of "vdd"
+  vdd_bot/tail.vdd.sd.20: folded_cascode.stk:273:40: the pin of `vdd_bot` where one of `tail`'s contacts of "vdd" is strapped to it
+  tail.vdd.sd.21: folded_cascode.stk:273:40: one of `tail`'s contacts of "vdd"
+  vdd_bot/tail.vdd.sd.21: folded_cascode.stk:273:40: the pin of `vdd_bot` where one of `tail`'s contacts of "vdd" is strapped to it
+  tail.vdd.sd.22: folded_cascode.stk:273:40: one of `tail`'s contacts of "vdd"
+  vdd_bot/tail.vdd.sd.22: folded_cascode.stk:273:40: the pin of `vdd_bot` where one of `tail`'s contacts of "vdd" is strapped to it
+  tail.vdd.sd.23: folded_cascode.stk:273:40: one of `tail`'s contacts of "vdd"
+  vdd_bot/tail.vdd.sd.23: folded_cascode.stk:273:40: the pin of `vdd_bot` where one of `tail`'s contacts of "vdd" is strapped to it
+  tail.vdd.sd.24: folded_cascode.stk:273:40: one of `tail`'s contacts of "vdd"
+  vdd_bot/tail.vdd.sd.24: folded_cascode.stk:273:40: the pin of `vdd_bot` where one of `tail`'s contacts of "vdd" is strapped to it
+  tail.vdd.sd.25: folded_cascode.stk:273:40: one of `tail`'s contacts of "vdd"
+  vdd_bot/tail.vdd.sd.25: folded_cascode.stk:273:40: the pin of `vdd_bot` where one of `tail`'s contacts of "vdd" is strapped to it
+  tail.vdd.sd.26: folded_cascode.stk:273:40: one of `tail`'s contacts of "vdd"
+  vdd_bot/tail.vdd.sd.26: folded_cascode.stk:273:40: the pin of `vdd_bot` where one of `tail`'s contacts of "vdd" is strapped to it
+  tail.vdd.sd.27: folded_cascode.stk:273:40: one of `tail`'s contacts of "vdd"
+  vdd_bot/tail.vdd.sd.27: folded_cascode.stk:273:40: the pin of `vdd_bot` where one of `tail`'s contacts of "vdd" is strapped to it
+  tail.vdd.sd.28: folded_cascode.stk:273:40: one of `tail`'s contacts of "vdd"
+  vdd_bot/tail.vdd.sd.28: folded_cascode.stk:273:40: the pin of `vdd_bot` where one of `tail`'s contacts of "vdd" is strapped to it
+  tail.vdd.sd.29: folded_cascode.stk:273:40: one of `tail`'s contacts of "vdd"
+  vdd_bot/tail.vdd.sd.29: folded_cascode.stk:273:40: the pin of `vdd_bot` where one of `tail`'s contacts of "vdd" is strapped to it
+  tail.vdd.sd.30: folded_cascode.stk:273:40: one of `tail`'s contacts of "vdd"
+  vdd_bot/tail.vdd.sd.30: folded_cascode.stk:273:40: the pin of `vdd_bot` where one of `tail`'s contacts of "vdd" is strapped to it
+  tail.vdd.sd.31: folded_cascode.stk:273:40: one of `tail`'s contacts of "vdd"
+  vdd_bot/tail.vdd.sd.31: folded_cascode.stk:273:40: the pin of `vdd_bot` where one of `tail`'s contacts of "vdd" is strapped to it
+  tail.vdd.sd.32: folded_cascode.stk:273:40: one of `tail`'s contacts of "vdd"
+  vdd_bot/tail.vdd.sd.32: folded_cascode.stk:273:40: the pin of `vdd_bot` where one of `tail`'s contacts of "vdd" is strapped to it
+  tail.vdd.sd.33: folded_cascode.stk:273:40: one of `tail`'s contacts of "vdd"
+  vdd_bot/tail.vdd.sd.33: folded_cascode.stk:273:40: the pin of `vdd_bot` where one of `tail`'s contacts of "vdd" is strapped to it
+  vdd_left@vdd_bot.pin: folded_cascode.stk:273:63: the pin of `vdd_bot` where `vdd_left` lands on `vdd_bot`
+  vdd_left@vdd_bot: folded_cascode.stk:273:63: the via where `vdd_left` lands on `vdd_bot`
+  vdd_right@vdd_bot.pin: folded_cascode.stk:273:73: the pin of `vdd_bot` where `vdd_right` lands on `vdd_bot`
+  vdd_right@vdd_bot: folded_cascode.stk:273:73: the via where `vdd_right` lands on `vdd_bot`
   bnc_left/t_bnc_ncas_2-t_bnc_ncas: folded_cascode.stk:19:17: a piece of `bnc_left`
   bnc_left/t_bnc_bp_tail-t_bnc_ncas_2: folded_cascode.stk:19:17: a piece of `bnc_left`
   bp_left/t_bp_tail-t_bp_ncas: folded_cascode.stk:20:17: a piece of `bp_left`
@@ -7013,7 +7027,7 @@ provenance:
   t_f1_f2_quad1.f2/quad1.f2.sd.14-quad1.f2.sd.15: folded_cascode.stk:214:21: a piece of the wire of "f2" on `t_f1_f2_quad1`
   t_inp_inn_quad1.inp.quad1.left.gate/quad1.inp.gate.2.escape: folded_cascode.stk:218:33: the escape from one of `quad1`'s gate straps of "inp" in its left half to the wire of "inp" on `t_inp_inn_quad1`
   t_inp_inn_quad1.inp.quad1.left.gate/quad1.inp.gate.2-inp_left: folded_cascode.stk:218:21: a piece of the wire of "inp" on `t_inp_inn_quad1`
-  t_inp_inn_quad1.inn.inn_pin/quad1.inn.gate.0.escape: folded_cascode.stk:219:61: the escape from one of `quad1`'s gate straps of "inn" in its left half to the wire of "inn" on `t_inp_inn_quad1`
+  t_inp_inn_quad1.inn.inn_pin/quad1.inn.gate.0.escape: folded_cascode.stk:219:42: the escape from one of `quad1`'s gate straps of "inn" in its left half to the wire of "inn" on `t_inp_inn_quad1`
   t_inp_inn_quad1.inn.inn_pin/inn_pin-quad1.inn.gate.0: folded_cascode.stk:219:21: a piece of the wire of "inn" on `t_inp_inn_quad1`
   t_inp_inn_quad1.inp.quad1.right.gate/quad1.inp.gate.3.escape: folded_cascode.stk:220:33: the escape from one of `quad1`'s gate straps of "inp" in its right half to the wire of "inp" on `t_inp_inn_quad1`
   t_inp_inn_quad1.inp.quad1.right.gate/quad1.inp.gate.3-inp_pin: folded_cascode.stk:220:21: a piece of the wire of "inp" on `t_inp_inn_quad1`
@@ -7068,7 +7082,7 @@ provenance:
   t_f2_f1_quad2.f1/quad2.f1.sd.8-quad2.f1.sd.9: folded_cascode.stk:244:21: a piece of the wire of "f1" on `t_f2_f1_quad2`
   t_inn_inp_quad2.inn/quad2.inn.gate.0.escape: folded_cascode.stk:248:33: the escape from one of `quad2`'s gate straps of "inn" in its left half to the wire of "inn" on `t_inn_inp_quad2`
   t_inn_inp_quad2.inn/quad2.inn.gate.0-inn_pin: folded_cascode.stk:248:21: a piece of the wire of "inn" on `t_inn_inp_quad2`
-  t_inn_inp_quad2.inp/quad2.inp.gate.3.escape: folded_cascode.stk:249:61: the escape from one of `quad2`'s gate straps of "inp" in its right half to the wire of "inp" on `t_inn_inp_quad2`
+  t_inn_inp_quad2.inp/quad2.inp.gate.3.escape: folded_cascode.stk:249:42: the escape from one of `quad2`'s gate straps of "inp" in its right half to the wire of "inp" on `t_inn_inp_quad2`
   t_inn_inp_quad2.inp/inp_pin-quad2.inp.gate.3: folded_cascode.stk:249:21: a piece of the wire of "inp" on `t_inn_inp_quad2`
   t_inp_inn_quad2.inp/quad2.inp.gate.2.escape: folded_cascode.stk:252:43: the escape from one of `quad2`'s gate straps of "inp" in its left half to the wire of "inp" on `t_inp_inn_quad2`
   t_inp_inn_quad2.inp/inp_left-quad2.inp.gate.2: folded_cascode.stk:252:21: a piece of the wire of "inp" on `t_inp_inn_quad2`
@@ -7112,27 +7126,27 @@ provenance:
   drain0.tail/tail.tail.sd.17-tail.tail.sd.18: folded_cascode.stk:266:33: a piece of the wire of "tail" on `drain0`
   t_bnc_bp_tail.bnc.tail.left/tail.bnc.sd.3.escape: folded_cascode.stk:268:33: the escape from one of `tail`'s contacts of "bnc" in its left half to the wire of "bnc" on `t_bnc_bp_tail`
   t_bnc_bp_tail.bnc.tail.left/tail.bnc.sd.3-bnc_left: folded_cascode.stk:268:21: a piece of the wire of "bnc" on `t_bnc_bp_tail`
-  t_bnc_bp_tail.bp.bp_left/tail.bp.sd.5.escape: folded_cascode.stk:272:25: the escape from one of `tail`'s contacts of "bp" in its left half to the wire of "bp" on `t_bnc_bp_tail`
+  t_bnc_bp_tail.bp.bp_left/tail.bp.sd.5.escape: folded_cascode.stk:269:41: the escape from one of `tail`'s contacts of "bp" in its left half to the wire of "bp" on `t_bnc_bp_tail`
   t_bnc_bp_tail.bp.bp_left/bp_left-tail.bp.sd.5: folded_cascode.stk:269:21: a piece of the wire of "bp" on `t_bnc_bp_tail`
-  t_bnc_bp_tail.bp.tail.right/tail.bp.sd.6.escape: folded_cascode.stk:276:25: the escape from one of `tail`'s contacts of "bp" in its right half to the wire of "bp" on `t_bnc_bp_tail`
-  t_bnc_bp_tail.bp.tail.right/tail.bp.sd.6-bp_right: folded_cascode.stk:274:21: a piece of the wire of "bp" on `t_bnc_bp_tail`
-  t_bnc_bp_tail.bnc.bnc_right/tail.bnc.sd.4.escape: folded_cascode.stk:279:44: the escape from one of `tail`'s contacts of "bnc" in its right half to the wire of "bnc" on `t_bnc_bp_tail`
-  t_bnc_bp_tail.bnc.bnc_right/bnc_right-tail.bnc.sd.4: folded_cascode.stk:279:21: a piece of the wire of "bnc" on `t_bnc_bp_tail`
-  vdd_bot/tail.vdd.sd.19.strap: folded_cascode.stk:281:40: the strap on m1 from one of `tail`'s contacts of "vdd" to `vdd_bot`
-  vdd_bot/tail.vdd.sd.20.strap: folded_cascode.stk:281:40: the strap on m1 from one of `tail`'s contacts of "vdd" to `vdd_bot`
-  vdd_bot/tail.vdd.sd.21.strap: folded_cascode.stk:281:40: the strap on m1 from one of `tail`'s contacts of "vdd" to `vdd_bot`
-  vdd_bot/tail.vdd.sd.22.strap: folded_cascode.stk:281:40: the strap on m1 from one of `tail`'s contacts of "vdd" to `vdd_bot`
-  vdd_bot/tail.vdd.sd.23.strap: folded_cascode.stk:281:40: the strap on m1 from one of `tail`'s contacts of "vdd" to `vdd_bot`
-  vdd_bot/tail.vdd.sd.24.strap: folded_cascode.stk:281:40: the strap on m1 from one of `tail`'s contacts of "vdd" to `vdd_bot`
-  vdd_bot/tail.vdd.sd.25.strap: folded_cascode.stk:281:40: the strap on m1 from one of `tail`'s contacts of "vdd" to `vdd_bot`
-  vdd_bot/tail.vdd.sd.26.strap: folded_cascode.stk:281:40: the strap on m1 from one of `tail`'s contacts of "vdd" to `vdd_bot`
-  vdd_bot/tail.vdd.sd.27.strap: folded_cascode.stk:281:40: the strap on m1 from one of `tail`'s contacts of "vdd" to `vdd_bot`
-  vdd_bot/tail.vdd.sd.28.strap: folded_cascode.stk:281:40: the strap on m1 from one of `tail`'s contacts of "vdd" to `vdd_bot`
-  vdd_bot/tail.vdd.sd.29.strap: folded_cascode.stk:281:40: the strap on m1 from one of `tail`'s contacts of "vdd" to `vdd_bot`
-  vdd_bot/tail.vdd.sd.30.strap: folded_cascode.stk:281:40: the strap on m1 from one of `tail`'s contacts of "vdd" to `vdd_bot`
-  vdd_bot/tail.vdd.sd.31.strap: folded_cascode.stk:281:40: the strap on m1 from one of `tail`'s contacts of "vdd" to `vdd_bot`
-  vdd_bot/tail.vdd.sd.32.strap: folded_cascode.stk:281:40: the strap on m1 from one of `tail`'s contacts of "vdd" to `vdd_bot`
-  vdd_bot/tail.vdd.sd.33.strap: folded_cascode.stk:281:40: the strap on m1 from one of `tail`'s contacts of "vdd" to `vdd_bot`
+  t_bnc_bp_tail.bp.tail.right/tail.bp.sd.6.escape: folded_cascode.stk:270:32: the escape from one of `tail`'s contacts of "bp" in its right half to the wire of "bp" on `t_bnc_bp_tail`
+  t_bnc_bp_tail.bp.tail.right/tail.bp.sd.6-bp_right: folded_cascode.stk:270:21: a piece of the wire of "bp" on `t_bnc_bp_tail`
+  t_bnc_bp_tail.bnc.bnc_right/tail.bnc.sd.4.escape: folded_cascode.stk:271:44: the escape from one of `tail`'s contacts of "bnc" in its right half to the wire of "bnc" on `t_bnc_bp_tail`
+  t_bnc_bp_tail.bnc.bnc_right/bnc_right-tail.bnc.sd.4: folded_cascode.stk:271:21: a piece of the wire of "bnc" on `t_bnc_bp_tail`
+  vdd_bot/tail.vdd.sd.19.strap: folded_cascode.stk:273:40: the strap on m1 from one of `tail`'s contacts of "vdd" to `vdd_bot`
+  vdd_bot/tail.vdd.sd.20.strap: folded_cascode.stk:273:40: the strap on m1 from one of `tail`'s contacts of "vdd" to `vdd_bot`
+  vdd_bot/tail.vdd.sd.21.strap: folded_cascode.stk:273:40: the strap on m1 from one of `tail`'s contacts of "vdd" to `vdd_bot`
+  vdd_bot/tail.vdd.sd.22.strap: folded_cascode.stk:273:40: the strap on m1 from one of `tail`'s contacts of "vdd" to `vdd_bot`
+  vdd_bot/tail.vdd.sd.23.strap: folded_cascode.stk:273:40: the strap on m1 from one of `tail`'s contacts of "vdd" to `vdd_bot`
+  vdd_bot/tail.vdd.sd.24.strap: folded_cascode.stk:273:40: the strap on m1 from one of `tail`'s contacts of "vdd" to `vdd_bot`
+  vdd_bot/tail.vdd.sd.25.strap: folded_cascode.stk:273:40: the strap on m1 from one of `tail`'s contacts of "vdd" to `vdd_bot`
+  vdd_bot/tail.vdd.sd.26.strap: folded_cascode.stk:273:40: the strap on m1 from one of `tail`'s contacts of "vdd" to `vdd_bot`
+  vdd_bot/tail.vdd.sd.27.strap: folded_cascode.stk:273:40: the strap on m1 from one of `tail`'s contacts of "vdd" to `vdd_bot`
+  vdd_bot/tail.vdd.sd.28.strap: folded_cascode.stk:273:40: the strap on m1 from one of `tail`'s contacts of "vdd" to `vdd_bot`
+  vdd_bot/tail.vdd.sd.29.strap: folded_cascode.stk:273:40: the strap on m1 from one of `tail`'s contacts of "vdd" to `vdd_bot`
+  vdd_bot/tail.vdd.sd.30.strap: folded_cascode.stk:273:40: the strap on m1 from one of `tail`'s contacts of "vdd" to `vdd_bot`
+  vdd_bot/tail.vdd.sd.31.strap: folded_cascode.stk:273:40: the strap on m1 from one of `tail`'s contacts of "vdd" to `vdd_bot`
+  vdd_bot/tail.vdd.sd.32.strap: folded_cascode.stk:273:40: the strap on m1 from one of `tail`'s contacts of "vdd" to `vdd_bot`
+  vdd_bot/tail.vdd.sd.33.strap: folded_cascode.stk:273:40: the strap on m1 from one of `tail`'s contacts of "vdd" to `vdd_bot`
   gate.x/mirror.x.gate.0: folded_cascode.stk:76:44: the access from the wire of "x" on `gate` to one of `mirror`'s gate straps of "x"
   sources.vdd/mirror.vdd.sd.9: folded_cascode.stk:81:26: the access from the wire of "vdd" on `sources` to one of `mirror`'s contacts of "vdd"
   sources.vdd/mirror.vdd.sd.10: folded_cascode.stk:81:26: the access from the wire of "vdd" on `sources` to one of `mirror`'s contacts of "vdd"
@@ -7278,7 +7292,7 @@ provenance:
   t_f1_f2_quad1.f2/quad1.f2.sd.14: folded_cascode.stk:214:33: the access from the wire of "f2" on `t_f1_f2_quad1` to one of `quad1`'s contacts of "f2" in its right half
   t_f1_f2_quad1.f2/quad1.f2.sd.15: folded_cascode.stk:214:33: the access from the wire of "f2" on `t_f1_f2_quad1` to one of `quad1`'s contacts of "f2" in its right half
   t_inp_inn_quad1.inp.quad1.left.gate/quad1.inp.gate.2: folded_cascode.stk:218:33: the access from the wire of "inp" on `t_inp_inn_quad1` to one of `quad1`'s gate straps of "inp" in its left half
-  t_inp_inn_quad1.inn.inn_pin/quad1.inn.gate.0: folded_cascode.stk:219:61: the access from the wire of "inn" on `t_inp_inn_quad1` to one of `quad1`'s gate straps of "inn" in its left half
+  t_inp_inn_quad1.inn.inn_pin/quad1.inn.gate.0: folded_cascode.stk:219:42: the access from the wire of "inn" on `t_inp_inn_quad1` to one of `quad1`'s gate straps of "inn" in its left half
   t_inp_inn_quad1.inp.quad1.right.gate/quad1.inp.gate.3: folded_cascode.stk:220:33: the access from the wire of "inp" on `t_inp_inn_quad1` to one of `quad1`'s gate straps of "inp" in its right half
   t_inp_inn_quad1.inn.inn_right/quad1.inn.gate.1: folded_cascode.stk:221:44: the access from the wire of "inn" on `t_inp_inn_quad1` to one of `quad1`'s gate straps of "inn" in its right half
   tail2.tail/quad2.tail.sd.16: folded_cascode.stk:228:29: the access from the wire of "tail" on `tail2` to one of `quad2`'s contacts of "tail" in its left half
@@ -7307,7 +7321,7 @@ provenance:
   t_f2_f1_quad2.f1/quad2.f1.sd.8: folded_cascode.stk:244:33: the access from the wire of "f1" on `t_f2_f1_quad2` to one of `quad2`'s contacts of "f1" in its right half
   t_f2_f1_quad2.f1/quad2.f1.sd.9: folded_cascode.stk:244:33: the access from the wire of "f1" on `t_f2_f1_quad2` to one of `quad2`'s contacts of "f1" in its right half
   t_inn_inp_quad2.inn/quad2.inn.gate.0: folded_cascode.stk:248:33: the access from the wire of "inn" on `t_inn_inp_quad2` to one of `quad2`'s gate straps of "inn" in its left half
-  t_inn_inp_quad2.inp/quad2.inp.gate.3: folded_cascode.stk:249:61: the access from the wire of "inp" on `t_inn_inp_quad2` to one of `quad2`'s gate straps of "inp" in its right half
+  t_inn_inp_quad2.inp/quad2.inp.gate.3: folded_cascode.stk:249:42: the access from the wire of "inp" on `t_inn_inp_quad2` to one of `quad2`'s gate straps of "inp" in its right half
   t_inp_inn_quad2.inp/quad2.inp.gate.2: folded_cascode.stk:252:43: the access from the wire of "inp" on `t_inp_inn_quad2` to one of `quad2`'s gate straps of "inp" in its left half
   t_inp_inn_quad2.inn/quad2.inn.gate.1: folded_cascode.stk:253:33: the access from the wire of "inn" on `t_inp_inn_quad2` to one of `quad2`'s gate straps of "inn" in its right half
   t_bp_tail.bp/tail.bp.gate.0: folded_cascode.stk:264:48: the access from the wire of "bp" on `t_bp_tail` to one of `tail`'s gate straps of "bp"
@@ -7326,9 +7340,9 @@ provenance:
   drain0.tail/tail.tail.sd.17: folded_cascode.stk:266:47: the access from the wire of "tail" on `drain0` to one of `tail`'s contacts of "tail"
   drain0.tail/tail.tail.sd.18: folded_cascode.stk:266:47: the access from the wire of "tail" on `drain0` to one of `tail`'s contacts of "tail"
   t_bnc_bp_tail.bnc.tail.left/tail.bnc.sd.3: folded_cascode.stk:268:33: the access from the wire of "bnc" on `t_bnc_bp_tail` to one of `tail`'s contacts of "bnc" in its left half
-  t_bnc_bp_tail.bp.bp_left/tail.bp.sd.5: folded_cascode.stk:272:25: the access from the wire of "bp" on `t_bnc_bp_tail` to one of `tail`'s contacts of "bp" in its left half
-  t_bnc_bp_tail.bp.tail.right/tail.bp.sd.6: folded_cascode.stk:276:25: the access from the wire of "bp" on `t_bnc_bp_tail` to one of `tail`'s contacts of "bp" in its right half
-  t_bnc_bp_tail.bnc.bnc_right/tail.bnc.sd.4: folded_cascode.stk:279:44: the access from the wire of "bnc" on `t_bnc_bp_tail` to one of `tail`'s contacts of "bnc" in its right half
+  t_bnc_bp_tail.bp.bp_left/tail.bp.sd.5: folded_cascode.stk:269:41: the access from the wire of "bp" on `t_bnc_bp_tail` to one of `tail`'s contacts of "bp" in its left half
+  t_bnc_bp_tail.bp.tail.right/tail.bp.sd.6: folded_cascode.stk:270:32: the access from the wire of "bp" on `t_bnc_bp_tail` to one of `tail`'s contacts of "bp" in its right half
+  t_bnc_bp_tail.bnc.bnc_right/tail.bnc.sd.4: folded_cascode.stk:271:44: the access from the wire of "bnc" on `t_bnc_bp_tail` to one of `tail`'s contacts of "bnc" in its right half
   left_of(bnc_left, bp_left)/bnc_left/t_bnc_ncas_2-t_bnc_ncas/bp_left/t_bp_tail-t_bp_ncas: folded_cascode.stk:20:17: the order of `bnc_left` left of `bp_left`, as `columns` writes them and their metal on m3 overlaps in height
   left_of(bnc_left, bp_left)/bnc_left@t_bnc_bp_tail/bp_left@t_bnc_bp_tail: folded_cascode.stk:20:17: the order of `bnc_left` left of `bp_left`, as `columns` writes them and their metal on m2 overlaps in height
   left_of(bnc_left, bpc_left)/bnc_left/t_bnc_ncas_2-t_bnc_ncas/bpc_left/t_bpc_pcas-casx: folded_cascode.stk:22:17: the order of `bnc_left` left of `bpc_left`, as `columns` writes them and their metal on m3 overlaps in height
@@ -11513,13 +11527,19 @@ provenance:
   above(t_bnc_bp_tail, vdd_bot)/t_bnc_bp_tail.bp.tail.right/tail.bp.sd.6-bp_right/row.vdd_bot: folded_cascode.stk:267:17: the order of `t_bnc_bp_tail` above `vdd_bot`, the nearest band below it in `rows`
   above(tail, t_bnc_bp_tail)/row.tail/t_bnc_bp_tail.bnc.bnc_right/bnc_right-tail.bnc.sd.4: folded_cascode.stk:267:17: the order of `t_bnc_bp_tail` below `tail`, the nearest band above it in `rows`
   above(t_bnc_bp_tail, vdd_bot)/t_bnc_bp_tail.bnc.bnc_right/bnc_right-tail.bnc.sd.4/row.vdd_bot: folded_cascode.stk:267:17: the order of `t_bnc_bp_tail` above `vdd_bot`, the nearest band below it in `rows`
-  mirror_x(nets = {"f1": "f2", "p1": "p2", "inp": "inn", "x": "out"}, columns = {bnc_left: bnc_right, bp_left: bp_right, bpc_left: bpc_right, f2_left: f1_right, f1_left: f2_right, inp_left: inn_right, p1_left: p2_right, tail_left: tail_right, p2_left: p1_right, inn_pin: inp_pin, vss_left: vss_right, x: out, vdd_left: vdd_right, ibias_left: ibias_right, inp_step: inn_step, f1_step: f2_step, p2_step: p1_step}): folded_cascode.stk:284:17: the correspondence of a mirror_x
-  half_turn(nets = {"p1": "p2"}, columns = {p1_left: p2_right, p2_left: p1_right, p2_step: p1_step}, within = [pc3, pc0]): folded_cascode.stk:306:17: the correspondence of a half_turn
-  half_turn(nets = {"f1": "f2"}, columns = {f2_left: f1_right, f1_left: f2_right, f1_step: f2_step}, within = [fc3, fc0]): folded_cascode.stk:311:17: the correspondence of a half_turn
-  half_turn(nets = {"inp": "inn"}, columns = {inp_left: inn_right, inn_pin: inp_pin, inn_step: inp_step}, within = [ic3, ic0]): folded_cascode.stk:316:17: the correspondence of a half_turn
-  width(["vdd", "vss"], p().supply_width): folded_cascode.stk:325:9: the statement width(["vdd", "vss"], p().supply_width)
-  same_metal(["MB1", "MB2"], coverage = "none", why = "so that the tracks from MB6's and MB2's drains, inside the NMOS cascodes' row, stand clear of MB2's narrower fingers"): folded_cascode.stk:327:9: the statement same_metal(["MB1", "MB2"], coverage = "none", why = "so that the tracks from MB6's and MB2's drains, inside the NMOS cascodes' row, stand clear of MB2's narrower fingers")
-  same_metal(["MB3", "M0"], coverage = "equal", why = "bnc's and bp's columns cross MB3's gates; MB3's share of m3 is to match M0's, which the straps cover"): folded_cascode.stk:335:9: the statement same_metal(["MB3", "M0"], coverage = "equal", why = "bnc's and bp's columns cross MB3's gates; MB3's share of m3 is to match M0's, which the straps cover")
+  mirror_x(nets = {"f1": "f2", "p1": "p2", "inp": "inn", "x": "out"}, columns = {bnc_left: bnc_right, bp_left: bp_right, bpc_left: bpc_right, f2_left: f1_right, f1_left: f2_right, inp_left: inn_right, p1_left: p2_right, tail_left: tail_right, p2_left: p1_right, inn_pin: inp_pin, vss_left: vss_right, x: out, vdd_left: vdd_right, ibias_left: ibias_right, inp_step: inn_step, f1_step: f2_step, p2_step: p1_step}): folded_cascode.stk:276:17: the correspondence of a mirror_x
+  half_turn(nets = {"p1": "p2"}, columns = {p1_left: p2_right, p2_left: p1_right, p2_step: p1_step}, within = [pc3, pc0]): folded_cascode.stk:298:17: the correspondence of a half_turn
+  mirror_x(nets = {"p1": "p2"}, columns = {p2_left: p1_right}, within = [pc3, pc3]): folded_cascode.stk:303:17: the correspondence of a mirror_x
+  mirror_x(nets = {"p1": "p2"}, columns = {p2_left: p1_right}, within = [pc0, pc0]): folded_cascode.stk:304:17: the correspondence of a mirror_x
+  mirror_x(nets = {"inp": "inn"}, columns = {inn_pin: inp_pin}, within = [ic3, ic3]): folded_cascode.stk:305:17: the correspondence of a mirror_x
+  mirror_x(nets = {"inp": "inn"}, columns = {inn_pin: inp_pin}, within = [ic0, ic0]): folded_cascode.stk:306:17: the correspondence of a mirror_x
+  mirror_x(nets = {"f1": "f2"}, columns = {f1_left: f2_right}, within = [fc3, fc3]): folded_cascode.stk:307:17: the correspondence of a mirror_x
+  mirror_x(nets = {"f1": "f2"}, columns = {f1_left: f2_right}, within = [fc0, fc0]): folded_cascode.stk:308:17: the correspondence of a mirror_x
+  half_turn(nets = {"f1": "f2"}, columns = {f2_left: f1_right, f1_left: f2_right, f1_step: f2_step}, within = [fc3, fc0]): folded_cascode.stk:309:17: the correspondence of a half_turn
+  half_turn(nets = {"inp": "inn"}, columns = {inp_left: inn_right, inn_pin: inp_pin, inn_step: inp_step}, within = [ic3, ic0]): folded_cascode.stk:314:17: the correspondence of a half_turn
+  width(["vdd", "vss"], p().supply_width): folded_cascode.stk:323:9: the statement width(["vdd", "vss"], p().supply_width)
+  same_metal(["MB1", "MB2"], coverage = "none", why = "so that the tracks from MB6's and MB2's drains, inside the NMOS cascodes' row, stand clear of MB2's narrower fingers"): folded_cascode.stk:325:9: the statement same_metal(["MB1", "MB2"], coverage = "none", why = "so that the tracks from MB6's and MB2's drains, inside the NMOS cascodes' row, stand clear of MB2's narrower fingers")
+  same_metal(["MB3", "M0"], coverage = "equal", why = "bnc's and bp's columns cross MB3's gates; MB3's share of m3 is to match M0's, which the straps cover"): folded_cascode.stk:333:9: the statement same_metal(["MB3", "M0"], coverage = "equal", why = "bnc's and bp's columns cross MB3's gates; MB3's share of m3 is to match M0's, which the straps cover")
   left_end(sink1), bnc_left, right_end(sink1)/bnc_left/t_bnc_ncas_2-t_bnc_ncas: folded_cascode.stk:19:17: the hold of `bnc_left` within the width of `sink1`, as `columns` writes it between the band's ends
   left_end(vss_sink), bnc_left, right_end(vss_sink)/bnc_left/t_bnc_ncas_2-t_bnc_ncas: folded_cascode.stk:19:17: the hold of `bnc_left` within the width of `vss_sink`, as `columns` writes it between the band's ends
   left_end(sink2), bnc_left, right_end(sink2)/bnc_left/t_bnc_ncas_2-t_bnc_ncas: folded_cascode.stk:19:17: the hold of `bnc_left` within the width of `sink2`, as `columns` writes it between the band's ends
@@ -11742,4 +11762,4 @@ provenance:
   row.vss_mid: folded_cascode.stk:124:17: the bound of `vss_mid`, as the rows place it
   row.vdd_top: folded_cascode.stk:75:17: the bound of `vdd_top`, as the rows place it
   row.mirror: folded_cascode.stk:77:17: the bound of `mirror`, as the rows place it
-  row.vdd_bot: folded_cascode.stk:281:17: the bound of `vdd_bot`, as the rows place it
+  row.vdd_bot: folded_cascode.stk:273:17: the bound of `vdd_bot`, as the rows place it

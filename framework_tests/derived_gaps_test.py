@@ -22,12 +22,12 @@ lowerings reported that they stood the rows, and again with the rooms of
 its vias' cuts and its open orders stated too as its lowerings reported
 them pinned (`chosen`, routing/pins.py's `pinning`: `two_cuts`, and
 `single_cuts` at the vias that the solve took one cut at, but at those
-that the block states itself, and `order`), and with those rooms alone
-stated, the gaps and the orders left to the lowering, and compares the
-cells,
+that the block states itself, `order`, and `side`, but the sides that
+`UNREPRODUCED_SIDES` lists, which it leaves out and holds to the list),
+and with those rooms alone stated, the gaps and the orders left to the
+lowering, and compares the cells,
 byte for byte as the action writes them, the gaps where each placed the
-rows, and the orders that `draw` completed. The folded cascode's layout,
-which states its rooms, is drawn open against them in a shard of its own.
+rows, and the orders that `draw` completed.
 
 It and that package's derived_gaps_test, on Ledare's picture fixtures,
 complement each other, and `//ledare/...` doesn't run this one: an
@@ -50,12 +50,11 @@ import sys
 import unittest
 from dataclasses import dataclass, replace
 from pathlib import Path
-from unittest import mock
 
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from ledare.layout.layout import Layout, LayoutGenerator, TwoCuts
+from ledare.layout.layout import Layout, LayoutGenerator
 from ledare.layout.procedural import script_layout
 from ledare.layout.routing.pictures.derived_gaps import (
     chosen,
@@ -66,7 +65,6 @@ from ledare.layout.routing.pictures.derived_gaps import (
     ways_taken,
 )
 from ledare.layout.stick import diagram
-from ledare.layout.techniques import SingleCuts
 from ledare.pdk import pdk as pdk_lib
 from tools.python import sharded_unittest
 
@@ -123,14 +121,13 @@ def _scripts(package: str, *names: str, schematic: str) -> list[Target]:
     ]
 
 
-# Every block's and variant's layout whose rows' gaps derive, but the folded
-# cascode's, whose open draw against its pinned one is a shard of its own
-# (`DerivedGapsFoldedCascode`): drawn four times, as these are, it would take
-# a group's time twice over. The blocks that draw from their stick diagrams,
-# the current DAC, the current mirror, the double tail, the inverter, the
-# Miller OTA, the mirror bank, the OTA, the low-offset OTA, the power switch,
-# the preamplifier and the StrongARM, are here too
-# (`_diagrams`), inverter_x3 among the inverter's, the buffer's: their
+# Every block's and variant's layout whose rows' gaps derive. The blocks
+# that draw from their stick diagrams, the current DAC, the current mirror,
+# the double tail, the folded cascode, the inverter, the Miller OTA, the
+# mirror bank, the OTA, the low-offset OTA, the power switch, the
+# preamplifier and the StrongARM, are here too (`_diagrams`), the folded
+# cascode in a group of its own, as its draws take a group's time,
+# inverter_x3 among the inverter's, the buffer's: their
 # rows are placed by `place_rows`, as a Python layout's are, which `stated`
 # pins the gaps in, and the test's arguments in BUILD.bazel give their
 # diagrams; and the double tail's procedural layout (`_scripts`), whose
@@ -186,12 +183,38 @@ LAYOUTS: dict[str, list[Target]] = {
             "current_mirror_width4p4",
         ),
     ],
+    "E": [*_diagrams("folded_cascode", "folded_cascode", pdks=("gf180mcuD",))],
 }
 
 # The layouts that draw other cells at their gaps stated than at their
 # derived ones, each with why and how its cells differ, which the test
 # holds them to, so that an entry goes once its layout draws the same.
 UNLIKE: dict[tuple[str, str], tuple[str, str]] = {}
+
+# The sides that a layout's lowering reports chosen but that don't draw its
+# cell again pinned, by layout and PDK, each (via, other, relation, layer)
+# as `Sided` holds them, which the test leaves out of the pins that it
+# states and holds to this list, each of them reported and left out, so
+# that the list neither grows nor goes stale unseen. The lowering chooses a
+# pad's side twice: its decide pass with the gaps, the rooms and the
+# orders, which doesn't keep it, and its draw pass, on the rows placed
+# again, whose choice `sides_taken` reports; a stated side holds in both,
+# so pinning the draw pass's changes the decide pass's decision. The
+# folded cascode's six `above` sides of ibias's diode vias over fc3's f1
+# and f2 wires and the f2 step each draw another cell pinned alone, where
+# its four `below` ones reproduce (decisions/routing.md, the sides'
+# entry), pending the lowering's design study of its staged solves.
+UNREPRODUCED_SIDES: dict[tuple[str, str], frozenset[tuple[str, str, str, str]]] = {
+    ("folded_cascode", "gf180mcuD"): frozenset(
+        (via, other, "above", "m2")
+        for via in ("ibias_left@diode", "ibias_right@diode")
+        for other in (
+            "f2_step/t_f2_f1-fc3",
+            "fc3.f1/f1_left-right",
+            "fc3.f2/f2_step-f2_right",
+        )
+    ),
+}
 
 
 def _runfile(rlocation: str) -> Path:
@@ -333,11 +356,27 @@ class DerivedGapsTest(unittest.TestCase):
             )
             return
         # And with the rooms of the vias' cuts that the solve chose stated
-        # too, each group's whole, and the open orders that it took, as
-        # reported (`chosen`): every open choice of the lowering's as full
-        # auto chose it, which draws the same cell (proposals/lowering.md,
-        # "The lockfile", the invariant).
-        with stated(derived_gaps, pins.statements) as changed:
+        # too, each group's whole, and the open orders and sides that it
+        # took, as reported (`chosen`): every open choice of the lowering's
+        # as full auto chose it, which draws the same cell
+        # (proposals/lowering.md, "The lockfile", the invariant), but the
+        # sides that `UNREPRODUCED_SIDES` lists, which are left out, each of
+        # them reported.
+        unreproduced = UNREPRODUCED_SIDES.get((target.name, target.pdk), frozenset())
+        sides = {d: (d.via, d.other, d.relation, d.layer) for d in pins.sides}
+        left_out = {key for key in sides.values() if key in unreproduced}
+        self.assertEqual(
+            left_out,
+            unreproduced,
+            f"{target.name}'s sides that UNREPRODUCED_SIDES lists aren't all "
+            "reported: update the list",
+        )
+        statements = (
+            *pins.rooms,
+            *pins.orders,
+            *(d for d, key in sides.items() if key not in unreproduced),
+        )
+        with stated(derived_gaps, statements) as changed:
             fixed = generator.draw(params, pdk)
         self.assertEqual(len(changed), 1, changed)
         result = compared(derived, fixed, pdk.name)
@@ -360,35 +399,6 @@ class DerivedGapsTest(unittest.TestCase):
             f"as chosen: {result.unlike}",
         )
         self.assertEqual(orders_taken(alone), orders_taken(derived))
-
-
-class DerivedGapsFoldedCascode(unittest.TestCase):
-    """The folded cascode's layout on gf180mcuD drawn open, its statements
-    of rooms dropped, then with each via's room stated as that solve chose
-    it: the same rooms, cell and orders, so that its pins are what the
-    solve derives (proposals/lowering.md, "The lockfile", the invariant).
-    The block states the rooms that its open solve chose before the rows'
-    latch-up distance was a step of the solve's (`ALONG_X`, `ALONG_Y`),
-    whose cell it keeps (its README, "Single cuts"). In a shard of its own,
-    as its open draw takes as long as a group of the others (BUILD.bazel)."""
-
-    def test_its_open_solve_draws_what_its_pins_draw(self) -> None:
-        module = importlib.import_module("blocks.folded_cascode.folded_cascode_layout")
-        params = importlib.import_module(
-            "blocks.folded_cascode.folded_cascode_parameters"
-        ).parameters("gf180mcuD")
-        pdk = pdk_lib.load("gf180mcuD")
-        rest = tuple(s for s in module.cut_statements() if not isinstance(s, TwoCuts))
-        with mock.patch.object(module, "cut_statements", lambda: rest):
-            opened = module.folded_cascode_layout.draw(params, pdk)
-        # Each room as reported pinned (`chosen`), none of one cut.
-        rooms = chosen(opened).rooms
-        self.assertEqual([r for r in rooms if isinstance(r, SingleCuts)], [])
-        with mock.patch.object(module, "cut_statements", lambda: (*rooms, *rest)):
-            pinned = module.folded_cascode_layout.draw(params, pdk)
-        result = compared(opened, pinned, pdk.name)
-        self.assertTrue(result.same_cells, result.unlike)
-        self.assertEqual(orders_taken(pinned), orders_taken(opened))
 
 
 for _group in LAYOUTS:

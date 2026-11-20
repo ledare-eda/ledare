@@ -97,9 +97,11 @@ What belongs here, for any block:
   meet, and that names don't move what it draws, `ota_stick_test` the OTA's rows
   and pins, an input's stub refused without its image and its rows kept clear,
   `miller_ota_stick_test` the Miller OTA's frames per PDK, its rows kept clear
-  and that names don't move what it draws, and `ota_low_offset_stick_test` the
+  and that names don't move what it draws, `ota_low_offset_stick_test` the
   low-offset OTA's rows and pins, its quads kept clear and that names don't move
-  what it draws;
+  what it draws, and `folded_cascode_stick_test` the folded cascode's rows, the
+  gaps that its one lowering derives, its crossings' outer tracks mirrored and
+  that names don't move what it draws;
 - what a check's rule writes of a real block that no fixture of Ledare's is
   like: `buffer_children_arguments_test`, the children test's arguments of a
   parent whose children state lifetimes, which its `cooler` reads.

@@ -2702,6 +2702,30 @@ run into RZ, and every test passes without them).
 
 ## Folded cascode
 
+**The folded cascode draws from its stick diagram, each crossing's outer tracks
+its own mirror image.** Its diagram, `folded_cascode.stk`, draws the rows and
+routing that its picture drew, since its port (proposals/stick_blocks.md, step
+5). Each of its three crossings is its own image under a half turn, and on each
+crossing's outer tracks one net's wire runs from its column to a step and the
+other's from a free end; the diagram states each outer track its own mirror
+image (`mirror_x(..., within = [fc3, fc3])` and so on), pairing the nets'
+columns and leaving the steps out, which the picture's drawing held without a
+statement. Without them the lowering stood the free ends where it chose, and the
+capacitances between `f1` and `ibias`, whose diode track stands above the
+folding nodes' crossing, and between `f2` and `ibias` came 86 % of the symmetry
+test's tolerance apart; with them 24.5 % (the picture's 12.4 %). The diagram
+states none of the 244 vias' two cuts that the picture's layout stated, as its
+solve had chosen them: without them no connection keeps a cut that it doesn't
+state, and electromigration's worst and the matching and symmetry tests' ratings
+are as they were (its README, "The stick diagram"). *Rejected:* a `mirror_x`
+over all four tracks of a crossing (not tried here: the Miller OTA's
+contradicted its geometry, as on the inner tracks a wire crosses the axis to a
+step that only the half turn pairs); the 244 two cuts stated in the diagram,
+each at its join (a diagram can name every one: a contact or gate strap within a
+set by nested parts' `cuts`, a column's landing by `via(column, cuts = )`; but
+they pinned the picture's solve's choices, and without any of them nothing
+measured suffers).
+
 **The folded cascode's pairs cross the axis each in the channel of its
 contacts.** Each pair crosses on four `m2` tracks, as the rows engine's
 crossings did: `p1` and `p2`, the mirror's drains, between the mirror and the
@@ -2731,15 +2755,15 @@ one pin where a parent can take either of two).
 
 **The folded cascode's supplies are as wide as electromigration asks of one
 strap and its vias.** Its parameters state the width of `vdd`'s and `vss`'s
-wires from `m2` up (`supply_width`, `width(...)` in its picture): 0.90 µm. A
-parent may join a supply at one strap, which then carries the 557 µA that the
-supplies carry at 125 °C, under GF180MCU's 0.67 mA per µm (its design manual,
-section 14.2) from 0.831 µm, and its vias what each rail and track collects from
-both sides of the axis, up to about 280 µA where it lands on the tail's supply
-rail and the upper sinks', which need two cuts at each level at 0.18 mA a cut;
-the width's arrays hold two from 0.90 µm. The width is the block's to state,
-with its arithmetic in the parameter file, and the electromigration test checks
-it (verification.md, "A layout's wires and cuts are held to the PDK's
+wires from `m2` up (`supply_width`, `width` in its diagram): 0.90 µm. A parent
+may join a supply at one strap, which then carries the 557 µA that the supplies
+carry at 125 °C, under GF180MCU's 0.67 mA per µm (its design manual, section
+14.2) from 0.831 µm, and its vias what each rail and track collects from both
+sides of the axis, up to about 280 µA where it lands on the tail's supply rail
+and the upper sinks', which need two cuts at each level at 0.18 mA a cut; the
+width's arrays hold two from 0.90 µm. The width is the block's to state, with
+its arithmetic in the parameter file, and the electromigration test checks it
+(verification.md, "A layout's wires and cuts are held to the PDK's
 electromigration limits ..."): at worst a strap joined at one end carries 0.622
 mA per µm on average over the spec's slewing, and a landing's `via1` 0.165 mA a
 cut, 0.93 and 0.92 of their limits at 125 °C, at ff and 1.1 of the supply, the
@@ -2773,24 +2797,24 @@ column, 42.9 % against 21.3 %. The PDK rule is MP.5, identical surroundings,
 which the matching test's same metal holds for a group from moderate up
 (gf180mcuD's sign-off file). MB1/M3/M4's shortfall of the same rule, which equal
 coverage can't hold without a picture change, stays listed until the user
-decides. The picture states equal coverage over MB3 and M0
-(`same_metal("MB3", "M0", coverage="equal")`; routing.md, "A statement of the
-same metal by equal coverage, ..."), which holds it at no area (README.md,
-Matching). *Rejected:* the same metal listed, as the block did from 2026-10-30
-(the user would accept increased area within the spec limit to follow the PDK
-rule); a picture edit that keeps them within 1 % (a picture places a free column
-by orders and wire length, not by a distance; widening `bp`'s column moves
-`bnc`'s with it, 180 nm over MB3 either way, and the edit tool refuses to
-reorder the two); the same metal kept off both
-(`same_metal("MB3", "M0", coverage="none")`, which the lowering refuses: the
-supplies' straps, 0.9 µm wide, fit between none of M0's gates); the tail's row
-reordered, `MB3 MB4 M0 | M0 MB4 MB3`, MB3 at its ends (no `m3` over it, 0 %
-against 21.3 %, the same cell, DRC and LVS clean); only the pair and the mirror
-lengthened (the rows' new widths move the columns, MB3 at 56 % against 23.3 %);
-wider supply straps, for more of M0's area (tried on 2026-10-31: 29.6 % at 1.43
-µm, the widest that draws, for 3.8 % more area, where matching MB3 would take
-about 2.3 µm, extrapolated linearly from 0.9 and 1.43 µm, the straps beyond the
-mirror's and the NMOS cascodes' drain accesses); listing MP.9 for the three
+decides. Its layout states equal coverage over MB3 and M0
+(`same_metal(["MB3", "M0"], coverage = "equal")` in its diagram, as in its
+picture before; routing.md, "A statement of the same metal by equal coverage,
+..."), which holds it at no area (README.md, Matching). *Rejected:* the same
+metal listed, as the block did from 2026-10-30 (the user would accept increased
+area within the spec limit to follow the PDK rule); a picture edit that keeps
+them within 1 % (a picture places a free column by orders and wire length, not
+by a distance; widening `bp`'s column moves `bnc`'s with it, 180 nm over MB3
+either way, and the edit tool refuses to reorder the two); the same metal kept
+off both (`same_metal("MB3", "M0", coverage="none")`, which the lowering
+refuses: the supplies' straps, 0.9 µm wide, fit between none of M0's gates); the
+tail's row reordered, `MB3 MB4 M0 | M0 MB4 MB3`, MB3 at its ends (no `m3` over
+it, 0 % against 21.3 %, the same cell, DRC and LVS clean); only the pair and the
+mirror lengthened (the rows' new widths move the columns, MB3 at 56 % against
+23.3 %); wider supply straps, for more of M0's area (tried on 2026-10-31: 29.6 %
+at 1.43 µm, the widest that draws, for 3.8 % more area, where matching MB3 would
+take about 2.3 µm, extrapolated linearly from 0.9 and 1.43 µm, the straps beyond
+the mirror's and the NMOS cascodes' drain accesses); listing MP.9 for the three
 groups instead (they lengthen with the spec met at no area).
 
 **On gf180mcuD the folded cascode lists seven figures after layout as

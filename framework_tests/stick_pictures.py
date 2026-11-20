@@ -798,22 +798,4 @@ def golden_text(pinned: Mapping[str, Mapping[str, Sequence[str]]]) -> str:
 
 
 # The kinds of difference that stay, each with its variants and reason.
-EXPECTED: tuple[Difference, ...] = (
-    Difference(
-        "its two cuts",
-        "The picture's layout states two cuts along x or y at 244 vias, the "
-        "values that the lowering's solve chose for them with every via "
-        "open, so that its solve decides none (`cut_statements`, "
-        "ALONG_X and ALONG_Y, ddddec763, after the diagram's transcription). "
-        "They pin a solve's choices on the picture's graph, as its orders "
-        "do, and many of them are a contact's or a gate strap's in the "
-        "middle of a set, which a diagram can't give `cuts` of its own "
-        '(proposals/stick_blocks.md, "What a picture says that a stick '
-        "diagram can't\"); a diagram leaves the room for cuts to the "
-        "lowering where the design needs no other (stick_format.md, "
-        '"Stating a choice"). The port decides whether the diagram states '
-        "any of them.",
-        ("folded_cascode on gf180mcuD",),
-        picture=(r"states two_cuts along [xy] at via of .+",),
-    ),
-)
+EXPECTED: tuple[Difference, ...] = ()

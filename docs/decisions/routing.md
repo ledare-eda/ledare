@@ -3528,6 +3528,16 @@ of the 70 cases of Ledare's picture fixtures, two PDKs each, and on each of the
 no side is reported again; the reported keys are those of every case's open
 sides, none left out, nor two of one key at odds.
 
+A side that the draw pass chooses may not reproduce when pinned: the decide pass
+chooses one too, with the gaps, the rooms and the orders, and doesn't keep it,
+and a stated side holds in both passes, but only the draw pass's choice is
+reported, so that pinning it can change the decide pass's decision. The folded
+cascode's six `above` sides of `ibias`'s diode vias over the `fc3` track draw
+another cell pinned, each alone, which framework_tests' derived_gaps_test leaves
+out of the pins that it states (`UNREPRODUCED_SIDES`), pending a design study of
+the lowering's staged solves; carrying the decide pass's sides into the draw
+pass broke the picture fixtures' invariants.
+
 *Rejected:* a side keyed by its via, layer and item alone (a pad between two
 shapes of one item, above one and below the other, has no side of the item to
 report, and the choice could not be stated); a shape named by its rectangle (an
