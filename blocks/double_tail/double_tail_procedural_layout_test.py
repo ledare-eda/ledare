@@ -1,7 +1,7 @@
 """The procedural double tail's layout (double_tail.stk.star):
 the cells that its layout actions drew place the rows that the double
-tail's pictures route, as the double tail's own actions drew them, at the
-gaps that its own routing needs; the host's run in the test's process
+tail's stick diagram routes, as the double tail's own actions drew them,
+at the gaps that its own routing needs, and at its tap rows' own rails; the host's run in the test's process
 writes what its host's actions wrote; it draws mirror images but for its
 crossing, of the graph that its host's action wrote, with its single cuts
 and without them; and it draws without the dummy switches. Its golden pins
@@ -77,7 +77,10 @@ def _top(block: str, pdk: str) -> cell_pb2.Cell:
 def _across(cell: cell_pb2.Cell) -> tuple[list[str], list[str]]:
     """`cell`'s rows as it records them, its transistor rows and its tap
     rows, each but for where it stands up and down, which the gaps that
-    its routing needs set: their plans, and where they stand across."""
+    its routing needs set, and a tap row's rail's height, which the double
+    tail's diagram widens on its ground rail, where the straps from the
+    rows on both its sides land (double_tail.stk): their plans, and where
+    they stand across."""
     transistors = []
     for row in cell.geometry.transistor_rows:
         copy = cell_pb2.TransistorRow()
@@ -91,6 +94,7 @@ def _across(cell: cell_pb2.Cell) -> tuple[list[str], list[str]]:
         copied.CopyFrom(tap)
         copied.tap.ClearField("y0")
         copied.tap.ClearField("y1")
+        copied.ClearField("rail_height_nm")
         taps.append(str(copied))
     return transistors, taps
 
@@ -101,20 +105,21 @@ def _vias(graph: Graph) -> set[str]:
 
 
 class DoubleTailProceduralLayoutTest(unittest.TestCase):
-    def test_places_the_rows_that_the_pictures_route(self) -> None:
+    def test_places_the_rows_that_the_diagram_routes(self) -> None:
         # Both blocks place the double tail's rows, whose gaps are auto, so
         # that each lowering widens them to the room that its own routing
         # needs: the procedural layout's rows, as its cells record them,
-        # are the pictures', but for where they stand up and down. The
-        # rows draw nothing on m2 and above, which is the routing's.
+        # are the double tail's diagram's, but for where they stand up and
+        # down and its tap rows' rails' heights. The rows draw nothing on m2
+        # and above, which is the routing's.
         for pdk in double_tail_procedural_parameters.PROCESSES:
             with self.subTest(pdk=pdk):
                 procedural = _top("double_tail_procedural", pdk)
-                picture = _top("double_tail", pdk)
+                drawn = _top("double_tail", pdk)
                 self.assertTrue(procedural.geometry.transistor_rows)
-                self.assertEqual(_across(procedural), _across(picture))
+                self.assertEqual(_across(procedural), _across(drawn))
                 self.assertEqual(
-                    list(procedural.geometry.dummies), list(picture.geometry.dummies)
+                    list(procedural.geometry.dummies), list(drawn.geometry.dummies)
                 )
                 package = circuit_pb2.Package.FromString(
                     _Files.circuits[("double_tail_procedural", pdk)].read_bytes()

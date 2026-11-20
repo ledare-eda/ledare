@@ -574,6 +574,18 @@ def variant_files(
     )
 
 
+@dataclass(frozen=True)
+class Drawn:
+    """A layout drawn from its diagram in a tool's or a test's process: the
+    layout, finished, and what the lowering drew (`DrawnGraph`), each shape
+    by its thing's name, with the rows that it drew on, which a tool that
+    inspects the routes reads, as the double tail's inspection does, as a
+    procedural layout's `Drawn` gives them (script_layout.py)."""
+
+    layout: Layout
+    lowered: DrawnGraph
+
+
 def drawn(
     programs: Programs,
     diagram: Diagram,
@@ -581,7 +593,7 @@ def drawn(
     layout: Layout,
     parameters: Message,
     work: Path,
-) -> Layout:
+) -> Drawn:
     """`layout` drawn from `diagram` in `variant`, the four steps run one
     after another in `work`, as a tool draws at parameters that no target
     declares: the same steps as the build's actions, but the rows placed
@@ -601,8 +613,7 @@ def drawn(
     output = work / "expanded.binpb"
     expand(programs, diagram, variant, rows, output)
     expanded = expansion_pb2.Expanded.FromString(output.read_bytes())
-    draw(layout, parameters, native, expanded, diagram)
-    return layout
+    return Drawn(layout, draw(layout, parameters, native, expanded, diagram))
 
 
 def schematic_generator(reference: str) -> Generator[Any]:
@@ -711,6 +722,13 @@ class DiagramLayout:
         """The layout drawn afresh from the diagram at `parameters` on
         `pdk`, and finished: a LayoutError for children given, or a
         schematic that places blocks, which a diagram doesn't draw."""
+        return self.drawn(parameters, pdk, children).layout
+
+    def drawn(
+        self, parameters: Message, pdk: Pdk, children: ChildCells | None = None
+    ) -> Drawn:
+        """The layout drawn afresh as `draw` draws it, with what the
+        lowering drew, for a tool or a test that inspects the routes."""
         block = self.schematic(parameters, pdk)
         if block.blocks or (children is not None and len(children)):
             raise LayoutError(

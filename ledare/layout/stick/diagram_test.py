@@ -19,6 +19,8 @@ source, which copies no block, and its diagram's copy
   one whose `mirror_y` has `within` (fixtures/mirrored_within.stk), or
   one with no `mirror_y`, doesn't;
 - a schematic that places blocks is refused, as a diagram draws a leaf;
+- the layout drawn with what the lowering drew, on the rows that it drew
+  on, for a tool that inspects the routes (`DiagramLayout.drawn`);
 - a reference reads as the build writes it, and fails naming what it
   lacks;
 - the parameters decode by the descriptor set of their protos, as the
@@ -305,6 +307,12 @@ class DrawTest(unittest.TestCase):
             LayoutError, "a stick diagram draws a leaf block, which places no other"
         ):
             _layout("transistor", placing).draw(NoParameters(), _gf180())
+
+    def test_drawn_gives_the_layout_with_what_the_lowering_drew(self) -> None:
+        made = _layout("transistor").drawn(_DRAWN, _gf180())
+        self.assertEqual(sorted(p.net for p in made.layout.cell.pins), ["d", "g", "s"])
+        self.assertTrue(made.lowered.shapes)
+        self.assertIsNotNone(made.lowered.native)
 
     def test_the_cell_is_drawn_once(self) -> None:
         layout = _layout("transistor")

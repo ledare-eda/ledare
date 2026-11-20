@@ -34,10 +34,12 @@ as they turn off (see [Dummy switches](#dummy-switches)).
   across the die changes it by, from where the latch's regeneration starts
   (RegenerationOffset). Timing, voltage levels, kickback, residual and energy
   figures are quantities in s, V and J.
-- `double_tail_layout.py`: the layout. The two stages' rows, their gaps `auto`
-  (`place_double_tail`), are routed from three
-  [routing pictures](../../docs/pictures.md), and with the dummy switches from
-  three of their own (see [Layout](#layout)).
+- `double_tail.stk`: the layout, its
+  [stick diagram](../../docs/stick_format.md), which the framework's build
+  actions draw: the two stages' rows, their gaps `auto`, and their routing, with
+  the dummy switches and without, written from the routing pictures that drew
+  the block until its port (see [Layout](#layout) and
+  [The stick diagram](#the-stick-diagram)).
 - `double_tail.stk.star`: the construction that the pictures were drawn from, of
   the same routing on the same rows, at the gaps that it needs, as a procedural
   layout, the example of routes that depend on the parameters: the layout of a
@@ -52,7 +54,7 @@ as they turn off (see [Dummy switches](#dummy-switches)).
   parameters changed or not, run alone by its type: for
   `double_tail_offsets_test.py` and `double_tail_coupling_test.py`.
 - `double_tail_inspection.py`: reports of either layout's route pairs, the
-  pictures' or the procedural layout's (`--layout=procedural`), each against its
+  diagram's or the procedural layout's (`--layout=procedural`), each against its
   mirror image (see the [qualification](qualification/README.md)).
 
 Each PDK has its own sizes, and the parameter files say why each is what it is,
@@ -411,17 +413,17 @@ stage: `clkb` to MD3 and MD4, `clk` to MD11.
 
 ### The layout drawn
 
-`place_double_tail` places the picture wanted's rows, but for the quad, their
-gaps `auto`: as near as the rules let them, the lowering widens them to the room
-that the pictures need, from the top 100, 1270, 100, 100, 190 and 100 nm on
-gf180mcuD (100, 1130, 100, 100, 230 and 100 nm without the dummy switches, and
-160, 880, 160, 160, 230 and 160 nm before the first via1s of the matched devices
-were enclosed by 0.12 µm, !317, and the taps' rails on their nets 0.50 µm tall)
-and 105, 1435, 65, 65, 370 and 80 nm on sky130A (105, 955, 65, 65, 370 and 65 nm
-without them; it stated 1450, 2060, 840, 1450, 840 and 840 nm, and 1060, 1520,
-600, 1060, 600 and 600 nm, before), and the authored construction derives its
-own, 100, 1110, 100, 100, 1625 and 100 nm on gf180mcuD and 65, 590, 65, 535,
-1145 and 65 nm on sky130A:
+The diagram declares the picture wanted's rows, but for the quad, their gaps
+`auto`: as near as the rules let them, the lowering widens them to the room that
+the routing needs. The pictures needed, from the top 100, 1270, 100, 100, 190
+and 100 nm on gf180mcuD (100, 1130, 100, 100, 230 and 100 nm without the dummy
+switches, and 160, 880, 160, 160, 230 and 160 nm before the first via1s of the
+matched devices were enclosed by 0.12 µm, !317, and the taps' rails on their
+nets 0.50 µm tall) and 105, 1435, 65, 65, 370 and 80 nm on sky130A (105, 955,
+65, 65, 370 and 65 nm without them; it stated 1450, 2060, 840, 1450, 840 and 840
+nm, and 1060, 1520, 600, 1060, 600 and 600 nm, before), and the authored
+construction derives its own, 100, 1110, 100, 100, 1625 and 100 nm on gf180mcuD
+and 65, 590, 65, 535, 1145 and 65 nm on sky130A:
 
 ```text
 tap vdd
@@ -446,18 +448,20 @@ diffusion with the latch's sources, and its dummy switch MD11 beyond it. The
 input stage is upside down below the ground's tap row, so that `fn` and `fp`
 reach the switches across one tap row.
 
-Three pictures in `double_tail_layout.py` route the rows: `LATCH` and `INPUT`,
-the two stages, stacked so that their columns line up, and `FEEDBACK`, the
-outputs' `m4` crossing, drawn over the latch's lines `high` and `low`; with the
-dummy switches, `LATCH_DUMMY_SWITCHES`, `INPUT_DUMMY_SWITCHES` and
-`FEEDBACK_DUMMY_SWITCHES`, the same with the dummies' regions and their clocks'
-columns. `bazel run :double_tail_picture_explain` shows what each of their
-elements expands to:
+Its stick diagram, `double_tail.stk`, routes the rows, as three pictures did
+until its port: `LATCH` and `INPUT`, the two stages, stacked so that their
+columns lined up, and `FEEDBACK`, the outputs' `m4` crossing, drawn over the
+latch's lines `high` and `low`; with the dummy switches, `LATCH_DUMMY_SWITCHES`,
+`INPUT_DUMMY_SWITCHES` and `FEEDBACK_DUMMY_SWITCHES`, the same with the dummies'
+regions and their clocks' columns. The diagram writes both constructions, the
+dummy switches' under `when = dummies`, and keeps the pictures' column names
+(see [The stick diagram](#the-stick-diagram)):
 
 - `vdd` reaches the rows through its tap rows' rails and two `m3` trunks, V and
   W, at the cell's sides, mirror images; `vss` through the rail of the tap row
-  between the stages, the two stages' straps that meet it at one x joined at one
-  point.
+  between the stages, which the diagram widens so that the two stages' straps
+  that meet it at one x land on it apart (see
+  [The stick diagram](#the-stick-diagram)).
 - `fn` and `fp` each rise on an `m3` trunk, F and G, from the precharge
   switches' drains through the input pair's to the switches' gates, each row's
   contacts collected on `m2`.
@@ -598,6 +602,54 @@ differed by 19.0 aF, against 14.9 aF (0.58 of the tolerance) with one, for a
 reason not established (see below), at the gaps stated before; at the gaps that
 the layout derives, by 16.3 aF (0.67).
 
+### The stick diagram
+
+`double_tail.stk` was written from the six pictures and held to them by
+framework_tests' `stick_pictures_test` before the block drew from it
+(proposals/stick_blocks.md, step 5). It differs from them where a diagram can't
+say what they drew:
+
+- `vss`'s pin is the ground rail, where the pictures' was the input pair's strap
+  to it: a rail strap takes no pin.
+- On sky130A, MD11's `clk` risers C and D stand beside their gates' vias, joined
+  by `m2`, where the pictures stood them on the vias, 0.115 µm outside the input
+  row's ends: a column that passes a row stands within its ends or clear of them
+  by half its width, 0.155 µm.
+- The ground rail is 700 nm tall on gf180mcuD and 450 nm on sky130A, where the
+  PDK's tap rail was: Stick's expansion straps each contact that a rail takes to
+  a pin of its own, where a picture's rail straps share one at each place, and
+  the NMOS latch's and the input pair's `vss` contacts at x 0 then land one
+  above the other. The cells are no taller for it.
+- The crossing's `m4` runs on `high` and `low` name their vias on N and P,
+  `n_high` and `p_low`, which two `left_of`s of what the pictures drew use: a
+  wire is named by its track, net and first join, and outn's `m4` and `m2` runs
+  on `high` both start at N.
+
+Its cells are 275.3 µm² on gf180mcuD (the pictures' 274.6, +0.25 %) and 177.1
+µm² on sky130A (184.5, −4.0 %); without the dummy switches 265.7 and 146.7 µm²
+(280.1 and 166.7). gf180mcuD keeps every single cut that the pictures stated;
+dropped one at a time, second cuts made the cell 307.33 µm² for the outputs',
+293.27 µm² for fn's and fp's and 286.96 µm² for tail2's. On sky130A every other
+via takes two cuts in the same cell, but the outputs keep one: two widen the
+crossing's `m4` via on P, past which outn's free end on `low` starts, so that
+outn's `m4` covers less of `clkb`'s jog to MD4's gate than outp's covers of the
+jog to MD3's, and the two outputs' couplings to `clkb` differed by 1.64 of the
+symmetry test's tolerance (0.919 against 0.888 fF), against 0.79 with one cut
+(0.771 against 0.757 fF), where the pictures' stood at 0.42. Moving the jogs
+between the crossing's lines left no room on sky130A for four `m3` columns
+between MD3's and MD4's gates; below the NMOS latch it balanced `clkb` but left
+`clk`'s couplings to the outputs, and on gf180mcuD `vss`'s, past the tolerance.
+
+After layout, against the pictures' cells: on gf180mcuD the slowest decision
+702.6 ps (694.8), the energy budget's worst 3.275 pJ of 3.688 (3.214), the
+offset without mismatch 0.786 mV of 1 mV (0.584); on sky130A 601.0 ps of 750 ps
+(587.6), 1.453 pJ of 1.6 (1.423) and 0.095 mV (0.084). The diagram draws 19 of
+the 42 size variants that framework_tests pins, where the pictures drew 21:
+gf180mcuD's switches, NMOS latch, PMOS latch and tail2 at twice their fingers
+stand MD11's `clk` riser, on its gate's via, past the input row's end or within
+the NMOS latch's, and it draws two that the pictures didn't, gf180mcuD's NMOS
+latch at one more finger and sky130A's tail1 at twice its length.
+
 ### The procedural layout
 
 `double_tail.stk.star`, the layout of the block `double_tail_procedural`, routes
@@ -641,25 +693,26 @@ from the placed rows and the PDK's figures:
   drain contact at its x on gf180mcuD; and `clk` from a via on the axis between
   the two stages' `clk` gates, out on `m4` to MD11's risers.
 
-Only the first was beyond the pictures, which state one landing for every size,
+Only the first was beyond the pictures, which stated one landing for every size,
 beside the outer strap, the via drawn at the rail's end
 (proposals/routing_pictures.md, gap 17), for which the rail left no room where
 the PMOS latch's or its tail's fingers double; with the dummy switches the
-pictures draw those too. Of the 42 size variants of each that Ledare's tests pin
+pictures drew those too. Of the 42 size variants of each that Ledare's tests pin
 (`//framework_tests`, each size field with one more finger, twice the fingers,
-each half as wide, or twice the length, on both PDKs), the pictures draw 21 and
-the procedural layout 22, ten and twelve fewer than before the input pair's
-keep-off refused a clock column over its gates (MP.10). Neither draws eight: an
-odd number of a tail's fingers can't be split between its two places, and with
-the dummy switches neither draws the precharge switches in two fingers, as M3
-then has `fn` at both ends, so that its gates and M4's no longer meet on the
-axis, where `clk` lands. The pictures don't draw the NMOS latch's one more
-finger on gf180mcuD, where M11's `clkb` gate, which K rises from, and `outn`'s
-gate access then stand at one x, which the picture draws side by side. The
-pictures draw the feedback at every size where the authored construction takes
-its branches to the axis side, as their spine may stand over a gate's access,
-the pads of the vias that one run joins overlapping, and they draw the ground
-joints wherever the authored construction does, as straps at one x join.
+each half as wide, or twice the length, on both PDKs), the pictures drew 21 and
+the procedural layout draws 22, ten and twelve fewer than before the input
+pair's keep-off refused a clock column over its gates (MP.10); the stick diagram
+draws 19 ("The stick diagram"). Neither the pictures nor the procedural layout
+drew eight: an odd number of a tail's fingers can't be split between its two
+places, and with the dummy switches neither drew the precharge switches in two
+fingers, as M3 then has `fn` at both ends, so that its gates and M4's no longer
+meet on the axis, where `clk` lands. The pictures didn't draw the NMOS latch's
+one more finger on gf180mcuD, where M11's `clkb` gate, which K rises from, and
+`outn`'s gate access then stand at one x, which the picture drew side by side.
+The pictures drew the feedback at every size where the authored construction
+takes its branches to the axis side, as their spine could stand over a gate's
+access, the pads of the vias that one run joins overlapping, and they drew the
+ground joints wherever the authored construction does, as straps at one x join.
 
 Its sizes are the double tail's: `double_tail_procedural` is a block over the
 double tail's schematic, spec, parameters' message, parameter files and

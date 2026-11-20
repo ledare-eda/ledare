@@ -14,11 +14,14 @@ from __future__ import annotations
 import unittest
 from collections.abc import Sequence
 from dataclasses import replace
+from pathlib import Path
+
+from python.runfiles import runfiles
 
 from blocks.double_tail import bench_calls, double_tail_parameters
 from blocks.double_tail.double_tail import double_tail
-from blocks.double_tail.double_tail_layout import double_tail_layout
 from ledare.circuit import circuit_pb2
+from ledare.layout import cell_pb2
 from ledare.parallel import map_conditions
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
@@ -71,6 +74,17 @@ _SHIFTED_AT_LEAST = 20e-6
 _GATE_SOURCE = 5e-3
 
 
+def _cells(pdk_name: str) -> cell_pb2.Library:
+    """The cells that the block's layout action drew on `pdk_name`, whose
+    fingers' places the gradients read."""
+    path = f"_main/blocks/double_tail/double_tail_{pdk_name}_cells.binpb"
+    files = runfiles.Create()
+    located = files.Rlocation(path) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(f"{path} is not in the runfiles")
+    return cell_pb2.Library.FromString(Path(located).read_bytes())
+
+
 def _with_gate_source(dut: Block, volts: float) -> Block:
     """`dut` with a source of `volts` in series with the gate of M1, the
     inp half of its input pair, so that its offset is -`volts`, as a
@@ -110,7 +124,7 @@ class _Comparator:
                 params,
                 self.pdk,
                 block,
-                places=dut_block.drawn_cell(double_tail_layout, params, self.pdk),
+                places=dut_block.read_cell(_cells(pdk_name)),
             )
         else:
             self.block = bench_calls.under_test(

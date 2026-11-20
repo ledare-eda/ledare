@@ -1,56 +1,66 @@
-"""The double tail's pictures, its layout (double_tail_layout.py), are kept
-formatted, and the dummy switches' crossing is FEEDBACK made wider; the
-layout draws a pin of each port on both PDKs; a variant that clears the
-dummy switches draws from the pictures, with the single cuts that the
-parameter files say it states; and the dummy switches draw at ratios of
-their own. The procedural layout's tests, the block double_tail_procedural's,
-are double_tail_procedural_layout_test.py's, and the tests of Ledare that
-use these pictures are in framework_tests.
+"""The double tail's layout, drawn from its stick diagram (double_tail.stk),
+on both PDKs: the cells that its layout actions drew have a pin of each
+port; and its diagram drawn in the test's process, as a tool draws it at
+parameters that no target declares: without the dummy switches, as a
+variant that clears `dummy_switches` draws it; and the dummy switches at
+ratios of their own. The procedural layout's tests, the block
+double_tail_procedural's, are double_tail_procedural_layout_test.py's,
+and the tests of Ledare that use the diagram are in framework_tests
+(double_tail_stick_test.py).
+
+    double_tail_layout_test --cells=<pdk>=<rlocation> ... --diagram=<rlocation>
+        --diagram-descriptors=<rlocation> --stick-declarations=<rlocation>
+        --stick-expand=<rlocation> --pdk-descriptors=<rlocation>
 """
 
-import textwrap
+from __future__ import annotations
+
+import argparse
+import sys
 import unittest
+from functools import cache
+from pathlib import Path
+
+from python.runfiles import runfiles
 
 from blocks.double_tail import double_tail_parameters
 from blocks.double_tail.double_tail import double_tail
-from blocks.double_tail.double_tail_layout import (
-    FEEDBACK,
-    FEEDBACK_DUMMY_SWITCHES,
-    INPUT,
-    INPUT_DUMMY_SWITCHES,
-    LATCH,
-    LATCH_DUMMY_SWITCHES,
-    double_tail_layout,
-    draw_double_tail,
-)
 from blocks.double_tail.double_tail_pb2 import DoubleTailParameters
 from ledare.circuit import circuit_pb2
-from ledare.layout.layout import Layout
-from ledare.layout.routing.pictures import editing, parse
+from ledare.layout import cell_pb2
+from ledare.layout.cell import Cell, from_library
+from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
 
-# Of the parameter files' statements of single cuts, the nets of those
-# that a variant without the dummy switches keeps, as the files say: the
-# others are of the dummy switches' terminals and of the vias that only
-# their pictures draw.
-PLAIN_SINGLE_CUTS = {
-    "gf180mcuD": {"outn", "outp", "tail2"},
-    "sky130A": {"outn", "outp", "tail1"},
-}
+PDKS = double_tail_parameters.PROCESSES
+_BLOCK = "//blocks/double_tail:double_tail"
+
+
+def _runfile(rlocation: str) -> Path:
+    files = runfiles.Create()
+    located = files.Rlocation(rlocation) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(f"{rlocation} is not in the runfiles")
+    return Path(located)
+
+
+class _Files:
+    """The test's files, from its arguments: each PDK's cells as the layout
+    action wrote them, and what draws the diagram in the test's process."""
+
+    cells: dict[str, Path] = {}
+    layout: diagram.DiagramLayout
 
 
 def params(name: str) -> DoubleTailParameters:
     return double_tail_parameters.parameters(name)
 
 
-def plain(p: DoubleTailParameters, pdk_name: str) -> DoubleTailParameters:
-    """`p` without the dummy switches, keeping the single cuts that the
-    plain pictures need."""
-    p.ClearField("dummy_switches")
-    kept = [s for s in p.single_cuts if set(s.nets) <= PLAIN_SINGLE_CUTS[pdk_name]]
-    del p.single_cuts[:]
-    p.single_cuts.extend(kept)
-    return p
+@cache
+def _cell(name: str) -> Cell:
+    """The cell that the layout action drew on `name`."""
+    library = cell_pb2.Library.FromString(_Files.cells[name].read_bytes())
+    return from_library(library)
 
 
 def width_nm(device: circuit_pb2.Mosfet) -> int:
@@ -58,59 +68,34 @@ def width_nm(device: circuit_pb2.Mosfet) -> int:
 
 
 class DoubleTailLayoutTest(unittest.TestCase):
-    def test_pictures_are_kept_formatted(self) -> None:
-        for text, horizontal in (
-            (LATCH, "m2"),
-            (INPUT, "m2"),
-            (FEEDBACK, "m4"),
-            (LATCH_DUMMY_SWITCHES, "m2"),
-            (INPUT_DUMMY_SWITCHES, "m2"),
-            (FEEDBACK_DUMMY_SWITCHES, "m4"),
-        ):
-            source = textwrap.dedent(text).strip("\n") + "\n"
-            self.assertEqual(parse(text, horizontal=horizontal).formatted(), source)
-
-    def test_the_dummy_switches_crossing_is_feedback_made_wider(self) -> None:
-        # The stages with the dummy switches are 14 columns wider, so their
-        # crossing is FEEDBACK with seven columns between O and T and seven
-        # between U and Q. One crossing for both, the plain stages widened
-        # to it, draws the same plain layouts, but renames the orders that
-        # draw completes, and so changes their goldens.
-        narrowed = FEEDBACK_DUMMY_SWITCHES
-        for first in (20, 90):
-            narrowed = editing.delete_columns(
-                narrowed, first, 7, horizontal="m4", vertical="m3"
-            )
-        self.assertEqual(narrowed.strip("\n"), FEEDBACK.strip("\n"))
-
     def test_draws_a_pin_of_each_port(self) -> None:
-        for pdk_name in double_tail_parameters.PROCESSES:
+        for pdk_name in PDKS:
             with self.subTest(pdk=pdk_name):
-                pdk = pdks.load(pdk_name)
-                layout = Layout(double_tail(params(pdk_name), pdk), pdk)
-                draw_double_tail(params(pdk_name), layout)
                 self.assertEqual(
-                    {p.net for p in layout.finish().pins},
+                    {p.net for p in _cell(pdk_name).pins},
                     {"inp", "inn", "outp", "outn", "clk", "clkb", "vdd", "vss"},
                 )
 
     def test_draws_without_the_dummy_switches(self) -> None:
-        # Through the block's layout, as a sweep's variant draws it: the
-        # pictures, at the cells that the layout drew before the dummy
-        # switches (the procedural layout's, double_tail_procedural's, are
-        # its test's). The pictures' area on
-        # gf180mcuD is at G13's relaxed spaces, with the rooms that the
-        # pads' line ends stand along their lines, with the orders that the
-        # lowering completes keeping their objects' own shapes apart alone,
-        # and with the room that the lowering keeps for G13's end pads on
-        # gf180mcuD (260.94 um^2 before those rooms, 267.09 before the
-        # orders kept their objects' own shapes apart).
-        areas = {"gf180mcuD": 280.13, "sky130A": 166.67}
-        for pdk_name in double_tail_parameters.PROCESSES:
+        # As a sweep's variant that clears `dummy_switches` draws it: the
+        # diagram's plain construction, the pictures LATCH, INPUT and
+        # FEEDBACK's, with a pin of each port, the clock's a stub on m2
+        # over the via that the input pair's and the precharge's clk gate
+        # straps share, at its single cuts, the outputs', and tail2's on
+        # gf180mcuD. Its cells measured on 2026-11-20 (the pictures' were
+        # 280.13 and 166.67 um^2).
+        areas = {"gf180mcuD": 265.66, "sky130A": 146.72}
+        for pdk_name in PDKS:
             pdk = pdks.load(pdk_name)
             with self.subTest(pdk=pdk_name):
-                p = plain(params(pdk_name), pdk_name)
-                box = double_tail_layout.draw(p, pdk).cell.bbox
+                p = params(pdk_name)
+                p.ClearField("dummy_switches")
+                cell = _Files.layout.draw(p, pdk).cell
+                self.assertEqual(
+                    {pin.net for pin in cell.pins},
+                    {"inp", "inn", "outp", "outn", "clk", "clkb", "vdd", "vss"},
+                )
+                box = cell.bbox
                 self.assertAlmostEqual(
                     box.width * box.height / 1e6, areas[pdk_name], places=2
                 )
@@ -135,5 +120,34 @@ class DoubleTailLayoutTest(unittest.TestCase):
             self.assertEqual(2 * width_nm(devices[dummy]), width_nm(devices[switch]))
 
 
+def main(argv: list[str]) -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument("--cells", action="append", default=[], help="pdk=rlocation")
+    p.add_argument("--diagram", required=True)
+    p.add_argument("--diagram-descriptors", required=True)
+    p.add_argument("--stick-declarations", required=True)
+    p.add_argument("--stick-expand", required=True)
+    p.add_argument("--pdk-descriptors", required=True)
+    args, rest = p.parse_known_args(argv[1:])
+    for item in args.cells:
+        pdk, _, rlocation = item.partition("=")
+        _Files.cells[pdk] = _runfile(rlocation)
+    _Files.layout = diagram.DiagramLayout(
+        double_tail,
+        diagram.Diagram(
+            _runfile(args.diagram),
+            _runfile(args.diagram_descriptors),
+            tuple(PDKS),
+            _BLOCK,
+        ),
+        diagram.Programs(
+            _runfile(args.stick_declarations),
+            _runfile(args.stick_expand),
+            _runfile(args.pdk_descriptors),
+        ),
+    )
+    unittest.main(argv=[argv[0], *rest])
+
+
 if __name__ == "__main__":
-    unittest.main()
+    main(sys.argv)

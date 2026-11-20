@@ -11,11 +11,11 @@ routing construction (see [lowering.md](lowering.md)).
 placed rows (its things and spatial orders), and `draw` lowers that as a
 diagram's or a script's ([lowering.md](lowering.md)). Block code imports them
 from `ledare.layout.routing.pictures`. The blocks drawn so far are the examples:
-`blocks/{double_tail,folded_cascode,resistor_preamp}/*_layout.py` and
+`blocks/{folded_cascode,resistor_preamp}/*_layout.py` and
 `blocks/ota/ota_low_offset_layout.py`; the mirror bank's, the first ported, the
 buck stage's, the current DAC's, the power switch's, the current mirror's, the
 preamplifier's, the OTA's, the inverter's, the Miller OTA's, the voltage
-divider's and the StrongARM's draw from their stick diagrams
+divider's, the StrongARM's and the double tail's draw from their stick diagrams
 ([proposals/stick_blocks.md](proposals/stick_blocks.md)). The design and its
 history are in [proposals/routing_pictures.md](proposals/routing_pictures.md).
 
@@ -272,12 +272,12 @@ disagrees with the conductor's is an error.
 - Beside a stub that straps two rows' contacts, a port exports the first strap,
   left to right.
 - A port holds nothing in place. A run's end at a port alone (`@inp ━━•`) lies
-  where an order against what faces it puts it, as the double tail's inputs'
-  ends do, or, where a symmetry declaration or an arrow has the lowering shorten
-  the wires, as near its run's other end as the orders allow, as the OTA's do.
-  Where neither places it, `draw` refuses it, naming its cell. An arrow to the
-  cell's edge, a label, or a via that joins something placed places it; the port
-  may stand anywhere on the run.
+  where an order against what faces it puts it, as the double tail's picture's
+  inputs' ends did, or, where a symmetry declaration or an arrow has the
+  lowering shorten the wires, as near its run's other end as the orders allow,
+  as the OTA's do. Where neither places it, `draw` refuses it, naming its cell.
+  An arrow to the cell's edge, a label, or a via that joins something placed
+  places it; the port may stand anywhere on the run.
 
 ## Passive terminals
 
@@ -887,8 +887,8 @@ half_turn(outp="outn", G="H", N="P", center="T", within=("high", "low"))
   space between), or stands beside a column of either picture; it ignores
   `base`'s runs under it, and follows none of `base`'s annotations. `base`'s
   labels, in turn, ignore the overlay's runs and vias. So an overlay may stand
-  over `base`'s labels: the double tail's m4 feedback crossing passes over the
-  latch's gate accesses' labels.
+  over `base`'s labels: the double tail's m4 feedback crossing passed over the
+  latch's gate accesses' labels, before the block's port to its stick diagram.
 
 - Explain and the ruler show the two together. Each line of an overlay that
   draws something stands under the line of `base` that it draws on, column for
@@ -897,7 +897,7 @@ half_turn(outp="outn", G="H", N="P", center="T", within=("high", "low"))
   their numbers, which the notes and the parser's messages count; an overlay's
   elements are at `base`'s lines. Several overlays' lines follow one another in
   the order composed, and a stack shows as the one picture it is, numbered
-  through. The double tail's crossing:
+  through. The double tail's crossing, before its port:
 
   ```
   10  low         ║  ║                  outn.g↑ •━━•                     •━━• outp.g↑                  ║  ║
@@ -1460,8 +1460,9 @@ objects' own shapes, a wire's but not its ends' pads, which the proof checks on
 their own, and of a straight run of several wires, the run's, named along it by
 its wire that faces the other object. `Drawn.completed` holds the orders that
 the solve took, which the block's picture test in `framework_tests` pins: on
-sky130A, the double tail's N column stands beside the clkb riser K, which the
-rows leave no room to stand above. The expansion's own orders are never chosen.
+sky130A, the double tail's picture's N column stood beside the clkb riser K,
+which the rows left no room to stand above. The expansion's own orders are never
+chosen.
 
 Where the rows are too near for what the picture draws between them and the
 layout pins the gaps, the error ends with the least gaps at which its
@@ -1552,9 +1553,9 @@ otherwise read as blank.
 
 Only the header of the pictures below an overlay names columns, not the
 overlay's own, so that what the picture below draws keeps its names whatever
-overlay is drawn on it: the double tail's feedback turns at its overlay's `T`
-are at `F+21`. Two elements that would share a name are told apart by a number
-after it (`.2`).
+overlay is drawn on it: the double tail's feedback turned at its overlay's `T`
+were at `F+21`, before its port. Two elements that would share a name are told
+apart by a number after it (`.2`).
 
 So an edit keeps every name that the picture's own names give: inserting and
 deleting lines and columns, and moving columns, carry header and margin names
@@ -1845,7 +1846,7 @@ pictures, lines run on through all of them.
   `--over` draws the constant `TOP` over them, each with its call's layer
   defaults, as explain shows an overlay, with where it covers them; each further
   `--over` draws another over those before it, in order:
-  `ruler blocks/double_tail/double_tail_layout.py LATCH INPUT --over FEEDBACK`
+  `ruler blocks/resistor_preamp/resistor_preamp_layout.py ROUTING --over COLUMNS --over HEADS`
   counts lines as explain does.
 - `... :edit -- check FILE...` reads every picture in the files and reports
   errors and pictures not in their kept form.
