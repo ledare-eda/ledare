@@ -130,9 +130,9 @@ _DOUBLE_TAIL = "double_tail.double_tail_layout:double_tail_layout"
 # cascode's, whose open draw against its pinned one is a shard of its own
 # (`DerivedGapsFoldedCascode`): drawn four times, as these are, it would take
 # a group's time twice over. The blocks that draw from their stick diagrams,
-# the current DAC, the current mirror, the inverter, the mirror bank, the
-# OTA, the power switch and the preamplifier, are here too (`_diagrams`),
-# inverter_x3 among the inverter's, the buffer's: their
+# the current DAC, the current mirror, the inverter, the Miller OTA, the
+# mirror bank, the OTA, the power switch and the preamplifier, are here too
+# (`_diagrams`), inverter_x3 among the inverter's, the buffer's: their
 # rows are placed by `place_rows`, as a Python layout's are, which `stated`
 # pins the gaps in, and the test's arguments in BUILD.bazel give their
 # diagrams; and the double tail's procedural layout (`_scripts`), whose
@@ -158,22 +158,12 @@ LAYOUTS: dict[str, list[Target]] = {
         *_layouts(
             "ota", "ota.ota_low_offset_layout:ota_low_offset_layout", "ota_low_offset"
         ),
-        *_layouts(
-            "miller_ota",
-            "miller_ota.miller_ota_layout:miller_ota_layout",
-            "miller_ota",
-            pdks=("sky130A",),
-        ),
+        *_diagrams("miller_ota", "miller_ota", pdks=("sky130A",)),
         *_layouts("double_tail", _DOUBLE_TAIL, "double_tail"),
     ],
     "C": [
         *_diagrams("current_dac", "current_dac", pdks=("sky130A",)),
-        *_layouts(
-            "miller_ota",
-            "miller_ota.miller_ota_layout:miller_ota_layout",
-            "miller_ota",
-            pdks=("gf180mcuD",),
-        ),
+        *_diagrams("miller_ota", "miller_ota", pdks=("gf180mcuD",)),
         *_diagrams("mirror_bank", "mirror_bank", pdks=("sky130A",)),
         *_diagrams("ota", "ota", "ota_fast"),
     ],

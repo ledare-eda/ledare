@@ -84,6 +84,16 @@ layout(
             symmetry = [
                 mirror_x(
                     nets = {"inn": "inp"},
+                    columns = {inn_left: inp_right, inp_left: inn_right, ibias: ibias},
+                    within = [t3, t3],
+                ),
+                mirror_x(
+                    nets = {"inn": "inp"},
+                    columns = {inn_left: inp_right, inp_left: inn_right, ibias: ibias},
+                    within = [t0, t0],
+                ),
+                mirror_x(
+                    nets = {"inn": "inp"},
                     columns = {
                         vss_left: vss_right,
                         vdd_left: vdd_right,
@@ -110,8 +120,9 @@ layout(
         core := frame(
             columns = [
                 vss_left := column("vss", to = ["top", "bottom"], pin = True),
+                left_end(top, source, well_tail, well, substrate, ground),
                 out_left := column("out", to = ["top", "bottom"], pin = True),
-                left_end(top, source, well_tail, input, well, substrate, ground),
+                left_end(input),
                 vdd_left := column("vdd", to = ["top", "bottom"], pin = True),
                 left_end(tail, load, driver),
                 inn_left := column("inn", to = "top", pin = True),
@@ -127,8 +138,9 @@ layout(
                 inp_right := column("inp", to = "top", pin = True),
                 right_end(tail, load, driver),
                 vdd_right := column("vdd", to = ["top", "bottom"], pin = True),
-                right_end(top, source, well_tail, input, well, substrate, ground),
+                right_end(input),
                 out_right := column("out", to = ["top", "bottom"], pin = True),
+                right_end(top, source, well_tail, well, substrate, ground),
                 vss_right := column("vss", to = ["top", "bottom"], pin = True),
                 y_lane := column("y", layer = "m4"),
             ],
@@ -205,6 +217,16 @@ layout(
                 strap("x", contacts(load, "x"), gate(load, "x")),
             ],
             symmetry = [
+                mirror_x(
+                    nets = {"inn": "inp"},
+                    columns = {inn_left: inp_right, inp_left: inn_right, ibias: ibias},
+                    within = [t3, t3],
+                ),
+                mirror_x(
+                    nets = {"inn": "inp"},
+                    columns = {inn_left: inp_right, inp_left: inn_right, ibias: ibias},
+                    within = [t0, t0],
+                ),
                 mirror_x(
                     nets = {"inn": "inp"},
                     columns = {
@@ -320,7 +342,7 @@ layout(
         strap("vss", ground, vss_right, ground2, layer = "m2", when = gf180),
         strap("vss", ground2, ground3, layer = "m2", when = gf180),
         strap("out", out_cc_cc := via(out_cc), contacts(cc, "out"), layer = "m5", when = gf180),
-        strap("vss", ground, vss_right, ground3, layer = "m4", when = not gf180),
+        strap("vss", ground, vss_right, ground3, layer = "m2", when = not gf180),
     ],
     statements = [
         above(vdd_link_well2, vdd_link_top, when = gf180),
@@ -336,6 +358,7 @@ layout(
         width(["out"], p().wire_width, layers = ["m2", "m3"]),
         single_cuts(["inn", "inp", "n", "x", "y"], when = gf180),
         single_cuts(["inn", "inp", "y"], when = not gf180),
+        same_metal(["M3", "M4"], coverage = "equal", when = not gf180),
         require(
             gf180 or p().stage_gap == None,
             why = """

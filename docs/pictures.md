@@ -11,12 +11,13 @@ routing construction (see [routing.md](routing.md)).
 placed rows (`Design` calls and spatial orders), and `draw` lowers that like any
 authored routing. Block code imports them from `ledare.layout.routing.pictures`.
 The blocks drawn so far are the examples:
-`blocks/{inverter,strongarm,double_tail,folded_cascode,resistor_preamp,voltage_divider}/*_layout.py`
+`blocks/{strongarm,double_tail,folded_cascode,resistor_preamp,voltage_divider}/*_layout.py`
 and `blocks/ota/ota_low_offset_layout.py`; the mirror bank's, the first ported,
 the buck stage's, the current DAC's, the power switch's, the current mirror's,
-the preamplifier's and the OTA's draw from their stick diagrams
-([proposals/stick_blocks.md](proposals/stick_blocks.md)). The design and its
-history are in [proposals/routing_pictures.md](proposals/routing_pictures.md).
+the preamplifier's, the OTA's, the inverter's and the Miller OTA's draw from
+their stick diagrams ([proposals/stick_blocks.md](proposals/stick_blocks.md)).
+The design and its history are in
+[proposals/routing_pictures.md](proposals/routing_pictures.md).
 
 Pictures are written in ASCII, or edited with ASCII characters, and kept in
 Unicode, which `bazel run //:format` writes column for column but for labels'
@@ -509,9 +510,9 @@ checks the file's cases with DRC and LVS, at the gaps that the lowering derives
 and at gaps pinned: TOP, BOTTOM (aligned at the frames' bottoms, the resistor
 over the capacitor), and WIDE, TOP's picture of a block whose resistor is wider
 than its capacitor; and PAIRS, two pairs side by side, each mirrored about its
-own axis (see [Symmetry](#symmetry)). The Miller OTA's pictures
-(`blocks/miller_ota/miller_ota_layout.py`) draw three frames on gf180mcuD and
-two on sky130A.
+own axis (see [Symmetry](#symmetry)). The Miller OTA's pictures drew three
+frames on gf180mcuD and two on sky130A, which its stick diagram
+(`blocks/miller_ota/miller_ota.stk`) draws now, a frame per variant.
 
 ## Pins at the cell's edge
 
@@ -726,9 +727,7 @@ the via's pad may reach past. Explain notes each such port with what its column
 ends at
 (`@y: port y, exporting the whole column through wire.Y.top-pmos+1, from nmos.y.sd.access.via to the cell's top edge`).
 `expand` refuses the mark where the port is on no column: on a track, on a
-rail's name, or after an annotation's label. The Miller OTA's inputs are columns
-from their gates to the top edge, through their crossing's vias
-(`blocks/miller_ota/miller_ota_layout.py`), and
+rail's name, or after an annotation's label, and
 `ledare/layout/routing/pictures/supplies_test.py` tests the mark on a specimen.
 
 ## Ends at nothing
@@ -1217,26 +1216,27 @@ the same, including on PDKs without G13's descriptor figure.
   Miller OTA's `out` on gf180mcuD needs: 0.9 µm wide on `m2` and `m3`, its strap
   and the second stage's drain tracks, but its run onto the capacitor's
   bottom-plate terminal is `m5` within the plate's 0.44 µm window, where no
-  wider wire fits (`blocks/miller_ota/miller_ota_layout.py`, `OUT_LAYERS`). On a
-  layer that it leaves out the net's metal stays narrow, a via's pad included: a
-  via where a wire of a sized layer meets one of a layer that it leaves out
-  keeps one cut between them, as at a wire of its layer's least width, and so
-  does a via through a layer that it leaves out where only the via's pad is,
-  which stays one cut's on that layer and between it and its neighbours, as the
-  stacked via of a column on `m4` over a track on `m2`, its `m3` the pad alone,
-  is under `layers=("m2", "m4")`. A metal that it names may hold a net's vias'
-  pads alone, as a landing's on `m2` below a column on `m3`: such a pad is sized
-  as the array that the sized wires meeting it hold, as without `layers=`, and
-  one that no sized wire meets stays one cut's. So a column that carries
-  nothing, as one that joins a tap row, can stand on a metal that the width
-  leaves out, at its least, above the net's sized wires, while a sized column of
-  the net lands on a rail through arrays. `width_cases.py`'s LAYERS sizes `m3`
-  alone, out's column wide over its track on `m2` at its least and vss's landing
-  one cut at each level; STACKED sizes `m4` alone over pads on `m2` and `m3`;
-  PADS sizes `m2` and `m3`, where vss's only `m2` is its landing's pad, and
-  draws ARRAYS' cell; and STACKED_PADS sizes out's on them under its column on
-  `m4`, which keeps its least; `:widths_check_test_<pdk>` checks them all with
-  DRC and LVS.
+  wider wire fits (its stick diagram's
+  `width(["out"], ..., layers = ["m2", "m3"])`,
+  `blocks/miller_ota/miller_ota.stk`, as its picture stated it). On a layer that
+  it leaves out the net's metal stays narrow, a via's pad included: a via where
+  a wire of a sized layer meets one of a layer that it leaves out keeps one cut
+  between them, as at a wire of its layer's least width, and so does a via
+  through a layer that it leaves out where only the via's pad is, which stays
+  one cut's on that layer and between it and its neighbours, as the stacked via
+  of a column on `m4` over a track on `m2`, its `m3` the pad alone, is under
+  `layers=("m2", "m4")`. A metal that it names may hold a net's vias' pads
+  alone, as a landing's on `m2` below a column on `m3`: such a pad is sized as
+  the array that the sized wires meeting it hold, as without `layers=`, and one
+  that no sized wire meets stays one cut's. So a column that carries nothing, as
+  one that joins a tap row, can stand on a metal that the width leaves out, at
+  its least, above the net's sized wires, while a sized column of the net lands
+  on a rail through arrays. `width_cases.py`'s LAYERS sizes `m3` alone, out's
+  column wide over its track on `m2` at its least and vss's landing one cut at
+  each level; STACKED sizes `m4` alone over pads on `m2` and `m3`; PADS sizes
+  `m2` and `m3`, where vss's only `m2` is its landing's pad, and draws ARRAYS'
+  cell; and STACKED_PADS sizes out's on them under its column on `m4`, which
+  keeps its least; `:widths_check_test_<pdk>` checks them all with DRC and LVS.
 
   `expand` refuses a layer that isn't a metal that a picture draws from `m2` up
   and an image stated on other layers. The layout and the lowering refuse,

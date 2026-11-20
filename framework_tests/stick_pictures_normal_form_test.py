@@ -264,13 +264,8 @@ class NormalFormTest(unittest.TestCase):
         self.assertNotEqual(_said(label, _changed(asked, moved)), _said(label, asked))
 
     def test_one_of_two_like_exports_fewer_differs(self) -> None:
-        # The StrongARM's clkb, exported at the top on columns K and L, and
-        # the Miller OTA's vdd, at both edges on D, V and the second
-        # stage's Q.
-        for label, net, segment in (
-            ("strongarm on gf180mcuD", "clkb", "wire.L."),
-            ("miller_ota on gf180mcuD", "vdd", "wire.Q."),
-        ):
+        # The StrongARM's clkb, exported at the top on columns K and L.
+        for label, net, segment in (("strongarm on gf180mcuD", "clkb", "wire.L."),):
             with self.subTest(label):
                 asked = _picture(label)
                 (export,) = [
@@ -372,21 +367,29 @@ class NormalFormTest(unittest.TestCase):
         )
 
     def test_pins_placed_after_the_lowering_are_captured(self) -> None:
-        # The Miller OTA's inputs and ibias have their edges, but its
-        # parameters state no pins' places, so its request carries none; a place stated
-        # after the lowering is one that `finish` checks. (A block whose
-        # parameters state them gives them to `pins_at` as stated, which
-        # its generator holds after it draws.)
-        label = "miller_ota on gf180mcuD"
+        # The StrongARM's clock has its edge, but its parameters state the
+        # inputs' pins' places alone, so its request carries no place of
+        # the clock's; a place stated after the lowering, the inputs' kept,
+        # is one that `finish` checks. (A block whose parameters state them
+        # gives them to `pins_at` as stated, which its generator holds after
+        # it draws: the generator's check that it gave the parameters' pins
+        # alone is left out of this draw, which states another.)
+        label = "strongarm on gf180mcuD"
         asked = _picture(label)
         self.assertEqual(asked.outside.pin_positions, ())
-        self.assertEqual(dict(asked.request.placed.pin_positions), {})
-        placed = _drawn_after(
-            label, lambda layout: layout.pins_at([EdgePin(port="inp", at=nm(0))])
-        )
+        stated = dict(asked.request.placed.pin_positions)
+        self.assertNotIn("clk", stated)
+        pins = [EdgePin(port=port, at=nm(at)) for port, at in stated.items()]
+        with mock.patch(
+            "ledare.layout.layout.parameters_pins_field", return_value=None
+        ):
+            placed = _drawn_after(
+                label,
+                lambda layout: layout.pins_at([*pins, EdgePin(port="clk", at=nm(0))]),
+            )
         self.assertEqual(
             _said(label, placed) - _said(label, asked),
-            {"after the request pin inp at 0"},
+            {"after the request pin clk at 0"},
         )
 
     def test_a_substrate_tie_drawn_after_the_lowering_is_captured(self) -> None:
@@ -448,10 +451,7 @@ class NormalFormTest(unittest.TestCase):
 
     def test_a_segment_split_in_two_reads_alike(self) -> None:
         for label, segment in (
-            # The Miller OTA's feed of ibias from the tail's gate to its
-            # column B, on m2.
-            ("miller_ota on gf180mcuD", "wire.well_mid+1.A-B"),
-            # The export of clkb on column L, its run the same.
+            # The StrongARM's export of clkb on column L, its run the same.
             ("strongarm on gf180mcuD", "wire.L.top-pmos+3"),
         ):
             with self.subTest(segment):
@@ -473,16 +473,16 @@ class NormalFormTest(unittest.TestCase):
                 )
 
     def test_a_stack_drawn_as_two_vias_reads_alike(self) -> None:
-        # The Miller OTA's access to the tail's gate of ibias, from m1 to
-        # m3.
-        label = "miller_ota on gf180mcuD"
+        # The StrongARM's collector of M1's drains in its pair, landing its
+        # column from m1 to m3.
+        label = "strongarm on gf180mcuD"
         asked = _picture(label)
         self.assertEqual(
             _said(
                 label,
                 _changed(
                     asked,
-                    lambda r: _unstacked(r, "tail.ibias.gate.access.via", "m2"),
+                    lambda r: _unstacked(r, "pair.M1.d.sd.collect.via0", "m2"),
                 ),
             ),
             _said(label, asked),

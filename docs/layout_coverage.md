@@ -460,7 +460,7 @@ implemented.
 [layout-code]: ../ledare/layout/layout.py
 [low-offset]: ../blocks/ota/ota_low_offset_layout.py
 [match]: ../ledare/signoff/matching/matching.py
-[miller-ota]: ../blocks/miller_ota/miller_ota_layout.py
+[miller-ota]: ../blocks/miller_ota/miller_ota.stk
 [mirror]: ../ledare/signoff/symmetry/mirror.py
 [mirror-bank]: ../blocks/mirror_bank/mirror_bank.stk
 [model-gaps]: proposals/done/matching.md#not-yet-at-all

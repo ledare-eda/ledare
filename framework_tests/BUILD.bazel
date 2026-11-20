@@ -432,27 +432,41 @@ py_test(
     ],
 )
 
-# The Miller OTA's pictures (blocks/miller_ota), a picture per PDK.
-# Large: it draws each layout five times, 1 to 3 s each on sky130A and 2.6
-# to 4 s on gf180mcuD, each in one lowering (5 before the orders joined the
-# lowering's one solve), and expands each picture again for each edit, move
-# and swap of columns that the edit tools accept, some thousands of tries.
+# The Miller OTA, which draws from its own stick diagram: the counterparts
+# on Stick of what its pictures' test held (miller_ota_stick_test.py), each
+# draw in the test's process, of its diagram or of a copy changed in
+# memory. Medium: its six lowerings took 50 s at a low load (2026-11-20),
+# which a loaded machine's slower draws could take past small's 60 s. See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
 py_test(
-    name = "miller_ota_picture_test",
-    size = "large",
-    srcs = ["miller_ota_picture_test.py"],
+    name = "miller_ota_stick_test",
+    size = "medium",
+    srcs = ["miller_ota_stick_test.py"],
+    args = [
+        "--diagram=$(rlocationpath //blocks/miller_ota:miller_ota_diagram)",
+        "--descriptors=$(rlocationpath :miller_ota_code_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = [
+        ":miller_ota_code_descriptors",
+        "//blocks/miller_ota:miller_ota_diagram",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
     deps = [
         "//blocks/miller_ota",
         "//blocks/miller_ota:miller_ota_parameters",
         "//blocks/miller_ota:miller_ota_py_pb2",
         "//ledare/layout",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:renaming",
-        "//ledare/layout/routing/pictures",
-        "//ledare/layout/routing/pictures:testing",
+        "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -761,6 +775,7 @@ py_test(
         "--diagram=current_dac:$(rlocationpath //blocks/current_dac:current_dac_diagram):$(rlocationpath :current_dac_code_descriptors)",
         "--diagram=current_mirror:$(rlocationpath //blocks/current_mirror:current_mirror_diagram):$(rlocationpath :current_mirror_code_descriptors)",
         "--diagram=inverter:$(rlocationpath //blocks/inverter:inverter_diagram):$(rlocationpath :inverter_code_descriptors)",
+        "--diagram=miller_ota:$(rlocationpath //blocks/miller_ota:miller_ota_diagram):$(rlocationpath :miller_ota_code_descriptors)",
         "--diagram=mirror_bank:$(rlocationpath //blocks/mirror_bank:mirror_bank_diagram):$(rlocationpath :mirror_bank_code_descriptors)",
         "--diagram=ota:$(rlocationpath //blocks/ota:ota_diagram):$(rlocationpath :ota_code_descriptors)",
         "--diagram=power_switch:$(rlocationpath //blocks/power_switch:power_switch_diagram):$(rlocationpath :power_switch_code_descriptors)",
@@ -775,6 +790,7 @@ py_test(
         ":current_dac_code_descriptors",
         ":current_mirror_code_descriptors",
         ":inverter_code_descriptors",
+        ":miller_ota_code_descriptors",
         ":mirror_bank_code_descriptors",
         ":ota_code_descriptors",
         ":power_switch_code_descriptors",
@@ -782,6 +798,7 @@ py_test(
         "//blocks/current_dac:current_dac_diagram",
         "//blocks/current_mirror:current_mirror_diagram",
         "//blocks/inverter:inverter_diagram",
+        "//blocks/miller_ota:miller_ota_diagram",
         "//blocks/mirror_bank:mirror_bank_diagram",
         "//blocks/ota:ota_diagram",
         "//blocks/power_switch:power_switch_diagram",
@@ -1218,8 +1235,8 @@ layout_golden_test(
 # The separation proof's soundness (decisions/authored_routing.md, "The
 # separation proof holds whatever the solve prefers, ..."): each picture
 # layout, a block's or a variant's on each of its PDKs and its size
-# variants, and the current DAC's and the mirror bank's, drawn from their
-# stick diagrams in the test's process, drawn with the order completion
+# variants, and the current DAC's, the Miller OTA's and the mirror bank's,
+# drawn from their stick diagrams in the test's process, drawn with the order completion
 # perturbed, each choice's
 # relations reversed, must draw and finish wherever it does under the
 # completion's rule (proof_soundness_test.py). Of the
@@ -1609,12 +1626,6 @@ picture_explain_test(
 )
 
 picture_explain_test(
-    name = "miller_ota_picture_explain_test",
-    layout_py = "miller_ota_layout:miller_ota_layout",
-    parameters = "//blocks/miller_ota:miller_ota_parameters",
-)
-
-picture_explain_test(
     name = "resistor_preamp_picture_explain_test",
     layout_py = "resistor_preamp_layout:resistor_preamp_layout",
     parameters = "//blocks/resistor_preamp:resistor_preamp_parameters",
@@ -1882,6 +1893,7 @@ _STICK_FILES = {
     "current_dac": "//blocks/current_dac:current_dac_diagram",
     "current_mirror": "//blocks/current_mirror:current_mirror_diagram",
     "inverter": "//blocks/inverter:inverter_diagram",
+    "miller_ota": "//blocks/miller_ota:miller_ota_diagram",
     "mirror_bank": "//blocks/mirror_bank:mirror_bank_diagram",
     "ota": "//blocks/ota:ota_diagram",
     "power_switch": "//blocks/power_switch:power_switch_diagram",
@@ -1895,7 +1907,7 @@ _STICK_FILES = {
 _STICK_PICTURE_BLOCKS = [
     block
     for block in _STICK_DIAGRAMS
-    if block not in ("buck_stage", "current_dac", "current_mirror", "inverter", "mirror_bank", "ota", "power_switch", "preamp")
+    if block not in ("buck_stage", "current_dac", "current_mirror", "inverter", "miller_ota", "mirror_bank", "ota", "power_switch", "preamp")
 ]
 
 [

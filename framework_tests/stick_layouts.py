@@ -130,7 +130,6 @@ def _cpu_deadline(seconds: int) -> Iterator[None]:
 # their diagrams to.
 GENERATORS = {
     "folded_cascode": "folded_cascode.folded_cascode_layout:folded_cascode_layout",
-    "miller_ota": "miller_ota.miller_ota_layout:miller_ota_layout",
     "strongarm": "strongarm.strongarm_layout:strongarm_layout",
     "voltage_divider": "voltage_divider.voltage_divider_layout:voltage_divider_layout",
 }
@@ -143,6 +142,7 @@ SCHEMATICS = {
     "current_dac": "current_dac.current_dac:current_dac",
     "current_mirror": "current_mirror.current_mirror:current_mirror",
     "inverter": "inverter.inverter:inverter",
+    "miller_ota": "miller_ota.miller_ota:miller_ota",
     "mirror_bank": "mirror_bank.mirror_bank:mirror_bank",
     "ota": "ota.ota:ota",
     "power_switch": "power_switch.power_switch:power_switch",

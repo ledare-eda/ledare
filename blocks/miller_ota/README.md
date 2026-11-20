@@ -59,8 +59,9 @@ its [layout findings](#layout-findings) record why that composition was needed.
   idles of two simulations, as the bench of data does; and at the switch no
   solver action reran
   ([proposals/measurements.md](../../docs/proposals/measurements.md), step 6).
-- `miller_ota_layout.py`: the layout, the PDK's picture of frames of rows side
-  by side (see [Layout](#layout)).
+- `miller_ota.stk`: the layout, its stick diagram, a construction per PDK by
+  frames per variant: frames of rows side by side (see [Layout](#layout) and
+  [The stick diagram](#the-stick-diagram)).
 
 Both PDKs have parameters. SKY130 is sized for the stage's 1 pF load; GF180
 retains its 2 pF sizing. The parameter files explain the choices, and
@@ -588,16 +589,18 @@ than 7.31 mV.
 
 ## Layout
 
-The layouts are routing pictures of frames of rows side by side, a picture per
-PDK (`miller_ota_layout.py`; proposals/done/composition.md, section 3 and step
-7): **70.01 × 34.90 µm (2443 µm²) on gf180mcuD**, with a dummy at each end of
-every row but the driver's (see [finding 8](#8-dummies)), its supplies' and
-output's wires and its rails 0.9 µm wide for GF180MCU's electromigration limits
-(see [Electromigration](#electromigration)), its frames aligned at their bottom
-rails (see [The bottom rails on one line](#the-bottom-rails-on-one-line)),
-`out`'s lane to CC on `m4` at its least (see
-[`out`'s lane on m4](#outs-lane-on-m4)), a third well tap in its second stage
-for GF180MCU's LU.7 (see
+The layouts are frames of rows side by side, drawn from the block's stick
+diagram since its port (`miller_ota.stk`; see
+[The stick diagram](#the-stick-diagram)), which holds the two constructions that
+its routing pictures drew, one per PDK (proposals/done/composition.md, section 3
+and step 7). As the pictures drew them, they were **70.01 × 34.90 µm (2443 µm²)
+on gf180mcuD**, with a dummy at each end of every row but the driver's (see
+[finding 8](#8-dummies)), its supplies' and output's wires and its rails 0.9 µm
+wide for GF180MCU's electromigration limits (see
+[Electromigration](#electromigration)), its frames aligned at their bottom rails
+(see [The bottom rails on one line](#the-bottom-rails-on-one-line)), `out`'s
+lane to CC on `m4` at its least (see [`out`'s lane on m4](#outs-lane-on-m4)), a
+third well tap in its second stage for GF180MCU's LU.7 (see
 [The third well tap of gf180mcuD's second stage](#the-third-well-tap-of-gf180mcuds-second-stage)),
 its input pair 0.56 µm long for GF180MCU's MP.9 (see
 [The input pair at twice the least on gf180mcuD](#the-input-pair-at-twice-the-least-on-gf180mcud)),
@@ -608,6 +611,72 @@ diffusion within sky130A's 6 µm of a tap (see
 At the least widths, as the port drew them, they were 1934 and 1240 µm², 11.2 %
 and 14.1 % smaller than the rows engine's layouts, 2177 and 1443 µm², which the
 sections after [Before and after](#before-and-after) describe as they were.
+
+### The stick diagram
+
+The block draws from `miller_ota.stk` (proposals/stick_blocks.md, step 5), which
+holds both PDKs' constructions by frames per variant: gf180mcuD's `core` and
+sky130A's are alternatives of one label, each under its `when`, the second
+stage's frame is gf180mcuD's alone, and the compensation is shared
+(docs/decisions/authored_routing.md, "A frame takes `when`, as an entry does,
+..."). The sections below describe the pictures that it replaced, whose
+constructions it keeps. Its cells are 70.01 × 35.05 µm (2454 µm²) on gf180mcuD,
+0.5 % larger than the pictures' 2443 µm², and 41.67 × 31.41 µm (1309 µm²) on
+sky130A, 4.6 % smaller than 1373 µm². Every expectation of the spec passes after
+layout, each figure within 0.2 % of the pictures' (sky130A's gain at a low
+output 54.75 dB against 54.74, its tightest), and the sign-off's ratings are
+unchanged; gf180mcuD's route end pads (DMF.5) leave 38 landings without a pad,
+where the pictures left 26.
+
+**What it writes otherwise than the pictures:**
+
+- On sky130A, the strap that levels the core's ground rail with RZ's tap's is
+  `m2`, where the picture's run from `vss`'s column to RZ's tap was `m4`. A
+  strap that lists a rail of each frame lands on the ground rail's end by a
+  stack of its own, and an `m1` to `m4` stack there left `out`'s `m3` column no
+  room within the rail.
+- `vdd`'s columns stand beyond the tail's ends on sky130A, as the rows place the
+  tail narrower than the input pair.
+- On sky130A it states `same_metal(["M3", "M4"], coverage = "equal")`, which the
+  picture's drawing held without a statement. Without it the lowering stood
+  `x`'s track over the ends of M3's gates, and the mirror's same metal was 85 %
+  of its tolerance apart.
+- sky130A's input pair's dummies' gates are strapped to the well tap above them
+  by the rail's `gate(input, "vdd")`, the pictures' rail straps of gates.
+
+**The inputs' crossing, its outer tracks mirrored.** The crossing above the core
+is a half turn (`half_turn(..., within = [t3, t0])`), and on each of its outer
+tracks, `t3` and `t0`, one input's wire runs from its column to a step column
+and the other's from a free end to its own. Each of those two tracks is also its
+own mirror image across the core's axis, as the picture drew it, which the
+diagram states with a `mirror_x` over each alone (`within = [t3, t3]` and
+`[t0, t0]`), pairing the inputs' columns and `ibias` with itself and leaving the
+step columns out; a `mirror_x` over all four tracks contradicts the geometry on
+both PDKs. Without them the lowering stood the step columns and the free ends
+where it chose, unlike their images, and the inputs' couplings to what lies
+below the crossing came apart:
+
+|  | Picture | Diagram without them | Diagram | Limit |
+| -- | -: | -: | -: | -: |
+| sky130A: `inn`'s and `inp`'s couplings to `out` | 12.5 % (0.530 / 0.528 fF) | 94.2 % | 11.6 % (0.509 / 0.507 fF) | 0.015 fF apart |
+| gf180mcuD: `inn`'s and `inp`'s couplings to `vss` | 59.0 % (0.713 / 0.724 fF) | 90.0 % | 38.9 % (0.691 / 0.698 fF) | 0.017 fF apart |
+
+Every mirrored capacitance of the inputs is then within 39 % of its tolerance on
+both PDKs. Ordering the step columns and the free ends against `ibias`'s column
+instead, by `left_of`, moved both comparisons past their tolerance (106 % to 314
+%): the mirror images hold what the picture's drawing did, where orders against
+one column don't.
+
+**Sizes it can't draw.** A sweep of the input pair's or the bias devices' sizes
+doesn't draw from the diagram: it writes the inputs' columns within the tail
+row's ends and `vdd`'s beyond them, which holds where the tail row is as wide as
+at the parameters' sizes, and no lowering can draw where a wider pair or tail
+row orders the rows' ends the other way (proposals/done/stick.md, "Open
+questions", "A column between two bands' ends, whose order the rows' placement
+decides"). Of the size variants that framework_tests draws, the pictures drew 11
+of 24 and the diagram draws 3, gf180mcuD's driver's: a follow-up of Stick's
+(proposals/stick_blocks.md, step 5). The user accepted the narrower coverage
+(2026-11-20).
 
 ### The pictures
 
