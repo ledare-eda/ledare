@@ -1677,6 +1677,7 @@ _STICK_DIAGRAMS = {
     ),
     "miller_ota": ("blocks.miller_ota.MillerOtaParameters", _PDKS),
     "mirror_bank": ("blocks.mirror_bank.MirrorBankParameters", _PDKS),
+    "power_switch": ("blocks.power_switch.PowerSwitchParameters", _PDKS),
     "strongarm": ("blocks.strongarm.StrongArmParameters", _PDKS),
     "voltage_divider": ("blocks.voltage_divider.VoltageDividerParameters", _PDKS),
 }
@@ -1721,6 +1722,7 @@ _STICK_VARIANTS = {
     "folded_cascode": ["folded_cascode"],
     "miller_ota": ["miller_ota"],
     "mirror_bank": ["mirror_bank"],
+    "power_switch": ["power_switch"],
     "strongarm": [
         "strongarm",
         "strongarm_four_tracks",
@@ -1976,6 +1978,8 @@ py_test(
         "//blocks/folded_cascode:folded_cascode_parameters",
         "//blocks/miller_ota",
         "//blocks/miller_ota:miller_ota_parameters",
+        "//blocks/power_switch",
+        "//blocks/power_switch:power_switch_parameters",
         "//blocks/strongarm",
         "//blocks/strongarm:strongarm_four_tracks_parameters",
         "//blocks/strongarm:strongarm_parameters",
@@ -2105,6 +2109,9 @@ _STICK_CHECK_SIZES = {
     # contacts' mirror places, which four times holds in medium's 300 s.
     "miller_ota": "medium",
     "mirror_bank": "medium",
+    # Its two lowerings took 0.7 and 2.6 s, each stopping at `finish`
+    # (stick_layouts_failures.py), and each test under 4 s (2026-11-19).
+    "power_switch": "small",
     "strongarm": "large",
     "voltage_divider": "small",
 }

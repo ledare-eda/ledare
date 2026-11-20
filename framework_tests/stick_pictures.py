@@ -846,6 +846,29 @@ EXPECTED: tuple[Difference, ...] = (
         ("miller_ota on gf180mcuD",),
         diagram=(r"net via of vss m1-m2 by ground\.rail",),
     ),
+    Difference(
+        "vvdd's column lands within each row's drains, not at the last",
+        "The picture's drains' collectors rise to vvdd's column, O, at each "
+        "row's last vvdd contact (the `•` at the run's end, its labels left "
+        "of it), where the diagram writes O in brackets with each row's vvdd "
+        "contacts, so that it lands anywhere from the first to the last. A "
+        "diagram names one contact of a set only as a part of a half's, "
+        "counted from the frame's axis, and the switch's rows, `MP` without "
+        'a `|`, have no halves (stick_format.md, "Halves"; '
+        'proposals/stick_blocks.md, "What a picture says that a stick '
+        "diagram can't\"). The place of O's pin reads from those landings "
+        "too.",
+        ("power_switch on gf180mcuD", "power_switch on sky130A"),
+        picture=(
+            r"net via of vvdd m1-m2 m2-m3 by (lower|upper)\.vvdd\.sd\.\d+",
+            r"net vvdd exports vvdd on m3 at bottom, .+",
+        ),
+        diagram=(
+            r"net via of vvdd m1-m2 by (lower|upper)\.vvdd\.sd\.\d+",
+            r"net via of vvdd m2-m3 1 via from (lower|upper)\.vvdd\.sd\..+",
+            r"net vvdd exports vvdd on m3 at bottom, .+",
+        ),
+    ),
 )
 
 # The variants whose layout draws no picture, each with its reason: the
