@@ -521,6 +521,20 @@ against their blocks.
      its Python, and the normal form's test took the StrongARM's and the folded
      cascode's pictures for the four cases that used its pictures.
 
+   - Built, before the voltage divider's port: `cuts` at a strap's landing on a
+     rail, `via(rail, cuts = )` among its joins, and a strap's `cuts` of its
+     landings too (stick_format.md, "Straps"; decisions/authored_routing.md, "A
+     stick diagram states cuts in the forms of today's statements, ..."). The
+     expansion names the landing's via by its join, and the front end compares
+     its `cuts` with its image's; the fixtures landing_cuts (read, and checked
+     with a single cuts' net and an image that says otherwise),
+     landing_cuts_alike, and the expansion's rail_landing_cuts, which the
+     lowered test draws on both PDKs, one cut at one landing and two along the
+     rail at the other's and its column's. The divider's diagram states vss's
+     single cut at its landing on the body on gf180mcuD, and
+     `stick_pictures_test` pins that difference no longer; its heads' two
+     landings stay pinned, as `cuts` is room in one via.
+
 6. **Reports in the diagram's names,** after lowering.md's step 6: each open
    choice's value, and the conflicts, by the diagram's labels and places.
 
@@ -1726,9 +1740,10 @@ not everything that it draws.
   it, as on one end of a set, orders a column beside it, and is a wire's join
   with `cuts` of its own beside its complement, which takes the rest of the set
   (stick_format.md, "Joins on parts"): the StrongARM's clkb and the folded
-  cascode's single cuts at single contacts of a set are written so. A rail and a
-  strap take no part, so a strap's landing on a rail has no `cuts` yet: the
-  voltage divider's single cut at vss's landing.
+  cascode's single cuts at single contacts of a set are written so. A strap's
+  landing on a rail states its cuts as a join with a column does,
+  `via(rail, cuts = )` (stick_format.md, "Straps"): the voltage divider's single
+  cut at vss's landing.
 - Stubs, collectors, accesses and feeds are all `wire`. Which contact gets which
   short metal 1 piece is the lowering's business.
 

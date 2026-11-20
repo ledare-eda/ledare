@@ -423,18 +423,16 @@ class NormalFormTest(unittest.TestCase):
     def test_a_difference_pinned_for_one_pdk_is_unexplained_on_another(
         self,
     ) -> None:
-        # vss's single cut at the landing on the substrate tap's rail, which
-        # EXPECTED pins for gf180mcuD, stated on sky130A.
+        # Two cuts along x at a via, which EXPECTED pins for the folded
+        # cascode on gf180mcuD alone ("its two cuts"), stated on the
+        # voltage divider on sky130A.
         label = "voltage_divider on sky130A"
         asked = _picture(label)
 
         def cut(request: Request) -> Request:
             return dataclasses.replace(
                 request,
-                stated=(
-                    *request.stated,
-                    SingleCuts(("vss",), why="", at=("chain.landing",)),
-                ),
+                stated=(*request.stated, TwoCuts(("chain.landing",), along="x")),
             )
 
         added = _said(label, _changed(asked, cut)) - _said(label, asked)
@@ -443,11 +441,9 @@ class NormalFormTest(unittest.TestCase):
             sort_out(label, added, (), EXPECTED).unexplained,
             tuple(f"picture: {line}" for line in sorted(added)),
         )
-        explained = sort_out("voltage_divider on gf180mcuD", added, (), EXPECTED)
+        explained = sort_out("folded_cascode on gf180mcuD", added, (), EXPECTED)
         self.assertEqual(explained.unexplained, ())
-        self.assertEqual(
-            list(explained.pinned), ["vss's single cut at the rail's landing"]
-        )
+        self.assertEqual(list(explained.pinned), ["its two cuts"])
 
     def test_a_segment_split_in_two_reads_alike(self) -> None:
         for label, segment in (

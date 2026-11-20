@@ -748,7 +748,7 @@ fn strap_points(p: &mut Points, strap: &Strap) {
             dirs.push(Dir::Right);
         }
         match join {
-            StrapJoin::Rail(rail) => {
+            StrapJoin::Rail(Landing { rail, cuts, .. }) => {
                 // The front end refuses a landing that has no end.
                 let Some(side) = strap.landing_end(i) else {
                     continue;
@@ -762,7 +762,7 @@ fn strap_points(p: &mut Points, strap: &Strap) {
                     &dirs,
                     strap.range,
                     || format!("{:?} at {}'s {word} end", strap.net, v.name(*rail)),
-                    None,
+                    Some(*cuts),
                 );
             }
             StrapJoin::Via(via) => {

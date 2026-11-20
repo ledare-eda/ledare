@@ -14,7 +14,7 @@
 
 use stick_frontend::Span;
 use stick_frontend::variant::{
-    Def, Edge, Id, Item, Join, RailJoin, StatementKind, Strap, StrapJoin,
+    Def, Edge, Id, Item, Join, Landing, RailJoin, StatementKind, Strap, StrapJoin,
 };
 
 use super::Expander;
@@ -93,7 +93,7 @@ pub(super) fn strap_kind(variant: &stick_frontend::variant::Variant, strap: &Str
     let line = joins
         .iter()
         .find_map(|j| match j {
-            StrapJoin::Rail(rail) => Some(*rail),
+            StrapJoin::Rail(Landing { rail, .. }) => Some(*rail),
             _ => None,
         })
         .or_else(|| {

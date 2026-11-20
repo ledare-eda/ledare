@@ -542,13 +542,26 @@ impl Strap {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StrapJoin {
     /// A rail, which the strap lands on at its end.
-    Rail(Id),
+    Rail(Landing),
     /// A column: a [`Via`].
     Via(Id),
     /// `contacts(of, net)`.
     Contacts(Contacts),
     /// `gate(of, net)`.
     Gate(Gate),
+}
+
+/// A strap's landing on a rail, the rail's bare name or `via(rail, cuts =
+/// ...)` among its joins (stick_format.md, "Straps").
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Landing {
+    /// The rail.
+    pub rail: Id,
+    /// The room for cuts at the landing's via: its own `cuts`, else its
+    /// strap's; `None` where the lowering chooses.
+    pub cuts: Option<Cuts>,
+    /// The join, as the text writes it.
+    pub range: Span,
 }
 
 /// A symmetry statement of a frame.

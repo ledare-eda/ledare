@@ -1,0 +1,20 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                a := column("vss"),
+                left_end(pair, ground),
+                right_end(pair, ground),
+                b := column("vss"),
+            ],
+            rows = [
+                pair := row("M1 M2", sd = "down"),
+                ground := rail("vss"),
+            ],
+            straps = [
+                strap("vss", a, via(ground, cuts = "one"), layer = "m2"),
+                strap("vss", via(ground), b, layer = "m2"),
+            ],
+        ),
+    ],
+)

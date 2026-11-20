@@ -1263,33 +1263,30 @@ impl<'t> Reader<'t> {
     }
 
     /// `via(column, ...)`, or the bare column that a `via` without a
-    /// keyword or a label is.
+    /// keyword or a label is; where `K` allows a rail, as a strap's joins
+    /// do, an unlabelled `via(rail, ...)` too, the strap's landing on it.
     fn via<K: RefKind>(
         &mut self,
         label: Option<Spanned<String>>,
         call: &ExprCall,
         range: Span,
-    ) -> Option<Result<Labelled<Via>, Ref<K>>> {
+    ) -> Option<Result<Labelled<Via<K>>, Ref<K>>> {
         const SIG: Sig = sig(&["column"], None, &[("cuts", false)], false);
         let args = self.bind(call, "via", &SIG)?;
         let cuts = self.optional(&args, "cuts");
+        // A labelled via is a column's, which a statement names: no
+        // statement names a strap's landing on a rail.
+        let column: Ref<K> = if label.is_some() {
+            let column: Ref<kinds::Column> =
+                self.reference(args.positional[0], "`via`'s `column`")?;
+            Ref::new(column.name, column.range)
+        } else {
+            self.reference(args.positional[0], "`via`'s `column`")?
+        };
         if label.is_none() && cuts.is_none() {
-            let Py::Name(name) = args.positional[0] else {
-                self.reference::<kinds::Column>(args.positional[0], "`via`'s `column`")?;
-                return None;
-            };
-            if self.checking {
-                self.references.push(Reference {
-                    name: name.id.to_string(),
-                    range: span(name.range),
-                    kinds: kinds::Column::KINDS,
-                    allowed: kinds::Column::NAME,
-                });
-            }
-            return Some(Err(Ref::new(name.id.to_string(), span(name.range))));
+            return Some(Err(column));
         }
         let label = self.label(label, Kind::Via);
-        let column = self.reference(args.positional[0], "`via`'s `column`")?;
         Some(Ok(Labelled {
             label,
             thing: Via {

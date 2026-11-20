@@ -2351,36 +2351,37 @@ same layout on both PDKs (`test_relabelled_columns_and_lines_draw_the_same`): it
 fails with ties by name, and with a graph whose order follows the names. The
 other picture blocks' tests relabel theirs too, and lower their graphs, and the
 double tail's authored one, the procedural layout's host's graph since its port,
-with every name's order reversed (`routing/renaming.py`). No picture block's default layout moved; six of the
-double tail's size variants did, and two of them left a notch that a fill now
-closes ("The lowering fills the notch between a pad and the native metal that
-its run leaves"). A tie-break is solved only where the rows leave it open, so
-that every coordinate is what solving it would give: one that equalities fix
-once those before it are broken (a via at its pin, a wire's alignment, a mirror
-image), or that the point already holds at a lower bound that a path of
-differences from fixed variables gives, through any not fixed, isn't solved, and
-the others are solved over the variables not yet fixed (cpsat.cc's `Settled`);
-the folded cascode's 1,259 tie-breaks a full lowering became 190 smaller solves,
-and paths, where single differences were read before, leave about a fifth fewer
-(!327). A run of binary ties, as many as 24 in a row (cpsat.cc's `kTieRun`), is
-one solve, each weighted by twice the weights of those after it: of two points
-of 0s and 1s, the one less at the run's first column where they differ is less
-by these weights, so it gives what solving each in turn gives. The current DAC's
-decide pass on gf180mcuD broke 250 binary ties, the vias' rooms', the pads'
-sides' and the orders', each a solve of its own, 284 of its 291.5 units; in
-runs, it takes 44.2 units, and every golden draws the same. An equality fixes
-only a variable whose coefficients in it don't add up to 0: the wire length has
-a node between two collinear segments at 0, and counting it there left the node
-where the solver's last point stood, the solver's choice among optima (below).
-*Rejected:* name order (above); a stated preference among the optima, such as an
-output's step nearest the axis, which says what a designer wants but is a choice
-per feature, and may come later; the solver's own choice among optima, which
-depends on its version and its enumeration order; one lexicographic solve of the
-coordinates (weights that order a thousand variables of the box's range would
-lose the integrality checks, as binaries' runs of 24 don't, and HiGHS's
-lexicographic objectives solve each in turn too, without settling what the rows
-fix or checking each point exactly), or skipping a tie-break where the point
-merely seems least, either of which could break a tie otherwise.
+with every name's order reversed (`routing/renaming.py`). No picture block's
+default layout moved; six of the double tail's size variants did, and two of
+them left a notch that a fill now closes ("The lowering fills the notch between
+a pad and the native metal that its run leaves"). A tie-break is solved only
+where the rows leave it open, so that every coordinate is what solving it would
+give: one that equalities fix once those before it are broken (a via at its pin,
+a wire's alignment, a mirror image), or that the point already holds at a lower
+bound that a path of differences from fixed variables gives, through any not
+fixed, isn't solved, and the others are solved over the variables not yet fixed
+(cpsat.cc's `Settled`); the folded cascode's 1,259 tie-breaks a full lowering
+became 190 smaller solves, and paths, where single differences were read before,
+leave about a fifth fewer (!327). A run of binary ties, as many as 24 in a row
+(cpsat.cc's `kTieRun`), is one solve, each weighted by twice the weights of
+those after it: of two points of 0s and 1s, the one less at the run's first
+column where they differ is less by these weights, so it gives what solving each
+in turn gives. The current DAC's decide pass on gf180mcuD broke 250 binary ties,
+the vias' rooms', the pads' sides' and the orders', each a solve of its own, 284
+of its 291.5 units; in runs, it takes 44.2 units, and every golden draws the
+same. An equality fixes only a variable whose coefficients in it don't add up to
+0: the wire length has a node between two collinear segments at 0, and counting
+it there left the node where the solver's last point stood, the solver's choice
+among optima (below). *Rejected:* name order (above); a stated preference among
+the optima, such as an output's step nearest the axis, which says what a
+designer wants but is a choice per feature, and may come later; the solver's own
+choice among optima, which depends on its version and its enumeration order; one
+lexicographic solve of the coordinates (weights that order a thousand variables
+of the box's range would lose the integrality checks, as binaries' runs of 24
+don't, and HiGHS's lexicographic objectives solve each in turn too, without
+settling what the rows fix or checking each point exactly), or skipping a
+tie-break where the point merely seems least, either of which could break a tie
+otherwise.
 
 **A two-cut region and a matched terminal's window enclose the cuts after
 snapping, before adding the pads' inset or the matched enclosure.** A region
@@ -2597,11 +2598,11 @@ checks it against everything else. Graph-order ties put that landing 85 nm past
 the rail on two GF180MCU size variants (`latch_p fingers*2`, `tail2 fingers*2`),
 two M1.2a violations each; the fill adds two shapes to each and changes no box,
 and `//framework_tests:double_tail_procedural_variants_check_test_gf180mcuD`
-runs DRC on both. *Rejected:* an order keeping the landing beyond the rail, in the
-block: an order against a placed object keeps the graph's largest space (m3's),
-which widened two SKY130 variants by 0.26 µm, and every block would have to
-state it; joining nothing but the pad (the fill then lacks a proof against the
-rail's other straps of its net, which the rail joins); filling gaps of other
+runs DRC on both. *Rejected:* an order keeping the landing beyond the rail, in
+the block: an order against a placed object keeps the graph's largest space
+(m3's), which widened two SKY130 variants by 0.26 µm, and every block would have
+to state it; joining nothing but the pad (the fill then lacks a proof against
+the rail's other straps of its net, which the rail joins); filling gaps of other
 nets (never: a fill joins one net's metal only).
 
 **A run meets its minimum area with the pads at its ends.** The lowering kept a
@@ -5450,8 +5451,13 @@ marks).
 **A stick diagram states cuts in the forms of today's statements, and its single
 cuts with no reason of their own: the block's BUILD gives the reason.**
 `cuts = "one"`, `"two_x"` or `"two_y"` on a join, or on a wire, rail or strap of
-its joins with columns, `single_cuts(nets)` and `cut_choices`, each under a
-formula where it is some variants'. A block on Stick has no `single_cuts` in its
+its joins with columns, and a strap's of its landings on rails,
+`single_cuts(nets)` and `cut_choices`, each under a formula where it is some
+variants'. A strap's landing on a rail states its own as a join with a column
+does, `via(rail, cuts = )` among the strap's joins, unlabelled, the bare rail
+without `cuts`; the expansion names the landing's via (run.rs, `rail_landing`)
+by that join, and the front end compares its `cuts` with its image's at the
+rail's other end, as a column's. A block on Stick has no `single_cuts` in its
 parameters, where a block on pictures states them there (blocks.md, "A block's
 parameters state the nets whose connections keep single cuts, ..."), and its
 layout's actions refuse parameters that state any, which its port edits: its
@@ -5465,7 +5471,13 @@ that an edit of a reason reruns no action (verification.md, "The sign-off table
 ..."). A variant that the diagram's author didn't foresee, which needs another
 via at one cut, needs the diagram edited, or gets what the solve leaves.
 *Rejected:* a reason on each statement (written twice, beside the BUILD's);
-`cuts(1, nets=)` (its `1` is its only value); the table matching the expansion's
+`cuts(1, nets=)` (its `1` is its only value); for a strap's landing on a rail, a
+word of its own, `landing(rail, cuts = )` (a strap's joins read `via(rail)` as
+the rail already, and `via` is the word for a join's own via), the strap's or
+the rail's `cuts` alone (neither tells the landing from a column's via, and the
+voltage divider keeps one cut at its landing while its column's via chooses),
+and a rail's `cuts` reaching the straps that land on it (it says what the rail
+joins, and a landing is the strap's join); the table matching the expansion's
 fixed reason (a string kept in step between Rust and Python); the BUILD's
 reasons written into the layout (an edit of a reason would rerun the layout's
 actions).
@@ -6165,20 +6177,20 @@ steps to the harness's declarations and `golden/stick_expansions/` on the seven
 example diagrams' 20 variants, and each fixture's golden tests drawn in a test's
 process, Stick's and the procedural layouts'
 (`//ledare/tests/script_layout_test`), hold its cells to those that its actions
-drew. A tool or a test that reads what a script's host writes at parameters
-that no target declares, or what its lowering drew, takes it from
-`ScriptLayout`: `written`, the host's run alone, its outputs read as their
-messages, and `drawn`, the layout drawn with the host's `Expanded` and the
-lowering's `DrawnGraph`, as the double tail's parity test, its layout test and
-its inspection read them (blocks.md, "The double tail's procedural layout is a
-block of its own, ..."). *Rejected:* a file of the diagram's arguments found by
-the layout's generator in the runfiles (!685: a name built from a module, and a
+drew. A tool or a test that reads what a script's host writes at parameters that
+no target declares, or what its lowering drew, takes it from `ScriptLayout`:
+`written`, the host's run alone, its outputs read as their messages, and
+`drawn`, the layout drawn with the host's `Expanded` and the lowering's
+`DrawnGraph`, as the double tail's parity test, its layout test and its
+inspection read them (blocks.md, "The double tail's procedural layout is a block
+of its own, ..."). *Rejected:* a file of the diagram's arguments found by the
+layout's generator in the runfiles (!685: a name built from a module, and a
 repository's name written into Ledare's Python); the tools refusing a diagram
 block (a sweep is how a block's sizes are explored); each tool writing the
 variant's files and running the host itself (three copies of `ScriptLayout`'s
-steps, as the parity, renaming and derived gaps tests had them); a tool
-wrapping the drawing step's `apply_lowering` to keep what it drew (a private
-name of diagram.py's that each such tool would patch alike).
+steps, as the parity, renaming and derived gaps tests had them); a tool wrapping
+the drawing step's `apply_lowering` to keep what it drew (a private name of
+diagram.py's that each such tool would patch alike).
 
 **What fails in a diagram is reported at the diagram's places: the front end's
 diagnostics and the expansion's refusals as their programs render them, the

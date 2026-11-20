@@ -64,7 +64,7 @@ use rows::declarations::{
 use rows::messages::{gap_message, row_message, value_message};
 use rows::native::{Native, StatedGap};
 use rows::text::Value;
-use stick_frontend::variant::{Def, Id, Side, StatementKind, StrapJoin, Variant};
+use stick_frontend::variant::{Def, Id, Landing, Side, StatementKind, StrapJoin, Variant};
 use stick_frontend::{Diagnostic, Span};
 
 /// The rows' declarations of `variant`, a diagram of `text` read from the
@@ -464,7 +464,7 @@ impl Expansion<'_> {
                 .iter()
                 .flat_map(|item| item.joins())
                 .filter_map(|join| match join {
-                    StrapJoin::Rail(rail) => Some(band_of(variant, frames, *rail)),
+                    StrapJoin::Rail(Landing { rail, .. }) => Some(band_of(variant, frames, *rail)),
                     _ => None,
                 })
                 .collect();

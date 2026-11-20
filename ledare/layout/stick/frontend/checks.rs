@@ -286,7 +286,7 @@ impl<'v> Index<'v> {
         joins
             .iter()
             .find_map(|j| match j {
-                StrapJoin::Rail(rail) => Some(*rail),
+                StrapJoin::Rail(Landing { rail, .. }) => Some(*rail),
                 _ => None,
             })
             .or_else(|| {
@@ -775,7 +775,7 @@ impl<'a> Checker<'a> {
                 // on one end would put their vias' cuts in one place, which
                 // no diagram needs yet.
                 for (k, join) in strap.joins.iter().flat_map(Item::joins).enumerate() {
-                    let StrapJoin::Rail(rail) = join else {
+                    let StrapJoin::Rail(Landing { rail, .. }) = join else {
                         continue;
                     };
                     let Some(end) = strap.landing_end(k) else {
@@ -1604,7 +1604,7 @@ impl<'a> Checker<'a> {
         let what = "the strap's joins";
         for join in strap.joins.iter().flat_map(Item::joins) {
             match join {
-                StrapJoin::Rail(rail) => {
+                StrapJoin::Rail(Landing { rail, .. }) => {
                     let net = self.v.rail(*rail).net.clone();
                     if net != strap.net {
                         self.fail(
@@ -1660,7 +1660,9 @@ impl<'a> Checker<'a> {
                 item.joins()
                     .iter()
                     .map(|join| match join {
-                        StrapJoin::Rail(rail) => (self.band_place(*rail, true), strap.range),
+                        StrapJoin::Rail(Landing { rail, .. }) => {
+                            (self.band_place(*rail, true), strap.range)
+                        }
                         StrapJoin::Via(via) => {
                             let column = self.v.via(*via).column;
                             let range = self.v.thing(*via).range;
@@ -2173,6 +2175,9 @@ impl<'a> Checker<'a> {
                         sets.push((c.range, c.net.clone()))
                     }
                     StrapJoin::Gate(g) if g.cuts.is_some() => sets.push((g.range, g.net.clone())),
+                    StrapJoin::Rail(landing) if landing.cuts.is_some() => {
+                        sets.push((landing.range, strap.net.clone()))
+                    }
                     _ => {}
                 }
             }
@@ -2422,7 +2427,7 @@ impl<'a> Checker<'a> {
                                     .get(&self.v.via(*via).column)
                                     .map(|&x| Spot::At(x));
                             }
-                            StrapJoin::Rail(rail) => (*rail, true),
+                            StrapJoin::Rail(Landing { rail, .. }) => (*rail, true),
                             StrapJoin::Contacts(c) => (c.of.band, false),
                             StrapJoin::Gate(g) => (g.of.band, false),
                         };

@@ -138,7 +138,8 @@ impl Expander<'_> {
     /// rail or strap: a statement of single cuts at vias for each net, and
     /// of two cuts for each axis, each naming its vias, sorted, in the
     /// order of their first joins in the text. A join's `cuts` names the
-    /// vias that the graph holds of it, its column's station or its
+    /// vias that the graph holds of it, its column's station, a strap's
+    /// landing's via on its rail, or its
     /// contacts' and gate straps' vias, a column's station among those where
     /// the column rises from one of them, which two joins' `cuts` must then
     /// state alike; where a join makes none, as a
@@ -195,7 +196,9 @@ impl Expander<'_> {
                 match join {
                     StrapJoin::Contacts(c) => set(c.range, c.cuts, &c.net),
                     StrapJoin::Gate(g) => set(g.range, g.cuts, &g.net),
-                    StrapJoin::Rail(_) | StrapJoin::Via(_) => {}
+                    // Its landing's via on the rail.
+                    StrapJoin::Rail(landing) => set(landing.range, landing.cuts, &strap.net),
+                    StrapJoin::Via(_) => {}
                 }
             }
         }
