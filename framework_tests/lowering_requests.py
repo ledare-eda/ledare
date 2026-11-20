@@ -36,11 +36,11 @@ class Target:
 _DIVIDER = "voltage_divider.voltage_divider_layout:voltage_divider_layout"
 
 # Every block's and variant's layout of Python's that lowers a graph of its
-# own, 31 on their PDKs: the 51 layouts that profile the lowering, as the
+# own, 30 on their PDKs: the 51 layouts that profile the lowering, as the
 # solve-hash runs counted them, but the mirror bank's two, the buck stage's
-# two, the current DAC's two, the power switch's two and the current
-# mirror's twelve, which their stick diagrams draw in the build's actions
-# (proposals/stick_blocks.md, steps 4 and 5). The buffer's,
+# two, the current DAC's two, the power switch's two, the current mirror's
+# twelve and the preamplifier's one, which their stick diagrams draw in the
+# build's actions (proposals/stick_blocks.md, steps 4 and 5). The buffer's,
 # the DAC comparator's, the CDAC's and the RC lowpass's own cells lower none.
 LAYOUTS = (
     *(
@@ -58,7 +58,6 @@ LAYOUTS = (
     Target("ota.ota_layout:ota_layout", "ota.ota"),
     Target("ota.ota_layout:ota_layout", "ota.ota_fast"),
     Target("ota.ota_low_offset_layout:ota_low_offset_layout", "ota.ota_low_offset"),
-    Target("preamp.preamp_layout:preamp_layout", "preamp.preamp", ("gf180mcuD",)),
     Target(
         "resistor_preamp.resistor_preamp_layout:resistor_preamp_layout",
         "resistor_preamp.resistor_preamp",

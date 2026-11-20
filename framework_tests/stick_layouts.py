@@ -144,6 +144,7 @@ SCHEMATICS = {
     "current_mirror": "current_mirror.current_mirror:current_mirror",
     "mirror_bank": "mirror_bank.mirror_bank:mirror_bank",
     "power_switch": "power_switch.power_switch:power_switch",
+    "preamp": "preamp.preamp:preamp",
 }
 
 

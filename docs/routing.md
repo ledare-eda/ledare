@@ -247,12 +247,12 @@ branches that approach the gates from the axis side where their lane closes).
 Its [qualification](../blocks/double_tail/qualification/README.md) gives both
 layouts' results against the full spec on both PDKs.
 
-The [preamplifier](../blocks/preamp/preamp_layout.py) routes its cross-coupled
-quad from a picture on gf180mcuD: each pair of nets that cross the axis on four
-tracks above the rows, the outputs' next to the supply's rail, and the inputs'
-columns drawn in an overlay over the quad's drains on their x. Its
-[README](../blocks/preamp/README.md#layout) gives its results against the
-unchanged spec.
+The [preamplifier](../blocks/preamp/preamp.stk) routes its cross-coupled quad
+from its stick diagram on gf180mcuD, written from the picture that drew it
+before: each pair of nets that cross the axis on four tracks above the rows, the
+outputs' next to the supply's rail, and the inputs' columns over the quad's
+drains on their x. Its [README](../blocks/preamp/README.md#layout) gives its
+results against the unchanged spec.
 
 The [low-offset OTA](../blocks/ota/ota_low_offset_layout.py) routes its pair's
 and its load's cross-coupled quads from a picture on both PDKs: `x`'s and
@@ -819,9 +819,9 @@ of which some may not be needed.
 On native rows (`Layout.place_rows`), a conflict that relates coordinates across
 the rows (y) ends with the room between the rows that the constraints need
 (`ConstraintError.room`): the least gaps at which they all hold, every row's
-order and x kept. The preamplifier's picture on the gaps that were found for it
-by trial, pinned (0, 1060, 1210, 790 and 1060 nm), but for its quad's rows 1100
-nm apart:
+order and x kept. The preamplifier's picture, before its port to a stick
+diagram, on the gaps that were found for it by trial, pinned (0, 1060, 1210, 790
+and 1060 nm), but for its quad's rows 1100 nm apart:
 
 ```text
 More room between the rows would let them all hold, at the least quad1 to quad2 1205 nm (placed 1100): Layout.place_rows's gaps=[160, 1060, 1205, 790, 1060] nm, top to bottom.

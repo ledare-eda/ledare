@@ -11,11 +11,12 @@ routing construction (see [routing.md](routing.md)).
 placed rows (`Design` calls and spatial orders), and `draw` lowers that like any
 authored routing. Block code imports them from `ledare.layout.routing.pictures`.
 The blocks drawn so far are the examples:
-`blocks/{inverter,ota,strongarm,double_tail,preamp,folded_cascode,resistor_preamp,voltage_divider}/*_layout.py`;
+`blocks/{inverter,ota,strongarm,double_tail,folded_cascode,resistor_preamp,voltage_divider}/*_layout.py`;
 the mirror bank's, the first ported, the buck stage's, the current DAC's, the
-power switch's and the current mirror's draw from their stick diagrams
-([proposals/stick_blocks.md](proposals/stick_blocks.md)). The design and its
-history are in [proposals/routing_pictures.md](proposals/routing_pictures.md).
+power switch's, the current mirror's and the preamplifier's draw from their
+stick diagrams ([proposals/stick_blocks.md](proposals/stick_blocks.md)). The
+design and its history are in
+[proposals/routing_pictures.md](proposals/routing_pictures.md).
 
 Pictures are written in ASCII, or edited with ASCII characters, and kept in
 Unicode, which `bazel run //:format` writes column for column but for labels'
@@ -227,8 +228,9 @@ lowering keeps it on the track's line, at or between the x of the track's first
 and last contacts, where its column's other orders put it, ordered against none
 of the contacts, their escapes or their vias. So a track takes as many landings
 as it needs, anywhere along it, and the rules above for `•` (first, last,
-middle) don't count them. The preamplifier's tail collects its six drains on one
-track, which its columns A and Z land on (`blocks/preamp/preamp_layout.py`):
+middle) don't count them. The preamplifier's picture collected its tail's six
+drains on one track, which its columns A and Z landed on (its diagram,
+`blocks/preamp/preamp.stk`, writes them in brackets with the drains since):
 
 ```text
                   A         B      C

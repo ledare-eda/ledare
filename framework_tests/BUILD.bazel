@@ -459,11 +459,27 @@ py_test(
 )
 
 # That real blocks' Monte Carlo samples deal the same units before and
-# after layout, the buffer's inverters and the preamplifier's quads.
+# after layout, the buffer's inverters and the preamplifier's quads, the
+# preamplifier drawn from its stick diagram in the test's process, which
+# its arguments give.
 py_test(
     name = "mismatch_units_test",
     size = "small",
     srcs = ["mismatch_units_test.py"],
+    args = [
+        "--diagram=$(rlocationpath //blocks/preamp:preamp_diagram)",
+        "--descriptors=$(rlocationpath :preamp_code_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = [
+        ":preamp_code_descriptors",
+        "//blocks/preamp:preamp_diagram",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
     deps = [
         "//blocks/buffer",
         "//blocks/buffer:buffer_parameters",
@@ -474,35 +490,49 @@ py_test(
         "//ledare/circuit:external_spice",
         "//ledare/layout",
         "//ledare/layout:places",
+        "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/schematic",
         "//ledare/sim:mismatch",
         "//ledare/sim:netlister",
         "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
     ],
 )
 
-# The preamplifier's picture (blocks/preamp). Large: it expands the
-# picture again for each edit, move and swap of columns that the edit tools
-# accept, in 94 to 101 s at a low load (2026-11-01). See
-# decisions/netlists_and_simulation.md, "A test's size is the least whose
-# timeout ...".
+# The preamplifier, which draws from its own stick diagram: the
+# counterparts on Stick of what its picture's test held
+# (preamp_stick_test.py), each draw in the test's process, of its diagram
+# or of a copy changed in memory. Small: its four draws took 6.8 s at a
+# low load (2026-11-20).
 py_test(
-    name = "preamp_picture_test",
-    size = "large",
-    srcs = ["preamp_picture_test.py"],
+    name = "preamp_stick_test",
+    size = "small",
+    srcs = ["preamp_stick_test.py"],
+    args = [
+        "--diagram=$(rlocationpath //blocks/preamp:preamp_diagram)",
+        "--descriptors=$(rlocationpath :preamp_code_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = [
+        ":preamp_code_descriptors",
+        "//blocks/preamp:preamp_diagram",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
     deps = [
         "//blocks/preamp",
         "//blocks/preamp:preamp_parameters",
         "//blocks/preamp:preamp_py_pb2",
         "//ledare/layout",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:renaming",
-        "//ledare/layout/routing/pictures",
-        "//ledare/layout/routing/pictures:testing",
+        "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -680,8 +710,6 @@ py_library(
         "//blocks/ota:ota_low_offset",
         "//blocks/ota:ota_low_offset_parameters",
         "//blocks/ota:ota_parameters",
-        "//blocks/preamp",
-        "//blocks/preamp:preamp_parameters",
         "//blocks/resistor_preamp",
         "//blocks/resistor_preamp:resistor_preamp_parameters",
         "//blocks/strongarm",
@@ -759,9 +787,10 @@ py_test(
 # (decisions/authored_routing.md, "A gap between native rows is pinned, or
 # at least a value, ..."): each block's and variant's layout whose rows'
 # gaps derive (derived_gaps_test.py's LAYOUTS, which says why the folded
-# cascode's isn't among them), the current DAC's, the current mirror's and
-# the mirror bank's from their stick diagrams in the test's process, which
-# its arguments give, drawn, then again with the gaps that its
+# cascode's isn't among them), the current DAC's, the current mirror's,
+# the mirror bank's, the power switch's and the preamplifier's from their
+# stick diagrams in the test's process, which its arguments give, drawn,
+# then again with the gaps that its
 # lowerings reported pinned, with its rooms and open orders too, as
 # reported, and with its rooms alone; and the folded cascode's open draw
 # against its pinned one. It
@@ -783,6 +812,7 @@ py_test(
         "--diagram=current_mirror:$(rlocationpath //blocks/current_mirror:current_mirror_diagram):$(rlocationpath :current_mirror_code_descriptors)",
         "--diagram=mirror_bank:$(rlocationpath //blocks/mirror_bank:mirror_bank_diagram):$(rlocationpath :mirror_bank_code_descriptors)",
         "--diagram=power_switch:$(rlocationpath //blocks/power_switch:power_switch_diagram):$(rlocationpath :power_switch_code_descriptors)",
+        "--diagram=preamp:$(rlocationpath //blocks/preamp:preamp_diagram):$(rlocationpath :preamp_code_descriptors)",
         "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
         "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
@@ -792,10 +822,12 @@ py_test(
         ":current_mirror_code_descriptors",
         ":mirror_bank_code_descriptors",
         ":power_switch_code_descriptors",
+        ":preamp_code_descriptors",
         "//blocks/current_dac:current_dac_diagram",
         "//blocks/current_mirror:current_mirror_diagram",
         "//blocks/mirror_bank:mirror_bank_diagram",
         "//blocks/power_switch:power_switch_diagram",
+        "//blocks/preamp:preamp_diagram",
         "//ledare/layout/stick:stick_declarations",
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
@@ -1571,12 +1603,6 @@ picture_explain_test(
 )
 
 picture_explain_test(
-    name = "preamp_picture_explain_test",
-    layout_py = "preamp_layout:preamp_layout",
-    parameters = "//blocks/preamp:preamp_parameters",
-)
-
-picture_explain_test(
     name = "resistor_preamp_picture_explain_test",
     layout_py = "resistor_preamp_layout:resistor_preamp_layout",
     parameters = "//blocks/resistor_preamp:resistor_preamp_parameters",
@@ -1817,6 +1843,12 @@ _STICK_DIAGRAMS = {
     "miller_ota": ("blocks.miller_ota.MillerOtaParameters", _PDKS),
     "mirror_bank": ("blocks.mirror_bank.MirrorBankParameters", _PDKS),
     "power_switch": ("blocks.power_switch.PowerSwitchParameters", _PDKS),
+    # Written from its picture for its port (proposals/stick_blocks.md,
+    # step 5), as the block had no diagram; in its package since.
+    "preamp": (
+        "blocks.preamp.PreampParameters",
+        ["gf180mcuD"],
+    ),
     "strongarm": ("blocks.strongarm.StrongArmParameters", _PDKS),
     "voltage_divider": ("blocks.voltage_divider.VoltageDividerParameters", _PDKS),
 }
@@ -1833,6 +1865,7 @@ _STICK_FILES = {
     "current_mirror": "//blocks/current_mirror:current_mirror_diagram",
     "mirror_bank": "//blocks/mirror_bank:mirror_bank_diagram",
     "power_switch": "//blocks/power_switch:power_switch_diagram",
+    "preamp": "//blocks/preamp:preamp_diagram",
 }
 
 # The blocks whose layout is still their picture, which the tests that hold
@@ -1842,7 +1875,7 @@ _STICK_FILES = {
 _STICK_PICTURE_BLOCKS = [
     block
     for block in _STICK_DIAGRAMS
-    if block not in ("buck_stage", "current_dac", "current_mirror", "mirror_bank", "power_switch")
+    if block not in ("buck_stage", "current_dac", "current_mirror", "mirror_bank", "power_switch", "preamp")
 ]
 
 [
@@ -1872,6 +1905,7 @@ _STICK_VARIANTS = {
     "miller_ota": ["miller_ota"],
     "mirror_bank": ["mirror_bank"],
     "power_switch": ["power_switch"],
+    "preamp": ["preamp"],
     "strongarm": [
         "strongarm",
         "strongarm_four_tracks",
@@ -2264,6 +2298,9 @@ _STICK_CHECK_SIZES = {
     # Its two lowerings took 1.1 and 2.9 s, and DRC and LVS 2.2 and 1.4 s,
     # each test under 6 s (2026-11-20).
     "power_switch": "small",
+    # Its one variant took 2.8 s, DRC and LVS included (2026-11-20), so
+    # small.
+    "preamp": "small",
     "strongarm": "large",
     "voltage_divider": "small",
 }
