@@ -11,9 +11,9 @@ routing construction (see [routing.md](routing.md)).
 placed rows (`Design` calls and spatial orders), and `draw` lowers that like any
 authored routing. Block code imports them from `ledare.layout.routing.pictures`.
 The blocks drawn so far are the examples:
-`blocks/{current_mirror,inverter,ota,strongarm,double_tail,preamp,folded_cascode,resistor_preamp,voltage_divider}/*_layout.py`;
-the mirror bank's, the first ported, the buck stage's, the current DAC's and the
-power switch's draw from their stick diagrams
+`blocks/{inverter,ota,strongarm,double_tail,preamp,folded_cascode,resistor_preamp,voltage_divider}/*_layout.py`;
+the mirror bank's, the first ported, the buck stage's, the current DAC's, the
+power switch's and the current mirror's draw from their stick diagrams
 ([proposals/stick_blocks.md](proposals/stick_blocks.md)). The design and its
 history are in [proposals/routing_pictures.md](proposals/routing_pictures.md).
 

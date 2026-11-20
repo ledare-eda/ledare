@@ -27,7 +27,7 @@ max_output_current { value: 51.125e-6 unit: "A" }
 # No use gives the mirror room: 1.25 times the 52.4 um^2 (9.94 x 5.27 um)
 # that the rows engine's cell took when the limit was set, a quarter more,
 # kept as a fixed ceiling, so that a search pays for the area that it
-# adds, with room above the 51.8 um^2 of the picture's cell.
+# adds, with room above the 43.5 um^2 of its stick diagram's cell.
 max_area { value: 65.5e-12 unit: "m^2" }
 
 # Where the use's chip runs for its lifetime, at which the electromigration

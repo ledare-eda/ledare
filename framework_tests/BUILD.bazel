@@ -50,7 +50,10 @@ _PDKS = [
     for pdk in _PDKS
 ]
 
-# The current mirror's layout, and its picture with the output on m3.
+# The current mirror's layout, drawn from its stick diagram, and the
+# diagram with its output collected on m3, over its schematic and
+# placement, each drawn in the test's process from the files that the
+# test's arguments give (current_mirror_case.py).
 py_library(
     name = "current_mirror_case",
     testonly = True,
@@ -61,9 +64,10 @@ py_library(
         "//blocks/current_mirror:current_mirror_py_pb2",
         "//ledare/layout",
         "//ledare/layout:cells",
-        "//ledare/layout/routing/pictures",
+        "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/schematic",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -71,6 +75,20 @@ py_test(
     name = "current_mirror_case_test",
     size = "small",
     srcs = ["current_mirror_case_test.py"],
+    args = [
+        "--diagram=$(rlocationpath //blocks/current_mirror:current_mirror_diagram)",
+        "--descriptors=$(rlocationpath :current_mirror_code_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = [
+        ":current_mirror_code_descriptors",
+        "//blocks/current_mirror:current_mirror_diagram",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
     deps = [
         ":current_mirror_case",
         "//ledare/pdk:gf180mcuD_descriptor",
@@ -78,10 +96,31 @@ py_test(
     ],
 )
 
+# The current mirror, which draws from its own stick diagram: the
+# counterparts on Stick of what its picture's test held
+# (current_mirror_stick_test.py), each draw in the test's process, of its
+# diagram or of a copy changed in memory, at its and its variants'
+# parameters or at others that no target declares, its labels renamed with
+# its output collected on either layer. Small: its draws took 6.0 s while
+# other builds ran (2026-11-20).
 py_test(
-    name = "current_mirror_picture_test",
+    name = "current_mirror_stick_test",
     size = "small",
-    srcs = ["current_mirror_picture_test.py"],
+    srcs = ["current_mirror_stick_test.py"],
+    args = [
+        "--diagram=$(rlocationpath //blocks/current_mirror:current_mirror_diagram)",
+        "--descriptors=$(rlocationpath :current_mirror_code_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = [
+        ":current_mirror_code_descriptors",
+        "//blocks/current_mirror:current_mirror_diagram",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
     deps = [
         ":current_mirror_case",
         "//blocks/current_mirror",
@@ -93,12 +132,11 @@ py_test(
         "//blocks/current_mirror:current_mirror_width3p6_parameters",
         "//blocks/current_mirror:current_mirror_width4p4_parameters",
         "//ledare/layout",
-        "//ledare/layout:cells",
-        "//ledare/layout/routing:renaming",
-        "//ledare/layout/routing/pictures",
-        "//ledare/layout/routing/pictures:testing",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -111,10 +149,22 @@ py_test(
             pdk,
             "$(rlocationpath //tools/magic)",
             "$(rlocationpath //tools/netgen)",
+        ] + [
+            "--diagram=$(rlocationpath //blocks/current_mirror:current_mirror_diagram)",
+            "--descriptors=$(rlocationpath :current_mirror_code_descriptors)",
+            "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+            "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+            "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
         ],
         data = [
             "//tools/magic",
             "//tools/netgen",
+        ] + [
+            ":current_mirror_code_descriptors",
+            "//blocks/current_mirror:current_mirror_diagram",
+            "//ledare/layout/stick:stick_declarations",
+            "//ledare/layout/stick:stick_expand",
+            "//ledare/layout/stick/frontend:pdk_descriptors",
         ],
         main = "current_mirror_check_test.py",
         deps = [
@@ -139,11 +189,22 @@ py_test(
     size = "small",
     srcs = ["current_mirror_golden_test.py"],
     args = [
+        "--diagram=$(rlocationpath //blocks/current_mirror:current_mirror_diagram)",
+        "--descriptors=$(rlocationpath :current_mirror_code_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
         "--golden=$(rlocationpath current_mirror_golden.txtpb)",
         "--source=framework_tests/current_mirror_golden.txtpb",
         "--target=//framework_tests:current_mirror_golden_test",
     ],
-    data = ["current_mirror_golden.txtpb"],
+    data = ["current_mirror_golden.txtpb"] + [
+        ":current_mirror_code_descriptors",
+        "//blocks/current_mirror:current_mirror_diagram",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
     tags = ["layout_golden"],
     deps = [
         ":current_mirror_case",
@@ -605,13 +666,6 @@ py_library(
     srcs = ["lowering_requests.py"],
     deps = [
         "//blocks/buffer:inverter_x3_parameters",
-        "//blocks/current_mirror",
-        "//blocks/current_mirror:current_mirror_length0p9_parameters",
-        "//blocks/current_mirror:current_mirror_length1p1_parameters",
-        "//blocks/current_mirror:current_mirror_parameters",
-        "//blocks/current_mirror:current_mirror_ratio1_parameters",
-        "//blocks/current_mirror:current_mirror_width3p6_parameters",
-        "//blocks/current_mirror:current_mirror_width4p4_parameters",
         "//blocks/double_tail",
         "//blocks/double_tail:double_tail_authored_parameters",
         "//blocks/double_tail:double_tail_parameters",
@@ -705,9 +759,9 @@ py_test(
 # (decisions/authored_routing.md, "A gap between native rows is pinned, or
 # at least a value, ..."): each block's and variant's layout whose rows'
 # gaps derive (derived_gaps_test.py's LAYOUTS, which says why the folded
-# cascode's isn't among them), the current DAC's and the mirror bank's
-# from their stick diagrams in the test's process, which its arguments
-# give, drawn, then again with the gaps that its
+# cascode's isn't among them), the current DAC's, the current mirror's and
+# the mirror bank's from their stick diagrams in the test's process, which
+# its arguments give, drawn, then again with the gaps that its
 # lowerings reported pinned, with its rooms and open orders too, as
 # reported, and with its rooms alone; and the folded cascode's open draw
 # against its pinned one. It
@@ -726,6 +780,7 @@ py_test(
     srcs = ["derived_gaps_test.py"],
     args = [
         "--diagram=current_dac:$(rlocationpath //blocks/current_dac:current_dac_diagram):$(rlocationpath :current_dac_code_descriptors)",
+        "--diagram=current_mirror:$(rlocationpath //blocks/current_mirror:current_mirror_diagram):$(rlocationpath :current_mirror_code_descriptors)",
         "--diagram=mirror_bank:$(rlocationpath //blocks/mirror_bank:mirror_bank_diagram):$(rlocationpath :mirror_bank_code_descriptors)",
         "--diagram=power_switch:$(rlocationpath //blocks/power_switch:power_switch_diagram):$(rlocationpath :power_switch_code_descriptors)",
         "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
@@ -734,9 +789,11 @@ py_test(
     ],
     data = [
         ":current_dac_code_descriptors",
+        ":current_mirror_code_descriptors",
         ":mirror_bank_code_descriptors",
         ":power_switch_code_descriptors",
         "//blocks/current_dac:current_dac_diagram",
+        "//blocks/current_mirror:current_mirror_diagram",
         "//blocks/mirror_bank:mirror_bank_diagram",
         "//blocks/power_switch:power_switch_diagram",
         "//ledare/layout/stick:stick_declarations",
@@ -1227,8 +1284,8 @@ layout_golden_test(
 # sizes no golden test varies, from their parameters on each PDK, given
 # here: the layout generator, blocks.<package>.<package>_layout's
 # <package>_layout, and the built parameters of <name> on each PDK, a PDK
-# a shard. Sized alike: in the same runs, the current mirrors', the
-# inverter's and the voltage dividers' took 1 to 2 s, so they are small;
+# a shard. Sized alike: in the same runs, the inverter's and the voltage
+# dividers' took 1 to 2 s, so they are small;
 # and the folded cascode's 105 s, so it is large.
 [
     py_test(
@@ -1270,37 +1327,6 @@ layout_golden_test(
         ] + ["//ledare/pdk:" + pdk + "_descriptor" for pdk in processes],
     )
     for name, (package, block, processes, size) in {
-        "current_mirror": ("current_mirror", "//blocks/current_mirror", _PDKS, "small"),
-        "current_mirror_length0p9": (
-            "current_mirror",
-            "//blocks/current_mirror",
-            _PDKS,
-            "small",
-        ),
-        "current_mirror_length1p1": (
-            "current_mirror",
-            "//blocks/current_mirror",
-            _PDKS,
-            "small",
-        ),
-        "current_mirror_ratio1": (
-            "current_mirror",
-            "//blocks/current_mirror",
-            _PDKS,
-            "small",
-        ),
-        "current_mirror_width3p6": (
-            "current_mirror",
-            "//blocks/current_mirror",
-            _PDKS,
-            "small",
-        ),
-        "current_mirror_width4p4": (
-            "current_mirror",
-            "//blocks/current_mirror",
-            _PDKS,
-            "small",
-        ),
         "folded_cascode": (
             "folded_cascode",
             "//blocks/folded_cascode:folded_cascode_library",
@@ -1361,6 +1387,65 @@ py_test(
         "@rules_python//python/runfiles",
     ] + ["//ledare/pdk:" + pdk + "_descriptor" for pdk in _PDKS],
 )
+
+# And of the current mirror and its variants, drawn from its stick diagram
+# in the test's process, from each one's parameters on each PDK, a PDK a
+# shard, as the buck stage's below: their arguments are each one's
+# reference to the block's diagram and its parameters, as a golden test's
+# rule writes them (`rules_for_tests.golden_arguments`), no golden file
+# read. Small: their 24 shards took under 2 s each, as their pictures' did.
+_MIRRORS = [
+    "current_mirror",
+    "current_mirror_length0p9",
+    "current_mirror_length1p1",
+    "current_mirror_ratio1",
+    "current_mirror_width3p6",
+    "current_mirror_width4p4",
+]
+
+[
+    rules_for_tests.golden_arguments(
+        name = name + "_proof_soundness_arguments",
+        testonly = True,
+        block = "//blocks/current_mirror:" + name,
+        processes = _PDKS,
+        source = "",
+        tags = ["manual"],
+        target = "//framework_tests:%s_proof_soundness_test" % name,
+    )
+    for name in _MIRRORS
+]
+
+[
+    py_test(
+        name = name + "_proof_soundness_test",
+        size = "small",
+        srcs = ["proof_soundness_test.py"],
+        args = ["@$(rlocationpath :%s_proof_soundness_arguments)" % name],
+        data = [":%s_proof_soundness_arguments" % name],
+        main = "proof_soundness_test.py",
+        shard_count = len(_PDKS),
+        deps = [
+            "//blocks/current_mirror",
+            "//ledare:arguments",
+            "//ledare:parameters",
+            "//ledare/layout",
+            "//ledare/layout:block_golden",
+            "//ledare/layout:cells",
+            "//ledare/layout:golden",
+            "//ledare/layout:references",
+            "//ledare/layout:statements",
+            "//ledare/layout/routing",
+            "//ledare/layout/routing:ir",
+            "//ledare/layout/routing/lowering",
+            "//ledare/layout/routing/lowering:array_conformance_py",
+            "//ledare/pdk",
+            "//tools/python:protobuf",
+            "@rules_python//python/runfiles",
+        ] + ["//ledare/pdk:" + pdk + "_descriptor" for pdk in _PDKS],
+    )
+    for name in _MIRRORS
+]
 
 # And of the buck stage, drawn from its stick diagram in the test's process,
 # from its parameters on each PDK, a PDK a shard: its arguments are its
@@ -1449,12 +1534,6 @@ check_arguments_test(
 
 # Each picture layout's explanation on every PDK, as its block's
 # `<block>_picture_explain` binary prints it.
-picture_explain_test(
-    name = "current_mirror_picture_explain_test",
-    layout_py = "current_mirror_layout:current_mirror_layout",
-    parameters = "//blocks/current_mirror:current_mirror_parameters",
-)
-
 picture_explain_test(
     name = "ota_picture_explain_test",
     layout_py = "ota_layout:ota_layout",
@@ -1721,13 +1800,16 @@ py_test(
 )
 
 # The stick diagrams of !481's exploration
-# (docs/proposals/done/stick.md, "Steps"), in stick/, each read with
+# (docs/proposals/done/stick.md, "Steps"), and those written since for
+# blocks that had none, as the current mirror's (proposals/stick_blocks.md,
+# step 5), in stick/ or in their blocks' packages, each read with
 # its block's schema: its parameters message, by its full name, typed by the
 # descriptors of the block's proto and its imports, and the PDKs that its
 # parameters files are keyed by.
 _STICK_DIAGRAMS = {
     "buck_stage": ("blocks.buck_stage.BuckStageParameters", _PDKS),
     "current_dac": ("blocks.current_dac.CurrentDacParameters", _PDKS),
+    "current_mirror": ("blocks.current_mirror.CurrentMirrorParameters", _PDKS),
     "folded_cascode": (
         "blocks.folded_cascode.FoldedCascodeParameters",
         ["gf180mcuD"],
@@ -1748,6 +1830,7 @@ _STICK_FILES = {
 } | {
     "buck_stage": "//blocks/buck_stage:buck_stage_diagram",
     "current_dac": "//blocks/current_dac:current_dac_diagram",
+    "current_mirror": "//blocks/current_mirror:current_mirror_diagram",
     "mirror_bank": "//blocks/mirror_bank:mirror_bank_diagram",
     "power_switch": "//blocks/power_switch:power_switch_diagram",
 }
@@ -1759,7 +1842,7 @@ _STICK_FILES = {
 _STICK_PICTURE_BLOCKS = [
     block
     for block in _STICK_DIAGRAMS
-    if block not in ("buck_stage", "current_dac", "mirror_bank", "power_switch")
+    if block not in ("buck_stage", "current_dac", "current_mirror", "mirror_bank", "power_switch")
 ]
 
 [
@@ -1773,10 +1856,18 @@ _STICK_PICTURE_BLOCKS = [
 
 # Each diagram's block's declared variants, by their targets' names in the
 # block's package: the block and its ledare_variants, each on the block's
-# PDKs. No other package declares a variant of the seven.
+# PDKs. No other package declares a variant of these blocks.
 _STICK_VARIANTS = {
     "buck_stage": ["buck_stage"],
     "current_dac": ["current_dac"],
+    "current_mirror": [
+        "current_mirror",
+        "current_mirror_length0p9",
+        "current_mirror_length1p1",
+        "current_mirror_ratio1",
+        "current_mirror_width3p6",
+        "current_mirror_width4p4",
+    ],
     "folded_cascode": ["folded_cascode"],
     "miller_ota": ["miller_ota"],
     "mirror_bank": ["mirror_bank"],
@@ -2010,8 +2101,9 @@ _STICK_DECLARATIONS = {
 # procedural_layouts.md, step 5a), so that their declarations are compared
 # with the diagram's as the others' are: small, as the 20 draws took 0.8 s
 # in all (2026-11-14), when those two were drawn whole, before the mirror
-# bank's two, the buck stage's two, the current DAC's two and the power
-# switch's two left it.
+# bank's two, the buck stage's two and the current DAC's two left it, and
+# the 26 with the current mirror's 12 took 0.9 s (2026-11-19), before the
+# power switch's two and the current mirror's twelve left it.
 py_test(
     name = "stick_declarations_test",
     size = "small",
@@ -2058,7 +2150,7 @@ py_test(
     ],
 )
 
-# The harness that draws the seven diagrams end to end, in each declared
+# The harness that draws the diagrams end to end, in each declared
 # variant of their blocks that they pass in (proposals/stick_blocks.md,
 # "The harness"): the rows placed from step 1's declarations, the graph
 # that stick_expand makes on them, lowered once, the cell finished and
@@ -2156,6 +2248,9 @@ _STICK_CHECKED = {
 _STICK_CHECK_SIZES = {
     "buck_stage": "enormous",
     "current_dac": "enormous",
+    # Its 12 variants took 7.7 s on gf180mcuD and 5.8 s on sky130A, DRC
+    # and LVS included (2026-11-19), so small.
+    "current_mirror": "small",
     # Its lowering took 119 s, and 155 s with its statements stated (2f,
     # beside the other ten check tests), so large; the harness stops a
     # lowering at 600 s of CPU time (stick_layouts.LOWERING_CPU), which
@@ -2232,12 +2327,12 @@ _STICK_CHECK_SIZES = {
     for (block, pdk), variants in _STICK_CHECKED.items()
 ]
 
-# A golden of the seven diagrams' expansions in each of their 20 variants,
+# A golden of the diagrams' expansions in each of their blocks' variants,
 # without lowering, a text file each in golden/stick_expansions/
 # (stick_expansions_golden_test.py), so that a change to a variant's graph
 # shows in review even while its lowering fails. Small: its 20 expansions,
 # each placing its rows and running stick_expand, took 2.5 s in all
-# (2026-11-15).
+# (2026-11-15), and its 32 with the current mirror's 2.6 s (2026-11-19).
 py_test(
     name = "stick_expansions_golden",
     size = "small",
@@ -2359,9 +2454,9 @@ _STICK_PICTURES_DATA = [
 # edges, pins' places and their routing's connectivity, of the lowering's
 # first request of each, stopped there before any solve. A block that
 # draws from its own diagram has no picture to hold it to, and leaves the
-# test (proposals/stick_blocks.md, "A port, steps 4 and 5"). Small: its 18
-# variants, 14 of them drawn from both their diagram and their picture,
-# took 3 s in all (2026-11-19). `bazel run` with `-- --update` writes the
+# test (proposals/stick_blocks.md, "A port, steps 4 and 5"). Small: its 26
+# variants, 22 of them drawn from both their diagram and their picture,
+# took 2.3 s in all (2026-11-19). `bazel run` with `-- --update` writes the
 # golden file.
 py_test(
     name = "stick_pictures_test",
@@ -2419,12 +2514,13 @@ py_test(
 ]
 
 # That the build's actions that draw a block from its stick diagram read
-# the seven diagrams as the harness does, in each variant that passes:
+# the diagrams as the harness does, in each variant that passes:
 # their declarations and rows' statements the harness's genrules', and their
 # expansions golden/stick_expansions/ (stick_chain_test.py). Each step runs
 # in the test's process, as its action runs it, with no block code; Stick's
-# programs and the rows' step, place_rows, as processes. Small: the 20 variants' steps took 2 s in all
-# (2026-11-18).
+# programs and the rows' step, place_rows, as processes. Small: the 20
+# variants' steps took 2 s in all (2026-11-18), and the 32 with the current
+# mirror's 2.9 s (2026-11-19).
 py_test(
     name = "stick_chain_test",
     size = "small",

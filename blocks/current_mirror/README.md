@@ -6,13 +6,18 @@ transistor `ratio` times as large.
 - `current_mirror.schi`: the schematic
   ([schematic_format.md](../../docs/schematic_format.md)), with M1 and M2 a
   matched group (see [Matching](#matching)).
-- `current_mirror_layout.py`: the layout, one row above a substrate tap, with
-  the output transistor's fingers split in two around the input transistor's
-  (`M2 M1 M2`), so that both have their centre in the middle of the row and a
-  gradient along it changes both alike. Native row placement supplies contacts,
-  and the same file contains the [routing picture](../../docs/pictures.md): M1
-  connections and one M2 output collector in `ROUTING`. The layout golden pins
-  its geometry.
+- `current_mirror.stk`: the layout, its
+  [stick diagram](../../docs/stick_format.md), which `BUILD.bazel` names
+  (`layout = "current_mirror.stk"`) and the framework's build actions draw: one
+  row above a substrate tap, with the output transistor's fingers split in two
+  around the input transistor's (`M2 M1 M2`), so that both have their centre in
+  the middle of the row and a gradient along it changes both alike. Native row
+  placement supplies contacts; the diagram straps `iin`'s diode on m1 and
+  `vss`'s contacts to the tap's rail, collects `iout` on one m2 wire below the
+  row, pins `iin` by an m3 column on its gate bar's via, and keeps M1's and M2's
+  gates under equal metal (`same_metal`, see [Matching](#matching)). The layout
+  golden pins its geometry. See
+  [The diagram against the picture](#the-diagram-against-the-picture).
 - `current_mirror.bench` and `current_mirror.spec`: the bench and spec, as data
   ([bench_format.md](../../docs/bench_format.md)), which the runner checks the
   mirror and its variants against. The bench is an OperatingPoint of the mirror,
@@ -59,7 +64,7 @@ The layout passes DRC and LVS on both PDKs, and its spec before and after layout
 | -- | -- | -- | -- | -- |
 | Current ratio (target 2) | 2.060 | 1.848 | 2.081 | 2.081 |
 | Output current at 20 µA in (at most 50.8 µA, 51.1 µA) | 40.6 µA | 38.5 µA | 40.9 µA | 40.9 µA |
-| Area (at most 45.8 µm², 65.5 µm²) | 29.2 µm² |  | 42.5 µm² |  |
+| Area (at most 45.8 µm², 65.5 µm²) | 29.3 µm² |  | 43.5 µm² |  |
 | 3-sigma ratio spread, 40 samples (its 95 % bound; at most 15 %) | 10.9 % (13.4) | 10.4 % (12.9) | 9.2 % (11.3) | 9.1 % (11.2) |
 
 On sky130A after layout the ratio is 1.848 at worst, 7.6 % under its target and
@@ -120,12 +125,13 @@ ending beside it, carried less than M1's inside it: after layout its mean
 ratio's 95 % bound was 0.899 and its ratio 0.887 at −40 °C, under the 0.9 that
 its requirements allow. Its row ends on `iout`, M2's drains, so the dummies'
 gates, on `vss`, need joining to it: strapped down to the tap row below, they
-cross `iout`'s collector, which the lowering can't order, so the picture with
-dummies (`ROUTING_DUMMIED` in `current_mirror_layout.py`) puts a second `vss`
-tap row above the row, which they strap up to (`vss.g↑`), and makes `vss` a
-strap over the cell's height beyond the rows' ends, which joins the two rails,
-its pin. Measured through its sweep after layout, by lengthening the end
-fingers' diffusion as the dummies would and then drawn:
+cross `iout`'s collector, which the lowering can't order, so the diagram with
+dummies (where `dummied`, in `current_mirror.stk`) puts a second `vss` tap row
+above the row, and makes `vss` a column over the cell's height beyond the rows'
+ends, which joins the two rails, its pin; the dummies' gates join it by an m2
+wire over the row, as a rail takes no gate straps (the picture strapped them up
+to the rail on m1). Measured through its sweep after layout, by lengthening the
+end fingers' diffusion as the dummies would and then drawn:
 
 | Dummies | Mean ratio's bound | Ratio at worst | Area |
 | -- | -- | -- | -- |
@@ -134,17 +140,17 @@ fingers' diffusion as the dummies would and then drawn:
 | 2, lengthened | 1.01 | 1.02 |  |
 | 1, drawn | 0.979 | 0.988 | 38.4 µm² |
 
-Drawn, the cell is 8.5 by 4.5 µm, within its 45.75 µm², and passes DRC, LVS and
-every other test; the pair then meets the dummies rule, while its diffusion
-lengths stay 24 % apart (0.659 against M1's 0.518 per µm) and its gates' wiring
-21.9 % (52.2 against 40.7 ohms). The other variants, and the unity-ratio mirror
-on gf180mcuD, whose models' stress coefficients are 0, keep the row without
-dummies.
+Drawn, the cell was 8.5 by 4.5 µm, within its 45.75 µm², and passed DRC, LVS and
+every other test (8.6 by 4.3 µm, 37.0 µm², as its diagram draws it); the pair
+then meets the dummies rule, while its diffusion lengths stay 24 % apart (0.659
+against M1's 0.518 per µm) and its gates' wiring 21.9 % (52.2 against 40.7
+ohms). The other variants, and the unity-ratio mirror on gf180mcuD, whose
+models' stress coefficients are 0, keep the row without dummies.
 
-The tests of Ledare that use the mirror as a specimen, its picture's
-explanation, edits and lowering, the extra gate bars of odd fingers, the error
-for an output that can't be split evenly, and an M3 variant of the picture, are
-in [`framework_tests`](../../framework_tests/README.md).
+The tests of Ledare that use the mirror as a specimen, its diagram's rows and
+pins, the extra gate bars of odd fingers, the error for an output that can't be
+split evenly, renamed labels drawing the same cell, and an M3 variant of the
+diagram, are in [`framework_tests`](../../framework_tests/README.md).
 
 The base and variant layout goldens live in [golden/](golden). Update them with
 `bazel run :<block>_layout_golden -- --update` from this package.
@@ -164,8 +170,11 @@ size, so the group states the ratio too, and the matching test
 The layout meets minimal on both PDKs, and of moderate's rules the current
 direction (half of each member's sources on the left), interdigitation
 (`M2 M1 M2` puts both centroids in the middle of the row) and the same metal on
-both PDKs. It falls short of three rules on both PDKs, which `known_violations`
-in `BUILD.bazel` lists:
+both PDKs, which the diagram states
+(`same_metal(["M1", "M2"], coverage = "equal")`): no metal over either member's
+gates on gf180mcuD, and on sky130A the rows' own li over 11.8 to 14.4 % of each.
+It falls short of two rules on both PDKs, and of the same wiring on sky130A,
+which `known_violations` in `BUILD.bazel` lists:
 
 - **Dummies.** M2's two outer fingers end the row's diffusion. The rows can draw
   a dummy at each end (`row("M2 M1 M2", dummies=1)`; step 6 of
@@ -192,22 +201,63 @@ in `BUILD.bazel` lists:
   10 %. With a dummy at each end of the row, matching.md's probe moved it by
   −1.5 %, at 30 % apart (proposals/done/matching.md, "STI stress (LOD) on
   SKY130"): dummies bring a ratioed mirror's members closer, not together.
-- **Same wiring.** `iin`'s pin is between M1's fingers, on the row's axis, and
-  one m1 bus over the gate bar, with the bar's poly under it, carries it out to
-  M2's fingers on either side, so M2's gates are 5.59 ohms a finger from the pin
-  against M1's 4.82 on gf180mcuD, 13.9 % apart, against a limit of 10 %, and
-  47.9 against 41.2 on sky130A, where the contacts on poly are most of a gate's
-  wiring, 13.9 %. No DC current crosses the gates. Every variant falls short
-  too, by 11.2 to 21.7 %; `BUILD.bazel` gives each its numbers.
+- **Same wiring, on sky130A.** `iin`'s pin, its column on the gate bar's via, is
+  between M1's fingers, on the row's axis, and one m1 bus over the gate bar,
+  with the bar's poly under it, carries it out to M2's fingers on either side,
+  so M2's gates are 51.2 ohms a finger from the pin against M1's 44.5, 13.1 %
+  apart, against a limit of 10 %, where the contacts on poly are most of a
+  gate's wiring. No DC current crosses the gates. Every variant falls short too,
+  by 11.9 to 20.4 %; `BUILD.bazel` gives each its numbers. On gf180mcuD the
+  gates' wiring is within the limit since the diagram pins `iin` on its column
+  (with the picture's pin on the diode's m1 strap, 14.2 % apart), and `vss`'s is
+  the nearest it: M2's sources 2.49 ohms a finger from `vss`'s pin against M1's
+  2.26, 9.3 % apart, and 8.7 to 9.6 % in the variants, 87 to 96 % of the limit;
+  no change of the diagram's that we tried moves it further.
 
 After layout, the symmetry test (`:current_mirror_<pdk>_symmetry`) compares M1's
 and M2's wiring by moderate's parasitic rule, the same drops, at the typical DC
 state that the spec declares (`typical_input` in `current_mirror.spec`: 10 µA in
 and the output at half the supply, as `test_mismatch` simulates the mirror).
-Their sources' mean potentials on `vss` are 9.5 µV apart on gf180mcuD and 50.5
+Their sources' mean potentials on `vss` are 8.1 µV apart on gf180mcuD and 90.7
 µV on sky130A, at about 5.1 µA a finger, within a tenth of two units' random
-offset scaled to their fingers (317 and 293 µV; two units are 5.18 and 4.78 mV
-apart at one sigma); their gates' are within it too.
+offset scaled to their fingers (310 and 248 µV, 2.6 and 36.5 % of it); their
+gates' are within it too.
+
+## The diagram against the picture
+
+The block drew from a routing picture until it was ported to its stick diagram
+([proposals/stick_blocks.md](../../docs/proposals/stick_blocks.md), step 5),
+which was written from the picture and held to it by `stick_pictures_test`
+before the port. It states what the picture stated, but for four differences
+that the test pinned:
+
+- `iin`'s pin: the picture pinned the first of the diode's m1 straps, where a
+  diagram's strap takes no pin, and no wire on `iin`'s contact and gate strap
+  has length, as the diode stands the gate's via over the contact. So the
+  diagram keeps the diode on m1 and pins `iin` by an m3 column on the gate
+  strap's via, to the top edge.
+- `vss`'s pin: the picture pinned the first strap of `vss` to the rail, the
+  diagram's rail pin is the rail's metal where that strap lands.
+- With dummies, their gates: the picture strapped them on m1 up to the tap row
+  above, where a rail takes no gate straps; the diagram feeds them by an m2 wire
+  over the row from `vss`'s column.
+- `same_metal(["M1", "M2"], coverage = "equal")`, which the picture didn't
+  state: its drawing kept the collector and the vias off the members' gates by
+  where it placed them. Without the statement the lowering packs the collector
+  against the row, its m1 and m2 pads over M2's gates, up to 0.864 % of their
+  area against the matching test's 1 %. With it the shares are equal, as before,
+  at a cost of 85 nm of height on sky130A and none on gf180mcuD.
+
+Its cells are smaller, as the lowering packs the output's channel tighter where
+the diagram binds less than the picture's drawing did, and its spec after layout
+is unchanged to four figures. Its sign-off's ratings are the same, but for
+gf180mcuD's DMF.5 end pads in `current_mirror_width4p4`, where six of the
+lowering's landings go without a pad (Not OK):
+
+| Cell | Picture | Diagram |
+| -- | -: | -: |
+| gf180mcuD, the block and its variants | 33.1 to 50.6 µm² | 30.2 to 46.1 µm², 8.7 to 9.0 % smaller |
+| sky130A, the block and its variants | 27.0 to 37.2 µm² | 27.1 to 37.0 µm², 0.5 % smaller to 0.6 % larger |
 
 ## Sign-off
 

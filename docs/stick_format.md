@@ -23,7 +23,8 @@ diagram as its layout, `layout = "<block>.stk"`, and the framework's build
 actions draw it
 ([layout.md, Drawing a block from its stick diagram](layout.md#drawing-a-block-from-its-stick-diagram)),
 as they draw Ledare's fixture, the mirror bank, the first block ported from its
-picture, the current DAC and the power switch. The decisions behind it are in
+picture, the current DAC, the power switch and the current mirror. The decisions
+behind it are in
 [decisions/authored_routing.md, Stick diagrams](decisions/authored_routing.md#stick-diagrams),
 and how the front end was built in
 [proposals/done/stick.md](proposals/done/stick.md).
@@ -1830,11 +1831,11 @@ every declared variant of its block, from the files that the block's targets
 write for each (its parameters, its circuit and its nets' images in binary, and
 the PDK's descriptor), and prints each diagnostic at its place with the variants
 that it holds in, then the points that the symmetry statements give no image.
-`//framework_tests:stick_diagrams_test` checks the seven example diagrams so,
-and the power switch's, those in `framework_tests/stick/` and the mirror bank's,
-the buck stage's, the current DAC's and the power switch's in their packages,
-which they draw from, and pins their unpaired points in
-`framework_tests/stick/`, in `<block>_unpaired.txt` each.
+`//framework_tests:stick_diagrams_test` checks the example diagrams so, those in
+`framework_tests/stick/` and the mirror bank's, the buck stage's, the current
+DAC's, the power switch's and the current mirror's in their packages, which they
+draw from, and pins their unpaired points in `framework_tests/stick/`, in
+`<block>_unpaired.txt` each.
 
 ## Formatting
 

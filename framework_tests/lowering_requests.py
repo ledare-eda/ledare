@@ -33,27 +33,16 @@ class Target:
     pdks: tuple[str, ...] = BOTH
 
 
-_MIRROR = "current_mirror.current_mirror_layout:current_mirror_layout"
 _DIVIDER = "voltage_divider.voltage_divider_layout:voltage_divider_layout"
 
 # Every block's and variant's layout of Python's that lowers a graph of its
-# own, 43 on their PDKs: the 51 layouts that profile the lowering, as the
+# own, 31 on their PDKs: the 51 layouts that profile the lowering, as the
 # solve-hash runs counted them, but the mirror bank's two, the buck stage's
-# two, the current DAC's two and the power switch's two, which their stick
-# diagrams draw in the build's actions (proposals/stick_blocks.md, steps 4 and 5). The buffer's,
+# two, the current DAC's two, the power switch's two and the current
+# mirror's twelve, which their stick diagrams draw in the build's actions
+# (proposals/stick_blocks.md, steps 4 and 5). The buffer's,
 # the DAC comparator's, the CDAC's and the RC lowpass's own cells lower none.
 LAYOUTS = (
-    *(
-        Target(_MIRROR, f"current_mirror.{name}")
-        for name in (
-            "current_mirror",
-            "current_mirror_length0p9",
-            "current_mirror_length1p1",
-            "current_mirror_ratio1",
-            "current_mirror_width3p6",
-            "current_mirror_width4p4",
-        )
-    ),
     *(
         Target("double_tail.double_tail_layout:double_tail_layout", f"double_tail.{n}")
         for n in ("double_tail", "double_tail_authored")

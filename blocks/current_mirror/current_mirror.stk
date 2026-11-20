@@ -1,0 +1,35 @@
+dummied = p().dummies > 0
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, mirror, ground),
+                iin := column("iin", to = "top", pin = "top"),
+                right_end(upper, mirror, ground),
+                vss := column("vss", to = ["top", "bottom"], pin = True, when = dummied),
+            ],
+            rows = [
+                upper := rail("vss", vss, when = dummied),
+                mirror := row(
+                    "M2 M1 M2",
+                    above = [
+                        t_vss := track(wire("vss", gate(mirror, "vss"), vss), when = dummied),
+                        t_iin := track(wire("iin", [gate(mirror, "iin"), iin])),
+                    ],
+                    sd = "down",
+                    dummies = p().dummies,
+                ),
+                t_iout := track(wire("iout", contacts(mirror, "iout"), pin = True)),
+                ground := rail("vss", contacts(mirror, "vss"), pin = True, when = not dummied),
+                ground := rail("vss", contacts(mirror, "vss"), vss, when = dummied),
+            ],
+            straps = [
+                strap("iin", contacts(mirror, "iin"), gate(mirror, "iin")),
+            ],
+        ),
+    ],
+    statements = [
+        same_metal(["M1", "M2"], coverage = "equal"),
+    ],
+)

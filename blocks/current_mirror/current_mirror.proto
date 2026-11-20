@@ -15,8 +15,8 @@ message CurrentMirrorParameters {
   // output current is `ratio` times the input current.
   int32 ratio = 4 [default = 1];
   // Dummies at each end of the row, none by default; with them, a second
-  // tap row above it, which their gates strap up to (current_mirror_layout.py,
-  // ROUTING_DUMMIED).
+  // tap row above it, and their gates fed from vss's column beyond the
+  // rows' right end (current_mirror.stk, where `dummied`).
   int32 dummies = 5 [(ledare.at_least) = 0];
 }
 

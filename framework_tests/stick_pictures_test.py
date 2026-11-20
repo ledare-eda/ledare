@@ -1,4 +1,4 @@
-"""That each of the seven example stick diagrams (stick/*.stk) says what
+"""That each of the example stick diagrams (stick/*.stk) says what
 its block's picture says today, in each declared variant of its block that
 it passes in, but for the differences that stick_pictures.py's `EXPECTED`
 pins with their reasons, and in the variants that `UNPICTURED` names,

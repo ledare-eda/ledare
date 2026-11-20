@@ -79,6 +79,7 @@ from ledare.layout.stick.search import draw_report_pb2 as pb
 PDKS = {
     "buck_stage": ("gf180mcuD", "sky130A"),
     "current_dac": ("gf180mcuD", "sky130A"),
+    "current_mirror": ("gf180mcuD", "sky130A"),
     "folded_cascode": ("gf180mcuD",),
     "miller_ota": ("gf180mcuD", "sky130A"),
     "mirror_bank": ("gf180mcuD", "sky130A"),
@@ -92,6 +93,14 @@ PDKS = {
 VARIANTS = {
     "buck_stage": ("buck_stage",),
     "current_dac": ("current_dac",),
+    "current_mirror": (
+        "current_mirror",
+        "current_mirror_length0p9",
+        "current_mirror_length1p1",
+        "current_mirror_ratio1",
+        "current_mirror_width3p6",
+        "current_mirror_width4p4",
+    ),
     "folded_cascode": ("folded_cascode",),
     "miller_ota": ("miller_ota",),
     "mirror_bank": ("mirror_bank",),

@@ -1,0 +1,98 @@
+# proto-file: ledare/layout/golden.proto
+# proto-message: ledare.GoldenFile
+#
+# Golden hashes of what layout code draws, an entry per line: the
+# SHA-256 of the whole drawing and its pins, shapes and other data,
+# facts about it,
+# and the SHA-256 of its rows' description; or why it can't be
+# drawn. Written by
+#   //framework_tests:stick_current_mirror_check_test_sky130A
+# After a change to what layout code draws, update every golden
+# file with
+#   bazel run //ledare/layout:golden_update
+# See "Changing what layout code draws" in docs/layout.md.
+
+entries {
+  name: "current_mirror sky130A"
+  drawn {
+    sha256: "edf94e551547c59e86d0486afc6fb1c999b466e3ff124de9678a11504f1cf23c"
+    shapes: 231
+    pins: 3
+    cells: 1
+    bbox { x0: -4.09 y0: -0.125 x1: 4.09 y1: 3.46 }
+    description_sha256: "43b70db1f7b9a549ab77e58a1ca4190acd40b80d172d2f492bd4a5b89b81c142"
+    pins_sha256: "892b4b73d9adfbe7254b294a0c994a86eae61683b63f80935be93cce7e9e9771"
+    shapes_sha256: "4c371eaf7cc9298888abe05bfa3898210a07505ab81d5b2d2dc3efd8df7254ec"
+    other_sha256: "b5d9e5215f956c8a4aa45956586d451d84eaaf60a4b2210294b55d45d6f461bc"
+  }
+}
+entries {
+  name: "current_mirror_length0p9 sky130A"
+  drawn {
+    sha256: "a106313743635882a5e6a8caf85e58c0ab679324bfc30c6b477ecf60249b8a8b"
+    shapes: 225
+    pins: 3
+    cells: 1
+    bbox { x0: -3.79 y0: -0.125 x1: 3.79 y1: 3.46 }
+    description_sha256: "3571f741e4404d01a1b9a00519b07dcab36359f71cea8d00b5b4dc1749b18faf"
+    pins_sha256: "e3a2ca2d28115fa1b6f776ec21274aa7647d841ec970e359cd25a055754a1423"
+    shapes_sha256: "ed3f0011d3fb094ed70ed7135c8252459033c4a2fd3bb8ef0a5e0cb43e5adf47"
+    other_sha256: "754257a36bfeab1a2cb95e440f22611cd2ca36884f8002df953b7a798e12cf3f"
+  }
+}
+entries {
+  name: "current_mirror_length1p1 sky130A"
+  drawn {
+    sha256: "6699e7d88d19b06af170b10ca124f4d1db99df9d642cdb9bd8ceedc0571f99d8"
+    shapes: 237
+    pins: 3
+    cells: 1
+    bbox { x0: -4.39 y0: -0.125 x1: 4.39 y1: 3.46 }
+    description_sha256: "a2cb7c5854eb3c50129b7d0d8a86bd6249a9e2034030b16bdc95e269b14bc53e"
+    pins_sha256: "a9b6fb4052247a8b1c57bcdaea14cca93deaa6be6561eacd4c24a43942d88ba0"
+    shapes_sha256: "f6747f608b8d757c5fc7413f8741e76268fbe97d1e9854d03e006975b6ae32eb"
+    other_sha256: "00f5ae8f792244df9a66d737c0c6903f1ff335eca260eadf09f6ca1e1ed65690"
+  }
+}
+entries {
+  name: "current_mirror_ratio1 sky130A"
+  drawn {
+    sha256: "8249db5da9bb7bfc0a393d50eea910a797fb7b87cc2579e8131574b759ab63f7"
+    shapes: 320
+    pins: 3
+    cells: 1
+    bbox { x0: -4.09 y0: -0.125 x1: 4.505 y1: 4.18 }
+    description_sha256: "1102f2a9b46d3499ff4eecb627f7620959e1ea7188c66a3232f08c03e005679f"
+    pins_sha256: "c9bce3c281239670f5f0cc9d557fbe95afb91515a49f90a98f32c86379bf7728"
+    shapes_sha256: "3e99487c64680e8300c9fe98b728cfa71bb5e359c0816ff9dea53e288acc2c51"
+    other_sha256: "3e1482631e72fa33e63945b6c60767466b246d12d5d0960538ecd305d6b0a170"
+  }
+}
+entries {
+  name: "current_mirror_width3p6 sky130A"
+  drawn {
+    sha256: "8f4edc07b22c8513461351184d6c3820c09902fc75ae63e9cd32dff37e0793d3"
+    shapes: 215
+    pins: 3
+    cells: 1
+    bbox { x0: -4.09 y0: -0.125 x1: 4.09 y1: 3.19 }
+    description_sha256: "d242aa6df2e488011548bc0ee9d6c2f26ae05b2fdcf80fec0f371e4658c44d55"
+    pins_sha256: "f33ba3c0b7e769190f8e9feb283fab1c24775850ccfbe1dc7fc3b3466db94c94"
+    shapes_sha256: "858746a8678d0a2152bb511241f73ab4b4f2c4e64952752608e59148d9bb9b0c"
+    other_sha256: "96fe580858d183140f8955878747463189c5e52795aa15bafade46e37393aeb3"
+  }
+}
+entries {
+  name: "current_mirror_width4p4 sky130A"
+  drawn {
+    sha256: "375bd2e9e0e6b03a0d3b0f3c80dda114aff03dccde83702231466baf727c99b4"
+    shapes: 229
+    pins: 3
+    cells: 1
+    bbox { x0: -4.09 y0: -0.125 x1: 4.09 y1: 3.59 }
+    description_sha256: "00482c5f38ed3d4bc252912e27e7280e204938762452b943e4ccb36644e64946"
+    pins_sha256: "973283381d3926952bc2ea7d9f4ba05d642a665ff866773a4b19799ef460a9ec"
+    shapes_sha256: "9eee0eff911a97bb53432a9c6d8d5d5582c13b854a16f1541de1adc58da105fe"
+    other_sha256: "07eb4f2ef0934c6335895402f42dda680cb10cb89db934606bff13acfce7861d"
+  }
+}

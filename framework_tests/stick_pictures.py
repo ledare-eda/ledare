@@ -18,7 +18,7 @@ declarations, its `Expanded` stated on the layout, `abut` and `pins_at`
 among it, and its cell marked as the build's actions mark it
 (stick_layouts.py, `draw`); the picture's is its block's layout as the
 layout action draws it. Only the first request is read: every layout of
-the seven blocks asks one, and a layout that asked more would have the
+the blocks asks one, and a layout that asked more would have the
 later ones unread. A port that drew from the diagram, where its picture's
 `draw` set a flag on the cell after the lowering that the diagram's draw
 doesn't, would otherwise go unnoticed here, as the mirror bank's

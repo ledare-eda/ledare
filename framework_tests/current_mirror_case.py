@@ -1,33 +1,43 @@
 """The current mirror (blocks/current_mirror) as a specimen of native
-placement and authored routing.
+placement and the routing that a stick diagram states.
 
-The block's own layout, from its parameters, and a variant of its picture
+The block's own layout, drawn from its diagram
+(blocks/current_mirror/current_mirror.stk), and a variant of the diagram
 that the block doesn't draw: its output collected on m3 rather than m2,
-over the block's schematic and placement, at the block's parameters
-(`params`), from its parameters library.
+the diagram changed in memory, over the block's schematic and placement,
+at the block's parameters (`params`), from its parameters library. Each is
+drawn in the test's process as a tool draws the block
+(ledare/layout/stick/diagram.py, `DiagramLayout`), from the files that the
+test's arguments give (`Files.parse`).
 """
 
 from __future__ import annotations
 
+import argparse
+import tempfile
+from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal
+
+from python.runfiles import runfiles
 
 from blocks.current_mirror import current_mirror_parameters
 from blocks.current_mirror.current_mirror import current_mirror
-from blocks.current_mirror.current_mirror_layout import (
-    ROUTING,
-    current_mirror_layout,
-    place_mirror,
-)
 from blocks.current_mirror.current_mirror_pb2 import CurrentMirrorParameters
 from ledare.layout.cell import Cell
-from ledare.layout.layout import Layout, NativeRows
-from ledare.layout.routing.pictures import draw, expand, parse
+from ledare.layout.layout import NativeRows
+from ledare.layout.stick import diagram
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block
 
-# The block's picture with its output collected on m3.
-ROUTING_M3 = ROUTING.replace("━", "═")
+BLOCK = "//blocks/current_mirror:current_mirror"
+
+# The diagram's output collector, and the variant's on m3.
+COLLECTOR = 't_iout := track(wire("iout", contacts(mirror, "iout"), pin = True)),'
+COLLECTOR_M3 = (
+    't_iout := track(wire("iout", contacts(mirror, "iout"), layer = "m3", pin = True)),'
+)
 
 LAYERS: tuple[Literal["m2", "m3"], ...] = ("m2", "m3")
 
@@ -41,6 +51,59 @@ def params(pdk: str) -> CurrentMirrorParameters:
     return current_mirror_parameters.parameters(pdk)
 
 
+def _runfile(rlocation: str) -> Path:
+    files = runfiles.Create()
+    located = files.Rlocation(rlocation) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(f"{rlocation} is not in the runfiles")
+    return Path(located)
+
+
+@dataclass(frozen=True)
+class Files:
+    """The block's diagram, the descriptors of its code's protos and
+    Stick's programs, which draw it."""
+
+    diagram: Path
+    descriptors: Path
+    programs: diagram.Programs
+
+    @staticmethod
+    def parse(argv: Sequence[str]) -> tuple[Files, list[str]]:
+        """The files that `argv` gives by their rlocation paths,
+        `--diagram`, `--descriptors`, `--stick-declarations`,
+        `--stick-expand` and `--pdk-descriptors`, and the rest of `argv`."""
+        p = argparse.ArgumentParser(add_help=False)
+        for flag in (
+            "--diagram",
+            "--descriptors",
+            "--stick-declarations",
+            "--stick-expand",
+            "--pdk-descriptors",
+        ):
+            p.add_argument(flag, required=True)
+        args, rest = p.parse_known_args(argv)
+        return (
+            Files(
+                _runfile(args.diagram),
+                _runfile(args.descriptors),
+                diagram.Programs(
+                    _runfile(args.stick_declarations),
+                    _runfile(args.stick_expand),
+                    _runfile(args.pdk_descriptors),
+                ),
+            ),
+            rest,
+        )
+
+
+def text(files: Files, layer: Literal["m2", "m3"] = "m2") -> str:
+    """The block's diagram, with its output collected on `layer`."""
+    written = files.diagram.read_text()
+    assert written.count(COLLECTOR) == 1, COLLECTOR
+    return written if layer == "m2" else written.replace(COLLECTOR, COLLECTOR_M3)
+
+
 @dataclass(frozen=True)
 class Case:
     block: Block
@@ -49,18 +112,22 @@ class Case:
 
 
 def build(
+    files: Files,
     pdk: Pdk,
     p: CurrentMirrorParameters,
     *,
     layer: Literal["m2", "m3"] = "m2",
 ) -> Case:
     """The mirror drawn from `p`: the block's own layout, or with its output
-    on m3."""
-    if layer == "m2":
-        drawn = current_mirror_layout.draw(p, pdk)
-        assert drawn.native_rows is not None
-        return Case(drawn.schematic, drawn.cell, drawn.native_rows)
-    layout = Layout(current_mirror(p, pdk), pdk)
-    native = place_mirror(layout)
-    draw(layout, expand(parse(ROUTING_M3), native, name="mirror"), native)
-    return Case(layout.schematic, layout.finish(), native)
+    on m3, from the diagram so changed, saved under its name."""
+    path = files.diagram
+    if layer == "m3":
+        path = Path(tempfile.mkdtemp()) / "current_mirror.stk"
+        path.write_text(text(files, layer))
+    drawn = diagram.DiagramLayout(
+        current_mirror,
+        diagram.Diagram(path, files.descriptors, tuple(PROCESSES), BLOCK),
+        files.programs,
+    ).draw(p, pdk)
+    assert drawn.native_rows is not None
+    return Case(drawn.schematic, drawn.cell, drawn.native_rows)

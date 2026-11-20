@@ -2,7 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//blocks:butted_taps.bzl", "unbutted")
-load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
 package(default_visibility = ["//blocks:users"])
@@ -26,40 +26,36 @@ _DUMMIES = "the layout doesn't put the rows' dummies at its row's ends (row(...,
 
 _DIFFUSION = "M2's outer fingers end the row's diffusion and M1's are in its middle; the rows' dummies at the row's ends would bring them from 67 or 68 % apart to 30 %, not make them equal"
 
-# Why M1's and M2's gates fall short of the same wiring (README.md,
-# Matching): M2's fingers are farther along the gate bar and its bus from
-# iin's pin, with M1's and M2's ohms a finger, by variant ("" the block)
-# and PDK.
-_GATE_FEED = "iin's pin is on the row's axis, between M1's fingers, where `iin.sd+g` straps M1's drains to the gate bar, and one m1 bus over the bar, with the bar's poly under it, carries iin out to M2's fingers on either side, farther from the pin: M1's gates %s ohms a finger from it and M2's %s; no DC current crosses the gates"
+# Why M1's and M2's gates fall short of the same wiring on sky130A
+# (README.md, Matching): M2's fingers are farther along the gate bar and its
+# bus from iin's pin, with M1's and M2's ohms a finger, by variant ("" the
+# block), measured on the layout that its stick diagram draws (2026-11-20).
+# On gf180mcuD, whose contacts on poly weigh less, the gates' wiring is
+# within the rule's 10 %, and vss's is the nearest it, 8.7 to 9.6 % apart.
+_GATE_FEED = "iin's pin is its column on the gate bar's via on the row's axis, between M1's fingers, beside the diode that straps M1's drains to the bar, and one m1 bus over the bar, with the bar's poly under it, carries iin out to M2's fingers on either side, farther from the pin: M1's gates %s ohms a finger from it and M2's %s; no DC current crosses the gates"
 
 _GATE_OHMS = {
     "": {
-        "gf180mcuD": ("4.82", "5.59"),
-        "sky130A": ("41.2", "47.9"),
+        "sky130A": ("44.5", "51.2"),
     },
     "length0p9": {
-        "gf180mcuD": ("5.27", "5.94"),
-        "sky130A": ("43.9", "50.2"),
+        "sky130A": ("47.2", "53.5"),
     },
     "length1p1": {
-        "gf180mcuD": ("4.53", "5.3"),
-        "sky130A": ("39", "44.9"),
+        "sky130A": ("42.3", "48.1"),
     },
     "ratio1": {
-        "gf180mcuD": ("4.82", "5.57"),
-        "sky130A": ("40.7", "52.2"),
+        "sky130A": ("44.5", "55.8"),
     },
     "width3p6": {
-        "gf180mcuD": ("4.88", "5.65"),
-        "sky130A": ("40.5", "47.2"),
+        "sky130A": ("43.8", "50.5"),
     },
     "width4p4": {
-        "gf180mcuD": ("3.51", "4.26"),
-        "sky130A": ("41", "47.7"),
+        "sky130A": ("44.3", "51.1"),
     },
 }
 
-# The same wiring's listing, by variant and PDK.
+# The same wiring's listing, by variant and PDK: sky130A's alone.
 _SAME_WIRING = {
     variant: {
         pdk: {"M1/M2: same wiring": {"why": _GATE_FEED % ohms}}
@@ -77,7 +73,7 @@ _PARAMETERS_FILES = {
 # which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
 # why the block doesn't butt them there (blocks/butted_taps.bzl).
 _UNBUTTED = {
-    "M2": {"why": "its row, M2 at both ends, butted, made its cell 8.7 % larger on gf180mcuD, 45.6 against 42.0 um^2, for a guideline that states no figure; its tap row below holds its tap distance and LU.7 (proposals/done/pdk_rules.md, G3)"},
+    "M2": {"why": "its row, M2 at both ends, butted, made its cell 8.7 % larger on gf180mcuD, 47.3 against 43.5 um^2 as its diagram draws it, for a guideline that states no figure; its tap row below holds its tap distance and LU.7 (proposals/done/pdk_rules.md, G3)"},
 }
 
 # The mirror's bench and spec as data (docs/bench_format.md), which the
@@ -109,10 +105,8 @@ ledare_block(
         } | _SAME_WIRING[""].get(pdk, {})}
         for pdk in _PARAMETERS_FILES
     },
-    layout_deps = ["//ledare/layout/routing/pictures"],
+    layout = "current_mirror.stk",
     layout_golden = "golden/current_mirror_layout_golden.txtpb",
-    layout_py = "current_mirror_layout:current_mirror_layout",
-    layout_py_srcs = ["current_mirror_layout.py"],
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.current_mirror.CurrentMirrorParameters",
     requirements_files = {
@@ -129,13 +123,13 @@ ledare_block(
 
 # The unity-ratio mirror draws a dummy at each of its row's ends on
 # sky130A, under a second tap row that their gates strap up to
-# (current_mirror_layout.py, ROUTING_DUMMIED): since each extracted finger's
+# (current_mirror.stk, where `dummied`): since each extracted finger's
 # mobility takes its diffusion's stress (tools/ngspice/README.md, "Patches"),
 # M2's fingers at the row's ends, their diffusion ending beside them, made
 # its mean ratio 0.899 and its ratio 0.887 at -40 C, under the 0.9 that its
 # requirements allow, which one dummy at each end brings to 0.979 and
 # 0.988, in 38.4 um^2 from 20.5, within its 45.75 um^2 (README.md,
-# "Dummies of the unity-ratio mirror"). By variant, the PDKs that draw them.
+# "Dummies of the unity-ratio mirror"); its diagram draws it in 37.0 um^2. By variant, the PDKs that draw them.
 _DUMMIED = {"ratio1": ["sky130A"]}
 
 _DUMMIED_DIFFUSION = "M2's outer fingers stand beside the row's dummies, whose diffusion ends a pitch beyond them, while M1's are inside it: 1/(SA + L/2) + 1/(SB + L/2) of 0.659 per um against M1's 0.518, 24 % apart"
@@ -226,10 +220,11 @@ rust_test(
     ],
 )
 
-# What each element of the routing picture expands to, for reading it:
-# `bazel run //blocks/current_mirror:current_mirror_picture_explain`.
-picture_explain(
-    name = "current_mirror_picture_explain",
-    layout_py = "current_mirror_layout:current_mirror_layout",
-    parameters = ":current_mirror_parameters",
+# The diagram, which Ledare's tests in framework_tests take as a specimen:
+# the stick harness draws it, and current_mirror_stick_test holds what the
+# picture's test held on it (framework_tests/README.md).
+filegroup(
+    name = "current_mirror_diagram",
+    srcs = ["current_mirror.stk"],
+    visibility = ["//framework_tests:__pkg__"],
 )

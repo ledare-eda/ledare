@@ -356,6 +356,30 @@ against their blocks.
      its actions drew; `derived_gaps_test` and its proof's soundness draw it
      from its diagram; it left the comparisons with its Python.
 
+   - Built, the current mirror, the first of the seven without a diagram: its
+     diagram, written from its two pictures, one `dummied` switch for the
+     unity-ratio mirror's dummies on sky130A, held to them by
+     `stick_pictures_test` with four differences pinned, then moved to
+     `blocks/current_mirror/current_mirror.stk` as the block's `layout`, its
+     layout module and `picture_explain` gone. Three are what a diagram can't
+     say: `iin`'s pin, an m3 column on its gate strap's via, as a strap takes no
+     pin; `vss`'s pin on its rail, not on a strap; and the dummies' gates fed on
+     m2 from `vss`'s column, as a rail takes no gate straps. The fourth is a
+     statement that the picture's drawing met without it,
+     `same_metal(["M1", "M2"], coverage = "equal")`: the lowering, binding less,
+     packed the output's collector against the row, its pads over M2's gates.
+     Its cell is 8.7 to 9.0 % smaller on gf180mcuD and within 0.6 % on sky130A;
+     its checks and its spec pass with the same shortfalls, but gf180mcuD's same
+     wiring, which `iin`'s pin on the column meets, and width4p4's DMF.5 end
+     pads on gf180mcuD, six of which no longer fit; its MR gives the tables.
+     `current_mirror_stick_test` holds the counterparts of its picture's test
+     (the rows and pins, odd fingers' gate bars, an output that can't split
+     evenly refused at the rows' placement, a pin on another net refused, labels
+     renamed drawing the same cell); `current_mirror_case.py`'s m3 collector is
+     the block's diagram changed in memory; `derived_gaps_test` and its proof's
+     soundness tests draw it from its diagram; it left the comparisons with its
+     Python.
+
 6. **Reports in the diagram's names,** after lowering.md's step 6: each open
    choice's value, and the conflicts, by the diagram's labels and places.
 

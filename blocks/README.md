@@ -35,7 +35,7 @@ these simulations do not independently physically calibrate the parasitics.
 | Block | What it shows |
 | -- | -- |
 | [inverter](inverter) | The basic structure of a block; DC and transient benches; a use's requirements as data |
-| [current_mirror](current_mirror) | Monte Carlo statistics in a spec; an interdigitated layout |
+| [current_mirror](current_mirror) | Monte Carlo statistics in a spec; an interdigitated layout, drawn from its stick diagram |
 | [rc_lowpass](rc_lowpass) | PDK resistors and capacitors, and their layout; AC analysis |
 | [voltage_divider](voltage_divider) | A generator written as code instead of a drawing; matched resistors in a row; its ratio's spread over Monte Carlo, on gf180mcuD through Ledare's estimate of the resistor mismatch that GF's models don't draw, which its results name |
 | [ota](ota) | A five-transistor OTA: AC gain, and the unity-gain frequency and phase margin of its loop as a follower; offset over Monte Carlo; a mirror-symmetric layout of a circuit that isn't symmetric, with mirrored pairs |
