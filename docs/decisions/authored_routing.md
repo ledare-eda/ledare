@@ -5953,18 +5953,23 @@ solves each declared variant once and an edit reruns only the steps whose inputs
 it changes (the repo owner's direction: "layouts become actions that emit the
 layout as data"; proposals/stick_blocks.md, step 3).** `block_layout`
 (ledare/layout/layout.bzl) makes the four actions of a diagram's block on a
-process, each a run of `stick_layout` (ledare/layout/stick/stick_layout.py), one
-program whose steps are diagram.py's functions:
+process: the rows' step a run of `place_rows`
+(ledare/layout/rows/place_rows.rs), a program of Rust's that runs no Python
+(proposals/procedural_layouts.md, step 2c), and each other a run of
+`stick_layout` (ledare/layout/stick/stick_layout.py), one program whose steps
+are diagram.py's functions:
 
 1. `declarations` runs `stick_declarations` on the diagram and the variant's
    built files (its parameters in binary, its circuit from its schematic, its
    nets' images, the PDK's descriptor), and writes the rows' declarations and
    the statements that the rows draw by;
 2. `rows` places the rows from them through the rows' crate, as
-   `Layout.place_declarations` places them, with the inputs that rows/inputs.py
-   computes from the schematic's intents and the statements, and writes them as
-   the expansion reads them; it doesn't read the diagram, so an edit that
-   declares the same rows places none again;
+   `Layout.place_declarations` places them, with the inputs that the rows'
+   inputs' crate derives from the schematic's intents and the statements
+   (`rows_inputs::request`), refuses what the drawing refuses of the parameters,
+   in its words, and writes the rows as the expansion reads them; it doesn't
+   read the diagram, so an edit that declares the same rows places none again,
+   nor any Python, so an edit of the layout's Python places none again either;
 3. `expand` runs `stick_expand` on those rows, and writes the `Expanded`, in
    binary and as text;
 4. `draw` places the rows again in a `Layout` of the variant's circuit, fails
@@ -5996,12 +6001,18 @@ diagram or Python, ..."): a parent, a sweep and a test drew the child there, and
 a lowering, a CP-SAT solve, ran once per ancestor; one action for all four (no
 step's result to inspect, and a diagram edit that declares the same rows would
 place them again); an action for each of Stick's programs alone, the steps in
-Python run from a shell (the message's name, the descriptors' decoding and the
-rows' placement are Python's, which one program of Ledare's holds); the lowering
-in an action of its own, its results replayed by the finish (above); the places
-stripped from what the lowering reads, so that an edit of comments reruns no
-solve (a second form of the declarations and the `Expanded` to keep, and the
-rows' errors on widening would lose their lines).
+Python run from a shell (the drawing is Python's, and one program of Ledare's
+holds what the steps share, the variant's flags and the words that say which
+step of which block fails; the declarations' and the expansion's steps need no
+Python, and may run their programs as the rows' step runs `place_rows`, which
+nothing has asked yet); the rows' step in Python, as it was until
+proposals/procedural_layouts.md's step 2c (a Python process, whose start costs
+more than the placement, and an edit of any Python that it imported placed every
+diagram's rows again); the lowering in an action of its own, its results
+replayed by the finish (above); the places stripped from what the lowering
+reads, so that an edit of comments reruns no solve (a second form of the
+declarations and the `Expanded` to keep, and the rows' errors on widening would
+lose their lines).
 
 **Stick's front end and expansion are programs, protobuf in and out, which the
 actions' steps run, not an extension of Python's.** `stick_declarations` and
@@ -6013,8 +6024,8 @@ their paths; nothing finds them in the runfiles by a place of its own. The
 expansion's package lets `//ledare/layout/stick` see it, whose aliases give its
 program to Ledare's rules ("Stick's expansion depends on its front end, never
 the reverse, ..."). *Rejected:* a PyO3 extension called in the action's process
-(a second interface to keep in step, and the rows' placement, called so, is the
-only step that needs the process's `Layout`).
+(a second interface to keep in step, and the drawing is the only step that needs
+the process's `Layout`).
 
 **A tool that draws a diagram block at parameters that no target declares runs
 the same steps in its process, given a reference to the block's diagram that the

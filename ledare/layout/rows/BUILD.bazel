@@ -2,7 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare/layout:rust_sources.bzl", "rust_sources")
 load("//ledare/pdk:pdks.bzl", "PDKS")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
@@ -473,6 +473,61 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":rows_inputs_rust",
+)
+
+# Stick's rows step (place_rows.rs; proposals/procedural_layouts.md, "2c:
+# Stick's rows step"), which `block_layout` runs (`LedareStickRows`,
+# ledare/layout/layout.bzl): a diagram's rows placed from the declarations
+# and the statements that `stick_declarations` wrote, the variant's
+# parameters, read by the descriptors of its block's protos, its circuit
+# and its PDK's descriptor, with no Python, as the drawing step places them
+# again (ledare/layout/stick/diagram.py, `place`).
+rust_binary(
+    name = "place_rows",
+    srcs = [
+        "place_rows.rs",
+        "place_rows_tests.rs",
+    ],
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
+        ":placed_rust_proto",
+        ":placement_rust_proto",
+        ":rows_inputs_rust",
+        ":rows_rust",
+        "//ledare:parameters_rust_proto",
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/file_format",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:statements_rust",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout:tech_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+    ],
+)
+
+# The step's refusals of the parameters, in the Python's words, on
+# layout_test.proto's parameters, and the rows that it places and refuses
+# on gf180mcuD, of circuits written by hand.
+rust_test(
+    name = "place_rows_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":place_rows",
+    data = [
+        "//ledare/layout/stick:stated_descriptors",
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+    ],
+    env = {
+        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "STATED": "$(rlocationpath //ledare/layout/stick:stated_descriptors)",
+    },
+    deps = ["@rules_rust//rust/runfiles"],
 )
 
 # Every Rust source of the repository's own that the placement extension

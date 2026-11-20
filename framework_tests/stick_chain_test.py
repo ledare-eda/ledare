@@ -1,5 +1,6 @@
 """That the build's actions that draw a block from its stick diagram
-(ledare/layout/stick/stick_layout.py) read the seven example diagrams
+(ledare/layout/stick/stick_layout.py, and the rows' step,
+ledare/layout/rows/place_rows.rs) read the seven example diagrams
 (stick/*.stk) as the harness does, in each declared variant of their
 blocks that they pass in: the front end's step writes the declarations
 and the rows' statements that the harness's genrules write, byte for
@@ -7,17 +8,17 @@ byte, and the expansion's step, on the rows that the rows' step placed,
 writes the text that golden/stick_expansions/ holds.
 
 Each step runs as its action runs it, its main given the action's
-arguments, with no block code: the parameters decoded by the descriptor
-set that a block on a diagram gets of its code's protos
-(`name_parameters_descriptors`), whose message's name the head of its
-built parameters gives, and the schematic read from the circuit that
-`name_<pdk>_schematic_circuit` wrote; but the single cuts that the
-blocks' parameters state, which a block on a diagram states in the diagram,
-are cleared first, as the harness leaves them out. The lowering, which the harness's
+arguments, the rows' step a program of its own, with no block code: the
+parameters decoded by the descriptor set that a block on a diagram gets of
+its code's protos (`name_parameters_descriptors`), whose message's name
+the head of its built parameters gives, and the schematic read from the
+circuit that `name_<pdk>_schematic_circuit` wrote; but the single cuts
+that the blocks' parameters state, which a block on a diagram states in
+the diagram, are cleared first, as the harness leaves them out. The lowering, which the harness's
 check tests run and hold to DRC and LVS, isn't run here.
 
     stick_chain_test --stick-declarations=<rlocation> --stick-expand=<rlocation>
-        --pdk-descriptors=<rlocation>
+        --place-rows=<rlocation> --pdk-descriptors=<rlocation>
         --diagram=<block>:<diagram>:<descriptors>:<pdks> ...
         --variant=<block>:<variant>:<pdk>:<declarations>:<statements>:<parameters.txtpb>:<parameters.binpb>:<circuit>:<images>:<pdk descriptor> ...
         --golden=<golden/stick_expansions/<variant>_<pdk>.txt> ...
@@ -26,6 +27,7 @@ check tests run and hold to DRC and LVS, isn't run here.
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 import tempfile
 from collections.abc import Sequence
@@ -75,6 +77,7 @@ def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--stick-declarations", required=True)
     parser.add_argument("--stick-expand", required=True)
+    parser.add_argument("--place-rows", required=True)
     parser.add_argument("--pdk-descriptors", required=True)
     parser.add_argument("--diagram", action="append", default=[])
     parser.add_argument("--variant", action="append", default=[])
@@ -119,30 +122,41 @@ def main(argv: Sequence[str]) -> int:
                 f"--images={images}",
                 f"--pdk-descriptor={descriptor}",
             ]
-            placed = [
+            rows = [
+                str(_runfile(args.place_rows)),
+                f"--block=//blocks/{block}:{variant}",
+                f"--pdk={pdk}",
+                f"--diagram={diagram}",
+                f"--descriptors={descriptors}",
+                f"--parameters-text={text}",
+                f"--parameters={parameters}",
+                f"--circuit={circuit}",
+                f"--pdk-descriptor={descriptor}",
                 f"--declarations={work / 'declarations.binpb'}",
                 f"--statements={work / 'statements.binpb'}",
+                f"--output={work / 'rows.binpb'}",
             ]
-            steps = [
-                [
-                    "declarations",
-                    *common,
-                    f"--stick-declarations={_runfile(args.stick_declarations)}",
-                    f"--output={work / 'declarations.binpb'}",
-                    f"--statements={work / 'statements.binpb'}",
-                ],
-                ["rows", *common, *placed, f"--output={work / 'rows.binpb'}"],
-                [
-                    "expand",
-                    *common,
-                    f"--stick-expand={_runfile(args.stick_expand)}",
-                    f"--rows={work / 'rows.binpb'}",
-                    f"--output={work / 'expanded.binpb'}",
-                    f"--text={work / 'expanded.txt'}",
-                ],
+            declarations = [
+                "declarations",
+                *common,
+                f"--stick-declarations={_runfile(args.stick_declarations)}",
+                f"--output={work / 'declarations.binpb'}",
+                f"--statements={work / 'statements.binpb'}",
+            ]
+            expand = [
+                "expand",
+                *common,
+                f"--stick-expand={_runfile(args.stick_expand)}",
+                f"--rows={work / 'rows.binpb'}",
+                f"--output={work / 'expanded.binpb'}",
+                f"--text={work / 'expanded.txt'}",
             ]
             label = f"{variant} on {pdk}"
-            if any(stick_layout.main(step) for step in steps):
+            if (
+                stick_layout.main(declarations)
+                or subprocess.run(rows, check=False).returncode
+                or stick_layout.main(expand)
+            ):
                 failures.append(f"{label}: a step failed (above)")
                 continue
             for name, ours, theirs in (
