@@ -8,7 +8,7 @@
 # intents of no word, which the host never writes.
 
 module: "intents"
-script: "ledare/circuit/parity/intents.star"
+script: "ledare/circuit/parity/intents.schi.star"
 
 intents {
   place { call { line: 3 column: 1 end_line: 3 end_column: 20 } }

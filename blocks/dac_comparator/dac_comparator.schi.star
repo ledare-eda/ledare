@@ -16,7 +16,7 @@ The layout, which composes the blocks, is dac_comparator_layout.py."""
 array = child("dac")
 
 # The bottom plates: the array's ports but `top` and `vss`, in their order
-# (blocks/cdac/cdac.star).
+# (blocks/cdac/cdac.schi.star).
 plates = [port.name for port in array.ports if port.name not in ("top", "vss")]
 
 ports(

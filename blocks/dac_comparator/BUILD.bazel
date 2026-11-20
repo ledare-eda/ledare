@@ -362,7 +362,7 @@ ledare_block(
     # No values of its own: its children's are all its parameters.
     parameters = {pdk: {} for pdk in _PDKS},
     parameters_type = "blocks.dac_comparator.DacComparatorParameters",
-    schematic = "dac_comparator.star",
+    schematic = "dac_comparator.schi.star",
     # Nothing declares its DC states or its activity, nor its use's
     # supplies, until it has a spec.
     unchecked = {

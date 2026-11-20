@@ -6,7 +6,7 @@
 # its caller's error.
 
 module: "child_unhashable"
-script: "child_unhashable.star"
+script: "child_unhashable.schi.star"
 ports { port { name: "a" direction: INOUT role: SIGNAL } }
 ports { port { name: "b" direction: INOUT role: SIGNAL } }
 parts {

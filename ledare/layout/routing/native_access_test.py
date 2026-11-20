@@ -1,8 +1,8 @@
 """Native access bounds and collectors lowered without OTA-specific
 knowledge: the collectors' graphs kept in textproto (testdata/native_*.txtpb).
 What builds a collector, and what it refuses, is the procedural layouts'
-host's (ledare/layout/procedural/fixtures/collect_*.star,
-image_collector_*.star)."""
+host's (ledare/layout/procedural/fixtures/collect_*.stk.star,
+image_collector_*.stk.star)."""
 
 from __future__ import annotations
 

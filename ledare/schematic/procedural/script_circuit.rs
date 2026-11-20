@@ -14,7 +14,7 @@
 //! Usage:
 //!
 //! ```text
-//! script_circuit --declarations=<declarations.binpb> --script=<script.star>
+//! script_circuit --declarations=<declarations.binpb> --script=<script.schi.star>
 //!     --pdk-descriptor=<pdk.binpb>
 //!     [--child=<field>=<schematic_circuit.binpb> ...]
 //!     --circuit=<circuit.binpb> --images=<net_images.binpb>

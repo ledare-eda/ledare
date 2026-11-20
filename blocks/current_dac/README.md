@@ -16,7 +16,7 @@ written by hand in its stick diagram (`current_dac.stk`), which the framework's
 build actions draw. Claims, named pattern helpers and dummy rows remain
 follow-up work, to be designed against its findings.
 
-Its schematic is a script, `current_dac.star`
+Its schematic is a script, `current_dac.schi.star`
 ([schematic_scripts.md](../../docs/schematic_scripts.md)): the five sources, the
 bits' steering pairs and MD, at sizes that follow from `unit`, `steering` and
 `reference_units`. The build writes its generator,

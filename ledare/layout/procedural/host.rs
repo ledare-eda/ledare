@@ -35,8 +35,8 @@ pub struct Inputs {
 
 impl Inputs {
     /// The inputs of the script `text`, which `script` names, the path that
-    /// its places and errors give (`blocks/x/x_layout.star`), whose file's
-    /// name the rows' sources give (`x_layout.star:12`); `parameters`, the
+    /// its places and errors give (`blocks/x/x.stk.star`), whose file's
+    /// name the rows' sources give (`x.stk.star:12`); `parameters`, the
     /// variant's parameters, decoded by the descriptor set of the block's
     /// protos; `package`, the circuit from the block's schematic; and `pdk`,
     /// the PDK's descriptor. Fails where the package lacks its top module,

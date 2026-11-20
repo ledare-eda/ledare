@@ -7,7 +7,7 @@ top plates are all on `top`, the comparator's input; the bottom plates are the
 ports `b0`, `b1`, ... and `bd`, which a SAR's switches drive. `vss` is the
 substrate, which the top plate's parasitic capacitance is to.
 
-- `cdac.star`: the schematic, a script
+- `cdac.schi.star`: the schematic, a script
   ([schematic_scripts.md](../../docs/schematic_scripts.md)), a capacitor of
   multiplier 2^k per bit. The number of bits sets the ports, so the schematic is
   code. The build writes its generator, `blocks.cdac.cdac`, which the layout and
@@ -176,7 +176,7 @@ capacitance at 1 MHz.
 
 ## Matching
 
-The capacitors are a matched group at the precise level (`cdac.star`), as a
+The capacitors are a matched group at the precise level (`cdac.schi.star`), as a
 DAC's are. The matching test (`:cdac_<pdk>_matching`) measures the group by its
 plates, as it measures a group of transistors by its fingers (see "Checks" in
 [layout.md](../../docs/layout.md#checks)), and the symmetry test by its bottom

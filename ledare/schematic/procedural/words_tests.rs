@@ -612,7 +612,7 @@ fn a_child_reads_its_ports() {
     let script = "fail(repr(child(\"right\").ports[2]) + \" \" + repr(dir(child(\"left\"))))\n";
     assert_eq!(
         error(script),
-        "test.star:1:1: fail: struct(name=\"clk\", direction=\"input\", role=\"clock\", \
+        "test.schi.star:1:1: fail: struct(name=\"clk\", direction=\"input\", role=\"clock\", \
          edge=None, complement=\"clkb\") [\"ports\"]"
     );
 }

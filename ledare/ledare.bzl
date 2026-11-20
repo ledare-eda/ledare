@@ -16,6 +16,7 @@ load("//ledare/spec/runner:runner.bzl", "LedareSpecDataInfo", "hooks_spec", "spe
 load("//ledare/tables:tables.bzl", "ledare_table")
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process", "spec_arguments")
 load(":dependency_test.bzl", "no_dependency_test")
+load(":layout_file.bzl", "layout_problem")
 load(":listing.bzl", "CHECKS", "ESTIMATE_READERS", "LINE_BREAKS", "check_estimates", "check_guideline_listings", "check_listing", "check_transient_figures", "check_unsimulated", "estimate_arguments", "estimate_figure_arguments", "estimate_reason_arguments", "estimates_of", "estimates_planned", "estimates_read_by", "known_arguments", "known_child_arguments", "planned_estimate_arguments", "sweep_estimate_arguments", "transient_figure_arguments", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_words", _VOLTAGE_CAUSES = "VOLTAGE_CAUSES")
 load(":single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
 load(":users.bzl", "USERS")
@@ -502,7 +503,7 @@ def _schematic_circuit_impl(ctx):
             pdk_descriptor = ctx.file.pdk_descriptor,
             front_ends = {
                 ".schi": ctx.attr._schi_declarations[DefaultInfo].files_to_run,
-                ".star": ctx.attr._script_declarations[DefaultInfo].files_to_run,
+                ".schi.star": ctx.attr._script_declarations[DefaultInfo].files_to_run,
             },
             finish = ctx.attr._finish[DefaultInfo].files_to_run,
             circuit = ctx.outputs.circuit,
@@ -571,7 +572,7 @@ _schematic_circuit = rule(
             cfg = "exec",
         ),
         "_script_declarations": attr.label(
-            default = SCHEMATIC_KINDS[".star"].front_end,
+            default = SCHEMATIC_KINDS[".schi.star"].front_end,
             executable = True,
             cfg = "exec",
         ),
@@ -875,10 +876,10 @@ _block = rule(
         "layout": attr.string(),
         "layout_generator": attr.label(cfg = "exec", executable = True),
         # The block's procedural layout, `layout` of `ledare_block` where it
-        # names a `.star` file, from which the framework's actions draw its
+        # names a `.stk.star` file, from which the framework's actions draw its
         # layout, by the descriptor set of `diagram_descriptors`, as a
         # diagram's; a variant takes it from its block.
-        "layout_script": attr.label(allow_single_file = [".star"]),
+        "layout_script": attr.label(allow_single_file = [".stk.star"]),
         "parameters_encoder": attr.label(cfg = "exec", executable = True),
         "parameters_files": attr.string_keyed_label_dict(allow_files = [".txtpb"], mandatory = True),
         "parameters_merger": attr.label(cfg = "exec", executable = True),
@@ -2125,7 +2126,7 @@ def ledare_block(
       Rust answers `name_<pdk>_schematic_circuit` on each PDK as the
       Python does, as it is and scrambled (ledare/circuit/parity/parity.py),
       whichever language wrote it.
-    * With a schematic file, a script (`schematic = "<block>.star"`) or
+    * With a schematic file, a script (`schematic = "<block>.schi.star"`) or
       a drawn schematic (`schematic = "<block>.schi"`):
       `name_parameters_descriptors`, the descriptor set of the protos of
       the block's `deps` and children, which its parameters are read by;
@@ -2154,7 +2155,7 @@ def ledare_block(
       (stick_format.md, "Editing tracks"), checked against the block's own
       parameters on each of its PDKs: `bazel run :name_stick_edit --
       [--in-place] move TRACK --above=OTHER` (ledare/layout/stick/edit.py).
-    * With a procedural layout (`layout = "<block>_layout.star"`):
+    * With a procedural layout (`layout = "<block>.stk.star"`):
       `name_parameters_descriptors`, the descriptor set of the protos of
       the block's code, by which the host reads its parameters; and
       `name_<pdk>_layout_script`, for each PDK, what the host's action
@@ -2494,10 +2495,11 @@ def ledare_block(
         (`schematic_problems` in ledare/schematic/procedural/script.bzl).
       schematic: The block's schematic file in this package, told by its
         extension: a drawn schematic, `<block>.schi`, which a Rust front
-        end reads (docs/schematic_format.md), or a script, `<block>.star`,
-        which a Rust host evaluates (docs/schematic_scripts.md), in a build
-        action with no Python of the block's; or None. Its name without
-        its extension is a module's name, which no file of `srcs` or
+        end reads (docs/schematic_format.md), or a script,
+        `<block>.schi.star`, which a Rust host evaluates
+        (docs/schematic_scripts.md), in a build action with no Python of
+        the block's; or None; a bare `.star` is refused, as a script names
+        its dialect. Its name without its extension is a module's name, which no file of `srcs` or
         `layout_py_srcs` has: the build writes `<block>.py`, whose
         generator, `<block>:<block>`, is the block's for the Python that
         imports one. Its `children` are what the file's `child()` reads. A
@@ -2521,8 +2523,9 @@ def ledare_block(
         and `name` fails to build, saying so, so that nothing uses a block
         that nothing can judge, as for an unfinished block.
       layout: The block's stick diagram, `<block>.stk` in this package, or
-        its procedural layout, a Starlark script, `<block>_layout.star` in
-        this package, told apart by the extension, from which the
+        its procedural layout, a Starlark script, `<block>.stk.star` in
+        this package, told apart by the extension (a bare `.star` is
+        refused, as a script names its dialect), from which the
         framework's build actions draw its layout, no Python of the
         block's, or None (docs/layout.md, "Drawing a block from its stick
         diagram"; docs/procedural_layouts.md). A leaf block's alone, and
@@ -2873,13 +2876,15 @@ def ledare_block(
     # Its layout, a stick diagram or a procedural layout (`layout`), told
     # apart by its extension, or Python (`layout_py`); the block's `name`
     # fails to build where it names both (`_block`), as where a diagram's
-    # or a script's block names children.
-    if layout and (type(layout) != "string" or not (layout.endswith(".stk") or layout.endswith(".star")) or ":" in layout or "/" in layout):
-        fail("layout: %s's layout is its stick diagram, a `.stk` file in its package, as `layout = \"%s.stk\"`, or its procedural layout, a `.star` file in its package, as `layout = \"%s_layout.star\"`, not %r; a layout generator of Python's is `layout_py`" % (name, name, name, layout))
-    if layout and layout == schematic:
-        fail("layout: %s's `layout` and `schematic` are both %s, but a schematic script and a procedural layout are two files" % (name, layout))
+    # or a script's block names children. Its BUILD file fails to load
+    # where `layout` is neither a `.stk` nor a `.stk.star` file of its package
+    # (`layout_problem` in ledare/layout_file.bzl). A schematic is a
+    # `.schi` or a `.schi.star` file, so no layout is its schematic too.
+    problem = layout_problem(name, layout)
+    if problem:
+        fail(problem)
     diagram = layout if layout and layout.endswith(".stk") else None
-    layout_script = layout if layout and layout.endswith(".star") else None
+    layout_script = layout if layout and layout.endswith(".stk.star") else None
     has_layout = bool(layout_py or layout)
 
     _check_known(name, processes, has_layout, known_violations, unchecked, spec = bool(spec))

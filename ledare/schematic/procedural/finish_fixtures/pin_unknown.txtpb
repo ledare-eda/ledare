@@ -1,11 +1,11 @@
 # proto-file: ledare/schematic/procedural/declarations.proto
 # proto-message: ledare.procedural.Declarations
 #
-# The declarations that pin_unknown.star would state, which the host
+# The declarations that pin_unknown.schi.star would state, which the host
 # refuses: pins that the part lacks, which `Netlist.place` names sorted.
 
 module: "pin_unknown"
-script: "pin_unknown.star"
+script: "pin_unknown.schi.star"
 ports { port { name: "a" direction: INOUT role: SIGNAL } }
 ports { port { name: "b" direction: INOUT role: SIGNAL } }
 ports { port { name: "vss" direction: INOUT role: GROUND } }

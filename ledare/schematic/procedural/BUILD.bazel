@@ -347,8 +347,8 @@ rust_test(
         "fixtures/children/left.binpb",
         "fixtures/children/right.binpb",
         "fixtures/parameters.binpb",
-        "fixtures/steps_at_end.star",
-        "fixtures/steps_in_loop.star",
+        "fixtures/steps_at_end.schi.star",
+        "fixtures/steps_in_loop.schi.star",
         ":procedural_test_descriptors",
     ],
     env = {
@@ -356,8 +356,8 @@ rust_test(
         "PARAMETERS": "$(rlocationpath fixtures/parameters.binpb)",
         "PROCEDURAL_TEST_DESCRIPTORS": "$(rlocationpath :procedural_test_descriptors)",
         "RIGHT": "$(rlocationpath fixtures/children/right.binpb)",
-        "STEPS_AT_END": "$(rlocationpath fixtures/steps_at_end.star)",
-        "STEPS_IN_LOOP": "$(rlocationpath fixtures/steps_in_loop.star)",
+        "STEPS_AT_END": "$(rlocationpath fixtures/steps_at_end.schi.star)",
+        "STEPS_IN_LOOP": "$(rlocationpath fixtures/steps_in_loop.schi.star)",
     },
     deps = ["@rules_rust//rust/runfiles"],
 )
@@ -380,16 +380,16 @@ rust_test(
     ] + [
         "$(rlocationpath %s):$(rlocationpath %s)" % (
             fixture,
-            fixture.removesuffix(".star") + ".binpb",
-        ) if fixture.removesuffix(".star") in _PARAMETERS else "$(rlocationpath %s)" % fixture
-        for fixture in glob(["fixtures/*.star"])
+            fixture.removesuffix(".schi.star") + ".binpb",
+        ) if fixture.removesuffix(".schi.star") in _PARAMETERS else "$(rlocationpath %s)" % fixture
+        for fixture in glob(["fixtures/*.schi.star"])
     ],
     data = [
         "fixtures/children/left.binpb",
         "fixtures/children/right.binpb",
         "fixtures_golden.txt",
         ":procedural_test_descriptors",
-    ] + glob(["fixtures/*.star"]) + [path + ".binpb" for path in _PARAMETERS],
+    ] + glob(["fixtures/*.schi.star"]) + [path + ".binpb" for path in _PARAMETERS],
     use_libtest_harness = False,
     deps = [
         ":procedural_schematic",
@@ -412,14 +412,14 @@ rust_test(
         "--parameters=$(rlocationpath fixtures/parameters.binpb)",
         "--left=$(rlocationpath fixtures/children/left.binpb)",
         "--right=$(rlocationpath fixtures/children/right.binpb)",
-        "--reads=$(rlocationpath fixtures/every_word.star)",
-        "--fails=$(rlocationpath fixtures/net_on_one_pin.star)",
+        "--reads=$(rlocationpath fixtures/every_word.schi.star)",
+        "--fails=$(rlocationpath fixtures/net_on_one_pin.schi.star)",
     ],
     data = [
         "fixtures/children/left.binpb",
         "fixtures/children/right.binpb",
-        "fixtures/every_word.star",
-        "fixtures/net_on_one_pin.star",
+        "fixtures/every_word.schi.star",
+        "fixtures/net_on_one_pin.schi.star",
         "fixtures/parameters.binpb",
         ":procedural_test_descriptors",
         ":script_declarations",
@@ -474,8 +474,8 @@ _FINISH_CHILDREN = [path.removesuffix(".txtpb") for path in glob(["finish_fixtur
 # places are in their text.
 _FINISH_SCRIPTS = [
     path
-    for path in glob(["finish_fixtures/*.star"])
-    if path.removesuffix(".star") not in _FINISH_DECLARED
+    for path in glob(["finish_fixtures/*.schi.star"])
+    if path.removesuffix(".schi.star") not in _FINISH_DECLARED
 ]
 
 # The finish's fixtures, each finished on both PDKs: a script that the
@@ -509,7 +509,7 @@ rust_test(
         "$(rlocationpath %s)" % path
         for path in _FINISH_SCRIPTS
     ] + [
-        "$(rlocationpath %s.binpb):$(rlocationpath %s.star)" % (path, path) if path + ".star" in glob(["finish_fixtures/*.star"]) else "$(rlocationpath %s.binpb)" % path
+        "$(rlocationpath %s.binpb):$(rlocationpath %s.schi.star)" % (path, path) if path + ".schi.star" in glob(["finish_fixtures/*.schi.star"]) else "$(rlocationpath %s.binpb)" % path
         for path in _FINISH_DECLARED
     ],
     data = [
@@ -518,7 +518,7 @@ rust_test(
         "fixtures/children/right.binpb",
         "fixtures/parameters.binpb",
         ":procedural_test_descriptors",
-    ] + ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS] + glob(["finish_fixtures/*.star"]) + [
+    ] + ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS] + glob(["finish_fixtures/*.schi.star"]) + [
         path + ".binpb"
         for path in _FINISH_DECLARED + _FINISH_CHILDREN
     ],
@@ -553,14 +553,14 @@ rust_test(
         "--left=$(rlocationpath fixtures/children/left.binpb)",
         "--right=$(rlocationpath fixtures/children/right.binpb)",
         "--pdk=$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
-        "--reads=$(rlocationpath finish_fixtures/every_part.star)",
-        "--fails=$(rlocationpath finish_fixtures/no_capacitor_class.star)",
+        "--reads=$(rlocationpath finish_fixtures/every_part.schi.star)",
+        "--fails=$(rlocationpath finish_fixtures/no_capacitor_class.schi.star)",
         "--caller=$(rlocationpath finish_fixtures/child_not_given.binpb)",
     ],
     data = [
         "finish_fixtures/child_not_given.binpb",
-        "finish_fixtures/every_part.star",
-        "finish_fixtures/no_capacitor_class.star",
+        "finish_fixtures/every_part.schi.star",
+        "finish_fixtures/no_capacitor_class.schi.star",
         "fixtures/children/left.binpb",
         "fixtures/children/right.binpb",
         "fixtures/parameters.binpb",

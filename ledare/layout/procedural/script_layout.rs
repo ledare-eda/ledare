@@ -12,7 +12,7 @@
 //! Usage:
 //!
 //! ```text
-//! script_layout --script=<layout.star> --name=<the path that places name>
+//! script_layout --script=<layout.stk.star> --name=<the path that places name>
 //!     --descriptors=<descriptor set> --parameters-text=<parameters.txtpb>
 //!     --parameters=<parameters.binpb> --circuit=<schematic_circuit.binpb>
 //!     --pdk-descriptor=<pdk descriptor.binpb>
@@ -20,7 +20,7 @@
 //!     --expanded=<out> --text=<out>
 //! ```
 //!
-//! `--name`, `blocks/x/x_layout.star`, is the path that the script's places
+//! `--name`, `blocks/x/x.stk.star`, is the path that the script's places
 //! and errors give. `--descriptors` is the descriptor set of the block's
 //! protos, by which `--parameters` decodes, as the message that the head of
 //! `--parameters-text` names (`# proto-message:`), as the build writes a

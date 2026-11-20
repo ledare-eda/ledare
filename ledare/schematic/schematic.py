@@ -2,7 +2,7 @@
 
 A schematic generator is a pure function from a block's parameters (a proto
 message) and a PDK to a `Block`. A block's own schematic is a drawn schematic's
-file, `<block>.schi`, or a script, `<block>.star`, whose generator the build
+file, `<block>.schi`, or a script, `<block>.schi.star`, whose generator the build
 writes (ledare/schematic/procedural/script.py); Ledare's tests and fixtures
 write theirs with `@generator` and a `Netlist`. A bench's testbench is an ASCII
 drawing and its parts (`testbench`, or `draw` and `Netlist.build`).

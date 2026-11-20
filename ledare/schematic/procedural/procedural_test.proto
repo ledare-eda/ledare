@@ -1,4 +1,4 @@
-// The parameters that the host's fixtures read (fixtures/*.star): a field of
+// The parameters that the host's fixtures read (fixtures/*.schi.star): a field of
 // each kind that `p()` reads, set and unset, required and not, with
 // defaults; fields that have no reading; and two children's fields, `left`
 // and `right`, whose circuits fixtures/children/ holds.

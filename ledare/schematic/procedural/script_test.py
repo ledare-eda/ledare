@@ -79,7 +79,7 @@ def _script(
         name,
         procedural_test_pb2.ProceduralTestParameters,
         module=f"ledare.schematic.procedural.{name}",
-        script=f"x/{name}.star",
+        script=f"x/{name}.schi.star",
         text=text,
         children={"left": bank, "right": bank},
         host=_HOST,
@@ -127,7 +127,7 @@ class ScriptGeneratorTest(unittest.TestCase):
         line = 'instance("XL", child("left"), a = "a", b = "bb", vss = "vss")'
         self.assertEqual(
             str(raised.exception),
-            "x/mistyped.star:3:1: the net `bb` is on one pin, `b` of `XL`, and a "
+            "x/mistyped.schi.star:3:1: the net `bb` is on one pin, `b` of `XL`, and a "
             "net that is no port is on two pins at least; the nearest of the "
             "module's nets is `b`. A pin left open is `no_connect()`.\n"
             f"{line}\n{'^' * len(line)}",
@@ -139,7 +139,7 @@ class ScriptGeneratorTest(unittest.TestCase):
         line = 'capacitor("C1", "mimm", a = "a", b = "b", w = 5000, l = 5000)'
         self.assertEqual(
             str(raised.exception),
-            "x/no_class.star:3:1: gf180mcuD has no capacitor class 'mimm' (mim)\n"
+            "x/no_class.schi.star:3:1: gf180mcuD has no capacitor class 'mimm' (mim)\n"
             f"{line}\n{'^' * len(line)}",
         )
 

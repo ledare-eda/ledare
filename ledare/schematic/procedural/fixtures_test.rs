@@ -1,4 +1,4 @@
-//! Evaluates each of the host's fixtures (fixtures/*.star) with
+//! Evaluates each of the host's fixtures (fixtures/*.schi.star) with
 //! procedural_test.proto's parameters, fixtures/parameters.txtpb or the
 //! fixture's own beside it, and the children `left` and `right` of
 //! fixtures/children/, and compares what comes of it with

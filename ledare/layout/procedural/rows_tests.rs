@@ -32,7 +32,7 @@ fn each_rows_source_is_the_scripts_file_and_its_words_line() {
         .lines()
         .find(|line| line.contains("M1 M2"))
         .unwrap_or_default();
-    assert!(pair.ends_with(" at test.star:3"), "{shown}");
+    assert!(pair.ends_with(" at test.stk.star:3"), "{shown}");
 }
 
 #[test]

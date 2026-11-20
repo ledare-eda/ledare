@@ -1,4 +1,4 @@
-"""fail_paragraphs.star's `fail` and its call at other lines and columns,
+"""fail_paragraphs.schi.star's `fail` and its call at other lines and columns,
 which golden_test reads beside it."""
 
 def positive(current):

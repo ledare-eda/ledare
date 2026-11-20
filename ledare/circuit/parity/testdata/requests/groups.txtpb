@@ -8,7 +8,7 @@
 # empty kind. Members are as stated: three, none, and one twice.
 
 module: "groups"
-script: "ledare/circuit/parity/groups.star"
+script: "ledare/circuit/parity/groups.schi.star"
 
 intents { group { kind: "unit_devices" members: "M1" members: "M2" } }
 intents { group { kind: "gate_direction" members: "M1" members: "M2" } }

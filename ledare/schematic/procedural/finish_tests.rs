@@ -6,7 +6,7 @@ use declarations_rust_proto::ledare::procedural::{
 };
 use pdk_rust_proto::ledare as descriptors;
 
-const PATH: &str = "x/finished.star";
+const PATH: &str = "x/finished.schi.star";
 
 /// The script whose places the declarations name; they state what each
 /// line would.
@@ -326,24 +326,29 @@ fn place(line: u32, column: u32, end_line: u32, end_column: u32) -> Place {
 #[test]
 fn a_span_over_lines_has_carets_to_its_first_lines_end() {
     assert_eq!(
-        rendered("p.star", "ab(cd\nef)\n", &place(1, 3, 2, 2), "it fails"),
-        "p.star:1:3: it fails\nab(cd\n  ^^^\n"
+        rendered(
+            "p.schi.star",
+            "ab(cd\nef)\n",
+            &place(1, 3, 2, 2),
+            "it fails"
+        ),
+        "p.schi.star:1:3: it fails\nab(cd\n  ^^^\n"
     );
 }
 
 #[test]
 fn columns_count_characters() {
     assert_eq!(
-        rendered("p.star", "x = \"µm\"\n", &place(1, 5, 1, 7), "here"),
-        "p.star:1:5: here\nx = \"µm\"\n    ^^\n"
+        rendered("p.schi.star", "x = \"µm\"\n", &place(1, 5, 1, 7), "here"),
+        "p.schi.star:1:5: here\nx = \"µm\"\n    ^^\n"
     );
 }
 
 #[test]
 fn no_place() {
     assert_eq!(
-        rendered("p.star", "x\n", &Place::default(), "it fails"),
-        "p.star: it fails\n"
+        rendered("p.schi.star", "x\n", &Place::default(), "it fails"),
+        "p.schi.star: it fails\n"
     );
 }
 
@@ -358,7 +363,7 @@ fn a_span_beyond_the_text_is_at_its_nearest_place() {
     assert_eq!(offset(text, u32::MAX, u32::MAX), 8);
     assert_eq!(range(text, &place(2, 3, 1, 1).call), 6..6);
     assert_eq!(
-        rendered("p.star", text, &place(9, 9, 9, 9), "at the end"),
-        "p.star:3:1: at the end\n\n^\n"
+        rendered("p.schi.star", text, &place(9, 9, 9, 9), "at the end"),
+        "p.schi.star:3:1: at the end\n\n^\n"
     );
 }

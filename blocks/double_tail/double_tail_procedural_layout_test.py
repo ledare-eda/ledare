@@ -1,4 +1,4 @@
-"""The procedural double tail's layout (double_tail_procedural_layout.star):
+"""The procedural double tail's layout (double_tail_procedural.stk.star):
 the cells that its layout actions drew place the rows that the double
 tail's pictures route, as the double tail's own actions drew them, at the
 gaps that its own routing needs; the host's run in the test's process

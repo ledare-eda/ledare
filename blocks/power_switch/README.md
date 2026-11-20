@@ -14,7 +14,7 @@ sees, and at least width the path's resistance is more than the switch's own.
 Its stick diagram states the width of `vdd`'s and `vvdd`'s wires, and the rail's
 (see [Widths](#widths)).
 
-- `power_switch.star`: the schematic, a script
+- `power_switch.schi.star`: the schematic, a script
   ([schematic_scripts.md](../../docs/schematic_scripts.md)), one PMOS (`MP`)
   from `vdd` to `vvdd`, its gate `sleep`, its bulk `vdd`; `vss` is the substrate
   around its n-well, which the layout ties with a tap, a port that no device
@@ -298,7 +298,7 @@ what checked it and what came of it, is in its sign-off table, which
 `bazel run //blocks/power_switch:power_switch_signoff_table` prints
 ([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)).
 
-MP is stated aging-critical (`aging_critical`, in power_switch.star), as it
+MP is stated aging-critical (`aging_critical`, in power_switch.schi.star), as it
 conducts the domain's current in its linear region and its drop is the spec's
 limit. The hot carrier check holds it at the least length on gf180mcuD, to
 GF180MCU's 14.1.4.1 a and b: it conducts at most at 0.021 V, 0.012 of the

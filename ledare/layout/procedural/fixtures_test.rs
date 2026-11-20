@@ -1,4 +1,4 @@
-//! Evaluates each of the host's fixtures (fixtures/*.star) with
+//! Evaluates each of the host's fixtures (fixtures/*.stk.star) with
 //! procedural_layout_test.proto's parameters, fixtures/parameters.txtpb or
 //! the fixture's own beside it, on gf180mcuD, with its circuit,
 //! circuits/gf180mcuD.txtpb, and a fixture whose name starts with

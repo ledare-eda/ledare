@@ -259,7 +259,7 @@ the same routing, the example of routes that depend on the parameters (a supply
 via beyond a narrow rail on an M1 extension, feedback branches that approach the
 gates from the axis side where their lane closes), is a procedural layout since
 its port, the block `double_tail_procedural`'s script
-([double_tail_procedural_layout.star](../blocks/double_tail/double_tail_procedural_layout.star),
+([double_tail_procedural.stk.star](../blocks/double_tail/double_tail_procedural.stk.star),
 [procedural_layouts.md](procedural_layouts.md)); its Python went with `Design`.
 Its [qualification](../blocks/double_tail/qualification/README.md) gives both
 layouts' results against the full spec on both PDKs.
@@ -289,7 +289,7 @@ gives its results against the unchanged spec.
 
 The voltage divider's authored construction on passive terminals is a procedural
 layout since its port
-([voltage_divider_procedural_layout.star](../blocks/voltage_divider/voltage_divider_procedural_layout.star),
+([voltage_divider_procedural.stk.star](../blocks/voltage_divider/voltage_divider_procedural.stk.star),
 [procedural_layouts.md](procedural_layouts.md)), which writes the graph that its
 Python wrote, which went with `Design`. Both place the units and their tap in
 the pictures' row of resistors (below;

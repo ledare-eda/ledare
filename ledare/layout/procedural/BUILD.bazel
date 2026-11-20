@@ -151,9 +151,9 @@ py_test(
         "--descriptors=$(rlocationpath :stated_descriptors)",
     ] + [
         "--script=$(rlocationpath %s)" % f
-        for f in glob(["drawing/*.star"])
+        for f in glob(["drawing/*.stk.star"])
     ],
-    data = glob(["drawing/*.star"]) + [
+    data = glob(["drawing/*.stk.star"]) + [
         ":script_layout",
         ":stated_descriptors",
     ],
@@ -291,9 +291,9 @@ rust_test(
     ] + [
         "$(rlocationpath %s):$(rlocationpath %s)" % (
             fixture,
-            fixture.removesuffix(".star") + ".binpb",
-        ) if fixture.removesuffix(".star") in _PARAMETERS else "$(rlocationpath %s)" % fixture
-        for fixture in glob(["fixtures/*.star"])
+            fixture.removesuffix(".stk.star") + ".binpb",
+        ) if fixture.removesuffix(".stk.star") in _PARAMETERS else "$(rlocationpath %s)" % fixture
+        for fixture in glob(["fixtures/*.stk.star"])
     ],
     data = [
         "fixtures_golden.txt",
@@ -301,7 +301,7 @@ rust_test(
     ] + ["circuits/%s.binpb" % pdk for pdk in PDKS] + [
         "//ledare/pdk:%s_descriptor_binpb" % pdk
         for pdk in PDKS
-    ] + glob(["fixtures/*.star"]) + [path + ".binpb" for path in _PARAMETERS],
+    ] + glob(["fixtures/*.stk.star"]) + [path + ".binpb" for path in _PARAMETERS],
     use_libtest_harness = False,
     deps = [
         ":procedural_layout",
@@ -328,17 +328,17 @@ rust_test(
         "--parameters=$(rlocationpath fixtures/parameters.binpb)",
         "--circuit=$(rlocationpath circuits/gf180mcuD.binpb)",
         "--pdk-descriptor=$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
-        "--places=$(rlocationpath fixtures/routing_defaults.star)",
-        "--fails=$(rlocationpath fixtures/rows_problem.star)",
-        "--overflows=$(rlocationpath fixtures/gap_overflow.star)",
+        "--places=$(rlocationpath fixtures/routing_defaults.stk.star)",
+        "--fails=$(rlocationpath fixtures/rows_problem.stk.star)",
+        "--overflows=$(rlocationpath fixtures/gap_overflow.stk.star)",
     ],
     data = [
         "circuits/gf180mcuD.binpb",
-        "fixtures/gap_overflow.star",
+        "fixtures/gap_overflow.stk.star",
         "fixtures/parameters.binpb",
         "fixtures/parameters.txtpb",
-        "fixtures/routing_defaults.star",
-        "fixtures/rows_problem.star",
+        "fixtures/routing_defaults.stk.star",
+        "fixtures/rows_problem.stk.star",
         ":procedural_layout_test_descriptors",
         ":script_layout",
         "//ledare/pdk:gf180mcuD_descriptor_binpb",

@@ -1,5 +1,5 @@
 // The parameters of the fixture blocks whose schematics are scripts:
-// scripted.star's chain of resistors, and placing.star's chains in series.
+// scripted.schi.star's chain of resistors, and placing.schi.star's chains in series.
 
 edition = "2023";
 

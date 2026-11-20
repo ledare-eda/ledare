@@ -1,5 +1,5 @@
 """DRC and LVS of the procedural double tail's layout
-(blocks/double_tail/double_tail_procedural_layout.star, the block
+(blocks/double_tail/double_tail_procedural.stk.star, the block
 `double_tail_procedural`'s) at the size variants of its sizes, the double
 tail's, that take the other side of each of its routes that depend on the
 parameters (`VARIANTS`), which those sizes don't reach: a procedural

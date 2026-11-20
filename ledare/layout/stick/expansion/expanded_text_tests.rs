@@ -122,10 +122,10 @@ fn the_text_gives_each_caller_after_its_place_the_innermost_first() {
             ..Default::default()
         },
     ];
-    let text = describe(&found, "f.star", "ab\ncd\nef()\n");
+    let text = describe(&found, "f.stk.star", "ab\ncd\nef()\n");
     assert!(
         text.contains(
-            "  p: f.star:2:2: it\n    called at f.star:3:2\n    called at f.star:1:2\n  v: "
+            "  p: f.stk.star:2:2: it\n    called at f.stk.star:3:2\n    called at f.stk.star:1:2\n  v: "
         ),
         "{text}"
     );

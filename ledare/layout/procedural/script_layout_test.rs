@@ -46,7 +46,7 @@ fn arguments(
     let file = |flag: &str| runfile(runfiles, flag);
     let mut arguments = vec![
         format!("--script={}", file(script)),
-        "--name=blocks/fixture/fixture_layout.star".to_string(),
+        "--name=blocks/fixture/fixture.stk.star".to_string(),
         format!("--descriptors={}", file("--descriptors")),
         format!("--parameters-text={}", file("--parameters-text")),
         format!("--parameters={}", file("--parameters")),
@@ -112,9 +112,9 @@ fn main() {
     );
     let text = String::from_utf8(read(&directory, "expanded.txt")).expect("UTF-8");
     assert!(text.starts_with("declarations:\n  frame \"\"\n"), "{text}");
-    assert!(text.contains(" at fixture_layout.star:9\n"), "{text}");
+    assert!(text.contains(" at fixture.stk.star:9\n"), "{text}");
     assert!(
-        text.contains("  ground_pin: fixture_layout.star:16:12: the terminal `ground_pin`"),
+        text.contains("  ground_pin: fixture.stk.star:16:12: the terminal `ground_pin`"),
         "{text}"
     );
     for (_, name) in OUTPUTS {
@@ -129,10 +129,10 @@ fn main() {
     let out = String::from_utf8_lossy(&fails.stdout);
     assert_eq!(fails.status.code(), Some(1), "{out}");
     assert!(
-        out.starts_with("blocks/fixture/fixture_layout.star:4:1: "),
+        out.starts_with("blocks/fixture/fixture.stk.star:4:1: "),
         "{out}"
     );
-    assert!(out.contains("fixture_layout.star:5: "), "{out}");
+    assert!(out.contains("fixture.stk.star:5: "), "{out}");
     for (_, name) in OUTPUTS {
         assert!(
             !directory.join(name).exists(),
@@ -150,7 +150,7 @@ fn main() {
     let out = String::from_utf8_lossy(&overflows.stdout);
     assert_eq!(overflows.status.code(), Some(1), "{out}{overflows:?}");
     assert!(
-        out.starts_with("blocks/fixture/fixture_layout.star:4:1: a row would stand "),
+        out.starts_with("blocks/fixture/fixture.stk.star:4:1: a row would stand "),
         "{out}"
     );
     for (_, name) in OUTPUTS {
@@ -172,7 +172,7 @@ fn main() {
         (vec!["--text"], vec![], "--text is required".to_string()),
         (
             vec![],
-            vec!["--name=x.star".to_string()],
+            vec!["--name=x.stk.star".to_string()],
             "--name is given twice".to_string(),
         ),
         (
@@ -204,9 +204,9 @@ fn main() {
             vec!["--script"],
             vec![format!(
                 "--script={}",
-                directory.join("absent.star").display()
+                directory.join("absent.stk.star").display()
             )],
-            "absent.star: ".to_string(),
+            "absent.stk.star: ".to_string(),
         ),
     ] {
         let unread = run(

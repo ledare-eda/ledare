@@ -1,7 +1,7 @@
 //! Holds a procedural layout's rows to a stick diagram's where both say the
 //! same thing, as the two formats share their rows' words
 //! (proposals/procedural_layouts.md, "The rows and their placement"): each
-//! pair of procedural_comparisons/, `<case>.star` and `<case>.stk`, on the
+//! pair of procedural_comparisons/, `<case>.stk.star` and `<case>.stk`, on the
 //! procedural layouts host's fixtures' circuit and parameters on each PDK.
 //! The host's rows' declarations are Stick's expansion's, byte for byte,
 //! but for each row's source, the script's line or the diagram's; and the
@@ -13,7 +13,7 @@
 //! declarations, in its words. And the statements that both state are the
 //! same, byte for byte, as the `Expanded`s hold them, and the graph's
 //! spacings, widths and same metals but for their names and labels, each
-//! format's text of its statement (procedural_comparisons/statements.star,
+//! format's text of its statement (procedural_comparisons/statements.stk.star,
 //! a width's layers as written among them).
 //!
 //! A test of Ledare's in this package, which may see Stick's expansion,
@@ -233,7 +233,7 @@ fn main() {
                 host, stick,
                 "{label}: the graph's statements differ from the diagram's"
             );
-            if script_name == "statements.star" {
+            if script_name == "statements.stk.star" {
                 // A width's layers as written, one repeated and out of order,
                 // where `Design.width` writes them sorted, each once.
                 assert_eq!(host.1[0].layers, ["m3", "m2", "m3"], "{label}");

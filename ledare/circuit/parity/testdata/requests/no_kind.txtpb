@@ -7,7 +7,7 @@
 # `made` passes over.
 
 module: "no_kind"
-script: "ledare/circuit/parity/no_kind.star"
+script: "ledare/circuit/parity/no_kind.schi.star"
 parts {
   name: "X_none"
   device {

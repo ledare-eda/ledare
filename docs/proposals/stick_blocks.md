@@ -168,14 +168,14 @@ against their blocks.
    its variant `voltage_divider_units2_2_procedural`, named for
    procedural_layouts.md's kind, the divider's schematic, spec, parameters'
    message and files named in their BUILD, and `routing` gone; their layout
-   `voltage_divider_procedural_layout.star` since procedural_layouts.md's step
-   5b, the authored construction test code. Done for the double tail:
+   `voltage_divider_procedural.stk.star` since procedural_layouts.md's step 5b,
+   the authored construction test code. Done for the double tail:
    `double_tail_procedural`, the double tail's schematic, spec, parameters'
    message, files and requirements named in its BUILD, and `routing` gone; its
-   layout `double_tail_procedural_layout.star` since procedural_layouts.md's
-   step 6b, the authored construction test code. The double tail's port here
-   splits no block: `double_tail` draws from its diagram, and
-   `double_tail_procedural` stays as it is.
+   layout `double_tail_procedural.stk.star` since procedural_layouts.md's step
+   6b, the authored construction test code. The double tail's port here splits
+   no block: `double_tail` draws from its diagram, and `double_tail_procedural`
+   stays as it is.
 
 ## Steps
 

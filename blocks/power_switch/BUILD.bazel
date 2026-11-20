@@ -94,7 +94,7 @@ ledare_block(
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
     },
-    schematic = "power_switch.star",
+    schematic = "power_switch.schi.star",
     spec = _SPEC_OF_DATA,
     deps = [
         ":power_switch_py_pb2",

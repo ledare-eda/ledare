@@ -1,4 +1,4 @@
-"""transistor.star's drain, its column made by a function of the script's
+"""transistor.stk.star's drain, its column made by a function of the script's
 with a width below 0, which the host refuses at the word's call and shows
 with the call of the function that made it."""
 

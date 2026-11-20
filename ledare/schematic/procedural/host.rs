@@ -35,8 +35,8 @@ fn is_module_name(name: &str) -> bool {
 
 impl Inputs {
     /// The inputs of the script `text`, which `script` names, the path that
-    /// its places and errors give (`blocks/cdac/cdac.star`), whose file's
-    /// name without `.star` names the module; `parameters`, the variant's
+    /// its places and errors give (`blocks/cdac/cdac.schi.star`), whose file's
+    /// name without `.schi.star` names the module; `parameters`, the variant's
     /// parameters, decoded by the descriptor set of the block's protos; and
     /// `children`, each child's circuit from its schematic by its field.
     /// Fails where `script`'s stem is no module's name, or a child's package
@@ -48,8 +48,8 @@ impl Inputs {
         children: &BTreeMap<String, Package>,
     ) -> Result<Inputs, String> {
         let file = script.rsplit('/').next().unwrap_or(script);
-        let Some(module) = file.strip_suffix(".star") else {
-            return Err(format!("{script}: a script's name ends in `.star`"));
+        let Some(module) = file.strip_suffix(".schi.star") else {
+            return Err(format!("{script}: a script's name ends in `.schi.star`"));
         };
         if !is_module_name(module) {
             return Err(format!(

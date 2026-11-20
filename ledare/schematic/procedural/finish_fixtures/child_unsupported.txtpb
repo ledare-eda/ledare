@@ -6,7 +6,7 @@
 # fails: its caller's error.
 
 module: "child_unsupported"
-script: "child_unsupported.star"
+script: "child_unsupported.schi.star"
 ports { port { name: "a" direction: INPUT role: SIGNAL } }
 ports { port { name: "vss" direction: INOUT role: GROUND } }
 parts {

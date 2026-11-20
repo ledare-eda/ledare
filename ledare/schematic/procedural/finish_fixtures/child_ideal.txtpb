@@ -1,11 +1,11 @@
 # proto-file: ledare/schematic/procedural/declarations.proto
 # proto-message: ledare.procedural.Declarations
 #
-# The declarations that child_ideal.star states, of the child
+# The declarations that child_ideal.schi.star states, of the child
 # `testbench`, a testbench, which a manufacturable module can't place.
 
 module: "child_ideal"
-script: "child_ideal.star"
+script: "child_ideal.schi.star"
 ports { port { name: "a" direction: INOUT role: SIGNAL } }
 ports { port { name: "b" direction: INOUT role: SIGNAL } }
 parts {

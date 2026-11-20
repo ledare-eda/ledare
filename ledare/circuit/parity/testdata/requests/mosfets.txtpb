@@ -8,7 +8,7 @@
 # refuses a finger above it.
 
 module: "mosfets"
-script: "ledare/circuit/parity/mosfets.star"
+script: "ledare/circuit/parity/mosfets.schi.star"
 # Made on both, its fingers and multiplier given.
 parts {
   name: "M_core"

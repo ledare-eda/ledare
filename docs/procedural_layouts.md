@@ -1,8 +1,8 @@
 # Procedural layouts
 
 A leaf block whose layout needs a program states it as a Starlark file,
-`<block>_layout.star`, which a Rust host evaluates in a build action: the
-block's parameters, its schematic's circuit and the PDK's rules in, the rows'
+`<block>.stk.star`, which a Rust host evaluates in a build action: the block's
+parameters, its schematic's circuit and the PDK's rules in, the rows'
 declarations and the routing IR out, with no Python of the block's. The script
 declares its rows, places them once, reads the placed rows and the PDK's rules,
 and states its routing on them; the framework's drawing step lowers it, as it
@@ -19,7 +19,10 @@ state: routes that the sizes choose between, read from the placed rows and the
 PDK's figures, and constructions that a loop or a function says better than a
 text that writes every thing out, as an image of one side made from the other. A
 block that places other blocks, draws passives or shapes directly, or needs
-`leave_open`, stays Python's (`layout_py`) until a level of its own says it.
+`leave_open` is drawn in Python (`layout_py`), by `Layout`'s direct drawing:
+`instance` and `connect` place and wire its children, `resistors` and
+`capacitor` draw its passives, and `leave_open` leaves a layer open for a
+parent's routing.
 
 **A current limit: a parent can't route over a script's block on a layer that
 the block fills.** A block carries its own fill on every layer that its PDK
@@ -32,9 +35,16 @@ layout becomes a script.
 
 ## The file and its BUILD
 
-The script is `<block>_layout.star` in the block's package. Its first statement
-is a docstring that says what it draws. The BUILD names it as the block's
-`layout`, told from a diagram by its extension:
+The script is `<block>.stk.star` in the block's package. Its name says its
+dialect: `.stk` for what it writes, the layout IR that a stick diagram's
+expansion writes, though the script is no diagram, and `.star` the language,
+which editors, GitLab and Buildifier read it by. A schematic script is Starlark
+of another dialect, `<block>.schi.star`
+([schematic_scripts.md](schematic_scripts.md)), so the name tells a reader which
+host runs a file, and the build refuses a bare `.star`, or a `.schi.star`, as a
+block's `layout`. Its first statement is a docstring that says what it draws.
+The BUILD names it as the block's `layout`, told from a diagram by its
+extension:
 
 ```starlark
 ledare_block(
@@ -44,7 +54,7 @@ ledare_block(
         "drawn_spec.py",
     ],
     generator = "drawn:drawn",
-    layout = "drawn_layout.star",
+    layout = "drawn.stk.star",
     ...
     deps = [":drawn_py_pb2"],
 )
@@ -240,12 +250,12 @@ script's things with its place, and shows each place's line with its callers:
 
 ```text
 contradictory geometry constraints: these 2 can't all hold, ...:
-  order there: d_column (conflict.star:14:12) left of g_column (conflict.star:14:12) on m3, ...
+  order there: d_column (conflict.stk.star:14:12) left of g_column (conflict.stk.star:14:12) on m3, ...
 Where the script writes them:
-conflict.star:14:12: d_column: the segment `d_column` on m3, from `d_reach.via` up to `d_column_edge`
+conflict.stk.star:14:12: d_column: the segment `d_column` on m3, from `d_reach.via` up to `d_column_edge`
     return segment(name, start, edge, layer = "m3", direction = direction)
            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-conflict.star:20:12: called here
+conflict.stk.star:20:12: called here
 d_column = _column("d_column", drain.landing, "top", "up")
            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 ```
@@ -289,9 +299,9 @@ block's.
 
 ## Formatting
 
-`bazel run //:format` formats a `.star` file with Buildifier, and
-`bazel run //:format.check` holds it to that form and to Buildifier's lint at
-every warning, as a schematic script
+`bazel run //:format` formats a `.stk.star` file with Buildifier, as every
+`.star` file, and `bazel run //:format.check` holds it to that form and to
+Buildifier's lint at every warning, as a schematic script
 ([schematic_scripts.md](schematic_scripts.md#formatting)). The lint asks a
 public function's docstring for `Args:` and `Returns:`, so a script's functions
 are private, `_drain`, each docstring opening with a summary line.

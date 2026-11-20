@@ -93,7 +93,7 @@ ports, parts and intents, as a BUILD file declares its package's targets. The
 capacitor array:
 
 ```python
-# blocks/cdac/cdac.star
+# blocks/cdac/cdac.schi.star
 """The binary-weighted capacitor array of a SAR ADC's DAC: bit k is 2^k unit
 capacitors, and a dummy LSB of one unit ends the array."""
 
@@ -116,7 +116,7 @@ intents([precise_match(["C" + bit for bit in bits] + ["CD"])])
 A parent, the DAC comparator, whose children are their built circuits:
 
 ```python
-# blocks/dac_comparator/dac_comparator.star
+# blocks/dac_comparator/dac_comparator.schi.star
 """The capacitor DAC of a SAR ADC and the comparator that stands on it: two
 arrays, mirror images, with the comparator on their axis."""
 
@@ -474,33 +474,34 @@ its own beside the host's ([Step 7 in detail](#step-7-in-detail)).
    current DAC's, is a trial of the format too: a fresh agent ports it, given
    the guide and the first two scripts and nothing of this proposal's history,
    and its MR counts the rounds that it took to an unchanged module name.
-   Ported: the voltage divider, `blocks/voltage_divider/voltage_divider.star`,
-   whose module's name, and circuit's bytes, are unchanged in its four targets
-   on both PDKs at the first build; its `techniques` takes the chain's nets,
-   which its layout reads from the module (`layout.schematic`) and its tests
-   from the circuit that the generator builds. One behaviour moved: the host
-   reads the whole parameters message for `p()`, so an enum's number that names
-   no value, which an open enum holds, fails the schematic though the script
-   never reads the field, where the layout refused the divider's unknown
-   `routing` before. Ported too: the power switch,
-   `blocks/power_switch/power_switch.star`; and the capacitor array,
-   `blocks/cdac/cdac.star`, whose circuits, and the DAC comparator's that place
-   it, are the same bytes on both PDKs. Its layout reads the bottom plates and
-   their capacitors from `layout.schematic`, the DAC comparator's layout its
-   array's ports from the instance's block, and the bench's `_weights` takes the
-   plates, which `weights` binds from the DUT's pins. A sixth file read a shared
-   name, the DAC comparator's generator, whose ports follow from the plates: it
-   reads them from the array's block, which it builds before it states its
-   ports, so it was a `Generator` of a function of the parameters and the PDK,
-   as `@generator` states ports from the parameters alone, until its own port.
-   And the current DAC, `blocks/current_dac/current_dac.star`, the trial: a
-   fresh agent ported it from the guide and the first two scripts in one round
-   to the same bytes on both PDKs, read none of the framework's code, and added
-   to the guide what a generator's calls are in a script and the Python that
-   Starlark lacks (!773's description holds the trial's record). Ported last:
-   the DAC comparator, `blocks/dac_comparator/dac_comparator.star`, which reads
-   the plates from `child("dac").ports` and places the array twice, and whose
-   circuits are the same bytes on both PDKs.
+   Ported: the voltage divider,
+   `blocks/voltage_divider/voltage_divider.schi.star`, whose module's name, and
+   circuit's bytes, are unchanged in its four targets on both PDKs at the first
+   build; its `techniques` takes the chain's nets, which its layout reads from
+   the module (`layout.schematic`) and its tests from the circuit that the
+   generator builds. One behaviour moved: the host reads the whole parameters
+   message for `p()`, so an enum's number that names no value, which an open
+   enum holds, fails the schematic though the script never reads the field,
+   where the layout refused the divider's unknown `routing` before. Ported too:
+   the power switch, `blocks/power_switch/power_switch.schi.star`; and the
+   capacitor array, `blocks/cdac/cdac.schi.star`, whose circuits, and the DAC
+   comparator's that place it, are the same bytes on both PDKs. Its layout reads
+   the bottom plates and their capacitors from `layout.schematic`, the DAC
+   comparator's layout its array's ports from the instance's block, and the
+   bench's `_weights` takes the plates, which `weights` binds from the DUT's
+   pins. A sixth file read a shared name, the DAC comparator's generator, whose
+   ports follow from the plates: it reads them from the array's block, which it
+   builds before it states its ports, so it was a `Generator` of a function of
+   the parameters and the PDK, as `@generator` states ports from the parameters
+   alone, until its own port. And the current DAC,
+   `blocks/current_dac/current_dac.schi.star`, the trial: a fresh agent ported
+   it from the guide and the first two scripts in one round to the same bytes on
+   both PDKs, read none of the framework's code, and added to the guide what a
+   generator's calls are in a script and the Python that Starlark lacks (!773's
+   description holds the trial's record). Ported last: the DAC comparator,
+   `blocks/dac_comparator/dac_comparator.schi.star`, which reads the plates from
+   `child("dac").ports` and places the array twice, and whose circuits are the
+   same bytes on both PDKs.
 
 6. **`@generator` out of block code:** the guide of a block's generator in code
    goes, and the rest of
@@ -618,8 +619,8 @@ script_declarations --script=<script.star> --name=<the path that places name>
 ```
 
 - `--script` is the script, in UTF-8, and `--name` the path that its places and
-  errors give, `blocks/cdac/cdac.star`, whose file's name without `.star` names
-  the module.
+  errors give, `blocks/cdac/cdac.schi.star`, whose file's name without `.star`
+  names the module.
 - `--descriptors` and `--message` are the descriptor set of the block's protos
   and the full name of its parameters message, by which `--parameters`, the
   variant's parameters in binary, decodes.
@@ -662,7 +663,7 @@ message Declarations {
   // The module's base name, the script's file's name without `.star`,
   // which the finish names the module by, its content's hash after it.
   string module = 1;
-  // The script's path, which the places are in: "blocks/cdac/cdac.star".
+  // The script's path, which the places are in: "blocks/cdac/cdac.schi.star".
   string script = 2;
   // The ports in their stated order, the module's SPICE pins.
   repeated DeclaredPort ports = 3;
@@ -1072,7 +1073,7 @@ intents of the preset is the finish's, which knows the presets.
   (`src/eval.rs`, `eval_module`; `src/eval/runtime/evaluator.rs`). So the host
   renders it at no place, as the finish renders validation's
   ([Errors at the script's places](#errors-at-the-scripts-places)):
-  `blocks/cdac/cdac.star: the script takes more than 1000000 steps, the host's bound: a step is a call or a turn of a loop`.
+  `blocks/cdac/cdac.schi.star: the script takes more than 1000000 steps, the host's bound: a step is a call or a turn of a loop`.
   What a function of Starlark's does in Rust, as `sorted`, is its call's one
   step. The host tells it from the crate's other errors by the evaluator's count
   (`get_total_tick_count`), as the crate's error for it is of a type private to
@@ -1179,11 +1180,11 @@ circuit's hash.
   declaration that made it, in the error's own words: the PDK's names the class
   and the size, `gf180mcuD has no capacitor class 'mimm' (mim)`;
 - validation's `CircuitError`, which `netlist.build` raises on the module whole,
-  at no place: `blocks/cdac/cdac.star:` and its problems, which name the parts,
-  nets and intents. Floating gates, a matched group of parts of two kinds and a
-  pair that is no symmetry are among them. So too the `SchematicError` of the
-  nets' rule, which `netlist.build` raises on the module whole and the host has
-  checked already, at its places, so that the finish meets it only on
+  at no place: `blocks/cdac/cdac.schi.star:` and its problems, which name the
+  parts, nets and intents. Floating gates, a matched group of parts of two kinds
+  and a pair that is no symmetry are among them. So too the `SchematicError` of
+  the nets' rule, which `netlist.build` raises on the module whole and the host
+  has checked already, at its places, so that the finish meets it only on
   declarations that aren't the host's.
 
 A declaration that names a child that `children` lacks is a `ValueError` of the
@@ -1241,12 +1242,12 @@ enforced by the build").
 
 - `alike.proto`: `AlikeParameters` and `ChildParameters`, with the sizes, counts
   and a quantity that the two generators read, and a child field;
-- `alike.star` and `alike.py`, one circuit as a script and as a `@generator`
-  named `alike`, so that their modules share a name, and in `alike.py` the
-  child's `@generator`, which both place;
-- `alike_test.py`, which builds a `ScriptGenerator` of `alike.star`, its text
-  read from the runfiles, at two sizes, a small and a large, each on both PDKs,
-  and holds its package, `SerializeToString(deterministic=True)`, to the
+- `alike.schi.star` and `alike.py`, one circuit as a script and as a
+  `@generator` named `alike`, so that their modules share a name, and in
+  `alike.py` the child's `@generator`, which both place;
+- `alike_test.py`, which builds a `ScriptGenerator` of `alike.schi.star`, its
+  text read from the runfiles, at two sizes, a small and a large, each on both
+  PDKs, and holds its package, `SerializeToString(deterministic=True)`, to the
   `@generator`'s, byte for byte, and its `describe_intents()` to theirs.
 
 The circuit states every word of the format and validates on both PDKs: ports of
@@ -1280,7 +1281,7 @@ ledare_block(
         "cdac_spec.py",
     ],
     parameters_type = "blocks.cdac.CdacParameters",
-    schematic = "cdac.star",
+    schematic = "cdac.schi.star",
     ...
 )
 ```
@@ -1291,7 +1292,7 @@ optional. `schematic_problems` (ledare/schematic/procedural/script.bzl), which
 the macro fails with when the BUILD file loads, refuses:
 
 - both `generator` and `schematic`, and neither:
-  `` generator and schematic: cdac names both; its schematic is a script, `schematic = "cdac.star"`, or Python's, `generator = "cdac:cdac"` ``;
+  `` generator and schematic: cdac names both; its schematic is a script, `schematic = "cdac.schi.star"`, or Python's, `generator = "cdac:cdac"` ``;
 - a `schematic` of another extension, or not in the package: a schematic of code
   is a script, `<name>.star`; a later format is another extension of the same
   attribute ([The build](#the-build));
@@ -1379,7 +1380,7 @@ bytes.
 file's name with `.py`, in the block's package:
 
 ```text
-generated_module --script=<script.star> --name=<blocks/cdac/cdac.star>
+generated_module --script=<script.star> --name=<blocks/cdac/cdac.schi.star>
     --descriptors=<name_parameters_descriptors.binpb> --message=<parameters_type>
     --block=<label> [--child=<field>=<module:function> ...]
     --host=<the host's path in the runfiles> --output=<cdac.py>
@@ -1397,7 +1398,7 @@ the module in their `srcs`, `//ledare/schematic/procedural:script` in their
 imported the block's generator. Its contents, the cdac's:
 
 ```python
-"""The schematic of //blocks/cdac:cdac, its script cdac.star, as a
+"""The schematic of //blocks/cdac:cdac, its script cdac.schi.star, as a
 generator, for the Python that imports one: the block's layout, bench and
 tests. ledare/schematic/procedural/generated_module.py writes it in the
 build: edit the script."""
@@ -1409,8 +1410,8 @@ cdac: ScriptGenerator[CdacParameters] = ScriptGenerator(
     "cdac",
     CdacParameters,
     module="blocks.cdac.cdac",
-    script="blocks/cdac/cdac.star",
-    text='# blocks/cdac/cdac.star\n"""The binary-weighted ...',
+    script="blocks/cdac/cdac.schi.star",
+    text='# blocks/cdac/cdac.schi.star\n"""The binary-weighted ...',
     children={},
     host="_main/ledare/schematic/procedural/script_declarations",
 )
@@ -1437,12 +1438,12 @@ is the same bytes, so nothing after them reruns.
   `ledare/schematic/procedural/generated_module_circuits.py`, the `py_test`'s
   `main`, given the files in `args`.
 - **`//ledare/tests/script_block_test`,** a fixture package, `testonly`:
-  - `scripted`, a block of a script, `scripted.star`, on both PDKs: a chain of
-    `units` resistors of `poly_high` from `vin` to `out`, their bodies on `vss`,
-    and `moderate_match` over them, with a spec of no simulation that holds what
-    its circuit has, as variant_test's `unlaid` does;
+  - `scripted`, a block of a script, `scripted.schi.star`, on both PDKs: a chain
+    of `units` resistors of `poly_high` from `vin` to `out`, their bodies on
+    `vss`, and `moderate_match` over them, with a spec of no simulation that
+    holds what its circuit has, as variant_test's `unlaid` does;
   - `scripted_long`, a `ledare_variant` of it with more units;
-  - `placing`, a block of a script, `placing.star`, which places
+  - `placing`, a block of a script, `placing.schi.star`, which places
     `child("scripted")` `p().copies` times in series, two, and reads its ports,
     its `children` `{"scripted": ":scripted"}`, with a spec alike;
   - `placing_three`, a `ledare_variant` of it with three copies, which takes its
@@ -1538,12 +1539,12 @@ in code is Python, so that no block is a script before they say so:
   "schematics.md, Scripts". It says that a script can't read a parameter named
   as a word that the crate's lexer keeps for itself by its name after a dot, as
   `p().load`, which doesn't parse (nor in Buildifier), and that
-  `getattr(p(), "load")` reads it, as the host's fixture `keyword_field.star`
-  does: its keywords, `and`, `break`, `continue`, `def`, `elif`, `else`, `for`,
-  `if`, `in`, `lambda`, `load`, `not`, `or`, `pass` and `return`, and the words
-  that it reserves, `as`, `assert`, `async`, `await`, `class`, `del`, `except`,
-  `finally`, `from`, `global`, `import`, `is`, `nonlocal`, `raise`, `try`,
-  `while`, `with` and `yield`.
+  `getattr(p(), "load")` reads it, as the host's fixture
+  `keyword_field.schi.star` does: its keywords, `and`, `break`, `continue`,
+  `def`, `elif`, `else`, `for`, `if`, `in`, `lambda`, `load`, `not`, `or`,
+  `pass` and `return`, and the words that it reserves, `as`, `assert`, `async`,
+  `await`, `class`, `del`, `except`, `finally`, `from`, `global`, `import`,
+  `is`, `nonlocal`, `raise`, `try`, `while`, `with` and `yield`.
 
 Step 6 keeps concepts.md and writing_a_block.md's account of a generator.
 

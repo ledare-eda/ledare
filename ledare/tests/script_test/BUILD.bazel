@@ -5,7 +5,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 
 package(default_testonly = True)
 
-# A fixture of Ledare's own: one circuit as a schematic script, alike.star,
+# A fixture of Ledare's own: one circuit as a schematic script, alike.schi.star,
 # and as a `@generator`, alike.py, whose packages alike_test holds byte for
 # byte the same (proposals/done/procedural_schematics.md, "The fixture").
 proto_library(
@@ -38,7 +38,7 @@ py_test(
     name = "alike_test",
     size = "small",
     srcs = ["alike_test.py"],
-    data = ["alike.star"],
+    data = ["alike.schi.star"],
     deps = [
         ":alike",
         ":alike_py_pb2",

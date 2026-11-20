@@ -276,7 +276,7 @@ it, `inverter.py`, which the tests and other blocks' code import
   topology. For structure that follows from parameters (arrays, chains), or
   wiring that only connects pins to named nets, including bracketed pins, where
   an aligned list of net labels adds no topology, write the schematic as a
-  script, `<block>.star` ([schematic_scripts.md](schematic_scripts.md)), as
+  script, `<block>.schi.star` ([schematic_scripts.md](schematic_scripts.md)), as
   [blocks/voltage_divider](../blocks/voltage_divider) does, and
   [blocks/cdac](../blocks/cdac), whose ports follow from its bits. A block's
   code builds no schematic in Python otherwise, with `@generator` or a

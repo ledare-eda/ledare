@@ -3,6 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load(":layout_file_bzl_test.bzl", "layout_file_bzl_test_suite")
 load(":listing_bzl_test.bzl", "listing_bzl_test_suite")
 load(":parallel.bzl", "parallel_py_test")
 load(":users.bzl", "USERS")
@@ -17,6 +18,7 @@ package_group(
 exports_files([
     "block_info.bzl",
     "single_cpu.bzl",
+    "layout_file.bzl",
     "ledare.bzl",
     "listing.bzl",
     "parallel.bzl",
@@ -234,6 +236,11 @@ py_test(
 # The checks' form of what a block lists, as listing.bzl loads it when a
 # BUILD file does (listing_bzl_test.bzl).
 listing_bzl_test_suite(name = "listing_bzl")
+
+# What a block's BUILD file fails to load with, of how it names its layout,
+# as layout_file.bzl's check gives it to `ledare_block`
+# (layout_file_bzl_test.bzl).
+layout_file_bzl_test_suite(name = "layout_file_bzl")
 
 # A parent's child, as BUILD passes it to the merger and the children test.
 py_library(

@@ -1,10 +1,11 @@
 # Schematic scripts
 
 A block whose parts follow from its parameters states its schematic as a
-Starlark file, `<block>.star`, which a Rust host evaluates in a build action:
-the block's parameters and its children's circuits in, the circuit out, with no
-Python of the block's. This guide says how to write one. Why scripts are as they
-are is in [decisions/schematics.md, Scripts](decisions/schematics.md#scripts).
+Starlark file, `<block>.schi.star`, which a Rust host evaluates in a build
+action: the block's parameters and its children's circuits in, the circuit out,
+with no Python of the block's. This guide says how to write one. Why scripts are
+as they are is in
+[decisions/schematics.md, Scripts](decisions/schematics.md#scripts).
 
 ## When a schematic is a script
 
@@ -19,17 +20,24 @@ a picture
 
 ## The file and its BUILD
 
-The script is `<block>.star` in the block's package. Its first statement is a
-docstring that says what the block is, as a `.schi` file's `doc` does;
-Buildifier's lint asks for it. The BUILD names it as its `schematic`, with the
-full name of the block's parameters message:
+The script is `<block>.schi.star` in the block's package. Its name says its
+dialect: `.schi` for its role, as both fill a block's `schematic`, and `.star`
+the language, which editors, GitLab and Buildifier read it by. A `.schi.star`
+gives a block what a `.schi` gives it, its circuit and its intents, but as a
+netlist that the script states, with no drawing. A procedural layout is Starlark
+of another dialect, `<block>.stk.star`
+([procedural_layouts.md](procedural_layouts.md)), whose words a schematic script
+doesn't have, so the name tells a reader which host runs a file. Its first
+statement is a docstring that says what the block is, as a `.schi` file's `doc`
+does; Buildifier's lint asks for it. The BUILD names it as its `schematic`, with
+the full name of the block's parameters message:
 
 ```starlark
 ledare_block(
     name = "cdac",
     srcs = [],
     parameters_type = "blocks.cdac.CdacParameters",
-    schematic = "cdac.star",
+    schematic = "cdac.schi.star",
     ...
     deps = [":cdac_py_pb2"],
 )
@@ -47,7 +55,8 @@ A block's schematic is a file, a script or a drawn schematic's `.schi`
 ([schematic_format.md](schematic_format.md)), or, in Ledare's fixture blocks
 alone, Python's `generator`, never both, and its BUILD file fails to load,
 saying why, where it names both or neither, a `schematic` that is neither a
-`.star` nor a `.schi` file of its package, a script whose name without `.star`
+`.schi.star` nor a `.schi` file of its package (a bare `.star`, or a procedural
+layout's `.stk.star`, among them), a script whose name without `.schi.star`
 isn't a module's name (a letter, then letters, digits and `_`, and no keyword of
 Python's, nor `ScriptGenerator` or the parameters' class, which the module
 imports), `parameters_type` without a script or a script without it, or a file
@@ -267,10 +276,10 @@ and column, the line and carets under the call, and each call of the script's
 own functions that made it, the innermost first, as `called here`:
 
 ```text
-blocks/x/x.star:9:5: the net `tpo` is on one pin, `b` of `C3`, and a net that is no port is on two pins at least; the nearest of the module's nets is `top`. A pin left open is `no_connect()`.
+blocks/x/x.schi.star:9:5: the net `tpo` is on one pin, `b` of `C3`, and a net that is no port is on two pins at least; the nearest of the module's nets is `top`. A pin left open is `no_connect()`.
     capacitor("C3", "mim", a = "top", b = "tpo", w = 5000, l = 5000)
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-blocks/x/x.star:14:1: called here
+blocks/x/x.schi.star:14:1: called here
 bit(3)
 ^^^^^^
 ```
@@ -283,8 +292,8 @@ BUILD doesn't name; and after the run each port and intent that no `ports` or
 then makes each part from the PDK's class, with its checks of the size and the
 grid, and expands each preset; their errors stand at the declaration's place
 too. Validation reads the module whole, so its errors, as a floating gate, stand
-at no place: `blocks/cdac/cdac.star:` and the problems. Starlark's own errors
-keep their words.
+at no place: `blocks/cdac/cdac.schi.star:` and the problems. Starlark's own
+errors keep their words.
 
 Every declared variant on each PDK evaluates the script in the build, and the
 action fails, naming the block's `name_<pdk>_schematic_circuit` target, with the
@@ -300,13 +309,13 @@ The host bounds a script's work, so that a script that never ends fails:
 
 ## Formatting
 
-`bazel run //:format` formats a `.star` file with Buildifier, as a `.bzl` file,
-and `bazel run //:format.check` holds it to that form and to Buildifier's lint
-at every warning. Buildifier keeps a call on one line as it is, at any length,
-and puts each argument of a call that spans lines on its own line,
-`key = value`. Its lint asks for the docstring, one on a function of several
-statements, a dict literal's keys in order (which `//:format` sorts), and no
-variable bound twice at the top level.
+`bazel run //:format` formats a `.schi.star` file with Buildifier, as every
+`.star` file and as a `.bzl` file, and `bazel run //:format.check` holds it to
+that form and to Buildifier's lint at every warning. Buildifier keeps a call on
+one line as it is, at any length, and puts each argument of a call that spans
+lines on its own line, `key = value`. Its lint asks for the docstring, one on a
+function of several statements, a dict literal's keys in order (which
+`//:format` sorts), and no variable bound twice at the top level.
 
 ## The Python that imports its generator
 

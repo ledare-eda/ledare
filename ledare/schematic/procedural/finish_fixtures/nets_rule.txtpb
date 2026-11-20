@@ -7,7 +7,7 @@
 # one pin. Each is a line of one error, at no place.
 
 module: "nets_rule"
-script: "nets_rule.star"
+script: "nets_rule.schi.star"
 ports { port { name: "a" direction: INOUT role: SIGNAL } }
 ports { port { name: "b" direction: INOUT role: SIGNAL } }
 ports { port { name: "vss" direction: INOUT role: GROUND } }

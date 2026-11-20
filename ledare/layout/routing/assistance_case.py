@@ -4,7 +4,7 @@ net's gate and drain accessed on m2 and its mate's the image under
 mirror_x, each landing ordered against the rows' bounds and exported, and
 each vss source strapped down to the ground rail. A script selects the
 pair's contacts by the schematic's intent with `matched_nets`
-(ledare/layout/procedural/fixtures/matched_nets_terminals.star)."""
+(ledare/layout/procedural/fixtures/matched_nets_terminals.stk.star)."""
 
 from dataclasses import dataclass
 from pathlib import Path

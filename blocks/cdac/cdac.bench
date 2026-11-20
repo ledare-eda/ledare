@@ -24,7 +24,7 @@ weighed = fixture(
     doc = """
         The array, its top plate driven by a source of 0 V and 1 V of AC, each bottom plate held at
         AC ground by a source of its own, of 0 V: each bit's, LSB first, then the dummy LSB's, the
-        array's ports but top and vss, in their order (cdac.star), of its five bits.
+        array's ports but top and vss, in their order (cdac.schi.star), of its five bits.
     """,
 )
 
