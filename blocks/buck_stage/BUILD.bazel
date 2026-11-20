@@ -157,8 +157,8 @@ _EXCURSIONS = {
     },
     "sky130A": {
         "lx": {
-            "NMOS forward bias": 2.38,
-            "overshoot": 1.37,
+            "NMOS forward bias": 2.26,
+            "overshoot": 1.35,
         },
     },
 }
