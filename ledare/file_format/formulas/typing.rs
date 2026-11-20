@@ -241,7 +241,7 @@ enum Key {
 /// as the right side of an `and` is narrowed by its left side: a `T?` is its
 /// `T`, and a message that may be unset has fields. A stick diagram's front
 /// end gives none; a drawn schematic's gives what an entry's `when` says
-/// holds (proposals/schematic_format.md, "What a file reads").
+/// holds (proposals/done/schematic_format.md, "What a file reads").
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Holds {
     keys: Vec<Key>,

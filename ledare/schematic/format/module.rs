@@ -1,5 +1,5 @@
 //! The module: the variant's drawing, its sheets that exist, parsed with
-//! each part's pins, and the module's checks (proposals/schematic_format.md,
+//! each part's pins, and the module's checks (proposals/done/schematic_format.md,
 //! "The front end", its fourth and fifth steps), each failure at its place:
 //! a part's at its entry, a port's and an intent's at its call, a drawn
 //! element's at its name in the sheet that draws it, and a label's at the

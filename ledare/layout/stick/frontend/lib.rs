@@ -17,7 +17,7 @@
 //! Its formulas are the crate `formulas`' (ledare/file_format/formulas/):
 //! their tree, their reading from Ruff's, their typing, their evaluation in a
 //! variant and their printing, which a drawn schematic's front end is to
-//! share (proposals/schematic_format.md, step 2a). This crate re-exports
+//! share (proposals/done/schematic_format.md, step 2a). This crate re-exports
 //! what its own API names of them.
 //!
 //! - [`Schema::new`] takes what types a block's formulas: its parameters'

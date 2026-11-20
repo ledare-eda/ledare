@@ -1,7 +1,7 @@
 """The writer of a schematic file's generated module, a script's or a drawn
 schematic's: the module of a fixture's descriptor set with children, and
 what it refuses (proposals/done/procedural_schematics.md, "The tests and the
-fixture block"; proposals/schematic_format.md, "The build")."""
+fixture block"; proposals/done/schematic_format.md, "The build")."""
 
 from __future__ import annotations
 

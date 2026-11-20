@@ -3,7 +3,7 @@
 //! (stick_format.md, "Entries and conditions"); and each switch's value in a
 //! variant, so whether each entry exists there. A stick diagram's entries
 //! take one, and so do a drawn schematic's parts, intents and sheets
-//! (proposals/schematic_format.md, "`when`, `require` and prose").
+//! (proposals/done/schematic_format.md, "`when`, `require` and prose").
 //!
 //! What a format's entry is, and which take a `when`, is the format's: this
 //! module reads a `when` ([`read::when`](crate::read::when)), prints it as

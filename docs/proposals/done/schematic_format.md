@@ -1,29 +1,40 @@
 # Proposal: drawn schematics as data, `<block>.schi`
 
-Status: proposed; steps 1, 2a, 2b, 2c, 2d and 3 are built: the rename, the
-formulas' crate, which Stick's front end uses, a drawing in a file, which the
-bench format uses, the words of a schematic in a crate of their own,
-`schematic_words` (ledare/schematic/words/), which the scripts' host and the
-finish read, and `copies` and `dummy_switch_size` in it and in scripts; and the
-front end's crate, `schematic_format` (ledare/schematic/format/), which reads a
-file, types its formulas and paths and formats it, `schi_fmt` (3a), writes a
-variant's declarations, `schi_declarations`, which a fixture in ledare/tests
-holds to a `@schematic`'s circuit, the same bytes (3b), and reads `copies` and
-`dummy_switch_size` (3c) ([Step 3 in detail](#step-3-in-detail)). Step 4 is
-built: the build of a `.schi` file, its formatter's hookup, a fixture package,
-the guide, [schematic_format.md](../schematic_format.md), and the decisions.
-Step 5 has begun: the inverter, the current mirror, the preamplifier, the buck
-Step 5 is built: the inverter, the current mirror, the preamplifier, the buck
-stage, the RC low-pass, the folded cascode, the Miller OTA, the buffer, the
-mirror bank, the StrongARM, the resistor preamplifier and the OTA are ported,
-the mirror bank's Python bench and spec reading its outputs' nets and weights
-from its circuit, and the OTA's two blocks sharing one file; the RC low-pass was
-the trial of the guide, ported from it and the first two files in one round.
-Step 6 is built: `when` on parts, intents and sheets, a drawing in sheets, and
-an optional message's test and the path through one where a `when` says that it
-is set ([Step 6 in detail](#step-6-in-detail)). Step 7 is built: the double
-tail, its dummy switches' parts, intents and sheet each with `when = dummies`.
-Step 8 is outlined, with what it is done by.
+Status: built, steps 1 to 8; every drawn block's schematic is a `.schi` file.
+
+1. The rename, `ledare/frontend` to `ledare/file_format`.
+2. What is shared: the formulas' crate, which Stick's front end uses (2a); a
+   drawing in a file, which the bench format uses (2b); the words of a
+   schematic, `schematic_words` (ledare/schematic/words/), which the scripts'
+   host and the finish read (2c); and `copies` and `dummy_switch_size` in it and
+   in scripts (2d).
+3. The front end's crate, `schematic_format` (ledare/schematic/format/), which
+   reads a file, types its formulas and paths and formats it, `schi_fmt` (3a),
+   writes a variant's declarations, `schi_declarations`, which a fixture in
+   ledare/tests holds to a `@schematic`'s circuit, the same bytes (3b), and
+   reads `copies` and `dummy_switch_size` (3c)
+   ([Step 3 in detail](#step-3-in-detail)).
+4. The build of a `.schi` file, its formatter's hookup, a fixture package, the
+   guide, [schematic_format.md](../../schematic_format.md), and the decisions.
+5. The twelve ports without conditions: the inverter, the current mirror, the
+   preamplifier, the buck stage, the RC low-pass, the folded cascode, the Miller
+   OTA, the buffer, the mirror bank, the StrongARM, the resistor preamplifier
+   and the OTA, the mirror bank's Python bench and spec reading its outputs'
+   nets and weights from its circuit, and the OTA's two blocks sharing one file;
+   the RC low-pass was the trial of the guide, ported from it and the first two
+   files in one round.
+6. `when` on parts, intents and sheets, a drawing in sheets, and an optional
+   message's test and the path through one where a `when` says that it is set
+   ([Step 6 in detail](#step-6-in-detail)).
+7. The double tail, its dummy switches' parts, intents and sheet each with
+   `when = dummies`.
+8. The guides teach a drawn schematic as a `.schi` file alone, the decisions'
+   entry of a drawing as a function of the parameters folded into that of
+   `when`, the guide's gaps that the ports found filled, and `ledare_block`'s
+   `srcs` defaulting to none.
+
+Steps 3 and 6 are detailed below as they were built; the others are outlined,
+each with what it was done by.
 
 ## Why
 
@@ -32,7 +43,7 @@ Step 8 is outlined, with what it is done by.
   cascode, the inverter, the Miller OTA, the mirror bank, the OTA, the
   preamplifier, the RC low-pass, the resistor preamplifier and the StrongARM.
   The other five are scripts
-  ([procedural_schematics.md](done/procedural_schematics.md)).
+  ([procedural_schematics.md](procedural_schematics.md)).
 - **That Python does little.** Each file is a drawing, a list of ports, a list
   of intents and a function that returns a dict from each element's name to its
   part. Beyond that, counted over the thirteen files: six multiply a size's
@@ -46,16 +57,16 @@ Step 8 is outlined, with what it is done by.
   block's code in their process, and its purity is a lint's word
   (procedural_schematics.md, "Why").
 - **A block's other parts are data already, or becoming so:** a bench and a
-  spec, `.bench` and `.spec` ([bench_format.md](../bench_format.md)); a layout,
-  `.stk` ([stick_format.md](../stick_format.md)); a schematic in code, `.star`.
-  The drawn schematic is what still puts a block's Python between its parameters
-  and its circuit in those thirteen blocks.
+  spec, `.bench` and `.spec` ([bench_format.md](../../bench_format.md)); a
+  layout, `.stk` ([stick_format.md](../../stick_format.md)); a schematic in
+  code, `.star`. The drawn schematic is what still puts a block's Python between
+  its parameters and its circuit in those thirteen blocks.
 - **Most of what this needs exists:**
   - A bench's fixture is already a drawing with each element's kind and value
     beside it, in a file of Python's syntax that a Rust crate reads, and the
     runner builds its circuit in Rust with the drawing's parser linked in
     (`ledare/spec/format`, `ledare/spec/runner/testbench.rs`;
-    [bench_format.md, Fixtures](../bench_format.md#fixtures)).
+    [bench_format.md, Fixtures](../../bench_format.md#fixtures)).
   - A script's build is data in and data out: a host writes `Declarations`, the
     ports, parts and intents as stated, and the finish makes the circuit from
     them. `ledare_block(schematic = ...)`, `parameters_type`, the children's
@@ -63,7 +74,7 @@ Step 8 is outlined, with what it is done by.
     still imports a generator are all built.
   - The user's decision 16 of procedural_schematics.md already says that a
     schematic of data joins that finish
-    ([The user's decisions](done/procedural_schematics.md#the-users-decisions)).
+    ([The user's decisions](procedural_schematics.md#the-users-decisions)).
 
 ## The aim
 
@@ -176,7 +187,7 @@ left out where they would be empty, as a stick diagram leaves out a list.
 ### Words, keywords and names
 
 Stick's rule
-([stick_format.md, Words, keywords and names](../stick_format.md#words-keywords-and-names)):
+([stick_format.md, Words, keywords and names](../../stick_format.md#words-keywords-and-names)):
 a word of the format stands only before `(`, always with its brackets
 (`nmos(...)`, `p()`); a keyword stands before `=` inside a call; any other bare
 name is a formula that the file binds. A quoted string is a fixed value or a
@@ -184,10 +195,11 @@ name from outside the file's formulas: a port, a net, a part, a device class, a
 pin.
 
 The words are the scripts' wherever a script has the word, with the same
-arguments in the same order ([schematic_scripts.md](../schematic_scripts.md)),
-so that who reads both reads one vocabulary, and both front ends take them from
-one crate ([The words, shared](#the-words-shared)). What differs is what a
-drawing and a file of data are:
+arguments in the same order
+([schematic_scripts.md](../../schematic_scripts.md)), so that who reads both
+reads one vocabulary, and both front ends take them from one crate
+([The words, shared](#the-words-shared)). What differs is what a drawing and a
+file of data are:
 
 - A part's word takes no name, as its key in `parts` is its name, and no pins'
   nets, as the drawing connects them. A drawing leaves no pin open, so it has no
@@ -207,10 +219,10 @@ takes no `when`: no drawn block's ports follow from its parameters.
 ### The drawing
 
 `drawing` is one raw string, `r"""..."""`, in the syntax of
-[schematic_syntax.md](../schematic_syntax.md), which doesn't change. The file
+[schematic_syntax.md](../../schematic_syntax.md), which doesn't change. The file
 holds it as a bench's fixture holds its own: raw, as the formatter writes it,
 and one that isn't raw reads where it holds no `\`
-([bench_format.md, Fixtures](../bench_format.md#fixtures)).
+([bench_format.md, Fixtures](../../bench_format.md#fixtures)).
 
 A schematic with parts that only some variants have is drawn on several sheets,
 each with the `when` of what it draws:
@@ -294,7 +306,7 @@ intent words with the scripts' arguments: `symmetric`, `mirrored`,
 `parasitic_symmetry`, `precise_match`, `moderate_match`, `minimal_match`, each
 group property alone, `sensitive`, `aggressor`, `speed_critical`,
 `resistance_critical`, `aging_critical`, `forward_biased` and `dummy_switch`
-([schematic_scripts.md](../schematic_scripts.md), the table of words). Their
+([schematic_scripts.md](../../schematic_scripts.md), the table of words). Their
 arguments are literals, but:
 
 - **A dummy switch's `ratio`** is a path to a `ledare.Ratio`,
@@ -322,7 +334,7 @@ drawing names them, an unlabelled net too, by its alphabetically first pin
 
 - **`when = cond`** on a part, an intent or a sheet means that it exists only
   where `cond` is true, as on a stick diagram's entry
-  ([stick_format.md, Entries and conditions](../stick_format.md#entries-and-conditions)):
+  ([stick_format.md, Entries and conditions](../../stick_format.md#entries-and-conditions)):
   `cond` is a switch, a formula of type `Bool` bound at the top of the file,
   `not` a switch, or those joined by `and`. A formula in an entry that doesn't
   exist in a variant isn't evaluated there.
@@ -334,15 +346,15 @@ drawing names them, an unlabelled net too, by its alphabetically first pin
   first, and one that fails any stops there, so that what a `require` guards, a
   `//` by its divisor, fails nothing more.
 - **`doc = "..."`** is the bench format's
-  ([bench_format.md, Docs, not comments](../bench_format.md#docs-not-comments)):
+  ([bench_format.md, Docs, not comments](../../bench_format.md#docs-not-comments)):
   a file has no comments, as a GUI is to edit the model and print it back. A
   `doc` is optional, the last keyword, one string, with no meaning. `schematic`,
   a sheet, each port, each part and each intent take one. What a Python file
   says in its module's docstring is the `doc` of `schematic`, in paragraphs.
 - **Prose is written as the bench format writes it**
-  ([bench_format.md, Prose](../bench_format.md#prose)): a `"""` block wrapped at
-  its words where it doesn't fit on its line or holds a paragraph break, and a
-  `"..."` string otherwise, the block only where it reads back as its string
+  ([bench_format.md, Prose](../../bench_format.md#prose)): a `"""` block wrapped
+  at its words where it doesn't fit on its line or holds a paragraph break, and
+  a `"..."` string otherwise, the block only where it reads back as its string
   exactly. A `.schi` file's prose is every `doc`, a `require`'s `why` and
   `forward_biased`'s `why`. The last is in the circuit, and its bytes are safe:
   the printer never changes a string's value.
@@ -350,11 +362,11 @@ drawing names them, an unlabelled net too, by its alphabetically first pin
 ### What a file reads
 
 - **`p()`,** the block's parameters, in formulas, which are Stick's
-  ([stick_format.md, Formulas](../stick_format.md#formulas)): numbers, strings,
-  booleans and `None`, a parameter by its path, a formula bound above,
+  ([stick_format.md, Formulas](../../stick_format.md#formulas)): numbers,
+  strings, booleans and `None`, a parameter by its path, a formula bound above,
   `x if c else y`, a table over an enum's values, comparisons, `and`, `or`,
   `not`, and `+ - * // %` on integers. A field reads as Stick types it
-  ([Typing from the parameters' descriptor](../stick_format.md#typing-from-the-parameters-descriptor)):
+  ([Typing from the parameters' descriptor](../../stick_format.md#typing-from-the-parameters-descriptor)):
   an int, a bool and a string as themselves, an enum as its value's name in
   lower case, a `ledare.Length` as an int of nm. Formulas are typed once from
   the parameters' descriptor, before any variant is evaluated.
@@ -410,10 +422,10 @@ The mirror bank's `OUTPUTS`, each output transistor's net and weight, is the one
 name but a generator that anything imports from the thirteen modules: its Python
 bench and spec do. It isn't stated again beside the file. A name that a bench
 needs of the schematic is read from the circuit
-([decisions/schematics.md](../decisions/schematics.md#scripts), "Python imports
-a script's generator from a module that the build writes"): each of M1 to M4's
-drain's net, and its multiplier over M0's. Its port reads them so. If the
-bench's or the spec's code turns out to hold no block to read them from, the
+([decisions/schematics.md](../../decisions/schematics.md#scripts), "Python
+imports a script's generator from a module that the build writes"): each of M1
+to M4's drain's net, and its multiplier over M0's. Its port reads them so. If
+the bench's or the spec's code turns out to hold no block to read them from, the
 port stops for a decision rather than stating the table again.
 
 ## The same circuit
@@ -465,7 +477,7 @@ in `ledare/spec/format/`, with two programs:
   - `parts` and `intents` in the author's order, a table's keys in alphabetical
     order;
   - a drawing as it is, raw; prose as
-    [bench_format.md, Prose](../bench_format.md#prose) writes it; no other
+    [bench_format.md, Prose](../../bench_format.md#prose) writes it; no other
     string broken.
 
 What `schi_declarations` does, in order:
@@ -488,7 +500,7 @@ What `schi_declarations` does, in order:
    - every pin is connected, and none is alone on an unlabelled net;
    - the nets' rule: a net that is no port is on two pins at least, a port on
      one unless it states `no_connect = True`, and such a port on none
-     ([decisions/schematics.md](../decisions/schematics.md#circuits-and-drawings),
+     ([decisions/schematics.md](../../decisions/schematics.md#circuits-and-drawings),
      "A manufacturable module's net that is no port is on two pins at least,
      ..."), with the nearest net by name as a hint. A label that is no port and
      on no pin is refused here, as the declarations hold no net but through a
@@ -542,7 +554,7 @@ Ruff:
   - a `match` over the declarations' intents and over the devices' kinds with an
     arm for each and no `_`, which gives each its word, so that a new one in
     `declarations.proto` fails to compile until it has a word
-    ([decisions.md](../decisions.md), "Code that branches on a device's kind
+    ([decisions.md](../../decisions.md), "Code that branches on a device's kind
     matches every kind, ...");
   - in each front end, a test that the words that it reads are the tables',
     every one and no other, but those that are its own
@@ -562,7 +574,7 @@ script runs or a typed tree with formulas; where an error stands; and the words
 that are its own.
 
 **`dummy_switch_size` in Rust is held to the Python's.** Python keeps its own,
-which the routing pictures' cases and [intents.md](../intents.md) use
+which the routing pictures' cases and [intents.md](../../intents.md) use
 (`ledare/schematic/intents.py`). A test of the crate's runs both over a corpus
 of sizes and ratios, each refusal among them, as the circuit parity test holds
 the Rust finish to the Python (`ledare/circuit/parity`).
@@ -609,7 +621,7 @@ intents.py's classes, as it did, and the parity holds it to the Rust.
 - **The formulas move out of Stick's crate** rather than the schematic's front
   end depending on Stick's, which the scripts' host was refused: "Ruff's parser
   and a layout's checks in a schematic's program"
-  ([decisions/schematics.md](../decisions/schematics.md#scripts), "A script
+  ([decisions/schematics.md](../../decisions/schematics.md#scripts), "A script
   reads its parameters as a stick diagram does, ...", rejected). A `.schi`
   file's program does link Ruff's parser, as the file is Python's syntax; it is
   a layout's checks that it must not link. The formulas were `typing.rs`,
@@ -622,7 +634,7 @@ intents.py's classes, as it did, and the parity holds it to the Rust.
 - **The prose rule is a crate already,** `prose_blocks`
   (`ledare/file_format/prose/`), which `spec_format` and Stick's front end link
   since Stick's `why` took the rule
-  ([decisions/authored_routing.md](../decisions/authored_routing.md#stick-diagrams),
+  ([decisions/authored_routing.md](../../decisions/authored_routing.md#stick-diagrams),
   "A long `why` is printed as a wrapped `\"\"\"` block where that is lossless,
   ..."). It moved with its parent in step 1 and kept its crate's name. The
   `.schi` front end is its third user, with a module of its own that lays a
@@ -736,10 +748,10 @@ touches Ledare, and the lint and format checks.
    the host's `nmos` and `pmos` taking `copies` beside `size`, and
    `dummy_switch_size(size, ratio)` at `size`, its ratio an int or a pair of
    ints; the parity test of `dummy_switch_size`; the guide,
-   [schematic_scripts.md](../schematic_scripts.md), whose account of a dummy's
-   size by hand goes; and the current DAC's script, which writes four sizes by
-   keyword twice to scale a multiplier, on `copies`. Done when the current DAC's
-   circuits are the same bytes, and the decisions are edited
+   [schematic_scripts.md](../../schematic_scripts.md), whose account of a
+   dummy's size by hand goes; and the current DAC's script, which writes four
+   sizes by keyword twice to scale a multiplier, on `copies`. Done when the
+   current DAC's circuits are the same bytes, and the decisions are edited
    ([What it changes of the decisions](#what-it-changes-of-the-decisions)).
 
    Built: `MosfetSize::copies` and `COPIES`, beside `SIZE` in a MOSFET's
@@ -841,8 +853,8 @@ touches Ledare, and the lint and format checks.
      `when` narrows nothing, as today.
 
    Done when the fixtures pass, Stick's golden texts differ by that one
-   diagnostic alone, and [stick_format.md](../stick_format.md) and the decisions
-   say what widened.
+   diagnostic alone, and [stick_format.md](../../stick_format.md) and the
+   decisions say what widened.
 
    Built in three commits ([Step 6 in detail](#step-6-in-detail)): 6a, a `when`
    and its switches shared, in the formulas crate; 6b, an optional message's
@@ -856,6 +868,19 @@ touches Ledare, and the lint and format checks.
    `.schi` file alone, and the decisions' entry of a drawing as a function of
    the parameters goes
    ([What it changes of the decisions](#what-it-changes-of-the-decisions)).
+
+   Built: concepts.md, writing_a_block.md, intents.md, schematic_syntax.md,
+   schematic_scripts.md and layout.md teach the file's words, `@schematic` named
+   only as Ledare's, for its tests and fixtures; the decisions' entry went into
+   that of `when`, and "Schematic intents compose through ..." says that a
+   schematic states them as one list. The guide gained what the ports found it
+   lacked: good examples in place of a list of the blocks written so, which
+   would go stale; a block with no Python of its own leaving `srcs` out, which
+   `ledare_block` now defaults to none, rather than stating `srcs = []`; what a
+   new file changes, its package alone; and the nets' images beside the circuit
+   in the comparison, empty for a block without pairs. schematic_scripts.md's
+   comparison says that a bench's new argument changes its plan files'
+   `identity`, as expected, while the requests' bytes stay.
 
 Steps 1 to 4 are in order, 2a to 2d in any order but 2d after 2c. Steps 5 and 6
 are independent of each other.
@@ -1173,7 +1198,7 @@ vocabulary's refusal at the call, whose place names the field.
   target of its package, its variants in other packages, as the inverter's
   `//blocks/buffer:inverter_x3`, and the parents that place it, whose packages
   hold its module. The module's name, which ends in its content's hash, says so
-  at a glance. [schematic_scripts.md](../schematic_scripts.md), "Changing a
+  at a glance. [schematic_scripts.md](../../schematic_scripts.md), "Changing a
   script without changing its circuit", gives the comparison.
 - Its layout's golden hashes, its sign-off table and its qualification table are
   unchanged.
@@ -1186,13 +1211,13 @@ None is edited by this proposal's own MR. Each step edits what it changes, so
 that no file is what the decisions don't say.
 
 - Step 1:
-  [decisions/schematics.md, Scripts](../decisions/schematics.md#scripts), "A
+  [decisions/schematics.md, Scripts](../../decisions/schematics.md#scripts), "A
   script reads its parameters as a stick diagram does, ..." and "A script's
   errors stand at its places": the crate that the front ends share is
   `file_format`. And the two entries that name the prose crate's path:
-  [decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs),
+  [decisions/specs.md](../../decisions/specs.md#the-format-of-benches-and-specs),
   "A long prose string is printed as a `\"\"\"` block, ...", and
-  [decisions/authored_routing.md](../decisions/authored_routing.md#stick-diagrams),
+  [decisions/authored_routing.md](../../decisions/authored_routing.md#stick-diagrams),
   "A long `why` is printed as a wrapped `\"\"\"` block where that is lossless,
   ...".
 - Step 2c: the same section gains an entry: the words of a schematic are one
@@ -1205,53 +1230,53 @@ that no file is what the decisions don't say.
   test; and `size` takes `copies`. procedural_schematics.md's "What stays in
   Python" and `ledare/schematic/procedural/intents.rs`'s opening say that
   `dummy_switch_size` stays Python's, which they then don't.
-- Step 4: [decisions.md](../decisions.md), "Python for block code, but a
+- Step 4: [decisions.md](../../decisions.md), "Python for block code, but a
   schematic in code is a Starlark script, and benches and specs are data", and
-  its entry in [decisions/blocks.md](../decisions/blocks.md#all-blocks): a drawn
-  schematic is a `.schi` file, or Python's until its block's port. In
+  its entry in [decisions/blocks.md](../../decisions/blocks.md#all-blocks): a
+  drawn schematic is a `.schi` file, or Python's until its block's port. In
   decisions.md too, each with its entry of the same name in blocks.md: "Strict
   scope, enforced by the build" (a `.schi` file has no purity test, as a script
   has none) and "Protobuf for Ledare's own data formats", in blocks.md "Ledare's
   own data formats are protobuf, ..." (a `.schi` file is no protobuf, as a stick
   diagram and a script aren't). In blocks.md, "A block's schematic is a script
   or Python's, never both, ...": a file of either kind, or Python's.
-- Step 4: [decisions/schematics.md](../decisions/schematics.md) gains a section
-  that a change to a `.schi` file reads, whose entries open with: a drawn
-  schematic is a file, `<block>.schi`, that a Rust front end reads in a build
-  action; it writes the declarations that a script's host writes, and the same
-  finish makes the circuit; its formulas are Stick's and its prose the bench
-  format's; a file reads the fields that it names and no other; it has no loops
-  or functions, and a block that needs one is a script. In "Circuits and
+- Step 4: [decisions/schematics.md](../../decisions/schematics.md) gains a
+  section that a change to a `.schi` file reads, whose entries open with: a
+  drawn schematic is a file, `<block>.schi`, that a Rust front end reads in a
+  build action; it writes the declarations that a script's host writes, and the
+  same finish makes the circuit; its formulas are Stick's and its prose the
+  bench format's; a file reads the fields that it names and no other; it has no
+  loops or functions, and a block that needs one is a script. In "Circuits and
   drawings": "ASCII drawings for hand-designed cells, code for generated
   structure" and "Rust for the ASCII schematic parser" (the front end links the
   parser; Python still runs it as a subprocess, for the benches).
 - Step 4:
-  [decisions/schematics.md, Scripts](../decisions/schematics.md#scripts),
+  [decisions/schematics.md, Scripts](../../decisions/schematics.md#scripts),
   "Python imports a script's generator from a module that the build writes" (a
   `.schi` file's too, one module for a file that two blocks name) and "A block's
   code makes no generator in code: ...".
 - Step 4: a guide of the format, which AGENTS.md's row "Draw or edit a
-  schematic" names beside [schematic_syntax.md](../schematic_syntax.md), which
-  stays the drawing's syntax.
+  schematic" names beside [schematic_syntax.md](../../schematic_syntax.md),
+  which stays the drawing's syntax.
 - The OTA's port:
-  [decisions/schematics.md](../decisions/schematics.md#symmetry-and-matching),
+  [decisions/schematics.md](../../decisions/schematics.md#symmetry-and-matching),
   "A family's preset choices are typed parameters that expand into intents": its
   `intents=` function is `preset_match`. The parameter stays the enum, so the
   entry's rejection of string choices stands.
-- Step 6: [stick_format.md](../stick_format.md), the test of an optional message
-  and the path through one; and
-  [decisions/authored_routing.md](../decisions/authored_routing.md#stick-diagrams),
+- Step 6: [stick_format.md](../../stick_format.md), the test of an optional
+  message and the path through one; and
+  [decisions/authored_routing.md](../../decisions/authored_routing.md#stick-diagrams),
   "A diagram's formulas are typed once, ... and a test of `== None` narrows a
   `T?`", whose "nothing else narrows" holds of a diagram and no longer of the
   crate, which narrows by what its caller says holds. The new section of
   schematics.md gains: a schematic's parts that some variants lack are entries
   with a `when`, drawn on a sheet of their own, and an entry's `when` narrows
   what it reads.
-- Step 8: [concepts.md](../concepts.md), "Schematics";
-  [writing_a_block.md](../writing_a_block.md) and [intents.md](../intents.md),
-  which teach `@schematic`; schematics.md, "A drawing may be a function of the
-  parameters, ...", which goes, replaced by the section's entry of `when`; and
-  "Schematic intents compose through `intents=`".
+- Step 8: [concepts.md](../../concepts.md), "Schematics";
+  [writing_a_block.md](../../writing_a_block.md) and
+  [intents.md](../../intents.md), which teach `@schematic`; schematics.md, "A
+  drawing may be a function of the parameters, ...", which goes, replaced by the
+  section's entry of `when`; and "Schematic intents compose through `intents=`".
 
 ## Risks
 
@@ -1282,16 +1307,16 @@ that no file is what the decisions don't say.
   of a `.schi` file but its `drawing` is what that format will state too.
 - **A script for each drawn schematic.** A script connects pins by nets' names,
   and a connection list is what a drawing is for
-  ([decisions/schematics.md](../decisions/schematics.md#circuits-and-drawings),
+  ([decisions/schematics.md](../../decisions/schematics.md#circuits-and-drawings),
   "ASCII drawings for hand-designed cells, code for generated structure"); and
   code is the exception (the user's decision 02 of procedural_schematics.md).
 - **Loops, functions or comprehensions.** They cost the format its typing before
   a variant is evaluated and its editing by a GUI, to save a few repeated lines
   in the mirror bank and the cascodes.
 - **A textproto.** Protobuf is Ledare's format for data
-  ([decisions.md](../decisions.md), "Protobuf for Ledare's own data formats"),
-  but a file that people read and write, with formulas and a drawing, is in
-  Python's expression syntax, as a stick diagram, a bench and a spec are.
+  ([decisions.md](../../decisions.md), "Protobuf for Ledare's own data
+  formats"), but a file that people read and write, with formulas and a drawing,
+  is in Python's expression syntax, as a stick diagram, a bench and a spec are.
 - **The drawing in a file of its own,** beside a file of the parts. The parts'
   dict is checked against the drawing each way, and one file keeps the two
   together, as a fixture does.

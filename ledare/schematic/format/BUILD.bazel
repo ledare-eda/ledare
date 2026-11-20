@@ -13,7 +13,7 @@ exports_files(
 
 # The crate `schematic_format`, a drawn schematic's front end: reads a
 # `.schi` file, types its formulas and paths against the block's
-# parameters, and prints its canonical text (proposals/schematic_format.md,
+# parameters, and prints its canonical text (proposals/done/schematic_format.md,
 # "The front end"). Its formulas are the crate `formulas`', its drawing is
 # held by `file_drawing`, its prose by `prose_blocks`, and its words are the
 # vocabulary's, `schematic_words`. It links no layout's checks and no

@@ -9,7 +9,7 @@ package(default_testonly = True)
 
 # A fixture of Ledare's own: one circuit as a drawn schematic's file,
 # alike.schi, and as a `@schematic`, alike_python.py, whose packages
-# alike_test holds byte for byte the same (proposals/schematic_format.md,
+# alike_test holds byte for byte the same (proposals/done/schematic_format.md,
 # step 3). The build writes the file's generator as alike.py, by the rule
 # that writes a block's (`generated_module`, script.bzl), whose
 # `ScriptGenerator` runs the front end's program, `schi_declarations`, and

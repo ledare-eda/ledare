@@ -4,7 +4,7 @@ computes in Rust (dummy_switch_size_answers.rs), which a script's
 Python's computes (ledare/schematic/intents.py), which the routing
 pictures' cases and docs/intents.md use, as the circuit parity test holds
 the Rust finish to the Python (ledare/circuit/parity;
-proposals/schematic_format.md, "The words, shared").
+proposals/done/schematic_format.md, "The words, shared").
 
 Each case of the corpus is a switch's size and a ratio, written, an int or
 a pair of ints as a script writes one, which Python takes as

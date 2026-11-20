@@ -10,7 +10,7 @@ package(default_visibility = ["//ledare:users"])
 # host reads and a drawn schematic's front end is to read, and whose group
 # properties the finish reads: their tables, their constructors of the
 # declarations' messages, and the matches that give each intent and each
-# device's kind its word (proposals/schematic_format.md, "The words,
+# device's kind its word (proposals/done/schematic_format.md, "The words,
 # shared"). On the declarations' and the circuit's protos alone.
 rust_library(
     name = "schematic_words",
@@ -52,7 +52,7 @@ rust_test(
 # The parity of `dummy_switch_size`: the crate's, in Rust, held to Python's
 # (ledare/schematic/intents.py), results and refusals' words, over a
 # corpus of switches' sizes and ratios (dummy_switch_size_parity_test.py;
-# proposals/schematic_format.md, "The words, shared"), as the circuit
+# proposals/done/schematic_format.md, "The words, shared"), as the circuit
 # parity test holds the Rust finish to the Python.
 proto_library(
     name = "dummy_switch_size_parity_proto",

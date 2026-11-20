@@ -139,7 +139,7 @@ impl Schema {
 
     /// The schema of the parameters message `parameters` of the descriptors
     /// in `pool`, for a format that reads no PDK, as a drawn schematic's
-    /// file (proposals/schematic_format.md, "What a file reads"): it has no
+    /// file (proposals/done/schematic_format.md, "What a file reads"): it has no
     /// PDKs, its front end refuses `pdk()` where it reads one, and an
     /// [`Evaluator::without_pdk`](crate::Evaluator::without_pdk) evaluates
     /// its formulas. Or why the pool has no such message.

@@ -1,5 +1,5 @@
 //! A `.schi` file that reads: its named formulas and its schematic, as the
-//! file states them (proposals/schematic_format.md, "The format"). Each part
+//! file states them (proposals/done/schematic_format.md, "The format"). Each part
 //! of it keeps its range in the text, where an error of it stands and where
 //! the declarations place it. A formula is kept as its tree, which the
 //! reader typed at its position.
@@ -270,7 +270,7 @@ pub struct Port {
 }
 
 /// The drawing: one raw string, or a list of sheets, `[sheet(r"""..."""),
-/// ...]`, each with the `when` of what it draws (proposals/schematic_format.md,
+/// ...]`, each with the `when` of what it draws (proposals/done/schematic_format.md,
 /// "The drawing"). A variant's drawing is its sheets that exist, in order,
 /// with an empty line between two (`file_drawing::Sheets`). One sheet with
 /// neither a `when` nor a doc is the string alone, which the printer writes.

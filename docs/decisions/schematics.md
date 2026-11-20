@@ -11,29 +11,39 @@ Ledare. See "Recording decisions" in AGENTS.md before adding one.
 
 ## Intents
 
-**Schematic intents compose through `intents=`.** Structural symmetry
-(`Symmetric`, `Mirrored`), geometric matching and electrical matching are
-independent requirements. `minimal_match`, `moderate_match` and `precise_match`
-are ordinary immutable helpers that emit the usual analog-design bundles. Their
-`electrical=` argument replaces only that helper's electrical contribution:
-omitted means the preset, an empty tuple means none. It cannot subtract a
-requirement contributed elsewhere. Expand before hashing into explicit geometric
-and electrical properties in the circuit proto; checkers consume those fields,
-never infer requirements from a grade. Reports may derive a geometric preset
-label for readability, a preset less some of its intents too, and "custom" for
-other combinations (below, "A matching helper leaves out ..."). Identical
-requirements deduplicate, requirements on the same members combine by union, and
-declaration order is immaterial. `Block.intents` and `describe_intents()` expose
-the effective contract and every contributing helper/declaration. Provenance
-stays outside the circuit hash, so equivalent handwritten and helper
-declarations have the same identity.
+**Schematic intents compose through the schematic's one list of them,
+`intents`.** Structural symmetry (`Symmetric`, `Mirrored`), geometric matching
+and electrical matching are independent requirements. `minimal_match`,
+`moderate_match` and `precise_match` are ordinary immutable helpers that emit
+the usual analog-design bundles. Their `electrical` argument replaces only that
+helper's electrical contribution: omitted means the preset, an empty tuple means
+none. It cannot subtract a requirement contributed elsewhere. Expand before
+hashing into explicit geometric and electrical properties in the circuit proto;
+checkers consume those fields, never infer requirements from a grade. Reports
+may derive a geometric preset label for readability, a preset less some of its
+intents too, and "custom" for other combinations (below, "A matching helper
+leaves out ..."). Identical requirements deduplicate, requirements on the same
+members combine by union, and declaration order is immaterial. `Block.intents`
+and `describe_intents()` expose the effective contract and every contributing
+helper/declaration. Provenance stays outside the circuit hash, so equivalent
+handwritten and helper declarations have the same identity.
 
-A script states them as one list, `intents([precise_match(members), ...])`, as a
-drawing's `intents=` ("A schematic in code is a script, ...", below). Python
-that builds a module with a `Netlist`, as Ledare's fixtures and a bench's
-testbench do, calls `Netlist.add_intents`; the verb makes its mutation explicit.
-The decorator's `intents=` remains a declarative argument. *Rejected:*
-`Netlist.intents`, which reads like an accessor.
+A drawn schematic's file states them as one list,
+`intents = [precise_match(["M1", "M2"]), ...]`, and a script as
+`intents([...])`, of the vocabulary's words, each a declaration of
+ledare/schematic/intents.py by its class's name in snake case ("A `.schi` file
+is written in Python's syntax with none of Python's meaning, ..." and "A
+schematic in code is a script, ...", below). An intent that only some variants
+have takes a `when`, and a preset that a parameter chooses is `preset_match`
+(below, "A schematic's parts that some variants lack are entries with a `when`,
+..." and "The preset that a parameter chooses is
+`preset_match(members, level = ...)`, ..."), so no block states its intents as a
+function of its parameters. Python that builds a module with a `Netlist`, as
+Ledare's fixtures and a bench's testbench do, calls `Netlist.add_intents`; the
+verb makes its mutation explicit. `@schematic(intents=...)`, a list or a
+function of the parameters, stays a declarative argument for Ledare's tests and
+fixtures, which alone use the decorator (proposals/done/schematic_format.md,
+"Out of scope"). *Rejected:* `Netlist.intents`, which reads like an accessor.
 
 The expanded declarations are called intents too. A declaration's `expand()`
 gives the circuit's `Intent` messages (`circuit_pb2.Netlist.intents`), always
@@ -135,10 +145,10 @@ resistance exceptions without a use case.
 
 **Coupling classifications use the typed intents API and an explicit Spec
 query.** `Sensitive(net)` and `Aggressor(net)` produce local net intents;
-`Netlist.add_intents` and parameter-dependent `intents=` compose them just like
-other declarations. Canonicalization deduplicates them independently of order.
-Bias and clock ports supply sensitive and aggressor defaults, respectively, read
-from roles without adding intents or changing undeclared modules' identities.
+`Netlist.add_intents` and a schematic's `intents` compose them just like other
+declarations. Canonicalization deduplicates them independently of order. Bias
+and clock ports supply sensitive and aggressor defaults, respectively, read from
+roles without adding intents or changing undeclared modules' identities.
 Contract inspection includes those defaults and their sources in the coupling
 category. Validation rejects unknown and supply/ground nets and requires
 sensitive nets to be closed under their structural mirror map; aggressors need
@@ -218,10 +228,10 @@ gates are on the bulk.
 - The dummy is simulated before layout and after it, as any device, so the
   schematic draws it, and the spec's simulations reward it (the voltage check's
   forward bias, the energy, the kickback).
-  `DummySwitch("MD3", switch="M3", node="fn", ratio=Fraction(1, 2))` states what
-  it is for, expanded into the circuit's `Intent` as `DummySwitch`
-  (circuit.proto), its ratio in lowest terms, so that it names the module as its
-  other content does.
+  `dummy_switch("MD3", switch = "M3", node = "fn", ratio = (1, 2))` states what
+  it is for, `DummySwitch` in Python, expanded into the circuit's `Intent` as
+  `DummySwitch` (circuit.proto), its ratio in lowest terms, so that it names the
+  module as its other content does.
 
 - The ratio is the dummy's whole width (its fingers' times their number and its
   multiplier) to its switch's, at one length, stated, never inferred from the
@@ -232,14 +242,15 @@ gates are on the bulk.
   ratio times its fingers, of its width, where that is a whole number, so that
   the two share diffusion at one width, else as many fingers, each the ratio as
   wide. A block's parameters choose a dummy switch with a `ledare.Ratio` field
-  of its own, unset for none, which its drawing, intents and rows read as
-  functions of the parameters ("A drawing may be a function of the parameters,
-  ..."), so that a sweep compares the block with and without it, and at other
-  ratios. A block may require the field instead, where the drawn schematic's own
-  port is the complement that gates its dummies, rather than leave it unset for
-  none, which would leave that port with nothing to drive: the StrongARM's
-  `clkb` (blocks.md, "The StrongARM's reset switches have dummy switches on
-  `clkb`, ..."); a sweep then compares it at other ratios only.
+  of its own, unset for none, which its rows read, and its schematic's parts,
+  intents and sheet with a `when` ("A schematic's parts that some variants lack
+  are entries with a `when`, ...", below), so that a sweep compares the block
+  with and without it, and at other ratios. A block may require the field
+  instead, where the drawn schematic's own port is the complement that gates its
+  dummies, rather than leave it unset for none, which would leave that port with
+  nothing to drive: the StrongARM's `clkb` (blocks.md, "The StrongARM's reset
+  switches have dummy switches on `clkb`, ..."); a sweep then compares it at
+  other ratios only.
 
 - A clock port's complement is stated on both ports, each naming the other
   (`Port.complement`), so that "the opposite clock" is something a check reads,
@@ -247,7 +258,7 @@ gates are on the bulk.
   port:
 
   ```python
-  clock("clk", complement="clkb"), clock("clkb", complement="clk")
+  clock("clk", complement = "clkb"), clock("clkb", complement = "clk")
   ```
 
   The switch's clock and the dummy's are the module's clock ports, which state
@@ -330,17 +341,16 @@ c asks that speed-critical circuits of high fanout be partitioned
 the block's use knows which of its nets are. The statement is a property of the
 circuit that a check reads from the circuit, as `Sensitive` and `Aggressor` are,
 so it is an intent (`circuit_pb2.SpeedCritical`), expanded into the module's
-netlist, deduplicated and ordered by canonicalization, in `intents=` or
-`Netlist.add_intents`, a function of the parameters where a variant's nets
-differ. Validation refuses a net that the module doesn't have, and a supply or a
-ground, whose edges no use needs fast. No port's role implies it: a clock port
-is an aggressor by default, which selects a coupling measurement and renames
-nothing, but a clock is speed-critical only where the block's use says so. As
-content, a statement renames the module that makes it and every module that
-places it, so their simulations rerun once. `describe_intents` lists it in a
-category of its own, `speed`, and `Block.speed_critical` gives the stated nets.
-A block states one where its own documents say so, quoting them in a comment
-beside it.
+netlist, deduplicated and ordered by canonicalization, in a schematic's
+`intents` or `Netlist.add_intents`, with a `when` where a variant's nets differ.
+Validation refuses a net that the module doesn't have, and a supply or a ground,
+whose edges no use needs fast. No port's role implies it: a clock port is an
+aggressor by default, which selects a coupling measurement and renames nothing,
+but a clock is speed-critical only where the block's use says so. As content, a
+statement renames the module that makes it and every module that places it, so
+their simulations rerun once. `describe_intents` lists it in a category of its
+own, `speed`, and `Block.speed_critical` gives the stated nets. A block states
+one where its own documents say so, quoting them in a comment beside it.
 
 *Rejected:* a key of the block's BUILD.bazel, as `single_cuts` is a parameter
 (the fanout is the circuit's, which every variant of the circuit has, and a
@@ -358,18 +368,18 @@ critical and that sees a high V_DS, and only the block's use knows which of its
 devices need it, as only it knows which nets are speed-critical. It is a
 property of the circuit, which a check reads from the circuit, so it takes
 `SpeedCritical`'s form: an intent (`circuit_pb2.AgingCritical`), module content
-that renames the module and every module that places it, in `intents=` or
-`Netlist.add_intents`. Validation refuses a name that the module doesn't have
-and a part that is no MOSFET; a PMOS may be stated, as the need is the block's
-whatever the polarity. A child's statement stays its own, held where the child
-is placed, by its path, `X1:M3`. `describe_intents` lists it under `aging`, and
-`Block.aging_critical` gives the stated devices. Today only the hot carrier
-check reads it (verification.md, "A MOSFET at its class's least channel length
-that ..."); NBTI and TDDB aren't checked. The author reviews each device that
-works in its linear region or whose transconductance sets a figure of the spec,
-and states those whose use needs them stable, with a comment beside each that
-says why, whatever the block's documents call them. *Rejected:* an entry of the
-block's BUILD.bazel (the check reads the circuit, and an entry there is a
+that renames the module and every module that places it, in a schematic's
+`intents` or `Netlist.add_intents`. Validation refuses a name that the module
+doesn't have and a part that is no MOSFET; a PMOS may be stated, as the need is
+the block's whatever the polarity. A child's statement stays its own, held where
+the child is placed, by its path, `X1:M3`. `describe_intents` lists it under
+`aging`, and `Block.aging_critical` gives the stated devices. Today only the hot
+carrier check reads it (verification.md, "A MOSFET at its class's least channel
+length that ..."); NBTI and TDDB aren't checked. The author reviews each device
+that works in its linear region or whose transconductance sets a figure of the
+spec, and states those whose use needs them stable, with a comment beside each
+that says why, whatever the block's documents call them. *Rejected:* an entry of
+the block's BUILD.bazel (the check reads the circuit, and an entry there is a
 shortfall that the block accepts, not a need); a field of the spec (a block
 without a spec has devices too); NMOS alone (one PDK's reading in the circuit
 format); the name `DriftCritical` ("drift" reads to analog designers as offset
@@ -391,23 +401,23 @@ devices' cuts, where a cut's variation is mismatch (verification.md, "The
 matched cuts hold each matched device's contacts ..."). A net elsewhere whose
 cuts' variation matters, a sense resistor's, a reference's or a degeneration's,
 is the block's use's to say, as a speed-critical net is, so it is an intent of
-the same form (`circuit_pb2.ResistanceCritical`), module content, in `intents=`
-or `Netlist.add_intents`. The name is the field's: layout engineers mark the
-nets whose resistance a circuit's accuracy rests on as resistance-critical, as
-they mark those whose delay matters speed-critical, which `SpeedCritical` names.
-A device is the unit, as the rows, the resistors and the check draw and hold a
-matched device's cuts together, and as the net's current passes through a
-device's cuts at both its ends, a sense resistor's two heads, a degeneration's
-transistor's source and its resistor's head: each device that carries the net's
-current (`intents.carrying`) joins the matched groups' members in
-`intents.enclosed_as_matched`, which the rows, the resistors, the lowering's
-first vias and the matched cuts' check read, on each PDK where it gives a
-figure, gf180mcuD's contacts and first via1s and sky130A's mcons. A gate carries
-no current, so a net that only gates are on is refused, as are a net that the
-module doesn't have and a supply or a ground, whose every device would be drawn
-so; a placed block's devices are its own statement's. A block that declines the
-figure (`no_matched_enclosures`) declines it of matched groups alone.
-`describe_intents` lists it in a category of its own, `resistance`, and
+the same form (`circuit_pb2.ResistanceCritical`), module content, in a
+schematic's `intents` or `Netlist.add_intents`. The name is the field's: layout
+engineers mark the nets whose resistance a circuit's accuracy rests on as
+resistance-critical, as they mark those whose delay matters speed-critical,
+which `SpeedCritical` names. A device is the unit, as the rows, the resistors
+and the check draw and hold a matched device's cuts together, and as the net's
+current passes through a device's cuts at both its ends, a sense resistor's two
+heads, a degeneration's transistor's source and its resistor's head: each device
+that carries the net's current (`intents.carrying`) joins the matched groups'
+members in `intents.enclosed_as_matched`, which the rows, the resistors, the
+lowering's first vias and the matched cuts' check read, on each PDK where it
+gives a figure, gf180mcuD's contacts and first via1s and sky130A's mcons. A gate
+carries no current, so a net that only gates are on is refused, as are a net
+that the module doesn't have and a supply or a ground, whose every device would
+be drawn so; a placed block's devices are its own statement's. A block that
+declines the figure (`no_matched_enclosures`) declines it of matched groups
+alone. `describe_intents` lists it in a category of its own, `resistance`, and
 `Block.resistance_critical` gives the stated nets. No block states one: G9
 measured the candidates that their specs and READMEs suggest, drawn so. The
 Miller OTA's nulling resistor RZ, about 1.8 kOhm, and the RC low-pass's poly
@@ -431,24 +441,25 @@ every cut at the figure (proposals/done/signoff.md's decision 15).
 ## Symmetry and matching
 
 **Symmetry is declared in the schematic, as pairs of mirror images.** A module
-lists the devices or instances that are each other's mirror image (`Symmetric`
-in `intents=` or `Netlist.add_intents`, expanded to a `SymmetryPair` intent); a
-part in no pair is its own. The pairs map each net to its mirror image, and
-validation checks that the map is a symmetry of the circuit: each net has one
-mirror image, which maps back to it, paired parts are the same but for their
-nets, and a port's mirror image is a port. A part's two ends (a MOSFET's source
-and drain, a resistor's or capacitor's) may be either way round in its mirror
-image, as they are in the circuit, so a switch or a capacitor between the two
-sides is its own mirror image, with its ends swapped; which way round is found
-from the other nets' images. An instance that is its own mirror image maps its
-ports by its module's own symmetry, so a symmetric block can sit on the axis of
-its parent; a module without pairs claims no symmetry, so it can use a symmetric
-block any way. After layout, an electrical `ParasiticSymmetry` intent selects
-comparisons under this map; structural correspondence alone imposes no
-electrical equality. *Rejected:* deriving the map from the rows picture's axis
-(a mirrored pair is not always a symmetry: a current mirror's two transistors
-are matched, but one is diode-connected; and a symmetry is a property of the
-circuit, which the schematic can check before there is a layout).
+lists the devices or instances that are each other's mirror image (`symmetric`
+in its `intents`, `Symmetric` in `Netlist.add_intents`, expanded to a
+`SymmetryPair` intent); a part in no pair is its own. The pairs map each net to
+its mirror image, and validation checks that the map is a symmetry of the
+circuit: each net has one mirror image, which maps back to it, paired parts are
+the same but for their nets, and a port's mirror image is a port. A part's two
+ends (a MOSFET's source and drain, a resistor's or capacitor's) may be either
+way round in its mirror image, as they are in the circuit, so a switch or a
+capacitor between the two sides is its own mirror image, with its ends swapped;
+which way round is found from the other nets' images. An instance that is its
+own mirror image maps its ports by its module's own symmetry, so a symmetric
+block can sit on the axis of its parent; a module without pairs claims no
+symmetry, so it can use a symmetric block any way. After layout, an electrical
+`ParasiticSymmetry` intent selects comparisons under this map; structural
+correspondence alone imposes no electrical equality. *Rejected:* deriving the
+map from the rows picture's axis (a mirrored pair is not always a symmetry: a
+current mirror's two transistors are matched, but one is diode-connected; and a
+symmetry is a property of the circuit, which the schematic can check before
+there is a layout).
 
 **A circuit that isn't symmetric declares mirrored pairs, and the nets that they
 give mirror images are checked.** A five-transistor OTA's current mirror load
@@ -456,8 +467,8 @@ has its diode on one side, so no pairs are a symmetry of it, but its layout
 mirrors the input pair and the load to match them, and the input pair's
 parasitics matter: the tail's resistances from the two sources, the inputs'
 capacitances. Its schematic declares them as mirrored pairs, an intent of their
-own (`Mirrored` in `intents=` or `Netlist.add_intents`, expanded to
-`MirroredPair`); a `MatchGroup`, of two parts or more, still says only that
+own (`mirrored` in its `intents`, `Mirrored` in `Netlist.add_intents`, expanded
+to `MirroredPair`); a `MatchGroup`, of two parts or more, still says only that
 parts must be matched, arranged however the layout likes. `symmetry.partial`
 maps each net that has a mirror image when the symmetric and the mirrored pairs
 are pairs and every other part is its own mirror image: a net whose terminals
@@ -531,8 +542,8 @@ geometric and electrical requirements. Each expands before hashing into a
 `MatchGroup` with named properties; no level is stored on the group. Checkers
 consume those properties rather than inferring rules from a grade. A group may
 also request properties individually, and intents on the same members combine by
-union. Parameter-dependent `intents=` functions can choose different presets for
-a family of uses.
+union. A parameter can choose different presets for a family of uses
+(`preset_match`, below).
 
 Groups constrain matching independently of structural pairs. The random part of
 mismatch is measured by the spec's Monte Carlo populations; geometric intent
@@ -598,19 +609,20 @@ produce the same circuit representation. Drawings are readable for humans in a
 way connection lists are not; generated structure (arrays, binary weighting) is
 clearer as code, which is a script, `<block>.star` ("A schematic in code is a
 script, ...", below), and a block's schematic is one of the two ("A block's code
-makes no generator in code, ...", below). A drawing is a drawn schematic's file,
-`<block>.schi` ("A drawn schematic is a file, `<block>.schi`, ...", below), or,
-until its block's port, a `@schematic`'s. *Rejected:* code only (hard for humans
-to follow even for small cells).
+makes no generator in code, ...", below). A block's drawing is its drawn
+schematic's file, `<block>.schi` ("A drawn schematic is a file, `<block>.schi`,
+...", below). *Rejected:* code only (hard for humans to follow even for small
+cells).
 
 **Rust for the ASCII schematic parser.** It is a self-contained, compiler-like
 component that will grow, which is where strong typing pays off most. A drawn
 schematic's front end, in Rust, links it as a crate; Python calls it as a
-subprocess with protos in and out, for a bench's testbench and a `@schematic`;
-the parse result depends only on the drawing, so it is cached per drawing.
-*Rejected:* a Python port (weaker typing for the most algorithmic code); keeping
-retone's C++ (depends on retone's `common/` and Abseil); a PyO3 extension (more
-build complexity, and ty would need hand-written stubs).
+subprocess with protos in and out, for a bench's testbench and, in Ledare's
+tests and fixtures, a `@schematic`; the parse result depends only on the
+drawing, so it is cached per drawing. *Rejected:* a Python port (weaker typing
+for the most algorithmic code); keeping retone's C++ (depends on retone's
+`common/` and Abseil); a PyO3 extension (more build complexity, and ty would
+need hand-written stubs).
 
 **A diode's pins are `a`, its anode, and `c`, its cathode, which a drawing
 labels.** A drawing's unlabelled connections fill an element's pins in the order
@@ -1054,22 +1066,6 @@ would float); a check after layout or a test per block (the mistake is the
 schematic's, and validation finds it when the module is built, in every target
 that builds it); entries in a block's lists (an invariant takes none).
 
-**A drawing may be a function of the parameters, for variants that have parts
-that others don't.** The mirror bank's schematic dummy MD was a part only when
-its parameters chose the schematic's dummies over the rows'
-(`dummies: SCHEMATIC`), and the resistor-load preamplifier's replica only with
-`replica_bias`, until their pictures became their layouts and those choices
-went, and a drawing's elements must be the function's parts, each way. So
-`@schematic(drawing=...)` takes the drawing, or a function from the parameters
-to it, as `intents=` takes the declarations: the preamplifier's drew its core,
-and the replica or the diode below it. The drawing's text is no part of the
-circuit, so a variant drawn with a function names the module that the same parts
-drawn once would. *Rejected:* the schematic as a script, whose connection lists
-are what drawings are for; two schematics (a parameter that only one of them
-reads, and the units drawn twice); MD always in the schematic, with the layout
-drawing it only for some variants (`finish` and LVS would find a device that the
-layout doesn't draw).
-
 ## Scripts
 
 A schematic in code, its format, its host and finish, and the Python that
@@ -1098,65 +1094,65 @@ declarations at its top level, as a BUILD file declares its package's targets:
 with the PDK's class by the name that its descriptor gives it as its second
 argument, always written; `instance(name, child("dac"), **pins)`; and
 `intents([...])` once at most, in the order of the declarations, which the
-module holds canonical ("Schematic intents compose through `intents=`", above),
-of the words of every declaration of ledare/schematic/intents.py, each its
-class's name in snake case taking what the class takes, `symmetric("XP", "XN")`,
-a group property alone over its members, `common_centroid(["C0", "C1"])`, and
-the three presets by their helpers' names; so a script states whatever a
-drawing's `intents=` can, and the finish makes each class from its word's
-declaration. A group property's word is the name that a preset's `without` and
-`electrical` give it, and the finish reads both from one table. A dummy switch's
-`ratio` is an int or a pair of ints, `(1, 2)`, its numerator and its
-denominator, which the declarations hold as given and the finish's `Fraction`
-reduces: Starlark has no fraction, and Python's `DummySwitch` takes an exact
-`Fraction` or an int and refuses a float. Its size is a word,
-`dummy_switch_size(size, ratio)` at its `size`, from its switch's
-`ledare.MosfetSize` and a ratio written alike, of the shared vocabulary (below,
-"The words of a schematic are one crate's, ..."), which a test holds to Python's
-`dummy_switch_size`, results and refusals' words
+module holds canonical ("Schematic intents compose through the schematic's one
+list of them, `intents`", above), of the words of every declaration of
+ledare/schematic/intents.py, each its class's name in snake case taking what the
+class takes, `symmetric("XP", "XN")`, a group property alone over its members,
+`common_centroid(["C0", "C1"])`, and the three presets by their helpers' names;
+so a script states whatever a drawn schematic's `intents` can, and the finish
+makes each class from its word's declaration. A group property's word is the
+name that a preset's `without` and `electrical` give it, and the finish reads
+both from one table. A dummy switch's `ratio` is an int or a pair of ints,
+`(1, 2)`, its numerator and its denominator, which the declarations hold as
+given and the finish's `Fraction` reduces: Starlark has no fraction, and
+Python's `DummySwitch` takes an exact `Fraction` or an int and refuses a float.
+Its size is a word, `dummy_switch_size(size, ratio)` at its `size`, from its
+switch's `ledare.MosfetSize` and a ratio written alike, of the shared vocabulary
+(below, "The words of a schematic are one crate's, ..."), which a test holds to
+Python's `dummy_switch_size`, results and refusals' words
 (ledare/schematic/words/dummy_switch_size_parity_test.py), as Python keeps its
 own for the routing pictures' cases and intents.md: its rule, more fingers where
 that is a whole number and narrower ones otherwise, is a conditional over an
 exact fraction, which each script and each drawn schematic would state again
-(the user's decisions 04 and 11 of proposals/schematic_format.md). A MOSFET's
-`size` takes `copies = n` beside it, that many of the size in parallel, its
-multiplier the size's times `n`, so that a size scaled by a ratio, a mirror's
-output, is said in one; a part that takes its four sizes by keyword says it with
-`multiplier`. Ports and intents are each one list of the values that their words
-give, and devices and instances bare calls: a reader finds a module's intents in
-one place, in the shape of a drawing's `intents=`, which each drawn block states
-as one list or as a function of the parameters that returns one. No intent needs
-to be a statement of its own: the five scripts state their seven intents at the
-top level, after the parts, none in a `for` or an `if`, and the five generators
-that they replaced each called `add_intents` once or twice, at the end.
-*Rejected:* intents as statements under `intent.`,
-`intent.symmetric("XP", "XN")` (it bought an intent in a `for` or an `if`, which
-no script, generator or drawing uses, and gave scripts a second shape beside
-drawings'; a comprehension or a function of the script's builds the list where
-intents follow from the parameters); a word for each of intents.py's
+(the user's decisions 04 and 11 of proposals/done/schematic_format.md). A
+MOSFET's `size` takes `copies = n` beside it, that many of the size in parallel,
+its multiplier the size's times `n`, so that a size scaled by a ratio, a
+mirror's output, is said in one; a part that takes its four sizes by keyword
+says it with `multiplier`. Ports and intents are each one list of the values
+that their words give, and devices and instances bare calls: a reader finds a
+module's intents in one place, in the shape of a drawn schematic's
+`intents = [...]`. No intent needs to be a statement of its own: the five
+scripts state their seven intents at the top level, after the parts, none in a
+`for` or an `if`, and the five generators that they replaced each called
+`add_intents` once or twice, at the end. *Rejected:* intents as statements under
+`intent.`, `intent.symmetric("XP", "XN")` (it bought an intent in a `for` or an
+`if`, which no script, generator or drawing uses, and gave scripts a second
+shape beside drawings'; a comprehension or a function of the script's builds the
+list where intents follow from the parameters); a word for each of intents.py's
 declarations as a block needs it (a block in code couldn't state the others
 until then, once scripts are the only schematics in code); one word for every
 group property, `group(members, "common_centroid")` (a name in a string where
-each has a word, and a drawing writes `CommonCentroid(...)`); a ratio as a float
-(`1/3` isn't one) or a string, `"1/2"` (a syntax of its own to parse); a dummy's
-size as the script's arithmetic (the rule by hand in each script, as the current
-DAC wrote four sizes by keyword to scale a multiplier); CPython in a WASM
-sandbox with an allowlist (Python's whole language and Ledare's Python closure
-in the sandbox, and a WASI build of CPython and protobuf, for generators that
-use a small part of it); a script that exports a function returning the module
-(the file isn't the module, and a duplicate name in a dict is lost without an
-error); a suffix of the format's own, `.psci` or `cdac.schematic.star` (`.star`
-is what editors, GitLab and Buildifier know, and a word that loads a script can
-say what it loads); `load`, for a function that two scripts share (no script
-needs one, and it wants a loader and its files among each action's inputs); the
-crate's type checking before a script runs (every declared variant evaluates its
-whole script in the build, and the host checks each call's arguments); f-strings
-(a bare name alone, and a second way to format beside `%`); `print` (an action's
-stderr, which Bazel shows for every action); a function for each class,
-`mim_capacitor(...)` (the classes are each PDK's data, and a new class would be
-a new builtin); a default class (`"core"` chooses an oxide and a voltage
-rating); the class by a keyword (Ledare's `kind` is a MOSFET or a resistor, and
-the descriptor's own word, `class`, Starlark reserves).
+each has a word, and a drawn schematic writes `common_centroid(...)`); a ratio
+as a float (`1/3` isn't one) or a string, `"1/2"` (a syntax of its own to
+parse); a dummy's size as the script's arithmetic (the rule by hand in each
+script, as the current DAC wrote four sizes by keyword to scale a multiplier);
+CPython in a WASM sandbox with an allowlist (Python's whole language and
+Ledare's Python closure in the sandbox, and a WASI build of CPython and
+protobuf, for generators that use a small part of it); a script that exports a
+function returning the module (the file isn't the module, and a duplicate name
+in a dict is lost without an error); a suffix of the format's own, `.psci` or
+`cdac.schematic.star` (`.star` is what editors, GitLab and Buildifier know, and
+a word that loads a script can say what it loads); `load`, for a function that
+two scripts share (no script needs one, and it wants a loader and its files
+among each action's inputs); the crate's type checking before a script runs
+(every declared variant evaluates its whole script in the build, and the host
+checks each call's arguments); f-strings (a bare name alone, and a second way to
+format beside `%`); `print` (an action's stderr, which Bazel shows for every
+action); a function for each class, `mim_capacitor(...)` (the classes are each
+PDK's data, and a new class would be a new builtin); a default class (`"core"`
+chooses an oxide and a voltage rating); the class by a keyword (Ledare's `kind`
+is a MOSFET or a resistor, and the descriptor's own word, `class`, Starlark
+reserves).
 
 **The host writes the declarations as the script states them, and the finish
 makes the circuit from them.** The host knows no PDK: it writes a `Declarations`
@@ -1212,8 +1208,8 @@ refuses one; a `ledare.MosfetSize` as the four sizes, and its `copies`; and a
 dummy switch's size from its switch's, `dummy_switch_size`. Reading a word's
 arguments, and where its errors stand, stay each front end's, so the host still
 words each refusal in its order
-([../proposals/schematic_format.md](../proposals/schematic_format.md), "The
-words, shared"). `word_of` and `DeviceWord::of` match every case of the
+([../proposals/done/schematic_format.md](../proposals/done/schematic_format.md),
+"The words, shared"). `word_of` and `DeviceWord::of` match every case of the
 declarations' intents and every device's kind, with no `_`, so that a case or a
 kind that declarations.proto gains fails to compile until it has a word
 ([../decisions.md](../decisions.md), "Code that branches on a device's kind
@@ -1376,13 +1372,16 @@ reads); the module expanding the declarations again (the presets in Python a
 second time).
 
 **A block's code makes no generator in code: its schematic is a drawing, a
-`.schi` file or, until its block's port, `@schematic`, or a script, and no check
-enforces it.** With every block that wrote `@generator` ported
-(proposals/done/procedural_schematics.md, step 6), a third way would bring back
-what scripts removed, a block's Python in the path from its parameters to its
-circuit, pure by a lint's word. The guides teach the two ways alone, and
-`@generator`, with the `Generator` that it builds, stays in Ledare as it is, for
-its tests and fixtures: Ledare's fixture blocks, its tests of the finish, which
+`.schi` file, or a script, and no check enforces it.** With every block that
+wrote `@generator` ported (proposals/done/procedural_schematics.md, step 6), and
+every one that wrote `@schematic` (proposals/done/schematic_format.md, steps 5
+and 7), a third way would bring back what the files removed, a block's Python in
+the path from its parameters to its circuit, pure by a lint's word. The guides
+teach the two files alone. `@schematic` stays in Ledare for its tests and
+fixtures (ledare/schematic/schematic_test.py, the simulator's and the combined
+spec's tests, and ledare/tests/schi_test, which holds a `.schi` file to one),
+and `@generator`, with the `Generator` that it builds, stays as it is, for its
+tests and fixtures: Ledare's fixture blocks, its tests of the finish, which
 compare a script with a `@generator`, and a test of a block that makes a parent
 of its own to place the block in, as the voltage divider's and the resistor
 preamplifier's layout tests do. Nothing refuses it in a block's code: Python
@@ -1400,9 +1399,9 @@ to enforce a rule that the guides already teach).
 
 A drawn schematic as data, `<block>.schi`, its format, its front end and its
 build ([../schematic_format.md](../schematic_format.md);
-[../proposals/schematic_format.md](../proposals/schematic_format.md)). A change
-to a `.schi` file or to its front end, ledare/schematic/format/, reads this
-section, and the entries of "Scripts" that it cites: the front end writes a
+[../proposals/done/schematic_format.md](../proposals/done/schematic_format.md)).
+A change to a `.schi` file or to its front end, ledare/schematic/format/, reads
+this section, and the entries of "Scripts" that it cites: the front end writes a
 script's declarations, and the finish, the generated module and the build are
 the scripts'.
 
@@ -1414,8 +1413,8 @@ ports, intents and a function that returned the parts: six scaled a size by a
 ratio, three raised `ValueError` on parameters that the circuit can't be built
 for; and the framework imported that Python, pure by a lint's word, where a
 block's other parts are data or becoming so. A file states the same as data, the
-user's decision 01 of 2026-11-19 (proposals/schematic_format.md, "The user's
-decisions"): the formulas that it binds, then
+user's decision 01 of 2026-11-19 (proposals/done/schematic_format.md, "The
+user's decisions"): the formulas that it binds, then
 `schematic(ports = [...], drawing = r"""...""", parts = {...}, intents = [...], requires = [...], doc = ...)`.
 The crate `schematic_format` reads it with Ruff's parser, types its formulas and
 paths against the block's parameters' descriptor, and in each variant evaluates
@@ -1524,16 +1523,25 @@ message, read `p().dummy_switches.precharge` under `when = dummies`,
 `dummies = p().dummy_switches != None`; elsewhere a field of a message that may
 be unset is refused when the file is read. A port takes no `when`: no drawn
 block's ports follow from its parameters, and a block whose ports do is a
-script. *Rejected:* a drawing as a formula of the parameters, as
-`@schematic(drawing=...)` took a function ("A drawing may be a function of the
-parameters, ...", above; a formula yields no string of lines, and the file would
-no longer be typed and drawn before a variant); every part in one drawing, some
-left out in some variants (an element of no part, or a pin left open, would be
-what the drawing means); the double tail's path read as Python reads an unset
-message, its fields their defaults (a ratio of 0/0 where nothing is stated, and
-no `when` would say that it is set); narrowing through any switch's name in a
-formula, as `x if dummies else y` (a diagram's formulas don't narrow so, and the
-format's formulas are a diagram's: an entry's `when` narrows its entry alone).
+script. The drawing's text is no part of the circuit, so a variant drawn on
+sheets names the module that the same parts drawn once would. This replaces
+`@schematic(drawing=...)`'s function from the parameters to the drawing, which
+the double tail and, until their pictures became their layouts, the mirror
+bank's schematic dummy and the resistor-load preamplifier's replica used.
+*Rejected:* a drawing as a formula of the parameters, as `@schematic` took a
+function (a formula yields no string of lines, and the file would no longer be
+typed and drawn before a variant); the schematic as a script (its connection
+lists are what drawings are for); two schematics, one with the parts and one
+without (a parameter that only one of them reads, and the rest drawn twice); the
+parts in every variant's schematic, with the layout drawing them only for some
+(`finish` and LVS would find a device that the layout doesn't draw); every part
+in one drawing, some left out in some variants (an element of no part, or a pin
+left open, would be what the drawing means); the double tail's path read as
+Python reads an unset message, its fields their defaults (a ratio of 0/0 where
+nothing is stated, and no `when` would say that it is set); narrowing through
+any switch's name in a formula, as `x if dummies else y` (a diagram's formulas
+don't narrow so, and the format's formulas are a diagram's: an entry's `when`
+narrows its entry alone).
 
 **A `.schi` file has no loops, functions or comprehensions: a block that needs
 one is a script.** The user's decision 03 of 2026-11-19. A value that depends on

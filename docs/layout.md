@@ -200,11 +200,11 @@ native = layout.place_rows(
   ([pictures.md](pictures.md#symmetry)). The schematic's symmetric and mirrored
   pairs must be mirrored, and every pair of different transistors that the rows
   mirror must be one of them. Electrical equality is declared separately with
-  `ParasiticSymmetry()`. Declare pairs as symmetric pairs if they are a symmetry
-  of the circuit (with the pairs of other parts that it needs, which the error
-  names), and mirrored pairs (`Mirrored(...)` in `intents=`) if they are
-  mirrored only to match them, as a current mirror load is, whose diode is on
-  one side.
+  `parasitic_symmetry()`. Declare pairs as symmetric pairs if they are a
+  symmetry of the circuit (with the pairs of other parts that it needs, which
+  the error names), and mirrored pairs (`mirrored(...)` in the schematic's
+  `intents`) if they are mirrored only to match them, as a current mirror load
+  is, whose diode is on one side.
 - `tap("vss", name="ground")` is a row of taps for the transistors whose bulk is
   `vss`: substrate taps for NMOS, well taps for PMOS. Every transistor row needs
   one: in its well for PMOS, and without a well between them for NMOS. Each
@@ -1431,7 +1431,7 @@ every layout it reads or draws (see
 [Changing what layout code draws](#changing-what-layout-code-draws)).
 
 The matching check, `:<block>_<pdk>_matching_report`, measures the schematic's
-matched groups (matching presets in `intents=`; see
+matched groups (matching presets in its `intents`; see
 [intents.md](intents.md#matching-helpers-and-overrides)) from those fingers, by
 the geometric properties that each group declares, and its test,
 `:<block>_<pdk>_matching`, says which fall short. It reads the cells that the

@@ -620,7 +620,7 @@ fn a_child_reads_its_ports() {
 /// The host's own words, which no table of the vocabulary holds: `p`,
 /// `child` and `instance`, which a drawn schematic's front end takes by the
 /// same names but which take no table; and `value_in`, `ports`, `intents`
-/// and `no_connect`, a script's alone (proposals/schematic_format.md,
+/// and `no_connect`, a script's alone (proposals/done/schematic_format.md,
 /// "Words, keywords and names").
 const OWN: [&str; 7] = [
     "p",

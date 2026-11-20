@@ -7,7 +7,7 @@ use formulas::{Strings, Value, formula_type};
 pub(crate) use formulas::types::{Bool, Int};
 
 /// The names of `ledare.MatchGroup.Level` in lower case, which a
-/// `preset_match`'s level is one of (proposals/schematic_format.md,
+/// `preset_match`'s level is one of (proposals/done/schematic_format.md,
 /// "Intents").
 pub(crate) const LEVELS: &[&str] = &["level_unspecified", "minimal", "moderate", "precise"];
 

@@ -1,4 +1,4 @@
-//! A variant's declarations (proposals/schematic_format.md, "The front end"):
+//! A variant's declarations (proposals/done/schematic_format.md, "The front end"):
 //! the file read and typed, evaluated in the variant, its drawing, the
 //! sheets that exist there, parsed with each part's pins, its module
 //! checked, and the declarations written, the `Declarations` that a

@@ -9,11 +9,15 @@ circuit from them, with no Python of the block's. This guide says how to write
 one. Why the format is as it is is in
 [decisions/schematics.md, Drawn schematics' files](decisions/schematics.md#drawn-schematics-files),
 and how it was built in
-[proposals/schematic_format.md](proposals/schematic_format.md).
+[proposals/done/schematic_format.md](proposals/done/schematic_format.md).
 
-The inverter, [blocks/inverter](../blocks/inverter), and Ledare's fixture blocks
-in [ledare/tests/schi_block_test](../ledare/tests/schi_block_test) are written
-so; each other drawn block's `@schematic` is ported to a file in turn.
+Every drawn block is written so; `blocks/*/*.schi` lists them. Good examples are
+the inverter, [blocks/inverter](../blocks/inverter), the simplest; the buffer,
+[blocks/buffer](../blocks/buffer), which places two children; the StrongARM,
+[blocks/strongarm](../blocks/strongarm), with its intents, dummy switches and
+docs; and the double tail, [blocks/double_tail](../blocks/double_tail), whose
+dummy switches only some variants have. Ledare's fixture blocks are in
+[ledare/tests/schi_block_test](../ledare/tests/schi_block_test).
 
 ## When a schematic is a `.schi` file
 
@@ -114,16 +118,19 @@ ledare_block(
 ```
 
 The extension tells the build that the file is a drawn schematic's. Its
-`children` are what the file's `child("field")` reads. The parameters message is
-in a proto of the block's own, whose `py_proto_library` stays in `deps`,
-declared above the block in the BUILD file, where the module that the build
-writes looks for it, beside the `deps` of other packages. Its BUILD file fails
-to load, saying why, where it names both a `schematic` and a `generator`, or
-neither, a file whose name without `.schi` isn't a module's name (a letter, then
-letters, digits and `_`, and no keyword of Python's, nor `ScriptGenerator` or
-the parameters' class, which the module imports), `parameters_type` without a
-file or a file without it, or a file of `srcs` or `layout_py_srcs` named as the
-module that the build writes, `inverter.py`
+`children` are what the file's `child("field")` reads. `srcs` lists the block's
+Python but its layout's, as its bench and spec where they are Python; a block
+with none leaves `srcs` out, as the current mirror does, whose schematic, bench
+and spec are files. The parameters message is in a proto of the block's own,
+whose `py_proto_library` stays in `deps`, declared above the block in the BUILD
+file, where the module that the build writes looks for it, beside the `deps` of
+other packages. Its BUILD file fails to load, saying why, where it names both a
+`schematic` and a `generator`, or neither, a file whose name without `.schi`
+isn't a module's name (a letter, then letters, digits and `_`, and no keyword of
+Python's, nor `ScriptGenerator` or the parameters' class, which the module
+imports), `parameters_type` without a file or a file without it, or a file of
+`srcs` or `layout_py_srcs` named as the module that the build writes,
+`inverter.py`
 ([The Python that imports its generator](#the-python-that-imports-its-generator)).
 
 Two blocks of one package may name one file, as the OTA's `ota` and
@@ -254,9 +261,9 @@ which errors are reported; its order means nothing to the circuit. The finished
 circuit holds the intents canonical: each preset expanded into its properties,
 the properties on the same members merged, a repeated one once, and all of them
 sorted ([decisions/schematics.md, Intents](decisions/schematics.md#intents),
-"Schematic intents compose through `intents=`"), so `module.netlist.intents` is
-not in the file's order; `block.describe_intents()` gives each with its source.
-The OTA's:
+"Schematic intents compose through the schematic's one list of them,
+`intents`"), so `module.netlist.intents` is not in the file's order;
+`block.describe_intents()` gives each with its source. The OTA's:
 
 ```python
 intents = [
@@ -422,7 +429,7 @@ says that it is set, likewise.
 ## `require`
 
 `requires` is a list of what the parameters must hold for the schematic to be
-built, where a `@schematic` raised `ValueError`:
+built:
 
 ```python
 requires = [
@@ -590,7 +597,19 @@ builds from its parameters to the one that its actions wrote, byte for byte, on
 each PDK. A name that a layout or a bench needs of the schematic is read from
 the circuit, not stated again beside the file.
 
-A block ported from a `@schematic` keeps its circuit's bytes: compare them as
+## What a new file changes
+
+A new drawn block, or a block whose schematic moves to a file, changes its own
+package alone: the file; its BUILD, which names the file and `parameters_type`
+([The BUILD](#the-build)); and its README, which says that the schematic is
+drawn in the file, linking this guide, and that the build writes the module of
+its generator from it. Nothing of Ledare's or of another block's changes.
+
+A change meant to keep the circuit, as a file rewritten to read better or a
+schematic moved to a file, keeps the bytes of the circuit and of the nets'
+images that the same target writes beside it, `<block>_<pdk>_net_images.binpb`,
+which a block without symmetric or mirrored pairs has empty, a file of no bytes:
+compare both as
 [schematic_scripts.md, Changing a script without changing its circuit](schematic_scripts.md#changing-a-script-without-changing-its-circuit)
 says.
 

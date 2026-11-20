@@ -57,7 +57,6 @@ _SPEC_OF_DATA = spec_of_data(
 
 ledare_block(
     name = "power_switch",
-    srcs = [],
     guideline_declines = unbutted(
         {},
         _UNBUTTED,

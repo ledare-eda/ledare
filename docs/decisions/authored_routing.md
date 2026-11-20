@@ -5311,7 +5311,7 @@ stage's `p().rail_width == None or p().rail_width > 0`); a schema of the front
 end's own (the real descriptors type the parameters as Python reads them); the
 fields of a message that may be unset read only where it is marked
 `LEGACY_REQUIRED`, as the format had until step 6 of
-proposals/schematic_format.md (the double tail's dummy switches are such a
+proposals/done/schematic_format.md (the double tail's dummy switches are such a
 message, which its schematic reads where it is set); those fields read as their
 defaults where it is unset, as Python reads them (a formula would read a ratio
 of 0/0 where nothing is stated, and no test would say that it is set).

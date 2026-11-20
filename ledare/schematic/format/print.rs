@@ -1,4 +1,4 @@
-//! Printing: a [`Document`]'s canonical text (proposals/schematic_format.md,
+//! Printing: a [`Document`]'s canonical text (proposals/done/schematic_format.md,
 //! "The front end", `schi_fmt`).
 //!
 //! The document becomes a tree of calls, lists, dicts and formulas, each of

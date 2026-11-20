@@ -97,7 +97,6 @@ _SPEC_OF_DATA = spec_of_data(
 
 ledare_block(
     name = "current_mirror",
-    srcs = [],
     guideline_declines = unbutted(
         {},
         _UNBUTTED,

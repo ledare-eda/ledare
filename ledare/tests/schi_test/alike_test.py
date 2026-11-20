@@ -4,7 +4,7 @@ end, `schi_declarations`, and the finish, is the one that alike_python.py's
 `@schematic` builds, byte for byte, at two sizes on both PDKs, and so are
 the images of its nets that the finish writes beside it, as the build's
 action does, to those that the Python writes of the `@schematic`'s
-(proposals/schematic_format.md, steps 3 and 4)."""
+(proposals/done/schematic_format.md, steps 3 and 4)."""
 
 from __future__ import annotations
 

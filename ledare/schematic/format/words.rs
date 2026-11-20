@@ -1,6 +1,6 @@
 //! The words of a `.schi` file: each call's word looked up in the
 //! vocabulary's tables, the crate `schematic_words`, where a script's host
-//! states its words itself (proposals/schematic_format.md, "The words,
+//! states its words itself (proposals/done/schematic_format.md, "The words,
 //! shared"), and the format's own words beside them.
 //!
 //! A port's, a device's and an intent's word is the vocabulary's, with what

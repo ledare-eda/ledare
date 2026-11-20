@@ -1,7 +1,7 @@
 //! A drawn schematic's front end, the crate `schematic_format`: it reads a
 //! `.schi` file, a block's ports, its drawing, the part that each drawn
 //! element is and its intents, into a [`Document`], and prints a document as
-//! the format's one canonical text (proposals/schematic_format.md, "The
+//! the format's one canonical text (proposals/done/schematic_format.md, "The
 //! format", "The front end").
 //!
 //! A `.schi` file is written in Python's syntax, with none of Python's

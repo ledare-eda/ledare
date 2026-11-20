@@ -2,7 +2,9 @@
 
 A drawing is text in which elements are connected by wires. The parser
 (`ledare/schematic/parser`) finds which pin of which element is on which net;
-sizes and device types come from the function that `@schematic` decorates, not
+sizes and device types come from the parts beside the drawing, a `.schi` file's
+`parts` ([schematic_format.md, Parts](schematic_format.md#parts)) or a bench
+fixture's elements ([bench_format.md, Fixtures](bench_format.md#fixtures)), not
 the drawing.
 
 ```text

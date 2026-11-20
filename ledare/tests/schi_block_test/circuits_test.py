@@ -1,5 +1,5 @@
 """The circuits of the blocks of drawn schematics' files, as their actions
-wrote them (proposals/schematic_format.md, step 4): stage.schi's at the
+wrote them (proposals/done/schematic_format.md, step 4): stage.schi's at the
 parameters of :stage, of :second_stage, which shares the file, and of the
 variant :stage_long, each the stage's transistor and load on the nets that
 the drawing gives them, each its own module; and :chain's, which holds the

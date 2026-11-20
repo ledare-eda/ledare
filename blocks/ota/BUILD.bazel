@@ -300,7 +300,6 @@ _TYPES = [
 
 ledare_block(
     name = "ota",
-    srcs = [],
     guideline_declines = far_sources(
         unbutted(
             _SINGLE_CUT_DECLINES["ota"],
@@ -428,7 +427,6 @@ _LOAD_GATES = "x has no pin, so its node is its other terminals, M1's drains and
 # cross-coupled quads), with the base's schematic and bench.
 ledare_block(
     name = "ota_low_offset",
-    srcs = [],
     guideline_declines = far_sources(
         unbutted(
             _SINGLE_CUT_DECLINES["ota_low_offset"],

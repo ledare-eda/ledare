@@ -1885,7 +1885,7 @@ def _library(name, package, visibility, unfinished, spec = True, unsimulated = {
 
 def ledare_block(
         name,
-        srcs,
+        srcs = [],
         generator = None,
         schematic = None,
         parameters_type = None,
@@ -2410,9 +2410,10 @@ def ledare_block(
       srcs: The block's own Python files: its spec, unless it is data, and
         its generator, bench and layout generator unless another block's
         library in `deps` provides them, but those of its layout's code
-        (`layout_py_srcs`); none for a block of another's generator and a
-        spec of data. Each file is in one block's `srcs` or
-        `layout_py_srcs`.
+        (`layout_py_srcs`); none, the default, for a block with no Python
+        of its own but its layout's, as one whose schematic, bench and spec
+        are files, or of another's generator and a spec of data. Each file
+        is in one block's `srcs` or `layout_py_srcs`.
       generator: The schematic generator of Python's, as "module:function",
         where module is a file in this package without ".py"; or None for
         a block whose schematic is a file (`schematic`). A block states one of the two,
@@ -2849,7 +2850,7 @@ def ledare_block(
     # the block's code holds in place of a generator of its own, with the
     # generator of a schematic file and the programs that it runs, its front
     # end's and the finish's (proposals/done/procedural_schematics.md, "The
-    # generated module", "The switch"; proposals/schematic_format.md, "The
+    # generated module", "The switch"; proposals/done/schematic_format.md, "The
     # build"). The file's target, which the first block of the package that
     # names the file makes and a later one depends on, with a descriptor set
     # of its own, `<stem>_schematic_descriptors`, which reaches no block's

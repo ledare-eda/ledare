@@ -2,7 +2,7 @@
 `<name>.star`, or a drawn schematic's, `<name>.schi`, for the Python that
 imports one: the layout, bench and tests of each block that names the file
 (proposals/done/procedural_schematics.md, "The generated module";
-proposals/schematic_format.md, "The build").
+proposals/done/schematic_format.md, "The build").
 
 The module is the file's path without its extension, `/` as `.`,
 `blocks.cdac.cdac`, and holds a `ScriptGenerator` under the file's name,
