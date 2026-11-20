@@ -11,9 +11,10 @@
 //! lowering fills the gap between two shapes of one net ...", hold them.
 //! The graph is graph.proto's messages; its mappings keep their order of
 //! insertion (`exact::Ordered`), by which a refusal names the first node or
-//! object that it meets. A rail's height, which a segment that continues it
-//! takes as its width, is exact past 64 bits until the segment carries it,
-//! where one past them is refused, as no message carries such a width.
+//! object that it meets. How far a rail is across its length, which a
+//! segment that continues it takes as its width, is exact past 64 bits
+//! until the segment carries it, where one past them is refused, as no
+//! message carries such a width.
 
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -705,19 +706,25 @@ fn nets(
 }
 
 /// Where a segment that continues a rail ends: the rail that it continues,
-/// which way, how tall the rail is and its layer.
+/// which way, how far across its length the rail is and its layer.
 type End = (String, &'static str, i128, String);
 
-/// `graph` with each segment that continues a tap row's rail
-/// (`Segment.continues`) as wide as the rail is tall, and those segments,
-/// each with the rail's source: from a pin of the rail, or on from the end
-/// of a segment that continues it, the same way, on the rail's layer;
-/// refused where a segment continues what is no rail, across it, on
-/// another layer, from no pin of one nor the end of a continuing segment,
-/// or another way than that segment, where two continue it from one
-/// point, where it is wide otherwise than the rail is tall, or the rail an
-/// odd number of grid steps tall; and where the rail is taller than a
-/// wire's width holds in its 64 bits, which no message carries.
+/// `graph` with each segment that continues a rail (`Segment.continues`),
+/// a tap row's or a row of cells' rail pin (`Rows::rails`), as wide as the
+/// rail is across its length (`lowered_rows::across`), and those
+/// segments, each with the rail's source: from a pin of the rail, along
+/// it, left or right where it lies across, up or down where it stands
+/// upright, as a cell's rail pin does after a quarter turn, or on from the
+/// end of a segment that continues it, the same way, on the rail's layer;
+/// refused first where a pin of a rail is other metal than the rail's, on
+/// another layer or net or at another place, which every reader of a
+/// rail's pin would take as the rail; then where a segment continues what
+/// is no rail, across it, on another layer, from no pin of one nor the end
+/// of a continuing segment, or another way than that segment, where two
+/// continue it from one point, where it is wide otherwise than the rail is
+/// across, or the rail an odd number of grid steps across, where the rail
+/// is wider across than a wire's width holds in its 64 bits, which no
+/// message carries, and where it is under half as long as it is across.
 fn continuing(
     request: &Request,
     graph: &Graph,
@@ -725,19 +732,41 @@ fn continuing(
     terminals: &Ordered<String, Shape>,
     tech: &Tech,
 ) -> Result<(Graph, Ordered<String, String>), Error> {
-    let rails: HashSet<&str> = request
+    // Each rail's source, its contact, and whether it stands upright.
+    let rails: HashMap<&str, (&lowered_rows::Contact, bool)> = request
         .placed
         .native_rows
         .iter()
-        .flat_map(|native| &native.rows)
-        .filter_map(|r| r.rail.as_ref().map(|c| c.name.as_str()))
+        .flat_map(|native| native.rails())
+        .map(|(c, upright)| (c.name.as_str(), (c, upright)))
         .collect();
+    // A pin of a rail lands on the rail's metal, which everything that
+    // takes a rail's pin as the rail reads: its terminal is the rail's.
+    for (name, n) in nodes.iter() {
+        let Some(Kind::Pin(pin)) = &n.kind else {
+            continue;
+        };
+        let (Some((rail, _)), Some(terminal)) =
+            (rails.get(pin.source.as_str()), terminals.get(name))
+        else {
+            continue;
+        };
+        let (own, theirs) = (&rail.shape, terminal);
+        if (&own.layer, &own.net, own.rect) != (&theirs.layer, &theirs.net, theirs.rect) {
+            return Err(Error::Layout(format!(
+                "{name}: a pin of {}, a rail of {} on {} at {}, but its pin is of {} on {} at {}: \
+                 a rail's pin is the rail's metal",
+                pin.source, own.net, own.layer, own.rect, theirs.net, theirs.layer, theirs.rect
+            )));
+        }
+    }
     let mut found: Ordered<String, String> = Ordered::new();
     let mut widths: HashMap<String, i128> = HashMap::new();
+    // How long the rail is that each segment from a pin of one continues.
+    let mut alongs: HashMap<String, i128> = HashMap::new();
     // Where each continuing segment ends.
     let mut ends: HashMap<String, End> = HashMap::new();
     let marked: Vec<&Segment> = graph.segments.iter().filter(|s| s.continues).collect();
-    let height = |shape: &Shape| i128::from(shape.rect.y1) - i128::from(shape.rect.y0);
     for &s in &marked {
         let Some(Kind::Pin(pin)) = nodes.get(&s.start).and_then(|n| n.kind.as_ref()) else {
             continue;
@@ -745,19 +774,24 @@ fn continuing(
         let Some(rail) = terminals.get(&s.start) else {
             continue;
         };
-        if !rails.contains(pin.source.as_str()) {
+        let Some(&(_, upright)) = rails.get(pin.source.as_str()) else {
             return Err(Error::Layout(format!(
-                "{}: continues {}, which is no tap row's rail: only a rail is continued, on \
-                 to the cell's edge",
+                "{}: continues {}, which is no rail, a tap row's or a cell's pin that spans the \
+                 cell: only a rail is continued, on to the cell's edge",
                 s.name, pin.source
             )));
-        }
-        if !horizontal(s) {
+        };
+        if horizontal(s) == upright {
             return Err(Error::Layout(format!(
-                "{}: continues {} {}, across it: a rail is continued along it, left or right",
+                "{}: continues {} {}, across it: a rail is continued along it, {}",
                 s.name,
                 pin.source,
-                direction(s)
+                direction(s),
+                if upright {
+                    "up or down"
+                } else {
+                    "left or right"
+                }
             )));
         }
         if s.layer != rail.layer {
@@ -766,16 +800,13 @@ fn continuing(
                 s.name, pin.source, rail.layer, s.layer
             )));
         }
+        let across = lowered_rows::across(&rail.rect, upright);
+        alongs.insert(s.name.clone(), lowered_rows::across(&rail.rect, !upright));
         found.insert(s.name.clone(), pin.source.clone());
-        widths.insert(s.name.clone(), height(rail));
+        widths.insert(s.name.clone(), across);
         ends.insert(
             s.end.clone(),
-            (
-                pin.source.clone(),
-                direction(s),
-                height(rail),
-                rail.layer.clone(),
-            ),
+            (pin.source.clone(), direction(s), across, rail.layer.clone()),
         );
     }
     let mut pending: Vec<&Segment> = marked
@@ -850,8 +881,8 @@ fn continuing(
                 um(i128::from(s.width))
             )));
         }
-        // `wide` of the segment as wide as the rail, which is no 0: the
-        // height of a rectangle that isn't empty.
+        // `wide` of the segment as wide as the rail, which is no 0: a side
+        // of a rectangle that isn't empty.
         if -floor_div_wide(-across, step) * step != across {
             return Err(Error::Layout(format!(
                 "{}: continues {source}, which is {} um across it, an odd number of grid \
@@ -868,6 +899,20 @@ fn continuing(
                 um(across)
             )));
         };
+        // The wire starts half its width within one end of the rail
+        // (`graph_rows::anchors`), which a rail under half as long as it is
+        // across doesn't reach.
+        if let Some(&along) = alongs.get(s.name.as_str())
+            && 2 * along < across
+        {
+            return Err(Error::Layout(format!(
+                "{}: continues {source}, which is {} um long, under half as far as it is \
+                 across, {} um: a wire as wide would start past its other end",
+                s.name,
+                um(along),
+                um(across)
+            )));
+        }
         segments.push(Segment { width, ..s.clone() });
     }
     Ok((
@@ -1043,8 +1088,9 @@ fn pieces(shapes: &[Shape]) -> Vec<usize> {
     first
 }
 
-/// What [`held`] reads (`holding`): the vias at a pin of a rail or of a
-/// resistor row's terminal, whatever their pads, with the rail's or the
+/// What [`held`] reads (`holding`): the vias at a pin of a rail, a tap
+/// row's or a row of cells' rail pin (`Rows::rails`), or of a passive
+/// row's or a cell's terminal, whatever their pads, with the rail's or the
 /// terminal's source and layer; and the vias that a wire continuing a rail
 /// ends at, with the rail's source, its layer and the half width within
 /// which the wire covers a pad centred on its end.
@@ -1063,11 +1109,9 @@ pub fn holding(
     let mut rails: Ordered<String, String> = Ordered::new();
     let mut holding: Ordered<String, String> = Ordered::new();
     if let Some(native) = native {
-        for r in &native.rows {
-            if let Some(rail) = &r.rail {
-                rails.insert(rail.name.clone(), rail.shape.layer.clone());
-                holding.insert(rail.name.clone(), rail.shape.layer.clone());
-            }
+        for (rail, _) in native.rails() {
+            rails.insert(rail.name.clone(), rail.shape.layer.clone());
+            holding.insert(rail.name.clone(), rail.shape.layer.clone());
         }
         for r in &native.rows {
             for c in &r.contacts {
@@ -1120,13 +1164,14 @@ pub fn holding(
     (found, covered)
 }
 
-/// The vias whose pad on a tap row's rail's layer is the rail's metal,
-/// wherever the via stands along it, each with the rail's source and that
-/// layer (`held`): a via at a pin of the rail, and a via that a wire
-/// continuing the rail ends at, whose pad that wire covers, centred on its
-/// end, within its width across and the half width that it reaches past
-/// its end along; so is a via at a pin of a resistor row's terminal.
-/// `sources` are the graph's pins' sources.
+/// The vias whose pad on a rail's layer is the rail's metal, a tap row's
+/// rail or a row of cells' rail pin, wherever the via stands along it,
+/// each with the rail's source and that layer (`held`): a via at a pin of
+/// the rail, and a via that a wire continuing the rail ends at, whose pad
+/// that wire covers, centred on its end, within its width across and the
+/// half width that it reaches past its end along; so is a via at a pin of
+/// a passive row's or a cell's terminal. `sources` are the graph's pins'
+/// sources.
 pub fn held(
     request: &Request,
     graph: &Graph,

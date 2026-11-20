@@ -1072,3 +1072,151 @@ fn a_cell_s_shapes_on_what_it_leaves_open_keep_their_own_space() {
     let stated: BTreeSet<String> = ["m4"].map(String::from).into();
     assert!(!open_layers(&sky, &stated).contains("via3"));
 }
+
+#[test]
+fn the_bound_keeps_what_any_rule_asks_of_a_layer_that_its_cells_fill_at_its_edge() {
+    // The bound keeps, on each metal that its cells fill, the seam's space
+    // of that layer against itself (`seams::space`), whatever the metal's
+    // width, less how far within the bound the metal comes nearest an edge.
+    // wide's cell on sky130A: its m2 pad of `a`, 600 by 200 nm, flush with
+    // the cell's left and top edges, asks m2's largest space, its wide
+    // metal's, 280 nm, though it is narrow, where m2's drawn space is 140.
+    // As drawn, wide leaves m3 and m4 open, so the bound asks nothing of
+    // them. Filled, as where the cell states no open layers, its m3 plate,
+    // 4 um wide and flush with the left and bottom edges, asks m3's
+    // largest, its wide metal's, 400 nm, the row drawing no MIM top plate;
+    // its m4 pad, 900 nm within the bottom and left edges, asks 400 - 900,
+    // nothing.
+    let sky = tech("sky130A");
+    let m2 = sky.layer("m2").expect("m2");
+    let m3 = sky.layer("m3").expect("m3");
+    let modules = cell_modules();
+    let instances = top_instances(&modules);
+    let mut cells = libraries("sky130A");
+    let place = |cells: &BTreeMap<String, Library>, turned: &[(&str, i64)]| {
+        let children = Children {
+            instances: &instances,
+            cells,
+            modules: &modules,
+        };
+        drawn(
+            &sky,
+            LeastRows::default(),
+            &children,
+            &row(&["X4"], &[], turned),
+        )
+        .expect("placed")
+    };
+    assert!(m2.wide_space_nm > m2.min_space_nm && m3.wide_space_nm > m3.min_space_nm);
+    assert_eq!(
+        place(&cells, &[]).bound_spaces,
+        [("m2".to_string(), m2.wide_space_nm)]
+    );
+    let wide = cells.get_mut("wide").expect("wide");
+    let Some(cell::Body::Geometry(geometry)) = &mut wide.cells[0].body else {
+        panic!("wide's geometry");
+    };
+    geometry.open_layers.clear();
+    let found = place(&cells, &[]);
+    assert_eq!(
+        found.bound_spaces,
+        [
+            ("m2".to_string(), m2.wide_space_nm),
+            ("m3".to_string(), m3.wide_space_nm)
+        ]
+    );
+    // Turned a half, the plate and the pad stand flush with the other
+    // edges, and ask the same.
+    assert_eq!(
+        place(&cells, &[("X4", 180)]).bound_spaces,
+        found.bound_spaces
+    );
+}
+
+#[test]
+fn the_bound_keeps_a_wide_plates_space_where_only_its_stub_reaches_the_edge() {
+    // On gf180mcuD, wide's cell drawn again, filling every layer: an m5
+    // plate 12 um square, inset 1 um from the cell's edges, which two m1
+    // strips along its bottom and top set, and a 1 um stub of the plate
+    // reaching its left edge. The stub is 1 um wide, but the seam's space
+    // of m5 against itself is the largest that any rule asks there, MT.2b's
+    // for wide metal, 600 nm, whatever the width (`seams::space`), as the
+    // decks hold the stub of a wide plate wide: so the bound keeps 600 on
+    // m5, from the stub at its edge. Without the stub the plate, 1 um
+    // within, asks 600 - 1000 there, nothing. A plate 13.8 um square inset
+    // 100 nm asks 600 - 100, 500 nm: less than m5's drawn space, 510, but
+    // more than the least that an order keeps a narrow m5 wire from the
+    // bound, m5's least space, 460 (`spacing::layer_space`), so the bound
+    // keeps it; at 460 the wire would stand 560 nm from the plate, under
+    // MT.2b's 600. The m1 strips, flush with the bottom and top, ask m1's
+    // largest, its wide metal's, 300 nm, past its least space, 230.
+    use cell_rust_proto::ledare::{Rect as Box_, Shape as Drawn_};
+    let gf = tech("gf180mcuD");
+    let m1 = gf.layer("m1").expect("m1");
+    let m5 = gf.layer("m5").expect("m5");
+    let modules = cell_modules();
+    let instances = top_instances(&modules);
+    let shape = |layer: &str, r: (i64, i64, i64, i64)| Drawn_ {
+        layer: layer.into(),
+        net: "y".into(),
+        rect: buffa::MessageField::some(Box_ {
+            x0: r.0,
+            y0: r.1,
+            x1: r.2,
+            y1: r.3,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let drawn_with = |plate: (i64, i64, i64, i64), stub: bool| {
+        let mut cells = libraries("gf180mcuD");
+        let wide = cells.get_mut("wide").expect("wide");
+        let Some(cell::Body::Geometry(geometry)) = &mut wide.cells[0].body else {
+            panic!("wide's geometry");
+        };
+        geometry.open_layers.clear();
+        geometry.shapes = vec![
+            shape("m1", (0, 0, 14000, 100)),
+            shape("m1", (0, 13900, 14000, 14000)),
+            shape("m5", plate),
+        ];
+        if stub {
+            geometry.shapes.push(shape("m5", (0, 6000, 1000, 7000)));
+        }
+        let children = Children {
+            instances: &instances,
+            cells: &cells,
+            modules: &modules,
+        };
+        drawn(
+            &gf,
+            LeastRows::default(),
+            &children,
+            &row(&["X4"], &[], &[]),
+        )
+        .expect("placed")
+    };
+    let least = LeastRows::default();
+    assert_eq!((m1.wide_space_nm, m1.min_space_nm), (300, 230));
+    assert_eq!(
+        (
+            m5.wide_space_nm,
+            m5.min_space_nm,
+            gf.drawn_space("m5", None, least).expect("m5's")
+        ),
+        (600, 460, 510)
+    );
+    let plate = (1000, 1000, 13000, 13000);
+    assert_eq!(
+        drawn_with(plate, true).bound_spaces,
+        [("m1".to_string(), 300), ("m5".to_string(), 600)]
+    );
+    assert_eq!(
+        drawn_with(plate, false).bound_spaces,
+        [("m1".to_string(), 300)]
+    );
+    assert_eq!(
+        drawn_with((100, 100, 13900, 13900), false).bound_spaces,
+        [("m1".to_string(), 300), ("m5".to_string(), 500)]
+    );
+}

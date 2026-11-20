@@ -66,14 +66,16 @@ pub struct Children<'a> {
 }
 
 /// A placed cell's pin: its port, its metal where the row puts it on the
-/// layout's net that the instance joins the port to, and whether it is a
-/// rail, spanning the cell from its left edge to its right in the cell's
-/// own coordinates.
+/// layout's net that the instance joins the port to, whether it is a rail,
+/// spanning the cell from its left edge to its right in the cell's own
+/// coordinates, and whether that rail runs bottom to top where the row puts
+/// it, after a quarter turn (`upright`), whatever its metal's shape.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pin {
     pub port: String,
     pub shape: Shape,
     pub rail: bool,
+    pub upright: bool,
 }
 
 /// A placed cell's shape on a layer that it leaves open, where the row puts
@@ -133,12 +135,15 @@ impl Placed {
     }
 }
 
-/// A row of cells as placed: its cells, left to right, and every shape of
-/// theirs, at every depth, on the layout's nets as [`Placed::open`]'s are.
+/// A row of cells as placed: its cells, left to right, every shape of
+/// theirs, at every depth, on the layout's nets as [`Placed::open`]'s are,
+/// and the spaces that its bound keeps from other shapes, by metal
+/// ([`bound_spaces`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Drawn {
     pub cells: Vec<Placed>,
     pub shapes: Vec<Shape>,
+    pub bound_spaces: Vec<(String, i64)>,
 }
 
 impl Drawn {
@@ -147,6 +152,7 @@ impl Drawn {
         Drawn {
             cells: self.cells.iter().map(|c| c.moved(dx, dy)).collect(),
             shapes: self.shapes.iter().map(|s| moved(s, dx, dy)).collect(),
+            bound_spaces: self.bound_spaces.clone(),
         }
     }
 
@@ -712,6 +718,9 @@ pub fn drawn(
     }
     let mut cells: Vec<Placed> = Vec::with_capacity(names.len());
     let mut shapes: Vec<Shape> = Vec::new();
+    // Each cell's metal on a layer that it fills, with the space that other
+    // shapes keep from it.
+    let mut filled: Vec<Shape> = Vec::new();
     let mut right: Option<i64> = None;
     for name in &names {
         let own = own(tech, children, name).map_err(refused)?;
@@ -776,6 +785,12 @@ pub fn drawn(
                 .max()
                 .unwrap_or(0)
         };
+        filled.extend(
+            placed
+                .iter()
+                .filter(|s| tech.is_metal(&s.layer) && !opened.contains(&s.layer))
+                .cloned(),
+        );
         let open = placed
             .iter()
             .zip(&obstacles)
@@ -786,13 +801,20 @@ pub fn drawn(
                 space: o.space.max(*wide).max(bottom(&s.layer)),
             })
             .collect();
+        // A quarter turn stands a rail that runs left to right upright; a
+        // mirror, about x, keeps its way.
+        let quarter = transform.rotation % 180 == 90;
         let pins = own
             .pins
             .iter()
-            .map(|(port, s)| Pin {
-                port: port.clone(),
-                shape: Shape::new(&s.layer, transform.rect(&s.rect), &s.net),
-                rail: s.rect.x0 == own.bbox.x0 && s.rect.x1 == own.bbox.x1,
+            .map(|(port, s)| {
+                let rail = s.rect.x0 == own.bbox.x0 && s.rect.x1 == own.bbox.x1;
+                Pin {
+                    port: port.clone(),
+                    shape: Shape::new(&s.layer, transform.rect(&s.rect), &s.net),
+                    rail,
+                    upright: rail && quarter,
+                }
             })
             .collect();
         shapes.extend(placed);
@@ -806,10 +828,61 @@ pub fn drawn(
             opened,
         });
     }
-    let row = Drawn { cells, shapes };
-    let bbox = row.bbox()?;
+    let bbox = devices::bounding(cells.iter().map(|c| c.bbox))?;
+    let drawn: BTreeSet<&str> = shapes.iter().map(|s| s.layer.as_str()).collect();
+    let bound_spaces = bound_spaces(tech, least, &filled, &drawn, &bbox)?;
+    let row = Drawn {
+        cells,
+        shapes,
+        bound_spaces,
+    };
     let dx = -tech.snap_down(devices::floor(bbox.x0 + bbox.x1, 2)?)?;
     Ok(row.moved(dx, 0))
+}
+
+/// The spaces that a row of cells' bound, `bbox`, keeps from other shapes on
+/// the metals that its cells fill, by layer, sorted (`bound_spaces`): on
+/// each, the seam's space between that layer and itself
+/// ([`seams::space`]), the largest that any rule asks of the layer against
+/// itself, whatever widths, nets or merging, with `drawn` the layers that
+/// the row's cells draw, which a route on the layer faces as a cell beside
+/// the row would, less how far within the bound the cells' metal there
+/// (`filled`) comes nearest an edge, so that a route outside the bound
+/// keeps from that metal what any rule may ask of it, a stub of a wide
+/// plate too; and none on a layer where that is no more than the least
+/// that an order keeps a shape of the layer from a bound that stands for
+/// it, the space between the layer and itself (`spacing::layer_space`, its
+/// least space, not its drawn space, as no relaxed space holds against a
+/// bound, which has no layer of its own). What the table
+/// asks between two layers, or of a cut, which the bound's spaces can't
+/// hold (`Object.spaces` holds a space on a metal alone), the orders keep
+/// by the rules' spaces between the layers (`spacing::layer_space`).
+fn bound_spaces(
+    tech: &Tech,
+    least: LeastRows,
+    filled: &[Shape],
+    drawn: &BTreeSet<&str>,
+    bbox: &Rect,
+) -> Result<Vec<(String, i64)>> {
+    let mut nearest: BTreeMap<&str, i64> = BTreeMap::new();
+    for s in filled {
+        let r = &s.rect;
+        let within = (r.x0 - bbox.x0)
+            .min(bbox.x1 - r.x1)
+            .min(r.y0 - bbox.y0)
+            .min(bbox.y1 - r.y1)
+            .max(0);
+        let at = nearest.entry(s.layer.as_str()).or_insert(within);
+        *at = (*at).min(within);
+    }
+    let mut found = Vec::new();
+    for (layer, within) in nearest {
+        let asked = seams::space(tech, least, layer, layer, drawn)?.saturating_sub(within);
+        if asked > spacing::layer_space(tech, layer, layer)? {
+            found.push((layer.to_string(), asked));
+        }
+    }
+    Ok(found)
 }
 
 /// The layers that a row of cells' bound stands for (`row.<name>`), sorted:

@@ -269,6 +269,9 @@ pub struct Contact {
     pub kind: &'static str,
     pub up: Option<bool>,
     pub matched: bool,
+    /// Whether it is a rail that runs bottom to top, a cell's rail pin
+    /// after a quarter turn (`instances::Pin::upright`).
+    pub upright: bool,
 }
 
 impl Contact {
@@ -1235,6 +1238,7 @@ fn passive_row(
                     kind: "rail",
                     up: None,
                     matched: false,
+                    upright: false,
                 });
             }
             continue;
@@ -1246,6 +1250,7 @@ fn passive_row(
             kind: "terminal",
             up: None,
             matched: t.matched,
+            upright: false,
         });
     }
     if rail.is_none() != matches!(declaration, Native::Capacitors(_)) {
@@ -1353,6 +1358,7 @@ fn instance_row(
                 kind: if pin.rail { "rail" } else { "terminal" },
                 up: None,
                 matched: false,
+                upright: pin.upright,
             });
         }
     }
@@ -1371,6 +1377,11 @@ fn instance_row(
         records.no_layers.insert(bound_name.clone());
     }
     records.object_layers.insert(&bound_name, layers);
+    if !drawn.bound_spaces.is_empty() {
+        records
+            .object_spaces
+            .insert(&bound_name, drawn.bound_spaces.clone());
+    }
     let mut metal = Vec::new();
     for cell in &drawn.cells {
         for (k, open) in cell.open.iter().enumerate() {
@@ -2335,6 +2346,7 @@ fn place_frame(
                 kind: terminal.side,
                 up: Some(terminal.strap.cy() > drawn.active.cy()),
                 matched: terminal.matched,
+                upright: false,
             };
             records.pins.insert(&key, contact.shape.clone());
             records.objects.insert(&contact.obstacle(), support);
@@ -2352,6 +2364,7 @@ fn place_frame(
                 kind: "rail",
                 up: None,
                 matched: false,
+                upright: false,
             };
             records.pins.insert(&key, contact.shape.clone());
             records.objects.insert(&contact.obstacle(), r);

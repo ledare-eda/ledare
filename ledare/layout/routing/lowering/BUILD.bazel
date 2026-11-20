@@ -198,14 +198,17 @@ py_test(
 )
 
 # The lowering's rows through their message (rows/placed.proto) and back,
-# on the rows that every picture fixture places, on both PDKs, and on a
-# message written by hand (testdata/rows.txtpb); and the messages that no
-# rows give, refused (message_edits.py).
+# on the rows that every picture fixture places, on both PDKs, and on
+# messages written by hand (testdata/rows.txtpb, cells.txtpb); and the
+# messages that no rows give, refused (message_edits.py).
 py_test(
     name = "rows_messages_test",
     size = "small",
     srcs = ["rows_messages_test.py"],
-    data = ["testdata/rows.txtpb"],
+    data = [
+        "testdata/cells.txtpb",
+        "testdata/rows.txtpb",
+    ],
     deps = [
         ":lowering",
         ":message_edits",
@@ -1337,6 +1340,7 @@ rust_library(
     deps = [
         ":exact_rust",
         ":graph_rows_rust",
+        ":lowered_rows_rust",
         ":placing_rust",
         ":shapes_rust",
         "//ledare/circuit:circuit_rust_proto",
@@ -1391,9 +1395,11 @@ native_clippy(
 )
 
 # The data that the tests of the passes, the reading and its checks read:
-# the hand-written drawing request, rows and room's request, and the PDKs'
-# descriptors, by their places in the runfiles (request_testing.rs).
+# the hand-written drawing request, rows, row of cells and room's request,
+# and the PDKs' descriptors, by their places in the runfiles
+# (request_testing.rs).
 _REQUEST_TESTING_DATA = [
+    ":cells_binpb",
     ":drawing_binpb",
     ":room_request_binpb",
     ":rows_binpb",
@@ -1402,6 +1408,7 @@ _REQUEST_TESTING_DATA = [
 ]
 
 _REQUEST_TESTING_ENV = {
+    "CELLS": "$(rlocationpath :cells_binpb)",
     "DRAWING": "$(rlocationpath :drawing_binpb)",
     "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
     "ROOM_REQUEST": "$(rlocationpath :room_request_binpb)",
@@ -2516,6 +2523,7 @@ rust_library(
         ":cuts_rust",
         ":exact_rust",
         ":graph_rows_rust",
+        ":lowered_rows_rust",
         ":metric_rust",
         ":open_orders_rust",
         ":placing_rust",
@@ -2943,6 +2951,18 @@ rust_library(
         "@crates//:buffa",
         "@crates//:num-bigint",
     ],
+)
+
+# testdata/cells.txtpb, a row of cells with a rail pin as drawn and one
+# turned a quarter, for the tests of the lowering's rails continued and its
+# orders against a cell's shapes.
+binary_proto(
+    name = "cells_binpb",
+    testonly = True,
+    src = "testdata/cells.txtpb",
+    out = "cells.binpb",
+    compiler = ":lowering_compiler",
+    message = "ledare.layout.rows.placed_pb2.Rows",
 )
 
 # testdata/rows.txtpb, room_request.txtpb, room.txtpb, drawn.txtpb and

@@ -12,7 +12,6 @@ use std::fmt;
 
 use circuit_rust_proto::ledare::Module;
 use exact::{Ordered, floor_div_wide};
-use geometry::Rect;
 use graph_rust_proto::ledare::routing::{Graph, Segment, Via, Width};
 use python_format::{format_g, repr, true_divide};
 use shapes::Shape;
@@ -269,9 +268,12 @@ pub fn named(widths: &[Width], net: &str) -> String {
 pub use placing::Region;
 
 /// The regions about `via`'s point that its cuts fill with arrays, by cut:
-/// where segments of a stated width meet it (`arrays`). `around` gives, by
-/// cut, the enclosures of the first via above a matched device's metal
-/// (`matched_vias`).
+/// where segments of a stated width meet it (`arrays`), held within the
+/// rail that it stands at, one of `rails`' pins, both ways: across it, as
+/// far as the rail is across, and along it, as far as the rail is long, as
+/// a short rail pin of a cell's is, so that the pads that the cuts get
+/// fit the pin's window. `around` gives, by cut, the enclosures of the
+/// first via above a matched device's metal (`matched_vias`).
 #[allow(clippy::too_many_arguments)]
 pub fn arrays(
     tech: &Tech,
@@ -319,7 +321,6 @@ pub fn arrays(
         }
         // In i128, as a width of 64 bits with its margins passes them, and
         // the region's half may too.
-        let height = |r: &Rect| i128::from(r.y1) - i128::from(r.y0);
         let mut side = i128::from(
             here.iter()
                 .map(|s| s.width)
@@ -329,13 +330,19 @@ pub fn arrays(
         let mut across = side;
         let at = via.at.as_ref().and_then(|at| terminals.get(at));
         let at_here = at.filter(|at| at.layer == low || at.layer == high);
+        // As wide as the wires, but within the rail, which holds the
+        // pads, both ways: across it, as far as it is across, in y where it
+        // lies across and in x where it stands upright, and along it, as
+        // far as it is long.
+        let held = |side: &mut i128, across: &mut i128, at: &Shape| {
+            *side = (*side).min(i128::from(at.rect.x1) - i128::from(at.rect.x0));
+            *across = (*across).min(i128::from(at.rect.y1) - i128::from(at.rect.y0));
+        };
         if let Some(at) = at_here {
             if !rails.contains(via.at.as_ref().expect("its terminal")) {
                 continue;
             }
-            // Along the rail, as wide as the wires; across it, as tall as
-            // the rail, which holds the pads.
-            across = across.min(height(&at.rect));
+            held(&mut side, &mut across, at);
         }
         if let Some(track) = track.filter(|_| via.on.as_option().is_some() && low == via.bottom) {
             match &track.run {
@@ -364,7 +371,7 @@ pub fn arrays(
             across += 2 * excess;
             if let Some(at) = at_here {
                 // A rail's metal holds the pads across it.
-                across = across.min(height(&at.rect));
+                held(&mut side, &mut across, at);
             }
         }
         let half = |v: i128| floor_div_wide(v, 2);

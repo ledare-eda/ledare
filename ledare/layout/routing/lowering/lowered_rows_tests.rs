@@ -17,6 +17,7 @@ fn contact(name: &str, matched: bool) -> Contact {
         kind: Kind::Sd,
         up: Some(true),
         matched,
+        upright: false,
     }
 }
 
@@ -86,6 +87,68 @@ fn the_matched_pins_are_the_matched_contacts() {
     );
     assert_eq!(given.rows[0].obstacle(), "row.upper");
     assert_eq!(given.rows[0].contacts[1].obstacle(), "native.b");
+}
+
+#[test]
+fn the_rails_are_each_tap_rows_and_each_rail_pin_of_a_row_of_cells() {
+    // A tap row's rail, which lies across whatever its contact or its
+    // metal's shape, then a row of cells: X1's vss pin spans it (a rail)
+    // along its bottom, its a pin doesn't (a terminal); X2's vss, turned a
+    // quarter, stands upright as its contact says, square as its metal
+    // is; X3's, as drawn, lies across, though its metal is taller than it
+    // is wide, as in a narrow cell. A transistor row's contacts are no
+    // rails.
+    let of = |name: &str, kind: Kind, rect: Rect, upright: bool| Contact {
+        kind,
+        up: None,
+        shape: Shape::new("m1", rect, "vss"),
+        region: rect,
+        upright,
+        ..contact(name, false)
+    };
+    let mut tap = row("tap", "", vec![contact("tap.a", false)]);
+    tap.rail = Some(of("tap.rail", Kind::Rail, Rect::new(0, 0, 100, 1000), true));
+    let cells = row(
+        "cells",
+        "",
+        vec![
+            of(
+                "cells.X1.vss",
+                Kind::Rail,
+                Rect::new(0, 0, 4000, 340),
+                false,
+            ),
+            of(
+                "cells.X1.a",
+                Kind::Terminal,
+                Rect::new(0, 0, 100, 400),
+                false,
+            ),
+            of(
+                "cells.X2.vss",
+                Kind::Rail,
+                Rect::new(4660, 0, 5000, 340),
+                true,
+            ),
+            of(
+                "cells.X3.vss",
+                Kind::Rail,
+                Rect::new(0, 0, 1000, 1400),
+                false,
+            ),
+        ],
+    );
+    let given = rows(vec![tap, cells], Vec::new(), Vec::new(), Vec::new(), None);
+    let found: Vec<(&str, bool)> = given.rails().map(|(c, up)| (c.name.as_str(), up)).collect();
+    assert_eq!(
+        found,
+        [
+            ("tap.rail", false),
+            ("cells.X1.vss", false),
+            ("cells.X2.vss", true),
+            ("cells.X3.vss", false)
+        ]
+    );
 }
 
 #[test]

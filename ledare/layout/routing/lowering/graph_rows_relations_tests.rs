@@ -464,6 +464,77 @@ fn rails_and_exports_anchor_their_ends() {
 }
 
 #[test]
+fn a_cells_rail_pin_anchors_its_continuation_at_its_own_end_turned_or_not() {
+    // The row of cells (testdata/cells.txtpb): X1's vss rail pin lies
+    // across, -5000 to -1000 by 0 to 340; X2's, turned a quarter, stands
+    // upright, 4660 to 5000 by 0 to 4000. A wire as wide as each is across,
+    // 340, starts half that within its end, at its middle across: from
+    // X1's left end at (-4830, 170); from X2's top at (4830, 3830), and
+    // from its bottom at (4830, 170). A rail 1000 nm long and 1400 across,
+    // from 0 to 1000 and 0 to 1400, is shorter along than its wire is
+    // wide: a wire that continues it left starts half its width within the
+    // rail's right end, at x = 300, and one that continues it right within
+    // its left end, at x = 700, so that each wire's start stays flush with
+    // the end that it doesn't continue from.
+    let mut m = first("sky130A");
+    request_testing::with_cells(&mut m);
+    m.pins.push(request_testing::request_pin(
+        "short",
+        request_testing::shape("m1", "vss", request_testing::rect(0, 0, 1000, 1400)),
+    ));
+    let g = cleared(&mut m);
+    g.nodes = vec![
+        pin("r1", "cells.X1.vss"),
+        pin("r2", "cells.X2.vss"),
+        pin("r3", "cells.X2.vss"),
+        pin("r4", "short"),
+        pin("r5", "short"),
+        boundary("w", "m1", BoundarySide::LEFT),
+        boundary("w2", "m1", BoundarySide::LEFT),
+        boundary("e2", "m1", BoundarySide::RIGHT),
+        boundary("top", "m1", BoundarySide::TOP),
+        boundary("bottom", "m1", BoundarySide::BOTTOM),
+    ];
+    g.segments = vec![
+        seg("c1", "m1", "r1", "w", LEFT, 340),
+        seg("c2", "m1", "r2", "top", UP, 340),
+        seg("c3", "m1", "r3", "bottom", DOWN, 340),
+        seg("c4", "m1", "r4", "w2", LEFT, 1400),
+        seg("c5", "m1", "r5", "e2", RIGHT, 1400),
+    ];
+    let r = request(&m);
+    let nodes = nodes_of(&r);
+    let alias = ordered(nodes.iter().map(|(n, _)| (n.clone(), n.clone())).collect());
+    let runs = straight_runs(&r.graph.segments, &alias).expect("the runs");
+    let continued = ordered(vec![
+        ("c1".to_string(), "cells.X1.vss".to_string()),
+        ("c2".to_string(), "cells.X2.vss".to_string()),
+        ("c3".to_string(), "cells.X2.vss".to_string()),
+        ("c4".to_string(), "short".to_string()),
+        ("c5".to_string(), "short".to_string()),
+    ]);
+    let lines: Vec<String> = anchors(&r, &r.graph, &nodes, &terminals_of(&r), &runs, &continued)
+        .into_iter()
+        .map(|(node, axis, value, reason)| format!("{node} {axis} {value} {reason}"))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "r1 x -4830 r1: at the left end of cells.X1.vss, which c1 continues",
+            "r1 y 170 r1: at the left end of cells.X1.vss, which c1 continues",
+            "r2 x 4830 r2: at the top end of cells.X2.vss, which c2 continues",
+            "r2 y 3830 r2: at the top end of cells.X2.vss, which c2 continues",
+            "r3 x 4830 r3: at the bottom end of cells.X2.vss, which c3 continues",
+            "r3 y 170 r3: at the bottom end of cells.X2.vss, which c3 continues",
+            "r4 x 300 r4: at the left end of short, which c4 continues",
+            "r4 y 700 r4: at the left end of short, which c4 continues",
+            "r5 x 700 r5: at the right end of short, which c5 continues",
+            "r5 y 700 r5: at the right end of short, which c5 continues",
+        ]
+    );
+}
+
+#[test]
 fn a_landing_is_refused_where_the_rules_keep_its_cut_from_its_tracks() {
     let mut lines = Vec::new();
     for pdk in ["sky130A", "gf180mcuD", "gf180mcuD apart"] {
@@ -2697,6 +2768,93 @@ fn an_order_keeps_nothing_from_an_object_that_stands_for_no_layer() {
         let mut cs = constraints(&[("w.x", 2100), ("w.y", 0)]);
         graph_orders(&mut cs, &graph, &spaces, &[]).expect("the order");
         assert_eq!(cs.solve().is_ok(), no_layers, "{no_layers}");
+    }
+}
+
+#[test]
+fn an_order_keeps_a_wide_wires_space_from_a_cells_shape_and_a_bound_and_their_own() {
+    // The row of cells' shapes on m3, which its cells leave open
+    // (testdata/cells.txtpb): X1's 0.3 um wide, its own space m3's, 0.3
+    // um, and X2's 3.2 um wide, past sky130A's wide width on m3, 3.005 um,
+    // its own space the wide metal's, 0.4 um. A wire on m3 ordered right of
+    // one, pinned `gap` from its right edge, `half` either side of its
+    // point: a wire 3.2 um wide keeps its wide metal's space, 0.4 um, from
+    // X1's shape, as from a shape of its own layer, which an object of no
+    // layer of its own would not ask of it; one 0.3 um wide keeps 0.3 um
+    // from it, and 0.4 from X2's, by X2's own.
+    //
+    // And a row of cells' bound that stands for m1, m2 and m3, which its
+    // cells fill, a 3.2 um wide m3 shape flush with its right edge: the
+    // placement gives it that shape's space on m3, 0.4 um
+    // (rows/instances.rs, `bound_spaces`), which a narrow wire keeps; a
+    // bound that asks no space of its own still keeps a wide wire's, as it
+    // stands for m3.
+    let t = tech("sky130A");
+    let mut m = first("sky130A");
+    request_testing::with_cells(&mut m);
+    let mut objects = request(&m).objects.expect("the objects");
+    for (name, spaces) in [("row.filled", vec![("m3", 400)]), ("row.plain", vec![])] {
+        let mut bound = Object::of(Rect::new(-6000, 0, -1000, 4000));
+        bound.layers = ["m1", "m2", "m3"].map(String::from).to_vec();
+        for (layer, nm) in spaces {
+            bound.spaces.insert(layer.to_string(), nm);
+        }
+        objects.insert(name.to_string(), bound);
+    }
+    let none = Ordered::new();
+    let holds = |object: &str, half: i64, gap: i64| -> bool {
+        let rect = objects.get(object).expect("the cell's shape").rect;
+        let wire = at(
+            "w",
+            "w",
+            &shape("m3", (-half, -half, half, half), "vss"),
+            BTreeSet::new(),
+        );
+        let spaces = OrderSpaces {
+            tech: &t,
+            extents: ordered(vec![
+                ("w".into(), vec![wire]),
+                (
+                    object.to_string(),
+                    vec![placing::fixed(object, &Shape::new("", rect, ""))],
+                ),
+            ]),
+            own: Ordered::new(),
+            rooms: Ordered::new(),
+            widened_by: &none,
+            objects: &objects,
+            default_space: 300,
+            spaced: &Asked::default(),
+            clustered: Clusters::default(),
+            gaps: Default::default(),
+            wide: Default::default(),
+        };
+        let graph = Graph {
+            orders: vec![SpatialOrder {
+                direction: Towards::LEFT_TO_RIGHT.into(),
+                items: vec![object.into(), "w".into()],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let mut cs = constraints(&[("w.x", rect.x1 + gap + half), ("w.y", 3300)]);
+        graph_orders(&mut cs, &graph, &spaces, &[]).expect("the order");
+        cs.solve().is_ok()
+    };
+    for (object, half, gap, held) in [
+        ("metal.cells.X1.0", 1600, 350, false),
+        ("metal.cells.X1.0", 1600, 400, true),
+        ("metal.cells.X1.0", 150, 300, true),
+        ("metal.cells.X2.0", 150, 350, false),
+        ("metal.cells.X2.0", 150, 400, true),
+        ("metal.cells.X2.0", 1600, 400, true),
+        ("row.filled", 150, 350, false),
+        ("row.filled", 150, 400, true),
+        ("row.plain", 150, 300, true),
+        ("row.plain", 1600, 350, false),
+        ("row.plain", 1600, 400, true),
+    ] {
+        assert_eq!(holds(object, half, gap), held, "{object} {half} {gap}");
     }
 }
 

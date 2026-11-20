@@ -832,6 +832,7 @@ fn matched_head_and_row_contacts_enclose_the_cut_and_refuse_a_short_head() {
                 shape: head.clone(),
                 region: head.rect,
                 matched: true,
+                upright: false,
                 kind: lowered_rows::Kind::Terminal,
                 up: None,
             });
@@ -912,6 +913,7 @@ fn strap_branches_and_a_joined_rail_receive_matched_pads_on_their_lowest_metal()
                     region: shape.rect,
                     shape: shape.clone(),
                     matched: marked && (name == "strap" || joined_rail),
+                    upright: false,
                     kind: lowered_rows::Kind::Terminal,
                     up: None,
                 });

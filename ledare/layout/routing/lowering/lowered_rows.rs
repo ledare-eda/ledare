@@ -68,7 +68,9 @@ pub enum Kind {
 
 /// A row's named landing on its metal (`Contact`): its name, its metal's
 /// shape, its region, its kind, its native escape's direction (None for a
-/// rail or a terminal) and whether its metal is a matched device's.
+/// rail or a terminal), whether its metal is a matched device's, and
+/// whether it is a rail that runs bottom to top, a cell's rail pin after a
+/// quarter turn, as the placement knows from the cell's transform.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Contact {
     pub name: String,
@@ -77,12 +79,24 @@ pub struct Contact {
     pub kind: Kind,
     pub up: Option<bool>,
     pub matched: bool,
+    pub upright: bool,
 }
 
 impl Contact {
     /// The name of its supporting rectangle among the rows' objects.
     pub fn obstacle(&self) -> String {
         format!("native.{}", self.name)
+    }
+}
+
+/// How far across its length a rail whose metal is `rect` is (`across`):
+/// its width where it stands `upright`, else its height; exact past 64
+/// bits, as a rectangle's side may pass them.
+pub fn across(rect: &Rect, upright: bool) -> i128 {
+    if upright {
+        i128::from(rect.x1) - i128::from(rect.x0)
+    } else {
+        i128::from(rect.y1) - i128::from(rect.y0)
     }
 }
 
@@ -148,6 +162,24 @@ fn free(gaps: &[Gap]) -> Vec<bool> {
 }
 
 impl Rows {
+    /// The rails, in the rows' order, each with whether it stands upright
+    /// (`rails`): each tap row's (`Row::rail`), which lies across, left to
+    /// right; and each of a row of cells' pins that spans its cell edge to
+    /// edge, a contact of kind [`Kind::Rail`] among its contacts, which
+    /// stands upright, bottom to top, where the placement says so
+    /// (`Contact::upright`), after a quarter turn, and else lies across,
+    /// whatever its metal's shape.
+    pub fn rails(&self) -> impl Iterator<Item = (&Contact, bool)> {
+        self.rows.iter().flat_map(|r| {
+            r.rail.iter().map(|c| (c, false)).chain(
+                r.contacts
+                    .iter()
+                    .filter(|c| c.kind == Kind::Rail)
+                    .map(|c| (c, c.upright)),
+            )
+        })
+    }
+
     /// The pins whose metal is a matched device's (`matched`).
     pub fn matched(&self) -> BTreeSet<String> {
         self.rows

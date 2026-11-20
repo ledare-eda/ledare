@@ -9,6 +9,7 @@ lowering's caller reads of the placement (`lowered.rows_of`)."""
 
 from __future__ import annotations
 
+import dataclasses
 import unittest
 from pathlib import Path
 from types import MappingProxyType
@@ -46,6 +47,7 @@ from ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ledare.pdk import pdk as pdks
 
 WRITTEN = Path(__file__).parent / "testdata" / "rows.txtpb"
+CELLS = Path(__file__).parent / "testdata" / "cells.txtpb"
 
 
 class RowsMessagesTest(unittest.TestCase):
@@ -175,6 +177,50 @@ class RowsMessagesTest(unittest.TestCase):
             back.SerializeToString(deterministic=True),
             written.SerializeToString(deterministic=True),
         )
+
+    def test_a_written_row_of_cells_comes_back_to_its_bytes(self) -> None:
+        # A row of cells written by hand (testdata/cells.txtpb): its
+        # cells' pins as contacts, a rail lying across and one upright
+        # after a quarter turn, which the contact says (`upright`), and
+        # its cells' shapes on an open layer, objects of one layer with
+        # spaces of their own.
+        written = text_format.Parse(CELLS.read_text(), placed_pb2.Rows())
+        back = message_of(rows_of_message(written))
+        self.assertEqual(back, written)
+        self.assertEqual(
+            [(c.name, c.upright) for c in rows_of_message(written).rows[0].contacts],
+            [
+                ("cells.X1.a", False),
+                ("cells.X1.vss", False),
+                ("cells.X2.a", False),
+                ("cells.X2.vss", True),
+            ],
+        )
+
+    def test_the_snapshot_keeps_whether_a_rail_stands_upright(self) -> None:
+        # The lowering's caller copies each contact of the placement's rows
+        # into its own (`lowered.rows_of`): a row's contact made a cell's
+        # rail pin standing upright keeps `upright` through the copy and
+        # through its message, which no fixture's rows hold.
+        pdk = pdks.load("sky130A")
+        fixture = next(fixture_goldens.fixtures(fixture_goldens.FAMILIES[0]))
+        drawn = fixture_pdk("sky130A") if fixture.at_fixture_tap_distance else pdk
+        native = fixture.place(Layout(fixture.block(drawn), drawn))
+        row = native.rows[0]
+        rail = dataclasses.replace(row.contacts[0], kind="rail", up=None, upright=True)
+        edited = dataclasses.replace(
+            native,
+            rows=(
+                dataclasses.replace(row, contacts=(rail, *row.contacts[1:])),
+                *native.rows[1:],
+            ),
+        )
+        copied = rows_of(edited).rows[0].contacts[0]
+        self.assertEqual(
+            (copied.name, copied.kind, copied.upright), (rail.name, "rail", True)
+        )
+        back = rows_of_message(message_of(rows_of(edited))).rows[0].contacts[0]
+        self.assertTrue(back.upright)
 
     def test_what_no_rows_give_is_refused(self) -> None:
         for name, change, words in message_edits.rows_refused():

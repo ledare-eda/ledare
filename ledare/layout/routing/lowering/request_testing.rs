@@ -2,7 +2,8 @@
 //! hand-written drawing request's first request (testdata/drawing.txtpb),
 //! its rules a PDK's descriptor, which each test edits as a message and
 //! converts as the program does (`messages::request_of_message`), and the
-//! hand-written native rows (testdata/rows.txtpb), each read from its
+//! hand-written native rows (testdata/rows.txtpb) and row of cells
+//! (testdata/cells.txtpb), each read from its
 //! binary by its place in the runfiles. Each case's answers are recorded
 //! values.
 
@@ -43,6 +44,26 @@ pub fn first(pdk: &str) -> lowering::Request {
 /// The hand-written native rows.
 pub fn rows() -> placed::Rows {
     placed::Rows::decode_from_slice(&bytes("ROWS")).expect("the rows")
+}
+
+/// The hand-written row of cells (testdata/cells.txtpb): X1 as drawn, its
+/// vss rail pin `cells.X1.vss` along its bottom, and X2 turned a quarter,
+/// its rail pin `cells.X2.vss` upright along its right edge.
+pub fn cells() -> placed::Rows {
+    placed::Rows::decode_from_slice(&bytes("CELLS")).expect("the row of cells")
+}
+
+/// `m` with the row of cells ([`cells`]) as its native rows, their pins
+/// among its pins and their objects among its objects, as the lowering's
+/// caller gives them (lowered.py's `objects_of`).
+pub fn with_cells(m: &mut lowering::Request) {
+    let cells = cells();
+    m.pins.extend(cells.pins.iter().cloned());
+    m.objects
+        .get_or_insert_default()
+        .objects
+        .extend(cells.objects.iter().cloned());
+    m.placed.get_or_insert_default().native_rows = buffa::MessageField::some(cells);
 }
 
 /// `message` as the program converts it, which these cases' edits keep

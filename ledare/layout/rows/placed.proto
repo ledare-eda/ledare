@@ -110,6 +110,11 @@ message Contact {
   // Whether its metal is a matched device's, whose first via the lowering
   // encloses by the PDK's figure.
   bool matched = 6;
+  // Whether it is a rail that runs bottom to top where the rows put it: a
+  // cell's rail pin after a quarter turn, as the placement knows from the
+  // cell's transform. A tap row's rail, and a cell's rail pin as drawn or
+  // turned a half, run left to right; any other contact is false.
+  bool upright = 7;
 }
 
 // A frame of rows as placed beside the others.
@@ -158,7 +163,12 @@ message Object {
   repeated string layers = 3;
   // Its space of its own from other metal, by layer: a cell's metal on a
   // layer that it leaves open the space that other shapes there keep from
-  // it, as the wide-metal rule asks more of a wide one.
+  // it, as the wide-metal rule asks more of a wide one; a row of cells'
+  // bound, on a metal that its cells fill, the seam's space of that layer
+  // against itself (rows/seams.rs), less how far within the bound its
+  // cells' metal there comes nearest an edge, where that is more than the
+  // layer's least space, which an order keeps from a bound anyway; a
+  // capacitor row's bound its bottom plate's.
   repeated Space spaces = 4;
   // Of a native row's: the row that holds it, "" for none.
   string row = 5;

@@ -882,7 +882,7 @@ class RoutingTest(unittest.TestCase):
         d.wire("up", start, top, layer=layer, direction="up", continues=True)
         with self.assertRaisesRegex(
             LayoutError,
-            "up: continues pair.ina.gate.0, which is no tap row's rail",
+            "up: continues pair.ina.gate.0, which is no rail",
         ):
             apply_lowering(
                 layout,

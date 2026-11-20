@@ -2579,7 +2579,7 @@ mod program_wiring {
         first(&request(m), Limits::DEFAULT, &mut Vec::new())
     }
 
-    fn drawn(m: &lowering::Request) -> lowering::Drawn {
+    pub(super) fn drawn(m: &lowering::Request) -> lowering::Drawn {
         let Ok(Lowered::Drawn(found)) = first_of(m) else {
             panic!("a drawing: {:?}", first_of(m));
         };
@@ -2600,7 +2600,7 @@ mod program_wiring {
         );
     }
 
-    fn box_of(d: &lowering::Drawn, owner: &str, layer: &str) -> (i64, i64, i64, i64) {
+    pub(super) fn box_of(d: &lowering::Drawn, owner: &str, layer: &str) -> (i64, i64, i64, i64) {
         let s = d
             .shapes
             .iter()
@@ -4556,7 +4556,7 @@ mod program_boundaries {
         first(&request(m), Limits::DEFAULT, &mut Vec::new())
     }
 
-    fn drawn(m: &lowering::Request) -> lowering::Drawn {
+    pub(super) fn drawn(m: &lowering::Request) -> lowering::Drawn {
         let found = first_of(m);
         let Ok(Lowered::Drawn(d)) = found else {
             panic!("a drawing: {found:?}")
@@ -5317,7 +5317,7 @@ mod program_boundaries {
         );
         refused(needed(&m), UNATTACHED);
         // Removing the reserved point exposes the independent build
-        // error: p is not a native tap rail, so it cannot continue one.
+        // error: p is no rail, so it cannot continue one.
         // Each room's build refuses it, which ends the entry, where it went
         // on to no room.
         graph(&mut m).nodes = vec![
@@ -5325,7 +5325,7 @@ mod program_boundaries {
             request_testing::boundary("edge", "m1", graph::boundary::Side::RIGHT),
         ];
         graph(&mut m).segments = vec![segment("continue", "m1", "p", "edge", RIGHT, 0, true)];
-        let rail = "continue: continues p, which is no tap row's rail: only a rail is continued, on to the cell's edge";
+        let rail = "continue: continues p, which is no rail, a tap row's or a cell's pin that spans the cell: only a rail is continued, on to the cell's edge";
         refused(room_entry(&m), rail);
         refused(needed(&m), rail);
         let mut m = stack();
@@ -6094,7 +6094,7 @@ mod withins {
         first(&request(m), Limits::DEFAULT, &mut Vec::new())
     }
 
-    fn drawn(m: &lowering::Request) -> lowering::Drawn {
+    pub(super) fn drawn(m: &lowering::Request) -> lowering::Drawn {
         let found = first_of(m);
         let Ok(Lowered::Drawn(d)) = found else {
             panic!("a drawing: {found:?}")
@@ -6104,7 +6104,7 @@ mod withins {
 
     /// The left, bottom, right and top edges of `owner`'s shape on
     /// `layer`, the first that `d` draws.
-    fn box_of(d: &lowering::Drawn, owner: &str, layer: &str) -> (i64, i64, i64, i64) {
+    pub(super) fn box_of(d: &lowering::Drawn, owner: &str, layer: &str) -> (i64, i64, i64, i64) {
         let s = d
             .shapes
             .iter()
@@ -7046,6 +7046,110 @@ mod withins {
                 "pass {k}"
             );
         }
+    }
+}
+
+/// A cell's rail pin continued through the passes (decisions/routing.md,
+/// "A wire that continues a rail ..."), on the row of cells written by hand
+/// (testdata/cells.txtpb): a rail pin as drawn and one turned a quarter,
+/// each taken on at its own width to the cell's edge.
+mod cell_rails {
+    use super::withins::{bare, box_of, drawn};
+    use super::*;
+    use request_testing::graph::boundary::Side;
+    use request_testing::graph::pin::NativeArea;
+    use request_testing::graph::segment::Direction::LEFT;
+    use request_testing::{boundary, pin, request_pin, shape, via, with_cells};
+    use statements_rust_proto::ledare::{Statement, TwoCuts, statement, two_cuts};
+
+    #[test]
+    fn a_cells_rail_pin_goes_on_at_its_own_width_to_the_cells_edge_turned_or_not() {
+        // X1's vss rail pin lies along its cell's bottom, -5000 to -1000
+        // by 0 to 340; X2's, turned a quarter, stands upright along its
+        // right edge, 4660 to 5000 by 0 to 4000. Each wire marked to
+        // continue its rail starts half its width within the rail's end,
+        // as wide as the rail is across, 340 nm: X1's from its left end,
+        // its metal from -4660 out to the cell's left edge, 0 to 340 up;
+        // X2's from its top, 4660 to 5000 across, from 3660 up to the
+        // cell's top edge. So each rail and its wire are one rectangle out
+        // to the edge, which no shape of the rows passes.
+        let mut m = bare(&["vss", "a"]);
+        with_cells(&mut m);
+        let g = graph(&mut m);
+        g.nodes.extend([
+            pin("r1", "cells.X1.vss", NativeArea::OFF),
+            boundary("w", "m1", Side::LEFT),
+            pin("r2", "cells.X2.vss", NativeArea::OFF),
+            boundary("top", "m1", Side::TOP),
+        ]);
+        g.segments.extend([
+            segment("c1", "m1", "r1", "w", LEFT, 0, true),
+            segment("c2", "m1", "r2", "top", UP, 0, true),
+        ]);
+        let d = drawn(&m);
+        let (x0, y0, x1, y1) = box_of(&d, "c1", "m1");
+        assert_eq!((x1, y0, y1), (-4660, 0, 340));
+        assert!(x0 <= -5000, "{x0}");
+        let (x0, y0, x1, y1) = box_of(&d, "c2", "m1");
+        assert_eq!((x0, x1, y0), (4660, 5000, 3660));
+        assert!(y1 >= 4000, "{y1}");
+    }
+
+    #[test]
+    fn a_via_on_an_upright_rail_pin_stands_centred_across_it_in_x() {
+        // X2's vss rail pin, turned a quarter, upright, 4660 to 5000 across
+        // and 0 to 4000 up. A via L at a pin of it, its two via1 cuts one
+        // above the other (stated), joined on m2 right to a pin t of vss,
+        // 6000 to 6400 across and 3000 to 3400 up: the rail centres the
+        // via across it, in x, at its middle, 4830, as it centres one in y
+        // across a rail that lies across; along it, the via stands where
+        // its wire to t runs, within t's window, not at the rail's middle,
+        // 2000, where a via centred in y would stand and its wire couldn't
+        // reach t. Its two cuts, 150 nm square on sky130A, stand on the
+        // rail's middle line, one above the other, and its m1 pad within
+        // the rail.
+        let mut m = bare(&["vss", "a"]);
+        with_cells(&mut m);
+        m.pins.push(request_pin(
+            "t",
+            shape("m2", "vss", rect(6000, 3000, 6400, 3400)),
+        ));
+        let g = graph(&mut m);
+        g.nodes.extend([
+            pin("r", "cells.X2.vss", NativeArea::OFF),
+            pin("t", "t", NativeArea::OFF),
+            via("L", "m1", "m2", Some("r"), None),
+        ]);
+        g.segments
+            .push(segment("s", "m2", "L", "t", RIGHT, 0, false));
+        m.stated.push(Statement {
+            kind: Some(statement::Kind::TwoCuts(Box::new(TwoCuts {
+                at: vec!["L".into()],
+                along: two_cuts::Axis::Y.into(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+        let d = drawn(&m);
+        let (x0, y0, x1, y1) = box_of(&d, "L", "m1");
+        assert_eq!(x0 + x1, 2 * 4830, "{x0} {x1}");
+        assert!(4660 <= x0 && x1 <= 5000, "{x0} {x1}");
+        let middle = (y0 + y1) / 2;
+        assert!((3000..=3400).contains(&middle), "{y0} {y1}");
+        let cuts: Vec<(i64, i64, i64, i64)> = d
+            .shapes
+            .iter()
+            .filter(|s| s.owner == "L" && s.shape.layer == "via1")
+            .map(|s| {
+                let r = &s.shape.rect;
+                (r.x0, r.y0, r.x1, r.y1)
+            })
+            .collect();
+        assert_eq!(cuts.len(), 2, "{cuts:?}");
+        for &(cx0, cy0, cx1, cy1) in &cuts {
+            assert_eq!((cx0, cx1, cy1 - cy0), (4755, 4905, 150), "{cuts:?}");
+        }
+        assert_ne!(cuts[0].1, cuts[1].1, "{cuts:?}");
     }
 }
 

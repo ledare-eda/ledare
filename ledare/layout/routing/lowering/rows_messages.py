@@ -257,6 +257,7 @@ def _contact(c: Contact) -> placed_pb2.Contact:
         region=c.region.proto(),
         kind=_KINDS[c.kind],
         matched=c.matched,
+        upright=c.upright,
     )
     if c.up is not None:
         message.up = c.up
@@ -278,6 +279,8 @@ def _contact_of(m: placed_pb2.Contact, field: str) -> Contact:
     kind = next((k for k, v in _KINDS.items() if v == m.kind), None)
     if kind is None:
         raise ValueError(f"contact {m.name!r}: kind {m.kind} is none of a contact's")
+    if m.upright and kind != "rail":
+        raise ValueError(f"contact {m.name!r}: it stands upright, but is no rail")
     return Contact(
         m.name,
         shape_of_message(m.shape, f"{field}.shape"),
@@ -285,6 +288,7 @@ def _contact_of(m: placed_pb2.Contact, field: str) -> Contact:
         kind,
         m.up if m.HasField("up") else None,
         m.matched,
+        m.upright,
     )
 
 
@@ -303,6 +307,12 @@ def _row(r: Row) -> placed_pb2.Row:
 
 
 def _row_of(m: placed_pb2.Row, field: str) -> Row:
+    # A tap row's rail lies across its row, whatever a contact may say.
+    if m.HasField("rail") and m.rail.upright:
+        raise ValueError(
+            f"contact {m.rail.name!r}: a tap row's rail lies across its row, "
+            "so it doesn't stand upright"
+        )
     return Row(
         m.name,
         m.offset,

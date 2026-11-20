@@ -363,7 +363,7 @@ fn a_rail_windows_middle_past_64_bits_is_refused() {
         x1: 5,
         y1: 5,
     }];
-    let found = window(&tech, &held, "p", &terminal, &about, true, "").expect("a window");
+    let found = window(&tech, &held, "p", &terminal, &about, Some("y"), "").expect("a window");
     let found: Vec<(&str, &str, i128)> = found
         .iter()
         .map(|d| (d.before.as_str(), d.after.as_str(), d.distance))
@@ -408,20 +408,39 @@ fn a_rail_windows_middle_past_64_bits_is_refused() {
             x1: pad.2,
             y1: pad.3,
         }];
-        let found = window(&tech, &held, "p", &terminal, &pads, true, "").expect("a window");
+        let found = window(&tech, &held, "p", &terminal, &pads, Some("y"), "").expect("a window");
         let found: Vec<(&str, &str, i128)> = found
             .iter()
             .map(|d| (d.before.as_str(), d.after.as_str(), d.distance))
             .collect();
         assert_eq!(found, wanted);
     }
+    // The first turned a quarter, a rail upright, as a cell's rail pin
+    // after a quarter turn: centred across it in x, its middle rounded
+    // down, then to the grid, and in y from its bottom to its top.
+    let upright = Shape::new("m1", Rect::new(0, 0, 99, 100), "a");
+    let found = window(&tech, &held, "p", &upright, &about, Some("x"), "").expect("a window");
+    let found: Vec<(&str, &str, i128)> = found
+        .iter()
+        .map(|d| (d.before.as_str(), d.after.as_str(), d.distance))
+        .collect();
+    assert_eq!(
+        found,
+        vec![
+            ("$zero", "p.x", 45),
+            ("p.x", "$zero", -45),
+            ("$zero", "p.y", 5),
+            ("p.y", "$zero", -95),
+        ]
+    );
     let far = [Region {
         x0: -5,
         y0: -(1 << 62) - 10,
         x1: 5,
         y1: -(1 << 62),
     }];
-    let Err(via_rows::Error::Layout(text)) = window(&tech, &held, "p", &terminal, &far, true, "")
+    let Err(via_rows::Error::Layout(text)) =
+        window(&tech, &held, "p", &terminal, &far, Some("y"), "")
     else {
         panic!("a refusal");
     };

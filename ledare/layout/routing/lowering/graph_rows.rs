@@ -1093,8 +1093,9 @@ fn order_word(order: &SpatialOrder) -> Option<&'static str> {
 /// (`order_differences`): every pair of its items' shapes, of a segment its
 /// own alone where the order is of its items' own (`order.own`), kept the
 /// space that the order's layers and theirs ask (`order_gap`), each
-/// shape's wide metal's, an object's own, a stated space and a cluster's
-/// gap, the largest. Panics on an item that `extents` doesn't hold, or a
+/// shape's wide metal's where it faces the other on its layer, a shape of
+/// that layer or an object that stands for it, an object's own, a stated
+/// space and a cluster's gap, the largest. Panics on an item that `extents` doesn't hold, or a
 /// direction of no order, a bug: its callers check both first
 /// (`graph_orders`).
 pub fn order_differences(
@@ -1205,6 +1206,19 @@ pub fn order_differences(
                 layers_of(spaces.objects, first),
                 layers_of(spaces.objects, second),
             );
+            // Whether a shape of a layer of its own faces the other on that
+            // layer, where the order separates them: a shape of the layer,
+            // or an object that stands for it, alone, as a child's metal on
+            // a layer that it leaves open does, or among others, as a row's
+            // bound does.
+            let faces = |f: &Footprint, other: &Option<Vec<String>>| {
+                !f.layer.is_empty()
+                    && other
+                        .as_ref()
+                        .is_some_and(|layers| layers.contains(&f.layer))
+                    && (order.layers.is_empty() || order.layers.contains(&f.layer))
+            };
+            let (first_faces, second_faces) = (faces(first, &key.2), faces(second, &key.1));
             let cached = spaces.gaps.borrow().get(&key).copied();
             let gap = match cached {
                 Some(gap) => gap,
@@ -1223,8 +1237,16 @@ pub fn order_differences(
             let Some(mut gap) = gap else {
                 continue;
             };
-            if !first.layer.is_empty() && first.layer == second.layer {
-                gap = gap.max(wide_space(first)?).max(wide_space(second)?);
+            // A shape of its own layer keeps its wide metal's space from
+            // what it faces there, an object that stands for the layer too;
+            // an object keeps its own (`own_space`), which of a child's wide
+            // metal, and of a row of cells' bound by the cells' metal at its
+            // edge, is the wide metal's.
+            if first_faces {
+                gap = gap.max(wide_space(first)?);
+            }
+            if second_faces {
+                gap = gap.max(wide_space(second)?);
             }
             let mut why = reason.clone();
             let (own, of) = own_space(spaces.objects, &order.layers, first, second);
@@ -1554,7 +1576,12 @@ pub type Anchor = (String, &'static str, i128, String);
 
 /// The coordinates that the graph's typed objects fix, rather than the
 /// solve (`anchors`): a wire that continues a rail starts at the rail's end
-/// on its side, at its middle across; and a boundary that ends an exported
+/// on its side, at its middle across, half the wire's width within the
+/// end, the left or right end of a rail that lies across, the bottom or
+/// top of one that stands upright (`Rows::rails`), as a cell's rail pin
+/// does after a quarter turn, but half its width within the other end on
+/// a rail shorter along than it is across, which the wire's start would
+/// pass otherwise; and a boundary that ends an exported
 /// wire at the edge where the schematic joins the port stands where the
 /// parameters state the port's pin along that edge, as does the boundary of
 /// the run that a run's export makes the pin.
@@ -1578,15 +1605,26 @@ pub fn anchors(
         // on from the end of one is aligned with it, through its start.
         let t = terminal.rect;
         let half = floor_div_wide(i128::from(s.width), 2);
-        let way = direction(s);
-        let x = if way == "left" {
-            i128::from(t.x0) + half
-        } else {
-            i128::from(t.x1) - half
+        let middle_x = floor_div_wide(i128::from(t.x0) + i128::from(t.x1), 2);
+        let middle_y = floor_div_wide(i128::from(t.y0) + i128::from(t.y1), 2);
+        // Half the wire's width within the rail's end, or, on a rail
+        // shorter along than it is across, half its width within the other
+        // end, so that the wire's start, as wide as the rail, passes that
+        // end no further than its own metal does.
+        let (x0, y0, x1, y1) = (
+            i128::from(t.x0),
+            i128::from(t.y0),
+            i128::from(t.x1),
+            i128::from(t.y1),
+        );
+        let (x, y, end) = match direction(s) {
+            "left" => ((x0 + half).min(x1 - half), middle_y, "left"),
+            "right" => ((x1 - half).max(x0 + half), middle_y, "right"),
+            "down" => (middle_x, (y0 + half).min(y1 - half), "bottom"),
+            _ => (middle_x, (y1 - half).max(y0 + half), "top"),
         };
-        let y = floor_div_wide(i128::from(t.y0) + i128::from(t.y1), 2);
         let reason = format!(
-            "{}: at the {way} end of {rail}, which {} continues",
+            "{}: at the {end} end of {rail}, which {} continues",
             s.start, s.name
         );
         found.push((s.start.clone(), "x", x, reason.clone()));

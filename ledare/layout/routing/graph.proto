@@ -117,8 +117,12 @@ message Segment {
   Direction direction = 5;
   // Across the segment, in nm; 0 for its layer's least width.
   int64 width = 6;
-  // Whether the segment continues the tap row's rail of the pin at its
-  // start.
+  // Whether the segment continues a rail: from a pin of it at its start, a
+  // tap row's rail or a row of cells' rail pin, along it, beyond the rail's
+  // end on its side, as wide as the rail is across, left or right, or up or
+  // down where a cell's rail pin stands upright after a quarter turn; or on
+  // the same way from the end of a segment that continues one, past a via
+  // there.
   bool continues = 7;
 }
 

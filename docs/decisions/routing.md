@@ -557,11 +557,11 @@ its rows don't hold, which the drawing, reading each of its rows' and frames'
 offsets by its name, would pass over without a word, though it is no decision of
 those rows', is refused where the drawing request is decoded, as the decision
 alone names no rows to hold it to. And the lowering's reading refuses a segment
-that continues a tap row's rail taller than 2^63 − 1 nm (the crate `proofs`'
-`continuing`), whose height the Python's int took as the segment's width: no
-wire's width, nor any message, carries a length past 64 bits. Likewise a value
-derived from the request that passes a 64-bit type where that type takes it is
-refused as the request's failure at that point: a difference, a bound or a
+that continues a rail more than 2^63 − 1 nm across (the crate `proofs`'
+`continuing`), whose size across the Python's int took as the segment's width:
+no wire's width, nor any message, carries a length past 64 bits. Likewise a
+value derived from the request that passes a 64-bit type where that type takes
+it is refused as the request's failure at that point: a difference, a bound or a
 coefficient where the Constraints or a row of the solve would hold it (the crate
 `constraints`' `add`, `row`, ...), a coefficient's final sum by variable too,
 before anything holds or drops it, an access's bound where its record holds it,
@@ -1695,10 +1695,15 @@ cell by its path ("X1/n", "X1/X3/n"), a metal's with the space that other shapes
 on its layer keep from it as its own (`Object.spaces`: its layer's drawn space,
 a wide metal's by the wide-metal rule at its width, or where it is of a piece of
 wide metal, a MIM capacitor's bottom plate's), so that an order over the row
-keeps its space from them. An object reads wide metal as DRC-safe and simple
-before exact: a piece of a cell's metal on a layer with a wide-metal rule, its
-shapes that touch or overlap, corner to corner too, is wide where its box spans
-a grid step under the descriptor's `wide_width_nm` or more both ways
+keeps its space from them, and a wide wire of the parent's its wide metal's ("An
+order keeps a shape's wide-metal space from what it faces on its layer, ...");
+the bound keeps, on each metal that its cells fill, the seam's space of the
+layer less its metal's inset from the edge (`Object.spaces`, rows/instances.rs's
+`bound_spaces`). A rail pin's contact says whether it stands upright, after a
+quarter turn (`Contact.upright`). An object reads wide metal as DRC-safe and
+simple before exact: a piece of a cell's metal on a layer with a wide-metal
+rule, its shapes that touch or overlap, corner to corner too, is wide where its
+box spans a grid step under the descriptor's `wide_width_nm` or more both ways
 (`instances::wide_metal`), so that a stub of a wide plate is wide metal, as
 gf180mcuD's MT.2b holds it, and metal exactly 3.000 um wide on sky130A, as
 Magic's deck holds it (drc/sky130A/sections/magic_metal.drc), though the
@@ -3164,6 +3169,101 @@ row's layers in the lowering from the shapes inside its bound (objects are names
 for bounds, and the proof reads the shapes); for the notch, what "The lowering
 fills the notch between a pad and the native metal that its run leaves" rejects.
 
+**An order keeps a shape's wide-metal space from what it faces on its layer, an
+object that stands for that layer too, and an object its own space.** An order
+keeps each pair of its items' shapes the larger of the rules' space and the wide
+metal's (the layer's `wide_space_nm` past its `wide_width_nm`, at the shape's
+width) of each shape of a layer of its own that faces the other on that layer,
+where the order separates them: a shape of that layer, or an object that stands
+for it (`Object.layers`), alone, as a child's metal on a layer that it leaves
+open does ("A row of cells places the schematic's instances ..."), or among
+others, as a row's bound does. An object keeps its own space (`Object.spaces`):
+a child's metal on an open layer its own, the wide metal's where it is wide; and
+a row of cells' bound, on each metal that its cells fill, the seam's space of
+that layer against itself, the largest that any rule asks of it whatever widths,
+nets or merging, with the layers that the row's cells draw (`seams::space`, "At
+a seam between two cells, each pair of their shapes keeps the largest space
+..."), less how far within the bound the cells' metal there comes nearest an
+edge (rows/instances.rs, `bound_spaces`), where that is more than the least that
+an order keeps a shape of the layer from a bound that stands for it, the layer's
+least space (`spacing::layer_space`), not its drawn space, as a bound has no
+layer of its own and so no relaxed space holds against it: a route on the layer
+faces the row's metal as a cell beside the row would, so that a route outside
+the bound keeps from a wide plate what it asks where only a narrow stub of it
+reaches the edge too, as gf180mcuD's MT.2b holds the stub, and from a MIM
+capacitor's bottom plate the capacitor's space. What the table asks between two
+layers, or of a cut, the bound's spaces can't hold, as `Object.spaces` holds a
+space on a metal alone, and the orders keep those pairs only the rules' spaces
+between the layers (`spacing::layer_space`): not yet held are sky130A's capm to
+m3, 500 nm (capm.11), capm to via3, 400, and capm to via2, 140 (capm.8), and
+gf180mcuD's capm to via4, 400, where a parent's route on m3, via2, via3 or via4
+beside a child's MIM top plate keeps 0; gf180mcuD's via arrays' space, 360 nm on
+via1 to via4 (V\*.2b), 500 on via4 where a top plate's cuts share its GDS layer,
+where a parent's via beside a child's cuts keeps the cut's own space, 260; and a
+top plate's cut against the via of its GDS layer (sky130A's via3, gf180mcuD's
+via4), which the orders read as two layers with no rule between them. A cell's
+shapes are none of the rows' shapes, which the separation proof measures as
+drawn, so the orders against a row of cells' objects alone keep the routing from
+them: without these, a parent's wide wire beside a child's narrow shape, or a
+narrow wire beside a child's wide shape at its bound's edge on a layer that the
+child fills, would keep only the layer's space, less than the wide metal asks.
+*Rejected:* the wide space from an object of every layer (it stands for no metal
+of any width, and its rows' shapes, which the proof measures, are the metal
+there); a bound's space from its rectangle's width (a bound is a name for what
+it holds, no metal); each shape's space by its own width or its piece's (a
+narrow stub of a wide plate at the edge would ask the layer's space, where MT.2b
+holds the stub as wide, and the seam's table already holds the largest that any
+rule asks, which a cell beside the row keeps too); a cutoff at the layer's drawn
+space (a relaxed drawn space past the least, as gf180mcuD's m5 at 510 nm over
+its least 460, would drop a space between the two, which no order keeps from a
+layerless bound: a 12 um plate 100 nm within asks 500); the table's space
+whatever the metal's place (a wide shape deep inside a cell would keep the
+routing off at every edge); a space for each side of the bound (`Object` holds
+one space for each layer, and the nearest edge's is the most that any side
+asks); the child's shapes among the proof's (they are the instances', drawn once
+in the child's cell: "A row of cells places ..." rejects them among the rows').
+
+**A wire that continues a rail continues a tap row's rail or a row of cells'
+rail pin, along it, as wide as the rail is across, lying across or upright as
+the placement says.** A segment marked `continues` starts at a pin of a rail
+(`Rows::rails`): a tap row's (`Row.rail`), or a contact of a row of cells of
+kind `RAIL`, a cell's pin that spans its cell edge to edge in the cell's own
+coordinates ("A row of cells places the schematic's instances ..."), as the DAC
+comparator takes its comparator's rail on to its own edges on m1
+(proposals/stick_hierarchy.md, "A child's rail goes on at its own width"), or
+where a wire that continues one ends. A tap row's rail lies across, left to
+right; a cell's rail pin stands upright, bottom to top, where its contact says
+so (`Contact.upright`), which the placement sets where it turns the cell a
+quarter, and else lies across, whatever its metal's shape. The wire runs along
+it, left or right, or down or up, as wide as the rail is across its length, and
+starts at its middle across, half the wire's width within the rail's end on its
+side, or, on a rail shorter than it is across, within its other end, so that the
+wire's start stays on the rail (`proofs::continuing`, `graph_rows::anchors`); a
+rail under half as long as it is across is refused, as the start would pass it.
+The rail and the wire are one rectangle out to the edge; what touches the rail
+joins the wire through it, and a via at a pin of the rail, or where the wire
+ends, has its pad as the rail's metal (`proofs::holding`). Across an upright
+rail the pin's window centres the vias that land on it in x, as across a rail
+that lies across in y (`window`), and a via's arrays are held within the rail
+both ways, across it and along it, so that their pads fit the pin's window on a
+short rail too (`widths::arrays`). A pin of a rail is the rail's metal, its
+layer, net and rectangle the contact's, or it is refused before anything reads
+it as the rail. It is refused as a tap row's rail's continuation is, across the
+rail "up or down" where it stands upright. *Rejected:* the way from the rail's
+metal, taller than wide standing upright (a square rail turned a quarter would
+lie across, and a rail that spans a narrow cell, taller than it is long, would
+stand upright); the cell's transform in the lowering's rows (the lowering never
+looks inside a cell: "A row of cells places ..." rejects the placements in
+placed.proto's `Row`; the placement, which turns the cell, knows the rail's way,
+as it knows that it spans the cell); a contact kind of its own for an upright
+rail (every reader of a contact's kind would change, for one flag of a rail's);
+the wire's start always within the rail's end on its side (on a rail shorter
+than it is across, the wire's start would pass the rail's other end); the
+expansion drawing a cell's rail on as a wire of the pin's width from its end,
+unmarked (the proof would keep the wire a space from the pin, which joins it,
+and nothing would anchor it at the end: "A picture's arrow on a rail takes the
+rail on to the cell's edge, ..." rejects the same for a tap row's rail).
+
 ## Routing statements
 
 **Export a native terminal as a port without a wire.** A script's `export`
@@ -4484,22 +4584,24 @@ end, or with no arrow the rail itself. The lowering doesn't ask a continuing
 wire to keep apart from what else touches that terminal, a strap's foot or a
 landing, which the terminal joins to it with no gap between them, and where the
 cell abuts its neighbours it may reach the edge, as an exported wire may. Only
-the mark makes a wire continue a rail, and the lowering accepts it only on a tap
-row's rail, along it. *Rejected:* inferring it from a wire's width equal to its
-terminal's (any wire of that width would then skip the proof and be exempt at an
-abutting edge); the mark on any terminal (a gate's contact taken to an edge
-would then skip the proof and be exempt there); a method of its own,
-`Design.extend(...)`, rather than the mark on `Design.wire` (as safe, once the
-mark is checked, but another shape of API than the one reviewed); extending the
-native rail when placing the rows (where the edge is, only the lowering knows);
-a wire of `m1`'s least width at the rail's middle (a notch either side of it,
-and rails of abutting cells that meet only along it); starting the wire at the
-outermost strap's or landing's pin (that pin's window couldn't hold the
-rail-tall wire's end: on gf180mcuD the pair's outer source is nearer the rail's
-end than half the rail's height); a pin window of its own beyond the rail's end
-(the proof would still keep the wire a spacing from the outer strap, which the
-rail joins to it); a separate glyph for a rail's arrow (the arrows already say
-"to the edge", and the rail's line already says which layer).
+the mark makes a wire continue a rail, and the lowering accepts it only on a
+rail, along it, a tap row's or a row of cells' rail pin ("A wire that continues
+a rail continues a tap row's rail or a row of cells' rail pin, ...").
+*Rejected:* inferring it from a wire's width equal to its terminal's (any wire
+of that width would then skip the proof and be exempt at an abutting edge); the
+mark on any terminal (a gate's contact taken to an edge would then skip the
+proof and be exempt there); a method of its own, `Design.extend(...)`, rather
+than the mark on `Design.wire` (as safe, once the mark is checked, but another
+shape of API than the one reviewed); extending the native rail when placing the
+rows (where the edge is, only the lowering knows); a wire of `m1`'s least width
+at the rail's middle (a notch either side of it, and rails of abutting cells
+that meet only along it); starting the wire at the outermost strap's or
+landing's pin (that pin's window couldn't hold the rail-tall wire's end: on
+gf180mcuD the pair's outer source is nearer the rail's end than half the rail's
+height); a pin window of its own beyond the rail's end (the proof would still
+keep the wire a spacing from the outer strap, which the rail joins to it); a
+separate glyph for a rail's arrow (the arrows already say "to the edge", and the
+rail's line already says which layer).
 
 **A landing's pad on a rail is the rail's metal, so a picture lands a column
 anywhere along a rail, and takes the rail's `m1` on beyond the row to a landing

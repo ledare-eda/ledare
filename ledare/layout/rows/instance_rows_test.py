@@ -223,6 +223,10 @@ class PlacementTest(unittest.TestCase):
                 # bottom to its top.
                 (vss,) = [c for c in placed.contacts if c.name == "stage.X1.vss"]
                 self.assertEqual(vss.kind, "rail")
+                # Which its contact says, as the placement knows from the
+                # turn (`upright`), whatever the metal's shape.
+                self.assertEqual(vss.upright, turn in (90, 270))
+                self.assertFalse(y.upright)
                 box = placed.envelope
                 if turn in (90, 270):
                     self.assertEqual(

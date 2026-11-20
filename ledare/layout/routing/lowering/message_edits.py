@@ -929,9 +929,11 @@ def taken() -> list[tuple[str, Edit]]:
 def rows_refused() -> list[tuple[str, RowsEdit, str]]:
     """Edits of the written rows that no rows give, each with words of its
     refusal: a gap, an alignment, a contact's kind, an object's role or a
-    shape's source of no value, a shape's index outside ``shapes``, a name
-    or a shape that a mapping holds twice, an object that stands for no
-    layer but lists one, and an empty rectangle."""
+    shape's source of no value, a contact upright that is no rail or is a
+    tap row's rail, a shape's
+    index outside ``shapes``, a name or a shape that a mapping holds twice,
+    an object that stands for no layer but lists one, and an empty
+    rectangle."""
 
     def twice(field: str) -> RowsEdit:
         return lambda m: getattr(m, field).append(getattr(m, field)[0])
@@ -977,6 +979,17 @@ def rows_refused() -> list[tuple[str, RowsEdit, str]]:
             "unknown kind",
             lambda m: setattr(m.rows[1].contacts[0], "kind", 8),
             "contact 'cc.C1.a': kind 8 is none of a contact's",
+        ),
+        (
+            "upright terminal",
+            lambda m: setattr(m.rows[1].contacts[0], "upright", True),
+            "contact 'cc.C1.a': it stands upright, but is no rail",
+        ),
+        (
+            "upright tap rail",
+            lambda m: setattr(m.rows[0].rail, "upright", True),
+            "contact 'upper.rail': a tap row's rail lies across its row, so it "
+            "doesn't stand upright",
         ),
         (
             "unknown role",

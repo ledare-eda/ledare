@@ -9,9 +9,9 @@ mod request_testing;
 
 use request_testing::graph::boundary::Side;
 use request_testing::graph::pin::NativeArea;
-use request_testing::graph::segment::Direction::{LEFT, RIGHT, UP};
+use request_testing::graph::segment::Direction::{DOWN, LEFT, RIGHT, UP};
 use request_testing::{
-    boundary, first, junction, object, pin, rail_rows, rect, request, segment, via,
+    boundary, first, junction, object, pin, rail_rows, rect, request, segment, via, with_cells,
 };
 
 use super::*;
@@ -125,6 +125,46 @@ fn continued(
     g.nodes.push(boundary("e", "m1", Side::RIGHT));
     g.nodes.extend(more);
     g.segments.extend(segments);
+}
+
+/// The row of cells (testdata/cells.txtpb) as the native rows, a pin `r`
+/// of the pin `source` and a boundary `e` at the cell's `side`, and a
+/// segment `c` on m1 from `r` to `e`, `way`, marked to continue a rail.
+fn cell_continued(
+    m: &mut lowering::Request,
+    source: &str,
+    side: Side,
+    way: request_testing::graph::segment::Direction,
+) {
+    with_cells(m);
+    let g = graph(m);
+    g.nodes.push(pin("r", source, NativeArea::OFF));
+    g.nodes.push(boundary("e", "m1", side));
+    g.segments.push(segment("c", "m1", "r", "e", way, 0, true));
+}
+
+/// The row of cells' contact `name` reshaped to `rect`, its metal, region
+/// and pins alike.
+fn reshaped(m: &mut lowering::Request, name: &str, rect: (i64, i64, i64, i64)) {
+    let set = |r: &mut cell_rust_proto::ledare::Rect| {
+        (r.x0, r.y0, r.x1, r.y1) = rect;
+    };
+    let rows = m
+        .placed
+        .get_or_insert_default()
+        .native_rows
+        .get_or_insert_default();
+    for c in rows.rows.iter_mut().flat_map(|r| r.contacts.iter_mut()) {
+        if c.name == name {
+            set(c.shape.get_or_insert_default().rect.get_or_insert_default());
+            set(c.region.get_or_insert_default());
+        }
+    }
+    for p in rows.pins.iter_mut().chain(m.pins.iter_mut()) {
+        if p.name == name {
+            set(p.shape.get_or_insert_default().rect.get_or_insert_default());
+        }
+    }
 }
 
 /// The rail's rows, pin and row stretched from `y0` to `y1`.
@@ -423,6 +463,50 @@ fn cases() -> Vec<(&'static str, Edit)> {
             );
             rail_at(m, i64::MIN, i64::MAX - 5);
         }),
+        ("a cell's rail continued", |m| {
+            cell_continued(m, "cells.X1.vss", Side::LEFT, LEFT)
+        }),
+        ("a cell's rail continued, turned", |m| {
+            cell_continued(m, "cells.X2.vss", Side::TOP, UP)
+        }),
+        ("a cell's rail continued, turned, down", |m| {
+            cell_continued(m, "cells.X2.vss", Side::BOTTOM, DOWN)
+        }),
+        ("a cell's turned rail continued across", |m| {
+            cell_continued(m, "cells.X2.vss", Side::RIGHT, RIGHT)
+        }),
+        ("a cell's rail continued across", |m| {
+            cell_continued(m, "cells.X1.vss", Side::TOP, UP)
+        }),
+        ("a cell's terminal continued", |m| {
+            cell_continued(m, "cells.X1.a", Side::LEFT, LEFT)
+        }),
+        ("a cell's turned rail continued narrower", |m| {
+            cell_continued(m, "cells.X2.vss", Side::TOP, UP);
+            graph(m).segments.last_mut().expect("c").width = 300;
+        }),
+        ("a cell's square rail turned, continued up", |m| {
+            cell_continued(m, "cells.X2.vss", Side::TOP, UP);
+            reshaped(m, "cells.X2.vss", (4660, 0, 5000, 340));
+        }),
+        ("a cell's tall rail as drawn, continued left", |m| {
+            cell_continued(m, "cells.X1.vss", Side::LEFT, LEFT);
+            reshaped(m, "cells.X1.vss", (-5000, 0, -4000, 1400));
+        }),
+        ("a cell's rail too short", |m| {
+            cell_continued(m, "cells.X1.vss", Side::LEFT, LEFT);
+            reshaped(m, "cells.X1.vss", (-5000, 0, -4900, 340));
+        }),
+        ("a rail's pin of other metal", |m| {
+            cell_continued(m, "cells.X2.vss", Side::TOP, UP);
+            for p in &mut m.pins {
+                if p.name == "cells.X2.vss" {
+                    let shape = p.shape.get_or_insert_default();
+                    shape.net = "vdd".into();
+                    shape.rect.get_or_insert_default().y1 = 3000;
+                }
+            }
+        }),
     ]
 }
 
@@ -620,7 +704,7 @@ const EXPECTED: &[(&str, &str)] = &[
     // pa is not a native tap rail, so c cannot continue it.
     (
         "no rail continued",
-        "refused: c: continues pa, which is no tap row's rail: only a rail is continued, on to the cell's edge",
+        "refused: c: continues pa, which is no rail, a tap row's or a cell's pin that spans the cell: only a rail is continued, on to the cell's edge",
     ),
     // UP is across the horizontal tap rail; only LEFT/RIGHT continue it.
     (
@@ -687,6 +771,68 @@ const EXPECTED: &[(&str, &str)] = &[
     (
         "rail past 64 bits and narrower",
         "refused: c: continues tap.rail, which is 1.84467e+16 um across it, but is 0.3 um wide",
+    ),
+    // r is X1's vss pin, a rail along its cell's bottom, -5000 to -1000
+    // across and 0 to 340 up (testdata/cells.txtpb); c continues it left,
+    // as wide as it is tall, 340. The row of cells' objects follow the
+    // request's own among the names.
+    (
+        "a cell's rail continued",
+        "nodes pa pb v u r e\nterminals pa=m1 x (-1200, -800, -800, 1200); pb=m1 x (800, -800, 1200, 1200); r=m1 vss (-5000, 0, -1000, 340)\nlayers e=m1; pa=m1; pb=m1; r=m1; u=m1,m2; v=m1,m2\nalias pa=pa pb=pb v=pa u=pb r=r e=e\nlandings \ncontinued c=cells.X1.vss\nboundaries e\nreaching \nnets e=vss r=vss pa=x pb=x u=x v=x\nwidths w=0 c=340\nnames pa pb v u r e w c row.upper R1.a native.cells.X1.a native.cells.X1.vss native.cells.X2.a native.cells.X2.vss row.cells metal.cells.X1.0 metal.cells.X2.0",
+    ),
+    // r is X2's vss pin, turned a quarter, upright along its cell's right
+    // edge, 4660 to 5000 across and 0 to 4000 up; c continues it up, as
+    // wide as it is wide, 340, not as its height, 4000.
+    (
+        "a cell's rail continued, turned",
+        "nodes pa pb v u r e\nterminals pa=m1 x (-1200, -800, -800, 1200); pb=m1 x (800, -800, 1200, 1200); r=m1 vss (4660, 0, 5000, 4000)\nlayers e=m1; pa=m1; pb=m1; r=m1; u=m1,m2; v=m1,m2\nalias pa=pa pb=pb v=pa u=pb r=r e=e\nlandings \ncontinued c=cells.X2.vss\nboundaries e\nreaching \nnets e=vss r=vss pa=x pb=x u=x v=x\nwidths w=0 c=340\nnames pa pb v u r e w c row.upper R1.a native.cells.X1.a native.cells.X1.vss native.cells.X2.a native.cells.X2.vss row.cells metal.cells.X1.0 metal.cells.X2.0",
+    ),
+    // The same, down to the cell's bottom edge.
+    (
+        "a cell's rail continued, turned, down",
+        "nodes pa pb v u r e\nterminals pa=m1 x (-1200, -800, -800, 1200); pb=m1 x (800, -800, 1200, 1200); r=m1 vss (4660, 0, 5000, 4000)\nlayers e=m1; pa=m1; pb=m1; r=m1; u=m1,m2; v=m1,m2\nalias pa=pa pb=pb v=pa u=pb r=r e=e\nlandings \ncontinued c=cells.X2.vss\nboundaries e\nreaching \nnets e=vss r=vss pa=x pb=x u=x v=x\nwidths w=0 c=340\nnames pa pb v u r e w c row.upper R1.a native.cells.X1.a native.cells.X1.vss native.cells.X2.a native.cells.X2.vss row.cells metal.cells.X1.0 metal.cells.X2.0",
+    ),
+    // RIGHT is across X2's upright rail; only UP/DOWN continue it.
+    (
+        "a cell's turned rail continued across",
+        "refused: c: continues cells.X2.vss right, across it: a rail is continued along it, up or down",
+    ),
+    // UP is across X1's rail, which lies across.
+    (
+        "a cell's rail continued across",
+        "refused: c: continues cells.X1.vss up, across it: a rail is continued along it, left or right",
+    ),
+    // X1's a pin is a terminal, no rail.
+    (
+        "a cell's terminal continued",
+        "refused: c: continues cells.X1.a, which is no rail, a tap row's or a cell's pin that spans the cell: only a rail is continued, on to the cell's edge",
+    ),
+    // c=300 < X2's rail's width, 340.
+    (
+        "a cell's turned rail continued narrower",
+        "refused: c: continues cells.X2.vss, which is 0.34 um across it, but is 0.3 um wide",
+    ), // X2's rail pin square, 340 nm each way, but turned a quarter, as its contact says
+    // (`upright`), so continued up, not refused as lying across.
+    (
+        "a cell's square rail turned, continued up",
+        "nodes pa pb v u r e\nterminals pa=m1 x (-1200, -800, -800, 1200); pb=m1 x (800, -800, 1200, 1200); r=m1 vss (4660, 0, 5000, 340)\nlayers e=m1; pa=m1; pb=m1; r=m1; u=m1,m2; v=m1,m2\nalias pa=pa pb=pb v=pa u=pb r=r e=e\nlandings \ncontinued c=cells.X2.vss\nboundaries e\nreaching \nnets e=vss r=vss pa=x pb=x u=x v=x\nwidths w=0 c=340\nnames pa pb v u r e w c row.upper R1.a native.cells.X1.a native.cells.X1.vss native.cells.X2.a native.cells.X2.vss row.cells metal.cells.X1.0 metal.cells.X2.0",
+    ),
+    // X1's rail pin 1000 nm long and 1400 across, as drawn, which its
+    // contact says lies across: continued left, 1400 wide.
+    (
+        "a cell's tall rail as drawn, continued left",
+        "nodes pa pb v u r e\nterminals pa=m1 x (-1200, -800, -800, 1200); pb=m1 x (800, -800, 1200, 1200); r=m1 vss (-5000, 0, -4000, 1400)\nlayers e=m1; pa=m1; pb=m1; r=m1; u=m1,m2; v=m1,m2\nalias pa=pa pb=pb v=pa u=pb r=r e=e\nlandings \ncontinued c=cells.X1.vss\nboundaries e\nreaching \nnets e=vss r=vss pa=x pb=x u=x v=x\nwidths w=0 c=1400\nnames pa pb v u r e w c row.upper R1.a native.cells.X1.a native.cells.X1.vss native.cells.X2.a native.cells.X2.vss row.cells metal.cells.X1.0 metal.cells.X2.0",
+    ),
+    // X1's rail pin 100 nm long, under half its 340 across.
+    (
+        "a cell's rail too short",
+        "refused: c: continues cells.X1.vss, which is 0.1 um long, under half as far as it is across, 0.34 um: a wire as wide would start past its other end",
+    ),
+    // X2's vss pin as the request gives it, of vdd and 3000 tall, isn't the
+    // rail's metal: refused before anything reads it as the rail.
+    (
+        "a rail's pin of other metal",
+        "refused: r: a pin of cells.X2.vss, a rail of vss on m1 at (4.66, 0)-(5, 4) um, but its pin is of vdd on m1 at (4.66, 0)-(5, 3) um: a rail's pin is the rail's metal",
     ),
 ];
 
