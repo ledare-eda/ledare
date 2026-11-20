@@ -1,4 +1,4 @@
-"""The lowering at a tool's limits (decisions/authored_routing.md, "Budget
+"""The lowering at a tool's limits (decisions/routing.md, "Budget
 the metric solve's work in CP-SAT's deterministic time and its conflicts,
 ..."): a tool that a designer runs, as the search for a better track order
 draws its candidates (framework_tests/stick_layouts.py), lowers at other

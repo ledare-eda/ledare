@@ -103,7 +103,7 @@ COVERED = (
 # leaves out, and their digest, which the failure lists to re-pin: each
 # pair of drawn objects that the differences prove apart on no side, a
 # row's own objects among them, with any relation that keeps them apart, by
-# the IR's rule (decisions/authored_routing.md, "A picture's layout
+# the IR's rule (decisions/routing.md, "A picture's layout
 # completes its orders in the lowering's solve, ..."), on the rows where the
 # solve puts their gaps (GAPS): 40. Eight, which the picture's rule, the
 # relations that the picture draws, took too, at the inputs' and the

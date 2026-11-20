@@ -1,5 +1,5 @@
 """A lowering on native rows that can't hold says what room between the
-rows its constraints need (routing.md, "When constraints contradict"): the
+rows its constraints need (lowering.md, "When constraints contradict"): the
 least gaps at which they hold, every row's order and x kept, or that no
 gaps would; and where the layout lets the gaps widen (place_rows's
 at_least, auto), it places the rows again there. Drawn on
@@ -80,7 +80,7 @@ _AUTO = {"gf180mcuD": (685, 735), "sky130A": (655, 500)}
 def _placed(pdk: pdks.Pdk, gaps: Sequence[Gap]) -> tuple[Layout, NativeRows]:
     layout = Layout(_CASE.block(pdk), pdk)
     # The rooms of the end pads move what the test measures, which
-    # is not their subject (decisions/authored_routing.md, "The
+    # is not their subject (decisions/routing.md, "The
     # lowering keeps the room of the end pad ...").
     layout.state(no_end_pads(why="the test's subject isn't the rooms"))
     native = layout.place_rows(
@@ -705,7 +705,7 @@ class StepTest(unittest.TestCase):
         """The quad's rows drawn on ``pdk`` at ``gaps``."""
         layout = Layout(self.QUAD.block(pdk), pdk)
         # The rooms of the end pads move what the test measures, which
-        # is not their subject (decisions/authored_routing.md, "The
+        # is not their subject (decisions/routing.md, "The
         # lowering keeps the room of the end pad ...").
         layout.state(no_end_pads(why="the test's subject isn't the rooms"))
         native = layout.place_rows(
@@ -855,7 +855,7 @@ class WidenedTest(unittest.TestCase):
         self.assertFalse(room.widens)
 
     def test_lower_places_the_rows_again_for_authored_routing(self) -> None:
-        # The picture's expansion, lowered as authored routing is, without
+        # The picture's expansion, lowered as a script's graph is, without
         # draw: the lowering places the rows again itself, where its solve
         # put them, and its pins and objects of the rows with them, whether
         # or not it widens frames, and says on which rows it drew; the rows

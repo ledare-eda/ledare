@@ -95,7 +95,7 @@ class SolvedBoundsTest(unittest.TestCase):
         # the pad that G13 would draw at either cut of v2's m3 pad, a line of
         # its own, 380 + 2 * 60 nm wide, whose room the edge holds, past
         # their 190
-        # (decisions/authored_routing.md, "The lowering keeps the room of
+        # (decisions/routing.md, "The lowering keeps the room of
         # the end pad ...").
         pins = {
             "a": Shape("m1", Rect(-120, 0, 120, 2000), "link"),

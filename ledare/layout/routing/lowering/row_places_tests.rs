@@ -1058,7 +1058,7 @@ fn a_decisions_gap_past_64_bits_is_refused() {
     // Frames side by side, the right one moved so far that the gap between
     // them is 2^63 - 1 nm, or a nm more; and two rows in a stack alike:
     // past the 64 bits in which the decision's message holds a gap, refused
-    // before it holds it (decisions/authored_routing.md, "The lowering's
+    // before it holds it (decisions/routing.md, "The lowering's
     // requests and its results, ...").
     let m: i64 = 1 << 62;
     let placed = frames_placed(|given| {
@@ -1102,7 +1102,7 @@ fn a_pin_moved_again_past_64_bits_is_refused() {
     // The right frame placed again so far across that a pin on its row ends
     // at 2^63 - 1 nm, or a nm further, past the 64 bits in which a shape
     // holds its rectangle: refused where the drawing request moves it
-    // (decisions/authored_routing.md, "The lowering's requests and its
+    // (decisions/routing.md, "The lowering's requests and its
     // results, ...").
     let given = frames_placed(|_| {});
     let mut pins = Ordered::new();

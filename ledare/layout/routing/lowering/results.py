@@ -55,7 +55,7 @@ def in_64_bits(value: int) -> bool:
 class Limits:
     """The limits that a request of the lowering was solved at, which every
     result of its program names (lowering.proto's `Limits`; decisions/
-    authored_routing.md, "Budget the metric solve's work in CP-SAT's
+    routing.md, "Budget the metric solve's work in CP-SAT's
     deterministic time and its conflicts, ..."): the deterministic time, in
     CP-SAT's units, and the conflicts that one solve may take (``work``,
     ``conflicts``), and the deterministic time that a metric's solves may
@@ -95,7 +95,7 @@ class Work:
 @dataclass(frozen=True)
 class Objective:
     """The lowering's objective's levels at what a request drew, each as
-    decisions/authored_routing.md defines it ("The lowering's objective is
+    decisions/routing.md defines it ("The lowering's objective is
     lexicographic: ..."), evaluated at the drawing, not taken from a solve's
     optima: the connections that the vias' rooms make by one cut, but those
     that statements of single cuts name; the cuts of rooms of two that stand
@@ -131,7 +131,7 @@ class Before:
 @dataclass(frozen=True)
 class Clusters:
     """The arrays' rule as the one solve holds it (decisions/
-    authored_routing.md, "Where the lowering's cuts make a cluster ..."):
+    routing.md, "Where the lowering's cuts make a cluster ..."):
     the pairs of vias, by cut layer, that it holds apart, which it selects
     before the solve (array_rule.rs's `array_rule`); each such layer's
     array's space and a grid step past its reach (``gaps``); the vias whose
@@ -191,7 +191,7 @@ class RuledOut:
     together. No completed order can keep the two apart, but an order of
     fewer layers may, and the separation proof may still, of their shapes
     one pair at a time and by every row of the solve
-    (decisions/authored_routing.md, "A picture's layout completes its
+    (decisions/routing.md, "A picture's layout completes its
     orders in the lowering's solve, ...").
     Its sequences are tuples, whatever it is given."""
 
@@ -279,7 +279,7 @@ class Found:
 @dataclass(frozen=True)
 class Discovery:
     """What a lowering found in its discovery problem
-    (decisions/authored_routing.md, "The lowering's input, the IR and the
+    (decisions/routing.md, "The lowering's input, the IR and the
     statements, ..."), which no statement of a gap changes: the groups of
     vias whose cuts its solve chooses together, each a choice of its
     single-cut pass's, its vias sorted, in the order found
@@ -307,7 +307,7 @@ class Discovery:
 class Drawn:
     """What a request of the lowering drew (passes.rs's `first` and
     `drawing`), as plain values, from which its caller builds its
-    own types (`lowered.DrawnGraph`, `Routed`; decisions/authored_routing.md, "The
+    own types (`lowered.DrawnGraph`, `Routed`; decisions/routing.md, "The
     lowering is a pure function from data to data, ..."): each point, by
     node; each shape, with its owner; how many constraints the solve held;
     the straight runs; the accesses' bounds; the orders that a picture leaves
@@ -320,7 +320,7 @@ class Drawn:
     with the cuts that the single ones drew; the statements of
     orders whose two objects it held; the rooms of the end pads that it
     kept, each with its via, which it draws none of
-    (decisions/authored_routing.md, "The lowering keeps the room of the end
+    (decisions/routing.md, "The lowering keeps the room of the end
     pad ..."); and what its discovery problem found
     (`Discovery`); its objective's levels at what it drew (`Objective`);
     the CP-SAT work of the passes that drew it, a drawing request's
@@ -359,7 +359,7 @@ class Drawn:
 @dataclass(frozen=True)
 class CutChoice:
     """Vias whose cuts the solve chooses together, an open choice of its
-    (decisions/authored_routing.md, "The lowering makes room for a second
+    (decisions/routing.md, "The lowering makes room for a second
     cut at every via ..."), named after its first via: mirror images, or a
     crossing's coupled vias, each with the cuts of its stack that a
     connection has alone at it; the options, each a way of those cuts, by
@@ -401,7 +401,7 @@ def every_way(choice: CutChoice) -> CutChoice:
     orders, is the same whether a statement gives the choice's value or
     not, read by the groups that the vias form without statements where
     `single_cuts` splits one (via_rows.rs's `free_groups`;
-    decisions/authored_routing.md, "The lowering's input, the IR and the
+    decisions/routing.md, "The lowering's input, the IR and the
     statements, ...")."""
     cuts = [cut for cut, _ in choice.options[0]]
     ways = {way(o) for o in choice.options}
@@ -444,7 +444,7 @@ def band_unheld(crossings: Iterable[Crossing]) -> str:
     its message (lowering.proto's `Band`): its band's bottom or top, from
     its row, past the 64 bits in which the message holds it, a value derived
     from the request that the lowering doesn't take (decisions/
-    authored_routing.md, "The lowering's requests and its results ... are
+    routing.md, "The lowering's requests and its results ... are
     messages ..."); "" where each fits. The lowering holds a band exact, as
     it holds a crossing between its passes, and refuses one only where a
     message would take it: a decision (passes.rs's `decision`) and a

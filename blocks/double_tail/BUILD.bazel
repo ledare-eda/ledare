@@ -587,7 +587,7 @@ py_test(
 
 # The nets whose connections keep one cut at the procedural layout's
 # routes, each with what a second cut would cost there, measured
-# (routing.md, "Single cuts"), in place of the double tail's, which its
+# (lowering.md, "Single cuts"), in place of the double tail's, which its
 # parameters state, as a script's block states them
 # (docs/procedural_layouts.md, "Statements").
 _PROCEDURAL_SINGLE_CUTS = {
@@ -653,7 +653,7 @@ _ORIGINAL_GUIDELINES_DOUBLE_TAIL_PROCEDURAL = {
 # The procedural layout's input pair, whose sources on tail1 stand 0.51 um
 # from the ground's tap row, past the 0.39 um at which a tap row stacked
 # beside their row would stand: the clkb drop's via between the two rows
-# keeps the room of its end pad on m2 (decisions/authored_routing.md, "The
+# keeps the room of its end pad on m2 (decisions/routing.md, "The
 # lowering keeps the room of the end pad ..."), which the gap holds; pinned
 # at the least, the gap can't hold the room, and at 150 nm, the least that
 # holds it, the sources stand 0.44 um off (README.md, "Layout").

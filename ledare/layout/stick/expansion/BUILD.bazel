@@ -8,7 +8,7 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 # Stick's expansion: compiles a checked `Variant` of the front end
 # (../frontend) into the rows' declarations and the routing IR on the placed
 # rows. It depends on the front end, never the reverse
-# (decisions/authored_routing.md, "Stick's expansion depends on its front end,
+# (decisions/routing.md, "Stick's expansion depends on its front end,
 # never the reverse, ..."), so its targets are visible only to the packages
 # downstream of it, each named below: the step that adds a user of the
 # expansion adds its package here, as step 3 added the framework's entry,
@@ -62,7 +62,7 @@ py_proto_library(
 
 # Visible to the procedural layouts' host too, which writes an `Expanded`
 # and sees this message and its text's crate, never the expansion's code
-# (decisions/authored_routing.md, "Stick's expansion depends on its front
+# (decisions/routing.md, "Stick's expansion depends on its front
 # end, never the reverse, ...").
 buffa_rust_library(
     name = "expansion_rust_proto",

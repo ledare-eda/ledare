@@ -60,7 +60,7 @@ _REDUNDANT_CUT_DECLINES = {
         # driver's gate landing each join their own m1 by one cut: the
         # lowering's proof holds y's m1 run into RZ apart from the gate's
         # metal, which the diagram joins to it through m2 alone
-        # (decisions/authored_routing.md, "The lowering fills the gap between
+        # (decisions/routing.md, "The lowering fills the gap between
         # two shapes of one net ..."), and the statement, which names the
         # net, keeps both at one cut.
         "y: via1": {

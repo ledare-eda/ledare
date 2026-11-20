@@ -9,7 +9,7 @@ package(default_visibility = ["//ledare:users"])
 
 # A block's layout drawn from its stick diagram (proposals/stick_blocks.md,
 # step 3): the four steps of the build's actions, and `DiagramLayout`, which
-# runs them in a tool's or a test's process (decisions/authored_routing.md,
+# runs them in a tool's or a test's process (decisions/routing.md,
 # "A block's stick diagram is drawn by a chain of build actions, ...").
 # Stick's programs are given to it by their paths, never found by it.
 py_library(
@@ -158,7 +158,7 @@ py_test(
 # layouts host's fixtures' circuit and parameters on each PDK, their
 # declarations byte for byte but for the rows' sources, their rows placed,
 # and the statements that both state. Here, as this package may see Stick's
-# expansion and the host's may not (decisions/authored_routing.md, "Stick's
+# expansion and the host's may not (decisions/routing.md, "Stick's
 # expansion depends on its front end, never the reverse, ...").
 _COMPARISONS = [path.removesuffix(".stk.star") for path in glob(["procedural_comparisons/*.stk.star"])]
 

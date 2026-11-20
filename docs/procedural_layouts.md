@@ -6,9 +6,10 @@ parameters, its schematic's circuit and the PDK's rules in, the rows'
 declarations and the routing IR out, with no Python of the block's. The script
 declares its rows, places them once, reads the placed rows and the PDK's rules,
 and states its routing on them; the framework's drawing step lowers it, as it
-lowers a stick diagram's. This guide says how to write one. Why scripts are as
-they are is in
-[decisions/authored_routing.md, Procedural layouts](decisions/authored_routing.md#procedural-layouts).
+lowers a stick diagram's ([lowering.md](lowering.md) says what the lowering does
+with the IR). This guide says how to write one. Why scripts are as they are is
+in
+[decisions/routing.md, Procedural layouts](decisions/routing.md#procedural-layouts).
 
 ## When a layout is a script
 
@@ -242,11 +243,11 @@ An error stands at the call that made it, rendered with the script's path, line
 and column, the line and carets under the call, and each call of the script's
 own functions that made it, `called here`, as a schematic script's
 ([schematic_scripts.md](schematic_scripts.md#errors-and-bounds)). Each word
-checks its arguments and what `Design` checked of them; the rows' own problems
-stand at their row's word; after the run, the host checks that the rows were
-placed, that `place_rows` took every row, that something meets every terminal,
-and the statements' images. A conflict of the lowering's names each of the
-script's things with its place, and shows each place's line with its callers:
+checks its arguments as the IR's own checks would; the rows' own problems stand
+at their row's word; after the run, the host checks that the rows were placed,
+that `place_rows` took every row, that something meets every terminal, and the
+statements' images. A conflict of the lowering's names each of the script's
+things with its place, and shows each place's line with its callers:
 
 ```text
 contradictory geometry constraints: these 2 can't all hold, ...:

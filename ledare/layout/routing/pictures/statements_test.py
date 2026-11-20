@@ -582,7 +582,7 @@ class SpacingTest(unittest.TestCase):
         with self.assertRaises(ConstraintError) as caught:
             draw(layout, expansion, native)
         # A spacing keeps a room of an end pad as it keeps a pad, its words
-        # naming the room (decisions/authored_routing.md, "The lowering keeps
+        # naming the room (decisions/routing.md, "The lowering keeps
         # the room of the end pad ...").
         self.assertRegex(
             str(caught.exception),

@@ -1,5 +1,5 @@
 """Tests the room of a failed lowering, a request of its own
-(`lowered.room_of`; decisions/authored_routing.md, "A lowering that can't
+(`lowered.room_of`; decisions/routing.md, "A lowering that can't
 hold on native rows says what room between them it needs"): the room that
 the failed lowering's error, its conflict, orders and crossings, gives the
 room's request is the room that `lower`'s error reports, found when it is
@@ -252,7 +252,7 @@ class RoomOfTest(unittest.TestCase):
         # states as the draw pass holds them (`held_as_drawn`), here on
         # their own, as no completed order holds them, though the room's
         # build stops before the completion (decisions/
-        # authored_routing.md, "A lowering that can't hold on native rows
+        # routing.md, "A lowering that can't hold on native rows
         # says what room between them it needs"). Without them, the room
         # said that no gaps would do.
         _, _, by_graph = _failed()

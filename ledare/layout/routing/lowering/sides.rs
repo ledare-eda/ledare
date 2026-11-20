@@ -2,7 +2,7 @@
 //! their via's cuts brings near another shape (`near_sides`, `NearPair`),
 //! which the choices of the vias' cuts state as rows of the solve
 //! (via_rows' `choose_cuts`), so that the solve keeps each option's pads
-//! apart as it keeps any pad (decisions/authored_routing.md, "The lowering
+//! apart as it keeps any pad (decisions/routing.md, "The lowering
 //! makes room for a second cut at every via that would make a ..."), and
 //! the side of it that each stands on in the draw pass (`side_choice`),
 //! which a drawing reports where the solve chose it (`key_relation`); and
@@ -10,7 +10,7 @@
 //! in its place (`stated`), by the space that the choice keeps (`gap`). The
 //! width of a shape that the rules take for its wide metal's space is
 //! refused past the 64 bits in which they take it, before they take it, a
-//! restriction of the input (decisions/authored_routing.md, "The lowering's
+//! restriction of the input (decisions/routing.md, "The lowering's
 //! requests and its results ... are messages ...").
 
 use std::collections::{BTreeSet, HashMap};

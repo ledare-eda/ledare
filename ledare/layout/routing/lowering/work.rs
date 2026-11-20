@@ -1,5 +1,5 @@
 //! The work of the lowering's metric solves as plain data
-//! (decisions/authored_routing.md, "Budget the metric solve's work in
+//! (decisions/routing.md, "Budget the metric solve's work in
 //! CP-SAT's deterministic time and its conflicts, ..."): a pass of a
 //! lowering (`Pass`), a kind of a metric's calls of the native solver
 //! (`Call`), the work that each kind spent (`Spent`, added up by

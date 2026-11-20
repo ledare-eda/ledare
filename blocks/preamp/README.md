@@ -223,9 +223,8 @@ beside the quad's rows rather than over them, so that no other net's conductor
 covers the quad's gates (see Matching). Above the supply's tap the two sides'
 columns join, each pair crossing the axis on four `m2` tracks of its own, as the
 rows engine crossed them (see "Nets that cross the axis cross on four m2 tracks"
-in [decisions/authored_routing.md](../../docs/decisions/authored_routing.md)):
-the outputs on the four next to the tap's rail, the inputs on the four above
-them.
+in [decisions/routing.md](../../docs/decisions/routing.md)): the outputs on the
+four next to the tap's rail, the inputs on the four above them.
 
 Each port's pin is a strap over the cell's height, one column per net: the left
 one of `inn` and `outn`, the right one of `inp` and `outp`, mirror images;

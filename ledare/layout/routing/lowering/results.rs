@@ -293,7 +293,7 @@ pub struct Ruled {
 /// fewer layers may, and the separation proof may still: it reads each
 /// pair of their shapes, where an order holds all of an object's shapes on
 /// its layers together, and the solve's other rows, where the differences
-/// are only some of them (decisions/authored_routing.md, "A picture's
+/// are only some of them (decisions/routing.md, "A picture's
 /// layout completes its orders in the lowering's solve, ...").
 #[derive(Clone, Debug, PartialEq)]
 pub struct RuledOut {
@@ -533,7 +533,7 @@ impl Work {
 }
 
 /// The lowering's objective's levels at what a request drew (`Objective`),
-/// each as decisions/authored_routing.md defines it ("The lowering's
+/// each as decisions/routing.md defines it ("The lowering's
 /// objective is lexicographic: ..."): the connections that the vias' rooms
 /// make by one cut, but those that statements of single cuts name; the cuts
 /// of rooms of two that stand across the line that they land on; the rows'
@@ -729,7 +729,7 @@ pub struct Drawn {
     pub named_cuts: Vec<NamedCut>,
     pub orders_found: Vec<Order>,
     /// The rooms of the end pads that it kept, each with its via, which it
-    /// draws none of (decisions/authored_routing.md, "The lowering keeps
+    /// draws none of (decisions/routing.md, "The lowering keeps
     /// the room of the end pad ...").
     pub end_rooms: Vec<(String, Shape)>,
     pub discovery: Discovery,

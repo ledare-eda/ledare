@@ -31,7 +31,7 @@ report records. `--limits` is the search's too: the deterministic time, in
 CP-SAT's units, and the conflicts that one solve of the lowering may take,
 and the deterministic time that a metric's solves may take in all, each
 positive, the conflicts whole, which the lowering's program is given as its
-flags (lower.rs; decisions/authored_routing.md, "Budget the metric solve's
+flags (lower.rs; decisions/routing.md, "Budget the metric solve's
 work in CP-SAT's deterministic time and its conflicts, ..."), and which a
 failure's message names where it met one. The report records the limits
 that the lowering solved at (`DrawReport.limits`), a build's or these, of

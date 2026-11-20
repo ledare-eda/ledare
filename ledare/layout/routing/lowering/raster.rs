@@ -1,4 +1,4 @@
-//! The arrays' rule's raster (decisions/authored_routing.md, "Where the
+//! The arrays' rule's raster (decisions/routing.md, "Where the
 //! lowering's cuts, with those drawn before the routing, make a cluster
 //! ..."): cuts closed as the PDK's decks close them, grown, merged and
 //! shrunk back on the grid that their coordinates share ([`closing`]), by
@@ -206,7 +206,7 @@ pub struct Closing {
 /// The most squares that a closing's raster takes: a raster past them is
 /// refused before it is built, as its size follows the arrays' reach
 /// against the grid that the cuts share, not the cuts' count
-/// (decisions/authored_routing.md, "The lowering's requests and its results
+/// (decisions/routing.md, "The lowering's requests and its results
 /// ... are messages ...").
 pub const MOST_SQUARES: i128 = 1_000_000_000;
 

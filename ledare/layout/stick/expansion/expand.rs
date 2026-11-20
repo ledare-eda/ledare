@@ -60,7 +60,7 @@
 //!   joins state, by the vias' names.
 //!
 //! Every name comes from the diagram's labels and words, never from a count
-//! (decisions/authored_routing.md, "The expansion names what it makes of the
+//! (decisions/routing.md, "The expansion names what it makes of the
 //! graph and the statements from the diagram's labels, ..."):
 //!
 //! | What | Named | For instance |
@@ -148,7 +148,7 @@ pub fn expand(variant: &Variant, rows: &Rows, facts: &Facts) -> Result<Expanded,
 
 /// Which tracks a search frees of their orders against each other: the
 /// search's own mode of the expansion, which no build, nor the harness's
-/// draw, nor the framework's entry takes (decisions/authored_routing.md,
+/// draw, nor the framework's entry takes (decisions/routing.md,
 /// "The expansion's freeing is the search's own mode, ...").
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Free {

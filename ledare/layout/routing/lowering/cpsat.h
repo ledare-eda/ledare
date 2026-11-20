@@ -1,5 +1,5 @@
 // The metric solve's solver: CP-SAT on integer rows that the lowering hands
-// over as arrays, through cpsat_c.h's C ABI (decisions/authored_routing.md,
+// over as arrays, through cpsat_c.h's C ABI (decisions/routing.md,
 // "The metric solve runs CP-SAT, ...").
 //
 // A model is rows lower <= a.x <= upper over integer columns, each within its
@@ -46,7 +46,7 @@ inline constexpr int64_t kConflictLimit = 100'000;
 
 // The most that one solve of a call may take: deterministic time, in CP-SAT's
 // units, positive and finite, and conflicts, positive
-// (decisions/authored_routing.md, "Budget the metric solve's work in CP-SAT's
+// (decisions/routing.md, "Budget the metric solve's work in CP-SAT's
 // deterministic time and its conflicts, ..."). A build's are the defaults; a
 // tool that a designer runs may give others, through the lowering's program
 // (lower.rs's flags).

@@ -1837,7 +1837,7 @@ def failure_refused() -> list[tuple[FailureEdit, str]]:
     row of a choice's binaries alone, or the one of a row of an option,
     without digits, of others than ASCII digits, which `int()` would read
     but the lowering never writes, the one exception to refusing where the
-    text would fail (decisions/authored_routing.md), of more than 4300
+    text would fail (decisions/routing.md), of more than 4300
     digits, leading zeros among them, or of 4300 nines, whose number from 1
     `str()` can't write; an order's direction and
     a crossing's band; an unanchored's axis, or points that aren't its

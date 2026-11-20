@@ -862,7 +862,7 @@ fn refusal<T>(found: Result<T, Error>) -> Option<String> {
 fn the_fills_widths_past_64_bits_are_refused() {
     // A routed shape 2^63 nm high and as wide, or a nm less, beside a small
     // one of its net: past the 64 bits in which the rules take a width,
-    // refused before they take it (decisions/authored_routing.md, "The
+    // refused before they take it (decisions/routing.md, "The
     // lowering's requests and its results, ...").
     let points = coordinates(&[("$zero", 0)]);
     let case = Case::new(Graph::default(), points.clone());

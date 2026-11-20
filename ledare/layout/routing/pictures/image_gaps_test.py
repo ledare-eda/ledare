@@ -85,7 +85,7 @@ def _block(pdk: pdks.Pdk) -> Block:
 def _placed(pdk: pdks.Pdk, gaps: Sequence[Gap] = (auto,) * 4) -> Layout:
     layout = Layout(_block(pdk), pdk)
     # The rooms of the end pads move what the test measures, which
-    # is not their subject (decisions/authored_routing.md, "The
+    # is not their subject (decisions/routing.md, "The
     # lowering keeps the room of the end pad ...").
     layout.state(no_end_pads(why="the test's subject isn't the rooms"))
     layout.place_rows(

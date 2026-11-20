@@ -113,7 +113,7 @@ dummy_switches {
 }
 
 # The nets whose connections keep one cut, each with what a second cut
-# would cost on this layout, measured (routing.md, "Single cuts";
+# would cost on this layout, measured (lowering.md, "Single cuts";
 # decisions/blocks.md, "A block's parameters state the nets whose
 # connections keep single cuts, ..."). A variant that clears
 # dummy_switches, which draws the pictures without them, states its own in

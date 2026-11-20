@@ -2,7 +2,7 @@
 the space that placement keeps between them across (`facing`): what the
 rows' placement reads to place a frame beside the frames before it
 (native.py, `place_frames`), and the routing lowering to hold the frames
-apart in its solve (decisions/authored_routing.md, "Frames side by side
+apart in its solve (decisions/routing.md, "Frames side by side
 are placed in the one solve, ..."). It reads of each frame's rows only
 what `_Placed` says, which the placement's `NativeRows` and the lowering's
 own rows both are, so that the lowering reads it apart from the placement.

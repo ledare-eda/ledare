@@ -9,7 +9,8 @@ including guard rings, remain device/placement work.
 The original experiments and integration plan are preserved at `b5873ab`
 (`t3/routing-research-checkpoint`), under
 `docs/proposals/layout_structure/integration.md`. Resume supported work from
-this page and [routing.md](../../routing.md), not the archived private adapters.
+this page and [routing.md](../../lowering.md), not the archived private
+adapters.
 
 | Slice | Status and supported boundary |
 | -- | -- |

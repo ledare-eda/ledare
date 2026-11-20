@@ -1,5 +1,5 @@
 //! The lowering as a program (proposals/done/lowering_in_rust.md, "The
-//! program"; routing.md, "Lowering a request"): it reads a request
+//! program"; lowering.md, "Lowering a request"): it reads a request
 //! (lowering.proto's `LoweringRequest`), lowers it, and writes its result
 //! (`Result`):
 //!
@@ -18,7 +18,7 @@
 //! short decodes as its events so far.
 //!
 //! Its solves are held to the limits (`metric::Limits`;
-//! decisions/authored_routing.md, "Budget the metric solve's work in
+//! decisions/routing.md, "Budget the metric solve's work in
 //! CP-SAT's deterministic time and its conflicts, ..."): the deterministic
 //! time, in CP-SAT's units, that one solve may take (`--work-limit`), the
 //! conflicts that one solve may take (`--conflict-limit`) and the
@@ -127,7 +127,7 @@ enum Asked {
 /// The options that take a value.
 const VALUED: [&str; 4] = ["--trace", "--work-limit", "--conflict-limit", "--budget"];
 
-/// The command line `argv`, in its documented forms (routing.md,
+/// The command line `argv`, in its documented forms (lowering.md,
 /// "Lowering a request"): two paths, `-` among them, and the options that
 /// take a value (`VALUED`), each as `--name value` or `--name=value`, the
 /// last given of each counting, options anywhere before `--`, no

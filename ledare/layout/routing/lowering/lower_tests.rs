@@ -104,7 +104,7 @@ fn the_limits_are_read_in_either_form_the_last_counting() {
     // `--trace`, before `--`; one given twice counts as given last, as
     // argparse reads it, and one left out is a build's: 10 units and 100,000
     // conflicts a solve and 110 units a metric
-    // (decisions/authored_routing.md, "Budget the metric solve's work ...").
+    // (decisions/routing.md, "Budget the metric solve's work ...").
     // A limit below a build's is a limit too. After `--` a flag is a path.
     let lower = |limits: Limits| Asked::Lower {
         request: "a".into(),
@@ -617,7 +617,7 @@ fn named(result: &lowering::Result) -> (f64, i64, f64) {
 fn a_result_names_the_limits_that_it_was_solved_at() {
     // The wire (`wire_request`), drawn at a build's limits where no flag
     // gives them, 10 units and 100,000 conflicts a solve and 110 units a
-    // metric (decisions/authored_routing.md, "Budget the metric solve's
+    // metric (decisions/routing.md, "Budget the metric solve's
     // work ..."), which its result names; and at raised ones, 20 units,
     // 200,000 conflicts and 220 units, which it names, the same points
     // drawn, as its solves take a sliver of either. A failure names them

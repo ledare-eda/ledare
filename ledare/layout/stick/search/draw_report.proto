@@ -176,7 +176,7 @@ enum FailureKind {
 }
 
 // The objective's levels, as the lowering ranks them, each by its name in
-// decisions/authored_routing.md, "The lowering's objective is
+// decisions/routing.md, "The lowering's objective is
 // lexicographic: ...", where the lowering drew.
 message Objective {
   optional int64 connections_by_one_cut = 1;

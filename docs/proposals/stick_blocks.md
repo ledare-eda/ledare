@@ -76,9 +76,8 @@ against their blocks.
    code in `ledare/layout/stick/expansion/`, the crate `stick_expansion`: it
    does steps 1 and 2, a `Variant` to the rows' declarations, and a `Variant`
    with the placed rows to the graph and the statements. Their dependency is
-   decisions/authored_routing.md's "Stick's expansion depends on its front end,
-   never the reverse, ..."
-   ([Stick diagrams](../decisions/authored_routing.md#stick-diagrams)).
+   decisions/routing.md's "Stick's expansion depends on its front end, never the
+   reverse, ..." ([Stick diagrams](../decisions/routing.md#stick-diagrams)).
 2. **Step 2's bar is the drawn cell, not the pictures' graph.** Each of the
    seven example diagrams (`framework_tests/stick/*.stk`) lowers in every
    declared variant of its block but the Miller OTA's on sky130A, which the
@@ -88,9 +87,9 @@ against their blocks.
    with the block's picture layout of today, and explains the notable
    differences ([Acceptance](#acceptance)). A graph equal to the pictures'
    expansion up to names isn't asked: a diagram binds less than a picture's
-   drawing, and its orders never keep a layout legal
-   (decisions/authored_routing.md, "A diagram's orders narrow the lowering's
-   choices and never keep a layout legal, ...").
+   drawing, and its orders never keep a layout legal (decisions/routing.md, "A
+   diagram's orders narrow the lowering's choices and never keep a layout legal,
+   ...").
 3. **Step 1's bar stays:** for each of the seven, the declarations equal what
    the block's Python declares today, or the MR explains each difference.
 4. **A diagram that the lowering fails on is diagnosed first.** Where one of the
@@ -99,32 +98,31 @@ against their blocks.
    can reasonably do gets more from the diagram, its MR saying why; and where
    the seven need that often, Stick's conventions change, for instance what the
    written order binds. The diagram stays in the harness's list until its fix
-   lands, and step 2 is done when the list is empty
-   (decisions/authored_routing.md, "A diagram that the lowering fails on, ...").
-   So it went: the current DAC and the folded cascode left more open choices
-   than the lowering could complete, and the convention changed, a frame's
-   tracks keeping their written order strictly (decisions/authored_routing.md,
-   "A diagram's orders narrow the lowering's choices and never keep a layout
-   legal, ...").
+   lands, and step 2 is done when the list is empty (decisions/routing.md, "A
+   diagram that the lowering fails on, ..."). So it went: the current DAC and
+   the folded cascode left more open choices than the lowering could complete,
+   and the convention changed, a frame's tracks keeping their written order
+   strictly (decisions/routing.md, "A diagram's orders narrow the lowering's
+   choices and never keep a layout legal, ...").
 5. **The framework runs the front end and the expansion as build actions,** with
    the rows' placement and the lowering, a step an action, each cached by what
    it reads, whose outputs a target shows; a tool that draws at parameters that
-   no target declares runs the same steps in its process
-   (decisions/authored_routing.md, "A block's stick diagram is drawn by a chain
-   of build actions, ..." and "A tool that draws a diagram block at parameters
-   that no target declares runs the same steps in its process, ...";
-   [Step 3 in detail](#step-3-in-detail)). This proposal first leaned to the
-   front end's declarations as an action's output, which the layout's process
-   read, running `stick_expand` on the rows that it placed, as it runs `lower`.
-   *Rejected:* the steps in the process that draws the layout, which !685 built
-   because parents, sweeps and tests drew a child in their own process: parents
-   now place children as data (decisions/layout_library.md, "A placed block's
-   cell is the one that its own layout drew, ..."), and a lowering, a CP-SAT
-   solve, ran once per ancestor; the repo owner's direction was layouts as
-   actions that emit the layout as data, Python's to follow.
+   no target declares runs the same steps in its process (decisions/routing.md,
+   "A block's stick diagram is drawn by a chain of build actions, ..." and "A
+   tool that draws a diagram block at parameters that no target declares runs
+   the same steps in its process, ..."; [Step 3 in detail](#step-3-in-detail)).
+   This proposal first leaned to the front end's declarations as an action's
+   output, which the layout's process read, running `stick_expand` on the rows
+   that it placed, as it runs `lower`. *Rejected:* the steps in the process that
+   draws the layout, which !685 built because parents, sweeps and tests drew a
+   child in their own process: parents now place children as data
+   (decisions/layout_library.md, "A placed block's cell is the one that its own
+   layout drew, ..."), and a lowering, a CP-SAT solve, ran once per ancestor;
+   the repo owner's direction was layouts as actions that emit the layout as
+   data, Python's to follow.
 6. **The expansion is a program, `stick_expand`,** protobuf in and out, as the
-   lowering is and as proposed, not a PyO3 extension (decisions/
-   authored_routing.md, "Stick's front end and expansion are programs, ...").
+   lowering is and as proposed, not a PyO3 extension (decisions/routing.md,
+   "Stick's front end and expansion are programs, ...").
 7. **Nothing stays Python beside a diagram, for now: a block's layout is its
    diagram or Python, never both, and Stick draws leaf blocks.** A block that
    needs Python beside its diagram, child blocks, passives, direct drawing, or
@@ -186,7 +184,7 @@ against their blocks.
    capacitor's contacts settled first, which step 1b does.
 
    - Built: `stick_expansion::declarations` (`ledare/layout/stick/expansion/`,
-     decisions/authored_routing.md, "Stick's expansion writes a variant's rows'
+     decisions/routing.md, "Stick's expansion writes a variant's rows'
      declarations as Python's API writes them, ..."), and
      `//framework_tests:stick_declarations_test`, which holds each of the
      seven's declarations, in every declared variant of its block on each PDK,
@@ -213,10 +211,10 @@ against their blocks.
    Python declares; its fixtures read, print and resolve a row of each side.
    Done when step 1's comparison holds the Miller OTA's rows equal on gf180mcuD.
    *Not chosen:* a side that the rows' placement chooses by default, which
-   decisions/authored_routing.md rejects for today's rows ("A row of a capacitor
-   is drawn as `Layout.capacitor` draws one, the side of its bottom plate's cuts
-   stated, ..."): neither side is the natural one, as the side that terminal b
-   leaves from is the routing's choice, and the diagram's straps and columns are
+   decisions/routing.md rejects for today's rows ("A row of a capacitor is drawn
+   as `Layout.capacitor` draws one, the side of its bottom plate's cuts stated,
+   ..."): neither side is the natural one, as the side that terminal b leaves
+   from is the routing's choice, and the diagram's straps and columns are
    written on that side.
 
    - Built: `capacitors(..., contacts = "left")` in stick_format.md, the front
@@ -238,12 +236,12 @@ against their blocks.
    target declares running the same steps; AGENTS.md's row for stick diagrams,
    and the guide's section on drawing a block from one.
 
-   - Single cuts as decisions/authored_routing.md decides ("A stick diagram
-     states cuts in the forms of today's statements, ..."): a block on Stick
-     states them in its diagram, and the sign-off table gives the reason of its
-     BUILD's `redundant_cuts` decline. decisions.md's entry "Every connection is
-     two cuts at least, ...", and decisions/blocks.md's and verification.md's
-     that it cites, say so.
+   - Single cuts as decisions/routing.md decides ("A stick diagram states cuts
+     in the forms of today's statements, ..."): a block on Stick states them in
+     its diagram, and the sign-off table gives the reason of its BUILD's
+     `redundant_cuts` decline. decisions.md's entry "Every connection is two
+     cuts at least, ...", and decisions/blocks.md's and verification.md's that
+     it cites, say so.
    - concepts.md's "Layout" and decisions.md's entry "Routing is authored on
      placed terminals, ..." name stick diagrams beside pictures and authored
      routing.
@@ -279,31 +277,31 @@ against their blocks.
      for its fill, as a picture's draw did (`Expanded.top_to_bottom`), and the
      parts of a set, `inner` and `outer`, whose `left_of` holds the crossing's
      four `m3` columns beside their own contacts, as the picture stood them:
-     without either, sky130A's symmetry check failed
-     (decisions/authored_routing.md, "A diagram names some of a set's contacts
-     by their distance from the frame's axis, ..."; decisions/layout_library.md,
-     "A block carries its own fill, ..."). Its cell is 2.5 % smaller on
-     gf180mcuD and 5.4 % on sky130A, the lowering packing the outer pairs'
-     channels tighter where the diagram binds less than the picture's drawing
-     did; its checks and its spec pass with the same shortfalls, the sign-off's
-     ratings unchanged, and its MR gives the tables. The block's layout test
-     reads the cells that its actions drew and runs the diagram's front end at
-     four other reference fingers. In `framework_tests`, its diagram is the
-     block's (`_STICK_FILES`), which the harness, `stick_diagrams_test`, its
-     unpaired points' file, `stick_chain_test`, `stick_expansions_golden`, the
-     size variants' golden and the proof's soundness test, which draws a diagram
-     through `references` now, still read, and `derived_gaps_test` draws it from
-     its diagram in its process, its gaps pinned where its rows' `place_rows`
-     places them; it left the comparisons with its Python
-     (`stick_declarations_test`, `stick_pictures_test`, `stick_layouts_compare`,
-     `lowering_requests.py`, `picture_explain_test`), and the normal form's test
-     took other pictures for the three cases that used its picture.
-     `mirror_bank_stick_test` holds the counterparts of its picture's test: the
-     rows, the shield refused at its place by the front end and in the drawn
-     cell by `finish`, a `mirror_y` over part of the array refused by the
-     expansion, the derived gaps' symmetry, a swap of the output columns, and
-     labels renamed drawing the same cell. What a picture's edit tools did has
-     none (Acceptance, "The pictures' removal, step 7").
+     without either, sky130A's symmetry check failed (decisions/routing.md, "A
+     diagram names some of a set's contacts by their distance from the frame's
+     axis, ..."; decisions/layout_library.md, "A block carries its own fill,
+     ..."). Its cell is 2.5 % smaller on gf180mcuD and 5.4 % on sky130A, the
+     lowering packing the outer pairs' channels tighter where the diagram binds
+     less than the picture's drawing did; its checks and its spec pass with the
+     same shortfalls, the sign-off's ratings unchanged, and its MR gives the
+     tables. The block's layout test reads the cells that its actions drew and
+     runs the diagram's front end at four other reference fingers. In
+     `framework_tests`, its diagram is the block's (`_STICK_FILES`), which the
+     harness, `stick_diagrams_test`, its unpaired points' file,
+     `stick_chain_test`, `stick_expansions_golden`, the size variants' golden
+     and the proof's soundness test, which draws a diagram through `references`
+     now, still read, and `derived_gaps_test` draws it from its diagram in its
+     process, its gaps pinned where its rows' `place_rows` places them; it left
+     the comparisons with its Python (`stick_declarations_test`,
+     `stick_pictures_test`, `stick_layouts_compare`, `lowering_requests.py`,
+     `picture_explain_test`), and the normal form's test took other pictures for
+     the three cases that used its picture. `mirror_bank_stick_test` holds the
+     counterparts of its picture's test: the rows, the shield refused at its
+     place by the front end and in the drawn cell by `finish`, a `mirror_y` over
+     part of the array refused by the expansion, the derived gaps' symmetry, a
+     swap of the output columns, and labels renamed drawing the same cell. What
+     a picture's edit tools did has none (Acceptance, "The pictures' removal,
+     step 7").
 
 5. **The other 13,** one MR each, each done as [Acceptance](#acceptance) says,
    in this order (the user's decision of 2026-11-19):
@@ -320,8 +318,8 @@ against their blocks.
       alone; done;
    4. the Miller OTA, whose sky130A picture has two frames where gf180mcuD's has
       three: its diagram serves both by frames per variant, a frame's `when`
-      (decisions/authored_routing.md, "A frame takes `when`, as an entry does,
-      ..."), which its port's first MR builds, and the second ports it;
+      (decisions/routing.md, "A frame takes `when`, as an entry does, ..."),
+      which its port's first MR builds, and the second ports it;
    5. the seven without a diagram (current_mirror, double_tail, inverter, ota,
       power_switch, preamp, resistor_preamp); the double tail's authored variant
       is a block of its own already, `double_tail_procedural`, drawn from its
@@ -478,10 +476,10 @@ against their blocks.
      `Variant`'s frames are those that exist and two frames are neighbours where
      none between them exists; and a rail's `gate(row, net)` joins, its gate
      straps strapped to it on m1 as its `contacts` are, for the input pair's
-     dummies' gates on sky130A (decisions/authored_routing.md, "A frame takes
-     `when`, ..." and "A rail takes a row's gate straps among its joins, ...").
-     The Miller OTA's diagram holds both PDKs' constructions: gf180mcuD's `core`
-     and sky130A's are alternatives of one label, each under its `when`, the
+     dummies' gates on sky130A (decisions/routing.md, "A frame takes `when`,
+     ..." and "A rail takes a row's gate straps among its joins, ..."). The
+     Miller OTA's diagram holds both PDKs' constructions: gf180mcuD's `core` and
+     sky130A's are alternatives of one label, each under its `when`, the
      `second` stage's frame gf180mcuD's alone, and the compensation shared. On
      sky130A it lowers and passes `finish`, DRC and LVS in the harness, its cell
      1320 µm² against its picture's 1373 µm² (−3.8 %), out's columns written
@@ -523,8 +521,8 @@ against their blocks.
 
    - Built, before the voltage divider's port: `cuts` at a strap's landing on a
      rail, `via(rail, cuts = )` among its joins, and a strap's `cuts` of its
-     landings too (stick_format.md, "Straps"; decisions/authored_routing.md, "A
-     stick diagram states cuts in the forms of today's statements, ..."). The
+     landings too (stick_format.md, "Straps"; decisions/routing.md, "A stick
+     diagram states cuts in the forms of today's statements, ..."). The
      expansion names the landing's via by its join, and the front end compares
      its `cuts` with its image's; the fixtures landing_cuts (read, and checked
      with a single cuts' net and an image that says otherwise),
@@ -590,11 +588,11 @@ against their blocks.
 
    6b. **The search for a better track order,** which the designer runs, never
    part of a build (stick_format.md, "Searching for a better track order";
-   decisions/authored_routing.md, "The search for a better track order proposes,
-   the designer accepts, ..."). A frame's tracks keep their written order
-   strictly (decisions/authored_routing.md, "A diagram's orders narrow the
-   lowering's choices and never keep a layout legal, ..."), which costs area
-   where another order would pack better.
+   decisions/routing.md, "The search for a better track order proposes, the
+   designer accepts, ..."). A frame's tracks keep their written order strictly
+   (decisions/routing.md, "A diagram's orders narrow the lowering's choices and
+   never keep a layout legal, ..."), which costs area where another order would
+   pack better.
    `bazel run //framework_tests:stick_search -- --block=<block> --output=<dir>`
    draws the block's diagram strictly in every declared variant, frees each
    channel's tracks and then every track at the build's limits, or at those that
@@ -609,48 +607,47 @@ against their blocks.
    designer accepts the proposal into the text, or doesn't.
 
    - Built: the track edits, its first MR (stick_format.md, "Editing tracks";
-     decisions/authored_routing.md, "A track edit is one operation on the text,
-     ..." and "A merge's wires stand in the order that its caller gives, ..."):
-     `move`, `merge` and `split` on a `Document` in the front end (edit.rs),
-     each with the checks of its text (`apply`) and, through `edit`, a merge's
-     wires in each variant and `resolve` of the result, a sequence checked
-     whole; the edit fixtures; `stick_edit`, which makes one edit on a file; and
+     decisions/routing.md, "A track edit is one operation on the text, ..." and
+     "A merge's wires stand in the order that its caller gives, ..."): `move`,
+     `merge` and `split` on a `Document` in the front end (edit.rs), each with
+     the checks of its text (`apply`) and, through `edit`, a merge's wires in
+     each variant and `resolve` of the result, a sequence checked whole; the
+     edit fixtures; `stick_edit`, which makes one edit on a file; and
      `//framework_tests:stick_edits_test`, which holds the StrongARM's merge of
      `t_M1_d_M10_d` and `t_outp_outn_latch` and the folded cascode's of `drain0`
      and `t_bnc_bp_tail` accepted in every declared variant, the diagrams
      unchanged.
-   - Built: the draw report, its second MR (decisions/authored_routing.md, "A
-     report of a lowering in the diagram's names reads the expansion's index,
-     ..."): `//framework_tests:stick_draw_report`, which draws one declared
-     variant of a block from any diagram file, an edited copy outside the source
-     tree too, on the harness's draw (stick_layouts.py), its rows' declarations
-     made from that file, and writes the report (stick_draw_report.proto), with
-     DRC and LVS where `--check` asks; the expansion's index of each frame's
-     tracks, wires and columns with the graph's nodes that each made
+   - Built: the draw report, its second MR (decisions/routing.md, "A report of a
+     lowering in the diagram's names reads the expansion's index, ..."):
+     `//framework_tests:stick_draw_report`, which draws one declared variant of
+     a block from any diagram file, an edited copy outside the source tree too,
+     on the harness's draw (stick_layouts.py), its rows' declarations made from
+     that file, and writes the report (stick_draw_report.proto), with DRC and
+     LVS where `--check` asks; the expansion's index of each frame's tracks,
+     wires and columns with the graph's nodes that each made
      (`Expanded.frames`); and its tests, `stick_draw_report_test` without a
      block and `stick_draw_report_voltage_divider_test` on the voltage divider.
      The lowering's objective's levels and its CP-SAT work, in all and of each
      pass of its discovery, the report holds as the lowering reports them
      (lowering.md, step 6), reading no internal of the lowering's.
-   - Built: the search's first part, 3a (decisions/authored_routing.md, "The
-     expansion's freeing is the search's own mode, ..."):
-     `stick_expand --free=<tracks>|*` and `stick_draw_report --free`, which
-     leave out the orders between each two freed tracks, recorded in the
-     `Expanded` and the report; the draw report's message moved into the
-     search's crate, `ledare/layout/stick/search/`, which owns it and depends on
-     no block; the crate's channels (the tracks between two neighbouring bands
-     of `rows`, a row's `above` with the channel above it and its `below` with
-     the one below) and its write-back of a freed lowering's heights as track
-     edits, splits, moves and merges, which `stick_frontend::edit` makes and
-     checks; and `stick_search`, run for a block by
-     `//framework_tests:stick_search` (manual), which on one declared variant
-     draws the diagram strictly, frees each channel and then every track at the
-     build's limits, writes each back, and lowers each proposal strictly in
-     parallel draws, its table and texts in a directory. On the StrongARM on
+   - Built: the search's first part, 3a (decisions/routing.md, "The expansion's
+     freeing is the search's own mode, ..."): `stick_expand --free=<tracks>|*`
+     and `stick_draw_report --free`, which leave out the orders between each two
+     freed tracks, recorded in the `Expanded` and the report; the draw report's
+     message moved into the search's crate, `ledare/layout/stick/search/`, which
+     owns it and depends on no block; the crate's channels (the tracks between
+     two neighbouring bands of `rows`, a row's `above` with the channel above it
+     and its `below` with the one below) and its write-back of a freed
+     lowering's heights as track edits, splits, moves and merges, which
+     `stick_frontend::edit` makes and checks; and `stick_search`, run for a
+     block by `//framework_tests:stick_search` (manual), which on one declared
+     variant draws the diagram strictly, frees each channel and then every track
+     at the build's limits, writes each back, and lowers each proposal strictly
+     in parallel draws, its table and texts in a directory. On the StrongARM on
      gf180mcuD it proposed the freed solve's 285.7 µm², confirmed strictly,
      against the strict 310.8; its MR gives every variant's.
-   - Built: the search across the variants, 3b (decisions/authored_routing.md,
-     "The search for a better track order proposes, the designer accepts, ..."):
+   - Built: the search across the variants, 3b (decisions/routing.md, "The
+     search for a better track order proposes, the designer accepts, ..."):
      every declared variant at once, each variant's freed solves written back
      and single edits of each list's neighbours (`stick_search::singles`) as
      candidates, each drawn strictly in every variant and judged better
@@ -670,75 +667,72 @@ against their blocks.
      needing raised limits, in 35 minutes at 24 draws at once. Its MR gives the
      tables.
    - Built: the freed solves at raised limits, its last MR
-     (decisions/authored_routing.md, "The search for a better track order
-     proposes, the designer accepts, ..."): `stick_search --limits`, which the
-     freed draws alone take, every strict draw at the build's; the draw report's
-     `limits`, those that the lowering solved at, on every report that it ran
-     in, failures included, and the search's report's, of its freed draws and of
-     each draw's result; a limit met named, a solve's work or conflict limit or
-     the budget, at its value, with the pass and the solve that met it, as the
-     lowering's record of the failure holds them (`Outcome.limit_met`); and a
-     write-back that `edit` refuses no longer keeps its edits from the single
-     edits. On the folded cascode at `--limits=1000,10000000,11000`, its two
-     ten-track channels freed reach 3669.0 and 3688.6 µm² and every track
-     3571.1, against 3714.3, but `edit` refuses each's write-back, whose moves
-     change the tracks that bound a `mirror_x`'s lines (`within = [pc3, pc0]`
-     and `[fc3, fc0]`), so the proposal stays 3627.5 µm², as at the build's
-     limits, in 79 minutes at 12 draws at once; the StrongARM's freed solves all
-     finish within the build's limits, and its proposals don't change. Its MR
-     gives the tables.
+     (decisions/routing.md, "The search for a better track order proposes, the
+     designer accepts, ..."): `stick_search --limits`, which the freed draws
+     alone take, every strict draw at the build's; the draw report's `limits`,
+     those that the lowering solved at, on every report that it ran in, failures
+     included, and the search's report's, of its freed draws and of each draw's
+     result; a limit met named, a solve's work or conflict limit or the budget,
+     at its value, with the pass and the solve that met it, as the lowering's
+     record of the failure holds them (`Outcome.limit_met`); and a write-back
+     that `edit` refuses no longer keeps its edits from the single edits. On the
+     folded cascode at `--limits=1000,10000000,11000`, its two ten-track
+     channels freed reach 3669.0 and 3688.6 µm² and every track 3571.1, against
+     3714.3, but `edit` refuses each's write-back, whose moves change the tracks
+     that bound a `mirror_x`'s lines (`within = [pc3, pc0]` and `[fc3, fc0]`),
+     so the proposal stays 3627.5 µm², as at the build's limits, in 79 minutes
+     at 12 draws at once; the StrongARM's freed solves all finish within the
+     build's limits, and its proposals don't change. Its MR gives the tables.
 
 7. **The pictures removed:** the `pictures/` package and renaming.py but
    `fingerprints`, which the double tail's procedural test uses
    (`//framework_tests:double_tail_procedural_test`), the edit tool, the
    pictures' fixtures and goldens, the framework tests that pin what pictures
-   mean, pictures.md, the "Routing pictures" section of
-   decisions/authored_routing.md (what still holds moves to "Stick diagrams"),
-   and CLAUDE.md's "Editing a routing picture" and its row. routing_pictures.md
-   moves to `done/` with its final status. concepts.md and decisions.md name
-   stick diagrams where they name pictures. Not before each test of what a
-   statement or a symmetry does on a picture has its counterpart on Stick
-   ([Acceptance](#acceptance)).
+   mean, pictures.md, the "Routing pictures" section of decisions/routing.md
+   (what still holds moves to "Stick diagrams"), and CLAUDE.md's "Editing a
+   routing picture" and its row. routing_pictures.md moves to `done/` with its
+   final status. concepts.md and decisions.md name stick diagrams where they
+   name pictures. Not before each test of what a statement or a symmetry does on
+   a picture has its counterpart on Stick ([Acceptance](#acceptance)).
 
 8. **A column held within its bands' ends, and a strap's landing at its rail's
    end,** once the lowering's IR holds the two relations, which the lowering
    adds in Rust:
 
-   - one that keeps an item within an object's x-extent
-     (decisions/authored_routing.md, "A column written within a band's ends is
-     held there by the IR's own relation, not by an approximation"): the
-     expansion states it against the row's bound for every column written
-     between a band's `left_end` and `right_end` whose height reaches the band
-     (`Bound::End`, `Against::Within`). Built: orders.rs's `within` states a
-     `Within` of the column's run's piece, or of its join at the band where it
-     has none, in the object that an order against the band would name, the
-     row's bound or its tap's rail for metal on m1, at neither end and by its
-     points (`points`), so that its centre line stands within the band's width
-     and its wire may stand past an end by up to half its width
-     (stick_format.md, "Row ends"), the form in one place, `column_within`;
-     labelled `left_end(r), c, right_end(r)` and named by its label and its
-     item, as a landing's within is. The fixture column_within has a column
-     within a wide row's ends and outside a narrow row's, whose drawn centre
-     line the lowered test's case holds within the wide one's and past the
-     narrow one's end, and a column whose 5 µm wire overhangs the narrow row's
-     end, its centre line within it. The wire's own form failed the Miller OTA
-     and three fixtures on sky130A (decisions/authored_routing.md, "A column
-     written within a band's ends is held there by the IR's own relation, ...").
-     Three diagrams wrote a column within a band's ends where their layouts
-     stand it outside, and now write it outside: the StrongARM's `outn` and
-     `outp`, the latch's, the Miller OTA's `vdd_left` and `vdd_right`, the
-     tail's, which land on the input row's dummies' gates, and landings.stk's
-     `inp_col`, `tail`'s. Every variant keeps its area but the buck stage's on
-     sky130A, 40 nm taller (+0.17 %), the Miller OTA's cell drawn otherwise, and
-     passes `finish`, DRC and LVS;
-   - one that holds a landing at its rail's end (decisions/authored_routing.md,
-     "A strap's landing at its rail's end is held there by the IR's own
-     relation, not by an approximation"): the expansion states it for every
-     strap between things side by side that lists a rail, at the end on the side
-     where the strap's other joins stand, a rail that is taken on past that end
-     too among them. Built: run.rs's `rail_end` states a `Within` of the
-     landing's via in the rail's object, `native.<row>.rail`, at `LEFT` or
-     `RIGHT`, on m1 alone, named and labelled by the end in the diagram's words,
+   - one that keeps an item within an object's x-extent (decisions/routing.md,
+     "A column written within a band's ends is held there by the IR's own
+     relation, not by an approximation"): the expansion states it against the
+     row's bound for every column written between a band's `left_end` and
+     `right_end` whose height reaches the band (`Bound::End`,
+     `Against::Within`). Built: orders.rs's `within` states a `Within` of the
+     column's run's piece, or of its join at the band where it has none, in the
+     object that an order against the band would name, the row's bound or its
+     tap's rail for metal on m1, at neither end and by its points (`points`), so
+     that its centre line stands within the band's width and its wire may stand
+     past an end by up to half its width (stick_format.md, "Row ends"), the form
+     in one place, `column_within`; labelled `left_end(r), c, right_end(r)` and
+     named by its label and its item, as a landing's within is. The fixture
+     column_within has a column within a wide row's ends and outside a narrow
+     row's, whose drawn centre line the lowered test's case holds within the
+     wide one's and past the narrow one's end, and a column whose 5 µm wire
+     overhangs the narrow row's end, its centre line within it. The wire's own
+     form failed the Miller OTA and three fixtures on sky130A
+     (decisions/routing.md, "A column written within a band's ends is held there
+     by the IR's own relation, ..."). Three diagrams wrote a column within a
+     band's ends where their layouts stand it outside, and now write it outside:
+     the StrongARM's `outn` and `outp`, the latch's, the Miller OTA's `vdd_left`
+     and `vdd_right`, the tail's, which land on the input row's dummies' gates,
+     and landings.stk's `inp_col`, `tail`'s. Every variant keeps its area but
+     the buck stage's on sky130A, 40 nm taller (+0.17 %), the Miller OTA's cell
+     drawn otherwise, and passes `finish`, DRC and LVS;
+   - one that holds a landing at its rail's end (decisions/routing.md, "A
+     strap's landing at its rail's end is held there by the IR's own relation,
+     not by an approximation"): the expansion states it for every strap between
+     things side by side that lists a rail, at the end on the side where the
+     strap's other joins stand, a rail that is taken on past that end too among
+     them. Built: run.rs's `rail_end` states a `Within` of the landing's via in
+     the rail's object, `native.<row>.rail`, at `LEFT` or `RIGHT`, on m1 alone,
+     named and labelled by the end in the diagram's words,
      `right_end(ground)/<via>`, its provenance beside the orders'; the fixture
      rail_landings has a strap landing on each end of a rail and one landing
      where the rail is taken on, and the lowered test's case of it holds each
@@ -749,15 +743,15 @@ against their blocks.
      of one rail (check fixture strap_ends), neither of which a diagram has.
      Every variant keeps its area, the Miller OTA's cell alone drawn otherwise,
      and passes `finish`, DRC and LVS; no block's open order choices moved, the
-     current DAC's 167 on gf180mcuD and 183 on sky130A
-     (decisions/authored_routing.md, "A strap's landing at its rail's end is
-     held there by the IR's own relation, ...").
+     current DAC's 167 on gf180mcuD and 183 on sky130A (decisions/routing.md, "A
+     strap's landing at its rail's end is held there by the IR's own relation,
+     ...").
 
    Both are built on one relation of the IR's, `Within` (graph.proto), an item
    within an object's x-extent, flush with the end that it names, or by its
-   points (decisions/authored_routing.md, "A column written within a band's ends
-   is held there by the IR's own relation, ..."). Step 2's acceptance, the
-   harness's empty list, didn't wait for them.
+   points (decisions/routing.md, "A column written within a band's ends is held
+   there by the IR's own relation, ..."). Step 2's acceptance, the harness's
+   empty list, didn't wait for them.
 
 ## Step 2 in detail
 
@@ -821,8 +815,8 @@ framework reach it through that contract ([Open questions](#open-questions)).
 Every name that the expansion makes comes from the diagram's labels and words,
 never from a count, and the graph lists its nodes and segments in the diagram's
 order, so that the solve's ties, which it breaks in the graph's order, follow
-the text (decisions/authored_routing.md, "The expansion names what it makes of
-the graph and the statements from the diagram's labels, ..."):
+the text (decisions/routing.md, "The expansion names what it makes of the graph
+and the statements from the diagram's labels, ..."):
 
 | What the expansion makes | Named after | For instance |
 | -- | -- | -- |
@@ -842,18 +836,18 @@ the graph and the statements from the diagram's labels, ..."):
 
 A frame is named as step 1's declarations name it, by its label or else its top
 labelled band's, and one with neither, or that shares a name, is refused there
-(decisions/authored_routing.md, "Stick's expansion writes a variant's rows'
-declarations as Python's API writes them, ..."). A correspondence is named by
-its statement's whole text, as a spacing is, since two statements of one word
-over the same lines may differ only in their columns and `about`, as the mirror
-bank's two `half_turn`s within `[r3, r2]` do. 2a settles the spelling of the
-wires' names and 2b those of the columns, rails and straps, which their fixtures
-pin. A name that two things would share is a fault of the rule, which the
-expansion refuses with both entries' places, never told apart by a number. The
-rows' contacts, rails and objects keep the rows' names, which are the request's
-pins and objects; a name that the expansion makes of one contact carries the
-rows' name of the contact, which changes with the fingers, as the contact does,
-and which no statement names.
+(decisions/routing.md, "Stick's expansion writes a variant's rows' declarations
+as Python's API writes them, ..."). A correspondence is named by its statement's
+whole text, as a spacing is, since two statements of one word over the same
+lines may differ only in their columns and `about`, as the mirror bank's two
+`half_turn`s within `[r3, r2]` do. 2a settles the spelling of the wires' names
+and 2b those of the columns, rails and straps, which their fixtures pin. A name
+that two things would share is a fault of the rule, which the expansion refuses
+with both entries' places, never told apart by a number. The rows' contacts,
+rails and objects keep the rows' names, which are the request's pins and
+objects; a name that the expansion makes of one contact carries the rows' name
+of the contact, which changes with the fingers, as the contact does, and which
+no statement names.
 
 ### Contacts
 
@@ -874,8 +868,8 @@ counting the row's contacts of both kinds, and a passive device's terminal
   kind `GATE`, one for each strap.
 - **A half** is the contacts whose window lies left, or right, of its frame's
   axis, and both halves hold one whose window meets it. A frame's rows stand
-  about an axis at x = 0 of its own coordinates (decisions/authored_routing.md,
-  "Frames of rows stand side by side, ..."), which the frame's offset moves
+  about an axis at x = 0 of its own coordinates (decisions/routing.md, "Frames
+  of rows stand side by side, ..."), which the frame's offset moves
   (`Frame.offset`, none where one frame is placed).
 - **The side of an escape** is the side of the row that the wire's track stands
   on, as a picture's arrow gives it, not the contact's own `up`.
@@ -928,8 +922,8 @@ counting the row's contacts of both kinds, and a passive device's terminal
   those statements for this, and 2d gives every other `above` its order: one
   between two joins of one column that its pieces already stand in that order
   states nothing more, as two vias that one column joins take no order
-  (decisions/authored_routing.md, "An order may name the layers it separates,
-  ..."). A column whose joins in two frames no `above` orders is refused.
+  (decisions/routing.md, "An order may name the layers it separates, ..."). A
+  column whose joins in two frames no `above` orders is refused.
 - **A rail** lands a column within its ends by a via at a pin of the rail, as a
   picture's `_landings`; one beyond an end, which `columns` places, on its m1
   taken on from a pin at that end to each such column in turn and on to the edge
@@ -952,9 +946,9 @@ doesn't keep the pairs: symmetry.rs finds each point's image, and the `Variant`
 holds only the points without one. 2e makes the `Variant` carry each statement's
 images, and its points that are their own images, so that the expansion takes
 the pairs from the front end and judges none of the text again
-(decisions/authored_routing.md, "The expansion takes the front end's judgements
-of the text from the `Variant`, ..."). The expansion pairs the nodes of each two
-points that are images:
+(decisions/routing.md, "The expansion takes the front end's judgements of the
+text from the `Variant`, ..."). The expansion pairs the nodes of each two points
+that are images:
 
 - of two sets of contacts or gate straps that a wire, a rail or a strap takes,
   each contact with the image set's contact at its mirror place as the rows
@@ -1325,9 +1319,8 @@ than about 3,000 lines, as the pictures' functions that it follows are about
     object at a row's end. The user decided (2026-11-15) that the IR gains a
     relation that holds an item within an object's x-extent, which the lowering
     adds in Rust, and that until then the expansion states nothing for such a
-    column (decisions/authored_routing.md, "A column written within a band's
-    ends is held there by the IR's own relation, not by an approximation"); step
-    8 states it.
+    column (decisions/routing.md, "A column written within a band's ends is held
+    there by the IR's own relation, not by an approximation"); step 8 states it.
 
   With `orders` gone from what the harness leaves out, of its 20 variants the
   buck stage's on sky130A and the mirror bank's on both PDKs pass `finish`, DRC
@@ -1397,10 +1390,10 @@ than about 3,000 lines, as the pictures' functions that it follows are about
   (`stick_layouts.LOWERING_CPU`), as the folded cascode's, on 2c, didn't finish.
   stick_layouts_failures.py says each. After 2e, a contact's image is the one at
   its mirror place as the rows place it (stick_format.md, "Symmetry";
-  decisions/authored_routing.md, "A contact's image under a symmetry statement
-  is the partner net's contact at its mirror place, ..."), where 2e took the
-  leftmost of one set for the rightmost of the other and refused sets whose
-  numbers differed: the fixtures `repeating_row` and `swapped_rows` show it, and
+  decisions/routing.md, "A contact's image under a symmetry statement is the
+  partner net's contact at its mirror place, ..."), where 2e took the leftmost
+  of one set for the rightmost of the other and refused sets whose numbers
+  differed: the fixtures `repeating_row` and `swapped_rows` show it, and
   `unequal_sets` pairs what stands at mirror places of two sets of other
   numbers, which 2e refused. The folded cascode's `mirror_x` and the Miller
   OTA's `core.mirror_x` pair their channels' steps, as their half turns do and
@@ -1449,29 +1442,29 @@ than about 3,000 lines, as the pictures' functions that it follows are about
   the mirror bank's, the StrongARM's four, gf180mcuD's unproven trunks gone with
   its statements stated, the voltage divider's eight, and the Miller OTA's, its
   diagram corrected (below). Three stay in the list (stick_layouts_failures.py),
-  diagnosed as decisions/authored_routing.md asks ("A diagram that the lowering
-  fails on, ..."): the current DAC's on both PDKs reach the work limit in the
-  solve of the wire length, as pairs of tracks whose contact-ended wires pass
-  each other are left open, which today's rule binds but `resolve`'s `bound`
-  (`Bound::Tracks`), taking only wires with columns at both ends, and the
-  expansion, which doesn't judge them on the placed rows, leave to the lowering,
-  a gap whose fix is to come; and the folded cascode's, its
-  `allow_unrelated_conductors` stated, no longer contradicts the matched groups,
-  but its tracks leave 1,634 order choices open, most of them pairs whose wires
-  don't pass each other, and the separation proof's minimizations spend the
-  metric solve's budget: it lowers where the tracks keep the order of `rows`, a
-  change to Stick's conventions that waits on the user's decision. The Miller
-  OTA's failed too, its proof finding vss's m1 unjoined where `ground`'s metal,
-  taken on beyond its end, meets `ground2`'s rail in the frame beside it. Its
-  diagram was wrong (decisions/authored_routing.md, "A diagram that the lowering
-  fails on, ..."): `strap("vss", ground, ground2, layer = "m2")` ran on m2 at
-  `ground`'s height past `vss_right`'s via onto `ground`, of its own net and on
-  its layer, without joining it, so that no layout held it, and the completion,
-  whose one relation left kept the strap left of that via, drew `ground2`'s
-  landing left of `vss_right`. Its picture draws the strap from that column; the
-  diagram's strap now lists it,
-  `strap("vss", ground, vss_right, ground2, layer = "m2")`, which keeps the two
-  rails that level the frames, and the Miller OTA passes `finish`, DRC and LVS.
+  diagnosed as decisions/routing.md asks ("A diagram that the lowering fails on,
+  ..."): the current DAC's on both PDKs reach the work limit in the solve of the
+  wire length, as pairs of tracks whose contact-ended wires pass each other are
+  left open, which today's rule binds but `resolve`'s `bound` (`Bound::Tracks`),
+  taking only wires with columns at both ends, and the expansion, which doesn't
+  judge them on the placed rows, leave to the lowering, a gap whose fix is to
+  come; and the folded cascode's, its `allow_unrelated_conductors` stated, no
+  longer contradicts the matched groups, but its tracks leave 1,634 order
+  choices open, most of them pairs whose wires don't pass each other, and the
+  separation proof's minimizations spend the metric solve's budget: it lowers
+  where the tracks keep the order of `rows`, a change to Stick's conventions
+  that waits on the user's decision. The Miller OTA's failed too, its proof
+  finding vss's m1 unjoined where `ground`'s metal, taken on beyond its end,
+  meets `ground2`'s rail in the frame beside it. Its diagram was wrong
+  (decisions/routing.md, "A diagram that the lowering fails on, ..."):
+  `strap("vss", ground, ground2, layer = "m2")` ran on m2 at `ground`'s height
+  past `vss_right`'s via onto `ground`, of its own net and on its layer, without
+  joining it, so that no layout held it, and the completion, whose one relation
+  left kept the strap left of that via, drew `ground2`'s landing left of
+  `vss_right`. Its picture draws the strap from that column; the diagram's strap
+  now lists it, `strap("vss", ground, vss_right, ground2, layer = "m2")`, which
+  keeps the two rails that level the frames, and the Miller OTA passes `finish`,
+  DRC and LVS.
 
   After 2f, the tracks' orders against the straps on their bands' lines: a strap
   between things side by side stands at the height of each band on whose line it
@@ -1487,13 +1480,13 @@ than about 3,000 lines, as the pictures' functions that it follows are about
   tracks of a frame, a row's `above` and `below` among them, are bound on each
   layer where both have wires, whether or not their wires pass each other, and
   every track against the bands, a row's own against those beyond its row
-  (stick_format.md, "What the order binds"; decisions/authored_routing.md, "A
-  diagram's orders narrow the lowering's choices and never keep a layout legal,
-  ..."). `resolve`'s `bound` gives every such pair (`Bound::Tracks`), and its
-  check of `above` refuses one that stands a track below another of its frame
-  where both have wires on one of its layers; the expansion states every such
-  pair, and each track of a row's `above` or `below` against the nearest band
-  beyond its row on each side and the straps on those bands' lines (fixtures
+  (stick_format.md, "What the order binds"; decisions/routing.md, "A diagram's
+  orders narrow the lowering's choices and never keep a layout legal, ...").
+  `resolve`'s `bound` gives every such pair (`Bound::Tracks`), and its check of
+  `above` refuses one that stands a track below another of its frame where both
+  have wires on one of its layers; the expansion states every such pair, and
+  each track of a row's `above` or `below` against the nearest band beyond its
+  row on each side and the straps on those bands' lines (fixtures
   order_unpassing, order_row_track and order_row_track_far). A track is a place
   in the order, not a height: nothing holds its wires at one height. The current
   DAC lowers at 4368.0 µm² on gf180mcuD and 2601.5 µm² on sky130A, and the
@@ -1558,8 +1551,8 @@ steps' outputs. The granularity is the programs' and the caching's: each of
 Stick's programs is a step, the rows' placement a step between them, which the
 diagram doesn't feed, so an edit that declares the same rows places none again;
 the lowering shares the drawing's action, as it needs the layout's snapshot and
-places the rows again between its requests (decisions/authored_routing.md, "A
-block's stick diagram is drawn by a chain of build actions, ...").
+places the rows again between its requests (decisions/routing.md, "A block's
+stick diagram is drawn by a chain of build actions, ...").
 
 ### Tools at parameters that no target declares
 
@@ -1581,10 +1574,9 @@ them, raised as a `DiagramError` with its stage (`declarations`, `placement`,
 `expansion`), and a conflict of the lowering's, located: each name in its rows
 that the provenance holds followed by its place, and after the conflict each
 place's line, what it is in the diagram's words, and carets under it
-(decisions/authored_routing.md, "What fails in a diagram is reported at the
-diagram's places, ..."). The action that fails prints it with the block, its
-process and the step. The lowering's other failures keep its words, until step
-6's reports.
+(decisions/routing.md, "What fails in a diagram is reported at the diagram's
+places, ..."). The action that fails prints it with the block, its process and
+the step. The lowering's other failures keep its words, until step 6's reports.
 
 ### Single cuts
 
@@ -1863,10 +1855,9 @@ direct drawing, and routing lowered together with the diagram's (Decided, 7).
   golden of its size variants draws its diagram since step 4, the same target,
   as a standalone golden test draws a diagram block through its reference.
 - **What a port may move.** Keeping a layout the same isn't a goal of its own
-  (decisions/authored_routing.md, "A diagram's orders narrow the lowering's
-  choices and never keep a layout legal, ..."), so a port may move a block's
-  layout. Its MR's tables say how much, and DRC, LVS and the post-layout specs
-  decide.
+  (decisions/routing.md, "A diagram's orders narrow the lowering's choices and
+  never keep a layout legal, ..."), so a port may move a block's layout. Its
+  MR's tables say how much, and DRC, LVS and the post-layout specs decide.
 
 ## Not chosen
 

@@ -166,7 +166,7 @@ class CorneredAnswersTest(unittest.TestCase):
         # int or a bool by its value, of a float truncated and of None as 0,
         # refusing any other value, in its order: left, bottom, right, top.
         # Not a side truncated near 2^31, whose check KLayout doesn't return
-        # from, as authored_routing.md says of its 32 bits.
+        # from, as decisions/routing.md says of its 32 bits.
         for x0 in (
             0.5, 1.5, -0.5, -1.5, 2147483648.0, -2147483649.0, 1e10, 1e30,
             float(2**63), float(-(2**63)), float("inf"), float("-inf"), float("nan"), None, True, "5",

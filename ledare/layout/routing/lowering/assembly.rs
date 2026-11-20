@@ -1,4 +1,4 @@
-//! One lowering, the one solve's assembly (decisions/authored_routing.md,
+//! One lowering, the one solve's assembly (decisions/routing.md,
 //! "The lowering decides every open choice inside one solve, ..."). It
 //! reads its graph (the crate `reading`), states the graph's relations
 //! (`graph_footprints`), writes the pass's `assembled` event, and then
@@ -395,7 +395,7 @@ fn discovery<S: Solver + Clone>(
         &held_rows.free_rows,
     );
     // The rooms of the end pads count as routing metal, which the keep-off
-    // keeps off the gates as a pad (decisions/authored_routing.md, "The
+    // keeps off the gates as a pad (decisions/routing.md, "The
     // lowering keeps the room of the end pad ...").
     let mut routing = assembled.footprints.clone();
     routing.extend(assembled.pad_sets.rooms());
@@ -620,7 +620,7 @@ pub fn at_point(terms: &Ordered<String, i64>, point: &HashMap<&str, i128>) -> Op
 /// `value`, the drawing's `what` in nm (`held_nm`), as the drawing's
 /// message holds it, in 64 bits; refused past them, None too, a value
 /// derived from the request that no message holds, as the request's failure
-/// where the drawing reports it (decisions/authored_routing.md, "The
+/// where the drawing reports it (decisions/routing.md, "The
 /// lowering's requests and its results, ...").
 pub fn held_nm(what: &str, value: Option<i128>) -> Result<i64, Error> {
     value.and_then(|v| i64::try_from(v).ok()).ok_or_else(|| {
@@ -631,7 +631,7 @@ pub fn held_nm(what: &str, value: Option<i128>) -> Result<i64, Error> {
 }
 
 /// The objective's levels at what a pass drew (`objective_at`,
-/// decisions/authored_routing.md, "The lowering's objective is
+/// decisions/routing.md, "The lowering's objective is
 /// lexicographic: ..."): of `how`'s choices at the options that the solve
 /// `solved` chose, the connections by one cut, but at the vias that
 /// statements of single cuts name, the line ends and the choices other than
@@ -1671,7 +1671,7 @@ fn moves(
 /// a shape holds its rectangle, `what` the shape, a pin or an object: a
 /// value derived from the request that no shape holds, refused as the
 /// request's failure where the single-cut pass moves it
-/// (decisions/authored_routing.md, "The lowering's requests and its
+/// (decisions/routing.md, "The lowering's requests and its
 /// results, ...").
 fn moved_rect(rect: &Rect, (dx, dy): (i128, i128), what: &str) -> Result<Rect, Error> {
     let [x0, y0, x1, y1] = [(rect.x0, dx), (rect.y0, dy), (rect.x1, dx), (rect.y1, dy)]
@@ -1778,7 +1778,7 @@ fn moved_with_rows(
 /// pass (`dry`) proves nothing: it draws nothing, and what it finds, the
 /// vias whose connections may be by one cut, reads its rooms' cuts
 /// (`FirstPass`), no verdict of a proof, as the pass that draws proves what
-/// it draws (decisions/authored_routing.md, "A clearance proof is sought
+/// it draws (decisions/routing.md, "A clearance proof is sought
 /// only where ..."). It gives what it would draw (`first_pass`).
 fn filled_and_proven<S: Solver + Clone>(
     read: &Read<'_>,
@@ -2131,7 +2131,7 @@ pub fn lower<S: Solver + Clone>(
     };
     let crossed = discovery.kept.crossed.clone();
     let mut opened = Opened::default();
-    // The one solve (decisions/authored_routing.md, "The lowering decides
+    // The one solve (decisions/routing.md, "The lowering decides
     // every open choice inside one solve, ..."): the orders that the
     // picture leaves open, the choices as rows of the solve, and the solve
     // under the objective; and the realization from the solved geometry. A

@@ -1,5 +1,5 @@
 //! Where cuts fit within the shapes that a cut lands on, by a PDK's
-//! enclosures and spaces (decisions/authored_routing.md, "The lowering
+//! enclosures and spaces (decisions/routing.md, "The lowering
 //! makes room for a second cut at every via that would make a ..."): where
 //! the lowering draws a via's cuts after the solve ([`places`], which the
 //! crate `cuts`' `contact_cuts` reads), and whether two fit ([`fits`]). The

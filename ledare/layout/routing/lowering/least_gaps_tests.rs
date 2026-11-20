@@ -6,7 +6,7 @@
 //! message holds it, refused on both sides of the boundary; the rooms
 //! themselves are the passes' tests'. And the search's refusals, each of
 //! rows stacked and of frames side by side, which end it, in their words,
-//! where it went on to no room (decisions/authored_routing.md, "A room's
+//! where it went on to no room (decisions/routing.md, "A room's
 //! search and its builds go on only past a conflict of the constraints,
 //! ..."): a conflict whose text can't be written, which its solve meets on
 //! a chain of relations that can't hold, and which the caller's side says

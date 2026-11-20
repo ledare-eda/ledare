@@ -10,8 +10,8 @@ at the level that suits the block:
   rows (`resistors("R1 | R2", name="loads")`) drawn as matched resistors
   with their tap and capacitor rows (`capacitors("CC", name="cc",
   contacts="left")`) as a MIM capacitor, with minimum row gaps and
-  terminal bindings for authored routing
-  (see docs/routing.md); `place_frames`, several such frames of
+  terminal bindings for the routing on placed terminals
+  (see docs/layout.md, "Rows"); `place_frames`, several such frames of
   rows side by side, aligned at their top or bottom rows or at named rows'
   rails, the gaps between them as between rows; and `state`, the
   techniques of that routing (a net's columns shielded, rows kept clear),
@@ -520,12 +520,12 @@ def side(
     the native rows that draw them in the layout's order and then those
     that no row draws, and within each by their rectangles' left, bottom
     and right edges, then their layers, then the request's order, which no
-    offsets of the rows change (decisions/authored_routing.md says why): the
+    offsets of the rows change (decisions/routing.md says why): the
     exact value of a choice of the lowering's solve, the side of a via's
     larger pad of a shape that its room brings it near, which the drawing
     reports where the solve chose it (`Layout.lowered_choices`, `SideTaken`),
     so that a layout can pin what it took (routing/pins.py's `pinning`;
-    decisions/authored_routing.md, "A pad's side is stated by `side`,
+    decisions/routing.md, "A pad's side is stated by `side`,
     ..."). The lowering of the graph that holds `via` holds it in its decide
     and draw passes and its builds of a room, in place of that choice,
     whether or not the room brings the pad near; it refuses an item that
@@ -547,7 +547,7 @@ def allow_unrelated_conductors(*members: str, why: str) -> AllowUnrelatedConduct
     table names on the matching line: the routing lowering doesn't keep
     other nets' routing off their gates, as it keeps it off the gates of
     every other such group, within MP.10's 1 % of each member's gate area
-    (decisions/authored_routing.md, "The lowering keeps other nets' routing
+    (decisions/routing.md, "The lowering keeps other nets' routing
     off the gates of a matched group that asks for no unrelated conductors
     ..."). Nothing else changes: the matching test measures the group, and
     the target's known violations record a shortfall. A LayoutError if it
@@ -582,7 +582,7 @@ def no_end_pads(
     """State why these nets or layers omit G13 route end pads, and the
     room that the routing lowering keeps for them; with `at`, only the
     cuts of the routing's vias that it names, by name, as `single_cuts`
-    names them (decisions/authored_routing.md, "The lowering keeps the
+    names them (decisions/routing.md, "The lowering keeps the
     room of the end pad ...")."""
     on, metals = techniques.relaxation_scope(nets, layers)
     return _written(NoEndPads(on, metals, why, techniques.no_end_pad_vias(at)))
@@ -940,7 +940,7 @@ class Snapshot:
     which it builds the lowering's requests (`routing.lowered.request_of`),
     places the native rows again between them (`widened`) and applies what
     they drew (`Layout.apply`); the lowering reads the requests alone, and
-    draws nothing into the layout (decisions/authored_routing.md, "The
+    draws nothing into the layout (decisions/routing.md, "The
     lowering is a pure function from data to data, ..."). Its PDK, rules and
     schematic; its native rows; every shape drawn so far, as `Layout` reads
     them, and their extent, None where nothing is drawn; the edges at which
@@ -1070,7 +1070,7 @@ class Snapshot:
         layout: where a lowering's solve moves the rows, its caller
         (`routing.lower`) places them so, at its first request's decision,
         between that request and the drawing request, as the rows'
-        placement is the caller's (decisions/authored_routing.md, "The
+        placement is the caller's (decisions/routing.md, "The
         lowering is a pure function from data to data, ...")."""
         return self._moved(self.again.placed(self.native_rows, gaps, apart))
 
@@ -1090,7 +1090,7 @@ class Routed:
     held; and each open choice's value as it drew it, its rooms' ways and
     the orders that it took among them (`choices.Choices`), none where no
     lowering made it; and the rooms that it kept for G13's end pads at its
-    vias' cuts (decisions/authored_routing.md, "The lowering keeps the room
+    vias' cuts (decisions/routing.md, "The lowering keeps the room
     of the end pad ..."), whose pads the cell's box holds."""
 
     snapshot: Snapshot
@@ -1185,7 +1185,7 @@ class Layout:
         # each room less what it keeps for a line that G13 widens toward
         # the pad (`Tech.end_room_growth`): the box that G13 reads holds
         # them, and so does what a later lowering reads as drawn, on every
-        # side, a boundary's or not (decisions/authored_routing.md, "The
+        # side, a boundary's or not (decisions/routing.md, "The
         # lowering keeps the room of the end pad ...").
         self._reserved_pads: list[Rect] = []
         # Additions made by G13 after all ordinary drawing is present.
@@ -1319,8 +1319,8 @@ class Layout:
         MIM capacitor that it names as `capacitor` does, its top plates
         centred on the axis. A passive row stacks among the other rows by the
         rules between their shapes and its drawing's clearance, and ends a
-        well, being outside wells (see docs/routing.md, "Native
-        transistor rows"). Gaps are between adjacent native
+        well, being outside wells (see docs/layout.md, "Rows of resistors
+        and of a capacitor"). Gaps are between adjacent native
         envelopes in that same order: ``auto``, as near as the rules let the
         rows be, which the lowering widens to the room that its constraints
         need, every row's order and x kept, placing the rows again
@@ -1793,7 +1793,7 @@ class Layout:
         (``Routed.choices``), in the order lowered: its rooms of the vias'
         cuts, the orders that it took and the gaps where it stood the rows,
         by the graph's and the rows' names, for a block's author to pin
-        what a lowering took by the statements that docs/routing.md
+        what a lowering took by the statements that docs/lowering.md
         gives for each kind ("The lowering's choices and their
         statements"), which routing/pins.py's `pinning` makes."""
         return self._choices

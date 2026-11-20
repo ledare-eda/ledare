@@ -20,15 +20,15 @@ does not mean all four exist, or that a sweep can select it in every block.
 
 ## Current interfaces
 
-The main construction is **native placement plus authored routing**.
-`Layout.place_rows` places transistors, taps, resistor rows and capacitor rows
-and exposes their actual terminals. `Layout.place_frames` places frames of those
-rows side by side, each with its own axis and wells. Pictures state topology,
-layers, vias, local orders and correspondences; Python routing complements them.
-Lowering derives the necessary row and frame gaps where they are `auto` or
-`at_least`, while keeping the declared placement freedoms. It does not select
-topology or placement techniques. See [pictures], [routing][routes] and
-[frames][native-frames].
+The main construction is **native placement plus routing authored on its
+terminals**. `Layout.place_rows` places transistors, taps, resistor rows and
+capacitor rows and exposes their actual terminals. `Layout.place_frames` places
+frames of those rows side by side, each with its own axis and wells. Pictures
+state topology, layers, vias, local orders and correspondences; Python routing
+complements them. Lowering derives the necessary row and frame gaps where they
+are `auto` or `at_least`, while keeping the declared placement freedoms. It does
+not select topology or placement techniques. See [pictures], [routing][routes]
+and [frames][native-frames].
 
 **The automatic rows router and its public routing plans have been removed.**
 The Miller OTA now draws from pictures on both PDKs, completing the migration.
@@ -207,7 +207,7 @@ Checks used below:
 | Decoupling of supplies and bias nets | Capacitance from a block's supply to its ground, or from a bias net to the rail it is referred to, beside the circuits that draw current from them, often in area that the layout leaves empty | Declare a MIM capacitor or gate-tied MOSFET in the schematic. Native capacitor rows can stand within a frame or beside the active frame; pictures route their terminals. The former full-stack-width placement barrier is gone. | yes | DRC/LVS and post. No automatic empty-area fill/decap insertion; ideal supply benches provide no supply-impedance reward unless a bench models it. | [Passive rows][picture-passives]; [frame fixtures][frame-cases] |
 | Hierarchy | A block built of blocks, each drawn once however often it is used, checked cell by cell | `instance`, `side_by_side`, `move`, `place`, `orient` and `connect` keep cell-per-module hierarchy, hierarchical LVS and flat extraction. `connect` still only joins pins below M4 with an M4 horizontal wire; pictures have no child-instance bands yet. | yes | DRC/LVS, finish and parent matching/post. A second `connect` level cannot consume the first level’s M4 pins; general instance-picture routing and ExternalGds placement remain missing. | [Hierarchy]; [layout API][layout-code]; [instance-picture proposal][instance-pictures] |
 | Arrays of cells and abutment | Many copies of a cell in a grid on one pitch, sharing rails and wells where they abut | Explicit instance placement and `Layout.abut` with checked edge margins; picture rails, straps and edge pins meet neighbours. The DAC/comparator composes this way. No array-placement helper or shared-well abutment. | partly: library | finish (`abutment.crowded`), DRC/LVS; parent matching/post. | [Abutment]; [DAC/comparator][dac-comparator] |
-| Antenna protection | Diodes or jumpers on gates that long wires reach, so that charge collected during manufacture doesn't damage their oxide | Authored routing can explicitly take a gate wire up a layer near the gate, removing the fixed-layer barrier. A block adds a diode on the gate's net (`Layout.diode`, below). No antenna-specific jumper helper, automatic repair or antenna budget. | partly: library, check | GF180MCU’s invoked DRC includes antenna rules, and SKY130’s own KLayout deck checks Table Ig antenna ratios; both credit a diode's area, as the conformance suite's repaired antenna fixture shows. `diode_bias`, a rule, holds each diode reverse-biased at the DC states and over the activities, as the decks' credit of its area asks. Parent/chip wires also need protection. GF180MCU 5.4 item 2, 8.0 notes. | [Layer choices][picture-wires]; [PDK format][pdk-format]; [DRC setup][drc-decisions] |
+| Antenna protection | Diodes or jumpers on gates that long wires reach, so that charge collected during manufacture doesn't damage their oxide | Routing on placed terminals can explicitly take a gate wire up a layer near the gate, removing the fixed-layer barrier. A block adds a diode on the gate's net (`Layout.diode`, below). No antenna-specific jumper helper, automatic repair or antenna budget. | partly: library, check | GF180MCU’s invoked DRC includes antenna rules, and SKY130’s own KLayout deck checks Table Ig antenna ratios; both credit a diode's area, as the conformance suite's repaired antenna fixture shows. `diode_bias`, a rule, holds each diode reverse-biased at the DC states and over the activities, as the decks' credit of its area asks. Parent/chip wires also need protection. GF180MCU 5.4 item 2, 8.0 notes. | [Layer choices][picture-wires]; [PDK format][pdk-format]; [DRC setup][drc-decisions] |
 | Fill near sensitive devices | The foundry's fill kept out of matched devices and capacitors, or symmetric over them, so that it changes neither their parasitics nor their matching | Each block carries its PDK's own fill, which its extraction and specs include, mirrored across its axis where its schematic declares mirror images; a block states fill-sensitive resistors or capacitors, with why (`exclude_fill`), and the layout draws GF180MCU’s NDMY and PMNDMY, or SkyWater's waffle drops (Ledare's reading), over their bounding box, which its fill keeps out of; a parent merges its blocks' areas where DE.4 asks; capacitor drawing includes NDMY. No transistors by name. | partly: statement, library, check, outcome | `finish` holds the exclusions to the bottom plates and the stated areas, each alone; GF180MCU DRC checks their sizes and spaces and the dummies'; the symmetry test reads the filled extraction; block DRC omits density. A chip's fill keeps off a block where it honours the block's marks, GF180MCU's scripts with the repository's patches. | [Layout API][layout-code]; [passives] |
 
 ## Resistors
@@ -292,8 +292,8 @@ per-finger orientation choices, or the missing PDK device classes.
   measures y from the first frame’s bottom row, which moves when its gaps widen
   while the room calculation holds the top row. No current block combines these
   features; tying the rows to such a pin waits for a block that states one
-  ([authored routing decisions][room-decision], "A lowering that can't hold on
-  native rows says what room ..."), so this is no general fixed-pin composition
+  ([routing decisions][room-decision], "A lowering that can't hold on native
+  rows says what room ..."), so this is no general fixed-pin composition
   contract.
 - **Child cells are not picture bands.** Existing instance placement, abutment
   and `connect` work, but the picture interface cannot yet route general
@@ -465,9 +465,9 @@ implemented.
 [mirror-bank]: ../blocks/mirror_bank/mirror_bank.stk
 [model-gaps]: proposals/done/matching.md#not-yet-at-all
 [mos]: ../ledare/layout/devices/mos.py
-[native]: routing.md#native-transistor-rows
+[native]: layout.md#rows
 [native-code]: ../ledare/layout/rows/native.py
-[native-frames]: routing.md#frames-side-by-side
+[native-frames]: layout.md#frames-side-by-side
 [ota]: ../blocks/ota/ota.stk
 [passives]: ../ledare/layout/devices/passives.py
 [pdk-format]: ../ledare/pdk/pdk.proto
@@ -490,9 +490,9 @@ implemented.
 [resistor-preamp]: ../blocks/resistor_preamp/resistor_preamp_layout.py
 [resistor-preamp-readme]: ../blocks/resistor_preamp/README.md
 [ring-tests]: ../ledare/layout/routing/pictures/rings_check_test.py
-[room-decision]: decisions/authored_routing.md#the-lowering
+[room-decision]: decisions/routing.md#the-lowering
 [room-tests]: ../ledare/layout/routing/pictures/room_test.py
-[routes]: routing.md
+[routes]: lowering.md
 [sensitive]: intents.md#sensitive-nets-and-aggressors
 [spec-code]: ../ledare/spec/spec.py
 [strongarm]: ../blocks/strongarm/strongarm_layout.py
@@ -502,4 +502,4 @@ implemented.
 [verification-deferred]: decisions/verification.md#deferred
 [whole-columns]: pictures.md#whole-columns
 [width-tests]: ../ledare/layout/routing/pictures/widths_test.py
-[widths]: routing.md#wire-widths
+[widths]: lowering.md#wire-widths

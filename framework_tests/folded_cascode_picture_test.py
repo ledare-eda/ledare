@@ -86,7 +86,7 @@ PDK = "gf180mcuD"
 # a wire's but not its ends' pads, the second and the sixth are 60 and
 # 370 nm nearer. Since the completion takes any relation that keeps two
 # objects apart, wherever the picture draws them, the fifth is 1010 nm
-# nearer. With the rooms of the end pads (decisions/authored_routing.md,
+# nearer. With the rooms of the end pads (decisions/routing.md,
 # "The lowering keeps the room of the end pad ..."), the second, third,
 # fifth, seventh and the ninth to eleventh and last 5 to 1050 nm wider; as
 # the rooms read the metal at G13's far stations, the second, seventh and
@@ -267,7 +267,7 @@ class BDrawTest(unittest.TestCase):
         # picture leaves out, each pair of drawn objects that the
         # differences prove apart on no side, a row's own objects among
         # them, with any relation that keeps them apart, by the IR's rule
-        # (decisions/authored_routing.md, "A picture's layout completes its
+        # (decisions/routing.md, "A picture's layout completes its
         # orders in the lowering's solve, ..."), 176 of them, by a digest of
         # the sorted list, which the failure lists to re-pin: 149 by line,
         # most of them between a collector's bus or vias and an access's

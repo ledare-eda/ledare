@@ -202,7 +202,7 @@ def routing() -> Picture:
 
 
 # The outputs crossing on four tracks, as the rows engine crossed them
-# (decisions/authored_routing.md, "Nets that cross the axis cross on four m2
+# (decisions/routing.md, "Nets that cross the axis cross on four m2
 # tracks"), rather than on three levels: the parameters' other crossing
 # (`output_crossing: FOUR_TRACKS`). Everything but the crossing is ROUTING's,
 # and TAIL is drawn over it as over ROUTING, so an edit of ROUTING from the
@@ -300,7 +300,7 @@ _CLOCK_COLUMNS = {"gf180mcuD": (spacing("clk", "tail", times=3),)}
 # parameters state them 1.18 um apart: the clock's columns E and F over the
 # pins, inp's and inn's, and the tail's spine between them. At the relaxed
 # space they leave no room for the end pads that DMF.5 asks, which the
-# lowering would keep (decisions/authored_routing.md, "The lowering keeps
+# lowering would keep (decisions/routing.md, "The lowering keeps
 # the room of the end pad ..."; README.md, "The clock and the outputs").
 _END_PADS = {
     "gf180mcuD": (
@@ -388,7 +388,7 @@ def pmos_row(p: StrongArmParameters) -> str:
 # The gaps between the rows, by PDK, top to bottom; omitted, each `auto`. On
 # gf180mcuD the gap between vss2 and the pair pinned at the least that the
 # rules let: auto, the solve derived it 30 nm wider for the rooms of the
-# end pads that the lowering keeps (decisions/authored_routing.md, "The
+# end pads that the lowering keeps (decisions/routing.md, "The
 # lowering keeps the room of the end pad ..."), the tail's collector's
 # second cuts' room, which stood M1's and M2's sources 0.42 um from vss2,
 # past the 0.39 um of a tap row stacked beside their row (GF180MCU 14.3.4

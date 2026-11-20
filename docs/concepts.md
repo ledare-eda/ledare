@@ -151,7 +151,7 @@ script that builds the same IR by a program, complements what a picture or a
 diagram cannot state. The lowering sizes and places that construction by the
 PDK's rules, preserving its topology. [Pictures](pictures.md),
 [stick diagrams](stick_format.md), [procedural layouts](procedural_layouts.md),
-[the lowering](routing.md) and the [layout guide](layout.md) describe the
+[the lowering](lowering.md) and the [layout guide](layout.md) describe the
 respective APIs.
 
 Every shape has a net. Connection checks catch shorts, opens and conductors that

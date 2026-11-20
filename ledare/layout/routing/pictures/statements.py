@@ -474,7 +474,7 @@ def _single_cuts(traced: Traced, statement: SingleCuts) -> Verdict:
         raise PictureError(
             f"{statement}: a picture states nets' single cuts whole; the vias "
             "that keep one cut are stated in the block's parameters "
-            '(routing.md, "Single cuts")'
+            '(lowering.md, "Single cuts")'
         )
     nets = list(statement.nets)
     asks = (

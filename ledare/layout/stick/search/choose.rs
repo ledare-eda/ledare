@@ -1,5 +1,5 @@
 //! How the search judges, combines and prunes candidates
-//! (proposals/stick_blocks.md, step 6b; decisions/authored_routing.md, "The
+//! (proposals/stick_blocks.md, step 6b; decisions/routing.md, "The
 //! search for a better track order proposes, the designer accepts, ...").
 //!
 //! A candidate is a sequence of track edits, which every variant's strict

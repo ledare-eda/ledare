@@ -1,6 +1,6 @@
 """Tests the program's refusal of a request whose spacing's `times` its least
 spacing passes the 64 bits of a layout's lengths, 2^62 its own spaces, as
-the program's result (`lowered.result_of`; decisions/authored_routing.md,
+the program's result (`lowered.result_of`; decisions/routing.md,
 "The lowering's requests and its results ... are messages ..."). The
 request is the hand-written drawing request's first
 (testdata/drawing.txtpb), edited. The reading's refusals on both sides of

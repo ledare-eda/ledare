@@ -246,7 +246,7 @@ class StrongArmPictureTest(unittest.TestCase):
         # gaps, which are auto: each pair of drawn objects that the
         # differences prove apart on no side, a row's own objects among
         # them, with any relation that keeps them apart, by the IR's rule
-        # (decisions/authored_routing.md, "A picture's layout completes its
+        # (decisions/routing.md, "A picture's layout completes its
         # orders in the lowering's solve, ..."), each with its mirror image,
         # 189 on gf180mcuD, 174 by line and 15 left to right, 89 of them
         # against the rows' own objects or what the picture draws no place
@@ -291,7 +291,7 @@ class StrongArmPictureTest(unittest.TestCase):
             ),
         ]
         # On gf180mcuD the rooms of the end pads add candidates of their own
-        # (decisions/authored_routing.md, "The lowering keeps the room of the
+        # (decisions/routing.md, "The lowering keeps the room of the
         # end pad ..."): 209 where 189 were taken before them, 205 since the
         # rooms read the metal at G13's far stations.
         completed = {
@@ -356,7 +356,7 @@ class StrongArmPictureTest(unittest.TestCase):
         # can't join (lowering/graph_rows.rs's `unjoinable`).
         cases = {
             # The tail's channel 1055 nm with the rooms of the end pads
-            # (decisions/authored_routing.md, "The lowering keeps the room
+            # (decisions/routing.md, "The lowering keeps the room
             # of the end pad ..."), 925 nm before them; 1225 nm since the
             # rooms read the metal at G13's far stations, the clock's and
             # the outputs' channels 80 and 90 nm wider too.
@@ -446,7 +446,7 @@ class StrongArmPictureTest(unittest.TestCase):
         # stand along their lines, as the pads' line ends come before the
         # rows' span. The
         # decision allows gaps that aren't the least
-        # (decisions/authored_routing.md, "A gap between native rows is
+        # (decisions/routing.md, "A gap between native rows is
         # pinned, or at least a value, ..."): with M1's and M10's drains two
         # cuts, the channel between the pair and the ground tap row above it
         # on gf180mcuD derived 235 nm, where the rules' 160 nm drew too.
@@ -772,7 +772,7 @@ class FourTracksPictureTest(unittest.TestCase):
                 # 995 nm from the middle two, which stand 770 nm apart, as
                 # their vias keep the rooms of the end pads that the metal
                 # at G13's far stations may ask (decisions/
-                # authored_routing.md, "The lowering keeps the room of the
+                # routing.md, "The lowering keeps the room of the
                 # end pad ...").
                 vias = ("via.G.high", "via.N.high+2", "via.N.high+4", "via.G.low")
                 ys = [at_y[via] for via in vias]

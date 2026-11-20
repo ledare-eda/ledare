@@ -28,7 +28,7 @@ use stick_frontend::variant::{self, Coverage, StatementKind, Variant};
 
 /// The reason that a statement of single cuts gives, which the layout
 /// requires: a diagram writes none of its own, as the block's BUILD is to
-/// give it (decisions/authored_routing.md, "A stick diagram states cuts in
+/// give it (decisions/routing.md, "A stick diagram states cuts in
 /// the forms of today's statements, ...").
 pub const SINGLE_CUTS_WHY: &str =
     "the block's stick diagram states it; the block's BUILD gives the reason";

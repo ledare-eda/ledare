@@ -209,7 +209,7 @@ class SpacingsTest(unittest.TestCase):
             ),
             # A name twice, which the request's message can't carry: the
             # lowering's program refuses it as malformed, in its conversion's
-            # words (routing.md, "Lowering a request").
+            # words (lowering.md, "Lowering a request").
             (
                 "transition",
                 (

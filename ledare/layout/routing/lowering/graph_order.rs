@@ -1,5 +1,5 @@
 //! The graph's order, the key that breaks the objective's ties
-//! (decisions/authored_routing.md, "The lowering's objective is
+//! (decisions/routing.md, "The lowering's objective is
 //! lexicographic: ..."), and the native object that holds a shape drawn
 //! before the routing (`Places`, `places` and `holder`). A key compares by
 //! its kind first, then by its fields in turn (`Key`, `ShapeKey`), and a

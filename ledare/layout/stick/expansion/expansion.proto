@@ -2,7 +2,7 @@
 // rows (proposals/stick_blocks.md, "What the expansion reads and gives"):
 // the routing IR's graph, keyed by names that the diagram's labels and words
 // give, and each name's provenance, which the IR doesn't carry
-// (decisions/authored_routing.md, "The expansion names what it makes of the
+// (decisions/routing.md, "The expansion names what it makes of the
 // graph and the statements from the diagram's labels, ...").
 //
 // A procedural layout's host writes it for a script too

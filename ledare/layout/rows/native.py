@@ -456,7 +456,7 @@ class NativeRows:
     layers' rules; the other objects stand for every layer.
 
     What moves with each row, for a lowering that asks how far apart the
-    rows would have to be (see docs/routing.md, "When
+    rows would have to be (see docs/lowering.md, "When
     constraints contradict"): ``anchors`` names the row of each pin and
     object, and ``owners`` that of each of the rows' shapes (not the
     implants and wells, which span rows); ``reaches`` are the latch-up
@@ -494,7 +494,7 @@ class NativeRows:
     row's stands at least, as placement places them with no gap stated:
     the rules between the rows' own shapes and the wells' spaces
     (rows/stacking.rs's `least_apart`), which a lowering's discovery reads
-    (decisions/authored_routing.md, "The lowering's input, the IR and the
+    (decisions/routing.md, "The lowering's input, the IR and the
     statements, ..."). ``edges`` gives each implant's, well's and guard
     ring's tap's bottom and top, which no row owns, by the row that sets it
     and how far above the row's offset it stands (stacking.rs's `edged`,

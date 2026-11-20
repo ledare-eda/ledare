@@ -444,7 +444,7 @@ def _positional(numeral: str) -> str:
 def exact(units: float) -> str:
     """``units`` as the shortest decimal that reads back as it, without an
     exponent, as a failure names a limit at its value (decisions/
-    authored_routing.md, "Budget the metric solve's work in CP-SAT's
+    routing.md, "Budget the metric solve's work in CP-SAT's
     deterministic time and its conflicts, ..."): a build's as 10 and 110, a
     tool's 1e-9 as 0.000000001."""
     return _positional(repr(units))

@@ -84,7 +84,7 @@ impl<'a> Placed<'a> {
     }
 
     /// The x of the axis of `row`'s frame: a frame's rows stand about x = 0
-    /// of its own coordinates (decisions/authored_routing.md, "Frames of
+    /// of its own coordinates (decisions/routing.md, "Frames of
     /// rows stand side by side, ..."), which the frame's offset moves; 0
     /// where one frame is placed, which has none.
     pub fn axis(&self, row: &Row) -> i64 {

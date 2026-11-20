@@ -1,9 +1,9 @@
 # Ledare design decisions: the layout library
 
 What a layout is, resistors, capacitors and diodes, hierarchy and pins, GDS, and
-golden tests. The rows' placement is in [rows.md](rows.md), authored routing in
-[authored_routing.md](authored_routing.md), and DRC, LVS and extraction in
-[verification.md](verification.md).
+golden tests. The rows' placement is in [rows.md](rows.md), the routing on
+placed terminals and its clients in [routing.md](routing.md), and DRC, LVS and
+extraction in [verification.md](verification.md).
 
 Every change here reads "The layout library"; the other sections are by topic:
 read the one for your change, and any entry elsewhere whose title governs it
@@ -445,14 +445,14 @@ paired net's covers its mirror image too. `no_end_pads` also releases the room
 that the lowering keeps for the pads at its vias' cuts, which G13 draws in; with
 `at`, the routing's vias that it names, it covers only the cuts that they drew,
 which the cell records (`Cell.named_cuts`), so that G13 pads every other end of
-its nets (authored_routing.md, "The lowering keeps the room of the end pad
-..."). *Rejected:* moving existing routes to make room (changes ports and
-matching), widening a child from its parent's room (makes its cell context
-dependent), a fixed extra grid step as the full G13 figure (does not read the
-PDK's 10 %), pads on all cuts (adds metal outside DMF.5's end-landing case), the
-lines too paired only about a stated symmetry (the current DAC's lines below the
-figure went from 12 to 20, each current mirror's from 1 to 3), deciding lines
-one at a time in the order drawn (another order, or a mirror of the cell, widens
+its nets (routing.md, "The lowering keeps the room of the end pad ...").
+*Rejected:* moving existing routes to make room (changes ports and matching),
+widening a child from its parent's room (makes its cell context dependent), a
+fixed extra grid step as the full G13 figure (does not read the PDK's 10 %),
+pads on all cuts (adds metal outside DMF.5's end-landing case), the lines too
+paired only about a stated symmetry (the current DAC's lines below the figure
+went from 12 to 20, each current mirror's from 1 to 3), deciding lines one at a
+time in the order drawn (another order, or a mirror of the cell, widens
 differently), naming the first shape that stops an addition in the order drawn
 (a line between two nets' metal named either by the order in which they were
 drawn, so that a refactor changed the golden hash with no shape moved) or in the
@@ -471,14 +471,14 @@ the room between them, is a violation. !407 left such pads out: on f310fc47,
 1,016 cut ends of the gf180mcuD blocks' cells, and 244 more whose pads wanted
 the same room as another's. The pass (`relaxed_rules._notch_fill`) now fills the
 room between the two shapes over the run along which they face each other, as
-the lowering fills two routed shapes' gap (authored_routing.md, "The lowering
-fills the gap between two shapes of one net ..."), nearest notches first, and
-once more for a notch that a fill leaves. It fills only between metal that the
-layer already joins, so that it joins nothing there that only other layers join,
-as the lowering doesn't. The fill keeps what a pad keeps, other nets' spaces,
-pins, cuts and gates and the abutment margins, joins no capacitor's bottom
-plate, which would put other cuts on it (MIMTM.10 on gf180mcuD), and stands over
-no transistor's gate, whose cover a matched group needs alike and a parent can't
+the lowering fills two routed shapes' gap (routing.md, "The lowering fills the
+gap between two shapes of one net ..."), nearest notches first, and once more
+for a notch that a fill leaves. It fills only between metal that the layer
+already joins, so that it joins nothing there that only other layers join, as
+the lowering doesn't. The fill keeps what a pad keeps, other nets' spaces, pins,
+cuts and gates and the abutment margins, joins no capacitor's bottom plate,
+which would put other cuts on it (MIMTM.10 on gf180mcuD), and stands over no
+transistor's gate, whose cover a matched group needs alike and a parent can't
 tell of a child's. A notch at a corner, or over a run under the least width,
 where a fill would trade it for a width violation, or beside metal that only
 other layers join to the pad's, keeps the pad out. Two pads of one net that
@@ -608,20 +608,20 @@ The rows draw their metal, heads and steps at the drawn figures, direct drawing
 placement at the drawn space, and the lowering asks it between every two nets'
 shapes, in its orders and its proof, as it asks a spacing statement's, and
 between the rooms of G13's end pads at its vias' cuts and other nets' shapes
-(authored_routing.md, "The lowering keeps the room of the end pad ..."); G13's
-finishing pass grows lines and pads only up to it. It is set while the cell is
-drawn, so G13's decision not to move metal after routing holds; the cell grows
-where it must. This is stricter than the PDK's text ("where interconnect is not
-limited", "if there is a space"): the opt-out's reason is the PDK's own
-exception. A block states `least_spaces(nets, layers=..., why=...)` where the
-solve can't make room, which the lowering's error names; on `poly` or `diff`,
-stated before the rows, it keeps the rows' DFM.7 and DFM.8 or DFM.11 figure at
-the least for the whole block, as the rows' figures are not a net's: a known
-limitation, as a block can't keep one row's; the sign-off rates each such
-statement Not OK with its cells and reason. A via whose second cut fits only at
-the least space keeps one cut unless the block states `least_spaces` for its
-net, as the lowering's solve keeps the relaxed space (the lowering before step 3
-of proposals/lowering.md stood it there without a statement, its recovery's last
+(routing.md, "The lowering keeps the room of the end pad ..."); G13's finishing
+pass grows lines and pads only up to it. It is set while the cell is drawn, so
+G13's decision not to move metal after routing holds; the cell grows where it
+must. This is stricter than the PDK's text ("where interconnect is not limited",
+"if there is a space"): the opt-out's reason is the PDK's own exception. A block
+states `least_spaces(nets, layers=..., why=...)` where the solve can't make
+room, which the lowering's error names; on `poly` or `diff`, stated before the
+rows, it keeps the rows' DFM.7 and DFM.8 or DFM.11 figure at the least for the
+whole block, as the rows' figures are not a net's: a known limitation, as a
+block can't keep one row's; the sign-off rates each such statement Not OK with
+its cells and reason. A via whose second cut fits only at the least space keeps
+one cut unless the block states `least_spaces` for its net, as the lowering's
+solve keeps the relaxed space (the lowering before step 3 of
+proposals/lowering.md stood it there without a statement, its recovery's last
 step before one cut): a single cut that fails opens the net, and the PDK asks
 the relaxed space only where there is room; the sign-off lists each such pair
 under the statement's reason, as it does every pair that `least_spaces` covers.
@@ -659,20 +659,20 @@ that drew the shape; DRC and LVS, which decide, report Magic's and netgen's view
 a minute later. The gap is one that DRC's space rule finds whatever the nets: a
 notch where the layer joins the two shapes elsewhere, a space where it doesn't;
 the routing's lowering fills it between shapes that its proof takes as one
-conductor (authored_routing.md, "The lowering fills the gap between two shapes
-of one net ..."), so that what it names is what no fill closed. It reads the
-edges that face each other along x or y, at the layer's least space, which every
-PDK's space rule holds; and where one net's merged metal on a routing conductor
-meets itself corner to corner nearer than the space outside it or the least
-width inside it, a corner gap, a neck between two concave corners or a corner
-that it touches at a point, which both PDKs' decks measure alike, by a space and
-a width check with a euclidean metric on the merged layer, on every routing
-conductor (`corner_check_test` holds Ledare's cases to them, rule by rule and
-layer by layer). It finds those as the decks' engine finds them, which a test
-holds it to: the crate `cornered` (`connectivity.cornered`, through `_core`),
-KLayout's width and space checks of a flat region of the net's merged metal,
-with the options that the decks give, copied in integers, where KLayout computes
-in doubles with its own doubles, the one implementation that `finish` and the
+conductor (routing.md, "The lowering fills the gap between two shapes of one net
+..."), so that what it names is what no fill closed. It reads the edges that
+face each other along x or y, at the layer's least space, which every PDK's
+space rule holds; and where one net's merged metal on a routing conductor meets
+itself corner to corner nearer than the space outside it or the least width
+inside it, a corner gap, a neck between two concave corners or a corner that it
+touches at a point, which both PDKs' decks measure alike, by a space and a width
+check with a euclidean metric on the merged layer, on every routing conductor
+(`corner_check_test` holds Ledare's cases to them, rule by rule and layer by
+layer). It finds those as the decks' engine finds them, which a test holds it
+to: the crate `cornered` (`connectivity.cornered`, through `_core`), KLayout's
+width and space checks of a flat region of the net's merged metal, with the
+options that the decks give, copied in integers, where KLayout computes in
+doubles with its own doubles, the one implementation that `finish` and the
 lowering share (proposals/done/lowering_in_rust.md, Decided 11).
 cornered_rust_test holds it to KLayout's answers on cases chosen by what they
 tell apart (testdata/cornered.txtpb), and cornered_answers_test computes them
@@ -684,13 +684,13 @@ only LVS; KLayout's LayoutToNetlist (it reports clusters of shapes rather than
 which nets meet, and needs a KLayout layout); one net's wide metal's space too
 (a DRC of Ledare's own, where the decks' measures differ by PDK); corner gaps
 and necks judged by pairs of shapes (a third shape can move a concave corner of
-two without widening their junction, which no pair shows, authored_routing.md,
-"The lowering fills the gap between two shapes of one net ..."); the merged
-metal's edge pairs in Ledare's own geometry, not KLayout's checks copied and
-held to its answers (it would follow the decks' engine, where edges face at a
-point or an angle, only as far as its cases did); KLayout's checks called at run
-time in `finish`, beside the crate in the lowering (two implementations of one
-rule, which a lowering in WebAssembly can't share).
+two without widening their junction, which no pair shows, routing.md, "The
+lowering fills the gap between two shapes of one net ..."); the merged metal's
+edge pairs in Ledare's own geometry, not KLayout's checks copied and held to its
+answers (it would follow the decks' engine, where edges face at a point or an
+angle, only as far as its cases did); KLayout's checks called at run time in
+`finish`, beside the crate in the lowering (two implementations of one rule,
+which a lowering in WebAssembly can't share).
 
 **Layers have Ledare's names, the same on every PDK.** `m1` is the first metal
 everywhere, `li` SKY130's local interconnect, `contact` the cut from diffusion
@@ -1093,9 +1093,9 @@ block's target declares, by their fields, and theirs in turn (`--child-layout`),
 and draw each block that a layout places with its child's target's layout, at
 the parameters that the schematic gave it: a child drawn from its stick diagram
 by the framework's steps, run in the tool's process, as its own actions run them
-(authored_routing.md, "A tool that draws a diagram block at parameters that no
-target declares runs the same steps in its process, ..."). Which layout draws a
-child is its target's, so they don't take any layout of a block that the parent
+(routing.md, "A tool that draws a diagram block at parameters that no target
+declares runs the same steps in its process, ..."). Which layout draws a child
+is its target's, so they don't take any layout of a block that the parent
 depends on: two such layouts lay out one schematic generator where a block has a
 variant with another layout, as the low-offset OTA is the OTA's; where two
 children's targets do, the child whose field holds the block's parameters draws
@@ -1194,13 +1194,13 @@ drawn inside. A picture's pin is the wire that a port's label exports, of either
 direction, on any metal: a horizontal `m2` wire (the current mirror's `iout`,
 the mirror bank's `outa` and `outb`), a wire that an arrow ends at any edge, or
 the whole of a column that a port marked `↕` is on, such as a strap from the
-bottom edge to the top (layout.md, "Pins"; authored_routing.md, "A port marked
-`↕` exports its whole column, end to end; ..."). A block placing cells side by
-side joins their vertical pins below `m4`, over the cells' height or reaching
-the edge where the schematic says that a parent joins the port, with one `m4`
-wire across them (`Layout.connect`), which is in turn a pin of its own cell; it
-joins a pin of another shape where its via's pad fits within it, and a parent
-draws its own route to one that `connect` can't join. (The rows engine put every
+bottom edge to the top (layout.md, "Pins"; routing.md, "A port marked `↕`
+exports its whole column, end to end; ..."). A block placing cells side by side
+joins their vertical pins below `m4`, over the cells' height or reaching the
+edge where the schematic says that a parent joins the port, with one `m4` wire
+across them (`Layout.connect`), which is in turn a pin of its own cell; it joins
+a pin of another shape where its via's pad fits within it, and a parent draws
+its own route to one that `connect` can't join. (The rows engine put every
 port's pin on an `m3` column over the cell's height.) `finish` checks that every
 pin is on a shape of its net. *Rejected:* pins at points (a parent's wire must
 then go to that point, around whatever is in the way); a general router for
@@ -1374,27 +1374,26 @@ for another consumer is a variant of the block, which states the pins that the
 consumer needs in its `parameters` (decisions.md, "A block at other sizes, or
 for another use, is a variant of it"), made only when a real consumer needs one,
 and in another package only if the block exposes them (schematics.md, "A variant
-states its parameters as what differs from its block's, ..."). The lowering of
-authored routing puts the boundary of each stated port's exported wire there, as
-a constraint of the block's own solve, and `finish` checks from the drawn cell
-that a pin of each stated port is centred there along its edge
-(`pinning.misplaced`). Drawing a block from parameters that state pins fails
-unless its layout passes them to `pins_at` (`LayoutGenerator.draw`), so that a
-layout of the block that can't place them refuses them rather than ignoring
-them. The parent places the children, the cells that their own layouts drew,
-which it is given as data ("A placed block's cell is the one that its own layout
-drew, ..."), moving and mirroring them, so that their pins meet, by abutment
-where they line up, or draws a short route of its own where they don't; it
-solves only its own routing, with the children fixed, as the DAC and the
-comparator compose (blocks/dac_comparator). *Rejected:* solving across the
-hierarchy, the parent choosing where a child's pins go and the child laid out
-for it (a cell would no longer be drawn once from its own parameters, its own
-tests wouldn't check the cell that a parent places, and a solve over a whole
-hierarchy grows with it); places in the schematic, as edges are (where a parent
-joins a port is intent; where along the edge its pin stands is the layout's
-technique, which a variant may choose otherwise); a place for every port of
-every block (most blocks have one consumer, whose parent can place them as they
-are).
+states its parameters as what differs from its block's, ..."). The lowering puts
+the boundary of each stated port's exported wire there, as a constraint of the
+block's own solve, and `finish` checks from the drawn cell that a pin of each
+stated port is centred there along its edge (`pinning.misplaced`). Drawing a
+block from parameters that state pins fails unless its layout passes them to
+`pins_at` (`LayoutGenerator.draw`), so that a layout of the block that can't
+place them refuses them rather than ignoring them. The parent places the
+children, the cells that their own layouts drew, which it is given as data ("A
+placed block's cell is the one that its own layout drew, ..."), moving and
+mirroring them, so that their pins meet, by abutment where they line up, or
+draws a short route of its own where they don't; it solves only its own routing,
+with the children fixed, as the DAC and the comparator compose
+(blocks/dac_comparator). *Rejected:* solving across the hierarchy, the parent
+choosing where a child's pins go and the child laid out for it (a cell would no
+longer be drawn once from its own parameters, its own tests wouldn't check the
+cell that a parent places, and a solve over a whole hierarchy grows with it);
+places in the schematic, as edges are (where a parent joins a port is intent;
+where along the edge its pin stands is the layout's technique, which a variant
+may choose otherwise); a place for every port of every block (most blocks have
+one consumer, whose parent can place them as they are).
 
 **A cell states that it abuts its neighbours, and then keeps a margin from those
 edges.** Two cells placed edge to edge keep the rules' spacing across the edge
@@ -1608,79 +1607,79 @@ separately from a changed complete drawing hash. The description is hashed apart
 so that a change that rewords it changes only the description's hashes, and the
 others still show that nothing drawn changed; the orders, so that a changed
 entry says whether `draw` completed others, as a change of the rows' gaps, or of
-what stands beside a column that no contact fixes, may make it
-(authored_routing.md, "Explain lists each column or point whose x no contact
-fixes, ..."); only an entry that `Layout.finish` fails would show another error,
-as `finish` puts the description below what is wrong, and none of the pinned
-errors is one of those. A cell's name is part of its Drawing, as it is of the
-GDS, and placements name the cells they place; a block's cells are named after
-the hash of their schematic's circuit (`ota_7694ef19bb9d`, as `Layout`'s errors
-name them too), so a change to a block's schematic, or to the circuit format,
-that draws the same shapes changes every entry of the block and of the blocks
-that place it, each as "the drawing differs, its facts don't", and its diff
-shows the schematic's change beside them. Nothing in a Drawing depends on the
-order in which it was drawn or on `PYTHONHASHSEED`, and nothing in it is a
-float; but the description prints columns' positions in um with Python's `%g`,
-which a port has to reproduce to match its hashes. What is hashed is the bytes
-that Python's protobuf writes for the Drawing with `deterministic=True`: each
-message's fields in the order of their numbers, a scalar that is 0 or empty left
-out and a message field written whenever it is set, even if empty.
-`golden.proto` says so where a port will read it, as protobuf doesn't promise
-those bytes across languages: a port writes them whatever its own protobuf
-library does. An error is pinned word for word, as its type's name and its
-message, with the numbers that some messages print with `%g` (such as how far
-the nearest tap row is): a port has to give the same errors, and a change that
-rewords one shows it as another error, both texts in the golden file's diff for
-its reviewer to read. But not its places in source files, which an edit above
-them moves: a Python file's line, and a schematic file's (`.schi`, `.schi.star`)
-line and column, with the file's line and the carets that its front end prints
-under them, are dropped, the file's name, the messages and their values kept, so
-that a refused variant's `require` stays one entry however its `.schi` file's
-lines move (golden.py, `failed`); the front ends' own fixtures pin the rendering
-with its places. *Rejected:* the places pinned too (an edit of a `.schi` file
-that moved its lines changed the golden of a block's size variants). A failing
-test names each entry that changed and how (which facts did, or that the
-drawing, or only the description or the orders that `draw` completed, differ, or
-how the error changed, on one line with its line breaks as `\n`, from where the
-errors first differ if that is past the 160 characters shown), and writes the
-golden file it would write into its outputs, with every error in full. The
-summary, also when updating, names the entries that drew before and now fail, so
-accepting new errors doesn't hide lost coverage; `--dump` writes each entry's
-Drawing with a shape, pin or placement per line, and an order that `draw`
-completed per line, so that a diff of two runs shows each one that changed
-whole, with its layer and net. `layout:golden_test`, `block_golden_test` and
-`golden_update_test` test the machinery itself, so that a mistake in it doesn't
-first show when the golden files are needed. *Rejected:* hashing GDS bytes (they
-follow the order in which shapes were added, which a refactor may change without
-changing the layout, and say nothing of the fingers drawn or the rows'
-description); a cell's shapes, placements, pins and dummies alone, as the
-Drawing had them (a change to what the fill, the checks or the sign-off read of
-a cell, such as whether a stick diagram's cell is drawn top to bottom, passed
-every golden, and so would one to a field added later); sorting every repeated
-field of `Geometry`, also one added later (a field whose order means something
-would hide a change of its order, where one kept in its order at worst shows a
-refactor's reordering); checking in GDS files (binary diffs that say nothing, of
-megabytes); the drawings themselves as golden files (hundreds of thousands of
-lines to review, where a hash with facts says which layouts changed and `--dump`
-how); hashing only the shapes (a change to the fingers drawn or to the rows'
-description would pass); one hash of the drawing and its description (rewording
-the description would change the hash of every entry with rows, and the update
-would accept any shape that the same change moved); pinning only an error's type
-(a picture that fails for another reason, another net shorted or another rule
-broken, would pass); hashing an error's message apart, as the description is
-(the diff would show that an error changed, not what it says now; the
-description is hashed as every entry with rows has one, of many lines, where
-errors are few); the orders that `draw` completed listed in the golden file (the
-StrongARM's draw completes 85 on gf180mcuD, and about as many at each of its
-size variants, so their golden file, of 30 entries, would grow by thousands of
-lines); leaving them to the framework tests' digests of them (those pin each
-picture block's own parameters, not its size variants); showing only an error's
-first line (`Layout.finish` puts only the cell's name there); leaving cells'
-names out of the Drawing, so that a schematic's change that draws the same
-shapes changes no hash (the placements would have to name their cells otherwise,
-and the GDS, which has the names, would differ all the same); dumping a Drawing
-as `text_format` prints it, a field per line (a diff shows the number that
-changed, such as `y0: 3765`, without its shape's layer or net).
+what stands beside a column that no contact fixes, may make it (routing.md,
+"Explain lists each column or point whose x no contact fixes, ..."); only an
+entry that `Layout.finish` fails would show another error, as `finish` puts the
+description below what is wrong, and none of the pinned errors is one of those.
+A cell's name is part of its Drawing, as it is of the GDS, and placements name
+the cells they place; a block's cells are named after the hash of their
+schematic's circuit (`ota_7694ef19bb9d`, as `Layout`'s errors name them too), so
+a change to a block's schematic, or to the circuit format, that draws the same
+shapes changes every entry of the block and of the blocks that place it, each as
+"the drawing differs, its facts don't", and its diff shows the schematic's
+change beside them. Nothing in a Drawing depends on the order in which it was
+drawn or on `PYTHONHASHSEED`, and nothing in it is a float; but the description
+prints columns' positions in um with Python's `%g`, which a port has to
+reproduce to match its hashes. What is hashed is the bytes that Python's
+protobuf writes for the Drawing with `deterministic=True`: each message's fields
+in the order of their numbers, a scalar that is 0 or empty left out and a
+message field written whenever it is set, even if empty. `golden.proto` says so
+where a port will read it, as protobuf doesn't promise those bytes across
+languages: a port writes them whatever its own protobuf library does. An error
+is pinned word for word, as its type's name and its message, with the numbers
+that some messages print with `%g` (such as how far the nearest tap row is): a
+port has to give the same errors, and a change that rewords one shows it as
+another error, both texts in the golden file's diff for its reviewer to read.
+But not its places in source files, which an edit above them moves: a Python
+file's line, and a schematic file's (`.schi`, `.schi.star`) line and column,
+with the file's line and the carets that its front end prints under them, are
+dropped, the file's name, the messages and their values kept, so that a refused
+variant's `require` stays one entry however its `.schi` file's lines move
+(golden.py, `failed`); the front ends' own fixtures pin the rendering with its
+places. *Rejected:* the places pinned too (an edit of a `.schi` file that moved
+its lines changed the golden of a block's size variants). A failing test names
+each entry that changed and how (which facts did, or that the drawing, or only
+the description or the orders that `draw` completed, differ, or how the error
+changed, on one line with its line breaks as `\n`, from where the errors first
+differ if that is past the 160 characters shown), and writes the golden file it
+would write into its outputs, with every error in full. The summary, also when
+updating, names the entries that drew before and now fail, so accepting new
+errors doesn't hide lost coverage; `--dump` writes each entry's Drawing with a
+shape, pin or placement per line, and an order that `draw` completed per line,
+so that a diff of two runs shows each one that changed whole, with its layer and
+net. `layout:golden_test`, `block_golden_test` and `golden_update_test` test the
+machinery itself, so that a mistake in it doesn't first show when the golden
+files are needed. *Rejected:* hashing GDS bytes (they follow the order in which
+shapes were added, which a refactor may change without changing the layout, and
+say nothing of the fingers drawn or the rows' description); a cell's shapes,
+placements, pins and dummies alone, as the Drawing had them (a change to what
+the fill, the checks or the sign-off read of a cell, such as whether a stick
+diagram's cell is drawn top to bottom, passed every golden, and so would one to
+a field added later); sorting every repeated field of `Geometry`, also one added
+later (a field whose order means something would hide a change of its order,
+where one kept in its order at worst shows a refactor's reordering); checking in
+GDS files (binary diffs that say nothing, of megabytes); the drawings themselves
+as golden files (hundreds of thousands of lines to review, where a hash with
+facts says which layouts changed and `--dump` how); hashing only the shapes (a
+change to the fingers drawn or to the rows' description would pass); one hash of
+the drawing and its description (rewording the description would change the hash
+of every entry with rows, and the update would accept any shape that the same
+change moved); pinning only an error's type (a picture that fails for another
+reason, another net shorted or another rule broken, would pass); hashing an
+error's message apart, as the description is (the diff would show that an error
+changed, not what it says now; the description is hashed as every entry with
+rows has one, of many lines, where errors are few); the orders that `draw`
+completed listed in the golden file (the StrongARM's draw completes 85 on
+gf180mcuD, and about as many at each of its size variants, so their golden file,
+of 30 entries, would grow by thousands of lines); leaving them to the framework
+tests' digests of them (those pin each picture block's own parameters, not its
+size variants); showing only an error's first line (`Layout.finish` puts only
+the cell's name there); leaving cells' names out of the Drawing, so that a
+schematic's change that draws the same shapes changes no hash (the placements
+would have to name their cells otherwise, and the GDS, which has the names,
+would differ all the same); dumping a Drawing as `text_format` prints it, a
+field per line (a diff shows the number that changed, such as `y0: 3765`,
+without its shape's layer or net).
 
 **A block's golden test pins the block's own parameters.** Each block with a
 layout has a golden test, `<block>_layout_golden`, made by `ledare_block` in its
@@ -1877,7 +1876,7 @@ a test of many size variants, which sets its own size, by that rule, and shards
 (`layout_golden_test`'s `size` and `shard_count`), which Bazel spreads its
 entries over before they are drawn. The metric solver keeps its budget, 20 of
 CP-SAT's deterministic units ("Budget the metric solve's work in CP-SAT's
-deterministic time and its conflicts, ..." in authored_routing.md). *Rejected:*
+deterministic time and its conflicts, ..." in routing.md). *Rejected:*
 increasing every block's timeout or weakening the solver's bound to accommodate
 a larger regression suite; a setting of their own for the golden and the
 matching tests (each block's checks that read its layout take as long); stating

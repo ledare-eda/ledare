@@ -7,9 +7,9 @@ are complete. This proposal stays open for the remaining language, lowering and
 tooling gaps below.
 
 [pictures.md](../pictures.md) is the current notation and tool reference;
-[authored_routing.md](../decisions/authored_routing.md#routing-pictures) records
-the decisions. The paper drawings and prototype comparisons kept here explain
-the design's development. Their measurements describe the implementations at the
+[decisions/routing.md](../decisions/routing.md#routing-pictures) records the
+decisions. The paper drawings and prototype comparisons kept here explain the
+design's development. Their measurements describe the implementations at the
 time, rather than the blocks' current geometry, qualification or solve time.
 
 ## Current status
@@ -975,7 +975,7 @@ reported.
 These are the prototype's findings and measurements. Later work changed the
 blocks and the lowering; gap 21 records further performance work, and the
 current solver is described in
-[authored_routing.md](../decisions/authored_routing.md#the-lowering).
+[decisions/routing.md](../decisions/routing.md#the-lowering).
 
 1. **A picture can reproduce an authored layout exactly.** Three of the four
    blocks do, the bank on one PDK. Where the results differ, the difference
@@ -1018,7 +1018,7 @@ current solver is described in
      that met every row, and without presolve the solver finds the optimum. Only
      the solver without presolve may now call a metric solve infeasible ("The
      metric solve runs HiGHS 1.11.0, ..." in
-     [authored_routing.md](../decisions/authored_routing.md)).
+     [decisions/routing.md](../decisions/routing.md)).
 
    Exact reproduction isn't on offer this way, and the compaction is small, but
    orders on every layer gain nothing in return, so pictures generate only
@@ -1182,9 +1182,9 @@ default layout. What it found missing:
 ### Decisions
 
 The implementation follows the decisions in
-[authored_routing.md](../decisions/authored_routing.md): block code imports the
-public pictures package, picture orders name the layers where their items face,
-and `draw` completes and turns orders from the lowering's proof. The reasons and
+[decisions/routing.md](../decisions/routing.md): block code imports the public
+pictures package, picture orders name the layers where their items face, and
+`draw` completes and turns orders from the lowering's proof. The reasons and
 rejected alternatives live there rather than in a second decision list here.
 Pictures are the default wherever they can draw a block's routing
 ([All blocks](../decisions/blocks.md#all-blocks)).
@@ -1256,10 +1256,10 @@ proposal is built.
   ports that say so:** a port marked `↕` (`║@vss↕`) exports the strap, through
   `Design.export(...,  run=True)` (pictures.md, "Whole columns"). Every such
   port, as proposed, changed the crossing cases' pins and failed the latch's
-  symmetry check on sky130A (decisions/authored_routing.md, "A port marked `↕`
-  exports its whole column, end to end; ..."). A port that isn't a strap and
-  that the schematic gives no edge may be drawn to one edge, which the rows
-  engine refused: explain notes it, and `draw` doesn't refuse it
+  symmetry check on sky130A (decisions/routing.md, "A port marked `↕` exports
+  its whole column, end to end; ..."). A port that isn't a strap and that the
+  schematic gives no edge may be drawn to one edge, which the rows engine
+  refused: explain notes it, and `draw` doesn't refuse it
   (decisions/layout_library.md, "Where a parent joins a port is the schematic's,
   ..."), as the resistor-load preamplifier's picture drew its inputs and `ibias`
   to the bottom edge with no edge in its schematic until its review declared
@@ -1296,8 +1296,8 @@ proposal is built.
   what else of the net touches the rail. A picture lands a via anywhere along a
   rail within the brackets, and the rail drawn beyond a bracket takes the rail's
   `m1` on to the landings there and to the edge (pictures.md, "Landings on a
-  rail"; decisions/authored_routing.md). `landing_cases.py` draws the
-  preamplifier's tail and bias row on both PDKs, checked with DRC and LVS
+  rail"; decisions/routing.md). `landing_cases.py` draws the preamplifier's tail
+  and bias row on both PDKs, checked with DRC and LVS
   (`:landings_check_test_<pdk>`): `vss`'s pins land between its sources' straps,
   where the tail's pins bound them; a landing stands on a strap's foot, and
   another within `m1`'s spacing of one; and pins beyond the row land on the rail
@@ -1415,8 +1415,8 @@ proposal is built.
   them as it fills that notch; or an access's escape and its notch take the
   access's extent, so that `draw` orders them as drawn. Since step 10's first MR
   of proposals/lowering.md, the completion offers every relation that keeps two
-  objects apart and reads no extent (decisions/authored_routing.md, "A picture's
-  layout completes its orders in the lowering's solve, ..."), so such a pair is
+  objects apart and reads no extent (decisions/routing.md, "A picture's layout
+  completes its orders in the lowering's solve, ..."), so such a pair is
   completed where any relation fits; the blocks keep the workarounds above,
   which nothing has tried without.
 
@@ -1445,22 +1445,21 @@ proposal is built.
   implants, taps), which native placement checks for the gaps it is given, enter
   the solve. A gap the layout pins stays exact, so that a layout can be held
   still. This revisits the current mirror's choice to reserve its channel rather
-  than search placements during lowering (decisions/authored_routing.md).
-  Reordering rows or fingers stays a placement solver's job. With frames of rows
-  side by side (!217), each frame's gaps are derived so, every row's x kept
-  within its frame, and the frames placed again aligned; and since
-  composition.md's step 6 (!220) the gaps between frames too, the frames placed
-  again by the rules at their new heights, at least the room's gaps apart. So
-  between frames the room's gaps are least values, which the rules there may
-  widen, and nothing says which rule did (framework_feedback.md, "Nothing says
-  what set a gap between frames"); and a pinned gap between frames may narrow
-  when they are placed again, as the rules there ask less ("Nothing says that
-  the rules set a pinned gap between frames, ..."). **Built, the first step:** a
-  conflict that relates coordinates across native rows ends with the least gaps
-  at which the constraints hold, each row's order and x kept, as `place_rows`
-  takes them (routing.md, "When constraints contradict";
-  decisions/authored_routing.md, "A lowering that can't hold on native rows says
-  what room between them it needs"). They are the least for the lowering's
+  than search placements during lowering (decisions/routing.md). Reordering rows
+  or fingers stays a placement solver's job. With frames of rows side by side
+  (!217), each frame's gaps are derived so, every row's x kept within its frame,
+  and the frames placed again aligned; and since composition.md's step 6 (!220)
+  the gaps between frames too, the frames placed again by the rules at their new
+  heights, at least the room's gaps apart. So between frames the room's gaps are
+  least values, which the rules there may widen, and nothing says which rule did
+  (framework_feedback.md, "Nothing says what set a gap between frames"); and a
+  pinned gap between frames may narrow when they are placed again, as the rules
+  there ask less ("Nothing says that the rules set a pinned gap between frames,
+  ..."). **Built, the first step:** a conflict that relates coordinates across
+  native rows ends with the least gaps at which the constraints hold, each row's
+  order and x kept, as `place_rows` takes them (lowering.md, "When constraints
+  contradict"; decisions/routing.md, "A lowering that can't hold on native rows
+  says what room between them it needs"). They are the least for the lowering's
   constraints, the orders that `draw` added at those gaps among them: the layout
   may draw with less, and the proof may then want orders that need more, which
   the next error gives. Where orders that `draw` turned left to right fail so,
@@ -1521,25 +1520,24 @@ proposal is built.
     layout would depend on the gaps tried on the way); trying gaps by lowering
     again (a lowering a try, and no least); the lowering choosing which tap
     reaches a row (a disjunction); moving rows in x, or reordering rows or
-    fingers (placement's). **Built, the second step,** as designed (routing.md,
-    "Native transistor rows"; decisions/authored_routing.md, "A gap between
-    native rows is pinned, or at least a value, ..."). The preamplifier's gaps
-    are all `auto`; the inverter keeps its own, as the routing needs no more
-    than the rules' and its 180 nm on gf180mcuD are the buffer's. The
-    measurements are in !187's description and pinned by the tests. **Adopted by
-    the picture blocks** (!189): the current mirror's channel, the OTA's, the
-    mirror bank's and the double tail's gaps, the authored construction's too,
-    are `auto`, as the preamplifier's and the power switch's were, each
-    requalified against its unchanged spec, and the inverter states only its
-    least on gf180mcuD, `at_least(180)`, for the buffer. The measurements are in
-    !189's description. **Adopted by the StrongARM** (!193), both its pictures,
-    once a picture's point that is its own image is held on the axis
-    (decisions/authored_routing.md, "A point that is its own image is held on
-    the axis"), as at `auto` its clock's column drifted off it on gf180mcuD: its
-    gaps are `auto`, since the ceiling on the clock's coupling into the outputs
-    that set one on gf180mcuD went (strongarm_layout.py, `place_strongarm`).
-    Requalified against its unchanged spec; the measurements are in the MR's
-    description.
+    fingers (placement's). **Built, the second step,** as designed (layout.md,
+    "Rows"; decisions/routing.md, "A gap between native rows is pinned, or at
+    least a value, ..."). The preamplifier's gaps are all `auto`; the inverter
+    keeps its own, as the routing needs no more than the rules' and its 180 nm
+    on gf180mcuD are the buffer's. The measurements are in !187's description
+    and pinned by the tests. **Adopted by the picture blocks** (!189): the
+    current mirror's channel, the OTA's, the mirror bank's and the double tail's
+    gaps, the authored construction's too, are `auto`, as the preamplifier's and
+    the power switch's were, each requalified against its unchanged spec, and
+    the inverter states only its least on gf180mcuD, `at_least(180)`, for the
+    buffer. The measurements are in !189's description. **Adopted by the
+    StrongARM** (!193), both its pictures, once a picture's point that is its
+    own image is held on the axis (decisions/routing.md, "A point that is its
+    own image is held on the axis"), as at `auto` its clock's column drifted off
+    it on gf180mcuD: its gaps are `auto`, since the ceiling on the clock's
+    coupling into the outputs that set one on gf180mcuD went
+    (strongarm_layout.py, `place_strongarm`). Requalified against its unchanged
+    spec; the measurements are in the MR's description.
 
 - **Gap 20: A collector of one side of a row's bundle.** A collector takes all
   of a row's contacts on its net, its whole bundle (pictures.md, "Labels"),
@@ -1565,9 +1563,8 @@ proposal is built.
   are historical comparisons. The current metric solve uses CP-SAT behind a
   native boundary, starts each solve after the first from the point before it,
   and skips tie-breaks fixed by paths of differences as well as equalities
-  (!327; [The lowering](../decisions/authored_routing.md#the-lowering)).
-  Repeated whole-graph lowering and individual clearance/tie-break solves remain
-  costs.
+  (!327; [The lowering](../decisions/routing.md#the-lowering)). Repeated
+  whole-graph lowering and individual clearance/tie-break solves remain costs.
 
   The folded cascode's picture, 82 lines by 309 columns over fifteen rows, drew
   in 40 lowerings deriving its gaps (`auto`), 178 s on a quiet machine, and in
@@ -1580,9 +1577,9 @@ proposal is built.
   every layout the same:
 
   - a tie-break that the rows settle isn't solved, and the others are solved
-    over the variables not yet fixed (decisions/authored_routing.md, "The metric
-    solve breaks its ties in the graph's order"): 190 smaller solves for the
-    1,259 of a full lowering;
+    over the variables not yet fixed (decisions/routing.md, "The metric solve
+    breaks its ties in the graph's order"): 190 smaller solves for the 1,259 of
+    a full lowering;
   - the separation proof asks only pairs on facing layers, and only the sides on
     which the chosen coordinates keep them apart ("A clearance proof is sought
     only where the chosen coordinates keep the shapes apart"), and its
@@ -1631,18 +1628,18 @@ proposal is built.
   start, the 106 orders that it added gave the same layout in 2 lowerings rather
   than 40. The expansion ordered each item below only the first item that its
   scan found on the nearest line above it; it now orders it below every item
-  that faces it there (decisions/authored_routing.md, "A picture's item faces
-  every item that faces it on the nearest line above it"), so that the rows'
-  first room counts their orders: the folded cascode places its rows three
-  times, in 19 lowerings, and `draw` adds 40 orders, 32 of them between diagonal
-  neighbours, which no rule of the expansion can tell from the many that never
-  come close. Of the 106, 2 were between two vias that one column joins, the
-  rule that this gap proposed: stated alone they cut 40 lowerings to 34, and
-  with the new rule nothing more, whose orders prove those vias apart. Lowering
-  without the tie-breaks where the proof is to fail drew every block's layout
-  the same, but took longer, 43.5 s rather than 29.5 s at a load average of 25:
-  the separations at an untied point ask more of the metric's clearance queries,
-  and a lowering whose proof holds is lowered twice.
+  that faces it there (decisions/routing.md, "A picture's item faces every item
+  that faces it on the nearest line above it"), so that the rows' first room
+  counts their orders: the folded cascode places its rows three times, in 19
+  lowerings, and `draw` adds 40 orders, 32 of them between diagonal neighbours,
+  which no rule of the expansion can tell from the many that never come close.
+  Of the 106, 2 were between two vias that one column joins, the rule that this
+  gap proposed: stated alone they cut 40 lowerings to 34, and with the new rule
+  nothing more, whose orders prove those vias apart. Lowering without the
+  tie-breaks where the proof is to fail drew every block's layout the same, but
+  took longer, 43.5 s rather than 29.5 s at a load average of 25: the
+  separations at an untied point ask more of the metric's clearance queries, and
+  a lowering whose proof holds is lowered twice.
 
   The picture blocks' draws, through `LayoutGenerator.draw`, back to back on a
   quiet machine of 32 cores, at a load average that fell from 5.3 to 1.7 during
@@ -1677,23 +1674,22 @@ proposal is built.
   supplies' least widths, which no suite checks: its gap between vss_tail and
   the tail 350 nm rather than 400, the cell 50 nm lower, in 13 lowerings rather
   than 21. An order that the expansion states holds whether the proof needs it
-  or not, so it may cost room that `draw` wouldn't have
-  (decisions/authored_routing.md, "A picture's item faces every item that faces
-  it on the nearest line above it", says how). Drawn both with the rule before
-  !205 and with !205's, the picture blocks and their size variants, each
-  `MosfetSize` field of their parameters with one more finger, twice the
-  fingers, 3/2 and 2/3 of the width, twice the length or twice the multiplier,
-  315 drawings in all (95 more that both refuse alike), moved only the
-  low-offset OTA's in area or gaps, all 30 of its drawings: on gf180mcuD 11 a
-  gap 40 nm narrower and 3 up to 150 nm wider (at most 0.59 % of the area, with
-  twice the input pair's fingers), on sky130A 16 a gap 35 nm wider (at most 0.11
-  %). Each of its moves comes from three orders of its pair's upper row below
-  its own gates' accesses (gap 22), without which it draws as before !205; the
-  other orders that !205 states which the layouts before it neither stated nor
-  added, a median of 25 a drawing and at most 67, cost these drawings no area or
-  gap, which holds for this corpus and not beyond it. The folded cascode's 26
-  drawings took 784 s and 980 lowerings before !205, 357 s and 470 with it.
-  *Left:*
+  or not, so it may cost room that `draw` wouldn't have (decisions/routing.md,
+  "A picture's item faces every item that faces it on the nearest line above
+  it", says how). Drawn both with the rule before !205 and with !205's, the
+  picture blocks and their size variants, each `MosfetSize` field of their
+  parameters with one more finger, twice the fingers, 3/2 and 2/3 of the width,
+  twice the length or twice the multiplier, 315 drawings in all (95 more that
+  both refuse alike), moved only the low-offset OTA's in area or gaps, all 30 of
+  its drawings: on gf180mcuD 11 a gap 40 nm narrower and 3 up to 150 nm wider
+  (at most 0.59 % of the area, with twice the input pair's fingers), on sky130A
+  16 a gap 35 nm wider (at most 0.11 %). Each of its moves comes from three
+  orders of its pair's upper row below its own gates' accesses (gap 22), without
+  which it draws as before !205; the other orders that !205 states which the
+  layouts before it neither stated nor added, a median of 25 a drawing and at
+  most 67, cost these drawings no area or gap, which holds for this corpus and
+  not beyond it. The folded cascode's 26 drawings took 784 s and 980 lowerings
+  before !205, 357 s and 470 with it. *Left:*
 
   - `draw` lowers the whole graph again for each pass of orders that it adds
     (`_completions`), and places the rows again where their room doesn't fit
@@ -1889,7 +1885,7 @@ proposal is built.
   lowering made a run long enough for its wire alone to meet its layer's, 0.24
   µm between the vias on gf180mcuD and 0.345 µm on sky130A, not counting the
   pads at its ends, which are one conductor with it. It now counts them
-  (routing.md, "Lowering boundary and limits"). The latch's columns stand 0.14
+  (lowering.md, "Lowering boundary and limits"). The latch's columns stand 0.14
   µm off their contacts on gf180mcuD (±0.94 µm), where the pads and the wire
   just meet `m2`'s area, and 0.145 µm on sky130A (±0.63 µm), where the column's
   via's pad meets it alone and `m3`'s spacing from vdd's landing holds the
@@ -1986,7 +1982,7 @@ proposal is built.
   can't all hold, with each element's line and column, what each states in um
   and the sum that shows the contradiction. Where narrowing finishes, each
   constraint is needed; where its budget runs out, the heading says so and gives
-  the subset reached (routing.md, "When constraints contradict"). The
+  the subset reached (lowering.md, "When constraints contradict"). The
   prototype's double tail size variants without room for `vdd_top`'s landing
   gave 4 lines.
 
@@ -2013,9 +2009,8 @@ collector (a contact's via or a spine, which the labels choose) and existing
 pictures say what they said. A rail keeps `•`: it draws no contact, so a via on
 it can only be a landing. The notation, what is refused and the names are in
 [pictures.md](../pictures.md) ("Landings on a track"), and the decision, with
-the rejected alternatives, in
-[decisions/authored_routing.md](../decisions/authored_routing.md) ("A column
-lands on a collector's track where it stands").
+the rejected alternatives, in [decisions/routing.md](../decisions/routing.md)
+("A column lands on a collector's track where it stands").
 
 - **The glyph.** `◆` (U+25C6) has East Asian width A, as `•`, the box-drawing
   lines and the arrows have, so it is one column wherever the rest of a picture
@@ -2120,7 +2115,7 @@ bottom                                              ↓
   also take their required enclosures. A landing on a rail fills the rail's
   height, and a landing on a track (`◆`) the track's width, along its column's.
   The current rules are in
-  [Routing statements](../decisions/authored_routing.md#routing-statements).
+  [Routing statements](../decisions/routing.md#routing-statements).
 - **The metric solve** takes the stated widths as fixed sizes. Where the wider
   wires need more room, `auto` gaps widen to it (gap 19); where a gap is pinned,
   the constraints contradict, and the conflict's lines name the widths and the
@@ -2128,7 +2123,7 @@ bottom                                              ↓
 - **Redundant cuts** are now attempted even without a stated width: the lowering
   makes room for two cuts unless a statement keeps single cuts, and keeps one
   where recovery finds no room. The independent check reports any remaining
-  single-cut connections ([Single cuts](../routing.md#single-cuts)).
+  single-cut connections ([Single cuts](../lowering.md#single-cuts)).
 
 **The original evidence.** After layout, at `auto` gaps, the power switch's
 worst drop at the domain's current is 26.4 mV at least width and 13.1 mV with
@@ -2152,9 +2147,9 @@ width. Since !260 a width may name its layers (`layers=`); a width over a region
 of the picture, some of a net's columns or rows, and a second width on a net's
 other layers were weighed on !272 and aren't built, as no block would gain from
 them but by 11 µm² on one and about 7 µm² on another; since !298 it may name a
-metal where a net has only its vias' pads (decisions/authored_routing.md, "A
-picture's width names the metals that it sizes (`layers=`), and a metal where a
-net has only its vias' pads; ...").
+metal where a net has only its vias' pads (decisions/routing.md, "A picture's
+width names the metals that it sizes (`layers=`), and a metal where a net has
+only its vias' pads; ...").
 
 ## Composition
 

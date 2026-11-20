@@ -432,7 +432,7 @@ class EqualTest(unittest.TestCase):
         """The columns' ends, windows within the pair's row, which move with
         the row: the decide pass frees every gap, the pinned too, and a
         crossing that only pinned gaps prove is kept off (decisions/
-        authored_routing.md, "The lowering's input, the IR and the
+        routing.md, "The lowering's input, the IR and the
         statements, ..."). The window below is as tall as the m3 that lands
         on it, 0.28 um, from the row's bottom, below its gates, and the one
         above stands above them."""
@@ -481,7 +481,7 @@ class EqualTest(unittest.TestCase):
     # above it, a's over M1's side and b's over M2's, and wide across, so
     # that their x is the solve's: only the rows' pinned gaps would prove
     # that a column crosses the pair's gates, which the discovery problem,
-    # every gap free, doesn't (decisions/authored_routing.md, "The
+    # every gap free, doesn't (decisions/routing.md, "The
     # lowering's input, the IR and the statements, ...").
     ABSOLUTE = {
         name: Shape("m3", Rect(x0, y0, x0 + 2200, y0 + 600), "x")

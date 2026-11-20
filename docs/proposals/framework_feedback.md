@@ -233,7 +233,7 @@ any decision in [decisions/](../decisions); git keeps this list's history.
   the lowering weigh declared sensitive nets when it places what is free.
 
 - **A width sizes only `m2` and up** (!250, !258, !264), so a current on an `m1`
-  run can't be widened: `m1` segments keep their least width (routing.md, "Wire
+  run can't be widened: `m1` segments keep their least width (lowering.md, "Wire
   widths"). Two blocks' resistors fell short so, and their pictures drew the
   runs again on `m2`, from landings on the heads: the voltage divider's chain on
   gf180mcuD (!258), its `m1` at 1.99 of its limit, and the resistor-load
@@ -340,12 +340,12 @@ any decision in [decisions/](../decisions); git keeps this list's history.
   0.82 µm of gf180mcuD's, about two fifths and a third of what the tap rows cost
   then, and `layers=` couldn't leave it out, as it refused `m2` for `vdd`, whose
   only `m2` is its landings' pads. With !298 it is on `m4` at its least
-  (decisions/authored_routing.md, "A picture's width names the metals that it
-  sizes (`layers=`), and a metal where a net has only its vias' pads; ..."),
-  which saves 0.75 and 0.82 µm; but on sky130A each landing's `m3` pad, 0.33 µm
-  wide and 0.75 µm tall to hold its area, stands across the tap row's rail and
-  0.11 µm beyond its well, so the two still set 0.22 µm of the cell's height,
-  6.8 µm². *Proposal:* the lowering lays a landing's pads along the rail that it
+  (decisions/routing.md, "A picture's width names the metals that it sizes
+  (`layers=`), and a metal where a net has only its vias' pads; ..."), which
+  saves 0.75 and 0.82 µm; but on sky130A each landing's `m3` pad, 0.33 µm wide
+  and 0.75 µm tall to hold its area, stands across the tap row's rail and 0.11
+  µm beyond its well, so the two still set 0.22 µm of the cell's height, 6.8
+  µm². *Proposal:* the lowering lays a landing's pads along the rail that it
   lands on where their area makes them longer than a cut's, as the rail is there
   to hold them; it would move other blocks' landings too, and their cells.
 
@@ -696,11 +696,11 @@ any decision in [decisions/](../decisions); git keeps this list's history.
   rules set it, and an error whose routing fit the wider gap says that the
   pinned gap needs room, though the frames stood far enough apart before; !220's
   own check of matched groups across frames exempted pinned gaps until its
-  review found that one moved MN2 towards MN1 (decisions/ authored_routing.md,
-  "A group in several rows across a derived gap is declared symmetric top to
-  bottom"). *Proposal:* the frames' description, and an error's room that names
-  a pinned gap between frames, say where the rules at the frames' heights set it
-  rather than its stated value.
+  review found that one moved MN2 towards MN1 (decisions/routing.md, "A group in
+  several rows across a derived gap is declared symmetric top to bottom").
+  *Proposal:* the frames' description, and an error's room that names a pinned
+  gap between frames, say where the rules at the frames' heights set it rather
+  than its stated value.
 
 - **A picture's symmetry check passes and the extracted symmetry test fails**
   (!190): a rail's coupling beside a half-turn crossing, unequal via counts on

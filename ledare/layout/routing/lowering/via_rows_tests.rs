@@ -947,7 +947,7 @@ w m1 n w.x+0 w.y+0 w.x+20 w.y+20 joins=[q] of=[]"#;
 
 // ---------------------------------------------------------------------------
 // Values past 64 bits, refused where a 64-bit type takes them, each on both
-// sides of its boundary (decisions/authored_routing.md, "The lowering's
+// sides of its boundary (decisions/routing.md, "The lowering's
 // requests and its results ... are messages ...").
 
 const MOST: i128 = i64::MAX as i128;

@@ -229,7 +229,7 @@ class NativeAccessTest(unittest.TestCase):
                 for target in (actual, explicit):
                     # The explicit orders keep the taps' rooms of their end
                     # pads off the floor's box, on every layer, as they keep
-                    # any object's (decisions/authored_routing.md, "The
+                    # any object's (decisions/routing.md, "The
                     # lowering keeps the room of the end pad ..."), which
                     # the bounds, of the m1 escapes, don't: the test's
                     # subject is the bounds.
@@ -494,7 +494,7 @@ class ContactCutsTest(unittest.TestCase):
 class CutChoicesTest(unittest.TestCase):
     """The lowering makes room for a second cut at every via that would
     make a connection by one, its solve choosing the cuts
-    (the crate `passes`; decisions/authored_routing.md, "The
+    (the crate `passes`; decisions/routing.md, "The
     lowering makes room for a second cut at every via ..."): two along
     whichever axis holds, mirror images alike, one cut where neither way
     does; or in the mode or with the value that the layout states."""

@@ -125,7 +125,7 @@ pub struct Read<'a> {
 impl Read<'_> {
     /// Whether the block's `no_end_pads` statements release the room of
     /// the end pads of via `via`, of net `net`, on `layer`, which the
-    /// lowering keeps otherwise (decisions/authored_routing.md, "The
+    /// lowering keeps otherwise (decisions/routing.md, "The
     /// lowering keeps the room of the end pad ..."): one that names the
     /// net, or no nets, on the layer, or on every layer, and the via, or no
     /// vias.

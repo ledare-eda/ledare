@@ -72,7 +72,7 @@ from ledare.layout.statements import Ordered
 from ledare.pdk import pdk as pdks
 
 # A build's limits as a result names them: 10 units and 100,000 conflicts a
-# solve and 110 units a metric (decisions/authored_routing.md, "Budget the
+# solve and 110 units a metric (decisions/routing.md, "Budget the
 # metric solve's work in CP-SAT's deterministic time and its conflicts,
 # ...").
 _BUILDS = lowering_pb2.Limits(work=10.0, conflicts=100_000, budget=110.0)
@@ -586,10 +586,10 @@ class LimitsTest(unittest.TestCase):
 
     def test_a_builds_path_gives_the_program_no_limits(self) -> None:
         # The routing package's `lower`, which block code reaches, as a
-        # picture's `draw` and authored routing lower: it gives the program
-        # no flag for the transition's one request (it has no native rows,
-        # so its first request draws), so that the program solves at a
-        # build's, which the drawing names. A path that gave a build's
+        # picture's `draw` and a diagram's or a script's drawing lower: it
+        # gives the program no flag for the transition's one request (it has
+        # no native rows, so its first request draws), so that the program
+        # solves at a build's, which the drawing names. A path that gave a build's
         # limits as flags would draw the same, its flags not none.
         self.assertIs(exported_lower, lowered.lower)
         fixture = segment_cases.prepare(pdks.load("gf180mcuD"), "transition")
@@ -771,7 +771,7 @@ class LoweredTest(unittest.TestCase):
     ) -> None:
         # The program, its own: a name that the graph repeats where the
         # lowering asks for unique ones is malformed, refused before the
-        # lowering reads it (routing.md, "Lowering a request"); an empty
+        # lowering reads it (lowering.md, "Lowering a request"); an empty
         # name or one with a $ prefix, which the conversion takes, the
         # lowering refuses in its own words.
         graph = self.request.graph
@@ -832,7 +832,7 @@ class LoweredTest(unittest.TestCase):
         # same metal's coverage, typed str, and six words that contradict
         # their fields' annotations, none of which a lowering of the records
         # could draw; and two that it could, which are a restriction of the
-        # input (decisions/authored_routing.md, "The lowering's requests and
+        # input (decisions/routing.md, "The lowering's requests and
         # its results, ... are messages ...").
         graph = self.request.graph
         a, b = graph.nodes[:2]

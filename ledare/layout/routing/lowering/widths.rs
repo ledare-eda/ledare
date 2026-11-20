@@ -1,4 +1,4 @@
-//! A technique, the widths (decisions/authored_routing.md, "A width is a
+//! A technique, the widths (decisions/routing.md, "A width is a
 //! statement on nets, `width(nets, nm)`, ..."): the segments that a width
 //! sizes, its refusals in the lowering's own words, the width that sizes a
 //! net as a message names it, and the regions that a via's cuts fill with

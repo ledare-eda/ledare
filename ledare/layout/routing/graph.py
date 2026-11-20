@@ -225,7 +225,7 @@ class Within:
     are its vias' and its wires' ends'. The edges
     are the object's as the rows place it, which moves with its row and
     frame, never the metal drawn there. It keeps nothing apart, so it is
-    no order (decisions/authored_routing.md, "A column written within a
+    no order (decisions/routing.md, "A column written within a
     band's ends is held there by the IR's own relation, ...")."""
 
     name: str

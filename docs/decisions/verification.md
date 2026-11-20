@@ -5142,22 +5142,21 @@ rerun every layout's sign-off action to carry what the circuit has).
 **A layout's gaps held equal have a line of the sign-off table, "Gaps held
 equal", in Rules beside Symmetry: OK where each stated set's gaps are drawn
 equal, Not OK where a set's widths differ, and Unlisted where no cell states
-one.** The statement is the layout's (`alike`; authored_routing.md, "Gaps held
-equal are a statement by the rows' names, ..."), which a routing picture's
-`draw` states for each set of gaps that the picture's declarations keep each
-other's images. `finish` records each with its gaps' widths (cell.proto's
-`gaps_alike`), and the sign-off report reads them from every cell of the block
-with its instance path (`stated_gaps_alike`). A gap's width is measured: between
-its two rows' envelopes as the rows finally stand in the cell, placed again
-where the lowering put them, not the statement's or the solve's value, so that
-the line checks what the placement drew. The line lists each set's gaps, their
-width and its reason, the cell's path before them, the sets of one cell and
-reason together, and what checked it says that a picture's `draw` states it.
-*Rejected:* no line (what the lowering held would be read nowhere that its
-result is); the solve's widths (the line would check nothing that the solve
-didn't say); a part of the Symmetry line (the symmetry check reads the extracted
-netlist's parasitics, not the rows' places); a Guidelines line (no PDK asks for
-it).
+one.** The statement is the layout's (`alike`; routing.md, "Gaps held equal are
+a statement by the rows' names, ..."), which a routing picture's `draw` states
+for each set of gaps that the picture's declarations keep each other's images.
+`finish` records each with its gaps' widths (cell.proto's `gaps_alike`), and the
+sign-off report reads them from every cell of the block with its instance path
+(`stated_gaps_alike`). A gap's width is measured: between its two rows'
+envelopes as the rows finally stand in the cell, placed again where the lowering
+put them, not the statement's or the solve's value, so that the line checks what
+the placement drew. The line lists each set's gaps, their width and its reason,
+the cell's path before them, the sets of one cell and reason together, and what
+checked it says that a picture's `draw` states it. *Rejected:* no line (what the
+lowering held would be read nowhere that its result is); the solve's widths (the
+line would check nothing that the solve didn't say); a part of the Symmetry line
+(the symmetry check reads the extracted netlist's parasitics, not the rows'
+places); a Guidelines line (no PDK asks for it).
 
 ## The tap distance
 
@@ -5624,14 +5623,13 @@ to avoid single contacts' is likely to not actually happen if the framework
 happily lets you do a single via with no complaint anywhere. The framework can
 still allow single vias for space constrained blocks, if you use an opt-out and
 a suitable technique/routing annotation." So the lowering and the rows' gate
-heads draw two cuts by default (authored_routing.md, "The lowering makes room
-for a second cut at every via ..."; rows.md, "A gate's head holds two cuts at
-least, ..."), a block's direct drawing as its author draws it
-(layout_library.md, "Direct drawing draws one cut unless it asks for more,
-..."), and the statement is the opt-out, made in the open where space or a spec
-forbids the second cut (routing.md, "Single cuts").
-ledare/signoff/redundant_cuts/redundant_cuts.py, in the sign-off checks' action,
-reads the cell flat:
+heads draw two cuts by default (routing.md, "The lowering makes room for a
+second cut at every via ..."; rows.md, "A gate's head holds two cuts at least,
+..."), a block's direct drawing as its author draws it (layout_library.md,
+"Direct drawing draws one cut unless it asks for more, ..."), and the statement
+is the opt-out, made in the open where space or a spec forbids the second cut
+(lowering.md, "Single cuts"). ledare/signoff/redundant_cuts/redundant_cuts.py,
+in the sign-off checks' action, reads the cell flat:
 
 - a connection is a piece of the cut's conductor below and one of its conductor
   above, each the layer's shapes of one net that touch, with the cuts between
@@ -5652,8 +5650,8 @@ reads the cell flat:
   a block that places it at any depth, gives each item's from its entry in
   `guideline_declines` (`--diagram`, from the LedareBlockInfo's `diagram` of the
   block and its children), so that the reason is written once, in the BUILD, and
-  an edit of it reruns no action (authored_routing.md, "A stick diagram states
-  cuts in the forms of today's statements, ...");
+  an edit of it reruns no action (routing.md, "A stick diagram states cuts in
+  the forms of today's statements, ...");
 - of a statement that names the vias that keep one cut (`at`), only a single cut
   that one of them drew is: the lowering, which knows the owner of each shape
   that it draws, records each named via's cuts in the cell with the via's name
@@ -5715,8 +5713,8 @@ Vn.4iii's for Via1, by Metal1 and by Metal2 (pdks_and_tools.md, "A PDK's matched
 cuts are each cut of a matched device's, ..."). The user held them on matched
 devices, where a cut's resistance varying is mismatch, and had the rows and the
 lowering draw them there (rows.md, "A matched device's contacts are enclosed by
-the PDK's figure on every side, ..."; authored_routing.md, "A matched device's
-first vias, ..."), so that the blocks comply.
+the PDK's figure on every side, ..."; routing.md, "A matched device's first
+vias, ..."), so that the blocks comply.
 ledare/signoff/matched_cuts/matched_cuts.py, in the sign-off checks' action,
 reads the cell flat:
 

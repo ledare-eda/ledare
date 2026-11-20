@@ -13,7 +13,7 @@ and "Recording decisions" there what goes where.
 | [pdks_and_tools.md](decisions/pdks_and_tools.md) | PDK descriptors, corners, conformance, each PDK's answers to what sign-off checks, and hermetic tools |
 | [layout_library.md](decisions/layout_library.md) | Cells, passives, hierarchy, pins, composition, GDS and golden tests |
 | [verification.md](decisions/verification.md) | DRC, LVS, extraction, post-layout specs, the symmetry, matching and electromigration tests, the voltage, resistor current, poly, high-voltage wells', hot carrier and diode bias checks, floating conductors, the sign-off report and table, the tap distance, the well bias, the device sizes, the tap contacts, the contact coverage, the redundant cuts, the matched cuts, the butted taps, the source's distance to its taps, the guard rings, the U-shaped diffusion, the MOS capacitors' gate area, the speed-critical fanout and the routing over resistors |
-| [authored_routing.md](decisions/authored_routing.md) | Authored routing, native row and frame placement, the lowering, routing pictures and stick diagrams |
+| [routing.md](decisions/routing.md) | The routing IR and its clients: routing on placed terminals, native row and frame placement, the lowering, routing statements, routing pictures, stick diagrams and procedural layouts |
 | [rows.md](decisions/rows.md) | The rows' placement: row and tap declarations, fingers, mirrored rows and the schematic's pairs, taps, butted taps, dummies |
 | [blocks.md](decisions/blocks.md) | Rules every block follows, its targets and build macros ("All blocks"), then each block's design decisions |
 
@@ -51,8 +51,8 @@ Python's syntax, with none of Python's meaning.
 [drawn schematics' files](decisions/schematics.md#drawn-schematics-files);
 [benches and specs](decisions/specs.md#the-format-of-benches-and-specs),
 [the runner](decisions/specs.md#the-runner);
-[stick diagrams](decisions/authored_routing.md#stick-diagrams);
-[procedural layouts](decisions/authored_routing.md#procedural-layouts).
+[stick diagrams](decisions/routing.md#stick-diagrams);
+[procedural layouts](decisions/routing.md#procedural-layouts).
 
 **Strict scope, enforced by the build.** Block code has no side effects, and
 generators never simulate: simulation is declared to the framework, and sizing
@@ -80,7 +80,7 @@ file, `<block>.schi`, in Python's syntax, which its front end reads.
 [Details](decisions/blocks.md#all-blocks), "Ledare's own data formats are
 protobuf, ..." and "Block parameters and requirements use protobuf editions,
 ..."; [compiled](decisions/pdks_and_tools.md#pdks);
-[stick diagrams](decisions/authored_routing.md#stick-diagrams).
+[stick diagrams](decisions/routing.md#stick-diagrams).
 
 **C and C++ follow Google's C++ Style Guide,** which the pinned LLVM's
 clang-format formats and its clang-tidy checks in `--config=lint`; errors are
@@ -354,14 +354,14 @@ diagram, a script or Python, one of them. The lowering sizes and places it by
 the PDK's rules without choosing a topology, layer or detour. It preserves
 stated orders and moves only within the placement freedoms that the layout
 declares. A block adopts it once qualified against its unchanged spec.
-[Details](decisions/authored_routing.md#authored-routing);
-[stick diagrams](decisions/authored_routing.md#stick-diagrams);
-[procedural layouts](decisions/authored_routing.md#procedural-layouts).
+[Details](decisions/routing.md#routing-on-placed-terminals);
+[stick diagrams](decisions/routing.md#stick-diagrams);
+[procedural layouts](decisions/routing.md#procedural-layouts).
 
 **The lowering's input, the IR and the statements, and its objective are a
 stable contract.** A block states what its specs need, as the lowering models no
 spec; where a change to the lowering hurts a block, the block states the choice
-that it needs. [Details](decisions/authored_routing.md#authored-routing).
+that it needs. [Details](decisions/routing.md#routing-on-placed-terminals).
 
 **A drawer places shapes at Ledare's drawn space and proves them legal at the
 PDK's least.** `Tech.drawn_space` is where shapes are placed: on gf180mcuD two
@@ -371,7 +371,7 @@ via's second cut's included, and the lowering keeps the room of G13's end pads
 at its vias' cuts so, unless `no_end_pads` releases it; `Tech.space`, the PDK's
 least, is what a check of legality reads. The descriptor holds the PDK's figures
 unchanged. [Details](decisions/layout_library.md#the-layout-library);
-[the end pads' room](decisions/authored_routing.md#routing-statements).
+[the end pads' room](decisions/routing.md#routing-statements).
 
 **Layout techniques need a statement, drawing rule, independent check and reward
 before a search chooses them.** Intent can supply the requirement while a
@@ -448,10 +448,10 @@ rates Not OK with the reason. A block drawn from a stick diagram states them in
 the diagram instead, its parameters' refused, and its BUILD's `redundant_cuts`
 entries give the reasons, which its table gives.
 [Details](decisions/verification.md#the-tap-contacts-the-contact-coverage-the-redundant-cuts-and-the-matched-cuts);
-[the lowering](decisions/authored_routing.md#routing-statements),
+[the lowering](decisions/routing.md#routing-statements),
 [the rows](decisions/rows.md#rows),
 [the statement](decisions/blocks.md#all-blocks),
-[a stick diagram's](decisions/authored_routing.md#stick-diagrams).
+[a stick diagram's](decisions/routing.md#stick-diagrams).
 
 **The extracted netlist retains schematic net names and wiring parasitics.**
 Benches probe the circuit alike before and after layout; extraction retains

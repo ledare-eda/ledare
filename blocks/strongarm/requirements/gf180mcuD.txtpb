@@ -28,7 +28,7 @@ max_energy { value: 1.8875e-12 unit: "J" }
 # the layout keeps by default as the guideline asks: the four tracks' cell
 # took 301.4 um^2 before it, 339.4 with it, 12.6 % more, past 330 once the
 # rooms held the metal that G13's far station may hold (decisions/
-# authored_routing.md, "The lowering keeps the room of the end pad ...").
+# routing.md, "The lowering keeps the room of the end pad ...").
 max_area { value: 345e-12 unit: "m^2" }
 
 # How much later than clk clkb may be, at either edge: a quarter of a clock

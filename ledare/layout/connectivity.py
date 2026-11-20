@@ -430,7 +430,7 @@ def notch_sites(
     DRC's space rule finds it whatever the nets: a notch where the layer
     joins the two elsewhere, a space between them where it doesn't. The
     routing's lowering fills such a gap where its proof takes the two as
-    one conductor (decisions/authored_routing.md, "The lowering fills the
+    one conductor (decisions/routing.md, "The lowering fills the
     gap between two shapes of one net ..."), so that one here is what no
     fill closed. And where one net's merged metal on the layer meets
     itself corner to corner nearer than the space outside it or the least
@@ -518,7 +518,7 @@ def narrow(
     along it through them (`_held`): a width that DRC finds. A fill
     between two shapes of one net is as narrow along its gap as the gap,
     but the two hold it in a band as wide as they are, and a shape split
-    from a wider one is as wide as their union (decisions/authored_routing.md,
+    from a wider one is as wide as their union (decisions/routing.md,
     "The lowering fills the gap between two shapes of one net ..."). Only
     the lines along x or y through a shape are read, not a neck that two
     wider shapes make where they overlap: DRC checks those."""

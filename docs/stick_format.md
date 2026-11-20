@@ -26,8 +26,8 @@ as they draw Ledare's fixture, the mirror bank, the first block ported from its
 picture, the current DAC, the power switch, the current mirror, the
 preamplifier, the OTA, the inverter and the Miller OTA. The decisions behind it
 are in
-[decisions/authored_routing.md, Stick diagrams](decisions/authored_routing.md#stick-diagrams),
-and how the front end was built in
+[decisions/routing.md, Stick diagrams](decisions/routing.md#stick-diagrams), and
+how the front end was built in
 [proposals/done/stick.md](proposals/done/stick.md).
 [proposals/routing_view.md](proposals/routing_view.md) plans the view that draws
 it, and [proposals/stick_blocks.md](proposals/stick_blocks.md) its expansion and
@@ -724,7 +724,7 @@ written on that side. It is the orientation that a row of capacitors supports: a
 row of capacitors takes no `turned`, which reading refuses where it is written,
 `turned = None` and `[]` too, as a capacitor's terminals stand side by side, so
 turning it over would swap neither
-([decisions/authored_routing.md, "A row of a capacitor is drawn as `Layout.capacitor` draws one, ..."](decisions/authored_routing.md#native-rows-and-frames)).
+([decisions/routing.md, "A row of a capacitor is drawn as `Layout.capacitor` draws one, ..."](decisions/routing.md#native-rows-and-frames)).
 A terminal is named by its net, `contacts(chain, "out")`, and that names every
 terminal of the net in the row.
 
@@ -1364,7 +1364,7 @@ require(test: F<Bool>, *, why: Text) -> Statement
 | -- | -- |
 | `spacing(nets, nets, times = k)` | Wires of the first nets stand at least `k` times each metal's least space from those of the second, from m2 up: today's technique. |
 | `least_spaces(nets = [...], layers = [...], why = "...")` | Today's technique of that name: two nets' metal on the named layers may stand at the PDK's least space, where the layout draws it at Ledare's relaxed space otherwise; with `nets`, only where one of the two is of those nets. `"poly"` or `"diff"`, with no nets and no metal, keeps the rows' own figures at the least. |
-| `no_end_pads(nets = [...], layers = [...], why = "...")` | Today's statement of that name, of nets and layers: G13 draws no end pad at the cuts of those nets' lines on those metals, and the lowering keeps no room for one ([decisions/authored_routing.md](decisions/authored_routing.md#routing-statements), "The lowering keeps the room of the end pad ..."). A diagram can't yet name the vias of a join, as today's `no_end_pads(..., at = ...)` names a routing's: a keyword of its own on a join, as `cuts` is, is to come. |
+| `no_end_pads(nets = [...], layers = [...], why = "...")` | Today's statement of that name, of nets and layers: G13 draws no end pad at the cuts of those nets' lines on those metals, and the lowering keeps no room for one ([decisions/routing.md](decisions/routing.md#routing-statements), "The lowering keeps the room of the end pad ..."). A diagram can't yet name the vias of a join, as today's `no_end_pads(..., at = ...)` names a routing's: a keyword of its own on a join, as `cuts` is, is to come. |
 | `clear(row)`, `clear(first, last)` | No wire or column passes over the row except those of nets that its own transistors (dummies too) are on. With two names: over everything from `first` to `last` in `rows`, rails and channels too, except those of nets that the transistors and rails from `first` to `last` are on. |
 | `same_metal(devices, coverage = "none")` | Today's technique of that name, for the members of one matched group of the schematic's that asks for the same metal (`EqualMetalCoverage`): no metal over their gates (`"none"`), or the same share of each one's gates under each metal, within 1 % (`"equal"`). |
 | `width(nets, value, layers = [...])` | Wires, columns and straps of those nets have that width, more than 0 nm, on the metals from m2 up that `layers` names, or without `layers` on all of them. |
@@ -1610,7 +1610,7 @@ today, as below.
   reason, which the sign-off table gives, as the diagram's statement gives none,
   and rates Not OK; the block's parameters state none, which its layout's
   actions refuse
-  ([decisions/authored_routing.md, "A stick diagram states cuts in the forms of today's statements, ..."](decisions/authored_routing.md#stick-diagrams)).
+  ([decisions/routing.md, "A stick diagram states cuts in the forms of today's statements, ..."](decisions/routing.md#stick-diagrams)).
 - **`cut_choices(mode)`.** `resolve`: one at most. The lowering: it states it
   before it draws, and chooses the cuts in that mode.
 - **`left_of`, `above`.** Reading: an `above` that names contacts, and a
@@ -1879,8 +1879,8 @@ The lowering refuses a `cuts` on a via that isn't its to choose, too. Whatever
 else fails in the rows' placement or the lowering is a bug of theirs, as the
 orders that a diagram writes only narrow the solve's choices, unless the diagram
 leaves the lowering more than it can complete within reasonable work, which the
-diagram then gives it (decisions/authored_routing.md, "A diagram that the
-lowering fails on, ...").
+diagram then gives it (decisions/routing.md, "A diagram that the lowering fails
+on, ...").
 
 `stick_check` (`//ledare/layout/stick/frontend:stick_check`) checks a diagram in
 every declared variant of its block, from the files that the block's targets
@@ -2036,8 +2036,8 @@ a merge's points of the lower track read as the upper's, so that one that the
 lower left without an image would stand for one of the upper's that the merge
 leaves without one. A track's image is a variant's, by which tracks exist and
 pair, `within` and `about`, and the caller reads it in each `Variant`'s symmetry
-statements' judged lines (decisions/authored_routing.md, "A track edit is one
-operation on the text, ...").
+statements' judged lines (decisions/routing.md, "A track edit is one operation
+on the text, ...").
 
 `stick_edit` (`//ledare/layout/stick/frontend:stick_edit`) makes one edit on a
 `.stk` file, in place with `--in-place` or to stdout:

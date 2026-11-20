@@ -434,7 +434,7 @@ def _placed(
     loaded = pdks.load(pdk)
     layout = Layout(CASES[name].block(loaded), loaded)
     # The rooms of the end pads move what the test measures, which
-    # is not their subject (decisions/authored_routing.md, "The
+    # is not their subject (decisions/routing.md, "The
     # lowering keeps the room of the end pad ...").
     layout.state(no_end_pads(why="the test's subject isn't the rooms"))
     if single:
@@ -542,7 +542,7 @@ PINNED = {
 
 # The gaps that the lowering derives between each case's frames, left to
 # right, and between each frame's rows, frame by frame, on each PDK, in
-# its one solve with the frames' places (decisions/authored_routing.md,
+# its one solve with the frames' places (decisions/routing.md,
 # "Frames side by side are placed in the one solve, ..."): every via two
 # cuts, the rows as far apart as their second cuts and the line ends ask,
 # before their span ("The lowering's objective is lexicographic: ..."), and

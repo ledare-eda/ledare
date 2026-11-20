@@ -1,5 +1,5 @@
 """Tests the cuts that the sign-off reports as excepted from their end pads
-(decisions/authored_routing.md, "The lowering keeps the room of the end pad
+(decisions/routing.md, "The lowering keeps the room of the end pad
 ..."): a `no_end_pads` by nets and layers covers every cut of its nets on its
 metals; one that names the routing's vias (`at`) covers the cuts that those
 vias drew alone, as the cell records them (`Cell.named_cuts`), after the

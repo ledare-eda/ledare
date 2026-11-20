@@ -24,7 +24,7 @@ class Failure:
 
 
 # By the variant's name and its PDK. Empty since a frame's tracks keep their
-# written order strictly (decisions/authored_routing.md, "A diagram's orders
+# written order strictly (decisions/routing.md, "A diagram's orders
 # narrow the lowering's choices and never keep a layout legal, ..."): every
 # variant passes `finish`, DRC and LVS, and step 2 is done
 # (proposals/stick_blocks.md). A variant that fails again is listed here,

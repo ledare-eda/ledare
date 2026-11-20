@@ -1,4 +1,4 @@
-"""The caller's side of the routing lowering (decisions/authored_routing.md,
+"""The caller's side of the routing lowering (decisions/routing.md,
 "The lowering is a pure function from data to data, ..."): `lower`, which
 builds the lowering's requests from a snapshot of the layout (`request_of`,
 its rows by `rows_of`), places the native rows again between the first
@@ -9,7 +9,7 @@ error with the room as a function of the room's request (`_failed`);
 
 Each request runs the lowering's program (`:lower`, routing/lowering/
 lower.rs) as a process of its own, as every caller of the lowering runs it
-(routing.md, "Lowering a request"): `first`, `drawing`, `room_of` and
+(lowering.md, "Lowering a request"): `first`, `drawing`, `room_of` and
 `needed_room` each encode their request (lowering.proto's
 `LoweringRequest`), hand it to the program on stdin (`result_of`) and
 decode the result that it writes on stdout, raising a failure of the class
@@ -31,7 +31,7 @@ import none of this module, layout.py, techniques.py or the rows'
 placement.
 
 The program solves at a build's limits unless its flags give others
-(decisions/authored_routing.md, "Budget the metric solve's work in CP-SAT's
+(decisions/routing.md, "Budget the metric solve's work in CP-SAT's
 deterministic time and its conflicts, ..."), never a field of a request,
 and every result names the limits that it was solved at, which this side
 surfaces on what it gives (`DrawnGraph.limits`) and raises (`limits_of`).
@@ -182,7 +182,7 @@ class DrawnGraph:
     # whatever their limits.
     limits: Limits | None = field(default=None, kw_only=True, compare=False)
     # Its objective's levels at what it drew (`Objective`), each as
-    # decisions/authored_routing.md defines it ("The lowering's objective is
+    # decisions/routing.md defines it ("The lowering's objective is
     # lexicographic: ..."); none counted where no lowering made it, as a
     # test's own.
     objective: Objective = field(default_factory=Objective, kw_only=True)
@@ -193,11 +193,11 @@ class DrawnGraph:
     work: Work = field(default_factory=Work, kw_only=True, compare=False)
     # Each open choice's value as it drew it, by the graph's and the rows'
     # names (`Choices`), for a client to pin by the statement that
-    # routing.md gives for its kind ("The lowering's choices and their
+    # lowering.md gives for its kind ("The lowering's choices and their
     # statements"); none where no lowering made it, as a test's own.
     choices: Choices = field(default_factory=Choices, kw_only=True)
     # The rooms of the end pads that it kept, each with its via, which it
-    # drew none of (decisions/authored_routing.md, "The lowering keeps the
+    # drew none of (decisions/routing.md, "The lowering keeps the
     # room of the end pad ..."): G13 draws the pads, in `Layout.finish`.
     end_rooms: tuple[tuple[str, Shape], ...] = field(default=(), kw_only=True)
 
@@ -260,7 +260,7 @@ def lower(
     that the graph leaves open between two of its objects, whatever its
     client, by the IR's rule, are decided in one solve with the
     coordinates, the first request's (`first`),
-    under the objective of decisions/authored_routing.md ("The lowering's
+    under the objective of decisions/routing.md ("The lowering's
     objective is lexicographic: ..."), each set of gaps that the layout's
     statements hold equal (`Alike`) held so, as ``draw`` states
     those that a picture's declarations keep each other's images. Where the
@@ -286,7 +286,7 @@ def lower(
     stand side by side (``Layout.place_frames``), the gaps between the
     frames and between each frame's rows that the layout lets widen are the
     one solve's too, with the frames' offsets across (decisions/
-    authored_routing.md, "Frames side by side are placed in the one solve,
+    routing.md, "Frames side by side are placed in the one solve,
     ..."): what moves with a row moves across with its frame, every row's x
     kept within its frame, and the room gives the gaps between the frames
     beside each frame's rows'; the room holds each set of gaps that the
@@ -354,7 +354,7 @@ def request_of(
     PDK's descriptor copies of their messages, and the native rows the
     lowering's own values (`rows_of`), so that nothing that the caller
     holds, or changes later, reaches the lowering
-    (decisions/authored_routing.md, "The lowering is a pure function from
+    (decisions/routing.md, "The lowering is a pure function from
     data to data, ..."); and the completion's rule, this module's (`RULE`)."""
     rules = pdk_pb2.Pdk()
     rules.CopyFrom(snapshot.pdk.descriptor)

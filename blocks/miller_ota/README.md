@@ -618,15 +618,15 @@ The block draws from `miller_ota.stk` (proposals/stick_blocks.md, step 5), which
 holds both PDKs' constructions by frames per variant: gf180mcuD's `core` and
 sky130A's are alternatives of one label, each under its `when`, the second
 stage's frame is gf180mcuD's alone, and the compensation is shared
-(docs/decisions/authored_routing.md, "A frame takes `when`, as an entry does,
-..."). The sections below describe the pictures that it replaced, whose
-constructions it keeps. Its cells are 70.01 × 35.05 µm (2454 µm²) on gf180mcuD,
-0.5 % larger than the pictures' 2443 µm², and 41.67 × 31.41 µm (1309 µm²) on
-sky130A, 4.6 % smaller than 1373 µm². Every expectation of the spec passes after
-layout, each figure within 0.2 % of the pictures' (sky130A's gain at a low
-output 54.75 dB against 54.74, its tightest), and the sign-off's ratings are
-unchanged; gf180mcuD's route end pads (DMF.5) leave 38 landings without a pad,
-where the pictures left 26.
+(docs/decisions/routing.md, "A frame takes `when`, as an entry does, ..."). The
+sections below describe the pictures that it replaced, whose constructions it
+keeps. Its cells are 70.01 × 35.05 µm (2454 µm²) on gf180mcuD, 0.5 % larger than
+the pictures' 2443 µm², and 41.67 × 31.41 µm (1309 µm²) on sky130A, 4.6 %
+smaller than 1373 µm². Every expectation of the spec passes after layout, each
+figure within 0.2 % of the pictures' (sky130A's gain at a low output 54.75 dB
+against 54.74, its tightest), and the sign-off's ratings are unchanged;
+gf180mcuD's route end pads (DMF.5) leave 38 landings without a pad, where the
+pictures left 26.
 
 **What it writes otherwise than the pictures:**
 
@@ -703,17 +703,17 @@ to RZ's tap's, and `y` along the line above it, below the driver, into RZ, its
 via down to RZ's `m1` right of the driver's gate metal, of `y`: the lowering's
 proof holds the `m1` run apart from that metal, which the picture joins to it
 through `m2`, and its order completion stands the via there, as the picture
-draws it (decisions/authored_routing.md, "The lowering fills the gap between two
-shapes of one net ..."). Each frame stands as tall as its own routing needs, so
-the second stage's top rail stands 2.4 µm above the core's: `vdd` steps up from
-a landing on the core's beyond its bracket, on `m3` beside `vss`'s strap W, to
-the second stage's, taken on to the step on `m1`. On sky130A the core is one
-stack, the second stage split across its axis in rows of its own, M7 above the
-tail and M6 below the mirror, as the rows engine drew it there, with a well tap
-between the tail and the pair (`well_tail`), and the compensation a frame beside
-it, the core's ground rail and RZ's tap's rail level (`align=("ground", "rz")`);
-its wires are on `m4`, the metal above CC's bottom plate: `out` over the tap
-rows between the pair and the mirror, `y` from the axis between them too, below
+draws it (decisions/routing.md, "The lowering fills the gap between two shapes
+of one net ..."). Each frame stands as tall as its own routing needs, so the
+second stage's top rail stands 2.4 µm above the core's: `vdd` steps up from a
+landing on the core's beyond its bracket, on `m3` beside `vss`'s strap W, to the
+second stage's, taken on to the step on `m1`. On sky130A the core is one stack,
+the second stage split across its axis in rows of its own, M7 above the tail and
+M6 below the mirror, as the rows engine drew it there, with a well tap between
+the tail and the pair (`well_tail`), and the compensation a frame beside it, the
+core's ground rail and RZ's tap's rail level (`align=("ground", "rz")`); its
+wires are on `m4`, the metal above CC's bottom plate: `out` over the tap rows
+between the pair and the mirror, `y` from the axis between them too, below
 `out`, to a lane left of CC and down it to RZ, `vss` along the line of the two
 rails. The gf180mcuD core's column order doesn't fit sky130A's rows
 (composition.md, section 3), so the tail's columns stand outside the inner
@@ -942,11 +942,11 @@ the matching test's tolerance apart, against 0.75 (Matching).
 On gf180mcuD the picture's `out` column, which it draws between the second stage
 and the compensation, first stood over the second stage's rows, 4.4 µm in from
 their right end, as nothing ordered it against them past the columns over them
-([decisions/authored_routing.md](../../docs/decisions/authored_routing.md), "A
-row is ordered against the nearest item beyond each of its brackets, ..."). It
-stands beside them since, the compensation 0.585 µm further right, and the
-table's gf180mcuD picture figures are that layout's: its cell, and its
-measurements, each within 0.05 % of the first layout's.
+([decisions/routing.md](../../docs/decisions/routing.md), "A row is ordered
+against the nearest item beyond each of its brackets, ..."). It stands beside
+them since, the compensation 0.585 µm further right, and the table's gf180mcuD
+picture figures are that layout's: its cell, and its measurements, each within
+0.05 % of the first layout's.
 
 ### Electromigration
 
@@ -1257,11 +1257,11 @@ with one more level of cuts, a `via4`, at the track; the via on K is the smaller
 change. With the hop on `m4` from K to a via of its own, as the picture first
 drew it, the cell was 1993.2 µm², in 7 lowerings: a completed order kept the
 hop's via from K. A width per column or row, which isn't built
-(decisions/authored_routing.md, "A picture's width names the metals that it
-sizes (`layers=`), ..."), would leave the lane at its least on `m2` and `m3`
-(1995.3 µm²), and with the lane on `m4`, M7's two drain tracks at their least
-too, a further 10.9 µm² less (1966.4 µm²), but only with arrays over the overlap
-of `out`'s 0.9 µm strap and a narrower track as well: the square of the narrower
+(decisions/routing.md, "A picture's width names the metals that it sizes
+(`layers=`), ..."), would leave the lane at its least on `m2` and `m3` (1995.3
+µm²), and with the lane on `m4`, M7's two drain tracks at their least too, a
+further 10.9 µm² less (1966.4 µm²), but only with arrays over the overlap of
+`out`'s 0.9 µm strap and a narrower track as well: the square of the narrower
 leaves each landing one cut of `via2`, 1.05 of its limit.
 
 ### The well tap between the tail and the pair

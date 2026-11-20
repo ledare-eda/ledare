@@ -1307,7 +1307,7 @@ class CutsTest(unittest.TestCase):
 
 class AlikeTest(unittest.TestCase):
     """Gaps between native rows held equal, a statement by the rows' names
-    (`alike`; decisions/authored_routing.md, "Gaps held equal are a
+    (`alike`; decisions/routing.md, "Gaps held equal are a
     statement by the rows' names, ..."): refused where malformed, or before
     `place_rows`, and recorded by `finish` with each gap as drawn."""
 
@@ -1575,7 +1575,7 @@ class SingleCutsTest(unittest.TestCase):
     again where they stood with their heads on those nets one cut
     (`_replaced`); its parameters state them for its layout generator
     (`parameters_single_cuts`); and the layout refuses a statement that
-    can't hold, stating none of those that it is given (routing.md, "Single
+    can't hold, stating none of those that it is given (lowering.md, "Single
     cuts")."""
 
     def setUp(self) -> None:

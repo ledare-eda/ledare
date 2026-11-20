@@ -2,10 +2,10 @@
 
 MODULE.bazel takes OR-Tools from GitHub at a pinned commit of its main branch,
 for CP-SAT, the metric solve's solver (`ledare/layout/routing/lowering/cpsat.h`;
-decisions/authored_routing.md, "The metric solve runs CP-SAT, ..."), and builds
-only the C++ library that CP-SAT needs, in a configuration of its own
-(`native.bzl`; decisions/pdks_and_tools.md, "OR-Tools' CP-SAT is built from
-source by Bazel, ...").
+decisions/routing.md, "The metric solve runs CP-SAT, ..."), and builds only the
+C++ library that CP-SAT needs, in a configuration of its own (`native.bzl`;
+decisions/pdks_and_tools.md, "OR-Tools' CP-SAT is built from source by Bazel,
+...").
 
 ## The pin
 
@@ -80,10 +80,10 @@ count about 5e-7 of their deterministic units a conflict for it: 77,674
 conflicts in 10 s, 0.042 units, so that a deterministic limit doesn't stop it in
 any time that matters. With presolve, whose affine relations make it trivial, it
 solves at once, which is one reason the metric solve runs with presolve
-(decisions/authored_routing.md, "The metric solve runs CP-SAT, ..."); it bounds
-each solve's conflicts too (`kConflictLimit` in cpsat.h, 100,000, where a
-layout's solves take 1,881 at most and a test's 6,240), a deterministic backstop
-for a clock that can misaccount, and `cpsat_rust_test`
+(decisions/routing.md, "The metric solve runs CP-SAT, ..."); it bounds each
+solve's conflicts too (`kConflictLimit` in cpsat.h, 100,000, where a layout's
+solves take 1,881 at most and a test's 6,240), a deterministic backstop for a
+clock that can misaccount, and `cpsat_rust_test`
 (`a_model_whose_search_climbed_a_domain_solves_at_once`) holds that the model
 solves at once, by itself and in a narrowing. The upstream issue is to be filed.
 
@@ -150,14 +150,13 @@ narrowing's form is too, in 4 conflicts, which suggests that the LP's relaxation
 of the rows over the box hides the contradiction, unconfirmed. No layout's solve
 or test's reaches it (`kConflictLimit` stays 100,000: a limit under the
 descent's start would leave too little room over the solves' conflicts,
-decisions/authored_routing.md, "Budget the metric solve's work in CP-SAT's
-deterministic time and its conflicts, ..."). `lp_primal_tolerance` stays at
-CP-SAT's default, 1e-7: the metric solve's parameters are one pinned
-configuration for every solve, whose work the limits were measured in and
-metric_expectations.txtpb holds to its bits (the same entry), and 1e-10 moves
-that work (!572) to end a case that no layout's solve or test's reaches, that
-the work limit bounds and whose cause is unconfirmed. The upstream issue is to
-be filed.
+decisions/routing.md, "Budget the metric solve's work in CP-SAT's deterministic
+time and its conflicts, ..."). `lp_primal_tolerance` stays at CP-SAT's default,
+1e-7: the metric solve's parameters are one pinned configuration for every
+solve, whose work the limits were measured in and metric_expectations.txtpb
+holds to its bits (the same entry), and 1e-10 moves that work (!572) to end a
+case that no layout's solve or test's reaches, that the work limit bounds and
+whose cause is unconfirmed. The upstream issue is to be filed.
 
 ## Presolve's dual reductions
 

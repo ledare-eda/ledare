@@ -795,7 +795,7 @@ class Design:
         a wire or a via's pad, and a net with no wire on any named layer;
         the nets' segments on other metals keep their least. Where two such
         segments meet at a via, the via's cuts between their layers are
-        arrays that fill them (see routing.md, "Wire widths")."""
+        arrays that fill them (see lowering.md, "Wire widths")."""
         stated = (nets,) if isinstance(nets, str) else tuple(nets)
         given, wrong = given_layers(layers)
         on = tuple(sorted(set(given)))

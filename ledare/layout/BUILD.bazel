@@ -498,7 +498,7 @@ rust_test(
 # G13's reading of the PDK's end-pad guideline at a cut, the crate
 # `end_pads`: one definition, which relaxed_rules.py calls through `_core` and
 # the routing lowering's rooms of the end pads call (decisions/
-# authored_routing.md, "The lowering keeps the room of the end pad ...").
+# routing.md, "The lowering keeps the room of the end pad ...").
 rust_library(
     name = "end_pads_rust",
     srcs = [

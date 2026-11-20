@@ -2,7 +2,7 @@
 //! between the rows that the statements hold equal (`stated_alike`), which
 //! the passes' preamble reads, and those gaps held equal in the solve
 //! (`held_alike`), which the discovery states (decisions/
-//! authored_routing.md, "Gaps held equal are a statement by the rows'
+//! routing.md, "Gaps held equal are a statement by the rows'
 //! names, ..."); and the least gaps between the native rows, and between
 //! frames side by side, at which a lowering's constraints hold
 //! (`lowest_room`), and the room that a failed lowering reports
@@ -122,7 +122,7 @@ pub fn held_alike<S: Solver + Clone>(
 /// among them, a fault, a work limit or the budget run out, or a relation
 /// of the rows contradicted outside the room's solve; or the rules'. No
 /// search goes on past one, as more room can't cure it
-/// (decisions/authored_routing.md, "A room's search and its builds go on
+/// (decisions/routing.md, "A room's search and its builds go on
 /// only past a conflict of the constraints, ...").
 #[derive(Clone, Debug, PartialEq)]
 pub enum Failed {

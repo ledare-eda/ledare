@@ -344,7 +344,7 @@ def _expand(
     """`stick_expand` on `variant`'s rows `native`, writing into `work` the
     `Expanded` and, as text, `expanded.txt`; with `--free=` where `free`
     names tracks to free, the search's own mode, which the harness never
-    asks for (decisions/authored_routing.md, "The expansion's freeing is the
+    asks for (decisions/routing.md, "The expansion's freeing is the
     search's own mode, ...")."""
     assert native.placed is not None
     rows = work / "rows.binpb"

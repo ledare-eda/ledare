@@ -2,7 +2,7 @@
 // routing/lowering/rows.py's `Rows` holds, which the rows' placement gives
 // (`Placed.rows`, rows/placement.proto) and the lowering's request imports,
 // holding nothing that only the placement's caller reads
-// (proposals/done/rows_in_rust.md, "The messages"; decisions/authored_routing.md,
+// (proposals/done/rows_in_rust.md, "The messages"; decisions/routing.md,
 // "The lowering is a pure function from data to data, ...").
 //
 // Lengths are integer nm. Every mapping of Python's is a repeated field of

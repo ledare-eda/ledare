@@ -222,8 +222,8 @@ share, are three messages, each in the package that owns it:
   gaps, stated gaps, and the frames' gaps and alignment. The lowering's step 11
   (lowering.proto) imports it rather than define the rows again. It holds
   nothing that only the caller needs, as the lowering's input doesn't
-  (decisions/authored_routing.md, "The lowering is a pure function from data to
-  data, ...").
+  (decisions/routing.md, "The lowering is a pure function from data to data,
+  ...").
 
 - **The request and the result** (`rows/placement.proto`):
 

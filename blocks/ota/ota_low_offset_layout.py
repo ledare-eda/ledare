@@ -37,7 +37,7 @@ and one on the axis on sky130A, so no one order of the picture's could
 land X on them.
 
 The inputs cross the axis on four m2 tracks above the pair, i3 to i0, as
-the preamplifier's do (decisions/authored_routing.md, "Nets that cross the
+the preamplifier's do (decisions/routing.md, "Nets that cross the
 axis cross on four m2 tracks"): each side has a column for each input, standing on
 the upper row's gate, E (inp) and G (inn) on the left, and each falls
 through that row to a feed below it, which reaches the lower row's gate of
@@ -198,7 +198,7 @@ _LEAST_SPACES = {
         ),
         # Their lines end at the landings that they rise to, where the room
         # of DMF.5's end pads, which the lowering would keep
-        # (decisions/authored_routing.md, "The lowering keeps the room of
+        # (decisions/routing.md, "The lowering keeps the room of
         # the end pad ..."), would stand each further out over the gates.
         no_end_pads(
             ("x", "out"),
@@ -216,7 +216,7 @@ _LEAST_SPACES = {
         ),
         # The ends of the tail's, out's and x's collectors over the upper
         # pair row, stacked in its channel to vss_pair: the rooms of their
-        # end pads (decisions/authored_routing.md, "The lowering keeps the
+        # end pads (decisions/routing.md, "The lowering keeps the
         # room of the end pad ...") stood the pair's two rows 5.17 um apart,
         # past the 5 um that the pair's matching asks for compactness, and
         # every one of the six is needed for the rows to fit: matching wins

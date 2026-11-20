@@ -198,7 +198,7 @@ class StatedProblemTest(unittest.TestCase):
 
     def test_an_orders_layers_raise_as_they_raise(self) -> None:
         # The Python's check doesn't read an order's layers, which its
-        # message reads (a restriction, decisions/authored_routing.md): read
+        # message reads (a restriction, decisions/routing.md): read
         # once, what reading them raises raises as itself, the TypeError of
         # layers that aren't iterable as the Python's message raised it.
         for layers, raised in (

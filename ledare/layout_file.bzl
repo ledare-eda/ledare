@@ -3,7 +3,7 @@ procedural layout, `<name>.stk.star`, a file of its package, told apart by
 the extension (decisions/blocks.md, "A block's layout is its stick diagram,
 its procedural layout or Python, one of them: ..."). A script names its
 dialect, so that a reader, an editor or an agent knows which host runs it
-(decisions/authored_routing.md, "A layout in code is a procedural layout:
+(decisions/routing.md, "A layout in code is a procedural layout:
 ..."): a bare `.star` says none, and a `.schi.star` is a schematic script,
 which is a block's `schematic`. `ledare_block` fails with the problem when
 its BUILD file loads (ledare/ledare.bzl), and layout_file_bzl_test.bzl

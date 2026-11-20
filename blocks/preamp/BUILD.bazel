@@ -12,7 +12,7 @@ package(default_visibility = ["//blocks:users"])
 
 # Why the single cuts that its stick diagram states remain
 # (`single_cuts`, preamp.stk), each with its item's exact count, which the
-# sign-off table gives as the reason (decisions/authored_routing.md, "A
+# sign-off table gives as the reason (decisions/routing.md, "A
 # stick diagram states cuts in the forms of today's statements, ...").
 # Each net's cost is the cell's area that the diagram draws without its
 # `single_cuts`, the others kept, against its 579.26 um^2, measured on

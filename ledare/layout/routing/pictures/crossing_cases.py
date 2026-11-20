@@ -556,7 +556,7 @@ def _two_quads_rows(layout: Layout) -> NativeRows:
     # between the lower quad and the tail, whose t contacts share a track,
     # the least that the picture fits in: on gf180mcuD, with two nets'
     # metal at the layout's drawn space (`Tech.drawn_space`) and the rooms
-    # of its vias' end pads (decisions/authored_routing.md, "The lowering
+    # of its vias' end pads (decisions/routing.md, "The lowering
     # keeps the room of the end pad ..."), 2.34 um, without them 1.92 um, at
     # the least space 1.83 um.
     gaps = {

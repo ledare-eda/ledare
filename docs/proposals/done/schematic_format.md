@@ -634,12 +634,12 @@ intents.py's classes, as it did, and the parity holds it to the Rust.
 - **The prose rule is a crate already,** `prose_blocks`
   (`ledare/file_format/prose/`), which `spec_format` and Stick's front end link
   since Stick's `why` took the rule
-  ([decisions/authored_routing.md](../../decisions/authored_routing.md#stick-diagrams),
-  "A long `why` is printed as a wrapped `\"\"\"` block where that is lossless,
-  ..."). It moved with its parent in step 1 and kept its crate's name. The
-  `.schi` front end is its third user, with a module of its own that lays a
-  block out at the format's width and words its refusals, as
-  `ledare/spec/format/prose.rs` is the bench format's.
+  ([decisions/routing.md](../../decisions/routing.md#stick-diagrams), "A long
+  `why` is printed as a wrapped `\"\"\"` block where that is lossless, ..."). It
+  moved with its parent in step 1 and kept its crate's name. The `.schi` front
+  end is its third user, with a module of its own that lays a block out at the
+  format's width and words its refusals, as `ledare/spec/format/prose.rs` is the
+  bench format's.
 
 ## The build
 
@@ -1217,9 +1217,8 @@ that no file is what the decisions don't say.
   `file_format`. And the two entries that name the prose crate's path:
   [decisions/specs.md](../../decisions/specs.md#the-format-of-benches-and-specs),
   "A long prose string is printed as a `\"\"\"` block, ...", and
-  [decisions/authored_routing.md](../../decisions/authored_routing.md#stick-diagrams),
-  "A long `why` is printed as a wrapped `\"\"\"` block where that is lossless,
-  ...".
+  [decisions/routing.md](../../decisions/routing.md#stick-diagrams), "A long
+  `why` is printed as a wrapped `\"\"\"` block where that is lossless, ...".
 - Step 2c: the same section gains an entry: the words of a schematic are one
   crate's, `schematic_words`, which both front ends read, with the `match` and
   the tests that hold them to it.
@@ -1265,8 +1264,8 @@ that no file is what the decisions don't say.
   entry's rejection of string choices stands.
 - Step 6: [stick_format.md](../../stick_format.md), the test of an optional
   message and the path through one; and
-  [decisions/authored_routing.md](../../decisions/authored_routing.md#stick-diagrams),
-  "A diagram's formulas are typed once, ... and a test of `== None` narrows a
+  [decisions/routing.md](../../decisions/routing.md#stick-diagrams), "A
+  diagram's formulas are typed once, ... and a test of `== None` narrows a
   `T?`", whose "nothing else narrows" holds of a diagram and no longer of the
   crate, which narrows by what its caller says holds. The new section of
   schematics.md gains: a schematic's parts that some variants lack are entries

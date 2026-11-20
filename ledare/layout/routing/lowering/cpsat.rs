@@ -1,5 +1,5 @@
 //! The metric solve's solver, CP-SAT behind cpsat.h, for the lowering
-//! (decisions/authored_routing.md, "The metric solve runs CP-SAT, ..."):
+//! (decisions/routing.md, "The metric solve runs CP-SAT, ..."):
 //! cpsat.h's three calls, `minimize`, `solve` and `narrow`, through its C
 //! ABI (cpsat_c.h), on slices that the caller owns. Each answers with its
 //! result, or with the solver's message where the solver failed, or where

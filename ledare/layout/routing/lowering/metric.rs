@@ -1,4 +1,4 @@
-//! The metric solve (`IntegerMetric`; decisions/authored_routing.md, "The
+//! The metric solve (`IntegerMetric`; decisions/routing.md, "The
 //! metric solve runs CP-SAT, ..."): its rows as the native solver takes
 //! them, its three calls (`minimum`, `anchored`, `solve`), the points that
 //! its minima stood at, which bound every later minimum from above
@@ -41,7 +41,7 @@ pub use work::{Limit, Limited, Spent};
 /// take in all, and a `Constraints`' metrics in turn, a build's (`BUDGET`).
 pub const BUDGET: f64 = 110.0;
 
-/// The limits of the lowering's solves (decisions/authored_routing.md,
+/// The limits of the lowering's solves (decisions/routing.md,
 /// "Budget the metric solve's work in CP-SAT's deterministic time and its
 /// conflicts, ..."): the deterministic time, in CP-SAT's units, and the
 /// conflicts that one solve may take (`work`, `conflicts`), and the
@@ -128,7 +128,7 @@ pub enum Error {
     /// variable (the crate `constraints`' `add` and `row`), or a conflict
     /// whose text can't be written, refused where its error is made
     /// (`Error::of`). It ends the lowering: no room's search or build goes
-    /// on past it, as more room can't cure it (decisions/authored_routing.md,
+    /// on past it, as more room can't cure it (decisions/routing.md,
     /// "A room's search and its builds go on only past a conflict of the
     /// constraints, ..."), and the entries give it as lowering.proto's
     /// `Refused`, of kind REQUEST.
@@ -613,7 +613,7 @@ impl Arrays {
 
     /// The first row that `point` breaks, None where it meets every row,
     /// exactly, in 128 bits, as every point is checked in exact integers
-    /// (decisions/authored_routing.md, "The metric solve runs CP-SAT,
+    /// (decisions/routing.md, "The metric solve runs CP-SAT,
     /// ..."); within the box no row's terms pass 64 bits (cpsat.h).
     fn broken(&self, point: &[i64]) -> Option<usize> {
         (0..self.lower.len()).find(|&r| {

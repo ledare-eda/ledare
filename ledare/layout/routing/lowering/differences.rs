@@ -7,7 +7,7 @@
 //! the least-cost flow of its dual (`optimum`), with the least point that
 //! holds them (`least_holding`), and Bellman-Ford's check that no cycle of
 //! them adds up to more than nothing, which stops once its passes repeat
-//! (`positive_cycle` and `period`; decisions/authored_routing.md, "An
+//! (`positive_cycle` and `period`; decisions/routing.md, "An
 //! infeasible lowering reports a conflict: ...").
 //!
 //! `longest` visits outgoing edges in their adjacency's first-encounter
@@ -498,7 +498,7 @@ pub enum Optimum {
 /// that one optimal flow carries tight, a system of differences again: its
 /// least point, where each variable is the least that it can be at once,
 /// is what minimizing each in turn in any order gives, and its longest
-/// paths from the origin find it (decisions/authored_routing.md, "The
+/// paths from the origin find it (decisions/routing.md, "The
 /// lowering's objective is lexicographic: ...").
 ///
 /// The flow is found by the primal-dual method: from none, each

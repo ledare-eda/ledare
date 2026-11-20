@@ -551,7 +551,7 @@ class ConstraintError(LayoutError):
             said = str(error)
             self._unfound = Unfound(said) if said else None
         except WorkLimit:
-            # A limit on the work propagates (decisions/authored_routing.md,
+            # A limit on the work propagates (decisions/routing.md,
             # "Budget the metric solve's work in CP-SAT's deterministic
             # time, ..."), where finding the room runs into it too.
             raise
@@ -808,7 +808,7 @@ def option_number(name: str) -> int | None:
 DIGITS = 4300
 
 # A choice's binary's option, ASCII digits alone, as the lowering writes it,
-# though `int()` reads others too (decisions/authored_routing.md, "The
+# though `int()` reads others too (decisions/routing.md, "The
 # lowering's requests and its results ... are messages ..."); and the one of
 # `DIGITS` digits whose number from 1 has more.
 _OPTION = re.compile(r"[0-9]+")
@@ -841,7 +841,7 @@ class Fault(LayoutError):
     refutes; or cuts that the lowering drew other than its solve chose them
     or the arrays' rule held them. Its text, composed where it is raised,
     says which, and a request's result tells it apart from a refusal of the
-    request (decisions/authored_routing.md, "A lowering's failure holds as
+    request (decisions/routing.md, "A lowering's failure holds as
     records ...")."""
 
 
@@ -849,7 +849,7 @@ class WorkLimit(LayoutError):
     """The metric solve reached a limit on its work, a solve's work limit or
     its conflict limit, or, an OutOfBudget, its budget: it proves nothing of
     the layouts that the routing states, and no loop that recovers from a
-    failure recovers from it (decisions/authored_routing.md, "Budget the
+    failure recovers from it (decisions/routing.md, "Budget the
     metric solve's work in CP-SAT's deterministic time and its conflicts,
     ..."). It holds the pass whose metric met it (``pass_``), the level or
     the query whose solve met a solve's limit (``what``, "" for the budget,

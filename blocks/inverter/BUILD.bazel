@@ -13,7 +13,7 @@ package(default_visibility = ["//blocks:users"])
 
 # Why the single cuts that its stick diagram states remain
 # (`single_cuts`, inverter.stk), each with its item's exact count, which
-# the sign-off table gives as the reason (decisions/authored_routing.md, "A
+# the sign-off table gives as the reason (decisions/routing.md, "A
 # stick diagram states cuts in the forms of today's statements, ...").
 _REDUNDANT_CUT_DECLINES = {
     "gf180mcuD": {

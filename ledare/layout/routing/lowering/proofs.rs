@@ -6,7 +6,7 @@
 //! assembly finds once; and what the separation proof lacks (`lacks`),
 //! what it takes as one conductor (`one_conductor`), the gaps that no fill
 //! closes and the final check of the connections by one cut
-//! (`check_single_cuts`), as decisions/authored_routing.md, "The
+//! (`check_single_cuts`), as decisions/routing.md, "The
 //! separation proof holds whatever the solve prefers: ...", and "The
 //! lowering fills the gap between two shapes of one net ...", hold them.
 //! The graph is graph.proto's messages; its mappings keep their order of
@@ -572,7 +572,7 @@ fn ends_checked(graph: &Graph) -> Result<Ends, Error> {
 /// a junction's point or a segment's two ends' points. A junction's shapes
 /// are those of the vias and the wires' ends that stand at it, so only a
 /// within by its points holds it, as Stick's expansion holds a column's
-/// join to a strap on the column's own layer (decisions/authored_routing.md, "A column written within a
+/// join to a strap on the column's own layer (decisions/routing.md, "A column written within a
 /// band's ends is held there by the IR's own relation, ..."). A pin's
 /// shapes are what lands on it, and a boundary has none, and no client
 /// holds either by its point, which stands on its terminal, which the rows
@@ -1300,7 +1300,7 @@ pub type One<'a> = &'a dyn Fn(&Footprint, &Footprint) -> bool;
 /// separation from the shapes and rooms of other nets, as a pad's, though
 /// the lowering draws no room, but from a shape drawn before the routing
 /// that no placed object holds, which no order can keep it from
-/// (decisions/authored_routing.md, "The lowering keeps the room of the end
+/// (decisions/routing.md, "The lowering keeps the room of the end
 /// pad ..."); and how many pairs lack
 /// one, a fill's lack being one for each of its objects. Each shape where
 /// the solve put it (`at`), each proof by `constraints`, in the order of
@@ -1461,7 +1461,7 @@ pub fn lacks<S: Solver + Clone>(
 /// bits in which the decks take a distance, or a rectangle grown by the
 /// larger of them, and by a nm at least, the 32 bits in which they take a
 /// coordinate, where KLayout's checks would raise, give a wrong answer or
-/// not return (decisions/authored_routing.md, "The lowering's requests and
+/// not return (decisions/routing.md, "The lowering's requests and
 /// its results, ... are messages ...").
 fn corners(
     tech: &Tech,
@@ -1760,7 +1760,7 @@ pub struct Separation<'a> {
 /// space from another net; or by enclosure of a top plate where `b` is its
 /// projection; else what it lacks, with what it says of them. The proof is
 /// sought only on the sides on which the two are that far apart where the
-/// solve put them (`at`, `separated`), as decisions/authored_routing.md,
+/// solve put them (`at`, `separated`), as decisions/routing.md,
 /// "A clearance proof is sought only where ...", says. A width past the 64
 /// bits in which the rules take it is refused before they take it.
 pub fn check_separation<S: Solver + Clone>(

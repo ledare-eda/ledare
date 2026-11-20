@@ -6,7 +6,7 @@
 //! takes by the rule that the request names (`order_options`, `offered`),
 //! and their rows and terms in the solve (`opened_orders`, `open_orders`,
 //! `order_terms`), with the stated orders held among them (`held_open`,
-//! `held_as_drawn`, `state_held`), as decisions/authored_routing.md, "A
+//! `held_as_drawn`, `state_held`), as decisions/routing.md, "A
 //! picture's layout completes its orders in the lowering's solve, ...",
 //! and "A completed order holds the shapes that the proof lacked an order
 //! for: ...", hold them. A row is exact until the Constraints take it
@@ -332,7 +332,7 @@ fn every_relation(first: &str, second: &str) -> Vec<SpatialOrder> {
 /// `second`, the earlier in the graph's order first, in the order in which
 /// a choice's tie takes them: the IR's, or the IR's reversed
 /// (`Rule::Reversed`), under which framework_tests's soundness test
-/// lowers (decisions/authored_routing.md, "The separation proof holds
+/// lowers (decisions/routing.md, "The separation proof holds
 /// whatever the solve prefers: ...").
 pub fn offered(rule: Rule, first: &str, second: &str) -> Vec<SpatialOrder> {
     let mut found = every_relation(first, second);
@@ -839,7 +839,7 @@ fn ruling<S: Solver + Clone>(
 /// rule out (`ruling`), in the order taken: the pair stays the proof's,
 /// which a metric proof may still hold apart, and which, where it can't,
 /// says what the rows rule out, rather than asking for an order
-/// (decisions/authored_routing.md, "A picture's layout completes its
+/// (decisions/routing.md, "A picture's layout completes its
 /// orders in the lowering's solve, ...").
 fn open_orders<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
@@ -1068,7 +1068,7 @@ fn order_candidates<S: Solver + Clone>(
         .map(|f| at_way(f, given.ways, Some(Way::One)))
         .collect();
     // The rooms of the end pads, which keep apart from other nets' shapes
-    // as a pad does (decisions/authored_routing.md, "The lowering keeps
+    // as a pad does (decisions/routing.md, "The lowering keeps
     // the room of the end pad ..."), a choice via's at the bound of its
     // ways' rooms: an order then keeps the room of whichever way the solve
     // takes, where a pad's larger ways take sides (`sides::near_sides`).

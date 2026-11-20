@@ -1322,7 +1322,7 @@ def end_pad_candidates_at_cut(
     the end of a line at most twice the cut's width, widened by the cut's
     end enclosure on each side, and about the cut. The reading is the crate
     `end_pads`' (`Tech.end_pad_candidates`), which the routing lowering's
-    rooms of the end pads read too (decisions/authored_routing.md, "The
+    rooms of the end pads read too (decisions/routing.md, "The
     lowering keeps the room of the end pad ...")."""
     result: list[tuple[Shape, Shape]] = []
     for layer in tech.end_pad_layers(cut.layer):
@@ -1639,7 +1639,7 @@ def covers(
     """Whether `statement` covers the end of `line` at `cut`: by the line's
     net and layer, and, where it names vias (`NoEndPads.at`), by the via
     that drew the cut, which `cut_vias` gives by the cut's layer and
-    rectangle (decisions/authored_routing.md, "The lowering keeps the room
+    rectangle (decisions/routing.md, "The lowering keeps the room
     of the end pad ...")."""
     at = statement.at if isinstance(statement, NoEndPads) else ()
     return (
