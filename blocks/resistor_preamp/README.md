@@ -21,6 +21,11 @@ input gate area and a common-mode bias feedback loop. Replica sizing requires an
 integer number of fingers and a whole-nanometer total width after division by
 `tail_ratio`.
 
+The schematic is drawn in `resistor_preamp.schi`
+([schematic_format.md](../../docs/schematic_format.md)), whose `requires` hold
+the parameters to that sizing. The build writes `resistor_preamp.py` from it,
+whose `resistor_preamp` is the generator that the layout and the tests import.
+
 The plain mirror, M5 diode-connected without M6 and M7, was the parameter
 `replica_bias: false`, which the bias sweep compared with the replica
 ([decisions/blocks.md](../../docs/decisions/blocks.md), "The SKY130
