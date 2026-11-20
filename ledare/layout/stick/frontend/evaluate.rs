@@ -138,6 +138,7 @@ impl Walker<'_, '_> {
                         self.contact_set(over);
                     }
                     self.optional(&column.layer);
+                    self.optional(&column.width);
                     self.optional(&column.to);
                     self.pin(&column.pin);
                 }

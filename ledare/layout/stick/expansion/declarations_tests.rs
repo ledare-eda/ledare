@@ -105,7 +105,11 @@ fn facts() -> Facts {
         ports,
         groups: Vec::new(),
         images,
-        pdk: PdkLayers { layers, metals },
+        pdk: PdkLayers {
+            layers,
+            metals,
+            ..Default::default()
+        },
     }
 }
 

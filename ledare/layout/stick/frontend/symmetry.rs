@@ -1157,6 +1157,66 @@ fn released_alike(
     found
 }
 
+/// A column and its image under `s` are as wide as each other, each as
+/// drawn: its own `width`, else that of a `width` statement that sizes its
+/// net on its layer (which the lowering holds the column's own to,
+/// widths.rs), else its layer's least, so that a `width` that states what
+/// the column would be drawn at anyway agrees with none. Two columns on
+/// one layer of which neither states a `width` are sized by their nets
+/// alone, whose statements the checks of `width` compare (checks.rs), so
+/// they are left to those; two on different layers are compared, as a
+/// net's statement may size one layer and not the other, and a net may be
+/// its own partner, which those checks don't compare.
+fn widths_alike(v: &Variant, facts: &Facts, s: &Symmetry, a: Id, b: Id) -> Option<Diagnostic> {
+    let (column_a, column_b) = (v.column(a), v.column(b));
+    if column_a.width.is_none() && column_b.width.is_none() && column_a.layer == column_b.layer {
+        return None;
+    }
+    let width = |id: Id| {
+        let column = v.column(id);
+        // A `width` statement sizes the metals from m2 up.
+        let routed = facts.pdk.metals.iter().skip(1).any(|m| *m == column.layer);
+        let stated = v
+            .statements
+            .iter()
+            .find_map(|statement| match &statement.kind {
+                StatementKind::Width {
+                    nets,
+                    value,
+                    layers,
+                } if routed
+                    && nets.contains(&column.net)
+                    && layers.as_ref().is_none_or(|l| l.contains(&column.layer)) =>
+                {
+                    Some(*value)
+                }
+                _ => None,
+            });
+        column
+            .width
+            .or(stated)
+            .or_else(|| facts.pdk.min_widths.get(&column.layer).copied())
+    };
+    let say = |id: Id| match width(id) {
+        Some(nm) => format!("{nm} nm wide"),
+        None => "of its layer's least width".to_string(),
+    };
+    (width(a) != width(b)).then(|| {
+        Diagnostic::new(
+            v.thing(a).range,
+            format!(
+                "{} is {}, where its image under {}, {}, is {}: a column and its image are \
+                 as wide as each other",
+                v.name(a),
+                say(a),
+                s.kind.word(),
+                v.name(b),
+                say(b)
+            ),
+        )
+    })
+}
+
 fn check_points(ix: &Index, facts: &Facts) -> Checked {
     let v = ix.variant;
     let p = points(ix, facts);
@@ -1165,6 +1225,9 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
     // Each point's statements that compare it, and whether one gives it an
     // image.
     let mut compared: BTreeMap<Key, (Vec<Span>, bool)> = BTreeMap::new();
+    // The pairs of columns whose widths have been compared, the lesser
+    // first, so that each is reported once.
+    let mut widths_compared: BTreeSet<(Id, Id)> = BTreeSet::new();
     for (f, &frame) in v.frames.iter().enumerate() {
         let mut frame_judged = Vec::new();
         for s in &v.frame(frame).symmetry {
@@ -1196,6 +1259,12 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
                     };
                     diagnostics.extend(part_cuts(s, point, other, say));
                     diagnostics.extend(released_alike(s, point, other, &p.metals));
+                    if let (Place::Column(a), Place::Column(b)) = (&key.1, &image_key.1)
+                        && a != b
+                        && widths_compared.insert((*a.min(b), *a.max(b)))
+                    {
+                        diagnostics.extend(widths_alike(v, facts, s, *a, *b));
+                    }
                     if let (Some(mine), Some(theirs)) = (point.cuts, other.cuts)
                         && mine.is_some()
                         && mine != theirs

@@ -60,6 +60,36 @@ clears.stk:47:9: a `clear`'s last band stands above its first (in gf180mcuD, sky
         clear(tail, pair),
         ^^^^^^^^^^^^^^^^^
 
+== column_widths.stk
+passes on: 
+column_widths.stk:6:17: `zero` is 0 nm wide: a column's width is more than 0 nm (in gf180mcuD, sky130A)
+                zero := column("tail", width = 0, to = ["top", "bottom"]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+column_widths.stk:7:17: `narrow` is 290 nm wide, under m3's least width, 300 nm (in gf180mcuD, sky130A)
+                narrow := column("tail", width = 290, to = ["top", "bottom"]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+column_widths.stk:8:17: `off_grid` is 305 nm wide: a column's width is a multiple of 10 nm, twice the PDK's 5 nm grid, as a column centred on its points is drawn (in gf180mcuD, sky130A)
+                off_grid := column("tail", width = 305, to = ["top", "bottom"]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+column_widths.stk:16:17: `low_narrow` is 190 nm wide, under m2's least width, 200 nm (in sky130A)
+                low_narrow := column(
+                ^^^^^^^^^^^^^^^^^^^^^
+
+== column_widths_across_layers.stk
+passes on: 
+column_widths_across_layers.stk:5:17: `a` is 200 nm wide, where its image under mirror_x, `b`, is 330 nm wide: a column and its image are as wide as each other (in gf180mcuD, sky130A)
+                a := column("vss", layer = "m2"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== column_widths_alike.stk
+passes on: 
+column_widths_alike.stk:5:17: `a` is 330 nm wide, where its image under mirror_x, `b`, is 400 nm wide: a column and its image are as wide as each other (in gf180mcuD, sky130A)
+                a := column("vss", width = 330),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== column_widths_by_net.stk
+passes on: gf180mcuD, sky130A
+
 == contact_landings.stk
 passes on: gf180mcuD, sky130A
 

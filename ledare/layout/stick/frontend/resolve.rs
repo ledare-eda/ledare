@@ -1176,12 +1176,14 @@ impl<'a> Builder<'a> {
         let net = self.net(&column.net);
         let over = column.over.as_ref().and_then(|set| self.contact_set(set));
         let layer = self.layer(&column.layer, "m3");
+        let width = self.keyword(&column.width);
         let to = self.edges(&column.to);
         let pin = self.pin(&column.pin);
         Column {
             net,
             over,
             layer,
+            width,
             to,
             pin,
         }

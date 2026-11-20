@@ -318,6 +318,105 @@ fn a_column_runs_up_from_each_join_to_the_next_and_on_to_its_edge() {
 }
 
 #[test]
+fn a_columns_width_is_each_of_its_segments_and_none_leaves_the_least() {
+    let found = expanded(
+        &layout(
+            "pair, tail, ground",
+            "                t_out := track(wire(\"outn\", contacts(pair, \"outn\"), outn_col)),
+                pair := row(\"M1 M2\", sd = \"up\"),
+                t_low := track(wire(\"outn\", outn_col, least_col)),
+                tail := row(\"M0\", sd = \"up\"),
+                ground := rail(\"vss\"),
+",
+        )
+        .replace(
+            "                right_end(pair, tail, ground),",
+            "                right_end(pair, tail, ground),
+                outn_col := column(\"outn\", width = 330, to = \"top\"),
+                least_col := column(\"outn\", width = None, to = \"bottom\"),",
+        ),
+    )
+    .unwrap();
+    closed(&found);
+    let graph = found.graph.as_option().unwrap();
+    let widths: Vec<(&str, i64)> = graph
+        .segments
+        .iter()
+        .filter(|s| s.name.starts_with("outn_col/") || s.name.starts_with("least_col/"))
+        .map(|s| (s.name.as_str(), s.width))
+        .collect();
+    assert_eq!(
+        widths,
+        [
+            ("outn_col/t_out-top", 330),
+            ("outn_col/t_low-t_out", 330),
+            ("least_col/bottom-t_low", 0),
+        ]
+    );
+}
+
+#[test]
+fn a_column_under_its_layers_least_width_is_refused() {
+    let found = expanded(
+        &layout(
+            "pair, tail, ground",
+            "                t_out := track(wire(\"outn\", contacts(pair, \"outn\"), outn_col)),
+                pair := row(\"M1 M2\", sd = \"up\"),
+                tail := row(\"M0\", sd = \"up\"),
+                ground := rail(\"vss\"),
+",
+        )
+        .replace(
+            "                right_end(pair, tail, ground),",
+            "                right_end(pair, tail, ground),
+                outn_col := column(\"outn\", width = 100, to = \"top\"),",
+        ),
+    );
+    let Err(messages) = found else {
+        panic!("a column 100 nm wide expanded");
+    };
+    assert!(
+        messages
+            .iter()
+            .any(|m| m.contains("`outn_col` is 100 nm wide, under m3's least width")),
+        "{messages:?}"
+    );
+}
+
+/// A width that the drawing would round out, 281 nm on gf180mcuD's 5 nm
+/// grid, drawn 290 nm, past the room that the lowering keeps for the
+/// column's end pads: refused, as the lowering refuses a `width`
+/// statement's.
+#[test]
+fn a_column_an_odd_number_of_grid_steps_wide_is_refused() {
+    let found = expanded(
+        &layout(
+            "pair, tail, ground",
+            "                t_out := track(wire(\"outn\", contacts(pair, \"outn\"), outn_col)),
+                pair := row(\"M1 M2\", sd = \"up\"),
+                tail := row(\"M0\", sd = \"up\"),
+                ground := rail(\"vss\"),
+",
+        )
+        .replace(
+            "                right_end(pair, tail, ground),",
+            "                right_end(pair, tail, ground),
+                outn_col := column(\"outn\", width = 281, to = \"top\"),",
+        ),
+    );
+    let Err(messages) = found else {
+        panic!("a column 281 nm wide expanded");
+    };
+    assert!(
+        messages
+            .iter()
+            .any(|m| m
+                .contains("`outn_col` is 281 nm wide: a column's width is a multiple of 10 nm")),
+        "{messages:?}"
+    );
+}
+
+#[test]
 fn the_index_gives_each_track_and_column_of_a_frame_with_its_nodes() {
     let found = expanded(
         &layout(

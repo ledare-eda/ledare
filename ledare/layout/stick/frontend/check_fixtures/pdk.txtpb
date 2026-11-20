@@ -1,13 +1,15 @@
 # proto-file: ledare/pdk/pdk.proto
 # proto-message: ledare.Pdk
 # The layers of the check fixtures' PDK, the only part of a PDK's descriptor
-# that the checks read.
+# that the checks read, with the grid and the least widths of m2 and m3,
+# which a column's `width` is checked against.
 name: "fixture"
+grid_nm: 5
 layout {
   layers { name: "diff" }
   layers { name: "m1" }
-  layers { name: "m2" }
-  layers { name: "m3" }
+  layers { name: "m2" min_width_nm: 200 }
+  layers { name: "m3" min_width_nm: 300 }
   layers { name: "m4" }
   layers { name: "m5" }
   layers { name: "poly" }

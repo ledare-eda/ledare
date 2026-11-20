@@ -350,6 +350,7 @@ layout(
         pdk: PdkLayers {
             layers: ["m1", "m2", "m3"].map(String::from).into(),
             metals: ["m1", "m2", "m3"].map(String::from).to_vec(),
+            ..Default::default()
         },
     };
     for (pdk, side) in [
@@ -423,6 +424,7 @@ fn the_variant_carries_the_pairs_that_the_written_order_binds() {
         pdk: PdkLayers {
             layers: ["m1", "m2", "m3"].map(String::from).into(),
             metals: ["m1", "m2", "m3"].map(String::from).to_vec(),
+            ..Default::default()
         },
     };
     let pdk = Pdk::new("gf180mcuD");
@@ -548,6 +550,7 @@ fn pair_facts() -> Facts {
         pdk: PdkLayers {
             layers: ["m1", "m2", "m3"].map(String::from).into(),
             metals: ["m1", "m2", "m3"].map(String::from).to_vec(),
+            ..Default::default()
         },
     }
 }

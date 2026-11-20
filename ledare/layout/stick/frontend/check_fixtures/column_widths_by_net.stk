@@ -1,0 +1,27 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                a := column("vss", width = 330),
+                left_end(top, pair, ground),
+                right_end(top, pair, ground),
+                b := column("vss"),
+            ],
+            rows = [
+                top := rail("vdd"),
+                pair := row("M1 | M2", sd = "down"),
+                ground := rail("vss"),
+            ],
+            straps = [
+                strap("vss", a, ground, layer = "m2"),
+                strap("vss", ground, b, layer = "m2"),
+            ],
+            symmetry = [
+                mirror_x(nets = {"inp": "inn", "outn": "outp"}, columns = {a: b}),
+            ],
+        ),
+    ],
+    statements = [
+        width(["vss"], 330, layers = ["m3"]),
+    ],
+)

@@ -525,6 +525,8 @@ pub struct Column {
     pub over: Option<ContactSet>,
     /// Its layer.
     pub layer: Option<Formula<Option<types::Layer>>>,
+    /// Its width; the layer's least without one.
+    pub width: Option<Formula<Option<types::Int>>>,
     /// The edges that it runs on to.
     pub to: Option<Formula<Option<types::VEdges>>>,
     /// The piece of it that is a pin.

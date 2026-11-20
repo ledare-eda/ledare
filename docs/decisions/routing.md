@@ -5588,6 +5588,47 @@ for every layer left open (each call of Python's carries its own, which the cell
 records); the mark's closure in Rust (a second copy of `Layout.leave_open`'s,
 which reads the PDK's marks).
 
+**A block whose pins a parent lands on draws its pin columns a via's pad wide,
+by `column(..., width = ...)`: the greater of the layer's least width and the
+widest pad, measured across the pin, of a via that lands on it.** The lowering
+holds a via's pad on a terminal's layer within the terminal, and a parent's via
+on a child's pin is no exception. A pad's width across the pin is its cut and
+the enclosure on the two sides along the pin, with the cut's end enclosure along
+it. On sky130A m3's least width is 300 nm; the buffer and inverter_x3 land on
+the inverter's m3 pins from m4, by via3, whose pad on m3 is 320 nm across, and a
+via2 from m2 below has a pad of 330 nm on m3, so the inverter states its pin
+columns 330 nm wide there (proposals/stick_hierarchy.md, "The pad on a pin"). On
+gf180mcuD a via2 or via3 pad on m3, a 260 nm cut and 10 nm each side, is 280 nm
+across, m3's least width, and fits exactly, its 60 nm end enclosures along the
+pin; the column states nothing there. The width is a length, a formula, so a PDK
+table writes it. The front end refuses one under the layer's least width, and
+one that isn't a multiple of twice the PDK's grid, as the lowering refuses a
+`width` statement's: a wire centred on its points is drawn a whole even number
+of grid steps wide, and another width would be drawn wider than the room that
+the lowering keeps for its end pads. It refuses two columns that a symmetry
+statement pairs and that are drawn at different widths, each its `width`, else
+that of a `width` statement that sizes its net on its layer, else its layer's
+least. The expansion gives the width to the column's segments as
+`Segment.width`. A net's `width` statement on the column's layer must agree with
+it: the lowering refuses a segment whose own width differs from its net's
+(widths.rs); the statement also lets the lowering stand vias in arrays, which
+the column's `width` doesn't change. Python's `Layout.column` draws its columns
+at the widest pad so (`_column_width`), and native placement a row of resistors'
+terminals ("A row of resistors' terminals hold a via's pad either way").
+*Rejected:* a parent's pad that overhangs the child's pin, which the lowering
+proves apart from what faces it (the entry on resistors' terminals rejects it
+for the same proof; `connect`'s overhanging pad on the inverter's pin failed
+met3.2, layout_library.md's "Blocks side by side are as close as the rules
+between their shapes allow."; and `over_reserved`, the fill exclusion, refuses a
+parent's metal over a child, on a layer that the child fills, that stands in the
+fillable interior of its box, beyond the ring at its edge that its fill keeps
+clear and beyond its own shapes and pins, so an overhang into that interior
+fails, as one from a pin inside the StrongARM's m3 would); every `pin` column at
+least a pad wide, as Python's are (it would move the sky130A goldens of ten
+blocks and two framework diagrams that no parent lands on); the `width`
+statement on the pins' nets (it sizes all of a net's metal on a layer, and is
+the lowering's technique, where this is a pin's drawn width).
+
 **A stick diagram states cuts in the forms of today's statements, and its single
 cuts with no reason of their own: the block's BUILD gives the reason.**
 `cuts = "one"`, `"two_x"` or `"two_y"` on a join, or on a wire, rail or strap of

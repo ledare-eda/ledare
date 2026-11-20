@@ -1597,6 +1597,45 @@ impl<'a> Checker<'a> {
                 );
             }
         }
+        if let Some(width) = column.width {
+            let range = self.v.thing(id).range;
+            let least = self.facts.pdk.min_widths.get(&column.layer).copied();
+            if width <= 0 {
+                self.fail(
+                    range,
+                    format!(
+                        "{} is {width} nm wide: a column's width is more than 0 nm",
+                        self.name(id)
+                    ),
+                );
+            } else if let Some(least) = least.filter(|&least| width < least) {
+                self.fail(
+                    range,
+                    format!(
+                        "{} is {width} nm wide, under {}'s least width, {least} nm",
+                        self.name(id),
+                        column.layer
+                    ),
+                );
+            }
+            // As the lowering refuses a `width` statement's (widths.rs): a
+            // wire centred on its points is a whole even number of grid
+            // steps wide, and the drawing would round any other width out,
+            // past the room that the lowering keeps for it.
+            // In i128, as twice the grid may pass 64 bits.
+            let grid = self.facts.pdk.grid;
+            let twice = 2 * i128::from(grid);
+            if width > 0 && grid > 0 && i128::from(width) % twice != 0 {
+                self.fail(
+                    range,
+                    format!(
+                        "{} is {width} nm wide: a column's width is a multiple of {twice} nm, \
+                         twice the PDK's {grid} nm grid, as a column centred on its points is drawn",
+                        self.name(id)
+                    ),
+                );
+            }
+        }
         self.pin(id, column.pin.as_ref(), &column.to);
     }
 

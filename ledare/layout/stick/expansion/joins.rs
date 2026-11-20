@@ -243,6 +243,10 @@ impl<'a> Expander<'a> {
                 range,
                 format!("a piece of {}", variant.name(id)),
             );
+            // Its `width`, or 0 for the layer's least.
+            if let Some(segment) = self.graph.segments.last_mut() {
+                segment.width = column.width.unwrap_or(0);
+            }
             pieces.push((piece, k));
         }
         self.columns_made.insert(

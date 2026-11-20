@@ -384,15 +384,20 @@ turned as a child is (the user's decisions 16 and 17).
 
 The lowering holds a via's pad on a terminal's layer inside the terminal. On
 sky130A a via from m3 to m4 is 200 nm with 60 nm of m3 on each side, a pad 320
-nm across, and the inverter's m3 pins are 300 nm; `connect` lets its pad
-overhang them today. On gf180mcuD the pad is 280 nm on a pin of 280 nm. Step 3
-decides between two fixes:
+nm across, a via from m2 to m3 has a pad of 330 nm on m3, and the inverter's m3
+pins were 300 nm; `connect` let its pad overhang them. On gf180mcuD the pad is
+280 nm on a pin of 280 nm. Step 3 chose:
 
-- **A cell's pin takes a pad that overhangs it,** which the lowering proves
-  apart from what faces it, as `connect`'s checks do today. It changes no
-  child's cell.
-- **A child that a parent lands on draws its pins a pad wide.** It changes that
-  child's goldens and nothing of the lowering.
+- **A child that a parent lands on draws its pins a pad wide,** by
+  `column(..., width = ...)`: the inverter's m3 pin columns are 330 nm wide on
+  sky130A. It changes that child's goldens and nothing of the lowering
+  ([decisions/routing.md](../decisions/routing.md#stick-diagrams), "A block
+  whose pins a parent lands on draws its pin columns a via's pad wide, ...").
+- *Rejected:* **a cell's pin takes a pad that overhangs it,** which the lowering
+  would prove apart from what faces it, as `connect`'s checks do. The lowering
+  rejects that proof for a row of resistors' terminals, and the fill exclusion
+  refuses a parent's metal beyond a child's shapes on a layer that the child
+  fills.
 
 ### What `finish` and the checks hold
 
@@ -964,7 +969,6 @@ Of 2026-11-20, in the discussion that this proposal records.
 
 ## Open questions
 
-- **The pad on a pin:** step 3's choice.
 - **One of a cell's several pins on a port.** `contacts` takes them all, as
   `connect` does. `inner` and `outer` name a part of a half's, which may serve.
 - **A join on a cell's pin that has no image,** in a frame with a symmetry
