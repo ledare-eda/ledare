@@ -853,8 +853,8 @@ EXPECTED: tuple[Difference, ...] = (
 # compared.
 UNPICTURED: dict[tuple[str, str], str] = {
     (block, name): (
-        "The authored construction draws its units with `layout.resistors` "
-        "and joins them in Python (voltage_divider_authored_layout.py), its "
+        "The authored construction joins the row's units in Python "
+        "(voltage_divider_authored_layout.py), its "
         "pins at the units' heads, where the diagram draws the pictures' "
         "construction in every variant, which only the parameters' "
         "`routing` sets apart: no picture says what to hold it to."

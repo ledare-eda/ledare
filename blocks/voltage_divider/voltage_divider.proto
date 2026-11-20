@@ -41,10 +41,10 @@ message VoltageDividerParameters {
     // By the authored construction (voltage_divider_authored_layout.py),
     // on m1 on sky130A, its pins at the units' heads, and on m2 from two
     // landings on each head on gf180mcuD: the authored routing API's small
-    // example on passive terminals, without rows, which the variants
-    // voltage_divider_authored and voltage_divider_units2_2_authored keep
-    // checked (decisions/blocks.md, "The voltage divider's layout is its
-    // picture, ...").
+    // example on the terminals of a row of resistors, the pictures' row,
+    // which the variants voltage_divider_authored and
+    // voltage_divider_units2_2_authored keep checked (decisions/blocks.md,
+    // "The voltage divider's layout is its picture, ...").
     AUTHORED = 1;
   }
   Routing routing = 5;

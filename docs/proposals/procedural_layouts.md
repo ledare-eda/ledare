@@ -1,7 +1,7 @@
 # Proposal: procedural layouts in Starlark
 
-Status: proposed, decided; steps 1, 2 and 3 are built: what the hosts share, the
-crate `procedural_host` (ledare/procedural/), on which the schematic's host
+Status: proposed, decided; steps 1, 2, 3 and 5a are built: what the hosts share,
+the crate `procedural_host` (ledare/procedural/), on which the schematic's host
 runs; the rows' request and pairs' check in Rust, the crate `rows_inputs`
 (ledare/layout/rows/inputs.rs), which rows/inputs.py calls; `Layout.state`'s
 check, `statements::state_problem` (ledare/layout/state.rs), which
@@ -13,8 +13,10 @@ text's writer; and the host, the crate `procedural_layout` and its program
 `script_layout` (ledare/layout/procedural/), with the reading, the rows' words
 and `place_rows` ([As built (3b)](#as-built-3b)), and the routing's words,
 `image`, the orders, the statements and their checks, the checks after the run
-and the provenance with its callers ([As built (3c)](#as-built-3c)). The user
-settled every question that the proposal left open on 2026-11-19, as
+and the provenance with its callers ([As built (3c)](#as-built-3c)); and the
+voltage divider's authored construction on a row of resistors, in Python, its
+graph the worked script's ([The ports in detail](#the-ports-in-detail)). The
+user settled every question that the proposal left open on 2026-11-19, as
 [The user's decisions](#the-users-decisions) records, each with its reason.
 
 ## Why
@@ -244,11 +246,11 @@ Its graph is, byte for byte, the one that the Python's `Design` writes after
 step 5a: the same calls in the same order, less the names that no message holds,
 the routing's, an export's and a group's. Step 5a puts the Python on a row of
 resistors first, as level 2 can't draw `Layout.resistors`
-([The ports in detail](#the-ports-in-detail)). Until then framework_tests'
+([The ports in detail](#the-ports-in-detail)), which it does since 5a: its pins
+stand at the row's sources too. framework_tests'
 `voltage_divider_procedural_test` holds the script, as it stands here, to the
-Python's graph at both authored variants on each PDK, the Python's sources
-renamed to the rows' (`R0.a` to `chain.R0.a`, `body` to `chain.rail`), which
-step 5a drops.
+Python's graph at both authored variants on each PDK, byte for byte, as each
+writes it.
 
 The double tail's harder parts, from a sketch of the whole, 426 lines where the
 Python is 757 (696 without its module's docstring), all as Buildifier formats

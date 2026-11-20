@@ -3625,8 +3625,7 @@ pins that the rows mark as a matched device's metal (`NativeRows.matched`):
   orders between two such vias stay as they were: the rows, and
   `Layout.resistors`, draw the terminal wide enough for two, and the lowering
   finds the terminals that `Layout.resistors` drew by their shapes
-  (`Layout._matched_terminals`), as the divider's authored construction lands on
-  them.
+  (`Layout._matched_terminals`).
 
 Held so, every gf180mcuD layout draws, none of its first via1s short; what it
 cost each is proposals/done/signoff.md's step 8c. *Rejected:* the narrow

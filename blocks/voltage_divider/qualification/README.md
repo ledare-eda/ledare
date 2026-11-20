@@ -47,13 +47,13 @@ done
 ```
 
 The pictures' sweeps were refreshed on 2026-11-05, after `vss`'s single cuts
-were stated by their vias, and the authored construction's on 2026-11-02, both
-with `--jobs=2 --workers=4`. Each directory contains `report.txtpb`
-(`ledare.SweepReport`), each variant's complete parameters, GDS, extracted SPICE
-and verification logs. The sweeps run the complete spec (ratio and current over
-corners and temperatures, the ratio's spread over Monte Carlo samples, total
-resistance and area) before and after extraction, with DRC, LVS and the
-electromigration check.
+were stated by their vias, and the authored construction's on 2026-11-20, on its
+row of resistors, both with `--jobs=2 --workers=4`. Each directory contains
+`report.txtpb` (`ledare.SweepReport`), each variant's complete parameters, GDS,
+extracted SPICE and verification logs. The sweeps run the complete spec (ratio
+and current over corners and temperatures, the ratio's spread over Monte Carlo
+samples, total resistance and area) before and after extraction, with DRC, LVS
+and the electromigration check.
 
 The authored construction's figures beside the pictures', in "Nominal
 measurements" below and the README's "Layout", come from the same sweeps of
@@ -181,15 +181,15 @@ GF180's area limit.
 ## Nominal measurements
 
 At the parameter files' sizes, the pictures' from the 2026-11-05 sweeps, with
-the authored construction's from the 2026-11-02 sweeps beside them, GF180's
-units 6 um and SKY130's 19 um:
+the authored construction's, on its row of resistors, from the 2026-11-20 sweeps
+beside them, GF180's units 6 um and SKY130's 19 um:
 
 | Metric | GF180 | SKY130 |
 | -- | -: | -: |
 | Width × height (um), picture / authored | 5.53 × 8.95 / 4.92 × 8.84 | 3.84 / 3.18 × 24.135 |
 | Area (um²), picture / authored | 49.5 / 43.5 | 92.7 / 76.7 |
-| Worst post-layout ratio error, picture / authored | +0.0140 / +0.0128 % | +0.0077 / −0.0007 % |
-| Post-layout total resistance vs schematic, picture / authored | +0.100 / +0.062 % | +0.078 / +0.065 % |
+| Worst post-layout ratio error, picture / authored | +0.0140 / +0.0128 % | +0.0077 / −0.0009 % |
+| Post-layout total resistance vs schematic, picture / authored | +0.100 / +0.062 % | +0.078 / +0.045 % |
 | Worst current from `vin`, before / after layout (uA) | 187.4 / 187.2 | 28.5 / 28.5 |
 
 The cell's wiring is the short joints between the units, M1 on SKY130 and M2

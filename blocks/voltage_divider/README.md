@@ -37,8 +37,8 @@ chains follow from the parameters
   layout until the pictures (step 3 of
   [proposals/done/composition.md](../../docs/proposals/done/composition.md)),
   kept beside them as Ledare's small example of authored routing on resistor
-  terminals, without rows: `Layout.resistors` places the units and their tap,
-  and wires authored with the routing-construction API
+  terminals: `place_rows` places the units and their tap in the pictures' row of
+  resistors, and wires authored with the routing-construction API
   ([routing.md](../../docs/routing.md)) join them, on SKY130 straight M1 wires,
   the last unit's ground end to the rail among them, and on GF180MCU M2 from two
   landings on each head, as the pictures run the chain there (see
@@ -183,11 +183,12 @@ every pin from a parent with `connect`, on both PDKs at both chains.
 
 Measured with the repository's pinned PDKs, extractor and simulator, with
 GF180MCU's 6 µm units and SKY130's 19 µm (14 µm at 2 + 2), the pictures on
-2026-11-05 and the authored construction on 2026-11-02. Both constructions and
-both chains ran the whole spec and the physical checks, through the sweeps in
-the [qualification record](qualification/README.md#reproduce). Ratio and current
-are the worst over their spec conditions; resistance is at the nominal
-condition. Dimensions and shape counts are from the current goldens:
+2026-11-05 and the authored construction, on its row of resistors, on
+2026-11-20. Both constructions and both chains ran the whole spec and the
+physical checks, through the sweeps in the
+[qualification record](qualification/README.md#reproduce). Ratio and current are
+the worst over their spec conditions; resistance is at the nominal condition.
+Dimensions and shape counts are from the current goldens:
 
 | Measure | GF180 2 + 1 | SKY130 2 + 1 | GF180 2 + 2 | SKY130 2 + 2 |
 | -- | -: | -: | -: | -: |
@@ -195,11 +196,11 @@ condition. Dimensions and shape counts are from the current goldens:
 | Cell, authored construction (µm) | 4.92 × 8.84 | 3.18 × 24.135 | 6.32 × 8.84 | 4.01 × 19.135 |
 | Area, picture / authored (µm²) | 49.49 / 43.49 | 92.68 / 76.75 | 62.02 / 55.87 | 90.08 / 76.73 |
 | Ratio error after layout, picture | +0.0140 % | +0.0077 % | +0.0005 % | +0.0005 % |
-| Ratio error after layout, authored construction | +0.0128 % | −0.0007 % | +0.0099 % | +0.0001 % |
-| Total resistance over the schematic's, picture / authored | +0.100 / +0.062 % | +0.078 / +0.065 % | +0.093 / +0.065 % | +0.100 / +0.087 % |
+| Ratio error after layout, authored construction | +0.0128 % | −0.0009 % | +0.0099 % | +0.0000 % |
+| Total resistance over the schematic's, picture / authored | +0.100 / +0.062 % | +0.078 / +0.045 % | +0.093 / +0.065 % | +0.100 / +0.061 % |
 | Current from `vin` after layout, picture / authored (µA) | 187.2 / 187.3 | 28.5 / 28.5 | 140.4 / 140.5 | 28.6 / 28.6 |
 | Pins, picture (µm): `vin`, `vss`; `out` | 0.46 × 8.95; 0.46 × 0.81 | 0.30 × 24.135; 0.30 × 2.405 | 0.46 × 8.95; 0.46 × 1.74 | 0.30 × 19.29; 0.30 × 1.185 |
-| Shapes, picture / authored | 126 / 91 | 136 / 95 | 155 / 120 | 167 / 123 |
+| Shapes, picture / authored | 167 / 107 | 129 / 95 | 204 / 144 | 159 / 123 |
 
 The cell dimensions and areas include SKY130's 0.48 µm strip spacing (poly.9,
 licon.2c and npc.5), measured on 2026-11-02. The picture layouts fit their
@@ -242,8 +243,7 @@ last unit to the rail through vias and `m2`, where the authored construction
 draws one straight `m1` wire. With the rail as the ground's pin, as a draft with
 `m1` pins had it, the rail's two vias, 9.6 Ω on GF180MCU, stood in the lower
 leg, 0.14 % of the ratio. The shapes added are the vias, the straps and their
-runs, and the terminals' `m1`, which a row of resistors draws as large as a
-via's pad.
+runs.
 
 ### Electromigration
 

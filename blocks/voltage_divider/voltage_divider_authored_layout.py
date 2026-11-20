@@ -3,17 +3,20 @@ with the authored routing API (`ledare.layout.routing`; routing.md)
 rather than from a picture.
 
 The block keeps it beside its pictures, though they are its layout, as
-Ledare's small example of authored routing on placed passive terminals,
-without rows, beside the double tail's on transistor rows (decisions/
-blocks.md, "The voltage divider's layout is its picture, ..."). It shows:
+Ledare's small example of authored routing on a row of resistors, beside
+the double tail's on transistor rows (decisions/blocks.md, "The voltage
+divider's layout is its picture, ..."). It shows:
 
-* `Layout.resistors`, which places the matched units side by side, each
-  turned over or not as `flipped` says, above a substrate tap, and whose
-  `terminal` gives each placed terminal's window: "a" and "b" on m1, and
-  "body", the tap's m1 rail;
-* a `Design` with a `pin` for each placed terminal, named by its source,
-  which `lower` binds to that terminal's window, and two pins of one source
-  where a terminal takes two vias;
+* `place_rows` of one row of resistors, `chain`, as the pictures place the
+  units (`place_divider`, in voltage_divider_layout.py): the matched units
+  side by side in the order of the chain, each turned over or not as
+  `flipped` says, above a substrate tap, whose pins (`NativeRows.pins`)
+  are each placed terminal's window, named by the row's names:
+  `chain.R0.a`, `chain.R0.b`, ... on m1, and `chain.rail`, the tap's m1
+  rail;
+* a `Design` with a `pin` for each placed terminal, named by its unit's
+  terminal ("R0.a", "body") and bound by its source, the row's name of it,
+  and two pins of one source where a terminal takes two vias;
 * on sky130A (`_chain_on_m1`), straight m1 `wire`s from terminal to
   terminal, each running in one direction, and no orders, as nothing
   crosses anything; among them the ground return on m1 from the last
@@ -35,12 +38,13 @@ blocks.md, "The voltage divider's layout is its picture, ..."). It shows:
   than the pad) and the m2 of `out`'s joint and of `vss`'s last head (the
   pictures' pins are m3, which it joins);
 * `finish`, which returns the construction as a `Routing` (kept in
-  `DividerRouting`), and `lower`, which takes its `graph()` with the placed
-  windows on a snapshot of the layout, `lower(layout.snapshot(),
-  routing.graph(), pins)`, and sizes and places it on the placed geometry by
-  the PDK's rules, checking its clearances, drawing nothing: the layout
-  draws what it returns (`layout.apply`). It chooses no layer, detour or
-  topology: those are the construction's.
+  `DividerRouting`), and `lower`, which takes its `graph()` on a snapshot
+  of the layout with the rows' pins and objects, as the drawing step
+  lowers a stick diagram's graph, `lower(layout.snapshot(),
+  routing.graph(), native.pins, objects_of(native))`, and sizes and places
+  it on the placed geometry by the PDK's rules, checking its clearances,
+  drawing nothing: the layout draws what it returns (`layout.apply`). It
+  chooses no layer, detour or topology: those are the construction's.
 
 Its one choice that depends on the parameters is the pictures' too, which
 units turn over (`turned`, in voltage_divider_layout.py, which gives it the
@@ -52,6 +56,11 @@ do.
 Unlike the pictures, each drawn for one chain, it draws a chain of any
 length.
 
+Its graph is the one that the divider's procedural layout is to write,
+call for call (proposals/procedural_layouts.md, "The format"), but for the
+names that no message holds: the routing's, the exports' and the orders'
+groups'.
+
 The block's layout draws it where the parameters choose it (`routing:
 AUTHORED`), as the variants voltage_divider_authored and
 voltage_divider_units2_2_authored do, at the parameter files' chain and at
@@ -62,27 +71,29 @@ checks where it puts the pins, and which of them a parent's connect joins.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
 from ledare import units as lengths
-from ledare.layout.layout import Devices, Layout, LayoutError
+from ledare.layout.layout import Layout, LayoutError, NativeRows, resistors
 from ledare.layout.routing import (
     Design,
     DrawnGraph,
     Routing,
+    Terminal,
     Via,
     Wire,
     lower,
+    objects_of,
 )
 
 
 @dataclass(frozen=True)
 class DividerRouting:
-    """Placed resistors and retained routing for inspection and regression tests."""
+    """The placed row and retained routing for inspection and regression tests."""
 
-    resistors: Devices
+    native: NativeRows
     routing: Routing
     drawn: DrawnGraph
 
@@ -93,47 +104,53 @@ def route_authored(
     names: Sequence[str],
     flipped: Sequence[str],
 ) -> DividerRouting:
-    """The matched unit resistors ``names`` in one row, in the order of the
-    chain, those of ``flipped`` turned over, so that each meets the next at
-    the end they share, where a straight wire joins them: on m1 on sky130A
+    """The matched unit resistors ``names`` in one row of resistors,
+    `chain`, as the pictures place them, in the order of the chain, those
+    of ``flipped`` turned over, so that each meets the next at the end they
+    share, where a straight wire joins them: on m1 on sky130A
     (`_chain_on_m1`), on m2 from two landings on each head on gf180mcuD
     (`_chain_on_m2`). The last unit is upright, so that its ground end is at
-    the bottom, beside the substrate tap's rail, which a straight m1 wire
+    the bottom, above the substrate tap's rail, which a straight m1 wire
     joins. The input's pin is the first unit's free terminal, on m1; the
     output's is the wire where the legs meet, and the ground's the wire to
     the rail on sky130A and the last head's m2 on gf180mcuD."""
     if p.top_units < 1 or p.bottom_units < 1:
         raise LayoutError("the divider needs at least one unit in each leg")
-    r = layout.resistors(*names, flipped=tuple(flipped))
-    # The placed terminals by source name ("R0.a", ..., "body"): the m1
-    # windows, each already on its net, that `lower` binds the pins to.
-    pins = {f"{n}.{t}": r.terminal(n, t) for n in names for t in ("a", "b")}
-    pins["body"] = r.terminal(names[-1], "body")
+    native = layout.place_rows(
+        resistors(" ".join(names), name="chain", flipped=tuple(flipped))
+    )
 
     d = Design("divider")
     if layout.pdk.name == "gf180mcuD":
         _chain_on_m2(d, p, names)
     else:
-        _chain_on_m1(d, p, names, pins)
-    # The construction is complete: lower its graph onto the placed
-    # terminals. A construction that doesn't fit raises a LayoutError for
-    # its author to change, rather than being routed some other way.
+        _chain_on_m1(d, p, names)
+    # The construction is complete: lower its graph onto the placed row, its
+    # pins bound to the row's terminals by their sources and its orders
+    # kept from the row's objects, as the drawing step lowers a diagram's.
+    # A construction that doesn't fit raises a LayoutError for its author
+    # to change, rather than being routed some other way.
     routing = d.finish()
-    drawn = lower(layout.snapshot(), routing.graph(), pins)
+    drawn = lower(layout.snapshot(), routing.graph(), native.pins, objects_of(native))
     layout.apply(drawn.routed)
-    return DividerRouting(r, routing, drawn)
+    return DividerRouting(native, routing, drawn)
 
 
-def _chain_on_m1(
-    d: Design,
-    p: VoltageDividerParameters,
-    names: Sequence[str],
-    pins: Iterable[str],
-) -> None:
+def _end(d: Design, name: str, terminal: str | None = None) -> Terminal:
+    """A pin on the row's terminal ``terminal`` of a unit, "R0.a", named
+    ``name``, by default the terminal itself; its source is the row's name
+    of it, "chain.R0.a"."""
+    return d.pin(name, source=f"chain.{terminal or name}")
+
+
+def _chain_on_m1(d: Design, p: VoltageDividerParameters, names: Sequence[str]) -> None:
     """The chain on m1, as sky130A's pictures run it, whose limits its
-    current is well within, a pin on each of ``pins``, the placed
-    terminals."""
-    terminals = {name: d.pin(name, source=name) for name in pins}
+    current is well within, a pin on each of the row's terminals, the
+    units' and the tap's rail's."""
+    terminals = {
+        name: _end(d, name) for name in (f"{n}.{t}" for n in names for t in "ab")
+    }
+    terminals["body"] = d.pin("body", source="chain.rail")
     # The input has nothing to join inside the cell, so its port's pin is
     # the first unit's free terminal itself.
     d.export("input_port", "vin", terminals[f"{names[0]}.a"])
@@ -173,7 +190,7 @@ def _chain_on_m2(d: Design, p: VoltageDividerParameters, names: Sequence[str]) -
     width = lengths.length_nm(p.wire_width) if p.HasField("wire_width") else 0
     # The input has nothing to join inside the cell, so its port's pin is
     # the first unit's free terminal itself.
-    d.export("input_port", "vin", d.pin(f"{names[0]}.a", source=f"{names[0]}.a"))
+    d.export("input_port", "vin", _end(d, f"{names[0]}.a"))
     heads = {name: _head(d, name, width) for name in _left(names)}
     for i, (left, right) in enumerate(zip(names, names[1:])):
         joint = d.wire(
@@ -203,7 +220,11 @@ def _chain_on_m2(d: Design, p: VoltageDividerParameters, names: Sequence[str]) -
     # current alone.
     other, end, ground = heads[f"{names[-1]}.b"]
     down = d.wire(
-        "body_return", other, d.pin("body", source="body"), layer="m1", direction="down"
+        "body_return",
+        other,
+        d.pin("body", source="chain.rail"),
+        layer="m1",
+        direction="down",
     )
     d.order("body_return.side", "left_to_right", [down, end], layers=["m1"])
     d.export("ground_port", "vss", ground)
@@ -220,13 +241,10 @@ def _head(d: Design, head: str, width: int) -> tuple[Via, Via, Wire]:
     right, and joined on m2 between them, so that the two cuts share its
     current."""
     left = d.via(
-        f"{head}.left", bottom="m1", top="m2", at=d.pin(f"{head}.left.pin", source=head)
+        f"{head}.left", bottom="m1", top="m2", at=_end(d, f"{head}.left.pin", head)
     )
     right = d.via(
-        f"{head}.right",
-        bottom="m1",
-        top="m2",
-        at=d.pin(f"{head}.right.pin", source=head),
+        f"{head}.right", bottom="m1", top="m2", at=_end(d, f"{head}.right.pin", head)
     )
     # The pads join on the head's m1 and the bridge's m2; only the cuts
     # need a space between them.

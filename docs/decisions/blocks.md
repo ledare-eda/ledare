@@ -95,7 +95,7 @@ read it. Authored routing, the `Design` calls that pictures expand into, is a
 complement for what pictures can't state, and two blocks keep constructions of
 it as examples of the API: the double tail, beside its picture, for complex
 routes that depend on the parameters, and the voltage divider, beside its
-pictures, small, on resistor terminals, without rows. A block that pictures
+pictures, small, on the terminals of a row of resistors. A block that pictures
 can't draw yet keeps the layout that it has; once they can, a picture becomes
 its default. *Rejected:* authored constructions as the defaults wherever they
 already pass (the language would be proven only on the blocks that happened to
@@ -2836,10 +2836,14 @@ accepted this restriction (!213); a general means of varying a picture's counts,
 a picture-editing tool that the user has deferred and whose design is to
 reconcile with the pictures' being constants, is to lift it
 (proposals/framework_feedback.md, "A picture can't be edited structurally,
-..."). `voltage_divider_authored_layout.py` places the units with
-`Layout.resistors` and joins them with the routing API, and draws a chain of any
-length: the layout draws it where the parameters choose it
-(`routing: AUTHORED`), as the variants `voltage_divider_authored` and
+..."). `voltage_divider_authored_layout.py` places the units in the pictures'
+row of resistors (`place_rows`, as `place_divider` does), joins them with the
+routing API, its pins on the row's terminals (`chain.R0.a`, `chain.rail`), and
+lowers its graph on the row's pins and objects, as the drawing step lowers a
+diagram's, so that a procedural layout, which places rows only through
+`place_rows`, writes the same graph (proposals/procedural_layouts.md, step 5a);
+it draws a chain of any length: the layout draws it where the parameters choose
+it (`routing: AUTHORED`), as the variants `voltage_divider_authored` and
 `voltage_divider_units2_2_authored` do at both targets' chains, whose whole
 suites check it (their spec has no gradients, and its Monte Carlo test takes
 eight sessions of an operating point on each PDK before layout and eight after),
@@ -2860,18 +2864,22 @@ uses; a parameter naming the picture (it would restate the chain that
 `voltage_divider_units2_2` (no target would take the even side of the turning);
 keeping the authored construction the default ("A block's default layout is a
 routing picture wherever pictures can draw it, ..."); replacing it with the
-picture (no block would show authored routing on passive terminals, or without
-rows); a path around the row for even chains, which would need an order and a
-detour where turning the units differently needs neither; the research program's
-restriction to odd chains; a notation that names no unit, labels by net
-(`vin.t`) and an annotation that straps neighbouring resistors' terminals on one
-net (`↔`), as !215 built (authored_routing.md, "A passive row's labels are its
-devices' terminals, ...", gives why; here the `m3` pins still took four
-pictures, one for each pair of the legs' parities, as `out`'s column rises from
-its joint, whose line the bottom leg's parity decides); layout cases with DRC
-and LVS checks of the block's own, which a declared variant with the spec
-replaces ("A block is its schematic, bench and spec, and its layout once
-drawn").
+picture (no block would show authored routing on passive terminals); its units
+drawn by `Layout.resistors`, at the origin, as it first drew them (a passive
+drawn directly, which a procedural layout can't draw; on the row the cells keep
+their areas, centred on the axis, and on SKY130 the terminals are the row's, as
+large as a via's pad, a drawing change that the user accepted, decision 11 of
+proposals/procedural_layouts.md); a path around the row for even chains, which
+would need an order and a detour where turning the units differently needs
+neither; the research program's restriction to odd chains; a notation that names
+no unit, labels by net (`vin.t`) and an annotation that straps neighbouring
+resistors' terminals on one net (`↔`), as !215 built (authored_routing.md, "A
+passive row's labels are its devices' terminals, ...", gives why; here the `m3`
+pins still took four pictures, one for each pair of the legs' parities, as
+`out`'s column rises from its joint, whose line the bottom leg's parity
+decides); layout cases with DRC and LVS checks of the block's own, which a
+declared variant with the spec replaces ("A block is its schematic, bench and
+spec, and its layout once drawn").
 
 **The divider's pins are m3, which a parent's connect can join.** Its default
 layout is a picture block's now, and a parent must be able to join it:
