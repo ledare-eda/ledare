@@ -1,0 +1,29 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, tail, ground),
+                outn_col := column("outn", to = "top", pin = "top"),
+                right_end(pair, tail, ground),
+                outp_col := column("outp", to = "top", pin = "top"),
+            ],
+            rows = [
+                t_out := track(
+                    wire("outn", contacts(pair, "outn"), outn_end := via(outn_col)),
+                    wire("outp", contacts(pair, "outp"), outp_end := via(outp_col)),
+                ),
+                pair := row("M1 M2", sd = "up"),
+                t_tail := track(wire("tail", tail_top := contacts(pair, "tail"))),
+                tail := row("M0", sd = "up"),
+                ground := rail("vss"),
+            ],
+        ),
+    ],
+    statements = [
+        no_end_pads(
+            layers = ["m2"],
+            at = [outn_end, outp_end, tail_top],
+            why = "the outputs' wires end at their columns, and the tail's under the pair",
+        ),
+    ],
+)

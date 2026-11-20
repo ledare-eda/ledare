@@ -803,6 +803,24 @@ pub enum Against {
     Right,
 }
 
+/// A join that `no_end_pads`' `at` names, whose vias it releases.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Released {
+    /// A join with a column, `via(column, ...)` on a wire, a rail or a
+    /// strap: its via there.
+    Via(Id),
+    /// A join on contacts or gate straps, or a part of one, or a strap's
+    /// landing on a rail, `via(rail)`, by its place in the text, which the
+    /// join's `range` is (a [`Contacts`]', a [`Gate`]'s or a
+    /// [`Landing`]'s): the vias that it makes.
+    Join {
+        /// The join's place.
+        range: Span,
+        /// Its net.
+        net: String,
+    },
+}
+
 /// The statements, by word, each argument its value.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StatementKind {
@@ -823,13 +841,17 @@ pub enum StatementKind {
         /// The layers; every metal where empty.
         layers: Vec<String>,
     },
-    /// `no_end_pads(nets = [...], layers = [...])`: an empty list is none
-    /// written.
+    /// `no_end_pads(nets = [...], layers = [...], at = [...])`: an empty
+    /// list is none written.
     NoEndPads {
-        /// The nets; every net where empty.
+        /// The nets; every net where empty, and `at`'s joins' where `at`
+        /// names some.
         nets: Vec<String>,
         /// The layers; every metal where empty.
         layers: Vec<String>,
+        /// The joins whose vias alone it releases, in the order written;
+        /// every via of its nets where empty.
+        at: Vec<Released>,
     },
     /// `clear(first, last)`.
     Clear {

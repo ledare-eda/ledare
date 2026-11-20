@@ -1,55 +1,55 @@
 # The points that ota_low_offset.stk's symmetry statements leave without an image, in the variants that pass, as stick_diagrams_test writes them.
-ota_low_offset.stk:40:47: "out" at `load1`'s contacts of "out" on `out_top` has no image under the symmetry statements at lines 123, 127 that compare it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
-                out_top := track(wire("out", [contacts(load1, "out"), O])),
+ota_low_offset.stk:40:47: "out" at `load1`'s contacts of "out" on `out_top` has no image under the symmetry statements at lines 135, 139 that compare it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
+                out_top := track(wire("out", [contacts(load1, "out"), out_top_end := via(O)])),
                                               ^^^^^^^^^^^^^^^^^^^^^^
-ota_low_offset.stk:40:71: "out" at `O` on `out_top` has no image under the symmetry statements at lines 123, 127 that compare it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
-                out_top := track(wire("out", [contacts(load1, "out"), O])),
-                                                                      ^
-ota_low_offset.stk:41:43: "x" at `load1`'s contacts of "x" on `x_top` has no image under the symmetry statements at lines 123, 127 that compare it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
-                x_top := track(wire("x", [contacts(load1, "x"), X])),
+ota_low_offset.stk:40:71: "out" at `O` on `out_top` has no image under the symmetry statements at lines 135, 139 that compare it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
+                out_top := track(wire("out", [contacts(load1, "out"), out_top_end := via(O)])),
+                                                                      ^^^^^^^^^^^^^^^^^^^^^
+ota_low_offset.stk:41:43: "x" at `load1`'s contacts of "x" on `x_top` has no image under the symmetry statements at lines 135, 139 that compare it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
+                x_top := track(wire("x", [contacts(load1, "x"), x_top_end := via(X)])),
                                           ^^^^^^^^^^^^^^^^^^^^
-ota_low_offset.stk:41:65: "x" at `X` on `x_top` has no image under the symmetry statements at lines 123, 127 that compare it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
-                x_top := track(wire("x", [contacts(load1, "x"), X])),
-                                                                ^
-ota_low_offset.stk:42:17: `load1`'s gate straps of "x" in its left half has no image under the symmetry statement at line 123 that compares it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
+ota_low_offset.stk:41:65: "x" at `X` on `x_top` has no image under the symmetry statements at lines 135, 139 that compare it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
+                x_top := track(wire("x", [contacts(load1, "x"), x_top_end := via(X)])),
+                                                                ^^^^^^^^^^^^^^^^^^^
+ota_low_offset.stk:42:17: `load1`'s gate straps of "x" in its left half has no image under the symmetry statement at line 135 that compares it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
                 load1 := row("M3 M4 | M3 M4", sd = "up"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-ota_low_offset.stk:42:17: `load1`'s gate straps of "x" in its right half has no image under the symmetry statement at line 123 that compares it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
+ota_low_offset.stk:42:17: `load1`'s gate straps of "x" in its right half has no image under the symmetry statement at line 135 that compares it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
                 load1 := row("M3 M4 | M3 M4", sd = "up"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-ota_low_offset.stk:44:17: `load2`'s gate straps of "x" in its left half has no image under the symmetry statement at line 123 that compares it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
+ota_low_offset.stk:44:17: `load2`'s gate straps of "x" in its left half has no image under the symmetry statement at line 135 that compares it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
                 load2 := row("M4 M3 | M4 M3", sd = "down"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-ota_low_offset.stk:44:17: `load2`'s gate straps of "x" in its right half has no image under the symmetry statement at line 123 that compares it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
+ota_low_offset.stk:44:17: `load2`'s gate straps of "x" in its right half has no image under the symmetry statement at line 135 that compares it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
                 load2 := row("M4 M3 | M4 M3", sd = "down"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-ota_low_offset.stk:45:47: "out" at `load2`'s contacts of "out" on `out_low` has no image under the symmetry statements at lines 123, 128 that compare it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
+ota_low_offset.stk:45:47: "out" at `load2`'s contacts of "out" on `out_low` has no image under the symmetry statements at lines 135, 140 that compare it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
                 out_low := track(wire("out", [contacts(load2, "out"), O])),
                                               ^^^^^^^^^^^^^^^^^^^^^^
-ota_low_offset.stk:45:71: "out" at `O` on `out_low` has no image under the symmetry statements at lines 123, 128 that compare it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
+ota_low_offset.stk:45:71: "out" at `O` on `out_low` has no image under the symmetry statements at lines 135, 140 that compare it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
                 out_low := track(wire("out", [contacts(load2, "out"), O])),
                                                                       ^
-ota_low_offset.stk:46:43: "x" at `load2`'s contacts of "x" on `x_low` has no image under the symmetry statements at lines 123, 128 that compare it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
+ota_low_offset.stk:46:43: "x" at `load2`'s contacts of "x" on `x_low` has no image under the symmetry statements at lines 135, 140 that compare it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
                 x_low := track(wire("x", [contacts(load2, "x"), X])),
                                           ^^^^^^^^^^^^^^^^^^^^
-ota_low_offset.stk:70:40: "x" at `pair1`'s contacts of "x" on `x1` has no image under the symmetry statements at lines 123, 134 that compare it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
-                x1 := track(wire("x", [contacts(pair1, "x"), X])),
-                                       ^^^^^^^^^^^^^^^^^^^^
-ota_low_offset.stk:71:44: "out" at `pair1`'s contacts of "out" on `out1` has no image under the symmetry statements at lines 123, 134 that compare it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
-                out1 := track(wire("out", [contacts(pair1, "out"), O])),
+ota_low_offset.stk:70:51: "x" at `pair1`'s contacts of "x" on `x1` has no image under the symmetry statements at lines 135, 146 that compare it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
+                x1 := track(wire("x", [x1_ends := contacts(pair1, "x"), X])),
+                                                  ^^^^^^^^^^^^^^^^^^^^
+ota_low_offset.stk:71:57: "out" at `pair1`'s contacts of "out" on `out1` has no image under the symmetry statements at lines 135, 146 that compare it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
+                out1 := track(wire("out", [out1_ends := contacts(pair1, "out"), O])),
+                                                        ^^^^^^^^^^^^^^^^^^^^^^
+ota_low_offset.stk:71:81: "out" at `O` on `out1` has no image under the symmetry statements at lines 135, 146 that compare it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
+                out1 := track(wire("out", [out1_ends := contacts(pair1, "out"), O])),
+                                                                                ^
+ota_low_offset.stk:95:44: "out" at `pair2`'s contacts of "out" on `out2` has no image under the symmetry statements at lines 135, 147 that compare it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
+                out2 := track(wire("out", [contacts(pair2, "out"), out2_end := via(O)])),
                                            ^^^^^^^^^^^^^^^^^^^^^^
-ota_low_offset.stk:71:68: "out" at `O` on `out1` has no image under the symmetry statements at lines 123, 134 that compare it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
-                out1 := track(wire("out", [contacts(pair1, "out"), O])),
-                                                                   ^
-ota_low_offset.stk:83:44: "out" at `pair2`'s contacts of "out" on `out2` has no image under the symmetry statements at lines 123, 135 that compare it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
-                out2 := track(wire("out", [contacts(pair2, "out"), O])),
-                                           ^^^^^^^^^^^^^^^^^^^^^^
-ota_low_offset.stk:83:68: "out" at `O` on `out2` has no image under the symmetry statements at lines 123, 135 that compare it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
-                out2 := track(wire("out", [contacts(pair2, "out"), O])),
-                                                                   ^
-ota_low_offset.stk:84:40: "x" at `pair2`'s contacts of "x" on `x2` has no image under the symmetry statements at lines 123, 135 that compare it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
-                x2 := track(wire("x", [contacts(pair2, "x"), X])),
+ota_low_offset.stk:95:68: "out" at `O` on `out2` has no image under the symmetry statements at lines 135, 147 that compare it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
+                out2 := track(wire("out", [contacts(pair2, "out"), out2_end := via(O)])),
+                                                                   ^^^^^^^^^^^^^^^^^^
+ota_low_offset.stk:96:40: "x" at `pair2`'s contacts of "x" on `x2` has no image under the symmetry statements at lines 135, 147 that compare it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
+                x2 := track(wire("x", [contacts(pair2, "x"), x2_end := via(X)])),
                                        ^^^^^^^^^^^^^^^^^^^^
-ota_low_offset.stk:84:62: "x" at `X` on `x2` has no image under the symmetry statements at lines 123, 135 that compare it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
-                x2 := track(wire("x", [contacts(pair2, "x"), X])),
-                                                             ^
+ota_low_offset.stk:96:62: "x" at `X` on `x2` has no image under the symmetry statements at lines 135, 147 that compare it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
+                x2 := track(wire("x", [contacts(pair2, "x"), x2_end := via(X)])),
+                                                             ^^^^^^^^^^^^^^^^

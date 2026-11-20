@@ -59,7 +59,9 @@ pub(crate) fn draws_rows(kind: &StatementKind) -> bool {
 
 /// The layout's statement of `written`, of `variant`; `None` for one that
 /// the graph's orders, the rows' declarations or the expansion's own fields
-/// hold: the orders, the gaps, `abut`, `pins_at` and `leave_open`.
+/// hold: the orders, the gaps, `abut`, `pins_at` and `leave_open`; and for
+/// a `no_end_pads` that names joins (`at`), whose vias only the expansion
+/// knows, which states it (`Expander::written`).
 pub(crate) fn stated(variant: &Variant, written: &variant::Statement) -> Option<Statement> {
     let why = || written.why.clone().unwrap_or_default();
     let kind = match &written.kind {
@@ -77,7 +79,10 @@ pub(crate) fn stated(variant: &Variant, written: &variant::Statement) -> Option<
                 ..Default::default()
             }))
         }
-        StatementKind::NoEndPads { nets, layers } => {
+        // One that names joins names their vias, which the expansion knows
+        // (`Expander::written`).
+        StatementKind::NoEndPads { at, .. } if !at.is_empty() => return None,
+        StatementKind::NoEndPads { nets, layers, .. } => {
             statement::Kind::NoEndPads(Box::new(cell_rust_proto::ledare::RelaxationStatement {
                 nets: nets.clone(),
                 layers: layers.clone(),

@@ -1,0 +1,28 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, upper_body, lower, lower_body),
+                right_end(upper, upper_body, lower, lower_body),
+            ],
+            rows = [
+                upper := resistors("R1", upper_body := rail("vss")),
+                lower := resistors("R2", lower_body := rail("vss")),
+            ],
+            straps = [
+                strap(
+                    "mid",
+                    upper_mid := contacts(upper, "mid"),
+                    contacts(lower, "mid"),
+                    layer = "m2",
+                ),
+            ],
+            symmetry = [
+                mirror_y(within = [upper, lower]),
+            ],
+        ),
+    ],
+    statements = [
+        no_end_pads(layers = ["m2"], at = [upper_mid], why = "the upper terminal alone"),
+    ],
+)

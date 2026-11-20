@@ -39,11 +39,11 @@ written once with its count, " ×k". The lines are:
 
 - the statements (`Request.stated`) and the graph's spacings, widths and
   same metals, by what they bind: nets, layers, rows, devices and the
-  rows' objects. A single cut's or two cuts' `at` is a line for each
-  stack that it names a via of, with the steps between adjacent
-  conductors of those vias, and the stack's place, however the
-  statements group them; a single cut of a whole net, a line for the
-  net. A side's via, by its stack in the same way, and its segment, by
+  rows' objects. A single cut's, two cuts' or no end pads' `at` is a
+  line for each stack that it names a via of, with the steps between
+  adjacent conductors of those vias, and the stack's place, however the
+  statements group them, a no end pads' line with its nets and layers;
+  a single cut of a whole net, a line for the net. A side's via, by its stack in the same way, and its segment, by
   its net, layer and its run's place. A spacing's, width's or same
   metal's name and label, and every statement's reason, are left out:
   they bind nothing that the lowering draws, and a diagram's single cuts
@@ -553,12 +553,11 @@ def _statement(
     graph's names written as what they name; none for an order, unless
     `orders`, as an order stated after the request, which the request's
     orders don't explain, is read: one line, by the things that it names.
-    A single cut's or two cuts' `at` gives a line for each stack of its
-    vias (`at`), as statements that say the same of a via read alike
-    however they group it; a single cut of a whole net, one for the net.
-    A `no_end_pads` reads by its nets and layers, its vias (`at`) left out,
-    as a diagram states it by nets and layers until a keyword of a join's
-    names its vias (stick_format.md, "Other statements")."""
+    A single cut's, two cuts' or no end pads' `at` gives a line for each
+    stack of its vias (`at`), as statements that say the same of a via
+    read alike however they group it, a no end pads' with its nets and
+    layers, which a diagram names by its joins' labels (stick_format.md,
+    "Other statements"); a single cut of a whole net, one for the net."""
     if isinstance(statement, Ordered):
         if orders:
             yield "states " + str(
@@ -581,8 +580,12 @@ def _statement(
         for via in routing.at(statement.at):
             yield f"states single_cuts at {via}"
         return
-    if isinstance(statement, NoEndPads):
-        statement = dataclasses.replace(statement, at=())
+    if isinstance(statement, NoEndPads) and statement.at:
+        scope = dataclasses.replace(statement, at=(), why="")
+        scope_text = re.sub(r",? ?why=''", "", str(scope))
+        for via in routing.at(statement.at):
+            yield f"states {scope_text} at {via}"
+        return
     if isinstance(statement, Sided):
         statement = dataclasses.replace(
             statement,

@@ -1,0 +1,35 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                a := column("inp"),
+                right_end(pair, ground),
+                b := column("vss"),
+            ],
+            rows = [
+                t := track(
+                    wire(
+                        "outn",
+                        outer(contacts(left(pair), "outn"), -1),
+                        inner_outn := inner(contacts(left(pair), "outn")),
+                    ),
+                    wire("tail", tail_set := contacts(right(pair), "tail")),
+                ),
+                pair := row("M1 M2 | M2 M1", sd = "up"),
+                t_gate := track(wire("inp", gates := gate(pair, "inp"), inp_via := via(a))),
+                ground := rail("vss"),
+            ],
+            straps = [
+                strap("vss", ground, landing := via(b), layer = "m2"),
+            ],
+        ),
+    ],
+    statements = [
+        no_end_pads(
+            layers = ["m2"],
+            at = [inner_outn, tail_set, gates, inp_via, landing],
+            why = "their ends stand near the other nets' wires",
+        ),
+    ],
+)

@@ -355,8 +355,13 @@ pub fn statement_text(st: &Statement) -> String {
             )
         }
         Some(statement::Kind::NoEndPads(r)) => {
+            let at = if r.at.is_empty() {
+                String::new()
+            } else {
+                format!(" at {}", list(&r.at))
+            };
             format!(
-                "no end pads of {} on {}: {}",
+                "no end pads of {} on {}{at}: {}",
                 list(&r.nets),
                 list(&r.layers),
                 r.why

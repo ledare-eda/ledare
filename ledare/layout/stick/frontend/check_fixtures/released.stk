@@ -1,0 +1,61 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                inp_l := column("inp"),
+                left_end(top, pair, bottom),
+                right_end(top, pair, bottom),
+                inp_r := column("inp"),
+            ],
+            rows = [
+                top := rail("vdd"),
+                t_alike := track(
+                    wire(
+                        "outn",
+                        outer(contacts(left(pair), "outn"), -1),
+                        outn_l := inner(contacts(left(pair), "outn")),
+                    ),
+                    wire(
+                        "outn",
+                        outn_r := inner(contacts(right(pair), "outn")),
+                        outer(contacts(right(pair), "outn"), -1),
+                    ),
+                ),
+                t_missing := track(
+                    wire(
+                        "tail",
+                        outer(contacts(left(pair), "tail"), -1),
+                        tail_l := inner(contacts(left(pair), "tail")),
+                    ),
+                    wire(
+                        "tail",
+                        inner(contacts(right(pair), "tail")),
+                        outer(contacts(right(pair), "tail"), -1),
+                    ),
+                ),
+                t_unlike := track(
+                    wire("outp", outp_l := contacts(left(pair), "outp")),
+                    wire("outp", outp_r := contacts(right(pair), "outp")),
+                ),
+                pair := row("M1 M2 | M2 M1", sd = "up"),
+                t_gate := track(
+                    wire("inp", inp_l_via := via(inp_l), gate(left(pair), "inp")),
+                    wire("inp", gate(right(pair), "inp"), inp_r),
+                ),
+                bottom := rail("vss"),
+            ],
+            symmetry = [
+                mirror_x(columns = {inp_l: inp_r}),
+            ],
+        ),
+    ],
+    statements = [
+        no_end_pads(
+            layers = ["m2"],
+            at = [outn_l, outn_r, tail_l, inp_l_via, outp_l],
+            why = "their ends stand near the other nets' wires",
+        ),
+        no_end_pads(layers = ["m3"], at = [outp_r], why = "on another layer"),
+        no_end_pads(nets = ["outn"], layers = ["m2"], why = "outn's every via"),
+    ],
+)

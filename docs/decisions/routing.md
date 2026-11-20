@@ -3377,13 +3377,14 @@ no lowering found; the renaming tools rename them with `single_cuts`' and
 `two_cuts`' (`routing/renaming.py`). A relation that keeps a room says so and
 names the statement that would release it, its via included
 (`graph_rows::end_room_words`), as the relaxed space's words name
-`least_spaces`. A stick diagram states the statement by nets and layers
-(stick_format.md, "Other statements"): its vias are its joins', which no keyword
-names yet. m1 keeps none: a uniform drawn space on m1 failed 22 of the 30
-gf180mcuD layouts, as the routed escapes can't keep it from the native rows' m1,
-and every pad that the probe found left out stood on m2 or above. On a PDK whose
-descriptor names no metal for end pads, as sky130A's, no room is kept, and
-nothing that it draws changes: no sky130A golden moved.
+`least_spaces`. A stick diagram states it by nets and layers, or names its vias
+by the labels of the joins that make them ("A stick diagram's `no_end_pads`
+names the vias that it releases by the labels of joins, ..."). m1 keeps none: a
+uniform drawn space on m1 failed 22 of the 30 gf180mcuD layouts, as the routed
+escapes can't keep it from the native rows' m1, and every pad that the probe
+found left out stood on m2 or above. On a PDK whose descriptor names no metal
+for end pads, as sky130A's, no room is kept, and nothing that it draws changes:
+no sky130A golden moved.
 
 Measured on gf180mcuD's 30 layouts (!801, 2026-11-20): the cut ends left without
 the pad that G13 asks went from 690 to 450, DMF.5's findings from 797 to 574, 16
@@ -3411,24 +3412,22 @@ stood its pair's rows past the 5 um that its matching allows, the user's
 decision that matching wins there). Later stages, each of its own: crossed via
 stacks, whose m2 a two-cut via1 standing one way and a via2 above it standing
 the other make a cross that G13 can't pad (16 necks on the current DAC's
-diagram, 12 on the buck stage); a keyword of a stick diagram's join that names
-its vias for `no_end_pads`, as `cuts` names them for the cuts; and room for
-G13's relaxed widths and enclosures themselves, beyond what the end pads need.
-*Rejected:* an opt-in technique (the guideline would hold only where a block
-asks for it, where the PDK asks for it everywhere); a term of the objective
-alone (the rows' span ranks before it, so the solve takes the room whenever it
-shortens the rows, as the stick diagrams' ports showed); a second lowering after
-G13 measured the pads (decides by failing and solving again, "The lowering
-decides every open choice inside one solve, ..."); G13 moving metal to make room
-(layout_library.md, "A finished cell draws G13's ...": no route, pin or child
-moves after routing); a uniform drawn space on the end-pad metals (it keeps room
-at every edge of every shape, and on m1 it failed 22 of the 30 layouts); a
-spacing per diagram (a statement for what the PDK asks by default, which every
-diagram would repeat); the room grown by the whole of the width's increase, 30
-nm, as G13 may widen a line on one side alone (the folded cascode's m3 columns
-and the preamp's could keep no room then); and `no_end_pads` by nets and layers
-alone (the folded cascode's two facing ends released 114, its DMF.5 findings
-rising from 110 to 174).
+diagram, 12 on the buck stage); and room for G13's relaxed widths and enclosures
+themselves, beyond what the end pads need. *Rejected:* an opt-in technique (the
+guideline would hold only where a block asks for it, where the PDK asks for it
+everywhere); a term of the objective alone (the rows' span ranks before it, so
+the solve takes the room whenever it shortens the rows, as the stick diagrams'
+ports showed); a second lowering after G13 measured the pads (decides by failing
+and solving again, "The lowering decides every open choice inside one solve,
+..."); G13 moving metal to make room (layout_library.md, "A finished cell draws
+G13's ...": no route, pin or child moves after routing); a uniform drawn space
+on the end-pad metals (it keeps room at every edge of every shape, and on m1 it
+failed 22 of the 30 layouts); a spacing per diagram (a statement for what the
+PDK asks by default, which every diagram would repeat); the room grown by the
+whole of the width's increase, 30 nm, as G13 may widen a line on one side alone
+(the folded cascode's m3 columns and the preamp's could keep no room then); and
+`no_end_pads` by nets and layers alone (the folded cascode's two facing ends
+released 114, its DMF.5 findings rising from 110 to 174).
 
 **A pad's side is stated by `side`, which holds a via's pads on a layer apart
 from a shape of an item's, on its side, by the space that the solve's choice of
@@ -5333,18 +5332,18 @@ argument decides a word's result kind.** A diagram has three sublanguages:
 formulas compute values, references name things, and definitions make things,
 statements and joins. So a signature says which a position takes, and an editor
 offers only what a position allows. Every row, rail, track and column is
-labelled, and a wire, a via or a frame where a statement names it, so a
-statement or a report names what it means, by a name that an edit elsewhere
-doesn't move, never by its count in a list. Keywords that mustn't be written
-together are one keyword: `pin` takes an edge, `True` or two things; `row` is
-for transistors, and `resistors` and `capacitors` for passive rows; one `cuts`
-takes `"one"`, `"two_x"` or `"two_y"`; `least_gap` and `exact_gap` are two
-words. *Rejected:* `pin_between` beside `pin`, and `gap(a, b, least=, exactly=)`
-(exactly one of two keywords, which a signature can't say); `row` for passive
-rows, with `turned` and no `sd` (the schematic would decide which keywords it
-takes); `cuts = 1` or `2` with `along =` exactly where it is 2 (two keywords
-that constrain each other); labels as values (a thing could stand in two
-places).
+labelled, and a wire, a via, a join on contacts or gate straps or a frame where
+a statement names it, so a statement or a report names what it means, by a name
+that an edit elsewhere doesn't move, never by its count in a list. Keywords that
+mustn't be written together are one keyword: `pin` takes an edge, `True` or two
+things; `row` is for transistors, and `resistors` and `capacitors` for passive
+rows; one `cuts` takes `"one"`, `"two_x"` or `"two_y"`; `least_gap` and
+`exact_gap` are two words. *Rejected:* `pin_between` beside `pin`, and
+`gap(a, b, least=, exactly=)` (exactly one of two keywords, which a signature
+can't say); `row` for passive rows, with `turned` and no `sd` (the schematic
+would decide which keywords it takes); `cuts = 1` or `2` with `along =` exactly
+where it is 2 (two keywords that constrain each other); labels as values (a
+thing could stand in two places).
 
 **Everything in a stick diagram is written out, with no shorthand for a mirrored
 half or a crossing; a symmetry is a statement, which `resolve` checks, and a
@@ -5550,34 +5549,78 @@ cuts with no reason of their own: the block's BUILD gives the reason.**
 its joins with columns, and a strap's of its landings on rails,
 `single_cuts(nets)` and `cut_choices`, each under a formula where it is some
 variants'. A strap's landing on a rail states its own as a join with a column
-does, `via(rail, cuts = )` among the strap's joins, unlabelled, the bare rail
-without `cuts`; the expansion names the landing's via (run.rs, `rail_landing`)
-by that join, and the front end compares its `cuts` with its image's at the
-rail's other end, as a column's. A block on Stick has no `single_cuts` in its
-parameters, where a block on pictures states them there (blocks.md, "A block's
-parameters state the nets whose connections keep single cuts, ..."), and its
-layout's actions refuse parameters that state any, which its port edits: its
-BUILD lists each net and cut layer that keeps single cuts, with its count and a
-reason, under `redundant_cuts`, which the sign-off reads, so the reason is
-written once. The expansion gives the statement a fixed reason, which says that,
-and the sign-off table of a block drawn from a diagram, or of one that places
-such a block at any depth, gives each stated item's reason from the BUILD's
-entry (`--diagram`, ledare/signoff/table.py), which reaches the table alone, so
-that an edit of a reason reruns no action (verification.md, "The sign-off table
-..."). A variant that the diagram's author didn't foresee, which needs another
-via at one cut, needs the diagram edited, or gets what the solve leaves.
-*Rejected:* a reason on each statement (written twice, beside the BUILD's);
-`cuts(1, nets=)` (its `1` is its only value); for a strap's landing on a rail, a
-word of its own, `landing(rail, cuts = )` (a strap's joins read `via(rail)` as
-the rail already, and `via` is the word for a join's own via), the strap's or
-the rail's `cuts` alone (neither tells the landing from a column's via, and a
-block may state one room at a landing and another at the strap's column via, as
-the voltage divider's gf180mcuD diagram states `two_x` at its body landing while
-its column's via chooses), and a rail's `cuts` reaching the straps that land on
-it (it says what the rail joins, and a landing is the strap's join); the table
+does, `via(rail, cuts = )` among the strap's joins, labelled only where
+`no_end_pads`' `at` names it, the bare rail without `cuts`; the expansion names
+the landing's via (run.rs, `rail_landing`) by that join, and the front end
+compares its `cuts` with its image's at the rail's other end, as a column's. A
+block on Stick has no `single_cuts` in its parameters, where a block on pictures
+states them there (blocks.md, "A block's parameters state the nets whose
+connections keep single cuts, ..."), and its layout's actions refuse parameters
+that state any, which its port edits: its BUILD lists each net and cut layer
+that keeps single cuts, with its count and a reason, under `redundant_cuts`,
+which the sign-off reads, so the reason is written once. The expansion gives the
+statement a fixed reason, which says that, and the sign-off table of a block
+drawn from a diagram, or of one that places such a block at any depth, gives
+each stated item's reason from the BUILD's entry (`--diagram`,
+ledare/signoff/table.py), which reaches the table alone, so that an edit of a
+reason reruns no action (verification.md, "The sign-off table ..."). A variant
+that the diagram's author didn't foresee, which needs another via at one cut,
+needs the diagram edited, or gets what the solve leaves. *Rejected:* a reason on
+each statement (written twice, beside the BUILD's); `cuts(1, nets=)` (its `1` is
+its only value); for a strap's landing on a rail, a word of its own,
+`landing(rail, cuts = )` (a strap's joins read `via(rail)` as the rail already,
+and `via` is the word for a join's own via), the strap's or the rail's `cuts`
+alone (neither tells the landing from a column's via, and a block may state one
+room at a landing and another at the strap's column via, as the voltage
+divider's gf180mcuD diagram states `two_x` at its body landing while its
+column's via chooses), and a rail's `cuts` reaching the straps that land on it
+(it says what the rail joins, and a landing is the strap's join); the table
 matching the expansion's fixed reason (a string kept in step between Rust and
 Python); the BUILD's reasons written into the layout (an edit of a reason would
 rerun the layout's actions).
+
+**A stick diagram's `no_end_pads` names the vias that it releases by the labels
+of joins, `at = [a, b]`, today's `at` of the routing's vias; a join is labelled
+where a statement names it, and a join and its image are named alike.**
+`no_end_pads(layers = [...], at = [...], why = ...)` releases the rooms of the
+end pads (and G13's pads) at the vias that the joins that it names make, the
+vias that their `cuts` would name: a `via(column)` join's on its column, a
+strap's landing's on its rail, `via(rail)`, and a join on contacts or gate
+straps, or a part of one (`inner`, `outer`), at each of them, a column's station
+among them where the column rises from one. The expansion writes the statement
+with the vias' names in the graph (written.rs, `no_end_pads_at`), so the
+lowering and G13 read it as a picture's, and refuses a join that makes no via.
+Its nets are its joins', so it takes no `nets`. A label on such a join,
+`x := contacts(...)`, on a part's outermost word, is of a kind of its own,
+`Join`, which only `at` names, and a landing's label, a `via`'s, which `left_of`
+and `above` refuse as its end holds it; a rail's `contacts` and `gate` make no
+via, and take none. Of the symmetry statements, `resolve` holds each named
+join's image named on the same layers, a join's layers those of every statement
+that names it together, as G13 reads them, a part's the image set's part of the
+same words and counts, as it holds their `cuts` ("A diagram names some of a
+set's contacts or gate straps by their distance from ..."), a strap's joins on a
+row's or a passive's terminals too, so that a diagram that G13 would pad unalike
+is refused at its place, before the lowering's mirror groups refuse it on the
+graph ("The lowering keeps the room of the end pad ..."); and two statements may
+not cover one join, or a join and its net, on one layer. So the StrongARM's
+diagram releases the ends of M1's and M10's drain collectors, the outer and
+inner parts of each half's set, the folded cascode's the facing ends of f1's and
+f2's collectors, and the low-offset OTA's the six collector ends over its upper
+pair row, where a release of the nets on the layer released every other end too:
+the folded cascode's DMF.5 findings rose from 110 to 174 so (!801).
+`stick_pictures_test` holds each diagram's `at` to its picture's, stack by
+stack. *Rejected:* a keyword on a join, `end_pads = False`, as `cuts` is written
+on its join (the release carries its metals and its reason, which a keyword
+would repeat at each join and its image, where `cuts` takes no reason and names
+one via's room; one statement states them once and names its joins, as `left_of`
+names its things); the vias by the expansion's names as strings (they come from
+the rows' names of contacts, counted, which an edit or another finger count
+moves, "The expansion names what it makes of the graph and the statements from
+the diagram's labels, ..."); `at` beside `nets` (a join's net is its own, and
+two that disagreed would be a second way to say one thing); a release of a wire,
+by its label (it releases the vias of every join of the wire, the middle of a
+collector too, which no picture's `at` names); and a landing that stays
+unlabelled (a release at a strap's landing would have no form).
 
 **A diagram's orders narrow the lowering's choices and never keep a layout
 legal; a frame's tracks keep their written order strictly, top to bottom; the

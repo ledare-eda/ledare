@@ -16,6 +16,6 @@ layout(
         ),
     ],
     statements = [
-        left_of(a, landing),
+        no_end_pads(layers = ["m2"], at = [landing], why = "the landing's end stands near a"),
     ],
 )

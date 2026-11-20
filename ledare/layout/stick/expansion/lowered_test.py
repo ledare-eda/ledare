@@ -141,6 +141,9 @@ with the abutting edges before the graph is lowered:
   shielded;
 - least_spaces.stk: the least space of a net's metal, and of the rows'
   poly, which the rows draw by;
+- no_end_pads_at.stk: the rooms of end pads released at the vias of the
+  joins that a `no_end_pads` names (`at`), and kept at their neighbours,
+  on gf180mcuD, whose descriptor names metals for end pads;
 - single_cuts.stk: a net's single cuts, which the rows' heads draw by,
   and the cuts' heuristic mode;
 - abut.stk: the cell's abutting edges.
@@ -180,6 +183,7 @@ from ledare.layout.statements import (
     Cleared,
     CutChoices,
     LeastSpaces,
+    NoEndPads,
     Shielded,
     SingleCuts,
     Spaced,
@@ -1064,6 +1068,32 @@ class LoweredTest(unittest.TestCase):
                 self.assertEqual(first.rect.y0, second.rect.y0)
                 self.assertNotEqual(first.rect.x0, second.rect.x0)
 
+    def test_a_no_end_pads_releases_the_rooms_at_the_vias_that_it_names(
+        self,
+    ) -> None:
+        # `at = [outn_end, outp_end, tail_top]`: the outputs' columns' vias
+        # at their wires' ends and the tail's collector's vias go without
+        # their rooms on m2, where the outputs' contacts' vias at their
+        # wires' other ends keep theirs.
+        released = {"outn_end", "outp_end"}
+        graph, _, _ = self.lowered("no_end_pads_at", "gf180mcuD")
+        kept = {
+            n.name
+            for n in graph.nodes
+            if isinstance(n, Via) and n.name.startswith(("t_out.outn/", "t_out.outp/"))
+        }
+        self.assertEqual(len(kept), 2)
+        (statement,) = [s for s in self.statements if isinstance(s, NoEndPads)]
+        self.assertEqual(statement.nets, ("outn", "outp", "tail"))
+        self.assertEqual(statement.layers, ("m2",))
+        self.assertLessEqual(released, set(statement.at))
+        tail = set(statement.at) - released
+        self.assertTrue(tail)
+        self.assertTrue(all(via.startswith("t_tail.tail/") for via in tail))
+        rooms = {owner for owner, shape in self.drawn.end_rooms if shape.layer == "m2"}
+        self.assertFalse(rooms & set(statement.at))
+        self.assertLessEqual(kept, rooms)
+
     def test_a_spacing_and_a_width_lower_as_the_graph_holds_them(self) -> None:
         for pdk in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=pdk):
@@ -1234,6 +1264,7 @@ def main() -> None:
         "--clear",
         "--shield",
         "--least_spaces",
+        "--no_end_pads_at",
         "--single_cuts",
         "--abut",
     ]

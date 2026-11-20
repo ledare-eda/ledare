@@ -29,7 +29,7 @@ nodes:
   via out_top.out/load1.out.sd.3.via m1 to m2
   pin load1.out.sd.4 source load1.out.sd.4 native_area auto
   via out_top.out/load1.out.sd.4.via m1 to m2
-  via O@out_top m2 to m3 on out_top.out/load1.out.sd.1.via out_top.out/load1.out.sd.4.via
+  via out_top_end m2 to m3 on out_top.out/load1.out.sd.1.via out_top.out/load1.out.sd.4.via
   pin load1.x.sd.14 source load1.x.sd.14 native_area auto
   via x_top.x/load1.x.sd.14.via m1 to m2
   pin load1.x.sd.15 source load1.x.sd.15 native_area auto
@@ -38,7 +38,7 @@ nodes:
   via x_top.x/load1.x.sd.16.via m1 to m2
   pin load1.x.sd.17 source load1.x.sd.17 native_area auto
   via x_top.x/load1.x.sd.17.via m1 to m2
-  via X@x_top m2 to m3 on x_top.x/load1.x.sd.14.via x_top.x/load1.x.sd.17.via
+  via x_top_end m2 to m3 on x_top.x/load1.x.sd.14.via x_top.x/load1.x.sd.17.via
   pin V@vdd_load.pin source vdd_load.rail native_area off
   via V@vdd_load m1 to m3 at V@vdd_load.pin
   pin W@vdd_load.pin source vdd_load.rail native_area off
@@ -179,7 +179,7 @@ nodes:
   via out2.out/pair2.out.sd.6.via m1 to m2
   pin pair2.out.sd.7 source pair2.out.sd.7 native_area auto
   via out2.out/pair2.out.sd.7.via m1 to m2
-  via O@out2 m2 to m3 on out2.out/pair2.out.sd.4.via out2.out/pair2.out.sd.7.via
+  via out2_end m2 to m3 on out2.out/pair2.out.sd.4.via out2.out/pair2.out.sd.7.via
   pin pair2.x.sd.17 source pair2.x.sd.17 native_area auto
   via x2.x/pair2.x.sd.17.via m1 to m2
   pin pair2.x.sd.18 source pair2.x.sd.18 native_area auto
@@ -188,7 +188,7 @@ nodes:
   via x2.x/pair2.x.sd.19.via m1 to m2
   pin pair2.x.sd.20 source pair2.x.sd.20 native_area auto
   via x2.x/pair2.x.sd.20.via m1 to m2
-  via X@x2 m2 to m3 on x2.x/pair2.x.sd.17.via x2.x/pair2.x.sd.20.via
+  via x2_end m2 to m3 on x2.x/pair2.x.sd.17.via x2.x/pair2.x.sd.20.via
   pin pair2.tail.sd.8 source pair2.tail.sd.8 native_area auto
   via tail2.tail/pair2.tail.sd.8.via m1 to m2
   pin pair2.tail.sd.9 source pair2.tail.sd.9 native_area auto
@@ -254,15 +254,15 @@ segments:
   G/i0-i3 on m3: G@i0 up to G@i3
   G/in_gates-i0 on m3: G@in_gates up to G@i0
   G/feed2-in_gates on m3: G@feed2 up to G@in_gates
-  X/x_low-x_top on m3: X@x_low up to X@x_top
+  X/x_low-x_top on m3: X@x_low up to x_top_end
   X/x1-x_low on m3: X@x1 up to X@x_low
-  X/x2-x1 on m3: X@x2 up to X@x1
+  X/x2-x1 on m3: x2_end up to X@x1
   inn_step/i0-i1 on m2: inn_step@i0 up to inn_step@i1
   T/t_tail_bias-tail2 on m3: T@t_tail_bias up to T@tail2
   inp_step/i2-i3 on m2: inp_step@i2 up to inp_step@i3
-  O/out_low-out_top on m3: O@out_low up to O@out_top
+  O/out_low-out_top on m3: O@out_low up to out_top_end
   O/out1-out_low on m3: O@out1 up to O@out_low
-  O/out2-out1 on m3: O@out2 up to O@out1
+  O/out2-out1 on m3: out2_end up to O@out1
   P/i0-i3 on m3: P@i0 up to P@i3
   P/in_gates-i0 on m3: P@in_gates up to P@i0
   P/feed2-in_gates on m3: P@feed2 up to P@in_gates
@@ -1177,7 +1177,7 @@ provenance:
   out_top.out/load1.out.sd.3.via: ota_low_offset.stk:40:47: the via of the wire of "out" on `out_top` over one of `load1`'s contacts of "out"
   load1.out.sd.4: ota_low_offset.stk:40:47: one of `load1`'s contacts of "out"
   out_top.out/load1.out.sd.4.via: ota_low_offset.stk:40:47: the via of the wire of "out" on `out_top` over one of `load1`'s contacts of "out"
-  O@out_top: ota_low_offset.stk:40:71: the landing of `O` on the wire of "out" on `out_top` among the sets in its brackets
+  out_top_end: ota_low_offset.stk:40:71: the landing of `O` on the wire of "out" on `out_top` among the sets in its brackets
   load1.x.sd.14: ota_low_offset.stk:41:43: one of `load1`'s contacts of "x"
   x_top.x/load1.x.sd.14.via: ota_low_offset.stk:41:43: the via of the wire of "x" on `x_top` over one of `load1`'s contacts of "x"
   load1.x.sd.15: ota_low_offset.stk:41:43: one of `load1`'s contacts of "x"
@@ -1186,7 +1186,7 @@ provenance:
   x_top.x/load1.x.sd.16.via: ota_low_offset.stk:41:43: the via of the wire of "x" on `x_top` over one of `load1`'s contacts of "x"
   load1.x.sd.17: ota_low_offset.stk:41:43: one of `load1`'s contacts of "x"
   x_top.x/load1.x.sd.17.via: ota_low_offset.stk:41:43: the via of the wire of "x" on `x_top` over one of `load1`'s contacts of "x"
-  X@x_top: ota_low_offset.stk:41:65: the landing of `X` on the wire of "x" on `x_top` among the sets in its brackets
+  x_top_end: ota_low_offset.stk:41:65: the landing of `X` on the wire of "x" on `x_top` among the sets in its brackets
   V@vdd_load.pin: ota_low_offset.stk:43:41: the pin of `vdd_load` where `V` lands on `vdd_load`
   V@vdd_load: ota_low_offset.stk:43:41: the via where `V` lands on `vdd_load`
   W@vdd_load.pin: ota_low_offset.stk:43:44: the pin of `vdd_load` where `W` lands on `vdd_load`
@@ -1265,130 +1265,130 @@ provenance:
   pair1.inn.gate.1: ota_low_offset.stk:67:34: one of `pair1`'s gate straps of "inn" in its right half
   in_gates.inn.pair1.right.gate/pair1.inn.gate.1.via: ota_low_offset.stk:67:34: the via of the wire of "inn" on `in_gates` over one of `pair1`'s gate straps of "inn" in its right half
   U@in_gates: ota_low_offset.stk:67:61: the landing of `U` on the wire of "inn" on `in_gates` among the sets in its brackets
-  pair1.x.sd.17: ota_low_offset.stk:70:40: one of `pair1`'s contacts of "x"
-  x1.x/pair1.x.sd.17.via: ota_low_offset.stk:70:40: the via of the wire of "x" on `x1` over one of `pair1`'s contacts of "x"
-  pair1.x.sd.18: ota_low_offset.stk:70:40: one of `pair1`'s contacts of "x"
-  x1.x/pair1.x.sd.18.via: ota_low_offset.stk:70:40: the via of the wire of "x" on `x1` over one of `pair1`'s contacts of "x"
-  pair1.x.sd.19: ota_low_offset.stk:70:40: one of `pair1`'s contacts of "x"
-  x1.x/pair1.x.sd.19.via: ota_low_offset.stk:70:40: the via of the wire of "x" on `x1` over one of `pair1`'s contacts of "x"
-  pair1.x.sd.20: ota_low_offset.stk:70:40: one of `pair1`'s contacts of "x"
-  x1.x/pair1.x.sd.20.via: ota_low_offset.stk:70:40: the via of the wire of "x" on `x1` over one of `pair1`'s contacts of "x"
-  X@x1: ota_low_offset.stk:70:62: the landing of `X` on the wire of "x" on `x1` among the sets in its brackets
-  pair1.out.sd.4: ota_low_offset.stk:71:44: one of `pair1`'s contacts of "out"
-  out1.out/pair1.out.sd.4.via: ota_low_offset.stk:71:44: the via of the wire of "out" on `out1` over one of `pair1`'s contacts of "out"
-  pair1.out.sd.5: ota_low_offset.stk:71:44: one of `pair1`'s contacts of "out"
-  out1.out/pair1.out.sd.5.via: ota_low_offset.stk:71:44: the via of the wire of "out" on `out1` over one of `pair1`'s contacts of "out"
-  pair1.out.sd.6: ota_low_offset.stk:71:44: one of `pair1`'s contacts of "out"
-  out1.out/pair1.out.sd.6.via: ota_low_offset.stk:71:44: the via of the wire of "out" on `out1` over one of `pair1`'s contacts of "out"
-  pair1.out.sd.7: ota_low_offset.stk:71:44: one of `pair1`'s contacts of "out"
-  out1.out/pair1.out.sd.7.via: ota_low_offset.stk:71:44: the via of the wire of "out" on `out1` over one of `pair1`'s contacts of "out"
-  O@out1: ota_low_offset.stk:71:68: the landing of `O` on the wire of "out" on `out1` among the sets in its brackets
-  pair1.tail.sd.8: ota_low_offset.stk:72:46: one of `pair1`'s contacts of "tail"
-  tail1.tail/pair1.tail.sd.8.via: ota_low_offset.stk:72:46: the via of the wire of "tail" on `tail1` over one of `pair1`'s contacts of "tail"
-  pair1.tail.sd.9: ota_low_offset.stk:72:46: one of `pair1`'s contacts of "tail"
-  tail1.tail/pair1.tail.sd.9.via: ota_low_offset.stk:72:46: the via of the wire of "tail" on `tail1` over one of `pair1`'s contacts of "tail"
-  pair1.tail.sd.10: ota_low_offset.stk:72:46: one of `pair1`'s contacts of "tail"
-  tail1.tail/pair1.tail.sd.10.via: ota_low_offset.stk:72:46: the via of the wire of "tail" on `tail1` over one of `pair1`'s contacts of "tail"
-  pair1.tail.sd.11: ota_low_offset.stk:72:46: one of `pair1`'s contacts of "tail"
-  tail1.tail/pair1.tail.sd.11.via: ota_low_offset.stk:72:46: the via of the wire of "tail" on `tail1` over one of `pair1`'s contacts of "tail"
-  pair1.tail.sd.12: ota_low_offset.stk:72:46: one of `pair1`'s contacts of "tail"
-  tail1.tail/pair1.tail.sd.12.via: ota_low_offset.stk:72:46: the via of the wire of "tail" on `tail1` over one of `pair1`'s contacts of "tail"
-  pair1.tail.sd.13: ota_low_offset.stk:72:46: one of `pair1`'s contacts of "tail"
-  tail1.tail/pair1.tail.sd.13.via: ota_low_offset.stk:72:46: the via of the wire of "tail" on `tail1` over one of `pair1`'s contacts of "tail"
-  pair1.tail.sd.14: ota_low_offset.stk:72:46: one of `pair1`'s contacts of "tail"
-  tail1.tail/pair1.tail.sd.14.via: ota_low_offset.stk:72:46: the via of the wire of "tail" on `tail1` over one of `pair1`'s contacts of "tail"
-  pair1.tail.sd.15: ota_low_offset.stk:72:46: one of `pair1`'s contacts of "tail"
-  tail1.tail/pair1.tail.sd.15.via: ota_low_offset.stk:72:46: the via of the wire of "tail" on `tail1` over one of `pair1`'s contacts of "tail"
-  pair1.tail.sd.16: ota_low_offset.stk:72:46: one of `pair1`'s contacts of "tail"
-  tail1.tail/pair1.tail.sd.16.via: ota_low_offset.stk:72:46: the via of the wire of "tail" on `tail1` over one of `pair1`'s contacts of "tail"
-  K@tail1: ota_low_offset.stk:72:71: the landing of `K` on the wire of "tail" on `tail1` among the sets in its brackets
-  Q@tail1: ota_low_offset.stk:72:74: the landing of `Q` on the wire of "tail" on `tail1` among the sets in its brackets
-  S@vss_pair.pin: ota_low_offset.stk:73:41: the pin of `vss_pair` where `S` lands on `vss_pair`
-  S@vss_pair: ota_low_offset.stk:73:41: the via where `S` lands on `vss_pair`
-  R@vss_pair.pin: ota_low_offset.stk:73:44: the pin of `vss_pair` where `R` lands on `vss_pair`
-  R@vss_pair: ota_low_offset.stk:73:44: the via where `R` lands on `vss_pair`
-  pair2.inp.gate.2: ota_low_offset.stk:75:36: one of `pair2`'s gate straps of "inp" in its left half
-  feed1.inp/pair2.inp.gate.2.via: ota_low_offset.stk:75:36: the via of the wire of "inp" on `feed1` over one of `pair2`'s gate straps of "inp" in its left half
-  E@feed1: ota_low_offset.stk:75:33: the via where `E` joins the wire of "inp" on `feed1`
-  pair2.inn.gate.1: ota_low_offset.stk:76:33: one of `pair2`'s gate straps of "inn" in its right half
-  feed1.inn/pair2.inn.gate.1.via: ota_low_offset.stk:76:33: the via of the wire of "inn" on `feed1` over one of `pair2`'s gate straps of "inn" in its right half
-  U@feed1: ota_low_offset.stk:76:80: the via where `U` joins the wire of "inn" on `feed1`
-  pair2.inn.gate.0: ota_low_offset.stk:79:33: one of `pair2`'s gate straps of "inn" in its left half
-  feed2.inn/pair2.inn.gate.0.via: ota_low_offset.stk:79:33: the via of the wire of "inn" on `feed2` over one of `pair2`'s gate straps of "inn" in its left half
-  G@feed2: ota_low_offset.stk:79:79: the via where `G` joins the wire of "inn" on `feed2`
-  pair2.inp.gate.3: ota_low_offset.stk:80:36: one of `pair2`'s gate straps of "inp" in its right half
-  feed2.inp/pair2.inp.gate.3.via: ota_low_offset.stk:80:36: the via of the wire of "inp" on `feed2` over one of `pair2`'s gate straps of "inp" in its right half
-  P@feed2: ota_low_offset.stk:80:33: the via where `P` joins the wire of "inp" on `feed2`
-  pair2.out.sd.4: ota_low_offset.stk:83:44: one of `pair2`'s contacts of "out"
-  out2.out/pair2.out.sd.4.via: ota_low_offset.stk:83:44: the via of the wire of "out" on `out2` over one of `pair2`'s contacts of "out"
-  pair2.out.sd.5: ota_low_offset.stk:83:44: one of `pair2`'s contacts of "out"
-  out2.out/pair2.out.sd.5.via: ota_low_offset.stk:83:44: the via of the wire of "out" on `out2` over one of `pair2`'s contacts of "out"
-  pair2.out.sd.6: ota_low_offset.stk:83:44: one of `pair2`'s contacts of "out"
-  out2.out/pair2.out.sd.6.via: ota_low_offset.stk:83:44: the via of the wire of "out" on `out2` over one of `pair2`'s contacts of "out"
-  pair2.out.sd.7: ota_low_offset.stk:83:44: one of `pair2`'s contacts of "out"
-  out2.out/pair2.out.sd.7.via: ota_low_offset.stk:83:44: the via of the wire of "out" on `out2` over one of `pair2`'s contacts of "out"
-  O@out2: ota_low_offset.stk:83:68: the landing of `O` on the wire of "out" on `out2` among the sets in its brackets
-  pair2.x.sd.17: ota_low_offset.stk:84:40: one of `pair2`'s contacts of "x"
-  x2.x/pair2.x.sd.17.via: ota_low_offset.stk:84:40: the via of the wire of "x" on `x2` over one of `pair2`'s contacts of "x"
-  pair2.x.sd.18: ota_low_offset.stk:84:40: one of `pair2`'s contacts of "x"
-  x2.x/pair2.x.sd.18.via: ota_low_offset.stk:84:40: the via of the wire of "x" on `x2` over one of `pair2`'s contacts of "x"
-  pair2.x.sd.19: ota_low_offset.stk:84:40: one of `pair2`'s contacts of "x"
-  x2.x/pair2.x.sd.19.via: ota_low_offset.stk:84:40: the via of the wire of "x" on `x2` over one of `pair2`'s contacts of "x"
-  pair2.x.sd.20: ota_low_offset.stk:84:40: one of `pair2`'s contacts of "x"
-  x2.x/pair2.x.sd.20.via: ota_low_offset.stk:84:40: the via of the wire of "x" on `x2` over one of `pair2`'s contacts of "x"
-  X@x2: ota_low_offset.stk:84:62: the landing of `X` on the wire of "x" on `x2` among the sets in its brackets
-  pair2.tail.sd.8: ota_low_offset.stk:85:46: one of `pair2`'s contacts of "tail"
-  tail2.tail/pair2.tail.sd.8.via: ota_low_offset.stk:85:46: the via of the wire of "tail" on `tail2` over one of `pair2`'s contacts of "tail"
-  pair2.tail.sd.9: ota_low_offset.stk:85:46: one of `pair2`'s contacts of "tail"
-  tail2.tail/pair2.tail.sd.9.via: ota_low_offset.stk:85:46: the via of the wire of "tail" on `tail2` over one of `pair2`'s contacts of "tail"
-  pair2.tail.sd.10: ota_low_offset.stk:85:46: one of `pair2`'s contacts of "tail"
-  tail2.tail/pair2.tail.sd.10.via: ota_low_offset.stk:85:46: the via of the wire of "tail" on `tail2` over one of `pair2`'s contacts of "tail"
-  pair2.tail.sd.11: ota_low_offset.stk:85:46: one of `pair2`'s contacts of "tail"
-  tail2.tail/pair2.tail.sd.11.via: ota_low_offset.stk:85:46: the via of the wire of "tail" on `tail2` over one of `pair2`'s contacts of "tail"
-  pair2.tail.sd.12: ota_low_offset.stk:85:46: one of `pair2`'s contacts of "tail"
-  T@tail2: ota_low_offset.stk:85:46: the via of the wire of "tail" on `tail2` over the middle one of `pair2`'s contacts of "tail", which `T` rises from
-  pair2.tail.sd.13: ota_low_offset.stk:85:46: one of `pair2`'s contacts of "tail"
-  tail2.tail/pair2.tail.sd.13.via: ota_low_offset.stk:85:46: the via of the wire of "tail" on `tail2` over one of `pair2`'s contacts of "tail"
-  pair2.tail.sd.14: ota_low_offset.stk:85:46: one of `pair2`'s contacts of "tail"
-  tail2.tail/pair2.tail.sd.14.via: ota_low_offset.stk:85:46: the via of the wire of "tail" on `tail2` over one of `pair2`'s contacts of "tail"
-  pair2.tail.sd.15: ota_low_offset.stk:85:46: one of `pair2`'s contacts of "tail"
-  tail2.tail/pair2.tail.sd.15.via: ota_low_offset.stk:85:46: the via of the wire of "tail" on `tail2` over one of `pair2`'s contacts of "tail"
-  pair2.tail.sd.16: ota_low_offset.stk:85:46: one of `pair2`'s contacts of "tail"
-  tail2.tail/pair2.tail.sd.16.via: ota_low_offset.stk:85:46: the via of the wire of "tail" on `tail2` over one of `pair2`'s contacts of "tail"
-  K@tail2: ota_low_offset.stk:85:71: the landing of `K` on the wire of "tail" on `tail2` among the sets in its brackets
-  Q@tail2: ota_low_offset.stk:85:77: the landing of `Q` on the wire of "tail" on `tail2` among the sets in its brackets
-  bias.ibias.gate.0: ota_low_offset.stk:93:33: one of `bias`'s gate straps of "ibias"
-  t_ibias.ibias/bias.ibias.gate.0.via: ota_low_offset.stk:93:33: the via of the wire of "ibias" on `t_ibias` over one of `bias`'s gate straps of "ibias"
-  t_ibias.ibias.left: ota_low_offset.stk:92:33: the free end of the wire of "ibias" on `t_ibias`
-  t_ibias.ibias.right: ota_low_offset.stk:94:33: the free end of the wire of "ibias" on `t_ibias`
-  bias.tail.sd.2: ota_low_offset.stk:102:65: one of `bias`'s contacts of "tail"
-  t_tail_bias.tail/bias.tail.sd.2.via: ota_low_offset.stk:102:65: the via of the wire of "tail" on `t_tail_bias` over one of `bias`'s contacts of "tail"
-  bias.tail.sd.3: ota_low_offset.stk:102:65: one of `bias`'s contacts of "tail"
-  t_tail_bias.tail/bias.tail.sd.3.via: ota_low_offset.stk:102:65: the via of the wire of "tail" on `t_tail_bias` over one of `bias`'s contacts of "tail"
-  T@t_tail_bias: ota_low_offset.stk:102:89: the landing of `T` on the wire of "tail" on `t_tail_bias` among the sets in its brackets
-  bias.vss.sd.4: ota_low_offset.stk:108:21: one of `bias`'s contacts of "vss"
-  vss/bias.vss.sd.4: ota_low_offset.stk:108:21: the pin of `vss` where one of `bias`'s contacts of "vss" is strapped to it
-  bias.vss.sd.5: ota_low_offset.stk:108:21: one of `bias`'s contacts of "vss"
-  vss/bias.vss.sd.5: ota_low_offset.stk:108:21: the pin of `vss` where one of `bias`'s contacts of "vss" is strapped to it
-  bias.vss.sd.6: ota_low_offset.stk:108:21: one of `bias`'s contacts of "vss"
-  vss/bias.vss.sd.6: ota_low_offset.stk:108:21: the pin of `vss` where one of `bias`'s contacts of "vss" is strapped to it
-  bias.vss.sd.7: ota_low_offset.stk:108:21: one of `bias`'s contacts of "vss"
-  vss/bias.vss.sd.7: ota_low_offset.stk:108:21: the pin of `vss` where one of `bias`'s contacts of "vss" is strapped to it
-  S@vss.pin: ota_low_offset.stk:109:21: the pin of `vss` where `S` lands on `vss`
-  S@vss: ota_low_offset.stk:109:21: the via where `S` lands on `vss`
-  R@vss.pin: ota_low_offset.stk:110:21: the pin of `vss` where `R` lands on `vss`
-  R@vss: ota_low_offset.stk:110:21: the via where `R` lands on `vss`
-  load1.x.gate.0: ota_low_offset.stk:118:50: one of `load1`'s gate straps of "x"
-  strap.x.load1-load1.gate/load1.x.sd.14.joint: ota_low_offset.stk:118:28: the joint of the diode strap.x.load1-load1.gate beside one of `load1`'s contacts of "x", at its gate straps' height
-  strap.x.load1-load1.gate/load1.x.sd.15.joint: ota_low_offset.stk:118:28: the joint of the diode strap.x.load1-load1.gate beside one of `load1`'s contacts of "x", at its gate straps' height
-  strap.x.load1-load1.gate/load1.x.sd.16.joint: ota_low_offset.stk:118:28: the joint of the diode strap.x.load1-load1.gate beside one of `load1`'s contacts of "x", at its gate straps' height
-  strap.x.load1-load1.gate/load1.x.sd.17.joint: ota_low_offset.stk:118:28: the joint of the diode strap.x.load1-load1.gate beside one of `load1`'s contacts of "x", at its gate straps' height
-  load2.x.gate.0: ota_low_offset.stk:119:50: one of `load2`'s gate straps of "x"
-  strap.x.load2-load2.gate/load2.x.sd.14.joint: ota_low_offset.stk:119:28: the joint of the diode strap.x.load2-load2.gate beside one of `load2`'s contacts of "x", at its gate straps' height
-  strap.x.load2-load2.gate/load2.x.sd.15.joint: ota_low_offset.stk:119:28: the joint of the diode strap.x.load2-load2.gate beside one of `load2`'s contacts of "x", at its gate straps' height
-  strap.x.load2-load2.gate/load2.x.sd.16.joint: ota_low_offset.stk:119:28: the joint of the diode strap.x.load2-load2.gate beside one of `load2`'s contacts of "x", at its gate straps' height
-  strap.x.load2-load2.gate/load2.x.sd.17.joint: ota_low_offset.stk:119:28: the joint of the diode strap.x.load2-load2.gate beside one of `load2`'s contacts of "x", at its gate straps' height
-  bias.ibias.sd.1: ota_low_offset.stk:120:32: one of `bias`'s contacts of "ibias"
+  pair1.x.sd.17: ota_low_offset.stk:70:51: one of `pair1`'s contacts of "x"
+  x1.x/pair1.x.sd.17.via: ota_low_offset.stk:70:51: the via of the wire of "x" on `x1` over one of `pair1`'s contacts of "x"
+  pair1.x.sd.18: ota_low_offset.stk:70:51: one of `pair1`'s contacts of "x"
+  x1.x/pair1.x.sd.18.via: ota_low_offset.stk:70:51: the via of the wire of "x" on `x1` over one of `pair1`'s contacts of "x"
+  pair1.x.sd.19: ota_low_offset.stk:70:51: one of `pair1`'s contacts of "x"
+  x1.x/pair1.x.sd.19.via: ota_low_offset.stk:70:51: the via of the wire of "x" on `x1` over one of `pair1`'s contacts of "x"
+  pair1.x.sd.20: ota_low_offset.stk:70:51: one of `pair1`'s contacts of "x"
+  x1.x/pair1.x.sd.20.via: ota_low_offset.stk:70:51: the via of the wire of "x" on `x1` over one of `pair1`'s contacts of "x"
+  X@x1: ota_low_offset.stk:70:73: the landing of `X` on the wire of "x" on `x1` among the sets in its brackets
+  pair1.out.sd.4: ota_low_offset.stk:71:57: one of `pair1`'s contacts of "out"
+  out1.out/pair1.out.sd.4.via: ota_low_offset.stk:71:57: the via of the wire of "out" on `out1` over one of `pair1`'s contacts of "out"
+  pair1.out.sd.5: ota_low_offset.stk:71:57: one of `pair1`'s contacts of "out"
+  out1.out/pair1.out.sd.5.via: ota_low_offset.stk:71:57: the via of the wire of "out" on `out1` over one of `pair1`'s contacts of "out"
+  pair1.out.sd.6: ota_low_offset.stk:71:57: one of `pair1`'s contacts of "out"
+  out1.out/pair1.out.sd.6.via: ota_low_offset.stk:71:57: the via of the wire of "out" on `out1` over one of `pair1`'s contacts of "out"
+  pair1.out.sd.7: ota_low_offset.stk:71:57: one of `pair1`'s contacts of "out"
+  out1.out/pair1.out.sd.7.via: ota_low_offset.stk:71:57: the via of the wire of "out" on `out1` over one of `pair1`'s contacts of "out"
+  O@out1: ota_low_offset.stk:71:81: the landing of `O` on the wire of "out" on `out1` among the sets in its brackets
+  pair1.tail.sd.8: ota_low_offset.stk:76:43: one of `pair1`'s contacts of "tail" in its left half
+  tail1.tail/pair1.tail.sd.8.via: ota_low_offset.stk:76:43: the via of the wire of "tail" on `tail1` over one of `pair1`'s contacts of "tail" in its left half
+  pair1.tail.sd.9: ota_low_offset.stk:77:29: one of `pair1`'s contacts of "tail" in its left half
+  tail1.tail/pair1.tail.sd.9.via: ota_low_offset.stk:77:29: the via of the wire of "tail" on `tail1` over one of `pair1`'s contacts of "tail" in its left half
+  pair1.tail.sd.10: ota_low_offset.stk:77:29: one of `pair1`'s contacts of "tail" in its left half
+  tail1.tail/pair1.tail.sd.10.via: ota_low_offset.stk:77:29: the via of the wire of "tail" on `tail1` over one of `pair1`'s contacts of "tail" in its left half
+  pair1.tail.sd.11: ota_low_offset.stk:77:29: one of `pair1`'s contacts of "tail" in its left half
+  tail1.tail/pair1.tail.sd.11.via: ota_low_offset.stk:77:29: the via of the wire of "tail" on `tail1` over one of `pair1`'s contacts of "tail" in its left half
+  pair1.tail.sd.12: ota_low_offset.stk:77:29: one of `pair1`'s contacts of "tail" in its left half
+  tail1.tail/pair1.tail.sd.12.via: ota_low_offset.stk:77:29: the via of the wire of "tail" on `tail1` over one of `pair1`'s contacts of "tail" in its left half
+  pair1.tail.sd.13: ota_low_offset.stk:78:29: one of `pair1`'s contacts of "tail" in its right half
+  tail1.tail/pair1.tail.sd.13.via: ota_low_offset.stk:78:29: the via of the wire of "tail" on `tail1` over one of `pair1`'s contacts of "tail" in its right half
+  pair1.tail.sd.14: ota_low_offset.stk:78:29: one of `pair1`'s contacts of "tail" in its right half
+  tail1.tail/pair1.tail.sd.14.via: ota_low_offset.stk:78:29: the via of the wire of "tail" on `tail1` over one of `pair1`'s contacts of "tail" in its right half
+  pair1.tail.sd.15: ota_low_offset.stk:78:29: one of `pair1`'s contacts of "tail" in its right half
+  tail1.tail/pair1.tail.sd.15.via: ota_low_offset.stk:78:29: the via of the wire of "tail" on `tail1` over one of `pair1`'s contacts of "tail" in its right half
+  pair1.tail.sd.16: ota_low_offset.stk:79:44: one of `pair1`'s contacts of "tail" in its right half
+  tail1.tail/pair1.tail.sd.16.via: ota_low_offset.stk:79:44: the via of the wire of "tail" on `tail1` over one of `pair1`'s contacts of "tail" in its right half
+  K@tail1: ota_low_offset.stk:80:29: the landing of `K` on the wire of "tail" on `tail1` among the sets in its brackets
+  Q@tail1: ota_low_offset.stk:81:29: the landing of `Q` on the wire of "tail" on `tail1` among the sets in its brackets
+  S@vss_pair.pin: ota_low_offset.stk:85:41: the pin of `vss_pair` where `S` lands on `vss_pair`
+  S@vss_pair: ota_low_offset.stk:85:41: the via where `S` lands on `vss_pair`
+  R@vss_pair.pin: ota_low_offset.stk:85:44: the pin of `vss_pair` where `R` lands on `vss_pair`
+  R@vss_pair: ota_low_offset.stk:85:44: the via where `R` lands on `vss_pair`
+  pair2.inp.gate.2: ota_low_offset.stk:87:36: one of `pair2`'s gate straps of "inp" in its left half
+  feed1.inp/pair2.inp.gate.2.via: ota_low_offset.stk:87:36: the via of the wire of "inp" on `feed1` over one of `pair2`'s gate straps of "inp" in its left half
+  E@feed1: ota_low_offset.stk:87:33: the via where `E` joins the wire of "inp" on `feed1`
+  pair2.inn.gate.1: ota_low_offset.stk:88:33: one of `pair2`'s gate straps of "inn" in its right half
+  feed1.inn/pair2.inn.gate.1.via: ota_low_offset.stk:88:33: the via of the wire of "inn" on `feed1` over one of `pair2`'s gate straps of "inn" in its right half
+  U@feed1: ota_low_offset.stk:88:80: the via where `U` joins the wire of "inn" on `feed1`
+  pair2.inn.gate.0: ota_low_offset.stk:91:33: one of `pair2`'s gate straps of "inn" in its left half
+  feed2.inn/pair2.inn.gate.0.via: ota_low_offset.stk:91:33: the via of the wire of "inn" on `feed2` over one of `pair2`'s gate straps of "inn" in its left half
+  G@feed2: ota_low_offset.stk:91:79: the via where `G` joins the wire of "inn" on `feed2`
+  pair2.inp.gate.3: ota_low_offset.stk:92:36: one of `pair2`'s gate straps of "inp" in its right half
+  feed2.inp/pair2.inp.gate.3.via: ota_low_offset.stk:92:36: the via of the wire of "inp" on `feed2` over one of `pair2`'s gate straps of "inp" in its right half
+  P@feed2: ota_low_offset.stk:92:33: the via where `P` joins the wire of "inp" on `feed2`
+  pair2.out.sd.4: ota_low_offset.stk:95:44: one of `pair2`'s contacts of "out"
+  out2.out/pair2.out.sd.4.via: ota_low_offset.stk:95:44: the via of the wire of "out" on `out2` over one of `pair2`'s contacts of "out"
+  pair2.out.sd.5: ota_low_offset.stk:95:44: one of `pair2`'s contacts of "out"
+  out2.out/pair2.out.sd.5.via: ota_low_offset.stk:95:44: the via of the wire of "out" on `out2` over one of `pair2`'s contacts of "out"
+  pair2.out.sd.6: ota_low_offset.stk:95:44: one of `pair2`'s contacts of "out"
+  out2.out/pair2.out.sd.6.via: ota_low_offset.stk:95:44: the via of the wire of "out" on `out2` over one of `pair2`'s contacts of "out"
+  pair2.out.sd.7: ota_low_offset.stk:95:44: one of `pair2`'s contacts of "out"
+  out2.out/pair2.out.sd.7.via: ota_low_offset.stk:95:44: the via of the wire of "out" on `out2` over one of `pair2`'s contacts of "out"
+  out2_end: ota_low_offset.stk:95:68: the landing of `O` on the wire of "out" on `out2` among the sets in its brackets
+  pair2.x.sd.17: ota_low_offset.stk:96:40: one of `pair2`'s contacts of "x"
+  x2.x/pair2.x.sd.17.via: ota_low_offset.stk:96:40: the via of the wire of "x" on `x2` over one of `pair2`'s contacts of "x"
+  pair2.x.sd.18: ota_low_offset.stk:96:40: one of `pair2`'s contacts of "x"
+  x2.x/pair2.x.sd.18.via: ota_low_offset.stk:96:40: the via of the wire of "x" on `x2` over one of `pair2`'s contacts of "x"
+  pair2.x.sd.19: ota_low_offset.stk:96:40: one of `pair2`'s contacts of "x"
+  x2.x/pair2.x.sd.19.via: ota_low_offset.stk:96:40: the via of the wire of "x" on `x2` over one of `pair2`'s contacts of "x"
+  pair2.x.sd.20: ota_low_offset.stk:96:40: one of `pair2`'s contacts of "x"
+  x2.x/pair2.x.sd.20.via: ota_low_offset.stk:96:40: the via of the wire of "x" on `x2` over one of `pair2`'s contacts of "x"
+  x2_end: ota_low_offset.stk:96:62: the landing of `X` on the wire of "x" on `x2` among the sets in its brackets
+  pair2.tail.sd.8: ota_low_offset.stk:97:46: one of `pair2`'s contacts of "tail"
+  tail2.tail/pair2.tail.sd.8.via: ota_low_offset.stk:97:46: the via of the wire of "tail" on `tail2` over one of `pair2`'s contacts of "tail"
+  pair2.tail.sd.9: ota_low_offset.stk:97:46: one of `pair2`'s contacts of "tail"
+  tail2.tail/pair2.tail.sd.9.via: ota_low_offset.stk:97:46: the via of the wire of "tail" on `tail2` over one of `pair2`'s contacts of "tail"
+  pair2.tail.sd.10: ota_low_offset.stk:97:46: one of `pair2`'s contacts of "tail"
+  tail2.tail/pair2.tail.sd.10.via: ota_low_offset.stk:97:46: the via of the wire of "tail" on `tail2` over one of `pair2`'s contacts of "tail"
+  pair2.tail.sd.11: ota_low_offset.stk:97:46: one of `pair2`'s contacts of "tail"
+  tail2.tail/pair2.tail.sd.11.via: ota_low_offset.stk:97:46: the via of the wire of "tail" on `tail2` over one of `pair2`'s contacts of "tail"
+  pair2.tail.sd.12: ota_low_offset.stk:97:46: one of `pair2`'s contacts of "tail"
+  T@tail2: ota_low_offset.stk:97:46: the via of the wire of "tail" on `tail2` over the middle one of `pair2`'s contacts of "tail", which `T` rises from
+  pair2.tail.sd.13: ota_low_offset.stk:97:46: one of `pair2`'s contacts of "tail"
+  tail2.tail/pair2.tail.sd.13.via: ota_low_offset.stk:97:46: the via of the wire of "tail" on `tail2` over one of `pair2`'s contacts of "tail"
+  pair2.tail.sd.14: ota_low_offset.stk:97:46: one of `pair2`'s contacts of "tail"
+  tail2.tail/pair2.tail.sd.14.via: ota_low_offset.stk:97:46: the via of the wire of "tail" on `tail2` over one of `pair2`'s contacts of "tail"
+  pair2.tail.sd.15: ota_low_offset.stk:97:46: one of `pair2`'s contacts of "tail"
+  tail2.tail/pair2.tail.sd.15.via: ota_low_offset.stk:97:46: the via of the wire of "tail" on `tail2` over one of `pair2`'s contacts of "tail"
+  pair2.tail.sd.16: ota_low_offset.stk:97:46: one of `pair2`'s contacts of "tail"
+  tail2.tail/pair2.tail.sd.16.via: ota_low_offset.stk:97:46: the via of the wire of "tail" on `tail2` over one of `pair2`'s contacts of "tail"
+  K@tail2: ota_low_offset.stk:97:71: the landing of `K` on the wire of "tail" on `tail2` among the sets in its brackets
+  Q@tail2: ota_low_offset.stk:97:77: the landing of `Q` on the wire of "tail" on `tail2` among the sets in its brackets
+  bias.ibias.gate.0: ota_low_offset.stk:105:33: one of `bias`'s gate straps of "ibias"
+  t_ibias.ibias/bias.ibias.gate.0.via: ota_low_offset.stk:105:33: the via of the wire of "ibias" on `t_ibias` over one of `bias`'s gate straps of "ibias"
+  t_ibias.ibias.left: ota_low_offset.stk:104:33: the free end of the wire of "ibias" on `t_ibias`
+  t_ibias.ibias.right: ota_low_offset.stk:106:33: the free end of the wire of "ibias" on `t_ibias`
+  bias.tail.sd.2: ota_low_offset.stk:114:65: one of `bias`'s contacts of "tail"
+  t_tail_bias.tail/bias.tail.sd.2.via: ota_low_offset.stk:114:65: the via of the wire of "tail" on `t_tail_bias` over one of `bias`'s contacts of "tail"
+  bias.tail.sd.3: ota_low_offset.stk:114:65: one of `bias`'s contacts of "tail"
+  t_tail_bias.tail/bias.tail.sd.3.via: ota_low_offset.stk:114:65: the via of the wire of "tail" on `t_tail_bias` over one of `bias`'s contacts of "tail"
+  T@t_tail_bias: ota_low_offset.stk:114:89: the landing of `T` on the wire of "tail" on `t_tail_bias` among the sets in its brackets
+  bias.vss.sd.4: ota_low_offset.stk:120:21: one of `bias`'s contacts of "vss"
+  vss/bias.vss.sd.4: ota_low_offset.stk:120:21: the pin of `vss` where one of `bias`'s contacts of "vss" is strapped to it
+  bias.vss.sd.5: ota_low_offset.stk:120:21: one of `bias`'s contacts of "vss"
+  vss/bias.vss.sd.5: ota_low_offset.stk:120:21: the pin of `vss` where one of `bias`'s contacts of "vss" is strapped to it
+  bias.vss.sd.6: ota_low_offset.stk:120:21: one of `bias`'s contacts of "vss"
+  vss/bias.vss.sd.6: ota_low_offset.stk:120:21: the pin of `vss` where one of `bias`'s contacts of "vss" is strapped to it
+  bias.vss.sd.7: ota_low_offset.stk:120:21: one of `bias`'s contacts of "vss"
+  vss/bias.vss.sd.7: ota_low_offset.stk:120:21: the pin of `vss` where one of `bias`'s contacts of "vss" is strapped to it
+  S@vss.pin: ota_low_offset.stk:121:21: the pin of `vss` where `S` lands on `vss`
+  S@vss: ota_low_offset.stk:121:21: the via where `S` lands on `vss`
+  R@vss.pin: ota_low_offset.stk:122:21: the pin of `vss` where `R` lands on `vss`
+  R@vss: ota_low_offset.stk:122:21: the via where `R` lands on `vss`
+  load1.x.gate.0: ota_low_offset.stk:130:50: one of `load1`'s gate straps of "x"
+  strap.x.load1-load1.gate/load1.x.sd.14.joint: ota_low_offset.stk:130:28: the joint of the diode strap.x.load1-load1.gate beside one of `load1`'s contacts of "x", at its gate straps' height
+  strap.x.load1-load1.gate/load1.x.sd.15.joint: ota_low_offset.stk:130:28: the joint of the diode strap.x.load1-load1.gate beside one of `load1`'s contacts of "x", at its gate straps' height
+  strap.x.load1-load1.gate/load1.x.sd.16.joint: ota_low_offset.stk:130:28: the joint of the diode strap.x.load1-load1.gate beside one of `load1`'s contacts of "x", at its gate straps' height
+  strap.x.load1-load1.gate/load1.x.sd.17.joint: ota_low_offset.stk:130:28: the joint of the diode strap.x.load1-load1.gate beside one of `load1`'s contacts of "x", at its gate straps' height
+  load2.x.gate.0: ota_low_offset.stk:131:50: one of `load2`'s gate straps of "x"
+  strap.x.load2-load2.gate/load2.x.sd.14.joint: ota_low_offset.stk:131:28: the joint of the diode strap.x.load2-load2.gate beside one of `load2`'s contacts of "x", at its gate straps' height
+  strap.x.load2-load2.gate/load2.x.sd.15.joint: ota_low_offset.stk:131:28: the joint of the diode strap.x.load2-load2.gate beside one of `load2`'s contacts of "x", at its gate straps' height
+  strap.x.load2-load2.gate/load2.x.sd.16.joint: ota_low_offset.stk:131:28: the joint of the diode strap.x.load2-load2.gate beside one of `load2`'s contacts of "x", at its gate straps' height
+  strap.x.load2-load2.gate/load2.x.sd.17.joint: ota_low_offset.stk:131:28: the joint of the diode strap.x.load2-load2.gate beside one of `load2`'s contacts of "x", at its gate straps' height
+  bias.ibias.sd.1: ota_low_offset.stk:132:32: one of `bias`'s contacts of "ibias"
   V/vdd_load-vdd: ota_low_offset.stk:10:17: a piece of `V`
   V/vdd2-vdd_load: ota_low_offset.stk:10:17: a piece of `V`
   K/tail2-tail1: ota_low_offset.stk:12:17: a piece of `K`
@@ -1481,103 +1481,103 @@ provenance:
   in_gates.inn.pair1.left.gate/pair1.inn.gate.0.escape: ota_low_offset.stk:65:34: the escape from one of `pair1`'s gate straps of "inn" in its left half to the wire of "inn" on `in_gates`
   in_gates.inp.pair1.right.gate/pair1.inp.gate.3.escape: ota_low_offset.stk:66:34: the escape from one of `pair1`'s gate straps of "inp" in its right half to the wire of "inp" on `in_gates`
   in_gates.inn.pair1.right.gate/pair1.inn.gate.1.escape: ota_low_offset.stk:67:34: the escape from one of `pair1`'s gate straps of "inn" in its right half to the wire of "inn" on `in_gates`
-  x1.x/pair1.x.sd.17.escape: ota_low_offset.stk:70:40: the escape from one of `pair1`'s contacts of "x" to the wire of "x" on `x1`
-  x1.x/pair1.x.sd.18.escape: ota_low_offset.stk:70:40: the escape from one of `pair1`'s contacts of "x" to the wire of "x" on `x1`
-  x1.x/pair1.x.sd.19.escape: ota_low_offset.stk:70:40: the escape from one of `pair1`'s contacts of "x" to the wire of "x" on `x1`
-  x1.x/pair1.x.sd.20.escape: ota_low_offset.stk:70:40: the escape from one of `pair1`'s contacts of "x" to the wire of "x" on `x1`
+  x1.x/pair1.x.sd.17.escape: ota_low_offset.stk:70:51: the escape from one of `pair1`'s contacts of "x" to the wire of "x" on `x1`
+  x1.x/pair1.x.sd.18.escape: ota_low_offset.stk:70:51: the escape from one of `pair1`'s contacts of "x" to the wire of "x" on `x1`
+  x1.x/pair1.x.sd.19.escape: ota_low_offset.stk:70:51: the escape from one of `pair1`'s contacts of "x" to the wire of "x" on `x1`
+  x1.x/pair1.x.sd.20.escape: ota_low_offset.stk:70:51: the escape from one of `pair1`'s contacts of "x" to the wire of "x" on `x1`
   x1.x/pair1.x.sd.17-pair1.x.sd.18: ota_low_offset.stk:70:29: a piece of the wire of "x" on `x1`
   x1.x/pair1.x.sd.18-pair1.x.sd.19: ota_low_offset.stk:70:29: a piece of the wire of "x" on `x1`
   x1.x/pair1.x.sd.19-pair1.x.sd.20: ota_low_offset.stk:70:29: a piece of the wire of "x" on `x1`
-  out1.out/pair1.out.sd.4.escape: ota_low_offset.stk:71:44: the escape from one of `pair1`'s contacts of "out" to the wire of "out" on `out1`
-  out1.out/pair1.out.sd.5.escape: ota_low_offset.stk:71:44: the escape from one of `pair1`'s contacts of "out" to the wire of "out" on `out1`
-  out1.out/pair1.out.sd.6.escape: ota_low_offset.stk:71:44: the escape from one of `pair1`'s contacts of "out" to the wire of "out" on `out1`
-  out1.out/pair1.out.sd.7.escape: ota_low_offset.stk:71:44: the escape from one of `pair1`'s contacts of "out" to the wire of "out" on `out1`
+  out1.out/pair1.out.sd.4.escape: ota_low_offset.stk:71:57: the escape from one of `pair1`'s contacts of "out" to the wire of "out" on `out1`
+  out1.out/pair1.out.sd.5.escape: ota_low_offset.stk:71:57: the escape from one of `pair1`'s contacts of "out" to the wire of "out" on `out1`
+  out1.out/pair1.out.sd.6.escape: ota_low_offset.stk:71:57: the escape from one of `pair1`'s contacts of "out" to the wire of "out" on `out1`
+  out1.out/pair1.out.sd.7.escape: ota_low_offset.stk:71:57: the escape from one of `pair1`'s contacts of "out" to the wire of "out" on `out1`
   out1.out/pair1.out.sd.4-pair1.out.sd.5: ota_low_offset.stk:71:31: a piece of the wire of "out" on `out1`
   out1.out/pair1.out.sd.5-pair1.out.sd.6: ota_low_offset.stk:71:31: a piece of the wire of "out" on `out1`
   out1.out/pair1.out.sd.6-pair1.out.sd.7: ota_low_offset.stk:71:31: a piece of the wire of "out" on `out1`
-  tail1.tail/pair1.tail.sd.8.escape: ota_low_offset.stk:72:46: the escape from one of `pair1`'s contacts of "tail" to the wire of "tail" on `tail1`
-  tail1.tail/pair1.tail.sd.9.escape: ota_low_offset.stk:72:46: the escape from one of `pair1`'s contacts of "tail" to the wire of "tail" on `tail1`
-  tail1.tail/pair1.tail.sd.10.escape: ota_low_offset.stk:72:46: the escape from one of `pair1`'s contacts of "tail" to the wire of "tail" on `tail1`
-  tail1.tail/pair1.tail.sd.11.escape: ota_low_offset.stk:72:46: the escape from one of `pair1`'s contacts of "tail" to the wire of "tail" on `tail1`
-  tail1.tail/pair1.tail.sd.12.escape: ota_low_offset.stk:72:46: the escape from one of `pair1`'s contacts of "tail" to the wire of "tail" on `tail1`
-  tail1.tail/pair1.tail.sd.13.escape: ota_low_offset.stk:72:46: the escape from one of `pair1`'s contacts of "tail" to the wire of "tail" on `tail1`
-  tail1.tail/pair1.tail.sd.14.escape: ota_low_offset.stk:72:46: the escape from one of `pair1`'s contacts of "tail" to the wire of "tail" on `tail1`
-  tail1.tail/pair1.tail.sd.15.escape: ota_low_offset.stk:72:46: the escape from one of `pair1`'s contacts of "tail" to the wire of "tail" on `tail1`
-  tail1.tail/pair1.tail.sd.16.escape: ota_low_offset.stk:72:46: the escape from one of `pair1`'s contacts of "tail" to the wire of "tail" on `tail1`
-  tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9: ota_low_offset.stk:72:32: a piece of the wire of "tail" on `tail1`
-  tail1.tail/pair1.tail.sd.9-pair1.tail.sd.10: ota_low_offset.stk:72:32: a piece of the wire of "tail" on `tail1`
-  tail1.tail/pair1.tail.sd.10-pair1.tail.sd.11: ota_low_offset.stk:72:32: a piece of the wire of "tail" on `tail1`
-  tail1.tail/pair1.tail.sd.11-pair1.tail.sd.12: ota_low_offset.stk:72:32: a piece of the wire of "tail" on `tail1`
-  tail1.tail/pair1.tail.sd.12-pair1.tail.sd.13: ota_low_offset.stk:72:32: a piece of the wire of "tail" on `tail1`
-  tail1.tail/pair1.tail.sd.13-pair1.tail.sd.14: ota_low_offset.stk:72:32: a piece of the wire of "tail" on `tail1`
-  tail1.tail/pair1.tail.sd.14-pair1.tail.sd.15: ota_low_offset.stk:72:32: a piece of the wire of "tail" on `tail1`
-  tail1.tail/pair1.tail.sd.15-pair1.tail.sd.16: ota_low_offset.stk:72:32: a piece of the wire of "tail" on `tail1`
-  feed1.inp/pair2.inp.gate.2.escape: ota_low_offset.stk:75:36: the escape from one of `pair2`'s gate straps of "inp" in its left half to the wire of "inp" on `feed1`
-  feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:75:21: a piece of the wire of "inp" on `feed1`
-  feed1.inn/pair2.inn.gate.1.escape: ota_low_offset.stk:76:33: the escape from one of `pair2`'s gate straps of "inn" in its right half to the wire of "inn" on `feed1`
-  feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:76:21: a piece of the wire of "inn" on `feed1`
-  feed2.inn/pair2.inn.gate.0.escape: ota_low_offset.stk:79:33: the escape from one of `pair2`'s gate straps of "inn" in its left half to the wire of "inn" on `feed2`
-  feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:79:21: a piece of the wire of "inn" on `feed2`
-  feed2.inp/pair2.inp.gate.3.escape: ota_low_offset.stk:80:36: the escape from one of `pair2`'s gate straps of "inp" in its right half to the wire of "inp" on `feed2`
-  feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:80:21: a piece of the wire of "inp" on `feed2`
-  out2.out/pair2.out.sd.4.escape: ota_low_offset.stk:83:44: the escape from one of `pair2`'s contacts of "out" to the wire of "out" on `out2`
-  out2.out/pair2.out.sd.5.escape: ota_low_offset.stk:83:44: the escape from one of `pair2`'s contacts of "out" to the wire of "out" on `out2`
-  out2.out/pair2.out.sd.6.escape: ota_low_offset.stk:83:44: the escape from one of `pair2`'s contacts of "out" to the wire of "out" on `out2`
-  out2.out/pair2.out.sd.7.escape: ota_low_offset.stk:83:44: the escape from one of `pair2`'s contacts of "out" to the wire of "out" on `out2`
-  out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:83:31: a piece of the wire of "out" on `out2`
-  out2.out/pair2.out.sd.5-pair2.out.sd.6: ota_low_offset.stk:83:31: a piece of the wire of "out" on `out2`
-  out2.out/pair2.out.sd.6-pair2.out.sd.7: ota_low_offset.stk:83:31: a piece of the wire of "out" on `out2`
-  x2.x/pair2.x.sd.17.escape: ota_low_offset.stk:84:40: the escape from one of `pair2`'s contacts of "x" to the wire of "x" on `x2`
-  x2.x/pair2.x.sd.18.escape: ota_low_offset.stk:84:40: the escape from one of `pair2`'s contacts of "x" to the wire of "x" on `x2`
-  x2.x/pair2.x.sd.19.escape: ota_low_offset.stk:84:40: the escape from one of `pair2`'s contacts of "x" to the wire of "x" on `x2`
-  x2.x/pair2.x.sd.20.escape: ota_low_offset.stk:84:40: the escape from one of `pair2`'s contacts of "x" to the wire of "x" on `x2`
-  x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:84:29: a piece of the wire of "x" on `x2`
-  x2.x/pair2.x.sd.18-pair2.x.sd.19: ota_low_offset.stk:84:29: a piece of the wire of "x" on `x2`
-  x2.x/pair2.x.sd.19-pair2.x.sd.20: ota_low_offset.stk:84:29: a piece of the wire of "x" on `x2`
-  tail2.tail/pair2.tail.sd.8.escape: ota_low_offset.stk:85:46: the escape from one of `pair2`'s contacts of "tail" to the wire of "tail" on `tail2`
-  tail2.tail/pair2.tail.sd.9.escape: ota_low_offset.stk:85:46: the escape from one of `pair2`'s contacts of "tail" to the wire of "tail" on `tail2`
-  tail2.tail/pair2.tail.sd.10.escape: ota_low_offset.stk:85:46: the escape from one of `pair2`'s contacts of "tail" to the wire of "tail" on `tail2`
-  tail2.tail/pair2.tail.sd.11.escape: ota_low_offset.stk:85:46: the escape from one of `pair2`'s contacts of "tail" to the wire of "tail" on `tail2`
-  tail2.tail/pair2.tail.sd.12.escape: ota_low_offset.stk:85:46: the escape from one of `pair2`'s contacts of "tail" to the wire of "tail" on `tail2`
-  tail2.tail/pair2.tail.sd.13.escape: ota_low_offset.stk:85:46: the escape from one of `pair2`'s contacts of "tail" to the wire of "tail" on `tail2`
-  tail2.tail/pair2.tail.sd.14.escape: ota_low_offset.stk:85:46: the escape from one of `pair2`'s contacts of "tail" to the wire of "tail" on `tail2`
-  tail2.tail/pair2.tail.sd.15.escape: ota_low_offset.stk:85:46: the escape from one of `pair2`'s contacts of "tail" to the wire of "tail" on `tail2`
-  tail2.tail/pair2.tail.sd.16.escape: ota_low_offset.stk:85:46: the escape from one of `pair2`'s contacts of "tail" to the wire of "tail" on `tail2`
-  tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:85:32: a piece of the wire of "tail" on `tail2`
-  tail2.tail/pair2.tail.sd.9-pair2.tail.sd.10: ota_low_offset.stk:85:32: a piece of the wire of "tail" on `tail2`
-  tail2.tail/pair2.tail.sd.10-pair2.tail.sd.11: ota_low_offset.stk:85:32: a piece of the wire of "tail" on `tail2`
-  tail2.tail/pair2.tail.sd.11-pair2.tail.sd.12: ota_low_offset.stk:85:32: a piece of the wire of "tail" on `tail2`
-  tail2.tail/pair2.tail.sd.12-pair2.tail.sd.13: ota_low_offset.stk:85:32: a piece of the wire of "tail" on `tail2`
-  tail2.tail/pair2.tail.sd.13-pair2.tail.sd.14: ota_low_offset.stk:85:32: a piece of the wire of "tail" on `tail2`
-  tail2.tail/pair2.tail.sd.14-pair2.tail.sd.15: ota_low_offset.stk:85:32: a piece of the wire of "tail" on `tail2`
-  tail2.tail/pair2.tail.sd.15-pair2.tail.sd.16: ota_low_offset.stk:85:32: a piece of the wire of "tail" on `tail2`
-  t_ibias.ibias/bias.ibias.gate.0.escape: ota_low_offset.stk:93:33: the escape from one of `bias`'s gate straps of "ibias" to the wire of "ibias" on `t_ibias`
-  t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:90:29: a piece of the wire of "ibias" on `t_ibias`
-  t_ibias.ibias/bias.ibias.gate.0-right: ota_low_offset.stk:90:29: a piece of the wire of "ibias" on `t_ibias`
-  t_tail_bias.tail/bias.tail.sd.2.escape: ota_low_offset.stk:102:65: the escape from one of `bias`'s contacts of "tail" to the wire of "tail" on `t_tail_bias`
-  t_tail_bias.tail/bias.tail.sd.3.escape: ota_low_offset.stk:102:65: the escape from one of `bias`'s contacts of "tail" to the wire of "tail" on `t_tail_bias`
-  t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:102:51: a piece of the wire of "tail" on `t_tail_bias`
-  vss/bias.vss.sd.4.strap: ota_low_offset.stk:108:21: the strap on m1 from one of `bias`'s contacts of "vss" to `vss`
-  vss/bias.vss.sd.5.strap: ota_low_offset.stk:108:21: the strap on m1 from one of `bias`'s contacts of "vss" to `vss`
-  vss/bias.vss.sd.6.strap: ota_low_offset.stk:108:21: the strap on m1 from one of `bias`'s contacts of "vss" to `vss`
-  vss/bias.vss.sd.7.strap: ota_low_offset.stk:108:21: the strap on m1 from one of `bias`'s contacts of "vss" to `vss`
-  strap.x.load1-load1.gate/load1.x.sd.14: ota_low_offset.stk:118:28: the diode strap.x.load1-load1.gate's strap from one of `load1`'s contacts of "x" to its gate straps
-  strap.x.load1-load1.gate/load1.x.sd.15: ota_low_offset.stk:118:28: the diode strap.x.load1-load1.gate's strap from one of `load1`'s contacts of "x" to its gate straps
-  strap.x.load1-load1.gate/load1.x.sd.16: ota_low_offset.stk:118:28: the diode strap.x.load1-load1.gate's strap from one of `load1`'s contacts of "x" to its gate straps
-  strap.x.load1-load1.gate/load1.x.sd.17: ota_low_offset.stk:118:28: the diode strap.x.load1-load1.gate's strap from one of `load1`'s contacts of "x" to its gate straps
-  strap.x.load1-load1.gate/load1.x.sd.14-load1.x.sd.15: ota_low_offset.stk:118:17: a piece of the diode strap.x.load1-load1.gate's bus
-  strap.x.load1-load1.gate/load1.x.sd.15-load1.x.gate.0: ota_low_offset.stk:118:17: a piece of the diode strap.x.load1-load1.gate's bus
-  strap.x.load1-load1.gate/load1.x.gate.0-load1.x.sd.16: ota_low_offset.stk:118:17: a piece of the diode strap.x.load1-load1.gate's bus
-  strap.x.load1-load1.gate/load1.x.sd.16-load1.x.sd.17: ota_low_offset.stk:118:17: a piece of the diode strap.x.load1-load1.gate's bus
-  strap.x.load2-load2.gate/load2.x.sd.14: ota_low_offset.stk:119:28: the diode strap.x.load2-load2.gate's strap from one of `load2`'s contacts of "x" to its gate straps
-  strap.x.load2-load2.gate/load2.x.sd.15: ota_low_offset.stk:119:28: the diode strap.x.load2-load2.gate's strap from one of `load2`'s contacts of "x" to its gate straps
-  strap.x.load2-load2.gate/load2.x.sd.16: ota_low_offset.stk:119:28: the diode strap.x.load2-load2.gate's strap from one of `load2`'s contacts of "x" to its gate straps
-  strap.x.load2-load2.gate/load2.x.sd.17: ota_low_offset.stk:119:28: the diode strap.x.load2-load2.gate's strap from one of `load2`'s contacts of "x" to its gate straps
-  strap.x.load2-load2.gate/load2.x.sd.14-load2.x.sd.15: ota_low_offset.stk:119:17: a piece of the diode strap.x.load2-load2.gate's bus
-  strap.x.load2-load2.gate/load2.x.sd.15-load2.x.gate.0: ota_low_offset.stk:119:17: a piece of the diode strap.x.load2-load2.gate's bus
-  strap.x.load2-load2.gate/load2.x.gate.0-load2.x.sd.16: ota_low_offset.stk:119:17: a piece of the diode strap.x.load2-load2.gate's bus
-  strap.x.load2-load2.gate/load2.x.sd.16-load2.x.sd.17: ota_low_offset.stk:119:17: a piece of the diode strap.x.load2-load2.gate's bus
-  strap.ibias.bias-bias.gate/bias.ibias.sd.1: ota_low_offset.stk:120:32: the diode strap.ibias.bias-bias.gate's strap from one of `bias`'s contacts of "ibias" to its gate straps
+  tail1.tail/pair1.tail.sd.8.escape: ota_low_offset.stk:76:43: the escape from one of `pair1`'s contacts of "tail" in its left half to the wire of "tail" on `tail1`
+  tail1.tail/pair1.tail.sd.9.escape: ota_low_offset.stk:77:29: the escape from one of `pair1`'s contacts of "tail" in its left half to the wire of "tail" on `tail1`
+  tail1.tail/pair1.tail.sd.10.escape: ota_low_offset.stk:77:29: the escape from one of `pair1`'s contacts of "tail" in its left half to the wire of "tail" on `tail1`
+  tail1.tail/pair1.tail.sd.11.escape: ota_low_offset.stk:77:29: the escape from one of `pair1`'s contacts of "tail" in its left half to the wire of "tail" on `tail1`
+  tail1.tail/pair1.tail.sd.12.escape: ota_low_offset.stk:77:29: the escape from one of `pair1`'s contacts of "tail" in its left half to the wire of "tail" on `tail1`
+  tail1.tail/pair1.tail.sd.13.escape: ota_low_offset.stk:78:29: the escape from one of `pair1`'s contacts of "tail" in its right half to the wire of "tail" on `tail1`
+  tail1.tail/pair1.tail.sd.14.escape: ota_low_offset.stk:78:29: the escape from one of `pair1`'s contacts of "tail" in its right half to the wire of "tail" on `tail1`
+  tail1.tail/pair1.tail.sd.15.escape: ota_low_offset.stk:78:29: the escape from one of `pair1`'s contacts of "tail" in its right half to the wire of "tail" on `tail1`
+  tail1.tail/pair1.tail.sd.16.escape: ota_low_offset.stk:79:44: the escape from one of `pair1`'s contacts of "tail" in its right half to the wire of "tail" on `tail1`
+  tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9: ota_low_offset.stk:73:21: a piece of the wire of "tail" on `tail1`
+  tail1.tail/pair1.tail.sd.9-pair1.tail.sd.10: ota_low_offset.stk:73:21: a piece of the wire of "tail" on `tail1`
+  tail1.tail/pair1.tail.sd.10-pair1.tail.sd.11: ota_low_offset.stk:73:21: a piece of the wire of "tail" on `tail1`
+  tail1.tail/pair1.tail.sd.11-pair1.tail.sd.12: ota_low_offset.stk:73:21: a piece of the wire of "tail" on `tail1`
+  tail1.tail/pair1.tail.sd.12-pair1.tail.sd.13: ota_low_offset.stk:73:21: a piece of the wire of "tail" on `tail1`
+  tail1.tail/pair1.tail.sd.13-pair1.tail.sd.14: ota_low_offset.stk:73:21: a piece of the wire of "tail" on `tail1`
+  tail1.tail/pair1.tail.sd.14-pair1.tail.sd.15: ota_low_offset.stk:73:21: a piece of the wire of "tail" on `tail1`
+  tail1.tail/pair1.tail.sd.15-pair1.tail.sd.16: ota_low_offset.stk:73:21: a piece of the wire of "tail" on `tail1`
+  feed1.inp/pair2.inp.gate.2.escape: ota_low_offset.stk:87:36: the escape from one of `pair2`'s gate straps of "inp" in its left half to the wire of "inp" on `feed1`
+  feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:87:21: a piece of the wire of "inp" on `feed1`
+  feed1.inn/pair2.inn.gate.1.escape: ota_low_offset.stk:88:33: the escape from one of `pair2`'s gate straps of "inn" in its right half to the wire of "inn" on `feed1`
+  feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:88:21: a piece of the wire of "inn" on `feed1`
+  feed2.inn/pair2.inn.gate.0.escape: ota_low_offset.stk:91:33: the escape from one of `pair2`'s gate straps of "inn" in its left half to the wire of "inn" on `feed2`
+  feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:91:21: a piece of the wire of "inn" on `feed2`
+  feed2.inp/pair2.inp.gate.3.escape: ota_low_offset.stk:92:36: the escape from one of `pair2`'s gate straps of "inp" in its right half to the wire of "inp" on `feed2`
+  feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:92:21: a piece of the wire of "inp" on `feed2`
+  out2.out/pair2.out.sd.4.escape: ota_low_offset.stk:95:44: the escape from one of `pair2`'s contacts of "out" to the wire of "out" on `out2`
+  out2.out/pair2.out.sd.5.escape: ota_low_offset.stk:95:44: the escape from one of `pair2`'s contacts of "out" to the wire of "out" on `out2`
+  out2.out/pair2.out.sd.6.escape: ota_low_offset.stk:95:44: the escape from one of `pair2`'s contacts of "out" to the wire of "out" on `out2`
+  out2.out/pair2.out.sd.7.escape: ota_low_offset.stk:95:44: the escape from one of `pair2`'s contacts of "out" to the wire of "out" on `out2`
+  out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:95:31: a piece of the wire of "out" on `out2`
+  out2.out/pair2.out.sd.5-pair2.out.sd.6: ota_low_offset.stk:95:31: a piece of the wire of "out" on `out2`
+  out2.out/pair2.out.sd.6-pair2.out.sd.7: ota_low_offset.stk:95:31: a piece of the wire of "out" on `out2`
+  x2.x/pair2.x.sd.17.escape: ota_low_offset.stk:96:40: the escape from one of `pair2`'s contacts of "x" to the wire of "x" on `x2`
+  x2.x/pair2.x.sd.18.escape: ota_low_offset.stk:96:40: the escape from one of `pair2`'s contacts of "x" to the wire of "x" on `x2`
+  x2.x/pair2.x.sd.19.escape: ota_low_offset.stk:96:40: the escape from one of `pair2`'s contacts of "x" to the wire of "x" on `x2`
+  x2.x/pair2.x.sd.20.escape: ota_low_offset.stk:96:40: the escape from one of `pair2`'s contacts of "x" to the wire of "x" on `x2`
+  x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:96:29: a piece of the wire of "x" on `x2`
+  x2.x/pair2.x.sd.18-pair2.x.sd.19: ota_low_offset.stk:96:29: a piece of the wire of "x" on `x2`
+  x2.x/pair2.x.sd.19-pair2.x.sd.20: ota_low_offset.stk:96:29: a piece of the wire of "x" on `x2`
+  tail2.tail/pair2.tail.sd.8.escape: ota_low_offset.stk:97:46: the escape from one of `pair2`'s contacts of "tail" to the wire of "tail" on `tail2`
+  tail2.tail/pair2.tail.sd.9.escape: ota_low_offset.stk:97:46: the escape from one of `pair2`'s contacts of "tail" to the wire of "tail" on `tail2`
+  tail2.tail/pair2.tail.sd.10.escape: ota_low_offset.stk:97:46: the escape from one of `pair2`'s contacts of "tail" to the wire of "tail" on `tail2`
+  tail2.tail/pair2.tail.sd.11.escape: ota_low_offset.stk:97:46: the escape from one of `pair2`'s contacts of "tail" to the wire of "tail" on `tail2`
+  tail2.tail/pair2.tail.sd.12.escape: ota_low_offset.stk:97:46: the escape from one of `pair2`'s contacts of "tail" to the wire of "tail" on `tail2`
+  tail2.tail/pair2.tail.sd.13.escape: ota_low_offset.stk:97:46: the escape from one of `pair2`'s contacts of "tail" to the wire of "tail" on `tail2`
+  tail2.tail/pair2.tail.sd.14.escape: ota_low_offset.stk:97:46: the escape from one of `pair2`'s contacts of "tail" to the wire of "tail" on `tail2`
+  tail2.tail/pair2.tail.sd.15.escape: ota_low_offset.stk:97:46: the escape from one of `pair2`'s contacts of "tail" to the wire of "tail" on `tail2`
+  tail2.tail/pair2.tail.sd.16.escape: ota_low_offset.stk:97:46: the escape from one of `pair2`'s contacts of "tail" to the wire of "tail" on `tail2`
+  tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:97:32: a piece of the wire of "tail" on `tail2`
+  tail2.tail/pair2.tail.sd.9-pair2.tail.sd.10: ota_low_offset.stk:97:32: a piece of the wire of "tail" on `tail2`
+  tail2.tail/pair2.tail.sd.10-pair2.tail.sd.11: ota_low_offset.stk:97:32: a piece of the wire of "tail" on `tail2`
+  tail2.tail/pair2.tail.sd.11-pair2.tail.sd.12: ota_low_offset.stk:97:32: a piece of the wire of "tail" on `tail2`
+  tail2.tail/pair2.tail.sd.12-pair2.tail.sd.13: ota_low_offset.stk:97:32: a piece of the wire of "tail" on `tail2`
+  tail2.tail/pair2.tail.sd.13-pair2.tail.sd.14: ota_low_offset.stk:97:32: a piece of the wire of "tail" on `tail2`
+  tail2.tail/pair2.tail.sd.14-pair2.tail.sd.15: ota_low_offset.stk:97:32: a piece of the wire of "tail" on `tail2`
+  tail2.tail/pair2.tail.sd.15-pair2.tail.sd.16: ota_low_offset.stk:97:32: a piece of the wire of "tail" on `tail2`
+  t_ibias.ibias/bias.ibias.gate.0.escape: ota_low_offset.stk:105:33: the escape from one of `bias`'s gate straps of "ibias" to the wire of "ibias" on `t_ibias`
+  t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:102:29: a piece of the wire of "ibias" on `t_ibias`
+  t_ibias.ibias/bias.ibias.gate.0-right: ota_low_offset.stk:102:29: a piece of the wire of "ibias" on `t_ibias`
+  t_tail_bias.tail/bias.tail.sd.2.escape: ota_low_offset.stk:114:65: the escape from one of `bias`'s contacts of "tail" to the wire of "tail" on `t_tail_bias`
+  t_tail_bias.tail/bias.tail.sd.3.escape: ota_low_offset.stk:114:65: the escape from one of `bias`'s contacts of "tail" to the wire of "tail" on `t_tail_bias`
+  t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:114:51: a piece of the wire of "tail" on `t_tail_bias`
+  vss/bias.vss.sd.4.strap: ota_low_offset.stk:120:21: the strap on m1 from one of `bias`'s contacts of "vss" to `vss`
+  vss/bias.vss.sd.5.strap: ota_low_offset.stk:120:21: the strap on m1 from one of `bias`'s contacts of "vss" to `vss`
+  vss/bias.vss.sd.6.strap: ota_low_offset.stk:120:21: the strap on m1 from one of `bias`'s contacts of "vss" to `vss`
+  vss/bias.vss.sd.7.strap: ota_low_offset.stk:120:21: the strap on m1 from one of `bias`'s contacts of "vss" to `vss`
+  strap.x.load1-load1.gate/load1.x.sd.14: ota_low_offset.stk:130:28: the diode strap.x.load1-load1.gate's strap from one of `load1`'s contacts of "x" to its gate straps
+  strap.x.load1-load1.gate/load1.x.sd.15: ota_low_offset.stk:130:28: the diode strap.x.load1-load1.gate's strap from one of `load1`'s contacts of "x" to its gate straps
+  strap.x.load1-load1.gate/load1.x.sd.16: ota_low_offset.stk:130:28: the diode strap.x.load1-load1.gate's strap from one of `load1`'s contacts of "x" to its gate straps
+  strap.x.load1-load1.gate/load1.x.sd.17: ota_low_offset.stk:130:28: the diode strap.x.load1-load1.gate's strap from one of `load1`'s contacts of "x" to its gate straps
+  strap.x.load1-load1.gate/load1.x.sd.14-load1.x.sd.15: ota_low_offset.stk:130:17: a piece of the diode strap.x.load1-load1.gate's bus
+  strap.x.load1-load1.gate/load1.x.sd.15-load1.x.gate.0: ota_low_offset.stk:130:17: a piece of the diode strap.x.load1-load1.gate's bus
+  strap.x.load1-load1.gate/load1.x.gate.0-load1.x.sd.16: ota_low_offset.stk:130:17: a piece of the diode strap.x.load1-load1.gate's bus
+  strap.x.load1-load1.gate/load1.x.sd.16-load1.x.sd.17: ota_low_offset.stk:130:17: a piece of the diode strap.x.load1-load1.gate's bus
+  strap.x.load2-load2.gate/load2.x.sd.14: ota_low_offset.stk:131:28: the diode strap.x.load2-load2.gate's strap from one of `load2`'s contacts of "x" to its gate straps
+  strap.x.load2-load2.gate/load2.x.sd.15: ota_low_offset.stk:131:28: the diode strap.x.load2-load2.gate's strap from one of `load2`'s contacts of "x" to its gate straps
+  strap.x.load2-load2.gate/load2.x.sd.16: ota_low_offset.stk:131:28: the diode strap.x.load2-load2.gate's strap from one of `load2`'s contacts of "x" to its gate straps
+  strap.x.load2-load2.gate/load2.x.sd.17: ota_low_offset.stk:131:28: the diode strap.x.load2-load2.gate's strap from one of `load2`'s contacts of "x" to its gate straps
+  strap.x.load2-load2.gate/load2.x.sd.14-load2.x.sd.15: ota_low_offset.stk:131:17: a piece of the diode strap.x.load2-load2.gate's bus
+  strap.x.load2-load2.gate/load2.x.sd.15-load2.x.gate.0: ota_low_offset.stk:131:17: a piece of the diode strap.x.load2-load2.gate's bus
+  strap.x.load2-load2.gate/load2.x.gate.0-load2.x.sd.16: ota_low_offset.stk:131:17: a piece of the diode strap.x.load2-load2.gate's bus
+  strap.x.load2-load2.gate/load2.x.sd.16-load2.x.sd.17: ota_low_offset.stk:131:17: a piece of the diode strap.x.load2-load2.gate's bus
+  strap.ibias.bias-bias.gate/bias.ibias.sd.1: ota_low_offset.stk:132:32: the diode strap.ibias.bias-bias.gate's strap from one of `bias`'s contacts of "ibias" to its gate straps
   out_top.out/load1.out.sd.1: ota_low_offset.stk:40:47: the access from the wire of "out" on `out_top` to one of `load1`'s contacts of "out"
   out_top.out/load1.out.sd.2: ota_low_offset.stk:40:47: the access from the wire of "out" on `out_top` to one of `load1`'s contacts of "out"
   out_top.out/load1.out.sd.3: ota_low_offset.stk:40:47: the access from the wire of "out" on `out_top` to one of `load1`'s contacts of "out"
@@ -1598,47 +1598,47 @@ provenance:
   in_gates.inn.pair1.left.gate/pair1.inn.gate.0: ota_low_offset.stk:65:34: the access from the wire of "inn" on `in_gates` to one of `pair1`'s gate straps of "inn" in its left half
   in_gates.inp.pair1.right.gate/pair1.inp.gate.3: ota_low_offset.stk:66:34: the access from the wire of "inp" on `in_gates` to one of `pair1`'s gate straps of "inp" in its right half
   in_gates.inn.pair1.right.gate/pair1.inn.gate.1: ota_low_offset.stk:67:34: the access from the wire of "inn" on `in_gates` to one of `pair1`'s gate straps of "inn" in its right half
-  x1.x/pair1.x.sd.17: ota_low_offset.stk:70:40: the access from the wire of "x" on `x1` to one of `pair1`'s contacts of "x"
-  x1.x/pair1.x.sd.18: ota_low_offset.stk:70:40: the access from the wire of "x" on `x1` to one of `pair1`'s contacts of "x"
-  x1.x/pair1.x.sd.19: ota_low_offset.stk:70:40: the access from the wire of "x" on `x1` to one of `pair1`'s contacts of "x"
-  x1.x/pair1.x.sd.20: ota_low_offset.stk:70:40: the access from the wire of "x" on `x1` to one of `pair1`'s contacts of "x"
-  out1.out/pair1.out.sd.4: ota_low_offset.stk:71:44: the access from the wire of "out" on `out1` to one of `pair1`'s contacts of "out"
-  out1.out/pair1.out.sd.5: ota_low_offset.stk:71:44: the access from the wire of "out" on `out1` to one of `pair1`'s contacts of "out"
-  out1.out/pair1.out.sd.6: ota_low_offset.stk:71:44: the access from the wire of "out" on `out1` to one of `pair1`'s contacts of "out"
-  out1.out/pair1.out.sd.7: ota_low_offset.stk:71:44: the access from the wire of "out" on `out1` to one of `pair1`'s contacts of "out"
-  tail1.tail/pair1.tail.sd.8: ota_low_offset.stk:72:46: the access from the wire of "tail" on `tail1` to one of `pair1`'s contacts of "tail"
-  tail1.tail/pair1.tail.sd.9: ota_low_offset.stk:72:46: the access from the wire of "tail" on `tail1` to one of `pair1`'s contacts of "tail"
-  tail1.tail/pair1.tail.sd.10: ota_low_offset.stk:72:46: the access from the wire of "tail" on `tail1` to one of `pair1`'s contacts of "tail"
-  tail1.tail/pair1.tail.sd.11: ota_low_offset.stk:72:46: the access from the wire of "tail" on `tail1` to one of `pair1`'s contacts of "tail"
-  tail1.tail/pair1.tail.sd.12: ota_low_offset.stk:72:46: the access from the wire of "tail" on `tail1` to one of `pair1`'s contacts of "tail"
-  tail1.tail/pair1.tail.sd.13: ota_low_offset.stk:72:46: the access from the wire of "tail" on `tail1` to one of `pair1`'s contacts of "tail"
-  tail1.tail/pair1.tail.sd.14: ota_low_offset.stk:72:46: the access from the wire of "tail" on `tail1` to one of `pair1`'s contacts of "tail"
-  tail1.tail/pair1.tail.sd.15: ota_low_offset.stk:72:46: the access from the wire of "tail" on `tail1` to one of `pair1`'s contacts of "tail"
-  tail1.tail/pair1.tail.sd.16: ota_low_offset.stk:72:46: the access from the wire of "tail" on `tail1` to one of `pair1`'s contacts of "tail"
-  feed1.inp/pair2.inp.gate.2: ota_low_offset.stk:75:36: the access from the wire of "inp" on `feed1` to one of `pair2`'s gate straps of "inp" in its left half
-  feed1.inn/pair2.inn.gate.1: ota_low_offset.stk:76:33: the access from the wire of "inn" on `feed1` to one of `pair2`'s gate straps of "inn" in its right half
-  feed2.inn/pair2.inn.gate.0: ota_low_offset.stk:79:33: the access from the wire of "inn" on `feed2` to one of `pair2`'s gate straps of "inn" in its left half
-  feed2.inp/pair2.inp.gate.3: ota_low_offset.stk:80:36: the access from the wire of "inp" on `feed2` to one of `pair2`'s gate straps of "inp" in its right half
-  out2.out/pair2.out.sd.4: ota_low_offset.stk:83:44: the access from the wire of "out" on `out2` to one of `pair2`'s contacts of "out"
-  out2.out/pair2.out.sd.5: ota_low_offset.stk:83:44: the access from the wire of "out" on `out2` to one of `pair2`'s contacts of "out"
-  out2.out/pair2.out.sd.6: ota_low_offset.stk:83:44: the access from the wire of "out" on `out2` to one of `pair2`'s contacts of "out"
-  out2.out/pair2.out.sd.7: ota_low_offset.stk:83:44: the access from the wire of "out" on `out2` to one of `pair2`'s contacts of "out"
-  x2.x/pair2.x.sd.17: ota_low_offset.stk:84:40: the access from the wire of "x" on `x2` to one of `pair2`'s contacts of "x"
-  x2.x/pair2.x.sd.18: ota_low_offset.stk:84:40: the access from the wire of "x" on `x2` to one of `pair2`'s contacts of "x"
-  x2.x/pair2.x.sd.19: ota_low_offset.stk:84:40: the access from the wire of "x" on `x2` to one of `pair2`'s contacts of "x"
-  x2.x/pair2.x.sd.20: ota_low_offset.stk:84:40: the access from the wire of "x" on `x2` to one of `pair2`'s contacts of "x"
-  tail2.tail/pair2.tail.sd.8: ota_low_offset.stk:85:46: the access from the wire of "tail" on `tail2` to one of `pair2`'s contacts of "tail"
-  tail2.tail/pair2.tail.sd.9: ota_low_offset.stk:85:46: the access from the wire of "tail" on `tail2` to one of `pair2`'s contacts of "tail"
-  tail2.tail/pair2.tail.sd.10: ota_low_offset.stk:85:46: the access from the wire of "tail" on `tail2` to one of `pair2`'s contacts of "tail"
-  tail2.tail/pair2.tail.sd.11: ota_low_offset.stk:85:46: the access from the wire of "tail" on `tail2` to one of `pair2`'s contacts of "tail"
-  tail2.tail/pair2.tail.sd.12: ota_low_offset.stk:85:46: the access from the wire of "tail" on `tail2` to one of `pair2`'s contacts of "tail"
-  tail2.tail/pair2.tail.sd.13: ota_low_offset.stk:85:46: the access from the wire of "tail" on `tail2` to one of `pair2`'s contacts of "tail"
-  tail2.tail/pair2.tail.sd.14: ota_low_offset.stk:85:46: the access from the wire of "tail" on `tail2` to one of `pair2`'s contacts of "tail"
-  tail2.tail/pair2.tail.sd.15: ota_low_offset.stk:85:46: the access from the wire of "tail" on `tail2` to one of `pair2`'s contacts of "tail"
-  tail2.tail/pair2.tail.sd.16: ota_low_offset.stk:85:46: the access from the wire of "tail" on `tail2` to one of `pair2`'s contacts of "tail"
-  t_ibias.ibias/bias.ibias.gate.0: ota_low_offset.stk:93:33: the access from the wire of "ibias" on `t_ibias` to one of `bias`'s gate straps of "ibias"
-  t_tail_bias.tail/bias.tail.sd.2: ota_low_offset.stk:102:65: the access from the wire of "tail" on `t_tail_bias` to one of `bias`'s contacts of "tail"
-  t_tail_bias.tail/bias.tail.sd.3: ota_low_offset.stk:102:65: the access from the wire of "tail" on `t_tail_bias` to one of `bias`'s contacts of "tail"
+  x1.x/pair1.x.sd.17: ota_low_offset.stk:70:51: the access from the wire of "x" on `x1` to one of `pair1`'s contacts of "x"
+  x1.x/pair1.x.sd.18: ota_low_offset.stk:70:51: the access from the wire of "x" on `x1` to one of `pair1`'s contacts of "x"
+  x1.x/pair1.x.sd.19: ota_low_offset.stk:70:51: the access from the wire of "x" on `x1` to one of `pair1`'s contacts of "x"
+  x1.x/pair1.x.sd.20: ota_low_offset.stk:70:51: the access from the wire of "x" on `x1` to one of `pair1`'s contacts of "x"
+  out1.out/pair1.out.sd.4: ota_low_offset.stk:71:57: the access from the wire of "out" on `out1` to one of `pair1`'s contacts of "out"
+  out1.out/pair1.out.sd.5: ota_low_offset.stk:71:57: the access from the wire of "out" on `out1` to one of `pair1`'s contacts of "out"
+  out1.out/pair1.out.sd.6: ota_low_offset.stk:71:57: the access from the wire of "out" on `out1` to one of `pair1`'s contacts of "out"
+  out1.out/pair1.out.sd.7: ota_low_offset.stk:71:57: the access from the wire of "out" on `out1` to one of `pair1`'s contacts of "out"
+  tail1.tail/pair1.tail.sd.8: ota_low_offset.stk:76:43: the access from the wire of "tail" on `tail1` to one of `pair1`'s contacts of "tail" in its left half
+  tail1.tail/pair1.tail.sd.9: ota_low_offset.stk:77:29: the access from the wire of "tail" on `tail1` to one of `pair1`'s contacts of "tail" in its left half
+  tail1.tail/pair1.tail.sd.10: ota_low_offset.stk:77:29: the access from the wire of "tail" on `tail1` to one of `pair1`'s contacts of "tail" in its left half
+  tail1.tail/pair1.tail.sd.11: ota_low_offset.stk:77:29: the access from the wire of "tail" on `tail1` to one of `pair1`'s contacts of "tail" in its left half
+  tail1.tail/pair1.tail.sd.12: ota_low_offset.stk:77:29: the access from the wire of "tail" on `tail1` to one of `pair1`'s contacts of "tail" in its left half
+  tail1.tail/pair1.tail.sd.13: ota_low_offset.stk:78:29: the access from the wire of "tail" on `tail1` to one of `pair1`'s contacts of "tail" in its right half
+  tail1.tail/pair1.tail.sd.14: ota_low_offset.stk:78:29: the access from the wire of "tail" on `tail1` to one of `pair1`'s contacts of "tail" in its right half
+  tail1.tail/pair1.tail.sd.15: ota_low_offset.stk:78:29: the access from the wire of "tail" on `tail1` to one of `pair1`'s contacts of "tail" in its right half
+  tail1.tail/pair1.tail.sd.16: ota_low_offset.stk:79:44: the access from the wire of "tail" on `tail1` to one of `pair1`'s contacts of "tail" in its right half
+  feed1.inp/pair2.inp.gate.2: ota_low_offset.stk:87:36: the access from the wire of "inp" on `feed1` to one of `pair2`'s gate straps of "inp" in its left half
+  feed1.inn/pair2.inn.gate.1: ota_low_offset.stk:88:33: the access from the wire of "inn" on `feed1` to one of `pair2`'s gate straps of "inn" in its right half
+  feed2.inn/pair2.inn.gate.0: ota_low_offset.stk:91:33: the access from the wire of "inn" on `feed2` to one of `pair2`'s gate straps of "inn" in its left half
+  feed2.inp/pair2.inp.gate.3: ota_low_offset.stk:92:36: the access from the wire of "inp" on `feed2` to one of `pair2`'s gate straps of "inp" in its right half
+  out2.out/pair2.out.sd.4: ota_low_offset.stk:95:44: the access from the wire of "out" on `out2` to one of `pair2`'s contacts of "out"
+  out2.out/pair2.out.sd.5: ota_low_offset.stk:95:44: the access from the wire of "out" on `out2` to one of `pair2`'s contacts of "out"
+  out2.out/pair2.out.sd.6: ota_low_offset.stk:95:44: the access from the wire of "out" on `out2` to one of `pair2`'s contacts of "out"
+  out2.out/pair2.out.sd.7: ota_low_offset.stk:95:44: the access from the wire of "out" on `out2` to one of `pair2`'s contacts of "out"
+  x2.x/pair2.x.sd.17: ota_low_offset.stk:96:40: the access from the wire of "x" on `x2` to one of `pair2`'s contacts of "x"
+  x2.x/pair2.x.sd.18: ota_low_offset.stk:96:40: the access from the wire of "x" on `x2` to one of `pair2`'s contacts of "x"
+  x2.x/pair2.x.sd.19: ota_low_offset.stk:96:40: the access from the wire of "x" on `x2` to one of `pair2`'s contacts of "x"
+  x2.x/pair2.x.sd.20: ota_low_offset.stk:96:40: the access from the wire of "x" on `x2` to one of `pair2`'s contacts of "x"
+  tail2.tail/pair2.tail.sd.8: ota_low_offset.stk:97:46: the access from the wire of "tail" on `tail2` to one of `pair2`'s contacts of "tail"
+  tail2.tail/pair2.tail.sd.9: ota_low_offset.stk:97:46: the access from the wire of "tail" on `tail2` to one of `pair2`'s contacts of "tail"
+  tail2.tail/pair2.tail.sd.10: ota_low_offset.stk:97:46: the access from the wire of "tail" on `tail2` to one of `pair2`'s contacts of "tail"
+  tail2.tail/pair2.tail.sd.11: ota_low_offset.stk:97:46: the access from the wire of "tail" on `tail2` to one of `pair2`'s contacts of "tail"
+  tail2.tail/pair2.tail.sd.12: ota_low_offset.stk:97:46: the access from the wire of "tail" on `tail2` to one of `pair2`'s contacts of "tail"
+  tail2.tail/pair2.tail.sd.13: ota_low_offset.stk:97:46: the access from the wire of "tail" on `tail2` to one of `pair2`'s contacts of "tail"
+  tail2.tail/pair2.tail.sd.14: ota_low_offset.stk:97:46: the access from the wire of "tail" on `tail2` to one of `pair2`'s contacts of "tail"
+  tail2.tail/pair2.tail.sd.15: ota_low_offset.stk:97:46: the access from the wire of "tail" on `tail2` to one of `pair2`'s contacts of "tail"
+  tail2.tail/pair2.tail.sd.16: ota_low_offset.stk:97:46: the access from the wire of "tail" on `tail2` to one of `pair2`'s contacts of "tail"
+  t_ibias.ibias/bias.ibias.gate.0: ota_low_offset.stk:105:33: the access from the wire of "ibias" on `t_ibias` to one of `bias`'s gate straps of "ibias"
+  t_tail_bias.tail/bias.tail.sd.2: ota_low_offset.stk:114:65: the access from the wire of "tail" on `t_tail_bias` to one of `bias`'s contacts of "tail"
+  t_tail_bias.tail/bias.tail.sd.3: ota_low_offset.stk:114:65: the access from the wire of "tail" on `t_tail_bias` to one of `bias`'s contacts of "tail"
   left_of(V, X)/V/vdd_load-vdd/X/x_low-x_top: ota_low_offset.stk:17:17: the order of `V` left of `X`, as `columns` writes them and their metal on m3 overlaps in height
   left_of(V, O)/V/vdd_load-vdd/O/out_low-out_top: ota_low_offset.stk:21:17: the order of `V` left of `O`, as `columns` writes them and their metal on m3 overlaps in height
   left_of(V, W)/V/vdd_load-vdd/W/vdd_load-vdd: ota_low_offset.stk:28:17: the order of `V` left of `W`, as `columns` writes them and their metal on m3 overlaps in height
@@ -1738,15 +1738,15 @@ provenance:
   above(out_top, x1)/out_top.out/load1.out.sd.1-load1.out.sd.2/x1.x/pair1.x.sd.17-pair1.x.sd.18: ota_low_offset.stk:70:17: the order of `out_top` above `x1`, as the frame's lines write them and both have wires on m2
   above(out_top, out1)/out_top.out/load1.out.sd.1-load1.out.sd.2/out1.out/pair1.out.sd.4-pair1.out.sd.5: ota_low_offset.stk:71:17: the order of `out_top` above `out1`, as the frame's lines write them and both have wires on m2
   above(out_top, tail1)/out_top.out/load1.out.sd.1-load1.out.sd.2/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9: ota_low_offset.stk:72:17: the order of `out_top` above `tail1`, as the frame's lines write them and both have wires on m2
-  above(out_top, feed1)/out_top.out/load1.out.sd.1-load1.out.sd.2/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:74:17: the order of `out_top` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(out_top, feed1)/out_top.out/load1.out.sd.1-load1.out.sd.2/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:74:17: the order of `out_top` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(out_top, feed2)/out_top.out/load1.out.sd.1-load1.out.sd.2/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:78:17: the order of `out_top` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(out_top, feed2)/out_top.out/load1.out.sd.1-load1.out.sd.2/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:78:17: the order of `out_top` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(out_top, out2)/out_top.out/load1.out.sd.1-load1.out.sd.2/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:83:17: the order of `out_top` above `out2`, as the frame's lines write them and both have wires on m2
-  above(out_top, x2)/out_top.out/load1.out.sd.1-load1.out.sd.2/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:84:17: the order of `out_top` above `x2`, as the frame's lines write them and both have wires on m2
-  above(out_top, tail2)/out_top.out/load1.out.sd.1-load1.out.sd.2/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:85:17: the order of `out_top` above `tail2`, as the frame's lines write them and both have wires on m2
-  above(out_top, t_ibias)/out_top.out/load1.out.sd.1-load1.out.sd.2/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:89:25: the order of `out_top` above `t_ibias`, as the frame's lines write them and both have wires on m2
-  above(out_top, t_tail_bias)/out_top.out/load1.out.sd.1-load1.out.sd.2/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:102:30: the order of `out_top` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(out_top, feed1)/out_top.out/load1.out.sd.1-load1.out.sd.2/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:86:17: the order of `out_top` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(out_top, feed1)/out_top.out/load1.out.sd.1-load1.out.sd.2/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:86:17: the order of `out_top` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(out_top, feed2)/out_top.out/load1.out.sd.1-load1.out.sd.2/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:90:17: the order of `out_top` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(out_top, feed2)/out_top.out/load1.out.sd.1-load1.out.sd.2/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:90:17: the order of `out_top` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(out_top, out2)/out_top.out/load1.out.sd.1-load1.out.sd.2/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:95:17: the order of `out_top` above `out2`, as the frame's lines write them and both have wires on m2
+  above(out_top, x2)/out_top.out/load1.out.sd.1-load1.out.sd.2/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:96:17: the order of `out_top` above `x2`, as the frame's lines write them and both have wires on m2
+  above(out_top, tail2)/out_top.out/load1.out.sd.1-load1.out.sd.2/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:97:17: the order of `out_top` above `tail2`, as the frame's lines write them and both have wires on m2
+  above(out_top, t_ibias)/out_top.out/load1.out.sd.1-load1.out.sd.2/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:101:25: the order of `out_top` above `t_ibias`, as the frame's lines write them and both have wires on m2
+  above(out_top, t_tail_bias)/out_top.out/load1.out.sd.1-load1.out.sd.2/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:114:30: the order of `out_top` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
   above(x_top, out_low)/x_top.x/load1.x.sd.14-load1.x.sd.15/out_low.out/load2.out.sd.1-load2.out.sd.2: ota_low_offset.stk:45:17: the order of `x_top` above `out_low`, as the frame's lines write them and both have wires on m2
   above(x_top, x_low)/x_top.x/load1.x.sd.14-load1.x.sd.15/x_low.x/load2.x.sd.14-load2.x.sd.15: ota_low_offset.stk:46:17: the order of `x_top` above `x_low`, as the frame's lines write them and both have wires on m2
   above(x_top, vss_strip)/x_top.x/load1.x.sd.14-load1.x.sd.15/vss_strip.vss/S-R: ota_low_offset.stk:58:17: the order of `x_top` above `vss_strip`, as the frame's lines write them and both have wires on m2
@@ -1765,15 +1765,15 @@ provenance:
   above(x_top, x1)/x_top.x/load1.x.sd.14-load1.x.sd.15/x1.x/pair1.x.sd.17-pair1.x.sd.18: ota_low_offset.stk:70:17: the order of `x_top` above `x1`, as the frame's lines write them and both have wires on m2
   above(x_top, out1)/x_top.x/load1.x.sd.14-load1.x.sd.15/out1.out/pair1.out.sd.4-pair1.out.sd.5: ota_low_offset.stk:71:17: the order of `x_top` above `out1`, as the frame's lines write them and both have wires on m2
   above(x_top, tail1)/x_top.x/load1.x.sd.14-load1.x.sd.15/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9: ota_low_offset.stk:72:17: the order of `x_top` above `tail1`, as the frame's lines write them and both have wires on m2
-  above(x_top, feed1)/x_top.x/load1.x.sd.14-load1.x.sd.15/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:74:17: the order of `x_top` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(x_top, feed1)/x_top.x/load1.x.sd.14-load1.x.sd.15/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:74:17: the order of `x_top` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(x_top, feed2)/x_top.x/load1.x.sd.14-load1.x.sd.15/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:78:17: the order of `x_top` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(x_top, feed2)/x_top.x/load1.x.sd.14-load1.x.sd.15/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:78:17: the order of `x_top` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(x_top, out2)/x_top.x/load1.x.sd.14-load1.x.sd.15/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:83:17: the order of `x_top` above `out2`, as the frame's lines write them and both have wires on m2
-  above(x_top, x2)/x_top.x/load1.x.sd.14-load1.x.sd.15/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:84:17: the order of `x_top` above `x2`, as the frame's lines write them and both have wires on m2
-  above(x_top, tail2)/x_top.x/load1.x.sd.14-load1.x.sd.15/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:85:17: the order of `x_top` above `tail2`, as the frame's lines write them and both have wires on m2
-  above(x_top, t_ibias)/x_top.x/load1.x.sd.14-load1.x.sd.15/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:89:25: the order of `x_top` above `t_ibias`, as the frame's lines write them and both have wires on m2
-  above(x_top, t_tail_bias)/x_top.x/load1.x.sd.14-load1.x.sd.15/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:102:30: the order of `x_top` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(x_top, feed1)/x_top.x/load1.x.sd.14-load1.x.sd.15/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:86:17: the order of `x_top` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(x_top, feed1)/x_top.x/load1.x.sd.14-load1.x.sd.15/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:86:17: the order of `x_top` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(x_top, feed2)/x_top.x/load1.x.sd.14-load1.x.sd.15/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:90:17: the order of `x_top` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(x_top, feed2)/x_top.x/load1.x.sd.14-load1.x.sd.15/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:90:17: the order of `x_top` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(x_top, out2)/x_top.x/load1.x.sd.14-load1.x.sd.15/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:95:17: the order of `x_top` above `out2`, as the frame's lines write them and both have wires on m2
+  above(x_top, x2)/x_top.x/load1.x.sd.14-load1.x.sd.15/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:96:17: the order of `x_top` above `x2`, as the frame's lines write them and both have wires on m2
+  above(x_top, tail2)/x_top.x/load1.x.sd.14-load1.x.sd.15/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:97:17: the order of `x_top` above `tail2`, as the frame's lines write them and both have wires on m2
+  above(x_top, t_ibias)/x_top.x/load1.x.sd.14-load1.x.sd.15/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:101:25: the order of `x_top` above `t_ibias`, as the frame's lines write them and both have wires on m2
+  above(x_top, t_tail_bias)/x_top.x/load1.x.sd.14-load1.x.sd.15/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:114:30: the order of `x_top` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
   above(out_low, x_low)/out_low.out/load2.out.sd.1-load2.out.sd.2/x_low.x/load2.x.sd.14-load2.x.sd.15: ota_low_offset.stk:46:17: the order of `out_low` above `x_low`, as the frame's lines write them and both have wires on m2
   above(out_low, vss_strip)/out_low.out/load2.out.sd.1-load2.out.sd.2/vss_strip.vss/S-R: ota_low_offset.stk:58:17: the order of `out_low` above `vss_strip`, as the frame's lines write them and both have wires on m2
   above(out_low, i3)/out_low.out/load2.out.sd.1-load2.out.sd.2/i3.inn/G-right: ota_low_offset.stk:59:17: the order of `out_low` above `i3`, as the frame's lines write them and both have wires on m2
@@ -1791,15 +1791,15 @@ provenance:
   above(out_low, x1)/out_low.out/load2.out.sd.1-load2.out.sd.2/x1.x/pair1.x.sd.17-pair1.x.sd.18: ota_low_offset.stk:70:17: the order of `out_low` above `x1`, as the frame's lines write them and both have wires on m2
   above(out_low, out1)/out_low.out/load2.out.sd.1-load2.out.sd.2/out1.out/pair1.out.sd.4-pair1.out.sd.5: ota_low_offset.stk:71:17: the order of `out_low` above `out1`, as the frame's lines write them and both have wires on m2
   above(out_low, tail1)/out_low.out/load2.out.sd.1-load2.out.sd.2/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9: ota_low_offset.stk:72:17: the order of `out_low` above `tail1`, as the frame's lines write them and both have wires on m2
-  above(out_low, feed1)/out_low.out/load2.out.sd.1-load2.out.sd.2/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:74:17: the order of `out_low` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(out_low, feed1)/out_low.out/load2.out.sd.1-load2.out.sd.2/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:74:17: the order of `out_low` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(out_low, feed2)/out_low.out/load2.out.sd.1-load2.out.sd.2/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:78:17: the order of `out_low` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(out_low, feed2)/out_low.out/load2.out.sd.1-load2.out.sd.2/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:78:17: the order of `out_low` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(out_low, out2)/out_low.out/load2.out.sd.1-load2.out.sd.2/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:83:17: the order of `out_low` above `out2`, as the frame's lines write them and both have wires on m2
-  above(out_low, x2)/out_low.out/load2.out.sd.1-load2.out.sd.2/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:84:17: the order of `out_low` above `x2`, as the frame's lines write them and both have wires on m2
-  above(out_low, tail2)/out_low.out/load2.out.sd.1-load2.out.sd.2/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:85:17: the order of `out_low` above `tail2`, as the frame's lines write them and both have wires on m2
-  above(out_low, t_ibias)/out_low.out/load2.out.sd.1-load2.out.sd.2/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:89:25: the order of `out_low` above `t_ibias`, as the frame's lines write them and both have wires on m2
-  above(out_low, t_tail_bias)/out_low.out/load2.out.sd.1-load2.out.sd.2/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:102:30: the order of `out_low` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(out_low, feed1)/out_low.out/load2.out.sd.1-load2.out.sd.2/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:86:17: the order of `out_low` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(out_low, feed1)/out_low.out/load2.out.sd.1-load2.out.sd.2/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:86:17: the order of `out_low` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(out_low, feed2)/out_low.out/load2.out.sd.1-load2.out.sd.2/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:90:17: the order of `out_low` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(out_low, feed2)/out_low.out/load2.out.sd.1-load2.out.sd.2/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:90:17: the order of `out_low` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(out_low, out2)/out_low.out/load2.out.sd.1-load2.out.sd.2/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:95:17: the order of `out_low` above `out2`, as the frame's lines write them and both have wires on m2
+  above(out_low, x2)/out_low.out/load2.out.sd.1-load2.out.sd.2/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:96:17: the order of `out_low` above `x2`, as the frame's lines write them and both have wires on m2
+  above(out_low, tail2)/out_low.out/load2.out.sd.1-load2.out.sd.2/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:97:17: the order of `out_low` above `tail2`, as the frame's lines write them and both have wires on m2
+  above(out_low, t_ibias)/out_low.out/load2.out.sd.1-load2.out.sd.2/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:101:25: the order of `out_low` above `t_ibias`, as the frame's lines write them and both have wires on m2
+  above(out_low, t_tail_bias)/out_low.out/load2.out.sd.1-load2.out.sd.2/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:114:30: the order of `out_low` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
   above(x_low, vss_strip)/x_low.x/load2.x.sd.14-load2.x.sd.15/vss_strip.vss/S-R: ota_low_offset.stk:58:17: the order of `x_low` above `vss_strip`, as the frame's lines write them and both have wires on m2
   above(x_low, i3)/x_low.x/load2.x.sd.14-load2.x.sd.15/i3.inn/G-right: ota_low_offset.stk:59:17: the order of `x_low` above `i3`, as the frame's lines write them and both have wires on m2
   above(x_low, i3)/x_low.x/load2.x.sd.14-load2.x.sd.15/i3.inp/inp_step-P: ota_low_offset.stk:59:17: the order of `x_low` above `i3`, as the frame's lines write them and both have wires on m2
@@ -1816,15 +1816,15 @@ provenance:
   above(x_low, x1)/x_low.x/load2.x.sd.14-load2.x.sd.15/x1.x/pair1.x.sd.17-pair1.x.sd.18: ota_low_offset.stk:70:17: the order of `x_low` above `x1`, as the frame's lines write them and both have wires on m2
   above(x_low, out1)/x_low.x/load2.x.sd.14-load2.x.sd.15/out1.out/pair1.out.sd.4-pair1.out.sd.5: ota_low_offset.stk:71:17: the order of `x_low` above `out1`, as the frame's lines write them and both have wires on m2
   above(x_low, tail1)/x_low.x/load2.x.sd.14-load2.x.sd.15/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9: ota_low_offset.stk:72:17: the order of `x_low` above `tail1`, as the frame's lines write them and both have wires on m2
-  above(x_low, feed1)/x_low.x/load2.x.sd.14-load2.x.sd.15/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:74:17: the order of `x_low` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(x_low, feed1)/x_low.x/load2.x.sd.14-load2.x.sd.15/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:74:17: the order of `x_low` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(x_low, feed2)/x_low.x/load2.x.sd.14-load2.x.sd.15/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:78:17: the order of `x_low` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(x_low, feed2)/x_low.x/load2.x.sd.14-load2.x.sd.15/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:78:17: the order of `x_low` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(x_low, out2)/x_low.x/load2.x.sd.14-load2.x.sd.15/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:83:17: the order of `x_low` above `out2`, as the frame's lines write them and both have wires on m2
-  above(x_low, x2)/x_low.x/load2.x.sd.14-load2.x.sd.15/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:84:17: the order of `x_low` above `x2`, as the frame's lines write them and both have wires on m2
-  above(x_low, tail2)/x_low.x/load2.x.sd.14-load2.x.sd.15/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:85:17: the order of `x_low` above `tail2`, as the frame's lines write them and both have wires on m2
-  above(x_low, t_ibias)/x_low.x/load2.x.sd.14-load2.x.sd.15/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:89:25: the order of `x_low` above `t_ibias`, as the frame's lines write them and both have wires on m2
-  above(x_low, t_tail_bias)/x_low.x/load2.x.sd.14-load2.x.sd.15/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:102:30: the order of `x_low` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(x_low, feed1)/x_low.x/load2.x.sd.14-load2.x.sd.15/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:86:17: the order of `x_low` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(x_low, feed1)/x_low.x/load2.x.sd.14-load2.x.sd.15/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:86:17: the order of `x_low` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(x_low, feed2)/x_low.x/load2.x.sd.14-load2.x.sd.15/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:90:17: the order of `x_low` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(x_low, feed2)/x_low.x/load2.x.sd.14-load2.x.sd.15/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:90:17: the order of `x_low` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(x_low, out2)/x_low.x/load2.x.sd.14-load2.x.sd.15/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:95:17: the order of `x_low` above `out2`, as the frame's lines write them and both have wires on m2
+  above(x_low, x2)/x_low.x/load2.x.sd.14-load2.x.sd.15/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:96:17: the order of `x_low` above `x2`, as the frame's lines write them and both have wires on m2
+  above(x_low, tail2)/x_low.x/load2.x.sd.14-load2.x.sd.15/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:97:17: the order of `x_low` above `tail2`, as the frame's lines write them and both have wires on m2
+  above(x_low, t_ibias)/x_low.x/load2.x.sd.14-load2.x.sd.15/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:101:25: the order of `x_low` above `t_ibias`, as the frame's lines write them and both have wires on m2
+  above(x_low, t_tail_bias)/x_low.x/load2.x.sd.14-load2.x.sd.15/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:114:30: the order of `x_low` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
   above(vss_strip, i3)/vss_strip.vss/S-R/i3.inn/G-right: ota_low_offset.stk:59:17: the order of `vss_strip` above `i3`, as the frame's lines write them and both have wires on m2
   above(vss_strip, i3)/vss_strip.vss/S-R/i3.inp/inp_step-P: ota_low_offset.stk:59:17: the order of `vss_strip` above `i3`, as the frame's lines write them and both have wires on m2
   above(vss_strip, i2)/vss_strip.vss/S-R/i2.inp/E-inp_step: ota_low_offset.stk:60:17: the order of `vss_strip` above `i2`, as the frame's lines write them and both have wires on m2
@@ -1840,15 +1840,15 @@ provenance:
   above(vss_strip, x1)/vss_strip.vss/S-R/x1.x/pair1.x.sd.17-pair1.x.sd.18: ota_low_offset.stk:70:17: the order of `vss_strip` above `x1`, as the frame's lines write them and both have wires on m2
   above(vss_strip, out1)/vss_strip.vss/S-R/out1.out/pair1.out.sd.4-pair1.out.sd.5: ota_low_offset.stk:71:17: the order of `vss_strip` above `out1`, as the frame's lines write them and both have wires on m2
   above(vss_strip, tail1)/vss_strip.vss/S-R/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9: ota_low_offset.stk:72:17: the order of `vss_strip` above `tail1`, as the frame's lines write them and both have wires on m2
-  above(vss_strip, feed1)/vss_strip.vss/S-R/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:74:17: the order of `vss_strip` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(vss_strip, feed1)/vss_strip.vss/S-R/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:74:17: the order of `vss_strip` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(vss_strip, feed2)/vss_strip.vss/S-R/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:78:17: the order of `vss_strip` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(vss_strip, feed2)/vss_strip.vss/S-R/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:78:17: the order of `vss_strip` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(vss_strip, out2)/vss_strip.vss/S-R/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:83:17: the order of `vss_strip` above `out2`, as the frame's lines write them and both have wires on m2
-  above(vss_strip, x2)/vss_strip.vss/S-R/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:84:17: the order of `vss_strip` above `x2`, as the frame's lines write them and both have wires on m2
-  above(vss_strip, tail2)/vss_strip.vss/S-R/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:85:17: the order of `vss_strip` above `tail2`, as the frame's lines write them and both have wires on m2
-  above(vss_strip, t_ibias)/vss_strip.vss/S-R/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:89:25: the order of `vss_strip` above `t_ibias`, as the frame's lines write them and both have wires on m2
-  above(vss_strip, t_tail_bias)/vss_strip.vss/S-R/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:102:30: the order of `vss_strip` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(vss_strip, feed1)/vss_strip.vss/S-R/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:86:17: the order of `vss_strip` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(vss_strip, feed1)/vss_strip.vss/S-R/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:86:17: the order of `vss_strip` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(vss_strip, feed2)/vss_strip.vss/S-R/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:90:17: the order of `vss_strip` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(vss_strip, feed2)/vss_strip.vss/S-R/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:90:17: the order of `vss_strip` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(vss_strip, out2)/vss_strip.vss/S-R/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:95:17: the order of `vss_strip` above `out2`, as the frame's lines write them and both have wires on m2
+  above(vss_strip, x2)/vss_strip.vss/S-R/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:96:17: the order of `vss_strip` above `x2`, as the frame's lines write them and both have wires on m2
+  above(vss_strip, tail2)/vss_strip.vss/S-R/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:97:17: the order of `vss_strip` above `tail2`, as the frame's lines write them and both have wires on m2
+  above(vss_strip, t_ibias)/vss_strip.vss/S-R/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:101:25: the order of `vss_strip` above `t_ibias`, as the frame's lines write them and both have wires on m2
+  above(vss_strip, t_tail_bias)/vss_strip.vss/S-R/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:114:30: the order of `vss_strip` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
   above(i3, i2)/i3.inn/G-right/i2.inp/E-inp_step: ota_low_offset.stk:60:17: the order of `i3` above `i2`, as the frame's lines write them and both have wires on m2
   above(i3, i2)/i3.inn/G-right/i2.inn/left-U: ota_low_offset.stk:60:17: the order of `i3` above `i2`, as the frame's lines write them and both have wires on m2
   above(i3, i2)/i3.inp/inp_step-P/i2.inp/E-inp_step: ota_low_offset.stk:60:17: the order of `i3` above `i2`, as the frame's lines write them and both have wires on m2
@@ -1875,24 +1875,24 @@ provenance:
   above(i3, out1)/i3.inp/inp_step-P/out1.out/pair1.out.sd.4-pair1.out.sd.5: ota_low_offset.stk:71:17: the order of `i3` above `out1`, as the frame's lines write them and both have wires on m2
   above(i3, tail1)/i3.inn/G-right/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9: ota_low_offset.stk:72:17: the order of `i3` above `tail1`, as the frame's lines write them and both have wires on m2
   above(i3, tail1)/i3.inp/inp_step-P/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9: ota_low_offset.stk:72:17: the order of `i3` above `tail1`, as the frame's lines write them and both have wires on m2
-  above(i3, feed1)/i3.inn/G-right/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:74:17: the order of `i3` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(i3, feed1)/i3.inn/G-right/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:74:17: the order of `i3` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(i3, feed1)/i3.inp/inp_step-P/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:74:17: the order of `i3` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(i3, feed1)/i3.inp/inp_step-P/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:74:17: the order of `i3` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(i3, feed2)/i3.inn/G-right/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:78:17: the order of `i3` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(i3, feed2)/i3.inn/G-right/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:78:17: the order of `i3` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(i3, feed2)/i3.inp/inp_step-P/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:78:17: the order of `i3` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(i3, feed2)/i3.inp/inp_step-P/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:78:17: the order of `i3` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(i3, out2)/i3.inn/G-right/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:83:17: the order of `i3` above `out2`, as the frame's lines write them and both have wires on m2
-  above(i3, out2)/i3.inp/inp_step-P/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:83:17: the order of `i3` above `out2`, as the frame's lines write them and both have wires on m2
-  above(i3, x2)/i3.inn/G-right/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:84:17: the order of `i3` above `x2`, as the frame's lines write them and both have wires on m2
-  above(i3, x2)/i3.inp/inp_step-P/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:84:17: the order of `i3` above `x2`, as the frame's lines write them and both have wires on m2
-  above(i3, tail2)/i3.inn/G-right/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:85:17: the order of `i3` above `tail2`, as the frame's lines write them and both have wires on m2
-  above(i3, tail2)/i3.inp/inp_step-P/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:85:17: the order of `i3` above `tail2`, as the frame's lines write them and both have wires on m2
-  above(i3, t_ibias)/i3.inn/G-right/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:89:25: the order of `i3` above `t_ibias`, as the frame's lines write them and both have wires on m2
-  above(i3, t_ibias)/i3.inp/inp_step-P/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:89:25: the order of `i3` above `t_ibias`, as the frame's lines write them and both have wires on m2
-  above(i3, t_tail_bias)/i3.inn/G-right/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:102:30: the order of `i3` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
-  above(i3, t_tail_bias)/i3.inp/inp_step-P/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:102:30: the order of `i3` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(i3, feed1)/i3.inn/G-right/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:86:17: the order of `i3` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(i3, feed1)/i3.inn/G-right/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:86:17: the order of `i3` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(i3, feed1)/i3.inp/inp_step-P/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:86:17: the order of `i3` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(i3, feed1)/i3.inp/inp_step-P/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:86:17: the order of `i3` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(i3, feed2)/i3.inn/G-right/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:90:17: the order of `i3` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(i3, feed2)/i3.inn/G-right/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:90:17: the order of `i3` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(i3, feed2)/i3.inp/inp_step-P/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:90:17: the order of `i3` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(i3, feed2)/i3.inp/inp_step-P/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:90:17: the order of `i3` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(i3, out2)/i3.inn/G-right/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:95:17: the order of `i3` above `out2`, as the frame's lines write them and both have wires on m2
+  above(i3, out2)/i3.inp/inp_step-P/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:95:17: the order of `i3` above `out2`, as the frame's lines write them and both have wires on m2
+  above(i3, x2)/i3.inn/G-right/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:96:17: the order of `i3` above `x2`, as the frame's lines write them and both have wires on m2
+  above(i3, x2)/i3.inp/inp_step-P/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:96:17: the order of `i3` above `x2`, as the frame's lines write them and both have wires on m2
+  above(i3, tail2)/i3.inn/G-right/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:97:17: the order of `i3` above `tail2`, as the frame's lines write them and both have wires on m2
+  above(i3, tail2)/i3.inp/inp_step-P/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:97:17: the order of `i3` above `tail2`, as the frame's lines write them and both have wires on m2
+  above(i3, t_ibias)/i3.inn/G-right/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:101:25: the order of `i3` above `t_ibias`, as the frame's lines write them and both have wires on m2
+  above(i3, t_ibias)/i3.inp/inp_step-P/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:101:25: the order of `i3` above `t_ibias`, as the frame's lines write them and both have wires on m2
+  above(i3, t_tail_bias)/i3.inn/G-right/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:114:30: the order of `i3` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(i3, t_tail_bias)/i3.inp/inp_step-P/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:114:30: the order of `i3` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
   above(i2, i1)/i2.inp/E-inp_step/i1.inp/E-right: ota_low_offset.stk:61:17: the order of `i2` above `i1`, as the frame's lines write them and both have wires on m2
   above(i2, i1)/i2.inp/E-inp_step/i1.inn/inn_step-U: ota_low_offset.stk:61:17: the order of `i2` above `i1`, as the frame's lines write them and both have wires on m2
   above(i2, i1)/i2.inn/left-U/i1.inp/E-right: ota_low_offset.stk:61:17: the order of `i2` above `i1`, as the frame's lines write them and both have wires on m2
@@ -1915,24 +1915,24 @@ provenance:
   above(i2, out1)/i2.inn/left-U/out1.out/pair1.out.sd.4-pair1.out.sd.5: ota_low_offset.stk:71:17: the order of `i2` above `out1`, as the frame's lines write them and both have wires on m2
   above(i2, tail1)/i2.inp/E-inp_step/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9: ota_low_offset.stk:72:17: the order of `i2` above `tail1`, as the frame's lines write them and both have wires on m2
   above(i2, tail1)/i2.inn/left-U/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9: ota_low_offset.stk:72:17: the order of `i2` above `tail1`, as the frame's lines write them and both have wires on m2
-  above(i2, feed1)/i2.inp/E-inp_step/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:74:17: the order of `i2` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(i2, feed1)/i2.inp/E-inp_step/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:74:17: the order of `i2` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(i2, feed1)/i2.inn/left-U/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:74:17: the order of `i2` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(i2, feed1)/i2.inn/left-U/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:74:17: the order of `i2` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(i2, feed2)/i2.inp/E-inp_step/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:78:17: the order of `i2` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(i2, feed2)/i2.inp/E-inp_step/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:78:17: the order of `i2` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(i2, feed2)/i2.inn/left-U/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:78:17: the order of `i2` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(i2, feed2)/i2.inn/left-U/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:78:17: the order of `i2` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(i2, out2)/i2.inp/E-inp_step/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:83:17: the order of `i2` above `out2`, as the frame's lines write them and both have wires on m2
-  above(i2, out2)/i2.inn/left-U/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:83:17: the order of `i2` above `out2`, as the frame's lines write them and both have wires on m2
-  above(i2, x2)/i2.inp/E-inp_step/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:84:17: the order of `i2` above `x2`, as the frame's lines write them and both have wires on m2
-  above(i2, x2)/i2.inn/left-U/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:84:17: the order of `i2` above `x2`, as the frame's lines write them and both have wires on m2
-  above(i2, tail2)/i2.inp/E-inp_step/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:85:17: the order of `i2` above `tail2`, as the frame's lines write them and both have wires on m2
-  above(i2, tail2)/i2.inn/left-U/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:85:17: the order of `i2` above `tail2`, as the frame's lines write them and both have wires on m2
-  above(i2, t_ibias)/i2.inp/E-inp_step/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:89:25: the order of `i2` above `t_ibias`, as the frame's lines write them and both have wires on m2
-  above(i2, t_ibias)/i2.inn/left-U/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:89:25: the order of `i2` above `t_ibias`, as the frame's lines write them and both have wires on m2
-  above(i2, t_tail_bias)/i2.inp/E-inp_step/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:102:30: the order of `i2` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
-  above(i2, t_tail_bias)/i2.inn/left-U/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:102:30: the order of `i2` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(i2, feed1)/i2.inp/E-inp_step/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:86:17: the order of `i2` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(i2, feed1)/i2.inp/E-inp_step/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:86:17: the order of `i2` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(i2, feed1)/i2.inn/left-U/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:86:17: the order of `i2` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(i2, feed1)/i2.inn/left-U/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:86:17: the order of `i2` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(i2, feed2)/i2.inp/E-inp_step/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:90:17: the order of `i2` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(i2, feed2)/i2.inp/E-inp_step/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:90:17: the order of `i2` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(i2, feed2)/i2.inn/left-U/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:90:17: the order of `i2` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(i2, feed2)/i2.inn/left-U/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:90:17: the order of `i2` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(i2, out2)/i2.inp/E-inp_step/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:95:17: the order of `i2` above `out2`, as the frame's lines write them and both have wires on m2
+  above(i2, out2)/i2.inn/left-U/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:95:17: the order of `i2` above `out2`, as the frame's lines write them and both have wires on m2
+  above(i2, x2)/i2.inp/E-inp_step/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:96:17: the order of `i2` above `x2`, as the frame's lines write them and both have wires on m2
+  above(i2, x2)/i2.inn/left-U/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:96:17: the order of `i2` above `x2`, as the frame's lines write them and both have wires on m2
+  above(i2, tail2)/i2.inp/E-inp_step/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:97:17: the order of `i2` above `tail2`, as the frame's lines write them and both have wires on m2
+  above(i2, tail2)/i2.inn/left-U/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:97:17: the order of `i2` above `tail2`, as the frame's lines write them and both have wires on m2
+  above(i2, t_ibias)/i2.inp/E-inp_step/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:101:25: the order of `i2` above `t_ibias`, as the frame's lines write them and both have wires on m2
+  above(i2, t_ibias)/i2.inn/left-U/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:101:25: the order of `i2` above `t_ibias`, as the frame's lines write them and both have wires on m2
+  above(i2, t_tail_bias)/i2.inp/E-inp_step/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:114:30: the order of `i2` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(i2, t_tail_bias)/i2.inn/left-U/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:114:30: the order of `i2` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
   above(i1, i0)/i1.inp/E-right/i0.inn/G-inn_step: ota_low_offset.stk:62:17: the order of `i1` above `i0`, as the frame's lines write them and both have wires on m2
   above(i1, i0)/i1.inp/E-right/i0.inp/left-P: ota_low_offset.stk:62:17: the order of `i1` above `i0`, as the frame's lines write them and both have wires on m2
   above(i1, i0)/i1.inn/inn_step-U/i0.inn/G-inn_step: ota_low_offset.stk:62:17: the order of `i1` above `i0`, as the frame's lines write them and both have wires on m2
@@ -1951,24 +1951,24 @@ provenance:
   above(i1, out1)/i1.inn/inn_step-U/out1.out/pair1.out.sd.4-pair1.out.sd.5: ota_low_offset.stk:71:17: the order of `i1` above `out1`, as the frame's lines write them and both have wires on m2
   above(i1, tail1)/i1.inp/E-right/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9: ota_low_offset.stk:72:17: the order of `i1` above `tail1`, as the frame's lines write them and both have wires on m2
   above(i1, tail1)/i1.inn/inn_step-U/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9: ota_low_offset.stk:72:17: the order of `i1` above `tail1`, as the frame's lines write them and both have wires on m2
-  above(i1, feed1)/i1.inp/E-right/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:74:17: the order of `i1` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(i1, feed1)/i1.inp/E-right/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:74:17: the order of `i1` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(i1, feed1)/i1.inn/inn_step-U/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:74:17: the order of `i1` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(i1, feed1)/i1.inn/inn_step-U/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:74:17: the order of `i1` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(i1, feed2)/i1.inp/E-right/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:78:17: the order of `i1` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(i1, feed2)/i1.inp/E-right/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:78:17: the order of `i1` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(i1, feed2)/i1.inn/inn_step-U/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:78:17: the order of `i1` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(i1, feed2)/i1.inn/inn_step-U/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:78:17: the order of `i1` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(i1, out2)/i1.inp/E-right/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:83:17: the order of `i1` above `out2`, as the frame's lines write them and both have wires on m2
-  above(i1, out2)/i1.inn/inn_step-U/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:83:17: the order of `i1` above `out2`, as the frame's lines write them and both have wires on m2
-  above(i1, x2)/i1.inp/E-right/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:84:17: the order of `i1` above `x2`, as the frame's lines write them and both have wires on m2
-  above(i1, x2)/i1.inn/inn_step-U/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:84:17: the order of `i1` above `x2`, as the frame's lines write them and both have wires on m2
-  above(i1, tail2)/i1.inp/E-right/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:85:17: the order of `i1` above `tail2`, as the frame's lines write them and both have wires on m2
-  above(i1, tail2)/i1.inn/inn_step-U/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:85:17: the order of `i1` above `tail2`, as the frame's lines write them and both have wires on m2
-  above(i1, t_ibias)/i1.inp/E-right/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:89:25: the order of `i1` above `t_ibias`, as the frame's lines write them and both have wires on m2
-  above(i1, t_ibias)/i1.inn/inn_step-U/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:89:25: the order of `i1` above `t_ibias`, as the frame's lines write them and both have wires on m2
-  above(i1, t_tail_bias)/i1.inp/E-right/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:102:30: the order of `i1` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
-  above(i1, t_tail_bias)/i1.inn/inn_step-U/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:102:30: the order of `i1` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(i1, feed1)/i1.inp/E-right/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:86:17: the order of `i1` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(i1, feed1)/i1.inp/E-right/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:86:17: the order of `i1` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(i1, feed1)/i1.inn/inn_step-U/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:86:17: the order of `i1` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(i1, feed1)/i1.inn/inn_step-U/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:86:17: the order of `i1` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(i1, feed2)/i1.inp/E-right/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:90:17: the order of `i1` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(i1, feed2)/i1.inp/E-right/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:90:17: the order of `i1` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(i1, feed2)/i1.inn/inn_step-U/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:90:17: the order of `i1` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(i1, feed2)/i1.inn/inn_step-U/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:90:17: the order of `i1` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(i1, out2)/i1.inp/E-right/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:95:17: the order of `i1` above `out2`, as the frame's lines write them and both have wires on m2
+  above(i1, out2)/i1.inn/inn_step-U/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:95:17: the order of `i1` above `out2`, as the frame's lines write them and both have wires on m2
+  above(i1, x2)/i1.inp/E-right/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:96:17: the order of `i1` above `x2`, as the frame's lines write them and both have wires on m2
+  above(i1, x2)/i1.inn/inn_step-U/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:96:17: the order of `i1` above `x2`, as the frame's lines write them and both have wires on m2
+  above(i1, tail2)/i1.inp/E-right/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:97:17: the order of `i1` above `tail2`, as the frame's lines write them and both have wires on m2
+  above(i1, tail2)/i1.inn/inn_step-U/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:97:17: the order of `i1` above `tail2`, as the frame's lines write them and both have wires on m2
+  above(i1, t_ibias)/i1.inp/E-right/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:101:25: the order of `i1` above `t_ibias`, as the frame's lines write them and both have wires on m2
+  above(i1, t_ibias)/i1.inn/inn_step-U/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:101:25: the order of `i1` above `t_ibias`, as the frame's lines write them and both have wires on m2
+  above(i1, t_tail_bias)/i1.inp/E-right/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:114:30: the order of `i1` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(i1, t_tail_bias)/i1.inn/inn_step-U/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:114:30: the order of `i1` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
   above(i0, in_gates)/i0.inn/G-inn_step/in_gates.inp.pair1.left.gate/pair1.inp.gate.2.via: ota_low_offset.stk:63:17: the order of `i0` above `in_gates`, as the frame's lines write them and both have wires on m2
   above(i0, in_gates)/i0.inn/G-inn_step/in_gates.inn.pair1.left.gate/pair1.inn.gate.0.via: ota_low_offset.stk:63:17: the order of `i0` above `in_gates`, as the frame's lines write them and both have wires on m2
   above(i0, in_gates)/i0.inn/G-inn_step/in_gates.inp.pair1.right.gate/pair1.inp.gate.3.via: ota_low_offset.stk:63:17: the order of `i0` above `in_gates`, as the frame's lines write them and both have wires on m2
@@ -1983,24 +1983,24 @@ provenance:
   above(i0, out1)/i0.inp/left-P/out1.out/pair1.out.sd.4-pair1.out.sd.5: ota_low_offset.stk:71:17: the order of `i0` above `out1`, as the frame's lines write them and both have wires on m2
   above(i0, tail1)/i0.inn/G-inn_step/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9: ota_low_offset.stk:72:17: the order of `i0` above `tail1`, as the frame's lines write them and both have wires on m2
   above(i0, tail1)/i0.inp/left-P/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9: ota_low_offset.stk:72:17: the order of `i0` above `tail1`, as the frame's lines write them and both have wires on m2
-  above(i0, feed1)/i0.inn/G-inn_step/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:74:17: the order of `i0` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(i0, feed1)/i0.inn/G-inn_step/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:74:17: the order of `i0` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(i0, feed1)/i0.inp/left-P/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:74:17: the order of `i0` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(i0, feed1)/i0.inp/left-P/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:74:17: the order of `i0` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(i0, feed2)/i0.inn/G-inn_step/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:78:17: the order of `i0` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(i0, feed2)/i0.inn/G-inn_step/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:78:17: the order of `i0` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(i0, feed2)/i0.inp/left-P/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:78:17: the order of `i0` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(i0, feed2)/i0.inp/left-P/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:78:17: the order of `i0` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(i0, out2)/i0.inn/G-inn_step/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:83:17: the order of `i0` above `out2`, as the frame's lines write them and both have wires on m2
-  above(i0, out2)/i0.inp/left-P/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:83:17: the order of `i0` above `out2`, as the frame's lines write them and both have wires on m2
-  above(i0, x2)/i0.inn/G-inn_step/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:84:17: the order of `i0` above `x2`, as the frame's lines write them and both have wires on m2
-  above(i0, x2)/i0.inp/left-P/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:84:17: the order of `i0` above `x2`, as the frame's lines write them and both have wires on m2
-  above(i0, tail2)/i0.inn/G-inn_step/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:85:17: the order of `i0` above `tail2`, as the frame's lines write them and both have wires on m2
-  above(i0, tail2)/i0.inp/left-P/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:85:17: the order of `i0` above `tail2`, as the frame's lines write them and both have wires on m2
-  above(i0, t_ibias)/i0.inn/G-inn_step/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:89:25: the order of `i0` above `t_ibias`, as the frame's lines write them and both have wires on m2
-  above(i0, t_ibias)/i0.inp/left-P/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:89:25: the order of `i0` above `t_ibias`, as the frame's lines write them and both have wires on m2
-  above(i0, t_tail_bias)/i0.inn/G-inn_step/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:102:30: the order of `i0` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
-  above(i0, t_tail_bias)/i0.inp/left-P/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:102:30: the order of `i0` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(i0, feed1)/i0.inn/G-inn_step/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:86:17: the order of `i0` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(i0, feed1)/i0.inn/G-inn_step/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:86:17: the order of `i0` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(i0, feed1)/i0.inp/left-P/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:86:17: the order of `i0` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(i0, feed1)/i0.inp/left-P/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:86:17: the order of `i0` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(i0, feed2)/i0.inn/G-inn_step/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:90:17: the order of `i0` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(i0, feed2)/i0.inn/G-inn_step/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:90:17: the order of `i0` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(i0, feed2)/i0.inp/left-P/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:90:17: the order of `i0` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(i0, feed2)/i0.inp/left-P/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:90:17: the order of `i0` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(i0, out2)/i0.inn/G-inn_step/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:95:17: the order of `i0` above `out2`, as the frame's lines write them and both have wires on m2
+  above(i0, out2)/i0.inp/left-P/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:95:17: the order of `i0` above `out2`, as the frame's lines write them and both have wires on m2
+  above(i0, x2)/i0.inn/G-inn_step/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:96:17: the order of `i0` above `x2`, as the frame's lines write them and both have wires on m2
+  above(i0, x2)/i0.inp/left-P/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:96:17: the order of `i0` above `x2`, as the frame's lines write them and both have wires on m2
+  above(i0, tail2)/i0.inn/G-inn_step/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:97:17: the order of `i0` above `tail2`, as the frame's lines write them and both have wires on m2
+  above(i0, tail2)/i0.inp/left-P/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:97:17: the order of `i0` above `tail2`, as the frame's lines write them and both have wires on m2
+  above(i0, t_ibias)/i0.inn/G-inn_step/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:101:25: the order of `i0` above `t_ibias`, as the frame's lines write them and both have wires on m2
+  above(i0, t_ibias)/i0.inp/left-P/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:101:25: the order of `i0` above `t_ibias`, as the frame's lines write them and both have wires on m2
+  above(i0, t_tail_bias)/i0.inn/G-inn_step/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:114:30: the order of `i0` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(i0, t_tail_bias)/i0.inp/left-P/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:114:30: the order of `i0` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
   above(in_gates, x1)/in_gates.inp.pair1.left.gate/pair1.inp.gate.2.via/x1.x/pair1.x.sd.17-pair1.x.sd.18: ota_low_offset.stk:70:17: the order of `in_gates` above `x1`, as the frame's lines write them and both have wires on m2
   above(in_gates, x1)/in_gates.inn.pair1.left.gate/pair1.inn.gate.0.via/x1.x/pair1.x.sd.17-pair1.x.sd.18: ota_low_offset.stk:70:17: the order of `in_gates` above `x1`, as the frame's lines write them and both have wires on m2
   above(in_gates, x1)/in_gates.inp.pair1.right.gate/pair1.inp.gate.3.via/x1.x/pair1.x.sd.17-pair1.x.sd.18: ota_low_offset.stk:70:17: the order of `in_gates` above `x1`, as the frame's lines write them and both have wires on m2
@@ -2013,106 +2013,106 @@ provenance:
   above(in_gates, tail1)/in_gates.inn.pair1.left.gate/pair1.inn.gate.0.via/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9: ota_low_offset.stk:72:17: the order of `in_gates` above `tail1`, as the frame's lines write them and both have wires on m2
   above(in_gates, tail1)/in_gates.inp.pair1.right.gate/pair1.inp.gate.3.via/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9: ota_low_offset.stk:72:17: the order of `in_gates` above `tail1`, as the frame's lines write them and both have wires on m2
   above(in_gates, tail1)/in_gates.inn.pair1.right.gate/pair1.inn.gate.1.via/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9: ota_low_offset.stk:72:17: the order of `in_gates` above `tail1`, as the frame's lines write them and both have wires on m2
-  above(in_gates, feed1)/in_gates.inp.pair1.left.gate/pair1.inp.gate.2.via/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:74:17: the order of `in_gates` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(in_gates, feed1)/in_gates.inp.pair1.left.gate/pair1.inp.gate.2.via/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:74:17: the order of `in_gates` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(in_gates, feed1)/in_gates.inn.pair1.left.gate/pair1.inn.gate.0.via/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:74:17: the order of `in_gates` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(in_gates, feed1)/in_gates.inn.pair1.left.gate/pair1.inn.gate.0.via/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:74:17: the order of `in_gates` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(in_gates, feed1)/in_gates.inp.pair1.right.gate/pair1.inp.gate.3.via/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:74:17: the order of `in_gates` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(in_gates, feed1)/in_gates.inp.pair1.right.gate/pair1.inp.gate.3.via/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:74:17: the order of `in_gates` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(in_gates, feed1)/in_gates.inn.pair1.right.gate/pair1.inn.gate.1.via/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:74:17: the order of `in_gates` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(in_gates, feed1)/in_gates.inn.pair1.right.gate/pair1.inn.gate.1.via/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:74:17: the order of `in_gates` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(in_gates, feed2)/in_gates.inp.pair1.left.gate/pair1.inp.gate.2.via/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:78:17: the order of `in_gates` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(in_gates, feed2)/in_gates.inp.pair1.left.gate/pair1.inp.gate.2.via/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:78:17: the order of `in_gates` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(in_gates, feed2)/in_gates.inn.pair1.left.gate/pair1.inn.gate.0.via/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:78:17: the order of `in_gates` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(in_gates, feed2)/in_gates.inn.pair1.left.gate/pair1.inn.gate.0.via/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:78:17: the order of `in_gates` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(in_gates, feed2)/in_gates.inp.pair1.right.gate/pair1.inp.gate.3.via/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:78:17: the order of `in_gates` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(in_gates, feed2)/in_gates.inp.pair1.right.gate/pair1.inp.gate.3.via/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:78:17: the order of `in_gates` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(in_gates, feed2)/in_gates.inn.pair1.right.gate/pair1.inn.gate.1.via/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:78:17: the order of `in_gates` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(in_gates, feed2)/in_gates.inn.pair1.right.gate/pair1.inn.gate.1.via/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:78:17: the order of `in_gates` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(in_gates, out2)/in_gates.inp.pair1.left.gate/pair1.inp.gate.2.via/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:83:17: the order of `in_gates` above `out2`, as the frame's lines write them and both have wires on m2
-  above(in_gates, out2)/in_gates.inn.pair1.left.gate/pair1.inn.gate.0.via/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:83:17: the order of `in_gates` above `out2`, as the frame's lines write them and both have wires on m2
-  above(in_gates, out2)/in_gates.inp.pair1.right.gate/pair1.inp.gate.3.via/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:83:17: the order of `in_gates` above `out2`, as the frame's lines write them and both have wires on m2
-  above(in_gates, out2)/in_gates.inn.pair1.right.gate/pair1.inn.gate.1.via/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:83:17: the order of `in_gates` above `out2`, as the frame's lines write them and both have wires on m2
-  above(in_gates, x2)/in_gates.inp.pair1.left.gate/pair1.inp.gate.2.via/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:84:17: the order of `in_gates` above `x2`, as the frame's lines write them and both have wires on m2
-  above(in_gates, x2)/in_gates.inn.pair1.left.gate/pair1.inn.gate.0.via/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:84:17: the order of `in_gates` above `x2`, as the frame's lines write them and both have wires on m2
-  above(in_gates, x2)/in_gates.inp.pair1.right.gate/pair1.inp.gate.3.via/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:84:17: the order of `in_gates` above `x2`, as the frame's lines write them and both have wires on m2
-  above(in_gates, x2)/in_gates.inn.pair1.right.gate/pair1.inn.gate.1.via/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:84:17: the order of `in_gates` above `x2`, as the frame's lines write them and both have wires on m2
-  above(in_gates, tail2)/in_gates.inp.pair1.left.gate/pair1.inp.gate.2.via/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:85:17: the order of `in_gates` above `tail2`, as the frame's lines write them and both have wires on m2
-  above(in_gates, tail2)/in_gates.inn.pair1.left.gate/pair1.inn.gate.0.via/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:85:17: the order of `in_gates` above `tail2`, as the frame's lines write them and both have wires on m2
-  above(in_gates, tail2)/in_gates.inp.pair1.right.gate/pair1.inp.gate.3.via/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:85:17: the order of `in_gates` above `tail2`, as the frame's lines write them and both have wires on m2
-  above(in_gates, tail2)/in_gates.inn.pair1.right.gate/pair1.inn.gate.1.via/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:85:17: the order of `in_gates` above `tail2`, as the frame's lines write them and both have wires on m2
-  above(in_gates, t_ibias)/in_gates.inp.pair1.left.gate/pair1.inp.gate.2.via/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:89:25: the order of `in_gates` above `t_ibias`, as the frame's lines write them and both have wires on m2
-  above(in_gates, t_ibias)/in_gates.inn.pair1.left.gate/pair1.inn.gate.0.via/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:89:25: the order of `in_gates` above `t_ibias`, as the frame's lines write them and both have wires on m2
-  above(in_gates, t_ibias)/in_gates.inp.pair1.right.gate/pair1.inp.gate.3.via/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:89:25: the order of `in_gates` above `t_ibias`, as the frame's lines write them and both have wires on m2
-  above(in_gates, t_ibias)/in_gates.inn.pair1.right.gate/pair1.inn.gate.1.via/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:89:25: the order of `in_gates` above `t_ibias`, as the frame's lines write them and both have wires on m2
-  above(in_gates, t_tail_bias)/in_gates.inp.pair1.left.gate/pair1.inp.gate.2.via/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:102:30: the order of `in_gates` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
-  above(in_gates, t_tail_bias)/in_gates.inn.pair1.left.gate/pair1.inn.gate.0.via/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:102:30: the order of `in_gates` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
-  above(in_gates, t_tail_bias)/in_gates.inp.pair1.right.gate/pair1.inp.gate.3.via/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:102:30: the order of `in_gates` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
-  above(in_gates, t_tail_bias)/in_gates.inn.pair1.right.gate/pair1.inn.gate.1.via/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:102:30: the order of `in_gates` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(in_gates, feed1)/in_gates.inp.pair1.left.gate/pair1.inp.gate.2.via/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:86:17: the order of `in_gates` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(in_gates, feed1)/in_gates.inp.pair1.left.gate/pair1.inp.gate.2.via/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:86:17: the order of `in_gates` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(in_gates, feed1)/in_gates.inn.pair1.left.gate/pair1.inn.gate.0.via/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:86:17: the order of `in_gates` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(in_gates, feed1)/in_gates.inn.pair1.left.gate/pair1.inn.gate.0.via/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:86:17: the order of `in_gates` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(in_gates, feed1)/in_gates.inp.pair1.right.gate/pair1.inp.gate.3.via/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:86:17: the order of `in_gates` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(in_gates, feed1)/in_gates.inp.pair1.right.gate/pair1.inp.gate.3.via/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:86:17: the order of `in_gates` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(in_gates, feed1)/in_gates.inn.pair1.right.gate/pair1.inn.gate.1.via/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:86:17: the order of `in_gates` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(in_gates, feed1)/in_gates.inn.pair1.right.gate/pair1.inn.gate.1.via/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:86:17: the order of `in_gates` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(in_gates, feed2)/in_gates.inp.pair1.left.gate/pair1.inp.gate.2.via/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:90:17: the order of `in_gates` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(in_gates, feed2)/in_gates.inp.pair1.left.gate/pair1.inp.gate.2.via/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:90:17: the order of `in_gates` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(in_gates, feed2)/in_gates.inn.pair1.left.gate/pair1.inn.gate.0.via/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:90:17: the order of `in_gates` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(in_gates, feed2)/in_gates.inn.pair1.left.gate/pair1.inn.gate.0.via/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:90:17: the order of `in_gates` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(in_gates, feed2)/in_gates.inp.pair1.right.gate/pair1.inp.gate.3.via/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:90:17: the order of `in_gates` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(in_gates, feed2)/in_gates.inp.pair1.right.gate/pair1.inp.gate.3.via/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:90:17: the order of `in_gates` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(in_gates, feed2)/in_gates.inn.pair1.right.gate/pair1.inn.gate.1.via/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:90:17: the order of `in_gates` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(in_gates, feed2)/in_gates.inn.pair1.right.gate/pair1.inn.gate.1.via/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:90:17: the order of `in_gates` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(in_gates, out2)/in_gates.inp.pair1.left.gate/pair1.inp.gate.2.via/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:95:17: the order of `in_gates` above `out2`, as the frame's lines write them and both have wires on m2
+  above(in_gates, out2)/in_gates.inn.pair1.left.gate/pair1.inn.gate.0.via/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:95:17: the order of `in_gates` above `out2`, as the frame's lines write them and both have wires on m2
+  above(in_gates, out2)/in_gates.inp.pair1.right.gate/pair1.inp.gate.3.via/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:95:17: the order of `in_gates` above `out2`, as the frame's lines write them and both have wires on m2
+  above(in_gates, out2)/in_gates.inn.pair1.right.gate/pair1.inn.gate.1.via/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:95:17: the order of `in_gates` above `out2`, as the frame's lines write them and both have wires on m2
+  above(in_gates, x2)/in_gates.inp.pair1.left.gate/pair1.inp.gate.2.via/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:96:17: the order of `in_gates` above `x2`, as the frame's lines write them and both have wires on m2
+  above(in_gates, x2)/in_gates.inn.pair1.left.gate/pair1.inn.gate.0.via/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:96:17: the order of `in_gates` above `x2`, as the frame's lines write them and both have wires on m2
+  above(in_gates, x2)/in_gates.inp.pair1.right.gate/pair1.inp.gate.3.via/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:96:17: the order of `in_gates` above `x2`, as the frame's lines write them and both have wires on m2
+  above(in_gates, x2)/in_gates.inn.pair1.right.gate/pair1.inn.gate.1.via/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:96:17: the order of `in_gates` above `x2`, as the frame's lines write them and both have wires on m2
+  above(in_gates, tail2)/in_gates.inp.pair1.left.gate/pair1.inp.gate.2.via/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:97:17: the order of `in_gates` above `tail2`, as the frame's lines write them and both have wires on m2
+  above(in_gates, tail2)/in_gates.inn.pair1.left.gate/pair1.inn.gate.0.via/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:97:17: the order of `in_gates` above `tail2`, as the frame's lines write them and both have wires on m2
+  above(in_gates, tail2)/in_gates.inp.pair1.right.gate/pair1.inp.gate.3.via/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:97:17: the order of `in_gates` above `tail2`, as the frame's lines write them and both have wires on m2
+  above(in_gates, tail2)/in_gates.inn.pair1.right.gate/pair1.inn.gate.1.via/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:97:17: the order of `in_gates` above `tail2`, as the frame's lines write them and both have wires on m2
+  above(in_gates, t_ibias)/in_gates.inp.pair1.left.gate/pair1.inp.gate.2.via/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:101:25: the order of `in_gates` above `t_ibias`, as the frame's lines write them and both have wires on m2
+  above(in_gates, t_ibias)/in_gates.inn.pair1.left.gate/pair1.inn.gate.0.via/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:101:25: the order of `in_gates` above `t_ibias`, as the frame's lines write them and both have wires on m2
+  above(in_gates, t_ibias)/in_gates.inp.pair1.right.gate/pair1.inp.gate.3.via/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:101:25: the order of `in_gates` above `t_ibias`, as the frame's lines write them and both have wires on m2
+  above(in_gates, t_ibias)/in_gates.inn.pair1.right.gate/pair1.inn.gate.1.via/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:101:25: the order of `in_gates` above `t_ibias`, as the frame's lines write them and both have wires on m2
+  above(in_gates, t_tail_bias)/in_gates.inp.pair1.left.gate/pair1.inp.gate.2.via/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:114:30: the order of `in_gates` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(in_gates, t_tail_bias)/in_gates.inn.pair1.left.gate/pair1.inn.gate.0.via/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:114:30: the order of `in_gates` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(in_gates, t_tail_bias)/in_gates.inp.pair1.right.gate/pair1.inp.gate.3.via/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:114:30: the order of `in_gates` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(in_gates, t_tail_bias)/in_gates.inn.pair1.right.gate/pair1.inn.gate.1.via/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:114:30: the order of `in_gates` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
   above(x1, out1)/x1.x/pair1.x.sd.17-pair1.x.sd.18/out1.out/pair1.out.sd.4-pair1.out.sd.5: ota_low_offset.stk:71:17: the order of `x1` above `out1`, as the frame's lines write them and both have wires on m2
   above(x1, tail1)/x1.x/pair1.x.sd.17-pair1.x.sd.18/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9: ota_low_offset.stk:72:17: the order of `x1` above `tail1`, as the frame's lines write them and both have wires on m2
-  above(x1, feed1)/x1.x/pair1.x.sd.17-pair1.x.sd.18/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:74:17: the order of `x1` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(x1, feed1)/x1.x/pair1.x.sd.17-pair1.x.sd.18/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:74:17: the order of `x1` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(x1, feed2)/x1.x/pair1.x.sd.17-pair1.x.sd.18/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:78:17: the order of `x1` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(x1, feed2)/x1.x/pair1.x.sd.17-pair1.x.sd.18/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:78:17: the order of `x1` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(x1, out2)/x1.x/pair1.x.sd.17-pair1.x.sd.18/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:83:17: the order of `x1` above `out2`, as the frame's lines write them and both have wires on m2
-  above(x1, x2)/x1.x/pair1.x.sd.17-pair1.x.sd.18/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:84:17: the order of `x1` above `x2`, as the frame's lines write them and both have wires on m2
-  above(x1, tail2)/x1.x/pair1.x.sd.17-pair1.x.sd.18/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:85:17: the order of `x1` above `tail2`, as the frame's lines write them and both have wires on m2
-  above(x1, t_ibias)/x1.x/pair1.x.sd.17-pair1.x.sd.18/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:89:25: the order of `x1` above `t_ibias`, as the frame's lines write them and both have wires on m2
-  above(x1, t_tail_bias)/x1.x/pair1.x.sd.17-pair1.x.sd.18/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:102:30: the order of `x1` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(x1, feed1)/x1.x/pair1.x.sd.17-pair1.x.sd.18/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:86:17: the order of `x1` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(x1, feed1)/x1.x/pair1.x.sd.17-pair1.x.sd.18/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:86:17: the order of `x1` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(x1, feed2)/x1.x/pair1.x.sd.17-pair1.x.sd.18/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:90:17: the order of `x1` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(x1, feed2)/x1.x/pair1.x.sd.17-pair1.x.sd.18/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:90:17: the order of `x1` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(x1, out2)/x1.x/pair1.x.sd.17-pair1.x.sd.18/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:95:17: the order of `x1` above `out2`, as the frame's lines write them and both have wires on m2
+  above(x1, x2)/x1.x/pair1.x.sd.17-pair1.x.sd.18/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:96:17: the order of `x1` above `x2`, as the frame's lines write them and both have wires on m2
+  above(x1, tail2)/x1.x/pair1.x.sd.17-pair1.x.sd.18/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:97:17: the order of `x1` above `tail2`, as the frame's lines write them and both have wires on m2
+  above(x1, t_ibias)/x1.x/pair1.x.sd.17-pair1.x.sd.18/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:101:25: the order of `x1` above `t_ibias`, as the frame's lines write them and both have wires on m2
+  above(x1, t_tail_bias)/x1.x/pair1.x.sd.17-pair1.x.sd.18/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:114:30: the order of `x1` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
   above(out1, tail1)/out1.out/pair1.out.sd.4-pair1.out.sd.5/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9: ota_low_offset.stk:72:17: the order of `out1` above `tail1`, as the frame's lines write them and both have wires on m2
-  above(out1, feed1)/out1.out/pair1.out.sd.4-pair1.out.sd.5/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:74:17: the order of `out1` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(out1, feed1)/out1.out/pair1.out.sd.4-pair1.out.sd.5/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:74:17: the order of `out1` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(out1, feed2)/out1.out/pair1.out.sd.4-pair1.out.sd.5/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:78:17: the order of `out1` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(out1, feed2)/out1.out/pair1.out.sd.4-pair1.out.sd.5/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:78:17: the order of `out1` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(out1, out2)/out1.out/pair1.out.sd.4-pair1.out.sd.5/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:83:17: the order of `out1` above `out2`, as the frame's lines write them and both have wires on m2
-  above(out1, x2)/out1.out/pair1.out.sd.4-pair1.out.sd.5/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:84:17: the order of `out1` above `x2`, as the frame's lines write them and both have wires on m2
-  above(out1, tail2)/out1.out/pair1.out.sd.4-pair1.out.sd.5/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:85:17: the order of `out1` above `tail2`, as the frame's lines write them and both have wires on m2
-  above(out1, t_ibias)/out1.out/pair1.out.sd.4-pair1.out.sd.5/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:89:25: the order of `out1` above `t_ibias`, as the frame's lines write them and both have wires on m2
-  above(out1, t_tail_bias)/out1.out/pair1.out.sd.4-pair1.out.sd.5/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:102:30: the order of `out1` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
-  above(tail1, feed1)/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:74:17: the order of `tail1` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(tail1, feed1)/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:74:17: the order of `tail1` above `feed1`, as the frame's lines write them and both have wires on m2
-  above(tail1, feed2)/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:78:17: the order of `tail1` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(tail1, feed2)/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:78:17: the order of `tail1` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(tail1, out2)/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:83:17: the order of `tail1` above `out2`, as the frame's lines write them and both have wires on m2
-  above(tail1, x2)/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:84:17: the order of `tail1` above `x2`, as the frame's lines write them and both have wires on m2
-  above(tail1, tail2)/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:85:17: the order of `tail1` above `tail2`, as the frame's lines write them and both have wires on m2
-  above(tail1, t_ibias)/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:89:25: the order of `tail1` above `t_ibias`, as the frame's lines write them and both have wires on m2
-  above(tail1, t_tail_bias)/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:102:30: the order of `tail1` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
-  above(feed1, feed2)/feed1.inp/E-pair2.inp.gate.2/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:78:17: the order of `feed1` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(feed1, feed2)/feed1.inp/E-pair2.inp.gate.2/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:78:17: the order of `feed1` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(feed1, feed2)/feed1.inn/pair2.inn.gate.1-U/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:78:17: the order of `feed1` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(feed1, feed2)/feed1.inn/pair2.inn.gate.1-U/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:78:17: the order of `feed1` above `feed2`, as the frame's lines write them and both have wires on m2
-  above(feed1, out2)/feed1.inp/E-pair2.inp.gate.2/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:83:17: the order of `feed1` above `out2`, as the frame's lines write them and both have wires on m2
-  above(feed1, out2)/feed1.inn/pair2.inn.gate.1-U/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:83:17: the order of `feed1` above `out2`, as the frame's lines write them and both have wires on m2
-  above(feed1, x2)/feed1.inp/E-pair2.inp.gate.2/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:84:17: the order of `feed1` above `x2`, as the frame's lines write them and both have wires on m2
-  above(feed1, x2)/feed1.inn/pair2.inn.gate.1-U/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:84:17: the order of `feed1` above `x2`, as the frame's lines write them and both have wires on m2
-  above(feed1, tail2)/feed1.inp/E-pair2.inp.gate.2/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:85:17: the order of `feed1` above `tail2`, as the frame's lines write them and both have wires on m2
-  above(feed1, tail2)/feed1.inn/pair2.inn.gate.1-U/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:85:17: the order of `feed1` above `tail2`, as the frame's lines write them and both have wires on m2
-  above(feed1, t_ibias)/feed1.inp/E-pair2.inp.gate.2/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:89:25: the order of `feed1` above `t_ibias`, as the frame's lines write them and both have wires on m2
-  above(feed1, t_ibias)/feed1.inn/pair2.inn.gate.1-U/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:89:25: the order of `feed1` above `t_ibias`, as the frame's lines write them and both have wires on m2
-  above(feed1, t_tail_bias)/feed1.inp/E-pair2.inp.gate.2/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:102:30: the order of `feed1` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
-  above(feed1, t_tail_bias)/feed1.inn/pair2.inn.gate.1-U/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:102:30: the order of `feed1` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
-  above(feed2, out2)/feed2.inn/pair2.inn.gate.0-G/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:83:17: the order of `feed2` above `out2`, as the frame's lines write them and both have wires on m2
-  above(feed2, out2)/feed2.inp/P-pair2.inp.gate.3/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:83:17: the order of `feed2` above `out2`, as the frame's lines write them and both have wires on m2
-  above(feed2, x2)/feed2.inn/pair2.inn.gate.0-G/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:84:17: the order of `feed2` above `x2`, as the frame's lines write them and both have wires on m2
-  above(feed2, x2)/feed2.inp/P-pair2.inp.gate.3/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:84:17: the order of `feed2` above `x2`, as the frame's lines write them and both have wires on m2
-  above(feed2, tail2)/feed2.inn/pair2.inn.gate.0-G/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:85:17: the order of `feed2` above `tail2`, as the frame's lines write them and both have wires on m2
-  above(feed2, tail2)/feed2.inp/P-pair2.inp.gate.3/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:85:17: the order of `feed2` above `tail2`, as the frame's lines write them and both have wires on m2
-  above(feed2, t_ibias)/feed2.inn/pair2.inn.gate.0-G/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:89:25: the order of `feed2` above `t_ibias`, as the frame's lines write them and both have wires on m2
-  above(feed2, t_ibias)/feed2.inp/P-pair2.inp.gate.3/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:89:25: the order of `feed2` above `t_ibias`, as the frame's lines write them and both have wires on m2
-  above(feed2, t_tail_bias)/feed2.inn/pair2.inn.gate.0-G/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:102:30: the order of `feed2` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
-  above(feed2, t_tail_bias)/feed2.inp/P-pair2.inp.gate.3/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:102:30: the order of `feed2` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
-  above(out2, x2)/out2.out/pair2.out.sd.4-pair2.out.sd.5/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:84:17: the order of `out2` above `x2`, as the frame's lines write them and both have wires on m2
-  above(out2, tail2)/out2.out/pair2.out.sd.4-pair2.out.sd.5/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:85:17: the order of `out2` above `tail2`, as the frame's lines write them and both have wires on m2
-  above(out2, t_ibias)/out2.out/pair2.out.sd.4-pair2.out.sd.5/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:89:25: the order of `out2` above `t_ibias`, as the frame's lines write them and both have wires on m2
-  above(out2, t_tail_bias)/out2.out/pair2.out.sd.4-pair2.out.sd.5/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:102:30: the order of `out2` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
-  above(x2, tail2)/x2.x/pair2.x.sd.17-pair2.x.sd.18/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:85:17: the order of `x2` above `tail2`, as the frame's lines write them and both have wires on m2
-  above(x2, t_ibias)/x2.x/pair2.x.sd.17-pair2.x.sd.18/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:89:25: the order of `x2` above `t_ibias`, as the frame's lines write them and both have wires on m2
-  above(x2, t_tail_bias)/x2.x/pair2.x.sd.17-pair2.x.sd.18/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:102:30: the order of `x2` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
-  above(tail2, t_ibias)/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:89:25: the order of `tail2` above `t_ibias`, as the frame's lines write them and both have wires on m2
-  above(tail2, t_tail_bias)/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:102:30: the order of `tail2` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
-  above(t_ibias, t_tail_bias)/t_ibias.ibias/left-bias.ibias.gate.0/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:102:30: the order of `t_ibias` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(out1, feed1)/out1.out/pair1.out.sd.4-pair1.out.sd.5/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:86:17: the order of `out1` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(out1, feed1)/out1.out/pair1.out.sd.4-pair1.out.sd.5/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:86:17: the order of `out1` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(out1, feed2)/out1.out/pair1.out.sd.4-pair1.out.sd.5/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:90:17: the order of `out1` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(out1, feed2)/out1.out/pair1.out.sd.4-pair1.out.sd.5/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:90:17: the order of `out1` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(out1, out2)/out1.out/pair1.out.sd.4-pair1.out.sd.5/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:95:17: the order of `out1` above `out2`, as the frame's lines write them and both have wires on m2
+  above(out1, x2)/out1.out/pair1.out.sd.4-pair1.out.sd.5/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:96:17: the order of `out1` above `x2`, as the frame's lines write them and both have wires on m2
+  above(out1, tail2)/out1.out/pair1.out.sd.4-pair1.out.sd.5/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:97:17: the order of `out1` above `tail2`, as the frame's lines write them and both have wires on m2
+  above(out1, t_ibias)/out1.out/pair1.out.sd.4-pair1.out.sd.5/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:101:25: the order of `out1` above `t_ibias`, as the frame's lines write them and both have wires on m2
+  above(out1, t_tail_bias)/out1.out/pair1.out.sd.4-pair1.out.sd.5/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:114:30: the order of `out1` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(tail1, feed1)/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:86:17: the order of `tail1` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(tail1, feed1)/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:86:17: the order of `tail1` above `feed1`, as the frame's lines write them and both have wires on m2
+  above(tail1, feed2)/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:90:17: the order of `tail1` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(tail1, feed2)/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:90:17: the order of `tail1` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(tail1, out2)/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:95:17: the order of `tail1` above `out2`, as the frame's lines write them and both have wires on m2
+  above(tail1, x2)/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:96:17: the order of `tail1` above `x2`, as the frame's lines write them and both have wires on m2
+  above(tail1, tail2)/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:97:17: the order of `tail1` above `tail2`, as the frame's lines write them and both have wires on m2
+  above(tail1, t_ibias)/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:101:25: the order of `tail1` above `t_ibias`, as the frame's lines write them and both have wires on m2
+  above(tail1, t_tail_bias)/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:114:30: the order of `tail1` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(feed1, feed2)/feed1.inp/E-pair2.inp.gate.2/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:90:17: the order of `feed1` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(feed1, feed2)/feed1.inp/E-pair2.inp.gate.2/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:90:17: the order of `feed1` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(feed1, feed2)/feed1.inn/pair2.inn.gate.1-U/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:90:17: the order of `feed1` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(feed1, feed2)/feed1.inn/pair2.inn.gate.1-U/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:90:17: the order of `feed1` above `feed2`, as the frame's lines write them and both have wires on m2
+  above(feed1, out2)/feed1.inp/E-pair2.inp.gate.2/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:95:17: the order of `feed1` above `out2`, as the frame's lines write them and both have wires on m2
+  above(feed1, out2)/feed1.inn/pair2.inn.gate.1-U/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:95:17: the order of `feed1` above `out2`, as the frame's lines write them and both have wires on m2
+  above(feed1, x2)/feed1.inp/E-pair2.inp.gate.2/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:96:17: the order of `feed1` above `x2`, as the frame's lines write them and both have wires on m2
+  above(feed1, x2)/feed1.inn/pair2.inn.gate.1-U/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:96:17: the order of `feed1` above `x2`, as the frame's lines write them and both have wires on m2
+  above(feed1, tail2)/feed1.inp/E-pair2.inp.gate.2/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:97:17: the order of `feed1` above `tail2`, as the frame's lines write them and both have wires on m2
+  above(feed1, tail2)/feed1.inn/pair2.inn.gate.1-U/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:97:17: the order of `feed1` above `tail2`, as the frame's lines write them and both have wires on m2
+  above(feed1, t_ibias)/feed1.inp/E-pair2.inp.gate.2/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:101:25: the order of `feed1` above `t_ibias`, as the frame's lines write them and both have wires on m2
+  above(feed1, t_ibias)/feed1.inn/pair2.inn.gate.1-U/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:101:25: the order of `feed1` above `t_ibias`, as the frame's lines write them and both have wires on m2
+  above(feed1, t_tail_bias)/feed1.inp/E-pair2.inp.gate.2/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:114:30: the order of `feed1` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(feed1, t_tail_bias)/feed1.inn/pair2.inn.gate.1-U/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:114:30: the order of `feed1` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(feed2, out2)/feed2.inn/pair2.inn.gate.0-G/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:95:17: the order of `feed2` above `out2`, as the frame's lines write them and both have wires on m2
+  above(feed2, out2)/feed2.inp/P-pair2.inp.gate.3/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:95:17: the order of `feed2` above `out2`, as the frame's lines write them and both have wires on m2
+  above(feed2, x2)/feed2.inn/pair2.inn.gate.0-G/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:96:17: the order of `feed2` above `x2`, as the frame's lines write them and both have wires on m2
+  above(feed2, x2)/feed2.inp/P-pair2.inp.gate.3/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:96:17: the order of `feed2` above `x2`, as the frame's lines write them and both have wires on m2
+  above(feed2, tail2)/feed2.inn/pair2.inn.gate.0-G/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:97:17: the order of `feed2` above `tail2`, as the frame's lines write them and both have wires on m2
+  above(feed2, tail2)/feed2.inp/P-pair2.inp.gate.3/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:97:17: the order of `feed2` above `tail2`, as the frame's lines write them and both have wires on m2
+  above(feed2, t_ibias)/feed2.inn/pair2.inn.gate.0-G/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:101:25: the order of `feed2` above `t_ibias`, as the frame's lines write them and both have wires on m2
+  above(feed2, t_ibias)/feed2.inp/P-pair2.inp.gate.3/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:101:25: the order of `feed2` above `t_ibias`, as the frame's lines write them and both have wires on m2
+  above(feed2, t_tail_bias)/feed2.inn/pair2.inn.gate.0-G/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:114:30: the order of `feed2` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(feed2, t_tail_bias)/feed2.inp/P-pair2.inp.gate.3/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:114:30: the order of `feed2` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(out2, x2)/out2.out/pair2.out.sd.4-pair2.out.sd.5/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:96:17: the order of `out2` above `x2`, as the frame's lines write them and both have wires on m2
+  above(out2, tail2)/out2.out/pair2.out.sd.4-pair2.out.sd.5/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:97:17: the order of `out2` above `tail2`, as the frame's lines write them and both have wires on m2
+  above(out2, t_ibias)/out2.out/pair2.out.sd.4-pair2.out.sd.5/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:101:25: the order of `out2` above `t_ibias`, as the frame's lines write them and both have wires on m2
+  above(out2, t_tail_bias)/out2.out/pair2.out.sd.4-pair2.out.sd.5/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:114:30: the order of `out2` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(x2, tail2)/x2.x/pair2.x.sd.17-pair2.x.sd.18/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:97:17: the order of `x2` above `tail2`, as the frame's lines write them and both have wires on m2
+  above(x2, t_ibias)/x2.x/pair2.x.sd.17-pair2.x.sd.18/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:101:25: the order of `x2` above `t_ibias`, as the frame's lines write them and both have wires on m2
+  above(x2, t_tail_bias)/x2.x/pair2.x.sd.17-pair2.x.sd.18/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:114:30: the order of `x2` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(tail2, t_ibias)/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:101:25: the order of `tail2` above `t_ibias`, as the frame's lines write them and both have wires on m2
+  above(tail2, t_tail_bias)/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:114:30: the order of `tail2` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(t_ibias, t_tail_bias)/t_ibias.ibias/left-bias.ibias.gate.0/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:114:30: the order of `t_ibias` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
   left_of(S, bias)/S/vss_strip-vss2/row.bias: ota_low_offset.stk:13:17: the order of `S` left of the left end of `bias`, as `columns` writes them
   left_of(bias, R)/row.bias/R/vss_strip-vss2: ota_low_offset.stk:25:17: the order of `R` right of the right end of `bias`, as `columns` writes them
   above(vdd, out_top)/row.vdd/out_top.out/load1.out.sd.1-load1.out.sd.2: ota_low_offset.stk:40:17: the order of `out_top` below `vdd`, the nearest band above it in `rows`
@@ -2155,28 +2155,28 @@ provenance:
   above(out1, vss_pair)/out1.out/pair1.out.sd.4-pair1.out.sd.5/row.vss_pair: ota_low_offset.stk:71:17: the order of `out1` above `vss_pair`, the nearest band below it in `rows`
   above(pair1, tail1)/row.pair1/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9: ota_low_offset.stk:72:17: the order of `tail1` below `pair1`, the nearest band above it in `rows`
   above(tail1, vss_pair)/tail1.tail/pair1.tail.sd.8-pair1.tail.sd.9/row.vss_pair: ota_low_offset.stk:72:17: the order of `tail1` above `vss_pair`, the nearest band below it in `rows`
-  above(vss_pair, feed1)/row.vss_pair/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:74:17: the order of `feed1` below `vss_pair`, the nearest band above it in `rows`
-  above(feed1, pair2)/feed1.inp/E-pair2.inp.gate.2/row.pair2: ota_low_offset.stk:74:17: the order of `feed1` above `pair2`, the nearest band below it in `rows`
-  above(vss_pair, feed1)/row.vss_pair/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:74:17: the order of `feed1` below `vss_pair`, the nearest band above it in `rows`
-  above(feed1, pair2)/feed1.inn/pair2.inn.gate.1-U/row.pair2: ota_low_offset.stk:74:17: the order of `feed1` above `pair2`, the nearest band below it in `rows`
-  above(vss_pair, feed2)/row.vss_pair/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:78:17: the order of `feed2` below `vss_pair`, the nearest band above it in `rows`
-  above(feed2, pair2)/feed2.inn/pair2.inn.gate.0-G/row.pair2: ota_low_offset.stk:78:17: the order of `feed2` above `pair2`, the nearest band below it in `rows`
-  above(vss_pair, feed2)/row.vss_pair/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:78:17: the order of `feed2` below `vss_pair`, the nearest band above it in `rows`
-  above(feed2, pair2)/feed2.inp/P-pair2.inp.gate.3/row.pair2: ota_low_offset.stk:78:17: the order of `feed2` above `pair2`, the nearest band below it in `rows`
-  above(pair2, out2)/row.pair2/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:83:17: the order of `out2` below `pair2`, the nearest band above it in `rows`
-  above(out2, bias)/out2.out/pair2.out.sd.4-pair2.out.sd.5/row.bias: ota_low_offset.stk:83:17: the order of `out2` above `bias`, the nearest band below it in `rows`
-  above(pair2, x2)/row.pair2/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:84:17: the order of `x2` below `pair2`, the nearest band above it in `rows`
-  above(x2, bias)/x2.x/pair2.x.sd.17-pair2.x.sd.18/row.bias: ota_low_offset.stk:84:17: the order of `x2` above `bias`, the nearest band below it in `rows`
-  above(pair2, tail2)/row.pair2/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:85:17: the order of `tail2` below `pair2`, the nearest band above it in `rows`
-  above(tail2, bias)/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9/row.bias: ota_low_offset.stk:85:17: the order of `tail2` above `bias`, the nearest band below it in `rows`
-  above(pair2, t_ibias)/row.pair2/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:89:25: the order of `t_ibias` below `pair2`, the nearest band above its row `bias`
-  above(t_ibias, vss)/t_ibias.ibias/left-bias.ibias.gate.0/row.vss: ota_low_offset.stk:89:25: the order of `t_ibias` above `vss`, the nearest band below its row `bias`
-  above(pair2, t_tail_bias)/row.pair2/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:102:30: the order of `t_tail_bias` below `pair2`, the nearest band above its row `bias`
-  above(t_tail_bias, vss)/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3/row.vss: ota_low_offset.stk:102:30: the order of `t_tail_bias` above `vss`, the nearest band below its row `bias`
-  mirror_x(nets = {"inp": "inn", "x": "out"}, columns = {V: W, K: Q, S: R, E: U, G: P, X: O, T: T, inn_step: inp_step}): ota_low_offset.stk:123:17: the correspondence of a mirror_x
-  half_turn(nets = {"x": "out"}, columns = {X: O}, within = [out_low, x_low]): ota_low_offset.stk:128:17: the correspondence of a half_turn
-  half_turn(nets = {"inn": "inp"}, columns = {E: U, G: P, inn_step: inp_step}, within = [i3, i0]): ota_low_offset.stk:129:17: the correspondence of a half_turn
-  half_turn(nets = {"x": "out"}, columns = {X: O}, within = [x1, out1]): ota_low_offset.stk:134:17: the correspondence of a half_turn
+  above(vss_pair, feed1)/row.vss_pair/feed1.inp/E-pair2.inp.gate.2: ota_low_offset.stk:86:17: the order of `feed1` below `vss_pair`, the nearest band above it in `rows`
+  above(feed1, pair2)/feed1.inp/E-pair2.inp.gate.2/row.pair2: ota_low_offset.stk:86:17: the order of `feed1` above `pair2`, the nearest band below it in `rows`
+  above(vss_pair, feed1)/row.vss_pair/feed1.inn/pair2.inn.gate.1-U: ota_low_offset.stk:86:17: the order of `feed1` below `vss_pair`, the nearest band above it in `rows`
+  above(feed1, pair2)/feed1.inn/pair2.inn.gate.1-U/row.pair2: ota_low_offset.stk:86:17: the order of `feed1` above `pair2`, the nearest band below it in `rows`
+  above(vss_pair, feed2)/row.vss_pair/feed2.inn/pair2.inn.gate.0-G: ota_low_offset.stk:90:17: the order of `feed2` below `vss_pair`, the nearest band above it in `rows`
+  above(feed2, pair2)/feed2.inn/pair2.inn.gate.0-G/row.pair2: ota_low_offset.stk:90:17: the order of `feed2` above `pair2`, the nearest band below it in `rows`
+  above(vss_pair, feed2)/row.vss_pair/feed2.inp/P-pair2.inp.gate.3: ota_low_offset.stk:90:17: the order of `feed2` below `vss_pair`, the nearest band above it in `rows`
+  above(feed2, pair2)/feed2.inp/P-pair2.inp.gate.3/row.pair2: ota_low_offset.stk:90:17: the order of `feed2` above `pair2`, the nearest band below it in `rows`
+  above(pair2, out2)/row.pair2/out2.out/pair2.out.sd.4-pair2.out.sd.5: ota_low_offset.stk:95:17: the order of `out2` below `pair2`, the nearest band above it in `rows`
+  above(out2, bias)/out2.out/pair2.out.sd.4-pair2.out.sd.5/row.bias: ota_low_offset.stk:95:17: the order of `out2` above `bias`, the nearest band below it in `rows`
+  above(pair2, x2)/row.pair2/x2.x/pair2.x.sd.17-pair2.x.sd.18: ota_low_offset.stk:96:17: the order of `x2` below `pair2`, the nearest band above it in `rows`
+  above(x2, bias)/x2.x/pair2.x.sd.17-pair2.x.sd.18/row.bias: ota_low_offset.stk:96:17: the order of `x2` above `bias`, the nearest band below it in `rows`
+  above(pair2, tail2)/row.pair2/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9: ota_low_offset.stk:97:17: the order of `tail2` below `pair2`, the nearest band above it in `rows`
+  above(tail2, bias)/tail2.tail/pair2.tail.sd.8-pair2.tail.sd.9/row.bias: ota_low_offset.stk:97:17: the order of `tail2` above `bias`, the nearest band below it in `rows`
+  above(pair2, t_ibias)/row.pair2/t_ibias.ibias/left-bias.ibias.gate.0: ota_low_offset.stk:101:25: the order of `t_ibias` below `pair2`, the nearest band above its row `bias`
+  above(t_ibias, vss)/t_ibias.ibias/left-bias.ibias.gate.0/row.vss: ota_low_offset.stk:101:25: the order of `t_ibias` above `vss`, the nearest band below its row `bias`
+  above(pair2, t_tail_bias)/row.pair2/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota_low_offset.stk:114:30: the order of `t_tail_bias` below `pair2`, the nearest band above its row `bias`
+  above(t_tail_bias, vss)/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3/row.vss: ota_low_offset.stk:114:30: the order of `t_tail_bias` above `vss`, the nearest band below its row `bias`
+  mirror_x(nets = {"inp": "inn", "x": "out"}, columns = {V: W, K: Q, S: R, E: U, G: P, X: O, T: T, inn_step: inp_step}): ota_low_offset.stk:135:17: the correspondence of a mirror_x
+  half_turn(nets = {"x": "out"}, columns = {X: O}, within = [out_low, x_low]): ota_low_offset.stk:140:17: the correspondence of a half_turn
+  half_turn(nets = {"inn": "inp"}, columns = {E: U, G: P, inn_step: inp_step}, within = [i3, i0]): ota_low_offset.stk:141:17: the correspondence of a half_turn
+  half_turn(nets = {"x": "out"}, columns = {X: O}, within = [x1, out1]): ota_low_offset.stk:146:17: the correspondence of a half_turn
   left_end(vdd), V, right_end(vdd)/V/vdd_load-vdd: ota_low_offset.stk:10:17: the hold of `V` within the width of `vdd`, as `columns` writes it between the band's ends
   left_end(load1), V, right_end(load1)/V/vdd_load-vdd: ota_low_offset.stk:10:17: the hold of `V` within the width of `load1`, as `columns` writes it between the band's ends
   left_end(vdd_load), V, right_end(vdd_load)/V/vdd_load-vdd: ota_low_offset.stk:10:17: the hold of `V` within the width of `vdd_load`, as `columns` writes it between the band's ends
@@ -2231,10 +2231,10 @@ provenance:
   row.vdd_load: ota_low_offset.stk:43:17: the bound of `vdd_load`, as the rows place it
   row.load2: ota_low_offset.stk:44:17: the bound of `load2`, as the rows place it
   row.vdd2: ota_low_offset.stk:48:17: the bound of `vdd2`, as the rows place it
-  row.vss_pair: ota_low_offset.stk:73:17: the bound of `vss_pair`, as the rows place it
-  row.pair2: ota_low_offset.stk:82:17: the bound of `pair2`, as the rows place it
+  row.vss_pair: ota_low_offset.stk:85:17: the bound of `vss_pair`, as the rows place it
+  row.pair2: ota_low_offset.stk:94:17: the bound of `pair2`, as the rows place it
   row.vss2: ota_low_offset.stk:57:17: the bound of `vss2`, as the rows place it
   row.pair1: ota_low_offset.stk:69:17: the bound of `pair1`, as the rows place it
-  row.bias: ota_low_offset.stk:86:17: the bound of `bias`, as the rows place it
-  row.vss: ota_low_offset.stk:106:17: the bound of `vss`, as the rows place it
+  row.bias: ota_low_offset.stk:98:17: the bound of `bias`, as the rows place it
+  row.vss: ota_low_offset.stk:118:17: the bound of `vss`, as the rows place it
   native.vss2.rail: ota_low_offset.stk:57:17: the rail of `vss2`, as the rows place it

@@ -19,7 +19,7 @@ use rows::declarations;
 use rows::text::Value;
 
 use crate::checks;
-use crate::document::kinds::{Kind, RefKind};
+use crate::document::kinds::{self, Kind, RefKind};
 use crate::document::types::{self, BoolOrValue, FormulaType};
 use crate::document::{self as doc, Document, Labelled, Ref, Span, Spanned};
 use crate::evaluate::Switches;
@@ -99,6 +99,7 @@ fn built(
         slots: Vec::new(),
         by_range: BTreeMap::new(),
         labels: BTreeMap::new(),
+        joins: BTreeMap::new(),
         things: Vec::new(),
         rings: Vec::new(),
         bodies: BTreeSet::new(),
@@ -140,6 +141,11 @@ struct Builder<'a> {
     by_range: BTreeMap<Span, usize>,
     /// Each label's definitions' slots, in the order of the text.
     labels: BTreeMap<String, Vec<usize>>,
+    /// The labels of joins that make no thing, a join on contacts or gate
+    /// straps or a strap's landing on a rail, which `no_end_pads`' `at`
+    /// names: each definition's place, whether it exists and its net, in
+    /// the order of the text.
+    joins: BTreeMap<String, Vec<(Span, bool, String)>>,
     /// The things that exist, by `Id`: their label, range and frame, and
     /// their definition once the second pass builds it.
     things: Vec<Pending>,
@@ -294,7 +300,20 @@ impl<'a> Builder<'a> {
         for strap in &document.layout.straps {
             self.collect_strap_vias(strap, None, &rails);
         }
-        // At most one of a label's definitions exists.
+        // At most one of a label's definitions exists, a join's too.
+        for (name, joins) in &self.joins {
+            let existing: Vec<Span> = joins.iter().filter(|j| j.1).map(|j| j.0).collect();
+            for range in existing.iter().skip(1) {
+                self.diagnostics.push(Diagnostic::new(
+                    *range,
+                    format!(
+                        "`{name}` has {} definitions that exist in this variant, where at most \
+                         one of a label's may",
+                        existing.len()
+                    ),
+                ));
+            }
+        }
         for (name, slots) in &self.labels {
             let existing: Vec<&Slot> = slots
                 .iter()
@@ -331,8 +350,17 @@ impl<'a> Builder<'a> {
             );
             for item in &wire.thing.joins {
                 for join in joins(item) {
-                    if let doc::Join::Via(via) = join {
-                        self.slot(Kind::Via, &via.label, via.range, wire_exists, Some(frame));
+                    match join {
+                        doc::Join::Via(via) => {
+                            self.slot(Kind::Via, &via.label, via.range, wire_exists, Some(frame));
+                        }
+                        doc::Join::Contacts(c) => {
+                            self.labelled_join(&c.label, c.range, wire_exists, &c.net.value);
+                        }
+                        doc::Join::Gate(g) => {
+                            self.labelled_join(&g.label, g.range, wire_exists, &g.net.value);
+                        }
+                        doc::Join::Column(_) | doc::Join::End(_) => {}
                     }
                 }
             }
@@ -347,8 +375,9 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// A strap's vias of columns; an unlabelled `via` of a rail, one of
-    /// `rails`, is the strap's landing on it, no thing of its own.
+    /// A strap's vias of columns; a `via` of a rail, one of `rails`, is the
+    /// strap's landing on it, no thing of its own, whose label, as a join's
+    /// on contacts or gate straps, only `no_end_pads`' `at` names.
     fn collect_strap_vias(
         &mut self,
         strap: &doc::Strap,
@@ -356,14 +385,43 @@ impl<'a> Builder<'a> {
         rails: &BTreeSet<&str>,
     ) {
         let exists = self.exists(&strap.entry);
+        let net = strap.net.value.as_str();
         for item in &strap.joins {
             for join in joins(item) {
-                if let doc::StrapJoin::Via(via) = join
-                    && (via.label.is_some() || !rails.contains(via.thing.column.name.as_str()))
-                {
-                    self.slot(Kind::Via, &via.label, via.range, exists, frame);
+                match join {
+                    doc::StrapJoin::Via(via) if rails.contains(via.thing.column.name.as_str()) => {
+                        self.labelled_join(&via.label, via.range, exists, net);
+                    }
+                    doc::StrapJoin::Via(via) => {
+                        self.slot(Kind::Via, &via.label, via.range, exists, frame);
+                    }
+                    doc::StrapJoin::Contacts(c) => {
+                        self.labelled_join(&c.label, c.range, exists, &c.net.value);
+                    }
+                    doc::StrapJoin::Gate(g) => {
+                        self.labelled_join(&g.label, g.range, exists, &g.net.value);
+                    }
+                    doc::StrapJoin::Name(_) => {}
                 }
             }
+        }
+    }
+
+    /// Records a join's `label` that makes no thing, a join on contacts or
+    /// gate straps or a strap's landing on a rail, at `range`, on `net`.
+    fn labelled_join(
+        &mut self,
+        label: &Option<Spanned<String>>,
+        range: Span,
+        exists: bool,
+        net: &str,
+    ) {
+        if let Some(label) = label {
+            self.joins.entry(label.value.clone()).or_default().push((
+                range,
+                exists,
+                net.to_string(),
+            ));
         }
     }
 
@@ -409,6 +467,43 @@ impl<'a> Builder<'a> {
             ),
         );
         None
+    }
+
+    /// The join that `reference`, of `no_end_pads`' `at`, names, which
+    /// exists: a via's thing, or a join that makes none by its place; a
+    /// diagnostic where none of its definitions exists.
+    fn released(&mut self, reference: &Ref<kinds::Released>) -> Option<Released> {
+        if let Some(joins) = self.joins.get(&reference.name) {
+            if let Some((range, _, net)) = joins.iter().find(|j| j.1) {
+                return Some(Released::Join {
+                    range: *range,
+                    net: net.clone(),
+                });
+            }
+            self.fail(
+                reference.range,
+                format!(
+                    "`{}` names a join that doesn't exist in this variant",
+                    reference.name
+                ),
+            );
+            return None;
+        }
+        self.reference(reference).map(Released::Via)
+    }
+
+    /// The net of the join that `released` names: a via's, its column's.
+    fn released_net(&self, released: &Released) -> String {
+        match released {
+            Released::Join { net, .. } => net.clone(),
+            Released::Via(id) => match &self.things[id.index()].3 {
+                Some(Def::Via(via)) => match &self.things[via.column.index()].3 {
+                    Some(Def::Column(column)) => column.net.clone(),
+                    _ => String::new(),
+                },
+                _ => String::new(),
+            },
+        }
     }
 
     /// The kind of the thing `id`, from its slot.
@@ -1482,12 +1577,25 @@ impl<'a> Builder<'a> {
                     layers: self.keyword(layers).unwrap_or_default(),
                 }
             }
-            K::NoEndPads { nets, layers } => {
+            K::NoEndPads { nets, layers, at } => {
                 let nets = self.keyword(nets).unwrap_or_default();
-                let nets = self.nets(nets, statement.range);
+                let mut nets = self.nets(nets, statement.range);
+                let mut released = Vec::new();
+                for reference in at {
+                    released.push(self.released(reference));
+                }
+                let at: Vec<Released> = released.into_iter().collect::<Option<_>>()?;
+                // `at` gives the nets, as the vias of its joins are theirs,
+                // which a `no_end_pads` of the routing's vias names too.
+                if !at.is_empty() {
+                    nets = at.iter().map(|r| self.released_net(r)).collect();
+                    nets.sort();
+                    nets.dedup();
+                }
                 StatementKind::NoEndPads {
                     nets,
                     layers: self.keyword(layers).unwrap_or_default(),
+                    at,
                 }
             }
             K::Clear { first, last } => {
@@ -1560,6 +1668,24 @@ impl<'a> Builder<'a> {
                 }
             }
             K::LeftOf { a, b, layers } | K::Above { a, b, layers } => {
+                for r in [a, b] {
+                    if self.joins.contains_key(&r.name) {
+                        let word = if matches!(statement.kind, K::LeftOf { .. }) {
+                            "left_of"
+                        } else {
+                            "above"
+                        };
+                        self.fail(
+                            r.range,
+                            format!(
+                                "`{}` is a strap's landing on a rail, which the rail's end \
+                                 holds: `{word}` orders no landing",
+                                r.name
+                            ),
+                        );
+                        return None;
+                    }
+                }
                 let x = self.reference(a);
                 let y = self.reference(b);
                 let layers = self.keyword(layers);

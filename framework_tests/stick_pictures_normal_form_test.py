@@ -49,7 +49,7 @@ from ledare.layout.routing.graph import (
     Via,
 )
 from ledare.layout.routing.lowering.request import Request
-from ledare.layout.statements import Sided, SingleCuts, Stated, TwoCuts
+from ledare.layout.statements import NoEndPads, Sided, SingleCuts, Stated, TwoCuts
 from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import EdgePin
 from ledare.pdk import pdk as pdk_lib
@@ -141,7 +141,7 @@ def _renamed(request: Request) -> Request:
         return dataclasses.replace(n, name=new(n.name))
 
     def statement(s: Stated) -> Stated:
-        if isinstance(s, (SingleCuts, TwoCuts)):
+        if isinstance(s, (SingleCuts, TwoCuts, NoEndPads)):
             return dataclasses.replace(s, at=tuple(map(new, s.at)))
         if isinstance(s, Sided):
             return dataclasses.replace(s, via=new(s.via), other=new(s.other))
@@ -182,7 +182,9 @@ def _renamed(request: Request) -> Request:
 def _unstacked(request: Request, name: str, middle: str) -> Request:
     """`request`, its via `name`, which spans `middle`, drawn as two vias,
     the upper landing on the lower alone, as a diagram draws a stack: the
-    lower keeps the name, and the segments above `middle` meet the upper."""
+    lower keeps the name, the segments above `middle` meet the upper, and a
+    statement that names the via (`at`) names both, as a diagram's join
+    names the vias of its stack."""
     via = next(n for n in request.graph.nodes if n.name == name)
     assert isinstance(via, Via)
     lower = dataclasses.replace(via, top=middle)
@@ -194,6 +196,12 @@ def _unstacked(request: Request, name: str, middle: str) -> Request:
     def above(s: Segment) -> bool:
         return s.layer == via.top
 
+    def statement(s: Stated) -> Stated:
+        if isinstance(s, (SingleCuts, TwoCuts, NoEndPads)) and name in s.at:
+            return dataclasses.replace(s, at=(*s.at, upper.name))
+        return s
+
+    request = dataclasses.replace(request, stated=tuple(map(statement, request.stated)))
     return _graph(
         request,
         nodes=tuple(conductors),

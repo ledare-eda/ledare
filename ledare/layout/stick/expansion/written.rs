@@ -12,13 +12,13 @@
 use std::collections::BTreeMap;
 
 use buffa::{EnumValue, MessageField};
-use cell_rust_proto::ledare::OpenLayers;
+use cell_rust_proto::ledare::{OpenLayers, RelaxationStatement};
 use graph_rust_proto::ledare::routing::{SameMetal, Spacing, Width, same_metal};
 use parameters_rust_proto::ledare::{EdgePin, SingleCuts};
 use statements_rust_proto::ledare::{Statement, TwoCuts, statement, two_cuts};
 use stick_frontend::Span;
 use stick_frontend::variant::{
-    Coverage, Cuts, Def, Id, Item, Join, RailJoin, StatementKind, StrapJoin,
+    Coverage, Cuts, Def, Id, Item, Join, RailJoin, Released, StatementKind, StrapJoin,
 };
 use units_rust_proto::ledare::{Length, length};
 
@@ -114,6 +114,11 @@ impl Expander<'_> {
                         ..Default::default()
                     }));
                 }
+                StatementKind::NoEndPads { nets, layers, at } if !at.is_empty() => {
+                    if let Some(statement) = self.no_end_pads_at(written, nets, layers, at) {
+                        found.statements.push(statement);
+                    }
+                }
                 StatementKind::LeaveOpen { layers } => {
                     found.open_layers.push(OpenLayers {
                         layers: layers.clone(),
@@ -132,6 +137,75 @@ impl Expander<'_> {
         self.statement_origins = [spacings, widths, same_metals].concat();
         found.statements.extend(self.cuts());
         found
+    }
+
+    /// The statement of a `no_end_pads` that names joins, `at`, which
+    /// releases the rooms of end pads at the vias that they make, the
+    /// same vias that their `cuts` would name: of a `via` join its
+    /// column's station, of a strap's landing its via on the rail, and of
+    /// a join on contacts or gate straps, or a part of one, their vias, a
+    /// column's station among them where the column rises from one, by
+    /// their names in the graph, sorted, as `no_end_pads(at = )` names a
+    /// routing's (decisions/routing.md, "The lowering keeps the
+    /// room of the end pad ..."). A join that makes no via, as a column on
+    /// its wire's layer or contacts that a rail takes on its own metal, is
+    /// refused at the statement, as it would release nothing.
+    fn no_end_pads_at(
+        &mut self,
+        written: &stick_frontend::variant::Statement,
+        nets: &[String],
+        layers: &[String],
+        at: &[Released],
+    ) -> Option<Statement> {
+        let variant = self.variant;
+        let mut vias: Vec<String> = Vec::new();
+        let mut empty = Vec::new();
+        for join in at {
+            let (made, words): (Vec<String>, String) = match join {
+                Released::Via(via) => {
+                    let column = variant.via(*via).column;
+                    let station = super::stations::line_of_via(variant, *via)
+                        .and_then(|line| self.stations.get(&(column, line)))
+                        .map(|s| s.name.clone())
+                        .filter(|name| self.vias.contains(name));
+                    (
+                        station.into_iter().collect(),
+                        format!("the join with {}", variant.name(column)),
+                    )
+                }
+                Released::Join { range, .. } => (
+                    self.join_vias.get(range).cloned().unwrap_or_default(),
+                    "a join that it names".to_string(),
+                ),
+            };
+            if made.is_empty() {
+                empty.push(words);
+            }
+            vias.extend(made);
+        }
+        if !empty.is_empty() {
+            self.fail(
+                written.range,
+                format!(
+                    "this `no_end_pads` names {}, which makes no via, so that it releases \
+                     nothing there: name the joins whose vias' end pads it releases",
+                    empty.join(" and ")
+                ),
+            );
+            return None;
+        }
+        vias.sort();
+        vias.dedup();
+        Some(Statement {
+            kind: Some(statement::Kind::NoEndPads(Box::new(RelaxationStatement {
+                nets: nets.to_vec(),
+                layers: layers.to_vec(),
+                why: written.why.clone().unwrap_or_default(),
+                at: vias,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        })
     }
 
     /// The vias' cuts that the joins state, `cuts` on each or on its wire,

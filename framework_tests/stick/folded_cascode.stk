@@ -123,8 +123,18 @@ layout(
                 vdd_mid := rail("vdd", vdd_left, vdd_right),
                 vss_mid := rail("vss", contacts(ncas, "vss"), vss_left, vss_right),
                 fold := track(
-                    wire("f1", f1_left, contacts(ncas, "f1")),
-                    wire("f2", contacts(ncas, "f2"), f2_right),
+                    wire(
+                        "f1",
+                        f1_left,
+                        outer(contacts(left(ncas), "f1"), -1),
+                        f1_end := inner(contacts(left(ncas), "f1")),
+                    ),
+                    wire(
+                        "f2",
+                        f2_end := inner(contacts(right(ncas), "f2")),
+                        outer(contacts(right(ncas), "f2"), -1),
+                        f2_right,
+                    ),
                 ),
                 t_x_out_ncas := track(
                     wire("x", [contacts(ncas, "x"), x]),
@@ -339,8 +349,8 @@ layout(
             """,
         ),
         no_end_pads(
-            nets = ["f1", "f2"],
             layers = ["m2"],
+            at = [f1_end, f2_end],
             why = """
                 f1's and f2's m2 collectors end facing each other between the NMOS cascodes'
                 contacts, with no room for their end pads
