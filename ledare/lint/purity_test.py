@@ -24,7 +24,7 @@ class PurityTest(unittest.TestCase):
     def test_public_routing_constructions_are_allowed(self) -> None:
         self.assertEqual(
             check_source(
-                "from ledare.layout.routing import Design, Path, lower\n",
+                "from ledare.layout.routing import MatchedNets, Path, lower\n",
                 "layout.py",
             ),
             [],

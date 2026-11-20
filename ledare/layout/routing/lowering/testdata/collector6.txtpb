@@ -1,0 +1,166 @@
+# proto-file: ledare/layout/routing/graph.proto
+# proto-message: ledare.routing.Graph
+#
+# Six terminals, p0 to p5, collected on one m2 track, each escaping up.
+
+nodes { pin { name: "p0" source: "p0" native_area: AUTO } }
+nodes { pin { name: "p1" source: "p1" native_area: AUTO } }
+nodes { pin { name: "p2" source: "p2" native_area: AUTO } }
+nodes { pin { name: "p3" source: "p3" native_area: AUTO } }
+nodes { pin { name: "p4" source: "p4" native_area: AUTO } }
+nodes { pin { name: "p5" source: "p5" native_area: AUTO } }
+nodes { via { name: "collector.via0" bottom: "m1" top: "m2" } }
+nodes { via { name: "collector.via1" bottom: "m1" top: "m2" } }
+nodes { via { name: "collector.via2" bottom: "m1" top: "m2" } }
+nodes { via { name: "collector.via3" bottom: "m1" top: "m2" } }
+nodes { via { name: "collector.via4" bottom: "m1" top: "m2" } }
+nodes { via { name: "collector.via5" bottom: "m1" top: "m2" } }
+segments {
+  name: "collector.escape0"
+  layer: "m1"
+  start: "p0"
+  end: "collector.via0"
+  direction: UP
+}
+segments {
+  name: "collector.escape1"
+  layer: "m1"
+  start: "p1"
+  end: "collector.via1"
+  direction: UP
+}
+segments {
+  name: "collector.escape2"
+  layer: "m1"
+  start: "p2"
+  end: "collector.via2"
+  direction: UP
+}
+segments {
+  name: "collector.escape3"
+  layer: "m1"
+  start: "p3"
+  end: "collector.via3"
+  direction: UP
+}
+segments {
+  name: "collector.escape4"
+  layer: "m1"
+  start: "p4"
+  end: "collector.via4"
+  direction: UP
+}
+segments {
+  name: "collector.escape5"
+  layer: "m1"
+  start: "p5"
+  end: "collector.via5"
+  direction: UP
+}
+segments {
+  name: "collector.bus0"
+  layer: "m2"
+  start: "collector.via0"
+  end: "collector.via1"
+  direction: RIGHT
+}
+segments {
+  name: "collector.bus1"
+  layer: "m2"
+  start: "collector.via1"
+  end: "collector.via2"
+  direction: RIGHT
+}
+segments {
+  name: "collector.bus2"
+  layer: "m2"
+  start: "collector.via2"
+  end: "collector.via3"
+  direction: RIGHT
+}
+segments {
+  name: "collector.bus3"
+  layer: "m2"
+  start: "collector.via3"
+  end: "collector.via4"
+  direction: RIGHT
+}
+segments {
+  name: "collector.bus4"
+  layer: "m2"
+  start: "collector.via4"
+  end: "collector.via5"
+  direction: RIGHT
+}
+accesses {
+  name: "collector.access0"
+  pin: "p0"
+  landing: "collector.via0"
+  side: UP
+  envelope: "collector.via0"
+  envelope: "collector.via1"
+  envelope: "collector.via2"
+  envelope: "collector.via3"
+  envelope: "collector.via4"
+  envelope: "collector.via5"
+}
+accesses {
+  name: "collector.access1"
+  pin: "p1"
+  landing: "collector.via1"
+  side: UP
+  envelope: "collector.via0"
+  envelope: "collector.via1"
+  envelope: "collector.via2"
+  envelope: "collector.via3"
+  envelope: "collector.via4"
+  envelope: "collector.via5"
+}
+accesses {
+  name: "collector.access2"
+  pin: "p2"
+  landing: "collector.via2"
+  side: UP
+  envelope: "collector.via0"
+  envelope: "collector.via1"
+  envelope: "collector.via2"
+  envelope: "collector.via3"
+  envelope: "collector.via4"
+  envelope: "collector.via5"
+}
+accesses {
+  name: "collector.access3"
+  pin: "p3"
+  landing: "collector.via3"
+  side: UP
+  envelope: "collector.via0"
+  envelope: "collector.via1"
+  envelope: "collector.via2"
+  envelope: "collector.via3"
+  envelope: "collector.via4"
+  envelope: "collector.via5"
+}
+accesses {
+  name: "collector.access4"
+  pin: "p4"
+  landing: "collector.via4"
+  side: UP
+  envelope: "collector.via0"
+  envelope: "collector.via1"
+  envelope: "collector.via2"
+  envelope: "collector.via3"
+  envelope: "collector.via4"
+  envelope: "collector.via5"
+}
+accesses {
+  name: "collector.access5"
+  pin: "p5"
+  landing: "collector.via5"
+  side: UP
+  envelope: "collector.via0"
+  envelope: "collector.via1"
+  envelope: "collector.via2"
+  envelope: "collector.via3"
+  envelope: "collector.via4"
+  envelope: "collector.via5"
+}

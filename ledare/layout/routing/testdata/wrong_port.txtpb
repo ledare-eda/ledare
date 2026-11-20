@@ -1,0 +1,8 @@
+# proto-file: ledare/layout/routing/graph.proto
+# proto-message: ledare.routing.Graph
+#
+# R0's a exported as a port of vss, where the terminal is on link, which the
+# lowering refuses.
+
+nodes { pin { name: "a" source: "R0.a" native_area: OFF } }
+exports { net: "vss" segment: "a" }

@@ -1,0 +1,7 @@
+# proto-file: ledare/layout/routing/graph.proto
+# proto-message: ledare.routing.Graph
+#
+# A terminal, R0's a, that nothing meets and no export names, which the
+# lowering refuses.
+
+nodes { pin { name: "a" source: "R0.a" native_area: OFF } }

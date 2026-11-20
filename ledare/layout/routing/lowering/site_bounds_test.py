@@ -19,12 +19,12 @@ from __future__ import annotations
 
 import unittest
 from collections.abc import Mapping
+from pathlib import Path
 
 from ledare.layout.cell import Shape
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout, Stated, single_cuts, two_cuts
-from ledare.layout.routing import lowered, segment_cases
-from ledare.layout.routing.authoring import Design
+from ledare.layout.routing import graph_texts, lowered, segment_cases
 from ledare.layout.routing.graph import (
     Boundary,
     Export,
@@ -158,14 +158,10 @@ class ManyMembersTest(unittest.TestCase):
                 )
                 for i in range(n)
             }
-            d = Design("collector")
-            d.collect(
-                "collector",
-                d.bundle("terminals", sources=tuple(pins), layer="m1"),
-                layer="m2",
-                side="up",
+            # The pins collected on one m2 track, each escaping up.
+            graph = graph_texts.read(
+                Path(__file__).parent / "testdata" / f"collector{n}.txtpb"
             )
-            graph = d.finish().graph()
             layout = Layout(block, pdk)
             for shape in pins.values():
                 layout.add(shape.layer, shape.rect, shape.net)

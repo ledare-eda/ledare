@@ -59,8 +59,8 @@ module port if exported. `export` also accepts a terminal: its placed window is
 then the port's pin, and it needs no wire of its own. `layout.finish()` still
 checks the completed cell; normal DRC, LVS, matching and the block's
 specification still apply. The `segment_cases.py` fixtures and
-`authoring_test.py` exercise this construction on both supported PDKs, including
-an exact comparison with the explicit graph.
+`lowered_graphs_test.py` exercise such graphs, kept in textproto, on both
+supported PDKs, including an exact comparison with the explicit graph's cell.
 
 The authoring objects are typed Python references. Every constructor has an
 explicit name for inspection and errors. Passing a reference from another
@@ -975,10 +975,12 @@ The report does not check matching groups, capacitance, resistance, device
 stress or the block's spec; electrical exceptions remain the verifier's
 responsibility.
 
-A complete two-transistor example exercises selection, explicit reflection,
-lowering and inspection together. Assisted and explicit versions have identical
-retained graphs and finished geometry, and both query directions pass DRC/LVS on
-both PDKs. Generate its GDS and textproto reports with the pinned Bazel version:
+A complete two-transistor example exercises explicit reflection, lowering and
+inspection together, its graph kept in textproto
+(`ledare/layout/routing/testdata/assisted_pair*.txtpb`), as `Design` wrote it
+with its terminals selected explicitly or by `MatchedNets`; built from either
+net of each pair, it passes DRC/LVS on both PDKs. Generate its GDS and textproto
+reports with the pinned Bazel version:
 
 ```sh
 timeout 180s bazelisk run //ledare/layout/routing:inspection_example -- \
@@ -988,8 +990,8 @@ timeout 180s bazelisk run //ledare/layout:render -- \
   --out="$PWD/scratch/inspection_example/layout.png"
 ```
 
-Use `--explicit` to reproduce the hand-selected counterpart, and `--pdk=sky130A`
-for the other PDK. This is a framework specimen, not a newly qualified block.
+Use `--pdk=sky130A` for the other PDK. This is a framework specimen, not a newly
+qualified block.
 
 ## Wire widths
 
@@ -1600,23 +1602,23 @@ Its exit status is numbered as the solver's kernel numbers its own:
   the messages' own rules is malformed before the lowering sees it: a graph that
   repeats a spacing's name is refused as
   `request.graph: graph.spacings: the name 'apart' repeats, ...`, which a
-  layout's lowering raises as a `LayoutError` in those words (authoring_test's
-  case), and so for each name that the lowering asks to be unique: the nodes'
-  and segments' together, the correspondences', the native accesses', the
-  widths', the same metals' and the withins' (lowered_test's cases). A layout's
-  lowering refuses too, as a `LayoutError` in the message's words, a graph's
-  record that its message can't hold, a word that its enum doesn't hold, as it
-  encodes the request: a same metal's coverage "half" is refused as
-  `coverage 'half': not one of none, equal`, and so a segment's direction, a
-  boundary's or a native access's side, an order's direction, a pin's native
-  area, a correspondence's transform or free axis and a within's end outside
-  their words, an object's role outside its words, a pin shape's source that is
-  none of cell.proto's and a pair or a landing of other than two names; and, in
-  any value of a first request's, a drawing request's or a room's but the
-  statements', a whole number past the 64 bits in which its message holds it,
-  but a conflict's factors, or a str that doesn't encode to UTF-8, in words that
-  name the field and its bound (proposals/done/lowering_in_rust.md, step 10b,
-  lists each);
+  layout's lowering raises as a `LayoutError` in those words
+  (lowered_graphs_test's case), and so for each name that the lowering asks to
+  be unique: the nodes' and segments' together, the correspondences', the native
+  accesses', the widths', the same metals' and the withins' (lowered_test's
+  cases). A layout's lowering refuses too, as a `LayoutError` in the message's
+  words, a graph's record that its message can't hold, a word that its enum
+  doesn't hold, as it encodes the request: a same metal's coverage "half" is
+  refused as `coverage 'half': not one of none, equal`, and so a segment's
+  direction, a boundary's or a native access's side, an order's direction, a
+  pin's native area, a correspondence's transform or free axis and a within's
+  end outside their words, an object's role outside its words, a pin shape's
+  source that is none of cell.proto's and a pair or a landing of other than two
+  names; and, in any value of a first request's, a drawing request's or a room's
+  but the statements', a whole number past the 64 bits in which its message
+  holds it, but a conflict's factors, or a str that doesn't encode to UTF-8, in
+  words that name the field and its bound (proposals/done/lowering_in_rust.md,
+  step 10b, lists each);
 - 2: its command line is wrong;
 - 3: a bug, a panic, whose message names the failed invariant on stderr, and it
   wrote no result; so too where its result holds what no message may, a

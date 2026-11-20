@@ -1,0 +1,8 @@
+# proto-file: ledare/layout/routing/graph.proto
+# proto-message: ledare.routing.Graph
+#
+# A terminal, R0's a, exported, and nothing else: the pin is the terminal's
+# window, which needs no wire of its own.
+
+nodes { pin { name: "a" source: "R0.a" native_area: OFF } }
+exports { net: "link" segment: "a" }

@@ -1,0 +1,46 @@
+# proto-file: ledare/layout/routing/graph.proto
+# proto-message: ledare.routing.Graph
+#
+# m3 from R0's a down to the cell's bottom edge with two bends, right and
+# down again, the bends held only by the orders on either side of them.
+
+nodes { pin { name: "a" source: "R0.a" native_area: OFF } }
+nodes { via { name: "lift" bottom: "m1" top: "m3" } }
+nodes { boundary { name: "down" layer: "m3" side: BOTTOM } }
+nodes { junction { name: "drop.after_fall" layer: "m3" } }
+nodes { junction { name: "drop.after_step" layer: "m3" } }
+segments { name: "leave" layer: "m1" start: "a" end: "lift" direction: RIGHT }
+segments {
+  name: "drop.fall"
+  layer: "m3"
+  start: "lift"
+  end: "drop.after_fall"
+  direction: DOWN
+}
+segments {
+  name: "drop.step"
+  layer: "m3"
+  start: "drop.after_fall"
+  end: "drop.after_step"
+  direction: RIGHT
+}
+segments {
+  name: "drop.rest"
+  layer: "m3"
+  start: "drop.after_step"
+  end: "down"
+  direction: DOWN
+}
+orders {
+  direction: LEFT_TO_RIGHT
+  items: "lift"
+  items: "drop.rest"
+  name: "aside"
+}
+orders {
+  direction: BOTTOM_TO_TOP
+  items: "drop.step"
+  items: "lift"
+  name: "below"
+}
+exports { net: "link" segment: "drop.rest" }

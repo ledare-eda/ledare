@@ -168,8 +168,8 @@ fn signed_sums_distinguish_linear_grid_and_box_conflicts() {
 
 #[test]
 fn routing_and_picture_conflicts_keep_their_elimination_certificates() {
-    // routing/authoring_test.py's transform that frees an axis that it
-    // reflects, the pictures' room_test.py's room that no gaps give,
+    // routing/lowered_graphs_test.py's reflection that frees an axis that
+    // it reflects, the pictures' room_test.py's room that no gaps give,
     // shared_tracks_test.py's column on the axis over an asymmetric row,
     // and image_gaps_test.py's free gap that needs more than its pinned
     // image, three of its conflicts.

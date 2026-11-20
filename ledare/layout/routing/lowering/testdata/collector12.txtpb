@@ -1,0 +1,406 @@
+# proto-file: ledare/layout/routing/graph.proto
+# proto-message: ledare.routing.Graph
+#
+# Twelve terminals, p0 to p11, collected on one m2 track, each escaping up.
+
+nodes { pin { name: "p0" source: "p0" native_area: AUTO } }
+nodes { pin { name: "p1" source: "p1" native_area: AUTO } }
+nodes { pin { name: "p2" source: "p2" native_area: AUTO } }
+nodes { pin { name: "p3" source: "p3" native_area: AUTO } }
+nodes { pin { name: "p4" source: "p4" native_area: AUTO } }
+nodes { pin { name: "p5" source: "p5" native_area: AUTO } }
+nodes { pin { name: "p6" source: "p6" native_area: AUTO } }
+nodes { pin { name: "p7" source: "p7" native_area: AUTO } }
+nodes { pin { name: "p8" source: "p8" native_area: AUTO } }
+nodes { pin { name: "p9" source: "p9" native_area: AUTO } }
+nodes { pin { name: "p10" source: "p10" native_area: AUTO } }
+nodes { pin { name: "p11" source: "p11" native_area: AUTO } }
+nodes { via { name: "collector.via0" bottom: "m1" top: "m2" } }
+nodes { via { name: "collector.via1" bottom: "m1" top: "m2" } }
+nodes { via { name: "collector.via2" bottom: "m1" top: "m2" } }
+nodes { via { name: "collector.via3" bottom: "m1" top: "m2" } }
+nodes { via { name: "collector.via4" bottom: "m1" top: "m2" } }
+nodes { via { name: "collector.via5" bottom: "m1" top: "m2" } }
+nodes { via { name: "collector.via6" bottom: "m1" top: "m2" } }
+nodes { via { name: "collector.via7" bottom: "m1" top: "m2" } }
+nodes { via { name: "collector.via8" bottom: "m1" top: "m2" } }
+nodes { via { name: "collector.via9" bottom: "m1" top: "m2" } }
+nodes { via { name: "collector.via10" bottom: "m1" top: "m2" } }
+nodes { via { name: "collector.via11" bottom: "m1" top: "m2" } }
+segments {
+  name: "collector.escape0"
+  layer: "m1"
+  start: "p0"
+  end: "collector.via0"
+  direction: UP
+}
+segments {
+  name: "collector.escape1"
+  layer: "m1"
+  start: "p1"
+  end: "collector.via1"
+  direction: UP
+}
+segments {
+  name: "collector.escape2"
+  layer: "m1"
+  start: "p2"
+  end: "collector.via2"
+  direction: UP
+}
+segments {
+  name: "collector.escape3"
+  layer: "m1"
+  start: "p3"
+  end: "collector.via3"
+  direction: UP
+}
+segments {
+  name: "collector.escape4"
+  layer: "m1"
+  start: "p4"
+  end: "collector.via4"
+  direction: UP
+}
+segments {
+  name: "collector.escape5"
+  layer: "m1"
+  start: "p5"
+  end: "collector.via5"
+  direction: UP
+}
+segments {
+  name: "collector.escape6"
+  layer: "m1"
+  start: "p6"
+  end: "collector.via6"
+  direction: UP
+}
+segments {
+  name: "collector.escape7"
+  layer: "m1"
+  start: "p7"
+  end: "collector.via7"
+  direction: UP
+}
+segments {
+  name: "collector.escape8"
+  layer: "m1"
+  start: "p8"
+  end: "collector.via8"
+  direction: UP
+}
+segments {
+  name: "collector.escape9"
+  layer: "m1"
+  start: "p9"
+  end: "collector.via9"
+  direction: UP
+}
+segments {
+  name: "collector.escape10"
+  layer: "m1"
+  start: "p10"
+  end: "collector.via10"
+  direction: UP
+}
+segments {
+  name: "collector.escape11"
+  layer: "m1"
+  start: "p11"
+  end: "collector.via11"
+  direction: UP
+}
+segments {
+  name: "collector.bus0"
+  layer: "m2"
+  start: "collector.via0"
+  end: "collector.via1"
+  direction: RIGHT
+}
+segments {
+  name: "collector.bus1"
+  layer: "m2"
+  start: "collector.via1"
+  end: "collector.via2"
+  direction: RIGHT
+}
+segments {
+  name: "collector.bus2"
+  layer: "m2"
+  start: "collector.via2"
+  end: "collector.via3"
+  direction: RIGHT
+}
+segments {
+  name: "collector.bus3"
+  layer: "m2"
+  start: "collector.via3"
+  end: "collector.via4"
+  direction: RIGHT
+}
+segments {
+  name: "collector.bus4"
+  layer: "m2"
+  start: "collector.via4"
+  end: "collector.via5"
+  direction: RIGHT
+}
+segments {
+  name: "collector.bus5"
+  layer: "m2"
+  start: "collector.via5"
+  end: "collector.via6"
+  direction: RIGHT
+}
+segments {
+  name: "collector.bus6"
+  layer: "m2"
+  start: "collector.via6"
+  end: "collector.via7"
+  direction: RIGHT
+}
+segments {
+  name: "collector.bus7"
+  layer: "m2"
+  start: "collector.via7"
+  end: "collector.via8"
+  direction: RIGHT
+}
+segments {
+  name: "collector.bus8"
+  layer: "m2"
+  start: "collector.via8"
+  end: "collector.via9"
+  direction: RIGHT
+}
+segments {
+  name: "collector.bus9"
+  layer: "m2"
+  start: "collector.via9"
+  end: "collector.via10"
+  direction: RIGHT
+}
+segments {
+  name: "collector.bus10"
+  layer: "m2"
+  start: "collector.via10"
+  end: "collector.via11"
+  direction: RIGHT
+}
+accesses {
+  name: "collector.access0"
+  pin: "p0"
+  landing: "collector.via0"
+  side: UP
+  envelope: "collector.via0"
+  envelope: "collector.via1"
+  envelope: "collector.via2"
+  envelope: "collector.via3"
+  envelope: "collector.via4"
+  envelope: "collector.via5"
+  envelope: "collector.via6"
+  envelope: "collector.via7"
+  envelope: "collector.via8"
+  envelope: "collector.via9"
+  envelope: "collector.via10"
+  envelope: "collector.via11"
+}
+accesses {
+  name: "collector.access1"
+  pin: "p1"
+  landing: "collector.via1"
+  side: UP
+  envelope: "collector.via0"
+  envelope: "collector.via1"
+  envelope: "collector.via2"
+  envelope: "collector.via3"
+  envelope: "collector.via4"
+  envelope: "collector.via5"
+  envelope: "collector.via6"
+  envelope: "collector.via7"
+  envelope: "collector.via8"
+  envelope: "collector.via9"
+  envelope: "collector.via10"
+  envelope: "collector.via11"
+}
+accesses {
+  name: "collector.access2"
+  pin: "p2"
+  landing: "collector.via2"
+  side: UP
+  envelope: "collector.via0"
+  envelope: "collector.via1"
+  envelope: "collector.via2"
+  envelope: "collector.via3"
+  envelope: "collector.via4"
+  envelope: "collector.via5"
+  envelope: "collector.via6"
+  envelope: "collector.via7"
+  envelope: "collector.via8"
+  envelope: "collector.via9"
+  envelope: "collector.via10"
+  envelope: "collector.via11"
+}
+accesses {
+  name: "collector.access3"
+  pin: "p3"
+  landing: "collector.via3"
+  side: UP
+  envelope: "collector.via0"
+  envelope: "collector.via1"
+  envelope: "collector.via2"
+  envelope: "collector.via3"
+  envelope: "collector.via4"
+  envelope: "collector.via5"
+  envelope: "collector.via6"
+  envelope: "collector.via7"
+  envelope: "collector.via8"
+  envelope: "collector.via9"
+  envelope: "collector.via10"
+  envelope: "collector.via11"
+}
+accesses {
+  name: "collector.access4"
+  pin: "p4"
+  landing: "collector.via4"
+  side: UP
+  envelope: "collector.via0"
+  envelope: "collector.via1"
+  envelope: "collector.via2"
+  envelope: "collector.via3"
+  envelope: "collector.via4"
+  envelope: "collector.via5"
+  envelope: "collector.via6"
+  envelope: "collector.via7"
+  envelope: "collector.via8"
+  envelope: "collector.via9"
+  envelope: "collector.via10"
+  envelope: "collector.via11"
+}
+accesses {
+  name: "collector.access5"
+  pin: "p5"
+  landing: "collector.via5"
+  side: UP
+  envelope: "collector.via0"
+  envelope: "collector.via1"
+  envelope: "collector.via2"
+  envelope: "collector.via3"
+  envelope: "collector.via4"
+  envelope: "collector.via5"
+  envelope: "collector.via6"
+  envelope: "collector.via7"
+  envelope: "collector.via8"
+  envelope: "collector.via9"
+  envelope: "collector.via10"
+  envelope: "collector.via11"
+}
+accesses {
+  name: "collector.access6"
+  pin: "p6"
+  landing: "collector.via6"
+  side: UP
+  envelope: "collector.via0"
+  envelope: "collector.via1"
+  envelope: "collector.via2"
+  envelope: "collector.via3"
+  envelope: "collector.via4"
+  envelope: "collector.via5"
+  envelope: "collector.via6"
+  envelope: "collector.via7"
+  envelope: "collector.via8"
+  envelope: "collector.via9"
+  envelope: "collector.via10"
+  envelope: "collector.via11"
+}
+accesses {
+  name: "collector.access7"
+  pin: "p7"
+  landing: "collector.via7"
+  side: UP
+  envelope: "collector.via0"
+  envelope: "collector.via1"
+  envelope: "collector.via2"
+  envelope: "collector.via3"
+  envelope: "collector.via4"
+  envelope: "collector.via5"
+  envelope: "collector.via6"
+  envelope: "collector.via7"
+  envelope: "collector.via8"
+  envelope: "collector.via9"
+  envelope: "collector.via10"
+  envelope: "collector.via11"
+}
+accesses {
+  name: "collector.access8"
+  pin: "p8"
+  landing: "collector.via8"
+  side: UP
+  envelope: "collector.via0"
+  envelope: "collector.via1"
+  envelope: "collector.via2"
+  envelope: "collector.via3"
+  envelope: "collector.via4"
+  envelope: "collector.via5"
+  envelope: "collector.via6"
+  envelope: "collector.via7"
+  envelope: "collector.via8"
+  envelope: "collector.via9"
+  envelope: "collector.via10"
+  envelope: "collector.via11"
+}
+accesses {
+  name: "collector.access9"
+  pin: "p9"
+  landing: "collector.via9"
+  side: UP
+  envelope: "collector.via0"
+  envelope: "collector.via1"
+  envelope: "collector.via2"
+  envelope: "collector.via3"
+  envelope: "collector.via4"
+  envelope: "collector.via5"
+  envelope: "collector.via6"
+  envelope: "collector.via7"
+  envelope: "collector.via8"
+  envelope: "collector.via9"
+  envelope: "collector.via10"
+  envelope: "collector.via11"
+}
+accesses {
+  name: "collector.access10"
+  pin: "p10"
+  landing: "collector.via10"
+  side: UP
+  envelope: "collector.via0"
+  envelope: "collector.via1"
+  envelope: "collector.via2"
+  envelope: "collector.via3"
+  envelope: "collector.via4"
+  envelope: "collector.via5"
+  envelope: "collector.via6"
+  envelope: "collector.via7"
+  envelope: "collector.via8"
+  envelope: "collector.via9"
+  envelope: "collector.via10"
+  envelope: "collector.via11"
+}
+accesses {
+  name: "collector.access11"
+  pin: "p11"
+  landing: "collector.via11"
+  side: UP
+  envelope: "collector.via0"
+  envelope: "collector.via1"
+  envelope: "collector.via2"
+  envelope: "collector.via3"
+  envelope: "collector.via4"
+  envelope: "collector.via5"
+  envelope: "collector.via6"
+  envelope: "collector.via7"
+  envelope: "collector.via8"
+  envelope: "collector.via9"
+  envelope: "collector.via10"
+  envelope: "collector.via11"
+}

@@ -1,0 +1,21 @@
+# proto-file: ledare/layout/routing/graph.proto
+# proto-message: ledare.routing.Graph
+#
+# m3 from R0's a to the top and bottom edges (to_the_edges.txtpb, without
+# its second export), and R1's a lifted to an m2 junction above R1, past
+# everything drawn before.
+
+nodes { pin { name: "a" source: "R0.a" native_area: OFF } }
+nodes { via { name: "lift" bottom: "m1" top: "m3" } }
+nodes { boundary { name: "up" layer: "m3" side: TOP } }
+nodes { boundary { name: "down" layer: "m3" side: BOTTOM } }
+nodes { pin { name: "b" source: "R1.a" native_area: OFF } }
+nodes { via { name: "hop" bottom: "m1" top: "m2" } }
+nodes { junction { name: "high" layer: "m2" } }
+segments { name: "leave" layer: "m1" start: "a" end: "lift" direction: RIGHT }
+segments { name: "rise" layer: "m3" start: "lift" end: "up" direction: UP }
+segments { name: "fall" layer: "m3" start: "lift" end: "down" direction: DOWN }
+segments { name: "over" layer: "m1" start: "b" end: "hop" direction: RIGHT }
+segments { name: "climb" layer: "m2" start: "hop" end: "high" direction: UP }
+orders { direction: BOTTOM_TO_TOP items: "R1" items: "high" name: "above" }
+exports { net: "link" segment: "rise" }

@@ -126,7 +126,7 @@ class InspectionTest(unittest.TestCase):
         for pdk_name in ("gf180mcuD", "sky130A"):
             case = build(pdks.load(pdk_name))
             fingerprint = case.cell.fingerprint()
-            before = (case.native.shapes, case.drawn, case.routing.graph())
+            before = (case.native.shapes, case.drawn, case.graph)
             for net in ("ina", "outa"):
                 report = inspect(
                     case.block,
@@ -144,9 +144,7 @@ class InspectionTest(unittest.TestCase):
                 )
                 self.assertEqual(report, restored)
             self.assertEqual(case.cell.fingerprint(), fingerprint)
-            self.assertEqual(
-                (case.native.shapes, case.drawn, case.routing.graph()), before
-            )
+            self.assertEqual((case.native.shapes, case.drawn, case.graph), before)
 
     def test_normalized_runs_keep_all_candidate_owners(self) -> None:
         source = replace(

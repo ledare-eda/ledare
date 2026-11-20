@@ -282,11 +282,49 @@ py_library(
         ],
     )
     for name in [
-        "authoring",
         "native_access",
         "orders",
     ]
 ]
+
+# Graphs that tests keep in textproto (testdata/*.txtpb), read through
+# graph_messages.py.
+py_library(
+    name = "graph_texts",
+    testonly = True,
+    srcs = ["graph_texts.py"],
+    deps = [
+        ":graph_py_pb2",
+        ":ir",
+        "//tools/python:protobuf",
+    ],
+)
+
+# The lowering of an author's graphs, kept in textproto, and of
+# segment_cases' programs with spacings, on segment_cases' specimens.
+py_test(
+    name = "lowered_graphs_test",
+    size = "small",
+    srcs = ["lowered_graphs_test.py"],
+    data = glob(
+        ["testdata/*.txtpb"],
+        exclude = [
+            "testdata/graph.txtpb",
+            "testdata/assisted_pair*.txtpb",
+        ],
+    ),
+    deps = [
+        ":graph_texts",
+        ":ir",
+        ":routing",
+        ":segment_cases",
+        "//ledare/layout",
+        "//ledare/layout:cells",
+        "//ledare/layout/routing/lowering",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+)
 
 # The caller's side's runs of the program (lowered.py), on a program that
 # stands in for it: a result that doesn't decode, that its messages refuse
@@ -417,7 +455,12 @@ py_library(
     name = "assistance_case",
     testonly = True,
     srcs = ["assistance_case.py"],
+    data = [
+        "testdata/assisted_pair.txtpb",
+        "testdata/assisted_pair_reversed.txtpb",
+    ],
     deps = [
+        ":graph_texts",
         ":routing",
         "//ledare:units",
         "//ledare/layout",

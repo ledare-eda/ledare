@@ -1,12 +1,20 @@
-"""Complete native-row specimen with optional intent-assisted terminal selection."""
+"""A complete native-row specimen: a symmetric pair's rows, and the graph
+that routes them, kept in textproto (testdata/assisted_pair*.txtpb): each
+net's gate and drain accessed on m2 and its mate's the image under
+mirror_x, each landing ordered against the rows' bounds and exported, and
+each vss source strapped down to the ground rail. A script selects the
+pair's contacts by the schematic's intent with `matched_nets`
+(ledare/layout/procedural/fixtures/matched_nets_terminals.star)."""
 
 from dataclasses import dataclass
+from pathlib import Path
 
 from ledare import units
 from ledare.layout.cell import Cell
 from ledare.layout.layout import Layout, NativeRows, row, tap
-from ledare.layout.routing import Design, DrawnGraph, MatchedNets, Routing
-from ledare.layout.routing.lowered import apply_lowering, objects_of
+from ledare.layout.routing import graph_texts
+from ledare.layout.routing.graph import Graph
+from ledare.layout.routing.lowered import DrawnGraph, apply_lowering, objects_of
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.intents import ParasiticSymmetry, Symmetric
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out
@@ -31,65 +39,23 @@ class Case:
     block: Block
     cell: Cell
     native: NativeRows
-    routing: Routing
+    graph: Graph
     drawn: DrawnGraph
 
 
-def build(pdk: Pdk, *, assisted: bool = True, reverse: bool = False) -> Case:
+def graph(*, reverse: bool = False) -> Graph:
+    """The specimen's graph, built from ina and outa, or from inb and outb
+    when ``reverse``."""
+    name = "assisted_pair_reversed" if reverse else "assisted_pair"
+    return graph_texts.read(Path(__file__).parent / "testdata" / f"{name}.txtpb")
+
+
+def build(pdk: Pdk, *, reverse: bool = False) -> Case:
     block = schematic(pdk)
     layout = Layout(block, pdk)
     devices = row("M1 | M2", name="devices", sd="down")
     ground_row = tap("vss", name="ground")
     native = layout.place_rows(devices, ground_row, gaps=[2000])
-    placed = native.row(devices)
-    rail = native.row(ground_row).rail
-    assert rail is not None
-    d = Design("assisted_pair")
-    device_bound = d.obstacle(placed.obstacle)
-    rail_bound = d.obstacle(rail.obstacle)
-    for name, net, mate, kind, side in (
-        ("inputs", "ina", "inb", "gate", "up"),
-        ("outputs", "outa", "outb", "sd", "down"),
-    ):
-        if reverse:
-            net, mate = mate, net
-        if assisted:
-            pair = MatchedNets.from_schematic(block, net)
-            terminals = pair.terminals(d, name, layout, row=devices, kind=kind)
-            a, b = terminals.a, terminals.b
-        else:
-            contacts = [
-                c
-                for c in placed.contacts
-                if c.kind == kind and c.shape.net in (net, mate)
-            ]
-            bundle = d.bundle(name, sources=[c.name for c in contacts], layer="m1")
-            by_net = {native.pins[t.source].net: t for t in bundle.contacts}
-            a, b = by_net[net], by_net[mate]
-        access = d.access(name + ".first", a, layer="m2", side=side)
-        second = d.transform(
-            name + ".second", access, kind="mirror_x", attach={a: b}, about=(a, b)
-        )
-        for i, landing in enumerate(
-            (access.landing, second.counterpart(access.landing))
-        ):
-            d.order(
-                f"{name}.channel{i}",
-                "bottom_to_top",
-                [device_bound, landing]
-                if side == "up"
-                else [rail_bound, landing, device_bound],
-            )
-        d.export(name + ".a_port", net, access.wire)
-        d.export(name + ".b_port", mate, second.counterpart(access.wire))
-    sources = d.bundle("sources", sources=placed.sources("vss", kind="sd"), layer="m1")
-    for i, source in enumerate(sources.contacts):
-        landing = d.pin(f"ground.rail{i}", source=rail.name)
-        strap = d.wire(
-            f"ground.strap{i}", source, landing, layer="m1", direction="down"
-        )
-        if i == 0:
-            d.export("ground_port", "vss", strap)
-    routing = d.finish()
-    drawn = apply_lowering(layout, routing.graph(), native.pins, objects_of(native))
+    routing = graph(reverse=reverse)
+    drawn = apply_lowering(layout, routing, native.pins, objects_of(native))
     return Case(block, layout.finish(), native, routing, drawn)

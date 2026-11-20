@@ -1,0 +1,73 @@
+# proto-file: ledare/layout/routing/graph.proto
+# proto-message: ledare.routing.Graph
+#
+# Three terminals, p0 to p2, collected on one m2 track, each escaping up.
+
+nodes { pin { name: "p0" source: "p0" native_area: AUTO } }
+nodes { pin { name: "p1" source: "p1" native_area: AUTO } }
+nodes { pin { name: "p2" source: "p2" native_area: AUTO } }
+nodes { via { name: "collector.via0" bottom: "m1" top: "m2" } }
+nodes { via { name: "collector.via1" bottom: "m1" top: "m2" } }
+nodes { via { name: "collector.via2" bottom: "m1" top: "m2" } }
+segments {
+  name: "collector.escape0"
+  layer: "m1"
+  start: "p0"
+  end: "collector.via0"
+  direction: UP
+}
+segments {
+  name: "collector.escape1"
+  layer: "m1"
+  start: "p1"
+  end: "collector.via1"
+  direction: UP
+}
+segments {
+  name: "collector.escape2"
+  layer: "m1"
+  start: "p2"
+  end: "collector.via2"
+  direction: UP
+}
+segments {
+  name: "collector.bus0"
+  layer: "m2"
+  start: "collector.via0"
+  end: "collector.via1"
+  direction: RIGHT
+}
+segments {
+  name: "collector.bus1"
+  layer: "m2"
+  start: "collector.via1"
+  end: "collector.via2"
+  direction: RIGHT
+}
+accesses {
+  name: "collector.access0"
+  pin: "p0"
+  landing: "collector.via0"
+  side: UP
+  envelope: "collector.via0"
+  envelope: "collector.via1"
+  envelope: "collector.via2"
+}
+accesses {
+  name: "collector.access1"
+  pin: "p1"
+  landing: "collector.via1"
+  side: UP
+  envelope: "collector.via0"
+  envelope: "collector.via1"
+  envelope: "collector.via2"
+}
+accesses {
+  name: "collector.access2"
+  pin: "p2"
+  landing: "collector.via2"
+  side: UP
+  envelope: "collector.via0"
+  envelope: "collector.via1"
+  envelope: "collector.via2"
+}

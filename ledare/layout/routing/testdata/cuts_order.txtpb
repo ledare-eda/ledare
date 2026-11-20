@@ -1,0 +1,26 @@
+# proto-file: ledare/layout/routing/graph.proto
+# proto-message: ledare.routing.Graph
+#
+# Two vias on one resistor head, R0's a, each at a terminal of its own, an
+# m2 bridge between them, and an order of them on via1 alone, which keeps
+# the cuts a space apart where their pads share their m1 and m2.
+
+nodes { pin { name: "a" source: "R0.a" native_area: OFF } }
+nodes { via { name: "left" bottom: "m1" top: "m2" at: "a" } }
+nodes { pin { name: "b" source: "R0.a" native_area: OFF } }
+nodes { via { name: "right" bottom: "m1" top: "m2" at: "b" } }
+segments {
+  name: "bridge"
+  layer: "m2"
+  start: "left"
+  end: "right"
+  direction: RIGHT
+}
+orders {
+  direction: LEFT_TO_RIGHT
+  items: "left"
+  items: "right"
+  name: "cuts"
+  layers: "via1"
+}
+exports { net: "link" segment: "bridge" }
