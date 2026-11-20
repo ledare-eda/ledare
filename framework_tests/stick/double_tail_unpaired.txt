@@ -1,0 +1,19 @@
+# The points that double_tail.stk's symmetry statements leave without an image, in the variants that pass, as stick_diagrams_test writes them.
+double_tail.stk:76:34: "outn" at `n` on `high` has no image under the symmetry statements at lines 181, 186 that compare it (in double_tail on gf180mcuD, double_tail on sky130A)
+                    wire("outn", n_high := via(n), u, q, layer = "m4"),
+                                 ^^^^^^^^^^^^^^^^
+double_tail.stk:77:57: "outp" at `p` on `high` has no image under the symmetry statements at lines 181, 186 that compare it (in double_tail on gf180mcuD, double_tail on sky130A)
+                    wire("outp", gate(latch_p, "outp"), p),
+                                                        ^
+double_tail.stk:81:57: "outn" at `n` on `low` has no image under the symmetry statements at lines 181, 186 that compare it (in double_tail on gf180mcuD, double_tail on sky130A)
+                    wire("outn", gate(latch_n, "outn"), n),
+                                                        ^
+double_tail.stk:82:34: "outp" at `p` on `low` has no image under the symmetry statements at lines 181, 186 that compare it (in double_tail on gf180mcuD, double_tail on sky130A)
+                    wire("outp", p, gate(latch_n, "outp")),
+                                 ^
+double_tail.stk:171:39: "vdd" at `w` on `vdd_top` has no image under the symmetry statement at line 181 that compares it (in double_tail on gf180mcuD, double_tail on sky130A)
+                strap("vdd", vdd_top, w, layer = "m2"),
+                                      ^
+double_tail.stk:173:42: "vdd" at `w` on `vdd_bottom` has no image under the symmetry statement at line 181 that compares it (in double_tail on gf180mcuD, double_tail on sky130A)
+                strap("vdd", vdd_bottom, w, layer = "m2"),
+                                         ^

@@ -140,6 +140,7 @@ SCHEMATICS = {
     "buck_stage": "buck_stage.buck_stage:buck_stage",
     "current_dac": "current_dac.current_dac:current_dac",
     "current_mirror": "current_mirror.current_mirror:current_mirror",
+    "double_tail": "double_tail.double_tail:double_tail",
     "inverter": "inverter.inverter:inverter",
     "miller_ota": "miller_ota.miller_ota:miller_ota",
     "mirror_bank": "mirror_bank.mirror_bank:mirror_bank",

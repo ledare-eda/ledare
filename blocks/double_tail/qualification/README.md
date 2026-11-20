@@ -1,21 +1,21 @@
 # Qualification
 
 The double tail has two layouts of the same rows, each at the gaps that its own
-routing needs: `double_tail_layout`, in `double_tail_layout.py`, routed from the
-block's three routing pictures, which is the block's layout, and the
-construction that the pictures were drawn from, kept beside them as the example
-of routes that depend on the parameters: a procedural layout,
-`double_tail.stk.star`, the layout of a block of its own,
-`double_tail_procedural` (see the block's [README](../README.md#layout)). These
-records were made of it as the authored construction in Python,
-`double_tail_authored_layout.py`, which the double tail's layout drew where its
-parameters chose it (`routing: AUTHORED`, as the variant `double_tail_authored`
-did) before its port, which draws the same cells, byte for byte. Both place the
-stages' rows, their gaps `auto`, which each layout's lowering widens to the room
-that its own routing needs, and use no automatic routing. SKY130 uses a 7 µm
-PMOS latch with a 28 µm tail and switches in two 1.5 µm fingers; GF180 sizes and
-every spec limit are as they were set, but SKY130's energy, which the user
-raised from 1.2625 to 1.33 pJ for the dummy switches.
+routing needs: its stick diagram, `double_tail.stk`, written from the block's
+routing pictures, which is the block's layout, and the construction that the
+pictures were drawn from, kept beside them as the example of routes that depend
+on the parameters: a procedural layout, `double_tail.stk.star`, the layout of a
+block of its own, `double_tail_procedural` (see the block's
+[README](../README.md#layout)). These records were made of it as the authored
+construction in Python, `double_tail_authored_layout.py`, which the double
+tail's layout drew where its parameters chose it (`routing: AUTHORED`, as the
+variant `double_tail_authored` did) before its port, which draws the same cells,
+byte for byte. Both place the stages' rows, their gaps `auto`, which each
+layout's lowering widens to the room that its own routing needs, and use no
+automatic routing. SKY130 uses a 7 µm PMOS latch with a 28 µm tail and switches
+in two 1.5 µm fingers; GF180 sizes and every spec limit are as they were set,
+but SKY130's energy, which the user raised from 1.2625 to 1.33 pJ for the dummy
+switches.
 
 ## With the dummy switches
 
@@ -239,17 +239,19 @@ what 30 samples tell apart, and it misses the current direction and the dummies.
 These are discrete points, not a continuous range.
 
 The layout goldens pin what each layout draws from its sizes:
-`:double_tail_layout_golden`, the pictures', from the parameter files, and
+`:double_tail_layout_golden`, the stick diagram's, from the parameter files, and
 `:double_tail_procedural_layout_golden`, the procedural layout's block's, from
 its own sizes, the parameter files' (on SKY130 one switch finger when these
 records were made). Ledare's tests pin each layout's size variants
 (`//framework_tests:double_tail_size_variants_golden` and
 `:double_tail_procedural_size_variants_golden`): of their 42 layouts each, the
-pictures draw 21 and the procedural layout 22; the one that only the procedural
-layout draws is the NMOS latch's one more finger on gf180mcuD, where the
-picture's `clkb` riser and `outn`'s gate access stand at one x (the README's
+diagram draws 19 and the procedural layout 22, where the pictures drew 21. Only
+the procedural layout draws gf180mcuD's switches, NMOS latch, PMOS latch and
+tail2 at twice their fingers, where the diagram's `clk` riser on MD11's gate via
+stands past the input row's end or within the NMOS latch's; only the diagram
+draws sky130A's tail1 at twice its length (the README's "The stick diagram" and
 "The procedural layout"). The parameter files say which sizes those are, and how
-to sweep them. Every check of a layout checks the pictures' at the parameter
+to sweep them. Every check of a layout checks the diagram's at the parameter
 files' sizes, and the procedural layout's block's at its own, and Ledare's tests
 run DRC and LVS of the procedural layout at five variants that take the other
 sides of its routes that depend on the sizes, and on SKY130 at the parameter
@@ -315,6 +317,7 @@ timeout -k 60 -s INT 180 bazel run //ledare/layout:render -- --pdk=sky130A \
 ```
 
 The reports are geometric diagnostics, which name each difference's candidate
-routing objects (the authored crossing's `cross_p` and `cross_n`, the pictures'
-elements by their columns and lines); they don't replace the extracted parasitic
-checks or the spec. `double_tail_<pdk>_render` renders the pictures' layout.
+routing objects (the authored crossing's `cross_p` and `cross_n`, the diagram's
+elements by their columns and tracks); they don't replace the extracted
+parasitic checks or the spec. `double_tail_<pdk>_render` renders the diagram's
+layout.

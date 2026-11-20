@@ -123,15 +123,13 @@ def _scripts(package: str, *names: str, schematic: str) -> list[Target]:
     ]
 
 
-_DOUBLE_TAIL = "double_tail.double_tail_layout:double_tail_layout"
-
 # Every block's and variant's layout whose rows' gaps derive, but the folded
 # cascode's, whose open draw against its pinned one is a shard of its own
 # (`DerivedGapsFoldedCascode`): drawn four times, as these are, it would take
 # a group's time twice over. The blocks that draw from their stick diagrams,
-# the current DAC, the current mirror, the inverter, the Miller OTA, the
-# mirror bank, the OTA, the power switch, the preamplifier and the
-# StrongARM, are here too
+# the current DAC, the current mirror, the double tail, the inverter, the
+# Miller OTA, the mirror bank, the OTA, the power switch, the preamplifier and
+# the StrongARM, are here too
 # (`_diagrams`), inverter_x3 among the inverter's, the buffer's: their
 # rows are placed by `place_rows`, as a Python layout's are, which `stated`
 # pins the gaps in, and the test's arguments in BUILD.bazel give their
@@ -159,7 +157,7 @@ LAYOUTS: dict[str, list[Target]] = {
             "ota", "ota.ota_low_offset_layout:ota_low_offset_layout", "ota_low_offset"
         ),
         *_diagrams("miller_ota", "miller_ota", pdks=("sky130A",)),
-        *_layouts("double_tail", _DOUBLE_TAIL, "double_tail"),
+        *_diagrams("double_tail", "double_tail"),
     ],
     "C": [
         *_diagrams("current_dac", "current_dac", pdks=("sky130A",)),

@@ -1278,13 +1278,13 @@ that draws from its [stick diagram](stick_format.md) instead, which states the
 same. Its [qualification](../blocks/mirror_bank/qualification/README.md) gives
 the parameter points swept through the full spec.
 
-The [double-tail comparator](../blocks/double_tail/double_tail_layout.py) routes
-two stages from its pictures: reflected supply and integrating-node trunks,
-outer output trunks and an M4 feedback crossing. A procedural layout of the same
-routing, the example of routes that depend on the parameters (a supply via
-beyond a narrow rail on an M1 extension, feedback branches that approach the
-gates from the axis side where their lane closes), is the layout of a block of
-its own, `double_tail_procedural`
+The [double-tail comparator](../blocks/double_tail/double_tail.stk) routes two
+stages from its stick diagram, written from its pictures: reflected supply and
+integrating-node trunks, outer output trunks and an M4 feedback crossing. A
+procedural layout of the same routing, the example of routes that depend on the
+parameters (a supply via beyond a narrow rail on an M1 extension, feedback
+branches that approach the gates from the axis side where their lane closes), is
+the layout of a block of its own, `double_tail_procedural`
 ([double_tail.stk.star](../blocks/double_tail/double_tail.stk.star),
 [procedural_layouts.md](procedural_layouts.md)). Its
 [qualification](../blocks/double_tail/qualification/README.md) gives both

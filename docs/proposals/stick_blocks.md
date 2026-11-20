@@ -326,7 +326,7 @@ against their blocks.
       is a block of its own already, `double_tail_procedural`, drawn from its
       procedural layout
       ([done/procedural_layouts.md](done/procedural_layouts.md), step 6b;
-      Decided, 8), which this port leaves alone.
+      Decided, 8), which this port leaves alone; the double tail's done.
 
    - Built: the buck stage, `blocks/buck_stage/buck_stage.stk`, moved from
      `framework_tests/stick/`, as the block's `layout`, its layout module and
@@ -623,6 +623,39 @@ against their blocks.
      it from its diagram; it left the comparisons with its Python, and the
      normal form's test took the StrongARM's picture for the case that used its
      picture.
+
+   - Built, the double tail: `blocks/double_tail/double_tail.stk`, written from
+     its six pictures, its constructions with the dummy switches and without
+     under `when`, and held to them by `stick_pictures_test` with two
+     differences pinned, `vss`'s pin on its rail and, on sky130A, MD11's clk
+     risers C and D beside their gates' vias, joined by `m2`: on the vias they
+     would stand 0.115 µm outside the input row's ends, which a column that
+     passes a row can't, neither within the row nor clear of it. Its rows equal
+     the Python's but the ground rail's width: the rail takes the NMOS latch's
+     and the input pair's `vss` contacts, two of them at x 0, and the expansion
+     straps each contact to a pin of its own on the rail, where a picture's rail
+     straps share one at each place, which a rail as narrow as the PDK's can't
+     hold apart, so the diagram widens it, at no cost in area. Two `left_of`s of
+     what the pictures drew name the crossing's `m4` vias on N and P, whose runs
+     start at N on `high` beside the latch's `m2` run of outn, which the
+     expansion would name alike. Then moved into the block as its `layout`,
+     `double_tail_layout.py` and `picture_explain` gone, its parameters' single
+     cuts the diagram's: gf180mcuD's all kept, each second cut costing 3.3 to
+     11.6 % of the cell, and on sky130A only the outputs', whose second cuts
+     widen the crossing's via on P and leave `clkb` coupled 1.64 of the symmetry
+     test's tolerance unalike to the outputs, against 0.79 with one. Its cells
+     are 0.25 % larger on gf180mcuD and 4.0 % smaller on sky130A; its checks and
+     its spec pass with the same shortfalls; its MR gives the tables.
+     `double_tail_stick_test` holds the counterparts of its pictures' test (the
+     crossing turned about the axis, each output over its own side's `clkb`
+     riser on both lines, labels renamed drawing the same cell),
+     `stick_diagrams_test` its unpaired points, the crossing's vias on N and P
+     as the pictures' `Expansion.asymmetric` listed them; its layout test draws
+     its construction without the dummy switches, `derived_gaps_test` and its
+     proof's soundness test draw it from its diagram, which draws 19 of its 42
+     size variants where its pictures drew 21; it left the comparisons with its
+     Python. The inspection draws it through `DiagramLayout.drawn`, which gives
+     what the lowering drew, as `ScriptLayout.drawn` does.
 
    - Built, the low-offset OTA's first MR:
      `framework_tests/stick/ota_low_offset.stk`, written from its two pictures,

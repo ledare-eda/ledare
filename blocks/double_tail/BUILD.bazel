@@ -9,146 +9,131 @@ load("//blocks:hot_carriers.bzl", "with_least_lengths")
 load("//blocks:source_taps.bzl", "far_sources")
 load("//blocks:voltages.bzl", "excursions")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
-load("//ledare:ledare.bzl", "ledare_block", "picture_explain", "simulation_schedule", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_block", "simulation_schedule", "spec_of_data")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+
+# Why the single cuts that the double tail's stick diagram states remain
+# (`single_cuts`, double_tail.stk), each with its item's exact count, which
+# the sign-off table gives as the reason (decisions/routing.md, "A stick
+# diagram states cuts in the forms of today's statements, ..."). Each
+# net's cost is the cell that the diagram draws without its
+# `single_cuts`, the others kept, against its 275.27 um^2 on gf180mcuD,
+# measured on 2026-11-20. On sky130A every other via holds two cuts.
+_CUTS_FN_FP = "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias make the cell 293.27 um^2 rather than 275.27 um^2"
+
+_CUTS_OUTPUTS = "second cuts at the outputs' vias, the latch's accesses and the feedback's crossing, make the cell 307.33 um^2 rather than 275.27 um^2"
+
+_CUTS_TAIL2 = "second cuts at tail2's vias over the PMOS row make the cell 286.96 um^2 rather than 275.27 um^2"
+
+_MCON_FN_FP = "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one mcon"
+
+_CUTS_OUTPUTS_SKY = "second cuts at the outputs' vias widen the feedback crossing's m4 via on P, past which outn's m4 on the latch's lower line starts, so that it covers less of clkb's jog to MD4's gate than outp's covers of the jog to MD3's: clkb's couplings to outp and to outn then differ by 1.64 of the symmetry test's tolerance (0.919 against 0.888 fF), where one cut holds them within 0.79 of it, measured on 2026-11-20"
 
 _SINGLE_CUT_DECLINES = {
     "double_tail": {
         "gf180mcuD": {"redundant_cuts": {
             "fn: contact": {
                 "at_most": 1,
-                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 271.77 um^2 rather than 230.92 um^2",
+                "why": _CUTS_FN_FP,
             },
             "fn: via1": {
                 "at_most": 5,
-                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 271.77 um^2 rather than 230.92 um^2",
+                "why": _CUTS_FN_FP,
             },
             "fn: via2": {
                 "at_most": 3,
-                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 271.77 um^2 rather than 230.92 um^2",
+                "why": _CUTS_FN_FP,
             },
             "fp: contact": {
                 "at_most": 1,
-                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 271.77 um^2 rather than 230.92 um^2",
+                "why": _CUTS_FN_FP,
             },
             "fp: via1": {
                 "at_most": 5,
-                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 271.77 um^2 rather than 230.92 um^2",
+                "why": _CUTS_FN_FP,
             },
             "fp: via2": {
                 "at_most": 3,
-                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 271.77 um^2 rather than 230.92 um^2",
+                "why": _CUTS_FN_FP,
             },
             "outn: contact": {
                 "at_most": 1,
-                "why": "the latch's accesses to the outputs, and to fn and fp, stand between native pins that the rows fix or with another net's native metal in their lanes, or their constraints contradict with two cuts",
+                "why": _CUTS_OUTPUTS,
             },
             "outn: via1": {
                 "at_most": 5,
-                "why": "the latch's accesses to the outputs, and to fn and fp, stand between native pins that the rows fix or with another net's native metal in their lanes, or their constraints contradict with two cuts",
+                "why": _CUTS_OUTPUTS,
             },
             "outn: via2": {
                 "at_most": 4,
-                "why": "the latch's accesses to the outputs, and to fn and fp, stand between native pins that the rows fix or with another net's native metal in their lanes, or their constraints contradict with two cuts",
+                "why": _CUTS_OUTPUTS,
             },
             "outn: via3": {
                 "at_most": 1,
-                "why": "the latch's accesses to the outputs, and to fn and fp, stand between native pins that the rows fix or with another net's native metal in their lanes, or their constraints contradict with two cuts",
+                "why": _CUTS_OUTPUTS,
             },
             "outp: contact": {
                 "at_most": 1,
-                "why": "the latch's accesses to the outputs, and to fn and fp, stand between native pins that the rows fix or with another net's native metal in their lanes, or their constraints contradict with two cuts",
+                "why": _CUTS_OUTPUTS,
             },
             "outp: via1": {
                 "at_most": 5,
-                "why": "the latch's accesses to the outputs, and to fn and fp, stand between native pins that the rows fix or with another net's native metal in their lanes, or their constraints contradict with two cuts",
+                "why": _CUTS_OUTPUTS,
             },
             "outp: via2": {
                 "at_most": 4,
-                "why": "the latch's accesses to the outputs, and to fn and fp, stand between native pins that the rows fix or with another net's native metal in their lanes, or their constraints contradict with two cuts",
+                "why": _CUTS_OUTPUTS,
             },
             "outp: via3": {
                 "at_most": 1,
-                "why": "the latch's accesses to the outputs, and to fn and fp, stand between native pins that the rows fix or with another net's native metal in their lanes, or their constraints contradict with two cuts",
+                "why": _CUTS_OUTPUTS,
             },
             "tail2: via1": {
                 "at_most": 7,
-                "why": "the outputs' native m1 stands in the lanes of the PMOS row's tail2 vias",
+                "why": _CUTS_TAIL2,
             },
         }},
         "sky130A": {"redundant_cuts": {
-            "clkb: via1": {
-                "at_most": 4,
-                "why": "two cuts' pads at M11's clkb gates can't be proven apart from the outputs' vias on the latch's m2, nor at MD3's and MD4's from clk's on the axis, which then keeps one cut; trying them makes the cell 173.11 um^2 rather than 171.70 um^2",
-            },
-            "clkb: via2": {
-                "at_most": 4,
-                "why": "two cuts' pads at M11's clkb gates can't be proven apart from the outputs' vias on the latch's m2, nor at MD3's and MD4's from clk's on the axis, which then keeps one cut; trying them makes the cell 173.11 um^2 rather than 171.70 um^2",
-            },
             "fn: mcon": {
                 "at_most": 2,
-                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one mcon, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 179.16 um^2 rather than 171.70 um^2",
-            },
-            "fn: via1": {
-                "at_most": 5,
-                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one mcon, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 179.16 um^2 rather than 171.70 um^2",
-            },
-            "fn: via2": {
-                "at_most": 3,
-                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one mcon, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 179.16 um^2 rather than 171.70 um^2",
+                "why": _MCON_FN_FP,
             },
             "fp: mcon": {
                 "at_most": 2,
-                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one mcon, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 179.16 um^2 rather than 171.70 um^2",
-            },
-            "fp: via1": {
-                "at_most": 5,
-                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one mcon, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 179.16 um^2 rather than 171.70 um^2",
-            },
-            "fp: via2": {
-                "at_most": 3,
-                "why": "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's width, hold one mcon, and a net whose contacts keep one cut is stated whole; second cuts at fn's and fp's vias take room that makes the cell 179.16 um^2 rather than 171.70 um^2",
+                "why": _MCON_FN_FP,
             },
             "outn: mcon": {
                 "at_most": 2,
-                "why": "the latch's accesses to the outputs stand between native pins that the rows fix or with another net's native metal in their lanes, and fn's and fp's vias beside them lose their room too",
+                "why": _CUTS_OUTPUTS_SKY,
             },
             "outn: via1": {
                 "at_most": 5,
-                "why": "the latch's accesses to the outputs stand between native pins that the rows fix or with another net's native metal in their lanes, and fn's and fp's vias beside them lose their room too",
+                "why": _CUTS_OUTPUTS_SKY,
             },
             "outn: via2": {
                 "at_most": 4,
-                "why": "the latch's accesses to the outputs stand between native pins that the rows fix or with another net's native metal in their lanes, and fn's and fp's vias beside them lose their room too",
+                "why": _CUTS_OUTPUTS_SKY,
             },
             "outn: via3": {
                 "at_most": 1,
-                "why": "the latch's accesses to the outputs stand between native pins that the rows fix or with another net's native metal in their lanes, and fn's and fp's vias beside them lose their room too",
+                "why": _CUTS_OUTPUTS_SKY,
             },
             "outp: mcon": {
                 "at_most": 2,
-                "why": "the latch's accesses to the outputs stand between native pins that the rows fix or with another net's native metal in their lanes, and fn's and fp's vias beside them lose their room too",
+                "why": _CUTS_OUTPUTS_SKY,
             },
             "outp: via1": {
                 "at_most": 5,
-                "why": "the latch's accesses to the outputs stand between native pins that the rows fix or with another net's native metal in their lanes, and fn's and fp's vias beside them lose their room too",
+                "why": _CUTS_OUTPUTS_SKY,
             },
             "outp: via2": {
                 "at_most": 4,
-                "why": "the latch's accesses to the outputs stand between native pins that the rows fix or with another net's native metal in their lanes, and fn's and fp's vias beside them lose their room too",
+                "why": _CUTS_OUTPUTS_SKY,
             },
             "outp: via3": {
                 "at_most": 1,
-                "why": "the latch's accesses to the outputs stand between native pins that the rows fix or with another net's native metal in their lanes, and fn's and fp's vias beside them lose their room too",
-            },
-            "tail1: via1": {
-                "at_most": 8,
-                "why": "another net's native metal stands in the lanes of the input pair's tail1 vias, or their pads can't be proven apart from it",
-            },
-            "tail2: via1": {
-                "at_most": 11,
-                "why": "vdd's native m1 stands in the lanes of the PMOS row's tail2 vias",
+                "why": _CUTS_OUTPUTS_SKY,
             },
         }},
     },
@@ -601,10 +586,8 @@ ledare_block(
         }
         for pdk in _SHORTFALLS
     },
-    layout_deps = ["//ledare/layout/routing/pictures"],
+    layout = "double_tail.stk",
     layout_golden = "golden/double_tail_layout_golden.txtpb",
-    layout_py = "double_tail_layout:double_tail_layout",
-    layout_py_srcs = ["double_tail_layout.py"],
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.double_tail.DoubleTailParameters",
     requirements = _REQUIREMENTS,
@@ -616,32 +599,67 @@ ledare_block(
     deps = [":double_tail_py_pb2"],
 )
 
-# What each element of the routing pictures expands to, for reading them:
-# `bazel run //blocks/double_tail:double_tail_picture_explain`.
-picture_explain(
-    name = "double_tail_picture_explain",
-    layout_py = "double_tail_layout:double_tail_layout",
-    parameters = ":double_tail_parameters",
+# The diagram, which Ledare's tests in framework_tests take as a specimen:
+# the stick harness draws it, stick_diagrams_test pins the points that its
+# symmetry statements leave without an image, and double_tail_stick_test
+# holds what its pictures' test held on it (framework_tests/README.md).
+filegroup(
+    name = "double_tail_diagram",
+    srcs = ["double_tail.stk"],
+    visibility = ["//framework_tests:__pkg__"],
 )
 
-# The pictures' kept form, and a pin of each port, drawn on both PDKs. The
-# tests of Ledare on these pictures are
-# //framework_tests:double_tail_picture_test. Small: drawing the
-# pictures on both PDKs took 4 s in a `bazel test //...` at a load average
-# of 35 to 51 on 32 cores.
+# The arguments of a test or tool that draws the diagram in its process,
+# as a tool draws it at parameters that no target declares
+# (ledare/layout/stick/diagram.py, `DiagramLayout`): the diagram, the
+# descriptor set of its block's parameters and Stick's programs, by their
+# rlocation paths.
+_DIAGRAM_ARGUMENTS = [
+    "--diagram=$(rlocationpath double_tail.stk)",
+    "--diagram-descriptors=$(rlocationpath :double_tail_parameters_descriptors)",
+    "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+    "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+    "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+]
+
+_DIAGRAM_DATA = [
+    "double_tail.stk",
+    ":double_tail_parameters_descriptors",
+    "//ledare/layout/stick:stick_declarations",
+    "//ledare/layout/stick:stick_expand",
+    "//ledare/layout/stick/frontend:pdk_descriptors",
+]
+
+# The cells that its layout actions drew from its diagram, a pin of each
+# port on both PDKs, and its diagram drawn in the test's process: without
+# the dummy switches, at the single cuts that it states then, and the
+# dummy switches at ratios of their own (double_tail_layout_test.py). The
+# tests of Ledare on the diagram are //framework_tests:double_tail_stick_test.
 py_test(
     name = "double_tail_layout_test",
     size = "small",
     srcs = ["double_tail_layout_test.py"],
+    args = [
+        "--cells=%s=$(rlocationpath :double_tail_%s_cells.binpb)" % (pdk, pdk)
+        for pdk in _PARAMETERS_FILES
+    ] + _DIAGRAM_ARGUMENTS,
+    data = [
+        ":double_tail_%s_cells.binpb" % pdk
+        for pdk in _PARAMETERS_FILES
+    ] + _DIAGRAM_DATA,
     deps = [
         ":double_tail",
         ":double_tail_parameters",
         ":double_tail_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout",
-        "//ledare/layout/routing/pictures",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -918,6 +936,10 @@ parallel_py_test(
     name = "double_tail_offsets_test",
     size = "medium",
     srcs = ["double_tail_offsets_test.py"],
+    data = [
+        ":double_tail_%s_cells.binpb" % pdk
+        for pdk in _PARAMETERS_FILES
+    ],
     shard_count = 3,
     workers = 4,
     deps = [
@@ -926,6 +948,7 @@ parallel_py_test(
         ":double_tail_parameters",
         "//ledare:parallel",
         "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
@@ -941,6 +964,7 @@ parallel_py_test(
         "//ledare/spec/measurements:regeneration_offset_library",
         "//ledare/spec/measurements:regeneration_offset_py_pb2",
         "//tools/python:sharded_unittest",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -977,16 +1001,17 @@ py_library(
 # Inspection of either layout's routes, mirror image against mirror image,
 # for reading them: `bazel run //blocks/double_tail:double_tail_inspection
 # -- sky130A --out=$PWD/scratch/inspection` (qualification/README.md), the
-# pictures' at the double tail's parameters, or with
-# `--layout=procedural` the procedural layout's at its own, drawn through
-# `ScriptLayout`, whose script, descriptor set and host it is given here;
-# or with `--parameters-file=<absolute path>` at others.
+# diagram's at the double tail's parameters, its build's steps run in the
+# process, whose diagram, descriptor set and Stick's programs it is given
+# here, or with `--layout=procedural` the procedural layout's at its own,
+# drawn through `ScriptLayout`, whose script, descriptor set and host it is
+# given here; or with `--parameters-file=<absolute path>` at others.
 py_binary(
     name = "double_tail_inspection",
     testonly = True,
     srcs = ["double_tail_inspection.py"],
-    args = _SCRIPT_ARGUMENTS,
-    data = _SCRIPT_DATA,
+    args = _SCRIPT_ARGUMENTS + _DIAGRAM_ARGUMENTS,
+    data = _SCRIPT_DATA + _DIAGRAM_DATA,
     deps = [
         ":double_tail",
         ":double_tail_parameters",

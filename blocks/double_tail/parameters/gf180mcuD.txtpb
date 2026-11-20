@@ -67,14 +67,12 @@ latch_n {
 # the supply's common mode), for a fifth more energy. The tail's fingers
 # are 2 um wide, as the PMOS latch's are, so that the layout can share
 # their diffusion (rows share it only between fingers of one width).
-# The block's layout, drawn from its pictures, draws either with twice its
-# fingers, with MD11 at the PMOS row's ends. Without the dummy switches (a
-# variant that clears dummy_switches), it can't: vdd_top's via then has no
-# room on the rail beyond the row's outer strap. To sweep them so, sweep
-# the block double_tail_procedural (its `double_tail_procedural_sweep`),
-# whose procedural layout lands the via beyond the rail on an m1
-# extension, with its own single cuts (BUILD.bazel,
-# _PROCEDURAL_SINGLE_CUTS) in place of these below.
+# The block's layout, drawn from its stick diagram, draws neither with
+# twice its fingers: MD11's clk riser, on its gate's via, then stands past
+# the input row's end (README.md, "The stick diagram"); its pictures drew
+# them. To sweep them so, sweep the block double_tail_procedural (its
+# `double_tail_procedural_sweep`), whose procedural layout draws them, with
+# its own single cuts (BUILD.bazel, _PROCEDURAL_SINGLE_CUTS).
 latch_p {
   w { um: 4 }
   l { um: 0.28 }
@@ -94,34 +92,4 @@ tail2 {
 dummy_switches {
   precharge { numerator: 1 denominator: 2 }
   tail2 { numerator: 1 denominator: 2 }
-}
-
-# The nets whose connections keep one cut, each with what a second cut
-# would cost on this layout, measured (lowering.md, "Single cuts";
-# decisions/blocks.md, "A block's parameters state the nets whose
-# connections keep single cuts, ..."). A variant that clears
-# dummy_switches, which draws the pictures without them, states its own in
-# place of these (a variant's replace the block's): outn and outp, and
-# tail2, as below, without fn's and fp's, which are the dummies' or name
-# vias that only their pictures draw; its cell is then 249.2 um^2, as
-# before the dummy switches (double_tail_layout_test).
-single_cuts {
-  nets: [ "outn", "outp" ]
-  why: "the latch's accesses to the outputs, and to fn and fp, stand "
-       "between native pins that the rows fix or with another net's "
-       "native metal in their lanes, or their constraints contradict "
-       "with two cuts"
-}
-single_cuts {
-  nets: [ "tail2" ]
-  why: "the outputs' native m1 stands in the lanes of the PMOS row's "
-       "tail2 vias"
-}
-single_cuts {
-  nets: [ "fn", "fp" ]
-  why: "MD3's and MD4's outer terminals, 0.5 um wide, half the "
-       "precharge's width, hold one contact, and a net whose contacts "
-       "keep one cut is stated whole; second cuts at fn's and fp's vias "
-       "take room that makes the cell 271.77 um^2 rather than "
-       "230.92 um^2"
 }

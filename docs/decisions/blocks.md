@@ -32,7 +32,7 @@ with their tests, beside the proto of its parameters and requirements and their
 files (`parameters/`, `requirements/`). A second block of a package that lays
 out the first's schematic another way, as `double_tail_procedural` lays out the
 double tail's, names its layout for the schematic: `double_tail.stk.star`,
-beside `double_tail_layout.py`, since the extension tells the layouts apart (the
+beside `double_tail.stk`, since the extension tells the layouts apart (the
 user's decision of 2026-11-20; rejected: the file named for its block,
 `double_tail_procedural.stk.star`, whose suffix says again what `.star` says).
 Ledare accepts a block with only a schematic, a bench and a spec (`ledare_block`
@@ -118,11 +118,11 @@ its own beside the block that its diagram or pictures draw, as a block's layout
 is one kind. *Rejected:* constructions in code as the defaults wherever they
 already pass (the language would be proven only on the blocks that happened to
 be ported, and the same routing takes many more lines that neither the edit
-tools nor explain read: the double tail's some 450 against three pictures of 26
-lines, the mirror bank's some 300 against a picture of 37); more examples in
-code than these two (another would be a second construction of what a picture
-draws, kept and checked beside it, showing nothing of the API that these two
-don't).
+tools nor explain read: the double tail's some 450 against the three pictures of
+26 lines that its diagram replaced, the mirror bank's some 300 against a picture
+of 37); more examples in code than these two (another would be a second
+construction of what a picture draws, kept and checked beside it, showing
+nothing of the API that these two don't).
 
 **Every use of a block depends on a declared target, whose whole suite runs at
 that use's parameters and requirements.** A use is an instance of a block in
@@ -1639,42 +1639,41 @@ keeping `clkb` from the outputs (the four tracks' cell 325.4 µm², past the
 321.25 µm² that the use allows, for coupling that takes back some of the
 clock's).
 
-**The double tail's layout is its picture, whose outputs each pass under their
-own side's clock riser on both crossing lines.** `double_tail_layout.py` places
-the two stages' rows, their gaps `auto`, and routes them from three pictures:
-the latch stage and the input stage stacked (`LATCH`, `INPUT`), and the outputs'
-`m4` crossing drawn over the latch's lines `high` and `low` (`FEEDBACK`). outp
-crosses on `low` to its gates' spine and outn on `high`; each also runs on the
-other line from its trunk, turning at `T` and `U`, and on to an end at nothing,
-which the crossing's half turn holds. At its original adoption it passed the
-then-unchanged spec after layout, DRC, LVS, the symmetry test and the matching
-test on both PDKs, with the authored construction's shortfalls: on SKY130, with
-the switches in one finger, it decided in 495.4 ps at worst against the authored
-construction's 494.8 ps, at a 500 ps limit, in the same cell (473.0 ps with
-two), and on GF180MCU in 586.7 against 586.4 ps, in a cell 0.4 µm narrower (the
-README's "Layout"). The ends balance the outputs' coupling to `clkb`. The
-authored construction keeps its turns between the `clkb` risers and the gates'
-spines (`turn_clock_lane`), so that each output's `m4` passes under its own
-side's riser on both lines. A picture can't order a turn against a riser, as the
-two share no line, and the lowering drew the picture's turns beside the trunks,
-where its runs are shortest: outn's `m4` still passed under its riser on `high`,
-0.2 µm below the riser's via on SKY130, but outp's under its riser only on
-`low`, 0.9 µm below, and `clkb` coupled 0.249 fF to outn and 0.236 fF to outp,
-0.0007 fF past the symmetry test's tolerance. With the ends each output passes
-under its own riser on both lines again: 0.2527 and 0.2521 fF (the authored
-construction's: 0.2511 and 0.2497). They cost 0.5 ps of SKY130's worst decision,
-as the outputs couple 0.725 rather than 0.677 fF, as in the authored
-construction, and take GF180MCU's offset without mismatch from 0.78 to 0.58 mV.
-*Rejected:* keeping the authored construction the default (the same routing in
-some 450 lines that neither the edit tools nor explain read, against three
-pictures of 26 lines that both do); the picture without the ends (above); a way
-to state an order between a turn and a riser, which share neither a line nor a
-column, in the picture language (the ends hold the same balance in the language
-as it is); the direct crossing, each output on one line only (on GF180MCU its
-offset without mismatch was 1.186 mV, past the 1 mV limit, and on SKY130 two
-pairs failed the symmetry test, !143); excluding the clock's couplings from the
-intent, or a larger tolerance (the intent is the circuit's requirement, which a
-layout must meet rather than choose).
+**The double tail's layout is its stick diagram, whose outputs each pass under
+their own side's clock riser on both crossing lines, and whose outputs' vias
+keep one cut on both PDKs.** `double_tail.stk` declares the two stages' rows,
+their gaps `auto`, and routes them as the three pictures that it was written
+from did (proposals/stick_blocks.md, step 5): the latch stage and the input
+stage, and the outputs' `m4` crossing on the latch's lines `high` and `low`.
+outp crosses on `low` to its gates' spine and outn on `high`; each also runs on
+the other line from its trunk, turning at `T` and `U`, and on to an end at
+nothing, which the crossing's `half_turn` holds, the lowering standing each end
+as near the axis as the other output's via on its spine lets it. The ends
+balance the outputs' coupling to `clkb`: the pictures' drawing found that
+without them `clkb` coupled 0.249 fF to outn and 0.236 fF to outp on sky130A,
+past the symmetry test's tolerance, and 0.2527 and 0.2521 fF with them (the
+authored construction's: 0.2511 and 0.2497). The outputs' vias keep one cut on
+sky130A too, though two fit there in a cell of the same size: two cuts widen the
+crossing's `m4` via on P, which stands outn's free end on `low` further out, so
+that outn's `m4` covers less of `clkb`'s jog to MD4's gate than outp's covers of
+the jog to MD3's, and `clkb`'s couplings to the outputs differed by 1.64 of the
+tolerance (0.919 against 0.888 fF), against 0.79 with one cut (the README's "The
+stick diagram"). At its port it passed the spec after layout, DRC, LVS and the
+symmetry, matching and electromigration tests on both PDKs, with the pictures'
+shortfalls. *Rejected:* keeping the authored construction the default (the same
+routing in some 450 lines that neither the edit tools nor explain read, against
+three pictures of 26 lines, and a diagram that Stick's tools read); the crossing
+without the ends (above); the outputs' second cuts on sky130A (above); the jogs
+of `clkb` to the dummy switches between the crossing's lines, where the half
+turn would balance them (four `m3` columns, E, N, P and H, then stand within the
+1.5 µm between MD3's and MD4's gates on sky130A, which they can't), or below the
+NMOS latch (the cells 4.6 % and 8.7 % smaller, but `clk`'s couplings to the
+outputs, and on gf180mcuD `vss`'s, then failed the symmetry test); the direct
+crossing, each output on one line only (on GF180MCU its offset without mismatch
+was 1.186 mV, past the 1 mV limit, and on SKY130 two pairs failed the symmetry
+test, !143); excluding the clock's couplings from the intent, or a larger
+tolerance (the intent is the circuit's requirement, which a layout must meet
+rather than choose).
 
 **The double tail's procedural layout is a block of its own,
 `double_tail_procedural`, the example of routes that depend on the parameters,
@@ -1698,22 +1697,23 @@ where the PMOS latch's or its tail's fingers double, which the rail left no room
 for beyond the PMOS row's outer strap, and with the dummy switches at that row's
 ends they draw them. Of the 42 size variants of each that Ledare's tests pin
 (layout_library.md, "The picture layouts' size variants are Ledare's tests, of
-three changes"), the pictures draw 21 and the procedural layout 22, ten and
+three changes"), the pictures drew 21 and the procedural layout 22, ten and
 twelve fewer than before the input pair's keep-off refused a clock column over
 its gates, neither the precharge switches in two fingers with the dummy
-switches; the pictures draw the feedback wherever the procedural layout takes
-the axis side (their spine may stand over a gate's access), and the joints
-wherever it does. Its value is in those routes, which the double tail's sizes
-take one side of, so its checks reach the other sides too, at little cost. It is
-a block over the double tail's schematic (`double_tail.schi`, whose module the
-double tail makes), spec, parameters' message, parameter files and requirements,
-which the BUILD file states once for both, as the low-offset OTA is a block over
-the OTA's schematic ("`ota_fast` is a variant of the OTA; `ota_low_offset` is a
-block of its own."), and states its own single cuts in its parameters, as a
-script's block does. A block's layout is one kind ("A block's layout is its
-stick diagram, its procedural layout or Python, one of them: ..."), and a
-variant draws with its block's, so a script can't be a variant's layout beside
-the double tail's pictures (proposals/stick_blocks.md, Decided, 8): the variant
+switches, and the stick diagram that replaced the pictures draws 19; the
+pictures draw the feedback wherever the procedural layout takes the axis side
+(their spine may stand over a gate's access), and the joints wherever it does.
+Its value is in those routes, which the double tail's sizes take one side of, so
+its checks reach the other sides too, at little cost. It is a block over the
+double tail's schematic (`double_tail.schi`, whose module the double tail
+makes), spec, parameters' message, parameter files and requirements, which the
+BUILD file states once for both, as the low-offset OTA is a block over the OTA's
+schematic ("`ota_fast` is a variant of the OTA; `ota_low_offset` is a block of
+its own."), and states its own single cuts in its parameters, as a script's
+block does. A block's layout is one kind ("A block's layout is its stick
+diagram, its procedural layout or Python, one of them: ..."), and a variant
+draws with its block's, so a script can't be a variant's layout beside the
+double tail's pictures (proposals/stick_blocks.md, Decided, 8): the variant
 `double_tail_authored`, which drew the construction in Python where its
 parameters chose it, `routing: AUTHORED`, went with the parameter, and the block
 took its sizes, its listings and its goldens, which draw the same cells, byte

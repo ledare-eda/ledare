@@ -1,9 +1,10 @@
 """Inspect intent-selected route pairs of the double tail: the inputs', the
 integrating nodes' and the outputs' routes, each against its mirror image,
-as the pictures draw them, at the double tail's parameters on the PDK, or
-as the procedural layout draws them (`--layout=procedural`), the block
+as its stick diagram draws them, at the double tail's parameters on the
+PDK, its build's steps run in the process (`DiagramLayout`), or as the
+procedural layout draws them (`--layout=procedural`), the block
 `double_tail_procedural`'s, at its parameters, drawn in the process
-through `ScriptLayout`, which gives what the lowering drew of each thing;
+through `ScriptLayout`; each gives what the lowering drew of each thing;
 or at those of `--parameters-file`."""
 
 import argparse
@@ -17,7 +18,6 @@ from blocks.double_tail import (
     double_tail_procedural_parameters,
 )
 from blocks.double_tail.double_tail import double_tail
-from blocks.double_tail.double_tail_layout import draw_double_tail
 from blocks.double_tail.double_tail_pb2 import DoubleTailParameters
 from ledare import parameters
 from ledare.layout import gds
@@ -43,9 +43,9 @@ def main() -> None:
     parser.add_argument("pdk", choices=("gf180mcuD", "sky130A"))
     parser.add_argument(
         "--layout",
-        choices=("picture", "procedural"),
-        default="picture",
-        help="the double tail's layout, drawn from its pictures, or the "
+        choices=("diagram", "procedural"),
+        default="diagram",
+        help="the double tail's layout, drawn from its stick diagram, or the "
         "procedural one, double_tail_procedural's",
     )
     parser.add_argument("--out", type=Path, required=True)
@@ -61,13 +61,20 @@ def main() -> None:
     parser.add_argument("--script", required=True)
     parser.add_argument("--descriptors", required=True)
     parser.add_argument("--host", required=True)
+    # The double tail's diagram, the descriptor set of its parameters and
+    # Stick's programs, by their rlocation paths, which BUILD gives.
+    parser.add_argument("--diagram", required=True)
+    parser.add_argument("--diagram-descriptors", required=True)
+    parser.add_argument("--stick-declarations", required=True)
+    parser.add_argument("--stick-expand", required=True)
+    parser.add_argument("--pdk-descriptors", required=True)
     args = parser.parse_args()
     if not args.out.is_absolute():
         parser.error("--out must be absolute")
     if args.parameters_file is None:
         library = (
             double_tail_parameters
-            if args.layout == "picture"
+            if args.layout == "diagram"
             else double_tail_procedural_parameters
         )
         p = library.parameters(args.pdk)
@@ -82,12 +89,24 @@ def main() -> None:
     pdk = pdks.load(args.pdk)
     target: Layout
     drawn: DrawnGraph
-    if args.layout == "picture":
-        target = Layout(double_tail(p, pdk), pdk)
-        drawn = draw_double_tail(p, target).lowered
-        native = target.native_rows
+    if args.layout == "diagram":
+        drawing = diagram.DiagramLayout(
+            double_tail,
+            diagram.Diagram(
+                _runfile(args.diagram),
+                _runfile(args.diagram_descriptors),
+                tuple(double_tail_parameters.PROCESSES),
+                "//blocks/double_tail:double_tail",
+            ),
+            diagram.Programs(
+                _runfile(args.stick_declarations),
+                _runfile(args.stick_expand),
+                _runfile(args.pdk_descriptors),
+            ),
+        ).drawn(p, pdk)
+        target, drawn, native = drawing.layout, drawing.lowered, drawing.lowered.native
         assert native is not None
-        cell: Cell = target.finish()
+        cell: Cell = target.cell
     else:
         layout = script_layout.ScriptLayout(
             double_tail,

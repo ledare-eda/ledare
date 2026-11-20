@@ -1,0 +1,210 @@
+dummies = p().dummy_switches != None
+gf180 = pdk() == "gf180mcuD"
+sky130 = pdk() == "sky130A"
+plain = not dummies
+vss_width = {"gf180mcuD": 700, "sky130A": 450}[pdk()]
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                v := column("vdd"),
+                o := column("outp", pin = [low, t_latch_n]),
+                f := column("fn"),
+                left_end(vdd_top, latch_p, vss, precharge, vdd_bottom),
+                c := column("clk", when = dummies and sky130),
+                t := column("outp", layer = "m4"),
+                left_end(input),
+                c := column("clk", when = dummies and gf180),
+                k := column("clkb"),
+                left_end(latch_n),
+                e := column("clkb", when = dummies),
+                n := column("outn"),
+                p := column("outp"),
+                h := column("clkb", when = dummies),
+                right_end(latch_n),
+                l := column("clkb"),
+                d := column("clk", when = dummies and gf180),
+                right_end(input),
+                u := column("outn", layer = "m4"),
+                d := column("clk", when = dummies and sky130),
+                right_end(vdd_top, latch_p, vss, precharge, vdd_bottom),
+                g := column("fp"),
+                q := column("outn", pin = [low, t_latch_n]),
+                w := column("vdd", pin = True),
+            ],
+            rows = [
+                vdd_top := rail("vdd", contacts(latch_p, "vdd")),
+                t_clkb := track(wire("clkb", k, l, layer = "m3", pin = True)),
+                latch_p := row(
+                    "MD11 M11 M9 | M10 M11 MD11" if dummies else "M11 M9 | M10 M11",
+                    above = [
+                        t_latch_p := track(
+                            wire("outp", o, contacts(latch_p, "outp")),
+                            wire("outn", contacts(latch_p, "outn"), q),
+                        ),
+                        t_tail2 := track(wire("tail2", contacts(latch_p, "tail2"))),
+                    ],
+                    sd = "up",
+                ),
+                t_gates := track(
+                    wire("clk", [gate(left(latch_p), "clk"), c], when = dummies and gf180),
+                    wire(
+                        "clk",
+                        c,
+                        gate(left(latch_p), "clk"),
+                        why = """
+                            beside its gate's via, not on it: there it would stand within 0.155 um
+                            of the input row's end on sky130A, neither within the row nor outside it
+                        """,
+                        when = dummies and sky130,
+                    ),
+                    wire("clkb", [gate(left(latch_p), "clkb"), k]),
+                    wire("clkb", [gate(right(latch_p), "clkb"), l]),
+                    wire("clk", [gate(right(latch_p), "clk"), d], when = dummies and gf180),
+                    wire(
+                        "clk",
+                        gate(right(latch_p), "clk"),
+                        d,
+                        why = "beside its gate's via, as its image on the left",
+                        when = dummies and sky130,
+                    ),
+                ),
+                high := track(
+                    wire("outp", o, t, end(), layer = "m4"),
+                    wire("outn", n, gate(latch_p, "outn")),
+                    wire("outn", n_high := via(n), u, q, layer = "m4"),
+                    wire("outp", gate(latch_p, "outp"), p),
+                ),
+                low := track(
+                    wire("outp", o, t, p_low := via(p), layer = "m4"),
+                    wire("outn", gate(latch_n, "outn"), n),
+                    wire("outp", p, gate(latch_n, "outp")),
+                    wire("outn", end(), u, q, layer = "m4"),
+                ),
+                t_jogs := track(wire("clkb", k, e), wire("clkb", h, l), when = dummies),
+                t_feedback := track(
+                    wire("fn", f, gate(latch_n, "fn")),
+                    wire("fp", gate(latch_n, "fp"), g),
+                ),
+                latch_n := row(
+                    "M7 M5 | M6 M8",
+                    below = [
+                        t_latch_n := track(
+                            wire("outp", o, contacts(latch_n, "outp")),
+                            wire("outn", contacts(latch_n, "outn"), q),
+                        ),
+                    ],
+                    sd = "down",
+                ),
+                vss := rail(
+                    "vss",
+                    contacts(latch_n, "vss"),
+                    contacts(input, "vss"),
+                    width = vss_width,
+                    pin = True,
+                    why = """
+                        wider than the PDK's tap rail, so that the straps from the latch's and the
+                        input pair's vss contacts that stand at one place across land on it apart:
+                        each has a pin of its own on the rail, where a picture's share one
+                    """,
+                ),
+                input := row(
+                    "M1 M0 | M0 M2",
+                    above = [
+                        t_input := track(
+                            wire("fn", f, contacts(input, "fn")),
+                            wire("fp", contacts(input, "fp"), g),
+                        ),
+                        t_tail1 := track(wire("tail1", contacts(input, "tail1"))),
+                    ],
+                    sd = "up",
+                ),
+                t_inputs := track(
+                    wire("inp", end(), gate(input, "inp"), pin = True),
+                    wire(
+                        "clk",
+                        end(),
+                        gate(input, "clk"),
+                        gate(precharge, "clk"),
+                        end(),
+                        pin = True,
+                        why = """
+                            clk's pin, on the axis over the via that the two rows' clk gate straps
+                            share, where the picture's is their m1 strap: a strap takes no pin
+                        """,
+                        when = plain,
+                    ),
+                    wire("inn", gate(input, "inn"), end(), pin = True),
+                ),
+                t_dummy_gates := track(
+                    wire("clkb", [gate(left(precharge), "clkb"), e]),
+                    wire("clkb", [gate(right(precharge), "clkb"), h]),
+                    when = dummies,
+                ),
+                t_clk := track(
+                    wire(
+                        "clk",
+                        c,
+                        gate(input, "clk"),
+                        gate(precharge, "clk"),
+                        d,
+                        layer = "m4",
+                        pin = True,
+                    ),
+                    when = dummies,
+                ),
+                precharge := row(
+                    "MD3 ~ M3 | M4 ~ MD4" if dummies else "M3 | M4",
+                    below = [
+                        t_precharge := track(
+                            wire("fn", f, contacts(precharge, "fn")),
+                            wire("fp", contacts(precharge, "fp"), g),
+                        ),
+                    ],
+                    sd = "down",
+                ),
+                vdd_bottom := rail("vdd", contacts(precharge, "vdd")),
+            ],
+            straps = [
+                strap("vdd", v, vdd_top, layer = "m2"),
+                strap("vdd", vdd_top, w, layer = "m2"),
+                strap("vdd", v, vdd_bottom, layer = "m2"),
+                strap("vdd", vdd_bottom, w, layer = "m2"),
+            ],
+            symmetry = [
+                mirror_x(
+                    nets = {"fn": "fp", "inp": "inn", "outp": "outn"},
+                    columns = {v: w, o: q, f: g, k: l, t: u, n: p},
+                    when = plain,
+                ),
+                mirror_x(
+                    nets = {"fn": "fp", "inp": "inn", "outp": "outn"},
+                    columns = {v: w, o: q, f: g, c: d, k: l, t: u, e: h, n: p},
+                    when = dummies,
+                ),
+                half_turn(
+                    nets = {"outp": "outn"},
+                    columns = {o: q, t: u, n: p},
+                    within = [high, low],
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        left_of(
+            t,
+            n_high,
+            layers = ["m4"],
+            why = """
+                the crossing's turn T left of outn's m4 via on N, as the picture draws them on high,
+                and its half turn's image below: the labels name the m4 runs that start at n on high
+                apart from high's m2 run of outn, whose name they would share
+            """,
+        ),
+        left_of(p_low, u, layers = ["m4"]),
+        single_cuts(["outn", "outp"]),
+        single_cuts(["tail2"], when = gf180),
+        single_cuts(["fn", "fp"], when = gf180 and dummies),
+    ],
+)

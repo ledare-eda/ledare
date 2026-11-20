@@ -774,7 +774,7 @@ py_test(
 # at least a value, ..."): each block's and variant's layout whose rows'
 # gaps derive (derived_gaps_test.py's LAYOUTS, which says why the folded
 # cascode's isn't among them), the current DAC's, the current mirror's,
-# the inverter's, the mirror bank's, the OTA's, the power switch's and the
+# the double tail's, the inverter's, the mirror bank's, the OTA's, the power switch's and the
 # preamplifier's from their stick diagrams in the test's process, and the
 # double tail's procedural layout from its script, which its arguments give,
 # drawn, then again with the gaps that its
@@ -797,6 +797,7 @@ py_test(
     args = [
         "--diagram=current_dac:$(rlocationpath //blocks/current_dac:current_dac_diagram):$(rlocationpath :current_dac_code_descriptors)",
         "--diagram=current_mirror:$(rlocationpath //blocks/current_mirror:current_mirror_diagram):$(rlocationpath :current_mirror_code_descriptors)",
+        "--diagram=double_tail:$(rlocationpath //blocks/double_tail:double_tail_diagram):$(rlocationpath :double_tail_code_descriptors)",
         "--diagram=inverter:$(rlocationpath //blocks/inverter:inverter_diagram):$(rlocationpath :inverter_code_descriptors)",
         "--diagram=miller_ota:$(rlocationpath //blocks/miller_ota:miller_ota_diagram):$(rlocationpath :miller_ota_code_descriptors)",
         "--diagram=mirror_bank:$(rlocationpath //blocks/mirror_bank:mirror_bank_diagram):$(rlocationpath :mirror_bank_code_descriptors)",
@@ -822,6 +823,7 @@ py_test(
         ":strongarm_code_descriptors",
         "//blocks/current_dac:current_dac_diagram",
         "//blocks/current_mirror:current_mirror_diagram",
+        "//blocks/double_tail:double_tail_diagram",
         "//blocks/inverter:inverter_diagram",
         "//blocks/miller_ota:miller_ota_diagram",
         "//blocks/mirror_bank:mirror_bank_diagram",
@@ -973,28 +975,39 @@ py_test(
     ],
 )
 
-# The double tail's pictures (blocks/double_tail). Large: it expands the
-# pictures again for each edit, move and swap of columns that the edit tools
-# accept, on both PDKs, and draws them on both, with the dummy switches and
-# without: 81 s alone at a load average of 17 (2026-11-04), past small's
-# 60 s; 119 s in a full run at G13's relaxed spaces, and 94 to 135 s alone
-# since the lowering draws a via's second cut at the least space turned
-# before it keeps one cut, which took it past medium's 300 s in a full run
-# (2026-11-08).
+# The double tail, which draws from its own stick diagram: the
+# counterparts on Stick of what its pictures' test held
+# (double_tail_stick_test.py), each draw in the test's process, of its
+# diagram or of a copy changed in memory, on both PDKs, with the dummy
+# switches and without. Small: its eight draws took 18 s at a load average
+# of 11 (2026-11-20).
 py_test(
-    name = "double_tail_picture_test",
-    size = "large",
-    srcs = ["double_tail_picture_test.py"],
+    name = "double_tail_stick_test",
+    size = "small",
+    srcs = ["double_tail_stick_test.py"],
+    args = [
+        "--diagram=$(rlocationpath //blocks/double_tail:double_tail_diagram)",
+        "--descriptors=$(rlocationpath :double_tail_code_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = [
+        ":double_tail_code_descriptors",
+        "//blocks/double_tail:double_tail_diagram",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
     deps = [
         "//blocks/double_tail",
         "//blocks/double_tail:double_tail_parameters",
         "//blocks/double_tail:double_tail_py_pb2",
-        "//ledare/layout",
-        "//ledare/layout/routing:renaming",
-        "//ledare/layout/routing/pictures",
-        "//ledare/layout/routing/pictures:testing",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -1681,12 +1694,6 @@ picture_explain_test(
 )
 
 picture_explain_test(
-    name = "double_tail_picture_explain_test",
-    layout_py = "double_tail_layout:double_tail_layout",
-    parameters = "//blocks/double_tail:double_tail_parameters",
-)
-
-picture_explain_test(
     name = "folded_cascode_picture_explain_test",
     layout_py = "folded_cascode_layout:folded_cascode_layout",
     parameters = "//blocks/folded_cascode:folded_cascode_parameters",
@@ -1900,6 +1907,9 @@ _STICK_DIAGRAMS = {
     "buck_stage": ("blocks.buck_stage.BuckStageParameters", _PDKS),
     "current_dac": ("blocks.current_dac.CurrentDacParameters", _PDKS),
     "current_mirror": ("blocks.current_mirror.CurrentMirrorParameters", _PDKS),
+    # Written from its pictures for its port (proposals/stick_blocks.md,
+    # step 5), as the block had no diagram; in its package since.
+    "double_tail": ("blocks.double_tail.DoubleTailParameters", _PDKS),
     "folded_cascode": (
         "blocks.folded_cascode.FoldedCascodeParameters",
         ["gf180mcuD"],
@@ -1934,6 +1944,7 @@ _STICK_FILES = {
     "buck_stage": "//blocks/buck_stage:buck_stage_diagram",
     "current_dac": "//blocks/current_dac:current_dac_diagram",
     "current_mirror": "//blocks/current_mirror:current_mirror_diagram",
+    "double_tail": "//blocks/double_tail:double_tail_diagram",
     "inverter": "//blocks/inverter:inverter_diagram",
     "miller_ota": "//blocks/miller_ota:miller_ota_diagram",
     "mirror_bank": "//blocks/mirror_bank:mirror_bank_diagram",
@@ -1951,7 +1962,7 @@ _STICK_FILES = {
 _STICK_PICTURE_BLOCKS = [
     block
     for block in _STICK_DIAGRAMS
-    if block not in ("buck_stage", "current_dac", "current_mirror", "inverter", "miller_ota", "mirror_bank", "ota", "power_switch", "preamp", "strongarm", "voltage_divider")
+    if block not in ("buck_stage", "current_dac", "current_mirror", "double_tail", "inverter", "miller_ota", "mirror_bank", "ota", "power_switch", "preamp", "strongarm", "voltage_divider")
 ]
 
 # The package of each diagram's block that another package than its
@@ -1985,6 +1996,7 @@ _STICK_VARIANTS = {
         "current_mirror_width3p6",
         "current_mirror_width4p4",
     ],
+    "double_tail": ["double_tail"],
     "folded_cascode": ["folded_cascode"],
     "inverter": [
         "inverter",
@@ -2394,6 +2406,9 @@ _STICK_CHECK_SIZES = {
     # Its 12 variants took 7.7 s on gf180mcuD and 5.8 s on sky130A, DRC
     # and LVS included (2026-11-19), so small.
     "current_mirror": "small",
+    # Its one variant took 5 s on gf180mcuD and 3 s on sky130A, DRC and LVS
+    # included (2026-11-20), so small.
+    "double_tail": "small",
     # Its lowering took 119 s, and 155 s with its statements stated (2f,
     # beside the other ten check tests), so large; the harness stops a
     # lowering at 600 s of CPU time (stick_layouts.LOWERING_CPU), which
@@ -2660,7 +2675,9 @@ py_test(
 )
 
 # The descriptor set of the protos of each diagram's block's code, as a
-# block drawn from its diagram gets it (`name_parameters_descriptors`).
+# block drawn from its diagram gets it (`name_parameters_descriptors`): the
+# double tail's is `double_tail_code_descriptors` above, which the tests of
+# its procedural layout read too.
 [
     rules_for_tests.parameters_descriptors(
         name = block + "_code_descriptors",
@@ -2671,6 +2688,7 @@ py_test(
         )],
     )
     for block in _STICK_DIAGRAMS
+    if block != "double_tail"
 ]
 
 # That the build's actions that draw a block from its stick diagram read
