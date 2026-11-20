@@ -50,11 +50,9 @@ py_proto_library(
 ledare_block(
     name = "resistor_preamp",
     srcs = [
-        "resistor_preamp.py",
         "resistor_preamp_bench.py",
         "resistor_preamp_spec.py",
     ],
-    generator = "resistor_preamp:resistor_preamp",
     # The loads over the current that SKY130 prefers, a guideline, each at
     # 3.85 of it.
     guideline_declines = {"sky130A": {
@@ -91,6 +89,7 @@ ledare_block(
     layout_py = "resistor_preamp_layout:resistor_preamp_layout",
     layout_py_srcs = ["resistor_preamp_layout.py"],
     parameters_files = _PARAMETERS_FILES,
+    parameters_type = "blocks.resistor_preamp.ResistorPreampParameters",
     # What the SAR ADC states about the preamplifier in front of its
     # comparator (blocks/cdac/requirements/sar_adc.bzl): the capacitor
     # array's column, the comparator's clock, smallest input and offset,
@@ -117,6 +116,7 @@ ledare_block(
         for process in _PARAMETERS_FILES
     },
     requirements_files = {"sky130A": "requirements/sky130A.txtpb"},
+    schematic = "resistor_preamp.schi",
     spec = "resistor_preamp_spec:ResistorPreampSpec",
     deps = [
         ":resistor_preamp_py_pb2",

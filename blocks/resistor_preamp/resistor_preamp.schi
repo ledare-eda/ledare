@@ -1,0 +1,104 @@
+replica_width = p().input.w // p().tail_ratio
+replica_fingers = p().input.fingers // p().tail_ratio
+
+schematic(
+    ports = [
+        inp("inp", edge = "bottom"),
+        inp("inn", edge = "bottom"),
+        out("outp", edge = "top"),
+        out("outn", edge = "top"),
+        bias("ibias", edge = "bottom"),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    drawing = r"""
+                [vss]                        [vss]
+                  |                            |
+                  body                         body
+          [vdd]--aR1b---[outn]          [vdd]--aR2b---[outp]
+
+                [outn]                       [outp]
+                  |                            |
+                  d                            d
+         [inp]--gM1b---[vss]          [vss]---bM2g---[inn]
+                  s                            s
+                  |                            |
+                  *-------------[tail]---------*
+
+        [tail]
+           |
+           d
+ [ibias]--gM0b---[vss]
+           s
+           |
+         [vss]
+
+                [ibias]                      [ibias]
+                  |                            |
+                  d                            d
+         [inp]--gM6b---[vss]          [vss]---bM7g---[inn]
+                  s                            s
+                  |                            |
+                  *----------[ref]-------------*
+
+         [ref]
+           |
+           d
+   [vss]--bM5g---[ibias]
+           s
+           |
+         [vss]
+""",
+    parts = {
+        "M0": nmos("core", size = p().bias, copies = p().tail_ratio),
+        "M1": nmos("core", size = p().input),
+        "M2": nmos("core", size = p().input),
+        "R1": resistor("poly_high", l = p().load_length, multiplier = p().load_multiplier),
+        "R2": resistor("poly_high", l = p().load_length, multiplier = p().load_multiplier),
+        "M5": nmos("core", size = p().bias),
+        "M6": nmos(
+            "core",
+            w = replica_width,
+            l = p().input.l,
+            fingers = replica_fingers,
+            multiplier = p().input.multiplier,
+        ),
+        "M7": nmos(
+            "core",
+            w = replica_width,
+            l = p().input.l,
+            fingers = replica_fingers,
+            multiplier = p().input.multiplier,
+        ),
+    },
+    intents = [
+        symmetric("M1", "M2"),
+        symmetric("R1", "R2"),
+        parasitic_symmetry(),
+        precise_match(["M1", "M2"]),
+        moderate_match(["R1", "R2"]),
+        minimal_match(["M5", "M0"]),
+        symmetric("M6", "M7"),
+        minimal_match(["M6", "M7"]),
+    ],
+    requires = [
+        require(p().load_multiplier >= 1, why = "load_multiplier must be positive"),
+        require(
+            p().tail_ratio > 0 and p().input.fingers % p().tail_ratio == 0,
+            why = "replica bias requires input fingers divisible by positive tail_ratio",
+        ),
+        require(
+            p().tail_ratio <= 0 or p().input.w % p().tail_ratio == 0,
+            why = "replica input width must divide into whole nanometers",
+        ),
+    ],
+    doc = """
+        A differential NMOS preamplifier with physical poly-resistor loads, its tail biased by a
+        replica of the input pair (README.md).
+
+        In the SAR ADC, the capacitor array stands below the preamplifier and the comparator above
+        it (blocks/cdac/requirements/sar_adc.bzl): a parent joins the inputs at the bottom edge,
+        ibias there too, and the outputs at the top. The supplies' pins are straps over the cell's
+        height, joined anywhere.
+    """,
+)
