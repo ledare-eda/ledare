@@ -1,5 +1,5 @@
 //! The rows' words and their placement, as `#[starlark_module]` functions
-//! (proposals/procedural_layouts.md, "The rows and their placement"):
+//! (proposals/done/procedural_layouts.md, "The rows and their placement"):
 //! Stick's words for a row, `row`, `rail`, `resistors` and `capacitors`,
 //! each named first, and its gap statements, `least_gap` and `exact_gap`,
 //! each giving a value that states nothing until `place_rows` takes it; and

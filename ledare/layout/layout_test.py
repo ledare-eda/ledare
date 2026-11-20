@@ -1456,7 +1456,7 @@ class PlainStatementsTest(unittest.TestCase):
     which are final, their strs `str` itself: the check's semantics are the
     crate's, on such plain values, and it refuses any other with a
     TypeError that says what it is, stating none of the call's statements
-    (proposals/procedural_layouts.md, the user's decision 16)."""
+    (proposals/done/procedural_layouts.md, the user's decision 16)."""
 
     def setUp(self) -> None:
         pdk = pdk_lib.load("sky130A")

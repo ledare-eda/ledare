@@ -6,15 +6,23 @@ belongs to, and `finish` checks the connections before DRC and LVS run. The
 result is a `Cell`: data (`ledare/layout/cell.proto`), which the framework
 writes to GDS.
 
-A block's transistors are placed in named rows (`layout.place_rows`), or in
-frames of rows side by side (`layout.place_frames`), and routed from
-[routing pictures](pictures.md): drawings of the wires on the placed rows, which
-expand into the routing IR, which [the lowering](lowering.md) sizes and places.
-That is a block's default layout wherever a picture can state its routing, until
-the blocks are ported to stick diagrams; the inverter's diagram
-(`blocks/inverter/inverter.stk`) is the example that
-[writing_a_block.md](writing_a_block.md#layout) walks through. A block can mix
-the ways to draw:
+A block's layout is one of three kinds, which its BUILD names: a stick diagram,
+`layout = "<block>.stk"`, a text of a leaf block's rows and routing; a
+procedural layout, `layout = "<block>.stk.star"`, a script that builds the same
+IR by a program, for what a diagram can't state; or a layout generator in
+Python, `layout_py`, which draws with `Layout`'s own words, for a block that
+places other blocks or draws passives or shapes directly. The framework's build
+actions draw a diagram or a script, with a `Layout` of their own. A diagram's, a
+script's and a picture's routing is the routing IR, which
+[the lowering](lowering.md) sizes and places; a Python layout may also draw its
+connections directly, by `Layout.connect`, `via` and `add`, outside the IR. A
+leaf block's Python layout places its transistors in named rows
+(`layout.place_rows`), or in frames of rows side by side
+(`layout.place_frames`), and routes them from [routing pictures](pictures.md),
+drawings of the wires on the placed rows, until its block is ported to a stick
+diagram; the inverter's diagram (`blocks/inverter/inverter.stk`) is the example
+that [writing_a_block.md](writing_a_block.md#layout) walks through. The ways to
+draw, of which a Python layout mixes `Layout`'s:
 
 |  | For | How |
 | -- | -- | -- |
@@ -812,8 +820,8 @@ with a cell of its own.
 
 Which wires are a port's pins, and how far they reach, is technique, which the
 layout states: a routing picture's arrow ends a port's exported wire at any edge
-of the cell ([pictures.md](pictures.md#pins-at-the-cells-edge)), as authored
-routing's `boundary` does ([lowering.md](lowering.md#the-graphs-things)), and a
+of the cell ([pictures.md](pictures.md#pins-at-the-cells-edge)), as a procedural
+layout's `boundary` does ([lowering.md](lowering.md#the-graphs-things)), and a
 column that the picture marks `↕` is a pin over its whole length, wherever its
 ends are: from the bottom edge to the top, from the contact where it starts to
 an edge, or between two vias ([pictures.md](pictures.md#whole-columns)). A pin

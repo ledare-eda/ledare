@@ -230,7 +230,7 @@ py_test(
 # The divider's procedural layout (voltage_divider.stk.star),
 # a block of its own over the divider's schematic, spec and parameters'
 # message, their files named here, not copied, as the low-offset OTA names
-# the OTA's (proposals/procedural_layouts.md, step 5b): its units in the
+# the OTA's (proposals/done/procedural_layouts.md, step 5b): its units in the
 # pictures' row, joined on m1 on sky130A and on m2 from two landings on
 # each head on gf180mcuD, a chain of any length, with no Python of the
 # block's. It draws the parameter files' odd chain, and

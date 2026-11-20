@@ -2235,7 +2235,7 @@ _STICK_DECLARATIONS = {
 # Python's (`_STICK_PICTURE_BLOCKS`). Each layout is drawn only as far as
 # its rows' placement's request, which it stops at, as lowering_requests.py
 # stops at the lowering's, the voltage divider's authored variants' too,
-# which place the pictures' row of resistors (proposals/
+# which place the pictures' row of resistors (proposals/done/
 # procedural_layouts.md, step 5a), so that their declarations are compared
 # with the diagram's as the others' are: small, as the 20 draws took 0.8 s
 # in all (2026-11-14), when those two were drawn whole, before the mirror

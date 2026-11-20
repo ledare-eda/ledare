@@ -1,5 +1,5 @@
 //! An image of things, `image`, as a `#[starlark_module]` function
-//! (proposals/procedural_layouts.md, "The routing", "Names, handles and
+//! (proposals/done/procedural_layouts.md, "The routing", "Names, handles and
 //! records"): `Design.transform`, the copies of the things of a list under
 //! a transform, `"mirror_x"`, `"mirror_y"` or `"half_turn"`, each of their
 //! terminals attached to its image, named after the image and the thing

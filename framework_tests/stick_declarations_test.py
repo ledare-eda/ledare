@@ -106,8 +106,8 @@ EXPECTED: dict[str, tuple[Difference, ...]] = {
 # The variants whose layout declares no rows, as it draws its devices
 # otherwise, each with its reason: the test holds that it makes no request
 # of the rows' placement, so that one that starts to is compared. None
-# since the voltage divider's authored construction places its units on a
-# row of resistors, as its pictures do (proposals/procedural_layouts.md,
+# since the voltage divider's construction in code placed its units on a
+# row of resistors, as its pictures did (proposals/done/procedural_layouts.md,
 # step 5a).
 UNPLACED: dict[tuple[str, str], str] = {}
 

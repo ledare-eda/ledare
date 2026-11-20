@@ -1,5 +1,5 @@
 //! The routing's things as the host records them, and the graph that they
-//! write (proposals/procedural_layouts.md, "Names, handles and records"):
+//! write (proposals/done/procedural_layouts.md, "Names, handles and records"):
 //! each thing that a word makes, its parts made before it, so that a part's
 //! index is below its whole's; the names that they take, each once; and the
 //! IR that they write, each thing at the call that makes it, a composite's

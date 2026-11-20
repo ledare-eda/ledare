@@ -103,10 +103,10 @@ enough to draw real layouts, and show where it isn't, as gaps for it to close
 (proposals/routing_pictures.md). A picture is also a layout that its reader can
 see, and the edit tools and explain read it. A construction in code, a
 procedural layout, a script that writes the IR that pictures expand into (its
-Python API, `Design`, deleted at proposals/procedural_layouts.md's step 8), is a
-complement for what pictures can't state, and two blocks' constructions are its
-examples, each a block of its own since its port, beside the block that its
-pictures draw (proposals/procedural_layouts.md, steps 5 and 6): the double
+Python API, `Design`, deleted at proposals/done/procedural_layouts.md's step 8),
+is a complement for what pictures can't state, and two blocks' constructions are
+its examples, each a block of its own since its port, beside the block that its
+pictures draw (proposals/done/procedural_layouts.md, steps 5 and 6): the double
 tail's, for complex routes that depend on the parameters,
 `double_tail_procedural` (step 6b), and the voltage divider's, small, on the
 terminals of a row of resistors, `voltage_divider_procedural` (step 5b). A block
@@ -115,14 +115,14 @@ picture becomes its default. As diagrams replace the pictures, the complement
 where a diagram can't state a construction is a procedural layout, a script that
 builds the same IR by a program (routing.md, "Procedural layouts"), a block of
 its own beside the block that its diagram or pictures draw, as a block's layout
-is one kind. *Rejected:* authored constructions as the defaults wherever they
+is one kind. *Rejected:* constructions in code as the defaults wherever they
 already pass (the language would be proven only on the blocks that happened to
 be ported, and the same routing takes many more lines that neither the edit
 tools nor explain read: the double tail's some 450 against three pictures of 26
-lines, the mirror bank's some 300 against a picture of 37); more authored
-examples than these two (another would be a second construction of what a
-picture draws, kept and checked beside it, showing nothing of the API that these
-two don't).
+lines, the mirror bank's some 300 against a picture of 37); more examples in
+code than these two (another would be a second construction of what a picture
+draws, kept and checked beside it, showing nothing of the API that these two
+don't).
 
 **Every use of a block depends on a declared target, whose whole suite runs at
 that use's parameters and requirements.** A use is an instance of a block in
@@ -386,7 +386,7 @@ them: `layout = "<block>.stk"` or `layout = "<block>.stk.star"`, which the
 framework's build actions draw with no Python of the block's, or `layout_py`
 with `layout_py_srcs`; a diagram or a script draws a leaf block alone, and
 nothing of the block's Python stays beside it (proposals/stick_blocks.md, step
-3; proposals/procedural_layouts.md, step 4; the repo owner's direction on
+3; proposals/done/procedural_layouts.md, step 4; the repo owner's direction on
 !685).** `ledare_block`'s `layout` names the diagram or the script in the
 block's package, told apart by its extension, as `schematic` tells its kinds
 apart, and its BUILD file fails to load for a file of neither; its `name` fails
@@ -903,9 +903,9 @@ which writes the layout's IR, as a diagram's expansion does, for the drawing
 step to lower (routing.md, "A layout in code is a procedural layout, ...", the
 user's direction "eventually eliminate most of the Python in Ledare, and only
 keep it as a block API surface when necessary" and decision 7 of
-proposals/procedural_layouts.md): pure by construction, as a schematic script,
-with the schematic scripts' conventions; the drawing step that lowers it,
-`Layout` and its finish, stays Ledare's Python, shared with a diagram.
+proposals/done/procedural_layouts.md): pure by construction, as a schematic
+script, with the schematic scripts' conventions; the drawing step that lowers
+it, `Layout` and its finish, stays Ledare's Python, shared with a diagram.
 
 **Strict scope, enforced by the build.** Block code may compute anything but has
 no side effects (AGENTS.md, "Conventions"), so that the framework can cache and
@@ -1667,7 +1667,7 @@ layout must meet rather than choose).
 
 **The double tail's procedural layout is a block of its own,
 `double_tail_procedural`, the example of routes that depend on the parameters,
-and Ledare's tests check those routes beyond its sizes (proposals/
+and Ledare's tests check those routes beyond its sizes (proposals/done/
 procedural_layouts.md, step 6b).** Its layout is a script,
 `double_tail.stk.star`, which the framework's actions draw with no Python of the
 block's (routing.md, "Procedural layouts"): the construction that the double
@@ -1739,7 +1739,7 @@ rows that depend on the sizes, which a diagram can't state); a variant of the
 double tail whose layout is the script (a variant draws with its block's layout,
 and a block's layout is one kind); keeping it the double tail's in Python, as a
 technique that its parameters choose (`Design` goes for procedural layouts,
-proposals/procedural_layouts.md, the user's decision 5, and Python beside a
+proposals/done/procedural_layouts.md, the user's decision 5, and Python beside a
 diagram would be two layouts of one block once the double tail's pictures are a
 diagram); its requirements written again in its BUILD (one use, stated once);
 checking it at its sizes alone (they reach one side of each route, and the notch
@@ -3004,32 +3004,32 @@ metal alone (a unit's wire would cross the other nets' tracks).
 ## Voltage divider
 
 **The voltage divider's layout is its stick diagram, written for the chains that
-its targets declare; its authored construction is a block of its own,
-`voltage_divider_procedural`, whose layout is a procedural layout, the small
-example of a script's routing on passive terminals.** `voltage_divider.stk`,
-which its BUILD names (`layout = "voltage_divider.stk"`), declares the units in
-one row of resistors above their body and their routing, as the routing pictures
-that drew it until its port stated them ("On GF180MCU, each head that the
-divider's chain leaves is left by two landings, ...", and the two entries after
-it), for the parameter files' 2 + 1 units and `voltage_divider_units2_2`'s 2 +
-2, which is the other side of the one choice of both layouts that depends on the
-parameters, which units turn over (`turned`): the last unit upright for every
-chain length, the first turned over when the chain is even. Its `require`
-refuses another chain, naming `voltage_divider_procedural`, as each picture drew
-one chain and the user accepted that (!213): it draws the chains that its
-targets' whole suites qualify. It states the cuts that the design needs, and
-keeps no single cut: two where `vss`'s strap feeds the body, landing on it side
-by side on GF180MCU (`two_x`) and meeting `vss`'s column one above the other on
-SKY130 (`two_y`), where the pictures' parameters kept one at each for reasons
-that its cells don't bear out, both fitting and passing DRC and LVS; two at each
-head's landing on GF180MCU (`two_x`), which the pictures drew as two landings, a
-gap that no diagram can say and that costs nothing here; and two one above the
-other on SKY130 (`two_y`) where the heads' straps join `vin`'s and `vss`'s
-columns, as the pictures' drawing had them: left to the lowering, which no level
-of its objective weighs the cell's width for, the solve stood them side by side,
-and the 2 + 1 cell was 96.78 µm², past its 93 µm² limit (the README's "Layout").
-It is ported from its pictures (proposals/stick_blocks.md, step 5): it draws
-cells 3.7 and 3.0 % smaller on gf180mcuD (50.83 against 52.77 µm², 63.21 against
+its targets declare; its procedural layout is a block of its own,
+`voltage_divider_procedural`, the small example of a script's routing on passive
+terminals.** `voltage_divider.stk`, which its BUILD names
+(`layout = "voltage_divider.stk"`), declares the units in one row of resistors
+above their body and their routing, as the routing pictures that drew it until
+its port stated them ("On GF180MCU, each head that the divider's chain leaves is
+left by two landings, ...", and the two entries after it), for the parameter
+files' 2 + 1 units and `voltage_divider_units2_2`'s 2 + 2, which is the other
+side of the one choice of both layouts that depends on the parameters, which
+units turn over (`turned`): the last unit upright for every chain length, the
+first turned over when the chain is even. Its `require` refuses another chain,
+naming `voltage_divider_procedural`, as each picture drew one chain and the user
+accepted that (!213): it draws the chains that its targets' whole suites
+qualify. It states the cuts that the design needs, and keeps no single cut: two
+where `vss`'s strap feeds the body, landing on it side by side on GF180MCU
+(`two_x`) and meeting `vss`'s column one above the other on SKY130 (`two_y`),
+where the pictures' parameters kept one at each for reasons that its cells don't
+bear out, both fitting and passing DRC and LVS; two at each head's landing on
+GF180MCU (`two_x`), which the pictures drew as two landings, a gap that no
+diagram can say and that costs nothing here; and two one above the other on
+SKY130 (`two_y`) where the heads' straps join `vin`'s and `vss`'s columns, as
+the pictures' drawing had them: left to the lowering, which no level of its
+objective weighs the cell's width for, the solve stood them side by side, and
+the 2 + 1 cell was 96.78 µm², past its 93 µm² limit (the README's "Layout"). It
+is ported from its pictures (proposals/stick_blocks.md, step 5): it draws cells
+3.7 and 3.0 % smaller on gf180mcuD (50.83 against 52.77 µm², 63.21 against
 65.15) and 5.4 and 4.9 % on sky130A (87.69 against 92.68, 85.65 against 90.08),
 with the same shortfalls of the matching check and the same electromigration
 ratios, every connection two cuts, and passes DRC, LVS and the unchanged spec
@@ -3039,8 +3039,8 @@ the units in the pictures' row of resistors (`place_rows`, as `place_divider`
 does), joins them on the row's terminals (`chain.R0.a`, `chain.rail`), and
 writes the routing IR, which the framework's drawing step lowers on the row's
 pins and objects, with no Python of the block's
-(proposals/procedural_layouts.md, step 5b); it draws a chain of any length. The
-authored construction in Python that it replaced,
+(proposals/done/procedural_layouts.md, step 5b); it draws a chain of any length.
+The authored construction in Python that it replaced,
 `voltage_divider_authored_layout.py`, which wrote the same graph since it placed
 its units on the row (step 5a), was the block's test code (`testonly`), whose
 parity test held the script's graph, rows and statements to it byte for byte
@@ -3049,46 +3049,45 @@ its own, `voltage_divider_procedural`, with its variant
 `voltage_divider_units2_2_procedural` at the even chain, over the divider's
 schematic, spec and parameters' message, whose files its BUILD names rather than
 copies, as the low-offset OTA names the OTA's, its parameters the divider's with
-no single cuts merged over them (proposals/stick_blocks.md, Decided, 8: an
-authored construction is a block of its own beside the block drawn from its
-diagram, never a variant of it); the parameter `routing`, which chose it in the
-divider's variants `voltage_divider_authored` and
-`voltage_divider_units2_2_authored`, went with them. Their whole suites check it
-(their spec has no gradients, and its Monte Carlo test takes eight sessions of
-an operating point on each PDK before layout and eight after), and a sweep's
-variants may. Its matching test measures the units' group, which falls short as
-the block's does, and its symmetry test compares the units' drops, as the
-block's does. On GF180MCU it runs the chain as the pictures do, each head left
-by two landings and the chain on `m2` ("On GF180MCU, each head that the
-divider's chain leaves is left by two landings, ..."), as its `m1` at the least
-width carried 1.66 of the limit at 2 + 1 there, which its electromigration test,
-which its own tests lacked, found. *Rejected:* a picture generated from the
-parameters (a block's pictures are module constants, which the edit tools, the
-formatter, explain and the picture test read, and a generator of them would be
-the authored construction again in another form); a picture for every chain that
-the qualification sweep visited (1 + 1, 1 + 2, 3 + 1, 4 + 3), each another
-picture to draw, test and keep for sizes that no target uses; a parameter naming
-the picture (it would restate the chain that `top_units` and `bottom_units`
-give, and could disagree with them); dropping `voltage_divider_units2_2` (no
-target would take the even side of the turning); keeping the authored
-construction the default ("A block's default layout is a routing picture
-wherever pictures can draw it, ..."); replacing it with the picture (no block
-would show authored routing on passive terminals); its units drawn by
-`Layout.resistors`, at the origin, as it first drew them (a passive drawn
-directly, which a procedural layout can't draw; on the row the cells keep their
-areas, centred on the axis, and on SKY130 the terminals are the row's, as large
-as a via's pad, a drawing change that the user accepted, decision 11 of
-proposals/procedural_layouts.md); a path around the row for even chains, which
-would need an order and a detour where turning the units differently needs
-neither; the research program's restriction to odd chains; a notation that names
-no unit, labels by net (`vin.t`) and an annotation that straps neighbouring
-resistors' terminals on one net (`↔`), as !215 built (routing.md, "A passive
-row's labels are its devices' terminals, ...", gives why; here the `m3` pins
-still took four pictures, one for each pair of the legs' parities, as `out`'s
-column rises from its joint, whose line the bottom leg's parity decides); layout
-cases with DRC and LVS checks of the block's own, which a declared variant with
-the spec replaces ("A block is its schematic, bench and spec, and its layout
-once drawn").
+no single cuts merged over them (proposals/stick_blocks.md, Decided, 8: a
+procedural layout is a block of its own beside the block drawn from its diagram,
+never a variant of it); the parameter `routing`, which chose it in the divider's
+variants `voltage_divider_authored` and `voltage_divider_units2_2_authored`,
+went with them. Their whole suites check it (their spec has no gradients, and
+its Monte Carlo test takes eight sessions of an operating point on each PDK
+before layout and eight after), and a sweep's variants may. Its matching test
+measures the units' group, which falls short as the block's does, and its
+symmetry test compares the units' drops, as the block's does. On GF180MCU it
+runs the chain as the pictures do, each head left by two landings and the chain
+on `m2` ("On GF180MCU, each head that the divider's chain leaves is left by two
+landings, ..."), as its `m1` at the least width carried 1.66 of the limit at 2 +
+1 there, which its electromigration test, which its own tests lacked, found.
+*Rejected:* a picture generated from the parameters (a block's pictures are
+module constants, which the edit tools, the formatter, explain and the picture
+test read, and a generator of them would be a construction in code again in
+another form); a picture for every chain that the qualification sweep visited (1
+\+ 1, 1 + 2, 3 + 1, 4 + 3), each another picture to draw, test and keep for sizes
+that no target uses; a parameter naming the picture (it would restate the chain
+that `top_units` and `bottom_units` give, and could disagree with them);
+dropping `voltage_divider_units2_2` (no target would take the even side of the
+turning); keeping the authored construction the default ("A block's default
+layout is a routing picture wherever pictures can draw it, ..."); replacing it
+with the picture (no block would show a procedural layout's routing on passive
+terminals); its units drawn by `Layout.resistors`, at the origin, as it first
+drew them (a passive drawn directly, which a procedural layout can't draw; on
+the row the cells keep their areas, centred on the axis, and on SKY130 the
+terminals are the row's, as large as a via's pad, a drawing change that the user
+accepted, decision 11 of proposals/done/procedural_layouts.md); a path around
+the row for even chains, which would need an order and a detour where turning
+the units differently needs neither; the research program's restriction to odd
+chains; a notation that names no unit, labels by net (`vin.t`) and an annotation
+that straps neighbouring resistors' terminals on one net (`↔`), as !215 built
+(routing.md, "A passive row's labels are its devices' terminals, ...", gives
+why; here the `m3` pins still took four pictures, one for each pair of the legs'
+parities, as `out`'s column rises from its joint, whose line the bottom leg's
+parity decides); layout cases with DRC and LVS checks of the block's own, which
+a declared variant with the spec replaces ("A block is its schematic, bench and
+spec, and its layout once drawn").
 
 **The divider's pins are m3, which a parent's connect can join.** Its default
 layout is a picture block's now, and a parent must be able to join it:

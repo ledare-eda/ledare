@@ -123,7 +123,7 @@ rust_library(
 # (expanded_text.rs): a crate of its own, which reads the message alone,
 # so that the procedural layouts' host, which writes an `Expanded` too,
 # links it and no code of the expansion's
-# (proposals/procedural_layouts.md, "The output's contract (3a)").
+# (proposals/done/procedural_layouts.md, "The output's contract (3a)").
 rust_library(
     name = "expanded_text",
     srcs = [

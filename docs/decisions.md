@@ -34,7 +34,7 @@ which a Rust host evaluates in a build action, and a drawn schematic a file,
 `<block>.schi`, which a Rust front end reads in one; a layout in code is a
 procedural layout, a script, `<block>.stk.star`, which a Rust host evaluates in
 a build action, writing the layout's IR, which the drawing step lowers as it
-lowers a stick diagram's; Python that imports either file's generator imports a
+lowers a stick diagram's; Python that imports a schematic's generator imports a
 module that the build writes; a block's code makes no generator in Python, which
 the guides teach and no check enforces. A block's bench and spec are files in
 the format of benches and specs (`<block>.bench`, `<spec>.spec`), which the
@@ -349,11 +349,11 @@ construction. Stick diagrams, texts of a leaf block's rows and routing, which
 its BUILD names as its layout and the framework's build actions draw, are to
 replace the pictures as the blocks are ported; a procedural layout, a script
 that builds the same IR by a program, which the same actions draw, complements
-them where Python's routing API did until it went; a block's layout is a
-diagram, a script or Python, one of them. The lowering sizes and places it by
-the PDK's rules without choosing a topology, layer or detour. It preserves
-stated orders and moves only within the placement freedoms that the layout
-declares. A block adopts it once qualified against its unchanged spec.
+them where a diagram can't state a construction; a block's layout is a diagram,
+a script or Python, one of them. The lowering sizes and places it by the PDK's
+rules without choosing a topology, layer or detour. It preserves stated orders
+and moves only within the placement freedoms that the layout declares. A block
+adopts it once qualified against its unchanged spec.
 [Details](decisions/routing.md#routing-on-placed-terminals);
 [stick diagrams](decisions/routing.md#stick-diagrams);
 [procedural layouts](decisions/routing.md#procedural-layouts).

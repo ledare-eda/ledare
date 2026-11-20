@@ -6,7 +6,7 @@
 // graph and the statements from the diagram's labels, ...").
 //
 // A procedural layout's host writes it for a script too
-// (proposals/procedural_layouts.md, step 3), each place with its callers.
+// (proposals/done/procedural_layouts.md, step 3), each place with its callers.
 //
 // `stick_expand` writes it in binary. The statements that the rows draw by
 // aren't here: they are stated before the rows are placed, so
@@ -128,7 +128,7 @@ message ColumnIndex {
 }
 
 // Where a name of the graph comes from in the diagram, or in a procedural
-// layout's script (proposals/procedural_layouts.md, "The output's
+// layout's script (proposals/done/procedural_layouts.md, "The output's
 // contract (3a)").
 message Origin {
   string name = 1;

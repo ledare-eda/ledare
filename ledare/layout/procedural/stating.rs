@@ -1,5 +1,5 @@
 //! The layout's statements, as a script states them
-//! (proposals/procedural_layouts.md, "Statements"): Stick's words, which
+//! (proposals/done/procedural_layouts.md, "Statements"): Stick's words, which
 //! write what Stick's expansion writes, a spacing's, a width's and a same
 //! metal's graph item named by its text and the layout's statement beside
 //! it, `spacing`, `width`, `same_metal`, `least_spaces`, `clear`, `shield`,

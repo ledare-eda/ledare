@@ -1,6 +1,6 @@
 //! Holds a procedural layout's rows to a stick diagram's where both say the
 //! same thing, as the two formats share their rows' words
-//! (proposals/procedural_layouts.md, "The rows and their placement"): each
+//! (proposals/done/procedural_layouts.md, "The rows and their placement"): each
 //! pair of procedural_comparisons/, `<case>.stk.star` and `<case>.stk`, on the
 //! procedural layouts host's fixtures' circuit and parameters on each PDK.
 //! The host's rows' declarations are Stick's expansion's, byte for byte,

@@ -1,5 +1,5 @@
 //! The PDK's rules as a script reads them, `rules()`
-//! (proposals/procedural_layouts.md, "What a script reads"): `grid`, the
+//! (proposals/done/procedural_layouts.md, "What a script reads"): `grid`, the
 //! grid in nm, and the methods of the rows' Rust `tech::Tech` of their
 //! names, which Python's `Tech` calls, each a method of the rules' value
 //! (`MethodsBuilder`): `width`, `area`, `space`, `drawn_space`,

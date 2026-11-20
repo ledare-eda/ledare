@@ -1,7 +1,7 @@
 //! The layout's run of a script: its inputs, its state that its words read
 //! and record into, which the run, every host's (`procedural_host`),
 //! holds as the host's own, and its outputs
-//! (proposals/procedural_layouts.md, "The host", "The interpreter").
+//! (proposals/done/procedural_layouts.md, "The host", "The interpreter").
 
 use std::cell::RefCell;
 

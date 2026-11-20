@@ -16,8 +16,8 @@ a Rust host evaluates and the same drawing step draws. See
 [proposals/done/routing.md](../proposals/done/routing.md),
 [proposals/routing_pictures.md](../proposals/routing_pictures.md),
 [proposals/stick_blocks.md](../proposals/stick_blocks.md) and
-[proposals/procedural_layouts.md](../proposals/procedural_layouts.md) for which
-blocks use them and what remains.
+[proposals/done/procedural_layouts.md](../proposals/done/procedural_layouts.md)
+for which blocks use them and what remains.
 
 Every change here reads "Routing on placed terminals", the principles; the other
 sections are by topic: read the one for your change, and any entry elsewhere
@@ -39,7 +39,7 @@ state their topology, layers and local spatial orders explicitly ("A layout in
 code is a procedural layout, ..."). Block code writes no Python of it: a
 script's host checks each value at its word, and the pictures' expansion builds
 the IR through the pictures' private builder, pictures/\_design.py, which no
-block imports (proposals/procedural_layouts.md, step 8). Lowering sizes and
+block imports (proposals/done/procedural_layouts.md, step 8). Lowering sizes and
 places that construction on already placed geometry (`Layout.place_rows` for
 transistors) by the PDK's rules, and checks its modelled clearances: it never
 chooses a detour, a layer or a topology. Placement reserves no routing space
@@ -1399,8 +1399,8 @@ layout code, so the purity boundary (blocks.md, "Strict scope, enforced by the
 build") admits it, alongside `layout.layout`, until the pictures go. It admits
 `ledare.layout.routing` no longer: its construction API, `Design`, went for
 procedural layouts, scripts that no purity check needs to read
-(proposals/procedural_layouts.md, step 8), and no block's code lowers, as the
-drawing step and the pictures' `draw` do. The pictures' private builder,
+(proposals/done/procedural_layouts.md, step 8), and no block's code lowers, as
+the drawing step and the pictures' `draw` do. The pictures' private builder,
 `pictures/_design.py`, is a path below the package, which the boundary refuses,
 as it refuses internal layout imports and filesystem I/O. *Rejected:* allowing
 all layout internals; keeping `ledare.layout.routing` admitted, with its
@@ -5531,18 +5531,18 @@ that a PDK's mark keeps with one written, which it opens too, and that every
 block that the cell places leaves them open, so that the logic is in one
 language, and the expansion writes the layers as written. The field is the
 cell's message, which says nothing of Stick's, so that whatever writes an
-`Expanded`, a layout script among them (proposals/procedural_layouts.md), states
-its open layers in it; the drawing step's `mark` applies it, which the harness
-of framework_tests calls too, so that `stick_pictures_test` compares a diagram's
-open layers with its picture's Python. *Rejected:* a kind of statements.proto's
-`Statement` in the `Expanded`'s `statements` (no statement of the lowering's or
-of `Layout.state`, which `finish` checks against the drawn shapes: leaving a
-layer open changes the fill alone); an attribute of the block's BUILD (what a
-parent may route over is a fact of the layout, which its layout states, as the
-Python did, and which variants may differ in); one reason for every layer left
-open (each call of Python's carries its own, which the cell records); the mark's
-closure in Rust (a second copy of `Layout.leave_open`'s, which reads the PDK's
-marks).
+`Expanded`, a layout script among them (proposals/done/procedural_layouts.md),
+states its open layers in it; the drawing step's `mark` applies it, which the
+harness of framework_tests calls too, so that `stick_pictures_test` compares a
+diagram's open layers with its picture's Python. *Rejected:* a kind of
+statements.proto's `Statement` in the `Expanded`'s `statements` (no statement of
+the lowering's or of `Layout.state`, which `finish` checks against the drawn
+shapes: leaving a layer open changes the fill alone); an attribute of the
+block's BUILD (what a parent may route over is a fact of the layout, which its
+layout states, as the Python did, and which variants may differ in); one reason
+for every layer left open (each call of Python's carries its own, which the cell
+records); the mark's closure in Rust (a second copy of `Layout.leave_open`'s,
+which reads the PDK's marks).
 
 **A stick diagram states cuts in the forms of today's statements, and its single
 cuts with no reason of their own: the block's BUILD gives the reason.**
@@ -6038,10 +6038,10 @@ graph's order ("The metric solve breaks its ties in the graph's order"). The
 provenance gives each name its entry's text range and what it is in the
 diagram's words, which the diagnostics at the diagram's places and the reports
 in its names read (proposals/stick_blocks.md, steps 3 and 6). A procedural
-layout's script writes the same message (proposals/procedural_layouts.md, "The
-output's contract (3a)"), each place with its callers (`Origin.callers`), the
-text ranges of the calls of the script's own functions through which the word's
-call was made, the innermost first, which a diagram's places, having no
+layout's script writes the same message (proposals/done/procedural_layouts.md,
+"The output's contract (3a)"), each place with its callers (`Origin.callers`),
+the text ranges of the calls of the script's own functions through which the
+word's call was made, the innermost first, which a diagram's places, having no
 functions, leave empty. *Rejected:* a picture's fall-back to a count (`N+3`,
 `.2`, a collector's `bus0`), which an edit elsewhere moves, so that a statement
 or a report can't name its thing for good; the provenance in graph.proto (the IR
@@ -6170,7 +6170,7 @@ layout as data"; proposals/stick_blocks.md, step 3).** `block_layout`
 (ledare/layout/layout.bzl) makes the four actions of a diagram's block on a
 process: the rows' step a run of `place_rows`
 (ledare/layout/rows/place_rows.rs), a program of Rust's that runs no Python
-(proposals/procedural_layouts.md, step 2c), and each other a run of
+(proposals/done/procedural_layouts.md, step 2c), and each other a run of
 `stick_layout` (ledare/layout/stick/stick_layout.py), one program whose steps
 are diagram.py's functions:
 
@@ -6223,9 +6223,9 @@ holds what the steps share, the variant's flags and the words that say which
 step of which block fails; the declarations' and the expansion's steps need no
 Python, and may run their programs as the rows' step runs `place_rows`, which
 nothing has asked yet); the rows' step in Python, as it was until
-proposals/procedural_layouts.md's step 2c (a Python process, whose start costs
-more than the placement, and an edit of any Python that it imported placed every
-diagram's rows again); the lowering in an action of its own, its results
+proposals/done/procedural_layouts.md's step 2c (a Python process, whose start
+costs more than the placement, and an edit of any Python that it imported placed
+every diagram's rows again); the lowering in an action of its own, its results
 replayed by the finish (above); the places stripped from what the lowering
 reads, so that an edit of comments reruns no solve (a second form of the
 declarations and the `Expanded` to keep, and the rows' errors on widening would
@@ -6621,11 +6621,11 @@ its layout (`layout = "<block>.stk.star"`; blocks.md, "A block's layout is its
 stick diagram, its procedural layout or Python, one of them: ..."). Its guide is
 [procedural_layouts.md](../procedural_layouts.md), and how it was built and what
 remains is
-[proposals/procedural_layouts.md](../proposals/procedural_layouts.md). A change
-to the format, its host or the actions that draw a script reads this section.
-Its last entries are how a block adopts a construction on placed terminals, and
-the schematic's assistance, `matched_nets` and the inspection, which were a
-section of their own while the construction was Python's.
+[proposals/done/procedural_layouts.md](../proposals/done/procedural_layouts.md).
+A change to the format, its host or the actions that draw a script reads this
+section. Its last entries are how a block adopts a construction on placed
+terminals, and the schematic's assistance, `matched_nets` and the inspection,
+which were a section of their own while the construction was Python's.
 
 **A layout in code is a procedural layout: a Starlark script,
 `<block>.stk.star`, which a Rust host evaluates in a build action, data in and
@@ -6634,39 +6634,40 @@ step to lower; the script never lowers or reads a lowered result.** A stick
 diagram states a leaf block's rows and routing as data, and a procedural layout
 builds the same IR by a program, as routes that the sizes choose between. What
 neither states is drawn by Python's direct drawing on `Layout` (`layout_py`):
-children placed and wired by `Layout.instance` and `connect`, passives drawn by
-`Layout.resistors` and `Layout.capacitor`, and a layer left open by
-`leave_open`; no Starlark dialect is planned for it
-(proposals/procedural_layouts.md, the user's decisions 1 and 6). Stick is to say
-most blocks and not grow without bound to say the rest, some layouts can be said
-only by a program, and the user's direction is to keep Python only as a block
-API surface where it is needed. A construction needs of a language its loops,
-conditionals, functions and integer arithmetic on the PDK's figures and the
-placed windows, which Starlark has; the host gives a script no file, clock or
-environment, so it is pure by construction, with the schematic scripts' dialect
-and bounds (schematics.md, "A schematic in code is a script, ..."). Its name
-says its dialect, as a schematic script's, `<block>.schi.star`, says its own:
-the two dialects' words don't mix, so a reader, an editor or an agent tells from
-the name which host runs a file, and the build refuses a bare `.star` with that
-reason; the double extension pairs it with `.stk` by what it writes, the layout
-IR that a diagram's expansion writes, though the script is no diagram, and keeps
-`.star` last, which editors, GitLab and Buildifier know (the user's decision of
-2026-11-20). The lowering, a CP-SAT solve, runs in the drawing's action, after
-the script (the user's decision 3). The host shares with the schematic's host
-what every host is (`procedural_host`, ledare/procedural/), and with Stick the
-IR, the rows' crate and the `Expanded`'s message and its text's writer, never
-the front end's or the expansion's code ("Stick's expansion depends on its front
-end, never the reverse, ..."). *Rejected:* `Design` kept as a front end beside
-scripts (two front ends of one IR to keep alike, the user's decision 5); two
-scripts, or one of two entry points, the rows apart (the user's decision 2, and
-the placement costs milliseconds); the script calling the lowering or reading
-its result (the user's decision 3); a message of the script's own for its output
-(the drawing step reads an `Expanded` already, the user's decision 13); a
-generated Python module, as a schematic script's (no Python imports a layout's
-construction: a tool draws a script from its reference, as a diagram);
-`<block>_layout.star`, the first name, the dialect told by the BUILD's word
-alone (a file read alone doesn't say which host runs it); a single extension of
-its own, `.pstk` (editors, GitLab and Buildifier don't know it).
+children placed and wired by `Layout.instance` and `connect`, and passives drawn
+by `Layout.resistors` and `Layout.capacitor`; no Starlark dialect is planned for
+it (proposals/done/procedural_layouts.md, the user's decisions 1 and 6). A
+diagram leaves a layer open by `leave_open`, as Python does; a script has no
+such word yet. Stick is to say most blocks and not grow without bound to say the
+rest, some layouts can be said only by a program, and the user's direction is to
+keep Python only as a block API surface where it is needed. A construction needs
+of a language its loops, conditionals, functions and integer arithmetic on the
+PDK's figures and the placed windows, which Starlark has; the host gives a
+script no file, clock or environment, so it is pure by construction, with the
+schematic scripts' dialect and bounds (schematics.md, "A schematic in code is a
+script, ..."). Its name says its dialect, as a schematic script's,
+`<block>.schi.star`, says its own: the two dialects' words don't mix, so a
+reader, an editor or an agent tells from the name which host runs a file, and
+the build refuses a bare `.star` with that reason; the double extension pairs it
+with `.stk` by what it writes, the layout IR that a diagram's expansion writes,
+though the script is no diagram, and keeps `.star` last, which editors, GitLab
+and Buildifier know (the user's decision of 2026-11-20). The lowering, a CP-SAT
+solve, runs in the drawing's action, after the script (the user's decision 3).
+The host shares with the schematic's host what every host is (`procedural_host`,
+ledare/procedural/), and with Stick the IR, the rows' crate and the `Expanded`'s
+message and its text's writer, never the front end's or the expansion's code
+("Stick's expansion depends on its front end, never the reverse, ...").
+*Rejected:* `Design` kept as a front end beside scripts (two front ends of one
+IR to keep alike, the user's decision 5); two scripts, or one of two entry
+points, the rows apart (the user's decision 2, and the placement costs
+milliseconds); the script calling the lowering or reading its result (the user's
+decision 3); a message of the script's own for its output (the drawing step
+reads an `Expanded` already, the user's decision 13); a generated Python module,
+as a schematic script's (no Python imports a layout's construction: a tool draws
+a script from its reference, as a diagram); `<block>_layout.star`, the first
+name, the dialect told by the BUILD's word alone (a file read alone doesn't say
+which host runs it); a single extension of its own, `.pstk` (editors, GitLab and
+Buildifier don't know it).
 
 **Where a script and a stick diagram say the same thing they share words and
 write the same IR; where they don't, a script's words are the IR's things,
@@ -6804,10 +6805,10 @@ a script's `matched_nets` as it does. Both public construction forms validate;
 device matching alone cannot manufacture a net pair. A script selects each net's
 contacts itself, by the pair's names (`MatchedNets.terminals`, which selected
 one atomic bundle of both through `Layout.native_rows`, went with `Design`,
-proposals/procedural_layouts.md, step 8). Layers, escape sides, topology, orders
-and physical frames remain explicit. *Rejected:* querying intents implicitly
-during lowering; selecting the first of several contacts; accepting another
-schematic merely because net strings match; silently extending partial
+proposals/done/procedural_layouts.md, step 8). Layers, escape sides, topology,
+orders and physical frames remain explicit. *Rejected:* querying intents
+implicitly during lowering; selecting the first of several contacts; accepting
+another schematic merely because net strings match; silently extending partial
 correspondence or descending through hierarchy.
 
 **Inspect exact geometric unions with explicit scope and candidate provenance.**
@@ -6824,10 +6825,13 @@ viewing radius a coupling cutoff; requiring a persistent routing schema or
 Python source round-trip to provide useful inspection.
 
 **Separate assistance integration from further block adoption.** A complete
-native-row specimen checks explicit versus assisted construction equivalence,
-inspection and DRC/LVS on both PDKs. Existing block defaults and geometry
-goldens stay unchanged. The bank and comparator need independent parameter,
-matching and electrical qualification before changing defaults; the archived
-comparator's selected measurements are not full qualification. *Rejected:*
-promoting the archived private row reconstruction with these optional helpers,
-or bundling unqualified whole-block migrations into a diagnostic facility.
+native-row specimen checks inspection and DRC/LVS on both PDKs, its graph in
+textproto, the one that `Design` wrote alike with its terminals selected
+explicitly and by intent (proposals/done/procedural_layouts.md, step 7); a
+script's selection by intent is the host's fixture `matched_nets_terminals`.
+Existing block defaults and geometry goldens stay unchanged. The bank and
+comparator need independent parameter, matching and electrical qualification
+before changing defaults; the archived comparator's selected measurements are
+not full qualification. *Rejected:* promoting the archived private row
+reconstruction with these optional helpers, or bundling unqualified whole-block
+migrations into a diagnostic facility.

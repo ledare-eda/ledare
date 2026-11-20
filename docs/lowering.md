@@ -1282,14 +1282,14 @@ the parameter points swept through the full spec.
 
 The [double-tail comparator](../blocks/double_tail/double_tail_layout.py) routes
 two stages from its pictures: reflected supply and integrating-node trunks,
-outer output trunks and an M4 feedback crossing. Its authored construction of
-the same routing, the example of routes that depend on the parameters (a supply
-via beyond a narrow rail on an M1 extension, feedback branches that approach the
-gates from the axis side where their lane closes), is a procedural layout since
-its port, the block `double_tail_procedural`'s script
+outer output trunks and an M4 feedback crossing. A procedural layout of the same
+routing, the example of routes that depend on the parameters (a supply via
+beyond a narrow rail on an M1 extension, feedback branches that approach the
+gates from the axis side where their lane closes), is the layout of a block of
+its own, `double_tail_procedural`
 ([double_tail.stk.star](../blocks/double_tail/double_tail.stk.star),
-[procedural_layouts.md](procedural_layouts.md)); its Python went with `Design`.
-Its [qualification](../blocks/double_tail/qualification/README.md) gives both
+[procedural_layouts.md](procedural_layouts.md)). Its
+[qualification](../blocks/double_tail/qualification/README.md) gives both
 layouts' results against the full spec on both PDKs.
 
 The [preamplifier](../blocks/preamp/preamp.stk) routes its cross-coupled quad
@@ -1315,22 +1315,20 @@ picture: its lowering takes a few seconds, and deriving its gaps, in 19
 lowerings, about 10 s. Its [README](../blocks/folded_cascode/README.md#layout)
 gives its results against the unchanged spec.
 
-The voltage divider's authored construction on passive terminals is a procedural
-layout since its port
+The voltage divider's procedural layout routes on passive terminals
 ([voltage_divider.stk.star](../blocks/voltage_divider/voltage_divider.stk.star),
-[procedural_layouts.md](procedural_layouts.md)), which writes the graph that its
-Python wrote, which went with `Design`. Both place the units and their tap in
-the pictures' row of resistors (below;
-[pictures.md](pictures.md#passive-terminals)), bind their pins to the row's
-terminals (`chain.R0.a`, `chain.rail`) and lower on the row's pins and objects
-(`native.pins`, `objects_of(native)`); on SKY130 straight M1 wires join them,
-the last unit's ground end to the tap's rail among them, and its ports' pins are
-on M1, the input's a terminal exported without a wire, of which a parent's
-`connect` joins only those whose height holds its via's pad (the pictures' pins
-are M3); on GF180MCU each head is left by two landings, a via each, and the
-chain runs on M2, as the pictures run it there, whose limits at 125 C an M1 run
-at its least width falls short of. It draws a chain of any length, where each
-picture draws one, as the layout of a block of its own,
+[procedural_layouts.md](procedural_layouts.md)). It places the units and their
+tap in a row of resistors, as the divider's pictures do (below;
+[pictures.md](pictures.md#passive-terminals)), binds its pins to the row's
+terminals (`chain.R0.a`, `chain.rail`), and the drawing step lowers it on the
+row's pins and objects, as it lowers a diagram's; on SKY130 straight M1 wires
+join them, the last unit's ground end to the tap's rail among them, and its
+ports' pins are on M1, the input's a terminal exported without a wire, of which
+a parent's `connect` joins only those whose height holds its via's pad (the
+pictures' pins are M3); on GF180MCU each head is left by two landings, a via
+each, and the chain runs on M2, as the pictures run it there, whose limits at
+125 C an M1 run at its least width falls short of. It draws a chain of any
+length, where each picture draws one, as the layout of a block of its own,
 `voltage_divider_procedural`, and its variant
 `voltage_divider_units2_2_procedural`. Its
 [qualification](../blocks/voltage_divider/qualification/README.md) gives its

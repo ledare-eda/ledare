@@ -720,7 +720,7 @@ class StatedPinsTest(unittest.TestCase):
         # `pin_grid_problem`), through `_core`, which takes a place in nm as
         # an i64: one beyond it raises an OverflowError at the boundary,
         # where the Python's own check said that 1e20 um was off the grid
-        # (proposals/procedural_layouts.md, "As built (3c)").
+        # (proposals/done/procedural_layouts.md, "As built (3c)").
         layout, _ = _placed("gf180mcuD", _EDGES)
         with self.assertRaisesRegex(OverflowError, "too large to convert"):
             layout.pins_at([EdgePin(port="ina", at=Length(um=1e20))])

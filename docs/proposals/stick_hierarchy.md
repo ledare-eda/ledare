@@ -11,8 +11,8 @@ Stick.
 
 - **Blocks that place blocks are the last of the layouts that stay Python's.**
   [stick_blocks.md](stick_blocks.md) moves every picture's block onto a stick
-  diagram, and [procedural_layouts.md](procedural_layouts.md) every layout in
-  code onto a script. Both leave a block with children on `layout_py`, "until
+  diagram, and [procedural_layouts.md](done/procedural_layouts.md) every layout
+  in code onto a script. Both leave a block with children on `layout_py`, "until
   Stick can say it" (stick_blocks.md, Decided, 7). Two blocks compose today, the
   buffer and the DAC comparator, with `Layout.instance`, `side_by_side` and
   `connect`, about 500 lines of `Layout` that no diagram's block uses.
@@ -793,8 +793,9 @@ they are reached.
 
 Phase 1's steps 2, 3 and 5 touch the rows' crate, the lowering and the build,
 and steps 1 and 4 the front end and the expansion, so two threads may take them
-side by side; from step 6 on, each step needs all of them. Phase 3 starts after
-procedural_layouts.md's remaining steps, whose decision it reverses.
+side by side; from step 6 on, each step needs all of them. Phase 3 starts once
+Stick's ports have slowed, as it refactors the front end that they edit; it
+reverses a decision of procedural_layouts.md.
 
 ## Later
 

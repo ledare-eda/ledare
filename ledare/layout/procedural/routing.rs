@@ -1,5 +1,5 @@
 //! The routing's words, as `#[starlark_module]` functions
-//! (proposals/procedural_layouts.md, "The routing"): each makes the things
+//! (proposals/done/procedural_layouts.md, "The routing"): each makes the things
 //! that `Design`'s method of the same use made, records them
 //! ([`Routing`](crate::things::Routing)) and writes them into the graph in
 //! the order of its calls, and gives their handles (handles.rs).

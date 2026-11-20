@@ -1,4 +1,4 @@
-//! The host of procedural layouts (proposals/procedural_layouts.md, "The
+//! The host of procedural layouts (proposals/done/procedural_layouts.md, "The
 //! host", "Step 3 in detail"): evaluates a layout script, `<block>.stk.star`,
 //! in one variant of its block with the `starlark` crate, and gives what
 //! Stick's first three steps give of a diagram, so that the drawing step

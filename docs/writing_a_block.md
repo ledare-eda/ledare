@@ -974,13 +974,21 @@ A floor that checks a cost's measurement has the measurement's plain name, as
 A leaf block's layout is its [stick diagram](stick_format.md), `<block>.stk`: a
 text of its rows and routing, which its BUILD names (`layout = "inverter.stk"`)
 and the framework's build actions draw, with no Python of the block's
-([layout.md](layout.md#drawing-a-block-from-its-stick-diagram)). A block that
-places other blocks, as the buffer does, has a layout generator in Python, a
-function from its parameters to its layout drawn with `ledare.layout.layout`
-(see [Blocks of blocks](#blocks-of-blocks)), and so do the blocks that still
+([layout.md](layout.md#drawing-a-block-from-its-stick-diagram)). Where a diagram
+can't state the routing, as routes that the sizes choose between, read from the
+placed rows and the PDK's figures, the leaf block's layout is a procedural
+layout instead, `<block>.stk.star`, a Starlark script that builds the same IR by
+a program (`layout = "<block>.stk.star"`), which the same actions draw, as
+`double_tail_procedural`'s is ([procedural_layouts.md](procedural_layouts.md)).
+A block that places other blocks, as the buffer does, has a layout generator in
+Python, a function from its parameters to its layout drawn with
+`ledare.layout.layout` (see [Blocks of blocks](#blocks-of-blocks)), as has a
+block that draws passives or shapes directly, and so do the blocks that still
 draw from a [routing picture](pictures.md), until they are ported
-([proposals/stick_blocks.md](proposals/stick_blocks.md)). The inverter's
-diagram:
+([proposals/stick_blocks.md](proposals/stick_blocks.md)). A block's layout is
+one of these kinds ([decisions/blocks.md](decisions/blocks.md#all-blocks), "A
+block's layout is its stick diagram, its procedural layout or Python, one of
+them: ..."). The inverter's diagram:
 
 ```python
 gf180 = pdk() == "gf180mcuD"
@@ -1085,9 +1093,9 @@ and a diagram that it can't draw fails at the diagram's places.
   (see [Blocks of blocks](#blocks-of-blocks)); `layout.resistors` and
   `layout.capacitor` draw PDK resistors and MIM capacitors (see
   [blocks/rc_lowpass](../blocks/rc_lowpass)), and a row of resistors or of a
-  capacitor among a diagram's rows (`resistors(...)`, `capacitors(...)`), or of
-  `place_rows`', draws them where the routing takes their terminals;
-  `layout.add`, `via` and `pin` draw shapes directly.
+  capacitor among a diagram's rows (`resistors(...)`, `capacitors(...)`), a
+  script's or `layout.place_rows`', draws them where the routing takes their
+  terminals; `layout.add`, `via` and `pin` draw shapes directly.
 - A layout error names the nets of a short or an open, and shows the rows'
   description; see [When a layout fails](layout.md#when-a-layout-fails).
 - The layout is one cell named after the schematic's module, with the cells of
@@ -1096,7 +1104,8 @@ and a diagram that it can't draw fails at the diagram's places.
   extracted transistor must be on the nets its schematic device is on.
 
 [layout.md](layout.md) describes all of it, [stick_format.md](stick_format.md)
-the diagrams, and [pictures.md](pictures.md) the pictures.
+the diagrams, [procedural_layouts.md](procedural_layouts.md) the scripts, and
+[pictures.md](pictures.md) the pictures.
 
 ### Looking at a layout
 
@@ -1189,7 +1198,10 @@ its bench instantiates and the descriptors of its messages, `spec_of_data(...)`
 for the inverter. A Ledare fixture whose spec is Python's names its class
 instead, `spec = "<module>:<Spec>"`, its bench and its spec among `srcs`.
 
-`layout` names the block's stick diagram, and the block has no layout code
+`layout` names the block's stick diagram, or its procedural layout,
+`<block>.stk.star`
+([procedural_layouts.md](procedural_layouts.md#the-file-and-its-build)), and the
+block has no layout code
 ([layout.md, Drawing a block from its stick diagram](layout.md#drawing-a-block-from-its-stick-diagram)).
 A block whose layout is Python's names it with `layout_py` instead, as the
 buffer does (`layout_py = "buffer_layout:buffer_layout"`), and its code apart

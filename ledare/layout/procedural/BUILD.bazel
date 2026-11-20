@@ -19,7 +19,7 @@ descriptor_set(
 # a layout script in one variant of its block and gives what Stick's first
 # three steps give of a diagram, the rows' declarations, the statements
 # that the rows draw by, the rows placed and the `Expanded`, or its errors
-# at their places (proposals/procedural_layouts.md, "The host", "Step 3 in
+# at their places (proposals/done/procedural_layouts.md, "The host", "Step 3 in
 # detail"). What every host shares, the run, its places and diagnostics,
 # and `p()` and `value_in`, is `procedural_host`'s (ledare/procedural/); it
 # shares with Stick the rows' crate and the `Expanded`'s message and text's
