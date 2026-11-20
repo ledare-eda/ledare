@@ -10,8 +10,8 @@ pictures (`stick_pictures.picture`), changed in memory:
   mirror bank's diagram drew it once before it drew from its own, a layer
   left open, edges abutted
   at and pins' places other than the request's, a statement, an
-  order among them, stated after the request, and a substrate tie drawn
-  after it, the power switch's picture's: what a draw sets outside
+  order among them, stated after the request, and a substrate tap drawn
+  after it: what a draw sets outside
   the request, each set after the lowering, as a block's Python could
   set it after its picture's `draw`, and read by the draw's capture
   (`stick_pictures.picture`); and the kinds of difference that
@@ -383,22 +383,31 @@ class NormalFormTest(unittest.TestCase):
         )
 
     def test_a_substrate_tie_drawn_after_the_lowering_is_captured(self) -> None:
-        # The power switch's picture's layout draws its substrate tap after
-        # its lowering (`layout.substrate_tap`), outside the request; the
-        # cell's taps outside wells are read at `finish`, so that a
-        # diagram's draw without the tie differs, on a line that no kind
-        # explains.
-        label = "power_switch on gf180mcuD"
+        # A substrate tap drawn after the lowering (`layout.substrate_tap`),
+        # outside the request, as the power switch's picture's layout drew
+        # its own before it drew from its diagram, is read at `finish` with
+        # the cell's taps outside wells, so that a diagram's draw without
+        # the tie differs, on a line that no kind explains. The StrongARM's
+        # rows tie its substrate to vss already, so the tap drawn here ties
+        # it to vdd, a net of its schematic, which its rows tie no
+        # substrate to, so that the line is the tap's alone.
+        label = "strongarm on gf180mcuD"
         asked = _picture(label)
         self.assertEqual(asked.outside.substrate_ties, ("vss",))
-        untied = dataclasses.replace(
-            asked, outside=dataclasses.replace(asked.outside, substrate_ties=())
-        )
-        missing = _said(label, asked) - _said(label, untied)
-        self.assertEqual(missing, {"cell ties the substrate to vss"})
+
+        def tied(layout: Layout) -> None:
+            native = layout.native_rows
+            assert native is not None
+            box = native.bbox
+            layout.substrate_tap("vdd", box.x0 - 3000, box.x0 - 1500, box.y0)
+
+        drawn = _drawn_after(label, tied)
+        self.assertEqual(drawn.outside.substrate_ties, ("vdd", "vss"))
+        missing = _said(label, drawn) - _said(label, asked)
+        self.assertEqual(missing, {"cell ties the substrate to vdd"})
         self.assertEqual(
             sort_out(label, missing, (), EXPECTED).unexplained,
-            ("picture: cell ties the substrate to vss",),
+            ("picture: cell ties the substrate to vdd",),
         )
 
     def test_a_difference_pinned_for_one_pdk_is_unexplained_on_another(

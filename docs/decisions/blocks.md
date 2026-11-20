@@ -3157,30 +3157,64 @@ column G, and lands on all three rails; it carries no current, so it is on `m4`,
 which the width, on `m2` and `m3`, leaves out (authored_routing.md, "A picture's
 width names the metals that it sizes (`layers=`), and a metal where a net has
 only its vias' pads; ..."), while V's landing on `mid` keeps its arrays of cuts.
-One picture draws both PDKs, so gf180mcuD, whose 20 µm `mid` met (7.43 µm), has
-the two tap rows as well ("Where one picture draws a block on both PDKs, its tap
-rows go on both, ...", the user's decision of 2026-10-30 for this block): its
-worst is 4.13 µm, and its cell 1.62 µm taller, 423 rather than 384 µm² (10.1 %),
-where sky130A's is 1.52 µm taller, 544 rather than 497 µm² (9.4 %), both within
-their limits. The spec after layout moves within its last digits, but on
-gf180mcuD the switch at 300 µm with its wires at their least no longer passes
-its drop (29.9 of 29.7 mV; the block's README, "Widths"). *Rejected:* a picture
-per PDK, the tap rows on sky130A alone, which would keep gf180mcuD's 384 µm² and
-its 300 µm alternative, for a second picture of the same rows and routing, every
-later edit made twice and explain's comparison of the PDKs filled with their
-differences, where the 10 % leaves gf180mcuD 12 % of its area limit (that
-entry); a second picture that a parameter chooses on sky130A, as the inverter's
-is (that entry): the inverter keeps its plain picture for its own sizes, which
-need no tap row between its rows, but every size and use of the switch needs
-these tap rows on sky130A, so the plain picture would be there only for
-gf180mcuD's area, the picture per PDK above under another name; W on `m3` at the
-net's width, 1.5 µm, as this entry first had it (its ends the cell's top and
+One picture drew both PDKs, as one diagram does since ("The power switch's
+layout is its stick diagram, ...", below), so gf180mcuD, whose 20 µm `mid` met
+(7.43 µm), has the two tap rows as well ("Where one picture draws a block on
+both PDKs, its tap rows go on both, ...", the user's decision of 2026-10-30 for
+this block): its worst is 4.13 µm, and its cell 1.62 µm taller, 423 rather than
+384 µm² (10.1 %), where sky130A's is 1.52 µm taller, 544 rather than 497 µm²
+(9.4 %), both within their limits. The spec after layout moves within its last
+digits, but on gf180mcuD the switch at 300 µm with its wires at their least no
+longer passes its drop (29.9 of 29.7 mV; the block's README, "Widths").
+*Rejected:* a picture per PDK, the tap rows on sky130A alone, which would keep
+gf180mcuD's 384 µm² and its 300 µm alternative, for a second picture of the same
+rows and routing, every later edit made twice and explain's comparison of the
+PDKs filled with their differences, where the 10 % leaves gf180mcuD 12 % of its
+area limit (that entry); a second picture that a parameter chooses on sky130A,
+as the inverter's is (that entry): the inverter keeps its plain picture for its
+own sizes, which need no tap row between its rows, but every size and use of the
+switch needs these tap rows on sky130A, so the plain picture would be there only
+for gf180mcuD's area, the picture per PDK above under another name; W on `m3` at
+the net's width, 1.5 µm, as this entry first had it (its ends the cell's top and
 bottom edges: 0.97 µm of sky130A's height and 0.82 µm of gf180mcuD's, 23 and 20
 µm² more than on `m4`, where its landings' pads on `m3` still set 0.22 µm of
 sky130A's); V going on down to land on all three rails (its landings stood
 beside G's via to each row's gate contact, which held the tap row 15 nm further
 from the row than sky130A's 6 µm let the lowering move it, so the cell didn't
 draw; at 15 µm it was 0.40 µm taller than with W on `m3`, 0.85 µm on gf180mcuD).
+
+**The power switch's layout is its stick diagram, which ties its substrate to
+`vss` with a row of the substrate's taps above its rows, `vss_tie`, and lands
+vvdd's column O wherever the lowering puts it among each row's drains.**
+`power_switch.stk`, which its BUILD names (`layout = "power_switch.stk"`), is
+one diagram for both PDKs, transcribed from the picture and held to it by
+framework_tests' `stick_pictures_test` before the port (proposals/
+stick_blocks.md, step 5). Its transistors are PMOS alone, so no row of theirs
+ties the substrate, which `vss`, a ground port that no device's pin is on,
+names: the picture's layout drew a substrate tap left of the rows after its
+routing (`layout.substrate_tap`), which a diagram, drawing nothing after the
+lowering, can't, so its tie is a rail of `vss`, a tap row of no transistor's
+bulk, which the rows place as the substrate's (rows.md, "Taps are rows. ..."),
+its rail `vss`'s pin. It costs a row's height where the tap cost a column's
+width: 416.1 µm² on gf180mcuD and 503.1 on sky130A, where the picture drew 451.6
+and 537.1. O lands among the drains' contacts, where the picture stood it on
+each row's last: a diagram names one contact of a set only as a part of a
+half's, and `MP` has no `|`. The lowering lands it in the middle of the right
+half, which feeds each track from both sides: `vvdd`'s tracks on `m2` carry
+0.255 of their electromigration limit on gf180mcuD rather than 0.382, and the
+drop after layout falls by 0.09 mV, while O's run to its pin carries the whole
+current wherever it lands, at 0.797 of its limit as before. Its checks and its
+spec pass with the same shortfalls; gf180mcuD's sign-off rates G13's relaxed cut
+enclosure and DMF.5's route end pads lower, landings that the lowering left
+without a pad (the block's README, "The diagram against the picture"). The
+layout module's single cuts at the drains' tracks' ends, at least wire width on
+sky130A, aren't stated: drawn there, the diagram's lowering lands two cuts at
+every connection. *Rejected:* a ring of the substrate's taps around a ring of
+the well's, which a diagram could say before the tie (638.5 µm² on gf180mcuD,
+past its 481 µm² limit); the tie drawn after the lowering (rows.md, "Taps are
+rows. ..."); keeping the picture until Stick could land O on the last contact
+(two clients of the lowering for one block, for a place that the spec doesn't
+reward, its drop smaller with O in the middle).
 
 ## Buck stage
 

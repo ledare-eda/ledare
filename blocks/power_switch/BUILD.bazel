@@ -4,7 +4,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//blocks:butted_taps.bzl", "unbutted")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
-load("//ledare:ledare.bzl", "ledare_block", "picture_explain", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
 package(default_visibility = ["//blocks:users"])
@@ -31,9 +31,11 @@ _PARAMETERS_FILES = {
 
 # The devices at its rows' outer ends whose sources are on their bodies,
 # which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
-# why the block doesn't butt them there (blocks/butted_taps.bzl).
+# why the block doesn't butt them there (blocks/butted_taps.bzl), measured
+# on the layout that its stick diagram draws, its rows `butted = True` in a
+# copy (2026-11-20).
 _UNBUTTED = {
-    "MP": {"why": "its rows, butted at both ends, made the cell 2.1 % larger on gf180mcuD, 451 against 441 um^2, for a guideline that states no figure; its tap rows hold its tap distance and LU.7 (proposals/done/pdk_rules.md, G3)"},
+    "MP": {"why": "its rows, butted at both ends, made the cell 2.3 % larger on gf180mcuD, 425.8 against 416.1 um^2, for a guideline that states no figure; its tap rows hold its tap distance and LU.7 (proposals/done/pdk_rules.md, G3)"},
 }
 
 # The switch's bench and spec as data (docs/bench_format.md), which the
@@ -61,9 +63,7 @@ ledare_block(
         {},
         _UNBUTTED,
     ),
-    layout_deps = ["//ledare/layout/routing/pictures"],
-    layout_py = "power_switch_layout:power_switch_layout",
-    layout_py_srcs = ["power_switch_layout.py"],
+    layout = "power_switch.stk",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.power_switch.PowerSwitchParameters",
     # The SAR ADC's analog domain, which the switch powers, draws what its
@@ -102,26 +102,62 @@ ledare_block(
     ],
 )
 
-# What each element of the routing picture expands to, for reading it:
-# `bazel run //blocks/power_switch:power_switch_picture_explain`.
-picture_explain(
-    name = "power_switch_picture_explain",
-    layout_py = "power_switch_layout:power_switch_layout",
-    parameters = ":power_switch_parameters",
+# The diagram, which Ledare's tests in framework_tests take as a specimen:
+# the stick harness draws it, and the counterparts of its picture's test
+# draw it and copies of it changed in memory (framework_tests/README.md).
+filegroup(
+    name = "power_switch_diagram",
+    srcs = ["power_switch.stk"],
+    visibility = ["//framework_tests:__pkg__"],
 )
 
+# The cells that its layout actions drew from its diagram, its substrate
+# tie among them, and its diagram's own refusals and widths, its front end
+# and the rows run in the test's process at parameters that no target
+# declares (power_switch_layout_test.py). Small: it reads the cells and
+# places the rows alone, with no lowering.
 py_test(
     name = "power_switch_layout_test",
     size = "small",
     srcs = ["power_switch_layout_test.py"],
+    args = [
+        "--%s=%s=$(rlocationpath :power_switch_%s_%s.binpb)" % (flag, pdk, pdk, flag)
+        for pdk in _PARAMETERS_FILES
+        for flag in ("cells",)
+    ] + [
+        "--diagram=$(rlocationpath power_switch.stk)",
+        "--descriptors=$(rlocationpath :power_switch_parameters_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = [
+        ":power_switch_%s_%s.binpb" % (pdk, kind)
+        for pdk in _PARAMETERS_FILES
+        for kind in ("cells",)
+    ] + [
+        "power_switch.stk",
+        ":power_switch_parameters_descriptors",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
     deps = [
         ":power_switch",
+        ":power_switch_parameters",
         ":power_switch_py_pb2",
-        "//ledare:parameters_py_pb2",
         "//ledare:units_py_pb2",
         "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:statements_py_pb2",
+        "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick:diagram",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:sky130A",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
     ],
 )
 

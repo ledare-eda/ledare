@@ -191,29 +191,6 @@ py_test(
     ],
 )
 
-# Medium: it draws the switch on both PDKs at its widths and at least
-# width, and expands the picture again for each edit that the edit tools
-# accept on it, in 17 to 39 s at a low load, and it timed out at small's
-# 60 s in a `bazel test //...` that started at a load average of 30
-# (2026-11-01). See decisions/netlists_and_simulation.md, "A test's size
-# is the least whose timeout ...".
-py_test(
-    name = "power_switch_picture_test",
-    size = "medium",
-    srcs = ["power_switch_picture_test.py"],
-    deps = [
-        "//blocks/power_switch",
-        "//blocks/power_switch:power_switch_parameters",
-        "//blocks/power_switch:power_switch_py_pb2",
-        "//ledare/layout",
-        "//ledare/layout/routing:renaming",
-        "//ledare/layout/routing/pictures",
-        "//ledare/layout/routing/pictures:testing",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-    ],
-)
-
 # The buck stage, which draws from its own stick diagram: the counterparts
 # on Stick of what its pictures' test held (buck_stage_stick_test.py), each
 # draw in the test's process, of its diagram or of a copy changed in
@@ -275,6 +252,48 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+    ],
+)
+
+# The power switch, which draws from its own stick diagram: the
+# counterparts on Stick of what its picture's test held
+# (power_switch_stick_test.py), each draw in the test's process, of its
+# diagram or of a copy changed in memory. Small: its four lowerings, two
+# expansions and two placements took 12 s at a low load (2026-11-20), which
+# four times holds in small's 60 s. See decisions/netlists_and_simulation.md,
+# "A test's size is the least whose timeout ...".
+py_test(
+    name = "power_switch_stick_test",
+    size = "small",
+    srcs = ["power_switch_stick_test.py"],
+    args = [
+        "--diagram=$(rlocationpath //blocks/power_switch:power_switch_diagram)",
+        "--descriptors=$(rlocationpath :power_switch_code_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = [
+        ":power_switch_code_descriptors",
+        "//blocks/power_switch:power_switch_diagram",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
+    deps = [
+        "//blocks/power_switch",
+        "//blocks/power_switch:power_switch_parameters",
+        "//blocks/power_switch:power_switch_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:statements_py_pb2",
+        "//ledare/layout/routing",
+        "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick/expansion:expansion_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -607,8 +626,6 @@ py_library(
         "//blocks/ota:ota_low_offset",
         "//blocks/ota:ota_low_offset_parameters",
         "//blocks/ota:ota_parameters",
-        "//blocks/power_switch",
-        "//blocks/power_switch:power_switch_parameters",
         "//blocks/preamp",
         "//blocks/preamp:preamp_parameters",
         "//blocks/resistor_preamp",
@@ -710,6 +727,7 @@ py_test(
     args = [
         "--diagram=current_dac:$(rlocationpath //blocks/current_dac:current_dac_diagram):$(rlocationpath :current_dac_code_descriptors)",
         "--diagram=mirror_bank:$(rlocationpath //blocks/mirror_bank:mirror_bank_diagram):$(rlocationpath :mirror_bank_code_descriptors)",
+        "--diagram=power_switch:$(rlocationpath //blocks/power_switch:power_switch_diagram):$(rlocationpath :power_switch_code_descriptors)",
         "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
         "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
@@ -717,8 +735,10 @@ py_test(
     data = [
         ":current_dac_code_descriptors",
         ":mirror_bank_code_descriptors",
+        ":power_switch_code_descriptors",
         "//blocks/current_dac:current_dac_diagram",
         "//blocks/mirror_bank:mirror_bank_diagram",
+        "//blocks/power_switch:power_switch_diagram",
         "//ledare/layout/stick:stick_declarations",
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
@@ -1208,8 +1228,8 @@ layout_golden_test(
 # here: the layout generator, blocks.<package>.<package>_layout's
 # <package>_layout, and the built parameters of <name> on each PDK, a PDK
 # a shard. Sized alike: in the same runs, the current mirrors', the
-# inverter's and the voltage dividers' took 1 to 2 s and the power switch's
-# 7 s, so they are small; and the folded cascode's 105 s, so it is large.
+# inverter's and the voltage dividers' took 1 to 2 s, so they are small;
+# and the folded cascode's 105 s, so it is large.
 [
     py_test(
         name = name + "_proof_soundness_test",
@@ -1288,7 +1308,6 @@ layout_golden_test(
             "large",
         ),
         "inverter": ("inverter", "//blocks/inverter", _PDKS, "small"),
-        "power_switch": ("power_switch", "//blocks/power_switch", _PDKS, "small"),
         "voltage_divider": ("voltage_divider", "//blocks/voltage_divider", _PDKS, "small"),
         "voltage_divider_units2_2": (
             "voltage_divider",
@@ -1298,6 +1317,50 @@ layout_golden_test(
         ),
     }.items()
 ]
+
+# And of the power switch, drawn from its stick diagram in the test's
+# process, from its parameters on each PDK, a PDK a shard, as the buck
+# stage's below: its arguments are its block's reference to its diagram and
+# its parameters, as a golden test's rule writes them of a block
+# (`rules_for_tests.golden_arguments`), no golden file read. Small: its
+# longer shard took 2.6 s (2026-11-20), where its picture's took 7 s.
+rules_for_tests.golden_arguments(
+    name = "power_switch_proof_soundness_arguments",
+    testonly = True,
+    block = "//blocks/power_switch",
+    processes = _PDKS,
+    source = "",
+    tags = ["manual"],
+    target = "//framework_tests:power_switch_proof_soundness_test",
+)
+
+py_test(
+    name = "power_switch_proof_soundness_test",
+    size = "small",
+    srcs = ["proof_soundness_test.py"],
+    args = ["@$(rlocationpath :power_switch_proof_soundness_arguments)"],
+    data = [":power_switch_proof_soundness_arguments"],
+    main = "proof_soundness_test.py",
+    shard_count = len(_PDKS),
+    deps = [
+        "//blocks/power_switch",
+        "//ledare:arguments",
+        "//ledare:parameters",
+        "//ledare/layout",
+        "//ledare/layout:block_golden",
+        "//ledare/layout:cells",
+        "//ledare/layout:golden",
+        "//ledare/layout:references",
+        "//ledare/layout:statements",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:ir",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/routing/lowering:array_conformance_py",
+        "//ledare/pdk",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ] + ["//ledare/pdk:" + pdk + "_descriptor" for pdk in _PDKS],
+)
 
 # And of the buck stage, drawn from its stick diagram in the test's process,
 # from its parameters on each PDK, a PDK a shard: its arguments are its
@@ -1426,12 +1489,6 @@ picture_explain_test(
     name = "miller_ota_picture_explain_test",
     layout_py = "miller_ota_layout:miller_ota_layout",
     parameters = "//blocks/miller_ota:miller_ota_parameters",
-)
-
-picture_explain_test(
-    name = "power_switch_picture_explain_test",
-    layout_py = "power_switch_layout:power_switch_layout",
-    parameters = "//blocks/power_switch:power_switch_parameters",
 )
 
 picture_explain_test(
@@ -1692,6 +1749,7 @@ _STICK_FILES = {
     "buck_stage": "//blocks/buck_stage:buck_stage_diagram",
     "current_dac": "//blocks/current_dac:current_dac_diagram",
     "mirror_bank": "//blocks/mirror_bank:mirror_bank_diagram",
+    "power_switch": "//blocks/power_switch:power_switch_diagram",
 }
 
 # The blocks whose layout is still their picture, which the tests that hold
@@ -1701,7 +1759,7 @@ _STICK_FILES = {
 _STICK_PICTURE_BLOCKS = [
     block
     for block in _STICK_DIAGRAMS
-    if block not in ("buck_stage", "current_dac", "mirror_bank")
+    if block not in ("buck_stage", "current_dac", "mirror_bank", "power_switch")
 ]
 
 [
@@ -1952,7 +2010,8 @@ _STICK_DECLARATIONS = {
 # procedural_layouts.md, step 5a), so that their declarations are compared
 # with the diagram's as the others' are: small, as the 20 draws took 0.8 s
 # in all (2026-11-14), when those two were drawn whole, before the mirror
-# bank's two, the buck stage's two and the current DAC's two left it.
+# bank's two, the buck stage's two, the current DAC's two and the power
+# switch's two left it.
 py_test(
     name = "stick_declarations_test",
     size = "small",
@@ -1978,8 +2037,6 @@ py_test(
         "//blocks/folded_cascode:folded_cascode_parameters",
         "//blocks/miller_ota",
         "//blocks/miller_ota:miller_ota_parameters",
-        "//blocks/power_switch",
-        "//blocks/power_switch:power_switch_parameters",
         "//blocks/strongarm",
         "//blocks/strongarm:strongarm_four_tracks_parameters",
         "//blocks/strongarm:strongarm_parameters",

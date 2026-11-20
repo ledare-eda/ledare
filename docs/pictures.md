@@ -11,9 +11,9 @@ routing construction (see [routing.md](routing.md)).
 placed rows (`Design` calls and spatial orders), and `draw` lowers that like any
 authored routing. Block code imports them from `ledare.layout.routing.pictures`.
 The blocks drawn so far are the examples:
-`blocks/{current_mirror,inverter,ota,strongarm,double_tail,preamp,power_switch,folded_cascode,resistor_preamp,voltage_divider}/*_layout.py`;
-the mirror bank's, the first ported, the buck stage's and the current DAC's draw
-from their stick diagrams
+`blocks/{current_mirror,inverter,ota,strongarm,double_tail,preamp,folded_cascode,resistor_preamp,voltage_divider}/*_layout.py`;
+the mirror bank's, the first ported, the buck stage's, the current DAC's and the
+power switch's draw from their stick diagrams
 ([proposals/stick_blocks.md](proposals/stick_blocks.md)). The design and its
 history are in [proposals/routing_pictures.md](proposals/routing_pictures.md).
 
@@ -1205,8 +1205,8 @@ the same, including on PDKs without G13's descriptor figure.
   a statement that sizes no segment. A rail's width is native placement's
   (`place_rows(..., rail_widths=...)`, see
   [routing.md](routing.md#native-transistor-rows)), as a picture doesn't draw
-  the rail. The power switch's picture states `width(("vdd", "vvdd"), ...)`
-  (blocks/power_switch).
+  the rail. The power switch's picture stated `width(("vdd", "vvdd"), ...)`
+  before its port to its stick diagram (blocks/power_switch).
 
   `layers=` names the metals that it sizes, a metal or a collection of them,
   each from `m2` up; the nets' wires on the others keep their least, and
