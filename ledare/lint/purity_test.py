@@ -12,7 +12,7 @@ class PurityTest(unittest.TestCase):
         source = (
             "import math\n"
             "import numpy as np\n"
-            "from ledare.schematic.schematic import testbench\n"
+            "from ledare.schematic.schematic import GROUND, Netlist\n"
             "from ledare.schematic.intents import Symmetric, precise_match\n"
             "from blocks.inverter.inverter_pb2 import InverterParameters\n"
             "from ledare import analysis\n"

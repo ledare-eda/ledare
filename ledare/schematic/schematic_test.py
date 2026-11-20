@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import unittest
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any, cast
 
 from ledare import parameters_pb2, units, units_pb2
@@ -47,31 +47,24 @@ from ledare.schematic.schematic import (
     SchematicError,
     bias,
     clock,
-    draw,
     generator,
     ground,
     inp,
     no_connect,
     out,
     supply,
-    testbench,
 )
 
-_INVERTER = """
-               [vdd]
-                |
-                s
-          *---gMPb---[vdd]
-          |     d
-   [a]----*     *----[y]
-          |     d
-          *---gMNb---[vss]
-                s
-                |
-               [vss]
-"""
-
 _PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
+
+
+def _inverter_netlist(mosfets: Mapping[str, Part]) -> Netlist:
+    """An inverter of `mosfets`, MN's and MP's, placed in their names'
+    order."""
+    netlist = Netlist()
+    netlist.add("MN", mosfets["MN"], d="y", g="a", s="vss", b="vss")
+    netlist.add("MP", mosfets["MP"], d="y", g="a", s="vdd", b="vdd")
+    return netlist
 
 
 def _inverter(p: units_pb2.Length, pdk: Pdk) -> Block:
@@ -82,10 +75,10 @@ def _inverter(p: units_pb2.Length, pdk: Pdk) -> Block:
         "MP": core.pmos(w=3 * core.min_width_nm, l=length),
         "MN": core.nmos(w=core.min_width_nm, l=length),
     }
-    return draw(_INVERTER, mosfets).build("inverter", _PORTS)
+    return _inverter_netlist(mosfets).build("inverter", _PORTS)
 
 
-# A generator of a drawn module, made as `@generator` makes one.
+# A generator of a netlist's module, made as `@generator` makes one.
 inverter = Generator("inverter", units_pb2.Length, _inverter, __name__)
 
 
@@ -112,14 +105,17 @@ class SchematicTest(unittest.TestCase):
                 )
                 self.assertEqual(sorted(module.netlist.nets), ["a", "vdd", "vss", "y"])
 
-    def test_a_diode_drawn_with_its_pins_labelled(self) -> None:
-        """A diode's pins are a, its anode, and c, its cathode, as its
-        labels say, the cathode on the left here, as schematic_syntax.md
-        draws it; on each PDK, the class's cell at its width and length."""
+    def test_a_diode_s_pins(self) -> None:
+        """A diode's pins are a, its anode, and c, its cathode; on each
+        PDK, the class's cell at its width and length. (How a drawing labels
+        them, the cathode on the left as schematic_syntax.md draws it, is the
+        drawing parser's: ledare/schematic/parser/tests.rs,
+        `two_pins_labelled_against_their_order`.)"""
         for name in ("sky130A", "gf180mcuD"):
             pdk = pdk_lib.load(name)
             diode = pdk.diode_class("ndiode").diode(w=units.um(2), l=units.um(1))
-            netlist = draw("[g]---cD1a---[vss]", {"D1": diode})
+            netlist = Netlist()
+            netlist.add("D1", diode, a="vss", c="g")
             block = netlist.build("antenna_diode", [inp("g"), ground("vss")])
             with self.subTest(pdk=name):
                 device = _device(block.module, "D1")
@@ -231,8 +227,8 @@ class SchematicTest(unittest.TestCase):
             "MP": pdk.device_class("core").pmos(w=2000, l=150),
             "MN": pdk.device_class("core").nmos(w=1000, l=150),
         }
-        plain = draw(_INVERTER, mosfets).build("inverter", _PORTS)
-        edged = draw(_INVERTER, mosfets).build(
+        plain = _inverter_netlist(mosfets).build("inverter", _PORTS)
+        edged = _inverter_netlist(mosfets).build(
             "inverter",
             [
                 inp("a", edge="bottom"),
@@ -253,7 +249,7 @@ class SchematicTest(unittest.TestCase):
             ],
         )
         self.assertNotEqual(plain.name, edged.name)
-        sideways = draw(_INVERTER, mosfets).build(
+        sideways = _inverter_netlist(mosfets).build(
             "inverter",
             [
                 inp("a", edge="left"),
@@ -271,91 +267,15 @@ class SchematicTest(unittest.TestCase):
         with self.assertRaisesRegex(SchematicError, "port a's edge is 'middle'"):
             PortSpec("a", edge=cast(Any, "middle")).proto()
 
-    def test_drawn_hierarchy_with_nets_in_pin_lists(self) -> None:
-        sky130 = pdk_lib.load("sky130A")
-        stage = inverter(units.nm(150), sky130)
-        block = draw(
-            """
-    X1([a] y [vdd] [vss])     X2(a [y] [vdd] [vss])
-           |                     |
-           *-------[mid]---------*
-""",
-            {"X1": stage, "X2": stage},
-        ).build("buffer", [inp("a"), out("y"), supply("vdd"), ground("vss")])
-        self.assertEqual(block.pins, ("a", "y", "vdd", "vss"))
-        self.assertEqual(
-            sorted(block.module.netlist.nets), ["a", "mid", "vdd", "vss", "y"]
-        )
-        self.assertEqual(
-            [
-                (i.name, [(c.port, c.net) for c in i.connections])
-                for i in block.module.netlist.instances
-            ],
-            [
-                ("X1", [("a", "a"), ("vdd", "vdd"), ("vss", "vss"), ("y", "mid")]),
-                ("X2", [("a", "mid"), ("vdd", "vdd"), ("vss", "vss"), ("y", "y")]),
-            ],
-        )
-
-    def test_testbench(self) -> None:
-        dut = inverter(units.nm(150), pdk_lib.load("sky130A"))
-        bench = testbench(
-            """
-     *-pVDDn-*       *-pVINn-*
-     |       |       |       |
-   [vdd]   [gnd]   [in]    [gnd]
-
-   DUT(a   y   vdd   vss)
-       |   |    |     |
-     [in] [out] [vdd] [gnd]
-""",
-            {"DUT": dut, "VDD": parts.vsource(1.8), "VIN": parts.vsource(0, ac=1)},
-        )
-        self.assertEqual(bench.module.kind, circuit_pb2.Module.TESTBENCH)
-        self.assertEqual(bench.pins, ("gnd",))
-        instance = bench.module.netlist.instances[0]
-        self.assertEqual(
-            [(c.port, c.net) for c in instance.connections],
-            [("a", "in"), ("vdd", "vdd"), ("vss", "gnd"), ("y", "out")],
-        )
-
 
 class ErrorTest(unittest.TestCase):
-    def test_part_missing_from_drawing(self) -> None:
-        with self.assertRaisesRegex(SchematicError, "part R2 is not in the drawing"):
-            draw("[a]-R1-[b]", {"R1": parts.resistor(1), "R2": parts.resistor(1)})
-
-    def test_element_without_part(self) -> None:
-        with self.assertRaisesRegex(
-            SchematicError, "element R2 in the drawing has no part"
-        ):
-            draw("[a]-R1-R2-[b]", {"R1": parts.resistor(1)})
-
-    def test_unconnected_pin(self) -> None:
-        core = pdk_lib.load("sky130A").device_class("core")
-        with self.assertRaisesRegex(
-            SchematicError, "pin d, s, b of MN is not connected"
-        ):
-            draw("[a]---gMN", {"MN": core.nmos(w=420, l=150)})
-
-    def test_dangling_pin(self) -> None:
-        core = pdk_lib.load("sky130A").device_class("core")
-        drawing = "\n".join(
-            ["    [d]", "     |", "     d", "[g]-gMNb", "     s", "     |", "    [s]"]
-        )
-        with self.assertRaisesRegex(
-            SchematicError, "pin b of MN is connected to nothing else"
-        ):
-            draw(drawing, {"MN": core.nmos(w=420, l=150)})
-
     def test_ideal_part_in_manufacturable_block(self) -> None:
         with self.assertRaisesRegex(SchematicError, "R1 is ideal"):
-            draw("[a]-R1-[b]", {"R1": parts.resistor(1)})
+            Netlist().add("R1", parts.resistor(1), a="a", b="b")
 
-    def test_port_not_in_drawing(self) -> None:
-        netlist = draw(
-            "[a]-R1-[b]", {"R1": parts.resistor(1)}, circuit_pb2.Module.TESTBENCH
-        )
+    def test_port_not_in_the_netlist(self) -> None:
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("R1", parts.resistor(1), a="a", b="b")
         with self.assertRaisesRegex(SchematicError, "port c of x is not connected"):
             netlist.build("x", [inp("a"), inp("c")])
 
@@ -416,30 +336,6 @@ class NetsTest(unittest.TestCase):
             r"\(the nearest net is out\)$",
         ):
             netlist.build("follower", _FOLLOWER_PORTS)
-
-    def test_a_drawn_label_on_one_pin_is_refused(self) -> None:
-        """A drawing's label states a net, which the rule holds as code's:
-        here a mistyped label, which `draw` passes, as a label may be a
-        port's."""
-        core = pdk_lib.load("sky130A").device_class("core")
-        drawing = "\n".join(
-            [
-                "    [y]",
-                "     |",
-                "     d",
-                "[a]-gMNb-[vss]",
-                "     s",
-                "     |",
-                "    [vs]",
-            ]
-        )
-        netlist = draw(drawing, {"MN": core.nmos(w=420, l=150)})
-        with self.assertRaisesRegex(
-            SchematicError,
-            r"pin s of MN is connected to nothing else: its net, vs, .*"
-            r"\(the nearest net is vss\)",
-        ):
-            netlist.build("follower", [inp("a"), out("y"), ground("vss")])
 
     def test_a_port_on_no_pin_is_refused_unless_stated(self) -> None:
         netlist = _follower()
@@ -803,20 +699,11 @@ class SymmetryTest(unittest.TestCase):
             (images["a"], images["ya"], images["bias"]), ("b", "yb", "bias")
         )
 
-    def test_a_drawn_netlist_declares_symmetric_pairs(self) -> None:
+    def test_a_netlist_declares_symmetric_pairs(self) -> None:
         pmos = self.pdk.device_class("core").pmos(w=units.um(1), l=units.um(0.5))
-        netlist = draw(
-            """
-                  [vdd]                 [vdd]
-                   |                     |
-                   s                     s
-            [a]---gMAb---[vdd]   [b]---gMBb---[vdd]
-                   d                     d
-                   |                     |
-                  [ya]                  [yb]
-            """,
-            {"MA": pmos, "MB": pmos},
-        )
+        netlist = Netlist()
+        netlist.add("MA", pmos, d="ya", g="a", s="vdd", b="vdd")
+        netlist.add("MB", pmos, d="yb", g="b", s="vdd", b="vdd")
         netlist.add_intents(Symmetric(("MA", "MB")), ParasiticSymmetry())
         block = netlist.build(
             "mirrored", [inp("a"), inp("b"), out("ya"), out("yb"), supply("vdd")]
@@ -965,20 +852,11 @@ class MirroredTest(unittest.TestCase):
                     )
                     self.assertNotIn("ref", images)
 
-    def test_a_drawn_netlist_declares_mirrored_pairs(self) -> None:
+    def test_a_netlist_declares_mirrored_pairs(self) -> None:
         pmos = self.pdk.device_class("core").pmos(w=units.um(1), l=units.um(0.5))
-        netlist = draw(
-            """
-                  [vdd]                 [vdd]
-                   |                     |
-                   s                     s
-            [a]---gMAb---[vdd]   [a]---gMBb---[vdd]
-                   d                     d
-                   |                     |
-                  [a]                   [y]
-            """,
-            {"MA": pmos, "MB": pmos},
-        )
+        netlist = Netlist()
+        netlist.add("MA", pmos, d="a", g="a", s="vdd", b="vdd")
+        netlist.add("MB", pmos, d="y", g="a", s="vdd", b="vdd")
         netlist.add_intents(Mirrored(("MA", "MB")), ParasiticSymmetry())
         images = self._partial(
             netlist.build("load", [inp("a"), out("y"), supply("vdd")])
@@ -1091,16 +969,6 @@ class MirroredTest(unittest.TestCase):
 
 
 # A current mirror with two outputs: MA its diode, MB and MC its outputs.
-_MIRRORS = """
-      [vdd]                 [vdd]                 [vdd]
-       |                     |                     |
-       s                     s                     s
-[a]---gMAb---[vdd]   [a]---gMBb---[vdd]   [a]---gMCb---[vdd]
-       d                     d                     d
-       |                     |                     |
-      [a]                   [y]                   [z]
-"""
-
 _MIRRORS_PORTS = [inp("a"), out("y"), out("z"), supply("vdd")]
 
 
@@ -1122,15 +990,19 @@ class MatchingTest(unittest.TestCase):
         self.pdk = pdk_lib.load("gf180mcuD")
 
     def _mirrors(self, *intents: Intent, two: bool = False) -> Block:
-        """`_MIRRORS` with `intents`, MB two of MA's units if `two`."""
+        """Three PMOS mirrors on a, MA its diode, MB onto y and MC onto z,
+        with `intents`, MB two of MA's units if `two`."""
         core = self.pdk.device_class("core")
         unit = core.pmos(w=units.um(1), l=units.um(0.5))
         mb = core.pmos(w=units.um(1), l=units.um(0.5), multiplier=2) if two else unit
-        netlist = draw(_MIRRORS, {"MA": unit, "MB": mb, "MC": unit})
+        netlist = Netlist()
+        netlist.add("MA", unit, d="a", g="a", s="vdd", b="vdd")
+        netlist.add("MB", mb, d="y", g="a", s="vdd", b="vdd")
+        netlist.add("MC", unit, d="z", g="a", s="vdd", b="vdd")
         netlist.add_intents(*intents)
         return netlist.build("mirrors", _MIRRORS_PORTS)
 
-    def test_a_drawn_netlist_declares_groups(self) -> None:
+    def test_a_netlist_declares_groups(self) -> None:
         """MB is two of MA's units, so the mirror is a ratio; MA is also in
         a group with both outputs, at another level."""
         block = self._mirrors(

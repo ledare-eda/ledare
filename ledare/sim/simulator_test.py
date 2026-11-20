@@ -30,7 +30,6 @@ from ledare.schematic.schematic import (
     inp,
     out,
     supply,
-    testbench,
 )
 from ledare.sim import kernel, readback, session_pb2
 from ledare.sim.gradient import Gradient, Place, Places
@@ -51,31 +50,27 @@ from ledare.sim.simulator import (
 )
 from ledare.sim.tolerances import STATIC_RELTOL, TRANSIENT_RELTOL, VNTOL, reltol
 
-_RC = """
-     *-pVINn-*
-     |       |
-   [in]    [gnd]
-
-   [in]-R1-[out]-C1-[gnd]
-"""
-
 _R = 1e3
 _C = 1e-6
 
 
 def _rc_bench() -> Block:
-    return testbench(
-        _RC,
-        {
-            "VIN": parts.vsource(
-                1.0,
-                ac=1.0,
-                transient=parts.pulse(0, 1, rise_s=1e-9, width_s=1, period_s=2),
-            ),
-            "R1": parts.resistor(_R),
-            "C1": parts.capacitor(_C),
-        },
+    """VIN into R1 into C1, to ground: a first-order low-pass of `_R` and
+    `_C`, a testbench of ideal parts, placed in their names' order."""
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("C1", parts.capacitor(_C), a="out", b=GROUND)
+    netlist.add("R1", parts.resistor(_R), a="in", b="out")
+    netlist.add(
+        "VIN",
+        parts.vsource(
+            1.0,
+            ac=1.0,
+            transient=parts.pulse(0, 1, rise_s=1e-9, width_s=1, period_s=2),
+        ),
+        p="in",
+        n=GROUND,
     )
+    return netlist.build("testbench", [ground(GROUND)])
 
 
 def _source_bench(

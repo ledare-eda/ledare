@@ -481,7 +481,6 @@ _PROTO_MODULES = {
     "ledare.quantity.quantity_test_pb2": "//ledare/quantity:quantity_test_py_pb2",
     "ledare.quantity.registry_pb2": "//ledare/quantity:registry_py_pb2",
     "ledare.requirements_test_pb2": "//ledare:requirements_test_py_pb2",
-    "ledare.schematic.parser.drawing_pb2": "//ledare/schematic/parser:drawing_py_pb2",
     "ledare.signoff.drc.drc_report_pb2": "//ledare/signoff/drc:drc_report_py_pb2",
     "ledare.signoff.electromigration.electromigration_report_pb2": "//ledare/signoff/electromigration:electromigration_report_py_pb2",
     "ledare.signoff.electromigration.simulation_pb2": "//ledare/signoff/electromigration:simulation_py_pb2",

@@ -1659,6 +1659,47 @@ X1(xin y)
         assert_eq!(nets(&circuit, "X1"), vec![net("a"), net("b")]);
     }
 
+    /// A two-pin element drawn sideways, labelled at both ends against its
+    /// pins' order: a diode's cathode, its second pin, on the left, as
+    /// docs/schematic_syntax.md draws it, and its anode on the right.
+    #[test]
+    fn two_pins_labelled_against_their_order() {
+        let circuit = build_with("[g]---cD1a---[vss]", &pin_names(&[("D1", &["a", "c"])]));
+        assert_eq!(nets(&circuit, "D1"), vec![net("vss"), net("g")]);
+        assert_eq!(circuit.labeled_nets, ["g", "vss"]);
+    }
+
+    /// A testbench's drawing: sources sideways between junctions, each
+    /// junction wired down to a label, and an instance whose pin list's
+    /// pins are wired down to labels, ground's label drawn three times,
+    /// which make one net.
+    #[test]
+    fn sources_between_junctions_and_an_instance_on_labels() {
+        let circuit = build_with(
+            r"
+     *-pVDDn-*       *-pVINn-*
+     |       |       |       |
+   [vdd]   [gnd]   [in]    [gnd]
+
+   DUT(a   y   vdd   vss)
+       |   |    |     |
+     [in] [out] [vdd] [gnd]
+",
+            &pin_names(&[
+                ("DUT", &["a", "y", "vdd", "vss"]),
+                ("VDD", &["p", "n"]),
+                ("VIN", &["p", "n"]),
+            ]),
+        );
+        assert_eq!(
+            nets(&circuit, "DUT"),
+            vec![net("in"), net("out"), net("vdd"), net("gnd")]
+        );
+        assert_eq!(nets(&circuit, "VDD"), vec![net("vdd"), net("gnd")]);
+        assert_eq!(nets(&circuit, "VIN"), vec![net("in"), net("gnd")]);
+        assert_eq!(circuit.labeled_nets, ["gnd", "in", "out", "vdd"]);
+    }
+
     #[test]
     fn pin_list_connects_hierarchical_instance() {
         let names = pin_names(&[("X1", &["a", "y", "vdd", "vss"])]);

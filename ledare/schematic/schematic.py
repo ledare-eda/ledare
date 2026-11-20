@@ -1,11 +1,13 @@
-"""Building circuits: blocks, netlists, drawings and schematic generators.
+"""Building circuits: blocks, netlists and schematic generators.
 
 A schematic generator is a pure function from a block's parameters (a proto
 message) and a PDK to a `Block`. A block's own schematic is a drawn schematic's
 file, `<block>.schi`, or a script, `<block>.schi.star`, whose generator the build
 writes (ledare/schematic/procedural/script.py); Ledare's tests and fixtures
-write theirs with `@generator` and a `Netlist`. A bench's testbench is an ASCII
-drawing and its parts (`testbench`, or `draw` and `Netlist.build`).
+write theirs with `@generator` and a `Netlist`. A bench's fixture is drawn in
+its bench's file (docs/bench_format.md), which the runner builds; a Python
+testbench, a fixture's or a test's, is a `Netlist` that `build` makes a block
+of, its ground on `GROUND`.
 """
 
 from __future__ import annotations
@@ -23,7 +25,6 @@ from google.protobuf.message import Message
 from ledare.circuit import canonical, circuit_pb2, validate
 from ledare.circuit import intents as circuit_intents
 from ledare.pdk.pdk import Pdk
-from ledare.schematic import drawing as drawing_parser
 from ledare.schematic.intents import EffectiveIntent, Intent, describe
 from ledare.schematic.parts import DevicePart, Part
 from ledare.sim.gradient import Places
@@ -498,7 +499,7 @@ class Netlist:
         if missing:
             raise SchematicError(
                 f"port {', '.join(missing)} of {base_name} is not connected to "
-                "anything (in a drawing, label the net)"
+                "anything: put a pin on it, or state it no_connect=True"
             )
         self._check_nets(base_name, ports)
         module = circuit_pb2.Module(
@@ -592,57 +593,6 @@ class Netlist:
                     )
         if errors:
             raise SchematicError("\n".join(errors))
-
-
-def draw(
-    text: str,
-    parts: Mapping[str, Part],
-    kind: circuit_pb2.Module.Kind = circuit_pb2.Module.MANUFACTURABLE,
-) -> Netlist:
-    """Places `parts` (by element name) as connected in the drawing `text`."""
-    connectivity = drawing_parser.parse(
-        text, {name: part.pins for name, part in parts.items()}
-    )
-    drawn = {element.name: element for element in connectivity.elements}
-    missing = sorted(set(parts) - set(drawn))
-    if missing:
-        raise SchematicError(f"part {', '.join(missing)} is not in the drawing")
-    extra = sorted(set(drawn) - set(parts))
-    if extra:
-        raise SchematicError(f"element {', '.join(extra)} in the drawing has no part")
-    # A pin whose net reaches nothing else (e.g. a pin label without a wire)
-    # is almost always a forgotten connection. A label on one pin passes
-    # here, as a port's may be; `Netlist.build` holds the nets that are no
-    # ports (`_check_nets`), where the ports are known.
-    pins_on_net: dict[str, int] = {}
-    for element in connectivity.elements:
-        for pin in element.pins:
-            if pin.net:
-                pins_on_net[pin.net] = pins_on_net.get(pin.net, 0) + 1
-    labeled = set(connectivity.labeled_nets)
-    netlist = Netlist(kind=kind)
-    for label in connectivity.labeled_nets:
-        netlist.net(label)
-    for name in sorted(parts):
-        element = drawn[name]
-        dangling = [
-            pin.pin
-            for pin in element.pins
-            if pin.net and pin.net not in labeled and pins_on_net[pin.net] == 1
-        ]
-        if dangling:
-            raise SchematicError(
-                f"line {element.line}, column {element.column}: pin "
-                f"{', '.join(dangling)} of {name} is connected to nothing else"
-            )
-        unconnected = [pin.pin for pin in element.pins if not pin.net]
-        if unconnected:
-            raise SchematicError(
-                f"line {element.line}, column {element.column}: pin "
-                f"{', '.join(unconnected)} of {name} is not connected"
-            )
-        netlist.place(name, parts[name], {pin.pin: pin.net for pin in element.pins})
-    return netlist
 
 
 P = TypeVar("P", bound=Message)
@@ -747,10 +697,6 @@ def generator(
 
 
 GROUND = "gnd"
-
-
-def testbench(drawing: str, parts: Mapping[str, Part]) -> Block:
-    """A testbench drawn as ASCII art. The net labeled [gnd] is ground."""
-    return draw(drawing, parts, circuit_pb2.Module.TESTBENCH).build(
-        "testbench", [ground(GROUND)]
-    )
+"""The conventional ground net of a `Netlist` testbench: the net that its
+sources and its block under test return to, the testbench's one port,
+`ground(GROUND)`, which its `build` is given."""

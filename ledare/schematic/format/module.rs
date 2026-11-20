@@ -11,9 +11,9 @@
 //! host's (ledare/schematic/procedural/checks.rs) in the words of a drawing:
 //! every part that exists is drawn and every drawn element is a part that
 //! exists, as a bench's fixture holds its elements; every pin is connected
-//! and none alone on an unlabelled net, as `draw` holds them; the nets'
-//! rule, with the nearest net by name as a hint; and every part and net
-//! that an intent names is the module's. They aren't the host's code, as a
+//! and none alone on an unlabelled net; the nets' rule, with the nearest
+//! net by name as a hint; and every part and net that an intent names is
+//! the module's. They aren't the host's code, as a
 //! drawn schematic's stand at places in the drawing. Where a part, a sheet
 //! or an intent that is missing would exist but for its `when`, the
 //! refusal says so.
