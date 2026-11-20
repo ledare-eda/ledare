@@ -860,7 +860,13 @@ strap. Where on its strap the via stands is the lowering's choice, within what
 the order of the wire's joins says and what a symmetry statement holds. A wire
 may have one join only (a collector that no column takes). Where a contact of
 the row above and a contact of the row below face each other on one wire, the
-two share one via.
+two share one via, the upper one's; so do a gate strap of the row above and a
+gate strap of the row below, as the inverter's two rows' gates join on one via
+between the rows: `wire("a", a_pin, gate(pmos, "a"), gate(nmos, "a"))`. Two face
+each other where their contacts' windows overlap across, with no column of the
+wire written between their joins, the upper escaping down to the wire and the
+lower up. A contact and a gate strap never share one: a diode's gate strap joins
+its drain by a `strap`.
 
 Which rows a wire may name: a track in a row's `above` names that row, and may
 name the nearest row above it too; a track in a row's `below` names that row,
@@ -1166,10 +1172,10 @@ compare.
 - every contact and every gate strap of every row.
 
 Things of one net at one place are one point, not several: a column's end and
-the join that it ends at; two joins of one wire that meet at one via (contacts
-of the row above and of the row below, facing each other); a wire of no length;
-a contact or gate strap and the join that lands on it; a pin piece's end and the
-join there.
+the join that it ends at; two joins of one wire that meet at one via (contacts,
+or gate straps, of the row above and of the row below, facing each other); a
+wire of no length; a contact or gate strap and the join that lands on it; a pin
+piece's end and the join there.
 
 The axis of `mirror_x`, and the centre of a `half_turn` left to right, is the
 middle of the frame's rows (the `|` of their patterns). Up and down, the centre

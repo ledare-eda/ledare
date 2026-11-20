@@ -1,0 +1,17 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower, ground),
+                bias_col := column("bias", to = "top", pin = "top"),
+                right_end(upper, lower, ground),
+            ],
+            rows = [
+                upper := row("MA", sd = "up"),
+                t_bias := track(wire("bias", gate(upper, "bias"), gate(lower, "bias"), bias_col)),
+                lower := row("M0", sd = "down"),
+                ground := rail("vss"),
+            ],
+        ),
+    ],
+)

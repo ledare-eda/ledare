@@ -8,6 +8,9 @@ converted by graph_messages.py and lowered by routing/lowered.py, as
 
 - contacts.stk: two rows whose contacts face each other on one track,
   sharing their vias, and a wire that takes one contact;
+- gates_facing.stk, gates_facing_mirrored.stk: two rows whose gate straps
+  face each other on one track, sharing their via, and the same under a
+  `mirror_x`, whose via on the axis is its own image;
 - capacitor.stk: a capacitor's terminal a taken by a wire of a
   neighbouring frame on m5, on its own metal on gf180mcuD and landed on
   from m4 on sky130A;
@@ -204,12 +207,25 @@ def _file(flag: str) -> str:
     return path
 
 
-def block(pdk: pdk_lib.Pdk, *, mirrored: bool = False) -> Block:
+# The mirrored pairs that a fixture's rows mirror beyond the differential
+# pair's, by fixture, which the test's block declares for it alone.
+_PAIRS: dict[str, tuple[tuple[str, str], ...]] = {
+    "gates_facing_mirrored": (("MA", "MB"), ("MC", "MD")),
+}
+
+
+def block(
+    pdk: pdk_lib.Pdk,
+    *,
+    mirrored: bool = False,
+    pairs: tuple[tuple[str, str], ...] = (),
+) -> Block:
     """The fixtures' devices and nets (fixtures/circuit.txtpb), at the
     PDK's devices: a differential pair M1 and M2 on a tail M0, their loads
-    M3 and M4, resistors R1 from outp to mid and R2 from mid to vss, and a
-    MIM capacitor C1 from outp to vss; the pair mirrored where
-    ``mirrored``, as a row that mirrors them needs."""
+    M3 and M4, resistors R1 from outp to mid and R2 from mid to vss, a MIM
+    capacitor C1 from outp to vss, and the NMOS MA to MD from outp and outn
+    to vss, their gates on bias, as M0's are; the pair mirrored where
+    ``mirrored``, and each of ``pairs``, as a row that mirrors them needs."""
     core = pdk.device_class("core")
     nmos = core.nmos(w=units.um(2), l=units.nm(500), fingers=2)
     pmos = core.pmos(w=units.um(2), l=units.nm(500), fingers=2)
@@ -219,6 +235,8 @@ def block(pdk: pdk_lib.Pdk, *, mirrored: bool = False) -> Block:
     netlist.add("M2", nmos, d="outp", g="inn", s="tail", b="vss")
     netlist.add("M3", pmos, d="outn", g="outn", s="vdd", b="vdd")
     netlist.add("M4", pmos, d="outp", g="outn", s="vdd", b="vdd")
+    for name, drain in (("MA", "outp"), ("MB", "outn"), ("MC", "outp"), ("MD", "outn")):
+        netlist.add(name, nmos, d=drain, g="bias", s="vss", b="vss")
     unit = pdk.resistor_class("poly_high").resistor(l=units.um(2))
     netlist.add("R1", unit, a="outp", b="mid", body="vss")
     netlist.add("R2", unit, a="mid", b="vss", body="vss")
@@ -226,6 +244,8 @@ def block(pdk: pdk_lib.Pdk, *, mirrored: bool = False) -> Block:
     netlist.add("C1", cap, a="outp", b="vss")
     if mirrored:
         netlist.add_intents(Mirrored(("M1", "M2")))
+    for pair in pairs:
+        netlist.add_intents(Mirrored(pair))
     return netlist.build(
         "stick_lowered",
         [
@@ -344,7 +364,9 @@ class LoweredTest(unittest.TestCase):
         in a layout of the test's block, its pair mirrored where
         `mirrored`."""
         pdk = pdk_lib.load(pdk_name)
-        layout = Layout(block(pdk, mirrored=mirrored), pdk)
+        layout = Layout(
+            block(pdk, mirrored=mirrored, pairs=_PAIRS.get(fixture, ())), pdk
+        )
         with tempfile.TemporaryDirectory() as work:
             declarations, self.drawn_by = declared(
                 fixture, pdk_name, layout, Path(work)
@@ -388,6 +410,31 @@ class LoweredTest(unittest.TestCase):
                 landings = [a.landing for a in graph.accesses]
                 # Two contacts share a via.
                 self.assertLess(len(set(landings)), len(landings))
+
+    def test_facing_gate_straps_lower_on_their_shared_via(self) -> None:
+        # The upper row's gate strap and the lower row's, which face each
+        # other on one track, escape to one via, the upper one's.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, points = self.lowered("gates_facing", pdk)
+                (via,) = {a.landing for a in graph.accesses}
+                self.assertEqual(via, "t_bias.bias/upper.bias.gate.0.via")
+                self.assertEqual(len(graph.accesses), 2)
+                self.assertIn(via, points)
+
+    def test_facing_gate_straps_lower_on_one_via_that_is_its_own_image(
+        self,
+    ) -> None:
+        # Under a `mirror_x`, the two rows' one gate strap each, across the
+        # axis, share a via on the axis, which is its own image.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, points = self.lowered("gates_facing_mirrored", pdk)
+                (via,) = {a.landing for a in graph.accesses}
+                (mirror,) = graph.correspondences
+                self.assertIn((via, via), mirror.pairs)
+                # On the rows' axis, at x = 0.
+                self.assertEqual(points[via][0], 0)
 
     def test_a_capacitors_terminal_a_lowers_on_its_metal_or_landed_on(
         self,
@@ -1053,6 +1100,8 @@ def main() -> None:
         "--gf180mcuD",
         "--sky130A",
         "--contacts",
+        "--gates_facing",
+        "--gates_facing_mirrored",
         "--capacitor",
         "--terminals",
         "--lone_terminal",

@@ -1,0 +1,17 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(supply, upper, lower, ground),
+                right_end(supply, upper, lower, ground),
+            ],
+            rows = [
+                supply := rail("vdd"),
+                upper := row("M3", sd = "up"),
+                t_outn := track(wire("outn", gate(upper, "outn"), contacts(lower, "outn"))),
+                lower := row("M1", sd = "up"),
+                ground := rail("vss"),
+            ],
+        ),
+    ],
+)

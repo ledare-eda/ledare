@@ -5918,16 +5918,42 @@ their nodes and segments. Of each symmetry statement it reads `Judged`: its
 points' images, its lines' images, from which it finds the gaps that it keeps
 each other's images, whether its centre is free across its lines, and the sets
 that may give its centre. What it judges itself needs the rows: which contact of
-a set stands at the mirror place of which of its image's, a column between two
-bands' ends that the rows' widths order against its text, and a matched group
-whose centroids the derived gaps could move apart, as `draw` refuses a
-picture's. Where the `Variant` lacks a judgement that the expansion needs, the
-front end gains it, which the expansion then reads, as the dependency runs that
-way alone ("Stick's expansion depends on its front end, never the reverse,
-..."). *Rejected:* the expansion judging the text again (two implementations of
-one rule, which could disagree on a diagram); the expansion reading the
-`Document` (it reads a `Variant` alone, "The front end's results are typed by
-stage, ...").
+a set stands at the mirror place of which of its image's, which two rows'
+contacts or gate straps face each other on a wire and share its via ("Two rows'
+contacts, or two rows' gate straps, that face each other on one wire share one
+via, ..."), a column between two bands' ends that the rows' widths order against
+its text, and a matched group whose centroids the derived gaps could move apart,
+as `draw` refuses a picture's. Where the `Variant` lacks a judgement that the
+expansion needs, the front end gains it, which the expansion then reads, as the
+dependency runs that way alone ("Stick's expansion depends on its front end,
+never the reverse, ..."). *Rejected:* the expansion judging the text again (two
+implementations of one rule, which could disagree on a diagram); the expansion
+reading the `Document` (it reads a `Variant` alone, "The front end's results are
+typed by stage, ...").
+
+**Two rows' contacts, or two rows' gate straps, that face each other on one wire
+share one via, the upper one's, which the expansion finds on the placed rows; a
+contact and a gate strap never share one.** Two face each other where their
+windows overlap across and no column of the wire is written between their joins,
+the upper escaping down to the wire and the lower up. Contacts shared so since
+step 2a (proposals/stick_blocks.md); gate straps since the inverter's port,
+whose picture straps both rows' gates on m1 to one via between the rows. Without
+it a diagram can't say that: a wire listing both rows' `gate` joins runs from
+one via to the other at one place across, which the lowering finds
+contradictory, and an m1 `strap` of the two gate straps is a shape that it holds
+apart from the other's escape to the via, so the inverter's diagram took a track
+for each row's gates, which made gf180mcuD's cells 0.295 um taller. Whether two
+face each other is a fact of the placed rows, so the expansion judges it
+(above); the front end's checks of which rows a wire may name hold for `gate`
+joins as for `contacts`, and the shared via is one node, so the two joins are
+one point of the symmetry statements, as two facing contacts are. *Rejected:* a
+word or a keyword that asks for the shared via (facing joins share one already,
+for contacts, and a word would make two texts of one construction); sharing
+between a contact and a gate strap of one net (a diode's, which a `strap` joins
+on the row's own metal, and which the rows place side by side rather than one
+above the other); the front end judging it (it knows no placement, "The
+expansion takes the front end's judgements of the text from the `Variant`,
+...").
 
 **A contact's image under a symmetry statement is the partner net's contact at
 its mirror place as the rows place them, its window the same across x under

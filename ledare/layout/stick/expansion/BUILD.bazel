@@ -401,7 +401,7 @@ rust_test(
 # routing/lowered.py on rows that `Layout` places, on blocks of the test's
 # own (lowered_test.py), its rows the diagram's declarations, which
 # stick_declarations writes and Layout.place_declarations places: 2a's facing
-# contacts on shared vias, a capacitor's and a resistor's terminals, and a
+# contacts on shared vias, and facing gate straps on one, mirrored too, a capacitor's and a resistor's terminals, and a
 # wire that takes one terminal alone, which stick_expand refuses as the
 # lowering refuses its pin; 2b's columns, landings, `over`, rails, straps, a
 # diode, edges with their pins and passive terminals joined by straps; 2d's
@@ -425,6 +425,8 @@ _LOWERED = [
     "cuts",
     "cuts_shared",
     "ends",
+    "gates_facing",
+    "gates_facing_mirrored",
     "frames_ordered",
     "half_turn",
     "half_turns",
