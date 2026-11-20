@@ -59,8 +59,8 @@ use crate::expression::{
 };
 use crate::formulas::Formulas;
 use crate::model::{
-    Bench, Drawing, Element, Expression, Fixture, FixtureUse, Formula, Instance, Reference, Spec,
-    Test, argument, axis, element, expectation, formula, measure, source,
+    Bench, Binding, Drawing, Element, Expression, Fixture, FixtureUse, Formula, Instance,
+    Reference, Spec, Test, argument, axis, element, expectation, formula, measure, source,
 };
 use crate::names::RENAMED;
 use crate::roles::{Binds, ElementKind, Role};
@@ -734,6 +734,47 @@ impl Checker<'_> {
             }
             Ok(_) => Some((unit, typed.sigma)),
         }
+    }
+
+    /// The unit of the figures of `each({...})`, `entries`, of the
+    /// expectation `label`, in `scope`, a test's, and whether each is a
+    /// spread of samples: each typed as an expectation's value is (`value`),
+    /// all of one dimension, as one limit holds them; else none, each error
+    /// a diagnostic.
+    fn each_entries(
+        &mut self,
+        file: File,
+        label: &str,
+        entries: &[Binding],
+        scope: &Scope,
+    ) -> Option<(String, bool)> {
+        let mut found: Option<(&str, String, bool)> = None;
+        let mut typed = true;
+        for entry in entries {
+            let Some((unit, sigma)) = self.value(file, &entry.value, scope) else {
+                typed = false;
+                continue;
+            };
+            match &mut found {
+                None => found = Some((&entry.name, unit, sigma)),
+                Some((first, first_unit, all_sigma)) => {
+                    if !quantity::same_dimension(first_unit, &unit).unwrap_or(false) {
+                        self.error(
+                            file,
+                            at(&entry.value.place),
+                            format!(
+                                "{label}'s figures are of one dimension, as one limit holds them: {first} is in {first_unit} and {} in {unit}",
+                                entry.name
+                            ),
+                        );
+                        typed = false;
+                    }
+                    *all_sigma &= sigma;
+                }
+            }
+        }
+        let (_, unit, sigma) = found?;
+        typed.then_some((unit, sigma))
     }
 
     /// The unit of each figure of the map that an expectation's value
@@ -2532,8 +2573,12 @@ impl Checker<'_> {
                         ),
                     );
                 }
-                self.each_value(file, &expectation.value, &scope)
-                    .map(|unit| (unit, false))
+                if expectation.entries.is_empty() {
+                    self.each_value(file, &expectation.value, &scope)
+                        .map(|unit| (unit, false))
+                } else {
+                    self.each_entries(file, label, &expectation.entries, &scope)
+                }
             } else {
                 self.value(file, &expectation.value, &scope)
             };

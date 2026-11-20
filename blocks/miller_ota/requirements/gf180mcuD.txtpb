@@ -7,7 +7,13 @@
 # stage, load, converter_bits, max_settling_time, sampling_capacitance,
 # feedback_capacitance, the output's range, the offset's fractions of it and
 # min_phase_margin, is SAR_ADC's (blocks/cdac/requirements/sar_adc.bzl),
-# which BUILD merges over this file. These are the amplifier's costs.
+# which BUILD merges over this file. These are where the stage holds the
+# amplifier's inputs, and the amplifier's costs.
+
+# The inputs' common mode, the stage's virtual ground: 0.3 of the supply,
+# low, where the PMOS input pair's tail has room to work, and where NMOS
+# switches conduct well (README.md, "Spec").
+input_level_per_supply { value: 0.3 unit: "1" }
 
 # What the amplifier may draw from the supply: what the folded-cascode OTA
 # draws for the same stage (557 uA at most), so that this amplifier can't

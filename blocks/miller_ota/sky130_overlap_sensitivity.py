@@ -11,12 +11,15 @@ import argparse
 import hashlib
 import os
 import sys
+import tempfile
 from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
+from typing import cast
 from unittest.mock import patch
 
 from google.protobuf import text_format
+from google.protobuf.message import Message
 
 from blocks.miller_ota import miller_ota_parameters
 from blocks.miller_ota.miller_ota import miller_ota
@@ -24,7 +27,6 @@ from blocks.miller_ota.miller_ota_pb2 import (
     MillerOtaParameters,
     MillerOtaRequirements,
 )
-from blocks.miller_ota.miller_ota_spec import MillerOtaSpec
 from blocks.miller_ota.sky130_passive_sweep import passive_corner
 from ledare import parameters
 from ledare.circuit import circuit_pb2, external_spice
@@ -32,8 +34,10 @@ from ledare.circuit.external_spice import Card, Spice
 from ledare.layout import extracted
 from ledare.pdk import mismatch_estimates
 from ledare.pdk import pdk as pdk_lib
-from ledare.schematic.schematic import Block
-from ledare.spec import runner, spec_report_pb2
+from ledare.schematic.schematic import Block, Generator
+from ledare.spec import data_run, data_spec, spec_report_pb2
+from ledare.spec.dut import dut as dut_lib
+from ledare.spec.dut import dut_pb2
 from ledare.sweep import sweep_pb2
 
 
@@ -82,8 +86,9 @@ def without_overlap(spice: Spice) -> tuple[Spice, list[str], float]:
 
 def verified_source(
     path: Path, name: str, pdk: pdk_lib.Pdk
-) -> tuple[MillerOtaParameters, Block, sweep_pb2.VariantReport]:
-    """Load a named physical variant, checking both provenance links."""
+) -> tuple[MillerOtaParameters, Block, Block, sweep_pb2.VariantReport]:
+    """Load a named physical variant, checking both provenance links: its
+    parameters, its schematic, its extracted block and its report."""
     report = text_format.Parse(path.read_text(), sweep_pb2.SweepReport())
     variants = [variant for variant in report.variants if variant.name == name]
     if report.pdk != "sky130A" or len(variants) != 1:
@@ -96,13 +101,74 @@ def verified_source(
     if digest != variant.lvs.gds_sha256:
         raise ValueError("source GDS does not match its LVS report")
     params = text_format.Parse(variant.parameters, MillerOtaParameters())
+    schematic = miller_ota(params, pdk)
     dut = extracted.block(
-        miller_ota(params, pdk),
+        schematic,
         (directory / "extracted.spice").read_text(),
         variant.lvs,
         pdk,
     )
-    return params, dut, variant
+    return params, schematic, dut, variant
+
+
+# The spec's tests that the check runs, of the gains and the phase margins.
+TESTS = ("test_frequency_response", "test_output_swing")
+
+
+def derived(original: Block, pdk: pdk_lib.Pdk) -> tuple[Block, str, list[str], float]:
+    """The sensitivity circuit of `original`, a block extracted on `pdk`:
+    its netlist without the n/out parasitics (`without_overlap`), under a
+    name of its own, without the extraction's mark, so that its source
+    remains verified but it has no LVS claim; with its netlist's text, the
+    lines removed and their capacitance, in farads."""
+    parsed, removed, capacitance = without_overlap(extracted.parsed(original, pdk))
+    package = circuit_pb2.Package()
+    package.CopyFrom(original.package)
+    module = package.modules[0]
+    name = module.name + "_without_overlap"
+    renamed = replace(
+        parsed,
+        subckt=name,
+        ends=(parsed.ends[0], name) if len(parsed.ends) == 2 else parsed.ends,
+    )
+    spice = "\n".join(renamed.text().splitlines()) + "\n"
+    package.top = module.name = module.external_spice.subckt = name
+    module.external_spice.spice = spice
+    return Block(package), spice, removed, capacitance
+
+
+def under_test(
+    params: MillerOtaParameters,
+    requirements: MillerOtaRequirements,
+    schematic: Block,
+    dut: Block,
+    pdk: pdk_lib.Pdk,
+) -> dut_pb2.BlockUnderTest:
+    """What the runner reads of `dut`, the sensitivity circuit of the
+    variant of `params`, whose schematic is `schematic`, on `pdk`, a passive
+    corner's: without its LVS, as it is a perturbation of the circuit, and
+    without the layout, which the tests don't read."""
+    return dut_lib.block_under_test(
+        label="//blocks/miller_ota:sky130_overlap_sensitivity",
+        reference="blocks.miller_ota.miller_ota:miller_ota",
+        generator=cast(Generator[Message], miller_ota),
+        parameters=params,
+        requirements=requirements,
+        pdk=pdk,
+        schematic=schematic,
+        dut=dut,
+        lvs=None,
+        places=None,
+        area=None,
+        estimated=mismatch_estimates.load(pdk),
+        # SKY130's models have the stress of the diffusion's length: no
+        # estimate of it.
+        stressed=(),
+        declined=(),
+        overrides={},
+        process=None,
+        cases=False,
+    )
 
 
 def main(argv: Sequence[str]) -> int:
@@ -111,6 +177,11 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--variant", required=True)
     parser.add_argument("--out", type=Path, required=True, help="new output directory")
     parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument(
+        "--spec",
+        required=True,
+        help="the block's spec of data, by its path in the runfiles, which the BUILD gives",
+    )
     parser.add_argument(
         "--requirements-file",
         type=Path,
@@ -133,23 +204,8 @@ def main(argv: Sequence[str]) -> int:
             MillerOtaRequirements,
             str(args.requirements_file),
         )
-    params, original, variant = verified_source(source, args.variant, pdk)
-    parsed, removed, capacitance = without_overlap(extracted.parsed(original, pdk))
-    # Give the derivative its own name and remove the extraction-origin marker;
-    # its source remains verified, but the derivative has no LVS claim.
-    package = circuit_pb2.Package()
-    package.CopyFrom(original.package)
-    module = package.modules[0]
-    name = module.name + "_without_overlap"
-    renamed = replace(
-        parsed,
-        subckt=name,
-        ends=(parsed.ends[0], name) if len(parsed.ends) == 2 else parsed.ends,
-    )
-    spice = "\n".join(renamed.text().splitlines()) + "\n"
-    package.top = module.name = module.external_spice.subckt = name
-    module.external_spice.spice = spice
-    dut = Block(package)
+    params, schematic, original, variant = verified_source(source, args.variant, pdk)
+    dut, spice, removed, capacitance = derived(original, pdk)
     output.mkdir(parents=True, exist_ok=False)
     (output / "source_report.txtpb").write_text(source.read_text())
     (output / "source_lvs.txtpb").write_text(text_format.MessageToString(variant.lvs))
@@ -169,6 +225,7 @@ def main(argv: Sequence[str]) -> int:
         f"Source GDS {variant.lvs.gds_sha256}; removed {capacitance * 1e15:g} fF",
         flush=True,
     )
+    found = data_spec.found_of(args.spec)
     failed = False
     with patch.dict(os.environ, {"LEDARE_WORKERS": str(args.workers)}):
         for corner in ("ll", "lh", "hl", "hh"):
@@ -178,31 +235,20 @@ def main(argv: Sequence[str]) -> int:
             (directory / "pdk.txtpb").write_text(
                 text_format.MessageToString(selected.descriptor)
             )
-            report = spec_report_pb2.SpecReport(
-                block="//blocks/miller_ota:sky130_overlap_sensitivity",
-                pdk=pdk.name,
-                module=dut.name,
-                netlist=spec_report_pb2.SpecReport.EXTRACTED,
-                # Intentionally no LVS: this is a circuit perturbation.
-            )
-            for test in ("test_frequency_response", "test_output_swing"):
-                runner.run_spec(
-                    MillerOtaSpec,
-                    dut,
+            block = under_test(params, requirements, schematic, dut, selected)
+            with tempfile.TemporaryDirectory(prefix="ledare-overlap-") as rounds:
+                report = data_run.run(
+                    found,
+                    data_run.measurement_types(found),
+                    block,
                     selected,
-                    params,
-                    report,
-                    tests=[test],
-                    requirements=requirements,
-                    estimated=mismatch_estimates.load(selected),
-                    # SKY130's models have the stress of the diffusion's
-                    # length: no estimate of it.
-                    stressed=(),
+                    list(TESTS),
+                    Path(rounds),
                 )
-                (directory / "report.txtpb").write_text(
-                    text_format.MessageToString(report)
-                )
-                print(f"{corner}: {test} complete", flush=True)
+            # Of the extracted block, as its netlist is, without its LVS.
+            report.netlist = spec_report_pb2.SpecReport.EXTRACTED
+            (directory / "report.txtpb").write_text(text_format.MessageToString(report))
+            print(f"{corner}: complete", flush=True)
             for summary in report.expectations:
                 worst = summary.worst
                 print(

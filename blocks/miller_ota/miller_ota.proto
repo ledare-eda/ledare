@@ -151,43 +151,11 @@ message MillerOtaRequirements {
   // and cuts to (ledare/signoff/electromigration): stated on each
   // process whose descriptor gives electromigration limits.
   ledare.Lifetime lifetime = 13;
-}
-
-// What MillerOtaBench's `open_loop` gives (miller_ota_bench.py): the OTA
-// with its output held at a level, open loop for AC, from one simulation
-// of its operating point and its frequency response.
-message OpenLoop {
-  // The input-referred offset: v(inp) - v(inn), the differential input the
-  // OTA needs to hold its output at the level.
-  ledare.Quantity offset = 1 [(ledare.dimension) = "V"];
-  // From the supply, including the bias current.
-  ledare.Quantity supply_current = 2 [(ledare.dimension) = "A"];
-  // The open-loop gain from inp to out at the lowest frequency: its
-  // magnitude, a ratio of voltages, which the spec holds to its least in dB.
-  ledare.Quantity dc_gain = 3 [(ledare.dimension) = "V/V"];
-  // Where the open-loop gain falls to 1.
-  ledare.Quantity unity_gain_frequency = 4 [(ledare.dimension) = "Hz"];
-  // 180 degrees plus the open-loop phase at the unity-gain frequency.
-  ledare.Quantity phase_margin = 5 [(ledare.dimension) = "rad"];
-}
-
-// What MillerOtaBench's `step` gives: the switched-capacitor stage's output
-// after a step each way.
-message Step {
-  // The slew rate of each step, its fastest slope over a tenth of it,
-  // rising and falling.
-  ledare.Quantity slew_rising = 1 [(ledare.dimension) = "V/s"];
-  ledare.Quantity slew_falling = 2 [(ledare.dimension) = "V/s"];
-  // From each step until the output stays within the tolerance of where it
-  // ends; infinite if it never does.
-  ledare.Quantity settling_rising = 3 [(ledare.dimension) = "s"];
-  ledare.Quantity settling_falling = 4 [(ledare.dimension) = "s"];
-  // The output's levels before and after the rising step.
-  ledare.Quantity low = 5 [(ledare.dimension) = "V"];
-  ledare.Quantity high = 6 [(ledare.dimension) = "V"];
-  // The times, in seconds, and the output, in volts, for looking at: arrays
-  // of samples, repeated doubles, as a result's schema keeps them
-  // (proposals/measurements.md, "Measurement types: the library").
-  repeated double time = 7;
-  repeated double output = 8;
+  // The inputs' common mode, the stage's virtual ground, as a fraction of
+  // the supply, which the spec multiplies by the supply at each condition:
+  // low, where the PMOS input pair's tail has room to work.
+  ledare.Quantity input_level_per_supply = 14 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "1"
+  ];
 }

@@ -143,8 +143,8 @@ stepping = fixture(
         "CF": capacitor(r().feedback_capacitance),
     },
     doc = """
-        The stage stepping without pause, as its use steps it at most (blocks/switched_capacitor.py,
-        stepping): the step's stage, its plate a pulse.
+        The stage stepping without pause, as its use steps it at most: the step's stage, its plate a
+        pulse.
     """,
 )
 

@@ -31,9 +31,9 @@ spec(
             doc = """
                 The stage stepping across its output's range every phase, up and down in turn, as
                 the settling test steps it, without pause: two periods of two phases, the first from
-                the initial operating point, in steps of a 200th of a phase
-                (blocks/switched_capacitor.py). While it slews, the tail runs through one side of
-                the input pair, each side in turn, and the output's branch carries what charges the
+                the initial operating point, in steps of a 200th of a phase, whose figures were
+                within 0.01 of a 1000th's. While it slews, the tail runs through one side of the
+                input pair, each side in turn, and the output's branch carries what charges the
                 load, which no DC state has. The PDK's limits hold a current by its average over the
                 period, which each side's slewing both ways in turn keeps at its balanced current,
                 so this, not a state with the inputs held apart, is what the use wears: held apart,

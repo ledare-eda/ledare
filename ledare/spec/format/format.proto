@@ -395,11 +395,18 @@ message Expectation {
   // PDK's, by its name in ledare.Holds (ledare/spec/holds.proto),
   // `holds = "RESISTOR_SIZE"`; unset where it holds none.
   Reference holds = 10;
-  // Whether `value` reads a map of a measure's figures, written
-  // `each(headroom.voltages)`, each key's figure held to the limit as a
-  // measurement of its own, by the map's keys in their order, labelled by
-  // its key in the label's `{}`.
+  // Whether the value is several figures, each held to the limit as a
+  // measurement of its own, labelled by its key in the label's `{}`: where
+  // `entries` is empty, `value` reads a map of a measure's figures, written
+  // `each(headroom.voltages)`, by the map's keys in their order, sorted by
+  // their code points; else the figures are `entries`, and `value` is
+  // unset.
   bool each = 11;
+  // The figures of `each` written as a dict in the file,
+  // `each({"low": low.dc_gain, "high": high.dc_gain})`, each key a name and
+  // its value an expression as an expectation's value is, by their keys in
+  // their written order.
+  repeated Binding entries = 12;
 }
 
 message Range {

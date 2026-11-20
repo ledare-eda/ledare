@@ -1340,12 +1340,21 @@ fn expectation(expectation: &Expectation) -> P {
         ),
         None => return P::Text("None".to_string()),
     };
-    let value = expression(&expectation.value);
-    let mut args = vec![if expectation.each {
-        call("each", vec![value], Vec::new())
+    // Several figures, each held apart: a dict written in the file, its
+    // entries in their order, or a map of a measure's figures.
+    let value = if expectation.each && !expectation.entries.is_empty() {
+        let entries = expectation
+            .entries
+            .iter()
+            .map(|entry| (quote(&entry.name), expression(&entry.value)))
+            .collect();
+        call("each", vec![dict(entries, false)], Vec::new())
+    } else if expectation.each {
+        call("each", vec![expression(&expectation.value)], Vec::new())
     } else {
-        value
-    }];
+        expression(&expectation.value)
+    };
+    let mut args = vec![value];
     args.extend(limits);
     call(
         word,

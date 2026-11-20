@@ -150,24 +150,43 @@ impl Evaluation<'_> {
             scope: &scope,
         };
         for stated in &test.expectations {
-            match at.expectation(stated) {
-                Ok(measurements) => {
-                    for mut measurement in measurements {
-                        measurement.test = format!("test_{}", test.name);
-                        measurement.condition = MessageField::some(condition.recorded(vdd));
-                        recorded.measurements.push(measurement);
-                    }
-                }
-                Err(why) => {
-                    recorded.error = Some(why);
-                    return recorded;
-                }
+            let (measurements, stopped) = match at.expectation(stated) {
+                Ok(measurements) => (measurements, None),
+                Err(Stopped { recorded, why }) => (recorded, Some(why)),
+            };
+            for mut measurement in measurements {
+                measurement.test = format!("test_{}", test.name);
+                measurement.condition = MessageField::some(condition.recorded(vdd));
+                recorded.measurements.push(measurement);
+            }
+            if let Some(why) = stopped {
+                recorded.error = Some(why);
+                return recorded;
             }
         }
         if recorded.measurements.is_empty() {
             recorded.error = Some("made no expectations".to_string());
         }
         recorded
+    }
+}
+
+/// Why an expectation stopped, and the measurements that it recorded
+/// before, which its report keeps: as a Python test's recording keeps what
+/// `expect` recorded before it raised, as of `each`'s keys before the one
+/// whose record raised (spec.py, `_all_recorded`).
+struct Stopped {
+    recorded: Vec<Measurement>,
+    why: String,
+}
+
+impl From<String> for Stopped {
+    /// Of an expectation that stopped before it recorded anything.
+    fn from(why: String) -> Self {
+        Stopped {
+            recorded: Vec::new(),
+            why,
+        }
     }
 }
 
@@ -196,8 +215,9 @@ impl Reading<'_> {
     /// The measurements that `stated` records: its value held to its
     /// limit, each evaluated, the value first, as a Python test states its
     /// value before its limit, one measurement, or one of each key's figure
-    /// of a map that its value reads, `each(...)`; or why it can't be.
-    fn expectation(&self, stated: &Expectation) -> Result<Vec<Measurement>, String> {
+    /// of a map that its value reads, `each(...)`; or why it can't be, with
+    /// what it recorded before.
+    fn expectation(&self, stated: &Expectation) -> Result<Vec<Measurement>, Stopped> {
         if stated.each {
             return self.each(stated);
         }
@@ -228,17 +248,17 @@ impl Reading<'_> {
                         value_in(&fraction, "1", "a relative tolerance").map_err(&at)?
                     }
                     Figure::Estimate(_) => {
-                        return Err(at("a relative tolerance is a number".to_string()));
+                        return Err(at("a relative tolerance is a number".to_string()).into());
                     }
                 };
                 expectation.within_relative(&target, fraction)
             }
-            None => return Err(at(format!("{} states no limit", stated.label))),
+            None => return Err(at(format!("{} states no limit", stated.label)).into()),
         }
         .map_err(|refusal| at(refusal.to_string()))?;
         made.record()
             .map(|measurement| vec![measurement])
-            .map_err(|error| at(error.to_string()))
+            .map_err(|error| at(error.to_string()).into())
     }
 
     /// What `holds` names of `stated`'s, a guideline of the PDK's by its
@@ -257,40 +277,32 @@ impl Reading<'_> {
         }
     }
 
-    /// The measurements that `stated`, whose value reads a map of a
-    /// measure's figures, `each(...)`, records: each key's figure held to
-    /// the limit as a measurement of its own, labelled by its key in the
-    /// label's `{}`, in the keys' order, as spec.py's `each` records a
-    /// mapping that a Python spec sorted (`several::Expectations`).
-    fn each(&self, stated: &Expectation) -> Result<Vec<Measurement>, String> {
+    /// The measurements that `stated`, whose value is several figures,
+    /// `each(...)`, records: each key's figure held to the limit as a
+    /// measurement of its own, labelled by its key in the label's `{}`, in
+    /// the keys' order, as spec.py's `each` records a mapping
+    /// (`several::Expectations`): of a dict written in the file, its
+    /// entries' order, as a Python dict keeps the order that a spec builds
+    /// it in; of a map of a measure's figures, its keys sorted, as a Python
+    /// spec sorted it (`entries`); and where a key's record raises, those
+    /// before it, beside why (`Stopped`).
+    fn each(&self, stated: &Expectation) -> Result<Vec<Measurement>, Stopped> {
         let at = |why: String| self.at(stated, &why);
-        let converted = spec_format::tree(&stated.value, true)
-            .map_err(|_| at("each(...) reads a map of a measure's figures".to_string()))?;
-        let Node::Name(path) = &converted.tree.node else {
-            return Err(at(
-                "each(...) reads a map of a measure's figures".to_string()
-            ));
+        let (keys, values) = if stated.entries.is_empty() {
+            self.entries(stated)?
+        } else {
+            let mut keys = Vec::new();
+            let mut values = Vec::new();
+            for entry in &stated.entries {
+                let given = match self.figure(&entry.value, true)? {
+                    Figure::Estimate(estimate) => Given::Statistic(estimate.0),
+                    other => Given::Quantity(other.quantity().expect("a number or a quantity")),
+                };
+                keys.push(entry.name.clone());
+                values.push(Several::One(Offered::Given(given)));
+            }
+            (keys, values)
         };
-        let [root, rest @ ..] = path.as_slice() else {
-            return Err(at(
-                "each(...) reads a map of a measure's figures".to_string()
-            ));
-        };
-        let id = format!("{}/{}/{root}/0", self.test.name, self.index);
-        let entries = self
-            .evaluation
-            .extracted
-            .entries(&id, root, rest)
-            .map_err(&at)?;
-        let (keys, values): (Vec<String>, Vec<Several>) = entries
-            .into_iter()
-            .map(|(key, value)| {
-                (
-                    key,
-                    Several::One(Offered::Given(Given::Quantity(quantity(&value)))),
-                )
-            })
-            .unzip();
         let fault = |fault: Fault| at(fault.to_string());
         let each = Each::new(Some(keys), 0, values).map_err(fault)?;
         let expectations =
@@ -319,17 +331,64 @@ impl Reading<'_> {
                         value_in(&fraction, "1", "a relative tolerance").map_err(&at)?
                     }
                     Figure::Estimate(_) => {
-                        return Err(at("a relative tolerance is a number".to_string()));
+                        return Err(at("a relative tolerance is a number".to_string()).into());
                     }
                 };
                 expectations.within_relative(&target, &PerKey::Same(fraction), |found| Ok(*found))
             }
-            None => return Err(at(format!("{} states no limit", stated.label))),
+            None => return Err(at(format!("{} states no limit", stated.label)).into()),
         }
         .map_err(fault)?;
-        made.iter()
-            .map(|made| made.record().map_err(|error| at(error.to_string())))
-            .collect()
+        // Each key's measurement recorded in turn, those before a record
+        // that raises kept, as spec.py's `_all_recorded` appends each before
+        // it records the next.
+        let mut recorded = Vec::new();
+        for made in &made {
+            match made.record() {
+                Ok(measurement) => recorded.push(measurement),
+                Err(error) => {
+                    return Err(Stopped {
+                        recorded,
+                        why: at(error.to_string()),
+                    });
+                }
+            }
+        }
+        Ok(recorded)
+    }
+
+    /// The keys and the figures of the map of a measure's figures that
+    /// `stated`'s value reads, `each(headroom.voltages)`, in its keys'
+    /// order, sorted by their code points (`scope::entries`).
+    fn entries(&self, stated: &Expectation) -> Result<(Vec<String>, Vec<Several>), String> {
+        let at = |why: String| self.at(stated, &why);
+        let converted = spec_format::tree(&stated.value, true)
+            .map_err(|_| at("each(...) reads a map of a measure's figures".to_string()))?;
+        let Node::Name(path) = &converted.tree.node else {
+            return Err(at(
+                "each(...) reads a map of a measure's figures".to_string()
+            ));
+        };
+        let [root, rest @ ..] = path.as_slice() else {
+            return Err(at(
+                "each(...) reads a map of a measure's figures".to_string()
+            ));
+        };
+        let id = format!("{}/{}/{root}/0", self.test.name, self.index);
+        let entries = self
+            .evaluation
+            .extracted
+            .entries(&id, root, rest)
+            .map_err(&at)?;
+        Ok(entries
+            .into_iter()
+            .map(|(key, value)| {
+                (
+                    key,
+                    Several::One(Offered::Given(Given::Quantity(quantity(&value)))),
+                )
+            })
+            .unzip())
     }
 
     /// A limit's bound, `expression`, a quantity.

@@ -4,7 +4,9 @@
 //! its words and its place, `file:line:column: message`.
 
 use crate::diagnostic::{Diagnostic, File};
-use crate::model::{Bench, Expression, Spec, argument, element, expectation, measure, source};
+use crate::model::{
+    Bench, Expectation, Expression, Spec, argument, element, expectation, measure, source,
+};
 use buffa::Message;
 
 use crate::{
@@ -1712,6 +1714,122 @@ fn each_reads_a_map_of_a_measures_figures_apart() {
     );
     let read = read_spec(&formatted).expect("reads");
     assert!(read.tests[0].expectations[3].each);
+}
+
+#[test]
+fn each_holds_a_written_dicts_figures_apart_in_its_written_order() {
+    // Each key's figure, an expression as an expectation's value is, held
+    // to the limit as a measurement of its own labelled by its key in the
+    // label's {}, the keys in their written order.
+    let level =
+        "within(levels.voltages[\"out\"], condition().vdd / 2, r().max_offset, label = \"level\")";
+    let with = |expectation: &str| spec_with(level, expectation);
+    let written = "within(each({\"out\": levels.voltages[\"out\"], \"half\": condition().vdd / 2}), condition().vdd / 2, r().max_offset, label = \"{}_level\")";
+    assert_eq!(with(written), Vec::<String>::new());
+    assert_eq!(
+        with("at_most(each({\"out\": levels.voltages[\"out\"]}), q(\"1 V\"), label = \"level\")"),
+        [
+            "spec:23:82: level: each(...)'s expectations are each labelled by its key in the label's {}, once, as \"{}_voltage\""
+        ]
+    );
+    // One limit holds every figure, so they are of one dimension.
+    assert_eq!(
+        with(
+            "at_least(each({\"gain\": response.dc_gain, \"out\": levels.voltages[\"out\"]}), r().min_gain, label = \"{}_figure\")"
+        ),
+        [
+            "spec:23:65: {}_figure's figures are of one dimension, as one limit holds them: gain is in V/V and out in V"
+        ]
+    );
+    assert_eq!(
+        with(
+            "at_most(each({\"out\": levels.voltages[\"out\"]}), q(\"1 A\"), label = \"{}_voltage\")"
+        ),
+        [
+            "spec:23:64: {}_voltage's value is in V and its limit in A, two dimensions: hold a figure to a limit of its own dimension"
+        ]
+    );
+    // Each key a name, once, and at least one.
+    assert_eq!(
+        with("at_most(each({}), q(\"1 V\"), label = \"{}_voltage\")"),
+        [
+            "spec:23:30: each({...}) holds at least one figure, each under its key, as each({\"low\": low.dc_gain, \"high\": high.dc_gain}): it is empty"
+        ]
+    );
+    assert_eq!(
+        with(
+            "at_most(each({\"Out\": levels.voltages[\"out\"]}), q(\"1 V\"), label = \"{}_voltage\")"
+        ),
+        [
+            "spec:23:31: \"Out\" is no name of each({...})'s figures: a name is a lower-case letter, then lower-case letters, digits and underscores, as \"follower\""
+        ]
+    );
+    assert_eq!(
+        with(
+            "at_most(each({\"out\": levels.voltages[\"out\"], \"out\": q(\"0 V\")}), q(\"1 V\"), label = \"{}_voltage\")"
+        ),
+        ["spec:23:62: each({...})'s figures has out twice"]
+    );
+    assert_eq!(
+        with(
+            "at_most(each({\"out\": levels.voltages[\"out\"]}, {}), q(\"1 V\"), label = \"{}_voltage\")"
+        ),
+        [
+            "spec:23:25: each(...) reads one map of a measure's figures, as each(headroom.voltages), or one dict of figures, as each({\"low\": low.dc_gain, \"high\": high.dc_gain})"
+        ]
+    );
+    // It prints as it is written, its keys in their order, and reads back.
+    let formatted = crate::format(&replaced(SPEC, level, written), File::Spec).expect("formats");
+    assert!(
+        formatted
+            .contains("each({\"out\": levels.voltages[\"out\"], \"half\": condition().vdd / 2})"),
+        "{formatted}"
+    );
+    let read = read_spec(&formatted).expect("reads");
+    let found = &read.tests[0].expectations[3];
+    assert!(found.each);
+    assert!(found.value.as_option().is_none());
+    let keys: Vec<&str> = found
+        .entries
+        .iter()
+        .map(|entry| entry.name.as_str())
+        .collect();
+    assert_eq!(keys, ["out", "half"]);
+    // A model, as a GUI edits the proto, is one of its forms: entries
+    // marked as each's, and no value beside them; and its keys are names.
+    let model = |edit: &dyn Fn(&mut Expectation)| {
+        let mut spec = read.clone();
+        edit(&mut spec.tests[0].expectations[3]);
+        crate::structure::spec(&spec)
+            .iter()
+            .map(|d| d.message.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(model(&|_| {}), Vec::<String>::new());
+    assert_eq!(
+        model(&|found| found.each = false),
+        [
+            "an expectation's entries are each({...})'s figures, which each marks: set each, or state the value"
+        ]
+    );
+    assert_eq!(
+        model(&|found| found.value = read.tests[0].expectations[0].value.clone()),
+        ["an expectation of each({...})'s figures has its entries for its value: unset the value"]
+    );
+    assert_eq!(
+        model(&|found| found.entries[1].name = "if".to_string()),
+        [
+            "\"if\" is no name of each({...})'s figures: it is one of Python's own words, which no name can be"
+        ]
+    );
+    assert_eq!(
+        model(&|found| {
+            found.entries.clear();
+        }),
+        [
+            "each({...}) holds at least one figure, each under its key, as each({\"low\": low.dc_gain, \"high\": high.dc_gain}): it is empty"
+        ]
+    );
 }
 
 #[test]

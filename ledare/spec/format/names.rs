@@ -204,6 +204,13 @@ pub fn twice(what: &str, name: &str) -> String {
     format!("{what} has {name} twice")
 }
 
+/// What a dict of `each({...})` is, as its keys' refusals name it.
+pub const EACH_DICT: &str = "each({...})'s figures";
+
+/// What `each({...})` of no figure is, which the reader refuses of a file
+/// and the checker of a model.
+pub const EACH_EMPTY: &str = "each({...}) holds at least one figure, each under its key, as each({\"low\": low.dc_gain, \"high\": high.dc_gain}): it is empty";
+
 /// What a second keyword of one name in a call is: a type's parameter, a
 /// fixture's binding.
 pub fn given_twice(name: &str) -> String {

@@ -1,0 +1,219 @@
+input_level = r().input_level_per_supply * condition().vdd
+output_low = r().lowest_output_per_supply * condition().vdd
+output_high = r().highest_output_per_supply * condition().vdd
+idle = (r().lowest_output_per_supply + r().highest_output_per_supply) / 2 * condition().vdd
+full_scale = (r().highest_output_per_supply - r().lowest_output_per_supply) * condition().vdd
+accuracy = 2 ** -(r().converter_bits + 1)
+swing = (output_high - output_low) * r().feedback_capacitance / r().sampling_capacitance
+edge = r().max_settling_time * 0.01
+
+follower = fixture(
+    parameters = {"output_level": "V"},
+    drawing = r"""
+   [vdd]   [ibias]   [inp]    [out]    [out]     [fb]    [inn]
+     |        |        |        |        |         |        |
+     p        p        p        a        p         a        a
+    VDD     IBIAS     VIN       CL     VSHIFT      LF       CF
+     n        n        n        b        n         b        b
+     |        |        |        |        |         |        |
+   [vss]    [vss]    [vss]    [vss]     [fb]     [inn]    [vss]
+
+      DUT([inp] [inn] [out] [ibias] [vdd] [vss])
+""",
+    ground = "vss",
+    elements = {
+        "DUT": dut(),
+        "VDD": vsource(condition().vdd),
+        "IBIAS": isource(
+            p().bias_current,
+            doc = """
+                The bias current, drawn out of ibias into a sink, as a current-sink output of the
+                mirror bank would draw it.
+            """,
+        ),
+        "VIN": vsource(input_level, ac = q("1 V"), doc = "The inputs' common mode, the stage's."),
+        "CL": capacitor(r().load, doc = "The load: the SAR's capacitor array, with its wiring."),
+        "VSHIFT": vsource(
+            output_level - input_level,
+            doc = """
+                The level shift that holds the output at output_level, inn at the inputs' level.
+            """,
+        ),
+        "LF": inductor(
+            q("1e9 H"),
+            doc = """
+                The DC feedback from the level shift to inn, which resonates with CF far below the
+                lowest frequency analysed, as the OTA's follower's does.
+            """,
+        ),
+        "CF": capacitor(q("1 F"), doc = "Holds inn at its DC level for the AC analysis."),
+    },
+    doc = """
+        The amplifier with its output fed back to inn through a level shift, so that it is held at
+        output_level, the inputs at their common mode, as in the switched-capacitor stage: closed at
+        DC, which sets the operating point whatever the offset, and open at every frequency that the
+        AC analysis looks at.
+    """,
+)
+
+stage = fixture(
+    drawing = r"""
+   [vdd]   [ibias]   [inp]    [out]    [out]     [fb]    [step]   [step]   [inn]
+     |        |        |        |        |         |        |        |        |
+     p        p        p        a        p         a        p        a        a
+    VDD     IBIAS     VIN       CL     VSHIFT      RF     VSTEP      CS       CF
+     n        n        n        b        n         b        n        b        b
+     |        |        |        |        |         |        |        |        |
+   [vss]    [vss]    [vss]    [vss]     [fb]     [inn]    [vss]    [inn]    [out]
+
+      DUT([inp] [inn] [out] [ibias] [vdd] [vss])
+""",
+    ground = "vss",
+    elements = {
+        "DUT": dut(),
+        "VDD": vsource(condition().vdd),
+        "IBIAS": isource(p().bias_current),
+        "VIN": vsource(input_level, ac = q("1 V")),
+        "CL": capacitor(r().load),
+        "VSHIFT": vsource(
+            output_low - input_level,
+            doc = "Holds the output at the range's low end.",
+        ),
+        "RF": resistor(
+            q("1e9 ohm"),
+            doc = """
+                The DC feedback from the level shift to inn: its current flows through the feedback
+                capacitor, a time constant of 0.5 ms with 0.5 pF, which moves the output by 0.01 %
+                of a step in a settling time. An inductor, as the follower's, left ngspice's
+                transient analysis of the folded cascode's extracted netlists unable to start at
+                some conditions.
+            """,
+        ),
+        "VSTEP": vsource(
+            q("0 V"),
+            doc = """
+                The sampling capacitor's plate, which the step's type drives with its steps,
+                replacing this value.
+            """,
+        ),
+        "CS": capacitor(r().sampling_capacitance, doc = "The sampling capacitor, into inn."),
+        "CF": capacitor(r().feedback_capacitance, doc = "The feedback capacitor, from inn to out."),
+    },
+    doc = """
+        The switched-capacitor stage in its amplifying phase, its output at the range's low end: the
+        sampling capacitor from a stepped plate into inn, the feedback capacitor from inn to out and
+        the load on out, so that the feedback factor is the stage's. The level shift and a large
+        resistor set the DC levels, as in the follower; they carry no current that matters during a
+        step.
+    """,
+)
+
+stepping = fixture(
+    drawing = r"""
+   [vdd]   [ibias]   [inp]    [out]    [out]     [fb]    [step]   [step]   [inn]
+     |        |        |        |        |         |        |        |        |
+     p        p        p        a        p         a        p        a        a
+    VDD     IBIAS     VIN       CL     VSHIFT      RF     VSTEP      CS       CF
+     n        n        n        b        n         b        n        b        b
+     |        |        |        |        |         |        |        |        |
+   [vss]    [vss]    [vss]    [vss]     [fb]     [inn]    [vss]    [inn]    [out]
+
+      DUT([inp] [inn] [out] [ibias] [vdd] [vss])
+""",
+    ground = "vss",
+    elements = {
+        "DUT": dut(),
+        "VDD": vsource(condition().vdd),
+        "IBIAS": isource(p().bias_current),
+        "VIN": vsource(input_level, ac = q("1 V")),
+        "CL": capacitor(r().load),
+        "VSHIFT": vsource(output_low - input_level),
+        "RF": resistor(q("1e9 ohm")),
+        "VSTEP": vsource(
+            swing,
+            transient = pulse(
+                swing,
+                q("0 V"),
+                delay = r().max_settling_time / 2,
+                rise = edge,
+                fall = edge,
+                width = r().max_settling_time - edge,
+                period = 2 * r().max_settling_time,
+            ),
+            doc = """
+                The plate stepping every phase, a settling time, down half a phase in and up a phase
+                later, each edge a hundredth of a phase, so that the output steps across its range
+                and back each period of two phases.
+            """,
+        ),
+        "CS": capacitor(r().sampling_capacitance),
+        "CF": capacitor(r().feedback_capacitance),
+    },
+    doc = """
+        The stage stepping without pause, as its use steps it at most: the stage, its plate a pulse.
+    """,
+)
+
+bench(
+    measurements = {
+        "operating_point": operating_point(
+            testbench(follower, output_level = idle),
+            currents = ["VDD"],
+            doc = "The supply's current, with the output where the amplifier idles.",
+        ),
+        "offset": amplifier_offset(
+            testbench(follower, output_level = idle),
+            inp = "inp",
+            held = "inn",
+            doc = """
+                The input-referred offset, v(inp) - v(inn), with the output where the amplifier
+                idles, from the operating point alone: inn follows the output less the level shift.
+            """,
+        ),
+        "open_loop": open_loop_response(
+            testbench(follower, output_level = idle),
+            output = "out",
+            source = "VIN",
+            start = q("1 Hz"),
+            stop = q("10e9 Hz"),
+            per_decade = 20,
+            doc = """
+                The open-loop gain, unity-gain frequency and phase margin, driving the load, with
+                the output where the amplifier idles: from well below the dominant pole to well
+                above the unity-gain frequency.
+            """,
+        ),
+        "open_loop_low": open_loop_response(
+            testbench(follower, output_level = output_low),
+            output = "out",
+            source = "VIN",
+            start = q("1 Hz"),
+            stop = q("10e9 Hz"),
+            per_decade = 20,
+            doc = "The open-loop response with the output at its range's low end.",
+        ),
+        "open_loop_high": open_loop_response(
+            testbench(follower, output_level = output_high),
+            output = "out",
+            source = "VIN",
+            start = q("1 Hz"),
+            stop = q("10e9 Hz"),
+            per_decade = 20,
+            doc = "The open-loop response with the output at its range's high end.",
+        ),
+        "step": switched_capacitor_step(
+            stage,
+            source = "VSTEP",
+            output = "out",
+            swing = swing,
+            settling_time = r().max_settling_time,
+            tolerance = accuracy * full_scale,
+            doc = """
+                The stage's output steps across its range and back, as its plate steps down by the
+                range's span times the feedback capacitor over the sampling one and up again a phase
+                later: how fast each step slews, and how long it takes to settle within half an LSB
+                of the full scale.
+            """,
+        ),
+    },
+)

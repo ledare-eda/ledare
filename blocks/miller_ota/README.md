@@ -33,24 +33,34 @@ its [layout findings](#layout-findings) record why that composition was needed.
   and the bias at the cell's top edge, and the output both above it, to the
   stage's feedback capacitor, and below it, to the array, so the output's port
   names no edge (see [Spec](#spec)).
-- `miller_ota_bench.py`: two testbenches, as for
-  [the folded-cascode OTA](../folded_cascode). A follower whose feedback has a
-  level shift, closed at DC through a large inductor and open for AC through a
-  large capacitor, holds the output at a chosen level with the inputs at their
-  own common mode: the offset and supply current (operating point) and the
-  open-loop gain, unity-gain frequency and phase margin (AC) in one simulation.
-  And the switched-capacitor stage itself, in its amplifying phase, stepped
-  across the output's range and back: each step's slew rate, the output's
-  fastest slope over a tenth of the step between 10 and 90 % of it, and the time
-  it takes to settle. Its fixtures, the follower and the step, its preparations
-  and its readers stand apart, as `docs/decisions/specs.md` ("A bench holds its
-  fixtures, its preparations and its readers apart, ...") asks.
+- `miller_ota.bench` and `miller_ota.spec`: the bench and spec, as data
+  ([bench_format.md](../../docs/bench_format.md)), which the runner checks the
+  amplifier against. The bench's fixtures are those of
+  [the folded-cascode OTA](../folded_cascode) but for the bias, a sink that
+  draws the bias current out of `ibias`: a follower whose feedback has a level
+  shift, closed at DC through a large inductor and open for AC through a large
+  capacitor, which holds the output at a level that it is given, with the inputs
+  at their own common mode; the switched-capacitor stage itself, in its
+  amplifying phase, a sampling capacitor into `inn`, a feedback capacitor to
+  `out` and the load; and the stage stepping without pause, its plate a pulse,
+  which the slewing activity simulates. Its instances, on the follower: an
+  AmplifierOffset, an OperatingPoint of the supply and an OpenLoopResponse where
+  the amplifier idles, and an OpenLoopResponse at each end of the output's
+  range; and a SwitchedCapacitorStep of the stage, which steps its plate across
+  the output's range and back, for each step's slew rate, the output's fastest
+  slope over a tenth of the step between 10 and 90 % of it, and the time it
+  takes to settle. The spec holds the requirements below over corners,
+  temperatures (-40, 27 and 125 °C) and supplies (0.9, 1 and 1.1 of the nominal
+  one), the 3-sigma offset from mismatch over 50 Monte Carlo samples at the
+  nominal condition, and the layout's area. Before the switch, the runner's
+  check of the amplifier on each PDK, before layout and after it, 633 records
+  each, was its Python check's, record by record, none moved, once the port had
+  the Python bench read the follower's operating point and AC analysis where it
+  idles of two simulations, as the bench of data does; and at the switch no
+  solver action reran
+  ([proposals/measurements.md](../../docs/proposals/measurements.md), step 6).
 - `miller_ota_layout.py`: the layout, the PDK's picture of frames of rows side
   by side (see [Layout](#layout)).
-- `miller_ota_spec.py`: the requirements below, over corners, temperatures (-40,
-  27 and 125 °C) and supplies (0.9, 1 and 1.1 of the nominal one), the 3-sigma
-  offset from mismatch over 50 Monte Carlo samples at the nominal condition, and
-  the layout's area.
 
 Both PDKs have parameters. SKY130 is sized for the stage's 1 pF load; GF180
 retains its 2 pF sizing. The parameter files explain the choices, and
@@ -153,13 +163,14 @@ These conditions and limits are the block's requirements
 what the SAR ADC states about the stage, the load, the 8 bits, the 50 ns, the
 0.5 pF capacitors, the output's range, the offset as fractions of it and the
 phase margin, is `SAR_ADC`'s ([sar_adc.bzl](../cdac/requirements/sar_adc.bzl)),
-which the folded cascode takes too, and the supply current and the area are in
-`requirements/<pdk>.txtpb`. The least gain, unity-gain frequency and slew rate
-are derived from them, with the 40 % for slewing, the amplifier's own split of
-the settling time, which stays in the spec, and the amplifier idles in the
-middle of the range. How the tests measure stays in the spec too: the
-conditions, the inputs' common mode, the supply current within 20 % of the
-copies', and the 50 samples.
+which the folded cascode takes too, and the inputs' common mode, the supply
+current and the area are in `requirements/<pdk>.txtpb`: the common mode is the
+stage's virtual ground, a fraction of the supply by PDK, which the bench reads
+there as it reads no PDK. The least gain, unity-gain frequency and slew rate are
+derived from them, with the 40 % for slewing, the amplifier's own split of the
+settling time, which stays in the spec, and the amplifier idles in the middle of
+the range. How the tests measure stays in the spec too: the conditions, the
+supply current within 20 % of the copies', and the 50 samples.
 
 ## Design
 
@@ -244,8 +255,8 @@ characterization additionally uses `ll`, `lh`, `hl` and `hh` sections from the
 pinned SKY130 model library, retaining all five MOS corners, three temperatures
 and three supplies: 180 conditions before and after layout. It runs the block's
 own spec, which checks at least 60° phase margin at both output endpoints
-(`test_output_swing`) as well as at the midpoint (`test_frequency_response`), on
-both PDKs. Mismatch is measured at nominal passives, with the spec's 50 samples.
+(`output_swing`) as well as at the midpoint (`frequency_response`), on both
+PDKs. Mismatch is measured at nominal passives, with the spec's 50 samples.
 These model corners and samples are evidence of margin, not a production-yield
 guarantee.
 
@@ -256,7 +267,7 @@ in the routing picture's layout, 73.50° after it, and minimum unity-gain
 frequency 84.74 and 80.31 MHz (the rows engine's layout, its pair and mirror
 kept clear, on 2026-10-19: 73.20° and 80.34 MHz; see
 [Before and after](#before-and-after)). The spec checks the phase margin at the
-output's ends too (`test_output_swing`), from the simulations of their gains: at
+output's ends too (`output_swing`), from the simulations of their gains: at
 least 74.41° (low) and 73.46° (high) before layout and, in the picture's layout,
 73.76° and 72.89° after it, at sf and 125 °C; on GF180MCU, its input pair 0.56
 µm long, 68.79° and 68.40° before and 67.15° and 66.78° after, where its
@@ -941,21 +952,27 @@ of its hooks hold each input above the other (decisions/specs.md, "A block with
 a differential pair at its inputs declares its steered states, ..."): `slewing`,
 the stage stepping across the output's range every phase, the settling time, up
 and down in turn, as the slewing test steps it, without pause, which holds each
-input above the other in turn (`@activity(steered=("inp", "inn"))`), in steps of
-a 200th of a phase. While it slews the tail runs through one side of the pair,
-each side in turn, which over the period, by whose average the limits hold a
-current, keeps each side near its balanced current: on gf180mcuD the mirror's
-diode side's `via2` (`x`) carries 0.36 of its limit rather than 0.34 at `idle`,
-and `vdd`'s `m1` 0.67 rather than 0.66; on sky130A `out`'s `m2` 0.25 rather than
-0.23, averaged in one direction; the worst stays 0.86 and 0.60 (on the layout of
-!268, whose frames align at their bottom rails). The inputs held apart, open
-loop, a loop saturated for good, which the stage's input range keeps it from,
-put twice its current through the diode side for good (`x`'s `via2` at 0.69 on
-the layout before !268), which is why the spec declares the slewing rather than
-a state held apart. Its 75 transients a PDK take 37 s of action time on
-gf180mcuD and 180 s on sky130A; the test solves every time of the period, 49 s
-on gf180mcuD and 34 s on sky130A at a load of 7 to 14, 58 and 39 s at a suite's
-load near 40, so its size is medium (BUILD.bazel).
+input above the other in turn (`slewing`'s `steered` in `miller_ota.spec`), in
+steps of a 200th of a phase, as the folded cascode's. It wasn't measured at a
+1000th, as its tests ran past their 60 s then: on sky130A, which holds a current
+by its RMS as well as its averages, the slewing's worst is 0.25 of its limit, an
+average one way (`out`'s `m2`), which a finer step moves as little as it moved
+the folded cascode's averages, and no figure that the RMS names is above 0.01 of
+its limit, its metals' RMS limits being 2.2 times their averages': a fourfold
+margin over what the step could misstate. While it slews the tail runs through
+one side of the pair, each side in turn, which over the period, by whose average
+the limits hold a current, keeps each side near its balanced current: on
+gf180mcuD the mirror's diode side's `via2` (`x`) carries 0.36 of its limit
+rather than 0.34 at `idle`, and `vdd`'s `m1` 0.67 rather than 0.66; on sky130A
+`out`'s `m2` 0.25 rather than 0.23, averaged in one direction; the worst stays
+0.86 and 0.60 (on the layout of !268, whose frames align at their bottom rails).
+The inputs held apart, open loop, a loop saturated for good, which the stage's
+input range keeps it from, put twice its current through the diode side for good
+(`x`'s `via2` at 0.69 on the layout before !268), which is why the spec declares
+the slewing rather than a state held apart. Its 75 transients a PDK take 37 s of
+action time on gf180mcuD and 180 s on sky130A; the test solves every time of the
+period, 49 s on gf180mcuD and 34 s on sky130A at a load of 7 to 14, 58 and 39 s
+at a suite's load near 40, so its size is medium (BUILD.bazel).
 
 The cell was 65.10 × 34.19 µm, 2226 µm², from 63.82 × 30.31 µm, 1934 µm², 15.1 %
 more, against 3500 µm²; 2021 µm² since the frames align at their bottom rails,
@@ -1924,24 +1941,24 @@ of each member's gate area on sky130A, 4.5 % on gf180mcuD), and `out`'s and
 [Keeping columns off the pair and the mirror](#keeping-columns-off-the-pair-and-the-mirror)).
 
 After layout, the symmetry test compares the drops in the pair's and the
-mirror's wiring at the typical DC state that the spec declares (`idle`: the
-output where it idles, as `test_operating_point` and `test_offset` simulate the
-stage): in the pictures the pair's sources' mean potentials on `tail` are 0.315
-µV apart on sky130A (limit 239 µV), the mirror's, nearest their limit on `x`,
-2.97 µV (limit 157 µV). At precise it compares the coupling of each member's
-drain to the nets that the members share, per finger: the pair's drains, `x` and
-`y`, have no mirror image, and the pictures collect them on a track each in the
-channel below the pair, `x`'s between `y`'s and `tail`'s, so `x` couples 0.277
-fF per finger to `tail` and `y` 0.241 fF on sky130A, and 0.371 and 0.320 fF on
-gf180mcuD, with the rows' dummies (0.242 and 0.215 fF on sky130A before them; on
-gf180mcuD 0.344 and 0.307 fF before them, its pair 0.56 µm long, and 0.300 and
-0.261 fF before step 8c's metal around the matched contacts, and at 0.5 µm 0.314
-and 0.275 fF, 0.315 and 0.275 with the frames aligned at their tops, 0.316 and
-0.279 at the least widths; the rows engine's twins, 0.315 and 0.252, and 0.357
-and 0.295 fF), against a tolerance of 0.013 fF, a shortfall that
-`known_violations` lists too. The mirror has nothing to compare: M3's drain is
-on the gates' net, `x`, which the rule leaves out, so M4's has none to be
-compared with.
+mirror's wiring at the typical DC state that the spec declares (`idle` in
+`miller_ota.spec`: the output where it idles, as its operating point's and
+offset's tests simulate the stage): in the pictures the pair's sources' mean
+potentials on `tail` are 0.315 µV apart on sky130A (limit 239 µV), the mirror's,
+nearest their limit on `x`, 2.97 µV (limit 157 µV). At precise it compares the
+coupling of each member's drain to the nets that the members share, per finger:
+the pair's drains, `x` and `y`, have no mirror image, and the pictures collect
+them on a track each in the channel below the pair, `x`'s between `y`'s and
+`tail`'s, so `x` couples 0.277 fF per finger to `tail` and `y` 0.241 fF on
+sky130A, and 0.371 and 0.320 fF on gf180mcuD, with the rows' dummies (0.242 and
+0.215 fF on sky130A before them; on gf180mcuD 0.344 and 0.307 fF before them,
+its pair 0.56 µm long, and 0.300 and 0.261 fF before step 8c's metal around the
+matched contacts, and at 0.5 µm 0.314 and 0.275 fF, 0.315 and 0.275 with the
+frames aligned at their tops, 0.316 and 0.279 at the least widths; the rows
+engine's twins, 0.315 and 0.252, and 0.357 and 0.295 fF), against a tolerance of
+0.013 fF, a shortfall that `known_violations` lists too. The mirror has nothing
+to compare: M3's drain is on the gates' net, `x`, which the rule leaves out, so
+M4's has none to be compared with.
 
 ## Layout findings
 

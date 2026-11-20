@@ -366,6 +366,122 @@ fn each_records_a_maps_figures_apart_in_its_keys_order() {
 }
 
 #[test]
+fn each_records_a_written_dicts_figures_apart_in_its_written_order() {
+    // As spec.py's `each` records a dict that a Python spec built: each
+    // key's figure, an expression as an expectation's value is, a
+    // measurement of its own, labelled by its key, in the order written,
+    // not sorted, as a map of a result's is.
+    let pool = pool();
+    let found = simple_report(
+        &TESTS.replace(
+            r#"at_least(gain.gain, q("2 V/V"), label = "gain"),"#,
+            r#"at_most(each({"tail": gain.levels["tail"], "ibias": gain.levels["ibias"] * 2}), q("10 V"), label = "{}_level"),"#,
+        ),
+        &extracted(&pool, &gains()),
+    );
+    assert_eq!(found.errors, Vec::new());
+    let first: Vec<(&str, f64, &str)> = found
+        .measurements
+        .iter()
+        .filter(|m| m.test == "test_response")
+        .take(3)
+        .map(|m| (m.label.as_str(), m.value, m.unit.as_str()))
+        .collect();
+    // The first condition's gain is 3, its levels' tail 3 and ibias 1.5 V.
+    assert_eq!(
+        first,
+        [
+            ("area", 0.25, "um^2"),
+            ("tail_level", 3.0, "V"),
+            ("ibias_level", 3.0, "V"),
+        ]
+    );
+    // And of statistics of a population, each its own estimate's bound.
+    let spread = r#"at_most(3 * sigma(gains.gain), q("1 V/V"), label = "spread"),"#;
+    let statistics = simple_report(
+        &TESTS.replace(
+            spread,
+            r#"at_most(each({"spread": 3 * sigma(gains.gain), "half": sigma(gains.gain) / 2}), q("1 V/V"), label = "{}_gain"),"#,
+        ),
+        &extracted(&pool, &gains()),
+    );
+    let plain = simple_report(TESTS, &extracted(&pool, &gains()));
+    assert_eq!(statistics.errors, Vec::new());
+    let recorded = |report: &SpecReport, label: &str| {
+        report
+            .measurements
+            .iter()
+            .find(|m| m.label == label)
+            .cloned()
+            .expect("the measurement")
+    };
+    let labels: Vec<&str> = statistics
+        .measurements
+        .iter()
+        .filter(|m| m.test == "test_mismatch")
+        .map(|m| m.label.as_str())
+        .collect();
+    assert_eq!(labels, ["spread_gain", "half_gain", "mean", "half"]);
+    let mut spread = recorded(&statistics, "spread_gain");
+    spread.label = "spread".to_string();
+    assert_eq!(spread, recorded(&plain, "spread"));
+}
+
+#[test]
+fn each_keeps_the_figures_recorded_before_one_whose_record_raises() {
+    // As spec.py's `each` records its keys in turn and raises at the first
+    // whose record does, whose test's recording keeps what came before:
+    // the good key's measurement, as the expectation core records it, and
+    // its summary; the bad one's refusal, its samples spreading by none,
+    // the test's error at its condition; and nothing after it recorded.
+    let pool = pool();
+    let found = simple_report(
+        &TESTS.replace(
+            r#"at_most(3 * sigma(gains.gain), q("1 V/V"), label = "spread"),"#,
+            r#"at_most(each({"good": q("1 V/V"), "bad": 0 * sigma(gains.gain)}), q("2 V/V"), label = "{}_gain"),"#,
+        ),
+        &extracted(&pool, &gains()),
+    );
+    let recorded: Vec<Measurement> = found
+        .measurements
+        .iter()
+        .filter(|m| m.test == "test_mismatch")
+        .map(|m| {
+            let mut m = m.clone();
+            m.test.clear();
+            m.condition = MessageField::none();
+            m
+        })
+        .collect();
+    assert_eq!(
+        recorded,
+        [recorded_at_most(
+            "good_gain",
+            Given::Quantity(q(1.0, "V/V")),
+            q(2.0, "V/V")
+        )]
+    );
+    let summaries: Vec<(&str, i32)> = found
+        .expectations
+        .iter()
+        .filter(|s| s.test == "test_mismatch")
+        .map(|s| (s.label.as_str(), s.evaluations))
+        .collect();
+    assert_eq!(summaries, [("good_gain", 1)]);
+    let errors: Vec<&str> = found
+        .errors
+        .iter()
+        .filter(|e| e.test == "test_mismatch")
+        .map(|e| e.message.as_str())
+        .collect();
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(
+        errors[0].contains("bad_gain: its 3 samples don't spread"),
+        "{errors:?}"
+    );
+}
+
+#[test]
 fn each_reads_a_map_through_named_elements_as_any_figure_is_read() {
     // Its path walked as an expression's: through a list of named
     // messages, by an element's name, as `bias_voltages` of
