@@ -1,6 +1,6 @@
 """That the build's actions that draw a block from its stick diagram
 (ledare/layout/stick/stick_layout.py, and the rows' step,
-ledare/layout/rows/place_rows.rs) read the seven example diagrams
+ledare/layout/rows/place_rows.rs) read the example diagrams
 (stick/*.stk) as the harness does, in each declared variant of their
 blocks that they pass in: the front end's step writes the declarations
 and the rows' statements that the harness's genrules write, byte for

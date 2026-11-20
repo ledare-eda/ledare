@@ -2042,19 +2042,20 @@ make them stale); solving again merely to print them.
 ## Adoption and assistance
 
 **Adopt authored routing one complete block at a time.** The interleaved current
-mirror owns its native-row/M1/M2 construction and uses it by default. Its
-framework specimens (`framework_tests/current_mirror_case.py`) draw the block's
-own layout from its parameters, and an M3 collector as a picture of their own
-over the block's schematic and placement (`place_mirror`); the block's layout
-stays one construction, its M2 one, without test-only options. Routing and its
-tests in `ledare` don't depend on `blocks` (blocks.md, "Tests of Ledare that
-need real blocks are in framework_tests"). The two matching exceptions concern
-end dummies and unequal diffusion lengths. Geometry goldens, physical parameter
-tests and full-spec sweeps establish the documented discrete qualification
-points. Larger or odd-finger cases remain useful boundary probes, not implicitly
-qualified variants. *Rejected:* adopting all experimental blocks together;
-weakening limits to pass a new default; claiming that DRC/LVS alone qualifies
-every accepted parameter combination; fixtures in `ledare` that copy the block's
+mirror owns its native-row/M1/M2 construction and uses it by default, drawn from
+its stick diagram. Its framework specimens
+(`framework_tests/current_mirror_case.py`) draw the block's own layout from its
+parameters, and an M3 collector as the block's diagram changed in memory, over
+its schematic and placement; the block's layout stays one construction, its M2
+one, without test-only options. Routing and its tests in `ledare` don't depend
+on `blocks` (blocks.md, "Tests of Ledare that need real blocks are in
+framework_tests"). The two matching exceptions concern end dummies and unequal
+diffusion lengths. Geometry goldens, physical parameter tests and full-spec
+sweeps establish the documented discrete qualification points. Larger or
+odd-finger cases remain useful boundary probes, not implicitly qualified
+variants. *Rejected:* adopting all experimental blocks together; weakening
+limits to pass a new default; claiming that DRC/LVS alone qualifies every
+accepted parameter combination; fixtures in `ledare` that copy the block's
 schematic, sizing, picture and placement (!141), as a copy drifts from the
 block; test-only options in the block's layout (`layer=`, `dummies=`).
 

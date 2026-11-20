@@ -107,7 +107,6 @@ def _diagrams(package: str, *names: str, pdks: tuple[str, ...] = ()) -> list[Tar
 
 
 _INVERTER = "inverter.inverter_layout:inverter_layout"
-_MIRROR = "current_mirror.current_mirror_layout:current_mirror_layout"
 _STRONGARM = "strongarm.strongarm_layout:strongarm_layout"
 _DOUBLE_TAIL = "double_tail.double_tail_layout:double_tail_layout"
 
@@ -115,7 +114,7 @@ _DOUBLE_TAIL = "double_tail.double_tail_layout:double_tail_layout"
 # cascode's, whose open draw against its pinned one is a shard of its own
 # (`DerivedGapsFoldedCascode`): drawn four times, as these are, it would take
 # a group's time twice over. The blocks that draw from their stick diagrams,
-# the current DAC, the mirror bank and the power switch, are here too
+# the current DAC, the current mirror, the mirror bank and the power switch, are here too
 # (`_diagrams`): their
 # rows are placed by `place_rows`, as a Python layout's are, which `stated`
 # pins the gaps in, and the test's arguments in BUILD.bazel give their
@@ -171,9 +170,8 @@ LAYOUTS: dict[str, list[Target]] = {
         *_diagrams("mirror_bank", "mirror_bank", pdks=("gf180mcuD",)),
         *_layouts("strongarm", _STRONGARM, "strongarm", "strongarm_four_tracks"),
         *_layouts("double_tail", _DOUBLE_TAIL, "double_tail_authored"),
-        *_layouts(
+        *_diagrams(
             "current_mirror",
-            _MIRROR,
             "current_mirror",
             "current_mirror_length0p9",
             "current_mirror_length1p1",

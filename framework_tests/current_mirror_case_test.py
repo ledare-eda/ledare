@@ -1,24 +1,35 @@
-"""Integration of authored routing with native placement and Layout.finish,
-on the current mirror and its m3 variant: the native rows draw none of the
-routing, the m3 variant moves only the output's collector, the picture
-joins every gate bar of odd finger counts, and native placement names an
-output that its places can't split evenly."""
+"""Integration of a stick diagram's routing with native placement and
+Layout.finish, on the current mirror and its m3 variant
+(current_mirror_case.py): the native rows draw none of the routing, and the
+m3 variant moves only the output's collector.
+
+    current_mirror_case_test --diagram=<rlocation> --descriptors=<rlocation>
+        --stick-declarations=<rlocation> --stick-expand=<rlocation>
+        --pdk-descriptors=<rlocation>
+"""
 
 from __future__ import annotations
 
+import sys
 import unittest
 
-from blocks.current_mirror.current_mirror_layout import (
-    ROUTING,
-    current_mirror_layout,
-)
-from blocks.current_mirror.current_mirror_pb2 import CurrentMirrorParameters
 from framework_tests import current_mirror_case
-from framework_tests.current_mirror_case import ROUTING_M3
-from ledare.layout.layout import LayoutError
+from framework_tests.current_mirror_case import Files
 from ledare.pdk import pdk as pdks
 
 PDKS = current_mirror_case.PROCESSES
+
+_FILES: list[Files] = []
+
+
+def build(pdk: str, layer: str) -> current_mirror_case.Case:
+    assert layer in current_mirror_case.LAYERS
+    return current_mirror_case.build(
+        _FILES[0],
+        pdks.load(pdk),
+        current_mirror_case.params(pdk),
+        layer="m2" if layer == "m2" else "m3",
+    )
 
 
 class CurrentMirrorCaseTest(unittest.TestCase):
@@ -26,11 +37,7 @@ class CurrentMirrorCaseTest(unittest.TestCase):
         for pdk in PDKS:
             for layer in current_mirror_case.LAYERS:
                 with self.subTest(pdk=pdk, layer=layer):
-                    case = current_mirror_case.build(
-                        pdks.load(pdk),
-                        current_mirror_case.params(pdk),
-                        layer=layer,
-                    )
+                    case = build(pdk, layer)
                     self.assertEqual(case.native.fingers, {"M1": 2, "M2": 4})
                     self.assertEqual(
                         {p.net for p in case.cell.pins}, {"iin", "iout", "vss"}
@@ -44,48 +51,32 @@ class CurrentMirrorCaseTest(unittest.TestCase):
                     )
 
     def test_the_m3_variant_moves_only_the_output_collector(self) -> None:
-        # The variant is the block's picture with its m2 runs on m3: if the
-        # block's picture stopped drawing the collector with them, or drew
-        # another net's run with them, the variant would draw something
-        # else than it says.
-        self.assertNotEqual(ROUTING_M3, ROUTING)
-        for pdk_name in PDKS:
-            with self.subTest(pdk=pdk_name):
-                pdk = pdks.load(pdk_name)
-                p = current_mirror_case.params(pdk_name)
-                m2 = current_mirror_case.build(pdk, p, layer="m2").cell
-                m3 = current_mirror_case.build(pdk, p, layer="m3").cell
-                self.assertIn(("iout", "m2"), {(s.net, s.layer) for s in m2.shapes})
-                self.assertNotIn("m3", {s.layer for s in m2.shapes})
-                self.assertEqual(
-                    {s.net for s in m3.shapes if s.layer == "m3"}, {"iout"}
-                )
-
-    def test_odd_fingers_connect_every_gate_bar(self) -> None:
-        # The picture's diode connection (`iin.sd+g`) joins every gate bar
-        # of the row, which odd finger groups have more than one of.
-        for pdk_name in PDKS:
-            pdk = pdks.load(pdk_name)
-            for count in (1, 3):
-                with self.subTest(pdk=pdk_name, fingers=count):
-                    p = CurrentMirrorParameters(fingers=count, ratio=2)
-                    p.w.um = 4 if count == 1 else 3.6
-                    p.l.um = 1
-                    # draw() finishes the layout, checking that every gate bar
-                    # connects. Odd groups have more than the nominal row's one.
-                    native = current_mirror_layout.draw(p, pdk).native_rows
-                    assert native is not None
-                    devices = native.row(native.rows[0].declaration)
-                    self.assertGreater(len(devices.sources("iin", kind="gate")), 1)
-
-    def test_unsplittable_output_has_named_error(self) -> None:
-        p = CurrentMirrorParameters(fingers=1, ratio=1)
-        p.w.um = 4
-        p.l.um = 1
+        # The variant is the block's diagram with its output's wire on m3:
+        # if the diagram stopped drawing the collector with it, or drew
+        # another net's wire with it, the variant would draw something else
+        # than it says. iin's column is on m3 in both.
+        files = _FILES[0]
+        m2_text = current_mirror_case.text(files, "m2")
+        m3_text = current_mirror_case.text(files, "m3")
+        self.assertNotEqual(m3_text, m2_text)
+        self.assertEqual(
+            m3_text.replace(
+                current_mirror_case.COLLECTOR_M3, current_mirror_case.COLLECTOR
+            ),
+            m2_text,
+        )
         for pdk in PDKS:
-            with self.assertRaisesRegex(LayoutError, "M2.*can't be split evenly"):
-                current_mirror_layout(p, pdks.load(pdk))
+            with self.subTest(pdk=pdk):
+                m2 = build(pdk, "m2").cell
+                m3 = build(pdk, "m3").cell
+                self.assertIn(("iout", "m2"), {(s.net, s.layer) for s in m2.shapes})
+                self.assertEqual({s.net for s in m2.shapes if s.layer == "m3"}, {"iin"})
+                self.assertEqual(
+                    {s.net for s in m3.shapes if s.layer == "m3"}, {"iin", "iout"}
+                )
 
 
 if __name__ == "__main__":
-    unittest.main()
+    files, rest = Files.parse(sys.argv[1:])
+    _FILES.append(files)
+    unittest.main(argv=[sys.argv[0], *rest])

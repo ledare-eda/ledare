@@ -1,5 +1,5 @@
 """Runs the search for a better track order (//ledare/layout/stick/search's
-`stick_search`) on a block of the seven, in every declared variant of the
+`stick_search`) on a block with a diagram here, in every declared variant of the
 block that its diagram is of, with the variants' files and the draw program
 (stick_draw_report.py), which the search's crate, depending on no block,
 takes as arguments (proposals/stick_blocks.md, step 6b; stick_format.md,

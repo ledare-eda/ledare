@@ -166,19 +166,19 @@ block as a realistic specimen is in `framework_tests`: what its picture layouts
 explain (`picture_explain_test`), that every edit that the edit tools accept
 keeps its routing, what the lowering completes or `finish` reports on it, an
 error that Ledare raises for it, that names don't move what it draws, a picture
-of the test's own over its schematic and placement (the current mirror's m3
-collector), its layouts at sizes that no block declares (the golden of the
-picture layouts' size variants, and the DRC and LVS of the double tail's
-authored construction at the variants that take its routes' other sides;
-layout_library.md, "The picture layouts' size variants are Ledare's tests, of
-three changes"), a sweep of it. Where a fixture of Ledare's own that copies no
-block serves (the pictures' crossing cases, the routing IR's units), the test
-stays in Ledare. Standalone fixture block packages live under `ledare/tests/` to
-keep the framework's top-level directory focused on its implementation. The
-dependencies run from `framework_tests` to `blocks` to `ledare`, tests included.
-A block's package gives its targets the visibility of `//blocks:users`
-(`//blocks/...`, `//framework_tests/...` and `//scratch/...`), and
-`framework_tests`'s are private, so the build refuses a dependency the other
+or a diagram of the test's own over its schematic and placement (the current
+mirror's m3 collector, its diagram changed in memory), its layouts at sizes that
+no block declares (the golden of the picture layouts' size variants, and the DRC
+and LVS of the double tail's authored construction at the variants that take its
+routes' other sides; layout_library.md, "The picture layouts' size variants are
+Ledare's tests, of three changes"), a sweep of it. Where a fixture of Ledare's
+own that copies no block serves (the pictures' crossing cases, the routing IR's
+units), the test stays in Ledare. Standalone fixture block packages live under
+`ledare/tests/` to keep the framework's top-level directory focused on its
+implementation. The dependencies run from `framework_tests` to `blocks` to
+`ledare`, tests included. A block's package gives its targets the visibility of
+`//blocks:users` (`//blocks/...`, `//framework_tests/...` and `//scratch/...`),
+and `framework_tests`'s are private, so the build refuses a dependency the other
 way. An unfinished target's `name_library`, which no other block can use, is
 visible here too, as these tests rely on none of a block's results
 (verification.md, "A block that lists what a foundry or its use rejects is
@@ -2112,23 +2112,55 @@ the checks and the spec decide).
 ## Current mirror
 
 **On sky130A the unity-ratio current mirror draws a dummy at each end of its
-row, under a second `vss` tap row that their gates strap up to, with `vss` a
-strap over the cell's height beside it, as without them its ratio falls under
-its limit after layout; its other variants, the block and gf180mcuD, which meet
-theirs, keep the row without dummies.** Since each extracted finger's mobility
-takes its diffusion's stress (tools/ngspice/README.md, "Patches"), M2's two
-fingers, one at each end of the row with its diffusion ending beside it, carry
-less than M1's inside it, and the unity mirror's mean ratio's bound after layout
-fell to 0.899 and its ratio to 0.887 at −40 °C, under the 0.9 that its
-requirements allow; the ratio-2 mirrors stay within theirs, by 16 % at least.
-Its row ends on `iout`, so the dummies' gates, on `vss`, need joining: strapped
-down to the tap row below, they cross `iout`'s collector, which the lowering
-can't order. With them, drawn, its mean ratio's bound is 0.979 and its ratio
-0.988 at worst, in 38.4 µm² from 20.5, within 45.75 µm²; the parameters'
-`dummies` chooses the picture (`ROUTING_DUMMIED`). *Rejected:* listing the
-shortfall (a dummy at each end passes with margin within the area); the dummies
-on every variant and PDK (the others pass without them, and gf180mcuD's models
-leave the stress out); their gates strapped down to the tap row below (above).
+row, under a second `vss` tap row, with `vss` a column over the cell's height
+beside it that their gates join, as without them its ratio falls under its limit
+after layout; its other variants, the block and gf180mcuD, which meet theirs,
+keep the row without dummies.** Since each extracted finger's mobility takes its
+diffusion's stress (tools/ngspice/README.md, "Patches"), M2's two fingers, one
+at each end of the row with its diffusion ending beside it, carry less than M1's
+inside it, and the unity mirror's mean ratio's bound after layout fell to 0.899
+and its ratio to 0.887 at −40 °C, under the 0.9 that its requirements allow; the
+ratio-2 mirrors stay within theirs, by 16 % at least. Its row ends on `iout`, so
+the dummies' gates, on `vss`, need joining: strapped down to the tap row below,
+they cross `iout`'s collector, which the lowering can't order. With them, drawn,
+its mean ratio's bound is 0.979 and its ratio 0.988 at worst, in 38.4 µm² from
+20.5 (37.0 µm² as its diagram draws it), within 45.75 µm²; the parameters'
+`dummies` chooses the construction (the diagram's `dummied`), whose dummies'
+gates join `vss`'s column by an m2 wire over the row, as a diagram's rail takes
+no gate straps. *Rejected:* listing the shortfall (a dummy at each end passes
+with margin within the area); the dummies on every variant and PDK (the others
+pass without them, and gf180mcuD's models leave the stress out); their gates
+strapped down to the tap row below (above).
+
+**The current mirror's layout is its stick diagram, which states equal metal
+over M1's and M2's gates.** `current_mirror.stk`, which its BUILD names
+(`layout = "current_mirror.stk"`), declares the `M2 M1 M2` row over its tap, no
+gap stated, and with dummies the tap row above, and their routing, as the
+routing picture stated them, which `stick_pictures_test` held it to before the
+port: `vss`'s contacts strapped to the rail, `iout` collected on m2 below the
+row, `iin`'s diode on m1, and `vss`'s column with dummies. It was written at its
+port, as the block had no diagram before (proposals/stick_blocks.md, step 5),
+and differs from the picture in four points that the test pinned: `iin`'s pin,
+an m3 column on the gate strap's via, as a strap takes no pin and no wire on the
+diode's contact and gate strap has length; `vss`'s pin, the rail's metal where
+the picture's pinned strap lands; with dummies, their gates fed on m2 from
+`vss`'s column, as a rail takes no gate straps; and
+`same_metal(["M1", "M2"], coverage = "equal")`, which the picture's drawing met
+without stating it, by where it placed the collector: without the statement the
+lowering packs the collector against the row, its pads over M2's gates, up to
+0.864 % of their area against the matching test's 1 %. It draws cells 8.7 to 9.0
+% smaller on gf180mcuD and within 0.6 % of the picture's on sky130A, whose cells
+the statement makes 85 nm taller; its spec after layout is unchanged to four
+figures, and its checks pass with the same shortfalls but gf180mcuD's same
+wiring, which its pin on the column meets: `vss`'s wiring is then the nearest
+the limit, 87 to 96 % of it. On gf180mcuD's width4p4, six of the lowering's
+landings go without the end pad that DMF.5 asks for, so that guideline is Not OK
+in its sign-off. The picture, with its layout module and `picture_explain`, is
+gone. *Rejected:* `coverage = "none"` (the rows' own li covers 12 to 14 % of
+both members' gates on sky130A); keeping the pins and the dummies' gates as the
+picture drew them (a diagram can't say them); holding the port to the picture's
+area (keeping a layout the same isn't a goal of a port,
+proposals/stick_blocks.md, "What a port may move").
 
 ## Mirror bank
 

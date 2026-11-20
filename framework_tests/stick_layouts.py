@@ -1,4 +1,4 @@
-"""The harness that draws the seven example stick diagrams (stick/*.stk)
+"""The harness that draws the example stick diagrams (stick/*.stk)
 end to end, in each declared variant of their blocks
 (proposals/stick_blocks.md, "The harness"), until a block draws from its
 diagram (step 3):
@@ -141,6 +141,7 @@ GENERATORS = {
 SCHEMATICS = {
     "buck_stage": "buck_stage.buck_stage:buck_stage",
     "current_dac": "current_dac.current_dac:current_dac",
+    "current_mirror": "current_mirror.current_mirror:current_mirror",
     "mirror_bank": "mirror_bank.mirror_bank:mirror_bank",
     "power_switch": "power_switch.power_switch:power_switch",
 }

@@ -26,10 +26,10 @@ Normal `bazel test //...` checks the nominal block and the five
 [declared variants](../README.md#variants) through the standard block tests on
 both PDKs: DRC, LVS, matching, parasitics, the schematic/post-layout spec and
 geometry goldens. The variants state theirs in `parameters` in `BUILD.bazel`.
-Odd-finger gate bars, invalid output splits, picture expansion, editing and
-renaming regressions, and an M3 variant of the picture over this block's
-schematic and placement with its DRC/LVS and golden, are framework tests in
-`framework_tests`.
+Odd-finger gate bars, invalid output splits, a pin on another net, renamed
+labels drawing the same cell, and an M3 variant of the stick diagram over this
+block's schematic and placement with its DRC/LVS and golden, are framework tests
+in `framework_tests`.
 
 ## Construction and support boundary
 
@@ -48,9 +48,9 @@ and large enough for contacts. Native row validation reports invalid sizes;
 `(fingers=1, ratio=1)` is a tested example of an invalid split.
 
 The default has no dummies. `framework_tests/current_mirror_case.py` draws the
-block's layout, and its picture with the output on M3 over the block's
-placement, as specimens of the routing; the M3 variant has physical checks, not
-the electrical qualification of the M2 default.
+block's layout, and its stick diagram with the output on M3, changed in memory,
+over the block's placement, as specimens of the routing; the M3 variant has
+physical checks, not the electrical qualification of the M2 default.
 
 ## Qualified points and boundary probes
 

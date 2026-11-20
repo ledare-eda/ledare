@@ -17,7 +17,7 @@ can mix the ways to draw:
 
 |  | For | How |
 | -- | -- | -- |
-| A stick diagram, which the block's BUILD names, `layout = "<block>.stk"` | The rows and routing of a leaf block, in a text that people and agents read and write, with no Python of the block's | The diagram ([stick_format.md](stick_format.md)) declares the rows and the routing; the framework's build actions place, expand, lower and finish it ([Drawing a block from its stick diagram](#drawing-a-block-from-its-stick-diagram)). Ledare's fixture, the mirror bank, the current DAC and the power switch draw so; diagrams replace the pictures as the blocks are ported ([proposals/stick_blocks.md](proposals/stick_blocks.md)) |
+| A stick diagram, which the block's BUILD names, `layout = "<block>.stk"` | The rows and routing of a leaf block, in a text that people and agents read and write, with no Python of the block's | The diagram ([stick_format.md](stick_format.md)) declares the rows and the routing; the framework's build actions place, expand, lower and finish it ([Drawing a block from its stick diagram](#drawing-a-block-from-its-stick-diagram)). Ledare's fixture, the mirror bank, the current DAC, the power switch and the current mirror draw so; diagrams replace the pictures as the blocks are ported ([proposals/stick_blocks.md](proposals/stick_blocks.md)) |
 | `layout.place_rows` or `place_frames`, then a picture's `parse`, `expand` and `draw` | Transistors: amplifiers, comparators, mirrors, logic-like cells; and resistors and capacitors among them, or alone | Rows placed from named declarations ([Rows](#rows)), with explicit orientations, and gaps normally `auto`, which the lowering widens to the room that the routing needs ([routing.md](routing.md#native-transistor-rows)); rows of resistors and of a capacitor among them (`resistors("R1 \| R2", name="loads")`, `capacitors("CC", name="cc", contacts="left")`); frames of such rows side by side, aligned at their top or bottom rows or at named rows' rails, the gaps between them `auto` too unless stated (`frame`, [routing.md](routing.md#frames-side-by-side)); the picture states the routing, which the lowering sizes and places ([pictures.md](pictures.md)) |
 | A procedural layout, which the block's BUILD names, `layout = "<block>_layout.star"` | The rows and routing of a leaf block that a diagram can't state, as routes that the sizes choose between, with no Python of the block's | A Starlark script ([procedural_layouts.md](procedural_layouts.md)) declares the rows with Stick's words, places them, reads them and the PDK's rules, and states the routing IR; the framework's build actions evaluate it and draw it as they draw a diagram's. Ledare's fixture (`//ledare/tests/script_layout_test:drawn`) draws so |
 | `Design` calls ([routing.md](routing.md)) | Routing that a picture can't state | Typed wires, vias, paths and orders on placed terminals, lowered alike |
@@ -137,10 +137,12 @@ bazel run //blocks/mirror_bank:mirror_bank_stick_edit -- --in-place merge t_a t_
 transistor below its tap, with a variant, a Python parent that places it, and a
 sweep; the mirror bank (`blocks/mirror_bank/mirror_bank.stk`) is the first real
 block drawn so, the current DAC (`blocks/current_dac/current_dac.stk`) the
-second, the buck stage (`blocks/buck_stage/buck_stage.stk`) draws its guard
-rings so, a second one on gf180mcuD where its parameters ask, and the power
-switch (`blocks/power_switch/power_switch.stk`) its substrate's tie, a rail of a
-ground port that no transistor's bulk is.
+second, the current mirror (`blocks/current_mirror/current_mirror.stk`) the
+first whose diagram was written at its port, and the buck stage
+(`blocks/buck_stage/buck_stage.stk`) draws its guard rings so, a second one on
+gf180mcuD where its parameters ask, and the power switch
+(`blocks/power_switch/power_switch.stk`) its substrate's tie, a rail of a ground
+port that no transistor's bulk is.
 
 ## Rows
 

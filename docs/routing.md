@@ -213,17 +213,16 @@ d.order("output_channel", "bottom_to_top", [ground_bound, output.spine, device_b
 # layout.apply(drawn.routed)
 ```
 
-The [current-mirror block](../blocks/current_mirror/current_mirror_layout.py)
-uses native rows and M1/M2 routing drawn from its
-[picture](../blocks/current_mirror/current_mirror_layout.py) as its default,
-without private Layout access or automatic routing. Its
+The [current-mirror block](../blocks/current_mirror/current_mirror.stk) uses
+native rows and M1/M2 routing drawn from its stick diagram, without private
+Layout access or automatic routing. Its
 [qualification](../blocks/current_mirror/qualification/README.md) documents the
 tested parameter points and their layout and electrical measurements. The
 framework's [mirror specimens](../framework_tests/current_mirror_case.py), in
 `framework_tests` with the other tests of Ledare that use real blocks, draw the
-block's own layout and, over its schematic and placement, a picture of their own
-with an M3 collector, whose DRC/LVS and geometry golden they check on both PDKs.
-The M3 variant does not extend the block's electrical qualification.
+block's own layout and, over its schematic and placement, its diagram with an M3
+collector, changed in memory, whose DRC/LVS and geometry golden they check on
+both PDKs. The M3 variant does not extend the block's electrical qualification.
 
 The [OTA's picture](../blocks/ota/ota_layout.py) adds native bundles, collectors
 and partially reflected groups, with its M3 trunk the output. It is the layout
