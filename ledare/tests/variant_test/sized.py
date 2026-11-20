@@ -6,6 +6,7 @@ from __future__ import annotations
 from ledare.layout.layout import Layout, layout, row, single_cuts, tap
 from ledare.layout.routing.pictures import draw, expand, parse
 from ledare.pdk.pdk import Pdk
+from ledare.schematic.intents import Aggressor, Sensitive
 from ledare.schematic.schematic import Netlist, generator, ground, inout, inp
 from ledare.tests.variant_test.sized_pb2 import SizedParameters
 
@@ -34,6 +35,10 @@ bottom                ↓     ↓
 def sized(p: SizedParameters, pdk: Pdk, netlist: Netlist) -> None:
     nmos = pdk.device_class("core").nmos(w=p.w, l=p.l, fingers=p.fingers)
     netlist.add("M1", nmos, d="d", g="g", s="s", b="s")
+    # The gate's wiring, and the drain's beside it, whose coupling the
+    # spec holds to a limit of its use's, 0 where the use asks for what
+    # only the schematic meets (sized.spec, `schematic_only`).
+    netlist.add_intents(Sensitive("g"), Aggressor("d"))
 
 
 @layout(schematic=sized)

@@ -1,6 +1,7 @@
 """Analysis tests of a spec check: its reports and its simulations, which
-rules build from the block's LedareBlockInfo; and of the symmetry test's
-simulations, which `spec_simulations_test` tests too."""
+rules build from the block's LedareBlockInfo, of a Python spec and of a spec
+of data, the runner's; and of the symmetry test's simulations, which
+`spec_simulations_test` tests too."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ledare/spec:simulation.bzl", "SimulationsInfo")
@@ -13,6 +14,39 @@ def _absent(env, target, action, flags):
     for flag in flags:
         found = [argument for argument in action.argv if argument.startswith(flag + "=")]
         asserts.equals(env, [], found, "%s's %s has no %s" % (target.label, action.mnemonic, flag))
+
+def _passed(argv, lead, path):
+    """The arguments of `argv` that pass the file at `path`, a short path,
+    after `lead`, a flag's `=` and any prefix included: by its path in the
+    execution root, a source file's, or under bazel-out."""
+    return [
+        argument
+        for argument in argv
+        if argument == lead + path or (argument.startswith(lead + "bazel-out/") and argument.endswith("/" + path))
+    ]
+
+def _reads(env, target, action, flag, path):
+    """Asserts that `action` reads the file at `path`, a short path, and
+    passes it once as `flag`."""
+    inputs = [file.short_path for file in action.inputs.to_list()]
+    asserts.true(env, path in inputs, "%s's %s reads %s" % (target.label, action.mnemonic, path))
+    asserts.equals(env, 1, len(_passed(action.argv, flag + "=", path)), "%s's %s passes %s as %s" % (target.label, action.mnemonic, path, flag))
+
+def _reads_hooks(env, target, action, path):
+    """Asserts that `action`, of a block whose spec is data, reads its
+    hooks' file, at `path`, a short path, and passes it as the spec,
+    `--spec=ledare.spec.data_spec:<its path>` (block_info.bzl,
+    `spec_arguments`)."""
+    inputs = [file.short_path for file in action.inputs.to_list()]
+    asserts.true(env, path in inputs, "%s's %s reads %s" % (target.label, action.mnemonic, path))
+    asserts.equals(env, 1, len(_passed(action.argv, "--spec=ledare.spec.data_spec:", path)), "%s's %s passes %s as its spec" % (target.label, action.mnemonic, path))
+
+def _one(env, target, actions, mnemonic):
+    """The one action of `actions` of `mnemonic`, or None, asserting that
+    there is one."""
+    found = [action for action in actions if action.mnemonic == mnemonic]
+    asserts.equals(env, 1, len(found), "%s has one %s" % (target.label, mnemonic))
+    return found[0] if len(found) == 1 else None
 
 def _spec_report_test_impl(ctx):
     env = analysistest.begin(ctx)
@@ -46,12 +80,7 @@ def _spec_report_test_impl(ctx):
         for entry in ctx.attr.files:
             flag, _, path = entry.partition("=")
             asserts.true(env, path in inputs, "%s checks with %s" % (target.label, path))
-            passed = [
-                argument
-                for argument in action.argv
-                if argument == flag + "=" + path or (argument.startswith(flag + "=bazel-out/") and argument.endswith("/" + path))
-            ]
-            asserts.equals(env, 1, len(passed), "%s passes %s as %s" % (target.label, path, flag))
+            asserts.equals(env, 1, len(_passed(action.argv, flag + "=", path)), "%s passes %s as %s" % (target.label, path, flag))
     return analysistest.end(env)
 
 # Tests that `target_under_test`, a spec check's `<check>_report`, checks
@@ -99,32 +128,141 @@ def _spec_simulations_test_impl(ctx):
         for argument in ctx.attr.arguments:
             asserts.true(env, argument in plan.argv, "%s plans with %s" % (target.label, argument))
         _absent(env, target, plan, ctx.attr.absent)
-        inputs = [file.short_path for file in plan.inputs.to_list()]
         for flag, path in ctx.attr.files.items():
-            asserts.true(env, path in inputs, "%s plans with %s" % (target.label, path))
-
-            # By its path in the execution root: a source file's, or under
-            # bazel-out.
-            passed = [
-                argument
-                for argument in plan.argv
-                if argument == flag + "=" + path or (argument.startswith(flag + "=bazel-out/") and argument.endswith("/" + path))
-            ]
-            asserts.equals(env, 1, len(passed), "%s passes %s as %s" % (target.label, path, flag))
+            _reads(env, target, plan, flag, path)
+        if ctx.attr.spec_hooks:
+            _reads_hooks(env, target, plan, ctx.attr.spec_hooks)
     return analysistest.end(env)
 
 # Tests that `target_under_test`, a pool of simulations (a spec check's
-# `<check>_simulations`, or the symmetry test's), plans in the stages
-# that its block's schedule gives, with `arguments` and `files`, a
-# dict from flag to the short path of the file that it names, and none of
-# the flags of `absent`.
+# `<check>_simulations` of a Python spec, or the symmetry test's), plans in
+# the stages that its block's schedule gives, with `arguments` and
+# `files`, a dict from flag to the short path of the file that it names,
+# and none of the flags of `absent`; of a block whose spec is data, with
+# the short path of its hooks' file, `spec_hooks`, as its spec.
 spec_simulations_test = analysistest.make(
     _spec_simulations_test_impl,
     attrs = {
         "absent": attr.string_list(),
         "arguments": attr.string_list(mandatory = True),
         "files": attr.string_dict(mandatory = True),
+        "spec_hooks": attr.string(),
         "stages": attr.int(default = 1),
+    },
+)
+
+def _runner_simulations_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    actions = analysistest.target_actions(env)
+    info = target[SimulationsInfo]
+
+    # What only Python builds of the block, from its provider, with
+    # `arguments` and `files`, and none of the flags of `absent`.
+    block = _one(env, target, actions, "LedareBlockUnderTest")
+    plan = _one(env, target, actions, "LedareRunnerPlan")
+    extract = _one(env, target, actions, "LedareRunnerExtract")
+    if not (block and plan and extract):
+        return analysistest.end(env)
+    for argument in ctx.attr.arguments:
+        asserts.true(env, argument in block.argv, "%s builds its block under test with %s" % (target.label, argument))
+    _absent(env, target, block, ctx.attr.absent)
+    for flag, path in ctx.attr.files.items():
+        _reads(env, target, block, flag, path)
+
+    # The runner plans from it, and from the bench, the spec and their
+    # descriptors, `data`, in the block's schedule's stages.
+    (built,) = block.outputs.to_list()
+    asserts.true(env, built in plan.inputs.to_list(), "%s plans from its block under test" % target.label)
+    asserts.true(env, "--block=" + built.path in plan.argv, "%s plans with --block=%s" % (target.label, built.short_path))
+    asserts.true(env, "--stages=%d" % ctx.attr.stages in plan.argv, "%s plans in %d stages" % (target.label, ctx.attr.stages))
+    for flag, path in ctx.attr.data.items():
+        _reads(env, target, plan, flag, path)
+
+    # A round per stage and one more, each gathered and merged, and each
+    # stage's results, of its sessions that simulate with the PDK's models
+    # and of those that simulate with the models that deal mismatch.
+    for mnemonic in ("LedarePlan", "LedareMerge"):
+        asserts.equals(env, ctx.attr.stages + 1, len([action for action in actions if action.mnemonic == mnemonic]), "%s's %s actions" % (target.label, mnemonic))
+    asserts.equals(env, ctx.attr.stages, len(info.results))
+    asserts.equals(env, ctx.attr.stages, len(info.mismatch_results))
+
+    # A search advances between the stages, where the spec measures; where
+    # it measures nothing, its planning writes their mark, and no type
+    # answers a call.
+    advances = [action for action in actions if action.mnemonic == "LedareRunnerAdvance"]
+    asserts.equals(env, ctx.attr.stages if ctx.attr.measures else 0, len(advances), "%s's advances" % target.label)
+    if not ctx.attr.measures:
+        asserts.equals(env, [], [action.mnemonic for action in actions if action.mnemonic == "LedareMeasurementCalls"])
+        asserts.equals(env, 1, len([argument for argument in plan.argv if argument.startswith("--checked=")]), "%s's planning writes the mark" % target.label)
+
+    # Each call's extraction reads every stage's results, of the sessions
+    # that simulate with either models, by their flags.
+    inputs = extract.inputs.to_list()
+    for flag, results in (("--results", info.results), ("--mismatch-results", info.mismatch_results)):
+        for result in results:
+            asserts.true(env, flag + "=" + result.path in extract.argv, "%s extracts with %s %s" % (target.label, flag, result.short_path))
+            asserts.true(env, result in inputs, "%s's extraction reads %s" % (target.label, result.short_path))
+    return analysistest.end(env)
+
+# Tests that `target_under_test`, the pool of a spec check of a spec of
+# data, the runner's (ledare/spec/simulation.bzl, `_runner_pool`), builds
+# its block under test with `arguments` and `files`, a dict from flag to
+# the short path of the file that it names, and none of the flags of
+# `absent`; plans from it and from `data`, the same of the bench, the spec
+# and their descriptors, in `stages`; advances between them where the spec
+# `measures`; and extracts every stage's results.
+spec_runner_simulations_test = analysistest.make(
+    _runner_simulations_test_impl,
+    attrs = {
+        "absent": attr.string_list(),
+        "arguments": attr.string_list(mandatory = True),
+        "data": attr.string_dict(mandatory = True),
+        "files": attr.string_dict(mandatory = True),
+        "measures": attr.bool(default = False),
+        "stages": attr.int(default = 1),
+    },
+)
+
+def _runner_report_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    actions = [action for action in analysistest.target_actions(env) if action.mnemonic == "LedareRunnerReport"]
+    reports = target[DefaultInfo].files.to_list()
+
+    # An action per shard, each writing its report, which are the target's
+    # files, which the test reads.
+    asserts.equals(env, ctx.attr.shards, len(actions))
+    asserts.equals(env, ctx.attr.shards, len(reports))
+    for index, action in enumerate(actions):
+        outputs = action.outputs.to_list()
+        asserts.equals(env, 1, len(outputs))
+        asserts.true(env, outputs[0] in reports, "%s's shard %d writes one of its reports" % (target.label, index))
+        for argument in ctx.attr.arguments + [
+            "--shard-index=%d" % index,
+            "--shard-count=%d" % ctx.attr.shards,
+            "--out=" + outputs[0].path,
+        ]:
+            asserts.true(env, argument in action.argv, "%s reports with %s" % (target.label, argument))
+        _absent(env, target, action, ctx.attr.absent)
+        for entry in ctx.attr.files:
+            flag, _, path = entry.partition("=")
+            _reads(env, target, action, flag, path)
+    return analysistest.end(env)
+
+# Tests that `target_under_test`, a spec check's `<check>_report` of a spec
+# of data, reports in `shards` actions of the runner, each with `arguments`
+# and the files of `files` ("<flag>=<short path>", in any order: its block
+# under test, the pool's plan, results and extractions, the bench, the spec
+# and their descriptors), and none of the flags of `absent`, and writing its
+# report.
+spec_runner_report_test = analysistest.make(
+    _runner_report_test_impl,
+    attrs = {
+        "absent": attr.string_list(),
+        "arguments": attr.string_list(mandatory = True),
+        "files": attr.string_list(mandatory = True),
+        "shards": attr.int(default = 1),
     },
 )
 

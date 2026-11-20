@@ -1,0 +1,14 @@
+spec(
+    no_dc_state = "a test block, which no bench biases",
+    no_activity = "a test block, which no bench drives",
+    tests = {
+        "area": test(
+            expect = [between(layout().area, q("1e-12 m^2"), q("1000e-12 m^2"), label = "area")],
+            doc = """
+                The cell of the pair and its taps; the bounds are loose, as what is tested is that
+                the layout is drawn at all. Its ports, a, b, g and s, are held by its layout
+                golden's pins and its LVS check.
+            """,
+        ),
+    },
+)

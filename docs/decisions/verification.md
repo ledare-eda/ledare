@@ -928,16 +928,16 @@ aren't judged. The test before layout takes no entries. So the block's other
 requirements stay checked, and its qualification table, rendered, shows the
 shortfall as it fails. A listed shortfall marks the block unfinished ("A block
 that lists what a foundry or its use rejects is unfinished, ...").
-ledare/tests/known_failure_test's unfinished block, whose spec asks on gf180mcuD
-for what only the schematic meets, lists it there, and
-ledare/tests/variant_test/elsewhere's `sized_unfinished`, a variant whose use
-asks for it, lists it as its own. *Rejected:* `known_postlayout_failures`, a
-reason by PDK that tagged the post-layout test manual, and the table's check
-with it (every other requirement on the PDK went unchecked until the failure was
-fixed, and the entry couldn't go stale, as it named no expectation;
-proposals/done/signoff.md, decision 1); an entry by condition (a spec's
-conditions are its to change, and the table names an expectation's row over all
-of them).
+ledare/tests/known_failure_test's unfinished block, whose use on gf180mcuD asks
+for what only the schematic meets, no coupling into its gate's wiring, lists it
+there, and ledare/tests/variant_test/elsewhere's `sized_unfinished`, a variant
+whose use asks for it, lists it as its own. *Rejected:*
+`known_postlayout_failures`, a reason by PDK that tagged the post-layout test
+manual, and the table's check with it (every other requirement on the PDK went
+unchecked until the failure was fixed, and the entry couldn't go stale, as it
+named no expectation; proposals/done/signoff.md, decision 1); an entry by
+condition (a spec's conditions are its to change, and the table names an
+expectation's row over all of them).
 
 **Retained extracted-circuit experiments share provenance and measurements.**
 The DAC and StrongARM characterization tools use `extracted.from_files` to bind

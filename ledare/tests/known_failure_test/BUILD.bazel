@@ -4,10 +4,11 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "gds_test", "layout_action_test")
-load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule")
+load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule", "spec_of_data")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
-load("//ledare:spec_check_test.bzl", "spec_report_test", "spec_simulations_test")
+load("//ledare:spec_check_test.bzl", "spec_runner_report_test", "spec_runner_simulations_test", "spec_simulations_test")
 load("//ledare/layout:layout.bzl", "block_layout", "layout_gds")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/spec:simulation.bzl", "spec_simulations", "symmetry_simulations")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
 load(":known_failure_test.bzl", "fails_to_build_test", "violations")
@@ -120,15 +121,27 @@ _SINGLE_CUT_DECLINES = {
         }},
     },
     "unfinished": {
-        "gf180mcuD": {"redundant_cuts": {
-            "b: contact": {
-                "at_most": 2,
-                "why": "the least NMOS's source and drain hold one cut each",
+        "gf180mcuD": {
+            # Its source, at its row's end, which no tap butts.
+            "butted_taps": {"M1": _UNBUTTED["M1"]},
+            "redundant_cuts": {
+                "b: contact": {
+                    "at_most": 1,
+                    "why": "the least NMOS's source and drain hold one cut each",
+                },
+                "d: contact": {
+                    "at_most": 1,
+                    "why": "the least NMOS's source and drain hold one cut each",
+                },
             },
-        }},
+        },
         "sky130A": {"redundant_cuts": {
             "b: mcon": {
-                "at_most": 2,
+                "at_most": 1,
+                "why": "the least NMOS's source and drain hold one cut each",
+            },
+            "d: mcon": {
+                "at_most": 1,
                 "why": "the least NMOS's source and drain hold one cut each",
             },
         }},
@@ -143,7 +156,11 @@ _NOTHING_TO_READ = "a test block, which no bench biases or drives: its spec decl
 proto_library(
     name = "unfinished_proto",
     srcs = ["unfinished.proto"],
-    deps = ["//ledare:units_proto"],
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare:units_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
 )
 
 py_proto_library(
@@ -177,7 +194,6 @@ ledare_block(
     name = "unfinished",
     srcs = [
         "unfinished.py",
-        "unfinished_spec.py",
     ],
     generator = "unfinished:unfinished",
     guideline_declines = _SINGLE_CUT_DECLINES["unfinished"],
@@ -194,7 +210,6 @@ ledare_block(
             "antenna": {"um": 300},
             "l": {"um": 0.28},
             "latch_up": {"um": 8},
-            "schematic_only": True,
             "stub": {"nm": 220},
             "w": {"um": 0.36},
         },
@@ -204,7 +219,27 @@ ledare_block(
             "w": {"um": 0.42},
         },
     },
-    spec = "unfinished_spec:UnfinishedSpec",
+    # What only the schematic meets on gf180mcuD, no coupling into the gate,
+    # which the spec after layout falls short of there; on sky130A, more
+    # than the gate's wiring couples into it, a few aF.
+    requirements = {
+        "gf180mcuD": {"max_gate_coupling": {
+            "unit": "F",
+            "value": 0,
+        }},
+        "sky130A": {"max_gate_coupling": {
+            "unit": "F",
+            "value": 1e-12,
+        }},
+    },
+    spec = spec_of_data(
+        bench = "unfinished.bench",
+        descriptors = ":unfinished_descriptors",
+        parameters_type = "ledare.tests.known_failure_test.UnfinishedParameters",
+        requirements_type = "ledare.tests.known_failure_test.UnfinishedRequirements",
+        spec = "unfinished.spec",
+        types = [],
+    ),
     unchecked = {
         "electromigration": _NOTHING_TO_READ,
         "hot_carriers": _NOTHING_TO_READ,
@@ -267,7 +302,6 @@ ledare_block(
     name = "mismatched",
     srcs = [
         "mismatched.py",
-        "mismatched_spec.py",
     ],
     generator = "mismatched:mismatched",
     guideline_declines = {
@@ -284,7 +318,14 @@ ledare_block(
     }},
     layout_py = "mismatched:mismatched_layout",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
-    spec = "mismatched_spec:MismatchedSpec",
+    spec = spec_of_data(
+        bench = "mismatched.bench",
+        descriptors = ":mismatched_descriptors",
+        parameters_type = "ledare.NoParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "mismatched.spec",
+        types = [],
+    ),
     # Its electromigration, voltage, hot carrier and poly tests report them
     # as unchecked, and its symmetry test its drops, each with its reason as
     # written (mismatched_electromigration_arguments_test,
@@ -390,7 +431,6 @@ ledare_block(
     name = "mismatched_parent",
     srcs = [
         "mismatched_parent.py",
-        "mismatched_parent_spec.py",
     ],
     children = {"mismatched": ":mismatched"},
     generator = "mismatched_parent:mismatched_parent",
@@ -401,7 +441,14 @@ ledare_block(
     layout_py = "mismatched_parent:mismatched_parent_layout",
     # None of its own: its child's are all its parameters.
     parameters = {"gf180mcuD": {}},
-    spec = "mismatched_parent_spec:MismatchedParentSpec",
+    spec = spec_of_data(
+        bench = "mismatched_parent.bench",
+        descriptors = ":mismatched_parent_descriptors",
+        parameters_type = "ledare.tests.known_failure_test.MismatchedParentParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "mismatched_parent.spec",
+        types = [],
+    ),
     unchecked = {
         "electromigration": _NOTHING_TO_READ,
         "hot_carriers": _NOTHING_TO_READ,
@@ -446,9 +493,9 @@ block_info_test(
     sources = [
         "ledare/tests/known_failure_test/mismatched.py",
         "ledare/tests/known_failure_test/mismatched_parent.py",
-        "ledare/tests/known_failure_test/mismatched_parent_spec.py",
     ],
-    spec = "ledare.tests.known_failure_test.mismatched_parent_spec:MismatchedParentSpec",
+    # Its spec of data's hooks.
+    spec = "ledare.spec.data_spec:_main/ledare/tests/known_failure_test/mismatched_parent_hooks_spec.binpb",
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":mismatched_parent",
     unchecked = {
@@ -481,9 +528,9 @@ block_info_test(
     simulations = json.encode(simulation_schedule()),
     sources = [
         "ledare/tests/known_failure_test/unfinished.py",
-        "ledare/tests/known_failure_test/unfinished_spec.py",
     ],
-    spec = "ledare.tests.known_failure_test.unfinished_spec:UnfinishedSpec",
+    # Its spec of data's hooks.
+    spec = "ledare.spec.data_spec:_main/ledare/tests/known_failure_test/unfinished_hooks_spec.binpb",
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":unfinished_library",
     unchecked = {
@@ -527,57 +574,87 @@ gds_test(
 )
 
 # A spec check's reports and simulations, which its rules build from the
-# block's LedareBlockInfo: before layout, of a block that lists shortfalls,
-# and after it, of the unfinished block, whose provider comes from its
-# library but whose checks name `name`.
-spec_report_test(
-    name = "mismatched_spec_report_test",
+# block's LedareBlockInfo, of a spec of data, the runner's: before layout,
+# of a block that lists shortfalls, and after it, of the unfinished block,
+# whose provider comes from its library but whose checks name `name`.
+spec_runner_simulations_test(
+    name = "mismatched_spec_simulations_test",
+    absent = [
+        "--extracted",
+        "--lvs",
+    ],
     arguments = [
         "--generator=ledare.tests.known_failure_test.mismatched:mismatched",
-        "--spec=ledare.tests.known_failure_test.mismatched_spec:MismatchedSpec",
         "--pdk=gf180mcuD",
         "--block=//ledare/tests/known_failure_test:mismatched",
+        "--requirements-type=ledare.NoRequirements",
+    ],
+    data = {
+        "--bench": "ledare/tests/known_failure_test/mismatched.bench",
+        "--descriptors": "ledare/tests/known_failure_test/mismatched_descriptors.binpb",
+        "--spec": "ledare/tests/known_failure_test/mismatched.spec",
+    },
+    files = {
+        "--cells": "ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb",
+        "--parameters-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
+        "--requirements-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_requirements.txtpb",
+    },
+    target_under_test = ":mismatched_gf180mcuD_simulations",
+)
+
+spec_runner_report_test(
+    name = "mismatched_spec_report_test",
+    arguments = [
+        "report",
+        "--parameters-type=ledare.NoParameters",
+        "--requirements-type=ledare.NoRequirements",
     ],
     files = [
-        "--cells=ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb",
-        "--parameters-file=ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
-        "--requirements-file=ledare/tests/known_failure_test/mismatched_gf180mcuD_requirements.txtpb",
-        "--simulation-manifest=ledare/tests/known_failure_test/mismatched_gf180mcuD_simulations/stage_1.binpb",
-        "--simulation-mismatch-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_simulations/mismatch_results_0",
-        "--simulation-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_simulations/results_0",
+        "--bench=ledare/tests/known_failure_test/mismatched.bench",
+        "--block=ledare/tests/known_failure_test/mismatched_gf180mcuD_simulations/block_under_test.binpb",
+        "--descriptors=ledare/tests/known_failure_test/mismatched_descriptors.binpb",
+        "--extracted=ledare/tests/known_failure_test/mismatched_gf180mcuD_simulations/extracted.binpb",
+        "--mismatch-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_simulations/mismatch_results_0",
+        "--plan=ledare/tests/known_failure_test/mismatched_gf180mcuD_simulations/stage_1.binpb",
+        "--results=ledare/tests/known_failure_test/mismatched_gf180mcuD_simulations/results_0",
+        "--spec=ledare/tests/known_failure_test/mismatched.spec",
     ],
     target_under_test = ":mismatched_gf180mcuD_report",
 )
 
-spec_report_test(
+spec_runner_report_test(
     name = "unfinished_postlayout_spec_report_test",
     arguments = [
-        "--generator=ledare.tests.known_failure_test.unfinished:unfinished",
-        "--spec=ledare.tests.known_failure_test.unfinished_spec:UnfinishedSpec",
-        "--pdk=gf180mcuD",
-        "--block=//ledare/tests/known_failure_test:unfinished",
+        "report",
+        "--parameters-type=ledare.tests.known_failure_test.UnfinishedParameters",
+        "--requirements-type=ledare.tests.known_failure_test.UnfinishedRequirements",
     ],
     files = [
-        "--cells=ledare/tests/known_failure_test/unfinished_gf180mcuD_cells.binpb",
-        "--extracted=ledare/tests/known_failure_test/unfinished_gf180mcuD_extracted.spice",
-        "--lvs=ledare/tests/known_failure_test/unfinished_gf180mcuD_lvs_report.binpb",
-        "--parameters-file=ledare/tests/known_failure_test/unfinished_gf180mcuD_parameters.txtpb",
-        "--requirements-file=ledare/tests/known_failure_test/unfinished_gf180mcuD_requirements.txtpb",
-        "--simulation-manifest=ledare/tests/known_failure_test/unfinished_gf180mcuD_postlayout_simulations/stage_1.binpb",
-        "--simulation-mismatch-results=ledare/tests/known_failure_test/unfinished_gf180mcuD_postlayout_simulations/mismatch_results_0",
-        "--simulation-results=ledare/tests/known_failure_test/unfinished_gf180mcuD_postlayout_simulations/results_0",
+        "--bench=ledare/tests/known_failure_test/unfinished.bench",
+        "--block=ledare/tests/known_failure_test/unfinished_gf180mcuD_postlayout_simulations/block_under_test.binpb",
+        "--descriptors=ledare/tests/known_failure_test/unfinished_descriptors.binpb",
+        "--extracted=ledare/tests/known_failure_test/unfinished_gf180mcuD_postlayout_simulations/extracted.binpb",
+        "--mismatch-results=ledare/tests/known_failure_test/unfinished_gf180mcuD_postlayout_simulations/mismatch_results_0",
+        "--plan=ledare/tests/known_failure_test/unfinished_gf180mcuD_postlayout_simulations/stage_1.binpb",
+        "--results=ledare/tests/known_failure_test/unfinished_gf180mcuD_postlayout_simulations/results_0",
+        "--spec=ledare/tests/known_failure_test/unfinished.spec",
     ],
     target_under_test = ":unfinished_gf180mcuD_postlayout_report",
 )
 
-spec_simulations_test(
+spec_runner_simulations_test(
     name = "unfinished_postlayout_spec_simulations_test",
     arguments = [
         "--generator=ledare.tests.known_failure_test.unfinished:unfinished",
-        "--spec=ledare.tests.known_failure_test.unfinished_spec:UnfinishedSpec",
         "--pdk=gf180mcuD",
         "--block=//ledare/tests/known_failure_test:unfinished",
+        "--requirements-type=ledare.tests.known_failure_test.UnfinishedRequirements",
     ],
+    data = {
+        "--bench": "ledare/tests/known_failure_test/unfinished.bench",
+        "--descriptors": "ledare/tests/known_failure_test/unfinished_descriptors.binpb",
+        "--spec": "ledare/tests/known_failure_test/unfinished.spec",
+    },
     files = {
         "--cells": "ledare/tests/known_failure_test/unfinished_gf180mcuD_cells.binpb",
         "--extracted": "ledare/tests/known_failure_test/unfinished_gf180mcuD_extracted.spice",
@@ -897,6 +974,9 @@ check_arguments_test(
         for check, items in sorted(_UNFINISHED.items())
         for item, entry in items.items()
     ] + [
+        # Its guideline declines, by check, after its known violations.
+        "--known=butted_taps|M1||" + _UNBUTTED["M1"]["why"],
+    ] + [
         "--known=redundant_cuts|%s|%s|%s" % (
             item,
             entry["at_most"],
@@ -974,7 +1054,6 @@ spec_simulations_test(
         "symmetry-plan",
         "--pdk=gf180mcuD",
         "--generator=ledare.tests.known_failure_test.mismatched:mismatched",
-        "--spec=ledare.tests.known_failure_test.mismatched_spec:MismatchedSpec",
     ],
     files = {
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
@@ -982,6 +1061,7 @@ spec_simulations_test(
         "--parameters-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
         "--requirements-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_requirements.txtpb",
     },
+    spec_hooks = "ledare/tests/known_failure_test/mismatched_hooks_spec.binpb",
     stages = 3,
     target_under_test = ":mismatched_gf180mcuD_symmetry_simulations",
 )
@@ -999,7 +1079,6 @@ layout_action_test(
         "symmetry-report",
         "--pdk=gf180mcuD",
         "--generator=ledare.tests.known_failure_test.mismatched:mismatched",
-        "--spec=ledare.tests.known_failure_test.mismatched_spec:MismatchedSpec",
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/tests/known_failure_test/mismatched_gf180mcuD_symmetry_plan_tool",
@@ -1020,6 +1099,7 @@ layout_action_test(
     },
     mnemonic = "LedareSymmetryReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_symmetry_report.binpb"},
+    spec_hooks = "ledare/tests/known_failure_test/mismatched_hooks_spec.binpb",
     target_under_test = ":mismatched_gf180mcuD_symmetry_report",
 )
 
@@ -1093,13 +1173,13 @@ spec_simulations_test(
         "--pdk=gf180mcuD",
         "--block=//ledare/tests/known_failure_test:mismatched",
         "--generator=ledare.tests.known_failure_test.mismatched:mismatched",
-        "--spec=ledare.tests.known_failure_test.mismatched_spec:MismatchedSpec",
     ],
     files = {
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
         "--parameters-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
         "--requirements-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_requirements.txtpb",
     },
+    spec_hooks = "ledare/tests/known_failure_test/mismatched_hooks_spec.binpb",
     stages = 2,
     target_under_test = ":mismatched_gf180mcuD_electromigration_simulations",
 )
@@ -1119,7 +1199,6 @@ layout_action_test(
         "--pdk=gf180mcuD",
         "--block=//ledare/tests/known_failure_test:mismatched",
         "--generator=ledare.tests.known_failure_test.mismatched:mismatched",
-        "--spec=ledare.tests.known_failure_test.mismatched_spec:MismatchedSpec",
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_plan_tool",
@@ -1138,6 +1217,7 @@ layout_action_test(
     },
     mnemonic = "LedareElectromigrationReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_report.binpb"},
+    spec_hooks = "ledare/tests/known_failure_test/mismatched_hooks_spec.binpb",
     target_under_test = ":mismatched_gf180mcuD_electromigration_report",
 )
 
@@ -1169,7 +1249,6 @@ layout_action_test(
         "--pdk=gf180mcuD",
         "--block=//ledare/tests/known_failure_test:mismatched",
         "--generator=ledare.tests.known_failure_test.mismatched:mismatched",
-        "--spec=ledare.tests.known_failure_test.mismatched_spec:MismatchedSpec",
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/tests/known_failure_test/mismatched_gf180mcuD_voltages_tool",
@@ -1187,6 +1266,7 @@ layout_action_test(
     },
     mnemonic = "LedareVoltagesReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_voltages_report.binpb"},
+    spec_hooks = "ledare/tests/known_failure_test/mismatched_hooks_spec.binpb",
     target_under_test = ":mismatched_gf180mcuD_voltages_report",
 )
 
@@ -1261,7 +1341,6 @@ layout_action_test(
         "--pdk=gf180mcuD",
         "--block=//ledare/tests/known_failure_test:mismatched",
         "--generator=ledare.tests.known_failure_test.mismatched:mismatched",
-        "--spec=ledare.tests.known_failure_test.mismatched_spec:MismatchedSpec",
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/tests/known_failure_test/mismatched_gf180mcuD_resistor_currents_tool",
@@ -1279,6 +1358,7 @@ layout_action_test(
     },
     mnemonic = "LedareResistorCurrentsReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_resistor_currents_report.binpb"},
+    spec_hooks = "ledare/tests/known_failure_test/mismatched_hooks_spec.binpb",
     target_under_test = ":mismatched_gf180mcuD_resistor_currents_report",
 )
 
@@ -1293,7 +1373,6 @@ layout_action_test(
         "--pdk=gf180mcuD",
         "--block=//ledare/tests/known_failure_test:mismatched",
         "--generator=ledare.tests.known_failure_test.mismatched:mismatched",
-        "--spec=ledare.tests.known_failure_test.mismatched_spec:MismatchedSpec",
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/tests/known_failure_test/mismatched_gf180mcuD_high_voltage_wells_tool",
@@ -1312,6 +1391,7 @@ layout_action_test(
     },
     mnemonic = "LedareHighVoltageWellsReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_high_voltage_wells_report.binpb"},
+    spec_hooks = "ledare/tests/known_failure_test/mismatched_hooks_spec.binpb",
     target_under_test = ":mismatched_gf180mcuD_high_voltage_wells_report",
 )
 
@@ -1485,7 +1565,6 @@ layout_action_test(
         "--pdk=gf180mcuD",
         "--block=//ledare/tests/known_failure_test:mismatched",
         "--generator=ledare.tests.known_failure_test.mismatched:mismatched",
-        "--spec=ledare.tests.known_failure_test.mismatched_spec:MismatchedSpec",
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_plan_tool",
@@ -1504,6 +1583,7 @@ layout_action_test(
     },
     mnemonic = "LedareElectromigrationReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_overcurrents_report.binpb"},
+    spec_hooks = "ledare/tests/known_failure_test/mismatched_hooks_spec.binpb",
     target_under_test = ":mismatched_overcurrents_report",
 )
 
@@ -1578,7 +1658,6 @@ layout_action_test(
         "--pdk=gf180mcuD",
         "--block=//ledare/tests/known_failure_test:mismatched_parent",
         "--generator=ledare.tests.known_failure_test.mismatched_parent:mismatched_parent",
-        "--spec=ledare.tests.known_failure_test.mismatched_parent_spec:MismatchedParentSpec",
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_electromigration_plan_tool",
@@ -1592,6 +1671,7 @@ layout_action_test(
     },
     mnemonic = "LedareElectromigrationReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_parent_overcurrents_report.binpb"},
+    spec_hooks = "ledare/tests/known_failure_test/mismatched_parent_hooks_spec.binpb",
     target_under_test = ":mismatched_parent_overcurrents_report",
 )
 
@@ -1611,7 +1691,7 @@ layout_action_test(
         "report",
         "--layout=ledare.tests.known_failure_test.mismatched_parent:mismatched_parent_layout",
         "--pdk=gf180mcuD",
-        "--other=//ledare/tests/known_failure_test:mismatched|ledare.tests.known_failure_test.mismatched:mismatched|ledare.tests.known_failure_test.mismatched,ledare.tests.known_failure_test.mismatched_spec",
+        "--other=//ledare/tests/known_failure_test:mismatched|ledare.tests.known_failure_test.mismatched:mismatched|ledare.tests.known_failure_test.mismatched",
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_matching_tool",
@@ -1735,7 +1815,7 @@ check_arguments_test(
     arguments = [
         "--block=//ledare/tests/known_failure_test:unfinished",
         "--generator=ledare.tests.known_failure_test.unfinished:unfinished",
-        "--spec=ledare.tests.known_failure_test.unfinished_spec:UnfinishedSpec",
+        "--spec=ledare.spec.data_spec:_main/ledare/tests/known_failure_test/unfinished_data_spec.binpb",
         "--parameters-file=gf180mcuD=_main/ledare/tests/known_failure_test/unfinished_gf180mcuD_parameters.txtpb",
         "--parameters-file=sky130A=_main/ledare/tests/known_failure_test/unfinished_sky130A_parameters.txtpb",
         "--requirements-file=gf180mcuD=_main/ledare/tests/known_failure_test/unfinished_gf180mcuD_requirements.txtpb",
@@ -1937,12 +2017,12 @@ check_arguments_test(
         "--generator=ledare.tests.known_failure_test.mismatched_parent:mismatched_parent",
         "--pdk=gf180mcuD",
         "--parameters-file=_main/ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_parameters.txtpb",
-        "--spec=ledare.tests.known_failure_test.mismatched_parent_spec:MismatchedParentSpec",
+        "--spec=ledare.spec.data_spec:_main/ledare/tests/known_failure_test/mismatched_parent_hooks_spec.binpb",
         "--requirements-file=_main/ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_requirements.txtpb",
         "--unchecked=electromigration|" + _NOTHING_TO_READ,
         "--child=mismatched|//ledare/tests/known_failure_test:mismatched|ledare.tests.known_failure_test.mismatched:mismatched|_main/ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
-        "--child-use=mismatched|ledare.tests.known_failure_test.mismatched_spec:MismatchedSpec|",
-        "--other=//ledare/tests/known_failure_test:mismatched|ledare.tests.known_failure_test.mismatched:mismatched|ledare.tests.known_failure_test.mismatched,ledare.tests.known_failure_test.mismatched_spec",
+        "--child-use=mismatched|ledare.spec.data_spec:_main/ledare/tests/known_failure_test/mismatched_hooks_spec.binpb|",
+        "--other=//ledare/tests/known_failure_test:mismatched|ledare.tests.known_failure_test.mismatched:mismatched|ledare.tests.known_failure_test.mismatched",
     ],
     files = [
         "--child",
@@ -1963,11 +2043,11 @@ check_arguments_test(
     arguments = [
         "--block=//ledare/tests/known_failure_test:mismatched_parent",
         "--generator=ledare.tests.known_failure_test.mismatched_parent:mismatched_parent",
-        "--spec=ledare.tests.known_failure_test.mismatched_parent_spec:MismatchedParentSpec",
+        "--spec=ledare.spec.data_spec:_main/ledare/tests/known_failure_test/mismatched_parent_data_spec.binpb",
         "--parameters-file=gf180mcuD=_main/ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_parameters.txtpb",
         "--requirements-file=gf180mcuD=_main/ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_requirements.txtpb",
         "--child=gf180mcuD=mismatched|//ledare/tests/known_failure_test:mismatched|ledare.tests.known_failure_test.mismatched:mismatched|_main/ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
-        "--other=//ledare/tests/known_failure_test:mismatched|ledare.tests.known_failure_test.mismatched:mismatched|ledare.tests.known_failure_test.mismatched,ledare.tests.known_failure_test.mismatched_spec",
+        "--other=//ledare/tests/known_failure_test:mismatched|ledare.tests.known_failure_test.mismatched:mismatched|ledare.tests.known_failure_test.mismatched",
         "--child-layout=mismatched|ledare.tests.known_failure_test.mismatched:mismatched_layout",
         "--layout=ledare.tests.known_failure_test.mismatched_parent:mismatched_parent_layout",
         "--magic=+http_archive+magic/magic",
@@ -2054,12 +2134,12 @@ check_arguments_test(
         "--generator=ledare.tests.known_failure_test.mismatched_parent:mismatched_parent",
         "--pdk=gf180mcuD",
         "--parameters-file=_main/ledare/tests/known_failure_test/mismatched_parent_kept_gf180mcuD_parameters.txtpb",
-        "--spec=ledare.tests.known_failure_test.mismatched_parent_spec:MismatchedParentSpec",
+        "--spec=ledare.spec.data_spec:_main/ledare/tests/known_failure_test/mismatched_parent_hooks_spec.binpb",
         "--requirements-file=_main/ledare/tests/known_failure_test/mismatched_parent_kept_gf180mcuD_requirements.txtpb",
         "--unchecked=electromigration|" + _NOTHING_TO_READ,
         "--child=mismatched|//ledare/tests/known_failure_test:mismatched|ledare.tests.known_failure_test.mismatched:mismatched|_main/ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
-        "--child-use=mismatched|ledare.tests.known_failure_test.mismatched_spec:MismatchedSpec|",
-        "--other=//ledare/tests/known_failure_test:mismatched|ledare.tests.known_failure_test.mismatched:mismatched|ledare.tests.known_failure_test.mismatched,ledare.tests.known_failure_test.mismatched_spec",
+        "--child-use=mismatched|ledare.spec.data_spec:_main/ledare/tests/known_failure_test/mismatched_hooks_spec.binpb|",
+        "--other=//ledare/tests/known_failure_test:mismatched|ledare.tests.known_failure_test.mismatched:mismatched|ledare.tests.known_failure_test.mismatched",
     ],
     files = [
         "--child",
@@ -2235,4 +2315,36 @@ rendered_table_test(
     ],
     path = "ledare/tests/known_failure_test/mismatched_parent_signoff.md",
     table = ":mismatched_parent_signoff_table_launcher",
+)
+
+# The descriptors of unfinished's messages and the condition's, which its
+# spec of data is checked against (docs/bench_format.md).
+descriptor_set(
+    name = "unfinished_descriptors",
+    deps = [
+        ":unfinished_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# The descriptors of mismatched's messages and the condition's, which its
+# spec of data is checked against (docs/bench_format.md).
+descriptor_set(
+    name = "mismatched_descriptors",
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# The descriptors of mismatched_parent's messages and the condition's, which its
+# spec of data is checked against (docs/bench_format.md).
+descriptor_set(
+    name = "mismatched_parent_descriptors",
+    deps = [
+        ":mismatched_parent_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
 )

@@ -286,17 +286,17 @@ any decision in [decisions/](../decisions); git keeps this list's history.
   *Proposal:* a finger narrower than its contacts, its diffusion widened where
   they are (a dog bone).
 
-- **A spec can't measure the extraction without simulating** (!281). A fixture
-  of a listed post-layout shortfall needs an expectation that falls short after
-  layout alone, and the spec measures nothing of the extracted netlist without a
-  bench: `layout().area` and `layout().width` are the same before and after
-  layout, and `layout().coupling` reads extracted capacitances only between nets
-  that the schematic classifies. So the unfinished block and the variant
-  `sized_unfinished` ask whether the block under test is the extracted netlist
-  (`Block.schematic`), which tests the listing but no layout. *Proposal:*
-  `Spec.wiring_capacitance(net)`, a net's extracted capacitance to all others, 0
-  before layout, which a fixture, and a block's own estimate of a load, could
-  read.
+- **A spec reads no extracted capacitance but between nets that the schematic
+  classifies** (!281). Without a bench, a spec measures nothing of the extracted
+  netlist but `layout().coupling`, a sensitive net's coupling from each
+  aggressor: `layout().area` and `layout().width` are the same before and after
+  layout. So the fixtures of a listed post-layout shortfall, the unfinished
+  block and the variant `sized_unfinished`, classify their gate as sensitive and
+  their drain as an aggressor, and hold the gate's coupling to 0, which only the
+  schematic meets; the unfinished block's drain became a port of its own for it,
+  as no intent names a ground. *Proposal:* a net's extracted capacitance to all
+  others, 0 before layout, `layout().capacitance["net"]`, which a block's own
+  estimate of a load could read.
 
 - **A use's supplies are fractions of the core class's alone** (!282).
   `Lifetime.supply_scales` scales the nominal supply of the condition's

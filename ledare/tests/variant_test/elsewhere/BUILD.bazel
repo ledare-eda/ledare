@@ -144,7 +144,6 @@ layout_action_test(
     name = "sized_wide_requirements_test",
     absent = ["--exposed-by"],
     arguments = [
-        "--spec=ledare.tests.variant_test.sized_spec:SizedSpec",
         "--variant-of=//ledare/tests/variant_test:sized",
         "--source=//ledare/tests/variant_test/elsewhere:sized_wide on gf180mcuD",
         "--values={\"max_area\":{\"unit\":\"m^2\",\"value\":5e-11}}",
@@ -157,6 +156,8 @@ layout_action_test(
     },
     mnemonic = "LedareRequirements",
     outputs = {"--out": "ledare/tests/variant_test/elsewhere/sized_wide_gf180mcuD_requirements.txtpb"},
+    # The block's spec of data's hooks, which a variant takes from it.
+    spec_hooks = "ledare/tests/variant_test/sized_hooks_spec.binpb",
     target_under_test = ":sized_wide_gf180mcuD_requirements",
 )
 
@@ -180,9 +181,9 @@ block_info_test(
     simulations = json.encode(simulation_schedule(stages = 3)),
     sources = [
         "ledare/tests/variant_test/sized.py",
-        "ledare/tests/variant_test/sized_spec.py",
     ],
-    spec = "ledare.tests.variant_test.sized_spec:SizedSpec",
+    # The block's spec of data's hooks, which a variant takes from it.
+    spec = "ledare.spec.data_spec:_main/ledare/tests/variant_test/sized_hooks_spec.binpb",
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":sized_wide",
     unchecked = {
@@ -207,7 +208,10 @@ ledare_variant(
         "why": "a test of a variant's listed post-layout shortfall",
     }}}},
     parameters = {"gf180mcuD": {}},
-    requirements = {"gf180mcuD": {"schematic_only": True}},
+    requirements = {"gf180mcuD": {"max_gate_coupling": {
+        "unit": "F",
+        "value": 0,
+    }}},
     unchecked = {
         "electromigration": NOTHING_TO_READ,
         "hot_carriers": NOTHING_TO_READ,
