@@ -31,7 +31,8 @@ _DIFFUSION = "M2's outer fingers end the row's diffusion and M1's are in its mid
 # bus from iin's pin, with M1's and M2's ohms a finger, by variant ("" the
 # block), measured on the layout that its stick diagram draws (2026-11-20).
 # On gf180mcuD, whose contacts on poly weigh less, the gates' wiring is
-# within the rule's 10 %, and vss's is the nearest it, 8.7 to 9.6 % apart.
+# within the rule's 10 %, and vss's is the nearest it, 8.3 to 9.2 % apart
+# (the unity-ratio mirror's iin, 7.3 %).
 _GATE_FEED = "iin's pin is its column on the gate bar's via on the row's axis, between M1's fingers, beside the diode that straps M1's drains to the bar, and one m1 bus over the bar, with the bar's poly under it, carries iin out to M2's fingers on either side, farther from the pin: M1's gates %s ohms a finger from it and M2's %s; no DC current crosses the gates"
 
 _GATE_OHMS = {
@@ -73,7 +74,7 @@ _PARAMETERS_FILES = {
 # which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
 # why the block doesn't butt them there (blocks/butted_taps.bzl).
 _UNBUTTED = {
-    "M2": {"why": "its row, M2 at both ends, butted, made its cell 8.7 % larger on gf180mcuD, 47.3 against 43.5 um^2 as its diagram draws it, for a guideline that states no figure; its tap row below holds its tap distance and LU.7 (proposals/done/pdk_rules.md, G3)"},
+    "M2": {"why": "its row, M2 at both ends, butted, made its cell 8.7 % larger on gf180mcuD, 47.3 against 43.5 um^2 as its diagram drew it before the lowering kept the room of DMF.5's end pads, for a guideline that states no figure; its tap row below holds its tap distance and LU.7 (proposals/done/pdk_rules.md, G3)"},
 }
 
 # The mirror's bench and spec as data (docs/bench_format.md), which the

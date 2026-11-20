@@ -185,11 +185,13 @@ which `known_violations` in `BUILD.bazel` lists:
   below to 29.6 % apart on gf180mcuD and 30.0 % on sky130A. But each is a finger
   1 µm long beside the 1 µm gap to the next, and the cell grows from 9.94 to
   12.98 µm wide on gf180mcuD (8.18 to 10.74 µm on sky130A), 31 % in area, to
-  50.4 µm² and 37.3 µm², within the limits of 65.5 µm² and 45.75 µm² since the
-  gap below the row is `auto` (with the 2 µm channel reserved before, they were
-  past them). The ratio that the spec measures after layout on sky130A would
-  gain from them (below), but holds its limit without them, so the layout
-  doesn't choose them, but for the unity-ratio mirror's on sky130A
+  50.4 µm² and 37.3 µm² as the diagram drew them at the port, before the
+  lowering kept the room of DMF.5's end pads, within the limits of 65.5 µm² and
+  45.75 µm² since the gap below the row is `auto` (with the 2 µm channel
+  reserved before, they were past them). The ratio that the spec measures after
+  layout on sky130A would gain from them (below), but holds its limit without
+  them, so the layout doesn't choose them, but for the unity-ratio mirror's on
+  sky130A
   ([Dummies of the unity-ratio mirror](#dummies-of-the-unity-ratio-mirror)).
 - **Same diffusion lengths.** M2's outer fingers are at the diffusion's ends and
   M1's in its middle, so BSIM4's stress term, 1/(SA + L/2) + 1/(SB + L/2),
@@ -211,17 +213,19 @@ which `known_violations` in `BUILD.bazel` lists:
   by 11.9 to 20.4 %; `BUILD.bazel` gives each its numbers. On gf180mcuD the
   gates' wiring is within the limit since the diagram pins `iin` on its column
   (with the picture's pin on the diode's m1 strap, 14.2 % apart), and `vss`'s is
-  the nearest it: M2's sources 2.49 ohms a finger from `vss`'s pin against M1's
-  2.26, 9.3 % apart, and 8.7 to 9.6 % in the variants, 87 to 96 % of the limit;
-  no change of the diagram's that we tried moves it further.
+  the nearest it: M2's sources 2.59 ohms a finger from `vss`'s pin against M1's
+  2.36, 8.94 % apart, and 8.26 to 9.22 % in the variants, 83 to 92 % of the
+  limit, but for the unity-ratio mirror's, whose gates' wiring on `iin` is its
+  nearest, 7.3 % apart; no change of the diagram's that we tried moves it
+  further.
 
 After layout, the symmetry test (`:current_mirror_<pdk>_symmetry`) compares M1's
 and M2's wiring by moderate's parasitic rule, the same drops, at the typical DC
 state that the spec declares (`typical_input` in `current_mirror.spec`: 10 µA in
 and the output at half the supply, as `test_mismatch` simulates the mirror).
-Their sources' mean potentials on `vss` are 8.1 µV apart on gf180mcuD and 90.7
+Their sources' mean potentials on `vss` are 8.4 µV apart on gf180mcuD and 90.6
 µV on sky130A, at about 5.1 µA a finger, within a tenth of two units' random
-offset scaled to their fingers (310 and 248 µV, 2.6 and 36.5 % of it); their
+offset scaled to their fingers (310 and 248 µV, 2.7 and 36.5 % of it); their
 gates' are within it too.
 
 ## The diagram against the picture
@@ -249,16 +253,18 @@ that the test pinned:
   area against the matching test's 1 %. With it the shares are equal, as before,
   at a cost of 85 nm of height on sky130A and none on gf180mcuD.
 
-Its cells are smaller, as the lowering packs the output's channel tighter where
-the diagram binds less than the picture's drawing did, and its spec after layout
-is unchanged to four figures. Its sign-off's ratings are the same, but for
-gf180mcuD's DMF.5 end pads in `current_mirror_width4p4`, where six of the
-lowering's landings go without a pad (Not OK):
+At the port its cells were smaller, as the lowering packs the output's channel
+tighter where the diagram binds less than the picture's drawing did, and its
+spec after layout was unchanged to four figures. Its sign-off's ratings were the
+same, but for gf180mcuD's DMF.5 end pads in `current_mirror_width4p4`, where six
+of the lowering's landings went without a pad (Not OK). Since the lowering keeps
+the room of DMF.5's end pads, every landing has its pad, and gf180mcuD's cells
+are 0.465 to 0.665 µm taller, about 3 % larger than the picture's:
 
-| Cell | Picture | Diagram |
-| -- | -: | -: |
-| gf180mcuD, the block and its variants | 33.1 to 50.6 µm² | 30.2 to 46.1 µm², 8.7 to 9.0 % smaller |
-| sky130A, the block and its variants | 27.0 to 37.2 µm² | 27.1 to 37.0 µm², 0.5 % smaller to 0.6 % larger |
+| Cell | Picture | Diagram at the port | Diagram |
+| -- | -: | -: | -: |
+| gf180mcuD, the block and its variants | 33.1 to 50.6 µm² | 30.2 to 46.1 µm², 8.7 to 9.0 % smaller | 34.1 to 52.1 µm² |
+| sky130A, the block and its variants | 27.0 to 37.2 µm² | 27.1 to 37.0 µm², 0.5 % smaller to 0.6 % larger | the same |
 
 ## Sign-off
 

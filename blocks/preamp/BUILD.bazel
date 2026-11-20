@@ -16,14 +16,15 @@ package(default_visibility = ["//blocks:users"])
 # stick diagram states cuts in the forms of today's statements, ...").
 # Each net's cost is the cell's area that the diagram draws without its
 # `single_cuts`, the others kept, against its 579.26 um^2, measured on
-# 2026-11-20.
-_CUTS_IBIAS = "the room for second cuts on ibias's vias, the tail's gate access, the bias diode's drains and their column on the axis, makes the cell 585.11 um^2 rather than 579.26 um^2"
+# 2026-11-20, before the lowering kept the room of DMF.5's end pads, since
+# which the cell is 603.34 um^2.
+_CUTS_IBIAS = "the room for second cuts on ibias's vias, the tail's gate access, the bias diode's drains and their column on the axis, makes the cell 585.11 um^2 rather than 579.26 um^2, measured on its diagram's cell before the lowering kept the room of DMF.5's end pads"
 
-_CUTS_INPUTS = "the room for second cuts on the inputs' vias, the quad's gate accesses and the crossing's, makes the cell 648.79 um^2 rather than 579.26 um^2"
+_CUTS_INPUTS = "the room for second cuts on the inputs' vias, the quad's gate accesses and the crossing's, makes the cell 648.79 um^2 rather than 579.26 um^2, measured on its diagram's cell before the lowering kept the room of DMF.5's end pads"
 
-_CUTS_OUTPUTS = "the room for second cuts on the outputs' vias, the quad's drain accesses and the crossing's, makes the cell 618.19 um^2 rather than 579.26 um^2"
+_CUTS_OUTPUTS = "the room for second cuts on the outputs' vias, the quad's drain accesses and the crossing's, makes the cell 618.19 um^2 rather than 579.26 um^2, measured on its diagram's cell before the lowering kept the room of DMF.5's end pads"
 
-_CUTS_TAIL = "the room for second cuts on the tail's vias, the quad's sources' and the tail's drains', makes the cell 596.81 um^2 rather than 579.26 um^2"
+_CUTS_TAIL = "the room for second cuts on the tail's vias, the quad's sources' and the tail's drains', makes the cell 596.81 um^2 rather than 579.26 um^2, measured on its diagram's cell before the lowering kept the room of DMF.5's end pads"
 
 _REDUNDANT_CUT_DECLINES = {
     "gf180mcuD": {
@@ -107,8 +108,9 @@ _MP9 = "bandwidth, common mode and recovery: the quad 0.4 um long and the loads 
 # The devices at its rows' outer ends whose sources are on their bodies,
 # which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
 # why the block doesn't butt them there (blocks/butted_taps.bzl). The
-# loads' row butted measured on the layout that its diagram draws, its
-# `butted = True` (2026-11-20).
+# loads' row butted measured on the layout that its diagram drew, its
+# `butted = True` (2026-11-20), before the lowering kept the room of
+# DMF.5's end pads.
 _LOADS_UNBUTTED = "its load's row, M3 and M4 at its outer ends, butted, costs the cell no area, but moves the outputs' m3 over 0.625 % of M1's and M2's gate areas, the quad's, of the 1 % of unrelated metal that their matched group allows, where the unbutted row leaves none (proposals/done/pdk_rules.md, G3)"
 
 _UNBUTTED = {
@@ -121,7 +123,7 @@ _UNBUTTED = {
 # row than the rows would stack one, which the source's distance to its
 # taps finds on gf180mcuD (GF180MCU's 14.3.4 item 3), and what stands
 # between (blocks/source_taps.bzl).
-_QUAD_BETWEEN = "the quad's lower row, quad2, the tail's row and the tracks between them, the lower row's gates and the tail's, the tail's own and the bias diode's, stand between the quad's upper row, quad1, and the ground's tap row below, 12.0 um from its sources; the preamplifier's rows, its loads', its quad's and its tail's, stand between one tap row of each supply, as its diagram draws them, and a vss tap row between the quad and the tail, or between the quad's rows, would make the cell a row taller"
+_QUAD_BETWEEN = "the quad's lower row, quad2, the tail's row and the tracks between them, the lower row's gates and the tail's, the tail's own and the bias diode's, stand between the quad's upper row, quad1, and the ground's tap row below; the preamplifier's rows, its loads', its quad's and its tail's, stand between one tap row of each supply, as its diagram draws them, and a vss tap row between the quad and the tail, or between the quad's rows, would make the cell a row taller"
 
 _FAR_SOURCES = {
     "M1": _QUAD_BETWEEN,

@@ -84,8 +84,8 @@ chains follow from the parameters
   the cell's when the limit was set on GF180MCU, with M3 port columns beside the
   row, 6.84 × 7.84 µm, and 93 µm² on SKY130, today's cell rounded up, with units
   long enough to hold SKY130's preferred current
-  ([Resistor current](#resistor-current)); the cell is now 5.53 × 8.84 µm and
-  3.84 × 24.135 µm, with M3 pins beside the row. As the divider of a reference,
+  ([Resistor current](#resistor-current)); the cell is now 5.75 × 8.85 µm and
+  3.61 × 24.29 µm, with M3 pins beside the row. As the divider of a reference,
   such as the one that `ota_low_offset` buffers, it would draw several times the
   buffer's 30 µA on GF180MCU, and about as much on SKY130: such a divider needs
   longer units.
@@ -194,8 +194,8 @@ layout, beside the pictures' cells that the port replaced:
 
 | Measure | GF180 2 + 1 | SKY130 2 + 1 | GF180 2 + 2 | SKY130 2 + 2 |
 | -- | -: | -: | -: | -: |
-| Cell, diagram (µm) | 5.75 × 8.84 | 3.61 × 24.29 | 7.15 × 8.84 | 4.44 × 19.29 |
-| Area, diagram / picture (µm²) | 50.83 / 52.77 | 87.69 / 92.68 | 63.21 / 65.15 | 85.65 / 90.08 |
+| Cell, diagram (µm) | 5.75 × 8.85 | 3.61 × 24.29 | 7.15 × 8.85 | 4.44 × 19.29 |
+| Area, diagram / picture (µm²) | 50.89 / 52.77 | 87.69 / 92.68 | 63.28 / 65.15 | 85.65 / 90.08 |
 | Area limit (µm²) | 67 | 93 | 67 | 93 |
 | Ratio after layout (V/V) | 0.3334 | 0.3334 | 0.5 | 0.5 |
 | Current from `vin` after layout (µA) | 187.2 | 28.48 | 140.4 | 28.63 |
@@ -268,15 +268,15 @@ sky130A units are 19 µm, and the even chain's 14 µm, as the user decided
 `decisions/blocks.md`, "The divider's units are 19 µm on sky130A, ..."): they
 carry 97.7 µA per µm, 34.2 µA in the strip's 0.35 µm, at 1.083 of the supply, 90
 °C and `ll` (98.3 µA per µm at 2 + 2), 0.98 of the guideline and 0.20 of the
-figure. Their cells are now 92.68 and 90.08 µm², with the strips 0.48 µm apart.
-The user set the shared sky130A area limit to 93 µm² on 2026-11-02, the 2 + 1
-cell rounded up; 20 µm units take 96.52 µm² (qualification/README.md). The
-previous 80 µm² was measured with the strips 0.21 µm apart, which broke
-licon.2c, npc.5 and poly.9. The odd chain at 14 µm would carry about 130 µA per
-µm, above the preferred 100. Four 14 µm units provide 56 µm of resistor body,
-close to three 19 µm units' 57 µm; four 19 µm units instead take 113.43 µm²,
-over the 93 µm² limit. Each chain therefore states its own length, the variant's
-in `BUILD.bazel`.
+figure. Their cells are now 87.69 and 85.65 µm² (92.68 and 90.08 as the pictures
+drew them), with the strips 0.48 µm apart. The user set the shared sky130A area
+limit to 93 µm² on 2026-11-02, the 2 + 1 cell rounded up; 20 µm units take 96.52
+µm² (qualification/README.md). The previous 80 µm² was measured with the strips
+0.21 µm apart, which broke licon.2c, npc.5 and poly.9. The odd chain at 14 µm
+would carry about 130 µA per µm, above the preferred 100. Four 14 µm units
+provide 56 µm of resistor body, close to three 19 µm units' 57 µm; four 19 µm
+units instead take 113.43 µm², over the 93 µm² limit. Each chain therefore
+states its own length, the variant's in `BUILD.bazel`.
 
 ## Matching
 
@@ -288,7 +288,7 @@ measures the group by its strips (see "Checks" in
 units' drops at the typical DC state, across the supply: the share of each
 unit's voltage that its wiring takes, held within a tenth of two units' spread
 at one sigma, 0.17 % on gf180mcuD, with Ledare's estimated resistor mismatch,
-and 0.16 to 0.19 % on sky130A. Every target meets it, its units at most 0.039 %
+and 0.16 to 0.19 % on sky130A. Every target meets it, its units at most 0.040 %
 apart on gf180mcuD, where in the pictures' layout the wiring of the chain's end
 units takes 0.11 % and the middle one's 0.07 %, and 0.030 % on sky130A. By
 moderate's techniques, both layouts draw units of one size, side by side in one

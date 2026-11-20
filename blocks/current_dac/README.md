@@ -180,9 +180,9 @@ routing picture's layout after step 8c of the sign-off
 (proposals/done/signoff.md), before !317's matched first via1s and !325's two
 cuts: cells of 3183 µm² on GF180MCU and 3054 µm² on SKY130. Layout compares them
 with the rows engine's, which it replaced. On today's layout, drawn from its
-stick diagram, 4368 µm² on GF180MCU and 2601 µm² on SKY130, the post-layout
+stick diagram, 4407 µm² on GF180MCU and 2601 µm² on SKY130, the post-layout
 reports give the worst DNL as 0.002693 and 0.003162 LSB and the driver energy
-per update as 1.246 and 0.449 pJ (Layout, "The diagram against the picture").
+per update as 1.235 and 0.449 pJ (Layout, "The diagram against the picture").
 
 | Measurement | GF180MCU | SKY130 | Limit |
 | -- | -: | -: | -: |
@@ -276,7 +276,9 @@ channel's track of `xd`), so that the gaps that the lowering derives keep every
 member's centroid at the array's middle. From the top tap row of the array down
 they come to 910, 1325, 925, 925, 1770, 925, 925, 1325 and 910 nm on GF180MCU,
 in a cell 79.39 × 55.02 µm, and to 200, 240, 200, 200, 590, 200, 200, 240 and
-200 nm on SKY130, in a cell 76.53 × 34.00 µm.
+200 nm on SKY130, in a cell 76.53 × 34.00 µm. GF180MCU's cell is 80.105 × 55.02
+µm since the lowering keeps the room of DMF.5's end pads, 0.715 µm wider than
+the 79.39 µm at the port.
 
 The diagram is written for the parameter files' finger counts, a finger a name,
 four reference fingers and two of each LSB switch, and its `require`s refuse
@@ -299,11 +301,12 @@ span above wire length, so it packs the channels and the columns tighter. Both
 pass DRC, LVS, matching, symmetry, the electrical checks and the whole spec
 after layout, with the same matching and symmetry shortfalls listed; the figures
 are the checks' and the qualification table's, before the port (the picture) and
-after it (the diagram):
+after it (the diagram), and GF180MCU's cell, its energy and its settling as the
+diagram draws since the lowering keeps the room of DMF.5's end pads:
 
 |  | GF180MCU: picture → diagram | SKY130: picture → diagram |
 | -- | -- | -- |
-| Cell | 82.54 × 55.59 µm, 4588 µm² → 79.39 × 55.02 µm, **4368 µm² (−4.8 %)** | 79.12 × 40.24 µm, 3184 µm² → 76.53 × 34.00 µm, **2601 µm² (−18.3 %)** |
+| Cell | 82.54 × 55.59 µm, 4588 µm² → 80.105 × 55.02 µm, **4407 µm² (−3.9 %)** (79.39 µm wide, 4368 µm², at the port) | 79.12 × 40.24 µm, 3184 µm² → 76.53 × 34.00 µm, **2601 µm² (−18.3 %)** |
 | The switches' six gaps, from the top (nm) | 2715, 1885, 2715, 1885, 3675, 2375 → 2665, 1885, 2665, 1885, 3625, 2375 | 1760, 830, 1760, 830, 2390, 1025 → 925, 390, 925, 390, 1275, 395 |
 | The array's nine gaps (nm) | 910, 1485, 925, 925, 1870, … → 910, 1325, 925, 925, 1770, … | 205, 710, 205, 205, 1340, … → 200, 240, 200, 200, 590, … |
 | The controls' columns' pitch | 1.11 → 0.85 µm | 1.03 → 0.615 to 1.03 µm |
@@ -312,8 +315,8 @@ after it (the diagram):
 | Same coupling, worst (listed) | 1.43 → 1.36 fF a finger apart, 9 → 10 of 12 comparisons | 1.38 → 1.67 fF, 12 of 12 |
 | Same wiring on `ibias` (listed) | 24.5 → 24.2 % apart | 22.9 → 23.0 % |
 | DNL, worst over PVT (LSB) | 0.002695 → 0.002693 | 0.003166 → 0.003162 |
-| Driver energy per update, budget's | 1.173 → 1.246 pJ | 0.405 → 0.449 pJ |
-| Settling, worst over PVT | 2.034 → 2.032 ns | 2.152 → 2.605 ns |
+| Driver energy per update, budget's | 1.173 → 1.235 pJ | 0.405 → 0.449 pJ |
+| Settling, worst over PVT | 2.034 → 2.030 ns | 2.152 → 2.605 ns |
 | Gradients, post-layout | within 4 %, but the carry's threshold terms (`dnl_3_4`, `inl_3`, `inl_4`) about a quarter smaller | most about a quarter smaller, `inl_2`'s current-factor term a third larger and `inl_5`'s two thirds; every one under a hundred-thousandth of its allocation |
 
 The ratios, gain, offset, currents and Monte Carlo spreads agree to the table's
@@ -322,11 +325,13 @@ picture's drawing held wider than their tracks need, and by the outer pairs'
 channels. `vss`'s columns stand flush beside the array's diffusion, their pads
 overhanging the end dummies' outer sources and drains, which are `vss`'s, by up
 to 0.145 µm, where the picture's stood clear of them. On GF180MCU the tighter
-columns leave 44 of the lowering's landings without the end pad that DMF.5 asks
-for, which G13's pass couldn't draw: 16 where the controls' matched pads
-couldn't be filled alike, 28 for want of room, so the sign-off's "Route end
-pads" guideline is Not OK where the picture's pads were all drawn, and more of
-the controls' m3 lines keep their least width ("Relaxed metal line width").
+columns left 44 of the lowering's landings without the end pad that DMF.5 asks
+for at the port, which G13's pass couldn't draw: 16 where the controls' matched
+pads couldn't be filled alike, 28 for want of room, so the sign-off's "Route end
+pads" guideline was Not OK where the picture's pads were all drawn; since the
+lowering keeps their room, every landing has its pad and the guideline is OK.
+More of the controls' m3 lines keep their least width ("Relaxed metal line
+width").
 
 ### The picture against the rows engine's layout
 
@@ -433,11 +438,12 @@ Metal of other branches covered up to 8.75 % and 10.3 % of a member's gate area,
 so the source group fell short of both same metal and no unrelated conductors.
 That was the group's intended keep-out rule, not a failed keep-out check: clear
 columns distinguish the group's own nets from outsiders, not one member from
-another. The picture keeps every net's metal off the gates but one `vss` track
+another. The diagram keeps every net's metal off the gates but one `vss` track
 across each row, alike over every finger, and stands `ibias`'s column over the
-middle drains, whose edges cross the middle members' gates on SKY130 over 0.156
-% of M0's gate area and 0.125 % of M1's and M4's, within the same-metal rule's 1
-%, so the group meets both rules.
+middle drains, whose edges cross M0's gates over 0.736 % of their area on
+GF180MCU, and on SKY130 0.571 % of M0's and 0.128 % of M1's and M4's, within the
+same-metal rule's 1 %, so the group meets both rules (the picture's crossed
+SKY130's alone, over 0.156 and 0.125 %).
 
 ### 3. Equal centroids leave unequal second moments and diffusion extents
 
@@ -468,8 +474,8 @@ closest comparison on the diagram's layout is M0 against M2 on `vss`, 14.3 µV
 apart against a 72.2 µV limit on GF180MCU, and M1 against M2, 31.5 µV apart
 against 65.4 µV on SKY130; in the rows engine's layout it was M2 against M3,
 11.8 µV against 51 µV, and M3 against M4, 22.1 µV against 59.7 µV. Drain
-coupling per finger is unlike: the worst is M1's 2.166 versus M3's 0.802 fF to
-`vss` on GF180MCU, and 2.648 versus 0.973 fF on SKY130, where the rows engine's
+coupling per finger is unlike: the worst is M1's 2.171 versus M3's 0.805 fF to
+`vss` on GF180MCU, and 2.647 versus 0.973 fF on SKY130, where the rows engine's
 layout had 0.533 versus 0.312 fF to `vss` and 0.633 versus 0.362 fF to `ibias`.
 The routes have comparable lengths but the members have different finger counts
 and destinations: bit steering pairs, one fixed switch, and a diode. Each bit's
@@ -520,10 +526,12 @@ improvement attributed to the layout or a relaxation of the accuracy budget.
 In the rows engine's layout, keeping columns beside the sources added width at
 the same cell height: 10.16 µm on GF180MCU and 11.96 µm on SKY130. This cost
 14.7 % and 17.9 % area, respectively, while reducing the digital controls'
-direct wiring capacitance to `ibias` by factors of 161 and 170. The picture
-keeps them beside the sources too, with one column a control where the rows
-engine drew two, in a cell smaller than either of the rows engine's. The table
-sums cross-capacitance from all six controls; it excludes intrinsic MOS C.
+direct wiring capacitance to `ibias` by factors of 161 and 170. The picture kept
+them beside the sources too, with one column a control where the rows engine
+drew two, in a cell smaller than either of the rows engine's (3163.85 µm²,
+before step 8c's metal around the matched contacts), and the diagram keeps them
+there. The table sums cross-capacitance from all six controls; it excludes
+intrinsic MOS C.
 
 | PDK and digital routing | Cell area (µm²) | To `ibias` (fF) | To `outp` (fF) | To `outn` (fF) |
 | -- | -: | -: | -: | -: |
@@ -606,7 +614,7 @@ current or the sources' return ran:
   below M2's on GF180MCU, which moved the fingers of M0 and M3 in those rows
   enough for 0.000323 LSB of nominal DNL on GF180MCU and 0.000502 on SKY130.
   With M0's drains accessed apart from its gates, over their rows, as drawn,
-  0.000188 and 0.000476.
+  0.000188 and 0.000476 in the picture's layout.
 - `vss`'s pin on the bottom tap row's rail: the sources' 45 µA along its `m1`
   put them 0.98 to 1.03 mV above it on SKY130, against 0.15 to 0.17 mV in the
   rows engine's layout and 0.14 to 0.18 mV with the pin on `vss`'s column beside
@@ -619,8 +627,9 @@ the rows engine's layout came (11.8 of 51 µV), and the worst DNL and INL over
 PVT at 0.0004298 and 0.0002745 LSB, past that layout's 0.0003637 and 0.0002238;
 at 0.5 µm, 15.1 µV, 0.0002666 and 0.0001609 LSB, for 0.5 % more area (3148.9
 against 3163.9 µm², before step 8c's metal around the matched contacts). The
-width costs the lowering on GF180MCU: it draws the layout in 27 lowerings,
-completing 37 orders, rather than 3 and 7, in 2.9 s rather than 1.3 s.
+width cost the picture's lowering on GF180MCU: it drew the layout in 27
+lowerings, completing 37 orders, rather than 3 and 7, in 2.9 s rather than 1.3
+s.
 
 ## Validation and reproduction
 

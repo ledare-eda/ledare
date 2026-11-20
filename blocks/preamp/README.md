@@ -253,13 +253,15 @@ other net's step, as the picture held them; without them the lowering ran
 capacitances to the outputs differed by 0.75 of the tolerance (3.011 against
 2.981 fF). The symmetry test (`:preamp_gf180mcuD_symmetry`) passes, and none of
 the 249 capacitances and resistances it compares differs from its mirror image's
-by more than 0.49 of the tolerance (0.01 fF plus 1 %, 1 ohm plus 2 %). The
-largest differences are the outputs' resistances, 31.08 against 31.88 ohms
-between M1's drain and `outn`'s pin and their images: the path from one side to
-the pin passes through the crossing, where one net joins its columns on the
-lower two of the pair's tracks and the other on the upper two. Every capacitance
-is within 0.38 of the tolerance, the largest difference the outputs' to `vdd`,
-2.057 against 2.046 fF, next to the rail.
+by more than 0.56 of the tolerance (0.01 fF plus 1 %, 1 ohm plus 2 %): the
+outputs' capacitances to `vdd`, 1.901 against 1.885 fF, next to the rail. The
+largest differences of resistance are the outputs', 30.34 against 31.06 ohms
+between M1's drain and `outn`'s pin and their images, 0.45 of it: the path from
+one side to the pin passes through the crossing, where one net joins its columns
+on the lower two of the pair's tracks and the other on the upper two. At the
+port, before the lowering kept the room of DMF.5's end pads, the outputs'
+resistances were the largest, 0.49 of the tolerance, and every capacitance was
+within 0.38.
 
 Both orders of the crossings passed the test on the picture, which took the one
 that it rated better, and the diagram keeps it. The pair next to the rail
@@ -271,17 +273,19 @@ differ because the tolerance's 1 % weighs the outputs' capacitance, five times
 the inputs'. The bandwidth after layout differed by 0.9 MHz (409.1 against 408.2
 MHz), 0.2 %, against a margin of 40 %, before step 8c.
 
-The cell is 22.50 × 25.745 µm, 579.3 µm², and passes DRC and LVS; the picture
-drew it 22.50 × 25.945 µm, 583.8 µm². The gaps between the rows derive: the
-lowering derives each, the least that the diagram draws in, 100, 1185, 1325,
-1105 and 1185 nm from the top (the first what the rules ask between the supply's
-tap and the loads), where the picture's were 100, 1235, 1375, 1105 and 1235 nm.
-There the loads' n-well stands 1 µm or more from the quad's upper row's
-n-diffusion, so that the solve holds that row to DF.14's 20 µm from the ground's
-tap, a step of its latch-up distance, rather than LU.4's 15 µm, which the
-matched rows, each 0.165 µm taller since their contacts are enclosed by 0.12 µm
-of m1, can't keep ([decisions/rows.md](../../docs/decisions/rows.md), "As a
-lowering spreads the rows, ...").
+The cell is 22.50 × 26.815 µm, 603.3 µm², and passes DRC and LVS; at the port,
+before the lowering kept the room of DMF.5's end pads, it was 22.50 × 25.745 µm,
+579.3 µm², and the picture drew it 22.50 × 25.945 µm, 583.8 µm². The gaps
+between the rows derive: at the port the lowering derived each, the least that
+the diagram draws in, 100, 1185, 1325, 1105 and 1185 nm from the top (the first
+what the rules ask between the supply's tap and the loads), where the picture's
+were 100, 1235, 1375, 1105 and 1235 nm. There the loads' n-well stands 1 µm or
+more from the quad's upper row's n-diffusion, so that the solve holds that row
+to DF.14's 20 µm from the ground's tap, a step of its latch-up distance, rather
+than LU.4's 15 µm, which the matched rows, each 0.165 µm taller since their
+contacts are enclosed by 0.12 µm of m1, can't keep
+([decisions/rows.md](../../docs/decisions/rows.md), "As a lowering spreads the
+rows, ...").
 
 The diagram is written for the parameter file's number of the pair's fingers: it
 accesses the drain of each place of the quad on its own, which two fingers a
@@ -298,20 +302,21 @@ length of each transistor (`:preamp_size_variants_golden` in
 tail twice as long, and twice the bias's fingers.
 
 Before and after layout, the worst case over each test's conditions, after
-layout as the diagram draws the cell. The picture's cell gave close figures with
-the same results, but for the recovery, 10.13 mV on the picture against 10.20
-mV, and the systematic offset, 0.048 µV against 0.175 µV:
+layout as the diagram draws the cell. At the port, the picture's cell gave close
+figures with the same results, but for the recovery, 10.13 mV on the picture
+against the diagram's 10.20 mV then, and the systematic offset, 0.048 µV against
+0.175 µV:
 
 |  | gf180mcuD | post-layout | Limit |
 | -- | -- | -- | -- |
 | Gain | 10.57 dB | 11.24 dB | 10 dB |
-| Bandwidth | 462 MHz | 367 MHz | 293 MHz |
+| Bandwidth | 462 MHz | 370 MHz | 293 MHz |
 | Outputs' common mode, of the supply | 0.534 to 0.718 | 0.501 to 0.690 | 0.5 to 0.8 |
-| Supply current | 164.5 to 168.8 µA | 174.3 to 180.4 µA | 168 µA ± 10 % |
-| Supply current, highest | 168.8 µA | 180.4 µA | 184.8 µA |
+| Supply current | 164.5 to 168.8 µA | 174.3 to 180.3 µA | 168 µA ± 10 % |
+| Supply current, highest | 168.8 µA | 180.3 µA | 184.8 µA |
 | Width | 22.50 µm |  | 57.58 µm |
-| Area | 579 µm² |  | 798 µm² |
-| Outputs half a period after a large input | 16.0 mV | 10.2 mV | at least 5 mV |
+| Area | 603 µm² |  | 798 µm² |
+| Outputs half a period after a large input | 16.0 mV | 10.6 mV | at least 5 mV |
 | Offset without mismatch | 0 | 0.17 µV | ±1 mV |
 | 3-sigma offset (50 samples; its 95 % bound) | 10.85 mV (13.04) | 10.54 mV (12.67) | 15 mV |
 | Mean offset (its 95 % bound) | 0.53 mV (1.39) | 0.48 mV (1.32) | 3 mV |
@@ -353,14 +358,15 @@ and its refusal of other finger counts of the pair, and one statement more:
 
 And it pairs what the picture's mirror image paired that the format's one
 `mirror_x` can't: the crossings' free ends with the other net's steps, by three
-`mirror_x` statements over the crossings' outer tracks (see above). Its cell is
-0.77 % smaller, the rows' gaps 50 nm narrower in three places; its checks and
-its spec pass with the same shortfalls, and its figures are close to the
-picture's, with the same results, but for the recovery (10.13 against 10.20 mV),
-the systematic offset (0.048 against 0.175 µV), the symmetry test's nearest,
-0.49 of the tolerance where the picture's was 0.36, the outputs' resistances to
-their pins through the crossing, and the quad's gates, which no other net's
-conductor covers now.
+`mirror_x` statements over the crossings' outer tracks (see above). At the port
+its cell was 0.77 % smaller, the rows' gaps 50 nm narrower in three places, and
+3.3 % larger since the lowering keeps the room of DMF.5's end pads; its checks
+and its spec pass with the same shortfalls, and at the port its figures were
+close to the picture's, with the same results, but for the recovery (10.13
+against 10.20 mV), the systematic offset (0.048 against 0.175 µV), the symmetry
+test's nearest, 0.49 of the tolerance where the picture's was 0.36 (0.56 now),
+the outputs' resistances to their pins through the crossing, and the quad's
+gates, which no other net's conductor covers now.
 
 ## Matching
 

@@ -122,9 +122,15 @@ after layout were 29.3 and 28.3 mV of 32.4 on sky130A and 44.7 and 45.9 mV of
 energy's limits. Without the workarounds of Ledare's limitations (see
 [Layout](#layout)), gf180mcuD's drops and energy are as they were, and its cell
 80.16 × 61.80 µm, 4953 µm². Drawn from its stick diagram (2026-11-19), the cells
-are 2529 µm² on sky130A and 80.16 × 59.43 µm, 4764 µm², on gf180mcuD; the drops
-and the energy after layout moved by at most 0.3 % of their limits, and `lx`'s
-undershoot by at most 2.4 %, on sky130A, 762 mV against 737 of its 1 V.
+were 2529 µm² on sky130A and 80.16 × 59.43 µm, 4764 µm², on gf180mcuD, 80.16 ×
+59.475 µm, 4768 µm², since the lowering keeps the room of DMF.5's end pads; the
+drops and the energy after layout moved by at most 0.3 % of their limits, and
+`lx`'s undershoot by at most 2.4 %, on sky130A, 762 mV against 737 of its 1 V.
+Between the final layout and the port, the extraction's stress moved the drops
+after layout, the cell unchanged: SKY130's stress model (!457, !460) on sky130A
+and Ledare's rough estimate of the stress (!458, !470) on gf180mcuD. Today the
+high side's drop after layout is 31.75 mV on sky130A, 2 % of its 32.4 mV limit
+left, and the low side's 27.83 mV; on gf180mcuD 52.48 and 42.85 mV, of 59.4 mV.
 
 ## Forward bias
 
@@ -207,9 +213,10 @@ larger, 5264 µm², so MP is 0.30 µm long.
 On sky130A the wiring added about 14 mV to each drop at every size swept (1000
 to 1800 µm of MP with the wires 1.5 µm wide, on the extraction before !438's
 fixes, after which 1800 µm adds 14.0 mV), so MP is 1800 µm and MN 400 µm, which
-leave 10 and 13 % of the limit after layout. The fingers are 4 µm wide: the
-rows' reach rule holds each MP row within sky130A's 6 µm of the tap between
-them, which left 5 µm fingers no room for the tracks beside them.
+left 10 and 13 % of the limit after layout then, and leave 2 and 14 % since
+SKY130's stress model (!457, !460). The fingers are 4 µm wide: the rows' reach
+rule holds each MP row within sky130A's 6 µm of the tap between them, which left
+5 µm fingers no room for the tracks beside them.
 
 ## Electromigration
 
@@ -257,7 +264,7 @@ fingers, beside their tracks, can't meet: MN's drains' track, between its row
 and MP's, keeps MP beyond the 15 µm. The rings stand beside MN's row, within 15
 µm of its marked diffusion. What the I/O rules cost: the draft's single ring,
 with 4 µm wires, drew 3000 µm², where the cell is 4953 µm² with the second ring
-and `lx`'s wider tracks, 4764 µm² drawn from the diagram.
+and `lx`'s wider tracks, 4768 µm² drawn from the diagram.
 
 ### What worked around Ledare's limitations
 
