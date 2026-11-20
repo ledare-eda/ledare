@@ -42,7 +42,15 @@ moved, so that a program that places rows calls no Python
 (proposals/procedural_layouts.md, step 2a): the request's derivation from a
 layout's module and statements and the rows' pairs' check (the crate
 `rows_inputs`, which rows/inputs.py calls), and the rows' problems' words
-(`rows::messages::rendered`, which `DeclarationError` calls).
+(`rows::messages::rendered`, which `DeclarationError` calls). Then
+`Layout.state`'s check of statements against the layout (step 2b), so that a
+procedural layout's host refuses a statement at its call in `Layout.state`'s
+words: layout.py's `_state_problem` and the helpers that only it called, and
+techniques.py's `cleared_rows`, in the crate `statements` (`state_problem` and
+`cleared_rows`, state.rs), which `Layout.state`, `Snapshot.state` and
+`uncleared_rows` call through `_core`, on what the check reads of the layout as
+data, the circuit's package and module, the rules, the rows' names, frames and
+kinds, and on the circuit's symmetry, `circuit::symmetry::partial`'s.
 
 Then, as the model holds: `connectivity`, `cell`'s `Shape` and `Pin` and
 `geometry`'s values, and `Layout`'s wiring and spacing (`connect`'s via stacks,
@@ -117,12 +125,32 @@ check reads it (the crate `statements`' `Value` and `Object`), so that its own
 check and its text give the Python's words and exceptions on any value; the
 checks of one statement against others compare them by Python's `==`, and read
 the typed records of the statements that pass their own checks
-(proposals/done/lowering_in_rust.md, Exactness). A piece with caches holds them
-in its Rust value: the tap distance's `Distances` (taps/taps.py) holds a
-`taps::Distances`, which keeps each region's paths as it finds them; its drawing
-gives back the `Rect`s that it was given. A value's data may be in both
-languages, and its own methods only as "A value type's data may be in both
-languages, ..." allows (`geometry::Rect`'s, and `Group.regions` and
+(proposals/done/lowering_in_rust.md, Exactness). `Layout.state`'s check is the
+one implementation, and its semantics are the crate's, on plain values: the
+statements' classes are final, so that `Layout.state` takes a statement of one
+of statements.py's classes itself, its strs `str` itself, in its fields and
+their items, which `_core` refuses else with a TypeError that says what it is,
+as the Python's semantics of a subclass, its `isinstance` and `type(...) is` and
+a str subclass's own equality and hash, are no longer anyone's to keep
+(statements.py's own checks, which the lowering and the pictures call, still
+read a subclass's statement as its class's, as statements_test holds). It reads
+the statements, those stated before and those of the call, through a trait
+(`statements::Given`) that gives, of Python's objects, each one's kind, its
+values as written, its text, by its own `format`, and their comparisons by `is`,
+`==` and `in`, a tuple apart from a list and two sets of one value alike, and of
+a procedural layout's host's typed records the records' (`statements::Typed`).
+Every check of one statement against the others of the call reads their typed
+records, each where the check first reads their values, so that a call whose
+later statement fails its own check is refused in that statement's words when
+its turn comes; but for two checks that read no values of another statement,
+which read one that its own check would refuse by its kind, as the Python did: a
+second cuts' mode, refused by its text, and another statement of matched
+devices' least enclosures beside one of every matched device. A piece with
+caches holds them in its Rust value: the tap distance's `Distances`
+(taps/taps.py) holds a `taps::Distances`, which keeps each region's paths as it
+finds them; its drawing gives back the `Rect`s that it was given. A value's data
+may be in both languages, and its own methods only as "A value type's data may
+be in both languages, ..." allows (`geometry::Rect`'s, and `Group.regions` and
 `Group.flip`, which the rows' planning reads); every other step is in Rust
 alone. Where Python iterated a set, the wrapper gives its order (a row's widths,
 which say the first too narrow for its contacts). The answers are Python's, as

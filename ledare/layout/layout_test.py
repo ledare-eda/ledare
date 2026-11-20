@@ -22,6 +22,7 @@ from ledare.layout import (
     connectivity,
     golden,
     inverter_case,
+    statements,
     techniques,
 )
 from ledare.layout.cell import (
@@ -1448,6 +1449,72 @@ class StatedValuesTest(unittest.TestCase):
         )
         # Equal, they are stated once.
         self.assertEqual(len(self.layout._stated), 1)
+
+
+class PlainStatementsTest(unittest.TestCase):
+    """`state` takes statements of statements.py's classes themselves,
+    which are final, their strs `str` itself: the check's semantics are the
+    crate's, on such plain values, and it refuses any other with a
+    TypeError that says what it is, stating none of the call's statements
+    (proposals/procedural_layouts.md, the user's decision 16)."""
+
+    def setUp(self) -> None:
+        pdk = pdk_lib.load("sky130A")
+        self.layout = Layout(inverter(units.um(1), pdk), pdk)
+        inverter_case.place_inverter(self.layout)
+
+    def refusal(self, *stated: object) -> str:
+        """The words of `state`'s TypeError of `stated`, of the layout and
+        of a snapshot of it alike."""
+        with self.assertRaises(TypeError) as refused:
+            self.layout.state(*cast(Any, stated))
+        with self.assertRaises(TypeError) as again:
+            self.layout.snapshot().state(*cast(Any, stated))
+        self.assertEqual(str(again.exception), str(refused.exception))
+        self.assertEqual(self.layout._stated, [])
+        return str(refused.exception)
+
+    def test_a_statement_of_a_subclass_or_of_no_class_is_refused(self) -> None:
+        class Mine(statements.LeastWidths):
+            pass
+
+        self.assertEqual(
+            self.refusal(
+                least_widths("a", layers="m3", why="the test's"),
+                Mine(("a",), ("m3",), "the test's too"),
+            ),
+            "Mine subclasses LeastWidths: Layout.state takes statements of "
+            "statements.py's classes themselves, which are final",
+        )
+        self.assertEqual(
+            self.refusal("shield"),
+            "str is no statement: Layout.state takes statements of "
+            "statements.py's classes",
+        )
+
+    def test_a_str_of_a_subclass_of_str_is_refused(self) -> None:
+        class Name(str):
+            pass
+
+        for statement, field in (
+            (statements.Shielded("a", Name("vss")), "Shielded.by"),
+            (statements.SingleCuts((Name("a"),), "the test's"), "SingleCuts.nets"),
+            (
+                statements.Alike(
+                    ((Name("vdd"), "pmos"), ("nmos", "vss")), "the test's"
+                ),
+                "Alike.gaps",
+            ),
+            (statements.Cleared(("pmos", Name("nmos"))), "Cleared.rows"),
+        ):
+            with self.subTest(field):
+                self.assertEqual(
+                    self.refusal(statement),
+                    f"{field} holds a Name, a subclass of str: Layout.state "
+                    "takes a statement's strs as str itself",
+                )
+        # Its own name, a str's, is the str's.
+        self.layout.state(statements.Shielded("a", str(Name("vss"))))
 
 
 class StatedFieldTest(unittest.TestCase):

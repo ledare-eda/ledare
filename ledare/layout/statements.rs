@@ -10,8 +10,11 @@
 //! `gates`, `shares`, `covered_area`) and the conductors on which those
 //! shares are further apart than equal metal allows (`unequal_shares`);
 //! and how a cell's shapes break the statements that shield a net
-//! (`unshielded_columns`). Canonical Rust, which layout.py, techniques.py,
-//! the routing's authoring and the pictures call through `_core`.
+//! (`unshielded_columns`); and `Layout.state`'s check of statements against
+//! the layout that they are stated of ([`state_problem`], the module
+//! `state`), with the rows that a statement keeps clear ([`cleared_rows`]).
+//! Canonical Rust, which layout.py, techniques.py, the routing's authoring
+//! and the pictures call through `_core`.
 //!
 //! The checks read [`Stated`], records that mirror statements.py's, each
 //! field typed and each word of a fixed set an enum, rather than
@@ -63,6 +66,12 @@ use spacing::Shape;
 use statements_rust_proto::ledare as messages;
 use statements_rust_proto::ledare::{cut_choices, ordered, same_metal, statement, two_cuts};
 use tech::{Error, Tech};
+
+mod state;
+
+pub use state::{
+    Given, Kind, Layout, NoRows, Raised, Row, RowKind, Typed, cleared_rows, state_problem,
+};
 
 /// The conductors over a gate that the matching test's same metal reads,
 /// each a layer of its own (`COVERING`).

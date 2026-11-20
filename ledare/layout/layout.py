@@ -88,6 +88,7 @@ from ledare.circuit import circuit_pb2, symmetry
 from ledare.circuit import devices as circuit_devices
 from ledare.circuit import intents as circuit_intents
 from ledare.layout import (
+    _core,
     abutment,
     cell_pb2,
     connectivity,
@@ -168,12 +169,10 @@ from ledare.layout.spacing import obstacles_of as _obstacles
 from ledare.layout.spacing import plate_obstacles as _plate_obstacles
 from ledare.layout.spacing import plate_problems as _plate_problems
 from ledare.layout.statements import block_same_metal_problem as _same_metal_problem
-from ledare.layout.statements import block_width_problem as _width_problem
 from ledare.layout.statements import generated_problem as _generated_problem
 from ledare.layout.statements import mosfets as _mosfets
 from ledare.layout.statements import single_nets as _single_nets
 from ledare.layout.statements import single_vias as _single_vias
-from ledare.layout.statements import spaced_from_shield as _spaced_from_shield
 from ledare.layout.tech import Tech, TechError
 from ledare.layout.techniques import (
     Alike,
@@ -658,86 +657,6 @@ _S = TypeVar(
 )
 
 
-def _single_cuts_problem(
-    statement: SingleCuts,
-    stated: Sequence[Stated],
-    nets: Collection[str],
-    name: str,
-) -> str:
-    """Why `statement` isn't stated with `stated`, which includes it, in
-    `name`, whose nets are `nets`: a net that isn't one of them; one that
-    another statement names, where either states it whole, without `at`,
-    as statements that name vias may share nets, each with its reason; or
-    a via that another statement names too; "" if it can be stated."""
-    unknown = sorted(set(statement.nets) - set(nets))
-    if unknown:
-        return (
-            f"{statement}: {' and '.join(unknown)} "
-            f"{'is not a net' if len(unknown) == 1 else 'are not nets'} of {name}"
-        )
-    for other in stated:
-        if (
-            other is statement
-            or not isinstance(other, SingleCuts)
-            or other == statement
-        ):
-            continue
-        both = sorted(set(other.nets) & set(statement.nets))
-        if both and not (other.at or statement.at):
-            return f"{statement}: {' and '.join(both)} already keep single cuts, by {other}"
-        if both and not (other.at and statement.at):
-            whole, named = (other, statement) if statement.at else (statement, other)
-            return (
-                f"{statement}: {' and '.join(both)} would keep single cuts at "
-                f"every connection, by {whole}, and at the vias that {named} "
-                "names: state a net whole or by its vias, not both"
-            )
-        twice = sorted(set(other.at) & set(statement.at))
-        if twice:
-            return f"{statement}: {other} names {' and '.join(twice)} too"
-    return ""
-
-
-def _relaxation_problem(
-    statement: LeastWidths
-    | NoEndPads
-    | NoNotchFill
-    | LeastEndCaps
-    | LeastEnclosures
-    | LeastSpaces,
-    stated: Sequence[Stated],
-) -> str:
-    """Why `statement` isn't stated with `stated`, which includes it: a
-    statement of its kind that covers some of the same lines too, by a
-    net and a layer of both (an empty scope covers every one), each line
-    being kept at the least by one statement, with its reason; "" if it
-    can be stated."""
-    for other in stated:
-        if other is statement or type(other) is not type(statement):
-            continue
-        assert isinstance(other, techniques.RELAXATIONS)
-        if other == statement:
-            continue
-        nets = (
-            sorted(set(statement.nets) & set(other.nets))
-            if statement.nets and other.nets
-            else sorted(statement.nets or other.nets)
-        )
-        layers = (
-            sorted(set(statement.layers) & set(other.layers))
-            if statement.layers and other.layers
-            else sorted(statement.layers or other.layers)
-        )
-        if (statement.nets and other.nets and not nets) or (
-            statement.layers and other.layers and not layers
-        ):
-            continue
-        whose = f"{' and '.join(nets)}'s" if nets else "every net's"
-        where = " and ".join(layers) if layers else "every layer"
-        return f"{statement}: {other} covers {whose} lines on {where} too"
-    return ""
-
-
 def _gaps_alike(
     native: NativeRows | None, stated: Sequence[Stated]
 ) -> list[GapsAlikeStatement]:
@@ -763,21 +682,6 @@ def _gaps_alike(
     ]
 
 
-def _alike_problem(native: NativeRows, statement: Alike) -> str:
-    """Why `statement` can't hold gaps between `native`'s rows equal: a
-    gap that isn't two adjacent rows of one frame, the one above the
-    other; "" if each is."""
-    names = [r.declaration.name for r in native.rows]
-    gaps = {(names[u], names[v]) for u, v in native.adjacent}
-    for upper, lower in statement.gaps:
-        if (upper, lower) not in gaps:
-            return (
-                f"{statement}: {upper} and {lower} aren't two adjacent rows of "
-                "one frame, the first above the second"
-            )
-    return ""
-
-
 def _written(statement: _S) -> _S:
     wrong = techniques.stated_problem(statement)
     if wrong:
@@ -800,162 +704,6 @@ class _Bounded(Exception):
     """A search of connect's reached its bound (`_SEARCH_BOUND`)."""
 
 
-def _single_images_problem(schematic: Block, stated: Sequence[Stated]) -> str:
-    """Why the single cuts of `stated` can't hold: a net stated whole
-    whose image under the schematic's symmetry (`symmetry.partial`)
-    isn't, or is stated by its vias, as mirror images take their cuts
-    alike; "" if none is. The lowering holds the vias that statements
-    name so (`routing.lowering`)."""
-    single = {
-        net: statement
-        for statement in stated
-        if isinstance(statement, SingleCuts) and not statement.at
-        for net in statement.nets
-    }
-    if not single:
-        return ""
-    modules = {m.name: m for m in schematic.package.modules}
-    try:
-        images = symmetry.partial(modules, schematic.module.name)
-    except symmetry.SymmetryError:
-        return ""
-    by_vias = {
-        net
-        for statement in stated
-        if isinstance(statement, SingleCuts) and statement.at
-        for net in statement.nets
-    }
-    for net, statement in sorted(single.items()):
-        image = images.get(net, net)
-        if image != net and image in by_vias:
-            return (
-                f"{statement}: {net}'s image under the schematic's symmetry, "
-                f"{image}, is stated by its vias: state both whole or both "
-                "by their vias, as mirror images take their cuts alike"
-            )
-        if image != net and image not in single:
-            return (
-                f"{statement}: {net}'s image under the schematic's symmetry, "
-                f"{image}, keeps two cuts: state it too, as mirror images "
-                "take their cuts alike"
-            )
-    return ""
-
-
-def _relaxation_images_problem(schematic: Block, stated: Sequence[Stated]) -> str:
-    """An opt-out of a paired net also covers its mirror image."""
-    scoped = [s for s in stated if isinstance(s, techniques.RELAXATIONS)]
-    if not scoped:
-        return ""
-    modules = {m.name: m for m in schematic.package.modules}
-    try:
-        images = symmetry.partial(modules, schematic.module.name)
-    except symmetry.SymmetryError:
-        return ""
-    for statement in scoped:
-        for net in statement.nets:
-            image = images.get(net, net)
-            if image == net:
-                continue
-            if not any(
-                isinstance(other, type(statement))
-                and other.layers == statement.layers
-                and (not other.nets or image in other.nets)
-                for other in scoped
-            ):
-                return (
-                    f"{statement}: {net}'s mirror image {image} needs the "
-                    "same opt-out on the same layers"
-                )
-    return ""
-
-
-def _allowed_unrelated_problem(
-    schematic: Block, statement: AllowUnrelatedConductors
-) -> str:
-    """Why `statement` can't hold: its members aren't all the members of
-    one matched group of the schematic's that asks for no unrelated
-    conductors; "" if they are."""
-    groups = [
-        frozenset(intent.match.members)
-        for intent in schematic.module.netlist.intents
-        if intent.WhichOneof("kind") == "match"
-        and circuit_pb2.MatchGroup.NO_UNRELATED_CONDUCTORS in intent.match.geometry
-    ]
-    if frozenset(statement.members) in groups:
-        return ""
-    asking = ", ".join("/".join(sorted(g)) for g in groups) or "none"
-    return (
-        f"{statement}: its devices aren't all the members of one matched group "
-        f"of {schematic.name}'s that asks for no unrelated conductors (those "
-        f"that do: {asking})"
-    )
-
-
-def _no_matched_enclosures_problem(
-    schematic: Block,
-    tech: Tech,
-    statement: NoMatchedEnclosures,
-    stated: Sequence[Stated],
-) -> str:
-    """Why `statement`, of `stated`, which includes it, can't hold: the
-    PDK holds no figure for a matched device's cuts, or the schematic
-    has no matched transistor or resistor, so that it declines nothing;
-    a device that is no matched transistor or resistor of the
-    schematic; one that another statement names, or a statement of every
-    matched device beside another; or a matched group that it names in
-    part, as a group's members' cuts are drawn alike; "" if it can be
-    stated."""
-    name = schematic.name
-    if not tech.holds_matched_cuts():
-        return (
-            f"{statement}: {tech.name} holds no figure for a matched "
-            "device's cuts, so there is nothing to decline"
-        )
-    devices = {
-        d.name
-        for d in schematic.module.netlist.devices
-        if _transistor_or_resistor(circuit_devices.which(d))
-    }
-    members = circuit_intents.matched_members(schematic.module) & devices
-    if not members:
-        return (
-            f"{statement}: {name} has no matched transistor or resistor, so "
-            "there is nothing to decline"
-        )
-    unknown = sorted(set(statement.devices) - members)
-    if unknown:
-        return (
-            f"{statement}: {' and '.join(unknown)} "
-            f"{'is' if len(unknown) == 1 else 'are'} no matched transistor "
-            f"or resistor of {name}"
-        )
-    others = [
-        s for s in stated if isinstance(s, NoMatchedEnclosures) and s is not statement
-    ]
-    if others and (not statement.devices or any(not s.devices for s in others)):
-        return (
-            f"{statement}: another statement of matched devices' least enclosures stands "
-            "beside one of every matched device"
-        )
-    twice = sorted(set(statement.devices) & {d for s in others for d in s.devices})
-    if twice:
-        return f"{statement}: another statement names {' and '.join(twice)} too"
-    named = set(statement.devices) if statement.devices else members
-    for intent in schematic.module.netlist.intents:
-        if intent.WhichOneof("kind") != "match":
-            continue
-        group = set(intent.match.members) & members
-        if group & named and not group <= named:
-            return (
-                f"{statement}: names {', '.join(sorted(group & named))} of the "
-                f"matched group {', '.join(sorted(group))} but not "
-                f"{', '.join(sorted(group - named))}, whose cuts are drawn "
-                "alike: name the group whole"
-            )
-    return ""
-
-
 def _state_problem(
     schematic: Block,
     tech: Tech,
@@ -970,205 +718,27 @@ def _state_problem(
     `tech` (`Layout.state`, `Snapshot.state`), in the words that `state`
     raises: whether the cell is finished, its native rows, whether nothing
     is drawn in it (`bare`), what it states already (`before`) and how
-    many routing lowerings drew in it; "" if they can."""
-    name = schematic.name
-    if frozen:
-        return f"{name} is finished and can't change"
-    if native is None and not all(
-        isinstance(
-            s,
-            (
-                SingleCuts,
-                TwoCuts,
-                CutChoices,
-                NoMatchedEnclosures,
-                AllowUnrelatedConductors,
-                Ordered,
-                Sided,
-                *techniques.RELAXATIONS,
-            ),
-        )
-        for s in statements
-    ):
-        return f"{name}: state techniques after place_rows"
-    declined = next((s for s in statements if isinstance(s, NoMatchedEnclosures)), None)
-    if declined is not None and (native is not None or not bare):
-        return (
-            f"{name}: {declined}: state the matched devices' least enclosures "
-            "before anything is drawn, as the rows and the resistors draw by "
-            "them"
-        )
-    # The rows' poly and diffusion figures at the PDK's least, the
-    # block's own: poly to COMP (`layers="poly"`, GF180MCU's DFM.7 and
-    # DFM.8) and a step's wider gate (`layers="diff"`, DFM.11).
-    rows_least = [
-        s
-        for s in statements
-        if isinstance(s, LeastSpaces) and {"poly", "diff"} & set(s.layers)
-    ]
-    for statement in rows_least:
-        if statement.nets or set(statement.layers) - {"poly", "diff"}:
-            return (
-                f"{name}: {statement}: the rows' poly and diffusion "
-                "figures are the block's, of no net, and of no metal"
-            )
-        if native is not None or not bare:
-            return (
-                f"{name}: {statement}: state the rows' least figures before "
-                "anything is drawn, as the rows draw by them"
-            )
-    power = {
-        p.name
-        for p in schematic.module.ports
-        if p.role in (circuit_pb2.Port.SUPPLY, circuit_pb2.Port.GROUND)
-    }
-    shields = {s.net: s.by for s in before if isinstance(s, Shielded)}
-    nets = set(schematic.module.netlist.nets)
-    stated = [*before, *statements]
-    for statement in statements:
-        wrong = techniques.stated_problem(statement)
-        if not wrong and isinstance(statement, Shielded):
-            held_by = shields.setdefault(statement.net, statement.by)
-            if statement.by not in power:
-                wrong = (
-                    f"{statement}: {statement.by} is not a supply or ground port, "
-                    "which a shield is"
-                )
-            elif held_by != statement.by:
-                wrong = f"{statement}: {statement.net} is already shielded by {held_by}"
-        elif not wrong and isinstance(statement, Cleared):
-            assert native is not None
-            # Where frames stand side by side, the rows of the frame of
-            # the first that it names that is placed, which are next to
-            # each other; where it names none that is, every row.
-            owner = next(
-                (
-                    r.frame
-                    for name in statement.rows
-                    for r in native.rows
-                    if r.declaration.name == name
-                ),
-                None,
-            )
-            held = techniques.cleared_rows(
-                statement,
-                [
-                    r.declaration
-                    for r in native.rows
-                    if owner is None or r.frame == owner
-                ],
-            )
-            wrong = held if isinstance(held, str) else ""
-        elif not wrong and isinstance(statement, Alike):
-            assert native is not None
-            wrong = _alike_problem(native, statement)
-        if not wrong and isinstance(statement, Widened):
-            wrong = _width_problem(tech, statement, stated, nets, name)
-        if not wrong and isinstance(statement, Spaced):
-            unknown = sorted({*statement.a, *statement.b} - nets)
-            if unknown:
-                wrong = (
-                    f"{statement}: {' and '.join(unknown)} "
-                    f"{'is not a net' if len(unknown) == 1 else 'are not nets'} "
-                    f"of {name}"
-                )
-        if not wrong and isinstance(statement, (Shielded, Spaced)):
-            wrong = _spaced_from_shield(statement, stated)
-        if not wrong and isinstance(statement, SameMetal):
-            wrong = _same_metal_problem(schematic.module, name, frozen, statement)
-        if not wrong and isinstance(statement, SingleCuts):
-            wrong = _single_cuts_problem(statement, stated, nets, name)
-        if not wrong and isinstance(statement, (TwoCuts, CutChoices)):
-            wrong = _cuts_problem(statement, stated)
-        if not wrong and isinstance(statement, Sided):
-            wrong = _side_problem(statement, stated)
-        if not wrong and isinstance(statement, NoMatchedEnclosures):
-            wrong = _no_matched_enclosures_problem(schematic, tech, statement, stated)
-        if not wrong and isinstance(statement, AllowUnrelatedConductors):
-            wrong = _allowed_unrelated_problem(schematic, statement)
-        if not wrong and isinstance(statement, techniques.RELAXATIONS):
-            unknown = sorted(set(statement.nets) - nets)
-            layers = (
-                {"poly"} if isinstance(statement, LeastEndCaps) else set(tech.metals)
-            )
-            if isinstance(statement, (NoEndPads, NoNotchFill)) and tech.has("poly"):
-                layers.add("poly")
-            if isinstance(statement, LeastSpaces):
-                # The rows' poly-to-diffusion and step figures.
-                layers |= {"poly", "diff"}
-            invalid = sorted(set(statement.layers) - layers)
-            if unknown:
-                wrong = f"{statement}: unknown nets {', '.join(unknown)}"
-            elif invalid:
-                wrong = f"{statement}: unknown layers {', '.join(invalid)}"
-            else:
-                wrong = _relaxation_problem(statement, stated)
-        if wrong:
-            return f"{name}: {wrong}"
-    wrong = _single_images_problem(schematic, stated)
-    if not wrong:
-        wrong = _relaxation_images_problem(schematic, stated)
-    if wrong:
-        return f"{name}: {wrong}"
-    # A lowering that drew has made room at the vias that it found, and
-    # taken their pads' sides; a cell that lowers several graphs states its
-    # vias before the first.
-    late = next(
-        (
-            s
-            for s in statements
-            if (isinstance(s, SingleCuts) and s.at)
-            or isinstance(s, (TwoCuts, CutChoices, Sided))
-        ),
-        None,
+    many routing lowerings drew in it; "" if they can. The crate
+    `statements`' (state.rs's `state_problem`), through `_core`."""
+    rows = (
+        None
+        if native is None
+        else [
+            (r.declaration.name, r.frame, techniques.row_kind(r.declaration))
+            for r in native.rows
+        ]
     )
-    if late is not None and lowerings:
-        what = (
-            "single cuts at vias"
-            if isinstance(late, SingleCuts)
-            else "the vias' pads' sides"
-            if isinstance(late, Sided)
-            else "the vias' cuts"
-        )
-        return (
-            f"{name}: {late}: state {what} before lowering the routing that draws them"
-        )
-    return ""
-
-
-def _cuts_problem(statement: TwoCuts | CutChoices, stated: Sequence[Stated]) -> str:
-    """Why `statement` isn't stated with `stated`, which includes it: a
-    via that another statement of two cuts names, or of single cuts, which
-    states it one cut; a second mode; "" if it can be stated."""
-    for other in stated:
-        if other is statement or other == statement:
-            continue
-        if isinstance(statement, CutChoices) and isinstance(other, CutChoices):
-            return f"{statement}: the cuts' mode is stated already, by {other}"
-        if isinstance(statement, TwoCuts) and isinstance(other, (TwoCuts, SingleCuts)):
-            both = sorted(set(other.at) & set(statement.at))
-            if both:
-                return f"{statement}: {' and '.join(both)} already named, by {other}"
-    return ""
-
-
-def _side_problem(statement: Sided, stated: Sequence[Stated]) -> str:
-    """Why `statement` isn't stated with `stated`, which includes it: a
-    side of the same via's pads on the same layer of the same item's same
-    shape that another statement states otherwise, as the lowering holds
-    one side of a shape for a via's pads on a layer; "" if it can be
-    stated."""
-    for other in stated:
-        if other is statement or other == statement or not isinstance(other, Sided):
-            continue
-        if (other.via, other.layer, other.other, other.shape) == (
-            statement.via,
-            statement.layer,
-            statement.other,
-            statement.shape,
-        ):
-            return f"{statement}: the side is stated already, by {other}"
-    return ""
+    return _core.state_problem(
+        schematic.package,
+        schematic.module,
+        tech._core,
+        frozen,
+        rows,
+        bare,
+        before,
+        lowerings,
+        statements,
+    )
 
 
 @dataclass(frozen=True)
@@ -4271,30 +3841,6 @@ def _fingers(device: circuit_pb2.Device) -> int:
             | None
         ):
             return 1
-        case _:
-            assert_never(kind)
-
-
-def _transistor_or_resistor(kind: circuit_devices.Kind | None) -> bool:
-    """Whether a device of `kind` is a transistor or a resistor, whose cuts
-    the rows and the resistors enclose as the PDK asks for a matched
-    device's."""
-    match kind:
-        case "mosfet" | "pdk_resistor":
-            return True
-        case (
-            "pdk_capacitor"
-            | "pdk_diode"
-            | "ideal_resistor"
-            | "ideal_capacitor"
-            | "ideal_inductor"
-            | "voltage_source"
-            | "current_source"
-            | "vcvs"
-            | "vccs"
-            | None
-        ):
-            return False
         case _:
             assert_never(kind)
 
