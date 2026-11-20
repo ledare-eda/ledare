@@ -44,24 +44,3 @@ bias_current { value: 3e-6 unit: "A" }
 # "Matching").
 input_matching: MODERATE
 load_matching: MODERATE
-
-# The nets whose connections keep one cut, each with what a second cut
-# would cost on this layout, measured (routing.md, "Single cuts";
-# decisions/blocks.md, "A block's parameters state the nets whose
-# connections keep single cuts, ...").
-single_cuts {
-  nets: [ "out" ]
-  why: "another net's native metal stands in the lanes of the pair's "
-       "vias to out, and two cuts on the rest break the load's same "
-       "metal, M3/M4's 32.3 % against 1 %"
-}
-single_cuts {
-  nets: [ "tail" ]
-  why: "another net's native metal stands in the lanes of the pair's "
-       "vias to the tail, beside a second cut's pads"
-}
-single_cuts {
-  nets: [ "x" ]
-  why: "another net's native metal stands in the lanes of the pair's "
-       "vias to x, beside a second cut's pads"
-}

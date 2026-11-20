@@ -97,9 +97,11 @@ What belongs here, for any block:
   symmetry and that names don't move what it draws, `buck_stage_stick_test` the
   buck stage's rings, which its parameters choose, and that names don't move
   what it draws, `current_dac_stick_test` the current DAC's rows kept clear, its
-  vss widths and its derived gaps' symmetry, and `power_switch_stick_test` the
-  power switch's widths, a width of the graph and arrays of cuts where its wide
-  wires meet, and that names don't move what it draws;
+  vss widths and its derived gaps' symmetry, `power_switch_stick_test` the power
+  switch's widths, a width of the graph and arrays of cuts where its wide wires
+  meet, and that names don't move what it draws, and `ota_stick_test` the OTA's
+  rows and pins, an input's stub refused without its image and its rows kept
+  clear;
 - what a check's rule writes of a real block that no fixture of Ledare's is
   like: `buffer_children_arguments_test`, the children test's arguments of a
   parent whose children state lifetimes, which its `cooler` reads.

@@ -1,0 +1,42 @@
+# proto-file: ledare/layout/golden.proto
+# proto-message: ledare.GoldenFile
+#
+# Golden hashes of what layout code draws, an entry per line: the
+# SHA-256 of the whole drawing and its pins, shapes and other data,
+# facts about it,
+# and the SHA-256 of its rows' description; or why it can't be
+# drawn. Written by
+#   //framework_tests:stick_ota_check_test_gf180mcuD
+# After a change to what layout code draws, update every golden
+# file with
+#   bazel run //ledare/layout:golden_update
+# See "Changing what layout code draws" in docs/layout.md.
+
+entries {
+  name: "ota gf180mcuD"
+  drawn {
+    sha256: "9ac38f4d1428148ef87fe49e3af7ae92f520be74d209d36989a7e80e89965f05"
+    shapes: 795
+    pins: 6
+    cells: 1
+    bbox { x0: -15.73 y0: -0.16 x1: 15.73 y1: 11.145 }
+    description_sha256: "b30e7d97dd3222c94ecfb88f00dee008505e4542d7b1344733a98cb9080c842b"
+    pins_sha256: "fe4589569cfec4e911541a39859ab911d2a0002d09b1b12f87f7af53ce2f5bb7"
+    shapes_sha256: "0348bce5ef0e2ed475cd23c2c880ec8710fc3f642fab4812c69e9a073405ad64"
+    other_sha256: "0851118842469aac9682183580ceede26105b563afc03a00141283bc1e4dc665"
+  }
+}
+entries {
+  name: "ota_fast gf180mcuD"
+  drawn {
+    sha256: "f7d3727a5893f0e3cdaa083ace4948af2ca10f34ecca4e1bbdbc6db95785069b"
+    shapes: 770
+    pins: 6
+    cells: 1
+    bbox { x0: -10.81 y0: -0.16 x1: 10.81 y1: 11.175 }
+    description_sha256: "242fd36ed547ad41762755407da3758f948532f853c5c71bea3194d5e6eee312"
+    pins_sha256: "1c36d9351b9909e47fec668ba0a177efe0382a360f8644a6d2f44da37a110ffe"
+    shapes_sha256: "7e8b6fe58bb65987cc2e59bdbfa7858faa44966e00f206909da63ee345b4e39c"
+    other_sha256: "2bc5ae7192d540efc0df4728f5d686daf77363623dc9c006da218987afef7874"
+  }
+}

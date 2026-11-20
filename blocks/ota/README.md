@@ -30,14 +30,15 @@ mirrors the bias current fed into `ibias` through the diode-connected M6,
   specs hold to the requirements' limits, in dB for the gain, as their reports
   record it. `nominal_offset` is the offset at the nominal condition, from which
   the low-offset spec's drift is the offset's departure, scaled with the supply.
-- `ota_layout.py`: the layout, which `ota_fast` draws too: the rows, and their
-  routing as a [routing picture](../../docs/pictures.md) (see
-  [Layout](#layout)). `ota_layout_test.py` checks that the picture is kept
-  formatted, the fingers and pins that it draws and the parameters that it
-  refuses; the layout golden (`golden/`) pins what it draws from the parameters,
-  and `framework_tests` what it draws at other sizes
-  (`ota_size_variants_golden`) and, in `ota_picture_test.py`, the picture's
-  symmetry, what it expands to and every edit that the edit tools accept on it.
+- `ota.stk`: the layout, which `ota_fast` draws too: the rows and their routing
+  as a [stick diagram](../../docs/stick_format.md), which the build draws in its
+  actions (see [Layout](#layout)). `ota_layout_test.py` checks that the cells
+  that they drew hold every finger and a pin of each port; the layout golden
+  (`golden/`) pins what they draw from the parameters, and `framework_tests`
+  what it draws at other sizes (`ota_size_variants_golden`), the points that its
+  symmetry statement leaves without an image (`stick/ota_unpaired.txt`) and, in
+  `ota_stick_test.py`, its rows and pins, its symmetry, its techniques and its
+  labels renamed.
 - `ota.spec`: with the bias current of the parameters (10 µA), a 1 pF load and
   the inputs at half the supply, over corners and temperatures (-40, 27 and 125
   °C): DC gain, the unity-gain frequency and phase margin of the follower's own
@@ -94,78 +95,104 @@ and checks the files and holds them to their canonical text.
 
 ## Layout
 
-`ota_layout.py` places the rows with `Layout.place_rows`:
+`ota.stk`, its stick diagram, declares the rows, top to bottom:
 
 ```text
-tap vdd
+rail vdd
 M3 | M4
 M1 | M2
 M5 M6 | M6 M5
-tap vss
+rail vss
 ```
 
-and routes them from its picture, `ROUTING`. The input pair and the load, the
-schematic's mirrored pairs, are in mirror image about a vertical axis, the load
-above the pair in the well of the supply's tap, and the tail and the bias
-transistor are centred on the axis below them, the bias transistor's halves
-sharing their drain on it. The pair's and the load's contacts escape up, the
-bias row's down. Collectors on m2 take the pair's and the load's drains, `x`
-left of the axis and `out` right of it, and an m3 column on each side joins the
-load's to the pair's; `x`'s on the pair runs on to below the load's gates, which
-an m1 stub joins to it: the diode. The pair's sources and the tail's drains,
-`tail`, meet on an m3 column on the axis, and the inputs leave their gates on m2
-stubs. Each port's pin is where the picture exports it: `out`'s on its column
-between the load and the pair, the inputs' on their stubs, `ibias`'s on the
-diode's m1 strap and the supplies' on their straps to the rails. No pin spans
-the cell: no block places the OTA yet, and a parent that joins a port elsewhere
-needs the picture to export it there.
+and their routing, which it was written from, the routing picture that drew the
+block until its port (stick_blocks.md, step 5; "The diagram against the picture"
+below). The input pair and the load, the schematic's mirrored pairs, are in
+mirror image about a vertical axis, the load above the pair in the well of the
+supply's tap, and the tail and the bias transistor are centred on the axis below
+them, the bias transistor's halves sharing their drain on it. The pair's and the
+load's contacts escape up, the bias row's down. Collectors on m2 take the pair's
+and the load's drains, `x` left of the axis and `out` right of it, and an m3
+column on each side joins the load's to the pair's; `x`'s on the pair runs on to
+below the load's gates, which an m1 stub joins to it: the diode. The pair's
+sources and the tail's drains, `tail`, meet on an m3 column on the axis, and the
+inputs leave their gates on m2 stubs with free ends. Each port's pin is where
+the diagram exports it: `out`'s on its column between the load and the pair, the
+inputs' on their stubs, `ibias`'s on an m2 stub over the bias row's gate strap,
+on the axis, beside the diode's m1 strap, and the supplies' on their rails. No
+pin spans the cell: no block places the OTA yet, and a parent that joins a port
+elsewhere needs the diagram to export it there.
 
-`SYMMETRY`, `mirror_x(x="out", inp="inn", X="O")`, declares the picture's
-symmetry, which `expand` checks: only the diode, its via on `x`'s collector and
-the output's pin have no image. `TECHNIQUES` keeps the pair's and the load's
-rows clear of other nets' metal (`clear("pair")`, `clear("load")`), which
-`finish` checks in the drawn cell. `bazel run //blocks/ota:ota_picture_explain`
-shows what each element of the picture expands to, on both PDKs.
+Its frame's `mirror_x`, which pairs `x` with `out` and `inp` with `inn`, `x`'s
+column with `out`'s and the tail's column with itself, leaves only the diode,
+`x`'s run on to it and the output's pin without an image, which
+`framework_tests/stick/ota_unpaired.txt` pins. `clear(load)` and `clear(pair)`
+keep the pair's and the load's rows clear of other nets' metal, which the front
+end checks in the diagram and `finish` in the drawn cell. `x`'s and `out`'s vias
+keep one cut (`single_cuts`), which `BUILD.bazel`'s `redundant_cuts` declines
+say why of: two make the cell 520 nm taller on gf180mcuD, and the fast OTA's on
+sky130A 320 nm, for no rule that the matching test holds.
 
-The rows' gaps are `auto` (`place_ota`): placed as near as the rules let them,
-the lowering widens them to the room that the picture needs, top to bottom 160,
-655, 230 and 160 nm on gf180mcuD and 65, 835, 370 and 65 nm on sky130A. The gaps
-that a sweep through the spec had chosen before, 600, 1000, 1200 and 600 nm, the
-tightest of eight that fitted the picture on both PDKs, made the cell 2.20 and
+No gap between the rows is stated: placed as near as the rules let them, the
+lowering widens them to the room that the routing needs. The gaps that a sweep
+through the spec had chosen before, 600, 1000, 1200 and 600 nm, the tightest of
+eight that fitted the picture on both PDKs, made the picture's cell 2.20 and
 2.07 µm taller; the parameter that the sweep varied, `routing_gaps_nm`, went
-with it (see "The OTA and the fast OTA draw one picture" in
+with it (see "The OTA and the fast OTA draw one layout" in
 [decisions/blocks.md](../../docs/decisions/blocks.md)).
 
-The cell is 31.46 × 10.92 µm (344 µm²) on gf180mcuD and 27.97 × 9.915 µm (277
-µm²) on sky130A, 9.885 µm tall before its matched devices' li reached 0.12 µm
-past their mcons (TCONOVLP; proposals/done/pdk_rules.md, G22). It passes DRC and
-LVS, the matching test with the shortfalls that [Matching](#matching) lists, and
-the symmetry test, whose 70 parasitics all match their mirror images'. `x` has
-8.64 fF of wiring on gf180mcuD and 11.3 fF on sky130A, `out` 2.65 and 3.80 fF,
-and each input 5.72 and 6.70 fF. The rows nearer each other add more beside the
-columns than the shorter columns take, up to 5 % (7.71, 10.7, 2.29, 3.76, 4.88
-and 6.66 fF at the gaps before, against 7.86, 11.3, 2.32, 3.80, 5.07 and 6.70 fF
-at those that `auto` derived before step 8c's metal around the matched
-contacts), and that metal adds 10 to 14 % on gf180mcuD. Ledare's size variants
-of the OTA and of `ota_fast` (`//framework_tests:ota_size_variants_golden` and
-`:ota_fast_size_variants_golden`) show which other sizes the picture draws: 12
-of the 18 of each. An odd number of bias fingers can't be split between the
-axis's two sides, and twice the pair's or the load's length moves their drains'
-contacts apart, so that `x`'s and `out`'s columns can't stand on both.
+The cell is 31.46 × 11.305 µm (355.7 µm²) on gf180mcuD and 28.0 × 9.91 µm (277.5
+µm²) on sky130A. It passes DRC and LVS, the matching test with the shortfalls
+that [Matching](#matching) lists, and the symmetry test, whose parasitics all
+match their mirror images'. Ledare's size variants of the OTA and of `ota_fast`
+(`//framework_tests:ota_size_variants_golden` and
+`:ota_fast_size_variants_golden`) show which other sizes the diagram draws: 12
+of the 18 of each, those that the picture drew. An odd number of bias fingers
+can't be split between the axis's two sides, and twice the pair's or the load's
+length moves their drains' contacts apart, so that `x`'s and `out`'s columns
+can't stand on both.
+
+### The diagram against the picture
+
+`stick_pictures_test` held the diagram to the picture before the port, with
+three differences pinned, each what a diagram can't say or what the picture
+stated that the diagram leaves to the lowering:
+
+- `ibias`'s pin: the picture exported the diode's m1 strap, which a diagram's
+  strap can't (a strap takes no `pin`, and a wire on m1 takes no gate strap);
+  the diagram exports an m2 stub over the bias row's gate strap, its ends free,
+  on the axis as the picture's pin was. Its via takes the gate head two cuts,
+  which makes the cell on gf180mcuD 225 nm taller than without the stub.
+- The supplies' pins: the picture exported the first of the load's and the bias
+  row's straps to the rails, which a rail's `contacts` can't; the diagram's pins
+  are the rails' metal. With `vdd`'s pin the whole rail, M3's and M4's wiring on
+  `vdd` is alike, so the load meets the same wiring on gf180mcuD, which it fell
+  short of with the pin on M3's side.
+- The tail's single cuts in `ota_fast` on gf180mcuD: its parameters kept one cut
+  on the tail's vias, where other nets' native metal stood beside the picture's
+  pads; the diagram states none, and the lowering lands two cuts on every one.
+
+The picture's figures, measured on it before the port: `x` had 8.64 fF of wiring
+on gf180mcuD and 11.3 fF on sky130A, `out` 2.65 and 3.80 fF, and each input 5.72
+and 6.70 fF, the cell 31.46 × 11.08 µm on gf180mcuD.
 
 Before and after layout, the worst case over each test's conditions:
 
 |  | sky130A | post-layout | gf180mcuD | post-layout | Limit |
 | -- | -- | -- | -- | -- | -- |
-| DC gain | 43.35 dB | 43.35 dB | 51.16 dB | 51.16 dB | 40 dB, 45 dB |
-| Unity-gain frequency of the loop (1 pF) | 15.73 MHz | 15.45 MHz | 12.52 MHz | 12.36 MHz | 10 MHz |
-| Phase margin of the loop | 80.6° | 80.1° | 81.6° | 81.0° | 60° |
-| Supply current (target 30 µA) | 27.05 µA | 27.02 µA | 29.59 µA | 29.59 µA | ±20 % |
-| Supply current, highest | 28.68 µA | 28.66 µA | 30.08 µA | 30.09 µA | 33 µA |
-| Offset without mismatch | 3.31 mV | 3.34 mV | -1.70 mV | -1.69 mV | ±5 mV |
-| Output range | 0.553 to 1.390 V | 0.551 to 1.387 V | 1.140 to 2.687 V | 1.137 to 2.683 V | 0.4 to 0.7 of the supply |
-| 3-sigma offset (50 samples; its 95 % bound) | 6.62 mV (7.95) | 6.62 mV (7.96) | 4.99 mV (6.00) | 4.91 mV (5.91) | 10 mV |
-| Area | 276 µm² |  | 344 µm² |  | 415 µm², 538 µm² |
+| DC gain | 43.35 dB | 43.39 dB | 51.16 dB | 51.3 dB | 40 dB, 45 dB |
+| Unity-gain frequency of the loop (1 pF) | 15.73 MHz | 14.98 MHz | 12.52 MHz | 12.2 MHz | 10 MHz |
+| Phase margin of the loop | 80.6° | 80.3° | 81.6° | 80.8° | 60° |
+| Supply current (target 30 µA) | 27.05 µA | 25.89 µA | 29.59 µA | 28.59 µA | ±20 % |
+| Supply current, highest | 28.68 µA | 27.53 µA | 30.08 µA | 29.27 µA | 33 µA |
+| Offset without mismatch | 3.31 mV | 3.25 mV | -1.70 mV | -1.57 mV | ±5 mV |
+| Output range | 0.553 to 1.390 V | 0.550 to 1.392 V | 1.140 to 2.687 V | 1.152 to 2.697 V | 0.4 to 0.7 of the supply |
+| 3-sigma offset (50 samples; its 95 % bound) | 6.62 mV (7.95) | 6.69 mV (8.05) | 4.99 mV (6.00) | 4.90 mV (5.88) | 10 mV |
+| Area | 277.5 µm² |  | 355.7 µm² |  | 415 µm², 538 µm² |
+
+The post-layout figures are the diagram's layout's (2026-11-20); the picture's,
+on the same day, were the same to three figures, but its area, 277.6 and 348.6
+µm².
 
 The samples before and after layout are the same: each device's random values
 depend on the sample and the device alone, a finger's on which of its device's
@@ -200,9 +227,9 @@ an `OtaLowOffsetRequirements`), from `:ota`'s library, with its golden file
 [decisions/schematics.md](../../docs/decisions/schematics.md), and "ota_fast is
 a variant of the OTA; ota_low_offset is a block of its own" in
 [decisions/blocks.md](../../docs/decisions/blocks.md)). The schematic's mirrored
-pairs come with it, so both targets' pictures mirror the input pair and the
-load, whatever their targets need; its matched groups come with it too, but the
-pair's and the load's levels are in each target's parameters (see
+pairs come with it, so both targets' layouts mirror the input pair and the load,
+whatever their targets need; its matched groups come with it too, but the pair's
+and the load's levels are in each target's parameters (see
 [Matching](#matching)). Their targets are named after them, in this package:
 `//blocks/ota:ota_fast_sweep`, `//blocks/ota:ota_low_offset_sky130A_render`, and
 so on.
@@ -215,7 +242,7 @@ so on.
 | What counts | gain, bandwidth, offset | the follower's unity-gain frequency | offset from mismatch: 1.76 mV (sky130A), 3.22 mV (gf180mcuD) at 3 sigma, and how far the offset without mismatch moves over the supply, corners and temperatures |
 | Pair, sky130A / gf180mcuD | 12 × 2 µm | 12 × 0.3 / 12 × 0.4 µm | 96 × 5 / 48 × 2 µm |
 | Load, sky130A / gf180mcuD | 8 × 2 µm | 3 × 0.3 / 3 × 0.4 µm | 100 × 5 / 6 × 6 µm |
-| Picture | `M3 \| M4` over `M1 \| M2` | the same | the pair and the load as cross-coupled quads |
+| Layout | a stick diagram, `M3 \| M4` over `M1 \| M2` | the same | a picture, the pair and the load as cross-coupled quads |
 | Pair's and load's matching level | moderate | moderate | precise |
 | Area limit, sky130A / gf180mcuD | 415 / 538 µm² | 230 / 356 µm² | 4420 / 1291 µm² |
 
@@ -284,17 +311,16 @@ MHz (sky130A).
 
 ### Layout
 
-`ota_fast` draws the base OTA's layout, its rows and its picture (see
-[Layout](#layout)), at its own sizes. The picture keeps short the nets whose
+`ota_fast` draws the base OTA's layout, its stick diagram (see
+[Layout](#layout)), at its own sizes. The diagram keeps short the nets whose
 capacitance the spec sees: `out`, which adds to the 100 fF; `inn`, which the
 follower joins to `out`; and `x`, the mirror's node, whose pole sets the phase
 margin. `x`'s column runs only between the load's and the pair's drains, and
 each port's pin is a short piece of the routing, not a column over the cell's
-height. Its rows' gaps, which it derives at its own sizes, are 160, 625, 295 and
-160 nm on gf180mcuD and 65, 695, 370 and 65 nm on sky130A. The cell is 21.62 ×
-10.59 µm (229 µm²) on gf180mcuD and 16.21 × 9.245 µm (150 µm²) on sky130A, and
-passes DRC, LVS, the matching test, with the shortfalls that
-[Matching](#matching) lists, and the symmetry test.
+height. Its rows' gaps derive at its own sizes. The cell is 21.62 × 11.335 µm
+(245.1 µm²) on gf180mcuD and 16.24 × 9.12 µm (148.1 µm²) on sky130A, against the
+picture's 243.2 and 148.2 µm², and passes DRC, LVS, the matching test, with the
+shortfalls that [Matching](#matching) lists, and the symmetry test.
 
 The critique, on both PDKs:
 
@@ -302,12 +328,12 @@ The critique, on both PDKs:
   `out`, which have no mirror image, and it says nothing of the devices:
   `M1 | M2` puts each transistor on one side, so a gradient across the axis is
   an offset. The offset is relaxed, so that is right for this target.
-- Critical nets: `out` has 1.60 fF of wiring on gf180mcuD and 1.90 fF on
-  sky130A, and `inn` 1.57 and 1.45 fF, against 100 fF of load and the devices'
-  own capacitance, about 20 and 12 fF on `out` and M2's gate on `inn`; `x` has
-  2.70 and 2.86 fF. Layout costs the worst unity-gain frequency of the
-  follower's loop 5.1 % (gf180mcuD) and 4.6 % (sky130A), and its phase margin
-  1.4° and 1.5°.
+- Critical nets: on the picture, `out` had 1.60 fF of wiring on gf180mcuD and
+  1.90 fF on sky130A, and `inn` 1.57 and 1.45 fF, against 100 fF of load and the
+  devices' own capacitance, about 20 and 12 fF on `out` and M2's gate on `inn`;
+  `x` had 2.70 and 2.86 fF. Layout costs the worst unity-gain frequency of the
+  follower's loop 7.5 % (gf180mcuD) and 9.2 % (sky130A), and its phase margin
+  2.2° and 1.8°, the diagram's as the picture's to 0.5 MHz.
 - Aggressors: there is no clock; `out` couples to `inn` 0.28 fF on gf180mcuD and
   0.34 fF on sky130A, which a follower joins to it anyway.
 - Current: the tail carries nine times the bias current, up to 28 µA on
@@ -323,25 +349,26 @@ Before and after layout, the worst case over each test's conditions:
 
 |  | sky130A | post-layout | gf180mcuD | post-layout | Limit |
 | -- | -- | -- | -- | -- | -- |
-| DC gain | 31.51 dB | 31.52 dB | 35.35 dB | 35.35 dB | 30 dB |
-| Unity-gain frequency of the loop (100 fF) | 250.2 MHz | 238.7 MHz | 218.4 MHz | 207.2 MHz | 219 MHz, 194 MHz |
-| Phase margin of the loop | 79.6° | 78.1° | 75.4° | 73.9° | 60° |
-| Supply current, highest | 28.27 µA | 28.27 µA | 31.09 µA | 31.09 µA | 33 µA |
-| Offset without mismatch | 7.16 mV | 7.20 mV | -12.99 mV | -12.99 mV | ±15 mV |
-| Output range | 0.459 to 1.505 V | 0.457 to 1.502 V | 1.145 to 2.883 V | 1.145 to 2.882 V | 0.4 to 0.7 of the supply |
-| 3-sigma offset (50 samples; its 95 % bound) | 23.2 mV (27.9) | 23.1 mV (27.7) | 15.1 mV (18.1) | 15.0 mV (18.1) | 30 mV |
-| Area | 150 µm² |  | 224 µm² |  | 230 µm², 356 µm² |
+| DC gain | 31.51 dB | 31.48 dB | 35.35 dB | 35.37 dB | 30 dB |
+| Unity-gain frequency of the loop (100 fF) | 250.2 MHz | 227.2 MHz | 218.4 MHz | 202.1 MHz | 219 MHz, 194 MHz |
+| Phase margin of the loop | 79.6° | 77.8° | 75.4° | 73.3° | 60° |
+| Supply current, highest | 28.27 µA | 27.17 µA | 31.09 µA | 30.35 µA | 33 µA |
+| Offset without mismatch | 7.16 mV | 6.47 mV | -12.99 mV | -11.94 mV | ±15 mV |
+| Output range | 0.459 to 1.505 V | 0.460 to 1.505 V | 1.145 to 2.883 V | 1.166 to 2.877 V | 0.4 to 0.7 of the supply |
+| 3-sigma offset (50 samples; its 95 % bound) | 23.2 mV (27.9) | 24.5 mV (29.4) | 15.1 mV (18.1) | 14.7 mV (17.7) | 30 mV |
+| Area | 148.1 µm² |  | 245.1 µm² |  | 230 µm², 356 µm² |
 
-The unity-gain frequency has 9.0 % (sky130A) and 6.8 % (gf180mcuD) of margin
-after layout (7.7 % on gf180mcuD before step 8c's metal around the matched
-contacts), and the offset without mismatch on gf180mcuD 13 %. At the gaps that
-the base OTA stated before, in a cell 2.2 µm taller, the unity-gain frequency
-was 239.0 and 209.7 MHz after layout, before step 8c's metal around the matched
-contacts, the phase margin on gf180mcuD 74.3°, and the 3-sigma offset, when
-ngspice drew the samples' values in the netlist's order, 21.1 and 15.6 mV. On
-sky130A the tail carries 6 to 15 % less than nine times the bias current, as its
-drain is low: the supply current, which includes the 3 µA of bias, is 25.8 to
-28.3 µA.
+The post-layout figures are the diagram's layout's (2026-11-20); the picture's,
+on the same day, were the same to three figures, but the unity-gain frequency,
+227.3 and 202.6 MHz, and the area. The unity-gain frequency has 3.7 % (sky130A)
+and 4.2 % (gf180mcuD) of margin after layout, and the offset without mismatch on
+gf180mcuD 20 %. At the gaps that the base OTA stated before, in a cell 2.2 µm
+taller, the unity-gain frequency was 239.0 and 209.7 MHz after layout, before
+step 8c's metal around the matched contacts, the phase margin on gf180mcuD
+74.3°, and the 3-sigma offset, when ngspice drew the samples' values in the
+netlist's order, 21.1 and 15.6 mV. On sky130A the tail carries 6 to 15 % less
+than nine times the bias current, as its drain is low: the supply current, which
+includes the 3 µA of bias, is 25.8 to 28.3 µA.
 
 ## ota_low_offset
 
@@ -791,9 +818,9 @@ that `known_violations` in `BUILD.bazel` lists:
 | Block | Group | Level | Meets | Falls short of |
 | -- | -- | -- | -- | -- |
 | `ota` | M1, M2 | moderate | minimal | interdigitation (centroids 15.1 / 13.7 µm apart, 0.55 of the group's extent), dummies |
-| `ota` | M3, M4 | moderate | minimal | interdigitation (10.1 / 9.12 µm, 0.57), dummies; on gf180mcuD same wiring (on `vdd`, M4's sources 4.17 ohms a finger against M3's 2.21, 46.9 % apart) |
+| `ota` | M3, M4 | moderate | minimal | interdigitation (10.1 / 9.12 µm, 0.57), dummies |
 | `ota_fast` | M1, M2 | moderate | minimal | interdigitation (3.68 / 2.32 µm, 0.57), dummies; on gf180mcuD non-minimum size (L 0.4 µm, 1.43 times its least) |
-| `ota_fast` | M3, M4 | moderate | minimal | interdigitation (1.84 / 1.16 µm, 0.67), dummies; on gf180mcuD non-minimum size (L 0.4 µm) and same wiring (on `vdd`, 2.43 against 2.05 ohms a finger, 15.9 %) |
+| `ota_fast` | M3, M4 | moderate | minimal | interdigitation (1.84 / 1.16 µm, 0.67), dummies; on gf180mcuD non-minimum size (L 0.4 µm) |
 | `ota_low_offset` | M1, M2 | precise | minimal | dummies |
 | `ota_low_offset` | M3, M4 | precise | minimal | dummies; on gf180mcuD same wiring (on `x`, M4's gates 2.94 ohms a finger against M3's 2.53, 13.9 %) |
 | all three | M6, M5 | minimal | minimal |  |
@@ -808,14 +835,14 @@ fall short of the current direction instead (proposals/done/matching.md,
 "Pictures compared"). In three places a side, `M1 M2 M1 | M2 M1 M2`, they are
 two a place, which meets both, and the load's four fingers in `M3 M4 | M3 M4`
 are two a place, which meets both too. But each puts `x`'s and `out`'s drains on
-both sides of the axis, where the picture collects `x`'s on the left and `out`'s
-on the right, so the picture would have to cross them. Neither has been drawn
+both sides of the axis, where the diagram collects `x`'s on the left and `out`'s
+on the right, so the diagram would have to cross them. Neither has been drawn
 through DRC, LVS and the spec. No row's ends have dummies. The rows can place
 them (`row(..., dummies=1)`; step 6 of
 [proposals/done/matching.md](../../docs/proposals/done/matching.md)), and with a
 dummy at each end of every row the pair and the load would meet the dummies
 rule; but the pair's rows end on `tail`, so their dummies' gates must be joined
-to `vss`, which the picture doesn't route (`finish` finds `vss` in pieces). The
+to `vss`, which the diagram doesn't route (`finish` finds `vss` in pieces). The
 low-offset OTA's pair's rows end on the tail, and on gf180mcuD its load's on `x`
 and `out`, so their dummies' gates, on `vss` and `vdd`, would need routing that
 its picture doesn't draw either. On sky130A its load's rows end on `vdd`, their
@@ -825,12 +852,12 @@ load's rows set its width: 43 % of the room that the area limit leaves. The
 layouts don't choose them: what they buy against their area and wiring, a
 parameter and a sweep after layout would have to show.
 
-The fast OTA's picture is the base OTA's, and falls short of moderate in the
+The fast OTA's diagram is the base OTA's, and falls short of moderate in the
 same ways, but its plain pairs are what its target asks for: they keep `x`'s
 drains left of the axis and `out`'s right of it, and their wiring is what layout
 costs its bandwidth (see its Layout). Its pair's four fingers in `M1 M2 | M1 M2`
 would be two a place, which meets interdigitation and the current direction, but
-puts both nets' drains on both sides of the axis, which the picture would have
+puts both nets' drains on both sides of the axis, which the diagram would have
 to cross; its load's two fingers in `M3 M4 | M3 M4` would be one a place, which
 falls short of the current direction instead. Neither has been through DRC, LVS
 and the spec, so what it would cost the bandwidth isn't known.
@@ -865,18 +892,18 @@ that each spec declares (`follower`: the follower that `test_operating_point`
 measures): the same drops from moderate up, and at precise the same coupling of
 each member's drain to the nets that the members share. The pairs' and the
 loads' drops are far within their limits, a tenth of two units' random offset
-scaled to their fingers: at most 30.9 µV apart in the base OTA (the load's
-sources on `vdd` on sky130A, limit 215 µV, as `vdd`'s pin is on M3's side), 11.8
-µV in the fast one (the same, limit 1.1 mV) and 5.0 µV in the low-offset one
-(its load's sources on `vdd` on sky130A, limit 37.6 µV, its `vdd` pin the top
-rail; its others at most 0.06 µV). The low-offset OTA's pair meets the same
-coupling. Its drains are `x` and `out`, which have no mirror image, so the
-symmetry test's pairs don't compare them, but its picture puts `out`'s track
-beside the tail's below the pair's upper row and `x`'s below the lower one, so
-that M1's drain couples 0.166 fF per finger to the tail and M2's 0.165 fF on
-gf180mcuD, and 0.205 and 0.210 fF on sky130A (limits 0.012 fF). The load's
-drains are `x` and `out` too, but M3's is its gates' net, which leaves M4 alone
-to compare, so the coupling compares nothing there.
+scaled to their fingers: at most 21.5 µV apart in the base OTA (the load's
+sources on `vdd` on sky130A, limit 218 µV, its `vdd` pin the top rail), 6.9 µV
+in the fast one (the same, limit 1.1 mV) and 5.0 µV in the low-offset one (its
+load's sources on `vdd` on sky130A, limit 37.6 µV, its `vdd` pin the top rail;
+its others at most 0.06 µV). The low-offset OTA's pair meets the same coupling.
+Its drains are `x` and `out`, which have no mirror image, so the symmetry test's
+pairs don't compare them, but its picture puts `out`'s track beside the tail's
+below the pair's upper row and `x`'s below the lower one, so that M1's drain
+couples 0.166 fF per finger to the tail and M2's 0.165 fF on gf180mcuD, and
+0.205 and 0.210 fF on sky130A (limits 0.012 fF). The load's drains are `x` and
+`out` too, but M3's is its gates' net, which leaves M4 alone to compare, so the
+coupling compares nothing there.
 
 ## Layout findings
 

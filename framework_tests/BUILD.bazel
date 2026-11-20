@@ -214,21 +214,40 @@ py_test(
     ],
 )
 
+# The OTA, which draws from its own stick diagram: the counterparts on
+# Stick of what its picture's test held (ota_stick_test.py), each draw in
+# the test's process, of its diagram or of a copy changed in memory, at its
+# and ota_fast's parameters. Small: its 12 draws took 3.6 s at a low
+# load (2026-11-20).
 py_test(
-    name = "ota_picture_test",
+    name = "ota_stick_test",
     size = "small",
-    srcs = ["ota_picture_test.py"],
+    srcs = ["ota_stick_test.py"],
+    args = [
+        "--diagram=$(rlocationpath //blocks/ota:ota_diagram)",
+        "--descriptors=$(rlocationpath :ota_code_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = [
+        ":ota_code_descriptors",
+        "//blocks/ota:ota_diagram",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
     deps = [
         "//blocks/ota",
+        "//blocks/ota:ota_fast_parameters",
         "//blocks/ota:ota_parameters",
         "//blocks/ota:ota_py_pb2",
         "//ledare/layout",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:renaming",
-        "//ledare/layout/routing/pictures",
-        "//ledare/layout/routing/pictures:testing",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -705,11 +724,8 @@ py_library(
         "//blocks/inverter:inverter_parameters",
         "//blocks/miller_ota",
         "//blocks/miller_ota:miller_ota_parameters",
-        "//blocks/ota",
-        "//blocks/ota:ota_fast_parameters",
         "//blocks/ota:ota_low_offset",
         "//blocks/ota:ota_low_offset_parameters",
-        "//blocks/ota:ota_parameters",
         "//blocks/resistor_preamp",
         "//blocks/resistor_preamp:resistor_preamp_parameters",
         "//blocks/strongarm",
@@ -788,9 +804,9 @@ py_test(
 # at least a value, ..."): each block's and variant's layout whose rows'
 # gaps derive (derived_gaps_test.py's LAYOUTS, which says why the folded
 # cascode's isn't among them), the current DAC's, the current mirror's,
-# the mirror bank's, the power switch's and the preamplifier's from their
-# stick diagrams in the test's process, which its arguments give, drawn,
-# then again with the gaps that its
+# the mirror bank's, the OTA's, the power switch's and the preamplifier's
+# from their stick diagrams in the test's process, which its arguments give,
+# drawn, then again with the gaps that its
 # lowerings reported pinned, with its rooms and open orders too, as
 # reported, and with its rooms alone; and the folded cascode's open draw
 # against its pinned one. It
@@ -811,6 +827,7 @@ py_test(
         "--diagram=current_dac:$(rlocationpath //blocks/current_dac:current_dac_diagram):$(rlocationpath :current_dac_code_descriptors)",
         "--diagram=current_mirror:$(rlocationpath //blocks/current_mirror:current_mirror_diagram):$(rlocationpath :current_mirror_code_descriptors)",
         "--diagram=mirror_bank:$(rlocationpath //blocks/mirror_bank:mirror_bank_diagram):$(rlocationpath :mirror_bank_code_descriptors)",
+        "--diagram=ota:$(rlocationpath //blocks/ota:ota_diagram):$(rlocationpath :ota_code_descriptors)",
         "--diagram=power_switch:$(rlocationpath //blocks/power_switch:power_switch_diagram):$(rlocationpath :power_switch_code_descriptors)",
         "--diagram=preamp:$(rlocationpath //blocks/preamp:preamp_diagram):$(rlocationpath :preamp_code_descriptors)",
         "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
@@ -821,11 +838,13 @@ py_test(
         ":current_dac_code_descriptors",
         ":current_mirror_code_descriptors",
         ":mirror_bank_code_descriptors",
+        ":ota_code_descriptors",
         ":power_switch_code_descriptors",
         ":preamp_code_descriptors",
         "//blocks/current_dac:current_dac_diagram",
         "//blocks/current_mirror:current_mirror_diagram",
         "//blocks/mirror_bank:mirror_bank_diagram",
+        "//blocks/ota:ota_diagram",
         "//blocks/power_switch:power_switch_diagram",
         "//blocks/preamp:preamp_diagram",
         "//ledare/layout/stick:stick_declarations",
@@ -1567,12 +1586,6 @@ check_arguments_test(
 # Each picture layout's explanation on every PDK, as its block's
 # `<block>_picture_explain` binary prints it.
 picture_explain_test(
-    name = "ota_picture_explain_test",
-    layout_py = "ota_layout:ota_layout",
-    parameters = "//blocks/ota:ota_parameters",
-)
-
-picture_explain_test(
     name = "ota_low_offset_picture_explain_test",
     layout_py = "ota_low_offset_layout:ota_low_offset_layout",
     parameters = "//blocks/ota:ota_low_offset_parameters",
@@ -1827,8 +1840,9 @@ py_test(
 
 # The stick diagrams of !481's exploration
 # (docs/proposals/done/stick.md, "Steps"), and those written since for
-# blocks that had none, as the current mirror's (proposals/stick_blocks.md,
-# step 5), in stick/ or in their blocks' packages, each read with
+# blocks that had none, as the current mirror's and the OTA's
+# (proposals/stick_blocks.md, step 5), in stick/ or in their blocks'
+# packages, each read with
 # its block's schema: its parameters message, by its full name, typed by the
 # descriptors of the block's proto and its imports, and the PDKs that its
 # parameters files are keyed by.
@@ -1842,6 +1856,7 @@ _STICK_DIAGRAMS = {
     ),
     "miller_ota": ("blocks.miller_ota.MillerOtaParameters", _PDKS),
     "mirror_bank": ("blocks.mirror_bank.MirrorBankParameters", _PDKS),
+    "ota": ("blocks.ota.OtaParameters", _PDKS),
     "power_switch": ("blocks.power_switch.PowerSwitchParameters", _PDKS),
     # Written from its picture for its port (proposals/stick_blocks.md,
     # step 5), as the block had no diagram; in its package since.
@@ -1864,6 +1879,7 @@ _STICK_FILES = {
     "current_dac": "//blocks/current_dac:current_dac_diagram",
     "current_mirror": "//blocks/current_mirror:current_mirror_diagram",
     "mirror_bank": "//blocks/mirror_bank:mirror_bank_diagram",
+    "ota": "//blocks/ota:ota_diagram",
     "power_switch": "//blocks/power_switch:power_switch_diagram",
     "preamp": "//blocks/preamp:preamp_diagram",
 }
@@ -1875,7 +1891,7 @@ _STICK_FILES = {
 _STICK_PICTURE_BLOCKS = [
     block
     for block in _STICK_DIAGRAMS
-    if block not in ("buck_stage", "current_dac", "current_mirror", "mirror_bank", "power_switch", "preamp")
+    if block not in ("buck_stage", "current_dac", "current_mirror", "mirror_bank", "ota", "power_switch", "preamp")
 ]
 
 [
@@ -1904,6 +1920,10 @@ _STICK_VARIANTS = {
     "folded_cascode": ["folded_cascode"],
     "miller_ota": ["miller_ota"],
     "mirror_bank": ["mirror_bank"],
+    "ota": [
+        "ota",
+        "ota_fast",
+    ],
     "power_switch": ["power_switch"],
     "preamp": ["preamp"],
     "strongarm": [
@@ -2137,7 +2157,8 @@ _STICK_DECLARATIONS = {
 # in all (2026-11-14), when those two were drawn whole, before the mirror
 # bank's two, the buck stage's two and the current DAC's two left it, and
 # the 26 with the current mirror's 12 took 0.9 s (2026-11-19), before the
-# power switch's two and the current mirror's twelve left it.
+# power switch's two and the current mirror's twelve left it; with the
+# OTA's four, 22 took 1.2 s (2026-11-20).
 py_test(
     name = "stick_declarations_test",
     size = "small",
@@ -2295,6 +2316,9 @@ _STICK_CHECK_SIZES = {
     # contacts' mirror places, which four times holds in medium's 300 s.
     "miller_ota": "medium",
     "mirror_bank": "medium",
+    # Its four variants took 6.4 s on gf180mcuD and 4.5 s on sky130A, DRC
+    # and LVS included (2026-11-20), so small.
+    "ota": "small",
     # Its two lowerings took 1.1 and 2.9 s, and DRC and LVS 2.2 and 1.4 s,
     # each test under 6 s (2026-11-20).
     "power_switch": "small",
@@ -2369,7 +2393,8 @@ _STICK_CHECK_SIZES = {
 # (stick_expansions_golden_test.py), so that a change to a variant's graph
 # shows in review even while its lowering fails. Small: its 20 expansions,
 # each placing its rows and running stick_expand, took 2.5 s in all
-# (2026-11-15), and its 32 with the current mirror's 2.6 s (2026-11-19).
+# (2026-11-15), and its 32 with the current mirror's 2.6 s (2026-11-19);
+# with the OTA's four, 24 took 3.1 s (2026-11-20).
 py_test(
     name = "stick_expansions_golden",
     size = "small",
@@ -2493,7 +2518,8 @@ _STICK_PICTURES_DATA = [
 # draws from its own diagram has no picture to hold it to, and leaves the
 # test (proposals/stick_blocks.md, "A port, steps 4 and 5"). Small: its 26
 # variants, 22 of them drawn from both their diagram and their picture,
-# took 2.3 s in all (2026-11-19). `bazel run` with `-- --update` writes the
+# took 2.3 s in all (2026-11-19); with the OTA's four, 22 took 3.5 s
+# (2026-11-20). `bazel run` with `-- --update` writes the
 # golden file.
 py_test(
     name = "stick_pictures_test",
@@ -2557,7 +2583,8 @@ py_test(
 # in the test's process, as its action runs it, with no block code; Stick's
 # programs and the rows' step, place_rows, as processes. Small: the 20
 # variants' steps took 2 s in all (2026-11-18), and the 32 with the current
-# mirror's 2.9 s (2026-11-19).
+# mirror's 2.9 s (2026-11-19); with the OTA's four, 24 took 3.2 s
+# (2026-11-20).
 py_test(
     name = "stick_chain_test",
     size = "small",

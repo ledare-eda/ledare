@@ -143,6 +143,7 @@ SCHEMATICS = {
     "current_dac": "current_dac.current_dac:current_dac",
     "current_mirror": "current_mirror.current_mirror:current_mirror",
     "mirror_bank": "mirror_bank.mirror_bank:mirror_bank",
+    "ota": "ota.ota:ota",
     "power_switch": "power_switch.power_switch:power_switch",
     "preamp": "preamp.preamp:preamp",
 }
