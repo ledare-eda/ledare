@@ -30,8 +30,7 @@
 //!   or isn't positive as read from the parameters ([`Ratio::read`]), a
 //!   `ledare.MosfetSize` as the four sizes ([`MosfetSize`]) and its
 //!   `copies` ([`MosfetSize::copies`]), and a dummy switch's size from its
-//!   switch's ([`dummy_switch_size`]), which a test holds to Python's
-//!   (dummy_switch_size_parity_test.py).
+//!   switch's ([`dummy_switch_size`]).
 //! - **The matches** over the declarations' intents ([`word_of`]) and over
 //!   the devices' kinds ([`DeviceWord::of`]), with an arm for each and no
 //!   `_`, which give each its word: a case or a kind that

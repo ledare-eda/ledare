@@ -12,7 +12,6 @@ from dataclasses import KW_ONLY, dataclass, field, replace
 from fractions import Fraction
 from typing import ClassVar
 
-from ledare import parameters_pb2, units
 from ledare.circuit import circuit_pb2
 from ledare.circuit import intents as circuit_intents
 
@@ -171,8 +170,9 @@ class DummySwitch(Intent):
     on, at the same edge, it takes about as much back. Half as wide cancels
     a switch whose charge splits evenly between its two nodes; a block
     states another ratio where the split differs, or where the dummy also
-    takes other devices' charge. `dummy_switch_size` gives the dummy's
-    size from the switch's.
+    takes other devices' charge. A schematic's word `dummy_switch_size`
+    gives the dummy's size from the switch's (ledare/schematic/words/
+    dummy_switch_size.rs).
 
     Validation holds the nets, the clocks and the width
     (circuit/validate.py), and `Layout.finish` the dummy beside its
@@ -209,49 +209,6 @@ class DummySwitch(Intent):
                 )
             ),
         )
-
-
-def dummy_switch_size(
-    switch: parameters_pb2.MosfetSize, ratio: Fraction
-) -> parameters_pb2.MosfetSize:
-    """The size of a dummy switch `ratio` as wide as a switch of size
-    `switch` (`DummySwitch`), at its length and multiplier: `ratio` times
-    its fingers, as wide as the switch's, where that is a whole number, so
-    that the two share their diffusion at one width; else as many fingers
-    as the switch's, each `ratio` as wide. The PDK holds the size to its
-    grid and its least width, as any other (`DeviceClass.nmos_of`).
-
-    Raises ValueError for a ratio that isn't positive, a switch whose
-    fingers aren't, or fingers that would be no whole number of nanometres
-    wide.
-
-    A schematic's word in Rust computes it too, `dummy_switch_size` of the
-    crate `schematic_words` (ledare/schematic/words/), which a test holds
-    to this, its results and its refusals' words: a change here is made
-    there too."""
-    if isinstance(ratio, bool) or not isinstance(ratio, (Fraction, int)):
-        raise ValueError(f"a dummy switch's ratio is a Fraction, not {ratio!r}")
-    if ratio <= 0:
-        raise ValueError(f"a dummy switch's ratio is positive, not {ratio}")
-    if switch.fingers <= 0:
-        raise ValueError(f"the switch's fingers are positive, not {switch.fingers}")
-    width = units.length_nm(switch.w)
-    finger = Fraction(width, switch.fingers)
-    fingers = switch.fingers * Fraction(ratio)
-    if fingers.denominator != 1:
-        fingers = Fraction(switch.fingers)
-        finger *= ratio
-    if finger.denominator != 1:
-        raise ValueError(
-            f"a dummy switch {ratio} as wide as {switch.fingers} fingers {width} nm "
-            f"wide in all would have fingers {float(finger):g} nm wide, no whole "
-            "number of nanometres"
-        )
-    size = parameters_pb2.MosfetSize()
-    size.CopyFrom(switch)
-    size.w.CopyFrom(units.nm(int(finger * fingers)))
-    size.fingers = int(fingers)
-    return size
 
 
 @dataclass(frozen=True)

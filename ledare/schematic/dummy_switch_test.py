@@ -1,11 +1,12 @@
 """Tests a schematic's dummy switches (`DummySwitch`): the statement and
 its own refusals, its expansion into the circuit, the clocks' complements
 on their ports (`clock(..., complement=...)`), that a schematic whose
-circuit validation refuses fails to build, `describe_intents`, and the
-size of a dummy from its switch's (`dummy_switch_size`). What validation
-refuses of a dummy switch and of a complement, from a circuit of any
-source, is tested on circuits in ledare/circuit/circuit_test.py, with
-`complements` and `ratio`."""
+circuit validation refuses fails to build, and `describe_intents`. What
+validation refuses of a dummy switch and of a complement, from a circuit
+of any source, is tested on circuits in ledare/circuit/circuit_test.py,
+with `complements` and `ratio`; the size of a dummy from its switch's, a
+schematic's word `dummy_switch_size`, in
+ledare/schematic/words/dummy_switch_size_tests.rs."""
 
 from __future__ import annotations
 
@@ -16,11 +17,11 @@ from collections.abc import Mapping, Sequence
 from fractions import Fraction
 from typing import Any, cast
 
-from ledare import parameters_pb2, units
+from ledare import units
 from ledare.circuit import circuit_pb2
 from ledare.circuit.validate import CircuitError
 from ledare.pdk import pdk as pdk_lib
-from ledare.schematic.intents import DummySwitch, Intent, dummy_switch_size
+from ledare.schematic.intents import DummySwitch, Intent
 from ledare.schematic.schematic import (
     Block,
     Netlist,
@@ -199,51 +200,6 @@ class DummySwitchTest(unittest.TestCase):
         for ratio in (Fraction(0), Fraction(-1, 2), 0.5, True):
             with self.subTest(ratio=ratio), self.assertRaises(ValueError):
                 DummySwitch("MD1", switch="M1", node="y", ratio=cast(Any, ratio))
-
-
-class SizeTest(unittest.TestCase):
-    def size(
-        self, w: int, fingers: int = 1, multiplier: int = 1
-    ) -> parameters_pb2.MosfetSize:
-        return parameters_pb2.MosfetSize(
-            w=units.nm(w), l=units.nm(280), fingers=fingers, multiplier=multiplier
-        )
-
-    def test_fewer_fingers_of_the_switchs_width_where_they_divide(self) -> None:
-        # M11 of the double tail on gf180mcuD, 8 um in four fingers.
-        self.assertEqual(
-            dummy_switch_size(self.size(8000, 4), HALF), self.size(4000, 2)
-        )
-        # On sky130A, 28 um in eight fingers, three eighths as wide.
-        self.assertEqual(
-            dummy_switch_size(self.size(28000, 8), Fraction(3, 8)),
-            self.size(10500, 3),
-        )
-        # Twice as wide: twice the fingers.
-        self.assertEqual(
-            dummy_switch_size(self.size(700, 1), Fraction(2)), self.size(1400, 2)
-        )
-        # The multiplier and the length are the switch's.
-        self.assertEqual(
-            dummy_switch_size(self.size(2000, 2, multiplier=3), HALF),
-            self.size(1000, 1, multiplier=3),
-        )
-
-    def test_narrower_fingers_where_they_dont(self) -> None:
-        # M3 of the double tail, one finger 1 um wide.
-        self.assertEqual(dummy_switch_size(self.size(1000, 1), HALF), self.size(500, 1))
-        self.assertEqual(
-            dummy_switch_size(self.size(3000, 3), HALF), self.size(1500, 3)
-        )
-
-    def test_fingers_of_whole_nanometres(self) -> None:
-        with self.assertRaisesRegex(ValueError, "no whole number of nanometres"):
-            dummy_switch_size(self.size(1001, 1), HALF)
-        with self.assertRaisesRegex(ValueError, "fingers are positive, not 0"):
-            dummy_switch_size(self.size(1000, 0), HALF)
-        for ratio in (Fraction(0), Fraction(-1), 0.5):
-            with self.subTest(ratio=ratio), self.assertRaises(ValueError):
-                dummy_switch_size(self.size(1000), cast(Any, ratio))
 
 
 if __name__ == "__main__":

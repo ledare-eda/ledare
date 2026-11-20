@@ -633,7 +633,7 @@ fn words(builder: &mut GlobalsBuilder) {
 
     /// The size of a dummy switch `ratio` as wide as a switch of the size
     /// `size`, a `ledare.MosfetSize` of `p()`, which a MOSFET's `size`
-    /// takes: what Python's `dummy_switch_size` computes.
+    /// takes: what the vocabulary's `dummy_switch_size` computes.
     fn dummy_switch_size<'v>(
         #[starlark(require = pos)] size: Value<'v>,
         #[starlark(require = pos)] ratio: Value<'v>,

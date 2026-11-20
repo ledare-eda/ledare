@@ -1,0 +1,1236 @@
+# The circuit that alike.schi builds through the module that the build
+# writes of it, at each size on each PDK, as alike_test writes it. After a
+# change that is meant to change them, update it with
+#   bazel run //ledare/tests/schi_test:alike_test -- --update
+
+== gf180mcuD small
+module alike_2a8a5b02766f
+-- intents
+geometric: R1/R2: unit devices (from minimal_match)
+geometric: R1/R2: gate direction (from minimal_match)
+geometric: R1/R2: distance (from minimal_match)
+geometric: R1/R2: same well (from minimal_match)
+geometric: R1/R2: same contact positions (from minimal_match)
+geometric: M1/M2: unit devices (from precise_match)
+geometric: M1/M2: gate direction (from precise_match)
+geometric: M1/M2: distance (from precise_match)
+geometric: M1/M2: current direction (from precise_match)
+geometric: M1/M2: interdigitation (from precise_match)
+geometric: M1/M2: dummies (from precise_match)
+geometric: M1/M2: same diffusion lengths (from precise_match)
+geometric: M1/M2: same metal (from precise_match)
+geometric: M1/M2: common centroid (from precise_match)
+geometric: M1/M2: dispersion (from precise_match)
+geometric: M1/M2: compactness (from precise_match)
+geometric: M1/M2: same well edges (from precise_match)
+geometric: M1/M2: no unrelated conductors (from precise_match)
+geometric: M1/M2: no MIM above (from precise_match)
+geometric: M1/M2: non-minimum size (from precise_match)
+geometric: M1/M2: same well (from precise_match)
+geometric: M1/M2: same wiring (from precise_match)
+geometric: M1/M2: same contact positions (from precise_match)
+electrical: M1/M2: same drops (from precise_match)
+electrical: M1/M2: same coupling (from precise_match)
+structural: M1/M2: mirrored (from Mirrored)
+structural: R1/R2: mirrored (from Mirrored)
+structural: MD/M4: dummy switch on outp, 1/2 as wide (from DummySwitch)
+resistance: M1.s: resistance-critical (from ResistanceCritical)
+coupling: vb: sensitive (from bias port)
+coupling: clk: aggressor (from clock port)
+coupling: clkb: aggressor (from clock port)
+-- package
+modules {
+  name: "alike_2a8a5b02766f"
+  kind: MANUFACTURABLE
+  ports {
+    name: "inp"
+    direction: INPUT
+    role: SIGNAL
+    edge: BOTTOM
+  }
+  ports {
+    name: "inn"
+    direction: INPUT
+    role: SIGNAL
+    edge: BOTTOM
+  }
+  ports {
+    name: "outp"
+    direction: OUTPUT
+    role: SIGNAL
+    edge: TOP
+  }
+  ports {
+    name: "outn"
+    direction: OUTPUT
+    role: SIGNAL
+    edge: TOP
+  }
+  ports {
+    name: "vb"
+    direction: INPUT
+    role: BIAS
+    edge: LEFT
+  }
+  ports {
+    name: "clk"
+    direction: INPUT
+    role: CLOCK
+    edge: RIGHT
+    complement: "clkb"
+  }
+  ports {
+    name: "clkb"
+    direction: INPUT
+    role: CLOCK
+    edge: RIGHT
+    complement: "clk"
+  }
+  ports {
+    name: "vdd"
+    direction: INOUT
+    role: SUPPLY
+  }
+  ports {
+    name: "vss"
+    direction: INOUT
+    role: GROUND
+  }
+  netlist {
+    nets: "M1.s"
+    nets: "clk"
+    nets: "clkb"
+    nets: "inn"
+    nets: "inp"
+    nets: "outn"
+    nets: "outp"
+    nets: "vb"
+    nets: "vdd"
+    nets: "vss"
+    devices {
+      name: "C1"
+      pdk_capacitor {
+        a: "outp"
+        b: "outn"
+        cell: "cap_mim_2f0fF"
+        device_class: "mim"
+        width_nm: 5000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M1"
+      mosfet {
+        d: "outp"
+        g: "inp"
+        s: "M1.s"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "outn"
+        g: "inn"
+        s: "M1.s"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M3"
+      mosfet {
+        d: "M1.s"
+        g: "vb"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 2
+      }
+    }
+    devices {
+      name: "M4"
+      mosfet {
+        d: "outp"
+        g: "clk"
+        s: "outn"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M6"
+      mosfet {
+        d: "vb"
+        g: "vb"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "MD"
+      mosfet {
+        d: "outp"
+        g: "clkb"
+        s: "outp"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "R1"
+      pdk_resistor {
+        a: "vdd"
+        b: "outp"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 2000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "R2"
+      pdk_resistor {
+        a: "vdd"
+        b: "outn"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 2000
+        multiplier: 1
+      }
+    }
+    intents {
+      match {
+        members: "R1"
+        members: "R2"
+        geometry: UNIT_DEVICES
+        geometry: GATE_DIRECTION
+        geometry: PROXIMITY
+        geometry: SAME_WELL
+        geometry: SAME_CONTACT_POSITIONS
+      }
+    }
+    intents {
+      match {
+        members: "M1"
+        members: "M2"
+        geometry: UNIT_DEVICES
+        geometry: GATE_DIRECTION
+        geometry: PROXIMITY
+        geometry: CURRENT_DIRECTION
+        geometry: INTERDIGITATION
+        geometry: END_DUMMIES
+        geometry: EQUAL_DIFFUSION_LENGTHS
+        geometry: EQUAL_METAL_COVERAGE
+        geometry: COMMON_CENTROID
+        geometry: EQUAL_SECOND_MOMENTS
+        geometry: COMPACT_PLACEMENT
+        geometry: EQUAL_WELL_EDGES
+        geometry: NO_UNRELATED_CONDUCTORS
+        geometry: NO_MIM_ABOVE
+        geometry: NON_MINIMUM_SIZE
+        geometry: SAME_WELL
+        geometry: EQUAL_WIRING
+        geometry: SAME_CONTACT_POSITIONS
+        electrical: WIRING_DROP_MATCH
+        electrical: EQUAL_COUPLING_PER_UNIT
+      }
+    }
+    intents {
+      mirrored {
+        a: "M1"
+        b: "M2"
+      }
+    }
+    intents {
+      mirrored {
+        a: "R1"
+        b: "R2"
+      }
+    }
+    intents {
+      dummy_switch {
+        dummy: "MD"
+        switch: "M4"
+        node: "outp"
+        numerator: 1
+        denominator: 2
+      }
+    }
+    intents {
+      resistance_critical {
+        net: "M1.s"
+      }
+    }
+  }
+}
+top: "alike_2a8a5b02766f"
+-- images
+images {
+  net: "inn"
+  image: "inp"
+}
+images {
+  net: "inp"
+  image: "inn"
+}
+
+== gf180mcuD large
+module alike_4564852ca139
+-- intents
+geometric: R1/R2: unit devices (from minimal_match)
+geometric: R1/R2: gate direction (from minimal_match)
+geometric: R1/R2: distance (from minimal_match)
+geometric: R1/R2: same well (from minimal_match)
+geometric: R1/R2: same contact positions (from minimal_match)
+geometric: M1/M2: unit devices (from moderate_match)
+geometric: M1/M2: gate direction (from moderate_match)
+geometric: M1/M2: distance (from moderate_match)
+geometric: M1/M2: current direction (from moderate_match)
+geometric: M1/M2: interdigitation (from moderate_match)
+geometric: M1/M2: dummies (from moderate_match)
+geometric: M1/M2: same diffusion lengths (from moderate_match)
+geometric: M1/M2: same metal (from moderate_match)
+geometric: M1/M2: no MIM above (from moderate_match)
+geometric: M1/M2: non-minimum size (from moderate_match)
+geometric: M1/M2: same well (from moderate_match)
+geometric: M1/M2: same wiring (from moderate_match)
+geometric: M1/M2: same contact positions (from moderate_match)
+electrical: M1/M2: same drops (from moderate_match)
+structural: M1/M2: mirrored (from Mirrored)
+structural: R1/R2: mirrored (from Mirrored)
+structural: MD/M4: dummy switch on outp, 1/2 as wide (from DummySwitch)
+resistance: M1.s: resistance-critical (from ResistanceCritical)
+coupling: vb: sensitive (from bias port)
+coupling: clk: aggressor (from clock port)
+coupling: clkb: aggressor (from clock port)
+-- package
+modules {
+  name: "alike_4564852ca139"
+  kind: MANUFACTURABLE
+  ports {
+    name: "inp"
+    direction: INPUT
+    role: SIGNAL
+    edge: BOTTOM
+  }
+  ports {
+    name: "inn"
+    direction: INPUT
+    role: SIGNAL
+    edge: BOTTOM
+  }
+  ports {
+    name: "outp"
+    direction: OUTPUT
+    role: SIGNAL
+    edge: TOP
+  }
+  ports {
+    name: "outn"
+    direction: OUTPUT
+    role: SIGNAL
+    edge: TOP
+  }
+  ports {
+    name: "vb"
+    direction: INPUT
+    role: BIAS
+    edge: LEFT
+  }
+  ports {
+    name: "clk"
+    direction: INPUT
+    role: CLOCK
+    edge: RIGHT
+    complement: "clkb"
+  }
+  ports {
+    name: "clkb"
+    direction: INPUT
+    role: CLOCK
+    edge: RIGHT
+    complement: "clk"
+  }
+  ports {
+    name: "vdd"
+    direction: INOUT
+    role: SUPPLY
+  }
+  ports {
+    name: "vss"
+    direction: INOUT
+    role: GROUND
+  }
+  netlist {
+    nets: "M1.s"
+    nets: "clk"
+    nets: "clkb"
+    nets: "inn"
+    nets: "inp"
+    nets: "outn"
+    nets: "outp"
+    nets: "vb"
+    nets: "vdd"
+    nets: "vss"
+    devices {
+      name: "C1"
+      pdk_capacitor {
+        a: "outp"
+        b: "outn"
+        cell: "cap_mim_2f0fF"
+        device_class: "mim"
+        width_nm: 6000
+        length_nm: 6000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M1"
+      mosfet {
+        d: "outp"
+        g: "inp"
+        s: "M1.s"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 2000
+        length_nm: 1000
+        fingers: 3
+        multiplier: 2
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "outn"
+        g: "inn"
+        s: "M1.s"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 2000
+        length_nm: 1000
+        fingers: 3
+        multiplier: 2
+      }
+    }
+    devices {
+      name: "M3"
+      mosfet {
+        d: "M1.s"
+        g: "vb"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 6
+      }
+    }
+    devices {
+      name: "M4"
+      mosfet {
+        d: "outp"
+        g: "clk"
+        s: "outn"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 4
+        multiplier: 2
+      }
+    }
+    devices {
+      name: "M6"
+      mosfet {
+        d: "vb"
+        g: "vb"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 2000
+        length_nm: 1000
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "MD"
+      mosfet {
+        d: "outp"
+        g: "clkb"
+        s: "outp"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 2
+      }
+    }
+    devices {
+      name: "R1"
+      pdk_resistor {
+        a: "vdd"
+        b: "outp"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 3000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "R2"
+      pdk_resistor {
+        a: "vdd"
+        b: "outn"
+        body: "vss"
+        cell: "ppolyf_u_1k"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 3000
+        multiplier: 1
+      }
+    }
+    intents {
+      match {
+        members: "R1"
+        members: "R2"
+        geometry: UNIT_DEVICES
+        geometry: GATE_DIRECTION
+        geometry: PROXIMITY
+        geometry: SAME_WELL
+        geometry: SAME_CONTACT_POSITIONS
+      }
+    }
+    intents {
+      match {
+        members: "M1"
+        members: "M2"
+        geometry: UNIT_DEVICES
+        geometry: GATE_DIRECTION
+        geometry: PROXIMITY
+        geometry: CURRENT_DIRECTION
+        geometry: INTERDIGITATION
+        geometry: END_DUMMIES
+        geometry: EQUAL_DIFFUSION_LENGTHS
+        geometry: EQUAL_METAL_COVERAGE
+        geometry: NO_MIM_ABOVE
+        geometry: NON_MINIMUM_SIZE
+        geometry: SAME_WELL
+        geometry: EQUAL_WIRING
+        geometry: SAME_CONTACT_POSITIONS
+        electrical: WIRING_DROP_MATCH
+      }
+    }
+    intents {
+      mirrored {
+        a: "M1"
+        b: "M2"
+      }
+    }
+    intents {
+      mirrored {
+        a: "R1"
+        b: "R2"
+      }
+    }
+    intents {
+      dummy_switch {
+        dummy: "MD"
+        switch: "M4"
+        node: "outp"
+        numerator: 1
+        denominator: 2
+      }
+    }
+    intents {
+      resistance_critical {
+        net: "M1.s"
+      }
+    }
+  }
+}
+top: "alike_4564852ca139"
+-- images
+images {
+  net: "inn"
+  image: "inp"
+}
+images {
+  net: "inp"
+  image: "inn"
+}
+
+== sky130A small
+module alike_89c6f7742f13
+-- intents
+geometric: R1/R2: unit devices (from minimal_match)
+geometric: R1/R2: gate direction (from minimal_match)
+geometric: R1/R2: distance (from minimal_match)
+geometric: R1/R2: same well (from minimal_match)
+geometric: R1/R2: same contact positions (from minimal_match)
+geometric: M1/M2: unit devices (from precise_match)
+geometric: M1/M2: gate direction (from precise_match)
+geometric: M1/M2: distance (from precise_match)
+geometric: M1/M2: current direction (from precise_match)
+geometric: M1/M2: interdigitation (from precise_match)
+geometric: M1/M2: dummies (from precise_match)
+geometric: M1/M2: same diffusion lengths (from precise_match)
+geometric: M1/M2: same metal (from precise_match)
+geometric: M1/M2: common centroid (from precise_match)
+geometric: M1/M2: dispersion (from precise_match)
+geometric: M1/M2: compactness (from precise_match)
+geometric: M1/M2: same well edges (from precise_match)
+geometric: M1/M2: no unrelated conductors (from precise_match)
+geometric: M1/M2: no MIM above (from precise_match)
+geometric: M1/M2: non-minimum size (from precise_match)
+geometric: M1/M2: same well (from precise_match)
+geometric: M1/M2: same wiring (from precise_match)
+geometric: M1/M2: same contact positions (from precise_match)
+electrical: M1/M2: same drops (from precise_match)
+electrical: M1/M2: same coupling (from precise_match)
+structural: M1/M2: mirrored (from Mirrored)
+structural: R1/R2: mirrored (from Mirrored)
+structural: MD/M4: dummy switch on outp, 1/2 as wide (from DummySwitch)
+resistance: M1.s: resistance-critical (from ResistanceCritical)
+coupling: vb: sensitive (from bias port)
+coupling: clk: aggressor (from clock port)
+coupling: clkb: aggressor (from clock port)
+-- package
+modules {
+  name: "alike_89c6f7742f13"
+  kind: MANUFACTURABLE
+  ports {
+    name: "inp"
+    direction: INPUT
+    role: SIGNAL
+    edge: BOTTOM
+  }
+  ports {
+    name: "inn"
+    direction: INPUT
+    role: SIGNAL
+    edge: BOTTOM
+  }
+  ports {
+    name: "outp"
+    direction: OUTPUT
+    role: SIGNAL
+    edge: TOP
+  }
+  ports {
+    name: "outn"
+    direction: OUTPUT
+    role: SIGNAL
+    edge: TOP
+  }
+  ports {
+    name: "vb"
+    direction: INPUT
+    role: BIAS
+    edge: LEFT
+  }
+  ports {
+    name: "clk"
+    direction: INPUT
+    role: CLOCK
+    edge: RIGHT
+    complement: "clkb"
+  }
+  ports {
+    name: "clkb"
+    direction: INPUT
+    role: CLOCK
+    edge: RIGHT
+    complement: "clk"
+  }
+  ports {
+    name: "vdd"
+    direction: INOUT
+    role: SUPPLY
+  }
+  ports {
+    name: "vss"
+    direction: INOUT
+    role: GROUND
+  }
+  netlist {
+    nets: "M1.s"
+    nets: "clk"
+    nets: "clkb"
+    nets: "inn"
+    nets: "inp"
+    nets: "outn"
+    nets: "outp"
+    nets: "vb"
+    nets: "vdd"
+    nets: "vss"
+    devices {
+      name: "C1"
+      pdk_capacitor {
+        a: "outp"
+        b: "outn"
+        cell: "sky130_fd_pr__cap_mim_m3_1"
+        device_class: "mim"
+        width_nm: 5000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M1"
+      mosfet {
+        d: "outp"
+        g: "inp"
+        s: "M1.s"
+        b: "vss"
+        cell: "sky130_fd_pr__nfet_01v8"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "outn"
+        g: "inn"
+        s: "M1.s"
+        b: "vss"
+        cell: "sky130_fd_pr__nfet_01v8"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M3"
+      mosfet {
+        d: "M1.s"
+        g: "vb"
+        s: "vss"
+        b: "vss"
+        cell: "sky130_fd_pr__nfet_01v8"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 2
+      }
+    }
+    devices {
+      name: "M4"
+      mosfet {
+        d: "outp"
+        g: "clk"
+        s: "outn"
+        b: "vss"
+        cell: "sky130_fd_pr__nfet_01v8"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M6"
+      mosfet {
+        d: "vb"
+        g: "vb"
+        s: "vss"
+        b: "vss"
+        cell: "sky130_fd_pr__nfet_01v8"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "MD"
+      mosfet {
+        d: "outp"
+        g: "clkb"
+        s: "outp"
+        b: "vss"
+        cell: "sky130_fd_pr__nfet_01v8"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "R1"
+      pdk_resistor {
+        a: "vdd"
+        b: "outp"
+        body: "vss"
+        cell: "sky130_fd_pr__res_high_po_0p35"
+        device_class: "poly_high"
+        width_nm: 350
+        length_nm: 2000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "R2"
+      pdk_resistor {
+        a: "vdd"
+        b: "outn"
+        body: "vss"
+        cell: "sky130_fd_pr__res_high_po_0p35"
+        device_class: "poly_high"
+        width_nm: 350
+        length_nm: 2000
+        multiplier: 1
+      }
+    }
+    intents {
+      match {
+        members: "R1"
+        members: "R2"
+        geometry: UNIT_DEVICES
+        geometry: GATE_DIRECTION
+        geometry: PROXIMITY
+        geometry: SAME_WELL
+        geometry: SAME_CONTACT_POSITIONS
+      }
+    }
+    intents {
+      match {
+        members: "M1"
+        members: "M2"
+        geometry: UNIT_DEVICES
+        geometry: GATE_DIRECTION
+        geometry: PROXIMITY
+        geometry: CURRENT_DIRECTION
+        geometry: INTERDIGITATION
+        geometry: END_DUMMIES
+        geometry: EQUAL_DIFFUSION_LENGTHS
+        geometry: EQUAL_METAL_COVERAGE
+        geometry: COMMON_CENTROID
+        geometry: EQUAL_SECOND_MOMENTS
+        geometry: COMPACT_PLACEMENT
+        geometry: EQUAL_WELL_EDGES
+        geometry: NO_UNRELATED_CONDUCTORS
+        geometry: NO_MIM_ABOVE
+        geometry: NON_MINIMUM_SIZE
+        geometry: SAME_WELL
+        geometry: EQUAL_WIRING
+        geometry: SAME_CONTACT_POSITIONS
+        electrical: WIRING_DROP_MATCH
+        electrical: EQUAL_COUPLING_PER_UNIT
+      }
+    }
+    intents {
+      mirrored {
+        a: "M1"
+        b: "M2"
+      }
+    }
+    intents {
+      mirrored {
+        a: "R1"
+        b: "R2"
+      }
+    }
+    intents {
+      dummy_switch {
+        dummy: "MD"
+        switch: "M4"
+        node: "outp"
+        numerator: 1
+        denominator: 2
+      }
+    }
+    intents {
+      resistance_critical {
+        net: "M1.s"
+      }
+    }
+  }
+}
+top: "alike_89c6f7742f13"
+-- images
+images {
+  net: "inn"
+  image: "inp"
+}
+images {
+  net: "inp"
+  image: "inn"
+}
+
+== sky130A large
+module alike_1786ddb9f162
+-- intents
+geometric: R1/R2: unit devices (from minimal_match)
+geometric: R1/R2: gate direction (from minimal_match)
+geometric: R1/R2: distance (from minimal_match)
+geometric: R1/R2: same well (from minimal_match)
+geometric: R1/R2: same contact positions (from minimal_match)
+geometric: M1/M2: unit devices (from moderate_match)
+geometric: M1/M2: gate direction (from moderate_match)
+geometric: M1/M2: distance (from moderate_match)
+geometric: M1/M2: current direction (from moderate_match)
+geometric: M1/M2: interdigitation (from moderate_match)
+geometric: M1/M2: dummies (from moderate_match)
+geometric: M1/M2: same diffusion lengths (from moderate_match)
+geometric: M1/M2: same metal (from moderate_match)
+geometric: M1/M2: no MIM above (from moderate_match)
+geometric: M1/M2: non-minimum size (from moderate_match)
+geometric: M1/M2: same well (from moderate_match)
+geometric: M1/M2: same wiring (from moderate_match)
+geometric: M1/M2: same contact positions (from moderate_match)
+electrical: M1/M2: same drops (from moderate_match)
+structural: M1/M2: mirrored (from Mirrored)
+structural: R1/R2: mirrored (from Mirrored)
+structural: MD/M4: dummy switch on outp, 1/2 as wide (from DummySwitch)
+resistance: M1.s: resistance-critical (from ResistanceCritical)
+coupling: vb: sensitive (from bias port)
+coupling: clk: aggressor (from clock port)
+coupling: clkb: aggressor (from clock port)
+-- package
+modules {
+  name: "alike_1786ddb9f162"
+  kind: MANUFACTURABLE
+  ports {
+    name: "inp"
+    direction: INPUT
+    role: SIGNAL
+    edge: BOTTOM
+  }
+  ports {
+    name: "inn"
+    direction: INPUT
+    role: SIGNAL
+    edge: BOTTOM
+  }
+  ports {
+    name: "outp"
+    direction: OUTPUT
+    role: SIGNAL
+    edge: TOP
+  }
+  ports {
+    name: "outn"
+    direction: OUTPUT
+    role: SIGNAL
+    edge: TOP
+  }
+  ports {
+    name: "vb"
+    direction: INPUT
+    role: BIAS
+    edge: LEFT
+  }
+  ports {
+    name: "clk"
+    direction: INPUT
+    role: CLOCK
+    edge: RIGHT
+    complement: "clkb"
+  }
+  ports {
+    name: "clkb"
+    direction: INPUT
+    role: CLOCK
+    edge: RIGHT
+    complement: "clk"
+  }
+  ports {
+    name: "vdd"
+    direction: INOUT
+    role: SUPPLY
+  }
+  ports {
+    name: "vss"
+    direction: INOUT
+    role: GROUND
+  }
+  netlist {
+    nets: "M1.s"
+    nets: "clk"
+    nets: "clkb"
+    nets: "inn"
+    nets: "inp"
+    nets: "outn"
+    nets: "outp"
+    nets: "vb"
+    nets: "vdd"
+    nets: "vss"
+    devices {
+      name: "C1"
+      pdk_capacitor {
+        a: "outp"
+        b: "outn"
+        cell: "sky130_fd_pr__cap_mim_m3_1"
+        device_class: "mim"
+        width_nm: 6000
+        length_nm: 6000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M1"
+      mosfet {
+        d: "outp"
+        g: "inp"
+        s: "M1.s"
+        b: "vss"
+        cell: "sky130_fd_pr__nfet_01v8"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 2000
+        length_nm: 1000
+        fingers: 3
+        multiplier: 2
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "outn"
+        g: "inn"
+        s: "M1.s"
+        b: "vss"
+        cell: "sky130_fd_pr__nfet_01v8"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 2000
+        length_nm: 1000
+        fingers: 3
+        multiplier: 2
+      }
+    }
+    devices {
+      name: "M3"
+      mosfet {
+        d: "M1.s"
+        g: "vb"
+        s: "vss"
+        b: "vss"
+        cell: "sky130_fd_pr__nfet_01v8"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 6
+      }
+    }
+    devices {
+      name: "M4"
+      mosfet {
+        d: "outp"
+        g: "clk"
+        s: "outn"
+        b: "vss"
+        cell: "sky130_fd_pr__nfet_01v8"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 4
+        multiplier: 2
+      }
+    }
+    devices {
+      name: "M6"
+      mosfet {
+        d: "vb"
+        g: "vb"
+        s: "vss"
+        b: "vss"
+        cell: "sky130_fd_pr__nfet_01v8"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 2000
+        length_nm: 1000
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "MD"
+      mosfet {
+        d: "outp"
+        g: "clkb"
+        s: "outp"
+        b: "vss"
+        cell: "sky130_fd_pr__nfet_01v8"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 2
+      }
+    }
+    devices {
+      name: "R1"
+      pdk_resistor {
+        a: "vdd"
+        b: "outp"
+        body: "vss"
+        cell: "sky130_fd_pr__res_high_po_0p35"
+        device_class: "poly_high"
+        width_nm: 350
+        length_nm: 3000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "R2"
+      pdk_resistor {
+        a: "vdd"
+        b: "outn"
+        body: "vss"
+        cell: "sky130_fd_pr__res_high_po_0p35"
+        device_class: "poly_high"
+        width_nm: 350
+        length_nm: 3000
+        multiplier: 1
+      }
+    }
+    intents {
+      match {
+        members: "R1"
+        members: "R2"
+        geometry: UNIT_DEVICES
+        geometry: GATE_DIRECTION
+        geometry: PROXIMITY
+        geometry: SAME_WELL
+        geometry: SAME_CONTACT_POSITIONS
+      }
+    }
+    intents {
+      match {
+        members: "M1"
+        members: "M2"
+        geometry: UNIT_DEVICES
+        geometry: GATE_DIRECTION
+        geometry: PROXIMITY
+        geometry: CURRENT_DIRECTION
+        geometry: INTERDIGITATION
+        geometry: END_DUMMIES
+        geometry: EQUAL_DIFFUSION_LENGTHS
+        geometry: EQUAL_METAL_COVERAGE
+        geometry: NO_MIM_ABOVE
+        geometry: NON_MINIMUM_SIZE
+        geometry: SAME_WELL
+        geometry: EQUAL_WIRING
+        geometry: SAME_CONTACT_POSITIONS
+        electrical: WIRING_DROP_MATCH
+      }
+    }
+    intents {
+      mirrored {
+        a: "M1"
+        b: "M2"
+      }
+    }
+    intents {
+      mirrored {
+        a: "R1"
+        b: "R2"
+      }
+    }
+    intents {
+      dummy_switch {
+        dummy: "MD"
+        switch: "M4"
+        node: "outp"
+        numerator: 1
+        denominator: 2
+      }
+    }
+    intents {
+      resistance_critical {
+        net: "M1.s"
+      }
+    }
+  }
+}
+top: "alike_1786ddb9f162"
+-- images
+images {
+  net: "inn"
+  image: "inp"
+}
+images {
+  net: "inp"
+  image: "inn"
+}

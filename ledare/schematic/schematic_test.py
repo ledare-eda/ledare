@@ -41,6 +41,7 @@ from ledare.schematic.intents import (
 from ledare.schematic.parts import Part
 from ledare.schematic.schematic import (
     Block,
+    Generator,
     Netlist,
     PortSpec,
     SchematicError,
@@ -52,7 +53,6 @@ from ledare.schematic.schematic import (
     inp,
     no_connect,
     out,
-    schematic,
     supply,
     testbench,
 )
@@ -74,15 +74,19 @@ _INVERTER = """
 _PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
 
 
-@schematic(parameters=units_pb2.Length, ports=_PORTS, drawing=_INVERTER)
-def inverter(p: units_pb2.Length, pdk: Pdk) -> dict[str, Part]:
+def _inverter(p: units_pb2.Length, pdk: Pdk) -> Block:
     # A Length stands in for a block's parameter message here.
     core = pdk.device_class("core")
     length = units.length_nm(p)
-    return {
+    mosfets: dict[str, Part] = {
         "MP": core.pmos(w=3 * core.min_width_nm, l=length),
         "MN": core.nmos(w=core.min_width_nm, l=length),
     }
+    return draw(_INVERTER, mosfets).build("inverter", _PORTS)
+
+
+# A generator of a drawn module, made as `@generator` makes one.
+inverter = Generator("inverter", units_pb2.Length, _inverter, __name__)
 
 
 def _device(block_module: circuit_pb2.Module, name: str) -> circuit_pb2.Device:
@@ -270,20 +274,14 @@ class SchematicTest(unittest.TestCase):
     def test_drawn_hierarchy_with_nets_in_pin_lists(self) -> None:
         sky130 = pdk_lib.load("sky130A")
         stage = inverter(units.nm(150), sky130)
-
-        @schematic(
-            parameters=units_pb2.Length,
-            ports=[inp("a"), out("y"), supply("vdd"), ground("vss")],
-            drawing="""
+        block = draw(
+            """
     X1([a] y [vdd] [vss])     X2(a [y] [vdd] [vss])
            |                     |
            *-------[mid]---------*
 """,
-        )
-        def buffer(p: units_pb2.Length, pdk: Pdk) -> dict[str, Part]:
-            return {"X1": stage, "X2": stage}
-
-        block = buffer(units.nm(0), sky130)
+            {"X1": stage, "X2": stage},
+        ).build("buffer", [inp("a"), out("y"), supply("vdd"), ground("vss")])
         self.assertEqual(block.pins, ("a", "y", "vdd", "vss"))
         self.assertEqual(
             sorted(block.module.netlist.nets), ["a", "mid", "vdd", "vss", "y"]
@@ -805,11 +803,10 @@ class SymmetryTest(unittest.TestCase):
             (images["a"], images["ya"], images["bias"]), ("b", "yb", "bias")
         )
 
-    def test_drawings_declare_symmetric_pairs(self) -> None:
-        @schematic(
-            parameters=parameters_pb2.NoParameters,
-            ports=[inp("a"), inp("b"), out("ya"), out("yb"), supply("vdd")],
-            drawing="""
+    def test_a_drawn_netlist_declares_symmetric_pairs(self) -> None:
+        pmos = self.pdk.device_class("core").pmos(w=units.um(1), l=units.um(0.5))
+        netlist = draw(
+            """
                   [vdd]                 [vdd]
                    |                     |
                    s                     s
@@ -818,13 +815,12 @@ class SymmetryTest(unittest.TestCase):
                    |                     |
                   [ya]                  [yb]
             """,
-            intents=[Symmetric(("MA", "MB")), ParasiticSymmetry()],
+            {"MA": pmos, "MB": pmos},
         )
-        def mirrored(p: parameters_pb2.NoParameters, pdk: Pdk) -> dict[str, Part]:
-            pmos = pdk.device_class("core").pmos(w=units.um(1), l=units.um(0.5))
-            return {"MA": pmos, "MB": pmos}
-
-        block = mirrored(parameters_pb2.NoParameters(), self.pdk)
+        netlist.add_intents(Symmetric(("MA", "MB")), ParasiticSymmetry())
+        block = netlist.build(
+            "mirrored", [inp("a"), inp("b"), out("ya"), out("yb"), supply("vdd")]
+        )
         modules = {module.name: module for module in block.package.modules}
         self.assertEqual(symmetry.mirror(modules, block.name)["ya"], "yb")
 
@@ -969,11 +965,10 @@ class MirroredTest(unittest.TestCase):
                     )
                     self.assertNotIn("ref", images)
 
-    def test_drawings_declare_mirrored_pairs(self) -> None:
-        @schematic(
-            parameters=parameters_pb2.NoParameters,
-            ports=[inp("a"), out("y"), supply("vdd")],
-            drawing="""
+    def test_a_drawn_netlist_declares_mirrored_pairs(self) -> None:
+        pmos = self.pdk.device_class("core").pmos(w=units.um(1), l=units.um(0.5))
+        netlist = draw(
+            """
                   [vdd]                 [vdd]
                    |                     |
                    s                     s
@@ -982,13 +977,12 @@ class MirroredTest(unittest.TestCase):
                    |                     |
                   [a]                   [y]
             """,
-            intents=[Mirrored(("MA", "MB")), ParasiticSymmetry()],
+            {"MA": pmos, "MB": pmos},
         )
-        def load(p: parameters_pb2.NoParameters, pdk: Pdk) -> dict[str, Part]:
-            pmos = pdk.device_class("core").pmos(w=units.um(1), l=units.um(0.5))
-            return {"MA": pmos, "MB": pmos}
-
-        images = self._partial(load(parameters_pb2.NoParameters(), self.pdk))
+        netlist.add_intents(Mirrored(("MA", "MB")), ParasiticSymmetry())
+        images = self._partial(
+            netlist.build("load", [inp("a"), out("y"), supply("vdd")])
+        )
         self.assertEqual(images, {"vdd": "vdd"})
 
     def test_mirrored_parts_are_alike(self) -> None:
@@ -1127,100 +1121,33 @@ class MatchingTest(unittest.TestCase):
     def setUp(self) -> None:
         self.pdk = pdk_lib.load("gf180mcuD")
 
-    def test_drawings_declare_groups(self) -> None:
+    def _mirrors(self, *intents: Intent, two: bool = False) -> Block:
+        """`_MIRRORS` with `intents`, MB two of MA's units if `two`."""
+        core = self.pdk.device_class("core")
+        unit = core.pmos(w=units.um(1), l=units.um(0.5))
+        mb = core.pmos(w=units.um(1), l=units.um(0.5), multiplier=2) if two else unit
+        netlist = draw(_MIRRORS, {"MA": unit, "MB": mb, "MC": unit})
+        netlist.add_intents(*intents)
+        return netlist.build("mirrors", _MIRRORS_PORTS)
+
+    def test_a_drawn_netlist_declares_groups(self) -> None:
         """MB is two of MA's units, so the mirror is a ratio; MA is also in
         a group with both outputs, at another level."""
-
-        @schematic(
-            parameters=parameters_pb2.NoParameters,
-            ports=_MIRRORS_PORTS,
-            drawing=_MIRRORS,
-            intents=[*moderate_match(("MA", "MB")), *minimal_match(("MC", "MB", "MA"))],
+        block = self._mirrors(
+            *moderate_match(("MA", "MB")), *minimal_match(("MC", "MB", "MA")), two=True
         )
-        def mirrors(p: parameters_pb2.NoParameters, pdk: Pdk) -> dict[str, Part]:
-            core = pdk.device_class("core")
-            unit = core.pmos(w=units.um(1), l=units.um(0.5))
-            two = core.pmos(w=units.um(1), l=units.um(0.5), multiplier=2)
-            return {"MA": unit, "MB": two, "MC": unit}
-
-        block = mirrors(parameters_pb2.NoParameters(), self.pdk)
         self.assertEqual(
             _groups(block),
             {("MA", "MB"): "MODERATE", ("MA", "MB", "MC"): "MINIMAL"},
         )
 
-    def test_levels_from_the_parameters(self) -> None:
-        """Variants of one schematic set their levels in their parameters
-        (here a Length stands in for a block's parameters); a level is part
-        of the module's content, and so of its name."""
-
-        def levels(p: units_pb2.Length) -> tuple[Intent, ...]:
-            return (precise_match if units.length_nm(p) > 500 else minimal_match)(
-                ("MA", "MB")
-            )
-
-        @schematic(
-            parameters=units_pb2.Length,
-            ports=_MIRRORS_PORTS,
-            drawing=_MIRRORS,
-            intents=lambda p: [*levels(p)],
-        )
-        def mirrors(p: units_pb2.Length, pdk: Pdk) -> dict[str, Part]:
-            # The same circuit, whatever the parameter.
-            unit = pdk.device_class("core").pmos(w=units.um(1), l=units.um(0.5))
-            return {"MA": unit, "MB": unit, "MC": unit}
-
-        low = mirrors(units.nm(100), self.pdk)
-        high = mirrors(units.nm(1000), self.pdk)
+    def test_a_level_names_the_module(self) -> None:
+        """A level is part of the module's content, and so of its name."""
+        low = self._mirrors(*minimal_match(("MA", "MB")))
+        high = self._mirrors(*precise_match(("MA", "MB")))
         self.assertEqual(_groups(low), {("MA", "MB"): "MINIMAL"})
         self.assertEqual(_groups(high), {("MA", "MB"): "PRECISE"})
         self.assertNotEqual(low.name, high.name)
-
-    def test_a_drawing_from_the_parameters(self) -> None:
-        """Variants of one schematic with parts that others don't have
-        draw them in a drawing of their own, which a function of the
-        parameters gives; each variant's parts are its drawing's."""
-
-        base = """
-      [vdd]                 [vdd]
-       |                     |
-       s                     s
-[a]---gMAb---[vdd]   [a]---gMBb---[vdd]
-       d                     d
-       |                     |
-      [a]                   [y]
-"""
-        # MC beside MB, only for long devices.
-        beside = """
-      [vdd]
-       |
-       s
-[a]---gMCb---[vdd]
-       d
-       |
-      [y]
-"""
-
-        def drawn(p: units_pb2.Length) -> str:
-            return base + beside if units.length_nm(p) > 500 else base
-
-        @schematic(
-            parameters=units_pb2.Length,
-            ports=[inp("a"), out("y"), supply("vdd")],
-            drawing=drawn,
-        )
-        def mirrors(p: units_pb2.Length, pdk: Pdk) -> dict[str, Part]:
-            unit = pdk.device_class("core").pmos(w=units.um(1), l=units.um(0.5))
-            parts = {"MA": unit, "MB": unit}
-            if units.length_nm(p) > 500:
-                parts["MC"] = unit
-            return parts
-
-        def devices(block: Block) -> list[str]:
-            return sorted(d.name for d in block.module.netlist.devices)
-
-        self.assertEqual(devices(mirrors(units.nm(100), self.pdk)), ["MA", "MB"])
-        self.assertEqual(devices(mirrors(units.nm(1000), self.pdk)), ["MA", "MB", "MC"])
 
     def test_members_of_one_unit(self) -> None:
         """Members of a group are a whole number of one unit: fingers of
@@ -1333,23 +1260,6 @@ class IntentsTest(unittest.TestCase):
             Symmetric(("M1", "M2")), Sensitive("i1"), Sensitive("i2"), Aggressor("o1")
         )
         self.assertEqual(block.aggressors, {"o1"})
-
-    def test_coupling_intents_from_parameters(self) -> None:
-        @schematic(
-            parameters=units_pb2.Length,
-            ports=_PORTS,
-            drawing=_INVERTER,
-            intents=lambda p: [Sensitive("a"), Aggressor("y" if p.nm == 280 else "a")],
-        )
-        def classified(p: units_pb2.Length, pdk: Pdk) -> dict[str, Part]:
-            core = pdk.device_class("core")
-            return {
-                "MN": core.nmos(w=1000, l=units.length_nm(p)),
-                "MP": core.pmos(w=3000, l=units.length_nm(p)),
-            }
-
-        self.assertEqual(classified(units.nm(280), self.pdk).aggressors, {"y"})
-        self.assertEqual(classified(units.nm(560), self.pdk).aggressors, {"a"})
 
     def test_coupling_defaults_participate_in_mirror_validation(self) -> None:
         netlist = _diff_pair(self.pdk, ("M1", "M2"))

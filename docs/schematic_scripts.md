@@ -191,11 +191,10 @@ finish too for the group properties' words.
 
 - **A dummy switch's size** is `dummy_switch_size(size, ratio)` at its `size`,
   from its switch's, a `ledare.MosfetSize` of `p()`, and the ratio that its
-  `dummy_switch` states, written alike: what Python's `dummy_switch_size`
-  computes, at the switch's length and multiplier, `ratio` times its fingers,
-  each as wide as the switch's, where that is a whole number, so that the two
-  share their diffusion at one width, and else as many fingers, each `ratio` as
-  wide. It refuses, in the Python's words, a ratio that isn't positive and
+  `dummy_switch` states, written alike: at the switch's length and multiplier,
+  `ratio` times its fingers, each as wide as the switch's, where that is a whole
+  number, so that the two share their diffusion at one width, and else as many
+  fingers, each `ratio` as wide. It refuses a ratio that isn't positive and
   fingers that would be no whole number of nm wide, and takes no `copies` beside
   it. Half as wide as its switch:
 

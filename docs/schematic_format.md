@@ -216,15 +216,14 @@ word takes `when`, for a part that only some variants have
   by keyword, `multiplier` says it.
 - **`size = dummy_switch_size(size, ratio)`** is a dummy switch's size, from its
   switch's, a path to its `ledare.MosfetSize`, and the ratio that its
-  `dummy_switch` intent states, written alike ([Intents](#intents)): what
-  Python's `dummy_switch_size` computes, at the switch's length and multiplier,
-  `ratio` times its fingers, each as wide as the switch's, where that is a whole
-  number, so that the two share their diffusion at one width, and else as many
-  fingers, each `ratio` as wide. A variant refuses, in the Python's words, a
-  ratio that isn't positive, a ratio by its path whose denominator isn't, and
-  fingers that would be no whole number of nm wide; a written ratio whose
-  denominator is 0 is refused when the file is read. It stands at `size` alone,
-  with no `copies` beside it.
+  `dummy_switch` intent states, written alike ([Intents](#intents)): at the
+  switch's length and multiplier, `ratio` times its fingers, each as wide as the
+  switch's, where that is a whole number, so that the two share their diffusion
+  at one width, and else as many fingers, each `ratio` as wide. A variant
+  refuses a ratio that isn't positive, a ratio by its path whose denominator
+  isn't, and fingers that would be no whole number of nm wide; a written ratio
+  whose denominator is 0 is refused when the file is read. It stands at `size`
+  alone, with no `copies` beside it.
 - **`instance(child("first"))`** places the built circuit of the child that the
   block's BUILD names for that field. Its pins are the child's ports, which the
   drawing connects, usually in a pin list, `X1([a] y [vdd] [vss])`.
