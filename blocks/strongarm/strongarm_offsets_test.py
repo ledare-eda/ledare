@@ -27,7 +27,7 @@ from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block
 from ledare.sim.gradient import Gradient, Parameter, Polarity
-from ledare.spec import data_spec, runner
+from ledare.spec import data_run, data_spec, runner
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurements.comparator_cycles import ComparatorCycles
 from ledare.spec.measurements.comparator_cycles_pb2 import (
@@ -120,7 +120,7 @@ class _Comparator:
         """The offset from the regeneration's start at `condition`, as the
         gradient test measures it."""
         requests = bench_calls.call(self.found, self.block, "test_gradient", condition)
-        found = bench_calls.measured(
+        found = data_run.measured(
             RegenerationOffset, requests, self.pdk, RegenerationOffsetResult
         )
         return value_in(found.offset, "V")
@@ -133,12 +133,12 @@ class _Comparator:
         requests = bench_calls.call(
             self.found, self.block, "test_decisions", _at_common_mode(condition, 0.5)
         )
-        parameters = bench_calls.parameters_of(requests, ComparatorCyclesParameters)
+        parameters = data_run.parameters_of(requests, ComparatorCyclesParameters)
         del parameters.differences[:]
         parameters.differences.extend(Quantity(value=d, unit="V") for d in differences)
-        found = bench_calls.measured(
+        found = data_run.measured(
             ComparatorCycles,
-            bench_calls.with_parameters(requests, parameters),
+            data_run.with_parameters(requests, parameters),
             self.pdk,
             ComparatorCyclesResult,
         )
@@ -153,7 +153,7 @@ class _Comparator:
             "test_systematic_offset",
             _at_common_mode(self.condition, common_mode),
         )
-        return bench_calls.measured(
+        return data_run.measured(
             DecisionThreshold, requests, self.pdk, DecisionThresholdResult
         )
 

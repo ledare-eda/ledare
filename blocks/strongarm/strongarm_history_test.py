@@ -38,7 +38,7 @@ from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
 from ledare.signoff import report_files
 from ledare.signoff.lvs import lvs_report_pb2
-from ledare.spec import data_spec, runner
+from ledare.spec import data_run, data_spec, runner
 from ledare.spec.conditions import Condition
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.comparator_cycles import ComparatorCycles
@@ -116,7 +116,7 @@ class HistoryTest(unittest.TestCase):
         for small in (-0.25e-3, 0.25e-3):
             with self.subTest(x=small):
                 differences = [10e-3, small, small, -10e-3, small, small]
-                parameters = bench_calls.parameters_of(
+                parameters = data_run.parameters_of(
                     requests, ComparatorCyclesParameters
                 )
                 del parameters.differences[:]
@@ -165,9 +165,9 @@ class HistoryTest(unittest.TestCase):
         pdk: Pdk,
     ) -> list[ComparatorCycle]:
         """The decisions' call with `parameters`, run alone."""
-        found = bench_calls.measured(
+        found = data_run.measured(
             ComparatorCycles,
-            bench_calls.with_parameters(requests, parameters),
+            data_run.with_parameters(requests, parameters),
             pdk,
             ComparatorCyclesResult,
             timeout=_SESSION_TIMEOUT_S,

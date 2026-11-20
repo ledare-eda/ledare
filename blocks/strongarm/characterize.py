@@ -34,7 +34,7 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
-from ledare.spec import data_spec, data_spec_pb2, runner
+from ledare.spec import data_run, data_spec, data_spec_pb2, runner
 from ledare.spec.conditions import Condition
 from ledare.sweep import sweep_pb2
 
@@ -136,7 +136,7 @@ def characterize(
             values=(("common_mode", case.common_mode_fraction, "1"),),
         )
         requests = bench_calls.call(found, block, "test_systematic_offset", condition)
-        threshold = bench_calls.parameters_of(requests, DecisionThresholdParameters)
+        threshold = data_run.parameters_of(requests, DecisionThresholdParameters)
         # The spec's step, a 400th of the clock's period, which the
         # requirements give, unless the case refines it.
         period = value_in(strongarm_parameters.requirements(pdk.name).clock_period, "s")
@@ -144,9 +144,9 @@ def characterize(
         if case.steps_per_period:
             threshold.max_step.CopyFrom(Quantity(value=result.max_step_s, unit="s"))
         threshold.gear = case.integration == case.GEAR
-        bracket = bench_calls.measured(
+        bracket = data_run.measured(
             DecisionThreshold,
-            bench_calls.with_parameters(requests, threshold),
+            data_run.with_parameters(requests, threshold),
             pdk,
             DecisionThresholdResult,
         )
