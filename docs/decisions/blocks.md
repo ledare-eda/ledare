@@ -25,15 +25,15 @@ schematic is a file, a drawing, `<block>.schi`, or a script,
 `<block>.schi.star`, whose `<block>.py` the build writes ("A block's schematic
 is a file or Python's, never both, ..."); its bench and spec are `<block>.bench`
 and `<spec>.spec`, data (specs.md, "A bench file is `<block>.bench` and a spec
-file `<spec>.spec`, ..."), or, until its port, `<block>_bench.py` and
-`<block>_spec.py`; and its layout is `<block>_layout.py`, `<block>.stk`, its
-stick diagram, or `<block>.stk.star`, its procedural layout; with their tests,
-beside the proto of its parameters and requirements and their files
-(`parameters/`, `requirements/`). A second block of a package that lays out the
-first's schematic another way, as `double_tail_procedural` lays out the double
-tail's, names its layout for the schematic: `double_tail.stk.star`, beside
-`double_tail_layout.py`, since the extension tells the layouts apart (the user's
-decision of 2026-11-20; rejected: the file named for its block,
+file `<spec>.spec`, ..."), as every block's are since its port, where they were
+`<block>_bench.py` and `<block>_spec.py`; and its layout is `<block>_layout.py`,
+`<block>.stk`, its stick diagram, or `<block>.stk.star`, its procedural layout;
+with their tests, beside the proto of its parameters and requirements and their
+files (`parameters/`, `requirements/`). A second block of a package that lays
+out the first's schematic another way, as `double_tail_procedural` lays out the
+double tail's, names its layout for the schematic: `double_tail.stk.star`,
+beside `double_tail_layout.py`, since the extension tells the layouts apart (the
+user's decision of 2026-11-20; rejected: the file named for its block,
 `double_tail_procedural.stk.star`, whose suffix says again what `.star` says).
 Ledare accepts a block with only a schematic, a bench and a spec (`ledare_block`
 without `layout_py`, and its variants with `has_layout = False`), which is

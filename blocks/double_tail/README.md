@@ -20,22 +20,20 @@ as they turn off (see [Dummy switches](#dummy-switches)).
   both stages as symmetric pairs, its matched groups (see
   [Matching](#matching)), and the dummy switches that the parameters choose
   (`dummy_switches`), on a sheet of their own.
-- `double_tail_bench.py`: sequences of clock cycles in one transient simulation,
-  with each input on a capacitor DAC's top plate (a capacitor driven from its
-  bottom plate, otherwise floating), so that the charge the comparator kicks
-  back into its inputs moves them as it would move the DAC's; the decision, the
-  decision time, the kickback and what of it is left at the next decision, the
-  input difference that the comparator sees, and the outputs' and `fn`'s and
-  `fp`'s levels at the end of the reset; and the offset, by stepping the input
-  difference, or, for what a gradient across the die changes it by, from where
-  the latch's regeneration starts. `clkb` can be made late. Timing, voltage
-  levels, kickback, residual and energy figures are quantities in s, V and J,
-  and both offset measurements return quantities in V. Its fixture, its
-  preparations and its readers stand apart, as `docs/decisions/specs.md` ("A
-  bench holds its fixtures, its preparations and its readers apart, ...") asks:
-  the clock's period and the supply, by which every reading of cycles and every
-  stage of the regeneration's search reads, are bound by the bench's calls,
-  `cycles`, `offset` and `regeneration_offset`.
+- `double_tail.bench`: the bench as data
+  ([bench_format.md](../../docs/bench_format.md)), the comparator clocked
+  without pause, `clocked`, each input on a capacitor DAC's top plate (a
+  capacitor driven from its bottom plate by a piecewise linear source, otherwise
+  floating), so that the charge that the comparator kicks back into its inputs
+  moves them as it would move the DAC's; and of it, the library's
+  ComparatorCycles, with clkb on time and late, its precharged nets `fn` and
+  `fp`: the decision, the decision time, the kickback and what of it is left at
+  the next decision, the input difference that the comparator sees, and the
+  outputs' and `fn`'s and `fp`'s levels at the end of the reset; and the offset,
+  by stepping the input difference (ComparatorOffset), or, for what a gradient
+  across the die changes it by, from where the latch's regeneration starts
+  (RegenerationOffset). Timing, voltage levels, kickback, residual and energy
+  figures are quantities in s, V and J.
 - `double_tail_layout.py`: the layout. The two stages' rows, their gaps `auto`
   (`place_double_tail`), are routed from three
   [routing pictures](../../docs/pictures.md), and with the dummy switches from
@@ -45,7 +43,14 @@ as they turn off (see [Dummy switches](#dummy-switches)).
   layout, the example of routes that depend on the parameters: the layout of a
   block of its own, `double_tail_procedural`, beside the double tail (see
   [The procedural layout](#the-procedural-layout)).
-- `double_tail_spec.py`: the requirements (see below).
+- `double_tail.spec`: the spec as data, the requirements (see below), each
+  input's coupling charge the `sum(...)` of its aggressors' couplings, each
+  times its own swing, which a dict by key, `swings`, gives. Its port held every
+  check to the Python spec's that it replaced, with nothing moved.
+- `bench_calls.py`: the bench's instances as the spec's tests call them, each at
+  a condition that a test picks, on the fixture of another where it says, its
+  parameters changed or not, run alone by its type: for
+  `double_tail_offsets_test.py` and `double_tail_coupling_test.py`.
 - `double_tail_inspection.py`: reports of either layout's route pairs, the
   pictures' or the procedural layout's (`--layout=procedural`), each against its
   mirror image (see the [qualification](qualification/README.md)).
@@ -1011,19 +1016,19 @@ worst over the direction, at tt, 27 °C, the nominal supply and a common mode of
 Monte Carlo mismatch doesn't depend on where a finger is, and the step search of
 the offset tests is good to its step, where a gradient moves the offset by
 microvolts. So the bench finds the offset from where the regeneration starts
-(`regeneration_offset`), as the StrongARM's does: three cycles, after one at
-their middle that starts from the initial operating point, where the DAC's top
-plates are at the sources; the outputs' difference in each at the time when the
-first of them to do so reaches a twentieth of the supply; and where a line
-through them, against the inputs' difference at clk's rising edge, crosses zero.
-The cycles' sources are first 10 mV apart about zero, which finds an offset
-within about 10 mV of it, past the 1 mV that the systematic-offset test allows
-and the 3 mV that a gradient at the limit adds; then a millivolt apart about
-what they found, and again until the offset is within 50 µV of their middle.
-Further than that from zero, the gradient test is an error rather than a figure.
-Under ±10 mV/mm of threshold gradient and ±1 %/mm of current factor, each
-polarity's along x, it moves as the inputs' difference at which the decisions
-change does, which a scratch probe found by bisection to 0.03 µV: the
+(`regeneration`, RegenerationOffset), as the StrongARM's does: three cycles,
+after one at their middle that starts from the initial operating point, where
+the DAC's top plates are at the sources; the outputs' difference in each at the
+time when the first of them to do so reaches a twentieth of the supply; and
+where a line through them, against the inputs' difference at clk's rising edge,
+crosses zero. The cycles' sources are first 10 mV apart about zero, which finds
+an offset within about 10 mV of it, past the 1 mV that the systematic-offset
+test allows and the 3 mV that a gradient at the limit adds; then a millivolt
+apart about what they found, and again until the offset is within 50 µV of their
+middle. Further than that from zero, the gradient test is an error rather than a
+figure. Under ±10 mV/mm of threshold gradient and ±1 %/mm of current factor,
+each polarity's along x, it moves as the inputs' difference at which the
+decisions change does, which a scratch probe found by bisection to 0.03 µV: the
 threshold's NMOS figure within 0.2 % on gf180mcuD and 0.3 % on sky130A, the
 PMOS's within 0.005 µm, and the current factor's within 0.08 µV per %/mm; with a
 source of ±5 mV at an input's gate, it is that source's within 0.01 µV. The

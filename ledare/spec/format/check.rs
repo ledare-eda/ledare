@@ -39,7 +39,8 @@
 //!   none a level of a ratio alone, `dB`, of no dimension to type a read
 //!   in; every expression that reads it, `condition()["iin"]`, through
 //!   formulas too, typed at each of its units, and of its other axes', and
-//!   at each case of each table that it reads, at most `MOST_UNIT_CHOICES`
+//!   at each case of each table and each entry of each dict by key that it
+//!   reads, at most `MOST_UNIT_CHOICES`
 //!   combinations, as a unit's expression's bounds take `(V/V)^20` and not
 //!   `(yV/V)^20`; and each read of it where a
 //!   condition has it: a test's measure whose instance reads it, in the
@@ -63,8 +64,8 @@ use crate::expression::{
 use crate::formulas::{Expanded, Factor, Formulas};
 use crate::model::{
     Bench, Binding, Drawing, Element, Expectation, Expression, Fixture, FixtureUse, Formula,
-    Instance, Reference, Spec, Table, Test, argument, axis, element, expectation, formula, measure,
-    source,
+    Instance, Keyed, Reference, Spec, Table, Test, argument, axis, element, expectation, formula,
+    measure, source,
 };
 use crate::names::RENAMED;
 use crate::roles::{Binds, DRIVER_INTERFACE, DRIVER_PINS, ElementKind, Role, port_words};
@@ -126,10 +127,11 @@ fn used_as(file: File, name: &str) -> String {
 /// axis in one unit or a few.
 pub const MOST_UNIT_CHOICES: usize = 16;
 
-/// What a typing of a bench and a spec reads the axes of the block's own
-/// and the tables in (`check`): each axis that it names in its unit there,
-/// another than the first that a sweep of it states, and each table that it
-/// names at its case of that position, another than its first.
+/// What a typing of a bench and a spec reads the axes of the block's own,
+/// the tables and the dicts by key in (`check`): each axis that it names in
+/// its unit there, another than the first that a sweep of it states, and
+/// each table or dict by key that it names at its case or entry of that
+/// position, another than its first.
 #[derive(Clone, Debug, Default)]
 struct Choice {
     units: BTreeMap<String, String>,
@@ -147,6 +149,17 @@ struct TableUnits {
     at: Option<At>,
     axis: String,
     cases: Vec<(f64, String, bool)>,
+}
+
+/// A dict by key as the first typing typed it (`check`): its file, its
+/// name, its place, and each entry's key, its unit, and whether that unit
+/// depends on another choice, as a table's cases (`TableUnits`).
+#[derive(Clone, Debug)]
+struct KeyedUnits {
+    file: File,
+    name: String,
+    at: Option<At>,
+    entries: Vec<(String, String, bool)>,
 }
 
 /// What a typing reads a table at, as two keys compare (`check`): an
@@ -183,9 +196,12 @@ struct Dimension {
 /// nothing there. The tables over one axis take their cases of one key
 /// together, as one condition chooses each one's, and two keys that type
 /// every one of them alike are one; a case that reads a table or an axis
-/// swept in several units is a choice of its own.
+/// swept in several units is a choice of its own. The dicts by key are
+/// typed so at each entry's unit, as the runner reads each key's: all of
+/// them at their entries of one key together, as a value across a
+/// collection reads each that it names at the collection's key.
 pub fn check(bench: &Bench, spec: &Spec, schema: &Schema) -> Vec<Diagnostic> {
-    let (mut diagnostics, axes, tables) = checked_at(bench, spec, schema, Choice::default());
+    let (mut diagnostics, axes, tables, keyed) = checked_at(bench, spec, schema, Choice::default());
     // The places that a diagnostic stands at, of the first typing and then
     // of each other, so that a fault that two units both meet is said once.
     let mut placed: Vec<(File, Option<At>)> = diagnostics.iter().map(|d| (d.file, d.at)).collect();
@@ -231,6 +247,9 @@ pub fn check(bench: &Bench, spec: &Spec, schema: &Schema) -> Vec<Diagnostic> {
             dimensions.push(dimension);
         }
     }
+    if let Some(dimension) = keyed_dimension(&keyed.iter().collect::<Vec<_>>()) {
+        dimensions.push(dimension);
+    }
     let mut choices: Vec<(Choice, Vec<String>, Vec<String>)> =
         vec![(Choice::default(), Vec::new(), Vec::new())];
     for dimension in &dimensions {
@@ -264,7 +283,7 @@ pub fn check(bench: &Bench, spec: &Spec, schema: &Schema) -> Vec<Diagnostic> {
         if units.is_empty() && cases.is_empty() {
             continue;
         }
-        let (found, _, _) = checked_at(bench, spec, schema, choice);
+        let (found, _, _, _) = checked_at(bench, spec, schema, choice);
         for diagnostic in found {
             let place = (diagnostic.file, diagnostic.at);
             if !placed.contains(&place) {
@@ -365,17 +384,98 @@ fn tables_dimension(axis: &str, over: &[&TableUnits]) -> Option<Dimension> {
     })
 }
 
+/// The dicts by key, `over`, as one way to retype the reads (`check`),
+/// where they have two: at the first typing's entries, each dict's first,
+/// and at each key of any of them, each dict at its entry of the key, or
+/// its first where it has none, as a value across a collection reads every
+/// dict that it names at one key, the collection's; a key that reads every
+/// dict as an earlier one does, each entry of one unit or the same
+/// dependent entry, is the earlier's, as of the tables over one axis
+/// (`tables_dimension`).
+fn keyed_dimension(over: &[&KeyedUnits]) -> Option<Dimension> {
+    let read = |indices: &[usize]| -> Vec<CaseUnit> {
+        over.iter()
+            .zip(indices)
+            .map(|(keyed, &index)| match &keyed.entries[index] {
+                (_, _, true) => CaseUnit::Case(index),
+                (_, unit, false) => CaseUnit::Unit(unit.clone()),
+            })
+            .collect()
+    };
+    let first = vec![0; over.len()];
+    let mut found: Vec<(Vec<usize>, Vec<CaseUnit>)> = vec![(first.clone(), read(&first))];
+    let mut keys: Vec<&str> = over
+        .iter()
+        .flat_map(|keyed| keyed.entries.iter().map(|(key, _, _)| key.as_str()))
+        .collect();
+    keys.sort_unstable();
+    keys.dedup();
+    for key in keys {
+        let indices: Vec<usize> = over
+            .iter()
+            .map(|keyed| {
+                keyed
+                    .entries
+                    .iter()
+                    .position(|(found, _, _)| found == key)
+                    .unwrap_or(0)
+            })
+            .collect();
+        let units = read(&indices);
+        if !found.iter().any(|(_, earlier)| *earlier == units) {
+            found.push((indices, units));
+        }
+    }
+    if found.len() < 2 {
+        return None;
+    }
+    let named = over[0];
+    Some(Dimension {
+        file: named.file,
+        at: named.at,
+        refusal: format!(
+            "the axes of the block's own, the tables over them and the dicts by key are read in more than {MOST_UNIT_CHOICES} combinations of their units, their cases and their entries, at each of which the checker types every read of them: state the values of {}, a dict by key, in fewer units, as in {}",
+            named.name, named.entries[0].1
+        ),
+        options: found
+            .into_iter()
+            .map(|(indices, _)| {
+                let mut choice = Choice::default();
+                let mut said = Vec::new();
+                for (keyed, index) in over.iter().zip(indices) {
+                    if index == 0 {
+                        continue;
+                    }
+                    choice.cases.insert((keyed.file, keyed.name.clone()), index);
+                    let (key, unit, dependent) = &keyed.entries[index];
+                    said.push(if *dependent {
+                        format!("{} is at its key {key:?}", keyed.name)
+                    } else {
+                        format!("{} is at its key {key:?}, in {unit}", keyed.name)
+                    });
+                }
+                (choice, Vec::new(), said)
+            })
+            .collect(),
+    })
+}
+
 /// Checks `bench` and `spec` against `schema`, each axis of the block's own
-/// and each table that `choice` names read in its unit or at its case there,
-/// and every other in the first unit that a sweep of it states or at its
-/// first case: the diagnostics, the spec's axes, and the tables as this
-/// typing typed them.
+/// and each table and dict by key that `choice` names read in its unit or at
+/// its case or entry there, and every other in the first unit that a sweep
+/// of it states or at its first case or entry: the diagnostics, the spec's axes, and the tables and the
+/// dicts by key as this typing typed them.
 fn checked_at(
     bench: &Bench,
     spec: &Spec,
     schema: &Schema,
     choice: Choice,
-) -> (Vec<Diagnostic>, BTreeMap<String, Swept>, Vec<TableUnits>) {
+) -> (
+    Vec<Diagnostic>,
+    BTreeMap<String, Swept>,
+    Vec<TableUnits>,
+    Vec<KeyedUnits>,
+) {
     let mut checker = Checker {
         schema,
         diagnostics: structure::bench(bench),
@@ -383,6 +483,7 @@ fn checked_at(
         axes: BTreeMap::new(),
         choice,
         tables: Vec::new(),
+        keyed: Vec::new(),
         reads: Vec::new(),
         crossable: Cell::new(false),
         crossings: RefCell::new(Vec::new()),
@@ -407,7 +508,8 @@ fn checked_at(
     );
     let axes = std::mem::take(&mut checker.axes);
     let tables = std::mem::take(&mut checker.tables);
-    (checker.sorted(), axes, tables)
+    let keyed = std::mem::take(&mut checker.keyed);
+    (checker.sorted(), axes, tables, keyed)
 }
 
 /// Checks `bench` alone against `schema`: with no spec, it sweeps no axis
@@ -420,6 +522,7 @@ pub fn check_bench(bench: &Bench, schema: &Schema) -> Vec<Diagnostic> {
         axes: BTreeMap::new(),
         choice: Choice::default(),
         tables: Vec::new(),
+        keyed: Vec::new(),
         reads: Vec::new(),
         crossable: Cell::new(false),
         crossings: RefCell::new(Vec::new()),
@@ -629,6 +732,17 @@ enum Kind {
         /// The tables that it reads, itself or through formulas above it.
         tables: Vec<TableRead>,
     },
+    /// A dict by key: its entries' unit, the first's, all of one
+    /// dimension, the word that a spec's expectations alone read that they
+    /// read, and the axes of the block's own and the tables that they read,
+    /// itself or through formulas above it, which an expectation's value
+    /// across a collection reads at each of its keys, as a value's are.
+    Keyed {
+        unit: String,
+        process: Option<&'static str>,
+        axes: Vec<String>,
+        tables: Vec<TableRead>,
+    },
     /// A product of conditions.
     Conditions,
     /// What didn't check, whose diagnostics say why.
@@ -745,6 +859,9 @@ struct Checker<'s> {
     /// Each table that typed, in its file's order, the bench's first, with
     /// its cases' units (`check`).
     tables: Vec<TableUnits>,
+    /// Each dict by key that typed, in its file's order, with its entries'
+    /// units (`check`).
+    keyed: Vec<KeyedUnits>,
     /// The reads of those axes by the expressions checked since it was last
     /// taken (`take_reads`), which the entry that holds them answers for.
     reads: Vec<AxisRead>,
@@ -1306,6 +1423,28 @@ impl Checker<'_> {
                 "{root} is a formula of conditions, which an expression doesn't read: a test's conditions read it, as conditions = {root}"
             ))),
             Kind::Unknown => Err(None),
+            Kind::Keyed { .. } if !rest.is_empty() => Err(Some(format!(
+                "{root} is a dict by key, which has no fields: {}",
+                crate::names::keyed_read(root)
+            ))),
+            Kind::Keyed { .. } if !self.crossable.get() => {
+                Err(Some(crate::names::keyed_read(root)))
+            }
+            Kind::Keyed {
+                unit,
+                process,
+                axes,
+                tables,
+            } => Ok(Named {
+                unit: unit.clone(),
+                number: false,
+                process: *process,
+                constant: None,
+                axes: axes.clone(),
+                via: Some(root.to_string()),
+                fixed: false,
+                tables: tables.clone(),
+            }),
             Kind::Value { .. } if !rest.is_empty() => Err(Some(format!(
                 "{root} is a formula, which has no fields: read it whole, as {root}"
             ))),
@@ -1934,11 +2073,123 @@ impl Checker<'_> {
                     Kind::Conditions
                 }
                 Some(formula::Value::Table(table)) => self.table(file, index, &bound.name, table),
+                Some(formula::Value::Keyed(keyed)) => self.keyed(file, index, &bound.name, keyed),
                 None => Kind::Unknown,
             };
             if let Some(facts) = self.formulas.get_mut(&file) {
                 facts.kinds.push(kind);
             }
+        }
+    }
+
+    /// What the dict by key `name`, the formula of `index` of `file`, is to
+    /// the uses that read it: each entry typed as a formula's value is, in
+    /// the formulas above it, a quantity, not a number, as a collection's
+    /// figure is weighed by one; its entries of one dimension and one kind,
+    /// each two, as a table's cases are (`unlike`), so that a level, `dBV`,
+    /// stands beside no linear `V`; its unit its first entry's, or, as
+    /// `check` retypes its uses, the entry's that the choice names
+    /// (`Choice`), of its entries' units, which it records, each with
+    /// whether it depends on another choice (`KeyedUnits`), so that a use is
+    /// typed at every entry's unit, as the runner reads each key's; with the
+    /// axes and the tables that they read, as a value's.
+    fn keyed(&mut self, file: File, index: usize, name: &str, keyed: &Keyed) -> Kind {
+        let scope = Scope::Formula(index);
+        // Each entry typed: its key and its unit; and whether its unit
+        // depends on another choice.
+        let mut found: Vec<(String, String)> = Vec::new();
+        let mut dependent: Vec<bool> = Vec::new();
+        let mut process = None;
+        let mut reads = Vec::new();
+        let mut typed = true;
+        for entry in &keyed.entries {
+            self.reads.clear();
+            let checked = self.checked(file, &entry.value, &scope);
+            let read = self.take_reads();
+            let Some(checked) = checked else {
+                typed = false;
+                continue;
+            };
+            let place = at(&entry.value.place);
+            let number = analysis(&checked.tree, &BTreeSet::new(), &checked.numbers)
+                .is_ok_and(|found| found.operand == Operand::Number);
+            if number {
+                self.error(
+                    file,
+                    place,
+                    format!(
+                        "{name}'s {:?} is a number, and a dict by key holds quantities, each weighing a figure: write it as one, as q(\"0.5 1\")",
+                        entry.name
+                    ),
+                );
+                typed = false;
+                continue;
+            }
+            process = process.or(checked.process);
+            let unit = checked.checked.unit().to_string();
+            // Against each entry before it, not the first alone; a fault of
+            // its dimension before one of its kind, which says less.
+            let mut faults: Vec<(bool, String)> = Vec::new();
+            for (key, other) in &found {
+                match unlike(other, &unit) {
+                    Some(Unlike::Dimension) => faults.push((
+                        true,
+                        format!(
+                            "{name}'s values are of one dimension, as each use reads one: its {key:?} is in {other} and its {:?} in {unit}",
+                            entry.name
+                        ),
+                    )),
+                    Some(Unlike::Kind(a, b)) => faults.push((
+                        false,
+                        format!(
+                            "{name}'s values are of one kind, as each use is typed in one unit: its {key:?} is in {other}, {a}, and its {:?} in {unit}, {b}, of one dimension, whose arithmetic differs: state every value in {other}, or every one in {unit}",
+                            entry.name
+                        ),
+                    )),
+                    None => {}
+                }
+            }
+            faults.sort_by_key(|(first, _)| !first);
+            if let Some((_, message)) = faults.into_iter().next() {
+                self.error(file, place, message);
+                typed = false;
+            }
+            found.push((entry.name.clone(), unit));
+            dependent.push(read.iter().any(|read| {
+                read.keys.is_some()
+                    || matches!(self.axes.get(&read.axis), Some(Swept::Typed(units)) if units.len() > 1)
+            }));
+            reads.extend(read);
+        }
+        let tables = table_reads(&reads);
+        let axes: BTreeSet<String> = reads.into_iter().map(|read| read.axis).collect();
+        if !typed {
+            return Kind::Unknown;
+        }
+        let chosen = self
+            .choice
+            .cases
+            .get(&(file, name.to_string()))
+            .copied()
+            .unwrap_or(0);
+        let Some((_, unit)) = found.get(chosen).cloned() else {
+            return Kind::Unknown;
+        };
+        self.keyed.push(KeyedUnits {
+            file,
+            name: name.to_string(),
+            at: at(&keyed.place),
+            entries: found
+                .into_iter()
+                .zip(dependent)
+                .map(|((key, unit), dependent)| (key, unit, dependent))
+                .collect(),
+        });
+        Kind::Keyed {
+            unit,
+            process,
+            axes: axes.into_iter().collect(),
+            tables,
         }
     }
 

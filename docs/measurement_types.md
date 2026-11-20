@@ -12,9 +12,9 @@ InputCapacitance (`blocks/rc_lowpass/measurements/input_capacitance.py`), and
 declared in its package (below). A type follows the decisions of
 [decisions/specs.md, Measurement types](decisions/specs.md#measurement-types).
 
-Until the runner of benches in data is built, today's Python benches
-([simulations.md](simulations.md)) measure every spec; a type is tested by
-running it as its program.
+Every block's bench is data, whose instances types measure; a Python bench
+([simulations.md](simulations.md)) is only a Ledare fixture's. A type is tested
+by running it as its program.
 
 ## A type
 
@@ -135,8 +135,8 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
   `parts.vsource` makes it, of the source that a `ledare.Source` role binds or
   of an element by its name; the program lowers each simulation from a copy of
   the fixture with its drives applied, which is the testbench that a bench would
-  build with those values, its request to the byte
-  (`blocks/double_tail/double_tail_types_test.py`).
+  build with those values, its request to the byte, as the comparators' types
+  were held to their benches' until their ports.
 
 - **`extract`** gives the result from `results.sessions`, each simulation's
   `Result`s in its plan's order. It gives each figure as a quantity in the unit
@@ -161,7 +161,7 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
 | InputRecovery | How far a differential amplifier's outputs differ in a small input's direction half a clock period after a large one of the other sign, the type driving both inputs' sources; and the least and greatest voltage of each net and probe that it bounds | `recovery` V, `least` and `greatest` V by name |
 | LogicTransfer | A logic gate's levels at the ends of a DC sweep of its input from ground to `supply`, its threshold, where its output crosses `level` or, without one, its input, unset where it doesn't, and its steepest slope, each in its output's direction, `inverting` or not | `high`, `low`, `threshold` V, `gain` V/V |
 | PropagationDelay | A logic gate's delays from each edge of its input to the output's edge that it drives, each timed at `level`, of a transient that its parameters state | `rising`, `falling` s |
-| ComparatorCycles | A clocked comparator's cycles at its `differences`, which it steps its inputs' sources through, a cycle each: each one's decision and its time, whether it decided its input's sign, the inputs' difference at the clock's rising edge and how far its kickback moves it until the latch commits, both outputs' and the `precharged` nets' levels at the reset's end, the residual where an input repeats, and the energy that it draws from the supply and the clocks | repeated `ComparatorCycle` |
+| ComparatorCycles | A clocked comparator's cycles at its `differences`, which it steps its inputs' sources through, a cycle each: each one's decision and its time, whether it decided its input's sign, the inputs' difference at the clock's rising edge and how far its kickback moves it until the latch commits, both outputs' and the `precharged` nets' levels at the reset's end, the residual where an input repeats, and the energy that it draws from the supply and the clocks; and the residuals by the repeating cycles' positions | repeated `ComparatorCycle`, `residuals` |
 | ComparatorOffset | A clocked comparator's offset from a scan of its decisions, `steps` cycles from `span` below 0 to `span` above: the middle between the inputs' differences at the edge of the last cycle that decides negative and the first after it that decides positive | `offset` V |
 | RegenerationOffset | A clocked comparator's offset from where its latch's regeneration starts, a search: each stage four cycles, a warm-up and three about its middle, whose outputs' differences early in the regeneration against their inputs at the edge are a line that crosses 0 at the offset, centred until the offset stands within `centred` of the middle | `offset` V |
 
@@ -330,10 +330,10 @@ held to the bench while both exist: its requests, made from the bench's own
 fixtures, are the bench's preparation's to the byte, and its figures, from the
 bench's own results, its readers' to the bit, as the OTA's four were held to its
 Python bench until its port (proposals/measurements.md, step 5), or the port's
-MR says which moved and why, as the comparators' types are held to the double
-tail's bench (`blocks/double_tail/double_tail_types_test.py`), and were to the
-StrongARM's until its switch. A port holds every check of its spec of data to
-its Python spec's, record by record, with `spec_comparison` until its switch
+MR says which moved and why, as the comparators' types were held to the
+StrongARM's and the double tail's benches until their switches. A port holds
+every check of its spec of data to its Python spec's, record by record, with
+`spec_comparison` until its switch
 ([bench_format.md, A port, until its switch](bench_format.md#a-port-until-its-switch)).
 
 A test or a script that measures a block's bench beyond its spec, at a finer

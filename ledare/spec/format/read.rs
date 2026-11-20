@@ -28,9 +28,9 @@ use crate::formulas::AXES;
 use crate::model::{
     Activity, Argument, Axis, Bench, Binding, Case, ConditionOverride, Conditions, DcState,
     Drawing, Driver, Dut, Element, Expectation, Expression, Expressions, Fixture, FixtureParameter,
-    FixtureUse, Flag, Formula, Gradients, Instance, Measure, MonteCarlo, Names, Numbers, Passive,
-    Place, Pulse, Pwl, PwlPoint, Range, Reason, Reference, References, Source, Spec, Sweep, Table,
-    Test, Tolerance, argument, axis, element, expectation, formula, measure, source,
+    FixtureUse, Flag, Formula, Gradients, Instance, Keyed, Measure, MonteCarlo, Names, Numbers,
+    Passive, Place, Pulse, Pwl, PwlPoint, Range, Reason, Reference, References, Source, Spec,
+    Sweep, Table, Test, Tolerance, argument, axis, element, expectation, formula, measure, source,
 };
 use crate::names::{self, Key};
 use crate::print;
@@ -461,6 +461,11 @@ impl<'t> Reader<'t> {
                 &subscript.slice,
                 value,
             )?))
+        } else if let Py::Dict(_) = value {
+            if self.file == File::Bench {
+                return self.fail(value.range(), names::keyed_in_bench(&name));
+            }
+            formula::Value::Keyed(Box::new(self.keyed(value)?))
         } else {
             formula::Value::Expression(Box::new(self.expression(value, false)?))
         };
@@ -517,6 +522,34 @@ impl<'t> Reader<'t> {
             key: key?.into(),
             cases,
             place: self.place(whole.range()).into(),
+            ..Default::default()
+        })
+    }
+
+    /// A dict by key, `{"outp": output_swing, "clk": clock_swing}`: each key
+    /// a string as a map's key is, once, each value an expression, and at
+    /// least one, in their written order.
+    fn keyed(&mut self, dict: &Py) -> Option<Keyed> {
+        let found = self.dict(dict, names::KEYED_DICT, Key::Map)?;
+        if found.is_empty() {
+            return self.fail(dict.range(), names::KEYED_EMPTY);
+        }
+        let mut entries = Vec::new();
+        let mut ok = true;
+        for (name, range, value) in found {
+            match self.expression(value, false) {
+                Some(value) => entries.push(Binding {
+                    name,
+                    place: self.place(range).into(),
+                    value: value.into(),
+                    ..Default::default()
+                }),
+                None => ok = false,
+            }
+        }
+        ok.then(|| Keyed {
+            entries,
+            place: self.place(dict.range()).into(),
             ..Default::default()
         })
     }

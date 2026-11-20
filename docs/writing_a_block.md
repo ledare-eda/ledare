@@ -369,96 +369,59 @@ it, `inverter.py`, which the tests and other blocks' code import
 
 ## Bench
 
-A new block writes its bench as data, `<block>.bench`: its fixtures, drawn, and
-its instances of measurement types, each a type of Ledare's library or of the
+A block writes its bench as data, `<block>.bench`: its fixtures, drawn, and its
+instances of measurement types, each a type of Ledare's library or of the
 block's own, in its `measurements/` ([bench_format.md](bench_format.md),
-[measurement_types.md](measurement_types.md#declaring-it)), as the ported blocks
-do, the folded cascode's
-([folded_cascode.bench](../blocks/folded_cascode/folded_cascode.bench)) among
-them. The blocks not yet ported write their benches in Python, which this
-section describes ([simulations.md](simulations.md)).
-
-A Python bench inherits `Bench` and holds its fixtures, its preparations and its
-readers apart ([decisions/specs.md](decisions/specs.md), "A bench holds its
-fixtures, its preparations and its readers apart, ..."). A fixture builds a
-testbench containing the block as `DUT`, ideal sources and loads, from the
-bench's configuration and its own arguments; a preparation returns `Simulation`
-instructions, a fixture's testbench and its analyses; a reader reads its
-measurement's parameters and its data alone, its `self` an `object`; and a
-method of the bench, a call builder, binds the parameters that the bench's
-configuration fixes. The framework executes the instructions before a spec's
-tests receive their results:
+[measurement_types.md](measurement_types.md#declaring-it)), as every block does,
+the folded cascode's
+([folded_cascode.bench](../blocks/folded_cascode/folded_cascode.bench)) and the
+double tail's ([double_tail.bench](../blocks/double_tail/double_tail.bench))
+among them. A fixture is a testbench of the block, `DUT`, drawn with its ideal
+sources and loads, its values expressions of the requirements, the condition and
+its own parameters, which an instance gives where it places it, as the double
+tail's decisions place its clocked comparator at the condition's common mode:
 
 ```python
-class DoubleTailBench(Bench):
-    def testbench(self, differences: Sequence[float], common_mode: float) -> Block:
-        ...
-        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
-        netlist.add("DUT", self.dut, inp="inp", inn="inn", ..., vss=GROUND)
-        netlist.add("VDD", parts.vsource(vdd), p="vdd", n=GROUND)
-        ...
-        return netlist.build("testbench", [ground(GROUND)])
-
-    def _prepare_cycles(
-        self,
-        differences: Sequence[float],
-        common_mode: float,
-        period: float,
-        supply: float,
-    ) -> Simulation:
-        return self._simulation(differences, common_mode)
-
-    @measurement(prepare=_prepare_cycles, result=Cycles)
-    def _cycles(
-        self: object,
-        data: MeasurementData,
-        differences: Sequence[float],
-        common_mode: float,
-        period: float,
-        supply: float,
-    ) -> Cycles:
-        return _read_cycles(data, differences, period, supply)
-
-    def cycles(
-        self, differences: Sequence[float], common_mode: float
-    ) -> MeasurementCall[DoubleTailBench, Cycles]:
-        return DoubleTailBench._cycles.call(
-            differences, common_mode, period=self.period, supply=self.condition.vdd
-        )
+"decisions": comparator_cycles(
+    testbench(
+        clocked,
+        difference = q("0 V"),
+        common_mode = decided_common_mode,
+        clkb_delay = q("0 s"),
+    ),
+    positive_source = "VINP",
+    negative_source = "VINN",
+    positive_input = "inp",
+    negative_input = "inn",
+    positive_output = "outp",
+    negative_output = "outn",
+    supply = "VDD",
+    clock = "VCLK",
+    other_clocks = ["VCLKB"],
+    precharged = ["DUT.fn", "DUT.fp"],
+    differences = [smallest, -smallest, -smallest, smallest, smallest],
+    commit_fraction = 0.1,
+    ...
+),
 ```
 
-What a reader needs beside its results is a parameter of its measurement, which
-its preparation takes, and ignores where only the reader reads it. The clock's
-period and the supply are the bench's configuration, its constructor's and its
-condition's, so the measurement is private and its builder, `cycles`, binds
-them, and the spec declares `bench.cycles(sequence, common_mode)`, never stating
-them; the inputs and their common mode, which the spec chooses, its call passes.
-Its preparations each return `_simulation`, the fixture at the inputs and its
-transient.
+An instance binds its type's roles to the fixture's sources, nets and probes by
+their names, and gives its parameters, which the checker types against the
+type's description; the type plans the simulations and reads their results, its
+figures quantities of the dimensions that its result message states
+([measurement_types.md](measurement_types.md)). A type's plan may give several
+independent simulations, and a search its stages, each from the last's results,
+with its state a message of its own. No block writes a Python bench; Ledare's
+own fixtures do, the API that fixtures use
+([Declared bench measurements](simulations.md)).
 
-`result` declares what the reader returns, `dimension("s")` for a `Quantity` of
-a time, or a message class of the block's proto, which each reading of the
-result checks
-([Declared bench measurements](simulations.md#bench-preparation-and-reading)).
-
-Use `Netlist(kind=circuit_pb2.Module.TESTBENCH)` for ideal parts, with
-`add(name, part, **nets)` or `place(name, part, mapping)`. Finish with
-`build("testbench", [ground(GROUND)])`. `Simulation` takes ordered `Op`, `Dc`,
-`Ac` or `Tran` analyses, plus optional internal probes such as `DUT.mid`.
-Results retain `v`, `i`, `scalar_v`, `scalar_i` and `x`; vectors are read-only.
-
-A preparation may return several independent simulations. A result-dependent
-sequence uses explicit protobuf state with bounded `Step`/`Done` transitions.
-See [Declared bench measurements](simulations.md) for declarations, populations,
-adaptive examples and Bazel cache ownership.
-
-`Op(sources={"VIN": voltage})` changes named top-level sources before an
-operating point. Updates preserve AC/transient definitions, persist within the
-ordered session, and start afresh for every Monte Carlo seed. Use exact
-schematic source names, not SPICE prefixes. `Tran(..., method="gear")` selects
-Gear; the default is `"trapezoidal"`, selected explicitly for each transient so
-that one analysis cannot change a later analysis's integration method. Both
-options are part of the declared `Simulation` request.
+In a simulation, `Op(sources={"VIN": voltage})` changes named top-level sources
+before an operating point. Updates preserve AC/transient definitions, persist
+within the ordered session, and start afresh for every Monte Carlo seed. Use
+exact schematic source names, not SPICE prefixes. `Tran(..., method="gear")`
+selects Gear; the default is `"trapezoidal"`, selected explicitly for each
+transient so that one analysis cannot change a later analysis's integration
+method. Both options are part of the declared `Simulation` request.
 
 For switching and multi-code measurements, the current-steering DAC's
 measurement types,
@@ -501,58 +464,46 @@ its bench's instances through them, give reusable examples:
 
 ## Spec
 
-A new block writes its spec as data, `<spec>.spec`: its hooks and its tests,
-each of conditions, the bench's instances that it measures and expectations of
-their figures ([bench_format.md](bench_format.md#a-spec)), as the folded
-cascode's ([folded_cascode.spec](../blocks/folded_cascode/folded_cascode.spec))
-does. The blocks not yet ported write their specs in Python, which this section
-describes: what the block must do, as test methods run at each of their
-conditions, with the requirements' conditions and limits:
+A block writes its spec as data, `<spec>.spec`: its hooks and its tests, each of
+conditions, the bench's instances that it measures and expectations of their
+figures ([bench_format.md](bench_format.md#a-spec)), as the folded cascode's
+([folded_cascode.spec](../blocks/folded_cascode/folded_cascode.spec)) and the
+double tail's ([double_tail.spec](../blocks/double_tail/double_tail.spec)) do:
+what the block must do, as tests run at each of their conditions, with the
+requirements' conditions and limits:
 
 ```python
-_DECISION_CONDITIONS = (
-    corners()
-    * temperatures(-40, 125)
-    * supplies(0.9, 1.0, 1.1)
-    * sweep("common_mode", *_COMMON_MODES)
+decisions = (
+    corners() * temperatures(-40, 125) * supplies(0.9, 1.0, 1.1)
+    * sweep("common_mode", q("0.5 1"), q("0.8 1"))
 )
 
-
-class DoubleTailSpec(
-    Spec[DoubleTailParameters, DoubleTailRequirements],
-    no_operating_point="a clocked comparator: no DC state carries its current, ...",
-):
-    def _bench(
-        self, condition: Condition, clkb_delay_s: float = 0.0
-    ) -> DoubleTailBench:
-        required = self.requirements
-        return DoubleTailBench(
-            self.dut,
-            condition,
-            value_in(required.clock_period, "s"),
-            value_in(required.dac_capacitance, "F"),
-            load_farads=value_in(required.load, "F"),
-            clkb_delay_s=clkb_delay_s,
-        )
-
-    def _decisions_bench(self, condition: Condition) -> BenchUse[DoubleTailBench]:
-        common_mode = value_in(condition["common_mode"], "1") * condition.vdd
-        sequence = self._inputs(1, -1, -1, 1, 1)
-        bench = self._bench(condition)
-        return use(bench, bench.cycles(sequence, common_mode))
-
-    @spec(_DECISION_CONDITIONS, cycles=_decisions_bench)
-    def test_decisions(self, condition: Condition, cycles: Cycles) -> None:
-        required = self.requirements
-        expect_true(every(map(_decided, cycles.cycles)), "correct_decisions")
-        expect(
-            every(c.decision_time for c in cycles.cycles),
-            "decision_time",
-        ).at_most(required.max_decision_time)
+spec(
+    ...
+    tests = {
+        "decisions": test(
+            conditions = decisions,
+            measures = {"cycles": bench().decisions},
+            expect = [
+                is_true(every(cycles.cycles.decided), label = "correct_decisions"),
+                at_most(
+                    every(cycles.cycles.decision_time),
+                    r().max_decision_time,
+                    label = "decision_time",
+                ),
+                ...
+            ],
+            ...
+        ),
         ...
-
-    # Its activities, `@activity` on each (below).
+    },
+)
 ```
+
+No block writes a Python spec; Ledare's own fixtures do, the API that fixtures
+use, whose forms the notes below give beside the data format's where they
+differ, with Ledare's fixtures' examples
+([Declared bench measurements](simulations.md)).
 
 - Conditions combine with `*`: `corners()` (the MOSFETs'), `passive_corners()`
   (the resistors' and capacitors': "tt", "ll", "hh", "hl", "lh", the
@@ -584,8 +535,8 @@ class DoubleTailSpec(
   units that its bench computes them in, `gain` in `V/V`, a fraction in `1`; the
   spec passes them straight to `expect`. A limit that the spec computes is made
   into one, `Quantity(value=0.95 * condition.vdd, unit="V")`. A range's end or a
-  target beside a requirement's quantity is in the requirement's unit, as the
-  double tail's systematic offset's target, 0, is,
+  target beside a requirement's quantity is in the requirement's unit, as a
+  systematic offset's target, 0, is,
   `Quantity(value=0, unit=self.requirements.max_systematic_offset.unit)`, so
   that a variant that states the requirement in another unit still holds.
   `within`'s tolerance is in its target's difference unit
@@ -601,12 +552,14 @@ class DoubleTailSpec(
   measures at its own.
 
 - Hold several values to one limit with `every`, never `max` or `min`:
-  `expect(every(c.decision_time for c in cycles), "decision_time")` holds every
-  one to the limit that follows and records the one nearest failing, which the
-  limit picks, with a mapping's key or a position (from `start`,
-  `every([c.energy for c in cycles[1:]], start=1)`), so that the report says
-  which cycle it was. `expect_true(every(...), label)` holds every condition
-  true ([decisions/specs.md](decisions/specs.md#expectations)).
+  `at_most(every(cycles.cycles.decision_time), r().max_decision_time, label = "decision_time")`
+  holds every one to the limit and records the one nearest failing, which the
+  limit picks, with a map's key or a position, a slice keeping the positions in
+  the whole list (`every(cycles.cycles[1:].energy)`), so that the report says
+  which cycle it was; `is_true(every(cycles.cycles.decided), label = ...)` holds
+  every condition true. A Python spec's is `expect(every(values), label)`, its
+  positions counted from `start`
+  ([decisions/specs.md](decisions/specs.md#expectations)).
 
 - State a requirement on values that the report names apart with `each`, never a
   `for` loop: `expect(each(ratios), "ratio_{}").within_relative(weights, tol)`
@@ -622,8 +575,8 @@ class DoubleTailSpec(
   PDK, from its requirement file, and `self.layout_size()` the size of its
   layout (see [What the block costs](#what-the-block-costs)). The spec's class
   names the types of the parameters and the requirements,
-  `Spec[DoubleTailParameters, DoubleTailRequirements]`, so ty checks every field
-  that the spec reads.
+  `Spec[HeldParameters, HeldRequirements]`, so ty checks every field that the
+  spec reads.
 
 - Limits, and conditions of the use such as a load, go in the requirements, not
   in constants of the spec.
@@ -633,13 +586,15 @@ class DoubleTailSpec(
   requirements, and other tests are a spec of their own
   ([decisions/specs.md](decisions/specs.md#a-specs-class)).
 
-- A test names each measurement that it reads, `cycles=_decisions_bench`, and
-  receives its result as the parameter of that name, which `@spec` checks. The
-  declaration runs when the class is defined, before there is a `self`, so a
-  measurement that takes a value of the requirements, such as a load, or whose
-  call a bench's builder gives, is declared by a bench factory that returns
-  `use(bench, call)`, as `_decisions_bench` does, and one whose call takes
-  neither by a tuple of the factory and the call,
+- A test names each measurement that it reads,
+  `measures = {"cycles": bench().decisions}`, and reads its result by that name;
+  a Python spec's, `current=_current`, receives it as the parameter of that
+  name, which `@spec` checks. The declaration runs when the class is defined,
+  before there is a `self`, so a measurement that takes a value of the
+  requirements or the condition, or whose call a bench's builder gives, is
+  declared by a bench factory that returns `use(bench, call)`, as the held
+  resistor's `_driven` does (ledare/tests/spec_comparison_test/held_spec.py),
+  and one whose call takes neither by a tuple of the factory and the call,
   `curve=(_bench, Bench.transfer_curve.call())` (see
   [simulations.md](simulations.md#ordinary-specs)).
 
@@ -790,13 +745,10 @@ class DoubleTailSpec(
   )
   ```
 
-  and a Python spec on its hook's decorator, as the double tail's activity of a
-  large positive input:
-
-  ```python
-  @activity(steered="inp")
-  def large_positive_at_0_8_of_supply(self, condition: Condition) -> Activity: ...
-  ```
+  as the double tail's activities of a large input of either sign do,
+  `steered = "inp"` and `steered = "inn"`; and a Python spec, as Ledare's
+  fixtures and tests write one, on its hook's decorator,
+  `@activity(steered="inp")` (ledare/spec/hooks_test.py).
 
   The electromigration test fails, whatever its check measured, where an input
   of a pair is held high by no marked hook and the spec doesn't refuse, and
@@ -927,41 +879,42 @@ so, with what the block took, so that a change that needs more raises it with
 its reason. [The blocks' table](../blocks/README.md#area-and-power) lists each
 block's limits and where they come from.
 
-- **Area.** `self.layout_size()` is the size of the layout that the block's
-  layout generator draws from `self.parameters`: its cell's bounding box, over
-  every shape, pin and placed block, as a parent places it, in meters (`width`,
-  `height`) and square meters (`area`). The spec check reads it from the cells
-  that the block's layout action (`:<block>_<pdk>_layout`) drew, when a test
-  first asks, and it is the same before and after layout, so a layout that
-  outgrows its limit fails the spec test before DRC and LVS run; a layout that
-  can't be drawn fails its layout action, and the spec checks fail to build. The
-  double tail stands on the capacitor array's top edge, so it is no wider than
-  the array's column, and no floorplan gives it more room than its cell had,
-  with a quarter more (`blocks/double_tail/double_tail_spec.py`):
+- **Area.** `layout().width`, `layout().height` and `layout().area`, a Python
+  spec's `self.layout_size()`, are the size of the layout that the block's
+  layout generator draws from its parameters: its cell's bounding box, over
+  every shape, pin and placed block, as a parent places it, in meters and square
+  meters. The spec check reads it from the cells that the block's layout action
+  (`:<block>_<pdk>_layout`) drew, when a test first asks, and it is the same
+  before and after layout, so a layout that outgrows its limit fails the spec
+  test before DRC and LVS run; a layout that can't be drawn fails its layout
+  action, and the spec checks fail to build. The double tail stands on the
+  capacitor array's top edge, so it is no wider than the array's column, and no
+  floorplan gives it more room than its cell had, with a quarter more
+  (`blocks/double_tail/double_tail.spec`):
 
   ```python
-  @spec()
-  def test_area(self, condition: Condition) -> None:
-      """The width and area of the layout that the layout generator
-      draws."""
-      size = self.layout_size()
-      expect(size.width, "width").at_most(self.requirements.max_width)
-      expect(size.area, "area").at_most(self.requirements.max_area)
+  "area": test(
+      expect = [
+          at_most(layout().width, r().max_width, label = "width"),
+          at_most(layout().area, r().max_area, label = "area"),
+      ],
+      doc = "The width and area of the layout that the layout generator draws.",
+  ),
   ```
 
-  `layout_size()` gives quantities in meters and square meters; each length's
-  value is the double nearest to its nanometers (`units.nm_to_m`), and the
-  requirement states its width in µm, `{ value: 37.575 unit: "um" }`, into which
-  `expect` converts it exactly, so that a cell exactly as wide as its limit
-  meets it. Where a limit is room that another block gives, both blocks'
-  requirements take it from one place, a `.bzl` file that their BUILD files
-  load, and the giver's spec holds it too: the column width of `SAR_ADC`
+  They are quantities in meters and square meters; each length's value is the
+  double nearest to its nanometers (`units.nm_to_m`), and the requirement states
+  its width in µm, `{ value: 37.575 unit: "um" }`, into which the expectation
+  converts it exactly, so that a cell exactly as wide as its limit meets it.
+  Where a limit is room that another block gives, both blocks' requirements take
+  it from one place, a `.bzl` file that their BUILD files load, and the giver's
+  spec holds it too: the column width of `SAR_ADC`
   (`blocks/cdac/requirements/sar_adc.bzl`) is the comparators' `max_width` and
   the capacitor array's `min_width`, so that a narrower array can't leave the
   comparator a column that it no longer has. Datasheets and sweeps' tables give
   the limits in µm and µm². A block without a layout generator has no layout to
-  measure, and no area limit until it has one: `layout_size()` raises, and an
-  area test that it passes would claim nothing.
+  measure, and no area limit until it has one: reading its size fails, and an
+  area test that it passed would claim nothing.
 
 - **Power.** A bench measures it, and the spec bounds it with a fixed limit: the
   supply current where the block idles (the folded cascode's bench measures it
@@ -1233,8 +1186,8 @@ ledare_block(
 `spec` names its spec of data, its bench's and its spec's files, the types that
 its bench instantiates and the descriptors of its messages, `spec_of_data(...)`
 ([bench_format.md](bench_format.md)); `srcs` are the block's other Python, none
-for the inverter. A block not yet ported names its Python spec's class instead,
-`spec = "<block>_spec:<Block>Spec"`, its bench and its spec among `srcs`.
+for the inverter. A Ledare fixture whose spec is Python's names its class
+instead, `spec = "<module>:<Spec>"`, its bench and its spec among `srcs`.
 
 `layout` names the block's stick diagram, and the block has no layout code
 ([layout.md, Drawing a block from its stick diagram](layout.md#drawing-a-block-from-its-stick-diagram)).
@@ -1256,7 +1209,7 @@ PDK's requirement file is checked against the message that the spec declares
 when it is built, `:inverter_sky130A_requirements`, so that a misspelled or
 missing field fails the build, and every target of the block reads that one.
 With a layout generator, the spec tests get it, for tests that measure the
-layout (`self.layout_size()`), and it also creates, per PDK, the layout
+layout (`layout()`), and it also creates, per PDK, the layout
 (`:inverter_sky130A_layout`, which builds `inverter_sky130A.gds`) and its DRC
 and LVS tests (`:inverter_sky130A_drc`, `:inverter_sky130A_lvs`), the netlist
 extracted from the layout with its wiring's capacitance and resistance

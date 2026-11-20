@@ -662,6 +662,18 @@ impl Scope<'_> {
             (None, _) => {}
         }
         if self.formulas.binds(root) {
+            // A dict by key, read at one key, as an expectation's value
+            // across a collection reads it at each of its keys
+            // (`evaluation::crossing_figures`).
+            if self.formulas.keys(root).is_some() {
+                return match rest {
+                    [part] if let Some(key) = spec_format::key_of(part) => self
+                        .formulas
+                        .keyed(root, key, &|path| self.framework(path))
+                        .expect("a dict by key that the file binds"),
+                    _ => Err(spec_format::keyed_read(root)),
+                };
+            }
             if !rest.is_empty() {
                 return Err(format!("{root} is a formula, which has no fields"));
             }

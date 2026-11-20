@@ -5,126 +5,114 @@ measurement that it reads in its `@spec`, and receives the measurement's result
 by that name, which the framework reads from the completed data. Checks cannot
 start simulations or discover additional work.
 
-This is the Python bench and spec, which every block but the OTA writes until
-its port to data ([bench_format.md](bench_format.md)).
+This is the Python bench and spec. No block writes it: every block's bench and
+spec are data since its port, `<block>.bench` and `<spec>.spec`
+([bench_format.md](bench_format.md)). Ledare's own fixtures write it, the blocks
+of ledare/tests/ by which Ledare's tests check what the framework does with a
+spec, and so do some of those tests; the examples below are theirs, the API that
+fixtures use.
 
 ## Ordinary specs
 
 A bench factory constructs a configured bench. Refer to the unbound factory
 inside the spec class; `self` does not exist while decorators are evaluated, as
-in the double tail's spec:
+in the spec of the spec comparison's fixture, a resistor held at half the supply
+(ledare/tests/spec_comparison_test/held_spec.py):
 
 ```python
-class DoubleTailSpec(
-    Spec[DoubleTailParameters, DoubleTailRequirements],
-    no_operating_point=(
-        "a clocked comparator: no DC state carries its current, which comes "
-        "from its activity"
-    ),
+class HeldSpec(
+    Spec[HeldParameters, HeldRequirements],
+    no_activity="a resistor held at DC",
 ):
-    def _bench(
-        self, condition: Condition, clkb_delay_s: float = 0.0
-    ) -> DoubleTailBench:
-        required = self.requirements
-        return DoubleTailBench(
-            self.dut,
-            condition,
-            value_in(required.clock_period, "s"),
-            value_in(required.dac_capacitance, "F"),
-            load_farads=value_in(required.load, "F"),
-            clkb_delay_s=clkb_delay_s,
-        )
+    def _current(self, condition: Condition) -> BenchUse[HeldBench]:
+        bench = HeldBench(self.dut, condition)
+        return use(bench, HeldBench.current.call())
 
-    def _decisions_bench(self, condition: Condition) -> BenchUse[DoubleTailBench]:
-        common_mode = value_in(condition["common_mode"], "1") * condition.vdd
-        sequence = self._inputs(1, -1, -1, 1, 1)
-        bench = self._bench(condition)
-        return use(bench, bench.cycles(sequence, common_mode))
+    @operating_point(typical=True)
+    def held(self, condition: Condition) -> Block:
+        """The resistor held at half the supply, as the tests measure it."""
+        return HeldBench(self.dut, condition).testbench()
 
-    @spec(_DECISION_CONDITIONS, cycles=_decisions_bench)
-    def test_decisions(self, condition: Condition, cycles: Cycles) -> None:
-        required = self.requirements
-        expect_true(every(map(_decided, cycles.cycles)), "correct_decisions")
-        expect(
-            every(c.decision_time for c in cycles.cycles),
-            "decision_time",
-        ).at_most(required.max_decision_time)
-        ...
-
-    def _activity(
-        self, condition: Condition, sign: int, common_mode: float
-    ) -> Activity:
-        """Clocked without pause at its use's clock, deciding the smallest
-        input, of `sign`, every cycle, at `common_mode` of the supply, its
-        inputs on the DAC's top plates: ..."""
-        bench = self._bench(condition)
-        inputs = self._inputs(*[sign] * _ACTIVITY_PERIODS)
-        return Activity(
-            bench.testbench(inputs, common_mode * condition.vdd),
-            bench.transient(_ACTIVITY_PERIODS),
-            bench.period,
-        )
-
-    @activity
-    def positive_at_half_supply(self, condition: Condition) -> Activity:
-        return self._activity(condition, 1, _INPUT_RANGE[0])
+    @spec(corners("tt", "ss"), current=_current)
+    def test_current(self, condition: Condition, current: Quantity) -> None:
+        expect(current, "current").at_most(self.requirements.max_current)
 ```
 
-`bench.cycles(sequence, common_mode)` is a typed declaration, not an invocation;
-the test receives what the bench's `_cycles` returns, a `Cycles` of the
-decisions, a cycle each, as its parameter `cycles`, whose figures `expect` holds
-to limits, the requirements' here. A call whose arguments neither the condition
-nor the spec gives is declared as a tuple of the factory and the call,
-`curve=(_bench, Bench.transfer_curve.call())`. The `@activity` method is a hook
-that checks of the layout read, the comparator clocked as its use clocks it,
-which builds its testbench, its transient and the period that it ends with,
-without simulating them; every spec declares its activities or refuses them, and
-its block's DC states, `@operating_point` methods that build a testbench, or
-refuses them, as the double tail, a clocked comparator, does
-(`no_operating_point`); and a block with a differential pair at its inputs marks
-the hooks that hold each input above the other, `steered=`, or refuses with
-`no_steering="why"`, as the double tail marks its activities of a large input of
-either sign, `@activity(steered="inp")` and `@activity(steered="inn")`
-([writing_a_block.md](writing_a_block.md#spec)).
+`HeldBench.current.call()` is a typed declaration, not an invocation; the test
+receives what the bench's `current` returns, a `Quantity`, as its parameter
+`current`, whose figure `expect` holds to a limit, the requirements' here. A
+call whose arguments neither the condition nor the spec gives is declared as a
+tuple of the factory and the call,
+`values=(_bench, ScheduledBench.value.call())`
+(ledare/tests/scheduling_test/scheduled.py). The `@operating_point` method is a
+hook that checks of the layout read, a DC state of the block, which builds its
+testbench without simulating it; every spec declares its block's DC states or
+refuses them, `no_operating_point="why"`, and its activities or refuses them, as
+the held resistor does (`no_activity`). An activity, `@activity`, builds its
+testbench, its transient and the period that it ends with, as a fixture of the
+transient figures' tests does
+(ledare/tests/transient_figures_test/kicked_spec.py):
+
+```python
+@activity
+def kicked(self, condition: Condition) -> Activity:
+    """The gate driven from 0 to `KICK_V` past the condition's supply
+    for `KICKED` of each period: two periods, the second measured."""
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("DUT", self.dut, b=GROUND, g="g")
+    netlist.add(
+        "VG",
+        parts.vsource(
+            0,
+            transient=parts.pulse(
+                0,
+                condition.vdd + KICK_V,
+                delay_s=PERIOD_S / 4,
+                rise_s=EDGE_S,
+                fall_s=EDGE_S,
+                width_s=KICKED * PERIOD_S - EDGE_S,
+                period_s=PERIOD_S,
+            ),
+        ),
+        p="g",
+        n=GROUND,
+    )
+    return Activity(
+        netlist.build("testbench", [ground(GROUND)]),
+        Tran(1e-12, 2 * PERIOD_S, max_step_s=5e-12),
+        PERIOD_S,
+    )
+```
+
+A block with a differential pair at its inputs marks the hooks that hold each
+input above the other, `@activity(steered="inp")`, or refuses with
+`no_steering="why"` ([writing_a_block.md](writing_a_block.md#spec)).
 
 Each name declares one measurement, so a test that reads several declares a name
-for each, in any order, as a test of both of the double tail's runs of decisions
-would, at its clocks' nominal timing and with clkb late, each name's call made
-by a factory (below; its spec holds each in a test of its own):
-
-```python
-@spec(_DECISION_CONDITIONS, cycles=_decisions_bench, late=_late_clkb_bench)
-def test_decisions(self, condition: Condition, cycles: Cycles, late: Cycles) -> None:
-    expect_true(every(map(_decided, cycles.cycles)), "correct_decisions")
-    expect_true(every(map(_decided, late.cycles)), "correct_decisions_late_clkb")
-```
-
-The test's parameters after `condition` must be the declared names, which
-`@spec` checks as the class is defined; `conditions` is positional, so any name
-is free. Declaring by name keeps two results of one type apart, as a figure at
-either end of a range would be, or a measurement at the test's condition and the
-same at a nominal one, which an order would swap silently. The test's
-annotations are its own: ty can't check them against the measurements' return
-types through the decorator. Two names whose measurements make the same request
-share its simulation, as the pool runs each request once.
+for each, in any order, each name's call made by a factory,
+`@spec(corners("tt", "ss"), current=_current, driven=_driven)`, the test taking
+`(self, condition, current, driven)`. The test's parameters after `condition`
+must be the declared names, which `@spec` checks as the class is defined;
+`conditions` is positional, so any name is free. Declaring by name keeps two
+results of one type apart, as a figure at either end of a range would be, or a
+measurement at the test's condition and the same at a nominal one, which an
+order would swap silently. The test's annotations are its own: ty can't check
+them against the measurements' return types through the decorator. Two names
+whose measurements make the same request share its simulation, as the pool runs
+each request once.
 
 When measurement arguments depend on the condition, the parameters or the
 requirements (a load), or a bench's method gives the call (a call builder,
 below), use a factory returning `BenchUse` of one call instead of evaluating
-them in the decorator, as the double tail's common mode and inputs, whose
-bench's builder binds the clock's period and the supply:
+them in the decorator, as the held resistor's level, a fraction of the supply
+that its test sweeps, an axis of the block's own:
 
 ```python
-# DoubleTailSpec's:
-def _late_clkb_bench(self, condition: Condition) -> BenchUse[DoubleTailBench]:
-    required = self.requirements
-    common_mode = value_in(condition["common_mode"], "1") * condition.vdd
-    delay = value_in(required.clkb_delay_period_fraction, "1") * value_in(
-        required.clock_period, "s"
-    )
-    sequence = self._inputs(1, -1, 1, -1)
-    bench = self._bench(condition, delay)
-    return use(bench, bench.cycles(sequence, common_mode))
+# HeldSpec's:
+def _driven(self, condition: Condition) -> BenchUse[HeldBench]:
+    bench = HeldBench(self.dut, condition)
+    level = value_in(condition["level"], "1") * condition.vdd
+    return use(bench, HeldBench.driven_current.call(level))
 ```
 
 The results are read before the test runs, so a reader that raises fails the
@@ -144,91 +132,45 @@ and reads them and its measurement's parameters alone: its `self` is an
 `object`, which ty refuses to read anything of:
 
 ```python
-class DoubleTailBench(Bench):
-    def testbench(self, differences: Sequence[float], common_mode: float) -> Block:
-        """The bench's fixture: the comparator clocked without pause at the
-        bench's period, clkb as late as the bench makes it, its inputs the
-        top plates of the DAC's capacitors, whose bottom plates are at
-        `common_mode` apart by each of `differences` in turn, a cycle each,
-        changed while clk is low, its outputs loaded."""
-        ...
+class HeldBench(Bench):
+    def __init__(self, dut: Block, condition: Condition) -> None:
+        self.dut = dut
+        self.condition = condition
+
+    def driven(self, level: float) -> Block:
+        """The resistor held at `level`, in volts."""
         netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
-        netlist.add(
-            "DUT",
-            self.dut,
-            inp="inp",
-            inn="inn",
-            clk="clk",
-            clkb="clkb",
-            outp="outp",
-            outn="outn",
-            vdd="vdd",
-            vss=GROUND,
-        )
-        netlist.add("VDD", parts.vsource(vdd), p="vdd", n=GROUND)
-        ...
-        netlist.add("CLP", parts.capacitor(self.load), a="outp", b=GROUND)
-        netlist.add("CLN", parts.capacitor(self.load), a="outn", b=GROUND)
+        netlist.add("DUT", self.dut, a="a", vss=GROUND)
+        netlist.add("VA", parts.vsource(level), p="a", n=GROUND)
         return netlist.build("testbench", [ground(GROUND)])
 
-    def _simulation(
-        self, differences: Sequence[float], common_mode: float
-    ) -> Simulation:
+    def _prepare_driven(self, level: float) -> Simulation:
         return Simulation(
-            bench=self.testbench(differences, common_mode),
-            condition=self.condition,
-            analyses=(self.transient(len(differences)),),
-            probes=["DUT.fn", "DUT.fp"],
+            bench=self.driven(level), condition=self.condition, analyses=(Op(),)
         )
 
-    def _prepare_cycles(
-        self,
-        differences: Sequence[float],
-        common_mode: float,
-        period: float,
-        supply: float,
-    ) -> Simulation:
-        """A cycle each at `differences` about `common_mode`; `period` and
-        `supply` are the reader's alone."""
-        return self._simulation(differences, common_mode)
-
-    @measurement(prepare=_prepare_cycles, result=Cycles)
-    def _cycles(
-        self: object,
-        data: MeasurementData,
-        differences: Sequence[float],
-        common_mode: float,
-        period: float,
-        supply: float,
-    ) -> Cycles:
-        """Decisions for a sequence of input differences, one per cycle,
-        of a clock of `period` seconds, read against a supply of `supply`
-        volts."""
-        return _read_cycles(data, differences, period, supply)
+    @measurement(prepare=_prepare_driven, result=dimension("A"))
+    def driven_current(self: object, data: MeasurementData, level: float) -> Quantity:
+        """The current that the source drives into the resistor at `level`."""
+        return Quantity(value=-data.sessions[0][0].scalar_i("VA"), unit="A")
 ```
+
+A fixture builds its testbench with `Netlist(kind=circuit_pb2.Module.TESTBENCH)`
+for ideal parts, with `add(name, part, **nets)` or `place(name, part, mapping)`,
+and finishes it with `build("testbench", [ground(GROUND)])`, its ground on
+`GROUND`. `Simulation` takes ordered `Op`, `Dc`, `Ac` or `Tran` analyses, plus
+optional internal probes such as `DUT.mid`.
 
 What a reader needs beside its results is a parameter of its measurement, which
 its preparation takes, and ignores where only the reader reads it; what the
 simulation holds, as a sweep's x values, it reads of its data. A parameter that
-the spec chooses, as the double tail's inputs, its call passes. One that the
-bench's configuration fixes, as the double tail's clock period and its
-condition's supply above, by which `_read_cycles` finds each cycle's edges and
-reads its decision, the bench binds: the measurement is private, and a method of
-the bench of its name, a call builder, returns its call with the value bound
-from the configuration, which the spec declares and never states:
-
-```python
-class DoubleTailBench(Bench):
-    def cycles(
-        self, differences: Sequence[float], common_mode: float
-    ) -> MeasurementCall[DoubleTailBench, Cycles]:
-        """`_cycles` at `differences` about `common_mode`, which the spec
-        chooses, at the clock's period and the condition's supply, which
-        it binds: the call that a spec declares."""
-        return DoubleTailBench._cycles.call(
-            differences, common_mode, period=self.period, supply=self.condition.vdd
-        )
-```
+the spec chooses, as the held resistor's level, its call passes. One that the
+bench's configuration fixes, as a clock's period by which a reader finds each
+cycle's edges, the bench binds: the measurement is private, `_cycles`, and a
+method of the bench of its name, a call builder, returns its call with the value
+bound from the configuration,
+`Bench._cycles.call(differences, period=self.period)`, which the spec declares
+and never states.
 
 A test gives `expect` each figure as a quantity (`ledare.Quantity`), without a
 unit, which it holds to a limit that is a quantity, as a requirement's field is,
@@ -237,24 +179,23 @@ made into one, `Quantity(value=0.95 * condition.vdd, unit="V")`, and a statistic
 of quantities has their unit ([decisions/specs.md](decisions/specs.md), "A
 measurement's figures reach `expect` as quantities, ..."). A measurement returns
 its figures as quantities, or as a message of its block's proto whose figures
-are, as the double tail's `_cycles` returns its `Cycles`, each cycle's decision
-time, kickback and energy among them, each a `Quantity` field that states its
-dimension. The bench states each figure's unit where it computes it, as
-`_read_cycles` does in s, V and J; the spec passes it straight to `expect`, as
-the double tail's kickback test passes each cycle's `kickback`. `result`
-declares what the reader returns: a message class, `result=Cycles`, or
-`dimension("V")`, a `Quantity` of that dimension in any of its units, as a
-proto's field states one, so that `dimension("V/V")` takes a gain in dB too.
-Each reading of a result checks it against its declaration, a message's every
-quantity against its field's dimension; a result that isn't what its measurement
-declares fails the test at that condition, naming the bench, the measurement and
-the field, as a reader that raises does, and ty holds the reader's return type
-to it ([decisions/specs.md](decisions/specs.md), "A measurement gives its
-figures as quantities, ..."). A list is a repeated field of the message, a dict
-a map, which a test reads sorted by its keys or in an order that the block
-states, and the arrays that the bench computes with stay numbers, repeated
-doubles. A helper that several measurements read is a function that they call on
-their data. A statistic of samples takes quantities,
+are, each a `Quantity` field that states its dimension, as a measurement type's
+result is (ComparatorCycles' each cycle's decision time and energy). The bench
+states each figure's unit where it computes it, as `driven_current` does in A;
+the spec passes it straight to `expect`. `result` declares what the reader
+returns: a message class of the block's proto, or `dimension("A")`, a `Quantity`
+of that dimension in any of its units, as a proto's field states one, so that
+`dimension("V/V")` takes a gain in dB too. Each reading of a result checks it
+against its declaration, a message's every quantity against its field's
+dimension; a result that isn't what its measurement declares fails the test at
+that condition, naming the bench, the measurement and the field, as a reader
+that raises does, and ty holds the reader's return type to it
+([decisions/specs.md](decisions/specs.md), "A measurement gives its figures as
+quantities, ..."). A list is a repeated field of the message, a dict a map,
+which a test reads sorted by its keys or in an order that the block states, and
+the arrays that the bench computes with stay numbers, repeated doubles. A helper
+that several measurements read is a function that they call on their data. A
+statistic of samples takes quantities,
 `expect(3 * sigma(offsets), "offset_3sigma")`, and `expect` refuses a number, a
 unit string beside the value and a message that isn't a quantity.
 
@@ -270,7 +211,7 @@ testbench's operating points and AC analyses that differ only in those analyses
 and its own sources' DC values simulate in one session, a Monte Carlo chunk's
 seed by seed ([Bazel ownership and caching](#bazel-ownership-and-caching)). So a
 bench needn't set sources between operating points to share a session: the
-current DAC's transfer prepares each code's own testbench.
+current DAC's transfer prepared each code's own testbench before its port.
 
 `Simulation`, `MeasurementData`, `Bench`, `BenchUse`, `use`, `measurement`,
 `dimension`, `Step` and `Done` live in `ledare.spec.bench`. Typed analyses and
@@ -294,44 +235,35 @@ call builder's call, `bench.measure().read(bench)`, which identify a measurement
 by value: argument identity preserves types and signed zeros; positional/keyword
 spelling and omitted defaults are normalized through the preparation signature.
 
-Several independent sessions do not require an adaptive workflow. The current
-DAC's transition preparation returns a transient request and a final-state
-operating-point request. Its reader combines the two completed sessions. The
-final target remains independent of the transient's last sample.
+Several independent sessions do not require an adaptive workflow: a preparation
+may return a transient request and a final-state operating-point request, as the
+current DAC's transition did before its port, and its reader combines the two
+completed sessions, the final target independent of the transient's last sample.
 
 ## Populations
 
 Wrap a measurement's declaration in `MonteCarlo` or `Gradients`, from
 `ledare.spec.spec`; the test receives a `Samples` of its results, one a sample,
-as the double tail's offset over its samples (`_OFFSET_SAMPLES`):
+as the scheduling tests' fixture's twelve samples of a source
+(ledare/tests/scheduling_test/scheduled.py):
 
 ```python
-def _offset_bench(self, condition: Condition) -> BenchUse[DoubleTailBench]:
-    bench = self._bench(condition)
-    return use(
-        bench,
-        bench.offset(_OFFSET_COMMON_MODE * condition.vdd, span=0.06, steps=60),
-    )
-
-@spec(offsets=MonteCarlo(_offset_bench, samples=_OFFSET_SAMPLES))
-def test_offset(self, condition: Condition, offsets: Samples[Quantity]) -> None:
-    expect(3 * sigma(offsets), "offset_3sigma").at_most(
-        self.requirements.max_offset_3sigma
-    )
-    expect(abs(mean(offsets)), "offset_mean").at_most(
-        self.requirements.max_mean_offset
-    )
+@spec(values=MonteCarlo((_bench, ScheduledBench.value.call()), 12))
+def test_statistic(self, condition: Condition, values: Samples[Quantity]) -> None:
+    total = sum(value_in(value, "V") - condition.temperature_c for value in values)
+    expect(_volts(total), "sum").between(_volts(78), _volts(78))
 ```
 
-Reduce samples, quantities, with `sigma` and `mean`, from `ledare.spec.spec`:
-they return an `Estimate` in the samples' normative unit, which scales, shifts
-and takes an absolute value as the statistic does, and `expect` checks its
-one-sided bound at `CONFIDENCE`, 95 %, towards the limit, not the estimate (a
-standard deviation of 50 samples is held to its limit at 1.2 times the
-estimate). The report gives both ([decisions/specs.md](decisions/specs.md),
-"Monte Carlo statistics"). `expect` raises for a statistic of samples that don't
-spread, which measure no mismatch: leave out what is the same in every sample,
-such as an endpoint line's errors at its own codes.
+Reduce samples, quantities, with `sigma` and `mean`, from `ledare.spec.spec`,
+`expect(3 * sigma(offsets), "offset_3sigma").at_most(limit)`: they return an
+`Estimate` in the samples' normative unit, which scales, shifts and takes an
+absolute value as the statistic does, and `expect` checks its one-sided bound at
+`CONFIDENCE`, 95 %, towards the limit, not the estimate (a standard deviation of
+50 samples is held to its limit at 1.2 times the estimate). The report gives
+both ([decisions/specs.md](decisions/specs.md), "Monte Carlo statistics").
+`expect` raises for a statistic of samples that don't spread, which measure no
+mismatch: leave out what is the same in every sample, such as an endpoint line's
+errors at its own codes.
 
 Every sample is prepared exactly once and supplied in sample order. Sample k has
 seed k; mismatch defaults to true and process variation to false. Each device's
@@ -384,35 +316,42 @@ needed between stages; changing fields on `self` cannot carry workflow state.
 least one simulation. An early `Done` produces no later solver requests, and
 requesting more than `max_stages` is an error.
 
-The [double tail's bench](../blocks/double_tail/double_tail_bench.py)
-demonstrates it: `regeneration_offset` performs one coarse scan and up to three
-centring scans, and is done early once a stage finds the offset within 50 µV of
-its middle:
+A search of a spec of data is a measurement type's, its plan and its `advance`
+([measurement_types.md](measurement_types.md)), as the comparators'
+RegenerationOffset's; a Python bench's is the bench's own, as the bench of
+Ledare's preparation test declares one (ledare/spec/preparation_test.py), its
+state a message of its stage, done once a stage reaches its finish:
 
 ```python
-def _advance_regeneration(
-    self, data: MeasurementData, common_mode: float, period: float, supply: float
-) -> Step | Done:
-    """From the stage that `data` holds, read by the clock's `period`
-    and the `supply`: done if it centred, or after `_CENTRINGS`
-    centrings, else a stage `_STEP` either way about what it found."""
-    state = data.state_as(RegenerationState)
-    found, middle = _regeneration(
-        data, state.centre_v, state.step_v, period, supply
-    )
-    if state.refinements == _CENTRINGS or (
-        state.refinements > 0 and abs(found - middle) <= _CENTRED
-    ):
-        return Done(state=RegenerationState(offset_v=found))
-    return self._regeneration_step(common_mode, found, _STEP, state.refinements + 1)
+class AdaptiveBench(ExampleBench):
+    def __init__(self, condition: Condition, finish: int = 1) -> None:
+        super().__init__(condition)
+        self.finish = finish
+
+    def _start(self) -> Step:
+        return Step((self._request(),), measurement_pb2.NamedValue(value=0))
+
+    def _advance(self, data: MeasurementData) -> Step | Done:
+        state = data.state_as(measurement_pb2.NamedValue)
+        if state.value >= self.finish:
+            return Done(
+                state=measurement_pb2.NamedValue(
+                    value=data.sessions[0][0].scalar_v("value")
+                )
+            )
+        # An identical next request must reuse an earlier stage's session.
+        return Step(
+            (self._request(),), measurement_pb2.NamedValue(value=state.value + 1)
+        )
+
+    @measurement(prepare=_start, advance=_advance, max_stages=3, result=dimension("V"))
+    def adaptive(self, data: MeasurementData) -> Quantity:
+        return Quantity(value=data.state_as(measurement_pb2.NamedValue).value, unit="V")
 ```
 
-Its state message is in
-[measurements.proto](../blocks/double_tail/measurements.proto), and holds the
-search's progress alone. Its `advance` reads its cycles as a reader does,
-through functions of its data, its state and its measurement's parameters, the
-clock's period and the supply, which the bench's call builders bind, and plans
-its next stage from the bench's fixture, as a preparation does
+Its `advance` reads its results as a reader does, through functions of its data,
+its state and its measurement's parameters, and plans its next stage from the
+bench's fixtures, as a preparation does
 ([decisions/specs.md](decisions/specs.md), "A bench holds its fixtures, its
 preparations and its readers apart, ..."). Its spec declares it, and receives
 its result, as any other measurement.

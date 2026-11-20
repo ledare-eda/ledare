@@ -1,19 +1,22 @@
-"""Focused extracted-coupling regression for the SKY130 comparator."""
+"""Focused extracted-coupling regression for the SKY130 comparator: the
+spec of data's coupling test, run in process (ledare/spec/data_run.py) on
+the block extracted from the layout that the build drew, as its check runs
+it after layout."""
 
 from __future__ import annotations
 
+import tempfile
 import unittest
 from pathlib import Path
 
 from python.runfiles import runfiles
 
-from blocks.double_tail import double_tail_parameters
+from blocks.double_tail import bench_calls, double_tail_parameters
 from blocks.double_tail.double_tail import double_tail
-from blocks.double_tail.double_tail_spec import DoubleTailSpec
 from ledare.layout import extracted
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff import verification_pb2
-from ledare.spec import runner, spec_report_pb2
+from ledare.spec import data_run, data_spec
 
 
 def _file(name: str) -> Path:
@@ -39,19 +42,16 @@ class CouplingTest(unittest.TestCase):
             lvs,
             pdk,
         )
-        report = runner.run_spec(
-            DoubleTailSpec,
-            dut,
-            pdk,
-            params,
-            spec_report_pb2.SpecReport(),
-            tests=("test_coupling",),
-            requirements=double_tail_parameters.requirements("sky130A"),
-            # sky130A has no estimate of a mismatch, and the test deals
-            # none, nor of a finger's stress, which its models have.
-            estimated=(),
-            stressed=(),
-        )
+        found = data_spec.found_of(bench_calls.SPEC)
+        with tempfile.TemporaryDirectory() as directory:
+            report = data_run.run(
+                found,
+                data_run.measurement_types(found),
+                bench_calls.under_test(params, pdk, dut, lvs=lvs, coupling=True),
+                pdk,
+                ["test_coupling"],
+                Path(directory),
+            )
         self.assertFalse(report.errors, report)
         self.assertEqual(
             {m.label for m in report.measurements}, {"inp_coupling", "inn_coupling"}

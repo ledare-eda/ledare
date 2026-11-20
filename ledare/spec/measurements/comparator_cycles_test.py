@@ -186,10 +186,11 @@ def _charge(initial: float, pulsed: float, ohms: float, start: float) -> float:
 
 class ComparatorCyclesTest(unittest.TestCase):
     def test_the_cycles_of_the_ideal_comparator(self) -> None:
-        found = unpack(
+        result = unpack(
             measured("comparator_cycles", _parameters(), _comparator(), _PDK),
             ComparatorCyclesResult,
-        ).cycles
+        )
+        found = result.cycles
         self.assertEqual(len(found), len(_DIFFERENCES))
         # The share of a step that reaches each input, and of outn's fall
         # that reaches inn.
@@ -266,6 +267,11 @@ class ComparatorCyclesTest(unittest.TestCase):
                         value_in(cycle.residual_magnitude, "V"),
                         abs(value_in(cycle.residual, "V")),
                     )
+        # The residuals by cycle: the second's, whose input the third
+        # repeats, by its position, and none of the others', whose next
+        # inputs differ, or which have none after them.
+        self.assertEqual(list(result.residuals), ["1"])
+        self.assertEqual(result.residuals["1"], found[1].residual)
 
     def test_a_cycle_without_precharged_nets_has_no_precharge_level(self) -> None:
         parameters = _parameters()

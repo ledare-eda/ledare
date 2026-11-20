@@ -64,8 +64,10 @@ message Reference {
 // own condition, as its expression written in place would give it; or, of a
 // spec, for a product of conditions, which calls an axis, `pvt = corners() *
 // temperatures(-40, 27, 125)`, and which its tests' conditions read, as
-// `conditions = pvt * supplies(0.9, 1.0, 1.1)`. It reads the formulas bound
-// above it. Its place is its name's.
+// `conditions = pvt * supplies(0.9, 1.0, 1.1)`; or, of a spec, for a dict by
+// key, `swings = {"outp": output_swing, ...}`, which an expectation's value
+// across a collection reads at each of its keys (`Keyed`). It reads the
+// formulas bound above it. Its place is its name's.
 message Formula {
   string name = 1;
   Place place = 2;
@@ -73,7 +75,21 @@ message Formula {
     Expression expression = 3;
     Conditions conditions = 4;
     Table table = 5;
+    Keyed keyed = 6;
   }
+}
+
+// A dict of values by key, a spec's formula, `swings = {"clk": clock_swing,
+// "outp": output_swing}`, which an expectation's value across a collection,
+// `sum(abs(layout().coupling["inp"]) * swings)`, reads at each of the
+// collection's keys, each element weighed by its own key's value, as pandas
+// multiplies two Series aligned by their index; its keys exactly the
+// collection's, as a limit of each key's own's are. Each entry's name is its
+// key, a string as a map's key is, and its value an expression, all
+// quantities of one dimension, in their written order.
+message Keyed {
+  repeated Binding entries = 1;
+  Place place = 2;
 }
 
 // A table of cases chosen by an axis of the block's own, as Stick's

@@ -94,6 +94,13 @@ impl Walk<'_> {
                         self.field(&mut case.value);
                     }
                 }
+                Some(formula::Value::Keyed(keyed)) => {
+                    unplace(&mut keyed.place);
+                    for entry in &mut keyed.entries {
+                        unplace(&mut entry.place);
+                        self.field(&mut entry.value);
+                    }
+                }
                 None => {}
             }
         }

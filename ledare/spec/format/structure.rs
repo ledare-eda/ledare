@@ -175,7 +175,8 @@ impl Structure {
 
     /// That `formulas`, a file's, are each named as a name is, bound once,
     /// and bind a value, or, where `conditions`, of a spec's, a product of
-    /// conditions; each of the kind that its file reads it as: conditions
+    /// conditions or a dict by key, of keys each once and at least one;
+    /// each of the kind that its file reads it as: conditions
     /// where it calls an axis or names a formula of conditions above it, a
     /// value elsewhere (read.rs, `is_conditions`).
     fn formulas(&mut self, formulas: &[Formula], conditions: bool) {
@@ -238,6 +239,22 @@ impl Structure {
                         }
                         seen.push(case.key);
                     }
+                }
+                Some(formula::Value::Keyed(_)) if !conditions => {
+                    self.error(&bound.place, names::keyed_in_bench(&bound.name));
+                }
+                Some(formula::Value::Keyed(keyed)) => {
+                    if keyed.entries.is_empty() {
+                        self.error(&bound.place, names::KEYED_EMPTY);
+                    }
+                    self.keys(
+                        names::KEYED_DICT,
+                        Some(Key::Map),
+                        keyed
+                            .entries
+                            .iter()
+                            .map(|entry| (entry.name.as_str(), &*entry.place)),
+                    );
                 }
                 Some(formula::Value::Conditions(_)) if !conditions => self.error(
                     &bound.place,
