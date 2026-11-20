@@ -41,6 +41,7 @@ proto_library(
     srcs = ["expansion.proto"],
     deps = [
         "//ledare:parameters_proto",
+        "//ledare/layout:cell_proto",
         "//ledare/layout:statements_proto",
         "//ledare/layout/routing:graph_proto",
     ],
@@ -71,6 +72,7 @@ buffa_rust_library(
     ],
     deps = [
         "//ledare:parameters_rust_proto",
+        "//ledare/layout:cell_rust_proto",
         "//ledare/layout:statements_rust_proto",
         "//ledare/layout/routing:graph_rust_proto",
     ],

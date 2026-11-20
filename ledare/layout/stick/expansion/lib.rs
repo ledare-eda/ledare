@@ -17,7 +17,8 @@
 //!   symmetry statements' correspondences and the gaps that they hold
 //!   equal, its other statements' spacings, widths and same metals, and
 //!   the layout's statements that its caller states, with the cell's
-//!   abutting edges and its pins' places (stick_blocks.md, step 2), reading
+//!   abutting edges, its pins' places and the layers that it leaves open
+//!   (stick_blocks.md, step 2), reading
 //!   the placed rows through [`contacts`] and where the lines and columns
 //!   stand through [`lines`].
 //! - [`statements`] gives a diagram's statements as the layout's, those

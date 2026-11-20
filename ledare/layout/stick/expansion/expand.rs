@@ -139,8 +139,8 @@ enum Untaken {
 /// The graph that `variant` makes on `rows`, the rows as the rows'
 /// placement places step 1's declarations of it, before any lowering
 /// widens a gap, with `facts`, what its checks read of its block, and the
-/// statements, the abutting edges and the pins' places that its caller
-/// states on the layout; or the diagnostics, at the diagram's places, of
+/// statements, the abutting edges, the pins' places and the layers left
+/// open that its caller states on the layout; or the diagnostics, at the diagram's places, of
 /// what it refuses.
 pub fn expand(variant: &Variant, rows: &Rows, facts: &Facts) -> Result<Expanded, Vec<Diagnostic>> {
     expand_freeing(variant, rows, facts, &Free::Nothing)
@@ -290,6 +290,7 @@ pub fn expand_freeing(
         pins_at: written.pins_at,
         frames,
         top_to_bottom: symmetry::top_to_bottom(variant),
+        open_layers: written.open_layers,
         freed: match free {
             Free::Nothing => MessageField::none(),
             Free::Tracks(labels) => MessageField::some(Freed {

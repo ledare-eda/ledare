@@ -1469,7 +1469,8 @@ and `PR_bndry`, its EDA marks, and `COMP_BLK` 22:5 and `Poly2_BLK` 30:5 for its
 diffusion and poly fill, which its manual doesn't define and which a parent's
 fill strips from its blocks, and an integrator's from the top. A parent fills
 its blocks first, bottom up, then its own area around them. A block leaves a
-layer open with `Layout.leave_open(..., why=...)`, none by default: no squares
+layer open with `Layout.leave_open(..., why=...)`, or a stick diagram's
+`leave_open` statement, which its drawing states so, none by default: no squares
 and no mark there, so that a parent may route and fill over it, which the
 block's results leave out and its sign-off says; a layer that a mark keeps with
 another opens both, and a block leaves open only what every block that it places

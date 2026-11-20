@@ -723,6 +723,7 @@ fn statement(statement: &Statement) -> P {
         }
         StatementKind::Abut { edges } => ("abut", edges.iter().map(f).collect(), k),
         StatementKind::PinsAt { pins } => ("pins_at", vec![f(pins)], k),
+        StatementKind::LeaveOpen { layers } => ("leave_open", layers.iter().map(f).collect(), k),
         StatementKind::Require { test } => ("require", vec![f(test)], k),
         StatementKind::SingleCuts { nets } => ("single_cuts", vec![f(nets)], k),
         StatementKind::LeftOf { a, b, layers } => (

@@ -17,5 +17,6 @@ layout(
         width(["vss"]),
         require(True),
         same_metal(["M1"]),
+        leave_open("m3"),
     ],
 )

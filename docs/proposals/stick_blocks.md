@@ -126,13 +126,14 @@ against their blocks.
    authored_routing.md, "Stick's front end and expansion are programs, ...").
 7. **Nothing stays Python beside a diagram, for now: a block's layout is its
    diagram or Python, never both, and Stick draws leaf blocks.** A block that
-   needs Python beside its diagram, child blocks, passives, direct drawing such
-   as `leave_open`, or routing lowered together with the diagram's, stays on
-   `layout_py` until Stick can say it; Stick grows hierarchy later
-   (decisions/blocks.md, "A block's layout is its stick diagram or Python,
-   ..."). Each port's open question becomes what the diagram must say for the
-   block to leave Python. A layout in Python that stays beside a block's diagram
-   is a block of its own (8).
+   needs Python beside its diagram, child blocks, passives, direct drawing, or
+   routing lowered together with the diagram's, stays on `layout_py` until Stick
+   can say it, as the layers that a block leaves open were until a diagram
+   stated them (`leave_open`, stick_format.md, "Other statements"); Stick grows
+   hierarchy later (decisions/blocks.md, "A block's layout is its stick diagram
+   or Python, ..."). Each port's open question becomes what the diagram must say
+   for the block to leave Python. A layout in Python that stays beside a block's
+   diagram is a block of its own (8).
 8. **A layout drawn by authored routing in Python is a block of its own beside
    the block drawn from its diagram, never a variant of it (the user's decision
    of 2026-11-19).** The voltage divider's authored variants
@@ -643,7 +644,9 @@ as the code that owns the format keeps its .proto:
   cut, are stated before the rows are placed, as `Layout.state` takes them then,
   so they come with step 1's declarations, which 2f adds to its action;
 - the cell's abutting edges and its pins' places, which the caller states as
-  `Layout.abut` and `Layout.pins_at`;
+  `Layout.abut` and `Layout.pins_at`, and the layers that it leaves open, each
+  with its reason, which the caller states as `Layout.leave_open`
+  (`Expanded.open_layers`);
 - the provenance: of each name in the graph and in the statements, its entry's
   text range, and what it is in the diagram's words, as `Unpaired.point` says
   it.
@@ -1636,6 +1639,13 @@ not everything that it draws.
 - Stubs, collectors, accesses and feeds are all `wire`. Which contact gets which
   short metal 1 piece is the lowering's business.
 
+What the Python beside a picture stated, a diagram states too: the orders
+(`left_of`, `above`), the techniques, the edges that the cell abuts and its
+pins' places, and the layers that it leaves open for its parents (`leave_open`,
+which kept the inverter on Python until a diagram could say it). What it can't
+is what a diagram's block can't have: children, passives drawn directly, other
+direct drawing, and routing lowered together with the diagram's (Decided, 7).
+
 ### From a picture to a stick diagram
 
 | In a picture | In a stick diagram |
@@ -1685,6 +1695,7 @@ not everything that it draws.
 | `mirror_x`, `mirror_y`, `half_turn` in `expand` | The same statements; `center="T"` is a column paired with itself |
 | `clear`, `same_metal`, `width`, `shield`, `least_spaces`, `spacing`, `allow_unrelated_conductors` techniques | The same statements |
 | `layout.abut`, `layout.pins_at` | `abut`, `pins_at` |
+| `layout.leave_open(...)` beside the picture | `leave_open(..., why = "...")` |
 | A gap in `place_rows`, `frame` or `place_frames`: `at_least(n)`, or nm | `least_gap(a, b, n)`, `exact_gap(a, b, n)` |
 | `place_frames(align = )` | `align = ` on the layout; for named rows, straps that join one rail of each frame in one group |
 | A layout function that refuses parameters it has no picture for | `require(formula, why = "...")` |

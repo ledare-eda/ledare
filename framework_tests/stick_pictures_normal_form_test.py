@@ -326,14 +326,21 @@ class NormalFormTest(unittest.TestCase):
         )
 
     def test_a_layer_left_open_after_the_lowering_is_captured(self) -> None:
-        # A layer that the draw leaves open, which the fill reads.
+        # A layer that the draw leaves open, which the fill reads: a
+        # diagram that doesn't leave it open (`leave_open`), as the
+        # StrongArm's doesn't, differs on a line that no kind explains.
         label = "strongarm on gf180mcuD"
         asked = _picture(label)
         self.assertEqual(asked.outside.open_layers, ())
         opened = _drawn_after(
             label, lambda layout: layout.leave_open("m4", why="a probe")
         )
-        self.assertEqual(_said(label, opened) - _said(label, asked), {"leaves open m4"})
+        missing = _said(label, opened) - _said(label, asked)
+        self.assertEqual(missing, {"leaves open m4"})
+        self.assertEqual(
+            sort_out(label, missing, (), EXPECTED).unexplained,
+            ("picture: leaves open m4",),
+        )
 
     def test_an_order_stated_after_the_lowering_is_captured(self) -> None:
         # An order stated after the request, which `finish` checks against

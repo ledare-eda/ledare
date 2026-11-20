@@ -383,13 +383,15 @@ apart, and its BUILD file fails to load for a file of neither; its `name` fails
 at analysis, saying why and what to do, where it names `layout_py` too, a
 diagram and a script both, or `children`, which neither can place (`_block`,
 ledare/ledare.bzl). A block that needs Python beside its diagram or its script,
-children, passives, direct drawing such as `leave_open`, or routing lowered
-together with theirs, stays on `layout_py` until they can say it.
-LedareBlockInfo says the layout is a diagram or a script: its `layout` is the
-file's short path, so every rule that asks whether a block has a layout (its
-tables, a variant's `has_layout`, `name_cells`, the checks) treats it as one
-that has, and its `diagram`, or its `layout_script`, holds the file, the
-descriptor set of the protos of the block's code, which type the diagram's
+children, passives, other direct drawing, or routing lowered together with
+theirs, stays on `layout_py` until they can say it; the layers that a block
+leaves open for its parents, its diagram states (`leave_open`,
+authored_routing.md, "A stick diagram states the layers that its block leaves
+open, ..."). LedareBlockInfo says the layout is a diagram or a script: its
+`layout` is the file's short path, so every rule that asks whether a block has a
+layout (its tables, a variant's `has_layout`, `name_cells`, the checks) treats
+it as one that has, and its `diagram`, or its `layout_script`, holds the file,
+the descriptor set of the protos of the block's code, which type the diagram's
 formulas and read the script's parameters, the block's PDKs, its label and
 Stick's programs, or the host's, from which `block_layout` makes its actions and
 a tool's reference to it is written (authored_routing.md, "A block's stick
