@@ -612,15 +612,21 @@ schematic's file, `<block>.schi` ("A drawn schematic is a file, `<block>.schi`,
 ...", below). *Rejected:* code only (hard for humans to follow even for small
 cells).
 
-**Rust for the ASCII schematic parser.** It is a self-contained, compiler-like
-component that will grow, which is where strong typing pays off most. A drawn
-schematic's front end, in Rust, links it as a crate; Python calls it as a
-subprocess with protos in and out, for a bench's testbench and the drawings of
-Ledare's tests (`draw`); the parse result depends only on the drawing, so it is
-cached per drawing. *Rejected:* a Python port (weaker typing for the most
-algorithmic code); keeping retone's C++ (depends on retone's `common/` and
-Abseil); a PyO3 extension (more build complexity, and ty would need hand-written
-stubs).
+**Rust for the ASCII schematic parser, which only Rust reads drawings through.**
+It is a self-contained, compiler-like component that will grow, which is where
+strong typing pays off most. A drawn schematic's front end, the bench format's
+reader and runner, which build a fixture from its drawing, and the file drawing
+link it as a crate. Python reads no drawing: its route from a drawing to a
+netlist, `draw` and `testbench` calling the parser as a subprocess with protos
+in and out, was deleted once no bench drew a testbench in Python and Ledare had
+no `@schematic` (the user's decision of 2026-11-20), and a Python testbench or a
+Ledare test builds its netlist with `Netlist`, its ground on `GROUND`. The
+parser's own tests hold the cases that the route's tests drew. *Rejected:* a
+Python port (weaker typing for the most algorithmic code); keeping retone's C++
+(depends on retone's `common/` and Abseil); a PyO3 extension (more build
+complexity, and ty would need hand-written stubs); keeping the route for
+Ledare's tests (a second reader of drawings, a subprocess and its protocol, for
+a few tests whose netlists are a few `add` lines).
 
 **A diode's pins are `a`, its anode, and `c`, its cathode, which a drawing
 labels.** A drawing's unlabelled connections fill an element's pins in the order
@@ -638,18 +644,19 @@ drawing shouldn't invalidate cached simulations.
 **Code for wiring that only connects pins to named nets.** If every pin in a
 drawing only has a wire to a net label (or is a bracketed pin on its own net),
 write the connections in code: a block's schematic as a script ("A schematic in
-code is a script, ...", below), and a bench with `Netlist.add` or
-`Netlist.place`. Such a drawing is already a connection list, spread across an
-aligned picture and a separate parts dictionary; code keeps each part, its value
-and its connections together. Keep drawings whose arrangement and wires help a
-reader follow the topology, as in the inverter's schematic. Testbench netlists
-use `Module.TESTBENCH` and build with `ground(GROUND)`, just as drawn benches
-do, preserving names used by analyses and probes. *Rejected:* ASCII for every
+code is a script, ...", below), and a testbench of Ledare's Python tests and
+fixtures with `Netlist.add` or `Netlist.place`. Such a drawing is already a
+connection list, spread across an aligned picture and a separate parts
+dictionary; code keeps each part, its value and its connections together. Keep
+drawings whose arrangement and wires help a reader follow the topology, as in
+the inverter's schematic; a block's bench draws its fixture in its `.bench`
+([bench_format.md, A bench](../bench_format.md#a-bench)). A testbench built with
+`Netlist` uses `Module.TESTBENCH` and builds with `ground(GROUND)`, preserving
+the names that analyses and probes use. *Rejected:* ASCII for every
 hand-written circuit (alignment work without the readability benefit when every
-wire ends at a label); code for every bench (a bench may have topology worth
-drawing); a new wiring API for benches (the existing `Netlist` already expresses
-these connections, and a bench's testbench is built in Python until benches are
-data).
+wire ends at a label); code for every testbench (a bench may have topology worth
+drawing); a new wiring API for Python testbenches (the existing `Netlist`
+already expresses these connections).
 
 **A bracketed pin in a pin list is on the net of the same name.**
 `X1(a [vdd] [vss])` connects the pins without wires. In hierarchical cells, most
@@ -1406,24 +1413,24 @@ every one that wrote `@schematic` (proposals/done/schematic_format.md, steps 5
 and 7), a third way would bring back what the files removed, a block's Python in
 the path from its parameters to its circuit, pure by a lint's word. The guides
 teach the two files alone. Ledare has no `@schematic` either (the user's
-decision of 2026-11-20): its tests build a drawing with `draw` and
-`Netlist.build`, as a bench's testbench does. Only `@generator`, with the
-`Generator` that it builds, stays, for Ledare's tests and fixtures: Ledare's
-fixture blocks, its tests of the finish, which compare a script with a
-`@generator`, and a test of a block that makes a parent of its own to place the
-block in, as the voltage divider's and the resistor preamplifier's layout tests
-do. Nothing refuses it in a block's code: Python that a block's author may write
-is being narrowed as a whole, so a check of one spelling of it isn't worth
-keeping. *Rejected:* a scanner of block code's sources, an aspect that refused
-the decorator and the class by their imports and as the module's attributes
-(!776's review evaded it with a helper module whose generator the block
-imported, an alias bound again in a function's scope, and the class re-exported
-by `ledare.layout.layout`; closing those is writing a resolver of Python's
-names); `@generator` moved into a `testonly` library, which Bazel would refuse a
-block's code to depend on (the imports of 55 files changed, to enforce a rule
-that the guides already teach); `@schematic` kept for Ledare's tests (a third
-way to state a drawing's module, beside a `.schi` file and `draw`, which only
-its own tests and three fixtures used).
+decision of 2026-11-20): its tests build a netlist with `Netlist`, as a Python
+testbench does. Only `@generator`, with the `Generator` that it builds, stays,
+for Ledare's tests and fixtures: Ledare's fixture blocks, its tests of the
+finish, which compare a script with a `@generator`, and a test of a block that
+makes a parent of its own to place the block in, as the voltage divider's and
+the resistor preamplifier's layout tests do. Nothing refuses it in a block's
+code: Python that a block's author may write is being narrowed as a whole, so a
+check of one spelling of it isn't worth keeping. *Rejected:* a scanner of block
+code's sources, an aspect that refused the decorator and the class by their
+imports and as the module's attributes (!776's review evaded it with a helper
+module whose generator the block imported, an alias bound again in a function's
+scope, and the class re-exported by `ledare.layout.layout`; closing those is
+writing a resolver of Python's names); `@generator` moved into a `testonly`
+library, which Bazel would refuse a block's code to depend on (the imports of 55
+files changed, to enforce a rule that the guides already teach); `@schematic`
+kept for Ledare's tests (a third way to state a drawing's module, beside a
+`.schi` file and `draw`, Python's route from a drawing, since deleted, which
+only its own tests and three fixtures used).
 
 ## Drawn schematics' files
 
@@ -1450,15 +1457,15 @@ The crate `schematic_format` reads it with Ruff's parser, types its formulas and
 paths against the block's parameters' descriptor, and in each variant evaluates
 them, parses the drawing with the parser's crate, given each part's pins and an
 instance's child's ports, checks the module, at the drawing's places, and writes
-`Declarations`, its parts sorted by name as `draw` places them. Its program,
-`schi_declarations`, takes the scripts' host's flags and exits as it does, so
-that the build's action and the generated module run it in the host's place
-("Python imports the generator of a schematic file from a module that the build
-writes, ...", above), and the finish, which holds the nets' rule and validates
-the module again, is unchanged. So a ported block's circuit was the bytes that
-its `@schematic` built (proposals/done/schematic_format.md, steps 3 to 7), and
-ledare/tests/schi_test pins one file's circuit and its nets' images, at two
-sizes on both PDKs, in a golden. *Rejected:* waiting for the format with
+`Declarations`, its parts sorted by name, as Python's `draw` placed them. Its
+program, `schi_declarations`, takes the scripts' host's flags and exits as it
+does, so that the build's action and the generated module run it in the host's
+place ("Python imports the generator of a schematic file from a module that the
+build writes, ...", above), and the finish, which holds the nets' rule and
+validates the module again, is unchanged. So a ported block's circuit was the
+bytes that its `@schematic` built (proposals/done/schematic_format.md, steps 3
+to 7), and ledare/tests/schi_test pins one file's circuit and its nets' images,
+at two sizes on both PDKs, in a golden. *Rejected:* waiting for the format with
 geometry, for a GUI editor (thirteen blocks would keep their Python until then,
 and all of a file but its drawing is what that format states too); a script for
 each drawn schematic (a connection list is what a drawing is for, "ASCII

@@ -11,8 +11,7 @@ children's circuits, and then the finish, `script_circuit`, on the
 declarations that it writes, the PDK's descriptor and the children's
 circuits (proposals/done/procedural_schematics.md, "The switch";
 proposals/done/schematic_format.md, "The build"). They are Ledare's programs,
-deterministic functions of their inputs, as the drawing parser is
-(drawing.py).
+deterministic functions of their inputs.
 """
 
 from __future__ import annotations

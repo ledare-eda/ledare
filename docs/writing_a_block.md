@@ -443,8 +443,7 @@ result checks
 
 Use `Netlist(kind=circuit_pb2.Module.TESTBENCH)` for ideal parts, with
 `add(name, part, **nets)` or `place(name, part, mapping)`. Finish with
-`build("testbench", [ground(GROUND)])`. Use `testbench(drawing, parts)` when a
-drawing communicates the topology better. `Simulation` takes ordered `Op`, `Dc`,
+`build("testbench", [ground(GROUND)])`. `Simulation` takes ordered `Op`, `Dc`,
 `Ac` or `Tran` analyses, plus optional internal probes such as `DUT.mid`.
 Results retain `v`, `i`, `scalar_v`, `scalar_i` and `x`; vectors are read-only.
 

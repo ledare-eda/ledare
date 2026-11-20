@@ -7,8 +7,8 @@
 //!
 //! - the module's name, the file's without `.schi`;
 //! - the ports and the intents that exist in the file's order;
-//! - the parts that exist sorted by name, as Python sorts strings, which is
-//!   the order in which `draw` places them, each pin on the parser's net;
+//! - the parts that exist sorted by name, as Python sorts strings, each pin
+//!   on the parser's net;
 //! - each size the integers that the Python gives the PDK's class, each
 //!   preset that a `preset_match`'s level chose, and each ratio as given;
 //! - each port, part and intent with the place of its entry, so that the
