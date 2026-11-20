@@ -1321,6 +1321,7 @@ py_library(
     deps = [
         ":data_spec_py_pb2",
         ":preparation",
+        ":preparation_py_pb2",
         ":runner_extension",
         ":spec_report_py_pb2",
         "//ledare:parallel",
@@ -1339,8 +1340,8 @@ py_library(
 # That a spec of data's tests run in process, on Ledare's own fixture: its
 # types made of their modules or refused, its report recorded as a check's,
 # of every test or those named, an unknown test refused, and a test's calls
-# answered one by one, as it measures them or changed, but a search's. It
-# simulates one operating point at a time, a few.
+# answered one by one, as it measures them or changed, a search's through
+# its advances. It simulates one operating point at a time, a few.
 py_test(
     name = "data_run_test",
     size = "small",

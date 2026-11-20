@@ -18,8 +18,8 @@
 use buffa::{EnumValue, Message, MessageField};
 use circuit_rust_proto::ledare::{
     Connection, CurrentSource, Device, IdealCapacitor, IdealInductor, IdealResistor, Instance,
-    Module, Netlist, Package, Port, Pulse, SourceValue, VoltageSource, device, module, port,
-    source_value,
+    Module, Netlist, Package, PiecewiseLinear, Port, Pulse, SourceValue, VoltageSource, device,
+    module, piecewise_linear, port, source_value,
 };
 use sha2::{Digest, Sha256};
 use spec_format::ElementKind;
@@ -213,6 +213,26 @@ pub fn built(
                             ..Default::default()
                         })));
                     }
+                    // As parts.py makes a list of (time, value) points one,
+                    // each point in order; its times as validate.py holds
+                    // them, which `problems` checks of the module.
+                    Some(source::Transient::Pwl(pwl)) => {
+                        let mut points = Vec::new();
+                        for (k, (time, level)) in
+                            spec_format::pwl_points(pwl).into_iter().enumerate()
+                        {
+                            points.push(piecewise_linear::Point {
+                                time_s: value(time, "s", &format!("pwl's time of point {k}"))?,
+                                value: value(level, unit, &format!("pwl's value of point {k}"))?,
+                                ..Default::default()
+                            });
+                        }
+                        given.transient =
+                            Some(source_value::Transient::Pwl(Box::new(PiecewiseLinear {
+                                points,
+                                ..Default::default()
+                            })));
+                    }
                     None => {}
                 }
                 let (p, n) = (on("p")?, on("n")?);
@@ -378,10 +398,10 @@ fn is_net(net: &str) -> bool {
 /// module, in its words, of the rules that a fixture can break: its nets'
 /// and its elements' names, its port's net, an element given twice, and
 /// its passives' values, a resistance or an inductance that isn't positive
-/// and a negative capacitance. Its sources' waveforms are pulses, of which
-/// validate.py checks nothing, where it checks a piecewise linear one's
-/// times, and whose times `built` checks as it evaluates them
-/// (`pulse_times_hold`), and the block's modules were checked when their Python built
+/// and a negative capacitance, and a piecewise linear waveform's times that
+/// are none or out of order. A pulse validate.py checks nothing of, whose
+/// times `built` checks as it evaluates them (`pulse_times_hold`), and the
+/// block's modules were checked when their Python built
 /// them, as `Netlist.build` and extraction check them, so that its floating
 /// gates, its intents and its symmetry are checked; a testbench has none of
 /// its own.
@@ -438,10 +458,30 @@ pub fn problems(module: &Module) -> Vec<String> {
             Some(device::Kind::IdealInductor(inductor)) if inductor.henries <= 0.0 => {
                 found.push(format!("{at}: inductance must be positive"));
             }
+            Some(device::Kind::VoltageSource(source)) => {
+                pwl_problems(&at, source.value.as_option(), &mut found);
+            }
+            Some(device::Kind::CurrentSource(source)) => {
+                pwl_problems(&at, source.value.as_option(), &mut found);
+            }
             _ => {}
         }
     }
     found
+}
+
+/// The problem of a source's piecewise linear waveform whose times are
+/// none or out of order, in validate.py's words: equal times stand in
+/// order, as a step does.
+fn pwl_problems(at: &str, value: Option<&SourceValue>, found: &mut Vec<String>) {
+    let Some(source_value::Transient::Pwl(pwl)) = value.and_then(|value| value.transient.as_ref())
+    else {
+        return;
+    };
+    let times: Vec<f64> = pwl.points.iter().map(|point| point.time_s).collect();
+    if times.is_empty() || times.windows(2).any(|pair| pair[1] < pair[0]) {
+        found.push(format!("{at}: PWL times must be non-empty and sorted"));
+    }
 }
 
 fn named(name: &str, kind: device::Kind) -> Device {

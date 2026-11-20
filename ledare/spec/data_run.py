@@ -38,6 +38,7 @@ from ledare.spec.dut import dut_pb2
 from ledare.spec.measurements import description_pb2, program, protocol_pb2
 from ledare.spec.measurements.measurement_type import MeasurementType
 from ledare.spec.measurements.protocol import simulation_result
+from ledare.spec.preparation_pb2 import WorkflowState
 
 # A type's class, which makes an instance of it without arguments, as its
 # program makes one.
@@ -174,31 +175,30 @@ def answered_alone(
     """The response to each request of `requests`, one type's calls
     (`calls`), on `pdk`, by its id: its result, extracted by a fresh
     instance of `made` from its plan's simulations, which another planned,
-    each simulated alone, unmerged, through the run's session cache with
-    the models that its session takes (`PreparedSession.mismatch_models`),
-    and held, as the pool holds it, to what ngspice read back of Ledare's
-    estimate of each finger's stress, by the PDK's coefficients of it
-    (`preparation.check_read_back`); or the error that its plan or its
-    extraction gives. So a script or a
-    test runs a bench's instance as a spec's test calls it, or with its
-    parameters changed, without the spec's expectations or a pool's
-    merging. Raises ValueError for a type of several stages, whose
-    advances the runner makes (`run`), kernel.SimulationError where a
-    session fails, and readback.ReadbackError where ngspice simulated a
-    finger otherwise than its netlist states, or read nothing back of it."""
+    and of a search, from its last stage's, each stage after its plan's
+    planned by an advance of the stage before, from its results and its
+    state, by a fresh instance too, at the plan's condition, until an
+    advance ends it, as the runner advances it; each simulation simulated
+    alone, unmerged, through the run's session cache with the models that
+    its session takes (`PreparedSession.mismatch_models`), and held, as the
+    pool holds it, to what ngspice read back of Ledare's estimate of each
+    finger's stress, by the PDK's coefficients of it
+    (`preparation.check_read_back`); or the error that its plan, an advance
+    or its extraction gives. So a script or a test runs a bench's instance
+    as a spec's test calls it, or with its parameters changed, without the
+    spec's expectations or a pool's merging. Raises
+    kernel.SimulationError where a session fails, and
+    readback.ReadbackError where ngspice simulated a finger otherwise than
+    its netlist states, or read nothing back of it."""
     planned = program.respond(made(), requests).responses
     answered = {response.id: response for response in planned}
     ngspice, environment = _ngspice()
     by_id = {request.id: request for request in requests.requests}
-    extractions = []
-    for response in planned:
-        if response.WhichOneof("outcome") != "planned":
-            continue
-        if response.planned.HasField("state"):
-            raise ValueError(
-                f"{response.id} plans a search's first stage, whose advances only "
-                "the runner makes: run its test (`run`)"
-            )
+
+    def simulated(
+        response: protocol_pb2.Response,
+    ) -> list[protocol_pb2.SimulationResult]:
+        """The results of `response`'s planned simulations, in their order."""
         stressed = [
             simulation.stressed
             for simulation in response.planned.simulations
@@ -224,13 +224,55 @@ def answered_alone(
                 response.id,
             )
             results.append(simulation_result(simulation.session, result))
+        return results
+
+    def called(request: protocol_pb2.Request) -> protocol_pb2.Response:
+        """The response to `request`, alone, by a fresh instance."""
+        (response,) = program.respond(
+            made(),
+            protocol_pb2.Requests(
+                pdk=requests.pdk, fixtures=requests.fixtures, requests=[request]
+            ),
+        ).responses
+        return response
+
+    extractions = []
+    for response in planned:
+        if response.WhichOneof("outcome") != "planned":
+            continue
         request = by_id[response.id]
+        results = simulated(response)
+        stage = 1
+        state: WorkflowState | None = None
+        # A search's stages, each advanced from the one before.
+        while response.planned.HasField("state"):
+            response = called(
+                protocol_pb2.Request(
+                    id=request.id,
+                    parameters=request.parameters,
+                    fixture=request.fixture,
+                    advance=protocol_pb2.Advance(
+                        condition=request.plan.condition,
+                        state=response.planned.state,
+                        results=results,
+                        stage=stage,
+                    ),
+                )
+            )
+            if response.WhichOneof("outcome") == "planned":
+                results = simulated(response)
+                stage += 1
+            elif response.WhichOneof("outcome") == "done":
+                state = response.done
+        if response.WhichOneof("outcome") == "error":
+            answered[request.id] = response
+            continue
         extractions.append(
             protocol_pb2.Request(
                 id=request.id,
                 parameters=request.parameters,
                 fixture=request.fixture,
-                extract=protocol_pb2.Extract(results=results),
+                extract=protocol_pb2.Extract(state=state, results=results),
             )
         )
     if extractions:

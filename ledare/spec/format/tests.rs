@@ -1049,7 +1049,89 @@ fn a_sources_transient_is_a_pulse_of_its_levels_and_times() {
     );
     assert_eq!(
         pulsed_with("transient = pulse(", "transient = sine("),
-        ["bench:17:72: a source's transient is pulse(...)"]
+        ["bench:17:72: a source's transient is pulse(...) or pwl(...)"]
+    );
+}
+
+/// The buffer's VIN driven by a piecewise linear waveform, as a
+/// comparator's inputs are: at 0 V until 1 ns, then up to the supply in
+/// 100 ps, each time in s.
+const STEPPED: &str = r#"ac = q("1 V"), transient = pwl([(q("0 s"), q("0 V")), (q("1e-9 s"), q("0 V")), (q("1.1e-9 s"), condition().vdd)]))"#;
+
+fn stepped_with(old: &str, new: &str) -> Vec<String> {
+    diagnostics(
+        &replaced(&replaced(BENCH, "ac = q(\"1 V\"))", STEPPED), old, new),
+        SPEC,
+    )
+}
+
+#[test]
+fn a_sources_transient_is_a_pwl_of_its_points() {
+    assert_eq!(stepped_with("", ""), Vec::<String>::new());
+    let bench = read_bench(&replaced(BENCH, "ac = q(\"1 V\"))", STEPPED)).expect("it reads");
+    let Some(element::Kind::VoltageSource(vin)) = &bench.fixtures[0].elements[2].kind else {
+        panic!("VIN is a voltage source");
+    };
+    let Some(source::Transient::Pwl(pwl)) = &vin.transient else {
+        panic!("VIN's transient is a pwl");
+    };
+    let points: Vec<(&str, &str)> = pwl
+        .points
+        .iter()
+        .map(|point| (point.time.text.as_str(), point.value.text.as_str()))
+        .collect();
+    assert_eq!(
+        points,
+        [
+            ("q(\"0 s\")", "q(\"0 V\")"),
+            ("q(\"1e-9 s\")", "q(\"0 V\")"),
+            ("q(\"1.1e-9 s\")", "condition().vdd"),
+        ]
+    );
+    // Its values are of its source's dimension, and its times of s.
+    assert_eq!(
+        stepped_with("(q(\"1e-9 s\"), q(\"0 V\"))", "(q(\"1e-9 V\"), q(\"0 V\"))"),
+        ["bench:17:100: VIN's pwl's time of point 1, a time, is of dimension s, and this is in V"]
+    );
+    assert_eq!(
+        stepped_with("condition().vdd)]", "r().load)]"),
+        [
+            "bench:17:140: VIN's pwl's value of point 2, of a voltage source, is of dimension V, and this is in F"
+        ]
+    );
+    // A list of one pair or more, each in parentheses.
+    assert_eq!(
+        stepped_with("pwl([(q(\"0 s\"), q(\"0 V\")), ", "pwl([q(\"0 s\"), "),
+        [
+            "bench:17:77: each of a pwl's points is a (time, value) pair: its points are a list of (time, value) pairs, as [(q(\"0 s\"), q(\"0 V\")), (q(\"1 ns\"), q(\"1 V\"))]"
+        ]
+    );
+    assert_eq!(
+        stepped_with(
+            ", (q(\"1.1e-9 s\"), condition().vdd)",
+            ", (q(\"1.1e-9 s\"), condition().vdd, q(\"1 V\"))"
+        ),
+        [
+            "bench:17:124: each of a pwl's points is a (time, value) pair: its points are a list of (time, value) pairs, as [(q(\"0 s\"), q(\"0 V\")), (q(\"1 ns\"), q(\"1 V\"))]"
+        ]
+    );
+    assert_eq!(
+        stepped_with(
+            "pwl([(q(\"0 s\"), q(\"0 V\")), (q(\"1e-9 s\"), q(\"0 V\")), (q(\"1.1e-9 s\"), condition().vdd)])",
+            "pwl([])"
+        ),
+        [
+            "bench:17:76: a pwl has a point at least: its points are a list of (time, value) pairs, as [(q(\"0 s\"), q(\"0 V\")), (q(\"1 ns\"), q(\"1 V\"))]"
+        ]
+    );
+    assert_eq!(
+        stepped_with(
+            "pwl([(q(\"0 s\"), q(\"0 V\")), (q(\"1e-9 s\"), q(\"0 V\")), (q(\"1.1e-9 s\"), condition().vdd)])",
+            "pwl(q(\"0 V\"))"
+        ),
+        [
+            "bench:17:76: a pwl's points are a list of (time, value) pairs, as [(q(\"0 s\"), q(\"0 V\")), (q(\"1 ns\"), q(\"1 V\"))]"
+        ]
     );
 }
 
@@ -2029,6 +2111,81 @@ fn each_holds_a_written_dicts_figures_apart_in_its_written_order() {
             "each({...}) holds at least one figure, each under its key, as each({\"low\": low.dc_gain, \"high\": high.dc_gain}): it is empty"
         ]
     );
+}
+
+#[test]
+fn is_true_holds_a_bool_of_a_result_true_or_every_one_across_a_collection() {
+    // The Python's expect_true: a condition of a measure's result, or every
+    // element's of a path across a collection, its keys as every's.
+    let kick = "at_most(step.kick, r().max_offset, label = \"kick\")";
+    let with = |expectation: &str| spec_with(kick, expectation);
+    for taken in [
+        "is_true(step.settled, label = \"settled\")",
+        "is_true(every(step.steps.settled), label = \"settled\")",
+        "is_true(every(step.steps[1:].settled), label = \"settled\")",
+        "is_true(every(step.outputs.settled), label = \"settled\", doc = \"Every output settles.\")",
+    ] {
+        assert_eq!(with(taken), Vec::<String>::new(), "{taken}");
+    }
+    let refused = [
+        // A figure, not a bool; and a bool, which no other expectation and
+        // no expression reads.
+        (
+            "is_true(step.kick, label = \"kick\")",
+            "spec:48:31: kick: step.kick is a figure in V, not a bool, a condition, which is_true holds true",
+        ),
+        (
+            "at_least(step.settled, q(\"1 V\"), label = \"settled\")",
+            "spec:48:32: step.settled is a bool, which an expression can't read",
+        ),
+        // A path, not an expression.
+        (
+            "is_true(step.kick * 2, label = \"kick\")",
+            "spec:48:31: kick: is_true holds a bool of a measure's result true, which a path reads, not an expression: as is_true(every(cycles.cycles.decided), label = \"correct_decisions\")",
+        ),
+        // No guideline, never each, every across a collection alone, its
+        // label without {}, and one result's, of the test's measures.
+        (
+            "is_true(every(step.steps.settled) , label = \"settled\", holds = \"SUPPLY_WIRING\")",
+            "spec:48:67: settled: is_true holds conditions, not figures, and no guideline of the PDK's",
+        ),
+        (
+            "is_true(each(step.steps.settled), label = \"{}_settled\")",
+            "spec:48:65: {}_settled: is_true holds every condition true, every(...), as one measurement naming the first that is false, not each a measurement of its own: as is_true(every(cycles.cycles.decided), label = \"correct_decisions\")",
+        ),
+        (
+            "is_true(step.steps.settled, label = \"settled\")",
+            "spec:48:31: settled: step.steps is a list of messages, of which an expression reads one, as step.steps[0].field, or, as an expectation's value, every one, each(step.steps) or every(step.steps)",
+        ),
+        (
+            "is_true(every(step.settled), label = \"settled\")",
+            "spec:48:37: settled: every(...) holds several conditions, a path of a measure's result across a list's or a map's elements to a bool of each, as is_true(every(cycles.cycles.decided), label = \"correct_decisions\")",
+        ),
+        (
+            "is_true(every(step.steps.settled), label = \"{}_settled\")",
+            "spec:48:66: {}_settled: every(...)'s expectation is one measurement, which records the key of the first condition that is false beside its label: a label without {}",
+        ),
+        (
+            "is_true(steps.settled, label = \"settled\")",
+            "spec:48:31: settled: steps is a population of Monte Carlo samples, and is_true reads one result's conditions",
+        ),
+        (
+            "is_true(nothing.settled, label = \"settled\")",
+            "spec:48:31: settled: is_true reads a bool of a measure's result, and the test has no measure nothing: its measures are shifts, step and steps",
+        ),
+    ];
+    for (expectation, why) in refused {
+        assert_eq!(with(expectation), [why], "{expectation}");
+    }
+    // It prints as it is written, and reads back with its flag and its
+    // limit, none but true.
+    let written = "is_true(every(step.steps[1:].settled), label = \"settled\")";
+    let formatted = crate::format(&replaced(SPEC, kick, written), File::Spec).expect("formats");
+    assert!(formatted.contains(written), "{formatted}");
+    let read = read_spec(&formatted).expect("reads");
+    let found = &read.tests[2].expectations[0];
+    assert!(found.every && !found.each);
+    assert_eq!(found.limit, Some(expectation::Limit::IsTrue(true)));
 }
 
 #[test]

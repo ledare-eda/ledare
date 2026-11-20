@@ -12,9 +12,10 @@ for each variant as its check does
 in `ledare_block`'s `spec`, `spec_of_data(...)` (below). The OTA's, the voltage
 divider's, the current mirror's, the RC low-pass's, the power switch's, the
 folded cascode's, the preamplifiers', the Miller OTA's, the inverter's, the
-buffer's, the buck stage's, the current DAC's and the CDAC's are data, and every
-other block's bench and spec are Python ([simulations.md](simulations.md)) until
-its port, which checks its spec of data beside its Python spec until its switch
+buffer's, the buck stage's, the current DAC's, the CDAC's and the StrongARM's
+are data, and every other block's bench and spec are Python
+([simulations.md](simulations.md)) until its port, which checks its spec of data
+beside its Python spec until its switch
 ([A port, until its switch](#a-port-until-its-switch)). The OTA's are the
 example, with the divider's
 ([voltage_divider.bench](../blocks/voltage_divider/voltage_divider.bench),
@@ -270,9 +271,10 @@ follower = fixture(
 ### A source's waveform
 
 A source's value in a transient analysis is its fixture's, as its DC value is:
-`transient = pulse(...)` after its `ac`, as parts.py's `vsource` and `pulse`
-state one. The power switch's gate rises to the supply at 1 ns and falls at 11
-ns, each edge 100 ps, its bench's formulas naming the times:
+`transient = pulse(...)` or `transient = pwl([...])` after its `ac`, as
+parts.py's `vsource` states one, of its `pulse` or of (time, value) points. The
+power switch's gate rises to the supply at 1 ns and falls at 11 ns, each edge
+100 ps, its bench's formulas naming the times:
 
 ```python
 "VSLEEP": vsource(
@@ -295,23 +297,46 @@ ns, each edge 100 ps, its bench's formulas naming the times:
   are of its source's dimension, V or A, and its five times in s, each written,
   as parts.py's `pulse` writes each into the netlist: a time that is 0 is
   written `q("0 s")`.
+
 - Write each figure as the Python bench computes it, in its unit and in its
   order, `sleep_falls - sleep_rises - edge` for `_FALL_S - _RISE_S - _EDGE_S`,
   so that the testbench is the Python's to the byte.
+
 - A waveform that a fixture states is fixed by its bench: every instance on the
   fixture and every hook that reads it simulates it, as an activity's fixture
   drives its block. A stimulus that a type's parameters or its search choose, as
   a comparator's scan of input differences, is the type's, which drives the
   source that a role binds ([measurement_types.md](measurement_types.md),
   "Drives").
+
 - So the amplifiers' settling step, piecewise linear in their Python benches, is
   their type's, `switched_capacitor_step(step, source = "VSTEP", ...)`, which
   drives the plate's source from its swing and its settling time and reads the
   output at the times that it chose; the fixture's `VSTEP` holds a value that
   the drive replaces, and its doc says so. Their slewing activities step the
   plate with a pulse, the fixture's, as an activity has no type.
-- A piecewise linear waveform that a bench fixes is to be another word of
-  `transient` at the port that first needs one in a fixture.
+
+- `pwl([(time, value), ...])`: each point's value at its time, linear between
+  them and the last's after it, as SPICE's PWL, a list of one point or more,
+  each a pair in parentheses, its time in s and its value of its source's
+  dimension, written as the Python bench computes each:
+
+  ```python
+  "VINP": vsource(
+      common_mode + difference / 2,
+      transient = pwl(
+          [
+              (q("0 s"), common_mode + difference / 2),
+              (change, common_mode + difference / 2),
+              (change + edge, common_mode + difference / 2),
+          ],
+      ),
+  ),
+  ```
+
+  Its times, as they evaluate at the condition, are in order, two at one time a
+  step, which the runner checks where it builds the fixture, as validate.py
+  checks a circuit's: `PWL times must be non-empty and sorted`.
 
 ### Measurements
 
@@ -379,10 +404,13 @@ spec(
   `gradients(bench().offset)`.
 - Its conditions and its expressions read the spec's formulas (Formulas).
 - Its expectations are `at_least(value, limit, ...)`, `at_most`,
-  `between(value, low, high, ...)`, `within(value, target, tolerance, ...)` and
-  `within_relative(value, target, fraction, ...)`, each with its `label`, and,
-  where its limit holds a guideline of the PDK's, the guideline by its name in
-  `ledare.Holds`, `holds = "RESISTOR_SIZE"`, as Python's
+  `between(value, low, high, ...)`, `within(value, target, tolerance, ...)`,
+  `within_relative(value, target, fraction, ...)` and `is_true(value, ...)`, a
+  functional check, as Python's `expect_true`, of a bool of a measure's result
+  or every one across a collection,
+  `is_true(every(cycles.cycles.decided), ...)`, of no limit, each with its
+  `label`, and, where its limit holds a guideline of the PDK's, the guideline by
+  its name in `ledare.Holds`, `holds = "RESISTOR_SIZE"`, as Python's
   `expect(..., holds=RESISTOR_SIZE)` states it: resistors' size by a spread of
   Monte Carlo samples, `sigma`, a supply's wiring by a drop in V. A value reads
   a measure's result by its fields, `loop.phase_margin`, and a map by its key,

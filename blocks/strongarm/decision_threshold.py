@@ -27,7 +27,7 @@ from blocks.strongarm.decision_threshold_pb2 import (
     DecisionThresholdResult,
     DecisionThresholdState,
 )
-from ledare.quantity.quantity import Quantity
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.sim.simulator import Result
 from ledare.spec.conditions import Condition
 from ledare.spec.measurements import comparator, program
@@ -232,7 +232,16 @@ class DecisionThreshold:
         timing = _reading(parameters, fixture).timing
         cycles = [differences[-1], *differences]
         return Simulation(
-            analyses=(comparator.transient(timing, len(cycles)),),
+            analyses=(
+                comparator.transient(
+                    timing,
+                    len(cycles),
+                    value_in(parameters.max_step, "s")
+                    if parameters.HasField("max_step")
+                    else None,
+                    parameters.gear,
+                ),
+            ),
             drives=comparator.stepped(
                 fixture,
                 parameters.positive_source,

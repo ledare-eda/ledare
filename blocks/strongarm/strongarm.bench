@@ -1,0 +1,195 @@
+period = r().clock_period
+edge = period * 0.02
+change = period + period / 4
+smallest = r().smallest_input
+offset_common_mode = 0.5 * condition().vdd
+decided_common_mode = condition()["common_mode"] * condition().vdd
+
+clocked = fixture(
+    parameters = {"difference": "V", "common_mode": "V", "clkb_delay": "s"},
+    drawing = r"""
+   [vdd]     [clk]     [clkb]    [inp]     [inn]     [outp]    [outn]
+     |         |         |         |         |         |         |
+     p         p         p         p         p         a         a
+    VDD       VCLK     VCLKB      VINP      VINN      CLP       CLN
+     n         n         n         n         n         b         b
+     |         |         |         |         |         |         |
+   [vss]     [vss]     [vss]     [vss]     [vss]     [vss]     [vss]
+
+      DUT([inp] [inn] [clk] [clkb] [outp] [outn] [vdd] [vss])
+""",
+    ground = "vss",
+    elements = {
+        "DUT": dut(),
+        "VDD": vsource(condition().vdd),
+        "VCLK": vsource(
+            q("0 V"),
+            transient = pulse(
+                q("0 V"),
+                condition().vdd,
+                delay = period / 2,
+                rise = edge,
+                fall = edge,
+                width = period / 2 - edge,
+                period = period,
+            ),
+            doc = """
+                The clock: low, reset, for each period's first half, high, evaluation, for its
+                second.
+            """,
+        ),
+        "VCLKB": vsource(
+            condition().vdd,
+            transient = pulse(
+                condition().vdd,
+                q("0 V"),
+                delay = period / 2 + clkb_delay,
+                rise = edge,
+                fall = edge,
+                width = period / 2 - edge,
+                period = period,
+            ),
+            doc = "The clock's complement, its edges clkb_delay later than the clock's.",
+        ),
+        "VINP": vsource(
+            common_mode + difference / 2,
+            transient = pwl(
+                [
+                    (q("0 s"), common_mode + difference / 2),
+                    (change, common_mode + difference / 2),
+                    (change + edge, common_mode + difference / 2),
+                ],
+            ),
+            doc = """
+                The positive input, half the difference above the common mode: a piecewise linear
+                source, stepped a quarter of a period into the second cycle over an edge, as the
+                comparators' types step a cycle's inputs, there to the same level, as an activity's
+                two cycles decide one input. A type drives it with its own cycles.
+            """,
+        ),
+        "VINN": vsource(
+            common_mode - difference / 2,
+            transient = pwl(
+                [
+                    (q("0 s"), common_mode - difference / 2),
+                    (change, common_mode - difference / 2),
+                    (change + edge, common_mode - difference / 2),
+                ],
+            ),
+            doc = "The negative input, half the difference below the common mode, as VINP is.",
+        ),
+        "CLP": capacitor(r().load, doc = "The use's load on each output."),
+        "CLN": capacitor(r().load),
+    },
+    doc = """
+        The comparator clocked without pause, clkb clkb_delay late, its inputs at common_mode
+        difference apart, its outputs loaded.
+    """,
+)
+
+bench(
+    measurements = {
+        "decisions": comparator_cycles(
+            testbench(
+                clocked,
+                difference = q("0 V"),
+                common_mode = decided_common_mode,
+                clkb_delay = q("0 s"),
+            ),
+            positive_source = "VINP",
+            negative_source = "VINN",
+            positive_input = "inp",
+            negative_input = "inn",
+            positive_output = "outp",
+            negative_output = "outn",
+            supply = "VDD",
+            clock = "VCLK",
+            other_clocks = ["VCLKB"],
+            differences = [smallest, -smallest, smallest, -smallest],
+            commit_fraction = 0.1,
+            doc = "The smallest input, alternately positive and negative, a cycle each.",
+        ),
+        "late_clkb": comparator_cycles(
+            testbench(
+                clocked,
+                difference = q("0 V"),
+                common_mode = decided_common_mode,
+                clkb_delay = r().clkb_delay_period_fraction * r().clock_period,
+            ),
+            positive_source = "VINP",
+            negative_source = "VINN",
+            positive_input = "inp",
+            negative_input = "inn",
+            positive_output = "outp",
+            negative_output = "outn",
+            supply = "VDD",
+            clock = "VCLK",
+            other_clocks = ["VCLKB"],
+            differences = [smallest, -smallest, smallest, -smallest],
+            commit_fraction = 0.1,
+            doc = "The decisions' cycles with clkb as late as the clock generator may make it.",
+        ),
+        "threshold": decision_threshold(
+            testbench(
+                clocked,
+                difference = q("0 V"),
+                common_mode = decided_common_mode,
+                clkb_delay = q("0 s"),
+            ),
+            positive_source = "VINP",
+            negative_source = "VINN",
+            positive_output = "outp",
+            negative_output = "outn",
+            supply = "VDD",
+            clock = "VCLK",
+            doc = "The decision threshold without mismatch, a bracket of its decisions.",
+        ),
+        "offset": comparator_offset(
+            testbench(
+                clocked,
+                difference = q("0 V"),
+                common_mode = offset_common_mode,
+                clkb_delay = q("0 s"),
+            ),
+            positive_source = "VINP",
+            negative_source = "VINN",
+            positive_input = "inp",
+            negative_input = "inn",
+            positive_output = "outp",
+            negative_output = "outn",
+            supply = "VDD",
+            clock = "VCLK",
+            span = q("0.06 V"),
+            steps = 60,
+            doc = "The offset from its decisions, 60 cycles 60 mV either way of 0.",
+        ),
+        "regeneration": regeneration_offset(
+            testbench(
+                clocked,
+                difference = q("0 V"),
+                common_mode = offset_common_mode,
+                clkb_delay = q("0 s"),
+            ),
+            positive_source = "VINP",
+            negative_source = "VINN",
+            positive_input = "inp",
+            negative_input = "inn",
+            positive_output = "outp",
+            negative_output = "outn",
+            supply = "VDD",
+            clock = "VCLK",
+            span = q("10e-3 V"),
+            step = q("1e-3 V"),
+            centred = q("50e-6 V"),
+            centrings = 3,
+            fraction = 0.05,
+            warm_up = 1,
+            doc = """
+                The offset from where the latch's regeneration starts, for what a gradient across
+                the die does to it: 10 mV either way of 0, then 1 mV about what each stage found,
+                until it stands within 50 uV of the middle, three times at most, each stage after a
+                cycle at its highest input, which decides well away from the threshold.
+            """,
+        ),
+    },
+)

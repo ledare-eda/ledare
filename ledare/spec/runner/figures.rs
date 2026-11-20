@@ -14,7 +14,7 @@ use quantity::evaluator::Value;
 
 use crate::protocol;
 use crate::protocol::response::Outcome;
-use crate::scope::{Crossing, crossing, read};
+use crate::scope::{Crossing, condition, crossing, read};
 
 /// Every call's extraction, by its id.
 pub struct Extracted {
@@ -81,6 +81,16 @@ impl Extracted {
     ) -> Result<(Value, bool), String> {
         match self.outcomes.get(id) {
             Some(Ok(message)) => read(&self.pool, message, measure, path),
+            Some(Err(why)) => Err(format!("{id}: {why}")),
+            None => Err(format!("{id}: the pool extracted no result of it")),
+        }
+    }
+
+    /// The bool that `path` reads of the call `id`'s result, whose measure
+    /// `measure` names, a condition (`scope::condition`).
+    pub fn condition(&self, id: &str, measure: &str, path: &[String]) -> Result<bool, String> {
+        match self.outcomes.get(id) {
+            Some(Ok(message)) => condition(&self.pool, message, measure, path),
             Some(Err(why)) => Err(format!("{id}: {why}")),
             None => Err(format!("{id}: the pool extracted no result of it")),
         }

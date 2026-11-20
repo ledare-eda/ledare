@@ -10,19 +10,19 @@ while the clock is low. `outp` ends high when `inp` is above `inn`.
   matched groups say how well each pair must match (see [Matching](#matching)).
   Each reset switch has a dummy switch on `clkb`, the clock's complement (see
   [Dummy switches](#dummy-switches)).
-- `strongarm_bench.py`: runs sequences of clock cycles with given input
-  differences in one transient simulation, and finds the input-referred offset
-  by stepping the input difference, or, for what a gradient across the die
-  changes it by, from where the latch's regeneration starts. Timing, reset
-  level, energy and offset figures are quantities in s, V and J; threshold
-  brackets expose their endpoints, midpoint and half-width in V. Its fixture,
-  the comparator clocked without pause (`clocked_testbench`), its preparations
-  and its readers stand apart, as `docs/decisions/specs.md` ("A bench holds its
-  fixtures, its preparations and its readers apart, ...") asks: every reading of
-  cycles, a reader's or a search's `advance`'s, is a function of its data, the
-  clock's period and the supply, and a search's of its state too; the bench's
-  call builders, `cycles`, `offset`, `decision_threshold` and
-  `regeneration_offset`, bind the period and the supply from its configuration.
+- `strongarm.bench`: the bench as data
+  ([bench_format.md](../../docs/bench_format.md)), the comparator clocked
+  without pause, `clocked`, its clock a pulse rising half a period into each
+  period, clkb its complement as late as its parameter says, its inputs' sources
+  piecewise linear and its outputs loaded; and of it, the library's
+  ComparatorCycles of the smallest input alternately positive and negative, with
+  clkb on time and late, ComparatorOffset, which steps the input difference, and
+  RegenerationOffset, which finds the offset from where the latch's regeneration
+  starts, for what a gradient across the die changes it by, both at half the
+  supply, and its own DecisionThreshold (`decision_threshold.py`), which
+  brackets its threshold in three stages of scans. Timing, reset level, energy
+  and offset figures are quantities in s, V and J; threshold brackets expose
+  their endpoints, midpoint and half-width in V.
 - `strongarm_layout.py`: the layout, `strongarm_layout`, the plain pair routed
   from a routing picture ([pictures.md](../../docs/pictures.md)), drawn to abut
   its neighbours, its inputs' pins where a SAR ADC's DAC meets them; see
@@ -39,11 +39,25 @@ while the clock is low. `outp` ends high when `inp` is above `inn`.
   Carlo and gradients; see [The picture's layout](#the-pictures-layout).
   `strongarm_layout_test.py` tests both pictures, and
   `framework_tests/strongarm_picture_test.py` tests Ledare on them.
-- `strongarm_spec.py`: correct decisions for ±5 mV inputs, decision time, reset
-  level and the energy of a decision over corners, temperatures and common-mode
-  levels; the 3-sigma offset from mismatch over 30 Monte Carlo samples, with the
-  inputs at half the supply; the offset per unit of a gradient across the die;
-  the deterministic decision-threshold bracket; and the cell's width and area.
+- `strongarm.spec`: the spec as data: correct decisions for ±5 mV inputs,
+  decision time, reset level and the energy of a decision over corners,
+  temperatures and common-mode levels; the 3-sigma offset from mismatch over 30
+  Monte Carlo samples, with the inputs at half the supply; the offset per unit
+  of a gradient across the die; the deterministic decision-threshold bracket;
+  and the cell's width and area. Its port held every check to the Python spec's
+  that it replaced, but the figures that the types move by rounding, a cycle's
+  energy (4.8e-16 relative at most) and the Monte Carlo offsets (6.9e-14
+  relative at most). Against main before the port, the gradient's figures,
+  `offset_per_threshold_gradient` and `offset_per_current_factor_gradient`,
+  moved too, by 2.0e-9 relative at most (the threshold gradient's on gf180mcuD
+  after layout, 6.377450677442067e-06 m to 6.377450664614665e-06 m), when the
+  Python's regeneration came to read the inputs at the clock's edge, as
+  RegenerationOffset does, before the comparison held the data to it.
+- `bench_calls.py`: the bench's instances as the spec's tests call them, each at
+  a condition that a test or a script picks, its parameters changed or not, run
+  alone by its type: for `strongarm_offsets_test.py`,
+  `strongarm_history_test.py` and `strongarm_bench_test.py`, and the
+  characterization (`characterize.py`).
 
 For the rows-engine layout, the alternative until it was removed (see
 [Layout](#layout)), the parameter files chose a two-track output crossing on
@@ -175,20 +189,22 @@ production extraction, passing LVS and built parameters and requirements. At
 SKY130 fs, 27 °C, nominal supply and common mode 0.8 of the supply, it applies
 `[+10, x, x, -10, x, x]` mV for each of `x = -0.25` and `+0.25` mV. Each small
 input must decide its own sign after either history, on both layouts, with
-trapezoidal integration at 800 and 1600 steps per period and Gear at 1600. The
-old 2 ns default at trapezoidal 800 failed both signs as a negative control,
-retaining `[+, +, +, -, -, -]`. All six shards pass at 3 ns with the adopted 160
-nm tail. Requests and completed waveforms are retained separately for ordinary
-and internal-node captures. At the reset sample, 2% of a period before
-evaluation, the two histories' root-differential separation falls from about 575
-to 9.71 µV on three levels and from 663 to 7.20 µV on four tracks, using refined
-trapezoidal integration. The largest remaining absolute differential in these
-probes is about 22 µV. Clock edges also scale with the period, so this is a
-slower-clock remedy, not an isolated reset-duration experiment. Internal-root
-traces (`M1.d`, `M10.d`) diagnose residual reset charge; they introduce no
-threshold limit, zero-input polarity requirement or sub-mV timing claim. This
-case supplements the full spec; it does not establish universal history
-independence.
+trapezoidal integration at 800 and 1600 steps per period and Gear at 1600: the
+decisions' call of the bench's ComparatorCycles at that condition, its
+differences, its step and its integration changed, run alone (`bench_calls.py`),
+and again saving the internal roots, its precharged nets, which must decide
+alike. The old 2 ns default at trapezoidal 800 failed both signs as a negative
+control, retaining `[+, +, +, -, -, -]`. All six shards pass at 3 ns with the
+adopted 160 nm tail. At the reset sample, 2% of a period before evaluation, the
+two histories' root-differential separation falls from about 575 to 9.71 µV on
+three levels and from 663 to 7.20 µV on four tracks, using refined trapezoidal
+integration. The largest remaining absolute differential in these probes is
+about 22 µV. Clock edges also scale with the period, so this is a slower-clock
+remedy, not an isolated reset-duration experiment. The internal roots' reset
+level (`M1.d`, `M10.d`, the lower, which the test prints) diagnoses residual
+reset charge; it introduces no threshold limit, zero-input polarity requirement
+or sub-mV timing claim. This case supplements the full spec; it does not
+establish universal history independence.
 
 Extracted SKY130 results use native SKY130 diffusion stress and Ledare's
 estimated uncovered diffusion resistance. Parasitic capacitance and resistance
@@ -484,7 +500,7 @@ metastability the slower latch leaves more of the threshold scan's cycles
 unresolved, which widens its bracket: on the four tracks to 137.5 µV at ss, -40
 °C and half the supply, past the 125 µV that the spec's guard on the
 measurement's quality allowed, which the user raised to 150 µV
-(`strongarm_spec.py`); lighter internal dummies, 3/2 rather than twice M9's and
+(`strongarm.spec`); lighter internal dummies, 3/2 rather than twice M9's and
 M10's width on sky130A, widened it to 150 µV and decided no sooner (428 and 450
 ps).
 
@@ -927,12 +943,12 @@ pictures now have a separate opposite-history regression described in
 [SKY130 timing and reset qualification](#sky130-timing-and-reset-qualification);
 its selected case does not replace the threshold scan or qualify all histories.
 
-The bench's `decision_threshold` retains the experiment's measurement as a
-resolved negative/positive bracket. `test_systematic_offset` checks it without
-mismatch or gradient at all five corners, -40, 27 and 125 °C, and both common
-modes: 30 conditions on both the schematic and the extracted circuit. Both
-endpoints must lie within ±1.5 mV, and the half-width must not exceed 150 µV,
-125 µV until the dummy switches, which slow the latch near metastability,
+The bench's `threshold`, DecisionThreshold, retains the experiment's measurement
+as a resolved negative/positive bracket. `test_systematic_offset` checks it
+without mismatch or gradient at all five corners, -40, 27 and 125 °C, and both
+common modes: 30 conditions on both the schematic and the extracted circuit.
+Both endpoints must lie within ±1.5 mV, and the half-width must not exceed 150
+µV, 125 µV until the dummy switches, which slow the latch near metastability,
 widened the four tracks' bracket to 137.5 µV (see "Dummy switches"). An
 unresolved interval widens the bracket; a missing or nonmonotonic transition
 fails. These provisional guards cover the measured layouts with headroom and
@@ -969,10 +985,11 @@ The extracted convergence regression covered four selected cases of the
 rows-engine layout, until it was removed with that layout, including the
 greatest GF180 offset and SKY130's widest brackets. Each freshly drawn case
 passes LVS and extraction provenance checks, then runs at 400, 800 and 1600
-steps per period with trapezoidal integration, and at 1600 with Gear. Native
-output samples are retained by the characterization tool, without decimation.
-The simulator choice comes from !79's public API; the framework and ordinary
-StrongARM bench defaults remain unchanged.
+steps per period with trapezoidal integration, and at 1600 with Gear. The
+characterization tool retained native output samples, without decimation, until
+the bench's port: it measures the spec's instance, whose type gives its figures,
+not its waveforms, and keeps the step and the integration. The simulator choice
+comes from !79's public API; the spec's step and integration remain unchanged.
 
 | Selected extracted case | 400 steps: bracket (µV) | 800 / 1600 / Gear-1600: bracket (µV) |
 | -- | -- | -- |
@@ -2303,34 +2320,34 @@ the die" in
 Monte Carlo mismatch doesn't depend on where a finger is, and the step search of
 the offset test is good to 2 mV, where a gradient moves the offset by
 microvolts. So the bench finds the offset from where the regeneration starts
-(`regeneration_offset`): three cycles, after one that starts from the initial
-operating point; the outputs' difference in each at the time when the first of
-them to do so reaches a twentieth of the supply; and where a line through them
-crosses zero. The cycles are first 10 mV apart about zero, which finds an offset
-within 10 mV of it, past the 5 mV that the offset test allows the mean offset
-and the 3 mV that a gradient at the limit adds; then a millivolt apart about
-what they found, and again until the offset is within 50 µV of their middle, so
-that the cycles either side of it are read alike. Further than 10 mV from zero,
-the gradient test is an error rather than a figure. Under ±10 mV/mm of threshold
-gradient and ±1 %/mm of current factor, each polarity's along x, it moves as the
-input at which the decisions change does, which a scratch probe found by
-bisection to 0.03 µV: the threshold's NMOS figure within 0.07 % on gf180mcuD and
-0.17 % on sky130A, the PMOS's within 0.002 µm, and the current factor's within
-0.05 µV per %/mm; with a source of ±5 mV at an input's gate, it is that source's
-within 0.08 µV. The cycles 10 mV apart alone were 0.05 µm and 0.46 µV per %/mm
-off on gf180mcuD. `strongarm_offsets_test` checks, of RegenerationOffset, the
-library's type of it, on the schematic that without mismatch it is within 0.1 µV
-of zero; that with that source it is the source's within 0.2 µV; and that under
-those gradients, and with that source, the decisions change within a microvolt
-of it, in one transient more a condition, which bounds a threshold figure's
-error by 0.1 µm and a current factor's by 1 µV per %/mm, so that the bisection's
-agreement, not the test, resolves the current factor's figures on sky130A, of
-0.2 to 2.1 µV per %/mm; and that the NMOS's threshold gradient moves it by 20 µV
-or more either way, so that the test can't pass with nothing shifted. It is no
-Monte Carlo sample's offset: the latch's own mismatch acts later than it reads,
-and the decisions of four samples changed 6 to 108 µV from it. Reading later, at
-a fifth of the supply, the figures were 1.1 and 3.5 % short of the decisions',
-as the latch saturates.
+(`regeneration`, RegenerationOffset): three cycles, after one that starts from
+the initial operating point; the outputs' difference in each at the time when
+the first of them to do so reaches a twentieth of the supply; and where a line
+through them crosses zero. The cycles are first 10 mV apart about zero, which
+finds an offset within 10 mV of it, past the 5 mV that the offset test allows
+the mean offset and the 3 mV that a gradient at the limit adds; then a millivolt
+apart about what they found, and again until the offset is within 50 µV of their
+middle, so that the cycles either side of it are read alike. Further than 10 mV
+from zero, the gradient test is an error rather than a figure. Under ±10 mV/mm
+of threshold gradient and ±1 %/mm of current factor, each polarity's along x, it
+moves as the input at which the decisions change does, which a scratch probe
+found by bisection to 0.03 µV: the threshold's NMOS figure within 0.07 % on
+gf180mcuD and 0.17 % on sky130A, the PMOS's within 0.002 µm, and the current
+factor's within 0.05 µV per %/mm; with a source of ±5 mV at an input's gate, it
+is that source's within 0.08 µV. The cycles 10 mV apart alone were 0.05 µm and
+0.46 µV per %/mm off on gf180mcuD. `strongarm_offsets_test` checks, of
+RegenerationOffset, the library's type of it, on the schematic that without
+mismatch it is within 0.1 µV of zero; that with that source it is the source's
+within 0.2 µV; and that under those gradients, and with that source, the
+decisions change within a microvolt of it, in one transient more a condition,
+which bounds a threshold figure's error by 0.1 µm and a current factor's by 1 µV
+per %/mm, so that the bisection's agreement, not the test, resolves the current
+factor's figures on sky130A, of 0.2 to 2.1 µV per %/mm; and that the NMOS's
+threshold gradient moves it by 20 µV or more either way, so that the test can't
+pass with nothing shifted. It is no Monte Carlo sample's offset: the latch's own
+mismatch acts later than it reads, and the decisions of four samples changed 6
+to 108 µV from it. Reading later, at a fifth of the supply, the figures were 1.1
+and 3.5 % short of the decisions', as the latch saturates.
 
 Of the plain pair, as the rows-engine layout drew it, and of the quad that the
 parameters offered (sky130A: on gf180mcuD the pair's six multipliers can't be

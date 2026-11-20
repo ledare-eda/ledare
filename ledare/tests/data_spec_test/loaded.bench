@@ -82,6 +82,39 @@ pulsed = fixture(
     """,
 )
 
+stepped = fixture(
+    drawing = r"""
+   [vdd]     [a]
+     |        |
+     p        p
+    VDD       VA
+     n        n
+     |        |
+   [vss]    [vss]
+
+      DUT([a] [y] [vdd] [vss])
+""",
+    ground = "vss",
+    elements = {
+        "DUT": dut(),
+        "VDD": vsource(condition().vdd),
+        "VA": vsource(
+            q("0 V"),
+            transient = pwl(
+                [
+                    (q("0 s"), q("0 V")),
+                    (q("2.5e-9 s"), q("0 V")),
+                    (q("2.5e-9 s") + edge, condition().vdd),
+                ],
+            ),
+        ),
+    },
+    doc = """
+        Its input stepped from ground to the supply at 2.5 ns, over the formula edge, a piecewise
+        linear waveform's points.
+    """,
+)
+
 driven = fixture(
     drawing = r"""
    [vdd]    [asource]

@@ -53,6 +53,8 @@ message ProbeResult {
 
 message ProbeStep {
   repeated ledare.Quantity settling = 1 [(ledare.dimension) = "s"];
+  // A condition of each step, which `is_true` holds true.
+  bool settled = 2;
 }
 
 message ProbeGroup {

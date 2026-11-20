@@ -1562,8 +1562,12 @@ types"):
   difference. The types read the inputs at the edge, the one reading right for
   both, in its offset's scan and in its regeneration's line; for the StrongARM
   it differs from the sources' difference by its sides' rounding, 3.3e-16 V at
-  the common mode of 1.65 V on gf180mcuD, so that its offsets, its regeneration
-  offsets and their gradients' figures move by a few times 1e-16 V.
+  the common mode of 1.65 V on gf180mcuD, so that its offsets move by a few
+  times 1e-16 V. Its regeneration reads them so too since its port, which
+  changed its Python first: each stage centres on what the stage before found,
+  and after layout a centring's sources stood an ulp or two from the bench's on
+  both PDKs, a request that the switch would have simulated again, so that its
+  regeneration offsets and their gradients' figures are the type's to the bit.
   DecisionThreshold, which brackets the StrongARM's threshold in its sources'
   difference, keeps it.
 - *The figures of a DAC:* the double tail read the kickback, the residual where
@@ -1583,36 +1587,41 @@ types"):
   its input is the type's parameter, `warm_up`, the middle plus that many of the
   stage's steps, a stimulus that the parameters choose, as `span` is, not a
   configuration of the fixture. Each stage centres against the middle cycle's
-  input at the edge, where the StrongARM centred against it as its sources set
-  it.
+  input at the edge.
 
 Every simulation that a type plans is its bench's request to the byte, on both
 PDKs, the double tail's offsets' but for those probes, so that neither port
 reruns a solver action for it, and its figures from the bench's own simulations
 are the bench's readers', the double tail's to the bit and the StrongARM's
-within those moves (blocks/strongarm/strongarm_types_test.py,
-blocks/double_tail/double_tail_types_test.py); each port lists the StrongARM's
-moved figures in its comparison, each with its tolerance and why. A type reads
-its fixture's clock from its role `clock`, its pulse's period, edges and width,
-which give the Python's windows' doubles at the clocks' 5 and 3 ns, the inputs'
-common mode from their sources' DC values, as InputRecovery does, and the
-supply's voltage from its source's (ledare/spec/measurements/comparator.py,
-which the types share). It refuses a clock whose times would put a reading where
-its cycles aren't, before it plans: times that aren't finite and more than 0, a
-clock that doesn't fall at its period's end, within its times' sum's rounding,
-so that a cycle's outputs would be read in the next cycle or past the transient,
-and edges longer than a quarter of its period, in which the inputs, which change
-a quarter of a period in, wouldn't settle while it is low; and a reading past
-the transient's end, of results that don't cover it, where `analysis.value_at`
-would give the last sample's value for another time. *Rejected:* two families of
-custom types, the StrongARM's three and the double tail's, near duplicates of
-each other with a shared helper (six types where three read one kind of fixture,
-and a third comparator would find no library type); a flag of the reset level's
-side, or of the input as set or read (a configuration that changes what the type
-computes, which makes another type, "A measurement type measures one thing of
-one kind of fixture; ..."); one warm-up for both (wrong for one comparator,
-above); the clock's period and edges as parameters (stated twice, the fixture's
-pulse's and the instance's, with nothing to hold them alike).
+within those moves (blocks/double_tail/double_tail_types_test.py, and the
+StrongARM's types test until its switch, at which no solver action reran); each
+port lists the StrongARM's moved figures in its comparison, each with its
+tolerance and why. A type reads its fixture's clock from its role `clock`, its
+pulse's period, edges and width, which give the Python's windows' doubles at the
+clocks' 5 and 3 ns, the inputs' common mode from their sources' DC values, as
+InputRecovery does, and the supply's voltage from its source's
+(ledare/spec/measurements/comparator.py, which the types share). It refuses a
+clock whose times would put a reading where its cycles aren't, before it plans:
+times that aren't finite and more than 0, a clock that doesn't fall at its
+period's end, within its times' sum's rounding, so that a cycle's outputs would
+be read in the next cycle or past the transient, and edges longer than a quarter
+of its period, in which the inputs, which change a quarter of a period in,
+wouldn't settle while it is low; and a reading past the transient's end, of
+results that don't cover it, where `analysis.value_at` would give the last
+sample's value for another time. Its transient takes a 400th of a period a step
+by the trapezoidal rule, as the benches' did; ComparatorCycles' and
+DecisionThreshold's parameters may refine the step and integrate by Gear's
+method (`max_step`, `gear`), which a spec leaves unset, for a test or a script
+that measures beyond its spec, as CodeTransition's do: the StrongARM's history
+test and its characterization. *Rejected:* two families of custom types, the
+StrongARM's three and the double tail's, near duplicates of each other with a
+shared helper (six types where three read one kind of fixture, and a third
+comparator would find no library type); a flag of the reset level's side, or of
+the input as set or read (a configuration that changes what the type computes,
+which makes another type, "A measurement type measures one thing of one kind of
+fixture; ..."); one warm-up for both (wrong for one comparator, above); the
+clock's period and edges as parameters (stated twice, the fixture's pulse's and
+the instance's, with nothing to hold them alike).
 
 **A type's roles are the fields of its parameters message whose types are
 `ledare.Net`, a net of its fixture's testbench's own module, and
@@ -1748,13 +1757,13 @@ many cycles, the threshold's last stage two such simulations of its two scans;
 so a type's plan and advance give, a stage each, simulations of the fixture that
 drive VINP and VINN, and its state what the search found, and each such
 simulation lowers to the bench's request to the byte on both PDKs
-(blocks/strongarm/strongarm_types_test.py,
-blocks/double_tail/double_tail_types_test.py, which plan them by the types'
-programs and advances). A drive holds its value's bytes, so that what made it
-can't change it, and one simulation drives a source once; a drive of what the
-testbench's own module lacks, or of an element that is no independent source, is
-the call's error. Each simulation's copy is its own, so that two of one stage,
-and two instances on one fixture in one file, are as each would be alone
+(blocks/double_tail/double_tail_types_test.py, which plans them by the types'
+programs and advances, as the StrongARM's types test did until its switch). A
+drive holds its value's bytes, so that what made it can't change it, and one
+simulation drives a source once; a drive of what the testbench's own module
+lacks, or of an element that is no independent source, is the call's error. Each
+simulation's copy is its own, so that two of one stage, and two instances on one
+fixture in one file, are as each would be alone
 (ledare/spec/measurements/program_test.py). *Rejected:* a type that changes its
 fixture's sources (a stage's simulations are lowered after its plan returns, so
 every one would see the last change; the program lowers from a fixture that no
@@ -2596,6 +2605,29 @@ map's order unstated (a protobuf map has none); a written dict's keys free text
 expectation for each figure in its place (the Python spec's one requirement of
 many figures would be written once a figure, its limit too).
 
+**A functional check, the Python's `expect_true`, is
+`is_true(value, label = ..., doc = ...)`: its value a bool of a measure's
+result, or `every(...)` of a path across a collection to a bool of each element,
+which a type gives as a figure of its own, as ComparatorCycles' `decided`; it
+takes no limit and no guideline, and the runner records it through the
+expectation core's `functional`, each condition 1 or 0, of no unit, held to at
+least 1, naming the first that is false, as the Python records it.** The
+comparators' Python specs held every cycle's decision to its input's sign, as
+the double tail's does until its port (blocks/double_tail/double_tail_spec.py),
+`expect_true(every(map(_decided, cycles.cycles)), "correct_decisions")`, where
+`_decided` is `decision == (1 if input_difference > 0 else -1)`: a Python helper
+of a figure, which becomes a type's figure, as the current DAC's port decided of
+its own, so that the format stays without booleans and comparisons in its
+expressions (the user's decision of 2026-11-20). The checker refuses a value
+that is no bool, an expression rather than a path, a population's, `each(...)`,
+and a guideline; and a bool is read by no other expectation and no expression.
+*Rejected:* comparisons in expressions,
+`is_true(every(cycles.cycles.decision == sign(cycles.cycles.input_difference)))`
+(a boolean type in the quantity crate's expressions and its checker, for one
+predicate); the condition a number, 1 or 0, held by
+`at_least(every(cycles.cycles.decided), 1, ...)` (its records numeric where the
+Python's are functional, which the comparators' ports would list as moved).
+
 **A statistic reads one figure of its population, `sigma(offsets.offset)`, or an
 expression of its figures, `sigma(dividers.voltages["out"] / condition().vdd)`:
 each sample's or case's value, the expression evaluated of that sample's figures
@@ -2775,76 +2807,86 @@ table gives it its case); a quantity key, `q("0 1")` (a key is matched to the
 axis's value in `1`, which a number states).
 
 **A source's waveform in a transient that its bench fixes is its fixture's,
-`vsource(dc, ac = ..., transient = pulse(initial, pulsed, delay = ..., rise = ..., fall = ..., width = ..., period = ...))`,
-as parts.py's `vsource` and `pulse` state one: its levels in its source's unit
-and its five times in s, each written; the model holds it as a member of
+`vsource(dc, ac = ..., transient = pulse(initial, pulsed, delay = ..., rise = ..., fall = ..., width = ..., period = ...))`
+or `transient = pwl([(time, value), ...])`, as parts.py's `vsource` states one
+of its `pulse` or of (time, value) points: its levels and values in its source's
+unit and its times in s, each written; the model holds it as a member of
 `Source`'s oneof `transient`, as circuit.proto's `SourceValue` holds a source's,
-and the runner writes each figure into its field of `Pulse`, so that a testbench
-is the Python bench's to the byte, and refuses, where it builds the fixture, a
-rise, a fall, a width or a period that isn't more than 0, which ngspice would
-replace; a stimulus that a type's parameters or its search choose is the type's,
-which it drives through its fixture's sources' drives.** The power switch's gate
-cycle drives its gate from ground to the supply and back in its transient, the
-first port with a time-varying source, which the proposal's decision 11 builds
-there. The waveform is the fixture's because its bench fixes it, as it fixes a
-DC value, and no type's parameter or search chooses it; because every instance
-on the fixture simulates it, so that two types that read one cycle, as the
-inverter's energy and its delay will, share its simulation without stating the
-drive twice; and because an activity is a fixture that the checks simulate
-without any type, as the logic blocks' input cycling and the comparators' clocks
-are, so a fixture must hold a waveform in any case. The proposal's decision 1, a
-stimulus is the type's, stays for the stimuli that a type's parameters or its
-search choose, the comparators' scans and the current DAC's codes, which a type
-drives through `drive(...)` ("A simulation drives its fixture's sources
-otherwise than the fixture only by its drives, ..."). The checker types each
-level in its source's dimension and each time in s, and the pulse's expressions
-are read where a source's are, for the formulas and the axes that they read,
-which the hooks' file keeps (`source_values`, ledare/spec/format/transient.rs,
-which states a source's expressions once). An activity on a pulsed fixture is
-parts.py's testbench to the byte at two conditions
-(`//ledare/spec:data_spec_test`), and the power switch's comparison holds its
-gate's energy to its Python's. Every time is written, `q("0 s")` too: parts.py's
-`pulse` defaults each to 0, which ngspice reads as a default of its own, its
-time step for an edge and its stop for a width or a period, so a time left out
-would be a choice made unseen. The same defaults are why a pulse's times are
-checked where its fixture is built, at its condition, once its formulas are
-evaluated (`pulse_times_hold`, ledare/spec/runner/testbench.rs): ngspice
-replaces a rise or a fall that isn't more than 0 with its time step, a period
-that isn't with its stop, and a negative width with its stop, each a waveform
-other than the bench's, without a word, so the runner refuses each, and a width
-of 0 too, a pulse that never holds its pulsed level, naming the bench, the
-fixture and the element; the check, or the hook, that builds the fixture fails.
-The checker types the times but can't know their values, which formulas of the
-requirements and the condition give, as the buck stage's low side's width,
-`low - edge`, which a duty cycle that leaves its gate less than an edge makes
-negative, where ngspice would hold the low side on into the next period's high
-side, and which its Python bench refused (`timing`); its activity builds the
-same fixture. The delay ngspice takes as it is, negative too. The folded
-cascode's and the Miller OTA's settling steps, piecewise linear in their Python
-benches' `step_testbench`, are their type's, SwitchedCapacitorStep's, which
-drives the stage's plate: the step's size and its times are the type's
-parameters' and its reading's, which reads each step's settling from when the
-plate moves and its settled level at the next phase's start, so that a fixture's
-waveform would state the times again, beside the type's, with nothing to hold
-them alike; their slewing activities' stepping is a pulse, the fixture's, as an
-activity has no type (folded_cascode.bench's and miller_ota.bench's `stepping`).
-A piecewise linear waveform that a bench fixes, as the comparators' inputs' are
-(the double tail's and the StrongARM's DAC's sources), is to be another member
-of the oneof, `transient = pwl(...)`, at the port that first needs one, with its
-points' form, a list of pairs of expressions, which the format has no form of
-yet, and validate.py's check of its times, sorted and not none, in the runner's
-`problems`. *Rejected:* the pulse the type's, EnergyPerCycle driving its source
-(the inverter's energy is its supply's, not its input source's, so the type
-would drive one source and read another, its delay, of another type on the same
-cycle, would drive it again, which nothing holds alike, and no activity has a
-type); a word of its own, `vpulse(...)` (a source's kind is its element, and the
-oneof keeps one element with its DC and AC values, as SourceValue does); the
-times by position, as SPICE writes them (seven figures that read only by their
-order); times defaulting to 0 (above); the times' check in a type that reads the
-fixture (a type knows no pulse's times but those its parameters state, and an
-activity, which ngspice simulates too, has no type); a width of 0 taken, as
-ngspice takes it (a pulse whose edges meet, which no bench means, and which the
-buck stage's Python bench refused).
+and the runner writes each figure into its field of `Pulse` or of a
+`PiecewiseLinear`'s points, so that a testbench is the Python bench's to the
+byte, and refuses, where it builds the fixture, a rise, a fall, a width or a
+period that isn't more than 0, which ngspice would replace; a stimulus that a
+type's parameters or its search choose is the type's, which it drives through
+its fixture's sources' drives.** The power switch's gate cycle drives its gate
+from ground to the supply and back in its transient, the first port with a
+time-varying source, which the proposal's decision 11 builds there. The waveform
+is the fixture's because its bench fixes it, as it fixes a DC value, and no
+type's parameter or search chooses it; because every instance on the fixture
+simulates it, so that two types that read one cycle, as the inverter's energy
+and its delay will, share its simulation without stating the drive twice; and
+because an activity is a fixture that the checks simulate without any type, as
+the logic blocks' input cycling and the comparators' clocks are, so a fixture
+must hold a waveform in any case. The proposal's decision 1, a stimulus is the
+type's, stays for the stimuli that a type's parameters or its search choose, the
+comparators' scans and the current DAC's codes, which a type drives through
+`drive(...)` ("A simulation drives its fixture's sources otherwise than the
+fixture only by its drives, ..."). The checker types each level in its source's
+dimension and each time in s, and the pulse's expressions are read where a
+source's are, for the formulas and the axes that they read, which the hooks'
+file keeps (`source_values`, ledare/spec/format/transient.rs, which states a
+source's expressions once). An activity on a pulsed fixture is parts.py's
+testbench to the byte at two conditions (`//ledare/spec:data_spec_test`), and
+the power switch's comparison holds its gate's energy to its Python's. Every
+time is written, `q("0 s")` too: parts.py's `pulse` defaults each to 0, which
+ngspice reads as a default of its own, its time step for an edge and its stop
+for a width or a period, so a time left out would be a choice made unseen. The
+same defaults are why a pulse's times are checked where its fixture is built, at
+its condition, once its formulas are evaluated (`pulse_times_hold`,
+ledare/spec/runner/testbench.rs): ngspice replaces a rise or a fall that isn't
+more than 0 with its time step, a period that isn't with its stop, and a
+negative width with its stop, each a waveform other than the bench's, without a
+word, so the runner refuses each, and a width of 0 too, a pulse that never holds
+its pulsed level, naming the bench, the fixture and the element; the check, or
+the hook, that builds the fixture fails. The checker types the times but can't
+know their values, which formulas of the requirements and the condition give, as
+the buck stage's low side's width, `low - edge`, which a duty cycle that leaves
+its gate less than an edge makes negative, where ngspice would hold the low side
+on into the next period's high side, and which its Python bench refused
+(`timing`); its activity builds the same fixture. The delay ngspice takes as it
+is, negative too. The folded cascode's and the Miller OTA's settling steps,
+piecewise linear in their Python benches' `step_testbench`, are their type's,
+SwitchedCapacitorStep's, which drives the stage's plate: the step's size and its
+times are the type's parameters' and its reading's, which reads each step's
+settling from when the plate moves and its settled level at the next phase's
+start, so that a fixture's waveform would state the times again, beside the
+type's, with nothing to hold them alike; their slewing activities' stepping is a
+pulse, the fixture's, as an activity has no type (folded_cascode.bench's and
+miller_ota.bench's `stepping`). A piecewise linear waveform that a bench fixes,
+as the comparators' activities' inputs are, held at their cycles' difference by
+points of one value, is the oneof's next member,
+`transient = pwl([(time, value), ...])`, built at the StrongARM's port (the
+user's decision of 2026-11-20), rather than its Python's activities changed to
+DC sources, which would step their transients without the waveform's breakpoints
+and move their figures: its points a list of one pair or more, each in
+parentheses, of a time and a value, which the printer writes a point to a line
+where they don't fit on one; its times, as they evaluate, checked in the
+runner's `problems` as validate.py checks a `PiecewiseLinear`'s, sorted, two at
+one time a step, and none missing, in its words; and its netlist parts.py's of
+(time, value) points, to the byte at two conditions
+(`//ledare/spec:data_spec_test`). *Rejected:* the pulse the type's,
+EnergyPerCycle driving its source (the inverter's energy is its supply's, not
+its input source's, so the type would drive one source and read another, its
+delay, of another type on the same cycle, would drive it again, which nothing
+holds alike, and no activity has a type); a word of its own, `vpulse(...)` (a
+source's kind is its element, and the oneof keeps one element with its DC and AC
+values, as SourceValue does); the times by position, as SPICE writes them (seven
+figures that read only by their order); times defaulting to 0 (above); a pwl's
+times and values as two lists (two lists that pair only by their positions,
+which nothing holds alike); the times' check in a type that reads the fixture (a
+type knows no pulse's times but those its parameters state, and an activity,
+which ngspice simulates too, has no type); a width of 0 taken, as ngspice takes
+it (a pulse whose edges meet, which no bench means, and which the buck stage's
+Python bench refused).
 
 **A logic block's driver is an element of its fixture, `driver(dut())`, a chain
 of `COPIES` copies of the block under test, the logic gate whose pins it has,
@@ -3379,21 +3421,27 @@ that its session takes, holds each session to what ngspice read back of Ledare's
 estimate of each finger's stress, by the PDK's coefficients, as the pool holds
 it before a measurement reads it, through the pool's own check
 (`preparation.check_read_back`), and extracts its result with another, or gives
-the error that the type gives; a search's first stage is refused, as its
-advances are the runner's (`run`). So a block's bench tests and its scripts
-measure the fixtures that its spec checks, at a finer step or with another
-integration, as the current DAC's bench tests and its characterization do
-(blocks/current_dac), rather than a description of the testbench in Python that
-could drift from the bench's. *Rejected:* a testbench built in Python beside the
-bench's (a Python bench's, which a port removes, and a second description of
-each fixture); a bench and spec of the script's own (each fixture's drawing
-copied); instances of the bench's own that only a script reads (a bench holds
-what its spec checks); the type's program run through the harness on the calls
+the error that the type gives; of a search, each stage after its plan's is an
+advance of the one before, from its results and its state, by another fresh
+instance, at the plan's condition, until an advance ends it, as the runner
+advances it, and its result is extracted from its last stage's results and its
+end's state, so that a script finds a search's result at one condition as a
+check finds it at each. So a block's bench tests and its scripts measure the
+fixtures that its spec checks, at a finer step or with another integration, as
+the current DAC's bench tests and its characterization do (blocks/current_dac),
+rather than a description of the testbench in Python that could drift from the
+bench's. *Rejected:* a testbench built in Python beside the bench's (a Python
+bench's, which a port removes, and a second description of each fixture); a
+bench and spec of the script's own (each fixture's drawing copied); instances of
+the bench's own that only a script reads (a bench holds what its spec checks);
+the type's program run through the harness on the calls
 (`measurements/harness.py`, which runs a type on a fixture of its own, a process
 for each file of calls, where the class answers in process as a sweep answers
 it); the calls merged and simulated as a round (a script varies one call, which
 shares no session with another, and a test reads one call's result without the
-spec's expectations).
+spec's expectations); a search's call refused, its advances left to the runner
+(`run`, which runs every condition of a test, where a script measures one, and
+reads its figures through the spec's expectations).
 
 ## A spec's class
 

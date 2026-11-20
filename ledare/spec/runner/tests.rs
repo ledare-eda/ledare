@@ -8,8 +8,8 @@ use buffa::{Message, MessageField};
 use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::{DynamicMessage, ReflectMessage, Value as Field};
 use circuit_rust_proto::ledare::{
-    Connection, Device, IdealResistor, Instance, Module, Netlist, Package, Port, Pulse,
-    SourceValue, device, module, port, source_value,
+    Connection, Device, IdealResistor, Instance, Module, Netlist, Package, PiecewiseLinear, Port,
+    Pulse, SourceValue, device, module, piecewise_linear, port, source_value,
 };
 use pdk_rust_proto::ledare::{
     DescriptorSignoff, DeviceClass, MosfetVoltages, Pdk, TerminalVoltages, VoltageFigure,
@@ -842,6 +842,86 @@ fn a_pulse_whose_times_ngspice_would_replace_is_refused() {
             "{why}"
         );
     }
+}
+
+/// The follower's testbench at nominal, its input VIN a source of 0 V
+/// whose transient is the piecewise linear waveform of `points`.
+fn stepped(points: &str) -> Result<protocol::Fixture, String> {
+    let pool = pool();
+    let messages = messages(&pool);
+    let given = r#""VIN": vsource(condition().vdd / 2, ac = q("1 V")),"#;
+    assert!(BENCH.contains(given));
+    let stepped = format!(r#""VIN": vsource(q("0 V"), transient = pwl([{points}])),"#);
+    let bench = read_bench(&BENCH.replace(given, &stepped)).expect("the bench reads");
+    let at = condition("tt", 0.9);
+    let none = BTreeMap::new();
+    let formulas = no_formulas();
+    let values = Values::new(&formulas, "test.bench");
+    let scope = Scope {
+        messages: &messages,
+        condition: &at,
+        vdd: at.vdd(&pdk()).expect("a supply"),
+        local: &none,
+        formulas: &values,
+        block: None,
+    };
+    built(&bench.fixtures[0], &scope, &dut(), "test.bench")
+}
+
+#[test]
+fn a_sources_pwl_is_built_as_parts_py_makes_one() {
+    let found = stepped(
+        r#"(q("0 s"), q("0 V")), (q("2.5e-9 s"), q("0 V")), (q("2.5e-9 s") + q("100 ps"), condition().vdd / 2)"#,
+    )
+    .expect("the testbench");
+    let package = found.testbench.as_option().expect("a package");
+    let Some(device::Kind::VoltageSource(vin)) = &netlist(&package.modules[1]).devices[2].kind
+    else {
+        panic!("VIN is no voltage source");
+    };
+    // `parts.vsource(0, transient=[(0.0, 0.0), (2.5e-9, 0.0), (2.5e-9 +
+    // 1e-10, vdd / 2)])`: each point's figures in its fields, in s and in
+    // V, as the bench computes them, in their order, and the zeros left out
+    // of the message as Python's are.
+    let point = |time_s: f64, value: f64| piecewise_linear::Point {
+        time_s,
+        value,
+        ..Default::default()
+    };
+    assert_eq!(
+        vin.value.as_option(),
+        Some(&SourceValue {
+            transient: Some(source_value::Transient::Pwl(Box::new(PiecewiseLinear {
+                points: vec![
+                    point(0.0, 0.0),
+                    point(2.5e-9, 0.0),
+                    point(2.5e-9 + 100e-12, 1.8 * 0.9 / 2.0),
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        })
+    );
+}
+
+#[test]
+fn a_pwl_whose_times_are_out_of_order_is_refused() {
+    // As validate.py holds a PiecewiseLinear's times, sorted, as they
+    // evaluate where the fixture is built; two at one time are a step, in
+    // order.
+    assert!(
+        stepped(r#"(q("0 s"), q("0 V")), (q("1 ns"), q("0 V")), (q("1 ns"), q("1 V"))"#).is_ok()
+    );
+    let refused = stepped(r#"(q("0 s"), q("0 V")), (q("2 ns"), q("0 V")), (q("1 ns"), q("1 V"))"#)
+        .expect_err("the pwl is refused");
+    assert!(
+        refused.starts_with("test.bench: follower's testbench is an invalid circuit:"),
+        "{refused}"
+    );
+    assert!(
+        refused.ends_with("/VIN: PWL times must be non-empty and sorted"),
+        "{refused}"
+    );
 }
 
 #[test]

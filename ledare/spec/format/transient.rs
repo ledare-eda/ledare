@@ -1,11 +1,11 @@
-//! A source's waveform in a transient analysis, `transient = pulse(...)`
-//! (format.proto's `Source`): the words and keywords that the reader takes
-//! and the printer writes, and the expressions of a source, which the
-//! checker types, the runner evaluates and the hooks' file keeps, stated
-//! once, so that a kind of waveform added later, as a piecewise linear one,
-//! reaches each of them.
+//! A source's waveform in a transient analysis, `transient = pulse(...)` or
+//! `transient = pwl([...])` (format.proto's `Source`): the words and
+//! keywords that the reader takes and the printer writes, and the
+//! expressions of a source, which the checker types, the runner evaluates
+//! and the hooks' file keeps, stated once, so that a kind of waveform added
+//! later reaches each of them.
 
-use crate::model::{Expression, Pulse, Source, source};
+use crate::model::{Expression, Pulse, Pwl, Source, source};
 
 /// The word of a pulse, which a source's `transient` calls.
 pub const PULSE: &str = "pulse";
@@ -15,8 +15,12 @@ pub const PULSE: &str = "pulse";
 /// signature's order, SPICE's and parts.py's.
 pub const PULSE_TIMES: [&str; 5] = ["delay", "rise", "fall", "width", "period"];
 
+/// The word of a piecewise linear waveform, which a source's `transient`
+/// calls with its points, a list of (time, value) pairs.
+pub const PWL: &str = "pwl";
+
 /// The words of a source's `transient`.
-pub const TRANSIENTS: &[&str] = &[PULSE];
+pub const TRANSIENTS: &[&str] = &[PULSE, PWL];
 
 /// A pulse's levels, `initial` and `pulsed`, in its source's unit.
 pub fn pulse_levels(pulse: &Pulse) -> [&Expression; 2] {
@@ -33,6 +37,15 @@ pub fn pulse_times(pulse: &Pulse) -> [(&'static str, &Expression); 5] {
         (width, &pulse.width),
         (period, &pulse.period),
     ]
+}
+
+/// A piecewise linear waveform's points, each its time and its value, in
+/// their order.
+pub fn pwl_points(pwl: &Pwl) -> Vec<(&Expression, &Expression)> {
+    pwl.points
+        .iter()
+        .map(|point| (&*point.time, &*point.value))
+        .collect()
 }
 
 /// Each expression of `source` that is set, in the order of its file: its
@@ -57,6 +70,15 @@ pub fn source_values(source: &Source) -> Vec<&Expression> {
                 set.into_iter()
                     .filter_map(|expression| expression.as_option()),
             );
+        }
+        Some(source::Transient::Pwl(pwl)) => {
+            for point in &pwl.points {
+                values.extend(
+                    [&point.time, &point.value]
+                        .into_iter()
+                        .filter_map(|expression| expression.as_option()),
+                );
+            }
         }
         None => {}
     }

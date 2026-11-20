@@ -83,7 +83,16 @@ class ComparatorCycles:
             [value_in(d, "V") for d in parameters.differences]
         )
         return Simulation(
-            analyses=(comparator.transient(reading.timing, len(differences)),),
+            analyses=(
+                comparator.transient(
+                    reading.timing,
+                    len(differences),
+                    value_in(parameters.max_step, "s")
+                    if parameters.HasField("max_step")
+                    else None,
+                    parameters.gear,
+                ),
+            ),
             probes=tuple(probe.name for probe in parameters.precharged),
             drives=comparator.stepped(
                 fixture,
@@ -133,6 +142,7 @@ class ComparatorCycles:
                     if cycle.residual is None
                     else volts(abs(cycle.residual)),
                     energy=Quantity(value=cycle.energy, unit="J"),
+                    decided=cycle.decided,
                 )
                 for cycle in found
             ]

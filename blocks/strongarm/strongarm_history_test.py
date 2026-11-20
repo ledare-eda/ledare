@@ -5,102 +5,62 @@ for x=-0.25 and +0.25 mV. The prior 2 ns extraction retained the decisions
 [+, +, +, -, -, -]. Each small input must now decide its own sign after
 either history, at the target's BUILT clock and load. No clock/size override.
 
+Each run is the decisions' call of the bench's ComparatorCycles
+(bench_calls.py) at fs, 27 C and that common mode, its differences and its
+transient's step and integration changed, run alone; and again with the
+internal roots M1.d and M10.d saved, its `precharged` nets, checking that
+saving them leaves the decisions alone.
+
 This guards this measured case, not universal reset or offset qualification.
 Keep the full spec's threshold scan, PVT, timing, mismatch and gradient tests.
-Internal-root reset residuals are diagnostics, not a new precision bound;
+Internal-root reset levels are diagnostics, not a new precision bound;
 there is no assertion about zero-input polarity or sub-mV decision time.
 """
 
 from __future__ import annotations
 
+import math
 import unittest
-from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
 from pathlib import Path
-from unittest import mock
-
-import numpy as np
 
 from blocks.strongarm import (
+    bench_calls,
     strongarm_four_tracks_parameters,
     strongarm_parameters,
 )
 from blocks.strongarm.strongarm import strongarm
-from blocks.strongarm.strongarm_bench import StrongArmBench, _read_cycles
-from blocks.strongarm.strongarm_pb2 import Cycles, StrongArmRequirements
-from ledare import analysis
+from blocks.strongarm.strongarm_pb2 import StrongArmRequirements
 from ledare.layout import extracted
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import stress_estimates
 from ledare.pdk.pdk import Pdk
-from ledare.quantity.quantity import value_in
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
 from ledare.signoff import report_files
 from ledare.signoff.lvs import lvs_report_pb2
-from ledare.sim.simulator import IntegrationMethod
-from ledare.spec import preparation, preparation_pb2, runner
-from ledare.spec.bench import (
-    MeasurementCall,
-    MeasurementData,
-    Simulation,
-    measurement,
-    use,
-)
+from ledare.spec import data_spec, runner
 from ledare.spec.conditions import Condition
+from ledare.spec.measurements import protocol_pb2
+from ledare.spec.measurements.comparator_cycles import ComparatorCycles
+from ledare.spec.measurements.comparator_cycles_pb2 import (
+    ComparatorCycle,
+    ComparatorCyclesParameters,
+    ComparatorCyclesResult,
+)
+from ledare.spec.measurements.roles_pb2 import Probe
 from tools.python import sharded_unittest
 
 _ROOTS = ("M1.d", "M10.d")
 # Four sessions per test method (two signs, production and capture each),
-# bounded individually so errors can be retained before Bazel's 300 s timeout.
+# bounded individually, before Bazel's 300 s timeout.
 _SESSION_TIMEOUT_S = 60
-
-
-class _CaptureBench(StrongArmBench):
-    """Test-local observation only; the production cycles request stays intact."""
-
-    def _prepare_capture(
-        self,
-        differences: Sequence[float],
-        common_mode: float,
-        period: float,
-        supply: float,
-    ) -> Simulation:
-        """The cycles' fixture and transient, saving the internal roots too;
-        `period` and `supply` are the reader's alone."""
-        return Simulation(
-            self.clocked_testbench(differences, common_mode),
-            self.condition,
-            (self.transient(len(differences)),),
-            probes=tuple(f"DUT.{net}" for net in _ROOTS),
-        )
-
-    @measurement(prepare=_prepare_capture, result=Cycles)
-    def _capture(
-        self: object,
-        data: MeasurementData,
-        differences: Sequence[float],
-        common_mode: float,
-        period: float,
-        supply: float,
-    ) -> Cycles:
-        """The cycles of the transient that saves the internal roots too,
-        as `cycles` reads them; the test reads the roots from its data."""
-        return Cycles(cycles=_read_cycles(data, differences, period, supply))
-
-    def capture(
-        self, differences: Sequence[float], common_mode: float
-    ) -> MeasurementCall[_CaptureBench, Cycles]:
-        """`_capture` at `differences` about `common_mode`, of the bench's
-        clock at its condition's supply, which it binds, as `cycles` does."""
-        return _CaptureBench._capture.call(
-            differences, common_mode, period=self.period, supply=self.condition.vdd
-        )
 
 
 def _load(
     variant: str, pdk: Pdk, directory: Path
-) -> tuple[Block, StrongArmRequirements]:
-    """Read production build outputs, with their own merged target values."""
+) -> tuple[Block, lvs_report_pb2.LvsReport, StrongArmRequirements]:
+    """Read production build outputs, with their own merged target values:
+    the extracted block, its LVS report and its requirements."""
     libraries = {
         "strongarm": strongarm_parameters,
         "strongarm_four_tracks": strongarm_four_tracks_parameters,
@@ -131,89 +91,63 @@ def _load(
     # Ledare stress estimate and with_stress leaves its extracted SA/SB alone.
     # No stress-off edit, diagnostic netlist intervention or custom scale.
     dut = runner.with_stress(dut, pdk, stress_estimates.load(pdk))
-    return dut, requirements
-
-
-@contextmanager
-def _retain_sessions(directory: Path) -> Iterator[None]:
-    """Keep prepare()'s protocol files, including completed work on failure.
-
-    Only redirect its working directory; call the real executor with its
-    normal requests, solver, cache and timeout. Each test process is serial.
-    """
-    directory.mkdir()
-    execute = preparation.local
-
-    def retained(
-        catalog: preparation.Catalog, temporary: Path, *, timeout: int = 3600
-    ) -> tuple[preparation_pb2.Preparation, preparation.Results]:
-        return execute(catalog, directory, timeout=timeout)
-
-    with mock.patch.object(preparation, "local", side_effect=retained):
-        yield
+    return dut, lvs, requirements
 
 
 class HistoryTest(unittest.TestCase):
-    def check_case(self, variant: str, steps: int, method: IntegrationMethod) -> None:
+    def check_case(self, variant: str, steps: int, gear: bool) -> None:
         output = report_files.undeclared_outputs() / self._testMethodName
         output.mkdir(parents=True)
         pdk = pdk_lib.load("sky130A")
-        dut, required = _load(variant, pdk, output / "inputs")
-        condition = Condition(pdk, corner="fs", temperature_c=27.0)
-        bench = _CaptureBench(
-            dut,
-            condition,
-            value_in(required.clock_period, "s"),
-            value_in(required.load, "F"),
-            max_step_s=value_in(required.clock_period, "s") / steps,
-            method=method,
+        dut, lvs, required = _load(variant, pdk, output / "inputs")
+        libraries = {
+            "strongarm": strongarm_parameters,
+            "strongarm_four_tracks": strongarm_four_tracks_parameters,
+        }
+        params = libraries[variant].parameters(pdk.name)
+        block = bench_calls.under_test(params, pdk, dut, lvs=lvs)
+        condition = Condition(
+            pdk, corner="fs", temperature_c=27.0, values=(("common_mode", 0.8, "1"),)
         )
+        requests = bench_calls.call(
+            data_spec.found_of(bench_calls.SPEC), block, "test_decisions", condition
+        )
+        method = "gear" if gear else "trapezoidal"
         for small in (-0.25e-3, 0.25e-3):
             with self.subTest(x=small):
                 differences = [10e-3, small, small, -10e-3, small, small]
-                common_mode = 0.8 * condition.vdd
-                cycles_call = bench.cycles(differences, common_mode)
-                capture_call = bench.capture(differences, common_mode)
-                case = output / ("negative" if small < 0 else "positive")
-                case.mkdir()
-                with _retain_sessions(case / "production"):
-                    prepared = preparation.prepare(
-                        use(bench, cycles_call), timeout=_SESSION_TIMEOUT_S
+                parameters = bench_calls.parameters_of(
+                    requests, ComparatorCyclesParameters
+                )
+                del parameters.differences[:]
+                parameters.differences.extend(
+                    Quantity(value=d, unit="V") for d in differences
+                )
+                parameters.max_step.CopyFrom(
+                    Quantity(
+                        value=value_in(required.clock_period, "s") / steps, unit="s"
                     )
-                cycles = cycles_call.read(prepared).cycles
+                )
+                parameters.gear = gear
+                cycles = self._cycles(requests, parameters, pdk)
                 print(
-                    f"{variant} {method} {steps} steps, x={small} V: {list(cycles)}",
+                    f"{variant} {method} {steps} steps, x={small} V: decisions "
+                    f"{[c.decision for c in cycles]}, times "
+                    f"{[value_in(c.decision_time, 's') for c in cycles]} s",
                     flush=True,
                 )
-                with _retain_sessions(case / "capture"):
-                    captured_bench = preparation.prepare(
-                        use(bench, capture_call), timeout=_SESSION_TIMEOUT_S
-                    )
-                # Observe the internals in a separate save-list solve, checking
-                # that saving them did not change the production classifications:
-                # its cycles, and its transient, which the executor left on the
-                # bench.
-                captured = capture_call.read(captured_bench).cycles
-                data = capture_call.data(captured_bench)
-                ((native,),) = data.sessions
-                roots = [native.v(net, inside=["DUT"]) for net in _ROOTS]
-                for values in roots:
-                    self.assertTrue(np.all(np.isfinite(values)))
-                clock = next(
-                    d.voltage_source.value.pulse
-                    for d in bench.clocked_testbench(
-                        differences, common_mode
-                    ).module.netlist.devices
-                    if d.name == "VCLK"
-                )
+                # Observe the internals in a separate solve that saves them,
+                # checking that saving them did not change the production
+                # classifications.
+                del parameters.precharged[:]
+                parameters.precharged.extend(Probe(name=f"DUT.{net}") for net in _ROOTS)
+                captured = self._cycles(requests, parameters, pdk)
                 for index in (1, 4):
-                    reset_at = clock.delay_s + index * clock.period_s - clock.rise_s
-                    voltages = [
-                        analysis.value_at(native.x, np.real(v), reset_at) for v in roots
-                    ]
+                    level = value_in(captured[index].precharge_level, "V")
+                    self.assertTrue(math.isfinite(level))
                     print(
                         f"{variant} {method} {steps} steps, x={small} V, cycle {index}: "
-                        f"reset roots={voltages} V; differential={voltages[0] - voltages[1]} V",
+                        f"the lower reset root, of {', '.join(_ROOTS)}: {level} V",
                         flush=True,
                     )
                 sign = 1 if small > 0 else -1
@@ -224,23 +158,39 @@ class HistoryTest(unittest.TestCase):
                 self.assertEqual([c.decision for c in cycles], expected)
                 self.assertEqual([c.decision for c in captured], expected)
 
+    def _cycles(
+        self,
+        requests: protocol_pb2.Requests,
+        parameters: ComparatorCyclesParameters,
+        pdk: Pdk,
+    ) -> list[ComparatorCycle]:
+        """The decisions' call with `parameters`, run alone."""
+        found = bench_calls.measured(
+            ComparatorCycles,
+            bench_calls.with_parameters(requests, parameters),
+            pdk,
+            ComparatorCyclesResult,
+            timeout=_SESSION_TIMEOUT_S,
+        )
+        return list(found.cycles)
+
     def test_default_trapezoidal_800(self) -> None:
-        self.check_case("strongarm", 800, "trapezoidal")
+        self.check_case("strongarm", 800, gear=False)
 
     def test_default_trapezoidal_1600(self) -> None:
-        self.check_case("strongarm", 1600, "trapezoidal")
+        self.check_case("strongarm", 1600, gear=False)
 
     def test_default_gear_1600(self) -> None:
-        self.check_case("strongarm", 1600, "gear")
+        self.check_case("strongarm", 1600, gear=True)
 
     def test_four_tracks_trapezoidal_800(self) -> None:
-        self.check_case("strongarm_four_tracks", 800, "trapezoidal")
+        self.check_case("strongarm_four_tracks", 800, gear=False)
 
     def test_four_tracks_trapezoidal_1600(self) -> None:
-        self.check_case("strongarm_four_tracks", 1600, "trapezoidal")
+        self.check_case("strongarm_four_tracks", 1600, gear=False)
 
     def test_four_tracks_gear_1600(self) -> None:
-        self.check_case("strongarm_four_tracks", 1600, "gear")
+        self.check_case("strongarm_four_tracks", 1600, gear=True)
 
 
 if __name__ == "__main__":

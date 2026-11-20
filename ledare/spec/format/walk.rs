@@ -127,6 +127,12 @@ impl Walk<'_> {
                                     self.field(value);
                                 }
                             }
+                            Some(source::Transient::Pwl(pwl)) => {
+                                for point in &mut pwl.points {
+                                    self.field(&mut point.time);
+                                    self.field(&mut point.value);
+                                }
+                            }
                             None => {}
                         }
                     }
@@ -222,7 +228,7 @@ impl Walk<'_> {
                         self.field(&mut tolerance.target);
                         self.field(&mut tolerance.tolerance);
                     }
-                    None => {}
+                    Some(expectation::Limit::IsTrue(_)) | None => {}
                 }
             }
         }

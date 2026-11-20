@@ -1,7 +1,11 @@
 """Reproduce StrongARM thresholds and explicitly unverified RC interventions.
 
 Consumes a Characterization textproto and completed physical sweep artifacts.
-File I/O lives here, outside the block's pure schematic, bench and spec.
+Each threshold is the systematic offset's test's DecisionThreshold, as the
+spec calls it (bench_calls.py), at the case's corner, temperature and
+common mode, which the test sweeps, at the step and integration that the
+case states, run alone. File I/O lives here, outside the block's pure
+schematic, bench and spec.
 """
 
 from __future__ import annotations
@@ -12,12 +16,15 @@ from collections.abc import Collection, Sequence
 from dataclasses import replace
 from pathlib import Path
 
-import numpy as np
 from google.protobuf import text_format
 
-from blocks.strongarm import characterize_pb2, strongarm_parameters
+from blocks.strongarm import bench_calls, characterize_pb2, strongarm_parameters
+from blocks.strongarm.decision_threshold import DecisionThreshold
+from blocks.strongarm.decision_threshold_pb2 import (
+    DecisionThresholdParameters,
+    DecisionThresholdResult,
+)
 from blocks.strongarm.strongarm import strongarm
-from blocks.strongarm.strongarm_bench import StrongArmBench, simulated
 from blocks.strongarm.strongarm_pb2 import StrongArmParameters
 from ledare import parameters
 from ledare.circuit import external_spice
@@ -25,13 +32,10 @@ from ledare.circuit.external_spice import Card, Spice
 from ledare.layout import extracted, names, parasitics
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
-from ledare.quantity.quantity import value_in
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
-from ledare.sim.simulator import IntegrationMethod
-from ledare.spec import runner
-from ledare.spec.bench import use
+from ledare.spec import data_spec, data_spec_pb2, runner
 from ledare.spec.conditions import Condition
-from ledare.spec.preparation import prepare
 from ledare.sweep import sweep_pb2
 
 
@@ -78,11 +82,13 @@ def equal_coupling(
 
 
 def characterize(
+    found: data_spec_pb2.DataSpec,
     sweep: sweep_pb2.SweepReport,
     directory: Path,
     case: characterize_pb2.CharacterizationCase,
 ) -> characterize_pb2.CharacterizationResult:
-    """One physical baseline or labelled intervention, with bounded threshold."""
+    """One physical baseline or labelled intervention, with bounded
+    threshold, the spec of data `found`'s."""
     result = characterize_pb2.CharacterizationResult(case=case)
     try:
         if Path(case.variant).name != case.variant or case.variant in ("", ".", ".."):
@@ -120,52 +126,35 @@ def characterize(
             )
         result.verified_layout = not references
         result.module = dut.name
+        block = bench_calls.under_test(
+            params, pdk, dut, lvs=None if references else variant.lvs
+        )
         condition = Condition(
-            pdk, corner=case.corner or "tt", temperature_c=case.temperature_c
+            pdk,
+            corner=case.corner or "tt",
+            temperature_c=case.temperature_c,
+            values=(("common_mode", case.common_mode_fraction, "1"),),
         )
-        common = case.common_mode_fraction * condition.vdd
-        # The clock and the load that the spec's bench has, from the block's
-        # requirements on the process.
-        requirements = strongarm_parameters.requirements(pdk.name)
-        period = value_in(requirements.clock_period, "s")
-        methods: dict[int, IntegrationMethod] = {
-            case.TRAPEZOIDAL: "trapezoidal",
-            case.GEAR: "gear",
-        }
-        bench = StrongArmBench(
-            dut,
-            condition,
-            period,
-            value_in(requirements.load, "F"),
-            max_step_s=period / (case.steps_per_period or 400),
-            method=methods[case.integration],
+        requests = bench_calls.call(found, block, "test_systematic_offset", condition)
+        threshold = bench_calls.parameters_of(requests, DecisionThresholdParameters)
+        # The spec's step, a 400th of the clock's period, which the
+        # requirements give, unless the case refines it.
+        period = value_in(strongarm_parameters.requirements(pdk.name).clock_period, "s")
+        result.max_step_s = period / (case.steps_per_period or 400)
+        if case.steps_per_period:
+            threshold.max_step.CopyFrom(Quantity(value=result.max_step_s, unit="s"))
+        threshold.gear = case.integration == case.GEAR
+        bracket = bench_calls.measured(
+            DecisionThreshold,
+            bench_calls.with_parameters(requests, threshold),
+            pdk,
+            DecisionThresholdResult,
         )
-        result.max_step_s = bench.max_step
-        threshold = bench.decision_threshold(common)
-        bracket = threshold.read(prepare(use(bench, threshold)))
         result.lower_v, result.upper_v = (
             value_in(bracket.lower, "V"),
             value_in(bracket.upper, "V"),
         )
         result.undecided = bracket.undecided
-        if case.trace_inputs_v:
-            differences = [case.trace_inputs_v[-1], *case.trace_inputs_v]
-            # The cycles' decisions, and their raw transient, from the data
-            # that the executor leaves on the bench as the cycles'.
-            call = bench.cycles(differences, common)
-            prepared = prepare(use(bench, call))
-            raw, rising = simulated(call.data(prepared), differences, bench.period)
-            cycles = call.read(prepared).cycles[1:]
-            for cycle, start in zip(cycles, rising[1:], strict=True):
-                window = (raw.x >= start) & (raw.x <= start + bench.period * 0.48)
-                times = raw.x[window]
-                trace = result.traces.add(
-                    input_v=value_in(cycle.input_difference, "V"),
-                    decision=cycle.decision,
-                )
-                trace.time_s.extend(map(float, times - start))
-                trace.outp_v.extend(map(float, np.real(raw.v("outp"))[window]))
-                trace.outn_v.extend(map(float, np.real(raw.v("outn"))[window]))
     except Exception as error:
         result.error = str(error)
     return result
@@ -175,7 +164,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("config", type=Path)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument(
+        "--spec",
+        required=True,
+        help="the block's spec of data, by its path in the runfiles, which the BUILD gives",
+    )
     args = parser.parse_args()
+    found = data_spec.found_of(args.spec)
     root = Path(os.environ.get("BUILD_WORKING_DIRECTORY", "."))
     config = text_format.Parse(
         (root / args.config).read_text(), characterize_pb2.Characterization()
@@ -186,7 +181,7 @@ def main() -> None:
         pdk=sweep.pdk, sweep_report=str(source)
     )
     for case in config.cases:
-        measured = characterize(sweep, source.parent, case)
+        measured = characterize(found, sweep, source.parent, case)
         report.results.add().CopyFrom(measured)
         (root / args.out).write_text(text_format.MessageToString(report))
         print(

@@ -4,9 +4,9 @@ spec as data (ledare/tests/data_spec_test): its types made of their modules
 and refused where a module or a description doesn't give them; its report,
 of every test or of those that a sweep names, recorded as a check's; an
 unknown test refused; and a test's calls answered one by one, as it
-measures them or with their parameters changed, but a search's, each
-session held to what ngspice read back of each finger's stress, of the
-inverter's netlist as an extraction gives it. The OTA's
+measures them or with their parameters changed, a search's through its
+advances, each session held to what ngspice read back of each finger's
+stress, of the inverter's netlist as an extraction gives it. The OTA's
 sweep runs its specs of data so (blocks/ota/ota_sweep_data_test.py), and
 the current DAC's tests run its bench's instances so
 (blocks/current_dac/current_dac_bench_test.py)."""
@@ -76,12 +76,13 @@ class _Noting(OperatingPoint):
 
 
 class _Searching:
-    """An operating point planned as a search's first stage, of which the
-    runner alone makes the advances."""
+    """An operating point found in two stages, a search's: its plan's of
+    its parameters, then its advance's of them and y's voltage, each its
+    state, and its result the last stage's, of y's voltage."""
 
     parameters = OperatingPointParameters
     result = OperatingPointResult
-    max_stages = 2
+    max_stages = 3
 
     def plan(
         self,
@@ -100,8 +101,17 @@ class _Searching:
         fixture: Fixture,
         condition: Condition,
         results: Results,
-    ) -> Done:
-        return Done(state=parameters)
+    ) -> Step | Done:
+        state = cast(OperatingPointParameters, results.state)
+        if state.voltages:
+            return Done(state=state)
+        widened = OperatingPointParameters()
+        widened.CopyFrom(state)
+        widened.voltages.append(Net(name="y"))
+        return Step(
+            simulations=(OperatingPoint().plan(widened, fixture, condition),),
+            state=widened,
+        )
 
     def extract(
         self,
@@ -109,7 +119,21 @@ class _Searching:
         fixture: Fixture,
         results: Results,
     ) -> OperatingPointResult:
-        return OperatingPoint().extract(parameters, fixture, results)
+        state = cast(OperatingPointParameters, results.state)
+        return OperatingPoint().extract(state, fixture, results)
+
+
+class _Stuck(_Searching):
+    """A search whose advance fails."""
+
+    def advance(
+        self,
+        parameters: OperatingPointParameters,
+        fixture: Fixture,
+        condition: Condition,
+        results: Results,
+    ) -> Step | Done:
+        raise ValueError("the search found nothing")
 
 
 def _runfile(path: str) -> Path:
@@ -304,11 +328,17 @@ class DataRunTest(unittest.TestCase):
         changed.requests[0].parameters.CopyFrom(pack(parameters))
         refused = data_run.answered_alone(OperatingPoint, changed, self.pdk)
         self.assertIn("none", refused[request.id].error)
-        # A search's first stage, whose advances only the runner makes.
-        with self.assertRaisesRegex(
-            ValueError, r"plans a search's first stage, .*run its test"
-        ):
-            data_run.answered_alone(_Searching, requests, self.pdk)
+        # A search, through its advances, extracted from its last stage's
+        # results and its end's state, y's voltage, which its first stage
+        # didn't save; and the error of an advance that fails.
+        searched = unpack(
+            data_run.answered_alone(_Searching, requests, self.pdk)[request.id].result,
+            OperatingPointResult,
+        )
+        self.assertEqual(list(searched.voltages), ["y"])
+        self.assertEqual(voltages["y"], searched.voltages["y"])
+        stuck = data_run.answered_alone(_Stuck, requests, self.pdk)[request.id]
+        self.assertIn("the search found nothing", stuck.error)
 
     def test_a_call_answered_alone_is_held_to_what_ngspice_read_back(self) -> None:
         """Of the extracted inverter, whose finger takes Ledare's estimate

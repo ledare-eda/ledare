@@ -593,6 +593,9 @@ pub struct Reading {
     pub keyed: Option<(String, String)>,
     pub number: bool,
     pub crossed: Option<Crossed>,
+    /// Whether it reads a bool, a condition, which only an expectation that
+    /// holds conditions true reads (`read_condition`); its unit is none.
+    pub condition: bool,
 }
 
 /// The collection that a path reads across, every element's figure, which
@@ -678,6 +681,45 @@ pub fn read_path(
     path: &[String],
     cross: Across,
 ) -> Result<Reading, String> {
+    walk_path(pool, message, of, path, cross, false)
+}
+
+/// The collection that `path`, a path to a bool of `message`, which `of`
+/// names, reads across, where `cross` allows it to and it does, as
+/// `read_path` walks a path: a condition, or every element's, which an
+/// expectation holds true (the Python's `expect_true`); or why it reads
+/// none, a figure that isn't a bool among them.
+pub fn read_condition(
+    pool: &DescriptorPool,
+    message: &str,
+    of: &str,
+    path: &[String],
+    cross: Across,
+) -> Result<Option<Crossed>, String> {
+    let reading = walk_path(pool, message, of, path, cross, true)?;
+    if !reading.condition {
+        let named = std::iter::once(of.to_string())
+            .chain(path.iter().cloned())
+            .collect::<Vec<_>>();
+        return Err(format!(
+            "{} is a figure in {}, not a bool, a condition, which is_true holds true",
+            crate::expression::shown(&named),
+            if reading.number { "1" } else { &reading.unit }
+        ));
+    }
+    Ok(reading.crossed)
+}
+
+/// `read_path`'s walk, which reads a bool too where `conditions` says
+/// (`read_condition`).
+fn walk_path(
+    pool: &DescriptorPool,
+    message: &str,
+    of: &str,
+    path: &[String],
+    cross: Across,
+    conditions: bool,
+) -> Result<Reading, String> {
     let mut descriptor = pool
         .message_by_name(message)
         .expect("a schema's messages are its pool's");
@@ -747,6 +789,7 @@ pub fn read_path(
                 keyed,
                 number: false,
                 crossed,
+                condition: false,
             })
         };
         // What a part after a figure is refused as.
@@ -781,6 +824,7 @@ pub fn read_path(
                     keyed: None,
                     number: true,
                     crossed,
+                    condition: false,
                 });
             }
             FieldType::QuantityMap(dimension) => {
@@ -878,6 +922,16 @@ pub fn read_path(
                     .message_by_name(&name)
                     .expect("a message field's message is its pool's");
                 rest = after;
+            }
+            FieldType::Bool if conditions => {
+                ends(&named, "a bool", after)?;
+                return Ok(Reading {
+                    unit: String::new(),
+                    keyed: None,
+                    number: false,
+                    crossed,
+                    condition: true,
+                });
             }
             FieldType::Bool => {
                 return Err(format!("{named} is a bool, which an expression can't read"));

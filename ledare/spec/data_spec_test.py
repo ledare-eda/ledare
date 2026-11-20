@@ -141,6 +141,25 @@ def _pulsed(dut: Block, condition: Condition) -> Block:
     return netlist.build("testbench", [ground(GROUND)])
 
 
+def _stepped(dut: Block, condition: Condition) -> Block:
+    """The inverter, its input stepped from ground to the supply at 2.5 ns
+    over 20 ps, as `stepped` draws it, parts.py's (time, value) points."""
+    edge = 20e-12
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("DUT", dut, a="a", y="y", vdd="vdd", vss=GROUND)
+    netlist.add("VDD", parts.vsource(condition.vdd), p="vdd", n=GROUND)
+    netlist.add(
+        "VA",
+        parts.vsource(
+            0,
+            transient=[(0.0, 0.0), (2.5e-9, 0.0), (2.5e-9 + edge, condition.vdd)],
+        ),
+        p="a",
+        n=GROUND,
+    )
+    return netlist.build("testbench", [ground(GROUND)])
+
+
 def _chain(gate: Block) -> Block:
     """Four copies of `gate`, each one's output the next one's input, a
     module of its own, as `Netlist.build` builds one."""
@@ -224,7 +243,7 @@ class DataSpecTest(unittest.TestCase):
         self.assertEqual(state.name, "midway")
         self.assertEqual(
             [(a.name, a.steered) for a in activities(made)],
-            [("cycling", ()), ("driven", ()), ("rising", ("a",))],
+            [("cycling", ()), ("driven", ()), ("rising", ("a",)), ("stepping", ())],
         )
         self.assertEqual(
             (
@@ -267,7 +286,7 @@ class DataSpecTest(unittest.TestCase):
 
     def test_an_activity_is_its_testbench_and_its_times(self) -> None:
         spec = _spec(self.pdk)
-        cycling, driven, rising = activities(type(spec))
+        cycling, driven, rising, stepping = activities(type(spec))
         period = rising.activity(spec, self.condition)
         self.assertEqual(
             period.testbench.package,
@@ -299,6 +318,14 @@ class DataSpecTest(unittest.TestCase):
             python = _pulsed(spec.dut, condition)
             self.assertEqual(cycled.package, python.package)
             self.assertEqual(fixture_proto(cycled), fixture_proto(python))
+        # A source's piecewise linear waveform, its points' times in s, the
+        # testbench to the byte that parts.py makes of (time, value) points,
+        # at the condition that the check asks for.
+        for condition in (self.condition, hot):
+            stepped = stepping.activity(spec, condition).testbench
+            python = _stepped(spec.dut, condition)
+            self.assertEqual(stepped.package, python.package)
+            self.assertEqual(fixture_proto(stepped), fixture_proto(python))
         # A driver, its chain of copies of the block the module that
         # `Netlist.build` makes of them, to the byte, each copy the
         # instance's own block, as the block under test is.

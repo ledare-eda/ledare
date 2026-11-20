@@ -384,18 +384,38 @@ needed between stages; changing fields on `self` cannot carry workflow state.
 least one simulation. An early `Done` produces no later solver requests, and
 requesting more than `max_stages` is an error.
 
-The [StrongARM bench](../blocks/strongarm/strongarm_bench.py) demonstrates both
-forms: `decision_threshold` performs a coarse and a result-centred fine scan,
-while `regeneration_offset` performs one coarse scan and up to three centring
-scans with the existing early-stop rule. Their state messages are in
-[measurements.proto](../blocks/strongarm/measurements.proto), and hold the
-searches' progress alone. Each `advance` reads its cycles as a reader does,
+The [double tail's bench](../blocks/double_tail/double_tail_bench.py)
+demonstrates it: `regeneration_offset` performs one coarse scan and up to three
+centring scans, and is done early once a stage finds the offset within 50 µV of
+its middle:
+
+```python
+def _advance_regeneration(
+    self, data: MeasurementData, common_mode: float, period: float, supply: float
+) -> Step | Done:
+    """From the stage that `data` holds, read by the clock's `period`
+    and the `supply`: done if it centred, or after `_CENTRINGS`
+    centrings, else a stage `_STEP` either way about what it found."""
+    state = data.state_as(RegenerationState)
+    found, middle = _regeneration(
+        data, state.centre_v, state.step_v, period, supply
+    )
+    if state.refinements == _CENTRINGS or (
+        state.refinements > 0 and abs(found - middle) <= _CENTRED
+    ):
+        return Done(state=RegenerationState(offset_v=found))
+    return self._regeneration_step(common_mode, found, _STEP, state.refinements + 1)
+```
+
+Its state message is in
+[measurements.proto](../blocks/double_tail/measurements.proto), and holds the
+search's progress alone. Its `advance` reads its cycles as a reader does,
 through functions of its data, its state and its measurement's parameters, the
 clock's period and the supply, which the bench's call builders bind, and plans
 its next stage from the bench's fixture, as a preparation does
 ([decisions/specs.md](decisions/specs.md), "A bench holds its fixtures, its
-preparations and its readers apart, ..."). Their specs declare them, and receive
-their results, as any other measurement.
+preparations and its readers apart, ..."). Its spec declares it, and receives
+its result, as any other measurement.
 
 ## Bazel ownership and caching
 

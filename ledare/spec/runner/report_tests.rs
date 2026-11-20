@@ -163,13 +163,18 @@ fn result_without(
                                 Field::Message(message(
                                     pool,
                                     "ledare.runner_test.ProbeStep",
-                                    vec![(
-                                        "settling",
-                                        Field::List(vec![
-                                            quantity(pool, n * gain * 1e-9, "s"),
-                                            quantity(pool, n * gain * 2e-9, "s"),
-                                        ]),
-                                    )],
+                                    vec![
+                                        (
+                                            "settling",
+                                            Field::List(vec![
+                                                quantity(pool, n * gain * 1e-9, "s"),
+                                                quantity(pool, n * gain * 2e-9, "s"),
+                                            ]),
+                                        ),
+                                        // The first step settled, the
+                                        // second not.
+                                        ("settled", Field::Bool(*n < 1.5)),
+                                    ],
                                 ))
                             })
                             .collect(),
@@ -624,6 +629,56 @@ fn each_and_every_read_across_a_collection_by_its_keys_in_its_order() {
         .expect("the measurement");
     assert_eq!((error.value, error.unit.as_str()), (9.0, "V"));
     assert_eq!((error.every.key.as_str(), error.every.count), ("2", 2));
+}
+
+#[test]
+fn is_true_records_its_conditions_as_expect_true_does() {
+    // As spec.py's `expect_true` records them through the expectation
+    // core's `functional`: each condition 1 or 0, of no unit, held to at
+    // least 1; of every(...), the first that is false, by its key, and
+    // how many it held, or the first where none is.
+    let pool = pool();
+    let report = |expectation: &str| {
+        simple_report(
+            &TESTS.replace(
+                r#"at_least(gain.gain, q("2 V/V"), label = "gain"),"#,
+                expectation,
+            ),
+            &extracted(&pool, &gains()),
+        )
+    };
+    for (expectation, (value, passed, key, count)) in [
+        (
+            r#"is_true(every(gain.steps.settled), label = "settled"),"#,
+            (0.0, false, "1", 2),
+        ),
+        (
+            r#"is_true(every(gain.steps[:1].settled), label = "settled"),"#,
+            (1.0, true, "0", 1),
+        ),
+        (
+            r#"is_true(gain.steps[0].settled, label = "settled"),"#,
+            (1.0, true, "", 0),
+        ),
+    ] {
+        let found = report(expectation);
+        let settled = found
+            .measurements
+            .iter()
+            .find(|m| m.label == "settled")
+            .unwrap_or_else(|| panic!("{expectation}: {found:?}"));
+        assert_eq!(
+            (
+                settled.value,
+                settled.unit.as_str(),
+                settled.passed,
+                settled.every.key.as_str(),
+                settled.every.count
+            ),
+            (value, "", passed, key, count),
+            "{expectation}"
+        );
+    }
 }
 
 #[test]
