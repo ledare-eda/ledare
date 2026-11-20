@@ -1,0 +1,135 @@
+period = 1 / r().switching_frequency
+edge = 0.01 * period
+dead = r().dead_time
+high = r().duty_cycle * period
+low = period - high - 2 * edge - 2 * dead
+pg_falls = dead
+pg_rises = pg_falls + high
+ng_rises = pg_rises + edge + dead
+ng_falls = ng_rises + low
+
+conducting = fixture(
+    parameters = {"gate": "V"},
+    drawing = r"""
+   [vdd]     [pg]      [ng]      [lx]
+     |         |         |         |
+     p         p         p         p
+    VDD       VPG       VNG       LOAD
+     n         n         n         n
+     |         |         |         |
+   [vss]     [vss]     [vss]     [vss]
+
+      DUT([pg] [ng] [lx] [vdd] [vss])
+""",
+    ground = "vss",
+    elements = {
+        "VDD": vsource(condition().vdd),
+        "VPG": vsource(gate),
+        "VNG": vsource(gate),
+        "DUT": dut(),
+        "LOAD": isource(
+            r().load_current,
+            doc = "The load's current, drawn out of lx as the inductor draws it.",
+        ),
+    },
+    doc = """
+        One switch held on, the other off, both gates at gate: the high side at ground, through MP
+        from vdd, or the low side at the supply, through MN from vss, which then holds lx below it.
+    """,
+)
+
+converter = fixture(
+    drawing = r"""
+   [vdd]     [pg]      [ng]      [lx]      [lxl]     [out]     [out]
+     |         |         |         |         |         |         |
+     p         p         p         p         a         a         a
+    VDD       VPG       VNG        VL        L         C         R
+     n         n         n         n         b         b         b
+     |         |         |         |         |         |         |
+   [vss]     [vss]     [vss]     [lxl]     [out]     [vss]     [vss]
+
+      DUT([pg] [ng] [lx] [vdd] [vss])
+""",
+    ground = "vss",
+    elements = {
+        "VDD": vsource(condition().vdd),
+        "VPG": vsource(
+            condition().vdd,
+            transient = pulse(
+                condition().vdd,
+                q("0 V"),
+                delay = pg_falls,
+                rise = edge,
+                fall = edge,
+                width = high - edge,
+                period = period,
+            ),
+            doc = "pg: high, MP off; low from its fall to its rise, MP on.",
+        ),
+        "VNG": vsource(
+            q("0 V"),
+            transient = pulse(
+                q("0 V"),
+                condition().vdd,
+                delay = ng_rises,
+                rise = edge,
+                fall = edge,
+                width = low - edge,
+                period = period,
+            ),
+            doc = "ng: low, MN off; high from its rise to its fall, MN on.",
+        ),
+        "DUT": dut(),
+        "VL": vsource(q("0 V"), doc = "The meter of the inductor's current."),
+        "L": inductor(r().inductor),
+        "C": capacitor(r().output_capacitor),
+        "R": resistor(
+            r().duty_cycle * condition().vdd / r().load_current,
+            doc = """
+                The load, which draws the load's current at the output that the duty cycle sets.
+            """,
+        ),
+    },
+    doc = """
+        The converter around the stage: its gates driven apart, with the dead times between them,
+        and lx into the inductor, through a meter of its current, then the output capacitor and the
+        load. Both switches are off at the start, the inductor without current.
+    """,
+)
+
+bench(
+    measurements = {
+        "high_side_drop": operating_point(
+            testbench(conducting, gate = q("0 V")),
+            voltages = ["lx"],
+            doc = "lx with MP on, the high side, which the spec takes below the supply.",
+        ),
+        "low_side_drop": operating_point(
+            testbench(conducting, gate = condition().vdd),
+            voltages = ["lx"],
+            doc = "lx with MN on, the low side, which the spec takes below ground.",
+        ),
+        "switching": converter_period(
+            converter,
+            supply = "VDD",
+            high_gate = "VPG",
+            low_gate = "VNG",
+            meter = "VL",
+            lx = "lx",
+            supply_voltage = condition().vdd,
+            period = period,
+            periods = 12,
+            step = edge,
+            max_step = edge,
+            high_gate_falls = pg_falls,
+            high_gate_rises = pg_rises,
+            low_gate_rises = ng_rises,
+            low_gate_falls = ng_falls,
+            doc = """
+                The converter's last of 12 periods from the initial operating point, both switches
+                off and the inductor without current, at time steps of an edge, which is periodic:
+                the output filter settles with a time constant of about one period.
+            """,
+        ),
+    },
+)

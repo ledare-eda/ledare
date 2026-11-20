@@ -748,6 +748,102 @@ fn a_sources_pulse_is_built_as_parts_py_makes_one() {
     assert_ne!(package.top, follower(&at).testbench.top);
 }
 
+/// The follower's testbench at nominal, its input VIN a source of 0 V
+/// whose transient is the pulse whose keywords `times` writes after its
+/// levels, its delay first.
+fn pulsed(times: &str) -> Result<protocol::Fixture, String> {
+    let pool = pool();
+    let messages = messages(&pool);
+    let given = r#""VIN": vsource(condition().vdd / 2, ac = q("1 V")),"#;
+    assert!(BENCH.contains(given));
+    let pulsed = format!(
+        r#""VIN": vsource(q("0 V"), transient = pulse(q("0 V"), condition().vdd, delay = q("1e-9 s"), {times})),"#
+    );
+    let bench = read_bench(&BENCH.replace(given, &pulsed)).expect("the bench reads");
+    let at = condition("tt", 0.9);
+    let none = BTreeMap::new();
+    let formulas = no_formulas();
+    let values = Values::new(&formulas, "test.bench");
+    let scope = Scope {
+        messages: &messages,
+        condition: &at,
+        vdd: at.vdd(&pdk()).expect("a supply"),
+        local: &none,
+        formulas: &values,
+        block: None,
+    };
+    built(&bench.fixtures[0], &scope, &dut(), "test.bench")
+}
+
+#[test]
+fn a_pulse_whose_times_ngspice_would_replace_is_refused() {
+    // Its times as they evaluate where its fixture is built, at its
+    // condition: a width that a formula leaves negative, as the buck
+    // stage's low side's of a duty cycle that leaves its gate less than an
+    // edge, which ngspice would replace with the transient's stop, or of
+    // 0, a pulse that never holds its level; and a rise, a fall or a
+    // period that isn't positive, which it would replace with its time
+    // step or the stop.
+    let refused = |times: &str| pulsed(times).expect_err("the pulse is refused");
+    let whole = |rise: &str, fall: &str, width: &str, period: &str| {
+        format!("rise = {rise}, fall = {fall}, width = {width}, period = {period}")
+    };
+    let ps = |picoseconds: &str| format!(r#"q("{picoseconds} ps")"#);
+    assert!(pulsed(&whole(&ps("100"), &ps("100"), &ps("400"), &ps("1000"))).is_ok());
+    assert_eq!(
+        refused(&whole(
+            &ps("100"),
+            &ps("100"),
+            &format!("{} - {}", ps("100"), ps("100")),
+            &ps("1000")
+        )),
+        "test.bench: follower's VIN's pulse's width is 0e0 s, a pulse that never holds its pulsed level: a pulse's rise, fall, width and period are each more than 0 s"
+    );
+    let negative = refused(&whole(
+        &ps("100"),
+        &ps("100"),
+        &format!("{} - {}", ps("100"), ps("125")),
+        &ps("1000"),
+    ));
+    assert!(
+        negative.starts_with("test.bench: follower's VIN's pulse's width is -"),
+        "{negative}"
+    );
+    assert!(
+        negative.ends_with(" s, which ngspice would replace with the transient's stop: a pulse's rise, fall, width and period are each more than 0 s"),
+        "{negative}"
+    );
+    for (times, keyword, replaced) in [
+        (
+            whole(&ps("0"), &ps("100"), &ps("400"), &ps("1000")),
+            "rise",
+            "its time step",
+        ),
+        (
+            whole(&ps("100"), &ps("-1"), &ps("400"), &ps("1000")),
+            "fall",
+            "its time step",
+        ),
+        (
+            whole(&ps("100"), &ps("100"), &ps("400"), &ps("0")),
+            "period",
+            "the transient's stop",
+        ),
+    ] {
+        let why = refused(&times);
+        assert!(
+            why.starts_with(&format!(
+                "test.bench: follower's VIN's pulse's {keyword} is "
+            )),
+            "{why}"
+        );
+        assert!(
+            why.contains(&format!("which ngspice would replace with {replaced}")),
+            "{why}"
+        );
+    }
+}
+
 #[test]
 fn a_sources_ac_phase_reaches_its_value_in_degrees() {
     // As circuit.proto's SourceValue holds it, of a quantity of an angle in

@@ -13,16 +13,25 @@ and rings it.
 - `buck_stage.schi`: the schematic, `MP` from `vdd` to `lx`, its gate `pg`, its
   bulk `vdd`, and `MN` from `lx` to `vss`, its gate `ng`, its bulk `vss`, with
   the statement of MN's drain (`forward_biased`).
-- `buck_stage_bench.py`: each switch's drop at the load's current, the switch on
-  (an operating point); and the converter around the stage, its inductor, output
-  capacitor and load, switching (a transient): how far `lx` falls below `vss`,
-  and the energy that a period loses. Its fixtures, the switch on and the
-  converter, its preparations and its readers stand apart, as
-  `docs/decisions/specs.md` ("A bench holds its fixtures, its preparations and
-  its readers apart, ...") asks.
-- `buck_stage_spec.py`: the drops over corners, temperatures and supplies, the
-  converter's last period over corners, the extreme temperatures and supplies,
-  and the cell's area.
+- `buck_stage.bench`: the bench as data
+  ([bench_format.md](../../docs/bench_format.md)): each switch's drop at the
+  load's current, the switch on, the other off (an OperatingPoint of `lx`); and
+  the converter around the stage, its inductor, output capacitor and load,
+  switching (its own ConverterPeriod, below): how far `lx` falls below `vss`,
+  and the energy that a period loses. Its formulas time the gates' edges from
+  the requirements, and its fixtures, `conducting` and `converter`, are drawn.
+- `buck_stage.spec`: the spec as data: the drops over corners, temperatures and
+  supplies, the converter's last period over corners, the extreme temperatures
+  and supplies, and the cell's area; and its activity, the converter switching.
+  `buck_stage_format_test.rs` holds both files to their canonical text and
+  checks them against the block's messages, its types and its ports.
+- `converter_period.py`, its schemas in `converter_period.proto`:
+  ConverterPeriod, the stage's own measurement type, the converter's last period
+  of a transient from both switches off and the inductor without current: how
+  far `lx` falls below `vss` and rises above the supply, the energy that the
+  period loses, and the inductor's average and least currents and its drift from
+  the period before. `converter_period_test.py` runs it on an ideal converter
+  whose figures its circuit gives.
 - `buck_stage.stk`: the layout's stick diagram, MP's fingers in two rows either
   side of the tap of their n-well, as the power switch's, and MN's in a row in a
   guard ring of the substrate's taps, on gf180mcuD in a second ring of n-well
@@ -65,8 +74,8 @@ The gates' edges are ideal, a hundredth of a period (2.5 ns), as no use states
 what drives them, as the comparators' clocks are. The converter's transient
 starts from both switches off and the inductor without current and runs 12
 periods: the filter settles with a time constant of about 1.2 periods, and the
-spec reads the last. The spec holds the bench's premises in it
-(`test_switching`):
+spec reads the last. The spec holds the bench's premises in it (its test
+`switching`):
 
 - the inductor's average current is within a tenth of the load's
   (`inductor_current`), as the stage's drops and the diode's in the dead times
@@ -94,7 +103,7 @@ lose at most 4 % of the output's power. `lx`'s undershoot is between 0 and 1 V:
 that it falls below `vss` is what the statement says, and 1 V a check that the
 diode clamps it. The energy's and the area's limits are what the stage took when
 they were set, with a quarter more, as no use gives them. The drops' limits hold
-a PDK's guideline on a supply's wiring too (`holds=SUPPLY_WIRING`), as the
+a PDK's guideline on a supply's wiring too (`holds = "SUPPLY_WIRING"`), as the
 extracted wiring's drop from pin to pin is in them after layout.
 
 The spec declares no DC state: the use never holds either switch on, as a

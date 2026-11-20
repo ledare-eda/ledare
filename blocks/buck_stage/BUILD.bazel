@@ -1,7 +1,11 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//blocks:voltages.bzl", "excursions")
-load("//ledare:ledare.bzl", "ledare_block")
+load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
 
 package(default_visibility = ["//blocks:users"])
 
@@ -18,6 +22,119 @@ proto_library(
 py_proto_library(
     name = "buck_stage_py_pb2",
     deps = [":buck_stage_proto"],
+)
+
+# The stage's own measurement type, the converter's last period and what it
+# does to the stage (converter_period.py).
+proto_library(
+    name = "converter_period_proto",
+    srcs = ["converter_period.proto"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/spec/measurements:roles_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "converter_period",
+    src = "converter_period.py",
+    parameters = ":converter_period_proto",
+    result = ":converter_period_proto",
+    deps = [
+        "//ledare:analysis",
+        "//ledare/quantity",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "@pypi//numpy",
+    ],
+)
+
+# ConverterPeriod run as its program, planning and extracting, on an ideal
+# converter simulated with gf180mcuD's models, whose sections each deck
+# includes: one instance, two program runs and a transient of 12 periods,
+# and two plans refused.
+py_test(
+    name = "converter_period_test",
+    size = "small",
+    srcs = ["converter_period_test.py"],
+    data = [":converter_period_program"],
+    deps = [
+        ":converter_period_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:harness_library",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/spec/measurements:roles_py_pb2",
+    ],
+)
+
+# The stage's bench and spec as data (docs/bench_format.md), which the
+# runner checks it against (ledare/spec/runner): OperatingPoints of each
+# switch on, the other off, the load's current drawn out of lx, and its own
+# ConverterPeriod of the converter around it, whose transient is its
+# activity's too.
+_SPEC_OF_DATA = spec_of_data(
+    bench = "buck_stage.bench",
+    descriptors = ":buck_stage_format_descriptors",
+    parameters_type = "blocks.buck_stage.BuckStageParameters",
+    requirements_type = "blocks.buck_stage.BuckStageRequirements",
+    spec = "buck_stage.spec",
+    types = [
+        ":converter_period",
+        "//ledare/spec/measurements:operating_point",
+    ],
+)
+
+# The descriptors of the stage's messages and the condition's.
+descriptor_set(
+    name = "buck_stage_format_descriptors",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":buck_stage_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# Its bench and spec read and checked against those descriptors, its
+# types' descriptions and the ports of its schematic, each its canonical
+# text, and what the port holds refused where it would fail.
+rust_test(
+    name = "buck_stage_format_test",
+    size = "small",
+    srcs = ["buck_stage_format_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "buck_stage.bench",
+        "buck_stage.spec",
+        ":buck_stage_format_descriptors",
+        ":buck_stage_gf180mcuD_schematic_circuit.binpb",
+        ":converter_period_description",
+        "//ledare/spec/measurements:operating_point_description",
+    ],
+    env = {
+        "BENCH": "$(rlocationpath buck_stage.bench)",
+        "CIRCUIT": "$(rlocationpath :buck_stage_gf180mcuD_schematic_circuit.binpb)",
+        "CONVERTER_PERIOD": "$(rlocationpath :converter_period_description)",
+        "DESCRIPTORS": "$(rlocationpath :buck_stage_format_descriptors)",
+        "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements:operating_point_description)",
+        "SPEC": "$(rlocationpath buck_stage.spec)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 _PARAMETERS_FILES = {
@@ -72,10 +189,7 @@ _RING_ROOM = {
 
 ledare_block(
     name = "buck_stage",
-    srcs = [
-        "buck_stage_bench.py",
-        "buck_stage_spec.py",
-    ],
+    srcs = [],
     guideline_declines = {"gf180mcuD": {"guard_rings": _RING_ROOM}},
     known_violations = {
         pdk: {"voltages": voltages}
@@ -89,7 +203,7 @@ ledare_block(
         "sky130A": "requirements/sky130A.txtpb",
     },
     schematic = "buck_stage.schi",
-    spec = "buck_stage_spec:BuckStageSpec",
+    spec = _SPEC_OF_DATA,
     deps = [
         ":buck_stage_py_pb2",
         "//ledare/quantity",

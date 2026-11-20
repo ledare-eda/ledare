@@ -1,0 +1,67 @@
+// The schemas of the buck stage's measurement type ConverterPeriod
+// (converter_period.py).
+
+syntax = "proto3";
+
+package blocks.buck_stage;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/spec/measurements/roles.proto";
+
+// Of a fixture of a buck converter around its stage, whose gates' sources
+// drive them apart with pulses of `period`, from both switches off and
+// the inductor without current, and whose inductor a source of 0 V meters.
+message ConverterPeriodParameters {
+  // The supply, whose current into the circuit the stage draws.
+  ledare.Source supply = 1;
+  // The sources that drive the high side's gate and the low side's, each
+  // standing for a driver that draws its gate's charge from the supply.
+  ledare.Source high_gate = 2;
+  ledare.Source low_gate = 3;
+  // The source of 0 V through which lx drives the inductor, whose current
+  // is the inductor's.
+  ledare.Source meter = 4;
+  // The stage's output, which drives the inductor.
+  ledare.Net lx = 5;
+  // The supply's voltage, at which the supply and the gates' drivers give
+  // their charges.
+  ledare.Quantity supply_voltage = 6 [(ledare.dimension) = "V"];
+  // The converter's period, and how many of them the transient runs, the
+  // last of which it reads, at its time step and its most step.
+  ledare.Quantity period = 7 [(ledare.dimension) = "s"];
+  int32 periods = 8;
+  ledare.Quantity step = 9 [(ledare.dimension) = "s"];
+  ledare.Quantity max_step = 10 [(ledare.dimension) = "s"];
+  // Where each gate's driver pulls its gate up in a period, from its
+  // start: the high side's gate up from `high_gate_rises` to the next
+  // period's `high_gate_falls`, and the low side's from `low_gate_rises`
+  // to `low_gate_falls`, each from the start of its rising edge to the
+  // start of its falling one.
+  ledare.Quantity high_gate_falls = 11 [(ledare.dimension) = "s"];
+  ledare.Quantity high_gate_rises = 12 [(ledare.dimension) = "s"];
+  ledare.Quantity low_gate_rises = 13 [(ledare.dimension) = "s"];
+  ledare.Quantity low_gate_falls = 14 [(ledare.dimension) = "s"];
+}
+
+// The converter's last period, and what it does to the stage.
+message ConverterPeriodResult {
+  // How far lx falls below vss: the body diode's drop at the inductor's
+  // current, in the dead times.
+  ledare.Quantity undershoot = 1 [(ledare.dimension) = "V"];
+  // How far lx rises above the supply, or how far below it it stays,
+  // negative: where the high side's drain junction stands.
+  ledare.Quantity rise_above_supply = 2 [(ledare.dimension) = "V"];
+  // The energy that the period loses: what the supply and the gates'
+  // drivers give the stage, less what it passes on to the inductor.
+  ledare.Quantity energy = 3 [(ledare.dimension) = "J"];
+  // The inductor's average current over the period: the load's, once the
+  // converter has settled.
+  ledare.Quantity inductor_current = 4 [(ledare.dimension) = "A"];
+  // The inductor's least current over the period: above 0 where the
+  // converter conducts continuously, its current never reversing.
+  ledare.Quantity inductor_minimum = 5 [(ledare.dimension) = "A"];
+  // How far the inductor's average current over the period differs from
+  // its average over the period before, as a fraction of it: how far the
+  // converter is from its periodic state.
+  ledare.Quantity inductor_drift = 6 [(ledare.dimension) = "1"];
+}

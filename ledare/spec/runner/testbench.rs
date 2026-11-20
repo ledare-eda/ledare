@@ -12,7 +12,8 @@
 //! `testbench_` and the first twelve hexadecimal digits of the hash of its
 //! content, as `canonical.module_hash` takes it, in a package with the
 //! block's modules, canonical as `canonical.canonicalize` makes it; and
-//! valid, as `Netlist.build` validates one (`problems`).
+//! valid, as `Netlist.build` validates one (`problems`), its pulses' times
+//! what ngspice simulates as they are written (`pulse_times_hold`).
 
 use buffa::{EnumValue, Message, MessageField};
 use circuit_rust_proto::ledare::{
@@ -198,6 +199,9 @@ pub fn built(
                             *time = value(expression, "s", &format!("pulse's {keyword}"))?;
                         }
                         let [delay_s, rise_s, fall_s, width_s, period_s] = times;
+                        pulse_times_hold(rise_s, fall_s, width_s, period_s).map_err(|why| {
+                            format!("{file}: {name}'s {}'s pulse's {why}", element.name)
+                        })?;
                         given.transient = Some(source_value::Transient::Pulse(Box::new(Pulse {
                             initial: value(initial, unit, "pulse's initial level")?,
                             pulsed: value(pulsed, unit, "pulse's pulsed level")?,
@@ -319,6 +323,36 @@ pub fn built(
     })
 }
 
+/// Whether a pulse's times, in s, are what ngspice simulates as they are
+/// written, or why not: each of its rise, its fall and its period more
+/// than 0, as ngspice replaces one that isn't with its time step or the
+/// transient's stop, which would drive another waveform than the bench
+/// states, and its width more than 0, as ngspice replaces a negative one
+/// with the stop and a width of 0 never holds the pulsed level
+/// (decisions/specs.md, "A source's waveform in a transient that its
+/// bench fixes is its fixture's, ..."). Its delay ngspice takes as it is.
+fn pulse_times_hold(rise_s: f64, fall_s: f64, width_s: f64, period_s: f64) -> Result<(), String> {
+    for (keyword, time, replaced) in [
+        ("rise", rise_s, "its time step"),
+        ("fall", fall_s, "its time step"),
+        ("width", width_s, "the transient's stop"),
+        ("period", period_s, "the transient's stop"),
+    ] {
+        if time > 0.0 {
+            continue;
+        }
+        let why = if keyword == "width" && time == 0.0 {
+            "a pulse that never holds its pulsed level".to_string()
+        } else {
+            format!("which ngspice would replace with {replaced}")
+        };
+        return Err(format!(
+            "{keyword} is {time:e} s, {why}: a pulse's rise, fall, width and period are each more than 0 s"
+        ));
+    }
+    Ok(())
+}
+
 /// Whether `name` is a device's or an instance's name that
 /// ledare/circuit/validate.py takes, an identifier that is also SPICE's:
 /// a letter or `_`, then letters, digits and `_`.
@@ -346,7 +380,8 @@ fn is_net(net: &str) -> bool {
 /// its passives' values, a resistance or an inductance that isn't positive
 /// and a negative capacitance. Its sources' waveforms are pulses, of which
 /// validate.py checks nothing, where it checks a piecewise linear one's
-/// times, and the block's modules were checked when their Python built
+/// times, and whose times `built` checks as it evaluates them
+/// (`pulse_times_hold`), and the block's modules were checked when their Python built
 /// them, as `Netlist.build` and extraction check them, so that its floating
 /// gates, its intents and its symmetry are checked; a testbench has none of
 /// its own.
