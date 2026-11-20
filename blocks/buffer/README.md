@@ -15,9 +15,12 @@ of the inverter declared here, with the buffer's load (see
 - `buffer.proto`: the parameters are the two inverters' own parameters
   (`InverterParameters`), which the build fills in from the children's targets,
   so the buffer has no parameter files.
-- `buffer.py`: the schematic, a drawing that places the two inverters with pin
-  lists, `X1([a] y [vdd] [vss])`: the bracketed pins are on the nets of their
-  names.
+- `buffer.schi`: the schematic, drawn
+  ([schematic_format.md](../../docs/schematic_format.md)), a drawing that places
+  the two inverters, `instance(child("first"))` and `instance(child("second"))`,
+  with pin lists, `X1([a] y [vdd] [vss])`: the bracketed pins are on the nets of
+  their names. The build writes `buffer.py` from it, whose `buffer` is the
+  generator that the layout imports.
 - `buffer_layout.py`: the layout places the inverters' layouts
   (`Layout.instance`), made from the sizes in the buffer's parameters, side by
   side, and joins their pins by net with wires across them (`Layout.connect`).
