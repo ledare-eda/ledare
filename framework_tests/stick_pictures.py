@@ -162,8 +162,8 @@ class Outside:
 class Asked:
     """What a layout asked of the lowering, its first request, what its
     draw set on it outside that request, and, of a block's layout, its
-    picture's expansion; None where no picture draws it, as none draws the
-    voltage divider's authored construction."""
+    picture's expansion; None where no picture draws it, which
+    stick_pictures_test refuses of every variant that it compares."""
 
     request: Request
     outside: Outside = Outside()
@@ -852,10 +852,3 @@ EXPECTED: tuple[Difference, ...] = (
         diagram=(r"net via of vss m2-m3 1 via from vss2\.rail vss_pair\.rail ×2",),
     ),
 )
-
-# The variants whose layout draws no picture, each with its reason: the
-# test holds that it expands none, so that one that starts to is
-# compared. None now: the voltage divider's authored variants were the
-# last, which became a block of their own, voltage_divider_procedural,
-# that no diagram is of (proposals/stick_blocks.md, Decided, 8).
-UNPICTURED: dict[tuple[str, str], str] = {}

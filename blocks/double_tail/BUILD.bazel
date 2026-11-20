@@ -546,8 +546,8 @@ _HOT_CARRIER_REASONS = {"sky130A": {
 # which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
 # why the block doesn't butt them there (blocks/butted_taps.bzl).
 _UNBUTTED = {
-    "M7": {"why": "its NMOS latch's row, M7 and M8 at its outer ends, butted, costs the cell no area, but leaves M5 and M6, the switches between them in that row, a finger each at a diffusion's end, which their matched group's dummies rule refuses, and turns the authored construction's routes, which at latch_p fingers*2 then take no axis-side feedback (proposals/done/pdk_rules.md, G3)"},
-    "M8": {"why": "its NMOS latch's row, M7 and M8 at its outer ends, butted, costs the cell no area, but leaves M5 and M6, the switches between them in that row, a finger each at a diffusion's end, which their matched group's dummies rule refuses, and turns the authored construction's routes, which at latch_p fingers*2 then take no axis-side feedback (proposals/done/pdk_rules.md, G3)"},
+    "M7": {"why": "its NMOS latch's row, M7 and M8 at its outer ends, butted, costs the cell no area, but leaves M5 and M6, the switches between them in that row, a finger each at a diffusion's end, which their matched group's dummies rule refuses, and turns the procedural layout's routes, which at latch_p fingers*2 then take no axis-side feedback (proposals/done/pdk_rules.md, G3)"},
+    "M8": {"why": "its NMOS latch's row, M7 and M8 at its outer ends, butted, costs the cell no area, but leaves M5 and M6, the switches between them in that row, a finger each at a diffusion's end, which their matched group's dummies rule refuses, and turns the procedural layout's routes, which at latch_p fingers*2 then take no axis-side feedback (proposals/done/pdk_rules.md, G3)"},
 }
 
 # What the SAR ADC states about its comparator

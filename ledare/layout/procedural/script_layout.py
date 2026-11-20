@@ -1,6 +1,6 @@
 """A block's procedural layout drawn: the drawing step's script mode, which
 the build's drawing action calls, and the two steps run in a tool's or a
-test's process (proposals/procedural_layouts.md, step 4;
+test's process (proposals/done/procedural_layouts.md, step 4;
 decisions/routing.md, "A block's procedural layout is drawn by two
 build actions, ..." and "A tool that draws a diagram block at parameters
 that no target declares runs the same steps in its process, ...").

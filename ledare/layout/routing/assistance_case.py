@@ -1,5 +1,5 @@
 """A complete native-row specimen: a symmetric pair's rows, and the graph
-that routes them, kept in textproto (testdata/assisted_pair*.txtpb): each
+that routes them, kept in textproto (testdata/assisted_pair.txtpb): each
 net's gate and drain accessed on m2 and its mate's the image under
 mirror_x, each landing ordered against the rows' bounds and exported, and
 each vss source strapped down to the ground rail. A script selects the
@@ -43,19 +43,17 @@ class Case:
     drawn: DrawnGraph
 
 
-def graph(*, reverse: bool = False) -> Graph:
-    """The specimen's graph, built from ina and outa, or from inb and outb
-    when ``reverse``."""
-    name = "assisted_pair_reversed" if reverse else "assisted_pair"
-    return graph_texts.read(Path(__file__).parent / "testdata" / f"{name}.txtpb")
+def graph() -> Graph:
+    """The specimen's graph, built from ina and outa."""
+    return graph_texts.read(Path(__file__).parent / "testdata" / "assisted_pair.txtpb")
 
 
-def build(pdk: Pdk, *, reverse: bool = False) -> Case:
+def build(pdk: Pdk) -> Case:
     block = schematic(pdk)
     layout = Layout(block, pdk)
     devices = row("M1 | M2", name="devices", sd="down")
     ground_row = tap("vss", name="ground")
     native = layout.place_rows(devices, ground_row, gaps=[2000])
-    routing = graph(reverse=reverse)
+    routing = graph()
     drawn = apply_lowering(layout, routing, native.pins, objects_of(native))
     return Case(block, layout.finish(), native, routing, drawn)

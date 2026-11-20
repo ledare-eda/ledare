@@ -1,8 +1,7 @@
 """That each of the example stick diagrams (stick/*.stk) says what
 its block's picture says today, in each declared variant of its block that
 it passes in, but for the differences that stick_pictures.py's `EXPECTED`
-pins with their reasons, and in the variants that `UNPICTURED` names,
-which no picture draws: so that a port that replaces a block's picture
+pins with their reasons: so that a port that replaces a block's picture
 with its diagram (proposals/stick_blocks.md, steps 4 and 5) changes
 nothing that the picture states, and a picture that moves before its
 block is ported fails here until its diagram moves with it. What each
@@ -45,7 +44,6 @@ from python.runfiles import runfiles
 from framework_tests import stick_layouts
 from framework_tests.stick_pictures import (
     EXPECTED,
-    UNPICTURED,
     Sorted,
     diagram,
     golden_text,
@@ -88,15 +86,9 @@ class Compared:
         )
 
 
-def compared(variant: stick_layouts.Variant) -> Compared | None:
-    """`variant`'s picture and diagram compared; None where `UNPICTURED`
-    names it, once its layout is found to draw no picture."""
+def compared(variant: stick_layouts.Variant) -> Compared:
+    """`variant`'s picture and diagram compared."""
     drawn = picture(variant)
-    if (variant.block, variant.name) in UNPICTURED:
-        assert drawn.expansion is None, (
-            f"{variant.label}: a layout that UNPICTURED says draws none"
-        )
-        return None
     assert drawn.expansion is not None, f"{variant.label}: its layout draws no picture"
     (programs,) = _PROGRAMS
     conductors = Tech(pdk_lib.load(variant.pdk)).conductors
@@ -122,8 +114,6 @@ class StickPicturesTest(unittest.TestCase):
         for variant in _VARIANTS:
             with self.subTest(variant.label):
                 found = compared(variant)
-                if found is None:
-                    continue
                 if found.sorted.pinned:
                     pinned[found.label] = dict(found.sorted.pinned)
                 if found.sorted.unexplained:
@@ -190,8 +180,6 @@ def _update() -> int:
     unexplained = 0
     for variant in _VARIANTS:
         found = compared(variant)
-        if found is None:
-            continue
         if found.sorted.unexplained:
             print(found.report())
             unexplained += len(found.sorted.unexplained)

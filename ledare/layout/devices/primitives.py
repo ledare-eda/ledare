@@ -152,12 +152,6 @@ def array_inset(
     return _core.array_inset(tech._core, cut, layers, around)
 
 
-def _default_horizontal(tech: Tech, layer: str) -> bool:
-    """Whether a pad on `layer` runs along x by default: on even metals,
-    as wires usually run (`via`'s `horizontal`)."""
-    return _core.default_horizontal(tech._core, layer)
-
-
 def via_pad(tech: Tech, layer: str, cut: str, horizontal: bool) -> Rect:
     """The pad on conductor `layer` around one `cut` in a wire, centred on
     the origin."""

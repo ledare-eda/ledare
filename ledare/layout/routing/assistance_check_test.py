@@ -18,7 +18,6 @@ from ledare.signoff.drc import drc_check
 from ledare.signoff.lvs import lvs_check
 
 PDK = MAGIC = NETGEN = ""
-KINDS = (False, True)
 
 
 def runfile(name: str) -> Path:
@@ -30,33 +29,31 @@ def runfile(name: str) -> Path:
 
 
 class AssistanceCheckTest(unittest.TestCase):
-    def test_authored_pairs(self) -> None:
+    def test_the_specimen_passes_drc_and_lvs(self) -> None:
         pdk = pdks.load(PDK)
-        root = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp())
-        for reverse in KINDS:
-            with self.subTest(reverse=reverse):
-                case = cases.build(pdk, reverse=reverse)
-                directory = root / f"reverse{reverse}"
-                directory.mkdir(parents=True, exist_ok=True)
-                drawing = directory / "layout.gds"
-                spice = directory / "schematic.spice"
-                gds.write(case.cell, Tech(pdk), drawing)
-                spice.write_text(
-                    dummies.netlist(
-                        case.block.package, dummies.by_module(case.cell), pdk.descriptor
-                    )
-                )
-                drc = drc_check.drc_report(pdk, drawing, directory / "drc")
-                self.assertEqual(drc.violations, 0, drc)
-                lvs = lvs_check.lvs_report(
-                    runfile(MAGIC),
-                    runfile(NETGEN),
-                    pdk,
-                    drawing,
-                    spice,
-                    directory / "lvs",
-                )
-                self.assertTrue(lvs.netlists_match and lvs.properties_match, lvs)
+        directory = Path(
+            os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp()
+        )
+        case = cases.build(pdk)
+        drawing = directory / "layout.gds"
+        spice = directory / "schematic.spice"
+        gds.write(case.cell, Tech(pdk), drawing)
+        spice.write_text(
+            dummies.netlist(
+                case.block.package, dummies.by_module(case.cell), pdk.descriptor
+            )
+        )
+        drc = drc_check.drc_report(pdk, drawing, directory / "drc")
+        self.assertEqual(drc.violations, 0, drc)
+        lvs = lvs_check.lvs_report(
+            runfile(MAGIC),
+            runfile(NETGEN),
+            pdk,
+            drawing,
+            spice,
+            directory / "lvs",
+        )
+        self.assertTrue(lvs.netlists_match and lvs.properties_match, lvs)
 
 
 if __name__ == "__main__":

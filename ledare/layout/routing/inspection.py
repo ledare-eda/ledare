@@ -143,7 +143,7 @@ def inspect(
         or len(set(layers)) != len(layers)
     ):
         raise ValueError("inspection requires a nonnegative radius and distinct layers")
-    pair = MatchedNets.from_schematic(block, net)
+    pair = MatchedNets(block, net)
     images = pair.images
     if isinstance(native, NativeRows):
         native = tuple(

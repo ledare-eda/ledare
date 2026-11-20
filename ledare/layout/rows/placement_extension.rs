@@ -520,7 +520,7 @@ mod _placement {
     }
 
     // The placement's inputs beside the declarations (rows/inputs.rs,
-    // proposals/procedural_layouts.md, step 2a): the request's derivation
+    // proposals/done/procedural_layouts.md, step 2a): the request's derivation
     // and the rows' pairs' check, on messages, a layout's statements as
     // statements.proto's `Statements`, which statements_messages.py writes.
 

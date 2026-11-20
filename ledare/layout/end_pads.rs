@@ -3,7 +3,7 @@
 //! the guideline asks for there (`candidates_at_cut`). One definition, which
 //! G13 calls through `_core` (`relaxed_rules.end_pad_candidates_at_cut`) and
 //! the routing lowering calls for the rooms that it keeps for the pads
-//! (`via_rows::end_room`; decisions/authored_routing.md, "The lowering keeps
+//! (`via_rows::end_room`; decisions/routing.md, "The lowering keeps
 //! the room of the end pad ..."), so that the two read the guideline alike.
 //!
 //! What the reading can ask, whatever metal stands at its stations, is what

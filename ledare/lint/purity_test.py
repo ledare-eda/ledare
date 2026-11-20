@@ -24,7 +24,7 @@ class PurityTest(unittest.TestCase):
     def test_the_routing_package_is_refused(self) -> None:
         # Its Python is no block's: a procedural layout is a script.
         for source in (
-            "from ledare.layout.routing import MatchedNets, lower\n",
+            "from ledare.layout.routing import lower\n",
             "import ledare.layout.routing\n",
             "from ledare.layout.routing.lowering import os\n",
         ):

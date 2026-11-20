@@ -13,15 +13,12 @@ from ledare.pdk import pdk as pdks
 
 
 class AssistanceTest(unittest.TestCase):
-    def test_queries_are_validated_in_both_construction_forms(self) -> None:
+    def test_queries_are_validated(self) -> None:
         block = schematic(pdks.load("gf180mcuD"))
         for net, mate in (("ina", "inb"), ("inb", "ina")):
-            for query in (
-                MatchedNets(block, net),
-                MatchedNets.from_schematic(block, net),
-            ):
-                self.assertEqual((query.a, query.b), (net, mate))
-                self.assertTrue(query.capacitance and query.resistance)
+            query = MatchedNets(block, net)
+            self.assertEqual((query.a, query.b), (net, mate))
+            self.assertTrue(query.capacitance and query.resistance)
         for net in ("vss", "missing"):
             with self.assertRaisesRegex(
                 LayoutError, "no distinct schematic counterpart"
@@ -45,16 +42,15 @@ class AssistanceTest(unittest.TestCase):
 
     def test_malformed_symmetry_is_a_layout_error(self) -> None:
         for malformed in ("self", "duplicate"):
-            for constructor in (MatchedNets, MatchedNets.from_schematic):
-                with self.subTest(malformed=malformed, constructor=constructor):
-                    block = schematic(pdks.load("gf180mcuD"))
-                    pair = block.module.netlist.intents.add().symmetry
-                    pair.a = "M1"
-                    pair.b = "M1" if malformed == "self" else "M2"
-                    with self.assertRaisesRegex(
-                        LayoutError, "ina: invalid schematic symmetry"
-                    ):
-                        constructor(block, "ina")
+            with self.subTest(malformed=malformed):
+                block = schematic(pdks.load("gf180mcuD"))
+                pair = block.module.netlist.intents.add().symmetry
+                pair.a = "M1"
+                pair.b = "M1" if malformed == "self" else "M2"
+                with self.assertRaisesRegex(
+                    LayoutError, "ina: invalid schematic symmetry"
+                ):
+                    MatchedNets(block, "ina")
 
     def test_intent_scopes_and_additive_exclusions(self) -> None:
         for resistance in (False, True):

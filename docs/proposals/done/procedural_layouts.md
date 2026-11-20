@@ -2193,16 +2193,10 @@ the pictures.
 
 Not designed here, each for a change of its own:
 
-- **Old citations in sources whose edit would draw layouts again,** which an MR
-  that edits them for another reason updates: decisions/authored_routing.md in
-  four files of `_core`'s crates, core_extension.rs, end_pads.rs, rows/facing.rs
-  and tech.rs (9b); this proposal's old path in three of the extensions'
-  sources, rows/inputs.rs, rows/placement_extension.rs and state.rs, in
-  pictures/\_design.py, which a picture's drawing loads, in
-  procedural/script_layout.py, the drawing step's for a diagram or a script, and
-  in double_tail.stk.star, which the double tail's procedural block's actions
-  and tests read (10); and "authored construction" in voltage_divider.stk's
-  `require`, a diagram's words.
+- **Old citations in sources whose edit would draw layouts again,** in `_core`'s
+  crates and the extensions' sources (9b, 10), were updated after the proposal,
+  with the dead code that the ports left, so that every drawing ran again once
+  and every cell stayed the same bytes (!896).
 - **A script's `leave_open`,** which a parent's `connect` over a script's child
   on sky130A needs, was built after the proposal, Stick's word (!890;
   [Risks](#risks), the first).

@@ -1,7 +1,7 @@
 //! `Layout.state`'s check of statements against the layout that they are
 //! stated of, which layout.py's `Layout.state` and `Snapshot.state` call
 //! through `_core`, and a procedural layout's host at each statement's word
-//! (proposals/procedural_layouts.md, "2b: `Layout.state`'s check"): what
+//! (proposals/done/procedural_layouts.md, "2b: `Layout.state`'s check"): what
 //! layout.py's `_state_problem` and the helpers that only it called were,
 //! and techniques.py's `cleared_rows`, which `uncleared_rows` calls too,
 //! ported line by line, each with its Python's name without its leading
@@ -445,7 +445,7 @@ pub fn state_problem(
 /// images of a net's single cuts and relaxations under the schematic's
 /// symmetry, which a procedural layout's host makes after its run
 /// ([`images_problem`]), as a script may state a net's image after the net
-/// (proposals/procedural_layouts.md, "Statements").
+/// (proposals/done/procedural_layouts.md, "Statements").
 pub fn state_problem_but_images(
     layout: &Layout<'_>,
     given: &impl Given,

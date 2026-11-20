@@ -507,9 +507,9 @@ layouts' host's `matched_nets`, which finds and checks the pair as it does
 ([procedural_layouts.md](procedural_layouts.md)).
 
 ```python
-from ledare.layout.routing import MatchedNets
+from ledare.layout.routing.assistance import MatchedNets
 
-pair = MatchedNets.from_schematic(layout.schematic, "inp")
+pair = MatchedNets(layout.schematic, "inp")
 assert (pair.a, pair.b) == ("inp", "inn")
 ```
 
@@ -521,10 +521,9 @@ sufficient. Capacitance-only intent must leave at least one nontrivial
 comparison involving the pair after that declaration's exclusions; another
 declaration may add a comparison back. The query's `capacitance` and
 `resistance` flags explain selection, not achieved matching. It does not apply
-electrical exceptions as geometry rules. Both `MatchedNets(block, net)` and
-`from_schematic` validate. The public `layout.native_rows` accessor returns the
-result of `place_rows`, or `None` for layouts that have not used that entry
-point.
+electrical exceptions as geometry rules. The public `layout.native_rows`
+accessor returns the result of `place_rows`, or `None` for layouts that have not
+used that entry point.
 
 ## Geometric inspection
 
@@ -575,9 +574,8 @@ responsibility.
 
 A complete two-transistor example exercises explicit reflection, lowering and
 inspection together, its graph kept in textproto
-(`ledare/layout/routing/testdata/assisted_pair*.txtpb`), its terminals selected
-explicitly or by the pair that `MatchedNets` selects; built from either net of
-each pair, it passes DRC/LVS on both PDKs. Generate its GDS and textproto
+(`ledare/layout/routing/testdata/assisted_pair.txtpb`), its terminals named
+explicitly; it passes DRC/LVS on both PDKs. Generate its GDS and textproto
 reports with the pinned Bazel version:
 
 ```sh
@@ -1343,9 +1341,8 @@ is its caller's side). Neither production code nor its tests depend on the
 research package or blocks. Tests use placed passive devices and synthetic
 native metal; the tests of routing on native rows that use real blocks, the
 current mirror's among them, are in `framework_tests`. The terminal-window
-utility lives in `layout/native_ports.py`, shared with rows;
-`routing/native_ports.py` preserves its earlier import and LayoutError contract.
-The rows' placement, which the lowering reads the placed rows of, is
+utility lives in `layout/native_ports.py`, shared with rows. The rows'
+placement, which the lowering reads the placed rows of, is
 [layout.md, The rows' code](layout.md#the-rows-code).
 
 The complete research history is checkpointed separately at `b5873ab`

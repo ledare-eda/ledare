@@ -4,8 +4,8 @@
 # assistance_case's native-row specimen: the pair's gates and drains, each
 # net's contact accessed on m2 and its mate's the image under mirror_x, each
 # landing ordered against the rows' bounds and exported, and each vss source
-# strapped down to the ground rail; as on either PDK, with its terminals
-# selected explicitly or by the pair's intent (MatchedNets).
+# strapped down to the ground rail; as on either PDK, its terminals named
+# explicitly, built from ina and outa.
 
 nodes {
   pin {
