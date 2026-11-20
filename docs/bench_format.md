@@ -1,23 +1,17 @@
 # Benches and specs as data
 
-A block's bench and spec can be written as data files, which the crate
-`spec_format` (`ledare/spec/format`) reads and type-checks before anything
-simulates ([proposals/done/measurements.md](proposals/done/measurements.md),
-step 5). The runner (`ledare/spec/runner`) plans a check from them, simulates
-it, extracts each call's figures and writes its report, as a Python check does;
-the checks that read a spec's DC states and activities read a spec of data's
-through a spec's class that `ledare/spec/data_spec.py` makes of it; a sweep runs
-its tests for each variant as its check does
+A block's bench and spec are data files, which the crate `spec_format`
+(`ledare/spec/format`) reads and type-checks before anything simulates
+([proposals/done/measurements.md](proposals/done/measurements.md)). The runner
+(`ledare/spec/runner`) plans a check from them, simulates it, extracts each
+call's figures and writes its report
+([simulations.md](simulations.md#a-specs-simulations)); the checks that read a
+spec's DC states and activities read a spec of data's through a spec's class
+that `ledare/spec/data_spec.py` makes of it; a sweep runs its tests for each
+variant as its check does
 ([sweeps.md, A spec of data](sweeps.md#a-spec-of-data)). A block names its files
-in `ledare_block`'s `spec`, `spec_of_data(...)` (below). The OTA's, the voltage
-divider's, the current mirror's, the RC low-pass's, the power switch's, the
-folded cascode's, the preamplifiers', the Miller OTA's, the inverter's, the
-buffer's, the buck stage's, the current DAC's, the CDAC's, the StrongARM's, the
-mirror bank's and the double tail's are data, every block's: a block's bench and
-spec were Python ([simulations.md](simulations.md)) until its port, which
-checked its spec of data beside its Python spec until its switch
-([A port, until its switch](#a-port-until-its-switch)), and only Ledare's own
-fixtures write Python's now. The OTA's are the example, with the divider's
+in `ledare_block`'s `spec`, `spec_of_data(...)` (below). Every block's bench and
+spec are data. The OTA's are the example, with the divider's
 ([voltage_divider.bench](../blocks/voltage_divider/voltage_divider.bench),
 [voltage_divider.spec](../blocks/voltage_divider/voltage_divider.spec)), which
 reads the PDK's descriptor and holds a guideline, the current mirror's
@@ -286,8 +280,6 @@ follower = fixture(
   `condition().supply_scale`) and its axes of the block's own
   (`condition()["iin"]`, [below](#axes-of-the-blocks-own)), the block's
   parameters and requirements, `p().x` and `r().x`, and the bench's formulas.
-  Write a value in the unit in which the Python bench computes it, so that its
-  netlist stays the same.
 - A drawing is a raw string, `r"""..."""`, as the formatter writes it; one that
   isn't raw reads where it holds no `\`.
 - A fixture may take parameters of its own, each with its dimension, which its
@@ -326,10 +318,6 @@ power switch's gate rises to the supply at 1 ns and falls at 11 ns, each edge
   as parts.py's `pulse` writes each into the netlist: a time that is 0 is
   written `q("0 s")`.
 
-- Write each figure as the Python bench computes it, in its unit and in its
-  order, `sleep_falls - sleep_rises - edge` for `_FALL_S - _RISE_S - _EDGE_S`,
-  so that the testbench is the Python's to the byte.
-
 - A waveform that a fixture states is fixed by its bench: every instance on the
   fixture and every hook that reads it simulates it, as an activity's fixture
   drives its block. A stimulus that a type's parameters or its search choose, as
@@ -337,17 +325,17 @@ power switch's gate rises to the supply at 1 ns and falls at 11 ns, each edge
   source that a role binds ([measurement_types.md](measurement_types.md),
   "Drives").
 
-- So the amplifiers' settling step, piecewise linear in their Python benches, is
-  their type's, `switched_capacitor_step(step, source = "VSTEP", ...)`, which
-  drives the plate's source from its swing and its settling time and reads the
-  output at the times that it chose; the fixture's `VSTEP` holds a value that
-  the drive replaces, and its doc says so. Their slewing activities step the
-  plate with a pulse, the fixture's, as an activity has no type.
+- So the amplifiers' settling step is their type's,
+  `switched_capacitor_step(step, source = "VSTEP", ...)`, which drives the
+  plate's source from its swing and its settling time and reads the output at
+  the times that it chose; the fixture's `VSTEP` holds a value that the drive
+  replaces, and its doc says so. Their slewing activities step the plate with a
+  pulse, the fixture's, as an activity has no type.
 
 - `pwl([(time, value), ...])`: each point's value at its time, linear between
   them and the last's after it, as SPICE's PWL, a list of one point or more,
   each a pair in parentheses, its time in s and its value of its source's
-  dimension, written as the Python bench computes each:
+  dimension:
 
   ```python
   "VINP": vsource(
@@ -439,27 +427,25 @@ spec(
 - Its expectations are `at_least(value, limit, ...)`, `at_most`,
   `between(value, low, high, ...)`, `within(value, target, tolerance, ...)`,
   `within_relative(value, target, fraction, ...)` and `is_true(value, ...)`, a
-  functional check, as Python's `expect_true`, of a bool of a measure's result
-  or every one across a collection,
-  `is_true(every(cycles.cycles.decided), ...)`, of no limit, each with its
-  `label`, and, where its limit holds a guideline of the PDK's, the guideline by
-  its name in `ledare.Holds`, `holds = "RESISTOR_SIZE"`, as Python's
-  `expect(..., holds=RESISTOR_SIZE)` states it: resistors' size by a spread of
-  Monte Carlo samples, `sigma`, a supply's wiring by a drop in V. A value reads
-  a measure's result by its fields, `loop.phase_margin`, and a map by its key,
-  `supply_current.currents["VDD"]`; a population through a statistic,
-  `3 * sigma(offsets.offset)`, `abs(mean(offsets.offset))`,
+  functional check of a bool of a measure's result or every one across a
+  collection, `is_true(every(cycles.cycles.decided), ...)`, of no limit, each
+  with its `label`, and, where its limit holds a guideline of the PDK's, the
+  guideline by its name in `ledare.Holds`, `holds = "RESISTOR_SIZE"`: resistors'
+  size by a spread of Monte Carlo samples, `sigma`, a supply's wiring by a drop
+  in V. A value reads a measure's result by its fields, `loop.phase_margin`, and
+  a map by its key, `supply_current.currents["VDD"]`; a population through a
+  statistic, `3 * sigma(offsets.offset)`, `abs(mean(offsets.offset))`,
   `threshold_sensitivity(cases.offset)`; and the framework's `layout().area`,
   `layout().width`, `process().threshold_gradient` and
   `process().current_factor_gradient`.
 - The layout's coupling into a sensitive net of the block's schematic, a bias
   port's too, is `layout().coupling["ibias"]`, a map by aggressor of the
-  capacitance in F that the extracted block's wiring couples into it, as a
-  Python spec's `self.coupling("ibias")`: a mirrored net's less its image's, 0
-  of each aggressor before layout. A value of several reads across it, by its
-  aggressors sorted, `each(layout().coupling["ibias"])`, and an expectation
-  reads one aggressor's, `layout().coupling["ibias"]["outa"]`; the run refuses a
-  net that isn't sensitive.
+  capacitance in F that the extracted block's wiring couples into it: a mirrored
+  net's less its image's, 0 of each aggressor before layout. A value of several
+  reads across it, by its aggressors sorted, `each(layout().coupling["ibias"])`,
+  and an expectation reads one aggressor's,
+  `layout().coupling["ibias"]["outa"]`; the run refuses a net that isn't
+  sensitive.
 - Several figures are `each(...)`, `every(...)` or `sum(...)`, the expectation's
   whole value: `each` holds each key's figure to the limit as a measurement of
   its own, labelled by its key in the label's `{}`; `every` holds every one to
@@ -494,8 +480,7 @@ spec(
   `sum(abs(layout().coupling["inp"]) * swings)` ([Formulas](#formulas)).
 - A statistic reads one figure of its population, or an expression of its
   figures, which each sample or case gives a value of before the statistic takes
-  them, as a Python spec's comprehension does:
-  `3 * sigma(dividers.voltages["out"] / condition().vdd) / target`, each
+  them: `3 * sigma(dividers.voltages["out"] / condition().vdd) / target`, each
   sample's output over the supply. It reads one population of the statistic's
   kind, no other measure, and no statistic, and is a quantity.
 - The PDK's descriptor is `pdk()`, which a spec's expectations and formulas
@@ -519,20 +504,20 @@ spec(
   divider's output over its supply in `V/V`, never `1`, and so is a requirement
   on it; a ratio of counts, a number, is stated in it where a ratio is held to
   it, `q("1 V/V") * target`.
-- A Monte Carlo statistic is an estimate with its confidence bounds, as a Python
-  spec's `Estimate`: a number scales it, `3 * sigma(...)`, and divides it; a
-  quantity shifts it, `mean(...) - q("5 mV")`, and divides it; `abs` and `-`
-  take it. A number is one written, a number's field or
-  `condition().supply_scale`; a quantity is any other value, in `1` too. A
-  statistic divided by a quantity is an estimate of a number, which the value
-  states in a unit, `to(sigma(gains.gain) / r().target, "V/V")`, as Python's
-  `.stated(...)` does; the checker refuses it without one. A limit is a
-  quantity, no statistic.
-- Where the Python computes a value in steps, parenthesize the expression as
-  they are, `r * (condition().vdd / 2)`, as each step rounds.
+- A Monte Carlo statistic is an estimate with its confidence bounds: a number
+  scales it, `3 * sigma(...)`, and divides it; a quantity shifts it,
+  `mean(...) - q("5 mV")`, and divides it; `abs` and `-` take it. A number is
+  one written, a number's field or `condition().supply_scale`; a quantity is any
+  other value, in `1` too. A statistic divided by a quantity is an estimate of a
+  number, which the value states in a unit,
+  `to(sigma(gains.gain) / r().target, "V/V")`; the checker refuses it without
+  one. A limit is a quantity, no statistic.
+- Parenthesize an expression as its steps are to round,
+  `r * (condition().vdd / 2)`: each operation rounds, so the order of the steps
+  is part of the double that it gives.
 - A computed value is in the unit that its operators give, and a report records
-  a measurement in its limit's unit: where the Python states a limit in another
-  unit of its dimension, state it so too,
+  a measurement in its limit's unit: state a limit in the unit of its dimension
+  that the report should record,
   `to(budget / process().threshold_gradient, "m")` rather than `V/(V/m)`. A
   requirement read alone keeps its file's unit.
 
@@ -560,10 +545,10 @@ spec(
 - The name is a string, named as a test is, and none of the condition's own,
   conditions.py's (`corner`, `temperature_c`, `supply_scale`, `sample`, ...) and
   its fields that `condition()` reads (`vdd`, `temperature`).
-- Its values are quantities written in place, `q("5e-6 A")`, as Python's `sweep`
-  takes them, a fraction or an index in `1`, `q("0.5 1")`, `q("-1 1")`; never a
-  number, a name or a computed value. A report records each in its own unit, as
-  written, `iin=5e-06 A`, and `condition()["iin"]` reads it so, a quantity.
+- Its values are quantities written in place, `q("5e-6 A")`, a fraction or an
+  index in `1`, `q("0.5 1")`, `q("-1 1")`; never a number, a name or a computed
+  value. A report records each in its own unit, as written, `iin=5e-06 A`, and
+  `condition()["iin"]` reads it so, a quantity.
 - A sweep stands in a test's conditions or in a formula of conditions, with the
   condition's axes or alone, its values each with every later axis's.
 - A test sweeps a name once. Every unit of every sweep of it in a spec is of one
@@ -652,51 +637,15 @@ is the descriptor set of the block's messages and the condition's
 proto and `//ledare/spec:measurement_proto`); the messages are named in full, as
 a spec of data declares none; and `process` is the module of the gradients that
 every spec assumes, for a spec that reads `process()`. The block's spec checks
-are then the runner's, under the names that a Python spec's have (`name_<pdk>`,
-`name_<pdk>_report`, ...), and so are its variants'; and its files in one,
-`name_data_spec`, are the spec's class that its sweep imports
-(`ledare.spec.data_spec:<file>`), and their hooks alone, `name_hooks_spec`, the
-class that the checks that read its DC states and activities, the requirements'
-tool and the children test import, each file an input of what reads it alone, so
-that an edit of a test or a `doc` reruns no layout and no check of a hook
+are then the runner's (`name_<pdk>`, `name_<pdk>_report`, ...), and so are its
+variants'; and its files in one, `name_data_spec`, are the spec's class that its
+sweep imports (`ledare.spec.data_spec:<file>`), and their hooks alone,
+`name_hooks_spec`, the class that the checks that read its DC states and
+activities, the requirements' tool and the children test import, each file an
+input of what reads it alone, so that an edit of a test or a `doc` reruns no
+layout and no check of a hook
 ([decisions/specs.md](decisions/specs.md#the-runner), "A spec of data reaches
 only the actions that read it, ...").
-
-### A port, until its switch
-
-A block whose bench and spec are ported to data keeps its Python spec, which its
-checks run, until the switch, and checks its spec of data beside each of them
-with `spec_comparison` of `//ledare/spec:comparison.bzl`
-([decisions/specs.md, The runner](decisions/specs.md#the-runner)), as the
-voltage divider did:
-
-```starlark
-spec_comparison(
-    name = "comparison",
-    spec = _SPEC_OF_DATA,
-    targets = {target: ["gf180mcuD", "sky130A"] for target in (
-        "voltage_divider",
-        "voltage_divider_units2_2",
-    )},
-    moved = {"voltage_divider_sky130A_postlayout": {
-        "ratio: ratio": {"tolerance": 1e-15, "why": "..."},
-    }},
-)
-```
-
-For each target, the block's `name` or a variant's, on each PDK, and with
-`layout = True`, the default, after layout too, the runner checks the target
-against `spec` under its own pool's name, in as many shards as the Python check,
-and `comparison_<check>` holds each shard's report to the Python check's of its
-number, and then their merged reports: every test, condition, expectation and
-figure, each record of a name that a report repeats by its number among them,
-and what else the reports record, but each figure that `moved` lists for the
-check, by its item, `"<test>: <label>"`, within its tolerance, a fraction, with
-why. A failure names its record, by its test, condition and label; a listed
-figure that moves nowhere fails too. A target whose block is unfinished, its
-`name` failing to build, is compared through its `name_library`. At the switch,
-the block names `spec` in `ledare_block`'s `spec`, and its Python bench and spec
-and the comparison go.
 
 ## Checking
 

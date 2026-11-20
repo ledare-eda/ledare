@@ -12,9 +12,9 @@ InputCapacitance (`blocks/rc_lowpass/measurements/input_capacitance.py`), and
 declared in its package (below). A type follows the decisions of
 [decisions/specs.md, Measurement types](decisions/specs.md#measurement-types).
 
-Every block's bench is data, whose instances types measure; a Python bench
-([simulations.md](simulations.md)) is only a Ledare fixture's. A type is tested
-by running it as its program.
+Every block's bench is data, whose instances types measure, and the check's pool
+plans, merges and simulates what they plan ([simulations.md](simulations.md)). A
+type is tested by running it as its program.
 
 ## A type
 
@@ -181,10 +181,9 @@ a supply, ..." in [decisions/specs.md](decisions/specs.md#measurement-types)).
 SwitchedCapacitorStep, unlike EnergyPerCycle, drives its fixture: the step's
 size and its times are its parameters', `swing` and `settling_time`, and its
 reading reads at those times, so it drives the plate's source, its role
-`source`, through `drive(...)`, as the Python benches' sources were, piecewise
-linear, and the fixture's value of it is replaced (see "SwitchedCapacitorStep is
-a switched-capacitor stage's step up and down: ..." in
-[decisions/specs.md](decisions/specs.md#measurement-types)).
+`source`, through `drive(...)`, piecewise linear, and the fixture's value of it
+is replaced (see "SwitchedCapacitorStep is a switched-capacitor stage's step up
+and down: ..." in [decisions/specs.md](decisions/specs.md#measurement-types)).
 
 The comparators' types read one kind of fixture, a clocked comparator whose
 inputs a pair of sources drives, directly or through a DAC's capacitors, and
@@ -325,16 +324,7 @@ and extracted, at the nominal condition or one that the test gives, a gradient's
 too. Ledare's library is tested on fixtures of its own, whose figures their
 circuits give (`library_test.py`; the comparators' on an ideal comparator and on
 a latch of gf180mcuD's transistors, `comparator_cycles_test.py` and
-`comparator_latch_test.py`). A type that a bench's measurement is ported to is
-held to the bench while both exist: its requests, made from the bench's own
-fixtures, are the bench's preparation's to the byte, and its figures, from the
-bench's own results, its readers' to the bit, as the OTA's four were held to its
-Python bench until its port (proposals/done/measurements.md, step 5), or the
-port's MR says which moved and why, as the comparators' types were held to the
-StrongARM's and the double tail's benches until their switches. A port holds
-every check of its spec of data to its Python spec's, record by record, with
-`spec_comparison` until its switch
-([bench_format.md, A port, until its switch](bench_format.md#a-port-until-its-switch)).
+`comparator_latch_test.py`).
 
 A test or a script that measures a block's bench beyond its spec, at a finer
 step or with its edges skewed, runs the bench's instances as the spec's tests

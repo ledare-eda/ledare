@@ -1,279 +1,93 @@
-# Declared bench measurements
+# Declared simulations
 
-Specs declare their bench work before their checks run. A test names each
-measurement that it reads in its `@spec`, and receives the measurement's result
-by that name, which the framework reads from the completed data. Checks cannot
-start simulations or discover additional work.
+Every simulation that a check reads is declared before the check runs, and
+planned, merged and simulated in the check's pool, before any figure is read: a
+check reads prepared results, and can't start a simulation or discover more
+work. This guide describes the pool: how a spec's simulations are declared and
+planned, how a sign-off check declares its own, and how both are scheduled,
+cached and measured.
 
-This is the Python bench and spec. No block writes it: every block's bench and
-spec are data since its port, `<block>.bench` and `<spec>.spec`
-([bench_format.md](bench_format.md)). Ledare's own fixtures write it, the blocks
-of ledare/tests/ by which Ledare's tests check what the framework does with a
-spec, and so do some of those tests; the examples below are theirs, the API that
-fixtures use.
+A block's bench and spec are data, `<block>.bench` and `<spec>.spec`
+([bench_format.md](bench_format.md)), whose instances measurement types measure
+([measurement_types.md](measurement_types.md)). `ledare.spec.bench` and
+`ledare.spec.preparation`, below, are the sign-off checks' own measurements and
+pool, not a bench API for blocks.
 
-## Ordinary specs
+## A spec's simulations
 
-A bench factory constructs a configured bench. Refer to the unbound factory
-inside the spec class; `self` does not exist while decorators are evaluated, as
-in the spec of the spec comparison's fixture, a resistor held at half the supply
-(ledare/tests/spec_comparison_test/held_spec.py):
-
-```python
-class HeldSpec(
-    Spec[HeldParameters, HeldRequirements],
-    no_activity="a resistor held at DC",
-):
-    def _current(self, condition: Condition) -> BenchUse[HeldBench]:
-        bench = HeldBench(self.dut, condition)
-        return use(bench, HeldBench.current.call())
-
-    @operating_point(typical=True)
-    def held(self, condition: Condition) -> Block:
-        """The resistor held at half the supply, as the tests measure it."""
-        return HeldBench(self.dut, condition).testbench()
-
-    @spec(corners("tt", "ss"), current=_current)
-    def test_current(self, condition: Condition, current: Quantity) -> None:
-        expect(current, "current").at_most(self.requirements.max_current)
-```
-
-`HeldBench.current.call()` is a typed declaration, not an invocation; the test
-receives what the bench's `current` returns, a `Quantity`, as its parameter
-`current`, whose figure `expect` holds to a limit, the requirements' here. A
-call whose arguments neither the condition nor the spec gives is declared as a
-tuple of the factory and the call,
-`values=(_bench, ScheduledBench.value.call())`
-(ledare/tests/scheduling_test/scheduled.py). The `@operating_point` method is a
-hook that checks of the layout read, a DC state of the block, which builds its
-testbench without simulating it; every spec declares its block's DC states or
-refuses them, `no_operating_point="why"`, and its activities or refuses them, as
-the held resistor does (`no_activity`). An activity, `@activity`, builds its
-testbench, its transient and the period that it ends with, as a fixture of the
-transient figures' tests does
-(ledare/tests/transient_figures_test/kicked_spec.py):
+A test names the instances of the bench that it reads, each by a name of its
+own, and reads each one's result by that name, as the OTA's frequency response
+does ([ota.spec](../blocks/ota/ota.spec)):
 
 ```python
-@activity
-def kicked(self, condition: Condition) -> Activity:
-    """The gate driven from 0 to `KICK_V` past the condition's supply
-    for `KICKED` of each period: two periods, the second measured."""
-    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
-    netlist.add("DUT", self.dut, b=GROUND, g="g")
-    netlist.add(
-        "VG",
-        parts.vsource(
-            0,
-            transient=parts.pulse(
-                0,
-                condition.vdd + KICK_V,
-                delay_s=PERIOD_S / 4,
-                rise_s=EDGE_S,
-                fall_s=EDGE_S,
-                width_s=KICKED * PERIOD_S - EDGE_S,
-                period_s=PERIOD_S,
-            ),
+"frequency_response": test(
+    conditions = pvt,
+    measures = {"dc_gain": bench().dc_gain, "loop": bench().loop},
+    expect = [
+        at_least(
+            dc_gain.dc_gain,
+            r().min_dc_gain,
+            label = "dc_gain",
+            doc = "The gain, measured in V/V, held to the requirement in dB.",
         ),
-        p="g",
-        n=GROUND,
-    )
-    return Activity(
-        netlist.build("testbench", [ground(GROUND)]),
-        Tran(1e-12, 2 * PERIOD_S, max_step_s=5e-12),
-        PERIOD_S,
-    )
+        ...
+    ],
+),
 ```
 
-A block with a differential pair at its inputs marks the hooks that hold each
-input above the other, `@activity(steered="inp")`, or refuses with
-`no_steering="why"` ([writing_a_block.md](writing_a_block.md#spec)).
+The runner plans a check as calls on its instances' types. `spec_runner plan`
+reads the bench and the spec, checks them, and writes each type's calls, one for
+each test, condition, measure and sample, `<test>/<index>/<measure>/<sample>`,
+on the block under test that the check's `dut` program wrote. Each type's
+program answers its calls with the simulations that it plans: as many
+independent requests as its kind of measurement needs, or a search's stages,
+each planned from the stage before
+([Adaptive measurements](#adaptive-measurements)). The runner gathers each
+round's simulations into the stage's plan and requests, which the pool merges
+and simulates, and after the last round each call's extraction gives its
+figures, which the report's actions hold to the spec's expectations
+([decisions/specs.md](decisions/specs.md#the-runner), "The runner plans a spec
+check as calls on its types' programs, ..." and "The runner's pool is ..."). Two
+calls whose requests are the same share one simulation, as the pool simulates
+each distinct request once. A test that reads several instances names each, so
+that two results of one type, as a figure at either end of a range, stay apart.
 
-Each name declares one measurement, so a test that reads several declares a name
-for each, in any order, each name's call made by a factory,
-`@spec(corners("tt", "ss"), current=_current, driven=_driven)`, the test taking
-`(self, condition, current, driven)`. The test's parameters after `condition`
-must be the declared names, which `@spec` checks as the class is defined;
-`conditions` is positional, so any name is free. Declaring by name keeps two
-results of one type apart, as a figure at either end of a range would be, or a
-measurement at the test's condition and the same at a nominal one, which an
-order would swap silently. The test's annotations are its own: ty can't check
-them against the measurements' return types through the decorator. Two names
-whose measurements make the same request share its simulation, as the pool runs
-each request once.
-
-When measurement arguments depend on the condition, the parameters or the
-requirements (a load), or a bench's method gives the call (a call builder,
-below), use a factory returning `BenchUse` of one call instead of evaluating
-them in the decorator, as the held resistor's level, a fraction of the supply
-that its test sweeps, an axis of the block's own:
-
-```python
-# HeldSpec's:
-def _driven(self, condition: Condition) -> BenchUse[HeldBench]:
-    bench = HeldBench(self.dut, condition)
-    level = value_in(condition["level"], "1") * condition.vdd
-    return use(bench, HeldBench.driven_current.call(level))
-```
-
-The results are read before the test runs, so a reader that raises fails the
-test at that condition before any of its expectations.
-
-## Bench preparation and reading
-
-A bench inherits `Bench`, and holds its fixtures, its preparations and its
-readers apart ([decisions/specs.md](decisions/specs.md), "A bench holds its
-fixtures, its preparations and its readers apart, ..."). Its class holds its
-configuration, the DUT, the condition and the values that its constructor takes.
-A fixture is a method that builds a testbench from that configuration and its
-own arguments. A preparation method returns a `Simulation` of a fixture's
-testbench and its analyses, or a tuple of independent simulations. The decorated
-reader receives their results in the same order in `MeasurementData.sessions`,
-and reads them and its measurement's parameters alone: its `self` is an
-`object`, which ty refuses to read anything of:
-
-```python
-class HeldBench(Bench):
-    def __init__(self, dut: Block, condition: Condition) -> None:
-        self.dut = dut
-        self.condition = condition
-
-    def driven(self, level: float) -> Block:
-        """The resistor held at `level`, in volts."""
-        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
-        netlist.add("DUT", self.dut, a="a", vss=GROUND)
-        netlist.add("VA", parts.vsource(level), p="a", n=GROUND)
-        return netlist.build("testbench", [ground(GROUND)])
-
-    def _prepare_driven(self, level: float) -> Simulation:
-        return Simulation(
-            bench=self.driven(level), condition=self.condition, analyses=(Op(),)
-        )
-
-    @measurement(prepare=_prepare_driven, result=dimension("A"))
-    def driven_current(self: object, data: MeasurementData, level: float) -> Quantity:
-        """The current that the source drives into the resistor at `level`."""
-        return Quantity(value=-data.sessions[0][0].scalar_i("VA"), unit="A")
-```
-
-A fixture builds its testbench with `Netlist(kind=circuit_pb2.Module.TESTBENCH)`
-for ideal parts, with `add(name, part, **nets)` or `place(name, part, mapping)`,
-and finishes it with `build("testbench", [ground(GROUND)])`, its ground on
-`GROUND`. `Simulation` takes ordered `Op`, `Dc`, `Ac` or `Tran` analyses, plus
-optional internal probes such as `DUT.mid`.
-
-What a reader needs beside its results is a parameter of its measurement, which
-its preparation takes, and ignores where only the reader reads it; what the
-simulation holds, as a sweep's x values, it reads of its data. A parameter that
-the spec chooses, as the held resistor's level, its call passes. One that the
-bench's configuration fixes, as a clock's period by which a reader finds each
-cycle's edges, the bench binds: the measurement is private, `_cycles`, and a
-method of the bench of its name, a call builder, returns its call with the value
-bound from the configuration,
-`Bench._cycles.call(differences, period=self.period)`, which the spec declares
-and never states.
-
-A test gives `expect` each figure as a quantity (`ledare.Quantity`), without a
-unit, which it holds to a limit that is a quantity, as a requirement's field is,
-converting the figure into the limit's unit; a limit that the spec computes is
-made into one, `Quantity(value=0.95 * condition.vdd, unit="V")`, and a statistic
-of quantities has their unit ([decisions/specs.md](decisions/specs.md), "A
-measurement's figures reach `expect` as quantities, ..."). A measurement returns
-its figures as quantities, or as a message of its block's proto whose figures
-are, each a `Quantity` field that states its dimension, as a measurement type's
-result is (ComparatorCycles' each cycle's decision time and energy). The bench
-states each figure's unit where it computes it, as `driven_current` does in A;
-the spec passes it straight to `expect`. `result` declares what the reader
-returns: a message class of the block's proto, or `dimension("A")`, a `Quantity`
-of that dimension in any of its units, as a proto's field states one, so that
-`dimension("V/V")` takes a gain in dB too. Each reading of a result checks it
-against its declaration, a message's every quantity against its field's
-dimension; a result that isn't what its measurement declares fails the test at
-that condition, naming the bench, the measurement and the field, as a reader
-that raises does, and ty holds the reader's return type to it
-([decisions/specs.md](decisions/specs.md), "A measurement gives its figures as
-quantities, ..."). A list is a repeated field of the message, a dict a map,
-which a test reads sorted by its keys or in an order that the block states, and
-the arrays that the bench computes with stay numbers, repeated doubles. A helper
-that several measurements read is a function that they call on their data. A
-statistic of samples takes quantities,
-`expect(3 * sigma(offsets), "offset_3sigma")`, and `expect` refuses a number, a
-unit string beside the value and a message that isn't a quantity.
-
-A test of Monte Carlo samples or gradients reads a measurement that simulates
+A test of Monte Carlo samples or gradients measures an instance that simulates
 only what it reads, rather than one that reads the same figure and simulates
-another analysis too, since each sample simulates its measurement's analyses
-again ([decisions/specs.md](decisions/specs.md), "A test of Monte Carlo samples
-or gradients reads ..."). A bench may give each figure its own measurement at no
-cost in sessions: measurements that prepare the same request read one simulation
-of it, as the inverter's and the buffer's `_delays` and `_energy_per_cycle` did,
-both prepared by `_prepare_cycle`, before their ports, and the requests of a
-testbench's operating points and AC analyses that differ only in those analyses
-and its own sources' DC values simulate in one session, a Monte Carlo chunk's
-seed by seed ([Bazel ownership and caching](#bazel-ownership-and-caching)). So a
-bench needn't set sources between operating points to share a session: the
-current DAC's transfer prepared each code's own testbench before its port.
-
-`Simulation`, `MeasurementData`, `Bench`, `BenchUse`, `use`, `measurement`,
-`dimension`, `Step` and `Done` live in `ledare.spec.bench`. Typed analyses and
-`Result` live in `ledare.sim.simulator`; it exposes no public immediate
-simulator. Simulation results provide `v`, `i`, `scalar_v`, `scalar_i` and `x`
-as before. Vectors are read-only. A measurement's result is never serialized:
-the test receives what it returns, checked against what it declares. A
-measurement gives its figures as quantities, a `Quantity` or a message whose
-fields are, while the arrays that it computes with stay numbers
-([decisions/specs.md](decisions/specs.md), "A measurement gives its figures as
-quantities, ...").
-
-Preparation and reading are pure computation. Bench constructors contain
-configuration, not mutable execution state. Configuration uses values, circuit
-blocks, conditions and protobuf messages. No files, environment, subprocesses or
-unseeded randomness belong in block code. Standalone framework tools and
-numerical bench tests can explicitly execute `use(...)` declarations through
-`ledare.spec.preparation.prepare`; this executor cannot be imported by blocks.
-They then call the bench's methods with their declarations' arguments, or read a
-call builder's call, `bench.measure().read(bench)`, which identify a measurement
-by value: argument identity preserves types and signed zeros; positional/keyword
-spelling and omitted defaults are normalized through the preparation signature.
-
-Several independent sessions do not require an adaptive workflow: a preparation
-may return a transient request and a final-state operating-point request, as the
-current DAC's transition did before its port, and its reader combines the two
-completed sessions, the final target independent of the transient's last sample.
+another analysis too, since each sample simulates its instance's analyses again
+([decisions/specs.md](decisions/specs.md), "A test of Monte Carlo samples or
+gradients reads ..."): the OTA's `offset` is an AmplifierOffset, an operating
+point alone. A bench may give each figure an instance of its own at no cost in
+sessions: the requests of a fixture's operating points and AC analyses that
+differ only in those analyses and its own sources' DC values simulate in one
+session, a Monte Carlo chunk's seed by seed
+([Bazel ownership and caching](#bazel-ownership-and-caching)).
 
 ## Populations
 
-Wrap a measurement's declaration in `MonteCarlo` or `Gradients`, from
-`ledare.spec.spec`; the test receives a `Samples` of its results, one a sample,
-as the scheduling tests' fixture's twelve samples of a source
-(ledare/tests/scheduling_test/scheduled.py):
+A test measures a population of an instance:
+`monte_carlo(bench().offset, samples = 50)`, its samples, or
+`gradients(bench().offset)`, the sixteen cases of a gradient across the block.
+Its expectations read the population through a statistic,
+`3 * sigma(offsets.offset)`, `abs(mean(offsets.offset))` or
+`threshold_sensitivity(cases.offset)`
+([bench_format.md](bench_format.md#a-spec)). A statistic of samples is checked
+by its one-sided bound at 95 % towards the limit, not by its estimate: a
+standard deviation of 50 samples is held to its limit at 1.2 times the estimate.
+The report gives both ([decisions/specs.md](decisions/specs.md), "Monte Carlo
+statistics"). A statistic of samples that don't spread, which measure no
+mismatch, is refused: leave out what is the same in every sample, such as an
+endpoint line's errors at its own codes.
 
-```python
-@spec(values=MonteCarlo((_bench, ScheduledBench.value.call()), 12))
-def test_statistic(self, condition: Condition, values: Samples[Quantity]) -> None:
-    total = sum(value_in(value, "V") - condition.temperature_c for value in values)
-    expect(_volts(total), "sum").between(_volts(78), _volts(78))
-```
-
-Reduce samples, quantities, with `sigma` and `mean`, from `ledare.spec.spec`,
-`expect(3 * sigma(offsets), "offset_3sigma").at_most(limit)`: they return an
-`Estimate` in the samples' normative unit, which scales, shifts and takes an
-absolute value as the statistic does, and `expect` checks its one-sided bound at
-`CONFIDENCE`, 95 %, towards the limit, not the estimate (a standard deviation of
-50 samples is held to its limit at 1.2 times the estimate). The report gives
-both ([decisions/specs.md](decisions/specs.md), "Monte Carlo statistics").
-`expect` raises for a statistic of samples that don't spread, which measure no
-mismatch: leave out what is the same in every sample, such as an endpoint line's
-errors at its own codes.
-
-Every sample is prepared exactly once and supplied in sample order. Sample k has
-seed k; mismatch defaults to true and process variation to false. Each device's
-mismatch is dealt from k and the device's identity, its path of instances and,
-after layout, which of its units it is, so that a layout change that keeps a
-device keeps its values, and the same sample before and after layout differs by
-what the layout does, to first order: a device's units, alike and in parallel,
-are ranked by where its fingers are or, for a resistor or a capacitor, in the
-extracted netlist's order, so a change that reorders them exchanges their values
-and leaves the device's sum
+Every sample is planned once and supplied in sample order. Sample k has seed k,
+and deals mismatch and no process variation. Each device's mismatch is dealt
+from k and the device's identity, its path of instances and, after layout, which
+of its units it is, so that a layout change that keeps a device keeps its
+values, and the same sample before and after layout differs by what the layout
+does, to first order: a device's units, alike and in parallel, are ranked by
+where its fingers are or, for a resistor or a capacitor, in the extracted
+netlist's order, so a change that reorders them exchanges their values and
+leaves the device's sum
 ([decisions/netlists_and_simulation.md](decisions/netlists_and_simulation.md),
 "Mismatch is dealt by device, ..."). Complete SKY130 sessions retain their eight
 seeds, including unused seeds in the final session. Sample counts and
@@ -292,76 +106,131 @@ and Ledare's estimate, with the tests that rest on them
 ([decisions/specs.md](decisions/specs.md#expectations)), and not the PDK's own
 figure that the copy puts back.
 
-`Gradients(declaration)` supplies the sixteen signed cases in the framework's
-stable order. Use `gradient_sensitivity(offsets)` for a `Samples` of quantities,
-or `gradient_sensitivities([...])` for mappings of them. These preserve the
-original central differences and reference gradients, and give each sensitivity
-in its values' unit over the gradient's, an offset's in `V/(V/m)` and
-`V/(%/mm)`. Case IDs do not change random seeds. There is no condition sampling
-or simulation callback API inside a check.
+`gradients(...)` measures the sixteen signed cases in the framework's stable
+order (`ledare/spec/gradient_cases.bzl`), each a gradient of threshold or of
+current factor, of the NMOS or the PMOS fingers, along x or y, both ways. A
+sensitivity is the measurement's change per unit of gradient, in its values'
+unit over the gradient's, an offset's in `V/(V/m)`, a length, and in `V/(%/mm)`.
+Case ids do not change random seeds. The spec check reads the cells that the
+block's layout action drew for its fingers' places
+([writing_a_block.md, Gradients across the die](writing_a_block.md#gradients-across-the-die)).
+
+## A check's own measurements
+
+A sign-off check that simulates, as the symmetry test's calibration, the
+electromigration test and the hot carrier check's channels, states what it
+simulates in Python: a bench of its own, a class that inherits `Bench` and holds
+what it simulates, and a measurement of it, a reader that `@measurement`
+decorates. Its preparation returns the `Simulation` of a testbench and its
+analyses, or a tuple of independent simulations, and the reader receives their
+results in the same order in `MeasurementData.sessions`, as the electromigration
+test's currents over a period of an activity
+([ledare/signoff/electromigration/simulation.py](../ledare/signoff/electromigration/simulation.py)):
+
+```python
+class _ActivityTerminals(Bench):
+    def __init__(self, spec: Spec[Any, Any], condition: Condition) -> None:
+        self.spec = spec
+        self.condition = condition
+
+    def _prepare(self, name: str) -> Simulation:
+        built = _activity(self.spec, name).activity(self.spec, self.condition)
+        return Simulation(
+            operating_point.metered(built.testbench, self.spec.dut),
+            self.condition,
+            (built.transient,),
+        )
+
+    @measurement(prepare=_prepare, result=ActivityTerminals)
+    def terminals(self, data: MeasurementData, name: str) -> ActivityTerminals:
+        """Each device's current into each terminal, and each terminal's
+        voltage, over the period that the activity's transient ends with
+        (`activity_terminals`)."""
+        built = _activity(self.spec, name).activity(self.spec, self.condition)
+        return activity_terminals(
+            built.testbench,
+            self.spec.dut,
+            data.sessions[0][0],
+            built.start_s,
+            built.transient.stop_s,
+        )
+```
+
+The check declares each call, a typed declaration rather than an invocation,
+`use(_ActivityTerminals(spec, condition), _ActivityTerminals.terminals.call(name))`,
+and its pool's catalog of them, `preparation.Catalog.for_bench(*uses)`, which
+its planning action plans and its later actions read (`Catalog.bind`): a check
+reads the testbenches that a spec's hooks build and simulates them in a pool of
+its own, never in the spec check's. A call is identified by its arguments'
+values: their identity preserves types and signed zeros, and positional and
+keyword spelling and omitted defaults are normalized through the preparation's
+signature. `result` declares what the reader returns, a message class, whose
+every quantity each reading checks against its field's dimension.
+
+`Simulation` takes ordered `Op`, `Dc`, `Ac` or `Tran` analyses, plus optional
+internal probes such as `DUT.mid`. `Simulation`, `MeasurementData`, `Bench`,
+`BenchUse`, `use`, `measurement`, `Step` and `Done` live in `ledare.spec.bench`.
+Typed analyses and `Result` live in `ledare.sim.simulator`, which exposes no
+public immediate simulator; results provide `v`, `i`, `scalar_v`, `scalar_i` and
+`x`, read-only vectors. A measurement's result is never serialized: the check
+receives what the reader returns, checked against what it declares.
+
+Preparation and reading are pure computation. A bench's constructor holds
+configuration, values, circuit blocks, conditions and protobuf messages, not
+mutable execution state, and no files, environment, subprocesses or unseeded
+randomness. Several independent sessions need no adaptive workflow: a
+preparation may return a transient and an operating point, whose reader combines
+the two completed sessions.
 
 ## Adaptive measurements
 
-A measurement whose next request depends on a result declares an `advance`
-function and `max_stages`. Preparation returns
-`Step(simulations=..., state=...)`. After each step, `advance` receives its
-completed sessions and protobuf state, and returns another `Step` or
-`Done(state=...)`. The reader receives the final state and the last step's
-sessions. Every transition runs once; the check and previous transitions are
-never replayed.
-
-The state message belongs to the bench's package. It must carry everything
-needed between stages; changing fields on `self` cannot carry workflow state.
-`data.state_as(MessageClass)` checks the state's type. A step must contain at
-least one simulation. An early `Done` produces no later solver requests, and
-requesting more than `max_stages` is an error.
-
-A search of a spec of data is a measurement type's, its plan and its `advance`
-([measurement_types.md](measurement_types.md)), as the comparators'
-RegenerationOffset's; a Python bench's is the bench's own, as the bench of
-Ledare's preparation test declares one (ledare/spec/preparation_test.py), its
-state a message of its stage, done once a stage reaches its finish:
+A measurement whose next request depends on a result is a search, of a type's in
+a spec ([measurement_types.md](measurement_types.md)), as the comparators'
+RegenerationOffset, or of a check's. A check's declares an `advance` function
+and `max_stages`: its preparation returns `Step(simulations=..., state=...)`,
+and after each step `advance` receives its completed sessions and its protobuf
+state, and returns another `Step` or `Done(state=...)`; the reader receives the
+final state and the last step's sessions. Every transition runs once, and the
+check and the transitions before it are never replayed. The symmetry test's
+calibration simulates the typical DC state, then the devices held at its
+currents, then each matched unit's Monte Carlo samples
+([ledare/signoff/symmetry/calibration.py](../ledare/signoff/symmetry/calibration.py)):
 
 ```python
-class AdaptiveBench(ExampleBench):
-    def __init__(self, condition: Condition, finish: int = 1) -> None:
-        super().__init__(condition)
-        self.finish = finish
-
-    def _start(self) -> Step:
-        return Step((self._request(),), measurement_pb2.NamedValue(value=0))
-
-    def _advance(self, data: MeasurementData) -> Step | Done:
-        state = data.state_as(measurement_pb2.NamedValue)
-        if state.value >= self.finish:
-            return Done(
-                state=measurement_pb2.NamedValue(
-                    value=data.sessions[0][0].scalar_v("value")
-                )
-            )
-        # An identical next request must reuse an earlier stage's session.
-        return Step(
-            (self._request(),), measurement_pb2.NamedValue(value=state.value + 1)
+def _advance(self, data: MeasurementData) -> Step | Done:
+    state = data.state_as(calibration_pb2.CalibrationState)
+    if state.phase == 0:
+        held = operating_point.held_devices(
+            self.bench, self.spec.dut, data.sessions[0][0]
         )
+        return Step(
+            simulations=(Simulation(held, self.condition, (Op(),)),),
+            state=calibration_pb2.CalibrationState(phase=1),
+        )
+    ...
 
-    @measurement(prepare=_start, advance=_advance, max_stages=3, result=dimension("V"))
-    def adaptive(self, data: MeasurementData) -> Quantity:
-        return Quantity(value=data.state_as(measurement_pb2.NamedValue).value, unit="V")
+@measurement(
+    prepare=_start,
+    advance=_advance,
+    max_stages=3,
+    result=calibration_pb2.CalibrationState,
+)
+def calibrated(self, data: MeasurementData) -> calibration_pb2.CalibrationState:
+    return data.state_as(calibration_pb2.CalibrationState)
 ```
 
-Its `advance` reads its results as a reader does, through functions of its data,
-its state and its measurement's parameters, and plans its next stage from the
-bench's fixtures, as a preparation does
-([decisions/specs.md](decisions/specs.md), "A bench holds its fixtures, its
-preparations and its readers apart, ..."). Its spec declares it, and receives
-its result, as any other measurement.
+The state message belongs to the check's package. It carries everything needed
+between stages; a field set on `self` carries no workflow state.
+`data.state_as(MessageClass)` checks the state's type. A step contains at least
+one simulation. An early `Done` makes no later solver requests, and requesting
+more than `max_stages` is an error.
 
 ## Bazel ownership and caching
 
 `ledare_block` creates one shared simulation pool per PDK and
 schematic/extracted circuit, before sharding checks. Ordinary measurements and
-populations require one stage by default. Adaptive benches need enough BUILD
-capacity:
+populations require one stage by default. A bench whose types search needs
+enough BUILD capacity:
 
 ```starlark
 load("//ledare:ledare.bzl", "ledare_block", "simulation_schedule")
@@ -373,10 +242,10 @@ ledare_block(
 )
 ```
 
-`stages` bounds solver depth; Python `max_stages` describes the measurement's
-contract. An insufficient BUILD capacity fails before any solve. The final
-planning round requires all workflows to be complete. Each round plans in one
-action, which a Rust program copies through, without starting Python, where
+`stages` bounds solver depth; a type's `max_stages`, or a check's measurement's,
+describes its search. An insufficient BUILD capacity fails before any solve. The
+final planning round requires all workflows to be complete. Each round plans in
+one action, which a Rust program copies through, without starting Python, where
 every workflow of the round before is complete. Every solve uses one CPU, with
 no deadline of its own: a command's outer timeout bounds one that hangs. Stage
 boundaries are barriers.
@@ -394,8 +263,9 @@ analyses of a seed on one reading of the circuit. Each such deck sets those
 values by `alter` after the lines that they share, each seed's after
 `mc_source`, alone or not, so a request's results are the same, to the bit,
 whatever shares its session, which the plans name with its requests, so that a
-reader reads each request's part of it. A sweep's `preparation.local` merges
-each stage with the pool's own merge tool, so it combines them alike
+reader reads each request's part of it. A sweep merges each round with the
+pool's own merge tool, a spec's rounds through `data_run` and a check's through
+`preparation.local`, so it combines them alike
 ([decisions/netlists_and_simulation.md](decisions/netlists_and_simulation.md),
 "Requests that differ only in their testbenches' own sources' DC values ...").
 So a deck of operating points and AC analyses, alone too, shows its testbench's
@@ -405,9 +275,9 @@ source's value from its `alter` line.
 
 Solver actions run the small execution kernel alone, a Rust program
 (ledare/sim/solver), and depend on their request, model files, pinned ngspice
-and the kernel. They do not import framework, bench, spec or waveform analysis
-code. Framework edits that produce identical requests reuse completed solver
-actions. A change to the kernel's files, which
+and the kernel. They do not import framework, bench, spec, measurement type or
+waveform analysis code. Framework edits that produce identical requests reuse
+completed solver actions. A change to the kernel's files, which
 `//ledare/sim:kernel_closure_test` pins, reruns every simulation;
 `ledare/sim/session.proto` says how to pass what the solver doesn't need in a
 session's plan instead. Waveforms are persisted with volatile headers removed.
@@ -421,42 +291,47 @@ planning still requires verified extraction: for a layout that doesn't pass LVS
 it fails, and so does the check.
 
 Each block/PDK has one schematic check and, with a layout, one post-layout
-check. A check is a build action per shard, `<check>_report`, which runs the
-spec on the prepared results and writes a `SpecReport` textproto whether or not
-the block meets its spec; its test, `<check>`, only reads the reports, is small,
-and fails on any failed expectation or error, printing each. The reports are
-what the block's qualification table is rendered from (writing_a_block.md,
-"Qualification tables"), and what a sweep or optimizer can read as data, from
-targets that build them, never from `bazel-bin`. `ledare_block.shard_count`
-deals a check's method/condition cases to that many report actions, each on one
-CPU, when its result processing warrants it. It doesn't control simulation
-execution; `simulations` owns that scheduling.
+check. A check is a build action per shard, `<check>_report`, which holds the
+spec's expectations to the extracted figures and writes a `SpecReport` textproto
+whether or not the block meets its spec; its test, `<check>`, only reads the
+reports, is small, and fails on any failed expectation or error, printing each.
+The reports are what the block's qualification table is rendered from
+(writing_a_block.md, "Qualification tables"), and what a sweep or optimizer can
+read as data, from targets that build them, never from `bazel-bin`.
+`ledare_block.shard_count` deals a check's test and condition cases to that many
+report actions, each on one CPU, when its result processing warrants it. It
+doesn't control simulation execution; `simulations` owns that scheduling.
 
 The pool, `<check>_simulations`, and the reports, `<check>_report`, are rules
 that read the block's `name` target (its LedareBlockInfo, see
-`ledare/block_info.bzl`): the generator, spec and layout generator, the built
-parameters and requirements on the PDK, and `simulations`. The number of stages,
-and so the results that the reports read, is known only when Bazel analyses the
-pool, which is why they are rules. The pool plans with
-`<check>_simulations_plan`, and the reports check with `<check>_report_tool`,
-each the runner as a binary with the check's own dependencies, the block's code
-without its layout's (`<block>_schematic`), which `ledare_block` makes beside
-each check; neither carries scipy, whose quantiles bound a Monte Carlo
-statistic, as the expectation core holds them (see "A spec check's simulations
-and reports are rules that read the block's LedareBlockInfo, ..." in
+`ledare/block_info.bzl`): the generator, the spec of data and the layout's
+cells, the built parameters and requirements on the PDK, and `simulations`. The
+number of stages, and so the results that the reports read, is known only when
+Bazel analyses the pool, which is why they are rules. The pool's first action
+writes the block under test with `<check>_block_under_test`, a program of the
+block's code without its layout's (`<block>_schematic`) and its PDK's descriptor
+(ledare/spec/dut), which `ledare_block` makes beside each check; the runner,
+`spec_runner`, plans each round and extracts each call's figures, each type's
+program answers its calls in an action of its own, and `spec_runner report`
+writes each shard's report. The block under test's program carries neither
+scipy, whose quantiles bound a Monte Carlo statistic, as the expectation core
+holds them, nor the PDK's files, which the block's `name_planner_imports_test`
+and `name_check_imports_test` hold (see "A spec check's simulations and reports
+are rules that read the block's LedareBlockInfo, ..." in
 [decisions/netlists_and_simulation.md](decisions/netlists_and_simulation.md)).
 
-Judge a method alone without adding BUILD targets:
+Judge a test alone without adding BUILD targets:
 
 ```sh
 bazel test //blocks/double_tail:double_tail_gf180mcuD --test_arg=--test=test_offset
 ```
 
-The test's `--test` option can be repeated. It selects what the test judges from
-the reports, which hold every method, so a cold run still prepares the entire
-pool and checks every method. There are no per-method measurement batches or
-inline worker settings. Symmetry calibration uses the same solver kernel through
-its voltage, held-device and mismatch stages.
+The test's `--test` option can be repeated, each a test as a report names it,
+`test_<name>`. It selects what the test judges from the reports, which hold
+every test, so a cold run still prepares the entire pool and checks every test.
+There are no per-test measurement batches or inline worker settings. Symmetry
+calibration uses the same solver kernel through its voltage, held-device and
+mismatch stages.
 
 ## Measuring a pool
 
@@ -487,14 +362,17 @@ There is no tool yet that times a pool's requests separately.
 
 ## Standalone execution
 
-Sweeps and standalone `run_spec` execute the same protocol under their explicit
-worker budget, preparing only the selected methods. Framework numerical
-conformance tests can exercise the private solver directly to validate the
-kernel and model behavior.
-
-Standalone preparation gives each solver session a finite 3600-second deadline,
-allowing the existing slow extracted DC sweeps. Tools using `prepare(use(...))`
-can override it with `timeout=...`; the actions of Bazel's pools and spec
-checks' reports have none (see decisions/netlists_and_simulation.md, "A
-simulation pool's actions and a spec check's report actions have no deadline of
-their own").
+A sweep runs a spec's tests in its own process through the runner's crate
+(`data_run.run`; [sweeps.md](sweeps.md#a-spec-of-data)), and a block's test or
+script measures its bench's instances one call at a time (`data_run.calls` and
+`data_run.answered_alone`; [measurement_types.md](measurement_types.md)), each
+under its explicit worker budget and through the same protocol as a check, with
+no testbench of its own. A sign-off check's measurements run alone through
+`preparation.local`, or `prepare(use(...))` in a tool or a test, a sweep's
+checks among them. Each solver session there has a finite 3600-second deadline,
+which allows the existing slow extracted DC sweeps, and each of them takes
+`timeout=...` to change it; the actions of Bazel's pools and spec checks'
+reports have none (see decisions/netlists_and_simulation.md, "A simulation
+pool's actions and a spec check's report actions have no deadline of their
+own"). Framework numerical conformance tests can exercise the private solver
+directly to validate the kernel and model behavior.

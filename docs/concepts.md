@@ -99,19 +99,20 @@ overrides and inspection of the complete contract.
 
 A spec states the conditions and measurements to check. Expectations record
 values, limits and margins; checks cannot discover more simulation work as they
-run. [Declared bench measurements](simulations.md) explains the declaration and
-preparation APIs.
+run. [Benches and specs as data](bench_format.md) gives their format, and
+[Declared simulations](simulations.md) how their simulations are planned and
+run.
 
 A spec also states facts about its circuit that checks of the layout read, as
-hooks that it declares, never as methods found by their names: whether its block
-has DC states, and which is typical, where the symmetry test takes its drops;
-and whether it switches, and how its use drives it at most, over which the
-electromigration test holds its wires. A spec that answers either neither way
-fails when its class is defined, so that a check can't pass for want of what it
-reads. A block with a differential pair at its inputs says which of its DC
-states and activities hold each input above the other, which puts its whole tail
-through one side, or why its use holds neither, so that its balanced state alone
-is a choice that a reviewer reads, not an omission.
+hooks that it declares, never found by a name: whether its block has DC states,
+and which is typical, where the symmetry test takes its drops; and whether it
+switches, and how its use drives it at most, over which the electromigration
+test holds its wires. A spec that answers either neither way is refused when its
+files are checked, so that a check can't pass for want of what it reads. A block
+with a differential pair at its inputs says which of its DC states and
+activities hold each input above the other, which puts its whole tail through
+one side, or why its use holds neither, so that its balanced state alone is a
+choice that a reviewer reads, not an omission.
 
 Monte Carlo measures random device mismatch, reproducibly. A statistic is an
 estimate, so its confidence bound is checked against the limit. Gradients model

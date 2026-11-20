@@ -187,8 +187,8 @@ max_area { value: 30.5e-12 unit: "m^2" }
 - A sweep varies the parameters only: every variant has the block's
   requirements.
 
-- A block whose spec declares a DC state or an activity (`@operating_point`,
-  `@activity`, see [Spec](#spec)) gives its message a field of type
+- A block whose spec declares a DC state or an activity (`dc_states`,
+  `activities`, see [Spec](#spec)) gives its message a field of type
   `ledare.Lifetime`, of any name, `ledare.Lifetime lifetime = 7;`, where each
   use states where its chip runs for its lifetime, the junction temperature and
   the supplies, as fractions of the nominal supply: the electromigration test
@@ -411,9 +411,8 @@ type's description; the type plans the simulations and reads their results, its
 figures quantities of the dimensions that its result message states
 ([measurement_types.md](measurement_types.md)). A type's plan may give several
 independent simulations, and a search its stages, each from the last's results,
-with its state a message of its own. No block writes a Python bench; Ledare's
-own fixtures do, the API that fixtures use
-([Declared bench measurements](simulations.md)).
+with its state a message of its own; the check's pool plans, merges and
+simulates them ([Declared simulations](simulations.md)).
 
 In a simulation, `Op(sources={"VIN": voltage})` changes named top-level sources
 before an operating point. Updates preserve AC/transient definitions, persist
@@ -500,56 +499,48 @@ spec(
 )
 ```
 
-No block writes a Python spec; Ledare's own fixtures do, the API that fixtures
-use, whose forms the notes below give beside the data format's where they
-differ, with Ledare's fixtures' examples
-([Declared bench measurements](simulations.md)).
+The notes below say what each part of a spec states
+([bench_format.md, A spec](bench_format.md#a-spec) gives the format whole).
 
 - Conditions combine with `*`: `corners()` (the MOSFETs'), `passive_corners()`
   (the resistors' and capacitors': "tt", "ll", "hh", "hl", "lh", the
   resistance's letter first, each moving both together, as SKY130's library
   pairs them: "hl" raises the resistances and lowers the capacitances),
-  `temperatures(...)`, `supplies(...)` (fractions of the nominal supply),
-  `sweep(name, ...)` of quantities of one dimension, a current in A, a fraction
-  of the supply or an index in `1`
-  (`sweep("iin", Quantity(value=5e-06, unit="A"), Quantity(value=2e-05, unit="A"))`),
-  which a test reads as a quantity in the unit that it names,
-  `value_in(condition["iin"], "A")`, and a report records and prints in the
-  sweep's, `iin=2e-05 A`, and `monte_carlo(n)`. A dimension that a test doesn't
-  name takes its nominal value: the typical corners, 27 °C and the nominal
-  supply; so a test whose figure a resistor or a capacitor moves names the
-  passive corners that it measures at. A supply above the highest that the PDK's
-  voltage figures allow the core devices is simulated at that: `pvt`'s and
+  `temperatures(...)` in °C, `supplies(...)` (fractions of the nominal supply)
+  and `sweep(name, ...)`, an axis of the block's own, of quantities of one
+  dimension written in place, a current in A, a fraction of the supply or an
+  index in `1` (`sweep("iin", q("5e-6 A"), q("20e-6 A"))`), which an expression
+  reads as a quantity, `condition()["iin"]`, and a report records and prints in
+  the sweep's unit, `iin=2e-05 A`
+  ([bench_format.md](bench_format.md#axes-of-the-blocks-own)). A dimension that
+  a test doesn't name takes its nominal value: the typical corners, 27 °C and
+  the nominal supply; so a test whose figure a resistor or a capacitor moves
+  names the passive corners that it measures at. A supply above the highest that
+  the PDK's voltage figures allow the core devices is simulated at that:
   `supplies(1.1)`'s 1.1 of nominal at 1.95 V, 1.083 of it, on sky130A, where its
   models are valid, and at 3.63 V, 1.1, on gf180mcuD; the spec's report and its
   table say so ([decisions/specs.md](decisions/specs.md#expectations)). A use's
   supplies (`lifetime`, above) aren't capped: the voltage test holds them to the
   figures.
 
-- `expect(value, label)` followed by `at_least`, `at_most`, `between`, `within`
-  or `within_relative`; `expect_true(...)` for functional checks. The value is a
-  quantity (`ledare.Quantity`, of `ledare.quantity.quantity`):
-  `expect(gain, "dc_gain").at_least(required.min_dc_gain)` holds it to a limit
-  that is a quantity, and records it in the limit's unit, dB where the
-  requirement states dB. A measurement gives its figures as quantities in the
-  units that its bench computes them in, `gain` in `V/V`, a fraction in `1`; the
-  spec passes them straight to `expect`. A limit that the spec computes is made
-  into one, `Quantity(value=0.95 * condition.vdd, unit="V")`. A range's end or a
-  target beside a requirement's quantity is in the requirement's unit, as a
-  systematic offset's target, 0, is,
-  `Quantity(value=0, unit=self.requirements.max_systematic_offset.unit)`, so
-  that a variant that states the requirement in another unit still holds.
-  `within`'s tolerance is in its target's difference unit
-  (`quantity.difference_unit`: dB about a level, K about `degC`, the target's
-  own unit otherwise), so a target made beside a tolerance that a requirement
-  states is in the unit whose difference that is,
-  `Quantity(value=0, unit=required.max_offset.unit)` for an offset. `expect`
-  refuses a number, a unit string beside the value and any message that isn't a
-  quantity, naming what to write instead
-  ([decisions/specs.md](decisions/specs.md#expectations)). Keep labels stable:
-  reports track them over time. A label names what is measured, not a
-  requirement's value (the inverter's `delay`, not `delay_10ff`), as a variant
-  measures at its own.
+- An expectation is `at_least(value, limit, label = ...)`, `at_most`, `between`,
+  `within` or `within_relative`, or `is_true(...)` for a functional check. Its
+  value is a quantity, a measure's figure or an expression of figures:
+  `at_least(dc_gain.dc_gain, r().min_dc_gain, label = "dc_gain")` holds it to a
+  limit that is a quantity, and records it in the limit's unit, dB where the
+  requirement states dB. A type gives its figures as quantities in the units of
+  its result message, a gain in `V/V`, a fraction in `1`, which the spec holds
+  straight to their limits; a limit that the spec computes is an expression of
+  quantities, `0.95 * condition().vdd`. `within`'s tolerance is in its target's
+  difference unit (dB about a level, K about `degC`, the target's own unit
+  otherwise), so a target written beside a tolerance that a requirement states
+  is in the unit whose difference that is,
+  `within(curve.offset, q("0 LSB"), r().max_offset, label = "offset")`. The
+  checker types every value and limit by its dimension and refuses a mismatch,
+  naming what to write ([decisions/specs.md](decisions/specs.md#expectations)).
+  Keep labels stable: reports track them over time. A label names what is
+  measured, not a requirement's value (the inverter's `delay`, not
+  `delay_10ff`), as a variant measures at its own.
 
 - Hold several values to one limit with `every`, never `max` or `min`:
   `at_most(every(cycles.cycles.decision_time), r().max_decision_time, label = "decision_time")`
@@ -557,72 +548,65 @@ differ, with Ledare's fixtures' examples
   limit picks, with a map's key or a position, a slice keeping the positions in
   the whole list (`every(cycles.cycles[1:].energy)`), so that the report says
   which cycle it was; `is_true(every(cycles.cycles.decided), label = ...)` holds
-  every condition true. A Python spec's is `expect(every(values), label)`, its
-  positions counted from `start`
-  ([decisions/specs.md](decisions/specs.md#expectations)).
+  every condition true ([decisions/specs.md](decisions/specs.md#expectations)).
 
-- State a requirement on values that the report names apart with `each`, never a
-  `for` loop: `expect(each(ratios), "ratio_{}").within_relative(weights, tol)`
+- State a requirement on values that the report names apart with `each`, never
+  an expectation for each:
+  `within_relative(each(point.ratios), each(point.weights), r().max_ratio_error, label = "ratio_{}")`
   records a measurement a key, `ratio_outa` to `ratio_outd`, its label naming it
-  by its key in `{}`. A limit is a quantity, the same for every key, or a
-  mapping of one to each key (the values' own keys, or their positions, matched
-  by their names, `str`), and a key's value may be several:
-  `each({"dnl": every(dnl_spreads), "inl": every(inl_spreads)})`
-  ([decisions/specs.md](decisions/specs.md#expectations)).
+  by its key in `{}`. A limit is a quantity, the same for every key, or each
+  key's own, `each(...)` with the value's keys; and the value may be a dict
+  written in the file, `each({"low": low.dc_gain, "high": high.dc_gain})`
+  ([bench_format.md](bench_format.md#a-spec)).
 
-- `self.dut`, `self.pdk`, `self.parameters` and `self.requirements` are the
-  block under test, its PDK, its parameters and what its use requires on the
-  PDK, from its requirement file, and `self.layout_size()` the size of its
-  layout (see [What the block costs](#what-the-block-costs)). The spec's class
-  names the types of the parameters and the requirements,
-  `Spec[HeldParameters, HeldRequirements]`, so ty checks every field that the
-  spec reads.
+- A spec reads the block's parameters, `p()`, and what its use requires on the
+  PDK, `r()`, from its requirement file, by their fields, typed by the messages
+  that its BUILD names (`spec_of_data`'s `parameters_type` and
+  `requirements_type`), so the checker refuses a field that they lack; and
+  `layout()`, the size of its layout (see
+  [What the block costs](#what-the-block-costs)) and its wiring's coupling,
+  `pdk()`, the PDK's descriptor, and `schematic()`, its source schematic
+  ([bench_format.md](bench_format.md#a-spec)).
 
 - Limits, and conditions of the use such as a load, go in the requirements, not
   in constants of the spec.
 
-- A spec derives from `Spec` directly, never from another spec, whose tests it
-  would override out of sight: another use states its limits in a variant's
-  requirements, and other tests are a spec of their own
-  ([decisions/specs.md](decisions/specs.md#a-specs-class)).
+- A block's spec is its own: another use states its limits in a variant's
+  requirements, and other tests are a spec of their own, as the low-offset OTA's
+  (`ota_low_offset.spec`) beside the OTA's, of one bench.
 
-- A test names each measurement that it reads,
-  `measures = {"cycles": bench().decisions}`, and reads its result by that name;
-  a Python spec's, `current=_current`, receives it as the parameter of that
-  name, which `@spec` checks. The declaration runs when the class is defined,
-  before there is a `self`, so a measurement that takes a value of the
-  requirements or the condition, or whose call a bench's builder gives, is
-  declared by a bench factory that returns `use(bench, call)`, as the held
-  resistor's `_driven` does (ledare/tests/spec_comparison_test/held_spec.py),
-  and one whose call takes neither by a tuple of the factory and the call,
-  `curve=(_bench, Bench.transfer_curve.call())` (see
-  [simulations.md](simulations.md#ordinary-specs)).
+- A test names each instance of the bench that it reads,
+  `measures = {"cycles": bench().decisions}`, and reads its result by that name,
+  which is the test's own, so that two results of one type stay apart. An
+  instance whose parameters a value of the requirements or the condition gives
+  binds it in the bench, `testbench(fixture, level = ...)` or a parameter of the
+  instance's, so that the spec restates nothing that the bench measures
+  ([bench_format.md](bench_format.md#measurements)).
 
-- For statistics, wrap a measurement's declaration in
-  `MonteCarlo(declaration, samples=n)` or `Gradients(declaration)`. The test
-  receives a `Samples` of its results, one a sample, and computes its statistic
-  over them. There are no inline simulation or condition sampling callbacks. See
-  [simulations.md](simulations.md).
+- For statistics, a test measures a population of an instance,
+  `monte_carlo(bench().offset, samples = 50)` or `gradients(bench().offset)`,
+  and reads it through a statistic. There are no inline simulation or condition
+  sampling callbacks. See [simulations.md](simulations.md#populations).
 
-- Reduce Monte Carlo samples, quantities, with `sigma` and `mean`:
-  `expect(3 * sigma(offsets), "offset_3sigma").at_most(limit)` checks the 95 %
-  upper bound of the standard deviation, which is 1.2 times the estimate at 50
-  samples, so a limit met by less than that margin needs more samples or more
-  margin ([decisions/specs.md](decisions/specs.md#monte-carlo-statistics)). A
-  statistic is in its samples' normative unit, unless it names another:
-  `sigma(gains, unit="dB")` is the spread of their levels, in dB. Divided by a
-  quantity, as by a target, it is a number, whose unit the spec states,
-  `(3 * sigma(ratios) / target).stated("1")`.
+- Reduce Monte Carlo samples with `sigma` and `mean`:
+  `at_most(3 * sigma(offsets.offset), limit, label = "offset_3sigma")` checks
+  the 95 % upper bound of the standard deviation, which is 1.2 times the
+  estimate at 50 samples, so a limit met by less than that margin needs more
+  samples or more margin
+  ([decisions/specs.md](decisions/specs.md#monte-carlo-statistics)). A statistic
+  is in its samples' normative unit. Divided by a quantity, as by a target, it
+  is an estimate of a number, whose unit the expression states,
+  `to(sigma(gains.gain) / r().target, "V/V")`
+  ([bench_format.md](bench_format.md#a-spec)).
 
 - Where the spread that a statistic bounds is the one that the block's
   resistors' mismatch gives what its use requires, as the voltage divider's
-  ratio, say so with the limit, `holds=RESISTOR_SIZE` (of `ledare.spec.spec`),
-  or in a spec of data `holds = "RESISTOR_SIZE"`
+  ratio, say so with the limit, `holds = "RESISTOR_SIZE"`
   ([bench_format.md](bench_format.md#a-spec)): it holds a guideline of the PDK's
   on resistors' size, as a resistor's spread falls as its area grows, which the
   sign-off table rates by it (decisions/verification.md, "A guideline of the
   PDK's that only a limit of the block's spec can hold ..."). Keep the label
-  that names the measurement, as the voltage divider's spec of data does:
+  that names the measurement, as the voltage divider's spec does:
 
   ```python
   at_most(
@@ -636,25 +620,22 @@ differ, with Ledare's fixtures' examples
   State it only where the resistors set the statistic, not on an offset that a
   resistor without DC current leaves alone, and with every evaluation of the
   limit, before and after layout and at every condition, as the table reads one
-  that states it at only some as holding nothing. `expect` refuses it on what
-  isn't a spread's bound, a mean, a shifted statistic or a plain value; on a
-  spread scaled by a negative number, as one normalised by a negative target,
-  which would pass any limit (take `abs`), by its scalings' sign, not its
-  value's; and on a limit without an upper bound (`at_least`). The upper bound
-  of `at_most`, `between` or `within` is what holds the guideline.
+  that states it at only some as holding nothing. The checker refuses it on a
+  value that reads no `sigma`, and the expectation core on what else isn't a
+  spread's bound, a mean or a shifted statistic; on a spread scaled by a
+  negative number, as one normalised by a negative target, which would pass any
+  limit (take `abs`), by its scalings' sign, not its value's; and on a limit
+  without an upper bound (`at_least`). The upper bound of `at_most`, `between`
+  or `within` is what holds the guideline.
 
 - Every spec says whether its block has DC states, which checks of its layout
-  read: `@operating_point()` on each method, of any name, that builds a
-  testbench of the block at one, a testbench of one of its benches at the inputs
-  its tests use, exactly one of them, a lone one too,
-  `@operating_point(typical=True)`; or `no_operating_point="why"` in its class
-  statement, as the inverter's does (CMOS logic, no current at rest but
-  leakage). A spec that says neither, or both, or doesn't mark exactly one state
-  typical, fails when its class is defined. A bench that builds its testbench
-  inside the method that simulates it gets a method that builds it, which both
-  call. A spec of data declares a state as a testbench of one of its bench's
-  fixtures, as the mirror bank's typical state, the reference current in and the
-  outputs at the middle of their range, as its ratios' test simulates the bank:
+  read: `dc_states`, each a testbench of one of its bench's fixtures at the
+  inputs its tests use, exactly one of them, a lone one too, `typical = True`;
+  or `no_dc_state = "why"`, as the inverter's does (CMOS logic, no current at
+  rest but leakage). The checker refuses a spec that says neither, or both, or
+  doesn't mark exactly one state typical. The mirror bank's typical state holds
+  the reference current in and the outputs at the middle of their range, as its
+  ratios' test simulates the bank:
 
   ```python
   "nominal_outputs": dc_state(
@@ -679,12 +660,11 @@ differ, with Ledare's fixtures' examples
   ([decisions/specs.md](decisions/specs.md#hooks-dc-states-and-activities)).
 
 - Every spec also says whether its block switches, which the electromigration
-  test reads: `@activity` on each method, of any name, that builds a period of
-  its activity, an `Activity` of a testbench of one of its benches driven as its
-  use drives it without pause, the transient that simulates it and its period,
-  the transient's last, or `no_activity="why"` in its class statement, as a
-  block biased at DC does; a spec of data declares `activities` alike,
-  `activity(fixture, stop = ..., step = ..., period = ...)`
+  test reads: `activities`, each a period of its activity,
+  `activity(fixture, stop = ..., step = ..., period = ...)`, a testbench of one
+  of its bench's fixtures driven as its use drives it without pause, the
+  transient that simulates it and its period, the transient's last, or
+  `no_activity = "why"`, as a block biased at DC does
   ([bench_format.md](bench_format.md#a-spec)). The inverter cycles its input at
   its use's rate, two periods, the first from the initial operating point:
 
@@ -717,17 +697,16 @@ differ, with Ledare's fixtures' examples
   that its symmetric or mirrored pairs map to each other, on the gates of a
   source-coupled pair (in a block on its axis too), says which of its states and
   activities hold each input above the other, which puts the pair's whole tail
-  through one side, or why its use holds neither: `steered="inp"` on the hook,
-  with the input that it holds high, or `no_steering="why"` in the class
-  statement. The preamplifiers' DC states hold their inputs half the supply
-  apart, as a SAR holds them while its residue is large; the comparators'
-  activities run a large input of each sign; the switched-capacitor stage's
-  amplifiers' activity slews up and down in turn, as their use does, marking
-  both inputs; a follower whose use states no rate refuses. A spec of data marks
-  its hook in its declaration, `dc_state(..., steered = "inp")` or
-  `activity(..., steered = ...)` ([bench_format.md](bench_format.md#a-spec)), as
-  the preamplifier's ([preamp.spec](../blocks/preamp/preamp.spec)) holds inp
-  half the supply above inn, the whole tail through outn's load:
+  through one side, or why its use holds neither: `steered = "inp"` in the
+  hook's declaration, `dc_state(...)` or `activity(...)`, with the input that it
+  holds high, or `no_steering = "why"` in `spec(...)`
+  ([bench_format.md](bench_format.md#a-spec)). The preamplifiers' DC states hold
+  their inputs half the supply apart, as a SAR holds them while its residue is
+  large; the comparators' activities run a large input of each sign; the
+  switched-capacitor stage's amplifiers' activity slews up and down in turn, as
+  their use does, marking both inputs; a follower whose use states no rate
+  refuses. The preamplifier's ([preamp.spec](../blocks/preamp/preamp.spec))
+  holds inp half the supply above inn, the whole tail through outn's load:
 
   ```python
   large = r().large_input_per_supply * condition().vdd
@@ -746,9 +725,7 @@ differ, with Ledare's fixtures' examples
   ```
 
   as the double tail's activities of a large input of either sign do,
-  `steered = "inp"` and `steered = "inn"`; and a Python spec, as Ledare's
-  fixtures and tests write one, on its hook's decorator,
-  `@activity(steered="inp")` (ledare/spec/hooks_test.py).
+  `steered = "inp"` and `steered = "inn"`.
 
   The electromigration test fails, whatever its check measured, where an input
   of a pair is held high by no marked hook and the spec doesn't refuse, and
@@ -763,10 +740,9 @@ differ, with Ledare's fixtures' examples
 
 Classify victims with `sensitive("net")` and switching nets with
 `aggressor("net")` in the schematic's `intents`; bias ports and clock ports
-supply those defaults. A spec of data reads a victim's coupling as
-`layout().coupling["ibias"]`, and a Python spec as `self.coupling("ibias")`, a
-pure query, with no declared solver work, as the mirror bank's spec adds its
-aggressors':
+supply those defaults. A spec reads a victim's coupling as
+`layout().coupling["ibias"]`, a pure query, with no declared solver work, as the
+mirror bank's spec adds its aggressors':
 
 ```python
 "coupling": test(
@@ -781,16 +757,16 @@ aggressors':
 ```
 
 It gives extracted wiring capacitance in farads by aggressor; for a mirrored
-victim each aggressor's signed coupling difference to the two sides, or, of a
-Python spec's `self.coupling(net, difference=False)`, its coupling to the victim
-alone, which moves both sides alike, as a clock's into a latch's two outputs
-does. The victim and its image are excluded as aggressors. Before layout each
-value is zero; an unknown or unclassified victim is still an error. The Spec
-supplies swings, weights and limits; the classification alone adds no acceptance
-target or routing constraint. State whether a limit is application-derived or a
-fixed regression ceiling, and retain the behavioral checks that measure the
-effect. See [intents.md](intents.md#sensitive-nets-and-aggressors) and the
-mirror bank and double tail for checked examples.
+victim each aggressor's signed coupling difference to the two sides. The victim
+and its image are excluded as aggressors. Before layout each value is zero; an
+unknown or unclassified victim is still an error. The spec supplies swings,
+weights and limits, as the double tail weighs each aggressor's coupling by its
+swing, a formula's dict by key (`sum(abs(layout().coupling["inp"]) * swings)`);
+the classification alone adds no acceptance target or routing constraint. State
+whether a limit is application-derived or a fixed regression ceiling, and retain
+the behavioral checks that measure the effect. See
+[intents.md](intents.md#sensitive-nets-and-aggressors) and the mirror bank and
+double tail for checked examples.
 
 ### Gradients across the die
 
@@ -822,35 +798,31 @@ formula of the spec's,
 ),
 ```
 
-A Python spec declares the same as `@spec(offsets=Gradients(declaration))` and
-reads `gradient_sensitivity(offsets).threshold.worst`. Either prepares sixteen
-conditions, each with a `Gradient` of threshold or current factor, of NMOS or
-PMOS fingers, along x or y, both ways, about the centre of the block's cell; a
-sensitivity is the measurement's change per V/m of threshold gradient (a
-measurement in volts gives metres: 1 µm is 1 µV per mV/mm) and per %/mm of
-current factor, for each polarity along x and along y, and
-`threshold_sensitivity` and `current_factor_sensitivity`, as a Python spec's
-`worst`, add the two polarities' worst directions. Several measurements that one
-simulation gives, by key, are each key's, a spec of data's
-`each(threshold_sensitivity(cases.normalized_ratios))`, such as the mirror
-bank's four outputs' ratios, and a Python spec's `gradient_sensitivities`.
-Neither PDK publishes a gradient, so the size is an assumption about the
-process, which every spec reads from `blocks/process.py`, per PDK (10 mV/mm and
-1 %/mm), so that the blocks of one die assume one process. The limit is the
-spec's: the share of its budget that it gives each gradient over the gradient
-assumed, a tenth of its budget for the random offset at 3 sigma in every spec so
-far, said beside it ([the blocks' table](../blocks/README.md#gradients) lists
-each block's). The measurement should be cheap and precise to well below the
-effect: the folded cascode's offset from an operating point (its bench's
-`offset`, an AmplifierOffset), not a step search. A clocked comparator has no
-operating point to give it, and its step search over decisions is good to its
-step, 2 mV, where a gradient moves its offset by microvolts: its bench finds the
-offset from where the latch's regeneration starts instead (the StrongARM's
-bench's `regeneration`, the library's RegenerationOffset, from
-`analysis.regeneration_offset`), with cycles centred on it, and a test of the
-type on the bench's fixture checks that under gradients, and with an offset 5 mV
-from zero, the decisions change within a microvolt of it
-(`strongarm_offsets_test.py`).
+`gradients(...)` prepares sixteen conditions, each with a `Gradient` of
+threshold or current factor, of NMOS or PMOS fingers, along x or y, both ways,
+about the centre of the block's cell; a sensitivity is the measurement's change
+per V/m of threshold gradient (a measurement in volts gives metres: 1 µm is 1 µV
+per mV/mm) and per %/mm of current factor, for each polarity along x and along
+y, and `threshold_sensitivity` and `current_factor_sensitivity` add the two
+polarities' worst directions. Several measurements that one simulation gives, by
+key, are each key's, `each(threshold_sensitivity(cases.normalized_ratios))`,
+such as the mirror bank's four outputs' ratios. Neither PDK publishes a
+gradient, so the size is an assumption about the process, which every spec reads
+from `blocks/process.py`, per PDK (10 mV/mm and 1 %/mm), so that the blocks of
+one die assume one process. The limit is the spec's: the share of its budget
+that it gives each gradient over the gradient assumed, a tenth of its budget for
+the random offset at 3 sigma in every spec so far, said beside it
+([the blocks' table](../blocks/README.md#gradients) lists each block's). The
+measurement should be cheap and precise to well below the effect: the folded
+cascode's offset from an operating point (its bench's `offset`, an
+AmplifierOffset), not a step search. A clocked comparator has no operating point
+to give it, and its step search over decisions is good to its step, 2 mV, where
+a gradient moves its offset by microvolts: its bench finds the offset from where
+the latch's regeneration starts instead (the StrongARM's bench's `regeneration`,
+the library's RegenerationOffset, from `analysis.regeneration_offset`), with
+cycles centred on it, and a test of the type on the bench's fixture checks that
+under gradients, and with an offset 5 mV from zero, the decisions change within
+a microvolt of it (`strongarm_offsets_test.py`).
 
 The block needs a layout generator: the spec check reads the cells that the
 block's layout action drew and recognises their fingers (`fingers.py`), and
@@ -879,17 +851,16 @@ so, with what the block took, so that a change that needs more raises it with
 its reason. [The blocks' table](../blocks/README.md#area-and-power) lists each
 block's limits and where they come from.
 
-- **Area.** `layout().width`, `layout().height` and `layout().area`, a Python
-  spec's `self.layout_size()`, are the size of the layout that the block's
-  layout generator draws from its parameters: its cell's bounding box, over
-  every shape, pin and placed block, as a parent places it, in meters and square
-  meters. The spec check reads it from the cells that the block's layout action
-  (`:<block>_<pdk>_layout`) drew, when a test first asks, and it is the same
-  before and after layout, so a layout that outgrows its limit fails the spec
-  test before DRC and LVS run; a layout that can't be drawn fails its layout
-  action, and the spec checks fail to build. The double tail stands on the
-  capacitor array's top edge, so it is no wider than the array's column, and no
-  floorplan gives it more room than its cell had, with a quarter more
+- **Area.** `layout().width` and `layout().area` are the size of the layout that
+  the block's layout generator draws from its parameters: its cell's bounding
+  box, over every shape, pin and placed block, as a parent places it, in meters
+  and square meters. The spec check reads it from the cells that the block's
+  layout action (`:<block>_<pdk>_layout`) drew, when a test first asks, and it
+  is the same before and after layout, so a layout that outgrows its limit fails
+  the spec test before DRC and LVS run; a layout that can't be drawn fails its
+  layout action, and the spec checks fail to build. The double tail stands on
+  the capacitor array's top edge, so it is no wider than the array's column, and
+  no floorplan gives it more room than its cell had, with a quarter more
   (`blocks/double_tail/double_tail.spec`):
 
   ```python
@@ -929,12 +900,14 @@ block's limits and where they come from.
   relative to the parameters, such as the OTA's supply current within 20 % of
   its bias current times 1 + `tail_ratio`, checks that the bias works, but a
   variant with twice the bias passes it; keep it for that, and add the budget,
-  as the OTA's spec does (`supply_current_budget` in blocks/ota/ota.spec), 33 µA
-  in its requirement files, and a Python spec so:
+  as the OTA's spec does, 33 µA in its requirement files
+  ([ota.spec](../blocks/ota/ota.spec)):
 
   ```python
-  expect(supply_current, "supply_current_budget").at_most(
-      self.requirements.max_supply_current
+  at_most(
+      supply_current.currents["VDD"],
+      r().max_supply_current,
+      label = "supply_current_budget",
   )
   ```
 
@@ -951,19 +924,24 @@ Label them `area`, and `width` where a floorplan gives the room;
 on, the drop that its use's current makes from port to port, `drop_budget`
 (`power_switch.spec`), so that they read alike across blocks. That drop holds a
 guideline of the PDK's on the wiring of a supply or ground too, which the
-sign-off table rates: say so with the limit, `holds=SUPPLY_WIRING`, as the power
-switch does. State the drop positive, from the supply's side, its port above the
-load's, as `expect` refuses one below zero by more than the simulator's noise, 2
-uV, twice ngspice's vntol, and bound it from above (`at_most`, `between`,
-`within`). `expect` checks only that it is of a voltage's dimension, a sanity
-check of its unit: that it is a drop of the supply at the use's current, its
-wiring included, is yours to assert (decisions/verification.md, "A guideline of
-the PDK's that only a limit of the block's spec can hold ..."):
+sign-off table rates: say so with the limit, `holds = "SUPPLY_WIRING"`, as the
+power switch does. State the drop positive, from the supply's side, its port
+above the load's, as the expectation core refuses one below zero by more than
+the simulator's noise, 2 uV, twice ngspice's vntol, and bound it from above
+(`at_most`, `between`, `within`). The checker checks only that it is of a
+voltage's dimension, a sanity check of its unit: that it is a drop of the supply
+at the use's current, its wiring included, is yours to assert
+(decisions/verification.md, "A guideline of the PDK's that only a limit of the
+block's spec can hold ..."), as the power switch's
+([power_switch.spec](../blocks/power_switch/power_switch.spec)):
 
 ```python
-# `drop`, the bench's measurement, a quantity in V; `budget`, the limit that
-# the spec computes from its requirement and the supply.
-expect(drop, "drop_budget", holds=SUPPLY_WIRING).at_most(budget)
+at_most(
+    condition().vdd - on.voltages["vvdd"],
+    r().max_drop_per_supply * condition().vdd,
+    label = "drop_budget",
+    holds = "SUPPLY_WIRING",
+)
 ```
 
 A floor that checks a cost's measurement has the measurement's plain name, as
@@ -1195,8 +1173,7 @@ ledare_block(
 `spec` names its spec of data, its bench's and its spec's files, the types that
 its bench instantiates and the descriptors of its messages, `spec_of_data(...)`
 ([bench_format.md](bench_format.md)); `srcs` are the block's other Python, none
-for the inverter. A Ledare fixture whose spec is Python's names its class
-instead, `spec = "<module>:<Spec>"`, its bench and its spec among `srcs`.
+for the inverter.
 
 `layout` names the block's stick diagram, or its procedural layout,
 `<block>.stk.star`
@@ -1313,11 +1290,11 @@ the test's failure names it, a net and a layer, with the worst ratio to its
 limit that it accepts and why:
 `known_violations = {"gf180mcuD": {"electromigration": {"vdd: m3": {"at_most": 2.8, "why": "..."}}}}`.
 A target whose block has nothing to read, as a spec that refuses DC states and
-activities (`no_operating_point` and `no_activity`) or a block without a spec,
-says so, with why, `unchecked = {"electromigration": "why"}`, the same on every
-PDK, which the test requires there and refuses where the spec declares either;
-it then reports the block as unchecked. A block that places others is measured
-with its children's cells, flat (see [Blocks of blocks](#blocks-of-blocks)). A
+activities (`no_dc_state` and `no_activity`) or a block without a spec, says so,
+with why, `unchecked = {"electromigration": "why"}`, the same on every PDK,
+which the test requires there and refuses where the spec declares either; it
+then reports the block as unchecked. A block that places others is measured with
+its children's cells, flat (see [Blocks of blocks](#blocks-of-blocks)). A
 variant states both of its own. The check, which solves every time of each
 activity's period, runs in its report action, with no deadline of its own: the
 comparators' and the switched-capacitor stage's amplifiers' take 32 to 77 s at a
@@ -2153,21 +2130,23 @@ The suites include later variant declarations and select tests without analyzing
 an unfinished block's unusable `name` target.
 
 Each block/PDK has one schematic spec check and, with a layout, one post-layout
-check. A check is a build action, `:inverter_sky130A_report`, which runs the
-spec on prepared results (ngspice runs in separate Bazel actions) and writes its
-report, `inverter_sky130A_report_0.txtpb` in `bazel-bin`, whether or not the
-block meets its spec. The test, `:inverter_sky130A`, reads the report: it prints
-the worst value and margin of each expectation among its conditions, then each
-failed measurement with its condition, value and limit, and each error, and
-fails if there is any. An expectation that fails, and a test that raises or
-makes no expectation at a condition, are in the report; what keeps the check
-from running at all (arguments or files it can't read, a block it can't build, a
-layout that fails LVS, a spec without tests) fails the action, and so the test
-fails to build, and so does an `OSError` or a `MemoryError` raised in a test,
-which a rerun may not repeat, so that no report caches it. Each action uses one
-CPU, with no deadline of its own, as the simulations' actions: a command's outer
-timeout stops one that hangs. `ledare_block.shard_count` deals a check's methods
-and conditions to that many actions, each writing a report of its own
+check. A check is a build action, `:inverter_sky130A_report`, which holds the
+spec's expectations to the figures that the pool's simulations gave (ngspice
+runs in separate Bazel actions) and writes its report,
+`inverter_sky130A_report_0.txtpb` in `bazel-bin`, whether or not the block meets
+its spec. The test, `:inverter_sky130A`, reads the report: it prints the worst
+value and margin of each expectation among its conditions, then each failed
+measurement with its condition, value and limit, and each error, and fails if
+there is any. An expectation that fails or can't be evaluated, a call that its
+type refused and a condition that makes no expectation are in the report; what
+keeps the check from running at all (files it can't read, a block it can't
+build, a layout that fails LVS, a spec left without tests) fails the action, and
+so the test fails to build, and so does a result that the filesystem fails to
+give, as too many open files, which a rerun may not repeat, so that no report
+caches it. Each action uses one CPU, with no deadline of its own, as the
+simulations' actions: a command's outer timeout stops one that hangs.
+`ledare_block.shard_count` deals a check's tests and conditions to that many
+actions, each writing a report of its own
 (`inverter_sky130A_report_<shard>.txtpb`), which the test reads together. A
 second test, `:inverter_sky130A_report_text_test`, holds each report to Python's
 protobuf's text of what it holds, as the expectation core writes the reports'
@@ -2187,21 +2166,21 @@ ledare_block(
 
 Simulation requests from every check share one pool before sharding. Distinct
 complete sessions run as independent single-CPU Bazel actions, with no deadline
-of their own. Increase `stages` for adaptive bench measurements; each stage
-plans in one action. Sample counts, seeds and gradient cases belong to Python
-declarations and do not depend on scheduling. The
-[simulation guide](simulations.md) covers ordinary, population and adaptive
-bench APIs, request/result artifacts and cache behavior.
+of their own. Increase `stages` for a bench whose types search; each stage plans
+in one action. Sample counts, seeds and gradient cases belong to the spec's
+measures and do not depend on scheduling. The [simulation guide](simulations.md)
+covers how a spec's and a check's simulations are declared and planned, their
+populations and searches, request/result artifacts and cache behavior.
 
-To judge one method, select it in the test rather than in BUILD:
+To judge one test, select it in the test rather than in BUILD:
 
 ```sh
 bazel test //blocks/inverter:inverter_sky130A --test_arg=--test=test_static_levels
 ```
 
-The `--test` argument can be repeated. It selects from the reports, which hold
-every method, so a cold run still prepares the shared simulation pool and checks
-every method.
+The `--test` argument can be repeated, each a test as a report names it,
+`test_<name>`. It selects from the reports, which hold every test, so a cold run
+still prepares the shared simulation pool and checks every test.
 
 Symmetry calibration also uses declared solver actions, through voltage,
 held-device and mismatch stages. Standalone sweep binaries execute the same

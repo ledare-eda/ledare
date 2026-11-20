@@ -227,15 +227,15 @@ existing identity. Validation requires existing local nets, rejects supply and
 ground classifications, and requires a sensitive net's structural mirror image
 to be sensitive too. Aggressors need not include their images.
 
-`Spec.coupling(net)` returns farads by aggressor, excluding the victim and its
-image. For a victim with a distinct structural image it returns
-`C(aggressor, net) - C(aggressor, image)`, or with `difference=False`
-`C(aggressor, net)` alone, what moves both alike (a clock into a latch's
-outputs); for a single-ended victim it returns the absolute capacitance. Values
-include extracted wiring only and are zero before layout. Querying a net that is
-not sensitive is an error. Extracted blocks retain source-schematic metadata so
-internal names and images remain available. A child's classifications remain
-local to that child.
+A spec reads a sensitive net's coupling as `layout().coupling["net"]`, a map of
+farads by aggressor, excluding the victim and its image
+([bench_format.md](bench_format.md#a-spec)). For a victim with a distinct
+structural image each value is `C(aggressor, net) - C(aggressor, image)`, what
+moves the pair apart; for a single-ended victim it is the absolute capacitance.
+Values include extracted wiring only and are zero before layout. Reading a net
+that is not sensitive is an error. Extracted blocks retain source-schematic
+metadata so internal names and images remain available. A child's
+classifications remain local to that child.
 
 Classifications select a measurement. They selected the rows engine's default
 column-placement priority too (sensitive units first, unclassified next,

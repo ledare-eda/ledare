@@ -211,24 +211,24 @@ A sweep file is a textproto of `ledare.Sweep`
   80 minutes with all of them. `--tests` names them on the command line instead
   (see [Running](#running)).
 - `schematic_only: true`: check only the schematics, for quick screening: no
-  GDS, DRC, LVS, extraction or post-layout spec tests. A spec that measures the
-  layout (`Spec.layout_size`) still draws it, so its area limit is checked. Of
-  the sign-off checks, it runs those that need no layout: in `signoff` the well
-  bias, the device sizes, the MOS capacitors' gate area and the speed-critical
-  fanout, which read the circuit (on sky130A, which answers the well bias
-  unchecked, `signoff` counts its shortfalls against Ledare's rough estimate of
-  it, which the legend names; the MOS capacitors' gate area against Ledare's
-  rough estimate on both PDKs, without the dummies that only a layout draws; the
-  speed-critical fanout against Ledare's rough estimate on sky130A), and in
-  `volts` all but the high-voltage wells and the poly checks, which read the
-  drawn cell. So a screening sweep of sizes and bias meets the voltage figures
-  before any layout, but it simulates for them what `em` would, the DC states
-  and activities at every MOSFET corner with every passive corner and each
-  supply of the use, as it runs no `em`: 15 more sessions a variant of the
-  inverter, 20 where there were 5, which took it from 0.3 to about 1.3 s a
-  variant on gf180mcuD and from 2.3 s to between 7 and 9.5 s on sky130A, by the
-  machine's load; a block with more DC states or activities pays what they cost
-  `em` (see [Running](#running)).
+  GDS, DRC, LVS, extraction or post-layout spec tests. A spec that reads the
+  layout's size (`layout().area` or `layout().width`) still draws it, so its
+  area limit is checked. Of the sign-off checks, it runs those that need no
+  layout: in `signoff` the well bias, the device sizes, the MOS capacitors' gate
+  area and the speed-critical fanout, which read the circuit (on sky130A, which
+  answers the well bias unchecked, `signoff` counts its shortfalls against
+  Ledare's rough estimate of it, which the legend names; the MOS capacitors'
+  gate area against Ledare's rough estimate on both PDKs, without the dummies
+  that only a layout draws; the speed-critical fanout against Ledare's rough
+  estimate on sky130A), and in `volts` all but the high-voltage wells and the
+  poly checks, which read the drawn cell. So a screening sweep of sizes and bias
+  meets the voltage figures before any layout, but it simulates for them what
+  `em` would, the DC states and activities at every MOSFET corner with every
+  passive corner and each supply of the use, as it runs no `em`: 15 more
+  sessions a variant of the inverter, 20 where there were 5, which took it from
+  0.3 to about 1.3 s a variant on gf180mcuD and from 2.3 s to between 7 and 9.5
+  s on sky130A, by the machine's load; a block with more DC states or activities
+  pays what they cost `em` (see [Running](#running)).
 - `declined_estimates` and `estimate_overrides`: Ledare's estimates of what the
   PDK doesn't publish that every variant declines, by name, and the sweep's own
   figures in place of others', by name, in each one's unit (`ESTIMATES` in
@@ -364,20 +364,19 @@ bazel run //<package>:<block>_sweep -- <sweep file> [--tests T,...] [--out DIR] 
 
 ### A spec of data
 
-A block whose spec is data ([bench_format.md](bench_format.md)) is swept as one
-whose spec is Python's,
-`bazel run //blocks/ota:ota_sweep -- scratch/<sweep>.txtpb`: its sweep's spec is
-`ledare.spec.data_spec:<file>`, its spec of data's file, and `--process` names
-the module of the gradients that every spec assumes, which its expressions read
-(`process().threshold_gradient`), both from its target.
+A block's spec is data ([bench_format.md](bench_format.md)), which its sweep
+runs, `bazel run //blocks/ota:ota_sweep -- scratch/<sweep>.txtpb`: its sweep's
+spec is `ledare.spec.data_spec:<file>`, its spec of data's file, and `--process`
+names the module of the gradients that every spec assumes, which its expressions
+read (`process().threshold_gradient`), both from its target.
 
 Each variant's spec runs as its check runs it: the runner's steps, through its
 crate, in the variant's process, each type's calls answered by its own code, and
-each session through the run's shared sessions, a Python spec's too; its
-`--tests` and its file's `tests` name the spec's tests as its reports do,
-`test_<name>`. A variant's record is the one that a sweep of the same spec in
-Python makes (`//blocks/ota:ota_sweep_data_test`; see "A sweep runs a spec of
-data's tests through the runner's crate in process, ..." in
+each session through the run's shared sessions; its `--tests` and its file's
+`tests` name the spec's tests as its reports do, `test_<name>`. A variant's
+record is what the spec check of its parameters records
+(`//blocks/ota:ota_sweep_data_test`; see "A sweep runs a spec of data's tests
+through the runner's crate in process, ..." in
 [decisions/specs.md](decisions/specs.md#the-runner)).
 
 ## Results
