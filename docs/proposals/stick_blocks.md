@@ -174,8 +174,10 @@ against their blocks.
      to its Python's. One difference stays, which it pins: the buck stage's
      rings are named by their top rails, as a diagram names no ring. The Miller
      OTA on sky130A isn't compared, as its diagram is of the gf180mcuD picture
-     alone, nor the voltage divider's authored variants, whose Python draws its
-     units with `layout.resistors` and declares no rows.
+     alone. The voltage divider's authored variants are compared since their
+     Python places the pictures' row of resistors
+     ([procedural_layouts.md](procedural_layouts.md), step 5a), where it drew
+     its units with `layout.resistors` and declared no rows.
 
    1b. **The side of a capacitor's contacts**, a small MR of its own, before 2c,
    which settles the side and builds it. Proposed:

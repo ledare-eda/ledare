@@ -274,16 +274,18 @@ gives its results against the unchanged spec.
 The voltage divider keeps this API's small example on passive terminals
 ([voltage_divider_authored_layout.py](../blocks/voltage_divider/voltage_divider_authored_layout.py))
 beside its pictures, which draw its layout on a row of resistors (below;
-[pictures.md](pictures.md#passive-terminals)): `Layout.resistors` places the
-units and their tap, and on SKY130 straight M1 wires join them, the last unit's
-ground end to the tap's rail among them, and its ports' pins are on M1, the
-input's a terminal exported without a wire, of which a parent's `connect` joins
-only those whose height holds its via's pad (the pictures' pins are M3); on
-GF180MCU each head is left by two landings, a via each, and the chain runs on
-M2, as the pictures run it there, whose limits at 125 C an M1 run at its least
-width falls short of. It draws a chain of any length, where each picture draws
-one; the layout draws it where the parameters choose it (`routing: AUTHORED`),
-as the variants `voltage_divider_authored` and
+[pictures.md](pictures.md#passive-terminals)): it places the units and their tap
+in the pictures' row of resistors, binds its pins to the row's terminals
+(`chain.R0.a`, `chain.rail`) and lowers on the row's pins and objects
+(`native.pins`, `objects_of(native)`), and on SKY130 straight M1 wires join
+them, the last unit's ground end to the tap's rail among them, and its ports'
+pins are on M1, the input's a terminal exported without a wire, of which a
+parent's `connect` joins only those whose height holds its via's pad (the
+pictures' pins are M3); on GF180MCU each head is left by two landings, a via
+each, and the chain runs on M2, as the pictures run it there, whose limits at
+125 C an M1 run at its least width falls short of. It draws a chain of any
+length, where each picture draws one; the layout draws it where the parameters
+choose it (`routing: AUTHORED`), as the variants `voltage_divider_authored` and
 `voltage_divider_units2_2_authored` do. Its
 [qualification](../blocks/voltage_divider/qualification/README.md) gives its
 results when it was the divider's layout.

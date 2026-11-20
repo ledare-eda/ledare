@@ -272,11 +272,12 @@ py_test(
 )
 
 # The authored construction, kept beside the pictures as Ledare's small
-# example of authored routing on passive terminals, without rows
-# (voltage_divider_authored_layout.py), which the layout draws where the
-# parameters choose it (`routing: AUTHORED`): at the parameter files' odd
-# chain and at voltage_divider_units2_2's even one, which take the two sides
-# of its one choice that depends on the parameters, which units turn over.
+# example of authored routing on the terminals of a row of resistors, the
+# pictures' row (voltage_divider_authored_layout.py), which the layout
+# draws where the parameters choose it (`routing: AUTHORED`): at the
+# parameter files' odd chain and at voltage_divider_units2_2's even one,
+# which take the two sides of its one choice that depends on the
+# parameters, which units turn over.
 # Their whole suites run, as the targets of a block that nothing places,
 # the spread's Monte Carlo test too, eight sessions of an operating point
 # on each PDK, before layout and after, of a few seconds each. Their

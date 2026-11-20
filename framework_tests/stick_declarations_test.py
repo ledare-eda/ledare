@@ -67,18 +67,11 @@ EXPECTED: dict[str, tuple[Difference, ...]] = {}
 
 # The variants whose layout declares no rows, as it draws its devices
 # otherwise, each with its reason: the test holds that it makes no request
-# of the rows' placement, so that one that starts to is compared.
-UNPLACED: dict[tuple[str, str], str] = {
-    (block, name): (
-        "The authored construction draws its units with `layout.resistors`, "
-        "not through the rows' placement (voltage_divider_authored_layout.py), "
-        "so its Python declares no rows to compare its diagram's with."
-    )
-    for block, name in (
-        ("voltage_divider", "voltage_divider_authored"),
-        ("voltage_divider", "voltage_divider_units2_2_authored"),
-    )
-}
+# of the rows' placement, so that one that starts to is compared. None
+# since the voltage divider's authored construction places its units on a
+# row of resistors, as its pictures do (proposals/procedural_layouts.md,
+# step 5a).
+UNPLACED: dict[tuple[str, str], str] = {}
 
 
 @dataclass(frozen=True)

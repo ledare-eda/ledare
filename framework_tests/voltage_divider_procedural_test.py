@@ -5,17 +5,14 @@ through the host, `script_layout`, at the divider's two authored variants
 on each PDK, against the graph that its authored construction's Python
 writes (blocks/voltage_divider/voltage_divider_authored_layout.py).
 
-The script states the Python's calls in their order, so their graphs are
-the same, byte for byte, but for the pins' sources: the script's terminals
-stand at the rows' pins of the row of resistors that it places, `chain`,
-`chain.R0.a` and its tap's rail `chain.rail`, where the Python's, today,
-stand at `Layout.resistors`' terminals, `R0.a` and `body`. Step 5a puts
-the Python on a row of resistors (proposals/procedural_layouts.md, "The
-voltage divider"), and then names them as the script does; until then the
-test renames the Python's sources to the rows' before it compares, and
-step 5a drops the renaming. The construction is the Python's `Design` of
-`_chain_on_m1` or `_chain_on_m2`, without its lowering, which reads
-neither the rows nor the layout.
+The script states the Python's calls in their order, its pins on the
+same sources, the rows' pins of the row of resistors that both place,
+`chain`: `chain.R0.a` and the tap's rail `chain.rail` (the Python since
+step 5a, proposals/procedural_layouts.md, "The voltage divider"). So
+their graphs are the same, byte for byte, as they are written. The
+construction is the Python's `Design` of `_chain_on_m1` or
+`_chain_on_m2`, without its lowering, which reads neither the rows nor
+the layout.
 
     voltage_divider_procedural_test --script_layout=<rlocation>
         --script=<rlocation> --descriptors=<rlocation>
@@ -60,22 +57,14 @@ def _parameters(text: Path) -> VoltageDividerParameters:
 
 def _python(p: VoltageDividerParameters, pdk: str) -> Graph:
     """The graph that the Python's construction writes on `pdk`, its pins'
-    sources the rows' names of the row of resistors' terminals, as step 5a
-    is to name them."""
+    sources the rows' names of the row of resistors' terminals."""
     names = units(p)
-    pins = [f"{n}.{t}" for n in names for t in ("a", "b")] + ["body"]
     d = Design("divider")
     if pdk == "gf180mcuD":
         authored._chain_on_m2(d, p, names)
     else:
-        authored._chain_on_m1(d, p, names, pins)
-    graph = message_of(d.finish().graph())
-    # The rows' names of the sources that `Layout.resistors` names today.
-    rows = {pin: f"chain.{pin}" for pin in pins[:-1]} | {"body": "chain.rail"}
-    for node in graph.nodes:
-        if node.HasField("pin"):
-            node.pin.source = rows[node.pin.source]
-    return graph
+        authored._chain_on_m1(d, p, names)
+    return message_of(d.finish().graph())
 
 
 def _script(files: list[Path], out: Path) -> Graph:

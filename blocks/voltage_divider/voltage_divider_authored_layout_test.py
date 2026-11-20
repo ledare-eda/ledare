@@ -115,10 +115,14 @@ class DividerAuthoredLayoutTest(unittest.TestCase):
                     result = draw_authored(p, layout)
                     shapes = dict(result.drawn.shapes)
                     pins = {pin.net: pin.rect for pin in layout.cell.pins}
-                    first = result.resistors.terminal("R0", "a").rect
+                    # The row's terminals, by the row's names of them.
+                    placed = {
+                        name: shape.rect for name, shape in result.native.pins.items()
+                    }
+                    first = placed["chain.R0.a"]
                     self.assertEqual(pins["vin"], first)
                     last = f"R{p.top_units + p.bottom_units - 1}"
-                    end = result.resistors.terminal(last, "b").rect
+                    end = placed[f"chain.{last}.b"]
                     if pdk_name == "sky130A":
                         joint = shapes[f"join{p.top_units - 1}"].rect
                         self.assertEqual(pins["out"], joint)
@@ -126,20 +130,18 @@ class DividerAuthoredLayoutTest(unittest.TestCase):
                     else:
                         # The joint between the legs' heads, on their line,
                         # and the ground's m2 over the last head.
-                        above = result.resistors.terminal(
-                            f"R{p.top_units - 1}", "b"
-                        ).rect
-                        below = result.resistors.terminal(f"R{p.top_units}", "a").rect
+                        above = placed[f"chain.R{p.top_units - 1}.b"]
+                        below = placed[f"chain.R{p.top_units}.a"]
                         out = pins["out"]
                         self.assertTrue(above.x0 < out.x0 < out.x1 < below.x1)
                         self.assertTrue(above.y0 <= out.cy <= above.y1)
                         vss = pins["vss"]
                         self.assertTrue(end.x0 < vss.cx < end.x1)
                         self.assertTrue(end.y0 <= vss.cy <= end.y1)
-                    head = result.resistors.terminal(last, "a").rect
-                    rail = result.resistors.terminal(last, "body").rect
+                    head = placed[f"chain.{last}.a"]
+                    rail = placed["chain.rail"]
                     self.assertTrue(rail.cy < end.cy < head.cy)
-                    other = result.resistors.terminal("R0", "b").rect
+                    other = placed["chain.R0.b"]
                     even = (p.top_units + p.bottom_units) % 2 == 0
                     self.assertEqual(first.cy < other.cy, even)
 
