@@ -7,7 +7,8 @@
 //! neighbours; a mirrored row holds its left half's groups, and its right
 //! half's as the left half's images, in the same order and turned the same
 //! way. A tap row's kind ([`TapRow`]) is "ptap" or "ntap", from the bulks of
-//! the transistor rows.
+//! the transistor rows, and a substrate tie's, of no transistor's bulk,
+//! "ptap" (`checking::substrate_tie`).
 //!
 //! Of the ways of turning a row that share as often, [`flips`] takes the one
 //! with the most groups unflipped; where a matched group asks for the same
@@ -27,7 +28,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use circuit_rust_proto::ledare::Mosfet;
 use devices::mos::{self, Group, MARKS, NMOS, SHARE};
 
-use crate::checking::{Devices, in_well};
+use crate::checking::{Devices, Grounds, in_well, substrate_tie};
 use crate::declarations::{CellRow, InOrder, Source, Transistors, located, tap_item};
 use crate::text::Value;
 
@@ -845,6 +846,9 @@ pub struct Given<'a> {
     /// The matched groups, by their members, that ask for the same current
     /// direction.
     pub current: &'a [Vec<String>],
+    /// The module's ground ports, which a tap row of no transistor's bulk
+    /// ties the substrate to (`checking::substrate_tie`).
+    pub grounds: &'a Grounds,
 }
 
 /// Python's repr of a tuple of strs.
@@ -1017,14 +1021,15 @@ pub fn plan(rows: &[CellRow], given: &Given<'_>) -> Result<Vec<Row>> {
         }));
     }
     parallel(&mut planned, &ways, given.current);
-    kinds(&mut planned)?;
+    kinds(&mut planned, given)?;
     Ok(planned)
 }
 
-/// The tap rows' kinds, from the bulk nets of the transistor rows, and a
-/// ring's around a ring, after, the other of that ring's; then each well
-/// tap checked to have a PMOS row in its well.
-fn kinds(planned: &mut [Row]) -> Result<()> {
+/// The tap rows' kinds, from the bulk nets of the transistor rows, a
+/// substrate tie's, of no transistor's bulk, the substrate's, and a ring's
+/// around a ring, after, the other of that ring's; then each well tap
+/// checked to have a PMOS row in its well.
+fn kinds(planned: &mut [Row], given: &Given<'_>) -> Result<()> {
     for i in 0..planned.len() {
         let Row::Tap(row) = &planned[i] else {
             continue;
@@ -1044,6 +1049,7 @@ fn kinds(planned: &mut [Row]) -> Result<()> {
         }
         let kind = match found.iter().collect::<Vec<_>>()[..] {
             [kind] => kind.to_string(),
+            [] if substrate_tie(&row.net, given.devices, given.grounds) => "ptap".to_string(),
             _ => {
                 return Err(Error::Rows(located(
                     &row.source,

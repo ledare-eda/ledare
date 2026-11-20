@@ -457,6 +457,7 @@ _LOWERED = [
     "single_cuts",
     "spacing",
     "straps",
+    "substrate_tie",
     "terminals",
     "via_cuts",
     "width",

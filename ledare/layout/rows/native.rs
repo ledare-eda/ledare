@@ -168,6 +168,9 @@ pub struct Given<'a> {
     pub tech: &'a Tech,
     pub least: LeastRows,
     pub devices: &'a Devices,
+    /// The module's ground ports, which a tap row of no transistor's bulk
+    /// ties the substrate to (`checking::substrate_tie`).
+    pub grounds: &'a checking::Grounds,
     pub resistors: &'a BTreeMap<String, Resistor>,
     pub capacitors: &'a BTreeMap<String, Capacitor>,
     pub matched: &'a BTreeSet<String>,
@@ -1833,7 +1836,8 @@ fn place_frame(
     }
     if !cells.is_empty() || passive.is_empty() {
         let owned_cells: Vec<CellRow> = cells.iter().map(|c| (*c).clone()).collect();
-        let problems = checking::native_problems(&owned_cells, given.devices, &breaks);
+        let problems =
+            checking::native_problems(&owned_cells, given.devices, given.grounds, &breaks);
         if !problems.is_empty() {
             return Err(Failure::Problems {
                 problems,
@@ -1942,6 +1946,7 @@ fn place_frame(
             device_image: &device_image.into_iter().collect(),
             matched: given.matched,
             current: given.current,
+            grounds: given.grounds,
         };
         planned = planning::plan(&owned_cells, &plan_given).map_err(planning_failure)?;
         holes(tech, &planned)?;

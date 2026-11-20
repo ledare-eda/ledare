@@ -206,19 +206,22 @@ native = layout.place_rows(
   `intents`) if they are mirrored only to match them, as a current mirror load
   is, whose diode is on one side.
 - `tap("vss", name="ground")` is a row of taps for the transistors whose bulk is
-  `vss`: substrate taps for NMOS, well taps for PMOS. Every transistor row needs
-  one: in its well for PMOS, and without a well between them for NMOS. Each
-  point of a row's diffusion must be within the PDK's latch-up distance of the
-  nearest contact of a tap of its region, around wells, as the sign-off test
-  measures a finished cell (see [Checks](#checks)); on gf180mcuD that is 15 um
-  where an n-well is within 1 um of n-diffusion near it, and 20 um elsewhere,
-  and on sky130A 6 um. A well tap row needs a PMOS row in its well. A well joins
-  the bulks of the rows in it, so PMOS rows on different bulk nets need a row
-  outside wells between them; NMOS rows are all on the substrate, one net. A tap
-  row spans the rows. Its optional `rail_width=nm` requests the height of its M1
-  rail, taken from the block's PDK-specific parameters for a rail that carries
-  current. Omitted, the PDK's rules determine it; via-pad, matching and grid
-  requirements still apply (see
+  `vss`: substrate taps for NMOS, well taps for PMOS. A tap row on a ground port
+  that no transistor of the rows has as its bulk is a substrate tie, where no
+  NMOS transistor has another bulk: the substrate's taps, which tie it to the
+  port, as a block of PMOS alone needs (decisions/rows.md, "Taps are rows.
+  ..."). Every transistor row needs a tap row of its bulk: in its well for PMOS,
+  and without a well between them for NMOS. Each point of a row's diffusion must
+  be within the PDK's latch-up distance of the nearest contact of a tap of its
+  region, around wells, as the sign-off test measures a finished cell (see
+  [Checks](#checks)); on gf180mcuD that is 15 um where an n-well is within 1 um
+  of n-diffusion near it, and 20 um elsewhere, and on sky130A 6 um. A well tap
+  row needs a PMOS row in its well. A well joins the bulks of the rows in it, so
+  PMOS rows on different bulk nets need a row outside wells between them; NMOS
+  rows are all on the substrate, one net. A tap row spans the rows. Its optional
+  `rail_width=nm` requests the height of its M1 rail, taken from the block's
+  PDK-specific parameters for a rail that carries current. Omitted, the PDK's
+  rules determine it; via-pad, matching and grid requirements still apply (see
   [routing.md](routing.md#native-transistor-rows)). Its optional
   `contact_rows=n` draws n rows of contacts along the tap instead of one, for a
   region whose channels need more tap contacts than one row holds (GF180MCU's

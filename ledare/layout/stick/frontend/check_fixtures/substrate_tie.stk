@@ -1,0 +1,15 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(tie, well, loads),
+                right_end(tie, well, loads),
+            ],
+            rows = [
+                tie := rail("vss", pin = True),
+                well := rail("vdd", contacts(loads, "vdd")),
+                loads := row("M3 M4", sd = "up"),
+            ],
+        ),
+    ],
+)

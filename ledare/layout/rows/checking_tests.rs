@@ -45,7 +45,7 @@ fn devices(items: &[(&str, Mosfet)]) -> Devices {
 }
 
 fn problems(rows: &[CellRow], devices: &Devices) -> Vec<(String, String, String)> {
-    native_problems(rows, devices, &BTreeSet::new())
+    native_problems(rows, devices, &BTreeSet::new(), &BTreeSet::new())
         .into_iter()
         .map(|p| (p.path, p.wrong, p.valid))
         .collect()
@@ -155,9 +155,87 @@ fn a_tap_row_of_no_bulk_names_the_bulks() {
         [(
             "rows[0]".to_string(),
             "vdd is the bulk of no transistor in the rows".to_string(),
-            "theirs is vss (NMOS)".to_string()
+            "theirs is vss (NMOS); a tap row of no transistor's bulk ties the substrate, on a \
+             ground port of the module that no NMOS transistor's bulk differs from"
+                .to_string()
         )]
     );
+}
+
+fn pmos(b: &str) -> Mosfet {
+    Mosfet {
+        cell: "p".to_string(),
+        polarity: Polarity::PMOS.into(),
+        ..nmos(b, 1)
+    }
+}
+
+fn grounded(
+    rows: &[CellRow],
+    devices: &Devices,
+    grounds: &[&str],
+) -> Vec<(String, String, String)> {
+    let grounds: Grounds = grounds.iter().map(|g| g.to_string()).collect();
+    native_problems(rows, devices, &grounds, &BTreeSet::new())
+        .into_iter()
+        .map(|p| (p.path, p.wrong, p.valid))
+        .collect()
+}
+
+#[test]
+fn a_tap_row_of_a_ground_port_ties_the_substrate_of_pmos_rows() {
+    // The power switch's rows: PMOS in their well, and a tie of the
+    // substrate on its ground port, which no transistor's bulk is.
+    let rows = [taps("vss"), taps("vdd"), row(&["M1"], None), taps("vdd")];
+    let devices = devices(&[("M1", pmos("vdd"))]);
+    assert_eq!(grounded(&rows, &devices, &["vss"]), []);
+    // Not a ground port: a tap of no transistor's bulk, as before.
+    assert_eq!(
+        grounded(&rows, &devices, &[])
+            .into_iter()
+            .map(|(path, wrong, _)| (path, wrong))
+            .collect::<Vec<_>>(),
+        [(
+            "rows[0]".to_string(),
+            "vss is the bulk of no transistor in the rows".to_string()
+        )]
+    );
+}
+
+#[test]
+fn a_tie_on_a_ground_port_that_isnt_the_nmos_bulk_is_refused() {
+    // The substrate is the NMOS transistors' bulk, vss: a tie of it to
+    // another ground port would short the two.
+    let found = grounded(
+        &[taps("gnd"), row(&["M1"], None), taps("vss")],
+        &devices(&[("M1", nmos("vss", 1))]),
+        &["gnd", "vss"],
+    );
+    assert_eq!(
+        found
+            .iter()
+            .map(|(_, wrong, _)| wrong.as_str())
+            .collect::<Vec<_>>(),
+        ["gnd is the bulk of no transistor in the rows"]
+    );
+}
+
+#[test]
+fn substrate_tie_needs_a_ground_port_and_no_other_nmos_bulk() {
+    let grounds: Grounds = ["vss".to_string()].into();
+    let pmos_only = devices(&[("M1", pmos("vdd"))]);
+    assert!(substrate_tie("vss", &pmos_only, &grounds));
+    assert!(!substrate_tie("vdd", &pmos_only, &grounds));
+    assert!(substrate_tie(
+        "vss",
+        &devices(&[("M1", nmos("vss", 1))]),
+        &grounds
+    ));
+    assert!(!substrate_tie(
+        "vss",
+        &devices(&[("M1", nmos("sub", 1))]),
+        &grounds
+    ));
 }
 
 #[test]

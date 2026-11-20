@@ -573,6 +573,7 @@ pub fn plan_rows(
             device_image: &device_image,
             matched: &matched,
             current,
+            grounds: &BTreeSet::new(),
         },
     )?;
     Ok((planned, net_image))

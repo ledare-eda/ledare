@@ -9,6 +9,7 @@
 use circuit_rust_proto::ledare::Mosfet;
 
 use super::*;
+use crate::checking::Grounds;
 use crate::declarations::{Taps, Transistors};
 use crate::fixtures as fx;
 use crate::fixtures::PyRandom;
@@ -476,6 +477,7 @@ fn planned(rows: &[CellRow], devices: &Devices, current: &[Vec<String>]) -> Resu
             device_image: &none,
             matched: &BTreeSet::new(),
             current,
+            grounds: &BTreeSet::new(),
         },
     )
 }
@@ -622,6 +624,46 @@ fn planning_refuses_missing_devices_invalid_splits_marks_and_dummies() {
         Err(Error::Rows(
             "a.py:3: dummies is True; a row's dummies are a whole number from 0, the dummy \
              fingers at each of its ends"
+                .to_string()
+        ))
+    );
+}
+
+#[test]
+fn a_substrate_tie_of_pmos_rows_is_the_substrates_taps() {
+    // A tap row of a ground port that no transistor's bulk is: p-taps,
+    // outside the PMOS row's well, where a tap row of no bulk is refused
+    // without the port.
+    let mut p = mosfet("a", "c", 1000);
+    p.polarity = circuit_rust_proto::ledare::Polarity::PMOS.into();
+    p.b = "vdd".to_string();
+    let devices: Devices = [("P1".to_string(), p)].into();
+    let rows = [taps("vss"), taps("vdd"), transistors(&["P1"], None, &[])];
+    let none = BTreeMap::new();
+    let matched = BTreeSet::new();
+    let given = |grounds| Given {
+        devices: &devices,
+        net_image: &none,
+        device_image: &none,
+        matched: &matched,
+        current: &[],
+        grounds,
+    };
+    let grounds: Grounds = ["vss".to_string()].into();
+    let found = plan(&rows, &given(&grounds)).unwrap();
+    let kinds: Vec<&str> = found
+        .iter()
+        .filter_map(|r| match r {
+            Row::Tap(tap) => Some(tap.kind.as_str()),
+            Row::Mos(_) => None,
+        })
+        .collect();
+    // Bottom up: the well's taps, then the tie.
+    assert_eq!(kinds, ["ntap", "ptap"]);
+    assert_eq!(
+        plan(&rows, &given(&BTreeSet::new())),
+        Err(Error::Rows(
+            "a.py:4: tap(\"vss\") must be the bulk of NMOS or of PMOS transistors in the rows"
                 .to_string()
         ))
     );
@@ -1519,6 +1561,7 @@ fn random_pictures_turn_for_the_same_current_direction() {
                     device_image: &device_image,
                     matched: &none,
                     current,
+                    grounds: &BTreeSet::new(),
                 },
             )
         };
@@ -1609,6 +1652,7 @@ fn plan_with(
             device_image,
             matched: &BTreeSet::new(),
             current: &[],
+            grounds: &BTreeSet::new(),
         },
     )
 }

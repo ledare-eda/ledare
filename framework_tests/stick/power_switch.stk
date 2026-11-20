@@ -2,14 +2,15 @@ layout(
     frames = [
         frame(
             columns = [
-                left_end(vdd_upper, upper, mid, lower, vdd_lower),
+                left_end(vss_tie, vdd_upper, upper, mid, lower, vdd_lower),
                 G := column("sleep", to = "top", pin = "top"),
                 V := column("vdd", to = "top", pin = "top"),
                 W := column("vdd", layer = "m4"),
                 O := column("vvdd", to = "bottom", pin = "bottom"),
-                right_end(vdd_upper, upper, mid, lower, vdd_lower),
+                right_end(vss_tie, vdd_upper, upper, mid, lower, vdd_lower),
             ],
             rows = [
+                vss_tie := rail("vss", pin = True),
                 vdd_upper := rail("vdd", W),
                 upper := row(
                     "MP",
