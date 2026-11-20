@@ -81,9 +81,7 @@ from ledare.parameters_pb2 import Lifetime
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity import quantity
 from ledare.schematic.schematic import Block, Generator, Origin
-from ledare.spec import preparation
 from ledare.spec import spec as spec_lib
-from ledare.spec.bench import Simulation, Step
 from ledare.spec.conditions import nominal
 
 
@@ -479,27 +477,13 @@ def differences(message: Message, other: Message, path: str = "") -> list[str]:
 
 
 def benches(instance: spec_lib.Spec) -> list[tuple[str, Block]]:
-    """The benches of `instance`'s tests, at each of their conditions, as
-    the first stage of each measurement builds them, and each DC state and
-    each activity that its spec declares at the nominal condition, each
-    with the name of what declares it: "bench
-    <test>/<condition>/<measurement>/<sample>/<simulation>", the
-    measurement by its name and the others by their positions, "operating
-    point <method>" or "activity <method>"."""
+    """The testbenches of each DC state and each activity that `instance`'s
+    spec declares, at the nominal condition, each with the name of what
+    declares it: "operating point <method>" or "activity <method>". A spec
+    of data's tests' benches place no block's module but the block under
+    test and its own instances (`dut()`, `driver(dut(...))`), which the
+    block's circuit holds."""
     found: list[tuple[str, Block]] = []
-    # The benches' modules alone, which the estimates of a mismatch that
-    # a sample deals don't change: it plans nothing.
-    for entry in preparation.Catalog(instance, estimated=()).entries:
-        method, call = entry.call.method(), entry.call
-        prepared = method.prepare(entry.bench, *call.args, **call.kwargs)
-        if isinstance(prepared, Simulation):
-            simulations: tuple[Simulation, ...] = (prepared,)
-        elif isinstance(prepared, Step):
-            simulations = prepared.simulations
-        else:
-            simulations = prepared
-        for number, simulation in enumerate(simulations):
-            found.append((f"bench {entry.id}/{number}", simulation.bench))
     condition = next(iter(nominal.resolve(instance.pdk)))
     for state in spec_lib.dc_states(type(instance)):
         found.append(

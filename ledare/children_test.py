@@ -22,7 +22,6 @@ from ledare.circuit import circuit_pb2
 from ledare.parameters_pb2 import MosfetSize, NoRequirements
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
-from ledare.quantity.quantity import Quantity
 from ledare.requirements_test_pb2 import Use
 from ledare.schematic.schematic import (
     GROUND,
@@ -34,9 +33,8 @@ from ledare.schematic.schematic import (
     supply,
 )
 from ledare.sim.simulator import Tran
-from ledare.spec.bench import Bench, MeasurementData, Simulation, dimension, measurement
 from ledare.spec.conditions import Condition
-from ledare.spec.spec import Activity, Spec, activity, operating_point, spec
+from ledare.spec.spec import Activity, Spec, activity, operating_point
 from ledare.units_pb2 import Length
 
 _PDK = pdk_lib.load("sky130A")
@@ -283,42 +281,6 @@ class MisplacedTest(unittest.TestCase):
         )
 
 
-class _ParentBench(Bench):
-    """A bench of the parent that loads it with a stage that no child
-    names, as a bench that places a block uses it."""
-
-    def __init__(self, dut: Block, condition: Condition) -> None:
-        self.dut = dut
-        self.condition = condition
-
-    def _prepare(self) -> Simulation:
-        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
-        netlist.add("DUT", self.dut, a="a", b=GROUND)
-        netlist.add("XL", _STAGE(units.nm(400), _PDK), a="a", b=GROUND)
-        return Simulation(
-            bench=netlist.build("testbench", [ground(GROUND)]),
-            condition=self.condition,
-            analyses=(),
-        )
-
-    @measurement(prepare=_prepare, result=dimension("V"))
-    def value(self, data: MeasurementData) -> Quantity:
-        raise AssertionError("the children test simulates nothing")
-
-
-class _ParentSpec(
-    Spec[Length, NoRequirements],
-    no_operating_point="a fixture of the children test, whose benches it checks",
-    no_activity="a fixture of the children test, whose benches it checks",
-):
-    def _bench(self, condition: Condition) -> _ParentBench:
-        return _ParentBench(self.dut, condition)
-
-    @spec(value=(_bench, _ParentBench.value.call()))
-    def test_value(self, condition: Condition, value: Quantity) -> None:
-        raise AssertionError("the children test runs no test")
-
-
 class _StatesSpec(
     Spec[Length, NoRequirements],
     no_activity="a fixture of the children test, whose DC states it checks",
@@ -370,23 +332,6 @@ class _PumpSpec(Spec[Length, NoRequirements]):
 
 
 class BenchesTest(unittest.TestCase):
-    def test_a_block_that_a_bench_places_is_a_use(self) -> None:
-        schematic = _parent(_STAGE(_SHORT, _PDK), _STAGE(_LONG, _PDK))
-        roots = [("", schematic)] + benches(_ParentSpec(schematic, _PDK, _SHORT))
-        self.assertEqual(
-            [name for name, _ in roots], ["", "bench test_value/0/value/0/0"]
-        )
-        # The parent under test in the bench is the parent's, whose
-        # children are its children; the load is no child's.
-        self.assertEqual(
-            misplaced(roots, _PARENT_GENERATOR, _CHILDREN, _OTHERS),
-            [
-                f"bench test_value/0/value/0/0: XL: made by {_STAGES}:stage at "
-                "parameters that are no child's: they differ from first "
-                "(//blocks/stage)'s in nm: 400, not 150"
-            ],
-        )
-
     def test_a_block_that_any_dc_state_places_is_a_use(self) -> None:
         """Every DC state that the spec declares, typical or not, is a
         bench whose blocks the test checks."""

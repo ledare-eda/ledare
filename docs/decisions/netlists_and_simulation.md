@@ -745,10 +745,9 @@ unlabelled nets after a terminal, `M1.d`).
 ## Running bench measurements in Bazel
 
 **Bench measurements declare solver work before checks run.** A test names each
-measurement that it reads, and receives its result by that name: a Python spec's
-test in its `@spec`, a bench factory and a typed measurement call (specs.md, "A
-test receives each measurement's result by the name that declares it"), and a
-spec of data's in its `measures`, its bench's instances. Factories configure
+measurement that it reads in its `measures`, its bench's instances, and reads
+its result by that name; a sign-off check's own measurement is a bench factory
+and a typed measurement call (ledare/spec/bench.py). Factories configure
 benches; preparation functions produce simulation requests, and readers consume
 completed, read-only waveform data; of a bench of data, each measurement type's
 program plans its instances' requests and extracts their results, which the
@@ -760,15 +759,15 @@ invoked once after its preceding results. The public immediate simulator and
 condition sampling APIs are removed. Sweeps execute the same declared protocol.
 
 Bazel plans requests before sharding checks and gives each distinct complete
-solver session one action in a block/PDK/netlist pool, one rule and one name
-whichever plans it. Canonical protobuf requests and a small circuit-independent
-kernel isolate solver cache keys from the framework, the bench and the spec, and
-from the runner and the measurement types. Ordered analyses and seeded session
-grouping retain their existing numerical semantics. Raw numeric payloads are
-persisted with volatile headers removed. Model files and initialization remain
-explicit solver inputs; post-layout planning still requires verified extraction.
-A fixed BUILD stage capacity bounds adaptive action expansion; request counts
-use map_directory. The shared pool means a cold method-specific test builds the
+solver session one action in a block/PDK/netlist pool, one rule and one name.
+Canonical protobuf requests and a small circuit-independent kernel isolate
+solver cache keys from the framework, the bench and the spec, and from the
+runner and the measurement types. Ordered analyses and seeded session grouping
+retain their existing numerical semantics. Raw numeric payloads are persisted
+with volatile headers removed. Model files and initialization remain explicit
+solver inputs; post-layout planning still requires verified extraction. A fixed
+BUILD stage capacity bounds adaptive action expansion; request counts use
+map_directory. The shared pool means a cold method-specific test builds the
 pool's simulations. *Rejected:* replaying specs to discover requests (can repeat
 expensive arbitrary computation); method names as orchestration strings (poor
 navigation and typing); serializing arbitrary domain objects (unnecessary
@@ -1062,80 +1061,77 @@ check, `<check>_report` (ledare/spec/report.bzl), whose methods at their
 conditions are dealt to `shard_count` actions (default one), each on one CPU,
 round-robin in name order; solver sessions run in actions of their own, so the
 shards concern result processing alone. Each action writes a SpecReport
-textproto, whether or not the block meets its spec, with what fails the same in
-every run: an expectation that fails, a test that raises at a condition (its
-traceback) or makes no expectation there, a generator that gives another circuit
-when it builds the block again in the action's process, and a layout whose
-fingers a gradient can't place. What keeps the check from running at all fails
-the action, and so the test fails to build: arguments or files that it can't
-read, simulations that aren't the spec's (so does a generator that builds
-another circuit in another process, whose simulations' identity differs, at
-`SpecRun`'s construction), a layout that fails LVS (verification.md, "A
-generated layout that fails LVS fails the build"), a block that can't be built,
-a spec without tests. So does an `OSError` or a `MemoryError` that a test
-raises, or raises another error from (`TRANSIENT`, ledare/spec/dut/block.py):
-too many open files or a full memory says something of the machine, which a
-rerun may not repeat, and Bazel caches no failed action. The test, `<check>`,
-small, reads the shards' reports (ledare/spec/reading.py) and fails on any
-failure, printing the worst of each expectation, then each failed measurement
-with its condition, value and limit, and each error; its `--test` selects the
-methods that it judges, from reports that hold all of them, and judges the
-check's own errors (`reports.CHECKS`) whichever it selects. A report has no
-timestamps, its tracebacks name files by paths that don't say where the action
-ran and no object by its address (`portable`, block.py), and its action runs
-with a fixed `PYTHONHASHSEED`, so that a message that prints a set of names
-prints it in one order: it is the same wherever it is made, and what reads it is
-cached. So the check runs once for its test, the block's qualification table and
-anything else that reads its report (specs.md, "Qualification tables"). The cost
-is that a check has a test's timeout and retries no more: one that hangs is
-stopped by the command's outer timeout ("A simulation pool's actions and a spec
-check's report actions have no deadline of their own"), and `bazel build` of a
-test runs its check. Simulation stages belong to `simulation_schedule`.
-*Rejected:* the check in the test, which wrote its report to the test's
-undeclared outputs (another target can't read a test's outputs, so a table could
-be checked only by hand, from `bazel-testlogs`, which keeps the last report that
-passed after a check fails to build); a check that raises failing its action,
-whatever it raised (one broken measurement would fail the build of the block's
-reports and table, and lose its other results), and one that records whatever it
-raised (a failure of the machine's, such as too many open files, would be cached
-as the block's in the action and disk caches, failing its test until an input
-changed, as a timed-out simulation's result would, "... have no deadline of
-their own"); per-method targets without a measured processing need (repeat
-startup and catalog construction); removing sharding (prevents parallel
-reductions).
+textproto, the runner's, whether or not the block meets its spec, with what
+fails the same in every run: an expectation that fails, a test that can't be
+evaluated at a condition or makes no expectation there, a generator that gives
+another circuit when the block under test's program builds the block again, and
+a layout whose fingers a gradient can't place (the cases that it records,
+ledare/spec/dut/block.py). What keeps the check from running at all fails the
+action, and so the test fails to build: arguments or files that it can't read or
+that don't check, a plan that isn't the spec's, a layout that fails LVS
+(verification.md, "A generated layout that fails LVS fails the build"), a block
+that can't be built, a spec without tests. So does an `OSError` or a
+`MemoryError` in the block under test's program (`TRANSIENT`, block.py), or a
+result that the filesystem fails to give the runner (`Unread::Io`): too many
+open files or a full memory says something of the machine, which a rerun may not
+repeat, and Bazel caches no failed action. The test, `<check>`, small, reads the
+shards' reports (ledare/spec/reading.py) and fails on any failure, printing the
+worst of each expectation, then each failed measurement with its condition,
+value and limit, and each error; its `--test` selects the methods that it
+judges, from reports that hold all of them, and judges the check's own errors
+(`reports.CHECKS`) whichever it selects. A report has no timestamps, and the
+errors that the block under test's program records name files by paths that
+don't say where the action ran and no object by its address (`portable`,
+block.py): it is the same wherever it is made, and what reads it is cached. So
+the check runs once for its test, the block's qualification table and anything
+else that reads its report (specs.md, "Qualification tables"). The cost is that
+a check has a test's timeout and retries no more: one that hangs is stopped by
+the command's outer timeout ("A simulation pool's actions and a spec check's
+report actions have no deadline of their own"), and `bazel build` of a test runs
+its check. Simulation stages belong to `simulation_schedule`. *Rejected:* the
+check in the test, which wrote its report to the test's undeclared outputs
+(another target can't read a test's outputs, so a table could be checked only by
+hand, from `bazel-testlogs`, which keeps the last report that passed after a
+check fails to build); a check that raises failing its action, whatever it
+raised (one broken measurement would fail the build of the block's reports and
+table, and lose its other results), and one that records whatever it raised (a
+failure of the machine's, such as too many open files, would be cached as the
+block's in the action and disk caches, failing its test until an input changed,
+as a timed-out simulation's result would, "... have no deadline of their own");
+per-method targets without a measured processing need (repeat startup and
+planning); removing sharding (prevents parallel reductions).
 
 **A spec check's simulations and reports are rules that read the block's
-LedareBlockInfo, and its planner is the check's own program.** A spec check of a
-block on a process, before layout or after it, is four targets, which
-`_spec_check` in ledare.bzl makes. `<check>_simulations` (`spec_simulations` in
-ledare/spec/simulation.bzl) plans and simulates from the block's `name`: its
-generator, spec, label, parameter and requirement files on the process, and
-`simulations` schedule, all from the provider; and for a block with a layout,
-before layout too, from the cells that its layout action drew,
+LedareBlockInfo, and what only Python builds of its block is the check's own
+program.** A spec check of a block on a process, before layout or after it, is
+four targets, which `_spec_check` in ledare.bzl makes. `<check>_simulations`
+(`spec_simulations` in ledare/spec/simulation.bzl) plans and simulates from the
+block's `name`: its generator, spec, label, parameter and requirement files on
+the process, and `simulations` schedule, all from the provider; and for a block
+with a layout, before layout too, from the cells that its layout action drew,
 `name_<pdk>_layout`'s LedareLayoutInfo (`spec_cells`; specs.md, "Area, power and
 delay"). `<check>_report` (`spec_report` in ledare/spec/report.bzl) checks the
-spec from the same providers and the pool, which says how many stages it has, in
-its shards' actions, each given the files by their paths (`--input-paths`). The
-test, a py_test of ledare/spec/reading.py, gets the reports' paths in the
-runfiles, `$(rlocationpaths)` of `<check>_report`, as their number, the shards',
-is chosen when BUILD files load. The planner, `<check>_simulations_plan`, and
-the reports' program, `<check>_report_tool`, are the runner
-(ledare/spec/runner.py) as binaries that depend on the block's code without its
+spec from the same provider and the pool, which says how many stages it has and
+gives its block under test and extractions, in its shards' actions. The test, a
+py_test of ledare/spec/reading.py, gets the reports' paths in the runfiles,
+`$(rlocationpaths)` of `<check>_report`, as their number, the shards', is chosen
+when BUILD files load. The runner, Rust, plans and reports (specs.md, "The
+runner"); what only Python builds of the block, `<check>_block_under_test`
+(ledare/spec/dut), is a binary that depends on the block's code without its
 layout's (`name_schematic`; blocks.md, "A block's layout code is apart from its
-other code, ..."), its PDK's descriptor and the runner, which the macro makes
-beside the check: the pool takes the planner as its `runner`, and the reports
-the reports' program. Neither carries scipy: the expectation core holds the
-quantiles that bound a Monte Carlo statistic, scipy's, compiled in (specs.md,
-"The quantiles that bound a statistic are scipy's, ..."), so that no planning or
-report action loads scipy or holds it (`//ledare/spec:spec_scipy_imports_test`
-holds that the spec library and the runner carry none, and each block's
-`name_planner_imports_test` that its spec checks' planners and reports' programs
-carry none). Neither carries the PDK's files nor Ledare's copies of its models,
-each over 850 files on sky130A: a request names the copy that it simulates with
-by the kernel's placeholder, which the simulator writes in its deck
-(`_Simulator.lowered`), and which the kernel, or `session_cache` in a process
-that simulates, puts the copy in the place of. So what is chosen when BUILD
-files load stays there (each check's name, its shards and tags, the PDK's
+other code, ..."), its PDK's descriptor and Ledare's estimates on it, which the
+macro makes beside the check and the pool takes as its `dut`. It carries no
+scipy: the expectation core holds the quantiles that bound a Monte Carlo
+statistic, scipy's, compiled in (specs.md, "The quantiles that bound a statistic
+are scipy's, ..."), so that no action of a spec check loads scipy or holds it
+(`//ledare/spec:spec_scipy_imports_test` holds that the spec library and that
+program carry none, and each block's `name_planner_imports_test` that its spec
+checks' do). It carries neither the PDK's files nor Ledare's copies of its
+models, each over 850 files on sky130A: a request names the copy that it
+simulates with by the kernel's placeholder, which the simulator writes in its
+deck (`_Simulator.lowered`), and which the kernel, or `session_cache` in a
+process that simulates, puts the copy in the place of. So what is chosen when
+BUILD files load stays there (each check's name, its shards and tags, the PDK's
 models), the number of stages is known only at analysis time, and a check made
 in another package depends on the block's targets, never its sources, as a
 variant's do (blocks.md, "A variant is made from its block's target, ..."). The
@@ -1144,19 +1140,20 @@ a planner and a schedule of its own (verification.md, "The symmetry and matching
 tests' simulations and arguments are rules ..."). *Rejected:* the planners in
 the provider (a cycle, testonly, and their PDKs in the closure of everything
 that depends on a block: blocks.md, "A block's name is a rule that forwards its
-code and returns LedareBlockInfo"); one planner per block there, as a planner
+code and returns LedareBlockInfo"); one such program per block there, as it
 needs only the PDK's descriptor (a cycle and testonly still, to save a binary
-beside a check that the macro makes per process anyway); the planner with the
-PDK and Ledare's copies of its models, as it was (both were in every planning
-and report action's runfiles, where planning looked the copy up only to replace
-its path by the placeholder); scipy's quantiles in the reports' program,
-imported in `sigma` and `mean`, as they were (scipy was in every report action's
-sandbox, and its import took about 0.5 s of each, where the core's table of them
-is a lookup; and a dependency for type checking alone, `pyi_deps`, put its
-sources in every planner's runfiles, as rules_python's binaries carry those of
-every dependency's PyInfo); the reports written by the pool, three targets per
-check rather than four (the pools' rules share `_pool` with the symmetry test's,
-which has no report).
+beside a check that the macro makes per process anyway); the check's program
+with the PDK and Ledare's copies of its models, as the Python check's planner
+had them (both were in every planning and report action's runfiles, where
+planning looked the copy up only to replace its path by the placeholder);
+scipy's quantiles in the Python check's reports' program, imported in `sigma`
+and `mean`, as they were (scipy was in every report action's sandbox, and its
+import took about 0.5 s of each, where the core's table of them is a lookup; and
+a dependency for type checking alone, `pyi_deps`, put its sources in every
+planner's runfiles, as rules_python's binaries carry those of every dependency's
+PyInfo); the reports written by the pool, three targets per check rather than
+four (the sign-off checks' pools share `_pool` with the symmetry test's, which
+has no report).
 
 ## In-process worker budgets
 

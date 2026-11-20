@@ -56,7 +56,7 @@ without a spec; the checks' planning fails, naming the kind, where the spec has
 no test of it, or where leaving it out leaves no test, so a kind can't outlive
 its tests (a reason can go stale, as one that a change of the target's sizes
 makes false). The kinds reach the actions, which they change: `LedareBlockInfo`
-carries the dict, and `block_arguments` (ledare/spec/simulation.bzl) gives the
+carries the dict, and the checks' rules (simulation.bzl, report.bzl) give the
 planning and the reports `--unsimulated=<kind>`, the key alone, only where the
 target names one, so no other target's command line changes. The reasons reach
 the sign-off and qualification tables alone, as `unchecked`'s reach its tests,
@@ -909,8 +909,8 @@ message's repeated doubles, their unit in the field's comment. `@measurement`
 takes the result's type, `result=`, which it requires: a message class,
 `result=Cycles`, or `result=dimension("V")`, a `Quantity` of the dimension that
 a proto's field would state (`(ledare.dimension)`), in any unit of it, so that
-`dimension("V/V")` takes a gain in dB. `MeasurementCall.read`, through which
-`Catalog.read` gives a test its results and a bench's own tests read theirs,
+`dimension("V/V")` takes a gain in dB. `MeasurementCall.read`, through which a
+sign-off check reads a bench's results and a bench's own tests read theirs,
 checks each result as it reads it: a message of the class, whose every quantity
 has its value and its unit, of its field's dimension (`quantity.check`), a
 figure that the reader can't find left unset; or a `Quantity` so. A result that
@@ -954,8 +954,8 @@ entry each, in the order in which the reader found them (a list of what is a
 dict by name, for an order that no reader needs); declarations of a list of
 quantities or a dict of messages (forms that a message's repeated fields and
 maps hold); the check where `expect` reads a figure (only what a test reads,
-after it starts); the check in `Catalog.read` alone (a bench's tests read
-through the bench).
+after it starts); the check in the Python check's catalog alone (a bench's tests
+read through the bench).
 
 **A spec reads a result's map in an order that it states, never in the map's
 own, wherever the order reaches a report.** A dict of figures becomes a `map` of
@@ -1124,12 +1124,12 @@ from the PDK's documented matching, as the MIM capacitor's there
 the PDK's documented matching, or, ..."). The netlist's dealer keeps which it
 dealt units of, and the planning records them of each session
 (`PreparedSession.estimates` and `added`), so that each shard's report reads
-them from the whole plan, alike, as the cap's (`record_chosen` in
-ledare/spec/runner.py). `SpecReport.chosen` gives each, an estimate with its
-phrase, its firmness and its basis's kind in the results' words, its source and
-what the PDK publishes of it, and each with its class, its cell, its coefficient
-and the tests whose samples dealt a unit of it. The spec test's summary, the
-qualification table and a sweep's table say each in a sentence
+them from the whole plan, alike, as the cap's (the runner's `record_chosen`,
+ledare/spec/runner/report.rs). `SpecReport.chosen` gives each, an estimate with
+its phrase, its firmness and its basis's kind in the results' words, its source
+and what the PDK publishes of it, and each with its class, its cell, its
+coefficient and the tests whose samples dealt a unit of it. The spec test's
+summary, the qualification table and a sweep's table say each in a sentence
 (`describe_chosen` in ledare/spec/reading.py): "On gf180mcuD, the Monte Carlo
 tests' samples vary `poly_high` by Ledare's estimated resistor mismatch, 3.47 %
 µm (another PDK's figure: SKY130's res_high_po and res_xhigh_po), as <what
@@ -1916,6 +1916,33 @@ the crate `spec_format` in `ledare/spec/format` reads into its model and checks
 ([bench_format.md](../bench_format.md)), and the runner, in
 `ledare/spec/runner`, plans ("The runner", below). A change to the format, its
 reader, its checker or its printer reads this section.
+
+**A block's bench and spec are data, `<block>.bench` and `<spec>.spec`, which
+the runner checks; Ledare has no Python bench or spec, its own fixtures'
+included, and `ledare_block`'s `spec` takes `spec_of_data(...)` alone. The
+sign-off checks' own measurements and their pool stay Python, bench.py and
+preparation.py, which are the checks' and no bench API for blocks; and `Spec`,
+which data_spec.py makes of a spec of data, is how the checks read its hooks.**
+Two implementations of one check drift unless something holds them together,
+which only the ports needed (`spec_comparison`, deleted when the last block was
+ported); the Python check cost two programs a spec check, 380, which every build
+analysed, and its library entered every block's code; and fixtures written in
+Python tested a path that no block takes. So the Python check, ledare/spec's
+runner.py, is deleted with its programs and rules' branches,
+`spec = "module:Class"` is refused, the sweep runs specs of data alone, and
+Ledare's fixtures check the framework through the blocks' path: a spec that
+measures nothing plans no simulation ("A spec of data that measures nothing,
+...", below), a fixture's structural facts are held by its package's tests that
+read the built circuit, not by its spec, and a fixture that falls short after
+layout alone holds the coupling into a sensitive net to 0 (`layout().coupling`),
+which only the schematic meets. *Rejected:* keeping the API for Ledare's
+fixtures (they would check the framework through another path than the blocks');
+keeping it for scripts that measure beyond a spec ("A block's test or script
+that measures beyond its spec ...", below, serves them); keeping it for a
+measurement that the format can't state (a block's own measurement type serves
+it, "A block's own measurement types live in its `measurements/`, ..."); a
+format word for fixtures alone, `layout().extracted` ("The format grows by
+additions, ...").
 
 **The model of a bench file and a spec file is format.proto's messages, package
 `ledare.format`, proto3: a bench is its formulas, its fixtures and its
@@ -3186,13 +3213,13 @@ sweep runs one (ledare/spec/data_run.py) reads this section.
 `spec_of_data(...)`: the bench, the spec, the measurement types, the descriptors
 of its messages, its parameters' and requirements' messages by name and the
 module of the gradients that every spec assumes; and its spec checks are the
-Python spec's rules, `spec_simulations` and `spec_report`, under the same names,
-which choose the runner's actions or the Python's by the block's LedareBlockInfo
-when the build is analysed, as the macro makes both kinds of program for every
-check.** A variant's macro can't know its block's spec when BUILD files load, as
-a variant is in any package (`//blocks/buffer:inverter_x3` of the inverter), so
-the rules choose; and a program that no action runs costs its target's analysis
-alone. The block bundles its files in one, `name_data_spec` (`spec_data`, a
+rules `spec_simulations` and `spec_report`, which read its spec of data of the
+block's LedareBlockInfo when the build is analysed and run the runner's
+actions.** A variant's macro can't know its block's spec when BUILD files load,
+as a variant is in any package (`//blocks/buffer:inverter_x3` of the inverter),
+so the rules read it, under the names that the Python check's rules had, which
+chose between the runner's actions and the Python's until no block had a Python
+spec. The block bundles its files in one, `name_data_spec` (`spec_data`, a
 `DataSpec`), and writes of it its hooks, `name_hooks_spec`; its
 LedareBlockInfo's `spec` is the hooks' reference,
 `ledare.spec.data_spec:<its runfile>`, its `spec_file` the hooks' file and its
@@ -3205,7 +3232,7 @@ imports a spec by its reference imports it unchanged; and the types' libraries
 are apart, `name_measurement_types`, which the sweep alone carries, as a check
 calls each type's program. *Rejected:* the runner's rules beside the block's, of
 their own names, as (b) to (d) had them (a variant in another package couldn't
-choose them, and their solver actions' keys aren't the Python pool's); the
+choose them, and their solver actions' keys weren't the Python pool's); the
 types' libraries in the block's code (an edit of a type would rerun every
 program that imports the block's code, its layout's generator among them); a
 spec of data's class naming its messages by the block's code having imported
@@ -3269,29 +3296,29 @@ built of the block's target, which names the hooks' file: a cycle).
 `spec_runner plan`, reads the bench and the spec, checks them, and writes each
 type's calls, a file of `Requests` a type, each fixture once, by its testbench's
 name; each type's program answers its calls in an action of its own; and a call
-is the Python check's entry, `<test>/<index>/<measure>/<sample>`, at each
-condition of the test, as conditions.py resolves them, each sample or case of a
-population, and at its instance's own condition where it states one.** So a
-type's calls are cached apart from another's, and a type's program starts once a
-check, as its decision says ("A measurement type is a program of its own, ...");
-and a call is planned at the condition at which the Python check planned its
-entry, so that each request was the Python's, but the loop's
-(proposals/done/measurements.md, step 5). Each expression is typed again in the
-units of its names' values, the files' (`scope.rs`), a formula's value its
-expression's at the call's condition (`spec_format::Values`), and evaluated by
-the quantity crate, so that a value is the double that the Python bench
-computes; an unset number of a block's message reads its declared default, which
-buffa's reflection doesn't give. An instance's own condition sets its corner,
-its temperature and its supply as stated, which no cap lowers, as the Python
-bench's `replace` set them. A search whose `max_stages` is more than the block's
-schedule allocates is refused at planning, as `plan_stage` refuses it.
-*Rejected:* the types' programs run inside the runner's action (one action whose
-key holds every type, so that an edit of one reruns every type's calls); an
-action an instance or a condition (a Python start each, where one serves every
-call of a type); each call with its fixture (a population of 100 samples would
-repeat one testbench 100 times); the runner's own resolution of conditions,
-other than conditions.py's (a test would plan at other conditions than its
-Python form, whose reports the runner's were held to).
+is named `<test>/<index>/<measure>/<sample>`, as the Python check named its
+entries, at each condition of the test, as conditions.py resolves them, each
+sample or case of a population, and at its instance's own condition where it
+states one.** So a type's calls are cached apart from another's, and a type's
+program starts once a check, as its decision says ("A measurement type is a
+program of its own, ..."); and a call is planned at the condition at which the
+Python check planned its entry, so that each request of a port was the Python's,
+but the loop's (proposals/done/measurements.md, step 5). Each expression is
+typed again in the units of its names' values, the files' (`scope.rs`), a
+formula's value its expression's at the call's condition
+(`spec_format::Values`), and evaluated by the quantity crate, so that a value
+was the double that the Python bench computed; an unset number of a block's
+message reads its declared default, which buffa's reflection doesn't give. An
+instance's own condition sets its corner, its temperature and its supply as
+stated, which no cap lowers, as a Python bench's `replace` set them. A search
+whose `max_stages` is more than the block's schedule allocates is refused at
+planning, as `plan_stage` refuses it. *Rejected:* the types' programs run inside
+the runner's action (one action whose key holds every type, so that an edit of
+one reruns every type's calls); an action an instance or a condition (a Python
+start each, where one serves every call of a type); each call with its fixture
+(a population of 100 samples would repeat one testbench 100 times); the runner's
+own resolution of conditions, other than conditions.py's (a test would plan at
+other conditions than its Python form, whose reports the runner's were held to).
 
 **A spec of data that measures nothing, whose bench instantiates no type, plans
 no simulation and is checked and reported as any other: its planning checks the
@@ -3333,28 +3360,29 @@ that only Python makes of the block; and the figures beside its messages that a
 spec's expressions read, its layout's area and width and the gradients that
 every spec assumes.** It builds the block through the helpers of its own
 package, ledare/spec/dut/block.py, `with_places` and `with_stress`, which the
-Python check (ledare/spec/runner.py) imports until it goes, so that it is the
-block that the Python check simulates, and records through them what its netlist
-rests on, the estimates of a finger's stress that its fingers take, and whether
-its generator is deterministic and its extracted fingers can be placed
-(`record_resting`, `record_stressed`, `determinism_case`, `places_case`), each
-of a block and a PDK. Of each estimate of a mismatch, it writes the record that
-`record_chosen` makes, which `//ledare/spec/dut:dut_test` holds alike, but the
-device class and the tests, which the runner adds. A spec of data declares no
-requirements' message, as a Python spec's class does, so the block names it
-(`spec_of_data`'s `requirements_type`), and the module of the gradients too
-(`process`, which blocks/process.py is), as the framework doesn't read blocks.
-*Rejected:* the extraction's reader and the places ported to Rust now (much of
-the layout's Python, for what no type needs but as a testbench's block);
-requirements read by the runner from their text (buffa's reflection reads no
-text format); the PDK's descriptor from //ledare/pdk (private to its package,
-and the program loads the PDK anyway); the helpers left in runner.py, which the
-block under test's program would carry with the Python check's planning, its
-pool and its reports' code, for a dozen functions of its own (an edit of the
-Python check would rerun every block under test's action, as it did until they
-moved); the gradients in the PDK's descriptor (as "Every spec assumes the
-gradients that `blocks/process.py` states, ..." rejects) or in the runner (the
-framework's, which doesn't make the assumption).
+Python check imported until it went, so that it was the block that the Python
+check simulated, and a sweep's variant's is built alike; and it records through
+them what its netlist rests on, the estimates of a finger's stress that its
+fingers take, and whether its generator is deterministic and its extracted
+fingers can be placed (`record_resting`, `record_stressed`, `determinism_case`,
+`places_case`), each of a block and a PDK. Of each estimate of a mismatch, it
+writes the record that the runner's report holds (`record_chosen`), but the
+device class and the tests, which the runner adds; `//ledare/spec/dut:dut_test`
+holds it to the records that the Python check made, written down when it went. A
+spec of data declares no requirements' message, as a Python spec's class does,
+so the block names it (`spec_of_data`'s `requirements_type`), and the module of
+the gradients too (`process`, which blocks/process.py is), as the framework
+doesn't read blocks. *Rejected:* the extraction's reader and the places ported
+to Rust now (much of the layout's Python, for what no type needs but as a
+testbench's block); requirements read by the runner from their text (buffa's
+reflection reads no text format); the PDK's descriptor from //ledare/pdk
+(private to its package, and the program loads the PDK anyway); the helpers left
+in runner.py while the Python check lived, which the block under test's program
+would carry with its planning, its pool and its reports' code, for a dozen
+functions of its own (an edit of the Python check reran every block under test's
+action until they moved); the gradients in the PDK's descriptor (as "Every spec
+assumes the gradients that `blocks/process.py` states, ..." rejects) or in the
+runner (the framework's, which doesn't make the assumption).
 
 **A fixture's testbench is built as `Netlist.build` builds a drawn testbench, so
 that its request is the Python bench's: a module of kind TESTBENCH whose one
@@ -3388,18 +3416,19 @@ action, and the runner gathers their simulations into the plan and requests that
 copies a complete round; then the stage's merge and its solver actions,
 `merged_stage` and `solved` of simulation.bzl; and after the last round, each
 call's extraction, kept by its id (`extracted.binpb`, a `Responses`).** So a
-request of the runner's is the Python's to the byte, and a session's group,
-which the merge makes of a stage's requests, too, but the loop's. A plan's
-identity is the hash of the first round's calls, as a Python plan's is its
-catalog's, and a round whose type has no calls answers it without starting the
-type's program (`answer`), as the planning tool copies a complete round. The
+request of the runner's was the Python check's to the byte, and a session's
+group, which the merge makes of a stage's requests, too, but the loop's; the
+sign-off checks' pools are the same rounds, merge and solver actions. A plan's
+identity is the hash of the first round's calls, as a sign-off check's plan's is
+its catalog's, and a round whose type has no calls answers it without starting
+the type's program (`answer`), as the planning tool copies a complete round. The
 runner holds a search to its type's `max_stages`, from its description, where
 its advance plans a stage past them, apart from the pool's stages and the
 program's own guard. A solver action's key holds its pool's paths, so another
 pool's actions can't share it: the runner's pool is the Python pool's rule,
 `spec_simulations`, under its name, `<check>_simulations`, and with its
 directories (`stage_<n>_plan`, `requests_<n>`, `results_<n>`), so that its
-solver actions' keys are the Python's for the same requests, and the switch
+solver actions' keys were the Python's for the same requests, and the switch
 reran only the sessions whose requests changed, the loop's 15 of each OTA check.
 That holds only where everything else of each solver action is the same too: the
 package and the pool's name, the configuration, each stage's directories' and
@@ -3415,68 +3444,70 @@ in every solver action's key, which one implementation keeps).
 it read back of each finger's stress is held to the estimate, by the
 coefficients that `ledare/spec/dut` writes, as `data_of` holds it
 (`readback.rs`, a port of ledare/sim/readback.py's `checked` in its words, which
-stays the Python check's until it goes, so that a change to the one is a change
-to the other); a session that fails it fails an advance's round, as a Python
-pool's planning fails, and refuses its call's extraction, which keeps the error
-by its id, as a Python check's test records it; and a result that the filesystem
-fails to give, as too many open files or an I/O error, or anything but a file in
-its place, fails the action wherever it is read, as runner.py's
-`raise_transient` fails it, so that Bazel caches no refusal of the machine's.**
-A result missing, of another request or that doesn't decode is the data's, a
-refusal (`Unread` of results.rs). A type's program reads no PDK's coefficients
-and gives an extraction only its analyses' plots ("A measurement type is a
-program of its own, ..."), so the check is the runner's. *Rejected:* the
-read-back held in a Python program of the framework's beside the types' (a
+the sign-off checks' reading keeps, so that a change to the one is a change to
+the other); a session that fails it fails an advance's round, as a sign-off
+check's pool's planning fails, and refuses its call's extraction, which keeps
+the error by its id, which the report records as the test's; and a result that
+the filesystem fails to give, as too many open files or an I/O error, or
+anything but a file in its place, fails the action wherever it is read, as
+block.py's `raise_transient` fails dut's, so that Bazel caches no refusal of the
+machine's.** A result missing, of another request or that doesn't decode is the
+data's, a refusal (`Unread` of results.rs). A type's program reads no PDK's
+coefficients and gives an extraction only its analyses' plots ("A measurement
+type is a program of its own, ..."), so the check is the runner's. *Rejected:*
+the read-back held in a Python program of the framework's beside the types' (a
 Python start each round, for arithmetic); held after the extraction (a type
 would read results that its netlist's stress didn't give).
 
-**The runner writes each shard's report of a spec check as runner.py writes it,
-in an action of its own after the extractions (`spec_runner report`), the
-check's cases dealt among its shards as runner.py's `shard` deals them, by their
-sorted names, the block's Determinism and Places cases among them: the records
-that `dut` wrote; the supply's cap, its kind and sources, and the tests that
-state a supply above it; the mismatches of Ledare's choosing, by its plan's
-sessions; what its sessions simulated and read back of a finger's stress, each
-distinct session once; each test's measurements at each condition, the tests in
-their names' order, each named `test_<name>`, and so in the chosen mismatches'
-tests, where the plan's ids name the spec's tests without the prefix; and the
-summaries and text of the crate `reports`.** So a sharded check's report, its
-shards' merged in their indices' order by the merge that the reading has
-(`reading.merge`), is runner.py's, the errors', the summaries' and which of the
-worst cases that tie is kept among them, which no global order of the
-measurements would keep (`//ledare/spec/runner:runner_test`). Each expectation
-is evaluated natively (`evaluation.rs`): its value, then its limit, each an
-expression typed in the units of its names' values and evaluated by the quantity
-crate, a measure's figures read from its call's extraction by its id, and a
-statistic of a population from its samples' or cases' figures in their order:
-`sigma` and `mean` as the crate's estimates, with the estimate's arithmetic ("An
-expression of a Monte Carlo statistic is the estimate's arithmetic, ..."), and a
+**The runner writes each shard's report of a spec check as the Python check
+wrote it, in an action of its own after the extractions (`spec_runner report`),
+the check's cases dealt round-robin among its shards by their sorted names, the
+block's Determinism and Places cases among them: the records that `dut` wrote;
+the supply's cap, its kind and sources, and the tests that state a supply above
+it; the mismatches of Ledare's choosing, by its plan's sessions; what its
+sessions simulated and read back of a finger's stress, each distinct session
+once; each test's measurements at each condition, the tests in their names'
+order, each named `test_<name>`, and so in the chosen mismatches' tests, where
+the plan's ids name the spec's tests without the prefix; and the summaries and
+text of the crate `reports`.** So a sharded check's report, its shards' merged
+in their indices' order by the merge that the reading has (`reading.merge`), was
+the Python check's, the errors', the summaries' and which of the worst cases
+that tie is kept among them, which no global order of the measurements would
+keep (`//ledare/spec/runner:runner_test`). Each expectation is evaluated
+natively (`evaluation.rs`): its value, then its limit, each an expression typed
+in the units of its names' values and evaluated by the quantity crate, a
+measure's figures read from its call's extraction by its id, and a statistic of
+a population from its samples' or cases' figures in their order: `sigma` and
+`mean` as the crate's estimates, with the estimate's arithmetic ("An expression
+of a Monte Carlo statistic is the estimate's arithmetic, ..."), and a
 sensitivity to a gradient as the worst over the direction, a quantity; then
 stated, made and recorded by the crate `expectations`. A call of a test at a
 condition that has no extraction fails the condition before any expectation, as
-the Python catalog's read fails a case; an expectation that can't be evaluated
+the Python catalog's read failed a case; an expectation that can't be evaluated
 or recorded records the test's error at its place in the spec after the
-measurements before it, as a test method's exception does; and a condition that
+measurements before it, as a test method's exception did; and a condition that
 records nothing and fails nothing records "made no expectations". A figure that
 a type left unset is so an expectation's error, after the measurements before
 it, where a Python reader that raised failed its case before its method ran,
 recording none (proposals/done/measurements.md, step 5, MR (c)'s "What the plan
 didn't say"). An error's words are the runner's, not Python's: a refused call
 records its id and its extraction's error, the type's own or the runner's
-refusal of its results, where Python records the traceback of the reader that
+refusal of its results, where Python recorded the traceback of the reader that
 raised; an expectation's error, its place in the spec and why, where Python
-records the traceback of the method; and a block without a layout says "<module>
-has no layout generator, ...", where Python's traceback ends in that
-RuntimeError. So a report that records an error isn't the Python's to the byte;
-one that records none is, as the OTA's twelve reports were at the switch
+recorded the traceback of the method; and a block without a layout says
+"<module> has no layout generator, ...", where Python's traceback ended in that
+RuntimeError. So a report that recorded an error wasn't the Python's to the
+byte; one that recorded none was, as the OTA's twelve reports were at the switch
 (proposals/done/measurements.md, step 5), and `//ledare/spec/runner:runner_test`
-holds the chosen mismatches to `record_chosen`'s of the same plan
-(`//ledare/spec/dut:chosen_records`). *Rejected:* the report written in Python
-from the runner's figures (the expectation core's crates are the runner's, so
-that both runners share one implementation); the report written by the pool's
-last action, `collect` (the pool would read the spec, so that an edit of a limit
-reruns its actions); each expectation reading its calls as it needs them, a
-refused one failing it alone (a Python case fails before its method runs).
+holds the chosen mismatches of the same plan to the records that the Python
+check's `record_chosen` made, written down when it went
+(`//ledare/spec/dut:chosen_records` writes the plans). *Rejected:* the report
+written in Python from the runner's figures (the expectation core's crates are
+the runner's, so that both runners share one implementation); the report written
+by the pool's last action, `collect` (the pool would read the spec, so that an
+edit of a limit reruns its actions); each expectation reading its calls as it
+needs them, a refused one failing it alone (a Python case failed before its
+method ran).
 
 **The checks read a spec of data's DC states and activities through a spec's
 class that Python makes of it, whose hooks the runner's Rust builds in process:
@@ -3530,30 +3561,30 @@ round's calls (`plan`), each round's plan gathered from its calls' responses
 tool copies it (`preparation_merge::copy::copied`), each search's advances
 (`advance`), each round's merged sessions simulated under their requests' names,
 as the solver actions write them, each call's extraction (`extract`) and the
-report (`report`), as many rounds as its types' longest search, as a sweep's
-Python pool plans them; of the tests that the sweep names (`test_<name>`), or
-all. A sweep knows a spec of data by its reference,
-`ledare.spec.data_spec:<file>`, and is given the module of the gradients that
-every spec assumes (`--process`), as a check of data is (LedareBlockInfo's
-`process`); the spec of data's file names each type's module
-(`DataSpec.Type.module`, from `LedareMeasurementInfo`'s `module`). Its block
-under test records none of a check's cases of the block's code, the determinism
-and places cases, which runner.py's `run_spec`, a sweep's Python spec's run,
-doesn't run either; and it carries of the variant's layout, which the sweep
-draws in process, only what the tests that it runs read
-(`data_run.layout_reads`, from the spec): its size where an expectation reads
-`layout().area` or `layout().width`, and its fingers' places where a test
-measures the gradients' cases, or, after layout, Monte Carlo samples, which deal
-its mismatch by its units, as `run_spec` draws the layout only where a test
-asks, so that a `schematic_only` sweep of tests that read none needs no layout
-that draws (`//blocks/ota:ota_sweep_data_test`). A check's `dut` program gives
-its cells for both, unchanged. So a variant's report is what the spec check of
-its parameters writes, and a sweep of the OTA's spec of data recorded every
-variant as the sweep of its Python spec did, to the byte, through layout
+report (`report`), as many rounds as its types' longest search; of the tests
+that the sweep names (`test_<name>`), or all; the sweep runs no other spec, as a
+block's is data ("A block's bench and spec are data, ...", above). A sweep knows
+a spec of data by its reference, `ledare.spec.data_spec:<file>`, and is given
+the module of the gradients that every spec assumes (`--process`), as a check of
+data is (LedareBlockInfo's `process`); the spec of data's file names each type's
+module (`DataSpec.Type.module`, from `LedareMeasurementInfo`'s `module`). Its
+block under test records none of a check's cases of the block's code, the
+determinism and places cases, which a sweep of a Python spec didn't run either;
+and it carries of the variant's layout, which the sweep draws in process, only
+what the tests that it runs read (`data_run.layout_reads`, from the spec): its
+size where an expectation reads `layout().area` or `layout().width`, and its
+fingers' places where a test measures the gradients' cases, or, after layout,
+Monte Carlo samples, which deal its mismatch by its units, as a Python spec's
+run drew the layout only where a test asked, so that a `schematic_only` sweep of
+tests that read none needs no layout that draws
+(`//blocks/ota:ota_sweep_data_test`). A check's `dut` program gives its cells
+for both, unchanged. So a variant's report is what the spec check of its
+parameters writes, and a sweep of the OTA's spec of data recorded every variant
+as the sweep of its Python spec did, to the byte, through layout
 (proposals/done/measurements.md, step 5, (d2)). The extension links the runner's
 crate, as no check's program imports it, so that an edit of the runner reruns
 sweeps' tests alone; and the session cache makes a round's results the kernel's
-bytes, as a sweep's Python spec's are. *Rejected:* the runner's programs as
+bytes, as a sweep's Python spec's were. *Rejected:* the runner's programs as
 subprocesses, `spec_runner` and each type's program (the check's rules and the
 sweep would each build their command lines, which the sweep's `volts` column was
 rejected for, and each step and each type's calls would start a process, a dozen
@@ -3562,7 +3593,7 @@ its sessions, "A sweep's variants share their sessions' results within a run,
 ..."); the rounds ported to Python (two implementations of what the runner
 does); the steps in `_hooks`, which the checks' programs import (every edit of
 the runner would rerun every check that reads a spec's hooks); the cases
-recorded (a sweep's Python spec's report has none, and a sweep checks a
+recorded (a sweep's Python spec's report had none, and a sweep checks a
 variant's parameters, not its block's code).
 
 **A block's test or script that measures beyond its spec runs its bench's

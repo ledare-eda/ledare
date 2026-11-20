@@ -2,7 +2,7 @@
 them, and what describes and combines them for it and for the datasheet.
 
 A check of a block against its spec, before layout or after it, is a build
-action per shard (`<check>_report`; see ledare/spec/runner.py), which
+action per shard (`<check>_report`; see ledare/spec/report.bzl), which
 writes a SpecReport textproto whether or not the block meets its spec. The
 check's test, `<block>_<pdk>` or `<block>_<pdk>_postlayout`, is this
 module's main, which reads them: it prints the worst evaluation of each
@@ -193,8 +193,8 @@ def estimate_problems(report: spec_report_pb2.SpecReport) -> list[str]:
 
 
 # What a target's spec checks leave out, by the key of its `unsimulated`
-# (ledare/listing.bzl's UNSIMULATED, runner.py's, as
-# :unsimulated_kinds_test checks), as the tables name the tests that
+# (ledare/listing.bzl's UNSIMULATED, as :unsimulated_kinds_test checks,
+# and the runner's), as the tables name the tests that
 # declare a measurement of that kind: the expectation core's words
 # (ledare/spec/words.rs).
 UNSIMULATED = dict(_reading.unsimulated_kinds())

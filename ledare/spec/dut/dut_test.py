@@ -1,53 +1,61 @@
 """That what dut.py writes of Ledare's estimates of a mismatch, which the
-runner of benches and specs as data records of those that a check's samples
-rest on, is what runner.py's `record_chosen` records of them: the same
-words, coefficient and choices, but the device class and the tests, which
-the runner adds from the PDK's descriptor and its plan."""
+runner records of those that a check's samples rest on (ledare/spec/runner,
+`record_chosen`), are these records: gf180mcuD's estimate of its poly
+resistor's mismatch, dealt, declined and overridden, in the words that the
+reports and tables print, but the device class and the tests, which the
+runner adds; sky130A has none. The records were written down from what the
+Python check recorded of the same estimate when it went (Q4 of the
+measurements cleanup), and the runner's tests hold its own records of them
+(report_tests.rs)."""
 
 from __future__ import annotations
 
 import unittest
-from types import SimpleNamespace
-from typing import cast
 
 from ledare.pdk import mismatch_estimates
 from ledare.pdk import pdk as pdk_lib
-from ledare.spec import preparation_pb2, runner, spec_report_pb2
-from ledare.spec import spec as spec_lib
+from ledare.spec import spec_report_pb2
 from ledare.spec.dut import dut
 
 
+def _record(declined: bool = False, own: float = 0.0) -> spec_report_pb2.ChosenMismatch:
+    """gf180mcuD's estimate of its poly resistor's mismatch, as dut.py
+    writes it."""
+    return spec_report_pb2.ChosenMismatch(
+        estimate="estimated_resistor_mismatch",
+        phrase="resistor mismatch",
+        firmness="Ledare's estimate",
+        estimated="Ledare's estimated",
+        basis="another PDK's figure",
+        source="SKY130's res_high_po and res_xhigh_po",
+        missing=(
+            "GF's model document gives ppolyf_u_1k no local statistical model "
+            "(table 1.4.4), and its models draw no mismatch of it"
+        ),
+        cell="ppolyf_u_1k",
+        coefficient_percent_um=3.47,
+        declined=declined,
+        own_percent_um=own,
+    )
+
+
 class ChosenMismatchTest(unittest.TestCase):
-    def test_dut_writes_record_chosen_s_records(self) -> None:
+    def test_dut_writes_these_records(self) -> None:
         """Of every estimate that each PDK loads, as dealt, declined and
         overridden."""
-        loaded = [pdk_lib.load(name) for name in ("gf180mcuD", "sky130A")]
-        self.assertTrue(any(mismatch_estimates.load(pdk) for pdk in loaded))
-        for pdk in loaded:
-            with self.subTest(pdk=pdk.name):
-                self.check(pdk)
-
-    def check(self, pdk: pdk_lib.Pdk) -> None:
-        estimated = mismatch_estimates.load(pdk)
-        names = [estimate.name for estimate in estimated]
-        plan = preparation_pb2.Preparation()
-        plan.invocations.add(id="test_a/0/0").sessions.add(estimates=names)
-        spec = cast(spec_lib.Spec, SimpleNamespace(pdk=pdk))
-        for declined, overrides in [
-            (frozenset(), {}),
-            (frozenset(names), {}),
-            (frozenset(), {name: 2.5 for name in names}),
+        gf180 = pdk_lib.load("gf180mcuD")
+        (estimate,) = mismatch_estimates.load(gf180)
+        name = estimate.name
+        for declined, overrides, expected in [
+            (frozenset(), {}, _record()),
+            (frozenset({name}), {}, _record(declined=True)),
+            (frozenset(), {name: 2.5}, _record(own=2.5)),
         ]:
-            report = spec_report_pb2.SpecReport(pdk=pdk.name)
-            runner.record_chosen(spec, report, plan, estimated, declined, overrides)
-            self.assertEqual(len(report.chosen), len(estimated))
-            for estimate, chosen in zip(
-                sorted(estimated, key=lambda estimate: estimate.name), report.chosen
-            ):
-                written = dut.chosen_mismatch(estimate, declined, overrides)
-                written.device_class = chosen.device_class
-                written.tests.extend(chosen.tests)
-                self.assertEqual(written, chosen)
+            with self.subTest(declined=declined, overrides=overrides):
+                self.assertEqual(
+                    dut.chosen_mismatch(estimate, declined, overrides), expected
+                )
+        self.assertEqual(mismatch_estimates.load(pdk_lib.load("sky130A")), [])
 
 
 if __name__ == "__main__":

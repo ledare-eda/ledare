@@ -1002,17 +1002,17 @@ no_dependency_test(
 )
 
 # That the programs that load an estimate but no sign-off file, the copy of
-# the models and the programs that every spec check's planner shares, read
-# it as the part that programs read (estimate_part.proto), and so carry none
-# of estimates.proto's code, which imports signoff.proto; and the test of
-# the test.
+# the models and the program that builds every spec check's block under
+# test, read it as the part that programs read (estimate_part.proto), and
+# so carry none of estimates.proto's code, which imports signoff.proto; and
+# the test of the test.
 no_dependency_test(
     name = "estimate_part_imports_test",
     size = "small",
     forbidden = ["ledare/pdk/estimates_pb2.py"],
     programs = [
         ":models_tool",
-        "//ledare/spec:runner",
+        "//ledare/spec/dut",
     ],
     why = "Programs that load an estimate but no sign-off file read it as an EstimatePart (estimate_part.proto) and may not depend on :estimates_py_pb2, which imports signoff.proto (decisions/pdks_and_tools.md, \"Estimates\")",
 )
@@ -1024,7 +1024,7 @@ no_dependency_test(
     forbidden = ["ledare/pdk/estimate_part_pb2.py"],
     programs = [
         ":models_tool",
-        "//ledare/spec:runner",
+        "//ledare/spec/dut",
     ],
 )
 

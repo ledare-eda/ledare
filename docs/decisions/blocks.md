@@ -304,31 +304,31 @@ depends on the block. The binaries that it names (the layout generator and the
 tools that build the parameters and requirements) import `name_code`, as `name`
 depends on them, and every block has them; the two that write its parameters in
 binary and its circuit from its schematic import `name_schematic_code` ("A
-block's parameters are written in binary too, ...", below). The planners of the
-spec's and the symmetry test's simulations aren't among them: each is a
+block's parameters are written in binary too, ...", below). The programs of the
+spec checks' and the symmetry test's simulations aren't among them: each is a
 `py_binary` that `ledare_block` (and `ledare_variant`) makes, depending on the
 block's `name_schematic`, its code without its layout's (next entry), a target
-rather than its sources, and the check's pool takes it as its own runner
-(`spec_simulations` for the spec checks, whose reports run it too,
-netlists_and_simulation.md, "A spec check's simulations and reports are rules
-that read the block's LedareBlockInfo, ...", and `symmetry_simulations` for the
-symmetry test). In the provider, a planner would be a cycle (`name` would depend
-on what depends on it), it is testonly, which `name` can't depend on, and it
-depends on its PDK's files, which would reach the closure of everything that
-depends on the block: the buffer's gf180mcuD DRC test, whose layout generator
-places the inverter, would map sky130A's repositories in its runfiles, and
-rerun. *Rejected:* `name` as a `py_library` with the provider on a target in its
-`data`, as `_block_parameters` carried the layout and parameter files for the
-matching test (a check would reach it only through an aspect, and a variant's
-`name`, which returns its own files, must be a rule anyway); a provider target
-beside the library, `name_info` (a second label per block that checks and
-variants would name by convention, where parents already depend on `name`); a
-rule with the block's `srcs` that does what `py_library` does (rules_python's
-precompiling, imports and runfiles would be Ledare's to keep alike); the library
-under an attribute of another name (ty would no longer check a block's code
-through what depends on it); the code's PyInfo and runfiles as fields of the
-provider, for a variant to forward (it would drop the other providers, and the
-aspects would no longer reach the code).
+rather than its sources, and the check's pool takes it as its own
+(`spec_simulations` for the spec checks, whose program builds the block under
+test, netlists_and_simulation.md, "A spec check's simulations and reports are
+rules that read the block's LedareBlockInfo, ...", and `symmetry_simulations`
+for the symmetry test). In the provider, such a program would be a cycle (`name`
+would depend on what depends on it), it is testonly, which `name` can't depend
+on, and it depends on its PDK's files, which would reach the closure of
+everything that depends on the block: the buffer's gf180mcuD DRC test, whose
+layout generator places the inverter, would map sky130A's repositories in its
+runfiles, and rerun. *Rejected:* `name` as a `py_library` with the provider on a
+target in its `data`, as `_block_parameters` carried the layout and parameter
+files for the matching test (a check would reach it only through an aspect, and
+a variant's `name`, which returns its own files, must be a rule anyway); a
+provider target beside the library, `name_info` (a second label per block that
+checks and variants would name by convention, where parents already depend on
+`name`); a rule with the block's `srcs` that does what `py_library` does
+(rules_python's precompiling, imports and runfiles would be Ledare's to keep
+alike); the library under an attribute of another name (ty would no longer check
+a block's code through what depends on it); the code's PyInfo and runfiles as
+fields of the provider, for a variant to forward (it would drop the other
+providers, and the aspects would no longer reach the code).
 
 **A block's layout code is apart from its other code, and the programs that draw
 nothing depend on the rest: `layout_py_srcs` and `layout_deps` are its layout's,

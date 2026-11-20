@@ -167,8 +167,7 @@ it, also one that states no `parameters`.""",
         "process": """The module that states the gradients across the die
 that every spec assumes, as blocks/process.py does, e.g.
 "blocks.process", which a spec of data's checks are given (`--process` of
-ledare/spec/dut, and of the sweep), as a Python spec imports its own; or
-None. A variant's is its block's.""",
+ledare/spec/dut, and of the sweep); or None. A variant's is its block's.""",
         "process_library": """Of a spec of data that names one, the
 target of the module that states the gradients across the die that every
 spec assumes (`spec_of_data`'s `process`), which a spec check's `dut`
@@ -197,32 +196,31 @@ is Python's; a variant's is its block's.""",
         "simulations": """The spec checks' schedule, a
 `simulation_schedule(...)` struct of `stages`, by
 which each spec check's pool (`spec_simulations`) plans and simulates.""",
-        "spec": """The spec class, "module:Class" as `generator`, e.g.
-"blocks.my_block.my_spec:MySpec"; of a spec of data,
-"ledare.spec.data_spec:<path>", `<path>` its hooks' file's in the runfiles
-(`spec_file`), which a program that has the file in its runfiles imports
-as a spec's class (ledare/spec/data_spec.py), and an action's program by
-the file's path in the execution root (`spec_arguments`); or None for a
-block without a spec, which has no spec checks.""",
+        "spec": """The spec's class, "module:Class" as `generator`, a spec of
+data's, "ledare.spec.data_spec:<path>", `<path>` its hooks' file's in the
+runfiles (`spec_file`), which a program that has the file in its runfiles
+imports as a spec's class (ledare/spec/data_spec.py), and an action's
+program by the file's path in the execution root (`spec_arguments`); or
+None for a block without a spec, which has no spec checks.""",
         "spec_data": """The block's spec as data, its bench, spec and the
 files that read them, a LedareSpecDataInfo (ledare/spec/runner/runner.bzl),
 whose checks the runner plans, simulates and reports
 (ledare/spec/simulation.bzl and report.bzl), and whose `file`, the whole
 spec's, the sweep imports, as it runs the spec's tests; or None for a
-Python spec or none. A variant's is its block's.""",
+block without a spec. A variant's is its block's.""",
         "spec_file": """Of a spec of data, the File of its hooks,
 `name_hooks_spec` (`hooks_spec` of ledare/spec/runner/runner.bzl), which
 `spec` names, and which no runfiles of the block's code carry: a rule
 whose program imports the spec gives it the file, as an input of its
-action (`spec_arguments`) or in its runfiles. None for a Python spec,
-whose class is the block's code, or none. A variant's is its block's.""",
+action (`spec_arguments`) or in its runfiles. None for a block without a
+spec. A variant's is its block's.""",
         "spec_libraries": """Of a spec of data, the target of the libraries
 that import it as a spec's class, //ledare/spec:data_spec, and the
 gradients' module (`name_spec_deps`), which the block's code doesn't carry,
 so that an edit of what they link, the format's crate among it, reruns no
 program that doesn't read the spec; the programs that read it depend on
-them through `_block_libraries` of ledare.bzl. None for a Python spec,
-whose class is the block's code, or none. A variant's is its block's.""",
+them through `_block_libraries` of ledare.bzl. None for a block without a
+spec. A variant's is its block's.""",
         "symmetry_simulations": """The symmetry test's schedule, a
 `simulation_schedule(...)` struct as `simulations`.""",
         "transient_figures": """Dict from process to the block's own
@@ -246,8 +244,9 @@ ledare/listing.bzl), to why, as `ledare_block`'s and `ledare_variant`'s
 `unsimulated` states it, the same on every process: the checks' actions,
 before layout and after it, run none of the spec's tests that declare a
 measurement of that kind, nor plan their simulations, getting the kinds alone
-(`block_arguments` in ledare/spec/simulation.bzl), and the sign-off and
-qualification tables say why. Empty for none; a variant's is its own.""",
+(the runner's `--unsimulated`, ledare/spec/simulation.bzl and
+report.bzl), and the sign-off and qualification tables say why. Empty for
+none; a variant's is its own.""",
     },
 )
 
@@ -286,13 +285,12 @@ def check_layout(info):
 def spec_arguments(info):
     """The spec's argument of a program that an action runs, and its files.
 
-    A Python spec's class is the block's code, which the program imports,
-    so its argument is `--spec=<module:Class>` and it has no file; a spec
-    of data's class is its hooks' file (`spec_file`), which the action
-    takes as an input of its own, named by its path in the execution root,
-    so that an edit of the spec reruns only the actions whose programs read
-    it (decisions/specs.md, "A spec of data reaches only the actions that
-    read it, ..."). A block without a spec has neither.
+    The spec's class, a spec of data's, is its hooks' file (`spec_file`),
+    which the action takes as an input of its own, named by its path in the
+    execution root, so that an edit of the spec reruns only the actions
+    whose programs read it (decisions/specs.md, "A spec of data reaches
+    only the actions that read it, ..."). A block without a spec has
+    neither.
 
     Args:
       info: The block's LedareBlockInfo.
@@ -303,7 +301,5 @@ def spec_arguments(info):
     """
     if not info.spec:
         return struct(args = [], files = [])
-    if not info.spec_file:
-        return struct(args = ["--spec=" + info.spec], files = [])
     module, _, _ = info.spec.partition(":")
     return struct(args = ["--spec=%s:%s" % (module, info.spec_file.path)], files = [info.spec_file])

@@ -1047,10 +1047,10 @@ any decision in [decisions/](../decisions); git keeps this list's history.
 
 - **Each check builds a block's spec from its files its own way** (!238). The
   symmetry test (`check._spec`), the electromigration test
-  (`electromigration.main._spec`, a copy of it), the spec runner
-  (`runner.run_spec`), the sweep and the children test each import the generator
-  and the spec class by `module:name` with an `_import` of their own, parse the
-  parameters, build the schematic and read the requirements
+  (`electromigration.main._spec`, a copy of it), the block under test's program
+  (`dut.block_under_test`), the sweep and the children test each import the
+  generator and the spec class by `module:name` with an `_import` of their own,
+  parse the parameters, build the schematic and read the requirements
   (`requirements.read`). *Proposal:* one function that builds a block's spec
   from its references and files, which each calls.
 
@@ -1426,22 +1426,19 @@ any decision in [decisions/](../decisions); git keeps this list's history.
   requirements, as the entry above proposes for the circuit.
 
 - **A change to how a spec check records its results reruns every block's
-  planning** (!237). A check's report actions and its pool's planning run one
-  program, `<check>_simulations_plan` (ledare/spec/runner.py as a binary), so a
-  change to the runner's recording, or to reports.py, which it imports, reruns
-  every planning action of every block with a spec, though no request changes
-  and no simulation reruns. Rewording one message in runner.py reran 348
-  `LedarePlan` actions of the five blocks that !237 tested, 320 of them the
-  StrongARM's (16 batches over 5 rounds, before and after layout on both PDKs):
-  1907 s of action time, at a load average of about 30, against 113 s for their
-  18 report actions. !237 keeps how the spec test and the datasheet read and
-  print reports in signoff/reading.py, which the runner doesn't import, so a
-  change to the test's output reruns only the tests; what the runner itself
-  records still reruns planning. It is "A comment in a block's Python reruns its
-  spec's simulations", above, for Ledare's own code; and the program's name says
-  only that it plans. *Proposal:* planning in a program of its own, which
-  imports what planning runs (the spec, its benches, preparation.py) but not how
-  a check records its results, and the check's program named for it.
+  planning** (!237). The runner plans, gathers, extracts and reports in one
+  binary, `spec_runner`, whose commands are its subcommands, so a change to how
+  it records a report, its report.rs, reruns every planning, gathering and
+  extraction action of every block with a spec, though no request changes and no
+  simulation reruns. So did the Python check, which ran one program for its
+  planning and its reports, `<check>_simulations_plan`: rewording one message in
+  it reran 348 `LedarePlan` actions of the five blocks that !237 tested, 320 of
+  them the StrongARM's, 1907 s of action time, at a load average of about 30,
+  against 113 s for their 18 report actions. How the spec test and the datasheet
+  read and print reports is in ledare/spec/reading.py, which no check's action
+  loads, so a change to the test's output reruns only the tests. *Proposal:* the
+  report in a binary of its own, which links what the report needs but not the
+  planning.
 
 - **A change to how a Monte Carlo sample is netlisted redraws every layout, and
   reruns every LVS and extraction** (!319, !322). A block's code imports the
@@ -1470,14 +1467,13 @@ any decision in [decisions/](../decisions); git keeps this list's history.
 - **A check's action can be rerun only from its command line** (!237). To time a
   spec check's report action, or to step through a check in it, its arguments
   come from
-  `bazel aquery --output=jsonproto 'mnemonic(LedareSpecReport, <check>_report)'`,
+  `bazel aquery --output=jsonproto 'mnemonic(LedareRunnerReport, <check>_report)'`,
   run in `bazel info execution_root`. Bazel's cached test times carry no load,
   and a profile's action times (`--profile`) include the sandbox and what ran
-  beside it: the Miller OTA's sky130A check took 6.9 s in a build beside 30
-  planning actions and 0.84 s alone. !237 compared main's runner with its own by
-  running main's runner.py through a copy of the binary's runfiles. *Proposal:*
-  a `bazel run` target per check that runs its report actions' commands in
-  process and prints the test's log, each shard's time and the load average.
+  beside it: the Miller OTA's sky130A check, Python's then, took 6.9 s in a
+  build beside 30 planning actions and 0.84 s alone. *Proposal:* a `bazel run`
+  target per check that runs its report actions' commands in process and prints
+  the test's log, each shard's time and the load average.
 
 - **An edit to a PDK's descriptor reruns every block's layout checks** (!238,
   !313). The descriptor, since !313 its compiled binary, is in the runfiles of

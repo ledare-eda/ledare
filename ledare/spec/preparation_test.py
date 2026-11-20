@@ -4,37 +4,34 @@ from __future__ import annotations
 
 import struct
 import tempfile
-import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import cast
 from unittest.mock import patch
 
 from ledare.circuit import circuit_pb2
-from ledare.parameters_pb2 import NoParameters, NoRequirements
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim import kernel, session_pb2
 from ledare.sim.simulator import Op
-from ledare.spec import measurement_pb2, preparation_pb2, reading, spec_report_pb2
+from ledare.spec import measurement_pb2, preparation_pb2
 from ledare.spec import preparation as prep
 from ledare.spec.bench import (
     Bench,
-    BenchUse,
     Done,
     MeasurementData,
+    ResultError,
     Simulation,
     Step,
     dimension,
     measurement,
     use,
 )
-from ledare.spec.conditions import Condition, nominal, temperatures
-from ledare.spec.runner import SpecRun
-from ledare.spec.spec import MonteCarlo, Samples, Spec, expect, spec
+from ledare.spec.conditions import Condition, nominal
 
 
 def _raw(value: float) -> bytes:
@@ -113,29 +110,6 @@ class ExampleBench(Bench):
     @measurement(prepare=_request, result=dimension("V"))
     def value(self, data: MeasurementData, scale: float = 1.0) -> Quantity:
         return Quantity(value=data.sessions[0][0].scalar_v("value"), unit="V")
-
-
-class _ScaledBench(ExampleBench):
-    """An ExampleBench whose reading its call's scale multiplies, so that
-    two calls of one measurement read apart."""
-
-    def _scaled_request(self, scale: float = 1.0) -> Simulation:
-        return self._request(scale)
-
-    @measurement(prepare=_scaled_request, result=dimension("V"))
-    def scaled(self, data: MeasurementData, scale: float = 1.0) -> Quantity:
-        return Quantity(value=scale * data.sessions[0][0].scalar_v("value"), unit="V")
-
-
-class _UnreadableBench(ExampleBench):
-    """An ExampleBench whose reader raises."""
-
-    def _unreadable_request(self) -> Simulation:
-        return self._request()
-
-    @measurement(prepare=_unreadable_request, result=dimension("V"))
-    def unreadable(self, data: MeasurementData) -> Quantity:
-        raise ValueError("unreadable")
 
 
 class _MisdeclaredBench(ExampleBench):
@@ -220,27 +194,23 @@ def _volts(value: float) -> Quantity:
     return Quantity(value=value, unit="V")
 
 
-class ExampleSpec(
-    Spec[NoParameters, NoRequirements],
-    no_operating_point="a fixture of preparation, whose bench is a source alone",
-    no_activity="a fixture of preparation, whose bench is a source alone",
-):
-    def _bench(self, condition: Condition) -> ExampleBench:
-        return ExampleBench(condition)
+def _example(condition: Condition) -> prep.Catalog:
+    """What two checks and a population of twelve Monte Carlo samples
+    declare of an ExampleBench at `condition`, as one declaration: two
+    measurements alike at the condition, which share a session, then one at
+    each sample, sample k at bench/<k + 1>, which the copy of the models that
+    deals mismatch simulates."""
+    samples = [replace(condition, sample=k, mismatch=True) for k in range(1, 13)]
+    return prep.Catalog.for_bench(
+        use(ExampleBench(condition), ExampleBench.value.call()),
+        use(ExampleBench(condition), ExampleBench.value.call()),
+        *(use(ExampleBench(at), ExampleBench.value.call()) for at in samples),
+    )
 
-    @spec(value=(_bench, ExampleBench.value.call()))
-    def test_first(self, condition: Condition, value: Quantity) -> None:
-        expect(value, "value").within(_volts(1), _volts(0))
 
-    @spec(value=(_bench, ExampleBench.value.call()))
-    def test_second(self, condition: Condition, value: Quantity) -> None:
-        expect(value, "value").within(_volts(1), _volts(0))
-
-    @spec(values=MonteCarlo((_bench, ExampleBench.value.call()), 12))
-    def test_population(self, condition: Condition, values: Samples[Quantity]) -> None:
-        expect(_volts(sum(value_in(value, "V") for value in values)), "sum").within(
-            _volts(78), _volts(0)
-        )
+def _sampled(entry: prep.Entry) -> bool:
+    """Whether `entry` is one of `_example`'s Monte Carlo samples."""
+    return entry.bench.condition.sample > 0
 
 
 def _a_sample_a_session(pdk: pdk_lib.Pdk) -> pdk_lib.Pdk:
@@ -299,270 +269,57 @@ class PreparationTest(unittest.TestCase):
                 )
         return prep.Results([directories[False]], [directories[True]])
 
-    def test_shared_methods_are_planned_without_running_checks_or_readers(self) -> None:
-        instance = ExampleSpec(_block(), self.pdk, NoParameters())
-        catalog = prep.Catalog(instance, estimated=())
+    def test_alike_measurements_are_planned_without_running_readers(self) -> None:
+        """Two measurements alike share one session, and twelve samples add
+        twelve; no reader runs until the benches are bound, and each then
+        reads its own: the nominal seed's value is 1, and sample k's k
+        (`_result`)."""
+        catalog = _example(self.condition)
         with patch.object(
             ExampleBench.value, "read", side_effect=AssertionError("reader ran")
         ):
             plan = prep.plan_stage(
                 catalog, None, prep.Results(), self.root / "requests", 1
             )
-        # Two nominal checks share one session; twelve samples add twelve.
         self.assertEqual(len(list((self.root / "requests").iterdir())), 13)
         results = self._results(plan, self.root / "requests", "results")
-        run = SpecRun(
-            instance,
-            spec_report_pb2.SpecReport(),
-            plan,
-            results,
-            estimated=(),
-            stressed=(),
+        benches = catalog.bind(("bench", 0), plan, results)
+        self.assertEqual(
+            [value_in(cast(ExampleBench, bench).value(), "V") for bench in benches],
+            [1.0, 1.0, *range(1, 13)],
         )
-        self.assertEqual(reading.failures(run.run_test("test_first")), [])
-        self.assertEqual(reading.failures(run.run_test("test_second")), [])
-        self.assertEqual(reading.failures(run.run_test("test_population")), [])
 
     def test_sky130_population_preserves_complete_seed_sessions(self) -> None:
         pdk = pdk_lib.load("sky130A")
-        catalog = prep.Catalog(ExampleSpec(_block(), pdk, NoParameters()), estimated=())
+        catalog = _example(next(iter(nominal.resolve(pdk))))
         plan = prep.plan_stage(catalog, None, prep.Results(), self.root / "requests", 1)
         self.assertEqual(len(list((self.root / "requests").iterdir())), 3)
         # In the catalog's order, the samples'; the plan's is by their ids.
         planned = {item.id: item for item in plan.invocations}
-        population = [
-            planned[entry.id]
-            for entry in catalog.entries
-            if entry.id.startswith("test_population/")
-        ]
+        population = [planned[entry.id] for entry in catalog.entries if _sampled(entry)]
         self.assertEqual(
             [item.sessions[0].seed for item in population], list(range(1, 13))
         )
         self.assertEqual(len({item.sessions[0].digest for item in population}), 2)
 
-    def test_selected_local_checks_do_not_prepare_unselected_populations(self) -> None:
-        run = SpecRun(
-            ExampleSpec(_block(), self.pdk, NoParameters()),
-            spec_report_pb2.SpecReport(),
-            tests=["test_first"],
-            estimated=(),
-            stressed=(),
-        )
-        self.addCleanup(run.close)
-        self.assertEqual(len(run.catalog.entries), 1)
-        plan = prep.plan_stage(
-            run.catalog, None, prep.Results(), self.root / "requests", 1
-        )
-        results = prep.Results([self._complete(self.root / "requests", "results")])
-        with patch(
-            "ledare.spec.runner.preparation_lib.local", return_value=(plan, results)
-        ):
-            self.assertEqual(reading.failures(run.run_test("test_first")), [])
-        self.assertEqual(len(list((self.root / "requests").iterdir())), 1)
-        with self.assertRaisesRegex(ValueError, "has no test"):
-            prep.Catalog(run.spec, ["missing"], estimated=())
-
-    def test_a_factory_of_several_calls_is_refused(self) -> None:
-        class BadSpec(
-            Spec[NoParameters, NoRequirements],
-            no_operating_point="a fixture of preparation, whose bench is a source",
-            no_activity="a fixture of preparation, whose bench is a source",
-        ):
-            def _both(self, condition: Condition) -> BenchUse[ExampleBench]:
-                return use(
-                    ExampleBench(condition),
-                    ExampleBench.value.call(),
-                    ExampleBench.value.call(2.0),
-                )
-
-            @spec(values=_both)
-            def test_bad(self, condition: Condition, values: object) -> None:
-                raise AssertionError("check must not run")
-
-        with self.assertRaisesRegex(TypeError, "by a name of its own"):
-            prep.Catalog(BadSpec(_block(), self.pdk, NoParameters()), estimated=())
-
-    def test_a_test_receives_its_results_by_name(self) -> None:
-        received: list[tuple[Quantity, Quantity, Samples[Quantity]]] = []
-
-        class Named(
-            Spec[NoParameters, NoRequirements],
-            no_operating_point="a fixture of preparation, whose bench is a source",
-            no_activity="a fixture of preparation, whose bench is a source",
-        ):
-            def _bench(self, condition: Condition) -> _ScaledBench:
-                return _ScaledBench(condition)
-
-            def _tenfold(self, condition: Condition) -> BenchUse[_ScaledBench]:
-                return use(_ScaledBench(condition), _ScaledBench.scaled.call(10.0))
-
-            # Declared in another order than the parameters', and each
-            # reads apart from the others and from every sample.
-            @spec(
-                samples=MonteCarlo((_bench, _ScaledBench.scaled.call()), 3),
-                tenfold=_tenfold,
-                single=(_bench, _ScaledBench.scaled.call(100.0)),
-            )
-            def test_named(
-                self,
-                condition: Condition,
-                single: Quantity,
-                tenfold: Quantity,
-                samples: Samples[Quantity],
-            ) -> None:
-                received.append((single, tenfold, samples))
-                expect(single, "single").within(_volts(100), _volts(0))
-
-        instance = Named(_block(), self.pdk, NoParameters())
-        catalog = prep.Catalog(instance, estimated=())
-        plan = prep.plan_stage(catalog, None, prep.Results(), self.root / "requests", 1)
-        results = self._results(plan, self.root / "requests", "results")
-        run = SpecRun(
-            instance,
-            spec_report_pb2.SpecReport(),
-            plan,
-            results,
-            estimated=(),
-            stressed=(),
-        )
-        self.assertEqual(reading.failures(run.run_test("test_named")), [])
-        # The nominal seed's value is 1, and sample k's k (`_result`).
-        ((single, tenfold, samples),) = received
-        self.assertEqual((single, tenfold), (_volts(100.0), _volts(10.0)))
-        self.assertIsInstance(samples, Samples)
-        self.assertEqual(list(samples), [_volts(1.0), _volts(2.0), _volts(3.0)])
-        # The benches hold no data after the test.
-        self.assertEqual(
-            [getattr(entry.bench, "_prepared", {}) for entry in run.catalog.entries],
-            [{}] * 5,
-        )
-        # A spec's case has no benches to give back.
-        with self.assertRaisesRegex(ValueError, "read with Catalog.read"):
-            catalog.bind(("test_named", 0), plan, results)
-
-    def test_a_reader_that_raises_fails_its_test_before_it_runs(self) -> None:
-        """The results are read before the test runs: a reader that raises
-        is the test's error at that condition, which records nothing, and
-        the benches are released."""
-        ran: list[Condition] = []
-
-        class Unreadable(
-            Spec[NoParameters, NoRequirements],
-            no_operating_point="a fixture of preparation, whose bench is a source",
-            no_activity="a fixture of preparation, whose bench is a source",
-        ):
-            def _bench(self, condition: Condition) -> _UnreadableBench:
-                return _UnreadableBench(condition)
-
-            @spec(value=(_bench, _UnreadableBench.unreadable.call()))
-            def test_unreadable(self, condition: Condition, value: Quantity) -> None:
-                ran.append(condition)
-                expect(value, "value").within(_volts(1), _volts(0))
-
-        instance = Unreadable(_block(), self.pdk, NoParameters())
-        catalog = prep.Catalog(instance, estimated=())
-        plan = prep.plan_stage(catalog, None, prep.Results(), self.root / "requests", 1)
-        run = SpecRun(
-            instance,
-            spec_report_pb2.SpecReport(),
-            plan,
-            self._results(plan, self.root / "requests", "results"),
-            estimated=(),
-            stressed=(),
-        )
-        report = run.run_test("test_unreadable")
-        self.assertEqual(ran, [])
-        self.assertEqual(list(report.measurements), [])
-        (error,) = report.errors
-        self.assertIn("ValueError: unreadable", error.message)
-        self.assertEqual(
-            [getattr(entry.bench, "_prepared", {}) for entry in run.catalog.entries],
-            [{}],
-        )
-
-    def test_a_result_that_isnt_what_it_declares_fails_its_test_before_it_runs(
+    def test_a_result_that_isnt_what_it_declares_is_refused_as_it_is_read(
         self,
     ) -> None:
         """A result that isn't what its measurement declares is refused as
-        it is read, as a reader that raises is: the test's error at that
-        condition, naming the bench and the measurement, which records
-        nothing."""
-        ran: list[Condition] = []
-
-        class Misdeclared(
-            Spec[NoParameters, NoRequirements],
-            no_operating_point="a fixture of preparation, whose bench is a source",
-            no_activity="a fixture of preparation, whose bench is a source",
-        ):
-            def _bench(self, condition: Condition) -> _MisdeclaredBench:
-                return _MisdeclaredBench(condition)
-
-            @spec(value=(_bench, _MisdeclaredBench.misdeclared.call()))
-            def test_misdeclared(self, condition: Condition, value: Quantity) -> None:
-                ran.append(condition)
-                expect(value, "value").within(_volts(1), _volts(0))
-
-        instance = Misdeclared(_block(), self.pdk, NoParameters())
-        catalog = prep.Catalog(instance, estimated=())
+        it is read, naming the bench and the measurement."""
+        bench = _MisdeclaredBench(self.condition)
+        catalog = prep.Catalog.for_bench(
+            use(bench, _MisdeclaredBench.misdeclared.call())
+        )
         plan = prep.plan_stage(catalog, None, prep.Results(), self.root / "requests", 1)
-        run = SpecRun(
-            instance,
-            spec_report_pb2.SpecReport(),
-            plan,
-            self._results(plan, self.root / "requests", "results"),
-            estimated=(),
-            stressed=(),
+        catalog.bind(
+            ("bench", 0), plan, self._results(plan, self.root / "requests", "results")
         )
-        report = run.run_test("test_misdeclared")
-        self.assertEqual(ran, [])
-        self.assertEqual(list(report.measurements), [])
-        (error,) = report.errors
-        self.assertIn(
-            'ResultError: _MisdeclaredBench.misdeclared: "V" is no unit of '
-            'dimension "A"',
-            error.message,
-        )
-
-    def test_local_preparation_keeps_the_sweeps_parallel_worker_budget(self) -> None:
-        class AtTemperatures(
-            Spec[NoParameters, NoRequirements],
-            no_operating_point="a fixture of preparation, whose bench is a source",
-            no_activity="a fixture of preparation, whose bench is a source",
+        with self.assertRaisesRegex(
+            ResultError,
+            '_MisdeclaredBench.misdeclared: "V" is no unit of dimension "A"',
         ):
-            def _bench(self, condition: Condition) -> ExampleBench:
-                return ExampleBench(condition)
-
-            @spec(temperatures(0, 27), value=(_bench, ExampleBench.value.call()))
-            def test_first(self, condition: Condition, value: Quantity) -> None:
-                expect(value, "value").within(_volts(1), _volts(0))
-
-        run = SpecRun(
-            AtTemperatures(_block(), self.pdk, NoParameters()),
-            spec_report_pb2.SpecReport(),
-            tests=["test_first"],
-            estimated=(),
-            stressed=(),
-        )
-        self.addCleanup(run.close)
-        plan = prep.plan_stage(
-            run.catalog, None, prep.Results(), self.root / "requests", 1
-        )
-        results = prep.Results([self._complete(self.root / "requests", "results")])
-
-        def local(
-            catalog: prep.Catalog, directory: Path
-        ) -> tuple[preparation_pb2.Preparation, prep.Results]:
-            self.assertIs(threading.current_thread(), threading.main_thread())
-            return plan, results
-
-        with (
-            patch.dict("os.environ", {"LEDARE_WORKERS": "2"}),
-            patch(
-                "ledare.spec.runner.preparation_lib.local", side_effect=local
-            ) as prepare,
-        ):
-            self.assertEqual(reading.failures(run.run_test("test_first")), [])
-            self.assertEqual(prepare.call_count, 1)
+            bench.misdeclared()
 
     def test_undeclared_method_and_argument_variants_never_execute(self) -> None:
         bench = ExampleBench(self.condition)
@@ -631,8 +388,8 @@ class PreparationTest(unittest.TestCase):
         mismatch is dealt by device, among the requests that simulate with
         the copy of the models that deals it, and the others among those
         that simulate with the PDK's."""
-        instance = ExampleSpec(_block(), self.pdk, NoParameters())
-        catalog = prep.Catalog(instance, estimated=())
+        catalog = _example(self.condition)
+        population = {entry.id for entry in catalog.entries if _sampled(entry)}
         plan = prep.plan_stage(catalog, None, prep.Results(), self.root / "requests", 1)
         manifest = self.root / "plan.binpb"
         manifest.write_bytes(plan.SerializeToString(deterministic=True))
@@ -645,10 +402,8 @@ class PreparationTest(unittest.TestCase):
             for invocation in merged.invocations
             for session in invocation.sessions
         ]
-        dealt = {s.digest for id, s in sessions if id.startswith("test_population/")}
-        other = {
-            s.digest for id, s in sessions if not id.startswith("test_population/")
-        }
+        dealt = {s.digest for id, s in sessions if id in population}
+        other = {s.digest for id, s in sessions if id not in population}
         self.assertEqual(len(dealt), 12)
         self.assertEqual(len(other), 1)
         self.assertEqual(
@@ -656,9 +411,7 @@ class PreparationTest(unittest.TestCase):
             {True, False},
         )
         for id, session in sessions:
-            self.assertEqual(
-                session.mismatch_models, id.startswith("test_population/"), id
-            )
+            self.assertEqual(session.mismatch_models, id in population, id)
         stems = {path.stem for path in (self.root / "mismatch").iterdir()}
         self.assertEqual(stems, dealt)
         self.assertEqual({path.stem for path in (self.root / "pdk").iterdir()}, other)
@@ -976,8 +729,8 @@ class PreparationTest(unittest.TestCase):
         """A plan prepared for an extracted block at one scale of Ledare's
         estimate of the stress belongs to another circuit than the same
         package at another scale or none (`Block.stress_scale`), which the
-        package's bytes don't say: of the spec's block, and of a block that
-        a bench is given, which places the extracted one."""
+        package's bytes don't say: of the block that a bench is given, and of
+        a block that a bench is given, which places the extracted one."""
 
         def extracted(scale: float | None) -> Block:
             module = circuit_pb2.Module(
@@ -992,10 +745,9 @@ class PreparationTest(unittest.TestCase):
                 circuit_pb2.Package(top="cell", modules=[module]), stress_scale=scale
             )
 
-        def spec(scale: float | None) -> prep.Catalog:
-            return prep.Catalog(
-                ExampleSpec(extracted(scale), self.pdk, NoParameters()), estimated=()
-            )
+        def given(scale: float | None) -> prep.Catalog:
+            bench = _GivenBench(self.condition, extracted(scale))
+            return prep.Catalog.for_bench(use(bench, ExampleBench.value.call()))
 
         def placed(scale: float | None) -> prep.Catalog:
             netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
@@ -1005,7 +757,7 @@ class PreparationTest(unittest.TestCase):
             )
             return prep.Catalog.for_bench(use(bench, ExampleBench.value.call()))
 
-        for catalog in (spec, placed):
+        for catalog in (given, placed):
             plan = prep.plan_stage(
                 catalog(1.0), None, prep.Results(), self.root / catalog.__name__, 1
             )
@@ -1031,9 +783,7 @@ class PreparationTest(unittest.TestCase):
                 other.validate(plan)
 
     def test_incomplete_duplicate_and_corrupt_results_are_rejected(self) -> None:
-        catalog = prep.Catalog(
-            ExampleSpec(_block(), self.pdk, NoParameters()), estimated=()
-        )
+        catalog = _example(self.condition)
         plan = prep.plan_stage(catalog, None, prep.Results(), self.root / "requests", 1)
         missing = preparation_pb2.Preparation()
         missing.CopyFrom(plan)
@@ -1091,44 +841,6 @@ class PreparationTest(unittest.TestCase):
             )
         with self.assertRaisesRegex(ValueError, "stage budget"):
             prep.plan_stage(catalog, plan, results, self.root / "last", 3)
-
-    def test_concurrent_local_preparation_runs_once(self) -> None:
-        catalog = prep.Catalog(
-            ExampleSpec(_block(), self.pdk, NoParameters()), estimated=()
-        )
-        plan = prep.plan_stage(catalog, None, prep.Results(), self.root / "requests", 1)
-        results = prep.Results([self._complete(self.root / "requests", "results")])
-        run = SpecRun(
-            ExampleSpec(_block(), self.pdk, NoParameters()),
-            spec_report_pb2.SpecReport(),
-            estimated=(),
-            stressed=(),
-        )
-        self.addCleanup(run.close)
-        with patch(
-            "ledare.spec.runner.preparation_lib.local", return_value=(plan, results)
-        ) as local:
-            with ThreadPoolExecutor(max_workers=8) as workers:
-                list(workers.map(lambda _: run._prepare(), range(40)))
-            self.assertEqual(local.call_count, 1)
-            self.assertIs(run.prepared, plan)
-
-    def test_failed_local_preparation_is_reported_and_not_retried(self) -> None:
-        run = SpecRun(
-            ExampleSpec(_block(), self.pdk, NoParameters()),
-            spec_report_pb2.SpecReport(),
-            estimated=(),
-            stressed=(),
-        )
-        self.addCleanup(run.close)
-        with patch(
-            "ledare.spec.runner.preparation_lib.local",
-            side_effect=RuntimeError("solver failed"),
-        ) as local:
-            self.assertTrue(reading.failures(run.run_test("test_first")))
-            self.assertTrue(reading.failures(run.run_test("test_second")))
-            self.assertEqual(local.call_count, 1)
-            self.assertIsNone(run._temporary)
 
     def test_concurrent_result_eviction_is_safe(self) -> None:
         directory = self.root / "results"
@@ -1213,10 +925,14 @@ class PreparationTest(unittest.TestCase):
                 ],
             )
 
-        catalog = prep.Catalog(
-            ExampleSpec(_block(), self.pdk, NoParameters()),
-            ["test_first", "test_population"],
-            estimated=(),
+        # The declaration of the example, but its second measurement alike.
+        example = _example(self.condition)
+        catalog = prep.Catalog.for_bench(
+            *(
+                use(cast(ExampleBench, bench), ExampleBench.value.call())
+                for index, bench in enumerate(example.arguments[("bench", 0)])
+                if index != 1
+            )
         )
         with (
             patch("ledare.spec.preparation._ngspice", return_value=("ngspice", {})),
@@ -1231,12 +947,10 @@ class PreparationTest(unittest.TestCase):
                 )
         self.assertEqual(len(plan.seen_mismatch_requests), 12)
         self.assertEqual(len(plan.seen_requests), 1)
+        benches = catalog.bind(("bench", 0), plan, results)
         self.assertEqual(
-            catalog.read(("test_first", 0), plan, results), {"value": _volts(1)}
-        )
-        self.assertEqual(
-            catalog.read(("test_population", 0), plan, results),
-            {"values": Samples((_volts(1.0),) * 12)},
+            [cast(ExampleBench, bench).value() for bench in benches],
+            [_volts(1.0)] * 13,
         )
 
     def test_local_preparation_over_stages_simulates_once_with_each_models(

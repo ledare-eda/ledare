@@ -187,10 +187,10 @@ its coupling ceilings with it, as no post-layout test is manual
 (verification.md, "A post-layout shortfall is listed by expectation, ..."). A
 separate test, `double_tail_sky130A_coupling_test`, still runs only
 `test_coupling` against the generated extraction, its passing LVS report and the
-actual GDS digest, through the filtered `run_spec` API, and holds what the spec
-doesn't: that the extracted coupling into each input is above zero, so that an
-extraction that lost the coupling capacitors, which the ceiling alone would
-pass, fails it.
+actual GDS digest, through the runner's steps in process
+(ledare/spec/data_run.py) of that test alone, and holds what the spec doesn't:
+that the extracted coupling into each input is above zero, so that an extraction
+that lost the coupling capacitors, which the ceiling alone would pass, fails it.
 
 Shields and spacing are stack-local routing choices within `Plan.placement`:
 local axes and routing belong to `Stack`, while `Plan` retains object identities

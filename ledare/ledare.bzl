@@ -766,7 +766,7 @@ def _block_impl(ctx):
             # program imports it (ledare/spec/data_spec.py), from its
             # runfiles, or in an action from its execution root
             # (`spec_arguments`).
-            spec = _DATA_SPEC_MODULE + ":" + _rlocationpath(ctx, ctx.file.spec_hooks) if data else ctx.attr.spec or None,
+            spec = _DATA_SPEC_MODULE + ":" + _rlocationpath(ctx, ctx.file.spec_hooks) if data else None,
             spec_data = data,
             spec_file = ctx.file.spec_hooks,
             spec_libraries = ctx.attr.spec_libraries,
@@ -905,10 +905,8 @@ _block = rule(
         # variant takes both from its block.
         "script": attr.label(allow_single_file = list(SCHEMATIC_KINDS)),
         "script_descriptors": attr.label(allow_single_file = [".binpb"]),
-        # The spec: a Python spec's class, "module:Class", or a spec of
-        # data's file (`name_data_spec`) and its hooks' (`name_hooks_spec`),
-        # which a variant takes from its block.
-        "spec": attr.string(),
+        # The spec: a spec of data's file (`name_data_spec`) and its hooks'
+        # (`name_hooks_spec`), which a variant takes from its block.
         "spec_data": attr.label(providers = [LedareSpecDataInfo]),
         "spec_hooks": attr.label(allow_single_file = [".binpb"]),
         "spec_libraries": attr.label(providers = [PyInfo]),
@@ -1089,22 +1087,19 @@ def _parameters_text(source, library, generator, spec, parameters, requirements)
 
     It makes a `Library` of the generator and the spec, or a `Parameters` of
     the generator alone, without `spec`, from the files' paths in the
-    runfiles, and names its members (ledare/parameters_library.py). A spec
-    of data's class is its module's attribute of its file's path, as a
-    program imports it (ledare/spec/data_spec.py), which ty types as a
-    spec of any requirements.
+    runfiles, and names its members (ledare/parameters_library.py). The
+    spec's class, a spec of data's, is its module's attribute of its hooks'
+    file's path, as a program imports it (ledare/spec/data_spec.py), which
+    ty types as a spec of any requirements.
     """
     generator_module, _, generator_function = generator.partition(":")
-    spec_module, _, spec_class = spec.partition(":")
+    _, _, spec_class = spec.partition(":")
     imports = ["from %s import %s as _generator" % (generator_module, generator_function)]
     made = []
     arguments = ["_generator"]
-    if spec_module == _DATA_SPEC_MODULE:
+    if spec:
         imports.append("from ledare.spec import data_spec as _data_spec")
         made = ["_Spec = getattr(_data_spec, %s)" % json.encode(spec_class), ""]
-    elif spec:
-        imports.append("from %s import %s as _Spec" % (spec_module, spec_class))
-    if spec:
         arguments.append("_Spec")
     arguments.append(json.encode(source))
     names = ["PROCESSES = _LIBRARY.processes", "parameters = _LIBRARY.parameters", "parameters_file = _LIBRARY.parameters_file"]
@@ -1559,66 +1554,42 @@ def _stress_coefficients(pdk):
     ]
 
 def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, extracted = None, lvs = None, process_libraries = []):
-    """A spec check's planner, simulations and reports, without the spec test.
+    """A spec check's simulations and reports, without the spec test.
 
     With the reports, their own test, `<name>_report_text_test`, which holds
     each report to Python's protobuf's text of what it holds, with which
-    the runner wrote it before the expectation core wrote its text
-    (ledare/spec/report_text.py), so that every report that a build writes
-    is held to it. As `_spec_check` takes its arguments; it returns the
-    label of the reports, `<name>_report`.
+    the runner's reports were written before the expectation core wrote
+    their text (ledare/spec/report_text.py), so that every report that a
+    build writes is held to it. As `_spec_check` takes its arguments; it
+    returns the label of the reports, `<name>_report`.
     """
 
-    # The check's programs, which plan the pool's simulations and write the
-    # reports, each ledare/spec/runner.py as a binary that imports the
-    # block's code without its layout's (`schematic`) and its PDK's
-    # descriptor and nothing else, but Ledare's estimates of a mismatch that
-    # the PDK's models don't draw, which its samples deal, and of each
-    # finger's stress that they leave out, which its extracted fingers
-    # take, each its library (ledare/pdk/mismatch_estimates.py,
-    # stress_estimates.py), so that an edit of one reruns the planning on
-    # its PDK alone. No PDK file and no copy of the models:
-    # planning names the copy by the kernel's placeholder. Neither carries
-    # scipy: the expectation core holds scipy's quantiles, by which the
-    # reports bound their Monte Carlo statistics, compiled in
-    # (ledare/spec/quantiles.rs), so the reports' program, which was apart
-    # so that it alone carried them, could now be the planner. Each
-    # depends on the block's targets, not its sources: neither is in
-    # LedareBlockInfo (see block_info.bzl).
-    program = [schematic, "//ledare/pdk:" + pdk + "_descriptor", "//ledare/spec:runner"] + [
-        "//ledare/pdk:%s_%s" % (pdk, estimate)
-        for estimate in estimates_of(pdk, "mismatch") + estimates_of(pdk, "stress")
-    ]
-    planner = name + "_simulations_plan"
-    py_binary(
-        name = planner,
-        testonly = True,
-        main_module = "ledare.spec.runner",
-        deps = program,
-        tags = ["manual"],
-    )
-    reporter = name + "_report_tool"
-    py_binary(
-        name = reporter,
-        testonly = True,
-        main_module = "ledare.spec.runner",
-        deps = program,
-        tags = ["manual"],
-    )
-
-    # Of a spec of data, the program that writes what only Python builds
-    # of the block (ledare/spec/dut), with the same libraries but the
-    # runner's, for the runner's planning and reports, which the rules
-    # choose by the block's LedareBlockInfo, as the macro can't know a
-    # variant's block's spec when BUILD files load.
+    # The program that writes what only Python builds of the block
+    # (ledare/spec/dut), for the runner's planning and reports, which the
+    # rules choose by the block's LedareBlockInfo, as the macro can't know a
+    # variant's block's spec when BUILD files load. It imports the block's
+    # code without its layout's (`schematic`) and its PDK's descriptor and
+    # nothing else, but Ledare's estimates of a mismatch that the PDK's
+    # models don't draw, which its samples deal, and of each finger's
+    # stress that they leave out, which its extracted fingers take, each
+    # its library (ledare/pdk/mismatch_estimates.py, stress_estimates.py),
+    # so that an edit of one reruns its PDK's alone; and the gradients'
+    # module that a spec of data assumes, which it imports by name
+    # (`--process`). No PDK file and no copy of the models, and no scipy:
+    # the runner, Rust, plans and reports, and the expectation core holds
+    # scipy's quantiles, by which the reports bound their Monte Carlo
+    # statistics, compiled in (ledare/spec/quantiles.rs). It depends on the
+    # block's targets, not its sources: neither is in LedareBlockInfo (see
+    # block_info.bzl).
     dut = name + "_block_under_test"
     py_binary(
         name = dut,
         testonly = True,
         main_module = "ledare.spec.dut.dut",
-        # And the gradients' module that a spec of data assumes, which it
-        # imports by name (`--process`).
-        deps = [library for library in program if library != "//ledare/spec:runner"] + ["//ledare/spec/dut"] + process_libraries,
+        deps = [schematic, "//ledare/pdk:" + pdk + "_descriptor", "//ledare/spec/dut"] + [
+            "//ledare/pdk:%s_%s" % (pdk, estimate)
+            for estimate in estimates_of(pdk, "mismatch") + estimates_of(pdk, "stress")
+        ] + process_libraries,
         tags = ["manual"],
     )
     pool = name + "_simulations"
@@ -1628,7 +1599,6 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
         block = block,
         pdk = pdk,
         dut = ":" + dut,
-        runner = ":" + planner,
         layout = layout,
         extracted = extracted,
         lvs = lvs,
@@ -1641,12 +1611,7 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
         name = report,
         testonly = True,
         block = block,
-        pdk = pdk,
-        runner = ":" + reporter,
         simulations = ":" + pool,
-        layout = layout,
-        extracted = extracted,
-        lvs = lvs,
         shards = shard_count,
         tags = ["manual"],
     )
@@ -2039,11 +2004,10 @@ def ledare_block(
       check's reports, `name_<pdk>_report`, build actions (one a shard,
       `name_<pdk>_report_<shard>.txtpb`) that build the block for that
       PDK and check it against the spec, writing a SpecReport textproto
-      whether or not it meets it, a Python spec's program's or, of a spec
-      of data, the runner's; the test prints each failed
+      whether or not it meets it, the runner's; the test prints each failed
       measurement and error, and fails on any (ledare/spec/reading.py).
       With a layout generator, the spec's tests can measure the layout it
-      draws (`Spec.layout_size`), whose cells the reports and the planning
+      draws (`layout().area`), whose cells the reports and the planning
       of their simulations read from `name_<pdk>_layout`, so that a
       layout that can't be drawn fails them to build (decisions/specs.md,
       "Area, power and delay"). Rules build its simulations
@@ -2164,16 +2128,16 @@ def ledare_block(
       and its outputs as text (docs/procedural_layouts.md).
     * `name_signoff_imports_test`: a test, judged when the build is
       analysed, that its layout generator and the programs of its checks
-      that don't load a PDK's sign-off file, its spec checks' planners and
-      reports' programs and the voltage check's, carry none of
+      that don't load a PDK's sign-off file, its spec checks' programs
+      that build the block under test and the voltage check's, carry none of
       signoff.proto's generated code, whose edit
       would otherwise rerun them (ledare/dependency_test.bzl).
     * `name_check_imports_test` and `name_planner_imports_test`: tests,
       judged when the build is analysed, that the programs of its checks
       that draw nothing carry no PDK's files nor Ledare's copies of the
       models, and with `layout_py_srcs` none of its layout's code, nor the
-      routing or HiGHS; and that its spec checks' planners and reports'
-      programs carry no scipy.
+      routing or HiGHS; and that its spec checks' programs that build the
+      block under test carry no scipy.
     * `name_signoff_table`: a binary that renders the block's sign-off
       table: on each PDK, a line per check that a foundry's sign-off asks
       for, but those that the PDK can't support in the block, rated OK, Not
@@ -2511,12 +2475,13 @@ def ledare_block(
         whose schematic is a file, e.g. "blocks.cdac.CdacParameters",
         which a generator's decorator names of Python's; only with
         `schematic`.
-      spec: The spec class, as "module:Class", e.g.
-        "my_spec:MySpec"; or the block's bench and spec as
-        data, `spec_of_data(...)` (docs/bench_format.md), whose checks the
-        runner plans and reports (ledare/spec/runner), and which every
-        program that reads the spec imports as a spec's class
-        (`name_data_spec` and `name_hooks_spec`); or None for a block
+      spec: The block's bench and spec, data, `spec_of_data(...)`
+        (docs/bench_format.md), whose checks the runner plans and reports
+        (ledare/spec/runner), and which every program that reads the spec
+        imports as a spec's class (`name_data_spec` and
+        `name_hooks_spec`); a Python spec's class, "module:Class", is
+        refused, as benches and specs are data only (decisions/specs.md,
+        "A block's bench and spec are data, ..."); or None for a block
         without one, as
         work before a spec: it then has the checks that need no spec, not
         the spec checks, before or after layout, requirements or a sweep;
@@ -2850,10 +2815,9 @@ def ledare_block(
     # it alone, never of the block's code; and so the module that imports
     # them as a class and the gradients' that its checks are given
     # (`spec_of_data`), `name_spec_deps`, which the block's LedareBlockInfo
-    # names for the programs that read the spec (`name_spec_libraries`);
-    # or a Python spec's class, one of the block's modules. The reference
-    # here is the requirements' genrules', which have the hooks' file as an
-    # input.
+    # names for the programs that read the spec (`name_spec_libraries`).
+    # The reference here is the requirements' genrules', which have the
+    # hooks' file as an input. A Python spec's class is refused.
     data = spec if type(spec) == "struct" else None
     spec_reference = None
     spec_deps = []
@@ -2868,8 +2832,7 @@ def ledare_block(
             process = (found.package + "/" + found.name).replace("/", ".")
             spec_deps.append(data.process)
     elif spec:
-        spec_module, _, spec_class = spec.partition(":")
-        spec_reference = _module(package, spec_module) + ":" + spec_class
+        fail("%s: spec = %s names a Python spec's class, but a block's bench and spec are data: give them as spec_of_data(bench = \"<block>.bench\", spec = \"<block>.spec\", ...) (docs/bench_format.md)" % (name, json.encode(spec)))
     layout_module, _, layout_function = (layout_py or "").partition(":")
     layout_reference = _module(package, layout_module) + ":" + layout_function
 
@@ -3076,7 +3039,6 @@ def ledare_block(
         children_cells = _children_cells(children) if has_layout else [],
         children_circuits = _children_circuits(children) if schematic else [],
         generator = _module(package, generator_module) + ":" + generator_function,
-        spec = spec_reference if spec and not data else "",
         spec_data = ":" + name + "_data_spec" if data else None,
         spec_hooks = ":" + name + "_hooks_spec" if data else None,
         spec_libraries = ":" + name + "_spec_deps" if data else None,
@@ -3483,8 +3445,7 @@ def _requirements(name, spec, processes, requirements_files, requirements, spec_
     imports through `spec_deps`.
     """
 
-    # The tool imports a Python spec from the block's code (see
-    # `name_code`), and a spec of data from its hooks' file, an input of
+    # The tool imports the spec of data from its hooks' file, an input of
     # the genrule that `spec` names by its path in the execution root.
     tool = name + "_requirements_check"
     py_binary(
@@ -4705,7 +4666,7 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
         main_module = "ledare.signoff.symmetry.check",
         # With Ledare's estimates of a mismatch on the process, which the
         # units of a group of resistors or capacitors deal, each its
-        # library, as a spec check's planner has them.
+        # library, as a spec check's block under test's program has them.
         deps = deps + [
             "//ledare/pdk:%s_%s" % (pdk, estimate)
             for estimate in estimates_of(pdk, "mismatch")
@@ -5398,8 +5359,8 @@ def _block_checks(
     )
 
     # Of a block with a spec, the libraries of its spec of data that the
-    # programs that read it depend on, apart from its code, or none for a
-    # Python spec, whose class is its code (`_block_libraries`).
+    # programs that read it depend on, apart from its code
+    # (`_block_libraries`).
     spec_libraries = []
     process_libraries = []
     if spec:
@@ -5495,12 +5456,11 @@ def _block_checks(
     programs = [layout_generator] if layout_generator else []
 
     # The programs of its checks, which read what the layout's action drew
-    # and draw nothing, and of them the spec checks' planners and reports'
-    # programs, a spec of data's block under test's among them, which
-    # `name_check_imports_test` and `name_planner_imports_test` hold.
+    # and draw nothing, and of them the spec checks' programs that build the
+    # block under test (`planners`), which `name_check_imports_test` and
+    # `name_planner_imports_test` hold.
     checking = []
     planners = []
-    reporters = []
     for pdk in processes:
         # The block places other blocks' modules only at its children's
         # parameters, which it names in its LedareBlockInfo; see
@@ -5526,13 +5486,8 @@ def _block_checks(
                 process_libraries = process_libraries,
             ))
             signoff_reports[pdk + "|spec"] = reports[-1]
-            programs.append(":%s_%s_simulations_plan" % (name, pdk))
-            programs.append(":%s_%s_report_tool" % (name, pdk))
             programs.append(":%s_%s_block_under_test" % (name, pdk))
-            planners.append(":%s_%s_simulations_plan" % (name, pdk))
             planners.append(":%s_%s_block_under_test" % (name, pdk))
-            reporters.append(":%s_%s_report_tool" % (name, pdk))
-            checking.append(":%s_%s_report_tool" % (name, pdk))
         if not layout:
             continue
         programs.append(":%s_%s_symmetry_plan_tool" % (name, pdk))
@@ -5583,13 +5538,8 @@ def _block_checks(
                 process_libraries = process_libraries,
             ))
             signoff_reports[pdk + "|postlayout"] = reports[-1]
-            programs.append(":%s_%s_postlayout_simulations_plan" % (name, pdk))
-            programs.append(":%s_%s_postlayout_report_tool" % (name, pdk))
             programs.append(":%s_%s_postlayout_block_under_test" % (name, pdk))
-            planners.append(":%s_%s_postlayout_simulations_plan" % (name, pdk))
             planners.append(":%s_%s_postlayout_block_under_test" % (name, pdk))
-            reporters.append(":%s_%s_postlayout_report_tool" % (name, pdk))
-            checking.append(":%s_%s_postlayout_report_tool" % (name, pdk))
 
     # That none of them carries signoff.proto's generated code, so that a
     # new hazard or an edit of a sign-off answer's message reruns none of
@@ -5612,10 +5562,10 @@ def _block_checks(
     # of the block's layout's code, nor the routing, the lowering's program
     # or HiGHS, which only drawing uses (decisions/blocks.md, "A block's
     # layout code is apart from its other code, ..."); and that its spec
-    # checks' planners and reports' programs carry no scipy, as the
-    # expectation core holds the quantiles that bound a statistic
-    # (ledare/spec/quantiles.rs), so that a dependency that brought it back
-    # fails here, at analysis.
+    # checks' programs that build the block under test carry no scipy, as
+    # the runner plans and reports, and the expectation core holds the
+    # quantiles that bound a statistic (ledare/spec/quantiles.rs), so that a
+    # dependency that brought it back fails here, at analysis.
     pdk_files = ["@%s//:%s" % (REPOSITORIES[pdk], pdk) for pdk in PDKS] + [
         "//ledare/pdk:%s_%s" % (pdk, copy)
         for pdk in PDKS
@@ -5630,7 +5580,11 @@ def _block_checks(
         "//ledare/layout/stick:diagram",
         "//ledare/layout/procedural:script",
     ] if layout_files else []
-    if checking:
+
+    # A block without a layout has no layout check's programs (`checking`),
+    # but its spec checks' (`planners`) still build its code: the test holds
+    # those alone.
+    if checking or planners:
         no_dependency_test(
             name = name + "_check_imports_test",
             size = "small",
@@ -5645,9 +5599,9 @@ def _block_checks(
             name = name + "_planner_imports_test",
             size = "small",
             tags = ["ledare_check_check_imports"],
-            programs = planners + reporters,
+            programs = planners,
             forbidden_targets = ["@pypi//scipy"],
-            why = "A spec check's planner and reports' program carry no scipy, as the expectation core holds the quantiles that bound a Monte Carlo statistic, scipy's, compiled in (ledare/spec/quantiles.rs; decisions/netlists_and_simulation.md, \"A spec check's simulations and reports are rules ...\")",
+            why = "A spec check's program that builds the block under test carries no scipy, as the runner plans and reports, and the expectation core holds the quantiles that bound a Monte Carlo statistic, scipy's, compiled in (ledare/spec/quantiles.rs; decisions/netlists_and_simulation.md, \"A spec check's simulations and reports are rules ...\")",
         )
 
     # Golden hashes of what the layout generator draws from the parameters

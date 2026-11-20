@@ -26,8 +26,8 @@ pub const POSTLAYOUT: &str = "postlayout";
 pub type Listed = BTreeMap<(String, String), String>;
 
 /// What a target's spec checks leave out, by the key of its `unsimulated`
-/// (ledare/listing.bzl's UNSIMULATED, runner.py's, as
-/// :unsimulated_kinds_test checks), as the tables name the tests that
+/// (ledare/listing.bzl's UNSIMULATED, as :unsimulated_kinds_test checks of
+/// reading.py's, and the runner's), as the tables name the tests that
 /// declare a measurement of that kind, in the order of their keys.
 pub const UNSIMULATED: [(&str, &str); 2] = [
     ("gradients", "under the gradients across the die"),

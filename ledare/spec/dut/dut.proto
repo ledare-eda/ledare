@@ -47,8 +47,8 @@ message BlockUnderTest {
   // what ngspice read back of each instance (ledare/sim/readback.py), as a
   // Python check holds it (`stress_estimates.coefficients`).
   repeated StressCoefficients cells = 6;
-  // What the check's report records that only Python makes of the block,
-  // as ledare/spec/runner.py records it: its block, PDK, module, netlist and
+  // What the check's report records that only Python makes of the block:
+  // its block, PDK, module, netlist and
   // LVS report; what its netlist rests on (`resting`); each of Ledare's
   // estimates of a finger's stress that its fingers take, but what the
   // check's sessions simulated and read back of it (`stressed`); and the
@@ -72,11 +72,11 @@ message BlockUnderTest {
   ledare.Quantity threshold_gradient = 10 [(ledare.dimension) = "V/m"];
   ledare.Quantity current_factor_gradient = 11 [(ledare.dimension) = "%/mm"];
   // The cases of the block's code that `report`'s errors are of, in the
-  // order in which they ran, as runner.py's check runs them first: that its
-  // generator is deterministic, and, of an extracted block with places,
-  // that its fingers can be placed. A sharded check deals each to one shard,
-  // with the spec's tests at their conditions, by its name, as runner.py's
-  // `shard` deals them; none where the program ran none, as a sweep's.
+  // order in which they ran, before the spec's tests: that its generator is
+  // deterministic, and, of an extracted block with places, that its fingers
+  // can be placed. A sharded check deals each to one shard, with the spec's
+  // tests at their conditions, by its name (the runner's `Shard`); none
+  // where the program ran none, as a sweep's.
   repeated BlockCase cases = 12;
   // The block's source schematic, the circuit that its generator makes of
   // its parameters on the PDK, the same of a block extracted from its
@@ -103,7 +103,7 @@ message Coupling {
   map<string, ledare.Quantity> aggressors = 1 [(ledare.dimension) = "F"];
 }
 
-// A case of a block's code (runner.py's `Case`): its name, which deals it
+// A case of a block's code (block.py's `Case`): its name, which deals it
 // to a shard, and the test that its errors name.
 message BlockCase {
   string name = 1;

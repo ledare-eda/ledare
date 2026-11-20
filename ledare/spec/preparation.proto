@@ -36,7 +36,8 @@ message PreparedSession {
   repeated uint32 seams = 13;
   // Of a Monte Carlo sample's: the mismatches of Ledare's choosing whose
   // units its netlist has, which no model of the PDK's draws, by which a
-  // spec's report says which tests rest on each (ledare/spec/runner.py):
+  // spec's report says which tests rest on each (the runner's
+  // `record_chosen`, ledare/spec/runner/report.rs):
   // Ledare's estimates whose cells' units it has, by their names
   // (ledare/pdk/estimates.proto), which it varies, or leaves at their
   // nominal values where the block declines the estimate, and the cells
@@ -75,8 +76,8 @@ message StressedSession {
   bool mismatch_models = 2;
   repeated StressedModule modules = 3;
   // As `PreparedSession.read_back`, by which a spec's report holds what
-  // ngspice simulated, at every stage (ledare/spec/runner.py,
-  // `record_read_back`).
+  // ngspice simulated, at every stage (the runner's `record_read_back`,
+  // ledare/spec/runner/report.rs).
   string read_back = 4;
   // As `PreparedSession.mosfets` and `fingers`.
   uint32 mosfets = 5;
@@ -120,8 +121,8 @@ message PreparedInvocation {
   // whose sessions `sessions` no longer holds once an adaptive measurement
   // advances, each session with instances of the PDK's MOSFET classes'
   // cells, in order: the evidence from which a spec's report says what its
-  // sessions simulated (ledare/spec/runner.py,
-  // `record_netlisted_stress`), which every stage keeps.
+  // sessions simulated (the runner's `record_netlisted_stress`,
+  // ledare/spec/runner/report.rs), which every stage keeps.
   repeated StressedSession stressed = 6;
 }
 

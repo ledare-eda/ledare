@@ -3,8 +3,8 @@
 A block whose spec is data names its files with `spec_of_data`, as its
 `ledare_block`'s `spec`, and `ledare_block` bundles them in one file,
 `name_data_spec` (`spec_data`, a `DataSpec`), which the sweep imports as a
-spec's class by the reference `ledare.spec.data_spec:<the file's path>`, as
-it imports a Python spec's by `module:Class` (ledare/spec/data_spec.py);
+spec's class by the reference `ledare.spec.data_spec:<the file's path>`
+(ledare/spec/data_spec.py);
 and writes of it the spec's hooks, `name_hooks_spec` (`hooks_spec`), what
 the class reads alone, which every other program that imports the class
 imports. Each is an input of the programs that read it, and of no other

@@ -69,12 +69,12 @@ message SpecReport {
   // then each mismatch that Ledare reads from the PDK's documented
   // matching, which the copy of the models adds (`MismatchCell.added`), in
   // the order of their cells; each with the tests that rest on it
-  // (ledare/spec/runner.py, `record_chosen`).
+  // (ledare/spec/runner/report.rs, `record_chosen`).
   repeated ChosenMismatch chosen = 10;
 
   // What the run's netlist rests on that the PDK doesn't publish, or leaves
   // out of what the PDK's models read, in the words that the results quote
-  // after a rating, each once (ledare/spec/runner.py, `record_resting`):
+  // after a rating, each once (ledare/spec/dut/block.py, `record_resting`):
   // of an extracted netlist, its transistors' nrs and nrd, Ledare's
   // estimate where a source's or a drain's contacts don't span its width
   // (ledare/layout/extraction.py), where it gives other squares than
@@ -94,7 +94,7 @@ message SpecReport {
   // block's own scale of its coefficients where it gives one, or not at
   // all, where it declines it, and each that it declines or scales, though
   // no finger is of its classes, so that its test can refuse that; in the
-  // order of their names (ledare/spec/runner.py, `record_stressed`).
+  // order of their names (ledare/spec/dut/block.py, `record_stressed`).
   // None of a schematic's, whose fingers have no SA and SB.
   repeated ChosenStress stressed = 12;
 }
@@ -134,7 +134,7 @@ message ChosenStress {
   // many distinct sessions simulate an extracted instance of the PDK's
   // MOSFET classes' cells, how many such instances they have in all, how
   // many of them carry a scale, and the scales that they carry, in order
-  // (ledare/spec/runner.py, `record_netlisted_stress`).
+  // (ledare/spec/runner/report.rs, `record_netlisted_stress`).
   uint32 sessions = 11;
   uint32 instances = 12;
   uint32 scaled = 13;
@@ -147,7 +147,7 @@ message ChosenStress {
   // and how many of those took a stress, the scales that their delvto shows,
   // in order, and the first of its problems, each naming the session, the
   // instance and what ngspice had, and how many more there are
-  // (ledare/spec/runner.py, `record_read_back`). A session is a
+  // (ledare/spec/runner/report.rs, `record_read_back`). A session is a
   // request's: one whose solver session shares its read-back with others'
   // (a Monte Carlo seed's) counts it as its own.
   uint32 read_back_sessions = 15;

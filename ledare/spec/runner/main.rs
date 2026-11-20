@@ -58,9 +58,9 @@
 //!
 //! reads the bench and the spec, checks them as `plan` does, evaluates the
 //! spec's expectations on every call's extraction (`--extracted`), and
-//! writes the check's report, in protobuf's text format, as a Python check
-//! writes it: of its shard `--shard-index` of `--shard-count`, its cases
-//! dealt as runner.py deals them, or of the whole check.
+//! writes the check's report, in protobuf's text format: of its shard
+//! `--shard-index` of `--shard-count`, its cases dealt round-robin
+//! (`Shard`), or of the whole check.
 //!
 //! A file that doesn't check, or a call that can't be made, fails it, each
 //! reason on a line of its own; Bazel caches no failed action.

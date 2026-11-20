@@ -34,7 +34,7 @@
 //! - [`figures`] reads each call's extraction by its id;
 //! - [`evaluation`] evaluates a spec's tests at their conditions through the
 //!   expectation core, each expectation recorded as its measurement;
-//! - [`report`] writes a spec check's report, as a Python check does.
+//! - [`report`] writes a spec check's report.
 //!
 //! What it reads of the block that only Python builds, the block under test
 //! and its messages, a Python program of the framework's writes

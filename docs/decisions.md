@@ -39,17 +39,18 @@ module that the build writes; a block's code makes no generator in Python, which
 the guides teach and no check enforces. A block's bench and spec are files in
 the format of benches and specs (`<block>.bench`, `<spec>.spec`), which the
 runner, in Rust, reads and checks, and checks the block against, each type's
-program answering its calls: every block's since its port, the OTA's first, at
-step 5 of proposals/done/measurements.md, and the double tail's last; only
-Ledare's own fixtures write a Python bench and spec. A block's stick diagram is
-no Python either: a `.stk` file, which people and agents read and write and
-Stick's front end, in Rust, types and checks. A drawn schematic's file, a
-diagram, a bench and a spec are written in Python's syntax, with none of
+program answering its calls; Ledare has no Python bench or spec, its own
+fixtures' included, and the sign-off checks' own measurements and pool, bench.py
+and preparation.py, are the checks', no bench API for blocks. A block's stick
+diagram is no Python either: a `.stk` file, which people and agents read and
+write and Stick's front end, in Rust, types and checks. A drawn schematic's
+file, a diagram, a bench and a spec are written in Python's syntax, with none of
 Python's meaning. [Details](decisions/blocks.md#all-blocks);
 [scripts](decisions/schematics.md#scripts), "A schematic in code is a script,
 ..." and "A block's code makes no generator in code, ...";
 [drawn schematics' files](decisions/schematics.md#drawn-schematics-files);
-[benches and specs](decisions/specs.md#the-format-of-benches-and-specs),
+[benches and specs](decisions/specs.md#the-format-of-benches-and-specs), "A
+block's bench and spec are data, ...";
 [the runner](decisions/specs.md#the-runner);
 [stick diagrams](decisions/routing.md#stick-diagrams);
 [procedural layouts](decisions/routing.md#procedural-layouts).
@@ -181,11 +182,10 @@ never their reasons, so that an edit of a reason reruns no action.
 [the sign-off table](decisions/verification.md#the-sign-off-table).
 
 **Bench solver work is declared before checks run.** A test names each
-measurement that it reads, a spec of data's in its `measures`, a Python spec's
-in its `@spec`, and receives its result by that name; checks cannot start
-simulations. Canonical requests share solver actions across callers, and a
-check's pool is one rule and one name, whether the runner or a Python spec plans
-it.
+measurement that it reads in its `measures`, and reads its result by that name;
+checks cannot start simulations. Canonical requests share solver actions across
+callers, and a spec check's pool is one rule and one name, which the runner
+plans, as a sign-off check's pool is its program's.
 [Details](decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel);
 [by name](decisions/specs.md#a-specs-class);
 [the runner's pool](decisions/specs.md#the-runner).
