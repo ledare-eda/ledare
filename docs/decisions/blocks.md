@@ -3599,6 +3599,21 @@ between taps on both sides (the tracks beside the rows keep the taps beyond 2
 um); the keep-out as a stated gap (the 11 % above); keeping the picture until
 every block can port (two clients of the lowering for one block).
 
+**On sky130A the buck stage's MP is 2200 µm, in 550 fingers of 4 µm, the least
+swept that leaves 10 % of the high side's drop limit after layout within the
+area's limit (the user's decision, 2026-11-20).** At 1800 µm the drop left 10 %
+until the models gained the diffusion's stress (!457, !460), which left it 2 %,
+the cell unchanged. A sweep of MP from 1800 to 2600 µm measured the trade: the
+extracted wiring adds about 16 mV whatever MP's size, half of the 32.4 mV limit,
+so each 200 µm more buys 1.7 to 0.9 mV for about 277 µm², 8.7 % of the area's
+limit. At 2200 µm the drop is at 88.4 % of its limit, the cell at 96.9 % of its
+limit and the energy at 80.5 % of its own; gf180mcuD's MP, whose drop leaves
+11.6 %, stays at 900 µm. *Rejected:* 2400 µm, which leaves 15 % and fails the
+area's limit; raising the area's limit, the cell's when it was set with a
+quarter more, for a margin that no use asks for; wider wiring, which the rows'
+reach to their tap and the arrays of `via2` hold at 1.5 µm (the block's README,
+"Sizes" and "Electromigration").
+
 ## Deferred
 
 - **Names for the StrongARM's internal nodes.** Its drawing doesn't label them,

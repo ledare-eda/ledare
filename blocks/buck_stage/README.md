@@ -129,15 +129,19 @@ drops and the energy after layout moved by at most 0.3 % of their limits, and
 Between the final layout and the port, the extraction's stress moved the drops
 after layout, the cell unchanged: SKY130's stress model (!457, !460) on sky130A
 and Ledare's rough estimate of the stress (!458, !470) on gf180mcuD. Today the
-high side's drop after layout is 31.75 mV on sky130A, 2 % of its 32.4 mV limit
-left, and the low side's 27.83 mV; on gf180mcuD 52.48 and 42.85 mV, of 59.4 mV.
+high side's drop after layout was 31.75 mV on sky130A, 2 % of its 32.4 mV limit
+left, and the low side's 27.83 mV; on gf180mcuD 52.48 and 42.85 mV, of 59.4 mV,
+88 and 72 % of it. So MP is 2200 µm on sky130A (2026-11-20; see
+[Sizes](#sizes)), whose drops after layout are 28.64 and 27.82 mV, 88 and 86 %
+of the limit, its energy 88.7 pJ a period, 80.5 % of 110.2, and its cell 127.94
+× 24.10 µm, 3083 µm², 96.9 % of 3182 µm²: the limits stay where they were set.
 
 ## Forward bias
 
 In each dead time `lx` falls to 0.68 V below `vss` at worst on gf180mcuD, and
-0.70 V on sky130A, at the use's lifetime conditions, 125 °C and 90 °C, where the
+0.67 V on sky130A, at the use's lifetime conditions, 125 °C and 90 °C, where the
 voltage check simulates the activity (at -40 °C, where the spec's undershoot is
-worst, the diode drops more: 0.78 and 0.72 V before layout), past the 0.3 V that
+worst, the diode drops more: 0.78 and 0.71 V before layout), past the 0.3 V that
 the voltage check holds an NMOS's forward bias to: Ledare's estimate on
 gf180mcuD, from SKY130's range, which is the figure on sky130A.
 
@@ -165,7 +169,7 @@ framework test above). A converter that keeps its current from reversing at
 light load, turning MN off as its current reaches zero, holds `lx` so too.
 
 On sky130A, which has no marker, the figure is the models' valid range, which a
-statement doesn't lift: the block lists `lx`'s forward bias, at 2.38, as the
+statement doesn't lift: the block lists `lx`'s forward bias, at 2.26, as the
 inverter lists its overshoot there.
 
 ### Beyond the drain-source figure
@@ -176,7 +180,7 @@ with both switches off, about 5 % of each period, they reach 4.31 V, 1.19 of
 GF180MCU's 3.63 V, at 1.1 of the supply, and 3.98 V, 1.10 of it, at 3.3 V; at
 1.1 of the supply alone, where the supply is the figure itself, MN's drop, at
 most 0.05 V, keeps them past it for the rest of MN's on-time too, 49 % of a
-period in all. On sky130A they reach 2.65 V, 1.36 of the 1.95 V where its models
+period in all. On sky130A they reach 2.62 V, 1.34 of the 1.95 V where its models
 are valid. GF180MCU gives no figure for a transient. The block lists `lx`'s
 overshoot on both PDKs (`_EXCURSIONS` in BUILD.bazel), with the reasons of
 blocks/voltages.bzl for a node that a body diode clamps. What would meet the
@@ -200,7 +204,7 @@ through it, and at the least length conducts at 4.26 V across it on gf180mcuD,
 2.35 of the figure, and 2.53 V on sky130A, 2.60 of it, from a schematic sweep of
 the least length. Longer, it isn't held: 0.30 µm on gf180mcuD and 0.18 µm on
 sky130A. MN turns on and off across its own diode's drop, and conducts at most
-at 0.68 V, 0.38 of the figure, and 0.70 V, 0.72 of it. MN is stated
+at 0.68 V, 0.38 of the figure, and 0.67 V, 0.68 of it. MN is stated
 aging-critical (`aging_critical`, in buck_stage.schi), as it conducts the load's
 current in its linear region and its drop is the spec's limit, so the check
 holds it to GF180MCU's 14.1.4.1 b too, by a's measure, which these figures are:
@@ -210,13 +214,21 @@ On gf180mcuD 0.35 µm isn't held either, and leaves MP's drop 6.3 mV higher afte
 layout, 51.0 mV, its energy 3.8 pJ higher, 134 pJ a period, and the cell 277 µm²
 larger, 5264 µm², so MP is 0.30 µm long.
 
-On sky130A the wiring added about 14 mV to each drop at every size swept (1000
+On sky130A the wiring adds to each drop whatever MP's size: about 14 mV at 1000
 to 1800 µm of MP with the wires 1.5 µm wide, on the extraction before !438's
-fixes, after which 1800 µm adds 14.0 mV), so MP is 1800 µm and MN 400 µm, which
-left 10 and 13 % of the limit after layout then, and leave 2 and 14 % since
-SKY130's stress model (!457, !460). The fingers are 4 µm wide: the rows' reach
-rule holds each MP row within sky130A's 6 µm of the tap between them, which left
-5 µm fingers no room for the tracks beside them.
+fixes, after which 1800 µm added 14.0 mV, and 16.5 to 16.1 mV at 1800 to 2600 µm
+since SKY130's stress model (!457, !460), so the switch takes what is left. MP
+was 1800 µm and MN 400 µm, which left 10 and 13 % of the limit after layout, and
+2 and 14 % once the stress model moved the drops. A sweep of MP from 1800 to
+2600 µm, in fingers of 4 µm (2026-11-20), measured the trade: each 200 µm more
+drops 1.7 to 0.9 mV less after layout and costs about 277 µm² of cell, 8.7 % of
+the area's limit, and about 1 pJ a period. 2000 µm left 7 %; 2200 µm, the least
+swept that leaves 10 %, leaves 11.6 %, its cell at 96.9 % of the area's limit
+and its energy at 80.5 % of its own; 2400 µm, which leaves 15 %, and 2600 µm
+fail the area's limit. So MP is 2200 µm in 550 fingers, and MN 400 µm, which
+leave 12 and 14 % of the limit after layout. The fingers are 4 µm wide: the
+rows' reach rule holds each MP row within sky130A's 6 µm of the tap between
+them, which left 5 µm fingers no room for the tracks beside them.
 
 ## Electromigration
 
