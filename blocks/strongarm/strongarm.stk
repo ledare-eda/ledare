@@ -1,7 +1,6 @@
 three_levels = p().output_crossing == "three_levels"
 four_tracks = p().output_crossing == "four_tracks"
 gf180 = pdk() == "gf180mcuD"
-vdd_single = gf180 or four_tracks
 
 layout(
     frames = [
@@ -217,6 +216,12 @@ layout(
                 ),
                 half_turn(
                     nets = {"outp": "outn"},
+                    columns = {outp_gates: outn_gates, outn: outp, outp_step: outn_step},
+                    within = [t_outp, t_outn],
+                    when = three_levels,
+                ),
+                half_turn(
+                    nets = {"outp": "outn"},
                     columns = {outp_gates: outn_gates, outn: outp, outp_step4: outn_step4},
                     within = [high, low],
                     when = four_tracks,
@@ -251,8 +256,8 @@ layout(
         ),
         exact_gap(vss2, pair, 0 if gf180 else None),
         single_cuts(["M1.d", "M10.d", "clk", "outn", "outp"]),
-        single_cuts(["vdd"], when = vdd_single),
-        single_cuts(["inn", "inp"], when = not gf180),
+        single_cuts(["vdd"], when = gf180),
+        single_cuts(["inn", "inp"], when = three_levels and not gf180),
         abut("top", "bottom", "left", "right"),
         pins_at(p().pins),
         require(

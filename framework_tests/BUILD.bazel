@@ -33,8 +33,20 @@ _PDKS = [
         args = [
             pdk,
             "$(rlocationpath //tools/magic)",
+            "$(rlocationpath //blocks/strongarm:strongarm_diagram)",
+            "$(rlocationpath :strongarm_code_descriptors)",
+            "$(rlocationpath //ledare/layout/stick:stick_declarations)",
+            "$(rlocationpath //ledare/layout/stick:stick_expand)",
+            "$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
         ],
-        data = ["//tools/magic"],
+        data = [
+            ":strongarm_code_descriptors",
+            "//blocks/strongarm:strongarm_diagram",
+            "//ledare/layout/stick:stick_declarations",
+            "//ledare/layout/stick:stick_expand",
+            "//ledare/layout/stick/frontend:pdk_descriptors",
+            "//tools/magic",
+        ],
         main = "extraction_determinism_test.py",
         deps = [
             "//blocks/strongarm",
@@ -42,6 +54,7 @@ _PDKS = [
             "//ledare/layout:cells",
             "//ledare/layout:extraction",
             "//ledare/layout:gds",
+            "//ledare/layout/stick:diagram",
             "//ledare/pdk",
             "//ledare/pdk:" + pdk,
             "@rules_python//python/runfiles",
@@ -790,6 +803,7 @@ py_test(
         "--diagram=ota:$(rlocationpath //blocks/ota:ota_diagram):$(rlocationpath :ota_code_descriptors)",
         "--diagram=power_switch:$(rlocationpath //blocks/power_switch:power_switch_diagram):$(rlocationpath :power_switch_code_descriptors)",
         "--diagram=preamp:$(rlocationpath //blocks/preamp:preamp_diagram):$(rlocationpath :preamp_code_descriptors)",
+        "--diagram=strongarm:$(rlocationpath //blocks/strongarm:strongarm_diagram):$(rlocationpath :strongarm_code_descriptors)",
         "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
         "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
@@ -805,6 +819,7 @@ py_test(
         ":ota_code_descriptors",
         ":power_switch_code_descriptors",
         ":preamp_code_descriptors",
+        ":strongarm_code_descriptors",
         "//blocks/current_dac:current_dac_diagram",
         "//blocks/current_mirror:current_mirror_diagram",
         "//blocks/inverter:inverter_diagram",
@@ -813,6 +828,7 @@ py_test(
         "//blocks/ota:ota_diagram",
         "//blocks/power_switch:power_switch_diagram",
         "//blocks/preamp:preamp_diagram",
+        "//blocks/strongarm:strongarm_diagram",
         "//ledare/layout/stick:stick_declarations",
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
@@ -917,43 +933,43 @@ py_test(
     ],
 )
 
-# The StrongARM's two pictures (blocks/strongarm), in seven shards, a
-# test class each: the default's, the four tracks', the edits', and for
-# each picture its drawing with its objects' names reversed and its
-# drawing relabelled, which draw it twice on both PDKs. They draw the
-# pictures on both PDKs, each drawing in one lowering (22 on gf180mcuD and
-# 11 on sky130A while draw() lowered again for each order that it completed
-# and each step that widened the rows' gaps), and expand each picture again
-# for each edit, on both PDKs. Large: unsharded, at a load near 6, they
-# took 495 s, the edits' 70 s, the four tracks' 181 s, of which 104 s
-# relabelled and 70 s reversed, and the default's 244 s, of which 167 s
-# relabelled and 51 s reversed (2026-11-06); in three shards, at a load
-# near 46, the four tracks' and the default's took 867 s and timed out at
-# large's 900 s, where in a run at a load near 30 they took 266 and 379 s
-# (2026-11-06), and the longest 417 s at a load near 40 (2026-11-04); in
-# seven shards, the longest took 232 s in a `bazel test //...`
-# (2026-11-06). See
-# decisions/netlists_and_simulation.md, "A test's size is the least whose
-# timeout ...".
+# The StrongARM, which draws from its own stick diagram: the counterparts
+# on Stick of what its pictures' test held (strongarm_stick_test.py), each
+# draw in the test's process, of its diagram or of a copy changed in
+# memory, both crossings on both PDKs. Medium: its draws took 31 s at a
+# low load (2026-11-20), which a loaded machine's slower draws could take
+# past small's 60 s. See decisions/netlists_and_simulation.md, "A test's
+# size is the least whose timeout ...".
 py_test(
-    name = "strongarm_picture_test",
-    size = "large",
-    srcs = ["strongarm_picture_test.py"],
-    shard_count = 7,
+    name = "strongarm_stick_test",
+    size = "medium",
+    srcs = ["strongarm_stick_test.py"],
+    args = [
+        "--diagram=$(rlocationpath //blocks/strongarm:strongarm_diagram)",
+        "--descriptors=$(rlocationpath :strongarm_code_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = [
+        ":strongarm_code_descriptors",
+        "//blocks/strongarm:strongarm_diagram",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
     deps = [
         "//blocks/strongarm",
         "//blocks/strongarm:strongarm_four_tracks_parameters",
         "//blocks/strongarm:strongarm_parameters",
         "//blocks/strongarm:strongarm_py_pb2",
         "//ledare/layout",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:renaming",
-        "//ledare/layout/routing/pictures",
-        "//ledare/layout/routing/pictures:testing",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
-        "//tools/python:sharded_unittest",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -1614,15 +1630,16 @@ py_test(
 ]
 
 # The arguments that a golden test's rule writes of a variant, from its
-# LedareBlockInfo, as of a block: its block's layout generator and its own
-# parameters, which choose the layout's other technique (the four tracks'
-# crossing); and of a block drawn from its procedural layout, the
+# LedareBlockInfo, as of a block: of a block drawn from its stick diagram,
+# the reference to its diagram, `stick:`, and its own parameters, which
+# choose the diagram's other crossing (the four tracks'); and of a block
+# drawn from its procedural layout, the
 # reference to its script, `script:`, by which the test draws it through
 # `ScriptLayout` (ledare/layout/references.py), with its parameters.
 check_arguments_test(
     name = "strongarm_four_tracks_size_variants_golden_arguments_test",
     arguments = [
-        "--layout=blocks.strongarm.strongarm_layout:strongarm_layout",
+        "--layout=stick:generator=blocks.strongarm.strongarm:strongarm;block=//blocks/strongarm:strongarm;diagram=_main/blocks/strongarm/strongarm.stk;descriptors=_main/blocks/strongarm/strongarm_parameters_descriptors.binpb;pdks=gf180mcuD,sky130A;declarations=_main/ledare/layout/stick/expansion/stick_declarations;expand=_main/ledare/layout/stick/expansion/stick_expand;pdk_descriptors=_main/ledare/layout/stick/frontend/pdk_descriptors.binpb",
         "--source=framework_tests/golden/strongarm_four_tracks_size_variants_golden.txtpb",
         "--target=//framework_tests:strongarm_four_tracks_size_variants_golden",
         "--parameters-file=gf180mcuD=_main/blocks/strongarm/strongarm_four_tracks_gf180mcuD_parameters.txtpb",
@@ -1679,22 +1696,6 @@ picture_explain_test(
     name = "resistor_preamp_picture_explain_test",
     layout_py = "resistor_preamp_layout:resistor_preamp_layout",
     parameters = "//blocks/resistor_preamp:resistor_preamp_parameters",
-)
-
-# The divider's pictures, each at the parameters of the target whose chain
-# it draws.
-# The StrongARM's pictures, each at the parameters of the target whose
-# crossing it draws.
-picture_explain_test(
-    name = "strongarm_picture_explain_test",
-    layout_py = "strongarm_layout:strongarm_layout",
-    parameters = "//blocks/strongarm:strongarm_parameters",
-)
-
-picture_explain_test(
-    name = "strongarm_four_tracks_picture_explain_test",
-    layout_py = "strongarm_layout:strongarm_layout",
-    parameters = "//blocks/strongarm:strongarm_four_tracks_parameters",
 )
 
 # The sweep (ledare/sweep) of a real block, the inverter, through layout
@@ -1939,6 +1940,7 @@ _STICK_FILES = {
     "ota": "//blocks/ota:ota_diagram",
     "power_switch": "//blocks/power_switch:power_switch_diagram",
     "preamp": "//blocks/preamp:preamp_diagram",
+    "strongarm": "//blocks/strongarm:strongarm_diagram",
     "voltage_divider": "//blocks/voltage_divider:voltage_divider_diagram",
 }
 
@@ -1949,7 +1951,7 @@ _STICK_FILES = {
 _STICK_PICTURE_BLOCKS = [
     block
     for block in _STICK_DIAGRAMS
-    if block not in ("buck_stage", "current_dac", "current_mirror", "inverter", "miller_ota", "mirror_bank", "ota", "power_switch", "preamp", "voltage_divider")
+    if block not in ("buck_stage", "current_dac", "current_mirror", "inverter", "miller_ota", "mirror_bank", "ota", "power_switch", "preamp", "strongarm", "voltage_divider")
 ]
 
 # The package of each diagram's block that another package than its

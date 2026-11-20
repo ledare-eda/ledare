@@ -11,13 +11,13 @@ routing construction (see [lowering.md](lowering.md)).
 placed rows (its things and spatial orders), and `draw` lowers that as a
 diagram's or a script's ([lowering.md](lowering.md)). Block code imports them
 from `ledare.layout.routing.pictures`. The blocks drawn so far are the examples:
-`blocks/{strongarm,double_tail,folded_cascode,resistor_preamp,voltage_divider}/*_layout.py`
-and `blocks/ota/ota_low_offset_layout.py`; the mirror bank's, the first ported,
-the buck stage's, the current DAC's, the power switch's, the current mirror's,
-the preamplifier's, the OTA's, the inverter's and the Miller OTA's draw from
-their stick diagrams ([proposals/stick_blocks.md](proposals/stick_blocks.md)).
-The design and its history are in
-[proposals/routing_pictures.md](proposals/routing_pictures.md).
+`blocks/{double_tail,folded_cascode,resistor_preamp}/*_layout.py` and
+`blocks/ota/ota_low_offset_layout.py`; the mirror bank's, the first ported, the
+buck stage's, the current DAC's, the power switch's, the current mirror's, the
+preamplifier's, the OTA's, the inverter's, the Miller OTA's, the voltage
+divider's and the StrongARM's draw from their stick diagrams
+([proposals/stick_blocks.md](proposals/stick_blocks.md)). The design and its
+history are in [proposals/routing_pictures.md](proposals/routing_pictures.md).
 
 Pictures are written in ASCII, or edited with ASCII characters, and kept in
 Unicode, which `bazel run //:format` writes column for column but for labels'
@@ -582,8 +582,9 @@ the edit tools refuse an edit that leaves one so.
   ends the port's pin there: its x at the top or the bottom edge, its y at the
   left or the right. The pin's column must be free to stand there, joined to
   what it serves by a track whose length takes up the difference (the
-  StrongARM's inputs in `strongarm_layout.py`); a column on a contact's x can
-  stand nowhere else, and the lowering is infeasible.
+  StrongARM's inputs in its picture, before its port to its stick diagram); a
+  column on a contact's x can stand nowhere else, and the lowering is
+  infeasible.
 - **A cell that abuts its neighbours** (`layout.abut("bottom", ...)`, before
   `draw`, see [layout.md](layout.md#cells-that-abut-their-neighbours)) keeps
   every shape its margin (half its layer's spacing, or more for wide metal) from
@@ -870,10 +871,10 @@ half_turn(outp="outn", G="H", N="P", center="T", within=("high", "low"))
   ```
 
   The second picture, `TAIL`, is drawn with
-  `overlay(parse(ROUTING), parse(TAIL))` (`strongarm_layout.py`): its `pair` is
-  the pair row's first line, and its other lines follow on. Without it the via
-  would stand beside the column, where the lowering doesn't keep it (see
-  [One picture on several PDKs](#one-picture-on-several-pdks)).
+  `overlay(parse(ROUTING), parse(TAIL))` (the StrongARM's picture, before its
+  port): its `pair` is the pair row's first line, and its other lines follow on.
+  Without it the via would stand beside the column, where the lowering doesn't
+  keep it (see [One picture on several PDKs](#one-picture-on-several-pdks)).
 
 - An overlay's column that rises from a via of a collector below is the
   collector's spine, as a column drawn below would be: `TAIL`'s, from the pair's

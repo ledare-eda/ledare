@@ -15,15 +15,15 @@
 entries {
   name: "strongarm gf180mcuD"
   drawn {
-    sha256: "a77784d836a08796fa1efe6f1aa239f7ee8c397c14b1c511448f42983590bde7"
-    shapes: 1301
+    sha256: "f43dd96ec3ae79655a4cb76a51ce9283bff34a9946cca73d5786d37aeb52110a"
+    shapes: 1307
     pins: 11
     cells: 1
     bbox { x0: -7.5 y0: -0.36 x1: 7.5 y1: 20.575 }
     description_sha256: "1b52d8f3ceac50bc8db2d6dca53f31da133afe67900e9835fc30f1d26c5b2259"
     pins_sha256: "2254ac04839edecbc7a9f378677d36a8d018024354ea38eba26cbd3e24fc589c"
-    shapes_sha256: "69ce157b7b3689056d852bffeb65a555765a70d33278d4a2c14e22b59178539a"
-    other_sha256: "303595ed48f097c5a97d08b221b923b228658abb998c1e2cf16d7e169deb45e9"
+    shapes_sha256: "046253a6bcefeb0172290eb1c8dfef8012aedb9b0cdb3d265ec142b300a22638"
+    other_sha256: "be776ca8e806a6c608e63b7919e1ac353c7ce8f17da593e7f13ebb314c4f4550"
   }
 }
 entries {

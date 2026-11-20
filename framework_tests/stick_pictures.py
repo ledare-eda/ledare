@@ -817,22 +817,6 @@ EXPECTED: tuple[Difference, ...] = (
         picture=(r"states two_cuts along [xy] at via of .+",),
     ),
     Difference(
-        "clk's column lands between the middle two of the PMOS row's gates",
-        "On gf180mcuD the PMOS row has four gate straps of clk, and the "
-        "picture's collector lands the clock's column between the middle "
-        "two, where the diagram writes it in brackets with the row's gate "
-        "straps, so that it lands anywhere from the first to the last: a "
-        'gate strap has no `over` (stick_format.md, "Columns"). The '
-        "diagram's mirror_x holds the column on the axis, between the "
-        "middle two, as the picture draws it. The places of the column's "
-        "other via and of its pin read from this landing too.",
-        tuple(
-            f"{name} on gf180mcuD" for name in ("strongarm", "strongarm_four_tracks")
-        ),
-        picture=(r"net via of clk m2-m3 .+", r"net clk exports clk on m3 at top, .+"),
-        diagram=(r"net via of clk m2-m3 .+", r"net clk exports clk on m3 at top, .+"),
-    ),
-    Difference(
         "ibias's pin is a stub over its gate strap, not its diode's strap",
         "The picture exports ibias on the bias row's diode strap, the m1 "
         "that joins M6's drain on the axis to its gate strap (`ibias.sd+g "

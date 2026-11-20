@@ -123,31 +123,3 @@ pins {
   port: "inn"
   at { nm: 650 }
 }
-
-# The nets whose connections keep one cut, each with what a second cut
-# would cost on this layout, measured (lowering.md, "Single cuts";
-# decisions/blocks.md, "A block's parameters state the nets whose
-# connections keep single cuts, ...").
-single_cuts {
-  nets: [ "M1.d", "M10.d" ]
-  why: "the accesses to M1's and M10's drains stand between native "
-       "pins that the rows fix, with no room for a second cut's pad"
-}
-single_cuts {
-  nets: [ "clk" ]
-  why: "second cuts on the clock's jogs contradict the routing's "
-       "constraints, and the room for the rest makes the cell "
-       "179.22 um^2 rather than 170.40 um^2"
-}
-single_cuts {
-  nets: [ "inn", "inp" ]
-  why: "second cuts on the inputs' vias beside the clock's contradict "
-       "the routing's constraints"
-}
-single_cuts {
-  nets: [ "outn", "outp" ]
-  why: "another net's native metal stands in the lanes of the outputs' "
-       "accesses in the latch, or pins that the rows fix stand either "
-       "side; the room for the rest makes the cell 187.86 um^2 rather "
-       "than 170.40 um^2"
-}

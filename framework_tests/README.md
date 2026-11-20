@@ -24,17 +24,18 @@ What belongs here, for any block:
   and placement, as `current_mirror_case.py`'s m3 collector is, with their DRC,
   LVS and golden;
 - a block's layout at sizes that no block or variant declares: the size variants
-  of the picture layouts and of the double tail's procedural layout, each drawn
-  from its target's parameters, a variant's where its parameters choose the
-  layout (`strongarm_four_tracks`), and the procedural layout's through its
-  block's reference, `script:` (`double_tail_procedural`)
-  (`<layout>_size_variants_golden`, made by `layout_golden_test` with `changes`,
-  its golden file in `golden/`), each `ledare.MosfetSize` field with one more
-  finger, twice the fingers, each half as wide, or twice the length; and the
-  procedural layout's DRC and LVS at the variants that take its routes' other
-  sides, and at the block's switches on sky130A, each drawn through
-  `ScriptLayout` (`double_tail_procedural_variants_check_test_<pdk>`); and that
-  the lowering draws its host's graph the same whatever its objects are called
+  of the picture layouts, of the stick diagrams' and of the double tail's
+  procedural layout, each drawn from its target's parameters, a variant's where
+  its parameters choose the diagram's crossing (`strongarm_four_tracks`), and
+  the procedural layout's through its block's reference, `script:`
+  (`double_tail_procedural`) (`<layout>_size_variants_golden`, made by
+  `layout_golden_test` with `changes`, its golden file in `golden/`), each
+  `ledare.MosfetSize` field with one more finger, twice the fingers, each half
+  as wide, or twice the length; and the procedural layout's DRC and LVS at the
+  variants that take its routes' other sides, and at the block's switches on
+  sky130A, each drawn through `ScriptLayout`
+  (`double_tail_procedural_variants_check_test_<pdk>`); and that the lowering
+  draws its host's graph the same whatever its objects are called
   (`double_tail_procedural_test`). A block's own golden pins its parameters
   only. See "The picture layouts' size variants are Ledare's tests, of three
   changes" in

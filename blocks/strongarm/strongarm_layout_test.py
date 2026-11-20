@@ -1,182 +1,185 @@
-"""The StrongARM's layout's two pictures, tested together, as the four
-tracks' picture, and so its tests, are the three levels' but for the
-crossing: the layout draws the three levels (ROUTING), or the four tracks
-(FOUR_TRACKS) where the parameters choose them (`output_crossing`). The
-three levels' picture is kept formatted, draws a pin of each port, its
-inputs' where the parameters state, and its rails to its left and right
-edges, keeps its clock from its outputs, and can't keep its pair clear of
-the clock. The four tracks' picture is kept formatted, draws what the three
-levels' does but for the crossing, and is what the layout draws where the
-parameters choose it.
+"""The StrongARM's layout, drawn from its stick diagram (strongarm.stk), in
+the cells that its layout actions drew, the block's, whose outputs cross on
+three levels, and the variant strongarm_four_tracks's, on four tracks, on
+both PDKs: a pin of each port, its inputs' where the parameters state, the
+outputs' and the clock's at the top edge and clkb's two at the PMOS row's
+ends, mirror images, and its rails to its left and right edges; the two
+crossings in cells of one width, whose pins but the outputs' stand alike;
+and a crossing that the diagram doesn't draw refused by its front end,
+before anything is placed.
 
-The three levels are the block's layout, and the four tracks the variant
-strongarm_four_tracks's, so each one's checks are its target's own: DRC,
-LVS, the sign-off checks, the matching and parasitic-symmetry tests and its
-golden (:strongarm_<pdk>_drc, :strongarm_four_tracks_<pdk>_drc, ...). The
-tests of Ledare that use these pictures are in framework_tests.
+Each target's checks are its own: DRC, LVS, the sign-off checks, the
+matching and parasitic-symmetry tests and its golden
+(:strongarm_<pdk>_drc, :strongarm_four_tracks_<pdk>_drc, ...). The tests
+of Ledare that use the diagram are in framework_tests
+(strongarm_stick_test.py).
+
+    strongarm_layout_test --cells=<pdk>:<variant>:<rlocation> ...
+        --diagram=<rlocation> --descriptors=<rlocation>
+        --stick-declarations=<rlocation> --stick-expand=<rlocation>
+        --pdk-descriptors=<rlocation>
 """
 
-import textwrap
+from __future__ import annotations
+
+import argparse
+import re
+import sys
 import unittest
-from collections.abc import Sequence
+from pathlib import Path
+
+from python.runfiles import runfiles
 
 from blocks.strongarm import strongarm_parameters
 from blocks.strongarm.strongarm import strongarm
-from blocks.strongarm.strongarm_layout import (
-    FOUR_TRACKS,
-    ROUTING,
-    SYMMETRY,
-    TAIL,
-    draw_four_tracks,
-    draw_strongarm,
-    place_strongarm,
-    routing,
-    strongarm_layout,
-)
 from blocks.strongarm.strongarm_pb2 import StrongArmParameters
 from ledare import units
-from ledare.layout.layout import Layout, LayoutError, parameters_single_cuts
-from ledare.layout.routing.pictures import (
-    PictureError,
-    clear,
-    expand,
-    parse,
-)
+from ledare.layout import cell_pb2
+from ledare.layout.cell import Cell, from_library
+from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
-from tools.python import sharded_unittest
+
+_BLOCK = "//blocks/strongarm:strongarm"
+_VARIANTS = ("strongarm", "strongarm_four_tracks")
 
 
-def params(name: str) -> StrongArmParameters:
-    return strongarm_parameters.parameters(name)
+def _runfile(rlocation: str) -> Path:
+    files = runfiles.Create()
+    located = files.Rlocation(rlocation) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(f"{rlocation} is not in the runfiles")
+    return Path(located)
+
+
+class _Files:
+    """The test's files, from its arguments: the cells that the layout
+    actions drew, by PDK and variant, and what draws the diagram in the
+    test's process."""
+
+    cells: dict[tuple[str, str], Path] = {}
+    layout: diagram.DiagramLayout
+
+
+def _cell(pdk: str, variant: str) -> Cell:
+    """The cell that `variant`'s layout action drew on `pdk`."""
+    library = cell_pb2.Library.FromString(_Files.cells[pdk, variant].read_bytes())
+    return from_library(library)
 
 
 class StrongArmLayoutTest(unittest.TestCase):
-    def test_pictures_are_kept_formatted(self) -> None:
-        for text in (ROUTING, TAIL):
-            source = textwrap.dedent(text).strip("\n") + "\n"
-            self.assertEqual(parse(text).formatted(), source)
-
     def test_draws_the_pins_where_stated_and_the_rails_to_the_edges(self) -> None:
         for pdk_name in strongarm_parameters.PROCESSES:
-            with self.subTest(pdk=pdk_name):
-                pdk = pdks.load(pdk_name)
-                p = params(pdk_name)
-                layout = Layout(strongarm(p, pdk), pdk)
-                draw_strongarm(p, layout)
-                cell = layout.finish()
-                box = cell.bbox
-                stated = {pin.port: units.length_nm(pin.at) for pin in p.pins}
-                for port in ("inp", "inn"):
-                    (pin,) = [q for q in cell.pins if q.net == port]
-                    self.assertEqual(pin.rect.x0 + pin.rect.x1, 2 * stated[port])
-                    self.assertEqual(pin.rect.y0, box.y0)
-                # Each supply's pins are its rail's ends, at the left and
-                # right edges.
-                for net in ("vdd", "vss"):
+            p = strongarm_parameters.parameters(pdk_name)
+            edges = strongarm(p, pdks.load(pdk_name)).edges
+            for variant in _VARIANTS:
+                with self.subTest(pdk=pdk_name, variant=variant):
+                    cell = _cell(pdk_name, variant)
+                    box = cell.bbox
+                    stated = {pin.port: units.length_nm(pin.at) for pin in p.pins}
+                    for port in ("inp", "inn"):
+                        (pin,) = [q for q in cell.pins if q.net == port]
+                        self.assertEqual(pin.rect.x0 + pin.rect.x1, 2 * stated[port])
+                        self.assertEqual(pin.rect.y0, box.y0)
+                    # Each supply's pins are its rail's ends, at the left and
+                    # right edges.
+                    for net in ("vdd", "vss"):
+                        left, right = sorted(
+                            (q.rect for q in cell.pins if q.net == net),
+                            key=lambda r: r.x0,
+                        )
+                        self.assertEqual((left.x0, right.x1), (box.x0, box.x1))
+                        self.assertEqual((left.y0, left.y1), (right.y0, right.y1))
+                    # Every port's pins; one a parent joins at an edge has
+                    # one, reaching it, but clkb, which has two, its columns
+                    # at the ends of the PMOS row, mirror images.
+                    self.assertEqual(
+                        {q.net for q in cell.pins},
+                        {"inp", "inn", "outp", "outn", "clk", "clkb", "vdd", "vss"},
+                    )
+                    for net, edge in edges.items():
+                        pins = [q for q in cell.pins if q.net == net]
+                        self.assertEqual(len(pins), 2 if net == "clkb" else 1, net)
+                        for pin in pins:
+                            reach = (
+                                pin.rect.y1 == box.y1
+                                if edge == "top"
+                                else pin.rect.y0 == box.y0
+                            )
+                            self.assertTrue(reach, (net, edge))
                     left, right = sorted(
-                        (q.rect for q in cell.pins if q.net == net),
+                        (q.rect for q in cell.pins if q.net == "clkb"),
                         key=lambda r: r.x0,
                     )
-                    self.assertEqual((left.x0, right.x1), (box.x0, box.x1))
-                    self.assertEqual((left.y0, left.y1), (right.y0, right.y1))
-                self.assertEqual(layout.abutting, {"top", "bottom", "left", "right"})
-                # Every port's pins; one a parent joins at an edge has one,
-                # reaching it, but clkb, which has two, its columns at the
-                # ends of the PMOS row, mirror images.
-                self.assertEqual(
-                    {q.net for q in cell.pins},
-                    {"inp", "inn", "outp", "outn", "clk", "clkb", "vdd", "vss"},
-                )
-                for net, edge in layout.schematic.edges.items():
-                    pins = [q for q in cell.pins if q.net == net]
-                    self.assertEqual(len(pins), 2 if net == "clkb" else 1, net)
-                    for pin in pins:
-                        reach = (
-                            pin.rect.y1 == box.y1
-                            if edge == "top"
-                            else pin.rect.y0 == box.y0
-                        )
-                        self.assertTrue(reach, (net, edge))
-                left, right = sorted(
-                    (q.rect for q in cell.pins if q.net == "clkb"),
-                    key=lambda r: r.x0,
-                )
-                self.assertEqual((left.x0, left.x1), (-right.x1, -right.x0))
+                    self.assertEqual((left.x0, left.x1), (-right.x1, -right.x0))
 
-    def test_its_clock_over_the_pair_keeps_it_from_stating_it_clear(self) -> None:
-        # The clock's columns C and D rise within the pair's brackets, so the
-        # picture refuses clear("pair") on both PDKs, though on gf180mcuD
-        # they stand between the pair's gates and the drawn cell meets "no
-        # unrelated conductors" (BUILD.bazel). What expand says is
-        # framework_tests's.
+    def test_the_crossings_draw_cells_of_one_width_with_their_inputs_alike(
+        self,
+    ) -> None:
+        # The diagram's two crossings differ in the tracks above the vdd
+        # rail alone: their cells are as wide, and their pins but the
+        # outputs' stand at the same places across, each the same width;
+        # the outputs' trunks stand where each crossing's lowering puts
+        # them.
         for pdk_name in strongarm_parameters.PROCESSES:
             with self.subTest(pdk=pdk_name):
-                pdk = pdks.load(pdk_name)
-                native = place_strongarm(
-                    params(pdk.name), Layout(strongarm(params(pdk.name), pdk), pdk)
+                three, four = (_cell(pdk_name, v) for v in _VARIANTS)
+                self.assertEqual(
+                    (three.bbox.x0, three.bbox.x1), (four.bbox.x0, four.bbox.x1)
                 )
-                with self.assertRaises(PictureError):
-                    expand(
-                        routing(),
-                        native,
-                        name="strongarm",
-                        symmetry=[SYMMETRY],
-                        techniques=[clear("pair")],
+
+                def across(cell: Cell) -> list[tuple[str, int, int]]:
+                    return sorted(
+                        (q.net, q.rect.x0, q.rect.x1)
+                        for q in cell.pins
+                        if q.net not in ("outp", "outn")
                     )
 
+                self.assertEqual(across(three), across(four))
 
-class FourTracksLayoutTest(unittest.TestCase):
-    def test_picture_is_kept_formatted(self) -> None:
-        # TAIL, drawn over it too, is StrongArmLayoutTest's.
-        source = textwrap.dedent(FOUR_TRACKS).strip("\n") + "\n"
-        self.assertEqual(parse(FOUR_TRACKS).formatted(), source)
+    def test_refuses_a_crossing_that_it_doesnt_draw(self) -> None:
+        # An open enum reads an unknown number, which the diagram's front
+        # end refuses where its formulas read it, before any row is
+        # declared.
+        p = StrongArmParameters()
+        p.CopyFrom(strongarm_parameters.parameters("sky130A"))
+        setattr(p, "output_crossing", 7)
+        with self.assertRaises(diagram.DiagramError) as raised:
+            _Files.layout.draw(p, pdks.load("sky130A"))
+        self.assertEqual(raised.exception.stage, "declarations")
+        self.assertRegex(
+            str(raised.exception),
+            re.escape("`p().output_crossing` is 7, which"),
+        )
 
-    def test_it_draws_what_the_default_picture_does_but_the_crossing(self) -> None:
-        # The two pictures name the same columns, and draw the same pins
-        # and everything from the vdd rail down, the tail's column that an
-        # overlay draws there included (TAIL, over both): they differ in the
-        # lines between the outputs' arrows and the vdd rail, where the
-        # outputs cross, on three levels or on four tracks.
-        default = ROUTING.split("\n")
-        four = FOUR_TRACKS.split("\n")
 
-        def at(lines: Sequence[str], label: str) -> int:
-            return next(i for i, line in enumerate(lines) if line.startswith(label))
-
-        # The columns' names; the outputs' and the clock's arrows and ports,
-        # whose line the default names top.
-        self.assertEqual(four[1], default[1])
-        self.assertEqual(four[2:4], [default[2].replace("top", "   ", 1), default[3]])
-        # From the vdd rail down.
-        self.assertEqual(four[at(four, "vdd") :], default[at(default, "vdd") :])
-        # Twenty-three lines and the text's last line break.
-        self.assertEqual(len(default) - at(default, "vdd"), 24)
-
-    def test_the_layout_draws_it_where_the_parameters_choose_it(self) -> None:
-        # The layout's generator draws the three levels at the parameter
-        # files' crossing and the four tracks where `output_crossing`
-        # chooses them, as the variant strongarm_four_tracks does, with the
-        # nets that it states keep single cuts.
-        pdk = pdks.load("sky130A")
-        p = params("sky130A")
-        self.assertEqual(p.output_crossing, StrongArmParameters.THREE_LEVELS)
-        four = StrongArmParameters()
-        four.CopyFrom(p)
-        four.output_crossing = StrongArmParameters.FOUR_TRACKS
-        for chosen, draw in ((p, draw_strongarm), (four, draw_four_tracks)):
-            with self.subTest(crossing=chosen.output_crossing):
-                layout = Layout(strongarm(chosen, pdk), pdk)
-                layout.state(*parameters_single_cuts(chosen))
-                draw(chosen, layout)
-                self.assertEqual(
-                    strongarm_layout.draw(chosen, pdk).cell.shapes,
-                    layout.finish().shapes,
-                )
-        # An open enum reads an unknown number, which the layout refuses.
-        setattr(four, "output_crossing", 7)
-        with self.assertRaisesRegex(LayoutError, "output_crossing 7 is no crossing"):
-            strongarm_layout.draw(four, pdk)
+def main(argv: list[str]) -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument("--cells", action="append", required=True)
+    p.add_argument("--diagram", required=True)
+    p.add_argument("--descriptors", required=True)
+    p.add_argument("--stick-declarations", required=True)
+    p.add_argument("--stick-expand", required=True)
+    p.add_argument("--pdk-descriptors", required=True)
+    args, rest = p.parse_known_args(argv[1:])
+    for given in args.cells:
+        pdk, variant, rlocation = given.split(":", 2)
+        _Files.cells[pdk, variant] = _runfile(rlocation)
+    _Files.layout = diagram.DiagramLayout(
+        strongarm,
+        diagram.Diagram(
+            _runfile(args.diagram),
+            _runfile(args.descriptors),
+            tuple(strongarm_parameters.PROCESSES),
+            _BLOCK,
+        ),
+        diagram.Programs(
+            _runfile(args.stick_declarations),
+            _runfile(args.stick_expand),
+            _runfile(args.pdk_descriptors),
+        ),
+    )
+    unittest.main(argv=[argv[0], *rest])
 
 
 if __name__ == "__main__":
-    sharded_unittest.main()
+    main(sys.argv)
