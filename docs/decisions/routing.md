@@ -5778,6 +5778,73 @@ its pins (a cell has none of a transistor's gate straps); a cell's pin read as
 on m1, as a row's contact is (a `spacing` would be held or refused on layers
 that its net may not have).
 
+**A row of cells has three statements of its own: `meet(a, b)` joins two whole
+sets of pins of one net by touching, `a`'s row right above `b`'s and the two
+pinned together by `exact_gap(a_row, b_row, 0)`, written beside it;
+`pass_through(row, ...)` makes the rows' cells' pins the pins of each port that
+the diagram pins nowhere; and `exclude_fill(row, ..., why = ...)` is
+`Layout.exclude_fill` of the rows' cells; the front end checks them against the
+schematic alone.** They are what writing the DAC comparator as a diagram asked
+for (proposals/stick_hierarchy.md, "The DAC comparator"): its arrays' top plates
+join the comparator's inputs with no wire, and a diagram joins only where a join
+is written, so the join is a statement, which also places the arrays, as
+Python's `_place_under` did. A meet takes whole sets, `contact_set(of, net)`, of
+a row of cells or a half of one, as its pins meet pin for pin; its `a` is the
+row above and its `b` the row below, neighbours in one frame's `rows` with no
+track or band between, their own tracks aside, as two pins touch only where
+their rows abut; `b` is a half where its row has an axis, never the whole row,
+as the rows' placement moves a mirrored row's half with its image; and a set
+meets one other, as the placement moves a row's cells to one place. A meet
+stands in a layout of one frame, and the front end refuses one in a layout of
+several, as the rows' placement doesn't place rows of cells in frames side by
+side and refuses every meet there. The rows' gap is written,
+`exact_gap(a_row, b_row, 0)`, as a diagram writes everything out, and the front
+end refuses a meet without it, saying what to write: the rows' placement places
+a meet only where that gap is pinned at 0, and refuses one whose gap isn't
+before it looks at the pins. Until the rows' placement takes meets
+(declarations.proto's `Declarations.meets`, the plan's R2b), the rows'
+declarations refuse a `meet` at its place. A `pass_through` passes each port
+that no wire's, column's or rail's `pin` pins and that a cell of its rows joins,
+which `resolve` lists in the `Variant` for the expansion; a port that the
+diagram pins keeps its own pin, as the DAC comparator's `vdd` and `vss` do while
+the statement passes everything else of its comparator and arrays, the bottom
+plates whatever their number. A `pass_through` that passes no port is refused,
+and a row is passed through, and excluded from the fill, once. *Rejected:* parts
+of a set in a meet (two sets meet whole; a part's count is the placement's,
+which a meet moves); a meet of either order (the placement moves `b`'s cells
+under `a`'s, and the statement reads as it acts); a meet that implies its rows'
+gap, or one left to the placement's refusal (the gap would be said by a
+statement that doesn't name it, and a missing gap would surface only at the
+placement, after the front end has passed the diagram); a whole mirrored row as
+`b` (the placement moves only a half with its image); a meet within one of
+several frames (the placement refuses it, so the front end would pass what can't
+be placed); refusing a port that is pinned and passed through (the DAC's rows
+join `vdd` and `vss`, which its wires pin, and a diagram can't list the ports
+that it passes where their number follows a parameter); the expansion finding
+the ports passed (the front end reads the pins and the schematic's ports
+already, and refuses a statement that passes none); naming a fill exclusion's
+instances (a diagram names rows, and an instance stands in one row of cells).
+
+**A symmetry statement's `nets = schematic()` pairs the nets that the
+schematic's pairs make each other's images, of the statement's frame; it is
+written, never a default.** A diagram has no loop, and a pair for each bottom
+plate of the DAC comparator's arrays follows their `bits`, so its `mirror_x`
+can't list its nets (proposals/stick_hierarchy.md, "A symmetry statement may
+take its nets from the schematic"). `resolve` reads `Facts`' images and keeps
+each pair of which either net is a net of the frame: of a device of its rows, a
+row of cells' instances' connections among them, or of its rails, wires, columns
+or straps; each pair once, the lesser net first, so the `Variant` holds what a
+written dict would and the checks and the expansion read it as one. A net that
+the schematic's pairs give no other image is its own partner, as without `nets`,
+and a `schematic()` that gives its frame no pair is refused, as it would say
+nothing. `nets` is the dict or `schematic()`, one keyword of two forms.
+*Rejected:* `schematic()` as the default (the mirror bank's `mirror_y()`, in a
+block that declares a pair, would change its meaning); a pair only where both
+nets are the frame's (a net whose image stands in another frame would be its own
+partner, and its points would pair with themselves rather than be listed); every
+pair of the schematic (a statement speaks of its frame); a dict and
+`schematic()` together (one keyword takes one value).
+
 **Everything in a stick diagram is written out, with no shorthand for a mirrored
 half or a crossing; a symmetry is a statement, which `resolve` checks, and a
 point that it leaves without an image is listed, not refused.** As a picture

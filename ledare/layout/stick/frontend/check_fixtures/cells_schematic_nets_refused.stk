@@ -1,0 +1,19 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stages),
+                right_end(stages),
+            ],
+            rows = [
+                stages := cells(
+                    "X1 X2",
+                    above = [t_mid := track(wire("mid", contacts(stages, "mid"), layer = "m4"))],
+                ),
+            ],
+            symmetry = [
+                mirror_x(nets = schematic()),
+            ],
+        ),
+    ],
+)

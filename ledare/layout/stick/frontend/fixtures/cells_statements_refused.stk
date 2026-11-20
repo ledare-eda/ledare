@@ -1,0 +1,26 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, arrays),
+                right_end(pair, arrays),
+            ],
+            rows = [
+                pair := row("M1 | M2", sd = "up"),
+                arrays := cells("XP | XN", mirrored = ["XP"]),
+            ],
+            symmetry = [
+                mirror_x(nets = schematic("a")),
+                mirror_y(nets = images()),
+            ],
+        ),
+    ],
+    statements = [
+        meet(inner(contact_set(left(pair), "topp")), contact_set(left(arrays), "topp")),
+        meet(arrays, contact_set(right(arrays), "topn")),
+        pass_through(),
+        pass_through(pair, arrays),
+        exclude_fill(arrays),
+        exclude_fill(contacts(arrays, "vss"), why = "a row"),
+    ],
+)

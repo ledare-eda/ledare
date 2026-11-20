@@ -362,6 +362,10 @@ impl Walker<'_, '_> {
             StatementKind::LeastGap { length, .. } | StatementKind::ExactGap { length, .. } => {
                 self.formula(length);
             }
+            // Whole sets and rows, which have no counts and no formulas.
+            StatementKind::Meet { .. }
+            | StatementKind::PassThrough { .. }
+            | StatementKind::ExcludeFill { .. } => {}
         }
     }
 }

@@ -597,7 +597,10 @@ pub struct Landing {
 pub struct Symmetry {
     /// Which.
     pub kind: SymmetryKind,
-    /// Partner nets, each pair once as written.
+    /// Partner nets, each pair once as written; of `nets = schematic()`,
+    /// each net of the statement's frame whose image under the schematic's
+    /// pairs is another net, with that image, each pair once, the lesser
+    /// net first, sorted.
     pub nets: Vec<(String, String)>,
     /// Partner columns, of `mirror_x` and `half_turn`.
     pub columns: Vec<(Id, Id)>,
@@ -990,6 +993,35 @@ pub enum StatementKind {
     CutChoices {
         /// The mode, `"heuristic"`.
         mode: String,
+    },
+    /// `meet(a, b)`: two sets of pins of one net, of neighbouring rows of
+    /// cells of one frame, `a`'s row right above `b`'s, which stand at one
+    /// place across and are joined by touching. The rows' placement places
+    /// them (declarations.proto's `Meet`), and the drawing step checks that
+    /// they touch.
+    Meet {
+        /// The pins of the row above, a whole set.
+        a: ContactSet,
+        /// The pins of the row below, a whole set.
+        b: ContactSet,
+    },
+    /// `pass_through(row, ...)`: each port that nothing in the diagram
+    /// pins takes these rows of cells' cells' pins of its net, where they
+    /// stand, as this cell's pins.
+    PassThrough {
+        /// The rows of cells, in the order written.
+        rows: Vec<Id>,
+        /// The ports that it passes, sorted: each port of the schematic
+        /// that no wire, column or rail of the diagram pins and that an
+        /// instance of `rows` joins.
+        ports: Vec<String>,
+    },
+    /// `exclude_fill(row, ...)`: these rows of cells' cells stated as
+    /// `Layout.exclude_fill` states placed blocks, the areas that each
+    /// states kept from the fill, its `why` the statement's.
+    ExcludeFill {
+        /// The rows of cells, in the order written.
+        rows: Vec<Id>,
     },
 }
 

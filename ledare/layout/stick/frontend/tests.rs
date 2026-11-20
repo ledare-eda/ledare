@@ -1291,3 +1291,324 @@ fn a_track_edit_in_a_row_of_cells_keeps_its_list_and_the_rows_turns() {
     );
     assert!(refused.is_err(), "{refused:?}");
 }
+
+/// The block of the row of cells' statements' tests: a comparator XC on
+/// two arrays XP and XN, a symmetric pair, whose nets' images the schematic
+/// gives; XA, with a port `a` and a pair `farp` and `farn` of its own; and XI,
+/// which joins only nets that are no ports.
+fn cells_facts() -> Facts {
+    let instance = |pairs: &[(&str, &str)]| Device {
+        kind: DeviceKind::Instance,
+        terminals: pairs
+            .iter()
+            .map(|(t, n)| (t.to_string(), n.to_string()))
+            .collect(),
+    };
+    let devices = [
+        (
+            "XC",
+            instance(&[
+                ("clk", "clk"),
+                ("inp", "topp"),
+                ("inn", "topn"),
+                ("outp", "outp"),
+                ("outn", "outn"),
+                ("vdd", "vdd"),
+                ("vss", "vss"),
+            ]),
+        ),
+        (
+            "XP",
+            instance(&[("top", "topp"), ("b0", "bp0"), ("vss", "vss")]),
+        ),
+        (
+            "XN",
+            instance(&[("top", "topn"), ("b0", "bn0"), ("vss", "vss")]),
+        ),
+        ("XA", instance(&[("a", "a"), ("p", "farp"), ("n", "farn")])),
+        ("XI", instance(&[("p", "farp"), ("n", "farn")])),
+    ]
+    .map(|(name, device)| (name.to_string(), device));
+    let port = || crate::facts::Port {
+        role: crate::facts::Role::Signal,
+        edge: None,
+    };
+    let ports = ["a", "clk", "outn", "outp", "vdd", "vss"].map(|p| (p.to_string(), port()));
+    let images = [
+        ("bn0", "bp0"),
+        ("bp0", "bn0"),
+        ("topn", "topp"),
+        ("topp", "topn"),
+        ("farn", "farp"),
+        ("farp", "farn"),
+    ]
+    .map(|(a, b)| (a.to_string(), b.to_string()));
+    let metals: Vec<String> = ["m1", "m2", "m3", "m4"].map(String::from).to_vec();
+    let mut facts = Facts {
+        nets: devices
+            .iter()
+            .flat_map(|(_, d)| d.terminals.values().cloned())
+            .collect(),
+        devices: devices.into(),
+        ports: ports.into(),
+        groups: Vec::new(),
+        images: images.into(),
+        pdk: PdkLayers::default(),
+    };
+    facts.pdk.layers = metals.iter().cloned().collect();
+    facts.pdk.metals = metals;
+    facts
+}
+
+/// `text` resolved on sky130A in the block of [`cells_facts`], or the
+/// messages of what reading or resolving it refuses.
+fn cells_resolved(text: &str) -> Result<Variant, Vec<String>> {
+    let messages = |d: Vec<Diagnostic>| d.into_iter().map(|d| d.message).collect::<Vec<_>>();
+    let document = read(text, &schema()).map_err(messages)?;
+    let pdk = Pdk::new("sky130A");
+    let values = evaluate(&document, &unset(), pdk.clone()).map_err(messages)?;
+    let switches = switches(&document, &unset(), pdk);
+    resolve(&document, &switches, &values, &cells_facts()).map_err(messages)
+}
+
+/// The thing of `variant` labelled `label`.
+fn labelled_id(variant: &Variant, label: &str) -> Id {
+    let at = variant
+        .things
+        .iter()
+        .position(|t| t.label.as_deref() == Some(label))
+        .unwrap_or_else(|| panic!("nothing is labelled {label}"));
+    Id(at as u32)
+}
+
+/// `pairs` as owned strings.
+fn net_pairs(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+    pairs
+        .iter()
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .collect()
+}
+
+/// A row of cells' statements as `resolve` evaluates them: `meet`'s two
+/// whole sets, beside the gap that pins its rows together, the rows of
+/// `pass_through` and the ports that it passes, those that nothing pins and
+/// that its cells join, the rows of `exclude_fill`, and
+/// `nets = schematic()`'s pairs, the schematic's images of the frame's nets
+/// alone, each once, the lesser first.
+#[test]
+fn a_row_of_cells_statements_resolve_to_their_sets_rows_ports_and_pairs() {
+    use variant::{Def, Half, Of, StatementKind};
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(comparator, arrays),
+                right_end(comparator, arrays),
+            ],
+            rows = [
+                comparator := cells(
+                    \"XC\",
+                    above = [
+                        t_vdd := track(
+                            wire(
+                                \"vdd\",
+                                contacts(comparator, \"vdd\"),
+                                layer = \"m1\",
+                                to = [\"left\", \"right\"],
+                                pin = True,
+                            ),
+                        ),
+                    ],
+                ),
+                arrays := cells(\"XP | XN\", mirrored = [\"XP\"]),
+            ],
+            symmetry = [
+                mirror_x(nets = schematic()),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(comparator, arrays, 0),
+        meet(contact_set(comparator, \"topp\"), contact_set(left(arrays), \"topp\")),
+        pass_through(comparator, arrays),
+        exclude_fill(arrays, why = \"the arrays keep the fill out\"),
+    ],
+)
+";
+    let variant = cells_resolved(text).unwrap();
+    let (comparator, arrays) = (
+        labelled_id(&variant, "comparator"),
+        labelled_id(&variant, "arrays"),
+    );
+    let Def::Frame(frame) = &variant.thing(variant.frames[0]).def else {
+        panic!("a frame");
+    };
+    assert_eq!(
+        frame.symmetry[0].nets,
+        net_pairs(&[("bn0", "bp0"), ("topn", "topp")]),
+        "not farn and farp, which no thing of the frame is on"
+    );
+    assert_eq!(frame.symmetry[0].text, "mirror_x(nets = schematic())");
+    let [_, meet, passed, excluded] = &variant.statements[..] else {
+        panic!("four statements: {:?}", variant.statements);
+    };
+    let StatementKind::Meet { a, b } = &meet.kind else {
+        panic!("a meet: {meet:?}");
+    };
+    assert_eq!(
+        (a.of, a.net.as_str(), b.of, b.net.as_str()),
+        (
+            Of {
+                band: comparator,
+                half: None
+            },
+            "topp",
+            Of {
+                band: arrays,
+                half: Some(Half::Left)
+            },
+            "topp"
+        )
+    );
+    assert_eq!(
+        meet.text,
+        "meet(contact_set(comparator, \"topp\"), contact_set(left(arrays), \"topp\"))"
+    );
+    assert_eq!(
+        passed.kind,
+        StatementKind::PassThrough {
+            rows: vec![comparator, arrays],
+            ports: ["clk", "outn", "outp", "vss"].map(String::from).to_vec(),
+        },
+        "vdd is pinned by a wire, and no cell of the rows joins a"
+    );
+    assert_eq!(
+        excluded.kind,
+        StatementKind::ExcludeFill { rows: vec![arrays] }
+    );
+    assert_eq!(
+        excluded.why.as_deref(),
+        Some("the arrays keep the fill out")
+    );
+}
+
+/// `nets = schematic()` keeps a pair of which one net is the frame's and
+/// its image another frame's: the frame's points of that net then have no
+/// image there and are listed, where taking the net as its own partner
+/// would pair each with itself.
+#[test]
+fn schematic_nets_keep_a_pair_whose_image_stands_in_another_frame() {
+    use variant::Def;
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(left_row),
+                right_end(left_row),
+            ],
+            rows = [
+                left_row := cells(\"XP\"),
+            ],
+            symmetry = [
+                mirror_x(nets = schematic()),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(right_row),
+                right_end(right_row),
+            ],
+            rows = [
+                right_row := cells(\"XN\"),
+            ],
+        ),
+    ],
+)
+";
+    let variant = cells_resolved(text).unwrap();
+    let Def::Frame(frame) = &variant.thing(variant.frames[0]).def else {
+        panic!("a frame");
+    };
+    assert_eq!(
+        frame.symmetry[0].nets,
+        net_pairs(&[("bn0", "bp0"), ("topn", "topp")]),
+        "bn0 and topn are the other frame's, bp0 and topp this one's"
+    );
+    let listed: Vec<&str> = variant.unpaired.iter().map(|u| u.point.as_str()).collect();
+    for net in ["\"topp\"", "\"bp0\""] {
+        assert!(
+            listed.iter().any(|p| p.contains(net)),
+            "{net}'s contacts, whose image is in the other frame, are listed: {listed:?}"
+        );
+    }
+    assert!(
+        !listed.iter().any(|p| p.contains("\"vss\"")),
+        "vss is its own partner, its contacts their own images: {listed:?}"
+    );
+}
+
+/// The ports that a `pass_through` passes leave out each port that the
+/// diagram pins, by a wire, a column or a rail; a `pass_through` whose rows
+/// join no port of the schematic that is left unpinned is refused.
+#[test]
+fn a_pass_through_passes_the_ports_that_no_wire_column_or_rail_pins() {
+    use variant::StatementKind;
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(comparator, ground),
+                c_clk := column(\"clk\", to = \"top\", pin = \"top\"),
+                right_end(comparator, ground),
+            ],
+            rows = [
+                comparator := cells(
+                    \"XC\",
+                    above = [t_clk := track(wire(\"clk\", c_clk, contacts(comparator, \"clk\")))],
+                ),
+                ground := rail(\"vss\", to = [\"left\", \"right\"], pin = True),
+            ],
+        ),
+    ],
+    statements = [
+        pass_through(comparator),
+    ],
+)
+";
+    let variant = cells_resolved(text).unwrap();
+    let comparator = labelled_id(&variant, "comparator");
+    assert_eq!(
+        variant.statements[0].kind,
+        StatementKind::PassThrough {
+            rows: vec![comparator],
+            ports: ["outn", "outp", "vdd"].map(String::from).to_vec(),
+        },
+        "clk is pinned by its column, vss by its rail"
+    );
+    let inner = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(inner),
+                right_end(inner),
+            ],
+            rows = [
+                inner := cells(\"XI\"),
+            ],
+        ),
+    ],
+    statements = [
+        pass_through(inner),
+    ],
+)
+";
+    let refused = cells_resolved(inner).unwrap_err();
+    assert_eq!(
+        refused,
+        [
+            "this `pass_through` passes no port: its rows' cells join no port of the schematic \
+          that the diagram leaves unpinned, and a row passed through joins one at least (a \
+          pinned port keeps its own pin)"
+        ],
+    );
+}

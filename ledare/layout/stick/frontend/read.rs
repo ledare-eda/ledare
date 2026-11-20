@@ -96,6 +96,10 @@ const WORDS: &[&str] = &[
     "least_gap",
     "exact_gap",
     "cut_choices",
+    "meet",
+    "pass_through",
+    "exclude_fill",
+    "schematic",
     "p",
     "pdk",
 ];
@@ -119,6 +123,9 @@ const STATEMENTS: &[&str] = &[
     "least_gap",
     "exact_gap",
     "cut_choices",
+    "meet",
+    "pass_through",
+    "exclude_fill",
 ];
 
 /// Why `capacitors` takes no `turned`, which `resistors` takes, in any form:
@@ -1909,16 +1916,30 @@ impl<'t> Reader<'t> {
         Some(found)
     }
 
-    fn nets(&mut self, expr: Option<&Py>, word: &str) -> Vec<(Spanned<String>, Spanned<String>)> {
+    /// A symmetry statement's `nets`: a literal dict of partner nets, or
+    /// `schematic()`, the images that the schematic's pairs give.
+    fn nets(&mut self, expr: Option<&Py>, word: &str) -> Nets {
         let Some(expr) = expr else {
-            return Vec::new();
+            return Nets::default();
         };
+        if let Py::Call(call) = expr
+            && self::word(call) == Some("schematic")
+        {
+            const SIG: Sig = sig(&[], None, &[], false);
+            return match self.bind(call, "schematic", &SIG) {
+                Some(args) => Nets::Schematic(args.range),
+                None => Nets::default(),
+            };
+        }
         let Py::Dict(dict) = expr else {
             self.error(
                 span(expr.range()),
-                format!("`{word}`'s `nets` is a literal dict, `{{\"a\": \"b\"}}`"),
+                format!(
+                    "`{word}`'s `nets` is a literal dict, `{{\"a\": \"b\"}}`, or `schematic()`, \
+                     the images that the schematic's pairs give"
+                ),
             );
-            return Vec::new();
+            return Nets::default();
         };
         let mut pairs = Vec::new();
         for item in &dict.items {
@@ -1932,7 +1953,7 @@ impl<'t> Reader<'t> {
                 pairs.push((key, value));
             }
         }
-        pairs
+        Nets::Pairs(pairs)
     }
 
     fn column_pairs(
@@ -2101,6 +2122,22 @@ impl<'t> Reader<'t> {
         })
     }
 
+    /// A set of `meet`'s at `what`: `contact_set(of, net)`, whole, as two
+    /// sets meet pin for pin, every pin of one at one of the other's.
+    fn met(&mut self, expr: &Py, what: &str) -> Option<ContactSet> {
+        let set = self.contact_set(expr, what)?;
+        if !set.parts.is_empty() {
+            return self.fail(
+                set.range,
+                format!(
+                    "{what} is a set whole, `contact_set(of, net)`: two sets meet pin for pin, \
+                     every pin of one at one of the other's"
+                ),
+            );
+        }
+        Some(set)
+    }
+
     fn statement(&mut self, expr: &Py) -> Option<Statement> {
         let (label, call, word) = self.definition(expr, STATEMENTS, "`statements`")?;
         self.unlabelled(&label, word);
@@ -2128,6 +2165,8 @@ impl<'t> Reader<'t> {
             "single_cuts" => sig(&["nets"], None, &[], true),
             "left_of" | "above" => sig(&["a", "b"], None, &[("layers", false)], true),
             "least_gap" | "exact_gap" => sig(&["a", "b", "length"], None, &[], true),
+            "meet" => sig(&["a", "b"], None, &[], true),
+            "pass_through" | "exclude_fill" => sig(&[], Some("rows"), &[], true),
             _ => sig(&["mode"], None, &[], true),
         };
         let args = self.bind(call, word, &signature)?;
@@ -2138,6 +2177,7 @@ impl<'t> Reader<'t> {
                 | "allow_unrelated_conductors"
                 | "leave_open"
                 | "require"
+                | "exclude_fill"
         ) && args.why.is_none()
         {
             self.error(
@@ -2311,6 +2351,25 @@ impl<'t> Reader<'t> {
                         b: b?,
                         length: length?,
                     }
+                }
+            }
+            "meet" => {
+                let a = self.met(p[0], &what("a"));
+                let b = self.met(p[1], &what("b"));
+                StatementKind::Meet { a: a?, b: b? }
+            }
+            "pass_through" | "exclude_fill" => {
+                if args.rest.is_empty() {
+                    return self.fail(args.range, format!("this `{word}` names no row of cells"));
+                }
+                let mut rows = Vec::new();
+                for row in &args.rest {
+                    rows.push(self.reference(row, &what("rows"))?);
+                }
+                if word == "pass_through" {
+                    StatementKind::PassThrough { rows }
+                } else {
+                    StatementKind::ExcludeFill { rows }
                 }
             }
             _ => {

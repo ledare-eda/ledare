@@ -201,10 +201,10 @@ layout(
         frame(
             columns = [
                 left_end(arrays),
-                vss_left := column("vss", over = contact_set(left(arrays), "vss")),
+                vss_left := column("vss", over = contact_set(left(arrays), "vss"), layer = "m5"),
                 left_end(comparator),
                 right_end(comparator),
-                vss_right := column("vss", over = contact_set(right(arrays), "vss")),
+                vss_right := column("vss", over = contact_set(right(arrays), "vss"), layer = "m5"),
                 right_end(arrays),
             ],
             rows = [
@@ -238,8 +238,8 @@ layout(
                 arrays := cells("XP | XN", mirrored = ["XP"]),
             ],
             straps = [
-                strap("vss", [contacts(left(arrays), "vss"), vss_left], layer = "m3"),
-                strap("vss", [contacts(right(arrays), "vss"), vss_right], layer = "m3"),
+                strap("vss", [contacts(left(arrays), "vss"), vss_left], layer = "m4"),
+                strap("vss", [contacts(right(arrays), "vss"), vss_right], layer = "m4"),
             ],
             symmetry = [
                 mirror_x(nets = schematic(), columns = {vss_left: vss_right}),
