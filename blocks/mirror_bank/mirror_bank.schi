@@ -1,0 +1,88 @@
+schematic(
+    ports = [
+        bias("ibias"),
+        out("outa"),
+        out("outb"),
+        out("outc"),
+        out("outd"),
+        ground("vss"),
+    ],
+    drawing = r"""
+       [ibias]               [outa]               [outb]               [outc]               [outd]
+          |                    |                    |                    |                    |
+          *-----*              |                    |                    |                    |
+          d     |              d                    d                    d                    d
+  [vss]--bM0g---*     [ibias]-gM1b-[vss]   [ibias]-gM2b-[vss]   [ibias]-gM3b-[vss]   [ibias]-gM4b-[vss]
+          s                    s                    s                    s                    s
+          |                    |                    |                    |                    |
+        [vss]                [vss]                [vss]                [vss]                [vss]
+""",
+    parts = {
+        "M0": nmos("core", size = p().unit, copies = p().reference_units),
+        "M1": nmos("core", size = p().unit, copies = 1 * p().reference_units),
+        "M2": nmos("core", size = p().unit, copies = 1 * p().reference_units),
+        "M3": nmos("core", size = p().unit, copies = 2 * p().reference_units),
+        "M4": nmos("core", size = p().unit, copies = 4 * p().reference_units),
+    },
+    intents = [
+        symmetric(
+            "M1",
+            "M2",
+            doc = """
+                The two unit outputs are each other's mirror image: swapping them, with their ports,
+                maps the circuit to itself.
+            """,
+        ),
+        parasitic_symmetry(),
+        precise_match(
+            ["M0", "M1", "M2", "M3", "M4"],
+            doc = "The bank, 2 : 2 : 2 : 4 : 8 units, precise, as a DAC's current sources are.",
+        ),
+        precise_match(
+            ["M1", "M2"],
+            doc = """
+                The unit outputs, a DAC's LSB and its dummy LSB, precise between themselves too, so
+                that what they meet stays checked where the bank falls short (see README.md,
+                "Matching").
+            """,
+        ),
+        aggressor(
+            "outa",
+            doc = """
+                ibias is sensitive by its bias-port role. Outputs may switch in a current-steering
+                application; the Spec bounds wiring regressions.
+            """,
+        ),
+        aggressor(
+            "outb",
+            doc = """
+                ibias is sensitive by its bias-port role. Outputs may switch in a current-steering
+                application; the Spec bounds wiring regressions.
+            """,
+        ),
+        aggressor(
+            "outc",
+            doc = """
+                ibias is sensitive by its bias-port role. Outputs may switch in a current-steering
+                application; the Spec bounds wiring regressions.
+            """,
+        ),
+        aggressor(
+            "outd",
+            doc = """
+                ibias is sensitive by its bias-port role. Outputs may switch in a current-steering
+                application; the Spec bounds wiring regressions.
+            """,
+        ),
+    ],
+    doc = """
+        A bank of binary-weighted NMOS current sinks.
+
+        The reference current flows into `ibias` through the diode-connected M0, and M1 to M4 mirror
+        it: outa and outb sink the reference current, outc twice and outd four times it. Every
+        transistor is a whole number of copies of one unit transistor, so that the ratios don't
+        depend on the unit's size. The layout puts a dummy finger at each end of its rows, so that
+        every unit has the same neighbours: the rows' own, which the schematic doesn't have (see
+        README.md, "Dummies and turning").
+    """,
+)

@@ -18,8 +18,7 @@ from collections.abc import Mapping
 from typing import TypeVar
 
 from blocks import process
-from blocks.mirror_bank.mirror_bank import OUTPUTS
-from blocks.mirror_bank.mirror_bank_bench import MirrorBankBench
+from blocks.mirror_bank.mirror_bank_bench import MirrorBankBench, outputs
 from blocks.mirror_bank.mirror_bank_pb2 import (
     MirrorBankParameters,
     MirrorBankRequirements,
@@ -72,10 +71,13 @@ _STEP_SAMPLE_S = 20e-9
 _STEP_FRACTIONS = (0.01, 0.002)
 
 
-def _by_output(values: Mapping[str, T]) -> dict[str, T]:
+def _by_output(
+    values: Mapping[str, T], weights: tuple[tuple[str, int], ...]
+) -> dict[str, T]:
     """`values`, a result's map by output net, which has no order, in the
-    outputs' order, outa to outd, in which the report names them."""
-    return {net: values[net] for net, _ in OUTPUTS.values()}
+    outputs' order, outa to outd, in which the report names them: that of
+    `weights`, the DUT's outputs' nets and weights (`outputs`)."""
+    return {net: values[net] for net, _ in weights}
 
 
 class MirrorBankSpec(
@@ -127,9 +129,9 @@ class MirrorBankSpec(
         current that the bank takes, the reference's and the outputs'."""
         required = self.requirements
         # Transfers of current, in A/A (proposals/done/units.md, "Levels").
-        ratios = _by_output(point.ratios)
+        ratios = _by_output(point.ratios, outputs(self.dut))
         weights = {
-            net: Quantity(value=weight, unit="A/A") for net, weight in OUTPUTS.values()
+            net: Quantity(value=weight, unit="A/A") for net, weight in outputs(self.dut)
         }
         expect(each(ratios), "ratio_{}").within_relative(
             weights, value_in(required.max_ratio_error, "1")
@@ -208,7 +210,7 @@ class MirrorBankSpec(
         # supply, so that the three supplies of a corner and temperature
         # share one simulation.
         required = self.requirements
-        spans = _by_output(curve.outputs)
+        spans = _by_output(curve.outputs, outputs(self.dut))
         lowest = value_in(required.lowest_output_per_supply, "1") * condition.vdd
         highest = value_in(required.highest_output_per_supply, "1") * condition.vdd
         expect(
@@ -234,7 +236,7 @@ class MirrorBankSpec(
                 * sigma([point.ratios[net] for point in points])
                 / Quantity(value=weight, unit="A/A")
             ).stated("1")
-            for net, weight in OUTPUTS.values()
+            for net, weight in outputs(self.dut)
         }
         expect(each(spreads), "ratio_3sigma_{}").at_most(
             self.requirements.max_ratio_3sigma
@@ -260,7 +262,7 @@ class MirrorBankSpec(
             budget / process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[self.pdk.name]
         )
         gradients = gradient_sensitivities(
-            [_by_output(point.normalized_ratios) for point in points]
+            [_by_output(point.normalized_ratios, outputs(self.dut)) for point in points]
         )
         # The sensitivities are in 1/(V/m) and 1/(%/mm), of a ratio's error
         # as a fraction of its weight; the first is held in m/V, as the

@@ -60,11 +60,9 @@ _GATE_OHMS = {
 ledare_block(
     name = "mirror_bank",
     srcs = [
-        "mirror_bank.py",
         "mirror_bank_bench.py",
         "mirror_bank_spec.py",
     ],
-    generator = "mirror_bank:mirror_bank",
     guideline_declines = unbutted({}, _UNBUTTED),
     # See README.md, "Matching".
     known_violations = {
@@ -84,10 +82,12 @@ ledare_block(
     },
     layout = "mirror_bank.stk",
     parameters_files = _PARAMETERS_FILES,
+    parameters_type = "blocks.mirror_bank.MirrorBankParameters",
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
     },
+    schematic = "mirror_bank.schi",
     spec = "mirror_bank_spec:MirrorBankSpec",
     deps = [
         ":mirror_bank_py_pb2",
