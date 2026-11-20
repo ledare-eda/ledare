@@ -9,7 +9,6 @@ load("//ledare:block_info.bzl", "LedareBlockInfo")
 load("//ledare:single_cpu.bzl", "single_cpu_action")
 load("//ledare:users.bzl", "USERS")
 load("//ledare/layout:layout.bzl", "LedareLayoutInfo")
-load("//ledare/spec/runner:runner.bzl", "LedareSpecDataInfo")
 load(":simulation.bzl", "RunnerPoolInfo", "SimulationsInfo", "block_arguments", "runner_files", "spec_cells", "spec_data_of")
 
 visibility(USERS)
@@ -68,12 +67,9 @@ def _spec_report_impl(ctx):
     pdk = ctx.attr.pdk
     simulations = ctx.attr.simulations[SimulationsInfo]
     shards = ctx.attr.shards
-    if ctx.attr.shards_as:
-        # As many as the reports of the check that it is compared with.
-        shards = len(ctx.attr.shards_as[DefaultInfo].files.to_list())
     if shards < 1:
         fail("%s: a spec check has at least one shard, not %d" % (ctx.label, shards))
-    of_data = spec_data_of(ctx, info)
+    of_data = spec_data_of(info)
     if of_data:
         return [DefaultInfo(files = depset(_runner_reports(ctx, info, of_data.data, simulations, shards)))]
     cells = spec_cells(ctx.label, info, pdk, ctx.attr.layout)
@@ -136,8 +132,6 @@ spec_report = rule(
         "layout": attr.label(providers = [LedareLayoutInfo]),
         "lvs": attr.label(allow_single_file = True),
         "pdk": attr.string(mandatory = True),
-        # Unread, beside `spec_data`, as the pool reads it (`spec_data_of`).
-        "process": attr.string(),
         # Of a Python spec, the reports' program, ledare/spec/runner.py as a
         # binary that carries the block's code without its layout's
         # (`name_schematic`) and its PDK's descriptor, as the planner of
@@ -146,17 +140,8 @@ spec_report = rule(
         # The actions, among which the spec's methods at their conditions
         # are dealt (`ledare_block`'s `shard_count`).
         "shards": attr.int(default = 1),
-        # Of a port's comparison, the Python check's reports, one a shard,
-        # of which this check writes as many in place of `shards`, as the
-        # comparison holds each shard to the Python's of its number
-        # (ledare/spec/comparison.bzl): a block's or a variant's own
-        # `shard_count`, which no provider carries.
-        "shards_as": attr.label(),
         # The check's `<check>_simulations`.
         "simulations": attr.label(mandatory = True, providers = [SimulationsInfo]),
-        # Of a port's comparison, the spec of data that the runner checks
-        # the block against, as its pool does (ledare/spec/comparison.bzl).
-        "spec_data": attr.label(providers = [LedareSpecDataInfo]),
         # The runner, which writes a spec of data's reports.
         "_runner": attr.label(
             default = "//ledare/spec/runner:spec_runner",
