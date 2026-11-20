@@ -49,14 +49,18 @@ of the inverter declared here, with the buffer's load (see
   ([inverter](../inverter#layout)): each inverter carries its own fill on the
   other layers, and the buffer's own fill fills m3 and m4 over them around its
   wires.
-- `buffer_bench.py`: measures the DC transfer curve and the rising and falling
-  delays driving a capacitive load, and builds the input cycling without pause
-  (`cycling`), the spec's activity. Its fixtures, its preparations and its
-  readers stand apart, as `docs/decisions/specs.md` ("A bench holds its
-  fixtures, its preparations and its readers apart, ...") asks.
-- `buffer_spec.py`: output levels, switching threshold and gain over corners,
-  temperatures and supply; delays driving 100 fF over corners, and the energy
-  that a cycle of the input takes from the supply; and the cell's area.
+- `buffer.bench`: the bench as data
+  ([bench_format.md](../../docs/bench_format.md)): its fixtures, the input at a
+  source that the transfer curve sweeps, the input's ideal edges of one cycle,
+  and the input cycling without pause, driven by copies of its first stage,
+  `driver(dut("X1"))`; a LogicTransfer of the input swept from ground to the
+  supply, and a PropagationDelay and an EnergyPerCycle of the cycle, which plan
+  one request.
+- `buffer.spec`: the spec as data: output levels, switching threshold and gain
+  over corners, temperatures and supply; the rising and the falling delay, each,
+  driving 100 fF over corners, and the energy that a cycle of the input takes
+  from the supply; and the cell's area. `buffer_format_test.rs` holds both files
+  to their canonical text and checks them.
 - `requirements/`: what a use requires on each PDK, which the spec reads: the
   limits on the delays, the energy and the area (`BufferRequirements`), with
   where each comes from; and in `requirements/inverter_x3/`, what the buffer
@@ -241,11 +245,12 @@ historical measurements at 500 MHz (2 ns), not results at the revised rate.
 The buffer's spec declares an activity (`cycling`), its input cycling without
 pause at its use's rate into its 100 fF, from a gate, in place of the driver
 that no use states: four copies of its first stage, the first taking the bench's
-20 ps edges (`COPIES` of blocks/drivers.py); and its second stage's target,
-`inverter_x3`, the inverter's (`cycling`), into the same load, from four copies
-of itself. The rate is the inverter's, as the buffer's README describes no use:
-the fastest clock of any block here, the SAR ADC's comparator's, 200 MHz on
-gf180mcuD and 333333333.333 Hz (about 333.333 MHz) on sky130A; and so is the
+20 ps edges (`driver(dut("X1"))` of its bench, decisions/specs.md, "A logic
+block's driver is an element of its fixture, ..."); and its second stage's
+target, `inverter_x3`, the inverter's (`cycling`), into the same load, from four
+copies of itself. The rate is the inverter's, as the buffer's README describes
+no use: the fastest clock of any block here, the SAR ADC's comparator's, 200 MHz
+on gf180mcuD and 333333333.333 Hz (about 333.333 MHz) on sky130A; and so is the
 lifetime, 125 °C at 0.9 to 1.1 of the supply and 90 °C at 0.9 to 1.083 of it,
 where SKY130's models of its 1.8 V devices hold, one chip's for the buffer and
 its stage, so that the stage states no cooler temperature than the buffer

@@ -11,8 +11,8 @@ for each variant as its check does
 ([sweeps.md, A spec of data](sweeps.md#a-spec-of-data)). A block names its files
 in `ledare_block`'s `spec`, `spec_of_data(...)` (below). The OTA's, the voltage
 divider's, the current mirror's, the RC low-pass's, the power switch's, the
-folded cascode's, the preamplifiers', the Miller OTA's and the inverter's are
-data, and every other block's bench and spec are Python
+folded cascode's, the preamplifiers', the Miller OTA's, the inverter's and the
+buffer's are data, and every other block's bench and spec are Python
 ([simulations.md](simulations.md)) until its port, which checks its spec of data
 beside its Python spec until its switch
 ([A port, until its switch](#a-port-until-its-switch)). The OTA's are the
@@ -44,7 +44,10 @@ and its phase margin at its output's ends apart, a dict written in the file,
 `each({"low": low.dc_gain, "high": high.dc_gain})`, and the inverter's
 ([inverter.bench](../blocks/inverter/inverter.bench),
 [inverter.spec](../blocks/inverter/inverter.spec)), whose activity's input
-copies of itself drive, `driver(dut())`: [ota.bench](../blocks/ota/ota.bench),
+copies of itself drive, `driver(dut())`, and the buffer's
+([buffer.bench](../blocks/buffer/buffer.bench),
+[buffer.spec](../blocks/buffer/buffer.spec)), whose driver chains its first
+stage, `driver(dut("X1"))`: [ota.bench](../blocks/ota/ota.bench),
 [ota.spec](../blocks/ota/ota.spec) and
 [ota_low_offset.spec](../blocks/ota/ota_low_offset.spec). The decisions are
 [decisions/specs.md, The format of benches and specs](decisions/specs.md#the-format-of-benches-and-specs).
@@ -216,11 +219,12 @@ follower = fixture(
   beside its magnitude alone, and a waveform in a transient their fixture's
   ([below](#a-sources-waveform)); `resistor`, `capacitor` and `inductor`, pins
   `a` and `b`, in ohm, F and H; and `driver(dut())`, the chain of four copies of
-  the block under test, a logic gate, that drives a logic block's input in its
-  activity, pins `a`, `y`, `vdd` and `vss`, a module of its own that the runner
-  builds, whose pins a drawing connects to other nets by wires from its pin
-  list, as `XDRIVER(a y [vdd] [vss])` with wires from `a` to `[insource]` and
-  from `y` to `[in]`. The entries' order is the netlist's.
+  the block under test, a logic gate, or of a child of it by its instance's
+  name, `driver(dut("X1"))`, which a driver's gate alone names, that drives a
+  logic block's input in its activity, pins `a`, `y`, `vdd` and `vss`, a module
+  of its own that the runner builds, whose pins a drawing connects to other nets
+  by wires from its pin list, as `XDRIVER(a y [vdd] [vss])` with wires from `a`
+  to `[insource]` and from `y` to `[in]`. The entries' order is the netlist's.
 - `ground` is a labelled net of the drawing, the circuit's ground.
 - Values read the condition (`condition().vdd`, `condition().temperature`,
   `condition().supply_scale`) and its axes of the block's own

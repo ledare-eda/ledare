@@ -145,9 +145,14 @@ message Element {
   string doc = 9;
 }
 
-message Dut {}
+// The block under test, `dut()`; or, as a driver's gate alone, a child
+// of it, by its instance's name, `dut("X1")`.
+message Dut {
+  string child = 1;
+}
 
-// The gate whose copies drive: the block under test, `dut()`.
+// The gate whose copies drive: the block under test, `dut()`, or a child
+// of it, `dut("X1")`.
 message Driver {
   Dut gate = 1;
 }

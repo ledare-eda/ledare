@@ -1644,19 +1644,62 @@ impl Checker<'_> {
             // gate's ports, which the block's are to be, and as its
             // interface, each by its direction and role, where the schema
             // carries them.
-            Some(element::Kind::Driver(_)) => {
-                let mut ports: Vec<&str> = self.schema.ports.iter().map(String::as_str).collect();
-                ports.sort_unstable();
-                let mut gate = DRIVER_PINS;
-                gate.sort_unstable();
-                if ports != gate {
+            Some(element::Kind::Driver(driver)) => {
+                let child = driver
+                    .gate
+                    .as_option()
+                    .map_or("", |gate| gate.child.as_str());
+                // The gate: the block under test, or its child, whose ports
+                // the schema carries where its maker gives them; without
+                // them the runner holds the child to the same, as it
+                // builds the chain.
+                let (gate, owner, ports, kinds) = if child.is_empty() {
+                    (
+                        "the block under test".to_string(),
+                        "the block's".to_string(),
+                        self.schema.ports.clone(),
+                        self.schema.port_kinds.clone(),
+                    )
+                } else {
+                    let Some(children) = &self.schema.children else {
+                        return;
+                    };
+                    let Some(found) = children.get(child) else {
+                        let names: Vec<&String> = children.keys().collect();
+                        self.error(
+                            file,
+                            at(&element.place),
+                            format!(
+                                "{name}'s gate is the block under test's child {child}, which it doesn't place: its children are {}",
+                                listed(&names)
+                            ),
+                        );
+                        return;
+                    };
+                    (
+                        format!("the block under test's child {child}"),
+                        format!("{child}'s"),
+                        found.iter().map(|(port, _, _)| port.clone()).collect(),
+                        found
+                            .iter()
+                            .map(|(port, direction, role)| {
+                                (port.clone(), (direction.clone(), role.clone()))
+                            })
+                            .collect(),
+                    )
+                };
+                let mut sorted: Vec<&str> = ports.iter().map(String::as_str).collect();
+                sorted.sort_unstable();
+                let mut pins = DRIVER_PINS;
+                pins.sort_unstable();
+                if sorted != pins {
                     self.error(
                         file,
                         at(&element.place),
                         format!(
-                            "{name} chains copies of the block under test by a logic gate's ports, {}, and the block's are {}",
+                            "{name} chains copies of {gate} by a logic gate's ports, {}, and {owner} are {}",
                             listed(&DRIVER_PINS),
-                            listed(&self.schema.ports)
+                            listed(&ports)
                         ),
                     );
                     return;
@@ -1664,7 +1707,7 @@ impl Checker<'_> {
                 let otherwise: Vec<String> = DRIVER_INTERFACE
                     .iter()
                     .filter_map(|(pin, direction, role)| {
-                        let (is, as_) = self.schema.port_kinds.get(*pin)?;
+                        let (is, as_): &(String, String) = kinds.get(*pin)?;
                         (is != direction || as_ != role)
                             .then(|| format!("its {pin} is {}", port_words(is, as_)))
                     })
@@ -1680,12 +1723,24 @@ impl Checker<'_> {
                         file,
                         at(&element.place),
                         format!(
-                            "{name} chains copies of the block under test as a logic gate, {}, and {}",
+                            "{name} chains copies of {gate} as a logic gate, {}, and {}",
                             listed(&interface),
                             listed(&otherwise)
                         ),
                     );
                 }
+            }
+            // A child of the block under test is a driver's gate alone, as
+            // the reader holds it.
+            Some(element::Kind::Dut(dut)) if !dut.child.is_empty() => {
+                self.error(
+                    file,
+                    at(&element.place),
+                    format!(
+                        "{name} is a child of the block under test, dut(\"{}\"), which is a driver's gate alone: the block under test is dut()",
+                        dut.child
+                    ),
+                );
             }
             Some(element::Kind::Dut(_)) | None => {}
         }

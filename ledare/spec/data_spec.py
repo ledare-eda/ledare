@@ -176,12 +176,22 @@ def _placed(spec: Spec[Any, Any], fixture: bytes) -> Block:
     """The testbench that `fixture`, `ledare.measurements.Fixture`'s bytes,
     holds, with `spec`'s block under test placed at each instance of its
     module, and at each copy in a driver's chain, a module whose every
-    instance places it (ledare/spec/runner, `testbench`'s `driver`), as
-    `Netlist.build` places a block: so that what the block carries beside
-    its circuit is the instance's own. Raises ValueError for an instance of
-    another module, which a fixture of data can't place."""
+    instance places one gate (ledare/spec/runner, `testbench`'s `driver`),
+    the block under test or a child of it, `dut("X1")`, which the block's
+    module places as an instance of a module of its own, as `Netlist.build`
+    places a block: so that what the block, or its child, carries beside
+    its circuit is the instance's own; of a module that two children place,
+    one circuit, the first of them by its instance's name. Raises ValueError
+    for an instance of another module, which a fixture of data can't
+    place."""
     package = protocol_pb2.Fixture.FromString(fixture).testbench
     modules = {module.name: module for module in package.modules}
+    # The gates by their modules: the block's, and each child's, the first
+    # by its name where two share one.
+    gates: dict[str, Block] = {}
+    for _, child in sorted(spec.dut.blocks.items()):
+        gates.setdefault(child.name, child)
+    gates[spec.dut.name] = spec.dut
     placed: dict[str, Block] = {}
     for instance in modules[package.top].netlist.instances:
         if instance.module == spec.dut.name:
@@ -193,23 +203,21 @@ def _placed(spec: Spec[Any, Any], fixture: bytes) -> Block:
             if chain is not None and chain.WhichOneof("body") == "netlist"
             else []
         )
-        if not copies or any(copy.module != spec.dut.name for copy in copies):
+        of = {copy.module for copy in copies}
+        gate = gates.get(next(iter(of))) if len(of) == 1 else None
+        if gate is None:
             raise ValueError(
                 f"the testbench {package.top} places {instance.module}, neither "
                 f"the block under test, {spec.dut.name}, nor a driver's chain of "
-                "copies of it"
+                "copies of it or of one child of it"
             )
+        within = {instance.module, *(found.name for found in gate.package.modules)}
         placed[instance.name] = Block(
             circuit_pb2.Package(
                 top=instance.module,
-                modules=[
-                    module
-                    for module in package.modules
-                    if module.name == instance.module
-                    or module.name in {found.name for found in spec.dut.package.modules}
-                ],
+                modules=[module for module in package.modules if module.name in within],
             ),
-            _blocks={copy.name: spec.dut for copy in copies},
+            _blocks={copy.name: gate for copy in copies},
         )
     return Block(package, _blocks=placed)
 

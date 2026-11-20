@@ -5,7 +5,9 @@ spec's, typical and steered; each DC state's testbench the one that a
 Python spec's method draws, around the instance's own block under test, of
 the bench's and the spec's formulas at its condition; an activity's
 period, its testbench and its times, its most step too, and of a pulse the
-testbench that parts.py's `pulse` draws; that the file of its hooks alone
+testbench that parts.py's `pulse` draws; of a driver of copies of the
+inverter, and of a pair of them whose driver chains its first stage, the
+testbench that `Netlist.build` draws; that the file of its hooks alone
 makes the same class; and what it refuses."""
 
 from __future__ import annotations
@@ -15,7 +17,8 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 from python.runfiles import runfiles
 
@@ -89,11 +92,14 @@ def _hooks_of(whole: data_spec_pb2.DataSpec, directory: Path, out: Path) -> str:
     return done.stderr
 
 
-def _files(spec: Path | None = None, bench: Path | None = None) -> Files:
+def _files(
+    spec: Path | None = None, bench: Path | None = None, *, name: str = "loaded"
+) -> Files:
+    """The files of the loaded inverter's spec of data, or of `name`'s."""
     fixture = "ledare/tests/data_spec_test"
     return Files(
-        bench=bench or _runfile(f"{fixture}/loaded.bench"),
-        spec=spec or _runfile(f"{fixture}/loaded.spec"),
+        bench=bench or _runfile(f"{fixture}/{name}.bench"),
+        spec=spec or _runfile(f"{fixture}/{name}.spec"),
         descriptors=_runfile(f"{fixture}/loaded_descriptors.binpb"),
         types={
             "operating_point": _runfile(
@@ -135,17 +141,43 @@ def _pulsed(dut: Block, condition: Condition) -> Block:
     return netlist.build("testbench", [ground(GROUND)])
 
 
-def _driven(dut: Block, condition: Condition) -> Block:
-    """The inverter, its input driven by four copies of itself in a chain,
-    a module of its own, which `_pulsed`'s pulse drives, as `driven` draws
-    it, each module as `Netlist.build` builds it."""
+def _chain(gate: Block) -> Block:
+    """Four copies of `gate`, each one's output the next one's input, a
+    module of its own, as `Netlist.build` builds one."""
     chain = Netlist()
     nets = ["a", "n1", "n2", "n3", "y"]
     for k in range(4):
-        chain.add(f"X{k + 1}", dut, a=nets[k], y=nets[k + 1], vdd="vdd", vss="vss")
-    driver = chain.build(
+        chain.add(f"X{k + 1}", gate, a=nets[k], y=nets[k + 1], vdd="vdd", vss="vss")
+    return chain.build(
         "logic_driver", [inp("a"), out("y"), supply("vdd"), ground("vss")]
     )
+
+
+def _pair(first: Block, second: Block) -> Block:
+    """Two gates in a chain, `first` driving `second`, as a buffer is."""
+    netlist = Netlist()
+    netlist.add("X1", first, a="a", y="mid", vdd="vdd", vss="vss")
+    netlist.add("X2", second, a="mid", y="y", vdd="vdd", vss="vss")
+    return netlist.build("pair", [inp("a"), out("y"), supply("vdd"), ground("vss")])
+
+
+def _driving(dut: Block, gate: Block) -> Block:
+    """`dut`, its input driven by `gate`'s chain, without a source: what a
+    hook's testbench places."""
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("DUT", dut, a="a", y="y", vdd="vdd", vss=GROUND)
+    netlist.add("XDRIVER", _chain(gate), a="asource", y="a", vdd="vdd", vss=GROUND)
+    netlist.add("VDD", parts.vsource(1.8), p="vdd", n=GROUND)
+    netlist.add("VA", parts.vsource(0), p="asource", n=GROUND)
+    return netlist.build("testbench", [ground(GROUND)])
+
+
+def _driven(dut: Block, condition: Condition, gate: Block | None = None) -> Block:
+    """The inverter, its input driven by four copies of itself in a chain,
+    or of `gate`, a child of it, a module of its own, which `_pulsed`'s
+    pulse drives, as `driven` draws it, each module as `Netlist.build`
+    builds it."""
+    driver = _chain(gate or dut)
     edge = 20e-12
     pulse = parts.pulse(
         0,
@@ -280,6 +312,58 @@ class DataSpecTest(unittest.TestCase):
         self.assertEqual(sorted(copies.blocks), ["X1", "X2", "X3", "X4"])
         for copy in copies.blocks.values():
             self.assertIs(copy, spec.dut)
+
+    def test_a_child_s_driver_is_the_testbench_that_python_draws(self) -> None:
+        # The runner's chain of a child, `driver(dut("X1"))`, of a block of
+        # two stages, the testbench that `Netlist.build` draws of the
+        # child's chain to the byte, at the condition that the check asks
+        # for, each copy the child's own block.
+        pair = _pair(
+            testing.loaded(units.um(2), self.pdk), testing.loaded(units.um(4), self.pdk)
+        )
+        made = spec_class(_files(name="pair"))
+        spec = made(
+            pair, self.pdk, units.um(2), requirements=Use(lifetime=lifetime(90, (1.0,)))
+        )
+        (driven,) = activities(type(spec))
+        hot = Condition(self.pdk, temperature_c=125.0, supply_scale=1.1)
+        for condition in (self.condition, hot):
+            built = driven.activity(spec, condition).testbench
+            python = _driven(pair, condition, pair.instance("X1"))
+            self.assertEqual(built.package, python.package)
+            self.assertEqual(fixture_proto(built), fixture_proto(python))
+            self.assertIs(built.instance("DUT"), pair)
+            copies = built.instance("XDRIVER")
+            self.assertEqual(copies.package, python.instance("XDRIVER").package)
+            for copy in copies.blocks.values():
+                self.assertIs(copy, pair.instance("X1"))
+
+    def test_a_driver_s_chain_of_a_child_places_the_child(self) -> None:
+        # Of a block of two stages of other modules, the chain of its first,
+        # `driver(dut("X1"))`, each copy that stage's own block.
+        first = testing.loaded(units.um(2), self.pdk)
+        second = testing.loaded(units.um(4), self.pdk)
+        pair = _pair(first, second)
+        made = cast(Any, SimpleNamespace(dut=pair))
+        testbench = _driving(pair, pair.instance("X1"))
+        placed = data_spec._placed(
+            made, fixture_proto(testbench).SerializeToString(deterministic=True)
+        )
+        self.assertEqual(placed.package, testbench.package)
+        self.assertIs(placed.instance("DUT"), pair)
+        copies = placed.instance("XDRIVER")
+        self.assertEqual(copies.package, testbench.instance("XDRIVER").package)
+        self.assertEqual(sorted(copies.blocks), ["X1", "X2", "X3", "X4"])
+        for copy in copies.blocks.values():
+            self.assertIs(copy, pair.instance("X1"))
+        # Of two stages of one module, one circuit, the first by its name.
+        twins = _pair(first, first)
+        chain = data_spec._placed(
+            cast(Any, SimpleNamespace(dut=twins)),
+            fixture_proto(_driving(twins, first)).SerializeToString(),
+        ).instance("XDRIVER")
+        for copy in chain.blocks.values():
+            self.assertIs(copy, twins.instance("X1"))
 
     def test_a_plan_s_identity_names_its_class(self) -> None:
         # As a Python spec's names its class, so that a plan of the spec of

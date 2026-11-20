@@ -1,0 +1,46 @@
+edge = q("20e-12 s")
+
+driven = fixture(
+    drawing = r"""
+   [vdd]    [asource]
+     |        |
+     p        p
+    VDD       VA
+     n        n
+     |        |
+   [vss]    [vss]
+
+      XDRIVER(a y [vdd] [vss])
+              | |
+              | *---[a]
+              |
+              [asource]
+
+      DUT([a] [y] [vdd] [vss])
+""",
+    ground = "vss",
+    elements = {
+        "DUT": dut(),
+        "XDRIVER": driver(dut("X1")),
+        "VDD": vsource(condition().vdd),
+        "VA": vsource(
+            q("0 V"),
+            transient = pulse(
+                q("0 V"),
+                condition().vdd,
+                delay = q("2.5e-9 s"),
+                rise = edge,
+                fall = edge,
+                width = q("5e-9 s") - edge,
+                period = q("10e-9 s"),
+            ),
+        ),
+    },
+    doc = "The pair, its input driven by copies of its first stage, which the pulse drives.",
+)
+
+bench(
+    measurements = {
+        "supply": operating_point(driven, currents = ["VDD"]),
+    },
+)

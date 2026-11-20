@@ -109,7 +109,7 @@ _STIMULI = {
     # The buck stage's gates, driven apart with the use's dead times.
     "dead times": "with the activity's gates driven apart from ideal edges, a hundredth of a period, with the use's dead times between them, as no use states the controller's drivers",
     # The logic blocks' inputs from copies of the gate that they drive.
-    "gates": "with the activity's input driven from copies of the gate that it drives (blocks/drivers.py), in place of the driver that no use states",
+    "gates": "with the activity's input driven from copies of the gate that it drives (its bench's driver(...)), in place of the driver that no use states",
     # The comparators' clocks.
     "ideal clocks": "with the activities' ideal clock edges, 2 % of a period, as no use states what drives the clocks: a gate's edge adds items (README.md, Electromigration), so these entries are no bound, and they change when a use states the driver and the bench drives the clocks from it",
 }

@@ -145,8 +145,14 @@ pub fn built(
                     ..Default::default()
                 });
             }
-            Some(element::Kind::Driver(_)) => {
-                let chain = driver(package, &package.top)
+            Some(element::Kind::Driver(found)) => {
+                let child = found
+                    .gate
+                    .as_option()
+                    .map_or("", |gate| gate.child.as_str());
+                let gate = gate_module(package, child)
+                    .map_err(|why| format!("{file}: {name}'s {}: {why}", element.name))?;
+                let chain = driver(package, &gate)
                     .map_err(|why| format!("{file}: {name}'s {}: {why}", element.name))?;
                 let mut connections = Vec::new();
                 for pin in spec_format::DRIVER_PINS {
@@ -422,6 +428,39 @@ fn kind(element: &spec_format::model::Element) -> Option<ElementKind> {
         element::Kind::Inductor(_) => ElementKind::Inductor,
         element::Kind::Driver(_) => ElementKind::Driver,
     })
+}
+
+/// The module of a driver's gate: the block under test's, `package`'s top
+/// module, or, of `child`, the module that its top module places as that
+/// instance; or why there is none, a child that it doesn't place.
+pub fn gate_module(package: &Package, child: &str) -> Result<String, String> {
+    if child.is_empty() {
+        return Ok(package.top.clone());
+    }
+    let top = package
+        .modules
+        .iter()
+        .find(|found| found.name == package.top)
+        .ok_or_else(|| format!("the block's package has no module {}", package.top))?;
+    let instances = match &top.body {
+        Some(module::Body::Netlist(netlist)) => netlist.instances.as_slice(),
+        _ => &[],
+    };
+    instances
+        .iter()
+        .find(|instance| instance.name == child)
+        .map(|instance| instance.module.clone())
+        .ok_or_else(|| {
+            let names: Vec<&str> = instances.iter().map(|i| i.name.as_str()).collect();
+            format!(
+                "the block under test places no child {child}: its children are {}",
+                if names.is_empty() {
+                    "none".to_string()
+                } else {
+                    names.join(", ")
+                }
+            )
+        })
 }
 
 /// The chain of `COPIES` copies of `gate`, a module of `package` whose

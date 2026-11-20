@@ -890,6 +890,17 @@ impl<'t> Reader<'t> {
                 continue;
             };
             let kind = ElementKind::of_word(word).expect("a word of a kind");
+            // A child of the block under test is a driver's gate alone.
+            if kind == ElementKind::Dut
+                && let Some(child) = call.arguments.args.first()
+            {
+                self.error(
+                    child.range(),
+                    "a child of the block under test, dut(\"X1\"), is a driver's gate alone: the block under test is dut()",
+                );
+                ok = false;
+                continue;
+            }
             const DUT: Signature = entry(0, 0, &[]);
             const SOURCE: Signature = entry(
                 1,
@@ -943,14 +954,22 @@ impl<'t> Reader<'t> {
         ok.then_some(elements)
     }
 
-    /// A driver's gate, `dut()`, the block under test, whose copies drive
-    /// the element `name`'s output.
+    /// A driver's gate, whose copies drive the element `name`'s output:
+    /// the block under test, `dut()`, or a child of it by its instance's
+    /// name, `dut("X1")`.
     fn gate(&mut self, expr: &Py, name: &str) -> Option<Driver> {
-        const GATE: Signature = signature(0, 0, &[]);
+        const GATE: Signature = signature(0, 1, &[]);
         let (call, _) = self.call_of(expr, &["dut"], &format!("{name}'s gate"))?;
-        self.bind(call, &GATE)?;
+        let bound = self.bind(call, &GATE)?;
+        let child = match bound.positional.first() {
+            Some(child) => self.string(child, "a child's name")?.0,
+            None => String::new(),
+        };
         Some(Driver {
-            gate: MessageField::some(Dut::default()),
+            gate: MessageField::some(Dut {
+                child,
+                ..Default::default()
+            }),
             ..Default::default()
         })
     }

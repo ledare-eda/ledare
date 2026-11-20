@@ -1705,7 +1705,73 @@ fn a_driver_chains_copies_of_the_block_by_a_logic_gates_ports() {
             "bench:22:9: XDRIVER chains copies of the block under test by a logic gate's ports, a, y, vdd and vss, and the block's are inp, out, vdd and vss"
         ]
     );
-    // Its gate is the block under test, by its word, and nothing else.
+    // A child of the block under test, by its instance's name, of a schema
+    // that carries the block's children, as the runner's does: its ports a
+    // logic gate's interface too.
+    let ports = |a: &str, y: &str| {
+        [
+            ("a", a, "SIGNAL"),
+            ("y", y, "SIGNAL"),
+            ("vdd", "INOUT", "SUPPLY"),
+            ("vss", "INOUT", "GROUND"),
+        ]
+        .map(|(name, direction, role)| (name.to_string(), direction.to_string(), role.to_string()))
+        .to_vec()
+    };
+    let parent = |a: &str, y: &str| {
+        gate("INPUT", "OUTPUT").with_children([
+            ("X1".to_string(), ports(a, y)),
+            ("X2".to_string(), ports("INPUT", "OUTPUT")),
+        ])
+    };
+    let text = driven("driver(dut(\"X1\"))");
+    let child = read_bench(&text).expect("it reads");
+    crate::print_tests::round_trips_bench(&child);
+    assert_eq!(check_bench(&child, &parent("INPUT", "OUTPUT")), Vec::new());
+    assert_eq!(
+        rendered(&check_bench(&child, &parent("OUTPUT", "INPUT")), &text, ""),
+        [
+            "bench:22:9: XDRIVER chains copies of the block under test's child X1 as a logic gate, a an input, y an output, vdd a supply and vss a ground, and its a is an output and its y is an input"
+        ]
+    );
+    let unknown = driven("driver(dut(\"X9\"))");
+    assert_eq!(
+        rendered(
+            &check_bench(
+                &read_bench(&unknown).expect("it reads"),
+                &parent("INPUT", "OUTPUT")
+            ),
+            &unknown,
+            ""
+        ),
+        [
+            "bench:22:9: XDRIVER's gate is the block under test's child X9, which it doesn't place: its children are X1 and X2"
+        ]
+    );
+    // Of a schema without the children, the runner holds the child.
+    assert_eq!(check_bench(&child, &gate("INPUT", "OUTPUT")), Vec::new());
+    // A child is a driver's gate alone, which the reader holds, and the
+    // checker of a model edited as a proto.
+    let element = driven("driver(dut())").replace("\"DUT\": dut(),", "\"DUT\": dut(\"X1\"),");
+    let refused = read_bench(&element).expect_err("it doesn't read");
+    assert_eq!(
+        rendered(&refused, &element, ""),
+        [
+            "bench:21:20: a child of the block under test, dut(\"X1\"), is a driver's gate alone: the block under test is dut()"
+        ]
+    );
+    let mut edited = bench.clone();
+    if let Some(element::Kind::Dut(dut)) = &mut edited.fixtures[0].elements[0].kind {
+        dut.child = "X1".to_string();
+    }
+    assert_eq!(
+        rendered(&check_bench(&edited, &gate("INPUT", "OUTPUT")), &text, ""),
+        [
+            "bench:21:9: DUT is a child of the block under test, dut(\"X1\"), which is a driver's gate alone: the block under test is dut()"
+        ]
+    );
+    // Its gate is the block under test or a child of it, by its word, and
+    // nothing else.
     for (gate, why) in [
         (
             "driver(vsource(q(\"0 V\")))",
@@ -1717,7 +1783,7 @@ fn a_driver_chains_copies_of_the_block_by_a_logic_gates_ports() {
         ),
         (
             "driver(dut(1))",
-            "bench:22:31: dut takes no argument by position",
+            "bench:22:31: a child's name is a string, as \"...\"",
         ),
     ] {
         let found = read_bench(&driven(gate)).expect_err("it doesn't read");

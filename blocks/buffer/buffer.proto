@@ -51,25 +51,3 @@ message BufferRequirements {
   // wires and cuts to the PDK's limits (ledare/signoff/electromigration).
   ledare.Lifetime lifetime = 6;
 }
-
-// What BufferBench (buffer_bench.py) measures beside single quantities.
-
-// The DC transfer curve, the input swept from ground to the supply, the
-// output unloaded.
-message TransferCurve {
-  // The output's voltage with the input at ground and at the supply.
-  ledare.Quantity low = 1 [(ledare.dimension) = "V"];
-  ledare.Quantity high = 2 [(ledare.dimension) = "V"];
-  // The input's voltage at which the output crosses half the supply.
-  ledare.Quantity threshold = 3 [(ledare.dimension) = "V"];
-  // The largest small-signal gain.
-  ledare.Quantity gain = 4 [(ledare.dimension) = "V/V"];
-}
-
-// The propagation delays driving a capacitive load: from the input
-// crossing half the supply to the output crossing it, for a rising and a
-// falling output.
-message Delays {
-  ledare.Quantity rising = 1 [(ledare.dimension) = "s"];
-  ledare.Quantity falling = 2 [(ledare.dimension) = "s"];
-}
