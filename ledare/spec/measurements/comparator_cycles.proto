@@ -97,4 +97,9 @@ message ComparatorCycle {
 
 message ComparatorCyclesResult {
   repeated ComparatorCycle cycles = 1;
+  // The residual of each cycle whose input the next cycle repeats, its
+  // `residual`, by the cycle's position from 0 in decimal digits: the
+  // cycles that have one, which a spec holds every one of, as
+  // `every(abs(cycles.residuals))`, by their positions.
+  map<string, ledare.Quantity> residuals = 2 [(ledare.dimension) = "V"];
 }

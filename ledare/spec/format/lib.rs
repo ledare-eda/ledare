@@ -70,6 +70,7 @@ pub use expression::{
     names, shown, slice_of, sliced, tree, written_quantity,
 };
 pub use formulas::{Expanded, Factor, Formulas, MOST_AXES, Values, placed};
+pub use names::keyed_read;
 pub use print::{WIDTH, format, print_bench, print_spec};
 pub use read::{MOST_LENGTH, MOST_NESTING, MOST_OPERATORS, read_bench, read_spec};
 pub use roles::{Binds, DRIVER_INTERFACE, DRIVER_PINS, ElementKind, ROLES, Role, port_words, role};

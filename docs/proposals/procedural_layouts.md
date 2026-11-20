@@ -1843,11 +1843,12 @@ byte. The two tests take the names of the new block at 6b.
   schematic, spec, parameters' message, parameter files and requirements,** as
   the low-offset OTA is over the OTA's schematic:
   `schematic = "double_tail.schi"`, whose module the double tail makes and it
-  shares, its spec the double tail's `double_tail_spec:DoubleTailSpec` through
-  `:double_tail_schematic`, the double tail's code without its layout's, so that
-  its checks' programs carry no layout code, and the requirements stated once in
-  the BUILD for both. Its single cuts are its parameters', the variant's, and
-  its listings and `unsimulated` the variant's. Its cells are the variant's at
+  shares, its spec the double tail's, `double_tail_spec:DoubleTailSpec` through
+  `:double_tail_schematic`, the double tail's code without its layout's, until
+  the double tail's port to data, and its spec of data since, so that its
+  checks' programs carry no layout code, and the requirements stated once in the
+  BUILD for both. Its single cuts are its parameters', the variant's, and its
+  listings and `unsimulated` the variant's. Its cells are the variant's at
   `e2bd5be42`, byte for byte, on both PDKs: the cells, the drawing, the circuit,
   the GDS and the SPICE. `routing` and its enum went from double_tail.proto with
   no `reserved` entry (decisions/blocks.md, "A parameter that no layout of the

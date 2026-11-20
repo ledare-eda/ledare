@@ -20,9 +20,9 @@ use ruff_text_size::{TextRange, TextSize};
 use crate::model::{
     Activity, Argument, Axis, Bench, Binding, Case, ConditionOverride, Conditions, DcState,
     Drawing, Driver, Dut, Element, Expectation, Expression, Expressions, Fixture, FixtureParameter,
-    FixtureUse, Flag, Formula, Gradients, Instance, Measure, MonteCarlo, Names, Numbers, Passive,
-    Place, Pulse, Pwl, PwlPoint, Range, Reason, Reference, References, Source, Spec, Sweep, Table,
-    Test, Tolerance, argument, axis, element, expectation, formula, measure, source,
+    FixtureUse, Flag, Formula, Gradients, Instance, Keyed, Measure, MonteCarlo, Names, Numbers,
+    Passive, Place, Pulse, Pwl, PwlPoint, Range, Reason, Reference, References, Source, Spec,
+    Sweep, Table, Test, Tolerance, argument, axis, element, expectation, formula, measure, source,
 };
 use crate::print::{float, quote};
 use crate::{File, check_bench, format, print_bench, print_spec, read_bench, read_spec};
@@ -1507,6 +1507,33 @@ impl Maker {
                     }
                     other => other,
                 };
+                // And after it, now and then a dict by key in place of its
+                // value, a spec's, and rarely a bench's, which its
+                // structure refuses: of a map's keys, an element's name or
+                // any string, which may be empty, of control characters or
+                // twice, which it refuses too.
+                let value = if self.chance(if conditions { 20 } else { 1 }) {
+                    let mut keys = Vec::new();
+                    let entries = (0..self.below(3) + 1)
+                        .map(|_| Binding {
+                            name: if self.chance(85) {
+                                self.element_name(&mut keys)
+                            } else {
+                                self.string()
+                            },
+                            place: self.place(),
+                            value: self.expression(false).into(),
+                            ..Default::default()
+                        })
+                        .collect();
+                    formula::Value::Keyed(Box::new(Keyed {
+                        entries,
+                        place: self.place(),
+                        ..Default::default()
+                    }))
+                } else {
+                    value
+                };
                 Formula {
                     name,
                     place: self.place(),
@@ -2028,10 +2055,11 @@ fn models_made_at_random_print_and_read_back() {
     let mut prose = Prose::default();
     let mut seen = BTreeSet::new();
     let (mut taken, mut formatted) = (0, 0);
-    // Of the models taken, those with formulas, of conditions, and those
-    // whose formulas the printer parenthesizes; of the texts, those
-    // refused as a formula's charge as the format writes it.
-    let (mut with_formulas, mut with_conditions, mut parenthesized, mut charged) = (0, 0, 0, 0);
+    // Of the models taken, those with formulas, of conditions, of dicts by
+    // key, and those whose formulas the printer parenthesizes; of the
+    // texts, those refused as a formula's charge as the format writes it.
+    let (mut with_formulas, mut with_conditions, mut with_keyed) = (0, 0, 0);
+    let (mut parenthesized, mut charged) = (0, 0);
     // Of the specs taken, those that sweep an axis of the block's own.
     let mut swept = 0;
     for _ in 0..MODELS {
@@ -2061,6 +2089,11 @@ fn models_made_at_random_print_and_read_back() {
                     formulas
                         .iter()
                         .any(|f| matches!(f.value, Some(formula::Value::Conditions(_)))),
+                );
+                with_keyed += usize::from(
+                    formulas
+                        .iter()
+                        .any(|f| matches!(f.value, Some(formula::Value::Keyed(_)))),
                 );
                 parenthesized += usize::from(printed.contains(" = (\n"));
             }
@@ -2142,19 +2175,24 @@ fn models_made_at_random_print_and_read_back() {
             && prose.untidy > 100,
         "made of each kind {kinds:?}; of the models taken {prose:?}"
     );
-    // Formulas are taken, of values and of conditions, broken in their
-    // parentheses, and refused at the guard's charge that the parentheses
-    // raise: 180 models, 41, 23 and 11 texts at this seed.
+    // Formulas are taken, of values, of conditions and of dicts by key,
+    // broken in their parentheses, and refused at the guard's charge that
+    // the parentheses raise: 154, 24, 23 and 13 models, and 18 texts, at
+    // this seed.
     assert!(
-        with_formulas > MODELS / 2 && with_conditions > 10 && parenthesized > 5 && charged > 5,
-        "{with_formulas} models taken with formulas, {with_conditions} of conditions, {parenthesized} parenthesized; {charged} texts refused at a formula's charge"
+        with_formulas > MODELS / 2
+            && with_conditions > 10
+            && with_keyed > 10
+            && parenthesized > 5
+            && charged > 5,
+        "{with_formulas} models taken with formulas, {with_conditions} of conditions, {with_keyed} of dicts by key, {parenthesized} parenthesized; {charged} texts refused at a formula's charge"
     );
     // Specs that sweep an axis of the block's own, in any product of their
     // conditions, are taken, which print and read back.
     assert!(swept > 10, "{swept} specs taken that sweep an axis");
     // Most models are a checker's to take, and most texts read, and some
     // are refused, past the limits, of names that no file can write or
-    // bound twice: 268 of 400 and 562 of 800 at this seed.
+    // bound twice: 226 of 400 and 496 of 800 at this seed.
     assert!(
         (MODELS..2 * MODELS).contains(&taken),
         "{taken} of {} models taken",

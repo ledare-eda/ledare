@@ -100,6 +100,15 @@ fn formula_part(bound: &Formula, close: bool) -> Part {
             )),
             Box::new(expression(&table.key)),
         ),
+        // Its entries as a dict, keyed by strings, in their order.
+        Some(formula::Value::Keyed(keyed)) => dict(
+            keyed
+                .entries
+                .iter()
+                .map(|entry| (quote(&entry.name), expression(&entry.value)))
+                .collect(),
+            false,
+        ),
         None => P::Text("None".to_string()),
     };
     let value = match value {

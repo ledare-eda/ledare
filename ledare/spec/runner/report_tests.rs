@@ -852,6 +852,109 @@ fn sum_adds_the_layouts_coupling_into_a_net_as_pythons_sum_does() {
 }
 
 #[test]
+fn a_dict_by_key_weighs_each_aggressor_by_its_own_value() {
+    // The coupling into ibias by aggressor, each weighed by its own swing,
+    // F times V a charge: each 1 V, outc's an expression that the scope
+    // evaluates; added in the keys' order as Python's sum adds floats,
+    // compensated, outb's and outc's charges, 1 C each, which in order
+    // would round away from outa's 1e16 C, whose spacing is 2 C.
+    let block = BlockUnderTest {
+        coupling: [(
+            "ibias".to_string(),
+            Coupling {
+                aggressors: [("outc", -1.0), ("outa", 1e16), ("outb", 1.0)]
+                    .iter()
+                    .map(|(net, farads)| (net.to_string(), q(*farads, "F")))
+                    .collect(),
+                ..Default::default()
+            },
+        )]
+        .into_iter()
+        .collect(),
+        ..reported()
+    };
+    let report = |swings: &str, expectation: &str| {
+        let text = format!(
+            "swings = {swings}\n\n{}",
+            crate::tests::spec_text(&format!(r#""coupling": test(expect = [{expectation}]),"#))
+        );
+        report_of(
+            &spec_format::read_spec(&text).expect("the spec reads"),
+            &protocol::Responses::default(),
+            &block,
+            &Preparation::default(),
+            (Vec::new(), Vec::new()),
+            Shard::WHOLE,
+        )
+        .expect("a report")
+    };
+    let swings = r#"{"outa": q("1 V"), "outb": q("1 V"), "outc": q("2 V") / 2}"#;
+    let values = |found: &SpecReport| -> Vec<(String, f64, String)> {
+        assert_eq!(found.errors, Vec::new());
+        found
+            .measurements
+            .iter()
+            .map(|m| (m.label.clone(), m.value, m.unit.clone()))
+            .collect()
+    };
+    for (expectation, expected) in [
+        (
+            r#"at_most(sum(abs(layout().coupling["ibias"]) * swings), q("2 C"), label = "charge")"#,
+            vec![("charge", 1e16 + 2.0, "C")],
+        ),
+        (
+            r#"at_most(each(abs(layout().coupling["ibias"]) * swings / 2), q("2 C"), label = "{}_charge")"#,
+            vec![
+                ("outa_charge", 5e15, "C"),
+                ("outb_charge", 0.5, "C"),
+                ("outc_charge", 0.5, "C"),
+            ],
+        ),
+    ] {
+        assert_eq!(
+            values(&report(swings, expectation)),
+            measured(&expected),
+            "{expectation}"
+        );
+    }
+    // Each key by its own: outc's weight alone doubled.
+    let doubled = r#"{"outc": q("2 V"), "outb": q("1 V"), "outa": q("1 V")}"#;
+    assert_eq!(
+        values(&report(
+            doubled,
+            r#"at_most(each(abs(layout().coupling["ibias"]) * swings), q("2 C"), label = "{}_charge")"#,
+        )),
+        measured(&[
+            ("outa_charge", 1e16, "C"),
+            ("outb_charge", 1.0, "C"),
+            ("outc_charge", 2.0, "C"),
+        ])
+    );
+    // Its keys exactly the collection's: a key that either lacks refused,
+    // both named, so that an aggressor that a layout adds isn't weighed by
+    // nothing, nor a weight left over.
+    let summed =
+        r#"at_most(sum(abs(layout().coupling["ibias"]) * swings), q("2 C"), label = "charge")"#;
+    for (swings, why) in [
+        (
+            r#"{"outa": q("1 V"), "outb": q("1 V")}"#,
+            r#"swings weighs each key of layout().coupling["ibias"] by its own, and its keys ["outa", "outb"] aren't the collection's ["outa", "outb", "outc"]"#,
+        ),
+        (
+            r#"{"outa": q("1 V"), "outb": q("1 V"), "outc": q("1 V"), "outd": q("1 V")}"#,
+            r#"swings weighs each key of layout().coupling["ibias"] by its own, and its keys ["outa", "outb", "outc", "outd"] aren't the collection's ["outa", "outb", "outc"]"#,
+        ),
+    ] {
+        let found = report(swings, summed);
+        let messages: Vec<&str> = found.errors.iter().map(|e| e.message.as_str()).collect();
+        assert!(
+            messages.iter().any(|m| m.contains(why)),
+            "{swings}: {messages:?}"
+        );
+    }
+}
+
+#[test]
 fn each_reads_across_a_populations_figures_key_by_key() {
     // Each key's statistic of the samples' figures at it, as the
     // expectation core computes it of that key's samples, in the map's

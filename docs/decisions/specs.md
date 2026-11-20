@@ -903,37 +903,37 @@ computed, the bench's code, which knows it, rather than where the spec holds it
 to a limit, where nothing checked it against the bench and every spec that read
 the figure restated it. A bench's measurement returns a `Quantity`, or a message
 whose figures are quantities, of its block's proto, as the double tail's
-`Cycles`: a list a repeated field, a dict a map, and arrays that it computes
-with stay numbers, a message's repeated doubles, their unit in the field's
-comment. `@measurement` takes the result's type, `result=`, which it requires: a
-message class, `result=Cycles`, or `result=dimension("V")`, a `Quantity` of the
-dimension that a proto's field would state (`(ledare.dimension)`), in any unit
-of it, so that `dimension("V/V")` takes a gain in dB. `MeasurementCall.read`,
-through which `Catalog.read` gives a test its results and a bench's own tests
-read theirs, checks each result as it reads it: a message of the class, whose
-every quantity has its value and its unit, of its field's dimension
-(`quantity.check`), a figure that the reader can't find left unset; or a
-`Quantity` so. A result that isn't what its measurement declares raises
-`ResultError`, naming the bench, the measurement and the field, which fails the
-test's case at that condition before the test runs, as a reader that raises
-does, where it failed at `expect`, after its pool, or passed where a limit
-shared the wrong dimension. A check costs about 1 us a quantity and 5 us a
-message, against simulations of seconds. `measurement`'s overloads tie the
-reader's return type to `result`, which ty checks. A helper that several
-measurements read is a function that they call on their data, not a measurement.
-The sign-off's own measurements, whose results are waveforms and per-device
-figures that a check computes with rather than figures that a spec holds,
-declare messages too: of the package that owns the measurement, as
-signoff/channels.proto's `ActivityChannels`, or the state message of its last
-stage where that holds the result, as the electromigration check's
-`DcTerminalsState` and the symmetry check's `CalibrationState`; and a function
-of the check's makes the classes that it computes with of it, reading its maps
-sorted by their keys, as `simulation.waveforms` does. Converting a period's
-arrays to repeated doubles and back costs about 20 ns a double each way under
-upb, filled from `tolist()` and read by `np.fromiter`: reading one of the double
-tail's activities at a condition, 120 waveforms of 419 times, takes 3.1 rather
-than 1.9 ms, about half a second of its electromigration check's 12 s and its
-voltage check's 5 s, at 75 conditions. A spec passes results to `expect`,
+`Cycles` was before its port, as a measurement type's result is: a list a
+repeated field, a dict a map, and arrays that it computes with stay numbers, a
+message's repeated doubles, their unit in the field's comment. `@measurement`
+takes the result's type, `result=`, which it requires: a message class,
+`result=Cycles`, or `result=dimension("V")`, a `Quantity` of the dimension that
+a proto's field would state (`(ledare.dimension)`), in any unit of it, so that
+`dimension("V/V")` takes a gain in dB. `MeasurementCall.read`, through which
+`Catalog.read` gives a test its results and a bench's own tests read theirs,
+checks each result as it reads it: a message of the class, whose every quantity
+has its value and its unit, of its field's dimension (`quantity.check`), a
+figure that the reader can't find left unset; or a `Quantity` so. A result that
+isn't what its measurement declares raises `ResultError`, naming the bench, the
+measurement and the field, which fails the test's case at that condition before
+the test runs, as a reader that raises does, where it failed at `expect`, after
+its pool, or passed where a limit shared the wrong dimension. A check costs
+about 1 us a quantity and 5 us a message, against simulations of seconds.
+`measurement`'s overloads tie the reader's return type to `result`, which ty
+checks. A helper that several measurements read is a function that they call on
+their data, not a measurement. The sign-off's own measurements, whose results
+are waveforms and per-device figures that a check computes with rather than
+figures that a spec holds, declare messages too: of the package that owns the
+measurement, as signoff/channels.proto's `ActivityChannels`, or the state
+message of its last stage where that holds the result, as the electromigration
+check's `DcTerminalsState` and the symmetry check's `CalibrationState`; and a
+function of the check's makes the classes that it computes with of it, reading
+its maps sorted by their keys, as `simulation.waveforms` does. Converting a
+period's arrays to repeated doubles and back costs about 20 ns a double each way
+under upb, filled from `tolist()` and read by `np.fromiter`: reading one of the
+double tail's activities at a condition, 120 waveforms of 419 times, takes 3.1
+rather than 1.9 ms, about half a second of its electromigration check's 12 s and
+its voltage check's 5 s, at 75 conditions. A spec passes results to `expect`,
 `every`, `each` and the statistics as they are, and makes a quantity only of a
 limit that it computes, `Quantity(value=0.95 * condition.vdd, unit="V")`, or a
 target beside a requirement, until the data format's expressions combine units.
@@ -1225,15 +1225,15 @@ there):
   to the open loop. What the simulation holds, a sweep's or a transient's x
   values, a source's current, the reader reads of its data. A reading that
   several readers share is a function of their data and their parameters (the
-  double tail's `_read_cycles`, which its `cycles` and `offset` read), never a
-  method, and no reader calls another measurement's.
+  double tail's `_read_cycles`, which its `cycles` and `offset` read before its
+  port), never a method, and no reader calls another measurement's.
 - *A call builder:* a measurement whose reader takes a parameter that the
   configuration fixes is private, `_<name>`, and the bench's method
   `<name>(self, *the spec's own parameters) -> MeasurementCall[...]` returns its
   call with each such parameter bound from the configuration, as
-  `DoubleTailBench.cycles(differences, common_mode)` returns
-  `DoubleTailBench._cycles.call(differences, common_mode, period=self.period, supply=self.condition.vdd)`,
-  and as the OTA's and the voltage divider's Python benches'
+  `DoubleTailBench.cycles(differences, common_mode)` returned
+  `DoubleTailBench._cycles.call(differences, common_mode, period=self.period, supply=self.condition.vdd)`
+  before its port, and as the OTA's and the voltage divider's Python benches'
   `transfer_curve(span, step)` and `measure()` bound
   `common_mode=self.common_mode` and `supply=self.condition.vdd` before their
   ports. A spec declares it in a factory, `use(bench, bench.measure())`, and
@@ -1577,8 +1577,28 @@ types"):
   the nets that its role `precharged` binds, the double tail's fn and fp, which
   it saves as probes; of none, none. Its offsets' simulations saved fn and fp
   too, which no reading read: a type plans only what it reads, so the double
-  tail's port changes its Python first, dropping them, which moves no figure
-  (blocks/double_tail/double_tail_types_test.py).
+  tail's port changed its Python first, dropping them, which moved no figure,
+  every report of its checks the same bytes. Its spec held every residual's
+  magnitude, of the cycles that have one, a dict of them by their positions;
+  ComparatorCycles gives them as a figure of its own, `residuals`, a map from
+  the position of each cycle whose input the next repeats, in decimal digits, to
+  its residual, which a spec reads across, `every(abs(cycles.residuals))`, as a
+  Python helper becomes a type's figure rather than a format word, as `decided`
+  did (the user's decision of 2026-11-20). The runner reads a map across its
+  keys sorted by their code points ("A spec reads a result's map in an order
+  that it states, ..."), which is the positions' order while every position is
+  one digit: the double tail's bench repeats the inputs of its cycles 1 and 3 of
+  five, so its records are the Python's keys and order. Past position 9 the
+  orders part, `"10"` before `"2"`, where the Python's dict kept the positions'
+  order: `each(...)` would record the keys in code-point order, and
+  `every(...)`, of residuals that tie for nearest failing, the first in that
+  order (`limits::measure`), `"10"` where the Python recorded `"2"`. Rejected: a
+  map keyed by `int32`, which would keep the positions' order past 9 (the runner
+  and the checker read across maps keyed by strings alone, and no bench repeats
+  a tenth cycle's input); `every` passing over the elements whose figure is
+  unset (a type leaves unset a figure that it can't find, so that a failure
+  would pass in every spec); `every` of a dict written in the spec (which would
+  restate which cycles repeat, as the bench's differences say).
 - *The regeneration's warm-up cycle,* the one from the initial operating point
   before each stage's three: the StrongARM's at the stage's highest input, which
   decides well away from its threshold, the double tail's at its middle, where
@@ -1590,27 +1610,26 @@ types"):
   input at the edge.
 
 Every simulation that a type plans is its bench's request to the byte, on both
-PDKs, the double tail's offsets' but for those probes, so that neither port
-reruns a solver action for it, and its figures from the bench's own simulations
-are the bench's readers', the double tail's to the bit and the StrongARM's
-within those moves (blocks/double_tail/double_tail_types_test.py, and the
-StrongARM's types test until its switch, at which no solver action reran); each
-port lists the StrongARM's moved figures in its comparison, each with its
-tolerance and why. A type reads its fixture's clock from its role `clock`, its
-pulse's period, edges and width, which give the Python's windows' doubles at the
-clocks' 5 and 3 ns, the inputs' common mode from their sources' DC values, as
-InputRecovery does, and the supply's voltage from its source's
-(ledare/spec/measurements/comparator.py, which the types share). It refuses a
-clock whose times would put a reading where its cycles aren't, before it plans:
-times that aren't finite and more than 0, a clock that doesn't fall at its
-period's end, within its times' sum's rounding, so that a cycle's outputs would
-be read in the next cycle or past the transient, and edges longer than a quarter
-of its period, in which the inputs, which change a quarter of a period in,
-wouldn't settle while it is low; and a reading past the transient's end, of
-results that don't cover it, where `analysis.value_at` would give the last
-sample's value for another time. Its transient takes a 400th of a period a step
-by the trapezoidal rule, as the benches' did; ComparatorCycles' and
-DecisionThreshold's parameters may refine the step and integrate by Gear's
+PDKs, the double tail's offsets' since its port dropped those probes, so that
+neither port reruns a solver action for it, and its figures from the bench's own
+simulations are the bench's readers', the double tail's to the bit and the
+StrongARM's within those moves (each port's types test until its switch, at
+which no solver action reran); each port lists the StrongARM's moved figures in
+its comparison, each with its tolerance and why. A type reads its fixture's
+clock from its role `clock`, its pulse's period, edges and width, which give the
+Python's windows' doubles at the clocks' 5 and 3 ns, the inputs' common mode
+from their sources' DC values, as InputRecovery does, and the supply's voltage
+from its source's (ledare/spec/measurements/comparator.py, which the types
+share). It refuses a clock whose times would put a reading where its cycles
+aren't, before it plans: times that aren't finite and more than 0, a clock that
+doesn't fall at its period's end, within its times' sum's rounding, so that a
+cycle's outputs would be read in the next cycle or past the transient, and edges
+longer than a quarter of its period, in which the inputs, which change a quarter
+of a period in, wouldn't settle while it is low; and a reading past the
+transient's end, of results that don't cover it, where `analysis.value_at` would
+give the last sample's value for another time. Its transient takes a 400th of a
+period a step by the trapezoidal rule, as the benches' did; ComparatorCycles'
+and DecisionThreshold's parameters may refine the step and integrate by Gear's
 method (`max_step`, `gear`), which a spec leaves unset, for a test or a script
 that measures beyond its spec, as CodeTransition's do: the StrongARM's history
 test and its characterization. *Rejected:* two families of custom types, the
@@ -1756,14 +1775,13 @@ the stage's differences, a cycle each, piecewise linear, and a transient of as
 many cycles, the threshold's last stage two such simulations of its two scans;
 so a type's plan and advance give, a stage each, simulations of the fixture that
 drive VINP and VINN, and its state what the search found, and each such
-simulation lowers to the bench's request to the byte on both PDKs
-(blocks/double_tail/double_tail_types_test.py, which plans them by the types'
-programs and advances, as the StrongARM's types test did until its switch). A
-drive holds its value's bytes, so that what made it can't change it, and one
-simulation drives a source once; a drive of what the testbench's own module
-lacks, or of an element that is no independent source, is the call's error. Each
-simulation's copy is its own, so that two of one stage, and two instances on one
-fixture in one file, are as each would be alone
+simulation lowers to the bench's request to the byte on both PDKs (each port's
+types test, which planned them by the types' programs and advances, until its
+switch). A drive holds its value's bytes, so that what made it can't change it,
+and one simulation drives a source once; a drive of what the testbench's own
+module lacks, or of an element that is no independent source, is the call's
+error. Each simulation's copy is its own, so that two of one stage, and two
+instances on one fixture in one file, are as each would be alone
 (ledare/spec/measurements/program_test.py). *Rejected:* a type that changes its
 fixture's sources (a stage's simulations are lowered after its plan returns, so
 every one would see the last change; the program lowers from a fixture that no
@@ -2705,6 +2723,58 @@ dict's keys free text (a key names a measurement in its label, as a measure's
 name does); an expectation for each figure in its place (the Python spec's one
 requirement of many figures would be written once a figure, its limit too).
 
+**A spec's formula may bind a dict by key,
+`swings = {"clk": clock_swing, "outp": output_swing}`, which an expectation's
+value across a collection reads by its bare name, each element's figure times
+its own key's entry, `sum(abs(layout().coupling["inp"]) * swings)`, as pandas
+multiplies two Series aligned by their index; its keys are exactly the
+collection's, and the run refuses a key that either lacks, naming both sets.**
+The double tail's spec bounds the charge that each input's wiring couples from
+every aggressor, each aggressor's capacitance times its own swing, the outputs'
+a twentieth of the supply, the integrating nodes' 22.5 mV and the clocks' the
+supply: its Python's
+`sum(abs(c) * swings[aggressor] for aggressor, c in self.coupling(net).items())`,
+in the map's sorted order. Read at each element's key, as the path across the
+collection is (`crossing_figures`), the product is the Python's term, and
+`sum`'s compensation ("A spec's expressions read the layout's coupling into a
+sensitive net, ...") adds the terms in that order to the Python's charge, to the
+bit. Its entries are expressions that the scope evaluates at the condition, as a
+formula's value is, `condition().vdd * 0.05` or a formula above it, each a
+quantity, of one dimension and one kind, each two, as a table's cases are ("A
+table of cases chosen by an axis of the block's own is a formula, ..."), so that
+a level, `dBV`, stands beside no linear `V`. The checker types the product by
+the dimensions, F times V a charge, which it holds to the limit's, and types
+every use at each entry's unit, as the runner reads each key's and as it types a
+table's uses at each case's (`check`, `KeyedUnits`): the dicts that a value
+names at their entries of one key together, as the value reads each at the
+collection's key, so that a later entry's `yV` raised to the 20th power is
+refused where it stands, saying at which key. It reads wherever a value reads
+across a collection, in `each(...)`, `every(...)` and `sum(...)` and in a limit
+of each key's own, and nowhere else: the checker refuses it read outside one,
+with a field, `swings["clk"]`, by another formula, and in a bench, which has no
+expectations. The keys are strings as a map's are (`Key::Map`), each once, at
+least one, in their written order; the runner holds them to the collection's
+before it evaluates any, both sets named, sorted, as a limit of each key's own
+is held to the value's keys (`PerKey::Own`), so that an aggressor that a layout
+adds isn't left unweighed and a weight that it loses isn't left over, where the
+Python raised on the first and ignored the second. The model holds it as a
+formula's kind, `Keyed`, its entries `Binding`s, which the printer writes as a
+dict, broken where it doesn't fit. *Rejected:* a dict typed by its first entry's
+unit alone (a later entry's arithmetic unchecked until the run, `F` times `dBV`
+refused only as the report evaluated it); the terms written out,
+`abs(layout().coupling["inp"]["clk"]) * clock_swing + ...` (added in order, an
+ulp off the Python's compensated `sum`, and silent of an aggressor that a layout
+adds); the Python changed first to plain addition (it moves main's figure, and
+keeps the written terms' gap from `sum`); the dict written in place,
+`sum(abs(layout().coupling["inp"]) * {"clk": ...})` (the quantity crate's
+expression tree has no dict, which its checker, its evaluator and its printer
+would carry for one use, and a formula names what the weights are); a second
+path across a collection aligned with the first (the swings are no measure's
+result, and two crossings are refused, "An expectation's value of several
+figures is `each(...)`, ..."); a dict of a key's own value in place of a missing
+key (no default, as a table has none, so that a new key is refused until the
+dict weighs it).
+
 **A functional check, the Python's `expect_true`, is
 `is_true(value, label = ..., doc = ...)`: its value a bool of a measure's
 result, or `every(...)` of a path across a collection to a bool of each element,
@@ -2712,8 +2782,8 @@ which a type gives as a figure of its own, as ComparatorCycles' `decided`; it
 takes no limit and no guideline, and the runner records it through the
 expectation core's `functional`, each condition 1 or 0, of no unit, held to at
 least 1, naming the first that is false, as the Python records it.** The
-comparators' Python specs held every cycle's decision to its input's sign, as
-the double tail's does until its port (blocks/double_tail/double_tail_spec.py),
+comparators' Python specs held every cycle's decision to its input's sign, until
+their ports,
 `expect_true(every(map(_decided, cycles.cycles)), "correct_decisions")`, where
 `_decided` is `decision == (1 if input_difference > 0 else -1)`: a Python helper
 of a figure, which becomes a type's figure, as the current DAC's port decided of

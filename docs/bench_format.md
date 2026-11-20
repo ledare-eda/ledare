@@ -12,12 +12,12 @@ for each variant as its check does
 in `ledare_block`'s `spec`, `spec_of_data(...)` (below). The OTA's, the voltage
 divider's, the current mirror's, the RC low-pass's, the power switch's, the
 folded cascode's, the preamplifiers', the Miller OTA's, the inverter's, the
-buffer's, the buck stage's, the current DAC's, the CDAC's, the StrongARM's and
-the mirror bank's are data, and every other block's bench and spec are Python
-([simulations.md](simulations.md)) until its port, which checks its spec of data
-beside its Python spec until its switch
-([A port, until its switch](#a-port-until-its-switch)). The OTA's are the
-example, with the divider's
+buffer's, the buck stage's, the current DAC's, the CDAC's, the StrongARM's, the
+mirror bank's and the double tail's are data, every block's: a block's bench and
+spec were Python ([simulations.md](simulations.md)) until its port, which
+checked its spec of data beside its Python spec until its switch
+([A port, until its switch](#a-port-until-its-switch)), and only Ledare's own
+fixtures write Python's now. The OTA's are the example, with the divider's
 ([voltage_divider.bench](../blocks/voltage_divider/voltage_divider.bench),
 [voltage_divider.spec](../blocks/voltage_divider/voltage_divider.spec)), which
 reads the PDK's descriptor and holds a guideline, the current mirror's
@@ -182,6 +182,22 @@ spec(
   of an axis is at each of its units: a table of a case in `V` and one in `yV`
   can't be raised to the 20th power. An axis's value is read as an index nowhere
   else: there is no `int(...)`.
+- A spec's formula may be a dict by key, which weighs each element of a
+  collection by its own key's value, as pandas multiplies two Series aligned by
+  their index:
+  `swings = {"outp": condition().vdd * 0.05, "fn": q("0.0225 V"), "clk": condition().vdd}`.
+  An expectation's value across a collection reads it by its bare name, in
+  `each(...)`, `every(...)` or `sum(...)`, or a limit of each key's own:
+  `at_most(sum(abs(layout().coupling["inp"]) * swings), r().max_input_coupling, label = "inp_coupling")`
+  is each aggressor's coupling times its own swing, F times V a charge, added.
+  Its keys are strings, as a map's are, each once, at least one, and exactly the
+  collection's: the run refuses a dict that lacks a key of the collection, or
+  has one that the collection lacks, naming both. Its values are expressions, as
+  a formula's value is, each a quantity, of one dimension and one kind, as a
+  table's cases are, `dBV` beside no `V`; a use is typed at each of their units,
+  as at a table's cases. Nothing else reads it: no expression outside a value
+  across a collection, no field of it, `swings["clk"]`, no other formula, and no
+  bench, which has no expectations.
 - Where a number is written in place, an axis's values, `pvt(...)`'s and
   `samples`, no formula stands, as no expression does.
 - A formula is bound once, a bench's apart from its fixtures, reads neither
@@ -474,6 +490,8 @@ spec(
   `sum` adds floats, one measurement, its label without `{}`,
   `at_most(sum(abs(layout().coupling["ibias"])), r().max_ibias_coupling, label = "ibias_coupling")`;
   it adds no statistic of Monte Carlo samples, and none of a collection of none.
+  A formula's dict by key weighs each element by its own key's value,
+  `sum(abs(layout().coupling["inp"]) * swings)` ([Formulas](#formulas)).
 - A statistic reads one figure of its population, or an expression of its
   figures, which each sample or case gives a value of before the statistic takes
   them, as a Python spec's comprehension does:

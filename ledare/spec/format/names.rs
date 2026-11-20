@@ -26,6 +26,10 @@ pub enum Key {
     Name,
     /// An element of a drawing.
     Element,
+    /// A key of a dict by key, a formula's (`Keyed`), which a map's keys are
+    /// matched to: any string that a map's key can be, as `currents["VDD"]`
+    /// or `coupling["inp"]` reads one, but empty or of control characters.
+    Map,
 }
 
 /// Whether `name` is a name of the format's: a lower-case letter, then
@@ -113,6 +117,7 @@ pub fn refusal(name: &str, what: &str, key: Key) -> Option<String> {
     let valid = match key {
         Key::Name => is_name(name),
         Key::Element => is_element_name(name),
+        Key::Map => !name.is_empty() && !name.chars().any(char::is_control),
     };
     if !valid {
         let form = match key {
@@ -122,6 +127,7 @@ pub fn refusal(name: &str, what: &str, key: Key) -> Option<String> {
             Key::Element => {
                 "an element's name in the drawing: an upper-case letter, then upper-case letters and digits, as \"VDD\""
             }
+            Key::Map => "a map's key, a string of no control character, as \"outp\" or \"VDD\"",
         };
         return Some(format!("{name:?} is no name of {what}: a name is {form}"));
     }
@@ -213,6 +219,29 @@ pub const TABLE_EMPTY: &str = "a table has a case for each value of its axis, at
 /// What a table's second case of one key is.
 pub fn table_twice(key: f64) -> String {
     format!("a table has one case of each key, and this has {key} twice")
+}
+
+/// What a dict by key is, as its keys' refusals name it.
+pub const KEYED_DICT: &str = "a dict by key";
+
+/// What a dict by key of no entry is, which the reader refuses of a file
+/// and the structure of a model.
+pub const KEYED_EMPTY: &str = "a dict by key has a value for each key of the collection that it weighs, at least one, as swings = {\"outp\": output_swing, \"clk\": clock_swing}: it is empty";
+
+/// Why a bench binds no dict by key, which the reader refuses of a file and
+/// the structure of a model.
+pub fn keyed_in_bench(name: &str) -> String {
+    format!(
+        "{name} binds a dict by key, which a spec's expectations read across a collection: a bench has no expectations"
+    )
+}
+
+/// What a dict by key is read by, which the checker refuses of any other
+/// expression and the runner of anything but a value across a collection.
+pub fn keyed_read(name: &str) -> String {
+    format!(
+        "{name} is a dict by key, which an expectation's value across a collection reads at each of its keys, inside each(...), every(...) or sum(...), as sum(abs(layout().coupling[\"inp\"]) * {name})"
+    )
 }
 
 /// What a bound of each key's own reads, which the reader refuses of

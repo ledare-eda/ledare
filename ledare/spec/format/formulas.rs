@@ -23,6 +23,12 @@
 //! below it, so that the file reads from the top down and no formula's value
 //! waits on one that reads it.
 //!
+//! A formula of a dict by key, a spec's, `swings = {"outp": output_swing,
+//! "clk": clock_swing}`, is no value of its own: an expectation's value
+//! across a collection reads it at each of the collection's keys, its key's
+//! entry's value, each converted as a formula's value is and evaluated where
+//! read (`Values::keyed`), the dict's keys exactly the collection's.
+//!
 //! A formula bound to a literal, a number, `q("40 degC")` or `pi()`, or to
 //! another such formula by its name alone, stands for that literal wherever
 //! it is read (`in_place`): the evaluator reads a literal otherwise than a
@@ -151,6 +157,13 @@ enum Held {
         cases: Vec<(f64, Option<Expr<Location>>)>,
         reads: Vec<usize>,
     },
+    /// A dict by key: each entry's key and its value's tree, where it
+    /// converts, in their written order, and the formulas that they read,
+    /// as a value's.
+    Keyed {
+        entries: Vec<(String, Option<Expr<Location>>)>,
+        reads: Vec<usize>,
+    },
     /// Conditions, a sum of products, expanded where they expand, and how
     /// many axes they expand to.
     Conditions(Option<(Expanded, usize)>),
@@ -252,6 +265,20 @@ impl Formulas {
                         .collect();
                     Held::Table { key, cases, reads }
                 }
+                Some(formula::Value::Keyed(keyed)) => {
+                    let mut reads = Vec::new();
+                    let entries = keyed
+                        .entries
+                        .iter()
+                        .map(|entry| {
+                            (
+                                entry.name.clone(),
+                                convert(&entry.value, &mut reads, &mut faults, &found),
+                            )
+                        })
+                        .collect();
+                    Held::Keyed { entries, reads }
+                }
                 Some(formula::Value::Conditions(conditions)) => {
                     let expanded =
                         found.expand(&conditions.axes, &conditions.added, &formula.name, &index);
@@ -292,6 +319,9 @@ impl Formulas {
                 Some(formula::Value::Table(table)) => std::iter::once(&*table.key)
                     .chain(table.cases.iter().map(|case| &*case.value))
                     .collect(),
+                Some(formula::Value::Keyed(keyed)) => {
+                    keyed.entries.iter().map(|entry| &*entry.value).collect()
+                }
                 _ => Vec::new(),
             };
             if let Some(Err(errors)) = expressions
@@ -326,6 +356,17 @@ impl Formulas {
     /// The index of the formula named `name`, where the file binds one.
     pub fn index(&self, name: &str) -> Option<usize> {
         self.entries.iter().position(|e| e.name == name)
+    }
+
+    /// The keys of the dict by key named `name`, in their written order,
+    /// where the file binds one (`Held::Keyed`).
+    pub fn keys(&self, name: &str) -> Option<Vec<String>> {
+        match &self.entries[self.index(name)?].held {
+            Held::Keyed { entries, .. } => {
+                Some(entries.iter().map(|(key, _)| key.clone()).collect())
+            }
+            _ => None,
+        }
     }
 
     /// Whether the formula of index `at` stands for a literal.
@@ -465,6 +506,14 @@ impl Formulas {
                     }
                 }
                 Held::Conditions(None) | Held::Unset => return Err(None),
+                Held::Keyed { .. } => {
+                    return Err(Some((
+                        at,
+                        format!(
+                            "{name} is a formula of a dict by key, not of conditions: a product of conditions reads formulas of conditions, as pvt = corners() * temperatures(-40, 27, 125)"
+                        ),
+                    )));
+                }
                 Held::Value { .. } | Held::Table { .. } => {
                     return Err(Some((
                         at,
@@ -481,7 +530,9 @@ impl Formulas {
     /// The formulas that the formula of index `at` reads, each above it.
     fn reads(&self, at: usize) -> &[usize] {
         match &self.entries[at].held {
-            Held::Value { reads, .. } | Held::Table { reads, .. } => reads,
+            Held::Value { reads, .. } | Held::Table { reads, .. } | Held::Keyed { reads, .. } => {
+                reads
+            }
             _ => &[],
         }
     }
@@ -522,6 +573,12 @@ impl<'f> Values<'f> {
     /// Whether the file binds a formula named `name`.
     pub fn binds(&self, name: &str) -> bool {
         self.formulas.index(name).is_some()
+    }
+
+    /// The keys of the dict by key named `name`, in their written order,
+    /// where the file binds one (`Formulas::keys`).
+    pub fn keys(&self, name: &str) -> Option<Vec<String>> {
+        self.formulas.keys(name)
     }
 
     /// `tree`, an expression's of the file, each literal formula that it
@@ -611,6 +668,9 @@ impl<'f> Values<'f> {
                     }
                 }
             }
+            Held::Keyed { .. } => {
+                return Err(placed(file, &place, &crate::names::keyed_read(&entry.name)));
+            }
             Held::Value { .. } | Held::Table { .. } | Held::Unset => {
                 return Err(placed(
                     file,
@@ -630,6 +690,55 @@ impl<'f> Values<'f> {
             }
         };
         self.value_of(at, tree, named)
+    }
+
+    /// The value of the dict by key named `name` at `key`, its key's
+    /// entry's, and whether it is a number, where the file binds one: as
+    /// `get` evaluates a formula's value, each formula that it reads first,
+    /// once; or why it has none, at its place, as of a key that it lacks.
+    pub fn keyed(
+        &self,
+        name: &str,
+        key: &str,
+        named: &dyn Fn(&[String]) -> Found,
+    ) -> Option<Found> {
+        let at = self.formulas.index(name)?;
+        let entry = &self.formulas.entries[at];
+        let Held::Keyed { entries, reads } = &entry.held else {
+            return None;
+        };
+        let place = Location {
+            line: entry.place.line,
+            column: entry.place.column,
+            start: entry.place.start,
+            end: entry.place.end,
+        };
+        let Some((_, tree)) = entries.iter().find(|(found, _)| found == key) else {
+            let keys: Vec<&str> = entries.iter().map(|(found, _)| found.as_str()).collect();
+            return Some(Err(placed(
+                self.file,
+                &place,
+                &format!(
+                    "{name} has no key {key:?}: its keys are {}",
+                    keys.join(", ")
+                ),
+            )));
+        };
+        let Some(tree) = tree else {
+            return Some(Err(placed(
+                self.file,
+                &place,
+                &format!("{name} doesn't convert"),
+            )));
+        };
+        // The formulas that it reads, each evaluated first, as `get` does.
+        for read in reads {
+            let read_name = &self.formulas.entries[*read].name;
+            if let Some(Err(why)) = self.get(read_name, named) {
+                return Some(Err(why));
+            }
+        }
+        Some(self.value_of(at, tree, named))
     }
 
     /// The value of `tree`, an expression of the formula of index `at`,

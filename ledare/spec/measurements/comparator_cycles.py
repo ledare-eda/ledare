@@ -145,7 +145,12 @@ class ComparatorCycles:
                     decided=cycle.decided,
                 )
                 for cycle in found
-            ]
+            ],
+            residuals={
+                str(k): volts(cycle.residual)
+                for k, cycle in enumerate(found)
+                if cycle.residual is not None
+            },
         )
 
 

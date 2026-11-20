@@ -479,7 +479,8 @@ impl Reading<'_> {
     /// bound of its limit of each key's own, with one path of a measure's
     /// result across a collection, as `crossed` gives a value's: each
     /// element's key, in the collection's order, and the expression's
-    /// figure with the path read at that element.
+    /// figure with the path read at that element, and each dict by key that
+    /// it reads at the element's key (`weights`).
     fn crossing_figures(
         &self,
         stated: &Expectation,
@@ -547,6 +548,7 @@ impl Reading<'_> {
                     .to_string(),
             ));
         };
+        let weights = self.weights(stated, &converted, &path, &crossing)?;
         let mut keys = Vec::with_capacity(crossing.keys.len());
         let mut values = Vec::with_capacity(crossing.keys.len());
         for (key, part) in &crossing.keys {
@@ -559,10 +561,68 @@ impl Reading<'_> {
             for read in &mut one.statistics {
                 read_at(&mut read.argument, &path, &element);
             }
+            // Each dict by key read at the element's key, its own.
+            for name in &weights {
+                let whole = [name.clone()];
+                let at_key = [name.clone(), spec_format::key_part(key)];
+                read_at(&mut one.tree, &whole, &at_key);
+                for read in &mut one.statistics {
+                    read_at(&mut read.argument, &whole, &at_key);
+                }
+            }
             keys.push(key.clone());
             values.push(self.figure_of(one)?);
         }
         Ok((keys, values))
+    }
+
+    /// The dicts by key, formulas of `stated`'s file, that `converted`, an
+    /// expression across the collection of `path` read at `crossing`, reads
+    /// by their bare names, sorted, each read at each element's key, its
+    /// own: each with exactly the collection's keys, so that a key that
+    /// either lacks is refused, both sets named, as a limit of each key's
+    /// own is (`PerKey::Own`), and no aggressor that a layout adds, nor a
+    /// weight that it loses, passes unweighed.
+    fn weights(
+        &self,
+        stated: &Expectation,
+        converted: &Converted,
+        path: &[String],
+        crossing: &Crossing,
+    ) -> Result<Vec<String>, String> {
+        let mut weights: Vec<String> = converted
+            .names()
+            .into_iter()
+            .filter_map(|(read, _)| match read {
+                [name] if self.scope.formulas.keys(name).is_some() => Some(name.clone()),
+                _ => None,
+            })
+            .collect();
+        weights.sort();
+        weights.dedup();
+        let shown = |keys: &[&str]| {
+            let quoted: Vec<String> = keys.iter().map(|key| format!("{key:?}")).collect();
+            format!("[{}]", quoted.join(", "))
+        };
+        let mut wanted: Vec<&str> = crossing.keys.iter().map(|(key, _)| key.as_str()).collect();
+        wanted.sort_unstable();
+        for name in &weights {
+            let own = self.scope.formulas.keys(name).unwrap_or_default();
+            let mut named: Vec<&str> = own.iter().map(String::as_str).collect();
+            named.sort_unstable();
+            if named != wanted {
+                return Err(self.at(
+                    stated,
+                    &format!(
+                        "{name} weighs each key of {} by its own, and its keys {} aren't the collection's {}",
+                        spec_format::shown(path),
+                        shown(&named),
+                        shown(&wanted)
+                    ),
+                ));
+            }
+        }
+        Ok(weights)
     }
 
     /// The crossing of `stated`'s expression, `path`'s, `crossing`, where it

@@ -55,12 +55,10 @@ product of conditions too, `pvt = corners() * temperatures(-40, 27, 125)`, which
 the OTA's files bind, every request, report and table the same bytes (the user's
 decision of 2026-11-19, 10;
 [decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs), "A
-bench or a spec binds formulas at its top, ..."). Step 6 is under way: the
-voltage divider's, the current mirror's, the RC low-pass's, the power switch's,
-the folded cascode's, the preamplifiers', the Miller OTA's, the inverter's, the
-buffer's, the buck stage's, the current DAC's, the CDAC's and the StrongARM's
-benches and specs are data, each port's checks compared with its Python's check
-by check (`spec_comparison`) before its switch.
+bench or a spec binds formulas at its top, ..."). Step 6 is done: every block's
+bench and spec are data, the double tail's last, each port's checks compared
+with its Python's check by check (`spec_comparison`) before its switch; only
+Ledare's own fixtures write a Python bench and spec.
 
 ## Why
 
@@ -653,9 +651,9 @@ subclass. Its roles are what an instance binds of its fixture.
 | LogicTransfer | the supply; points; inverting; the level whose crossing is the threshold, half the supply, or none, where the output equals the input | the swept source, whose value is the input's; out | `high`, `low`, `threshold` V, `gain` V/V | inverter, buffer |
 | EnergyPerCycle | the window, `start` and `end`; the supply's voltage; the transient's `step`, `stop` and `max_step` | the source whose charge it integrates | `energy` J | inverter, buffer, power_switch |
 | PropagationDelay | inverting; the level, half the supply; the transient's step, stop and most step | in, out | `rising`, `falling` s | inverter, buffer |
-| ComparatorCycles | the differences, a cycle each; the commit, a fraction of the supply up to which the kickback is read; the transient's step and integration, a test's or a script's, which a spec leaves unset | the inputs' sources, stepped about their DC values; inp, inn; outp, outn; the supply, whose DC value is its voltage; the clock, whose pulse times the cycles, and the other clocks; the precharged nets inside the DUT, probes | repeated `ComparatorCycle`: input_difference and input_at_edge V, decision, decided (whether it is the input's sign), decision_time s, reset_high and reset_low V, precharge_level V where nets are precharged, kickback V, residual and residual_magnitude V where an input repeats, energy J | strongarm; double_tail (built, before its port) |
-| ComparatorOffset | span, steps | as ComparatorCycles' but the other clocks and the precharged nets | `offset` V, in the inputs' difference at the clock's edge | strongarm; double_tail (built, before its port) |
-| RegenerationOffset | span, the first stage's; step, the later ones'; centred and centrings; fraction, of the supply at which the outputs are read; warm_up, the warm-up cycle's input in steps above the middle; a search of up to four stages | as ComparatorOffset's | `offset` V, in the inputs' difference at the clock's edge | strongarm; double_tail (built, before its port) |
+| ComparatorCycles | the differences, a cycle each; the commit, a fraction of the supply up to which the kickback is read; the transient's step and integration, a test's or a script's, which a spec leaves unset | the inputs' sources, stepped about their DC values; inp, inn; outp, outn; the supply, whose DC value is its voltage; the clock, whose pulse times the cycles, and the other clocks; the precharged nets inside the DUT, probes | repeated `ComparatorCycle`: input_difference and input_at_edge V, decision, decided (whether it is the input's sign), decision_time s, reset_high and reset_low V, precharge_level V where nets are precharged, kickback V, residual and residual_magnitude V where an input repeats, energy J; and `residuals`, each repeating cycle's residual by its position | strongarm, double_tail |
+| ComparatorOffset | span, steps | as ComparatorCycles' but the other clocks and the precharged nets | `offset` V, in the inputs' difference at the clock's edge | strongarm, double_tail |
+| RegenerationOffset | span, the first stage's; step, the later ones'; centred and centrings; fraction, of the supply at which the outputs are read; warm_up, the warm-up cycle's input in steps above the middle; a search of up to four stages | as ComparatorOffset's | `offset` V, in the inputs' difference at the clock's edge | strongarm, double_tail |
 | SwitchedCapacitorStep | the plate's swing, which the bench computes of low, high and the sampling and feedback capacitors; the settling time; the tolerance | the stepped source, which it drives; out | `settling_rising`, `settling_falling` s, `slew_rising`, `slew_falling` V/s, `low`, `high` V, `time`, `output` (repeated doubles) | folded_cascode, miller_ota |
 | InputRecovery | period, large and small inputs, the steps' edge | inp, inn sources; outp, outn; the nets and probes that it bounds | `recovery` V; by node, least and greatest V | preamp, resistor_preamp |
 
@@ -1529,17 +1527,18 @@ requests and rerun simulations (the user's decision of 2026-11-18).
      ([decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs),
      "The format grows by additions, ..."), with its own side-by-side test.
 
-6. **The blocks, one by one,** a library type extracted when its second user
-   comes, and the searches of several stages ported as custom types. A suggested
-   order: the voltage divider, the current mirror, the RC low-pass, the power
-   switch; the folded cascode and the Miller OTA; the inverter and the buffer;
-   the preamplifiers; the comparators; the current DAC and the mirror bank; the
-   CDAC and the buck stage. Each port's bench tests (`*_bench_test.py`) become
-   its types' tests in the library, and its `characterize.py` reads instances.
-   Done when no block has a bench or a spec in Python, and each port kept its
-   reports' figures, or named each that it moved. What the format lacks for a
-   block is built at the port of the first block that needs it, none before (the
-   user's decisions of 2026-11-19, 11 to 13):
+6. **The blocks, one by one** (done), a library type extracted when its second
+   user comes, and the searches of several stages ported as custom types. A
+   suggested order: the voltage divider, the current mirror, the RC low-pass,
+   the power switch; the folded cascode and the Miller OTA; the inverter and the
+   buffer; the preamplifiers; the comparators; the current DAC and the mirror
+   bank; the CDAC and the buck stage. Each port's bench tests
+   (`*_bench_test.py`) become its types' tests in the library, and its
+   `characterize.py` reads instances. Done when no block has a bench or a spec
+   in Python, and each port kept its reports' figures, or named each that it
+   moved. What the format lacks for a block is built at the port of the first
+   block that needs it, none before (the user's decisions of 2026-11-19, 11 to
+   13):
 
    - `every` and `each`, of a figure over its cases or a repeated message's
      elements, which the comparators' cycles and the current DAC's transitions
@@ -1949,19 +1948,18 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    StrongARM's own DecisionThreshold, which share the comparators' fixture, its
    stimulus and its readings (ledare/spec/measurements/comparator.py). Every
    simulation that they plan of the benches' fixtures is the benches' request to
-   the byte on both PDKs, the double tail's offsets' but for the probes that it
-   saves without reading them, which its port drops from its Python first; and
-   their figures from the benches' own simulations are the double tail's to the
-   bit and the StrongARM's within its rounding (the user's decision of
-   2026-11-20; [decisions/specs.md](../decisions/specs.md#measurement-types),
-   "The comparators' types read one kind of fixture, ..."). The benches' tests
-   of their searches are the types' now, on the blocks' fixtures, under
-   gradients and with a source at an input's gate. What their ports need of the
-   format the current DAC's port built: paths across collections, `every`,
-   tables of cases and lists of quantities, as the cycles' differences are; and
-   the StrongARM's port builds a piecewise linear waveform,
-   `transient = pwl(...)`, its activities' inputs' (the user's decision of
-   2026-11-20).
+   the byte on both PDKs, the double tail's offsets' too since its port dropped
+   from its Python the probes that they saved without reading them; and their
+   figures from the benches' own simulations are the double tail's to the bit
+   and the StrongARM's within its rounding (the user's decision of 2026-11-20;
+   [decisions/specs.md](../decisions/specs.md#measurement-types), "The
+   comparators' types read one kind of fixture, ..."). The benches' tests of
+   their searches are the types' now, on the blocks' fixtures, under gradients
+   and with a source at an input's gate. What their ports need of the format the
+   current DAC's port built: paths across collections, `every`, tables of cases
+   and lists of quantities, as the cycles' differences are; and the StrongARM's
+   port builds a piecewise linear waveform, `transient = pwl(...)`, its
+   activities' inputs' (the user's decision of 2026-11-20).
 
    Ported: the CDAC, its bench and spec as data, compared check by check with
    its Python's before the switch, on both PDKs before layout and after it,
@@ -2045,6 +2043,37 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    current DAC's helpers, which moved into Ledare for it, their second user
    (`data_run.call`); and the docs' examples of a Python spec's DC state and
    coupling are its data's.
+
+   Ported: the double tail, the last block, its bench and spec as data, compared
+   check by check with its Python's before the switch, all 8 checks, its own and
+   its procedural layout's, on both PDKs before layout and after it, every
+   record the Python's, nothing moved. Its coupling weighs each aggressor's
+   coupling by its own swing, which a word built at its port says: a spec's
+   formula of a dict by key, `swings = {"outp": condition().vdd * 0.05, ...}`,
+   which a value across a collection reads at each of its keys,
+   `sum(abs(layout().coupling["inp"]) * swings)`, its keys exactly the
+   collection's, so that `sum`'s compensation adds the Python's terms to the bit
+   ([decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs),
+   "A spec's formula may bind a dict by key, ..."). Its instances are the
+   library's ComparatorCycles, ComparatorOffset and RegenerationOffset, its
+   fixture its Python's testbench, its inputs a DAC's top plates that piecewise
+   linear sources step. The Python changed first, so that both plan the same
+   requests: its offsets' and regeneration's simulations stopped saving fn and
+   fp, which they didn't read, and no figure moved, every report of its checks
+   the same bytes. What it lacked, built at its port, beside the dict by key:
+   ComparatorCycles' `residuals`, each repeating cycle's residual by its
+   position, which its spec holds every one of, as the Python's dict of the
+   cycles that had one, a Python helper become a type's figure (the user's
+   decision of 2026-11-20;
+   [decisions/specs.md](../decisions/specs.md#measurement-types), "The
+   comparators' types read one kind of fixture, ..."). At the switch no solver
+   action reran, and its reports were the comparison's, its tables the same
+   bytes; its offsets' test and its coupling's regression run the spec's
+   instances and its coupling test in process
+   (blocks/double_tail/bench_calls.py, `data_run.run`); and the docs' examples
+   of a Python bench and spec, which were its, are Ledare's own fixtures', the
+   API that fixtures use, or the data format's where an example only illustrates
+   a concept.
 
    A port is two MRs, the data files and then the switch, each keeping every
    report's figures or naming each that it moves:

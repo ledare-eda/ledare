@@ -1,14 +1,17 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//blocks:butted_taps.bzl", "unbutted")
 load("//blocks:hot_carriers.bzl", "with_least_lengths")
 load("//blocks:source_taps.bzl", "far_sources")
 load("//blocks:voltages.bzl", "excursions")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
-load("//ledare:ledare.bzl", "ledare_block", "picture_explain", "simulation_schedule")
+load("//ledare:ledare.bzl", "ledare_block", "picture_explain", "simulation_schedule", "spec_of_data")
 load("//ledare:parallel.bzl", "parallel_py_test")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
 _SINGLE_CUT_DECLINES = {
     "double_tail": {
@@ -303,6 +306,71 @@ py_proto_library(
     deps = [":double_tail_proto"],
 )
 
+# The comparator's bench and spec as data (docs/bench_format.md), which the
+# runner checks it against (ledare/spec/runner): of its one clocked fixture, its inputs the top
+# plates of the DAC's capacitors, the library's ComparatorCycles of the
+# smallest input of either sign, with clkb on time and late, and of
+# ComparatorOffset and RegenerationOffset.
+_SPEC_OF_DATA = spec_of_data(
+    bench = "double_tail.bench",
+    descriptors = ":double_tail_format_descriptors",
+    parameters_type = "blocks.double_tail.DoubleTailParameters",
+    process = "//blocks:process",
+    requirements_type = "blocks.double_tail.DoubleTailRequirements",
+    spec = "double_tail.spec",
+    types = [
+        "//ledare/spec/measurements:comparator_cycles",
+        "//ledare/spec/measurements:comparator_offset",
+        "//ledare/spec/measurements:regeneration_offset",
+    ],
+)
+
+# The descriptors of the comparator's messages and the condition's.
+descriptor_set(
+    name = "double_tail_format_descriptors",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":double_tail_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# Its bench and spec read and checked against those descriptors, its
+# types' descriptions and the ports of its schematic, each its canonical
+# text, and what the port holds refused where it would fail.
+rust_test(
+    name = "double_tail_format_test",
+    size = "small",
+    srcs = ["double_tail_format_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "double_tail.bench",
+        "double_tail.spec",
+        ":double_tail_format_descriptors",
+        ":double_tail_gf180mcuD_schematic_circuit.binpb",
+        "//ledare/spec/measurements:comparator_cycles_description",
+        "//ledare/spec/measurements:comparator_offset_description",
+        "//ledare/spec/measurements:regeneration_offset_description",
+    ],
+    env = {
+        "BENCH": "$(rlocationpath double_tail.bench)",
+        "CIRCUIT": "$(rlocationpath :double_tail_gf180mcuD_schematic_circuit.binpb)",
+        "COMPARATOR_CYCLES": "$(rlocationpath //ledare/spec/measurements:comparator_cycles_description)",
+        "COMPARATOR_OFFSET": "$(rlocationpath //ledare/spec/measurements:comparator_offset_description)",
+        "DESCRIPTORS": "$(rlocationpath :double_tail_format_descriptors)",
+        "REGENERATION_OFFSET": "$(rlocationpath //ledare/spec/measurements:regeneration_offset_description)",
+        "SPEC": "$(rlocationpath double_tail.spec)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 _DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), proposals/done/matching.md, step 6): on the rows engine's layout (since removed), with a dummy at each end of every row the NMOS latch met this rule on gf180mcuD, but its row ends on the outputs, which the dummies would load, their gates routed to vss, and the cell was 32 % larger on gf180mcuD (19 % on sky130A); a parameter and a sweep after layout would have to show that worth it"
 
 # The input pair, drawn side by side, its tail between its halves.
@@ -510,10 +578,7 @@ _REQUIREMENTS_FILES = {
 
 ledare_block(
     name = "double_tail",
-    srcs = [
-        "double_tail_bench.py",
-        "double_tail_spec.py",
-    ],
+    srcs = [],
     guideline_declines = unbutted(
         with_least_lengths(
             {
@@ -546,14 +611,9 @@ ledare_block(
     requirements_files = _REQUIREMENTS_FILES,
     schematic = "double_tail.schi",
     simulations = simulation_schedule(stages = 4),
-    spec = "double_tail_spec:DoubleTailSpec",
+    spec = _SPEC_OF_DATA,
     unchecked = _UNCHECKED,
-    deps = [
-        ":double_tail_py_pb2",
-        ":measurements_py_pb2",
-        "//blocks:process",
-        "//ledare/quantity",
-    ],
+    deps = [":double_tail_py_pb2"],
 )
 
 # What each element of the routing pictures expands to, for reading them:
@@ -718,8 +778,8 @@ ledare_block(
     # this block shares (docs/schematic_format.md, "The BUILD").
     schematic = "double_tail.schi",
     simulations = simulation_schedule(stages = 4),
-    # The double tail's spec, of its code without its layout's.
-    spec = "double_tail_spec:DoubleTailSpec",
+    # The double tail's spec of data.
+    spec = _SPEC_OF_DATA,
     unchecked = _UNCHECKED,
     unsimulated = {
         "gradients": _KEPT,
@@ -821,7 +881,8 @@ py_test(
     ],
 )
 
-# Keep the focused extracted-coupling regression alongside the full spec.
+# Keep the focused extracted-coupling regression alongside the full spec:
+# the spec of data's coupling test, run in process on the extracted block.
 py_test(
     name = "double_tail_sky130A_coupling_test",
     size = "small",
@@ -833,34 +894,34 @@ py_test(
     ],
     main = "double_tail_coupling_test.py",
     deps = [
+        ":bench_calls",
         ":double_tail",
+        ":double_tail_measurement_types",
         ":double_tail_parameters",
         "//ledare/layout:extracted",
         "//ledare/pdk",
         "//ledare/pdk:sky130A",
         "//ledare/signoff:verification_py_pb2",
-        "//ledare/spec:runner",
-        "//ledare/spec:spec_report_py_pb2",
+        "//ledare/spec:data_run",
+        "//ledare/spec:data_spec",
         "@rules_python//python/runfiles",
     ],
 )
 
 # RegenerationOffset's offset on the double tail, which the gradient test
 # measures, against the decisions that ComparatorCycles reads about it,
-# under gradients and with an offset at the inputs, in three shards.
-# Medium: its longest shard took 21.1 s in a full `bazel test //...`
-# (2026-11-20), four times which a medium test's 300 s holds.
+# under gradients and with an offset at the inputs, as the spec's tests
+# call them (bench_calls.py), run alone, in three shards. Medium: its
+# longest shard took 21.1 s in a full `bazel test //...` (2026-11-20), four
+# times which a medium test's 300 s holds.
 parallel_py_test(
     name = "double_tail_offsets_test",
     size = "medium",
     srcs = ["double_tail_offsets_test.py"],
-    data = [
-        "//ledare/spec/measurements:comparator_cycles_program",
-        "//ledare/spec/measurements:regeneration_offset_program",
-    ],
     shard_count = 3,
     workers = 4,
     deps = [
+        ":bench_calls",
         ":double_tail",
         ":double_tail_parameters",
         "//ledare:parallel",
@@ -873,26 +934,44 @@ parallel_py_test(
         "//ledare/schematic:parts",
         "//ledare/sim:gradient",
         "//ledare/spec",
+        "//ledare/spec:data_spec",
         "//ledare/spec:runner",
-        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:comparator_cycles_library",
         "//ledare/spec/measurements:comparator_cycles_py_pb2",
-        "//ledare/spec/measurements:measured",
-        "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/spec/measurements:regeneration_offset_library",
         "//ledare/spec/measurements:regeneration_offset_py_pb2",
-        "//ledare/spec/measurements:roles_py_pb2",
-        "//tools/python:protobuf",
         "//tools/python:sharded_unittest",
     ],
 )
 
-proto_library(
-    name = "measurements_proto",
-    srcs = ["measurements.proto"],
-)
-
-py_proto_library(
-    name = "measurements_py_pb2",
-    deps = [":measurements_proto"],
+# The bench's instances as the spec's tests call them, each at a condition
+# that a test picks, on the fixture of another where it says, its
+# parameters changed or not, run alone by its type
+# (ledare/spec/data_run.py): for the offsets' test.
+py_library(
+    name = "bench_calls",
+    testonly = True,
+    srcs = ["bench_calls.py"],
+    data = [":double_tail_data_spec"],
+    deps = [
+        ":double_tail",
+        ":double_tail_parameters",
+        ":double_tail_py_pb2",
+        "//blocks:process",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/pdk:mismatch_estimates",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/signoff/lvs:lvs_report_py_pb2",
+        "//ledare/spec:conditions",
+        "//ledare/spec:data_run",
+        "//ledare/spec:data_spec_py_pb2",
+        "//ledare/spec/dut",
+        "//ledare/spec/dut:dut_py_pb2",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:protocol_py_pb2",
+    ],
 )
 
 # Inspection of either layout's routes, mirror image against mirror image,
@@ -924,45 +1003,5 @@ py_binary(
         "//ledare/pdk:sky130A_descriptor",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
-    ],
-)
-
-# The comparators' library types planned on the bench's one fixture, each
-# simulation held to the bench's request to the byte, but for the probes
-# that the bench saves in its offset's and regeneration's simulations
-# without reading them, on both PDKs, by a program run a plan; and their
-# figures from the simulations of their requests held to the bench's
-# readers', at the nominal condition on gf180mcuD. Small: 5.7 s in a full
-# `bazel test //...` (2026-11-20), four times which a small test's 60 s
-# holds.
-py_test(
-    name = "double_tail_types_test",
-    size = "small",
-    srcs = ["double_tail_types_test.py"],
-    data = [
-        "//ledare/spec/measurements:comparator_cycles_program",
-        "//ledare/spec/measurements:comparator_offset_program",
-        "//ledare/spec/measurements:regeneration_offset_program",
-    ],
-    deps = [
-        ":double_tail",
-        ":double_tail_parameters",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/quantity",
-        "//ledare/sim:session_py_pb2",
-        "//ledare/spec",
-        "//ledare/spec:preparation",
-        "//ledare/spec/measurements",
-        "//ledare/spec/measurements:comparator_cycles_py_pb2",
-        "//ledare/spec/measurements:comparator_offset_py_pb2",
-        "//ledare/spec/measurements:measured",
-        "//ledare/spec/measurements:protocol_py_pb2",
-        "//ledare/spec/measurements:regeneration_offset_library",
-        "//ledare/spec/measurements:regeneration_offset_py_pb2",
-        "//ledare/spec/measurements:roles_py_pb2",
-        "//tools/python:protobuf",
     ],
 )

@@ -1078,3 +1078,210 @@ fn a_table_chooses_its_case_by_an_axis_of_the_blocks_own() {
         ]
     );
 }
+
+/// The tests' spec with `swings` bound as its top formula and the `kick`
+/// expectation of its `settled` test replaced by `expectation`.
+fn weighed(swings: &str, expectation: &str) -> String {
+    spec_of(
+        &format!("swings = {swings}\n\n"),
+        &[(
+            "at_most(step.kick, r().max_offset, label = \"kick\")",
+            expectation,
+        )],
+    )
+}
+
+#[test]
+fn a_dict_by_key_weighs_each_key_of_a_collection_by_its_own() {
+    let swings = "{\"outa\": condition().vdd * 0.05, \"outb\": q(\"0.0225 V\")}";
+    let coupled = "at_most(sum(abs(layout().coupling[\"ibias\"]) * swings), q(\"1 fC\"), label = \"ibias_coupling\")";
+    // Read across a collection, in sum(...), each(...) and every(...) and a
+    // limit of each key's own, each element's figure by its key's own
+    // value: F times V, a charge.
+    for taken in [
+        coupled,
+        "at_most(each(abs(layout().coupling[\"ibias\"]) * swings), q(\"1 fC\"), label = \"{}_coupling\")",
+        "at_most(every(abs(layout().coupling[\"ibias\"]) * swings), q(\"1 fC\"), label = \"coupling\")",
+        "at_most(sum(step.levels / swings), q(\"2 V/V\"), label = \"levels\")",
+        "at_most(each(abs(layout().coupling[\"ibias\"]) * swings), each(abs(layout().coupling[\"ibias\"]) * swings * 2), label = \"{}_coupling\")",
+    ] {
+        assert_eq!(
+            diagnostics(BENCH, &weighed(swings, taken)),
+            Vec::<String>::new(),
+            "{taken}"
+        );
+    }
+    let refused = [
+        // A quantity of each key, of one dimension, each key a map's key,
+        // once, and at least one.
+        (
+            "{\"outa\": 0.05}",
+            coupled,
+            "spec:1:19: swings's \"outa\" is a number, and a dict by key holds quantities, each weighing a figure: write it as one, as q(\"0.5 1\")",
+        ),
+        (
+            "{\"outa\": q(\"1 V\"), \"outb\": q(\"1 A\")}",
+            coupled,
+            "spec:1:37: swings's values are of one dimension, as each use reads one: its \"outa\" is in V and its \"outb\" in A",
+        ),
+        // Of one kind, as each use is typed in one unit: a level's
+        // arithmetic isn't a linear value's, F times dBV meaning nothing.
+        (
+            "{\"outa\": q(\"1 V\"), \"outb\": q(\"0.0225 dBV\")}",
+            coupled,
+            "spec:1:37: swings's values are of one kind, as each use is typed in one unit: its \"outa\" is in V, linear, and its \"outb\" in dBV, a level, of one dimension, whose arithmetic differs: state every value in V, or every one in dBV",
+        ),
+        (
+            "{\"outa\": q(\"1 V\"), \"outa\": q(\"2 V\")}",
+            coupled,
+            "spec:1:29: a dict by key has outa twice",
+        ),
+        (
+            "{\"\": q(\"1 V\")}",
+            coupled,
+            "spec:1:11: \"\" is no name of a dict by key: a name is a map's key, a string of no control character, as \"outp\" or \"VDD\"",
+        ),
+        (
+            "{}",
+            coupled,
+            "spec:1:10: a dict by key has a value for each key of the collection that it weighs, at least one, as swings = {\"outp\": output_swing, \"clk\": clock_swing}: it is empty",
+        ),
+        // Read across a collection alone, whole.
+        (
+            swings,
+            "at_most(swings, q(\"1 V\"), label = \"kick\")",
+            "spec:50:31: swings is a dict by key, which an expectation's value across a collection reads at each of its keys, inside each(...), every(...) or sum(...), as sum(abs(layout().coupling[\"inp\"]) * swings)",
+        ),
+        (
+            swings,
+            "at_most(swings[\"outa\"], q(\"1 V\"), label = \"kick\")",
+            "spec:50:31: swings is a dict by key, which has no fields: swings is a dict by key, which an expectation's value across a collection reads at each of its keys, inside each(...), every(...) or sum(...), as sum(abs(layout().coupling[\"inp\"]) * swings)",
+        ),
+        (
+            swings,
+            "at_most(each({\"a\": swings}), q(\"1 V\"), label = \"{}_kick\")",
+            "spec:50:42: swings is a dict by key, which an expectation's value across a collection reads at each of its keys, inside each(...), every(...) or sum(...), as sum(abs(layout().coupling[\"inp\"]) * swings)",
+        ),
+        (
+            swings,
+            "at_most(sum(swings), q(\"1 V\"), label = \"kick\")",
+            "spec:50:35: sum(...) adds several figures: a path across a map's or a list's elements, of a measure's result or of the layout's coupling into a net, as sum(abs(layout().coupling[\"ibias\"])) or sum(curve.current_budget), each element's figure, or an expression of it",
+        ),
+        // Of its dimension, which the product carries.
+        (
+            swings,
+            "at_most(sum(abs(layout().coupling[\"ibias\"]) * swings), q(\"1 fF\"), label = \"ibias_coupling\")",
+            "spec:50:78: ibias_coupling's value is in F*V and its limit in fF, two dimensions: hold a figure to a limit of its own dimension",
+        ),
+    ];
+    for (swings, expectation, why) in refused {
+        assert_eq!(
+            diagnostics(BENCH, &weighed(swings, expectation)),
+            [why],
+            "{swings}, {expectation}"
+        );
+    }
+    // Each use typed at every entry's unit, as the runner reads each key's,
+    // as a table's at every case's: a power past a unit expression's
+    // bounds at a later entry's, yV^20 a power of ten of -480, which the
+    // first's V doesn't reach.
+    let powered = "at_most(sum(abs(layout().coupling[\"ibias\"]) * swings ** 20), q(\"1 F*V^20\"), label = \"ibias_coupling\")";
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &weighed(
+                "{\"outa\": q(\"1 V\"), \"outb\": to(q(\"1 V\"), \"yV\")}",
+                powered
+            )
+        ),
+        [
+            "spec:50:69: where swings is at its key \"outb\", in yV: can't raise yV (at 50:69) to the power 20 (at 50:79): unit \"yV^20\": an exponent or a power of ten past range; an exponent of a dimensioned value is a fraction of whole numbers up to 99, as (1/3)"
+        ]
+    );
+    // Every dict that a value names is read at one key, the collection's,
+    // so the dicts take their entries of one key together: a yV beside a V
+    // at each key, never two, whose product would be past the bounds.
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &spec_of(
+                "low = {\"outa\": to(q(\"1 V\"), \"yV\"), \"outb\": q(\"1 V\")}\nhigh = {\"outa\": q(\"1 V\"), \"outb\": to(q(\"1 V\"), \"yV\")}\n\n",
+                &[(
+                    "at_most(step.kick, r().max_offset, label = \"kick\")",
+                    "at_most(sum(abs(layout().coupling[\"ibias\"]) * low ** 10 * high ** 10), q(\"1 F*V^20\"), label = \"ibias_coupling\")",
+                )],
+            )
+        ),
+        Vec::<String>::new()
+    );
+    // No other formula reads it, nor a bench binds one.
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &spec_of(
+                &format!("swings = {swings}\ntwice = swings * 2\n\n"),
+                &[(
+                    "at_most(step.kick, r().max_offset, label = \"kick\")",
+                    &coupled.replace("* swings", "* twice"),
+                )],
+            )
+        ),
+        [
+            "spec:2:9: swings is a dict by key, which an expectation's value across a collection reads at each of its keys, inside each(...), every(...) or sum(...), as sum(abs(layout().coupling[\"inp\"]) * swings)"
+        ]
+    );
+    assert_eq!(
+        diagnostics(&bench_of(&format!("swings = {swings}\n\n"), &[]), SPEC),
+        [
+            "bench:1:10: swings binds a dict by key, which a spec's expectations read across a collection: a bench has no expectations"
+        ]
+    );
+    // It prints as its file writes it, keys in their order, broken where it
+    // doesn't fit, and reads back.
+    let long = "{\"outp\": condition().vdd * 0.05, \"outn\": condition().vdd * 0.05, \"clk\": condition().vdd, \"clkb\": condition().vdd}";
+    let formatted = crate::format(&weighed(long, coupled), crate::File::Spec).expect("formats");
+    assert!(
+        formatted.starts_with(
+            "swings = {\n    \"outp\": condition().vdd * 0.05,\n    \"outn\": condition().vdd * 0.05,\n    \"clk\": condition().vdd,\n    \"clkb\": condition().vdd,\n}\n"
+        ),
+        "{formatted}"
+    );
+    let read = read_spec(&formatted).expect("reads");
+    let Some(formula::Value::Keyed(keyed)) = &read.formulas[0].value else {
+        panic!("swings is a dict by key");
+    };
+    let keys: Vec<&str> = keyed.entries.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(keys, ["outp", "outn", "clk", "clkb"]);
+    // A model, as a GUI edits the proto: its keys each a map's, once, at
+    // least one, and of a spec alone.
+    let mut twice = read.clone();
+    let Some(formula::Value::Keyed(edited)) = &mut twice.formulas[0].value else {
+        panic!("swings is a dict by key");
+    };
+    edited.entries[1].name = "outp".to_string();
+    let mut none = read.clone();
+    let Some(formula::Value::Keyed(emptied)) = &mut none.formulas[0].value else {
+        panic!("swings is a dict by key");
+    };
+    emptied.entries.clear();
+    let messages = |spec: &crate::model::Spec| -> Vec<String> {
+        crate::structure::spec(spec)
+            .iter()
+            .map(|d| d.message.clone())
+            .collect()
+    };
+    assert_eq!(messages(&twice), ["a dict by key has outp twice"]);
+    assert_eq!(messages(&none), [crate::names::KEYED_EMPTY]);
+    let mut bench = read_bench(BENCH).expect("the bench reads");
+    bench.formulas.push(read.formulas[0].clone());
+    let faults: Vec<String> = crate::structure::bench(&bench)
+        .iter()
+        .map(|d| d.message.clone())
+        .collect();
+    assert_eq!(
+        faults,
+        [
+            "swings binds a dict by key, which a spec's expectations read across a collection: a bench has no expectations"
+        ]
+    );
+}
