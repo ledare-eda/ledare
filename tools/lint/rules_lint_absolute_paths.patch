@@ -1,0 +1,37 @@
+--- a/lint/clang_tidy.bzl
++++ b/lint/clang_tidy.bzl
+@@ -98,7 +98,13 @@
+     )
+     return flags
+ 
+-def _update_flag(flag):
++def _update_flag(flag, msvc):
++    # Patched by mic, as rules_lint's main does: where the toolchain doesn't
++    # target Windows, a flag that starts with "/" is no MSVC option but an
++    # absolute path, such as the macOS SDK's libc++ headers after -cxx-isystem.
++    if flag.startswith("/") and not msvc:
++        return [flag]
++
+     # update from MSVC C++ standard to clang C++ standard
+     unsupported_flags = [
+         "-fno-canonical-system-headers",
+@@ -147,8 +153,10 @@
+     # a clang toolchain configured (that would produce a good command line with --compiler clang)
+     safe_flags = []
+     skipped_flags = []
++    windows = getattr(ctx.attr, "_windows_constraint", None)
++    msvc = windows == None or ctx.target_platform_has_constraint(windows[platform_common.ConstraintValueInfo])
+     for flag in flags:
+-        updated = _update_flag(flag)
++        updated = _update_flag(flag, msvc)
+         if (any(updated)):
+             safe_flags.extend(updated)
+         elif (ctx.attr._verbose):
+@@ -511,6 +519,7 @@
+                 cfg = "exec",
+             ),
+             "_cc_toolchain": attr.label(default = Label("@bazel_tools//tools/cpp:current_cc_toolchain")),
++            "_windows_constraint": attr.label(default = Label("@platforms//os:windows")),
+             "_rule_kinds": attr.string_list(
+                 default = rule_kinds,
+             ),
