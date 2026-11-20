@@ -58,7 +58,9 @@ the host reads the parameters, so the BUILD names the script alone. A variant of
 the block (`ledare_variant`) draws with the block's script at its own
 parameters. `//ledare/tests/script_layout_test:drawn` is Ledare's own fixture: a
 matched pair over its tap, on both PDKs, with a variant, a Python parent that
-places it, and a sweep.
+places it, and a sweep. `//blocks/voltage_divider:voltage_divider_procedural` is
+a block's: its units on a row of resistors, joined by a choice of the PDK's, a
+chain of any length.
 
 ## What it reads
 

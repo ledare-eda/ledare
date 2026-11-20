@@ -49,11 +49,15 @@ proto_library(
 
 # Visible to the procedural layouts' package too, whose `ScriptLayout`
 # reads the host's `Expanded` to draw it, as the drawing step reads a
-# diagram's, and none of the expansion's code.
+# diagram's, and none of the expansion's code; and to the voltage divider's
+# package, whose parity test reads its script's `Expanded` against the
+# authored construction's graph until `Design` goes
+# (proposals/procedural_layouts.md, step 8).
 py_proto_library(
     name = "expansion_py_pb2",
     visibility = [
         ":users",
+        "//blocks/voltage_divider:__pkg__",
         "//ledare/layout/procedural:__pkg__",
     ],
     deps = [":expansion_proto"],

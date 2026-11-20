@@ -604,60 +604,6 @@ py_test(
     ],
 )
 
-# The proposal's procedural layout of the voltage divider
-# (procedural/voltage_divider_procedural_layout.star, as
-# docs/proposals/procedural_layouts.md gives it) run through the layout
-# host at the divider's authored variants on each PDK, against the graph
-# that its authored construction's Python writes, byte for byte, the pins'
-# sources among it, as both place the row of resistors (step 5a). Small:
-# four runs of the host, of a few milliseconds each, and four constructions
-# without their lowering.
-_DIVIDER_PROCEDURAL_VARIANTS = [
-    (variant, pdk)
-    for variant in ("voltage_divider_authored", "voltage_divider_units2_2_authored")
-    for pdk in _PDKS
-]
-
-py_test(
-    name = "voltage_divider_procedural_test",
-    size = "small",
-    srcs = ["voltage_divider_procedural_test.py"],
-    args = [
-        "--script_layout=$(rlocationpath //ledare/layout/procedural:script_layout)",
-        "--script=$(rlocationpath procedural/voltage_divider_procedural_layout.star)",
-        "--descriptors=$(rlocationpath :voltage_divider_code_descriptors)",
-    ] + [
-        "--variant=%s:%s:%s" % (
-            variant,
-            pdk,
-            ":".join(["$(rlocationpath %s)" % f for f in [
-                "//blocks/voltage_divider:%s_%s_parameters" % (variant, pdk),
-                "//blocks/voltage_divider:%s_%s_parameters.binpb" % (variant, pdk),
-                "//blocks/voltage_divider:%s_%s_schematic_circuit.binpb" % (variant, pdk),
-                "//ledare/pdk:%s_descriptor_binpb" % pdk,
-            ]]),
-        )
-        for variant, pdk in _DIVIDER_PROCEDURAL_VARIANTS
-    ],
-    data = [
-        "procedural/voltage_divider_procedural_layout.star",
-        ":voltage_divider_code_descriptors",
-        "//ledare/layout/procedural:script_layout",
-    ] + [
-        "//blocks/voltage_divider:%s_%s_%s" % (variant, pdk, output)
-        for variant, pdk in _DIVIDER_PROCEDURAL_VARIANTS
-        for output in ("parameters", "parameters.binpb", "schematic_circuit.binpb")
-    ] + ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in _PDKS],
-    deps = [
-        "//blocks/voltage_divider",
-        "//blocks/voltage_divider:voltage_divider_py_pb2",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:graph_py_pb2",
-        "//ledare/layout/stick/expansion:expansion_py_pb2",
-        "@rules_python//python/runfiles",
-    ],
-)
-
 # The double tail's construction as a procedural layout
 # (procedural/double_tail_procedural_layout.star, which holds the
 # proposal's excerpts as they stand there) run through the layout host at
@@ -732,9 +678,7 @@ py_library(
         "//blocks/strongarm:strongarm_four_tracks_parameters",
         "//blocks/strongarm:strongarm_parameters",
         "//blocks/voltage_divider",
-        "//blocks/voltage_divider:voltage_divider_authored_parameters",
         "//blocks/voltage_divider:voltage_divider_parameters",
-        "//blocks/voltage_divider:voltage_divider_units2_2_authored_parameters",
         "//blocks/voltage_divider:voltage_divider_units2_2_parameters",
         "//ledare/layout",
         "//ledare/layout/routing",
@@ -1932,9 +1876,7 @@ _STICK_VARIANTS = {
     ],
     "voltage_divider": [
         "voltage_divider",
-        "voltage_divider_authored",
         "voltage_divider_units2_2",
-        "voltage_divider_units2_2_authored",
     ],
 }
 
@@ -2188,9 +2130,7 @@ py_test(
         "//blocks/strongarm:strongarm_four_tracks_parameters",
         "//blocks/strongarm:strongarm_parameters",
         "//blocks/voltage_divider",
-        "//blocks/voltage_divider:voltage_divider_authored_parameters",
         "//blocks/voltage_divider:voltage_divider_parameters",
-        "//blocks/voltage_divider:voltage_divider_units2_2_authored_parameters",
         "//blocks/voltage_divider:voltage_divider_units2_2_parameters",
         "//ledare/layout",
         "//ledare/layout/rows:declared",
@@ -2952,7 +2892,7 @@ py_test(
     ],
 )
 
-# The search end to end on the voltage divider's eight declared variants,
+# The search end to end on the voltage divider's four declared variants,
 # its draws one at a time, as a test uses one CPU: its diagram has no
 # tracks, so the search draws each variant strictly and proposes nothing,
 # and `--apply` leaves the diagram's copy as it was

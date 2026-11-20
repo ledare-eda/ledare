@@ -13,9 +13,9 @@ message VoltageDividerParameters {
   // the output and ground. The division ratio is bottom / (top + bottom).
   // The layout's pictures are drawn for two top units and one bottom unit,
   // the parameter files', and two and two, `voltage_divider_units2_2`'s, as
-  // a picture names each unit; it refuses other counts by name, but for its
-  // authored construction (`routing`), which draws any. At least one each:
-  // the schematic would read 0 as one, another circuit.
+  // a picture names each unit; it refuses other counts by name, and
+  // voltage_divider_procedural's procedural layout draws any. At least one
+  // each: the schematic would read 0 as one, another circuit.
   int32 top_units = 2 [
     features.field_presence = LEGACY_REQUIRED,
     (ledare.at_least) = 1
@@ -28,27 +28,15 @@ message VoltageDividerParameters {
   // divider's current (width(...) in its pictures): on gf180mcuD every net
   // of the chain, on sky130A, whose joints between units are m1, the
   // straps, out's column and the rail's feed. Unset, each layer's least
-  // width; set, more than 0. The authored construction (`routing`) draws
-  // its m2 chain on gf180mcuD at this width, and its m1 wires at the least
-  // width, whatever this states.
+  // width; set, more than 0. voltage_divider_procedural's procedural
+  // layout draws its m2 chain on gf180mcuD at this width, and its m1 wires
+  // at the least width, whatever this states.
   ledare.Length wire_width = 4;
-
-  // How the layout joins the units (voltage_divider_layout.py). It changes
-  // the layout but not the circuit, whose hash names the cell.
-  enum Routing {
-    // From a picture of the chain, on each PDK: the block's layout.
-    PICTURES = 0;
-    // By the authored construction (voltage_divider_authored_layout.py),
-    // on m1 on sky130A, its pins at the units' heads, and on m2 from two
-    // landings on each head on gf180mcuD: the authored routing API's small
-    // example on the terminals of a row of resistors, the pictures' row,
-    // which the variants voltage_divider_authored and
-    // voltage_divider_units2_2_authored keep checked (decisions/blocks.md,
-    // "The voltage divider's layout is its picture, ...").
-    AUTHORED = 1;
-  }
-  Routing routing = 5;
-
+  // `routing`, which chose the authored construction, went when the
+  // construction became a block of its own, voltage_divider_procedural
+  // (proposals/stick_blocks.md, Decided, 8).
+  reserved 5;
+  reserved routing;
   // The nets whose connections keep one cut where the layout would draw
   // two, with why, which the layout generator states before it draws
   // (ledare.SingleCuts): each variant states what it needs.

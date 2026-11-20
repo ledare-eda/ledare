@@ -4,12 +4,13 @@ The layout, `voltage_divider_layout`, places the unit resistors in one row of
 resistors and routes them from a routing picture of their chain on each PDK,
 every port's pin on M3, which a parent's `connect` joins
 ([README](../README.md#layout)). The authored construction, in
-`voltage_divider_authored_layout.py`, was the layout until then and stays beside
-it as Ledare's example of authored routing on passive terminals, which the
-layout draws where the parameters choose it (`routing: AUTHORED`); its results
-when it was the layout are below. Schematic parameters and spec limits are the
-block's. The spec's current results at the parameter files' sizes, on both PDKs
-before and after layout, are in its qualification table, which
+`voltage_divider_authored_layout.py`, was the layout until then, and its
+construction is the layout of a block of its own, `voltage_divider_procedural`,
+a procedural layout since, `voltage_divider_procedural_layout.star`, which draws
+its cells byte for byte; its results when it was the layout are below. Schematic
+parameters and spec limits are the block's. The spec's current results at the
+parameter files' sizes, on both PDKs before and after layout, are in its
+qualification table, which
 `bazel run //blocks/voltage_divider:voltage_divider_qualification_table`
 renders.
 
@@ -27,10 +28,10 @@ at most the 100 uA per um of its width that SKY130 prefers, a guideline
 two are the qualified variants. `voltage_divider_layout_test` checks at both
 sizes that every unit is drawn once, that every pin is on M3 where the pictures
 export it, that a parent's `connect` joins each, and that another chain is
-refused by name. The variants `voltage_divider_authored` and
-`voltage_divider_units2_2_authored` run the whole suite on the authored
-construction at both sizes, and `voltage_divider_authored_layout_test` checks
-where it puts its pins, which of them a parent's `connect` joins, and that a leg
+refused by name. `voltage_divider_procedural` and its variant
+`voltage_divider_units2_2_procedural` run the whole suite on the procedural
+layout at both sizes, and `voltage_divider_procedural_layout_test` checks where
+it puts its pins, which of them a parent's `connect` joins, and that a leg
 without units is refused by name.
 
 The other points below are sweep points, which no target declares and
@@ -56,23 +57,23 @@ samples, total resistance and area) before and after extraction, with DRC, LVS
 and the electromigration check.
 
 The authored construction's figures beside the pictures', in "Nominal
-measurements" below and the README's "Layout", come from the same sweeps of
-`<pdk>_authored.txtpb`, the two qualified variants on each PDK, using its
-variant's sweep target:
+measurements" below and the README's "Layout", which its procedural layout's
+cells keep, come from the same sweeps of `<pdk>_procedural.txtpb`, the two
+qualified variants on each PDK, using `voltage_divider_procedural`'s sweep
+target:
 
 ```sh
 for pdk in gf180mcuD sky130A; do
-  timeout -k 60 -s INT 1800 bazel run //blocks/voltage_divider:voltage_divider_authored_sweep -- \
-    blocks/voltage_divider/qualification/${pdk}_authored.txtpb \
-    --out scratch/divider_qualification/${pdk}_authored
+  timeout -k 60 -s INT 1800 bazel run //blocks/voltage_divider:voltage_divider_procedural_sweep -- \
+    blocks/voltage_divider/qualification/${pdk}_procedural.txtpb \
+    --out scratch/divider_qualification/${pdk}_procedural
 done
 ```
 
-The variant's parameters select `routing: AUTHORED`. The 2026-11-02 refresh ran
-all five spec tests, including the 64-sample spread, and the physical checks on
-both constructions and both PDKs. It also regenerated the spec and sign-off
-tables, then in the source tree, and read the shape counts from the committed
-goldens. Render each sweep point's datasheet with the tool in
+The 2026-11-02 refresh ran all five spec tests, including the 64-sample spread,
+and the physical checks on both constructions and both PDKs. It also regenerated
+the spec and sign-off tables, then in the source tree, and read the shape counts
+from the committed goldens. Render each sweep point's datasheet with the tool in
 writing_a_block.md, "Qualification tables", for example:
 
 ```sh
@@ -81,9 +82,9 @@ timeout -k 60 -s INT 1800 bazel run //ledare/spec:datasheet -- \
   scratch/divider_qualification/{gf180mcuD,sky130A}/report.txtpb
 ```
 
-Use `units2_2` for the other chain, and the `_authored` reports for the authored
-construction. To refresh area alone after a change that can move no other
-measurement, append `--tests=test_area` to the sweep command.
+Use `units2_2` for the other chain, and the `_procedural` reports for the
+authored construction. To refresh area alone after a change that can move no
+other measurement, append `--tests=test_area` to the sweep command.
 
 ## Construction and interface
 

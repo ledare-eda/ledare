@@ -41,49 +41,48 @@ both fixes (a layout for the child, or none for the parent), for one without. A
 layout's routing pictures are in its layout's file. A block that keeps another
 layout, its circuit drawn another way, keeps it as a technique that its layout's
 parameters choose, an enum (the StrongARM's `output_crossing`, the double tail's
-and the voltage divider's `routing`), which a sweep can vary, and checks it as a
-`ledare_variant` that chooses it, whose whole suite runs, as "A block at other
-sizes, or for another use, is a variant of it; ..." (schematics.md) takes a
-layout that the block's layout generator draws. Its layout generator is one,
-`<block>_layout.py`, which holds the pictures of each technique, as they belong
-to the layout that draws them; a construction in Python long enough to read
-better apart is in a file of its own, `<block>_<name>_layout.py` (the double
-tail's and the divider's authored constructions), which the layout imports and
-which imports nothing of the layout's, as the layout gives it what it places. A
-variant may leave its spec's Monte Carlo and gradients unsimulated, which marks
-it unfinished (specs.md, "A target may leave its spec's tests of Monte Carlo
-samples ..."), and state its own schedule (`simulations`). The tests are a file
-per layout file, the alternative's beside the default's where they are written
-against them, as the StrongARM's are. The tests of Ledare on a block's pictures
-are in `framework_tests` (below), where each layout file with pictures has its
-own `assert_edits_keep_routing` call, as the check asks that every picture of
-one module be used (pictures.md, "Reading and editing"). A variant of its
-parameters that the block qualifies is a `ledare_block` with `parameters` that
-runs the whole spec, as the current mirror's are, and a sweep explores the rest.
-Another module needs a reason that these files can't meet. A layout that a
-better one replaces goes, with its comparisons: git keeps them. The blocks are
-examples of the API as well as its tests, and a new block copies their shape.
-*Rejected:* a picture module beside the layout, which splits one layout over two
-files and belongs to no layout; layout cases and check tests of a block's own,
-which a variant with the spec replaces; another layout that a block keeps
-checked by tests of its own, `layout_golden_test` given its generator,
-`layout_matching_test`, DRC and LVS tests in the block's package and, in !311,
-`layout_signoff_test`, as it was (each check was added one at a time, so the
-sign-off checks' was missing until !311, each drew the layout again, four times,
-and the checks that a variant gets, the electromigration test and the spec after
-layout among them, found what those didn't: the divider's construction over
-GF180MCU's limits, the four tracks over the block's ceiling on the clock's
-coupling; the user, 2026-10-31: "I see those alternative layouts as legit blocks
-still, it's strange to introduce alternative APIs for them"); a `ledare_block`
-of its own for each (a layout generator of its own, the use's requirements
-written again, and a technique that no sweep of the block can choose); a layout
-generator per alternative, named by a variant (a variant runs its block's layout
-generator, which is what keeps it the block's); keeping a replaced layout to
-compare against; requiring a layout, as !171 did of a variant's block (work
-before layout is useful); a parent with a layout that draws a child without one
-itself, or leaves the error to its matching test (the cell would be one that no
-test of the child's draws, and the matching test's "place it as a child's target
-draws it" points at another fix).
+`routing`), which a sweep can vary, and checks it as a `ledare_variant` that
+chooses it, whose whole suite runs, as "A block at other sizes, or for another
+use, is a variant of it; ..." (schematics.md) takes a layout that the block's
+layout generator draws. Its layout generator is one, `<block>_layout.py`, which
+holds the pictures of each technique, as they belong to the layout that draws
+them; a construction in Python long enough to read better apart is in a file of
+its own, `<block>_<name>_layout.py` (the double tail's authored construction),
+which the layout imports and which imports nothing of the layout's, as the
+layout gives it what it places. A variant may leave its spec's Monte Carlo and
+gradients unsimulated, which marks it unfinished (specs.md, "A target may leave
+its spec's tests of Monte Carlo samples ..."), and state its own schedule
+(`simulations`). The tests are a file per layout file, the alternative's beside
+the default's where they are written against them, as the StrongARM's are. The
+tests of Ledare on a block's pictures are in `framework_tests` (below), where
+each layout file with pictures has its own `assert_edits_keep_routing` call, as
+the check asks that every picture of one module be used (pictures.md, "Reading
+and editing"). A variant of its parameters that the block qualifies is a
+`ledare_block` with `parameters` that runs the whole spec, as the current
+mirror's are, and a sweep explores the rest. Another module needs a reason that
+these files can't meet. A layout that a better one replaces goes, with its
+comparisons: git keeps them. The blocks are examples of the API as well as its
+tests, and a new block copies their shape. *Rejected:* a picture module beside
+the layout, which splits one layout over two files and belongs to no layout;
+layout cases and check tests of a block's own, which a variant with the spec
+replaces; another layout that a block keeps checked by tests of its own,
+`layout_golden_test` given its generator, `layout_matching_test`, DRC and LVS
+tests in the block's package and, in !311, `layout_signoff_test`, as it was
+(each check was added one at a time, so the sign-off checks' was missing until
+!311, each drew the layout again, four times, and the checks that a variant
+gets, the electromigration test and the spec after layout among them, found what
+those didn't: the divider's construction over GF180MCU's limits, the four tracks
+over the block's ceiling on the clock's coupling; the user, 2026-10-31: "I see
+those alternative layouts as legit blocks still, it's strange to introduce
+alternative APIs for them"); a `ledare_block` of its own for each (a layout
+generator of its own, the use's requirements written again, and a technique that
+no sweep of the block can choose); a layout generator per alternative, named by
+a variant (a variant runs its block's layout generator, which is what keeps it
+the block's); keeping a replaced layout to compare against; requiring a layout,
+as !171 did of a variant's block (work before layout is useful); a parent with a
+layout that draws a child without one itself, or leaves the error to its
+matching test (the cell would be one that no test of the child's draws, and the
+matching test's "place it as a child's target draws it" points at another fix).
 
 **A block's default layout is a routing picture wherever pictures can draw it;
 authored routing is a complement, kept as examples, and a procedural layout the
@@ -95,24 +94,25 @@ show where it isn't, as gaps for it to close (proposals/routing_pictures.md). A
 picture is also a layout that its reader can see, and the edit tools and explain
 read it. Authored routing, the `Design` calls that pictures expand into, is a
 complement for what pictures can't state, and two blocks keep constructions of
-it as examples of the API: the double tail, beside its picture, for complex
-routes that depend on the parameters, and the voltage divider, beside its
-pictures, small, on the terminals of a row of resistors. A block that pictures
-can't draw yet keeps the layout that it has; once they can, a picture becomes
-its default. As diagrams replace the pictures, the complement where a diagram
-can't state a construction is a procedural layout, a script that builds the same
-IR by a program (authored_routing.md, "Procedural layouts"), which the two
-examples become at their ports, each a block of its own
-(proposals/procedural_layouts.md, steps 5 and 6), and stay Python's until then.
-*Rejected:* authored constructions as the defaults wherever they already pass
-(the language would be proven only on the blocks that happened to be ported, and
-the same routing takes many more lines that neither the edit tools nor explain
-read: the double tail's some 450 against three pictures of 26 lines, the mirror
-bank's some 300 against a picture of 37); one style per block (no block would
-show a route that a picture can't state beside the picture that draws the rest,
-and the double tail's example would go); more authored examples than these two
-(another would be a second construction of what a picture draws, kept and
-checked beside it, showing nothing of the API that these two don't).
+it as examples: the double tail, beside its picture, for complex routes that
+depend on the parameters, and the voltage divider, small, on the terminals of a
+row of resistors. A block that pictures can't draw yet keeps the layout that it
+has; once they can, a picture becomes its default. As diagrams replace the
+pictures, the complement where a diagram can't state a construction is a
+procedural layout, a script that builds the same IR by a program
+(authored_routing.md, "Procedural layouts"), which the two examples become at
+their ports, each a block of its own (proposals/procedural_layouts.md, steps 5
+and 6): the divider's is `voltage_divider_procedural`, drawn from its script
+(step 5b), and the double tail's stays Python's until its port. *Rejected:*
+authored constructions as the defaults wherever they already pass (the language
+would be proven only on the blocks that happened to be ported, and the same
+routing takes many more lines that neither the edit tools nor explain read: the
+double tail's some 450 against three pictures of 26 lines, the mirror bank's
+some 300 against a picture of 37); one style per block (no block would show a
+route that a picture can't state beside the picture that draws the rest, and the
+double tail's example would go); more authored examples than these two (another
+would be a second construction of what a picture draws, kept and checked beside
+it, showing nothing of the API that these two don't).
 
 **Every use of a block depends on a declared target, whose whole suite runs at
 that use's parameters and requirements.** A use is an instance of a block in
@@ -2936,58 +2936,69 @@ metal alone (a unit's wire would cross the other nets' tracks).
 ## Voltage divider
 
 **The voltage divider's layout is its picture, a picture of each chain that its
-targets declare; its authored construction stays beside it, the small example of
-authored routing on passive terminals.** `voltage_divider_layout.py` places the
-units in one row of resistors (`place_rows`) and routes them from a picture of
-their chain on each PDK ("On GF180MCU, each head that the divider's chain leaves
-is left by two landings, ...", and the two entries after it), `UNITS2_1_*` for
-the parameter files' 2 + 1 units and `UNITS2_2_*` for
-`voltage_divider_units2_2`'s 2 + 2, which is the other side of the one choice of
-both layouts that depends on the parameters, which units turn over (`turned`):
-the last unit upright for every chain length, the first turned over when the
-chain is even. A picture names each unit by the schematic's name, so each draws
-one chain, and the layout refuses another by name before placement: it draws the
-chains that its targets' whole suites qualify, and another, as a variant at
-another chain would need, takes a picture of its own, stated in the block,
-rather than a drawing that no target checks, or the authored construction
-(`routing: AUTHORED`), which draws any chain, as the error says. The user
-accepted this restriction (!213); a general means of varying a picture's counts,
-a picture-editing tool that the user has deferred and whose design is to
-reconcile with the pictures' being constants, is to lift it
-(proposals/framework_feedback.md, "A picture can't be edited structurally,
-..."). `voltage_divider_authored_layout.py` places the units in the pictures'
-row of resistors (`place_rows`, as `place_divider` does), joins them with the
-routing API, its pins on the row's terminals (`chain.R0.a`, `chain.rail`), and
-lowers its graph on the row's pins and objects, as the drawing step lowers a
-diagram's, so that a procedural layout, which places rows only through
-`place_rows`, writes the same graph (proposals/procedural_layouts.md, step 5a);
-it draws a chain of any length: the layout draws it where the parameters choose
-it (`routing: AUTHORED`), as the variants `voltage_divider_authored` and
-`voltage_divider_units2_2_authored` do at both targets' chains, whose whole
-suites check it (their spec has no gradients, and its Monte Carlo test takes
-eight sessions of an operating point on each PDK before layout and eight after),
-and a sweep's variants may. Its matching test measures the units' group, which
-falls short as the block's does, and its symmetry test compares the units'
-drops, as the block's does. On GF180MCU it runs the chain as the pictures do,
-each head left by two landings and the chain on `m2` ("On GF180MCU, each head
-that the divider's chain leaves is left by two landings, ..."), as its `m1` at
-the least width carried 1.66 of the limit at 2 + 1 there, which its
-electromigration test, which its own tests lacked, found. *Rejected:* a picture
-generated from the parameters (a block's pictures are module constants, which
-the edit tools, the formatter, explain and the picture test read, and a
-generator of them would be the authored construction again in another form); a
-picture for every chain that the qualification sweep visited (1 + 1, 1 + 2, 3 +
-1, 4 + 3), each another picture to draw, test and keep for sizes that no target
-uses; a parameter naming the picture (it would restate the chain that
-`top_units` and `bottom_units` give, and could disagree with them); dropping
-`voltage_divider_units2_2` (no target would take the even side of the turning);
-keeping the authored construction the default ("A block's default layout is a
-routing picture wherever pictures can draw it, ..."); replacing it with the
-picture (no block would show authored routing on passive terminals); its units
-drawn by `Layout.resistors`, at the origin, as it first drew them (a passive
-drawn directly, which a procedural layout can't draw; on the row the cells keep
-their areas, centred on the axis, and on SKY130 the terminals are the row's, as
-large as a via's pad, a drawing change that the user accepted, decision 11 of
+targets declare; its authored construction is a block of its own,
+`voltage_divider_procedural`, whose layout is a procedural layout, the small
+example of a script's routing on passive terminals.**
+`voltage_divider_layout.py` places the units in one row of resistors
+(`place_rows`) and routes them from a picture of their chain on each PDK ("On
+GF180MCU, each head that the divider's chain leaves is left by two landings,
+...", and the two entries after it), `UNITS2_1_*` for the parameter files' 2 + 1
+units and `UNITS2_2_*` for `voltage_divider_units2_2`'s 2 + 2, which is the
+other side of the one choice of both layouts that depends on the parameters,
+which units turn over (`turned`): the last unit upright for every chain length,
+the first turned over when the chain is even. A picture names each unit by the
+schematic's name, so each draws one chain, and the layout refuses another by
+name before placement: it draws the chains that its targets' whole suites
+qualify, and another, as a variant at another chain would need, takes a picture
+of its own, stated in the block, rather than a drawing that no target checks, or
+`voltage_divider_procedural`, whose procedural layout draws any chain, as the
+error says. The user accepted this restriction (!213); a general means of
+varying a picture's counts, a picture-editing tool that the user has deferred
+and whose design is to reconcile with the pictures' being constants, is to lift
+it (proposals/framework_feedback.md, "A picture can't be edited structurally,
+..."). `voltage_divider_procedural_layout.star` places the units in the
+pictures' row of resistors (`place_rows`, as `place_divider` does), joins them
+on the row's terminals (`chain.R0.a`, `chain.rail`), and writes the routing IR,
+which the framework's drawing step lowers on the row's pins and objects, with no
+Python of the block's (proposals/procedural_layouts.md, step 5b); it draws a
+chain of any length. The authored construction in Python that it replaced,
+`voltage_divider_authored_layout.py`, which writes the same graph since it
+placed its units on the row (step 5a), is the block's test code (`testonly`),
+whose parity test holds the script's graph, rows and statements to it byte for
+byte until `Design` goes (step 8). The script is the layout of a block of its
+own, `voltage_divider_procedural`, with its variant
+`voltage_divider_units2_2_procedural` at the even chain, over the divider's
+schematic, spec and parameters' message, whose files its BUILD names rather than
+copies, as the low-offset OTA names the OTA's, its parameters the divider's with
+no single cuts merged over them (proposals/stick_blocks.md, Decided, 8: an
+authored construction is a block of its own beside the block drawn from its
+diagram, never a variant of it); the parameter `routing`, which chose it in the
+divider's variants `voltage_divider_authored` and
+`voltage_divider_units2_2_authored`, went with them. Their whole suites check it
+(their spec has no gradients, and its Monte Carlo test takes eight sessions of
+an operating point on each PDK before layout and eight after), and a sweep's
+variants may. Its matching test measures the units' group, which falls short as
+the block's does, and its symmetry test compares the units' drops, as the
+block's does. On GF180MCU it runs the chain as the pictures do, each head left
+by two landings and the chain on `m2` ("On GF180MCU, each head that the
+divider's chain leaves is left by two landings, ..."), as its `m1` at the least
+width carried 1.66 of the limit at 2 + 1 there, which its electromigration test,
+which its own tests lacked, found. *Rejected:* a picture generated from the
+parameters (a block's pictures are module constants, which the edit tools, the
+formatter, explain and the picture test read, and a generator of them would be
+the authored construction again in another form); a picture for every chain that
+the qualification sweep visited (1 + 1, 1 + 2, 3 + 1, 4 + 3), each another
+picture to draw, test and keep for sizes that no target uses; a parameter naming
+the picture (it would restate the chain that `top_units` and `bottom_units`
+give, and could disagree with them); dropping `voltage_divider_units2_2` (no
+target would take the even side of the turning); keeping the authored
+construction the default ("A block's default layout is a routing picture
+wherever pictures can draw it, ..."); replacing it with the picture (no block
+would show authored routing on passive terminals); its units drawn by
+`Layout.resistors`, at the origin, as it first drew them (a passive drawn
+directly, which a procedural layout can't draw; on the row the cells keep their
+areas, centred on the axis, and on SKY130 the terminals are the row's, as large
+as a via's pad, a drawing change that the user accepted, decision 11 of
 proposals/procedural_layouts.md); a path around the row for even chains, which
 would need an order and a detour where turning the units differently needs
 neither; the research program's restriction to odd chains; a notation that names

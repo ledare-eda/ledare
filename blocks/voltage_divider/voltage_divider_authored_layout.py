@@ -1,17 +1,19 @@
 """The voltage divider's authored construction: its unit resistors joined
-with the authored routing API (`ledare.layout.routing`; routing.md)
-rather than from a picture.
+with the authored routing API (`ledare.layout.routing`; routing.md),
+`voltage_divider_procedural`'s layout until its procedural layout
+(voltage_divider_procedural_layout.star) took its place (proposals/
+procedural_layouts.md, step 5b). Test code now (`testonly`): the parity
+test (voltage_divider_procedural_parity_test.py) holds the script's graph,
+rows and statements to what this Python gives, byte for byte, until
+`Design` goes (step 8), which deletes it. No block's layout draws it.
 
-The block keeps it beside its pictures, though they are its layout, as
-Ledare's small example of authored routing on a row of resistors, beside
-the double tail's on transistor rows (decisions/blocks.md, "The voltage
-divider's layout is its picture, ..."). It shows:
+It shows:
 
-* `place_rows` of one row of resistors, `chain`, as the pictures place the
-  units (`place_divider`, in voltage_divider_layout.py): the matched units
-  side by side in the order of the chain, each turned over or not as
-  `flipped` says, above a substrate tap, whose pins (`NativeRows.pins`)
-  are each placed terminal's window, named by the row's names:
+* `place_rows` of one row of resistors, `chain`, as the voltage divider's
+  layout places the units: the matched units side by side in the order
+  of the chain, each turned over or not as `flipped` says, above a
+  substrate tap, whose pins (`NativeRows.pins`) are each placed
+  terminal's window, named by the row's names:
   `chain.R0.a`, `chain.R0.b`, ... on m1, and `chain.rail`, the tap's m1
   rail;
 * a `Design` with a `pin` for each placed terminal, named by its unit's
@@ -46,27 +48,18 @@ divider's layout is its picture, ..."). It shows:
   drawing nothing: the layout draws what it returns (`layout.apply`). It
   chooses no layer, detour or topology: those are the construction's.
 
-Its one choice that depends on the parameters is the pictures' too, which
-units turn over (`turned`, in voltage_divider_layout.py, which gives it the
-units and those turned): the last unit is upright for every chain length,
-and an even chain turns the first unit over, so that every wire, the
-ground return down to the rail among them, is straight at every size. The
-PDK chooses the layer of its chain, as the pictures', one for each PDK,
-do.
-Unlike the pictures, each drawn for one chain, it draws a chain of any
-length.
+Its one choice that depends on the parameters is the voltage divider's
+layout's too, which units turn over (`turned`, in voltage_divider_layout.py):
+the last unit is upright for every chain length, and an even chain turns
+the first unit over, so that every wire, the ground return down to the
+rail among them, is straight at every size. The PDK chooses the layer of
+its chain, as the pictures', one for each PDK, do. Unlike the pictures,
+each drawn for one chain, it draws a chain of any length.
 
-Its graph is the one that the divider's procedural layout is to write,
-call for call (proposals/procedural_layouts.md, "The format"), but for the
+Its graph is the one that the divider's procedural layout writes, call
+for call (proposals/procedural_layouts.md, "The format"), but for the
 names that no message holds: the routing's, the exports' and the orders'
 groups'.
-
-The block's layout draws it where the parameters choose it (`routing:
-AUTHORED`), as the variants voltage_divider_authored and
-voltage_divider_units2_2_authored do, at the parameter files' chain and at
-voltage_divider_units2_2's, an even one, the other side of its one choice:
-their whole suites check it, and :voltage_divider_authored_layout_test
-checks where it puts the pins, and which of them a parent's connect joins.
 """
 
 from __future__ import annotations
@@ -74,9 +67,11 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from blocks.voltage_divider.voltage_divider import voltage_divider
+from blocks.voltage_divider.voltage_divider_layout import turned, units
 from blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
 from ledare import units as lengths
-from ledare.layout.layout import Layout, LayoutError, NativeRows, resistors
+from ledare.layout.layout import Layout, LayoutError, NativeRows, layout, resistors
 from ledare.layout.routing import (
     Design,
     DrawnGraph,
@@ -253,3 +248,22 @@ def _head(d: Design, head: str, width: int) -> tuple[Via, Via, Wire]:
         f"{head}.bridge", left, right, layer="m2", direction="right", width=width
     )
     return left, right, bridge
+
+
+def draw_authored(p: VoltageDividerParameters, layout: Layout) -> DividerRouting:
+    """Place the units and join them by the authored construction, turned
+    so that each meets the next at the end they share (`turned`): on
+    sky130A on m1, its pins at the units' heads; on gf180mcuD on m2 from two
+    landings on each head, the output's and the ground's pins on m2."""
+    names = units(p)
+    return route_authored(p, layout, names, turned(names))
+
+
+@layout(schematic=voltage_divider)
+def voltage_divider_authored_layout(
+    p: VoltageDividerParameters, layout: Layout
+) -> None:
+    """The units in one row, joined by the authored construction
+    (`draw_authored`): `voltage_divider_procedural`'s layout as it was
+    before its port, which its action drew, and the parity test draws."""
+    draw_authored(p, layout)

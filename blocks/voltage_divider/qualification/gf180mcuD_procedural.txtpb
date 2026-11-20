@@ -1,7 +1,7 @@
 # proto-file: ledare/sweep/sweep.proto
 # proto-message: ledare.Sweep
-# The authored construction at both qualified chains' GF180MCU sizes.
-# Run with voltage_divider_authored_sweep, whose parameters select it.
+# voltage_divider_procedural's procedural layout, at both
+# qualified chains' GF180MCU sizes. Run with voltage_divider_procedural_sweep.
 pdk: "gf180mcuD"
 variants { name: "base" }
 variants { name: "units2_2" parameters: "top_units: 2 bottom_units: 2" }

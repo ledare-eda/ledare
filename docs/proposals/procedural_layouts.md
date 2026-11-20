@@ -1,6 +1,6 @@
 # Proposal: procedural layouts in Starlark
 
-Status: proposed, decided; steps 1, 2, 3, 4, 5a and 7 are built: what the hosts
+Status: proposed, decided; steps 1, 2, 3, 4, 5 and 7 are built: what the hosts
 share, the crate `procedural_host` (ledare/procedural/), on which the
 schematic's host runs; the rows' request and pairs' check in Rust, the crate
 `rows_inputs` (ledare/layout/rows/inputs.rs), which rows/inputs.py calls;
@@ -20,10 +20,11 @@ and the reference `script:`, the fixture block
 `//ledare/tests/script_layout_test:drawn`, the decisions' section "Procedural
 layouts" and the guide, docs/procedural_layouts.md
 ([As built (4)](#as-built-4)); the voltage divider's authored construction on a
-row of resistors, in Python, its graph the worked script's
-([The ports in detail](#the-ports-in-detail)); and Ledare's tests off `Design`
-([Ledare's tests](#ledares-tests), As built (7)). The user settled every
-question that the proposal left open on 2026-11-19, as
+row of resistors, in Python, its graph the worked script's, and its port, a
+block of its own, `voltage_divider_procedural`, drawn from the script
+([The ports in detail](#the-ports-in-detail), As built (5b)); and Ledare's tests
+off `Design` ([Ledare's tests](#ledares-tests), As built (7)). The user settled
+every question that the proposal left open on 2026-11-19, as
 [The user's decisions](#the-users-decisions) records, each with its reason.
 
 ## Why
@@ -1722,8 +1723,8 @@ outputs hold no reading but the rows' declarations.
   order.
 - **5b, the port.** `voltage_divider_procedural`, a block of its own over the
   divider's schematic, spec and parameters' message, its schematic the divider's
-  generated module's generator (`voltage_divider:voltage_divider`), as the
-  low-offset OTA's is the OTA's generator, and its variant
+  file, `voltage_divider.star`, whose generated module the two blocks share, as
+  the low-offset OTA names the OTA's `ota.schi`, and its variant
   `voltage_divider_units2_2_procedural`; their layout is
   `voltage_divider_procedural_layout.star`; `routing` goes from the parameters'
   message, with `draw_authored`. `voltage_divider_authored_layout.py` moves to
@@ -1731,6 +1732,38 @@ outputs hold no reading but the rows' declarations.
   graph to it until step 8. Where stick_blocks.md's port of the divider came
   first and split the block, with the authored construction on `layout_py`, 5b
   makes that block's layout the script, and takes the name above.
+
+As built (5b):
+
+- **The split came first, from the Stick thread,** and 5b built on it: the block
+  and its variant in the divider's package, their BUILD naming the divider's
+  schematic file, spec, parameters' message, files and requirements, `routing`
+  reserved; 5b made their `layout` the script and dropped their `layout_py`. The
+  helpers that the pictures' layout shares with the Python, `units` and
+  `turned`, went back to voltage_divider_layout.py, so that the block's layout
+  imports no test code.
+- **The parity test reads the block's own actions' outputs,**
+  `voltage_divider_procedural_parity_test` in the block's package (where a test
+  of a block goes), not a run of the host of its own, as
+  `voltage_divider_procedural_test` in framework_tests did, which it replaces:
+  the graph that `LedareScriptLayout` wrote, byte for byte, against the
+  Python's, drawn by its testonly layout generator as its action drew it, the
+  graph and the snapshot that it handed `lower` taken there; the rows'
+  declarations but for their sources, which are the script's lines; the rows'
+  and the script's statements, against those that the Python had stated when it
+  lowered, in their order; and the rows placed, byte for byte. Its reading of
+  the `Expanded` needs Stick's `expansion_py_pb2`, which admits the divider's
+  package for it until step 8.
+- **The block's layout test draws the script, through `ScriptLayout`,** in its
+  process: its pins' places, on sky130A each the whole of its segment as the
+  lowering drew it, by the script's names (`DrawnGraph.shapes`, which the test
+  keeps by wrapping the drawing step's `apply_lowering`, as the Python's test
+  read them from its own lowering); a parent's `connect` of each; and a leg
+  without units refused at the script's `fail`, its line named.
+- **The lowering's request corpus (framework_tests' lowering_requests.py) lists
+  the block no longer,** as it lists none of the diagram blocks: its graph is
+  written as a message already, which the corpus's round trips test; its count
+  of layouts goes from 26 to 22.
 
 ### The double tail
 
@@ -1936,8 +1969,10 @@ the pictures.
   authoring.py lives on in the pictures' package, private, after step 8, and
   goes only at that step (the user's decision 10).
 - **A block's schematic shared.** The split blocks name their sibling's
-  schematic generator, the divider's a generated module's, which no block does
-  today; if a check refuses it, 5b settles it, a variant's way or an attribute.
+  schematic. Settled at 5b: the divider's procedural block names the divider's
+  file, `schematic = "voltage_divider.star"`, as two blocks of one package may
+  (schematic_format.md, "The BUILD"), and the low-offset OTA does, so no check
+  refused it.
 - **The rename's reach,** above.
 
 ## What it changes of the decisions

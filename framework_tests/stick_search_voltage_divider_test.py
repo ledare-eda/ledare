@@ -1,9 +1,9 @@
 """The search for a better track order end to end (stick_search.py, and
 //ledare/layout/stick/search's `stick_search`), on the voltage divider,
-whose eight declared variants draw quickest: its diagram has no tracks, so
-the search draws it strictly in every variant, frees nothing, finds no
-candidate and proposes nothing; for gf180mcuD, its four variants there
-count, which the table says; and `--apply`, on a copy of the diagram, has
+whose four declared variants, two on each PDK, draw quickest: its diagram
+has no tracks, so the search draws it strictly in every variant, frees
+nothing, finds no candidate and proposes nothing; for gf180mcuD, its two
+variants there count, which the table says; and `--apply`, on a copy of the diagram, has
 nothing to write, so the copy keeps its text. And a run that the search
 refuses writes nothing, its text report from an earlier run's neither,
 through a link to the diagram or otherwise. It runs the runner as the
@@ -68,7 +68,7 @@ class SearchTest(unittest.TestCase):
         self.assertEqual(report.block, "voltage_divider")
         self.assertEqual(report.counted_pdk, "gf180mcuD")
         self.assertIn("not an optimum across the variants", report.heuristic)
-        self.assertEqual(len(report.strict), 8)
+        self.assertEqual(len(report.strict), 4)
         self.assertTrue(all(r.passed for r in report.strict), report.strict)
         self.assertEqual(list(report.freed), [])
         self.assertEqual(list(report.candidates), [])
