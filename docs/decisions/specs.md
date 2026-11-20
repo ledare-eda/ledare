@@ -3303,14 +3303,14 @@ block's choices; the coefficients of its estimates of a finger's stress, by
 cell, which what ngspice read back is held to; what the check's report records
 that only Python makes of the block; and the figures beside its messages that a
 spec's expressions read, its layout's area and width and the gradients that
-every spec assumes.** It builds the block through ledare/spec/runner.py's
-helpers, `with_places` and `with_stress`, so that it is the block that the
-Python check simulates, and records through them what its netlist rests on, the
-estimates of a finger's stress that its fingers take, and whether its generator
-is deterministic and its extracted fingers can be placed (`determinism_case`,
-`places_case`; and `record_resting` and `record_stressed`, which read a spec's
-block and PDK alone, so it gives them a stand-in of those two); they move to it
-when runner.py goes. Of each estimate of a mismatch, it writes the record that
+every spec assumes.** It builds the block through the helpers of its own
+package, ledare/spec/dut/block.py, `with_places` and `with_stress`, which the
+Python check (ledare/spec/runner.py) imports until it goes, so that it is the
+block that the Python check simulates, and records through them what its netlist
+rests on, the estimates of a finger's stress that its fingers take, and whether
+its generator is deterministic and its extracted fingers can be placed
+(`record_resting`, `record_stressed`, `determinism_case`, `places_case`), each
+of a block and a PDK. Of each estimate of a mismatch, it writes the record that
 `record_chosen` makes, which `//ledare/spec/dut:dut_test` holds alike, but the
 device class and the tests, which the runner adds. A spec of data declares no
 requirements' message, as a Python spec's class does, so the block names it
@@ -3320,11 +3320,13 @@ requirements' message, as a Python spec's class does, so the block names it
 the layout's Python, for what no type needs but as a testbench's block);
 requirements read by the runner from their text (buffa's reflection reads no
 text format); the PDK's descriptor from //ledare/pdk (private to its package,
-and the program loads the PDK anyway); runner.py's helpers changed to take a
-block and a PDK (every Python check's planning and report actions would rerun,
-for a signature); the gradients in the PDK's descriptor (as "Every spec assumes
-the gradients that `blocks/process.py` states, ..." rejects) or in the runner
-(the framework's, which doesn't make the assumption).
+and the program loads the PDK anyway); the helpers left in runner.py, which the
+block under test's program would carry with the Python check's planning, its
+pool and its reports' code, for a dozen functions of its own (an edit of the
+Python check would rerun every block under test's action, as it did until they
+moved); the gradients in the PDK's descriptor (as "Every spec assumes the
+gradients that `blocks/process.py` states, ..." rejects) or in the runner (the
+framework's, which doesn't make the assumption).
 
 **A fixture's testbench is built as `Netlist.build` builds a drawn testbench, so
 that its request is the Python bench's: a module of kind TESTBENCH whose one

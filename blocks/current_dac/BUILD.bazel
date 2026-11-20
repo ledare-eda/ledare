@@ -283,7 +283,7 @@ py_binary(
         "//ledare/spec:conditions",
         "//ledare/spec:data_run",
         "//ledare/spec:data_spec",
-        "//ledare/spec:runner",
+        "//ledare/spec/dut:block",
         "//ledare/sweep:sweep_py_pb2",
         "//tools/python:protobuf",
         "@pypi//numpy",

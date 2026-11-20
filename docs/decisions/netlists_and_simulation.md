@@ -156,8 +156,8 @@ classes in an extracted module whose block has a scale (`Block.stress_scale`),
 which the spec checks and the sweeps give the extracted block from the record of
 the block's choice that its report keeps, 1 the estimate's own, 0 a decline's,
 or the block's own scale (`with_stress` and `chosen_stress`,
-ledare/spec/runner.py), from which its Spec line says it, so that the two can't
-disagree; a tool that simulates a checked netlist again, as a block's
+ledare/spec/dut/block.py), from which its Spec line says it, so that the two
+can't disagree; a tool that simulates a checked netlist again, as a block's
 characterisation, takes the choice that the check's or the sweep's report
 records (`with_recorded_stress`), and `extracted.diagnostic` keeps it. On a PDK
 whose subcircuits take the scale, the netlister refuses, naming the module and
@@ -1073,35 +1073,36 @@ another circuit in another process, whose simulations' identity differs, at
 `SpecRun`'s construction), a layout that fails LVS (verification.md, "A
 generated layout that fails LVS fails the build"), a block that can't be built,
 a spec without tests. So does an `OSError` or a `MemoryError` that a test
-raises, or raises another error from (`runner.TRANSIENT`): too many open files
-or a full memory says something of the machine, which a rerun may not repeat,
-and Bazel caches no failed action. The test, `<check>`, small, reads the shards'
-reports (ledare/spec/reading.py) and fails on any failure, printing the worst of
-each expectation, then each failed measurement with its condition, value and
-limit, and each error; its `--test` selects the methods that it judges, from
-reports that hold all of them, and judges the check's own errors
-(`reports.CHECKS`) whichever it selects. A report has no timestamps, its
-tracebacks name files by paths that don't say where the action ran and no object
-by its address (`runner.portable`), and its action runs with a fixed
-`PYTHONHASHSEED`, so that a message that prints a set of names prints it in one
-order: it is the same wherever it is made, and what reads it is cached. So the
-check runs once for its test, the block's qualification table and anything else
-that reads its report (specs.md, "Qualification tables"). The cost is that a
-check has a test's timeout and retries no more: one that hangs is stopped by the
-command's outer timeout ("A simulation pool's actions and a spec check's report
-actions have no deadline of their own"), and `bazel build` of a test runs its
-check. Simulation stages belong to `simulation_schedule`. *Rejected:* the check
-in the test, which wrote its report to the test's undeclared outputs (another
-target can't read a test's outputs, so a table could be checked only by hand,
-from `bazel-testlogs`, which keeps the last report that passed after a check
-fails to build); a check that raises failing its action, whatever it raised (one
-broken measurement would fail the build of the block's reports and table, and
-lose its other results), and one that records whatever it raised (a failure of
-the machine's, such as too many open files, would be cached as the block's in
-the action and disk caches, failing its test until an input changed, as a
-timed-out simulation's result would, "... have no deadline of their own");
-per-method targets without a measured processing need (repeat startup and
-catalog construction); removing sharding (prevents parallel reductions).
+raises, or raises another error from (`TRANSIENT`, ledare/spec/dut/block.py):
+too many open files or a full memory says something of the machine, which a
+rerun may not repeat, and Bazel caches no failed action. The test, `<check>`,
+small, reads the shards' reports (ledare/spec/reading.py) and fails on any
+failure, printing the worst of each expectation, then each failed measurement
+with its condition, value and limit, and each error; its `--test` selects the
+methods that it judges, from reports that hold all of them, and judges the
+check's own errors (`reports.CHECKS`) whichever it selects. A report has no
+timestamps, its tracebacks name files by paths that don't say where the action
+ran and no object by its address (`portable`, block.py), and its action runs
+with a fixed `PYTHONHASHSEED`, so that a message that prints a set of names
+prints it in one order: it is the same wherever it is made, and what reads it is
+cached. So the check runs once for its test, the block's qualification table and
+anything else that reads its report (specs.md, "Qualification tables"). The cost
+is that a check has a test's timeout and retries no more: one that hangs is
+stopped by the command's outer timeout ("A simulation pool's actions and a spec
+check's report actions have no deadline of their own"), and `bazel build` of a
+test runs its check. Simulation stages belong to `simulation_schedule`.
+*Rejected:* the check in the test, which wrote its report to the test's
+undeclared outputs (another target can't read a test's outputs, so a table could
+be checked only by hand, from `bazel-testlogs`, which keeps the last report that
+passed after a check fails to build); a check that raises failing its action,
+whatever it raised (one broken measurement would fail the build of the block's
+reports and table, and lose its other results), and one that records whatever it
+raised (a failure of the machine's, such as too many open files, would be cached
+as the block's in the action and disk caches, failing its test until an input
+changed, as a timed-out simulation's result would, "... have no deadline of
+their own"); per-method targets without a measured processing need (repeat
+startup and catalog construction); removing sharding (prevents parallel
+reductions).
 
 **A spec check's simulations and reports are rules that read the block's
 LedareBlockInfo, and its planner is the check's own program.** A spec check of a

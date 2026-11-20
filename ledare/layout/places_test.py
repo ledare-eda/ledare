@@ -4,7 +4,7 @@ to one, or the errors that say why not, the dummies that a cell reports,
 which have no places, and a block under test's places
 from its cell, drawn or read from what its layout action wrote, asked for
 when first needed. Every block's post-layout spec test finds its
-extracted devices in its drawn cell too (see ledare/spec/runner.py),
+extracted devices in its drawn cell too (see ledare/spec/dut/block.py),
 and check_test does on extractions of its own.
 
 The pair's rows are placed natively and not routed: places reads the

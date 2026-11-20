@@ -935,7 +935,7 @@ parallel_py_test(
         "//ledare/sim:gradient",
         "//ledare/spec",
         "//ledare/spec:data_spec",
-        "//ledare/spec:runner",
+        "//ledare/spec/dut:block",
         "//ledare/spec/measurements:comparator_cycles_library",
         "//ledare/spec/measurements:comparator_cycles_py_pb2",
         "//ledare/spec/measurements:regeneration_offset_library",

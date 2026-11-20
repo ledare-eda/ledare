@@ -118,6 +118,7 @@ from ledare.spec import (
 )
 from ledare.spec import spec as spec_lib
 from ledare.spec.conditions import Condition
+from ledare.spec.dut import block as dut_block
 from ledare.spec.dut import dut as dut_lib
 from ledare.spec.reading import (
     describe_chosen,
@@ -496,7 +497,7 @@ def spec_report(
         )
         return
     cell = (
-        runner.drawn_cell(
+        dut_block.drawn_cell(
             variant.layout, variant.parameters, variant.pdk, variant.placed
         )
         if variant.layout is not None

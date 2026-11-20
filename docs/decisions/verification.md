@@ -4850,57 +4850,57 @@ reader of one line sees that it isn't the foundry's sign-off, and the heading's
 counts stay the ratings'; a line that a decline or an override fails, as nothing
 rests on it, says after its rating what it would have rested on all the same.
 Then, said of the run that it is of, what each run's netlist rests on or leaves
-out, as the spec check records it (`SpecReport.resting`, ledare/spec/runner.py,
-`record_resting`): after layout, where the extraction counts transistors whose
-nrd or nrs differs from the wide-contact reading alone, as its netlist marks,
-"with Ledare's rough estimate of the diffusion's resistance where a source's or
-a drain's contacts don't span its width, in 6 of its 6 transistors, adding at
-most 4.0 mΩ a terminal", or "in its transistor" of one: the extraction's nrs and
-nrd, which combine BSIM4's two geometry forms by a model of Ledare's measured
-against no figure, with the PDK's rsh ("A transistor's nrs and nrd are Ledare's
-estimate in BSIM4's geometry forms, ..."), and the most that the estimate adds
-to a terminal beyond that reading, as the mark gives it, to two significant
-figures in mΩ or Ω; nothing where each transistor's squares are the reading's;
-and before layout, of one with transistors on a PDK whose models have the stress
-of the diffusion's length, as its descriptor says
-(`Simulation.diffusion_stress`), "without the PDK's stress from the diffusion's
-length", which a schematic's netlist leaves out (netlists_and_simulation.md, "A
-schematic's netlist gives its MOSFETs no sa or sb, ..."), so that a reader who
-compares the results before and after layout on sky130A isn't surprised by the
-few percent that it moves: "Spec: OK, before layout, without the PDK's stress
-from the diffusion's length; after layout, with Ledare's rough estimate of the
-diffusion's resistance where a source's or a drain's contacts don't span its
-width, in 6 of its 6 transistors, adding at most 4.0 mΩ a terminal". Where
-Ledare estimates the stress, on gf180mcuD (pdks_and_tools.md, "gf180mcuD's
-diffusion's stress is Ledare's rough estimate, ..."), it is an estimate's, so
-after layout, of one with transistors, "with Ledare's rough estimate of the
-diffusion's stress, from SKY130's coefficients", or what the block declines or
-gives in its place, "without Ledare's roughly estimated diffusion's stress",
-"with the block's own diffusion's stress, 0.5 times the coefficients, in place
-of Ledare's estimate", and before layout "without Ledare's rough estimate of the
-diffusion's stress", which a schematic's netlist leaves out too, but where the
-block declines it. A run's words follow its heading once, joined by "and":
-"after layout, with Ledare's rough estimate of the diffusion's resistance ...,
-adding at most 55 mΩ a terminal and with Ledare's rough estimate of the
-diffusion's stress, from SKY130's coefficients". On sky130A the stress after
-layout is the PDK's own model, and each finger's sa and sb, as the nrs and nrd
-counted to the nearest contact before, a reading of the drawn layout, as the
-extraction's others are, so neither has words; the spreading along a stretch
-that no contact reaches, through the diffusion's depth, is no reading but a
-model, so it has, where it moves a transistor's squares. Neither is against a
-figure, so the heading counts neither. *Rejected:* the words without the
-estimate's size, on every block with transistors, as first built, or only where
-some transistor's squares differ from the reading (every contacted side of
-today's layouts differs, so neither tells a block whose terminals the estimate
-adds 3 mΩ from one that it adds 0.5 Ω); the words only above a bound in ohms (a
-bound of Ledare's choosing would decide for the reader what resistance matters,
-and at 1 Ω today's layouts would name it on none, so no reader would see it);
-the words only where a figure moves against a second run after layout on the
-wide-contact reading (it would double the simulations after layout, for what the
-size lets a reader judge); the words in the result alone (a reader who scans the
-ratings wouldn't see them); a rating of its own (a result that rests on an
-estimate is held as any other); the nrs and nrd as an estimate of
-<pdk>\_estimates.txtpb, which a block could decline (the extraction's program
+out, as the spec check records it (`SpecReport.resting`,
+ledare/spec/dut/block.py, `record_resting`): after layout, where the extraction
+counts transistors whose nrd or nrs differs from the wide-contact reading alone,
+as its netlist marks, "with Ledare's rough estimate of the diffusion's
+resistance where a source's or a drain's contacts don't span its width, in 6 of
+its 6 transistors, adding at most 4.0 mΩ a terminal", or "in its transistor" of
+one: the extraction's nrs and nrd, which combine BSIM4's two geometry forms by a
+model of Ledare's measured against no figure, with the PDK's rsh ("A
+transistor's nrs and nrd are Ledare's estimate in BSIM4's geometry forms, ..."),
+and the most that the estimate adds to a terminal beyond that reading, as the
+mark gives it, to two significant figures in mΩ or Ω; nothing where each
+transistor's squares are the reading's; and before layout, of one with
+transistors on a PDK whose models have the stress of the diffusion's length, as
+its descriptor says (`Simulation.diffusion_stress`), "without the PDK's stress
+from the diffusion's length", which a schematic's netlist leaves out
+(netlists_and_simulation.md, "A schematic's netlist gives its MOSFETs no sa or
+sb, ..."), so that a reader who compares the results before and after layout on
+sky130A isn't surprised by the few percent that it moves: "Spec: OK, before
+layout, without the PDK's stress from the diffusion's length; after layout, with
+Ledare's rough estimate of the diffusion's resistance where a source's or a
+drain's contacts don't span its width, in 6 of its 6 transistors, adding at most
+4.0 mΩ a terminal". Where Ledare estimates the stress, on gf180mcuD
+(pdks_and_tools.md, "gf180mcuD's diffusion's stress is Ledare's rough estimate,
+..."), it is an estimate's, so after layout, of one with transistors, "with
+Ledare's rough estimate of the diffusion's stress, from SKY130's coefficients",
+or what the block declines or gives in its place, "without Ledare's roughly
+estimated diffusion's stress", "with the block's own diffusion's stress, 0.5
+times the coefficients, in place of Ledare's estimate", and before layout
+"without Ledare's rough estimate of the diffusion's stress", which a schematic's
+netlist leaves out too, but where the block declines it. A run's words follow
+its heading once, joined by "and": "after layout, with Ledare's rough estimate
+of the diffusion's resistance ..., adding at most 55 mΩ a terminal and with
+Ledare's rough estimate of the diffusion's stress, from SKY130's coefficients".
+On sky130A the stress after layout is the PDK's own model, and each finger's sa
+and sb, as the nrs and nrd counted to the nearest contact before, a reading of
+the drawn layout, as the extraction's others are, so neither has words; the
+spreading along a stretch that no contact reaches, through the diffusion's
+depth, is no reading but a model, so it has, where it moves a transistor's
+squares. Neither is against a figure, so the heading counts neither. *Rejected:*
+the words without the estimate's size, on every block with transistors, as first
+built, or only where some transistor's squares differ from the reading (every
+contacted side of today's layouts differs, so neither tells a block whose
+terminals the estimate adds 3 mΩ from one that it adds 0.5 Ω); the words only
+above a bound in ohms (a bound of Ledare's choosing would decide for the reader
+what resistance matters, and at 1 Ω today's layouts would name it on none, so no
+reader would see it); the words only where a figure moves against a second run
+after layout on the wide-contact reading (it would double the simulations after
+layout, for what the size lets a reader judge); the words in the result alone (a
+reader who scans the ratings wouldn't see them); a rating of its own (a result
+that rests on an estimate is held as any other); the nrs and nrd as an estimate
+of <pdk>\_estimates.txtpb, which a block could decline (the extraction's program
 would read the blocks' listings, and declined, the nrs and nrd would fall back
 on a reading that counts a corner contact as a column); the stress before layout
 unsaid (a reader comparing the two would see a shift that nothing names).

@@ -25,8 +25,9 @@ from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block
 from ledare.sim.gradient import Gradient, Parameter, Polarity
-from ledare.spec import data_run, data_spec, runner
+from ledare.spec import data_run, data_spec
 from ledare.spec.conditions import Condition, nominal
+from ledare.spec.dut import block as dut_block
 from ledare.spec.measurements.comparator_cycles import ComparatorCycles
 from ledare.spec.measurements.comparator_cycles_pb2 import (
     ComparatorCycle,
@@ -109,7 +110,7 @@ class _Comparator:
                 params,
                 self.pdk,
                 block,
-                places=runner.drawn_cell(double_tail_layout, params, self.pdk),
+                places=dut_block.drawn_cell(double_tail_layout, params, self.pdk),
             )
         else:
             self.block = bench_calls.under_test(

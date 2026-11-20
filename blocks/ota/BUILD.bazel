@@ -491,7 +491,7 @@ parallel_py_test(
         "//ledare/sim:gradient",
         "//ledare/spec:data_run",
         "//ledare/spec:data_spec",
-        "//ledare/spec:runner",
+        "//ledare/spec/dut:block",
         "//ledare/spec:spec_report_py_pb2",
         "//ledare/spec/dut",
         "//tools/python:protobuf",

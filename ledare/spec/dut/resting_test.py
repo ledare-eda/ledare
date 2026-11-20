@@ -1,5 +1,5 @@
 """Tests of what a spec check's report says that its netlist rests on
-(`runner.record_resting`): the extraction's estimate of its transistors'
+(`block.record_resting`): the extraction's estimate of its transistors'
 nrs and nrd, Ledare's estimate of a finger's stress where the models leave
 it out, and before layout a schematic's transistors' want of the stress,
 the models' or the estimate's."""
@@ -7,8 +7,6 @@ the models' or the estimate's."""
 from __future__ import annotations
 
 import unittest
-from types import SimpleNamespace
-from typing import cast
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import extracted_marks as marks
@@ -16,8 +14,8 @@ from ledare.pdk import estimate_part_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity
 from ledare.schematic.schematic import Block, Netlist, ground, inout
-from ledare.spec import runner, spec_report_pb2
-from ledare.spec import spec as spec_lib
+from ledare.spec import spec_report_pb2
+from ledare.spec.dut import block
 
 
 def _schematic(pdk: pdk_lib.Pdk, mosfet: bool) -> Block:
@@ -100,9 +98,8 @@ def _report(
             else spec_report_pb2.SpecReport.SCHEMATIC
         ),
     )
-    spec = cast(spec_lib.Spec, SimpleNamespace(pdk=pdk, dut=dut))
-    runner.record_resting(spec, report, stressed, declined, overrides or {})
-    runner.record_stressed(spec, report, stressed, declined, overrides or {})
+    block.record_resting(dut, pdk, report, stressed, declined, overrides or {})
+    block.record_stressed(dut, pdk, report, stressed, declined, overrides or {})
     return report
 
 
@@ -135,7 +132,7 @@ class RestingTest(unittest.TestCase):
                     schematic, marks.estimated_squares_line(2, 6, 0.0523416)
                 )
                 self.assertEqual(
-                    _recorded(pdk, marked, True), [runner.estimated_squares(counted)]
+                    _recorded(pdk, marked, True), [block.estimated_squares(counted)]
                 )
                 none = _extracted(schematic, marks.estimated_squares_line(0, 6, 0))
                 self.assertEqual(_recorded(pdk, none, True), [])
@@ -149,14 +146,14 @@ class RestingTest(unittest.TestCase):
         figures in the unit that keeps one to three digits before the
         point."""
         self.assertEqual(
-            runner.estimated_squares(marks.EstimatedSquares(2, 6, 0.0523416)),
+            block.estimated_squares(marks.EstimatedSquares(2, 6, 0.0523416)),
             "with Ledare's rough estimate of the diffusion's resistance where a "
             "source's or a drain's contacts don't span its width, in 2 of its 6 "
             "transistors, adding at most 52 mΩ a terminal",
         )
         self.assertIn(
             ", in its transistor, adding",
-            runner.estimated_squares(marks.EstimatedSquares(1, 1, 0.004)),
+            block.estimated_squares(marks.EstimatedSquares(1, 1, 0.004)),
         )
         for ohms, words in (
             (0.0041234, "4.1 mΩ"),
@@ -169,7 +166,7 @@ class RestingTest(unittest.TestCase):
         ):
             with self.subTest(ohms=ohms):
                 self.assertTrue(
-                    runner.estimated_squares(
+                    block.estimated_squares(
                         marks.EstimatedSquares(1, 2, ohms)
                     ).endswith(f"adding at most {words} a terminal")
                 )
@@ -180,7 +177,7 @@ class RestingTest(unittest.TestCase):
         """Before layout, a schematic's transistors leave the stress of the
         diffusion's length out on sky130A, whose models have it, and on
         gf180mcuD, whose models have it at 0, leave nothing out."""
-        expected = {"gf180mcuD": [], "sky130A": [runner.WITHOUT_STRESS]}
+        expected = {"gf180mcuD": [], "sky130A": [block.WITHOUT_STRESS]}
         for name, words in expected.items():
             pdk = pdk_lib.load(name)
             with self.subTest(pdk=name):

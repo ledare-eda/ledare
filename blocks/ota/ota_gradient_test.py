@@ -41,7 +41,8 @@ from ledare.layout import places
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block, Generator
 from ledare.sim.gradient import Place, Places
-from ledare.spec import data_run, data_spec, runner, spec_report_pb2
+from ledare.spec import data_run, data_spec, spec_report_pb2
+from ledare.spec.dut import block as dut_block
 from ledare.spec.dut import dut as dut_lib
 
 # The low-offset OTA's spec of data, by its path in the runfiles.
@@ -122,7 +123,9 @@ def _figures(
         dut=_plain(schematic, params, pdk) if plain else schematic,
         lvs=None,
         # The plain pair's places are its own; the quads' the cell's.
-        places=None if plain else runner.drawn_cell(ota_low_offset_layout, params, pdk),
+        places=None
+        if plain
+        else dut_block.drawn_cell(ota_low_offset_layout, params, pdk),
         area=None,
         coupling=False,
         # The gradients' cases, which deal no mismatch, so no estimate; and

@@ -102,6 +102,7 @@ py_library(
         "//ledare/spec:runner",
         "//ledare/spec:spec_report_py_pb2",
         "//ledare/spec/dut",
+        "//ledare/spec/dut:block",
         "//tools/python:protobuf",
         "@pypi//psutil",
         "@rules_python//python/runfiles",

@@ -33,12 +33,61 @@ py_proto_library(
     deps = [":dut_proto"],
 )
 
-# Through ledare/spec/runner.py's helpers, as a check's program builds the
-# block: when that program goes, its helpers move here.
+# What a check's program builds of its block and records of it beside its
+# spec's tests (block.py), which dut.py writes for the runner, a sweep builds
+# a variant's alike, and the Python check (ledare/spec/runner.py) builds
+# until it goes.
+py_library(
+    name = "block",
+    srcs = ["block.py"],
+    deps = [
+        "//ledare:units",
+        "//ledare/circuit",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/circuit:external_spice",
+        "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:extracted_marks",
+        "//ledare/layout:fingers",
+        "//ledare/layout:places",
+        "//ledare/pdk",
+        "//ledare/pdk:estimate_part_py_pb2",
+        "//ledare/pdk:estimates",
+        "//ledare/pdk:stress_estimates",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/sim:stress",
+        "//ledare/spec",
+        "//ledare/spec:spec_report_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+# What a spec check's report says that its netlist rests on, on both PDKs.
+py_test(
+    name = "resting_test",
+    size = "small",
+    srcs = ["resting_test.py"],
+    deps = [
+        ":block",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:extracted_marks",
+        "//ledare/pdk",
+        "//ledare/pdk:estimate_part_py_pb2",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/spec:spec_report_py_pb2",
+    ],
+)
+
 py_library(
     name = "dut",
     srcs = ["dut.py"],
     deps = [
+        ":block",
         ":dut_py_pb2",
         "//ledare:child",
         "//ledare:parameters",
@@ -54,7 +103,6 @@ py_library(
         "//ledare/schematic",
         "//ledare/signoff/lvs:lvs_report_py_pb2",
         "//ledare/spec",
-        "//ledare/spec:runner",
         "//ledare/spec:spec_report_py_pb2",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements:protocol_py_pb2",

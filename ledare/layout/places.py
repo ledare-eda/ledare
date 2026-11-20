@@ -211,8 +211,9 @@ def units(
     package: circuit_pb2.Package,
     pdk: Pdk,
     places: Sequence[Place],
-    # Every program reaches it through `attach`, from `runner.with_places`,
-    # which states the estimates that its check loaded.
+    # Every program reaches it through `attach`, from `with_places` of
+    # ledare/spec/dut/block.py, which states the estimates that its check
+    # loaded.
     estimated: Collection[str] = (),
 ) -> list[Unit]:
     """Which unit of which schematic device of `package` each device of the
@@ -292,8 +293,9 @@ def attach(
     cell: Callable[[], Cell],
     package: circuit_pb2.Package,
     pdk: Pdk,
-    # Every program reaches it through `runner.with_places`, which states
-    # the estimates that its check loaded.
+    # Every program reaches it through `with_places` of
+    # ledare/spec/dut/block.py, which states the estimates that its check
+    # loaded.
     estimated: Collection[str] = (),
 ) -> Block:
     """`dut` with the places of its fingers, found when a simulation first

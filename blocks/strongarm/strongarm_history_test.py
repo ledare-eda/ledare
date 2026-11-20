@@ -38,8 +38,9 @@ from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
 from ledare.signoff import report_files
 from ledare.signoff.lvs import lvs_report_pb2
-from ledare.spec import data_run, data_spec, runner
+from ledare.spec import data_run, data_spec
 from ledare.spec.conditions import Condition
+from ledare.spec.dut import block as dut_block
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.comparator_cycles import ComparatorCycles
 from ledare.spec.measurements.comparator_cycles_pb2 import (
@@ -90,7 +91,7 @@ def _load(
     # Normal policy: SKY130 has native BSIM4 stress, so load() returns no
     # Ledare stress estimate and with_stress leaves its extracted SA/SB alone.
     # No stress-off edit, diagnostic netlist intervention or custom scale.
-    dut = runner.with_stress(dut, pdk, stress_estimates.load(pdk))
+    dut = dut_block.with_stress(dut, pdk, stress_estimates.load(pdk))
     return dut, lvs, requirements
 
 

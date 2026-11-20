@@ -39,6 +39,7 @@ from ledare.schematic.schematic import (
 from ledare.sim.gradient import Place, Places
 from ledare.spec import reading, reports, runner, spec_report_pb2
 from ledare.spec.conditions import Condition, corners, supplies
+from ledare.spec.dut import block as dut_block
 from ledare.spec.spec import Spec, expect, spec
 
 
@@ -275,7 +276,7 @@ class ReportActionTest(unittest.TestCase):
 
     def test_fingers_that_cant_be_placed_are_an_error(self) -> None:
         report = spec_report_pb2.SpecReport()
-        runner.run_cases([runner.places_case(_unplaceable(), report)], report)
+        dut_block.run_cases([dut_block.places_case(_unplaceable(), report)], report)
         (error,) = report.errors
         self.assertEqual(error.test, "places")
         self.assertIn("X1 (a resistor) at (1, 1) um is in no channel", error.message)
@@ -328,7 +329,7 @@ class ReportActionTest(unittest.TestCase):
 
     def test_portable_names_no_address(self) -> None:
         self.assertEqual(
-            runner.portable("ValueError: <Bench object at 0x7f3a2c1b9d50> failed"),
+            dut_block.portable("ValueError: <Bench object at 0x7f3a2c1b9d50> failed"),
             "ValueError: <Bench object at 0x...> failed",
         )
 
@@ -344,7 +345,7 @@ class ReportActionTest(unittest.TestCase):
             f'File "{os.getcwd()}/bazel-out/k8-fastbuild/bin/x.py"'
         )
         self.assertEqual(
-            runner.portable(traceback),
+            dut_block.portable(traceback),
             'File "_main/blocks/x/x_spec.py", line 3\n'
             'File "rules_python++python+python_3_12/lib/re.py"\n'
             'File "external/python_3_12/lib/python3.12/argparse.py"\n'
@@ -416,7 +417,7 @@ class SpecTestTest(unittest.TestCase):
         directory = Path(tempfile.mkdtemp())
         path = _check(directory, _PassingSpec, block="drifting")
         report = _read(path)
-        runner.run_cases([runner.places_case(_unplaceable(), report)], report)
+        dut_block.run_cases([dut_block.places_case(_unplaceable(), report)], report)
         path.write_text(text_format.MessageToString(report))
         code, printed = _test(str(path), "--test=test_threshold")
         self.assertEqual(code, 1)
