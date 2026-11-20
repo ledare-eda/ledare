@@ -238,6 +238,20 @@ crate.spec(
     version = "0.11.1",
 )
 
+# What a name is as Python reads one, which Ruff's parser reads Stick's labels
+# by: Unicode's identifier characters and its normal form NFKC, for
+# `file_format::is_name`, which the procedural layouts' host reads a row's
+# name by without Ruff's parser. Pinned exactly at the versions that Ruff's
+# parser locks, so that no other library enters.
+crate.spec(
+    package = "unicode-ident",
+    version = "=1.0.27",
+)
+crate.spec(
+    package = "unicode-normalization",
+    version = "=0.1.26",
+)
+
 # POSIX lifecycle assertions in the solver kernel's tests only. Keep the
 # already locked version; no additional library enters the solver binary.
 crate.spec(

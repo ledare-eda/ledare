@@ -1,0 +1,4 @@
+# proto-file: ledare/layout/procedural/procedural_layout_test.proto
+# proto-message: ledare.procedural_layout_test.LayoutTestParameters
+# No statement of the parameters', which a PDK without a figure of a
+# matched device's enclosures would refuse.

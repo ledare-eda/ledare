@@ -242,3 +242,52 @@ fn exclusions_fail_as_the_symmetry_fails() {
         Ok(BTreeMap::new())
     );
 }
+
+#[test]
+fn a_declaration_covers_the_comparisons_that_it_selects_but_its_exclusions() {
+    let value = MirrorParasitics {
+        nets: vec!["outp".to_string(), "outn".to_string()],
+        capacitance: true,
+        resistance: false,
+        exclude_capacitances: vec![Pair {
+            a: "x".to_string(),
+            b: "outp".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let capacitance = |pair, image| covers(&value, Comparison::Capacitance, pair, image);
+    assert!(capacitance(["outp", "y"], ["outn", "z"]));
+    // Of no net that it names.
+    assert!(!capacitance(["a", "b"], ["c", "d"]));
+    // An excluded pair, either way round, on either side.
+    assert!(!capacitance(["outp", "x"], ["outn", "w"]));
+    assert!(!capacitance(["outn", "w"], ["x", "outp"]));
+    // A kind that it doesn't select.
+    assert!(!covers(
+        &value,
+        Comparison::Resistance,
+        ["outp", "y"],
+        ["outn", "z"]
+    ));
+    // Of every net where it names none; a resistance has no exclusions.
+    let whole = MirrorParasitics {
+        resistance: true,
+        ..value.clone()
+    };
+    assert!(covers(
+        &MirrorParasitics {
+            nets: Vec::new(),
+            ..whole.clone()
+        },
+        Comparison::Resistance,
+        ["a", "b"],
+        ["c", "d"]
+    ));
+    assert!(covers(
+        &whole,
+        Comparison::Resistance,
+        ["outp", "x"],
+        ["outn", "w"]
+    ));
+}

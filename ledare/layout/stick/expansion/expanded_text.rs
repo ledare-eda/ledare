@@ -319,6 +319,11 @@ pub fn statement_text(st: &Statement) -> String {
                 c.why.as_deref().unwrap_or_default()
             )
         }
+        Some(statement::Kind::NoMatchedEnclosures(n)) => format!(
+            "no matched enclosures {}: {}",
+            list(&n.devices),
+            n.why.as_deref().unwrap_or_default()
+        ),
         Some(statement::Kind::TwoCuts(t)) => {
             let along = match t.along.as_known() {
                 Some(two_cuts::Axis::X) => "x",

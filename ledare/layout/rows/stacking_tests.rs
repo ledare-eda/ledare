@@ -244,6 +244,42 @@ fn rows_are_on_the_grid_no_nearer_than_they_may_be() {
 }
 
 #[test]
+fn a_gap_or_a_row_that_would_move_rows_beyond_the_reach_is_refused() {
+    let words = |what: &str, value: i128| {
+        Error::Rows(format!(
+            "{what} would stand {value} nm from the origin, beyond the {REACH} nm that the \
+             placement moves a row or a frame: a gap, a rail or the rows ask for more than any \
+             layout reaches"
+        ))
+    };
+    for name in PDKS {
+        let tech = tech(name);
+        let active = r(-500, 0, 500, 1000);
+        let built = stacked(&[bare("ptap", active), bare("ptap", active)]);
+        // A gap that would pass 64 bits in its sum, as a script may state:
+        // refused, where the crate's overflow checks panicked.
+        let found = native_offsets(&tech, LeastRows::default(), &built, &[i64::MAX]);
+        let Err(Error::Rows(refused)) = &found else {
+            panic!("{name}: a gap of i64::MAX is refused, not {found:?}");
+        };
+        assert!(
+            refused.starts_with("a row would stand "),
+            "{name}: {refused}"
+        );
+        // Within the reach a row stands; past it, it is refused.
+        assert!(native_offsets(&tech, LeastRows::default(), &built, &[REACH / 2]).is_ok());
+        assert!(native_offsets(&tech, LeastRows::default(), &built, &[REACH]).is_err());
+        // A row whose own top passes the reach, as a rail stated too tall.
+        let tall = at("ptap", active, Vec::new(), None, Some(REACH + 1));
+        assert_eq!(
+            native_offsets(&tech, LeastRows::default(), &stacked(&[tall]), &[]),
+            Err(words("a row's top", i128::from(REACH) + 1)),
+            "{name}"
+        );
+    }
+}
+
+#[test]
 fn rows_keep_the_space_of_a_layer_wherever_their_shapes_are_across() {
     // The highest "m1" of the row below is far left of the lowest of the
     // row above, which are neither row's first: they keep the drawn space

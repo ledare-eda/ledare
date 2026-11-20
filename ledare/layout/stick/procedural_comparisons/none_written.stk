@@ -1,0 +1,18 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, loads, pair, tail, ground, divider, body),
+                right_end(top, loads, pair, tail, ground, divider, body),
+            ],
+            rows = [
+                top := rail("vdd", width = None),
+                loads := row("M3 M4", sd = "down", dummies = None, butted = None),
+                pair := row("M1 M2", sd = "up"),
+                tail := row("M0", sd = "up"),
+                ground := rail("vss", contact_rows = None),
+                divider := resistors("R0 R1", body := rail("vss"), turned = None),
+            ],
+        ),
+    ],
+)

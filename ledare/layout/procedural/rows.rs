@@ -1,0 +1,750 @@
+//! The rows' words and their placement, as `#[starlark_module]` functions
+//! (proposals/procedural_layouts.md, "The rows and their placement"):
+//! Stick's words for a row, `row`, `rail`, `resistors` and `capacitors`,
+//! each named first, and its gap statements, `least_gap` and `exact_gap`,
+//! each giving a value that states nothing until `place_rows` takes it; and
+//! `place_rows`, once, which places the rows and gives them.
+//!
+//! Each row's declaration is made by the rows' crate's own parsers and
+//! checked by its own checks (rows/declarations.rs), as Stick's expansion
+//! makes a diagram's (stick_expansion's `declarations`), with its source,
+//! the script's file and the line of its word's call (`x_layout.star:12`),
+//! and what the crate refuses of it stands at its word, after the code of
+//! the call that it stands for, as a diagram's does. What needs the rows
+//! as a list, a ring, which a bottom rail's `ring` names by its top rail,
+//! and the gaps between neighbours, stands at the word that states it,
+//! found at `place_rows`; what the placement refuses of the rows, the rows'
+//! problems, each after its row's source, and the pairs' check against the
+//! schematic's, at `place_rows`.
+//!
+//! A keyword given None, written or computed, is as if left out, its
+//! default holding, as stick_format.md's signatures say of a keyword that
+//! may be left out (`F<T>? = default`), so that a script and a diagram
+//! read one value alike; a keyword that must be given is left out where it
+//! is None.
+
+use std::collections::BTreeMap;
+
+use placed_rust_proto::ledare::rows::Rows;
+use placement_rust_proto::ledare::rows::failure::Kind as FailureKind;
+use placement_rust_proto::ledare::rows::{self as message, Declarations, place_result};
+use procedural_host::{
+    Call, Keywords, Place, bool_of, described, known_keywords, no_keywords, str_of, strs,
+};
+use rows::declarations::{
+    self as declared, Capacitors, CellRow, Item, Resistors, Taps, Transistors,
+};
+use rows::messages::{gap_message, row_message};
+use rows::native::{Native, StatedGap};
+use rows::text::Value as Given;
+use starlark::environment::GlobalsBuilder;
+use starlark::eval::Evaluator;
+use starlark::starlark_module;
+use starlark::values::dict::{AllocDict, DictRef};
+use starlark::values::list::ListRef;
+use starlark::values::structs::AllocStruct;
+use starlark::values::{Heap, Value};
+
+use crate::host::Layout;
+use crate::recorder::{Declared, GapStated, Placed};
+use crate::values::{GapValue, RowValue};
+use crate::words::int_of;
+
+/// Refuses a call of `word`, which `does` something that the rows draw by,
+/// after `place_rows`: "`row` declares a row, but the rows were placed at
+/// line 11: declare it before `place_rows`".
+fn before_placement(call: &Call, word: &str, does: &str, verb: &str) -> starlark::Result<()> {
+    let recorder = Layout::of(call.host).recorder.borrow();
+    match &recorder.placed {
+        None => Ok(()),
+        Some(placed) => Err(call.fail(format!(
+            "`{word}` {does}, but the rows were placed at line {}: {verb} it before `place_rows`",
+            call.line(&placed.place)
+        ))),
+    }
+}
+
+/// Refuses a row's word after `place_rows`.
+fn row_before_placement(call: &Call, word: &str) -> starlark::Result<()> {
+    before_placement(call, word, "declares a row", "declare")
+}
+
+/// A row's name, the argument `name`, a name as Python reads one, as a
+/// stick diagram's label is (`file_format::is_name`), so that the rows'
+/// names of its pins, `<row>.<...>`, read back, unless a row of that name
+/// is declared already.
+fn new_row_name(call: &Call, value: Value) -> starlark::Result<String> {
+    let name = str_of(call, "name", value, "a row's name, a str")?;
+    if !file_format::is_name(name) {
+        return Err(call.fail(format!(
+            "`name` is {}: a row's name is a name as Python reads one, as a stick diagram's \
+             label is: an identifier, in Unicode's normal form NFKC, and no keyword",
+            value.to_repr()
+        )));
+    }
+    let first = Layout::of(call.host)
+        .recorder
+        .borrow()
+        .row(name)
+        .map(|row| call.line(&row.place));
+    if let Some(line) = first {
+        return Err(call.fail(format!(
+            "the row `{name}` is declared twice, first at line {line}"
+        )));
+    }
+    Ok(name.to_string())
+}
+
+/// Where the call stands as a row's source: the script's file and the line
+/// of the call, `x_layout.star:12`.
+fn source(call: &Call) -> String {
+    format!(
+        "{}:{}",
+        Layout::of(call.host).inputs.file(),
+        call.line(&call.place)
+    )
+}
+
+/// The call's failure of what the rows' crate refuses of a declaration,
+/// after the code of the call that it stands for, as Stick's expansion
+/// words it.
+fn refused(call: &Call, code: &str, wrong: declared::Wrong) -> starlark::Error {
+    call.fail(format!("{code}: {wrong}"))
+}
+
+/// Records the row `row` that `word` declares, named `name`, of the guard
+/// ring whose top rail `ring` names where it is a ring's bottom rail, and
+/// gives its value.
+fn declare<'v>(
+    call: Call,
+    word: &'static str,
+    name: String,
+    row: Native,
+    ring: Option<String>,
+    eval: &mut Evaluator<'v, '_, '_>,
+) -> starlark::Result<Value<'v>> {
+    let index = {
+        let mut recorder = Layout::of(call.host).recorder.borrow_mut();
+        recorder.rows.push(Declared {
+            name: name.clone(),
+            row,
+            ring,
+            place: call.place,
+            taken: false,
+        });
+        recorder.rows.len() - 1
+    };
+    Ok(eval.heap().alloc(RowValue { word, name, index }))
+}
+
+/// Records the gap that `word` states between the rows named `a` and `b`,
+/// `nm` long as `gap` makes it, or none where `nm` is None, and gives its
+/// value.
+fn gap_word<'v>(
+    word: &'static str,
+    gap: fn(i64) -> StatedGap,
+    a: Value<'v>,
+    b: Value<'v>,
+    nm: Value<'v>,
+    kwargs: DictRef<'v>,
+    eval: &mut Evaluator<'v, '_, '_>,
+) -> starlark::Result<Value<'v>> {
+    let call = Call::new(eval);
+    before_placement(&call, word, "states a gap between rows", "state")?;
+    no_keywords(&call, word, kwargs)?;
+    let a = str_of(&call, "a", a, "a row's name, a str")?.to_string();
+    let b = str_of(&call, "b", b, "a row's name, a str")?.to_string();
+    let stated = if nm.is_none() {
+        None
+    } else {
+        let nm = int_of(&call, "nm", nm, "a gap, an int of nm, or None for none")?;
+        if nm < 0 {
+            return Err(call.fail(format!(
+                "`nm` is {nm}: a gap is a whole number of nm from 0, or None for none"
+            )));
+        }
+        Some(gap(nm))
+    };
+    let index = {
+        let mut recorder = Layout::of(call.host).recorder.borrow_mut();
+        recorder.gaps.push(GapStated {
+            word,
+            a: a.clone(),
+            b: b.clone(),
+            gap: stated,
+            place: call.place,
+            taken: false,
+        });
+        recorder.gaps.len() - 1
+    };
+    Ok(eval.heap().alloc(GapValue { word, a, b, index }))
+}
+
+/// What the placement's refusal of `declarations` says, `problems`: the
+/// rows' own problems as `DeclarationError` renders them, each after its
+/// row's source, or its failure in its words, a length past what its ints
+/// hold among them, of a gap or a size that the script states; a failure of
+/// another kind, which Python's placement raised as no `ValueError` or
+/// `OverflowError`, said as a fault of Ledare's.
+fn placement_refusal(problems: &message::Problems, declarations: &Declarations) -> String {
+    if !problems.problems.is_empty() {
+        return rows::messages::rendered(problems, declarations);
+    }
+    let failure = problems.failure.as_option().cloned().unwrap_or_default();
+    match failure.kind.as_known() {
+        Some(
+            FailureKind::ROWS
+            | FailureKind::DECLARATION
+            | FailureKind::VALUE
+            | FailureKind::OVERFLOW,
+        ) => failure.words,
+        kind => format!(
+            "the rows' placement failed ({}), a fault of Ledare's: {}",
+            kind.map_or_else(|| format!("{:?}", failure.kind), |kind| format!("{kind:?}")),
+            failure.words
+        ),
+    }
+}
+
+/// What the pairs' check (`rows_inputs::check_pairs`) refuses of
+/// `declarations` of `inputs`' circuit, in its words; a part that the
+/// package lacks said as a fault of Ledare's.
+fn pairs_refusal(layout: &Layout, declarations: &Declarations) -> Option<String> {
+    use circuit::symmetry::Failure as Symmetry;
+    use rows_inputs::Failure;
+    let inputs = layout.inputs;
+    match rows_inputs::check_pairs(inputs.package(), inputs.module(), declarations) {
+        Ok(()) => None,
+        Err(Failure::Rows(words)) | Err(Failure::Circuit(Symmetry::Symmetry(words))) => Some(words),
+        Err(Failure::Circuit(Symmetry::Unsupported(unsupported))) => Some(unsupported.0),
+        Err(Failure::Circuit(Symmetry::Missing(missing))) => Some(format!(
+            "the rows' pairs can't be checked, a fault of Ledare's: the circuit lacks {}",
+            missing.0
+        )),
+    }
+}
+
+/// `rect`'s value: a struct of `x0`, `y0`, `x1` and `y1`, and `cx` and
+/// `cy`, its centre rounded down, as Python's `Rect.cx`, in nm.
+fn rect_value<'v>(rect: &cell_rust_proto::ledare::Rect, heap: Heap<'v>) -> Value<'v> {
+    let centre = |a: i64, b: i64| (i128::from(a) + i128::from(b)).div_euclid(2) as i64;
+    heap.alloc(AllocStruct([
+        ("x0", heap.alloc(rect.x0)),
+        ("y0", heap.alloc(rect.y0)),
+        ("x1", heap.alloc(rect.x1)),
+        ("y1", heap.alloc(rect.y1)),
+        ("cx", heap.alloc(centre(rect.x0, rect.x1))),
+        ("cy", heap.alloc(centre(rect.y0, rect.y1))),
+    ]))
+}
+
+/// The placed rows' value, as `place_rows` gives it: a struct of `pins`, a
+/// dict of every pin of the rows (placed.proto's `Rows.pins`) by its name,
+/// each a struct of `name`, `net`, `layer` and `rect`.
+fn rows_value<'v>(rows: &Rows, heap: Heap<'v>) -> Value<'v> {
+    let pins = rows.pins.iter().map(|pin| {
+        let shape = pin.shape.as_option().cloned().unwrap_or_default();
+        let rect = shape.rect.as_option().cloned().unwrap_or_default();
+        let value = heap.alloc(AllocStruct([
+            ("name", heap.alloc(pin.name.as_str())),
+            ("net", heap.alloc(shape.net.as_str())),
+            ("layer", heap.alloc(shape.layer.as_str())),
+            ("rect", rect_value(&rect, heap)),
+        ]));
+        (heap.alloc(pin.name.as_str()), value)
+    });
+    heap.alloc(AllocStruct([("pins", heap.alloc(AllocDict(pins)))]))
+}
+
+/// What a list of rows holds, as `place_rows`' refusals say it.
+const ROWS: &str =
+    "a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)` or `capacitors(...)`";
+
+/// What a list of gaps holds.
+const GAPS: &str = "a list of gaps, each of `least_gap(...)` or `exact_gap(...)`";
+
+/// The rows' words and `place_rows`.
+#[starlark_module]
+pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
+    /// A row of transistors named `name`, of the devices of `pattern`, left
+    /// to right, `|` its axis where it is mirrored; its sources and drains
+    /// facing `sd`, "up" or "down", with `dummies` dummy fingers at each
+    /// end and its ends `butted` to taps.
+    fn row<'v>(
+        #[starlark(require = pos)] name: Value<'v>,
+        #[starlark(require = pos)] pattern: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = Call::new(eval);
+        row_before_placement(&call, "row")?;
+        let keywords = Keywords::new(kwargs);
+        known_keywords(&call, "row", &keywords, &["sd", "dummies", "butted"])?;
+        let name = new_row_name(&call, name)?;
+        let text = str_of(
+            &call,
+            "pattern",
+            pattern,
+            "a row's devices, a str, as \"M1 M2 | M2 M1\"",
+        )?;
+        let Some(sd) = keywords.given("sd") else {
+            return Err(call.fail("`row` takes `sd = `, which is left out"));
+        };
+        let sd = str_of(
+            &call,
+            "sd",
+            sd,
+            "\"up\" or \"down\", where the row's sources and drains face",
+        )?;
+        let dummies = match keywords.given("dummies") {
+            None => 0,
+            Some(value) => int_of(
+                &call,
+                "dummies",
+                value,
+                "the dummy fingers at each of the row's ends, an int",
+            )?,
+        };
+        let butted = match keywords.given("butted") {
+            None => false,
+            Some(value) => bool_of(&call, "butted", value)?,
+        };
+        let (sd, dummies, butted) = (Given::from(sd), Given::Int(dummies), Given::Bool(butted));
+        let pattern = declared::row(text, &sd, &dummies, &butted).map_err(|wrong| {
+            refused(
+                &call,
+                &declared::row_call(text, &sd, &dummies, &butted),
+                wrong,
+            )
+        })?;
+        let row = Native::Cell(CellRow::Transistors(Transistors {
+            name: name.clone(),
+            left: pattern.left,
+            right: pattern.right,
+            marks: pattern.marks,
+            sd,
+            dummies,
+            butted,
+            source: Some(source(&call)),
+        }));
+        declare(call, "row", name, row, None, eval)
+    }
+
+    /// A row of taps named `name`, on `net`, `contact_rows` rows of
+    /// contacts high or its rail `width` nm high; the bottom rail of a
+    /// guard ring whose top rail `ring` names.
+    fn rail<'v>(
+        #[starlark(require = pos)] name: Value<'v>,
+        #[starlark(require = pos)] net: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = Call::new(eval);
+        row_before_placement(&call, "rail")?;
+        let keywords = Keywords::new(kwargs);
+        known_keywords(&call, "rail", &keywords, &["contact_rows", "width", "ring"])?;
+        let name = new_row_name(&call, name)?;
+        let net = str_of(&call, "net", net, "a net's name, a str")?;
+        let contact_rows = match keywords.given("contact_rows") {
+            None => 1,
+            Some(value) => int_of(
+                &call,
+                "contact_rows",
+                value,
+                "the tap's rows of contacts, an int",
+            )?,
+        };
+        let width = match keywords.given("width") {
+            None => Given::None,
+            Some(value) => Given::Int(int_of(
+                &call,
+                "width",
+                value,
+                "the rail's height, an int of nm, or None for the PDK's least",
+            )?),
+        };
+        let ring = match keywords.given("ring") {
+            None => None,
+            Some(value) => Some(
+                str_of(
+                    &call,
+                    "ring",
+                    value,
+                    "the name of the guard ring's top rail, a str, or None",
+                )?
+                .to_string(),
+            ),
+        };
+        let taps = Taps {
+            name: name.clone(),
+            rail_width: width,
+            contact_rows: Given::Int(contact_rows),
+            source: Some(source(&call)),
+            ..Taps::on(net)
+        };
+        declared::check_taps(&taps)
+            .map_err(|wrong| refused(&call, &declared::taps_repr(&taps), wrong))?;
+        declare(
+            call,
+            "rail",
+            name,
+            Native::Cell(CellRow::Taps(taps)),
+            ring,
+            eval,
+        )
+    }
+
+    /// A row of resistors named `name`, of the units of `pattern`, left to
+    /// right, `|` its axis where it is mirrored, those of `turned` turned
+    /// over.
+    fn resistors<'v>(
+        #[starlark(require = pos)] name: Value<'v>,
+        #[starlark(require = pos)] pattern: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = Call::new(eval);
+        row_before_placement(&call, "resistors")?;
+        let keywords = Keywords::new(kwargs);
+        known_keywords(&call, "resistors", &keywords, &["turned"])?;
+        let name = new_row_name(&call, name)?;
+        let text = str_of(
+            &call,
+            "pattern",
+            pattern,
+            "a row's resistors, a str, as \"R1 R2 | R2 R1\"",
+        )?;
+        let turned = match keywords.given("turned") {
+            None => Vec::new(),
+            Some(value) => strs(
+                &call,
+                "turned",
+                value,
+                "a list of the units turned over, each a str",
+            )?,
+        };
+        let named = Given::Str(name.clone());
+        let (left, right) = declared::resistors(text, None)
+            .map_err(|wrong| refused(&call, &declared::resistors_call(text, &named), wrong))?;
+        let found = Resistors {
+            left,
+            right,
+            name: named,
+            flipped: Given::Tuple(turned.iter().map(|n| Given::from(n.as_str())).collect()),
+            flipped_names: turned,
+            source: Some(source(&call)),
+        };
+        declared::check_resistors(&found)
+            .map_err(|wrong| refused(&call, &declared::resistors_repr(&found), wrong))?;
+        declare(
+            call,
+            "resistors",
+            name,
+            Native::Resistors(found),
+            None,
+            eval,
+        )
+    }
+
+    /// A row of one capacitor named `name`, the capacitor of `pattern`, its
+    /// bottom plate's cuts `contacts` of its top plates, "left" or "right".
+    fn capacitors<'v>(
+        #[starlark(require = pos)] name: Value<'v>,
+        #[starlark(require = pos)] pattern: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = Call::new(eval);
+        row_before_placement(&call, "capacitors")?;
+        let keywords = Keywords::new(kwargs);
+        if keywords.given("turned").is_some() {
+            return Err(call.fail(
+                "`capacitors` takes no `turned`: the placement turns no capacitor, as \
+                 rows/declarations.proto's `Capacitors` holds no turning; its keyword is \
+                 `contacts`",
+            ));
+        }
+        // `turned = None` is as if left out, as a diagram reads it; any
+        // other keyword but `contacts` is refused, as `known_keywords` words
+        // it.
+        if let Some(unknown) = keywords.unknown(&["contacts", "turned"]) {
+            return Err(call.fail(format!(
+                "`capacitors` takes no `{unknown}`: its keyword is `contacts`"
+            )));
+        }
+        let name = new_row_name(&call, name)?;
+        let text = str_of(
+            &call,
+            "pattern",
+            pattern,
+            "a row's capacitor, a str, as \"C1\"",
+        )?;
+        let Some(contacts) = keywords.given("contacts") else {
+            return Err(call.fail("`capacitors` takes `contacts = `, which is left out"));
+        };
+        let contacts = Given::from(str_of(
+            &call,
+            "contacts",
+            contacts,
+            "\"left\" or \"right\", the side of the top plates that the bottom plate's cuts \
+             stand on",
+        )?);
+        let named = Given::Str(name.clone());
+        let names = declared::capacitors(text, &contacts).map_err(|wrong| {
+            refused(
+                &call,
+                &declared::capacitors_call(text, &named, &contacts),
+                wrong,
+            )
+        })?;
+        let found = Capacitors {
+            names,
+            name: named,
+            contacts,
+            source: Some(source(&call)),
+        };
+        declared::check_capacitors(&found)
+            .map_err(|wrong| refused(&call, &declared::capacitors_repr(&found), wrong))?;
+        declare(
+            call,
+            "capacitors",
+            name,
+            Native::Capacitors(found),
+            None,
+            eval,
+        )
+    }
+
+    /// A gap at least `nm` nm between the neighbouring rows named `a` and
+    /// `b`; none where `nm` is None.
+    fn least_gap<'v>(
+        #[starlark(require = pos)] a: Value<'v>,
+        #[starlark(require = pos)] b: Value<'v>,
+        #[starlark(require = pos)] nm: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        gap_word("least_gap", StatedGap::AtLeast, a, b, nm, kwargs, eval)
+    }
+
+    /// A gap of `nm` nm between the neighbouring rows named `a` and `b`;
+    /// none where `nm` is None.
+    fn exact_gap<'v>(
+        #[starlark(require = pos)] a: Value<'v>,
+        #[starlark(require = pos)] b: Value<'v>,
+        #[starlark(require = pos)] nm: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        gap_word("exact_gap", StatedGap::Nm, a, b, nm, kwargs, eval)
+    }
+
+    /// Places `rows`, from the top down, with the gaps between neighbours
+    /// that `gaps` states, the others `auto`; called once. Gives the placed
+    /// rows: a struct of `pins`, every pin of the rows by its name.
+    fn place_rows<'v>(
+        #[starlark(require = pos)] rows: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = Call::new(eval);
+        let layout = Layout::of(call.host);
+        let first = layout
+            .recorder
+            .borrow()
+            .placed
+            .as_ref()
+            .map(|placed| call.line(&placed.place));
+        if let Some(line) = first {
+            return Err(call.fail(format!(
+                "`place_rows` is called once, and was at line {line}"
+            )));
+        }
+        let keywords = Keywords::new(kwargs);
+        known_keywords(&call, "place_rows", &keywords, &["gaps"])?;
+        let Some(list) = ListRef::from_value(rows) else {
+            return Err(call.fail(format!("`rows` is {}: {ROWS}", described(rows))));
+        };
+        let mut taken: Vec<usize> = Vec::new();
+        for item in list.content() {
+            let Some(row) = RowValue::from_value(*item) else {
+                return Err(call.fail(format!("`rows` holds {}: {ROWS}", described(*item))));
+            };
+            if taken.contains(&row.index) {
+                return Err(call.fail(format!("`rows` holds the row `{}` twice", row.name)));
+            }
+            taken.push(row.index);
+        }
+        if taken.is_empty() {
+            return Err(call.fail(format!("`rows` holds no row: {ROWS}, one or more")));
+        }
+        let mut gaps: Vec<usize> = Vec::new();
+        if let Some(given) = keywords.given("gaps") {
+            let Some(list) = ListRef::from_value(given) else {
+                return Err(call.fail(format!("`gaps` is {}: {GAPS}", described(given))));
+            };
+            for item in list.content() {
+                let Some(gap) = GapValue::from_value(*item) else {
+                    return Err(call.fail(format!("`gaps` holds {}: {GAPS}", described(*item))));
+                };
+                if gaps.contains(&gap.index) {
+                    return Err(call.fail(format!(
+                        "`gaps` holds the gap between `{}` and `{}` twice",
+                        gap.a, gap.b
+                    )));
+                }
+                gaps.push(gap.index);
+            }
+        }
+        {
+            let mut recorder = layout.recorder.borrow_mut();
+            for &index in &taken {
+                recorder.rows[index].taken = true;
+            }
+            for &index in &gaps {
+                recorder.gaps[index].taken = true;
+            }
+        }
+        let recorder = layout.recorder.borrow();
+        let declared_rows: Vec<&Declared> = taken.iter().map(|&i| &recorder.rows[i]).collect();
+        let names: Vec<&str> = declared_rows.iter().map(|row| row.name.as_str()).collect();
+        let mut natives: Vec<Native> = declared_rows.iter().map(|row| row.row.clone()).collect();
+        // The guard rings, the inner of two first, as Stick's expansion
+        // states them: a rail whose `ring` names another is the bottom of a
+        // ring, from that rail, above it, to itself.
+        for (k, bottom) in declared_rows.iter().enumerate() {
+            let Some(top_name) = &bottom.ring else {
+                continue;
+            };
+            let top = names[..k]
+                .iter()
+                .position(|name| *name == top_name.as_str())
+                .filter(|&t| matches!(natives[t], Native::Cell(CellRow::Taps(_))));
+            let Some(top) = top else {
+                return Err(call.host.fail(
+                    &bottom.place,
+                    format!(
+                        "the ring's top, `{top_name}`, is no rail above `{}` in `place_rows`' \
+                         list",
+                        bottom.name
+                    ),
+                ));
+            };
+            let items: Vec<Item> = natives[top..=k]
+                .iter()
+                .map(|row| match row {
+                    Native::Cell(cell) => Item::Row(cell.clone()),
+                    other => Item::Other(other.name_value()),
+                })
+                .collect();
+            let ring = Given::Str(top_name.clone());
+            match declared::ring(&items, &ring) {
+                Ok(around) => {
+                    for j in [top, k] {
+                        if let Native::Cell(CellRow::Taps(taps)) = &mut natives[j] {
+                            taps.ring = top_name.clone();
+                            taps.around = around.clone();
+                        }
+                    }
+                }
+                Err(wrong) => {
+                    let code = declared::ring_call(&items, &ring);
+                    return Err(call.host.fail(&bottom.place, format!("{code}: {wrong}")));
+                }
+            }
+        }
+        // The gaps between neighbours that the gaps' words state, every
+        // other `auto`, at least 0 nm, where one states any.
+        let mut stated: Vec<StatedGap> = Vec::new();
+        let mut first: BTreeMap<usize, Place> = BTreeMap::new();
+        for &index in &gaps {
+            let gap = &recorder.gaps[index];
+            let Some(value) = &gap.gap else {
+                continue;
+            };
+            let at = |name: &str| names.iter().position(|n| *n == name);
+            let (x, y) = match (at(&gap.a), at(&gap.b)) {
+                (Some(x), Some(y)) => (x, y),
+                (None, _) | (_, None) => {
+                    let missing = if at(&gap.a).is_none() { &gap.a } else { &gap.b };
+                    return Err(call.host.fail(
+                        &gap.place,
+                        format!(
+                            "`{}` names `{missing}`, which is no row of `place_rows`' list",
+                            gap.word
+                        ),
+                    ));
+                }
+            };
+            if x.abs_diff(y) != 1 {
+                return Err(call.host.fail(
+                    &gap.place,
+                    format!(
+                        "`{}` names `{}` and `{}`, which aren't neighbours in `place_rows`' list",
+                        gap.word, gap.a, gap.b
+                    ),
+                ));
+            }
+            let upper = x.min(y);
+            if let Some(earlier) = first.get(&upper) {
+                return Err(call.host.fail(
+                    &gap.place,
+                    format!(
+                        "the gap between `{}` and `{}` is stated twice, first at line {}",
+                        names[upper],
+                        names[upper + 1],
+                        call.line(earlier)
+                    ),
+                ));
+            }
+            first.insert(upper, gap.place.clone());
+            if stated.is_empty() {
+                stated = vec![StatedGap::AtLeast(0); names.len() - 1];
+            }
+            stated[upper] = value.clone();
+        }
+        let declarations = Declarations {
+            frames: vec![message::DeclaredFrame {
+                name: String::new(),
+                rows: natives.iter().map(row_message).collect(),
+                gaps: stated.iter().map(gap_message).collect(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let inputs = layout.inputs;
+        let request = rows_inputs::request(
+            inputs.tech().pdk(),
+            &declarations,
+            inputs.module(),
+            recorder.stated(),
+        );
+        drop(recorder);
+        let found = match rows::messages::place(&request).result {
+            Some(place_result::Result::Placed(found)) => found,
+            Some(place_result::Result::Problems(problems)) => {
+                return Err(call.fail(placement_refusal(&problems, &declarations)));
+            }
+            None => {
+                return Err(call.fail("the rows' placement gave no result, a fault of Ledare's"));
+            }
+        };
+        if let Some(words) = pairs_refusal(layout, &declarations) {
+            return Err(call.fail(words));
+        }
+        let rows = found.rows.as_option().cloned().unwrap_or_default();
+        let value = rows_value(&rows, eval.heap());
+        let mut recorder = layout.recorder.borrow_mut();
+        recorder.before_rows = recorder.statements.len();
+        recorder.placed = Some(Placed {
+            place: call.place,
+            declarations,
+            rows,
+        });
+        Ok(value)
+    }
+}
+
+#[cfg(test)]
+#[path = "rows_tests.rs"]
+mod tests;

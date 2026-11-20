@@ -1,17 +1,19 @@
 # Proposal: procedural layouts in Starlark
 
-Status: proposed, decided; steps 1, 2 and 3a are built: what the hosts share,
-the crate `procedural_host` (ledare/procedural/), on which the schematic's host
-runs; the rows' request and pairs' check in Rust, the crate `rows_inputs`
-(ledare/layout/rows/inputs.rs), which rows/inputs.py calls; `Layout.state`'s
-check, `statements::state_problem` (ledare/layout/state.rs), which
-`Layout.state` and `Snapshot.state` call through `_core`; Stick's rows step,
-`place_rows` (ledare/layout/rows/place_rows.rs), a program of Rust's; and the
-`Expanded`'s side of the host's output, `Origin.callers` in expansion.proto and
-the crate `expanded_text` (ledare/layout/stick/expansion/expanded_text.rs), its
-text's writer. The user settled every question that the proposal left open on
-2026-11-19, as [The user's decisions](#the-users-decisions) records, each with
-its reason.
+Status: proposed, decided; steps 1, 2, 3a and 3b are built: what the hosts
+share, the crate `procedural_host` (ledare/procedural/), on which the
+schematic's host runs; the rows' request and pairs' check in Rust, the crate
+`rows_inputs` (ledare/layout/rows/inputs.rs), which rows/inputs.py calls;
+`Layout.state`'s check, `statements::state_problem` (ledare/layout/state.rs),
+which `Layout.state` and `Snapshot.state` call through `_core`; Stick's rows
+step, `place_rows` (ledare/layout/rows/place_rows.rs), a program of Rust's; and
+the `Expanded`'s side of the host's output, `Origin.callers` in expansion.proto
+and the crate `expanded_text` (ledare/layout/stick/expansion/expanded_text.rs),
+its text's writer; and the host, the crate `procedural_layout` and its program
+`script_layout` (ledare/layout/procedural/), with the reading, the rows' words
+and `place_rows` ([As built (3b)](#as-built-3b)). The user settled every
+question that the proposal left open on 2026-11-19, as
+[The user's decisions](#the-users-decisions) records, each with its reason.
 
 ## Why
 
@@ -620,6 +622,12 @@ would be stale after a second. So:
 | A row's word, or a statement that the rows draw by, after it | the call | `` `least_spaces` of `poly` keeps the rows' figures at the least, but the rows were placed at line 11: state it before `place_rows` `` |
 | A row's or a gap's value that no `place_rows` took | its word, after the run | `` the row `latch_p` is in no `place_rows([...])`: a row's word states nothing until `place_rows` takes it `` |
 | A gap between rows that aren't neighbours | the gap's word | `` `least_gap` names `vss` and `precharge`, which aren't neighbours in `place_rows`' list `` |
+| A gap of a row that the list lacks, or one stated twice | the gap's word | `` `exact_gap` names `tails`, which is no row of `place_rows`' list ``; `` the gap between `pair` and `tail` is stated twice, first at line 12 `` |
+| A gap below 0 nm | the gap's word | `` `nm` is -5: a gap is a whole number of nm from 0, or None for none `` |
+| A row's name that is no stick diagram's label, or stated twice | the row's word | `` `name` is "pair.a": a row's name is a name as Python reads one, as a stick diagram's label is: ... ``; `` the row `pair` is declared twice, first at line 3 `` |
+| A gap or a rail that would move the rows past 2^53 nm | the call | `a row would stand ... nm from the origin, beyond the 9007199254740992 nm that the placement moves a row or a frame: ...` |
+| A ring whose top is no rail above its bottom in the list, or that the rows' crate refuses | the bottom rail's word | `` the ring's top, `ring_top`, is no rail above `ring_bottom` in `place_rows`' list ``; the crate's words after `ring(...)`'s code |
+| A list of rows that is none, holds what no row's word gave, holds a row twice or holds none | the call | `` `rows` holds the row `pair` twice `` |
 | The rows' own problems, as the rows' crate finds them | the call, each problem after its row's line | the rows' words, as Python's `DeclarationError` renders them today, which step 2 writes in Rust |
 | The rows' pairs against the schematic's | the call, after the row's line | rows/inputs.py's `check_pairs`' words, which step 2 writes in Rust |
 
@@ -896,7 +904,7 @@ one of its own there.
 | -- | -- | -- |
 | `procedural_host` (`ledare/procedural/`) | `starlark`, `allocative`, `buffa-descriptor`, `file_format`, `quantity_rust`, `quantity_rust_proto` | the dialect, the run, the bounds, places, diagnostics, `p()`, `value_in`, and the call and the refusals of an argument that their words share |
 | `procedural_schematic` | `procedural_host`, the circuit's protos | the schematic's host, as today |
-| `procedural_layout` (`ledare/layout/procedural/`) | `procedural_host`, `rows_rust`, `rows_inputs_rust`, `tech_rust`, `statements_rust`, `circuit_rust`, the rows', graph's, statements' and `Expanded`'s protos | the layout's host |
+| `procedural_layout` (`ledare/layout/procedural/`) | `procedural_host`, `rows_rust`, `rows_inputs_rust`, `stated_parameters`, `tech_rust`, `statements_rust`, `circuit_rust`, `expanded_text`, the rows', graph's, statements' and `Expanded`'s protos | the layout's host |
 
 **Provenance.** Each name that the graph holds has its place in the `Expanded`,
 as a diagram's has (`Origin`): the byte range of the call of the word that made
@@ -1335,9 +1343,10 @@ drawing step's rendering of the callers is step 4's, with the host's action.
 
 `ledare/layout/procedural/` holds the crate `procedural_layout`, whose functions
 are `run(&Inputs) -> Result<Outputs, Vec<Diagnostic>>` and
-`describe(&Outputs) -> String`, a line for each declaration, statement and graph
-item, as the `Expanded`'s text writes them, with each name's place, which the
-fixtures' golden holds; and the program:
+`describe(&Outputs, file, text) -> String`, a line for each declaration,
+statement, placed row and pin and graph item, the `Expanded`'s as its text
+writes them, with each name's place in the script's text, which the fixtures'
+golden holds; and the program:
 
 ```text
 script_layout --script=<layout.star> --name=<the path that places name>
@@ -1417,6 +1426,61 @@ cuts without its image's, failing after the run), a parameters' statement that
 fails, Starlark's own errors, and the bounds. Beside them, `script_layout_test`
 runs the program on a fixture that places and routes, on one that fails, and on
 inputs that don't read.
+
+A fixture whose name starts with `each_pdk_` runs on each PDK, with that PDK's
+circuit, `circuits/<pdk>.txtpb`; every other on gf180mcuD. A fixture of what a
+script reads ends in `fail`, whose words show the values that it read, as the
+outputs hold no reading but the rows' declarations.
+
+### As built (3b)
+
+- **The parameters' statements are stated a call for each field,** the single
+  cuts' and then the matched devices' least enclosures', where
+  `LayoutGenerator.draw` states both in one call, so that what refuses one names
+  its field (`` the parameters' `declined`: ... ``). Their finding moved out of
+  Stick's rows step into a crate of its own, `stated_parameters`
+  (ledare/layout/rows/stated_parameters.rs), which the step and the host link,
+  with the header's message (`message_of`) and the pins' places, so that one
+  implementation finds them.
+- **A stating is `statements::stating`,** `Layout.state`'s addition of a call's
+  statements after its check (each that isn't stated already, after those
+  before), which Stick's rows step and the host both call; and a record written
+  as its message is `statements::to_message`, the inverse of `from_message`,
+  which the host writes its statements by.
+- **`rules()`' `cut_between` reads the descriptor's `Cut` by pdk.proto's
+  descriptors, which the host compiles in,** as its inputs hold no descriptor
+  set of the PDK's protos; `enclosure` and `matched_nets` give structs, and the
+  placed rows a struct of `pins`, a dict allocated once, at `place_rows`.
+- **A row's name is a stick diagram's label,** a name as Python reads one, an
+  identifier in Unicode's normal form NFKC and no keyword
+  (`file_format::is_name`, which Stick's front end's test holds to Ruff's
+  reading of a label), so that the rows' names of its pins, `<row>.<...>`, read
+  back; one stated twice is refused at its second word, naming the first's line,
+  where the rows' crate refuses rows of one name only across frames. The rows'
+  placement takes rows' names of ASCII's letters, digits and `_` alone, as
+  Python's `re.fullmatch(r"[A-Za-z0-9_]+", name)` (native.rs's `plain`), so a
+  name of Unicode's that the word takes, `rés`, is refused at `place_rows`, as a
+  diagram's label `rés` is at Stick's rows step.
+- **A keyword given None, written or computed, is as if left out,** its default
+  holding, as stick_format.md's signatures say of a keyword that may be left
+  out; //ledare/layout/stick:procedural_comparisons_test holds the host's rows
+  to Stick's, declarations and placement, on pairs of a script and a diagram
+  that say the same thing, None written and computed among them.
+- **A gap or a rail that would move the rows past 2^53 nm is refused at
+  `place_rows`,** in the rows' crate's words, where its sum passed 64 bits in
+  the stacking and the crate's overflow checks ended the program in a panic
+  (decisions/rows.md, "The placement moves no row or frame further than 2^53 nm
+  from its origin, ...").
+- **A row's word's declaration is refused at its word in the rows' crate's words
+  after the code of the call that it stands for**, as Stick's expansion words a
+  diagram's (`row("M1 | M2 M0", sd="up"): it names 1 device ...`); a ring's and
+  the gaps' checks, which need the list, at the word of the rail or the gap that
+  they refuse, found at `place_rows`.
+- **`bool_of` and `strs` moved into `procedural_host`,** which the schematic's
+  words read their arguments by too.
+- **`matched_nets`' `covers`** is `circuit::electrical::covers`, held to
+  electrical.py's by the circuit parity test, whose answers gain each mirror
+  parasitics declaration's coverage of the pairs of the nets that it names.
 
 ## Step 4 in detail
 

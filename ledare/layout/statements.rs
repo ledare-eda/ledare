@@ -21,7 +21,8 @@
 //! statements.proto's messages: the lowering decodes its request's
 //! statements once ([`from_message`], with statements_messages.py's
 //! refusals and then `stated_problem`'s) and reads typed values, and no
-//! check reads the wire's form. A statement that `_core` reads of Python's
+//! check reads the wire's form; a Rust front end that states records
+//! writes their messages by [`to_message`], which reads back the same. A statement that `_core` reads of Python's
 //! is as written ([`Written`]), each field the [`Value`] given, of any type,
 //! which the written check ([`checked`]) reads where and as often as the
 //! Python's did, a value of no type of the crate's through its caller's
@@ -70,7 +71,7 @@ use tech::{Error, Tech};
 mod state;
 
 pub use state::{
-    Given, Kind, Layout, NoRows, Raised, Row, RowKind, Typed, cleared_rows, state_problem,
+    Given, Kind, Layout, NoRows, Raised, Row, RowKind, Typed, cleared_rows, state_problem, stating,
 };
 
 /// The conductors over a gate that the matching test's same metal reads,
@@ -1288,6 +1289,137 @@ pub fn from_message(message: &messages::Statement) -> Result<Stated, String> {
     match stated_problem(&found) {
         Some(wrong) => Err(wrong),
         None => Ok(found),
+    }
+}
+
+/// `statement` as its message, which [`from_message`] reads back as it
+/// is: each field as the record holds it, an empty reason of a single cut
+/// or a least enclosure set, as statements_messages.py writes a statement.
+pub fn to_message(statement: &Stated) -> messages::Statement {
+    use cell_rust_proto::ledare::RelaxationStatement;
+    use parameters_rust_proto::ledare as parameters;
+    let relation = |relation: Relation| match relation {
+        Relation::LeftOf => ordered::Relation::LEFT_OF,
+        Relation::RightOf => ordered::Relation::RIGHT_OF,
+        Relation::Below => ordered::Relation::BELOW,
+        Relation::Above => ordered::Relation::ABOVE,
+    };
+    let kind = match statement {
+        Stated::Shielded(s) => statement::Kind::Shielded(Box::new(messages::Shielded {
+            net: s.net.clone(),
+            by: s.by.clone(),
+            ..Default::default()
+        })),
+        Stated::Cleared(c) => statement::Kind::Cleared(Box::new(messages::Cleared {
+            rows: c.rows.clone(),
+            ..Default::default()
+        })),
+        Stated::Alike(a) => statement::Kind::Alike(Box::new(messages::Alike {
+            gaps: a
+                .gaps
+                .iter()
+                .map(|(upper, lower)| messages::AlikeGap {
+                    upper: upper.clone(),
+                    lower: lower.clone(),
+                    ..Default::default()
+                })
+                .collect(),
+            why: a.why.clone(),
+            ..Default::default()
+        })),
+        Stated::Spaced(s) => statement::Kind::Spaced(Box::new(messages::Spaced {
+            a: s.a.clone(),
+            b: s.b.clone(),
+            times: s.times,
+            ..Default::default()
+        })),
+        Stated::Widened(w) => statement::Kind::Widened(Box::new(messages::Widened {
+            nets: w.nets.clone(),
+            nm: w.nm,
+            layers: w.layers.clone(),
+            ..Default::default()
+        })),
+        Stated::SameMetal(s) => statement::Kind::SameMetal(Box::new(messages::SameMetal {
+            members: s.members.clone(),
+            coverage: match s.coverage {
+                Coverage::Nothing => same_metal::Coverage::NONE,
+                Coverage::Equal => same_metal::Coverage::EQUAL,
+            }
+            .into(),
+            ..Default::default()
+        })),
+        Stated::SingleCuts(c) => statement::Kind::SingleCuts(Box::new(parameters::SingleCuts {
+            nets: c.nets.clone(),
+            why: Some(c.why.clone()),
+            at: c.at.clone(),
+            ..Default::default()
+        })),
+        Stated::Relaxation(r) => {
+            let relaxed = Box::new(RelaxationStatement {
+                nets: r.nets.clone(),
+                layers: r.layers.clone(),
+                why: r.why.clone(),
+                ..Default::default()
+            });
+            match r.kind {
+                Relaxed::LeastWidths => statement::Kind::LeastWidths(relaxed),
+                Relaxed::NoEndPads => statement::Kind::NoEndPads(relaxed),
+                Relaxed::NoNotchFill => statement::Kind::NoNotchFill(relaxed),
+                Relaxed::LeastEndCaps => statement::Kind::LeastEndCaps(relaxed),
+                Relaxed::LeastEnclosures => statement::Kind::LeastEnclosures(relaxed),
+                Relaxed::LeastSpaces => statement::Kind::LeastSpaces(relaxed),
+            }
+        }
+        Stated::NoMatchedEnclosures(n) => {
+            statement::Kind::NoMatchedEnclosures(Box::new(parameters::NoMatchedEnclosures {
+                devices: n.devices.clone(),
+                why: Some(n.why.clone()),
+                ..Default::default()
+            }))
+        }
+        Stated::AllowUnrelatedConductors(a) => statement::Kind::AllowUnrelatedConductors(Box::new(
+            cell_rust_proto::ledare::AllowUnrelatedConductors {
+                members: a.members.clone(),
+                why: a.why.clone(),
+                ..Default::default()
+            },
+        )),
+        Stated::Ordered(o) => statement::Kind::Ordered(Box::new(messages::Ordered {
+            first: o.first.clone(),
+            second: o.second.clone(),
+            relation: relation(o.relation).into(),
+            layers: o.layers.clone(),
+            ..Default::default()
+        })),
+        Stated::TwoCuts(t) => statement::Kind::TwoCuts(Box::new(messages::TwoCuts {
+            at: t.at.clone(),
+            along: match t.along {
+                Axis::X => two_cuts::Axis::X,
+                Axis::Y => two_cuts::Axis::Y,
+            }
+            .into(),
+            ..Default::default()
+        })),
+        Stated::CutChoices(c) => statement::Kind::CutChoices(Box::new(messages::CutChoices {
+            mode: match c.mode {
+                Mode::Auto => cut_choices::Mode::AUTO,
+                Mode::Heuristic => cut_choices::Mode::HEURISTIC,
+            }
+            .into(),
+            ..Default::default()
+        })),
+        Stated::Sided(d) => statement::Kind::Sided(Box::new(messages::Sided {
+            via: d.via.clone(),
+            other: d.other.clone(),
+            relation: relation(d.relation).into(),
+            layer: d.layer.clone(),
+            shape: d.shape,
+            ..Default::default()
+        })),
+    };
+    messages::Statement {
+        kind: Some(kind),
+        ..Default::default()
     }
 }
 

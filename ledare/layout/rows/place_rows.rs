@@ -39,20 +39,22 @@
 //! fails, and exits 1, writing nothing; it exits 2 where its inputs don't
 //! read.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::process::ExitCode;
 use std::sync::Arc;
 
 use buffa::Message;
-use buffa_descriptor::reflect::{DynamicMessage, ReflectMessage, Value};
-use buffa_descriptor::{DescriptorPool, FieldKind, SingularKind};
+use buffa_descriptor::DescriptorPool;
+use buffa_descriptor::reflect::DynamicMessage;
 use circuit_rust_proto::ledare::{Module, Package};
-use parameters_rust_proto::ledare as parameters;
 use pdk_rust_proto::ledare::Pdk;
 use placed_rust_proto::ledare::rows::Rows;
 use placement_rust_proto::ledare::rows::failure::Kind;
 use placement_rust_proto::ledare::rows::{self as message, Declarations, place_result};
-use python_format::{float_repr, is_space, repr, splitlines};
+use python_format::{is_space, repr};
+use stated_parameters::{
+    message_of, parameters_no_matched_enclosures, parameters_single_cuts, stated_pins,
+};
 use statements::Stated;
 use statements_rust_proto::ledare::Statements;
 
@@ -181,22 +183,6 @@ fn run(flags: &BTreeMap<String, String>) -> Result<(), Failed> {
         .map_err(|e| Failed::Unreadable(format!("{output}: {e}")))
 }
 
-/// The full name of the message of a block's built parameters, `text`, the
-/// file `source`, from its head's `# proto-message:` line, which the build
-/// writes at the head of every block's parameters; refused where it has
-/// none (diagram.py's `message_of`).
-pub(crate) fn message_of(text: &str, source: &str) -> Result<String, String> {
-    for line in splitlines(text) {
-        if !line.starts_with('#') {
-            break;
-        }
-        if let Some((_, name)) = line.split_once("# proto-message:") {
-            return Ok(name.trim_matches(is_space).to_string());
-        }
-    }
-    Err(format!("{source} has no `# proto-message:` header"))
-}
-
 /// What the rows are placed of: the block's label, which refusals name,
 /// its parameters, its schematic's circuit, the PDK's descriptor, and the
 /// rows' declarations and statements that the front end wrote.
@@ -287,41 +273,24 @@ pub(crate) fn placed(inputs: &Inputs<'_>) -> Result<Rows, Failed> {
 }
 
 /// The statements of `layout`, `before` and then `call`, as `Layout.state`
-/// states `call` on it: none where `call` is empty; else refused in the
-/// words of its check (`statements::state_problem`), which name the block's
-/// module, and each of `call` that isn't stated already added after
-/// `before`. A failure of the check that Python raised as no refusal of the
+/// states `call` on it (`statements::stating`): refused in the words of
+/// its check (`statements::state_problem`), which name the block's module.
+/// A failure of the check that Python raised as no refusal of the
 /// statements is a fault of Ledare's.
 fn stating(
     layout: &statements::Layout<'_>,
     before: Vec<Stated>,
     call: Vec<Stated>,
 ) -> Result<Vec<Stated>, Failed> {
-    if call.is_empty() {
-        return Ok(before);
+    match statements::stating(layout, before, call) {
+        Ok(Ok(stated)) => Ok(stated),
+        Ok(Err(words)) => Err(Failed::Refused(words)),
+        Err(statements::Raised::Value(failure)) => Err(Failed::Refused(failure.to_string())),
+        Err(raised) => Err(Failed::Unreadable(format!(
+            "{}: the statements' check failed: {raised:?}",
+            layout.package.top
+        ))),
     }
-    let count = before.len();
-    let all: Vec<Stated> = before.iter().chain(&call).cloned().collect();
-    match statements::state_problem(layout, &statements::Typed(&all), count) {
-        Ok(None) => {}
-        Ok(Some(words)) => return Err(Failed::Refused(words)),
-        Err(statements::Raised::Value(failure)) => {
-            return Err(Failed::Refused(failure.to_string()));
-        }
-        Err(raised) => {
-            return Err(Failed::Unreadable(format!(
-                "{}: the statements' check failed: {raised:?}",
-                layout.package.top
-            )));
-        }
-    }
-    let mut stated = before;
-    for statement in call {
-        if !stated.contains(&statement) {
-            stated.push(statement);
-        }
-    }
-    Ok(stated)
 }
 
 /// `words` as the drawing step says that the rows that `block`'s diagram
@@ -394,190 +363,6 @@ fn checked_pairs(
             missing.0
         ))),
     }
-}
-
-/// The names of the top-level repeated fields of `message`'s type whose
-/// messages are `wanted`, by its full name, in the order of their
-/// declaration, by which a block's parameters state what Ledare finds by
-/// its type, never by a field's name: refused, in `refusal`'s words of
-/// their number and their names, where there are two or more
-/// (layout.py's `_stated_field`).
-fn stated_field(
-    message: &DynamicMessage,
-    wanted: &str,
-    refusal: impl Fn(usize, &str) -> String,
-) -> Result<Option<(String, u32)>, String> {
-    let pool = message.pool();
-    let full_name = message.message_descriptor().full_name();
-    let found: Vec<(String, u32)> = file_format::fields(pool, full_name)
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|field| match field.kind {
-            FieldKind::List(SingularKind::Message(index)) => {
-                pool.message(index).full_name() == wanted
-            }
-            _ => false,
-        })
-        .map(|field| (field.name, field.number))
-        .collect();
-    if found.len() > 1 {
-        let names: Vec<&str> = found.iter().map(|(name, _)| name.as_str()).collect();
-        return Err(refusal(found.len(), &names.join(", ")));
-    }
-    Ok(found.into_iter().next())
-}
-
-/// The messages of `message`'s field `number`, a repeated message field,
-/// each as `M`.
-fn items<M: Message + Default>(message: &DynamicMessage, number: u32) -> Result<Vec<M>, String> {
-    let Some(Value::List(items)) = message.field_by_number(number) else {
-        return Ok(Vec::new());
-    };
-    items
-        .iter()
-        .filter_map(|item| match item {
-            Value::Message(item) => Some(item.to_message::<M>().map_err(|e| e.to_string())),
-            _ => None,
-        })
-        .collect()
-}
-
-/// Checks the pins' places that `parameters` state, in their one top-level
-/// repeated `ledare.EdgePin` field: refused, naming `block`, where they
-/// have two such fields, and where a pin's place is no whole number of nm
-/// (diagram.py's `stated_pins`, which `place` reads before it places).
-pub(crate) fn stated_pins(parameters: &DynamicMessage, block: &str) -> Result<(), String> {
-    let field = stated_field(parameters, "ledare.EdgePin", |count, fields| {
-        format!(
-            "{block}: the parameters have {count} fields of stated pins ({fields}): a block \
-             states where its pins stand in one top-level repeated ledare.EdgePin field"
-        )
-    })?;
-    let Some((_, number)) = field else {
-        return Ok(());
-    };
-    let Some(Value::List(pins)) = parameters.field_by_number(number) else {
-        return Ok(());
-    };
-    for pin in pins {
-        let Value::Message(pin) = pin else {
-            continue;
-        };
-        let at = pin
-            .message_descriptor()
-            .field_by_name("at")
-            .and_then(|field| pin.field_by_number(field.number()));
-        if let Some(Value::Message(at)) = at {
-            length_nm(at)?;
-        }
-    }
-    Ok(())
-}
-
-/// Whether `length`, a `ledare.Length`, is a whole number of nm, refused as
-/// Python's `units.length_nm` refuses it, which a pin's place is read by: a
-/// number of nm beyond a 64-bit integer, which Python's ints hold, is one,
-/// but not µm whose nm overflow a double, of which Python's `round` raised
-/// an `OverflowError`.
-fn length_nm(length: &DynamicMessage) -> Result<(), String> {
-    use file_format::LengthError;
-    match file_format::length_nm(length) {
-        Err(LengthError::Beyond64Bits(um)) if (um * 1000.0).is_infinite() => Err(format!(
-            "{} um is no length in nanometers: times 1000 it is beyond any double",
-            float_repr(um)
-        )),
-        Ok(_) | Err(LengthError::Beyond64Bits(_)) => Ok(()),
-        Err(LengthError::NoValue) => Err("length is unset".to_string()),
-        Err(LengthError::NotWhole(um)) => Err(format!(
-            "{} um is not a whole number of nanometers",
-            float_repr(um)
-        )),
-        Err(LengthError::NotFinite(um)) if um.is_nan() => {
-            Err("cannot convert float NaN to integer".to_string())
-        }
-        Err(LengthError::NotFinite(_)) => {
-            Err("cannot convert float infinity to integer".to_string())
-        }
-    }
-}
-
-/// `values` as statements.py's `_side` writes a side of a statement: sorted,
-/// each once.
-fn side(values: &[String]) -> Vec<String> {
-    values
-        .iter()
-        .cloned()
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect()
-}
-
-/// `statement`, refused in the words of its own check (`stated_problem`),
-/// as layout.py's `_written` refuses a statement as written.
-fn written(statement: Stated) -> Result<Stated, String> {
-    match statements::stated_problem(&statement) {
-        Some(wrong) => Err(wrong),
-        None => Ok(statement),
-    }
-}
-
-/// The statements of nets that keep single cuts that `parameters` hold in
-/// their one top-level repeated `ledare.SingleCuts` field: refused where
-/// they have two such fields, or a statement that its own check refuses
-/// (layout.py's `parameters_single_cuts`).
-pub(crate) fn parameters_single_cuts(parameters: &DynamicMessage) -> Result<Vec<Stated>, String> {
-    let field = stated_field(parameters, "ledare.SingleCuts", |count, fields| {
-        format!(
-            "the parameters have {count} fields of single cuts ({fields}): a block states \
-             them in one top-level repeated ledare.SingleCuts field"
-        )
-    })?;
-    let Some((_, number)) = field else {
-        return Ok(Vec::new());
-    };
-    items::<parameters::SingleCuts>(parameters, number)?
-        .into_iter()
-        .map(|stated| {
-            let mut at = stated.at.clone();
-            at.sort();
-            written(Stated::SingleCuts(statements::SingleCuts {
-                nets: side(&stated.nets),
-                why: stated.why.clone().unwrap_or_default(),
-                at,
-            }))
-        })
-        .collect()
-}
-
-/// The statements of matched devices whose cuts keep their layers' own
-/// least enclosures that `parameters` hold in their one top-level repeated
-/// `ledare.NoMatchedEnclosures` field: refused where they have two such
-/// fields, or a statement that its own check refuses (layout.py's
-/// `parameters_no_matched_enclosures`).
-pub(crate) fn parameters_no_matched_enclosures(
-    parameters: &DynamicMessage,
-) -> Result<Vec<Stated>, String> {
-    let field = stated_field(parameters, "ledare.NoMatchedEnclosures", |count, fields| {
-        format!(
-            "the parameters have {count} fields of matched devices' least enclosures \
-             ({fields}): a block states them in one top-level repeated \
-             ledare.NoMatchedEnclosures field"
-        )
-    })?;
-    let Some((_, number)) = field else {
-        return Ok(Vec::new());
-    };
-    items::<parameters::NoMatchedEnclosures>(parameters, number)?
-        .into_iter()
-        .map(|stated| {
-            written(Stated::NoMatchedEnclosures(
-                statements::NoMatchedEnclosures {
-                    devices: side(&stated.devices),
-                    why: stated.why.clone().unwrap_or_default(),
-                },
-            ))
-        })
-        .collect()
 }
 
 #[cfg(test)]

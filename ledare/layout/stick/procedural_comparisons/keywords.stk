@@ -1,0 +1,21 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, loads, pair, tail, ground),
+                right_end(top, loads, pair, tail, ground),
+            ],
+            rows = [
+                top := rail("vdd", width = 700),
+                loads := row("M3 | M4", sd = "down", dummies = 1),
+                pair := row("M1 | M2", sd = "up"),
+                tail := row("M0", sd = "up"),
+                ground := rail("vss", contact_rows = 2),
+            ],
+        ),
+    ],
+    statements = [
+        least_gap(loads, pair, 300),
+        exact_gap(pair, tail, 200),
+    ],
+)

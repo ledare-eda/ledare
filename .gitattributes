@@ -42,6 +42,10 @@ ledare/schematic/format/declare_fixtures/*.schi rules-lint-ignored
 # reads them.
 ledare/schematic/procedural/fixtures/*.star rules-lint-ignored
 
+# The procedural layouts host's fixtures alike, as
+# ledare/layout/procedural:fixtures_test reads them.
+ledare/layout/procedural/fixtures/*.star rules-lint-ignored
+
 # Binary protos are binary, whatever their bytes: one without a NUL byte
 # would otherwise be diffed and merged as text.
 *.binpb binary

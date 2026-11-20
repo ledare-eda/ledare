@@ -969,23 +969,25 @@ same fact in several places, each to be found); the facts as options of the
 proto (a generated table for what only Python reads).
 
 **The circuit's library is Python's and Rust's: the crates `circuit` and
-`pdk_classes` copy what a script's finish and the rows' placement call of it,
-and the circuit parity test holds the two equal, so that a change of one changes
-both.** The finish of a schematic script is Rust's
-(proposals/done/procedural_schematics.md, "Step 7 in detail"), and so are the
-rows' placement's request and its pairs' check (the crate `rows_inputs`,
+`pdk_classes` copy what a script's finish, the rows' placement and the
+procedural layouts' host call of it, and the circuit parity test holds the two
+equal, so that a change of one changes both.** The finish of a schematic script
+is Rust's (proposals/done/procedural_schematics.md, "Step 7 in detail"), and so
+are the rows' placement's request and its pairs' check (the crate `rows_inputs`,
 proposals/procedural_layouts.md, step 2a), which read `circuit`'s symmetry
 (`pairs`, `mirrored`, `partial`, `complete`) and its intents' `matched_members`,
-`resistance_critical`, `enclosed_as_matched` and `asking`; but the drawings, the
-benches' testbenches and the `@generator`s of Ledare's tests build circuits in
-Python in their process, and sign-off reads a circuit's symmetry and intents
-there, so Python's library stays until it has no caller but Ledare's tests; then
-the copies end. A module's name ends in its content's hash, so the copy writes
-the Python's bytes and words: each function keeps its Python's name, fails where
-the Python raises, with the Python's error in its words, `Missing` for a
-`KeyError` of a lookup and `Unsupported` for a `ValueError` of an input that no
-caller gives, and never panics. `circuit` (//ledare/circuit:circuit_rust) copies
-what the finish calls of ledare/circuit, `pdk_classes`
+`resistance_critical`, `enclosed_as_matched` and `asking`, and a layout script's
+`matched_nets` (the crate `procedural_layout`, step 3b), which reads its
+symmetry and electrical.py's `covers`; but the drawings, the benches'
+testbenches and the `@generator`s of Ledare's tests build circuits in Python in
+their process, and sign-off reads a circuit's symmetry and intents there, so
+Python's library stays until it has no caller but Ledare's tests; then the
+copies end. A module's name ends in its content's hash, so the copy writes the
+Python's bytes and words: each function keeps its Python's name, fails where the
+Python raises, with the Python's error in its words, `Missing` for a `KeyError`
+of a lookup and `Unsupported` for a `ValueError` of an input that no caller
+gives, and never panics. `circuit` (//ledare/circuit:circuit_rust) copies what
+the finish calls of ledare/circuit, `pdk_classes`
 (//ledare/pdk:pdk_classes_rust) pdk.py's `Pdk` and its classes with parts.py's
 PDK parts, and `procedural_finish`, the finish's crate, is on both, none of them
 the host's. ledare/circuit/parity holds them: `parity.py` answers in Python what

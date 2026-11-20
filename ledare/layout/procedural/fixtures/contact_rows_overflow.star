@@ -1,0 +1,10 @@
+"""A tap of rows of contacts whose span would pass 64 bits: refused at
+`place_rows`, in the tap's words."""
+
+place_rows([
+    rail("top", "vdd"),
+    row("loads", "M3 M4", sd = "down"),
+    row("pair", "M1 M2", sd = "up"),
+    row("tail", "M0", sd = "up"),
+    rail("ground", "vss", contact_rows = 4611686018427387904),
+])

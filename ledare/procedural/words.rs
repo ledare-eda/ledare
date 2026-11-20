@@ -13,6 +13,7 @@ use starlark::eval::Evaluator;
 use starlark::starlark_module;
 use starlark::values::Value;
 use starlark::values::dict::DictRef;
+use starlark::values::list::ListRef;
 
 use crate::place::{Place, line_and_column};
 use crate::run::Host;
@@ -89,6 +90,39 @@ pub fn str_of<'v>(
     value
         .unpack_str()
         .ok_or_else(|| call.fail(format!("`{argument}` is {}: {wanted}", described(value))))
+}
+
+/// `value`, the argument `argument`, as a bool, or the call's failure that
+/// says it is True or False.
+pub fn bool_of(call: &Call, argument: &str, value: Value) -> starlark::Result<bool> {
+    value.unpack_bool().ok_or_else(|| {
+        call.fail(format!(
+            "`{argument}` is {}: True or False",
+            described(value)
+        ))
+    })
+}
+
+/// `value`, the argument `argument`, as a list of strs, or the call's
+/// failure that says it is `wanted`: where it is no list, or holds what is
+/// no str.
+pub fn strs(
+    call: &Call,
+    argument: &str,
+    value: Value,
+    wanted: &str,
+) -> starlark::Result<Vec<String>> {
+    let Some(list) = ListRef::from_value(value) else {
+        return Err(call.fail(format!("`{argument}` is {}: {wanted}", described(value))));
+    };
+    list.content()
+        .iter()
+        .map(|item| {
+            item.unpack_str().map(str::to_string).ok_or_else(|| {
+                call.fail(format!("`{argument}` holds {}: {wanted}", described(*item)))
+            })
+        })
+        .collect()
 }
 
 /// A call's keywords, in the order of the call.

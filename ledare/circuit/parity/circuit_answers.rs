@@ -6,8 +6,8 @@
 //! a binary `ledare.parity.Answers`, which parity.py holds to the
 //! Python's: the package encoded again, the kinds of device, its devices
 //! made again, what validation reads of its modules' intents, each netlist
-//! module's symmetry, exclusions and nets' images, the package canonical,
-//! each module's hash and validation's problems. Each operation
+//! module's symmetry, exclusions, coverage and nets' images, the package
+//! canonical, each module's hash and validation's problems. Each operation
 //! ends on its own: an error of one is its answer, and the others are
 //! answered. It writes the answers and exits 0; where its inputs don't
 //! read, it says so on stderr and exits 2.
@@ -30,8 +30,8 @@ use circuit::{canonical, electrical, images, symmetry, validate};
 use circuit_rust_proto::ledare::{Device, NetPair, Package, Polarity, device, intent, module};
 use declarations_rust_proto::ledare::procedural::{Declarations, part};
 use parity_rust_proto::ledare::parity::{
-    Answers, Asked, Canonical, Carried, Encoded, Ending, Excluded, Exclusions, Expanded, Images,
-    KindFacts, Made, Members, ModuleHash, ModuleIntents, ModuleSymmetry, Problems, Sourced,
+    Answers, Asked, Canonical, Carried, Covers, Encoded, Ending, Excluded, Exclusions, Expanded,
+    Images, KindFacts, Made, Members, ModuleHash, ModuleIntents, ModuleSymmetry, Problems, Sourced,
 };
 use pdk_classes::{MosfetSize, Pdk, PdkError};
 use procedural_finish::intents as declared;
@@ -475,6 +475,40 @@ fn encoded_images(package: &Package, name: &str) -> Encoded {
     }
 }
 
+/// What `value`, a mirror parasitics declaration of a netlist of `nets`,
+/// covers (parity.proto's `Covers`): of the 2-subsets of the nets that it
+/// names and the netlist's first, each and each from it on, of each kind.
+fn covered(nets: &[String], value: &circuit_rust_proto::ledare::MirrorParasitics) -> Covers {
+    let named: BTreeSet<&str> = value
+        .nets
+        .iter()
+        .chain(value.exclude_capacitances.iter().flat_map(|e| [&e.a, &e.b]))
+        .chain(nets.first())
+        .map(String::as_str)
+        .collect();
+    let named: Vec<&str> = named.into_iter().collect();
+    let mut pairs: Vec<[&str; 2]> = Vec::new();
+    for (i, a) in named.iter().enumerate() {
+        for b in &named[i + 1..] {
+            pairs.push([*a, *b]);
+        }
+    }
+    let of = |kind: electrical::Comparison| -> Vec<bool> {
+        let mut found = Vec::new();
+        for (i, pair) in pairs.iter().enumerate() {
+            for image in &pairs[i..] {
+                found.push(electrical::covers(value, kind, *pair, *image));
+            }
+        }
+        found
+    };
+    Covers {
+        capacitance: of(electrical::Comparison::Capacitance),
+        resistance: of(electrical::Comparison::Resistance),
+        ..Default::default()
+    }
+}
+
 /// Each netlist module's symmetry: its symmetric and mirrored pairs, of
 /// the module itself; the mirror images of its nets, `mirror` and
 /// `partial`, of the package's module of its name; each mirror parasitics
@@ -504,6 +538,16 @@ fn module_symmetry(package: &Package) -> Vec<ModuleSymmetry> {
                 })
                 .collect(),
             images: buffa::MessageField::some(encoded_images(package, name)),
+            covers: netlist
+                .intents
+                .iter()
+                .filter_map(|intent| match &intent.kind {
+                    Some(intent::Kind::MirrorParasitics(value)) => {
+                        Some(covered(&netlist.nets, value))
+                    }
+                    _ => None,
+                })
+                .collect(),
             ..Default::default()
         });
     }

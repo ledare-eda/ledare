@@ -16,7 +16,9 @@ use starlark::values::dict::DictRef;
 use starlark::values::list::ListRef;
 use starlark::values::none::NoneType;
 
-use crate::{Call, Host, Keywords, MAX_STEPS, Script, evaluate, known_keywords, str_of};
+use crate::{
+    Call, Host, Keywords, MAX_STEPS, Script, bool_of, evaluate, known_keywords, str_of, strs,
+};
 
 /// The name that the tests' scripts are given.
 pub(crate) const NAME: &str = "test.star";
@@ -58,8 +60,10 @@ pub(crate) fn parameters() -> DynamicMessage {
 pub(crate) struct Notes(pub RefCell<Vec<String>>);
 
 /// The tests' host's words: `note(value)`, which records `value`'s repr;
-/// and `takes(known, **kwargs)`, which refuses each keyword but those of
-/// the list of strs `known`, as a word of a host's refuses them.
+/// `takes(known, **kwargs)`, which refuses each keyword but those of the
+/// list of strs `known`, as a word of a host's refuses them; and
+/// `truth(value)` and `names(value)`, which record a bool and a list of
+/// strs as `bool_of` and `strs` read them.
 #[starlark_module]
 pub(crate) fn test_words(builder: &mut GlobalsBuilder) {
     fn takes<'v>(
@@ -84,6 +88,34 @@ pub(crate) fn test_words(builder: &mut GlobalsBuilder) {
     ) -> starlark::Result<NoneType> {
         let notes = Host::of(eval).state::<Notes>();
         notes.0.borrow_mut().push(value.to_repr());
+        Ok(NoneType)
+    }
+
+    fn truth<'v>(
+        #[starlark(require = pos)] value: Value<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<NoneType> {
+        let call = Call::new(eval);
+        let truth = bool_of(&call, "value", value)?;
+        Host::of(eval)
+            .state::<Notes>()
+            .0
+            .borrow_mut()
+            .push(truth.to_string());
+        Ok(NoneType)
+    }
+
+    fn names<'v>(
+        #[starlark(require = pos)] value: Value<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<NoneType> {
+        let call = Call::new(eval);
+        let names = strs(&call, "value", value, "a list of names, each a str")?;
+        Host::of(eval)
+            .state::<Notes>()
+            .0
+            .borrow_mut()
+            .push(names.join(" "));
         Ok(NoneType)
     }
 }

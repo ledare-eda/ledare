@@ -228,6 +228,8 @@ dependencies = [
  "ruff_python_parser",
  "ruff_text_size",
  "sha2",
+ "unicode-ident",
+ "unicode-normalization",
 ]
 
 [[package]]

@@ -1,0 +1,10 @@
+"""The parameters' single cuts give no reason, which the host refuses
+before the script runs, naming their field."""
+
+place_rows([
+    rail("top", "vdd"),
+    row("loads", "M3 M4", sd = "down"),
+    row("pair", "M1 M2", sd = "up"),
+    row("tail", "M0", sd = "up"),
+    rail("ground", "vss"),
+])

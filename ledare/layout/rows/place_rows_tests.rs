@@ -2,6 +2,7 @@ use super::*;
 use circuit_rust_proto::ledare::{
     Device, Intent, MatchGroup, Mosfet, Netlist, Polarity, Port, device, intent,
 };
+use parameters_rust_proto::ledare as parameters;
 use rows::declarations::{CellRow, Taps, Transistors};
 use rows::messages::row_message;
 use rows::native::Native;
@@ -72,15 +73,6 @@ fn declined(devices: &[&str], why: &str) -> Vec<u8> {
     .encode_to_vec()
 }
 
-/// A `ledare.EdgePin` of port `port` at `um`, a `ledare.Length`'s `um`.
-fn pin(port: &str, um: f64) -> Vec<u8> {
-    let mut length = vec![0x11];
-    length.extend_from_slice(&um.to_le_bytes());
-    let mut found = field(1, port.as_bytes());
-    found.extend(field(2, &length));
-    found
-}
-
 fn strings(items: &[&str]) -> Vec<String> {
     items.iter().map(|i| i.to_string()).collect()
 }
@@ -122,127 +114,6 @@ fn a_refusal_names_the_block_its_process_and_its_diagram() {
              drawn.stk (step rows): nothing that reads the layout can be built until it \
              can.\nwhy"
         )
-    );
-}
-
-#[test]
-fn a_parameters_files_head_names_its_message() {
-    let text = "# proto-message: ledare.layout_test.Stated  \n# other\nw { nm: 1 }\n";
-    assert_eq!(
-        message_of(text, "p.txtpb"),
-        Ok("ledare.layout_test.Stated".to_string())
-    );
-    // Only its head, the lines that start with "#", is read.
-    assert_eq!(
-        message_of("w { nm: 1 }\n# proto-message: x\n", "p.txtpb"),
-        Err("p.txtpb has no `# proto-message:` header".to_string())
-    );
-}
-
-#[test]
-fn parameters_of_two_fields_of_a_statement_are_refused() {
-    let twice = parameters(
-        "TwiceStated",
-        &[
-            (1, single_cuts(&["a"], Some("w"))),
-            (2, single_cuts(&["b"], Some("w"))),
-        ],
-    );
-    assert_eq!(
-        parameters_single_cuts(&twice),
-        Err(
-            "the parameters have 2 fields of single cuts (first, second): a block states \
-             them in one top-level repeated ledare.SingleCuts field"
-                .to_string()
-        )
-    );
-    assert_eq!(
-        parameters_no_matched_enclosures(&parameters("TwiceDeclined", &[])),
-        Err(
-            "the parameters have 2 fields of matched devices' least enclosures (first, \
-             second): a block states them in one top-level repeated \
-             ledare.NoMatchedEnclosures field"
-                .to_string()
-        )
-    );
-    assert_eq!(
-        stated_pins(&parameters("TwicePinned", &[]), BLOCK),
-        Err(format!(
-            "{BLOCK}: the parameters have 2 fields of stated pins (first, second): a block \
-             states where its pins stand in one top-level repeated ledare.EdgePin field"
-        ))
-    );
-}
-
-#[test]
-fn statements_in_no_top_level_repeated_field_are_not_found() {
-    let unstated = parameters("Unstated", &[(1, single_cuts(&["a"], Some("w")))]);
-    assert_eq!(parameters_single_cuts(&unstated), Ok(Vec::new()));
-    assert_eq!(parameters_no_matched_enclosures(&unstated), Ok(Vec::new()));
-    assert_eq!(stated_pins(&unstated, BLOCK), Ok(()));
-}
-
-#[test]
-fn the_parameters_statements_are_written_as_a_layout_writes_them() {
-    let stated = parameters("Stated", &[(2, single_cuts(&["s", "d", "s"], Some("w")))]);
-    assert_eq!(
-        parameters_single_cuts(&stated),
-        Ok(vec![Stated::SingleCuts(statements::SingleCuts {
-            nets: strings(&["d", "s"]),
-            why: "w".to_string(),
-            at: Vec::new(),
-        })])
-    );
-    let declined = parameters("Declined", &[(1, declined(&["M2", "M1"], "the spec"))]);
-    assert_eq!(
-        parameters_no_matched_enclosures(&declined),
-        Ok(vec![Stated::NoMatchedEnclosures(
-            statements::NoMatchedEnclosures {
-                devices: strings(&["M1", "M2"]),
-                why: "the spec".to_string(),
-            }
-        )])
-    );
-    // Refused as a layout's own statement is, in its words.
-    let unreasoned = parameters("Stated", &[(2, single_cuts(&["d"], None))]);
-    let written = Stated::SingleCuts(statements::SingleCuts {
-        nets: strings(&["d"]),
-        why: String::new(),
-        at: Vec::new(),
-    });
-    let wrong = statements::stated_problem(&written).expect("a single cut needs a reason");
-    assert_eq!(parameters_single_cuts(&unreasoned), Err(wrong));
-}
-
-#[test]
-fn a_pins_place_is_a_whole_number_of_nm() {
-    let pinned = |um: f64| stated_pins(&parameters("Pinned", &[(1, pin("a", um))]), BLOCK);
-    assert_eq!(pinned(1.5), Ok(()));
-    assert_eq!(
-        pinned(0.0005),
-        Err("0.0005 um is not a whole number of nanometers".to_string())
-    );
-    // In Python's words, its repr of the µm: of two shortest digits that
-    // tie, the even.
-    assert_eq!(
-        pinned(2f64.powi(-25)),
-        Err("2.9802322387695312e-08 um is not a whole number of nanometers".to_string())
-    );
-    // A whole number of nm beyond a 64-bit integer, which Python's ints
-    // hold; but not µm whose nm overflow a double, which Python's `round`
-    // refused.
-    assert_eq!(pinned(1e16), Ok(()));
-    assert_eq!(
-        pinned(1e306),
-        Err("1e+306 um is no length in nanometers: times 1000 it is beyond any double".to_string())
-    );
-    assert_eq!(
-        pinned(f64::NAN),
-        Err("cannot convert float NaN to integer".to_string())
-    );
-    assert_eq!(
-        stated_pins(&parameters("Pinned", &[(1, field(2, &[]))]), BLOCK),
-        Err("length is unset".to_string())
     );
 }
 

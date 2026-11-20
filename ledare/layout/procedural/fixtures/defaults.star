@@ -1,0 +1,11 @@
+"""Each row's word with what it takes alone, every keyword left at its
+default: the loads, the pair and the tail between a rail of each supply,
+placed with no gaps."""
+
+place_rows([
+    rail("top", "vdd"),
+    row("loads", "M3 M4", sd = "down"),
+    row("pair", "M1 M2", sd = "up"),
+    row("tail", "M0", sd = "up"),
+    rail("ground", "vss"),
+])

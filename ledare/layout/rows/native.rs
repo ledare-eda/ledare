@@ -2565,9 +2565,10 @@ fn frames_placed(
             first.rows[0].envelope.y1 - native.rows[0].envelope.y1
         };
         let start = envelope(&moved[moved.len() - 1].rows)?.x1 - envelope(&native.rows)?.x0;
+        let wide = i128::from;
         let dx = match apart {
             Some(apart) => {
-                let dx = start + apart[k - 1];
+                let dx = stacking::reached(wide(start) + wide(apart[k - 1]), "a frame")?;
                 let between = format!("frames {} and {}", repr(names[k - 1]), repr(names[k]));
                 checked_apart(
                     given,
@@ -2579,10 +2580,19 @@ fn frames_placed(
                 dx
             }
             None => {
-                let trial = shifted(native, start + least[k - 1], dy);
-                tech.snap_up(start + least[k - 1] + clearance(given, &moved, &trial)?)?
+                let least = stacking::reached(wide(start) + wide(least[k - 1]), "a frame")?;
+                let trial = shifted(native, least, dy);
+                let dx = stacking::reached(
+                    wide(least) + wide(clearance(given, &moved, &trial)?),
+                    "a frame",
+                )?;
+                tech.snap_up(dx)?
             }
         };
+        stacking::reached(
+            wide(dx) + wide(envelope(&native.rows)?.x1),
+            "a frame's right edge",
+        )?;
         moved.push(shifted(native, dx, dy));
         offsets.push(dx);
     }

@@ -1,7 +1,8 @@
 //! Scopes and local exceptions of explicit mirror electrical intents:
 //! electrical.py's `exclusion_errors` and `exclusions`, which the canonical
-//! form and validation call. `covers` stays Python's, which sign-off alone
-//! calls.
+//! form and validation call, and `covers`, which the procedural layouts'
+//! host reads of a pair of matched nets (`matched_nets`, as
+//! routing/assistance.py's `MatchedNets` reads it).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -83,6 +84,57 @@ pub fn exclusion_errors(value: &MirrorParasitics, nets: &[String]) -> Vec<String
         }
     }
     errors
+}
+
+/// The kinds of comparison that a mirror parasitics declaration selects,
+/// as electrical.py's `covers` names them by its fields.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Comparison {
+    /// Its `capacitance`.
+    Capacitance,
+    /// Its `resistance`.
+    Resistance,
+}
+
+/// Whether `value` requires the comparison of `kind` between the nets of
+/// `pair` and those of `image`, each a pair of nets: where it selects that
+/// kind, its `nets` are empty or name a net of either, and, for a
+/// capacitance, no exclusion of its is either pair (electrical.py's
+/// `covers`).
+pub fn covers(
+    value: &MirrorParasitics,
+    kind: Comparison,
+    pair: [&str; 2],
+    image: [&str; 2],
+) -> bool {
+    let selected = match kind {
+        Comparison::Capacitance => value.capacitance,
+        Comparison::Resistance => value.resistance,
+    };
+    if !selected {
+        return false;
+    }
+    if !value.nets.is_empty()
+        && !value
+            .nets
+            .iter()
+            .any(|net| pair.contains(&net.as_str()) || image.contains(&net.as_str()))
+    {
+        return false;
+    }
+    // Two pairs as sets, as Python's frozensets compare them.
+    let same = |excluded: [&str; 2], other: [&str; 2]| {
+        let mut a = excluded;
+        let mut b = other;
+        a.sort_unstable();
+        b.sort_unstable();
+        a == b
+    };
+    kind != Comparison::Capacitance
+        || !value.exclude_capacitances.iter().any(|excluded| {
+            let excluded = [excluded.a.as_str(), excluded.b.as_str()];
+            same(excluded, pair) || same(excluded, image)
+        })
 }
 
 /// The canonical excluded pairs of `value`, a declaration of module `name`

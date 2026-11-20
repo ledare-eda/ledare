@@ -1689,7 +1689,20 @@ pub fn tap_row(
             inner_x1 = inner_x0 + wide;
         }
     }
-    let span = contact_rows * contact + (contact_rows - 1) * across;
+    // Exact, as a count of rows that a declaration states may be any: a
+    // span past 2^53 nm, far beyond any layout, is refused, so that the
+    // tap's sums of it stay within 64 bits.
+    let span = contact_rows
+        .checked_mul(contact)
+        .zip((contact_rows - 1).checked_mul(across))
+        .and_then(|(rows, gaps)| rows.checked_add(gaps))
+        .filter(|span| *span <= 1 << 53)
+        .ok_or_else(|| {
+            Error::Mos(format!(
+                "tap {net}: {contact_rows} rows of contacts span more than 2^53 nm, beyond any \
+                 layout; a tap has a few"
+            ))
+        })?;
     let height = tech.snap_up(
         tech.width("tap")?
             .max(span + 2 * enclosure.sides)

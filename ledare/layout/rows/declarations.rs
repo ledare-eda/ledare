@@ -591,8 +591,18 @@ pub fn check_taps(taps: &Taps) -> Result<(), Wrong> {
 }
 
 /// What is wrong with a rail's width that is neither a positive whole
-/// number of nm nor None.
+/// number of nm nor None, or is past [`crate::stacking::REACH`].
 pub fn rail_width(rail_width: &Value) -> Result<(), Wrong> {
+    if rail_width
+        .whole()
+        .is_some_and(|nm| nm > crate::stacking::REACH)
+    {
+        return wrong(format!(
+            "rail_width is {}; a rail is at most 2^53 nm tall, far beyond any layout, so that \
+             the placement's sums of it stay within 64 bits",
+            rail_width.code()
+        ));
+    }
     if *rail_width == Value::None || positive(rail_width) {
         return Ok(());
     }

@@ -127,9 +127,32 @@ fn shapes(row: Of<'_>) -> &[Shape] {
     }
 }
 
+/// How far from its frame's origin, either way, the placement moves a row
+/// or a frame, in nm: 2^53, far beyond any layout, so that the few
+/// coordinates that a later stage adds or subtracts of the placed rows
+/// stay within 64 bits. A gap stated, a rail's height or rows enough that
+/// would move one further are refused ([`reached`]), where the sum of
+/// them would otherwise pass 64 bits, which the crate's overflow checks
+/// would end in a panic.
+pub const REACH: i64 = 1 << 53;
+
+/// `value`, an offset that `what` moves a row or a frame by, as computed
+/// exactly: refused, a `RowsError`, where it passes [`REACH`] either way.
+pub(crate) fn reached(value: i128, what: &str) -> Result<i64> {
+    if value.unsigned_abs() > REACH as u128 {
+        return Err(Error::Rows(format!(
+            "{what} would stand {value} nm from the origin, beyond the {REACH} nm that the \
+             placement moves a row or a frame: a gap, a rail or the rows ask for more than any \
+             layout reaches"
+        )));
+    }
+    Ok(value as i64)
+}
+
 /// Place native rows bottom up, with minimum gaps between their envelopes:
 /// one gap in nm per adjacent pair, before the PDK's clearances are
-/// imposed.
+/// imposed. Each offset is computed exactly and refused beyond [`REACH`],
+/// as is a row's top where it stands.
 pub fn native_offsets(
     tech: &Tech,
     least_rows: LeastRows,
@@ -142,6 +165,9 @@ pub fn native_offsets(
         ));
     }
     let mut offsets = vec![0];
+    if let Some(first) = built.first() {
+        reached(i128::from(top(of(first))?), "a row's top")?;
+    }
     for i in 1..built.len() {
         let (a, b) = (&built[i - 1], &built[i]);
         let mut gap = gaps[i - 1];
@@ -154,7 +180,11 @@ pub fn native_offsets(
                 gap = gap.max(passive).max(tap_array_gap(tech, of(a), of(b))?);
             }
         }
-        let mut offset = offsets[offsets.len() - 1] + top(of(a))? + gap - bottom(of(b))?;
+        let wide = i128::from;
+        let mut offset = reached(
+            wide(offsets[offsets.len() - 1]) + wide(top(of(a))?) + wide(gap) - wide(bottom(of(b))?),
+            "a row",
+        )?;
         // A new well, apart from the last one below. (Wells on the same net
         // may be nearer on some PDKs; the layer's space is for any two.)
         let last = (0..i).rev().find(|&j| welled(&built[j]).is_some());
@@ -164,7 +194,9 @@ pub fn native_offsets(
             let bottom = top + tech.space("nwell", None)? + well_reach(tech, b)?;
             offset = offset.max(bottom - b.active.y0);
         }
-        offsets.push(tech.snap_up(offset)?);
+        let offset = tech.snap_up(offset)?;
+        reached(wide(offset) + wide(top(of(b))?), "a row's top")?;
+        offsets.push(offset);
     }
     Ok(offsets)
 }

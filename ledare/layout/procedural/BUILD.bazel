@@ -1,0 +1,266 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare/pdk:pdks.bzl", "PDKS")
+
+package(default_visibility = ["//ledare:users"])
+
+# pdk.proto's descriptors, which the host compiles in, by which `rules()`'
+# `cut_between` reads the descriptor's `Cut` as `p()` reads a message.
+descriptor_set(
+    name = "pdk_descriptors",
+    visibility = ["//visibility:private"],
+    deps = ["//ledare/pdk:pdk_proto"],
+)
+
+# The crate `procedural_layout`, the host of procedural layouts: evaluates
+# a layout script in one variant of its block and gives what Stick's first
+# three steps give of a diagram, the rows' declarations, the statements
+# that the rows draw by, the rows placed and the `Expanded`, or its errors
+# at their places (proposals/procedural_layouts.md, "The host", "Step 3 in
+# detail"). What every host shares, the run, its places and diagnostics,
+# and `p()` and `value_in`, is `procedural_host`'s (ledare/procedural/); it
+# shares with Stick the rows' crate and the `Expanded`'s message and text's
+# writer, never the front end's or the expansion's code.
+rust_library(
+    name = "procedural_layout",
+    srcs = [
+        "checks.rs",
+        "describe.rs",
+        "host.rs",
+        "host_tests.rs",
+        "lib.rs",
+        "matched.rs",
+        "matched_tests.rs",
+        "recorder.rs",
+        "rows.rs",
+        "rows_tests.rs",
+        "rules.rs",
+        "testing.rs",
+        "values.rs",
+        "words.rs",
+        "words_tests.rs",
+    ],
+    compile_data = [":pdk_descriptors"],
+    rustc_env = {"PDK_DESCRIPTORS": "$(execpath :pdk_descriptors)"},
+    deps = [
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/file_format",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:statements_rust",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/rows:placed_rust_proto",
+        "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/rows:rows_inputs_rust",
+        "//ledare/layout/rows:rows_rust",
+        "//ledare/layout/rows:stated_parameters",
+        "//ledare/layout/stick/expansion:expanded_text",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/procedural:procedural_host",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@starlark_crates//:allocative",
+        "@starlark_crates//:starlark",
+    ],
+)
+
+# The host's program, which the build's action `LedareScriptLayout` is to
+# run (step 4): writes the outputs, or prints the script's errors at their
+# places and exits 1; exits 2 where its inputs don't read
+# (script_layout.rs).
+rust_binary(
+    name = "script_layout",
+    srcs = ["script_layout.rs"],
+    deps = [
+        ":procedural_layout",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout/rows:stated_parameters",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+    ],
+)
+
+# The parameters that the fixtures read.
+proto_library(
+    name = "procedural_layout_test_proto",
+    testonly = True,
+    srcs = ["procedural_layout_test.proto"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare:units_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+# The fixtures' parameters' descriptors, their parameters and their circuits
+# are visible to //ledare/layout/stick, whose procedural_comparisons_test
+# holds the host's rows to Stick's on them.
+descriptor_set(
+    name = "procedural_layout_test_descriptors",
+    testonly = True,
+    visibility = ["//ledare/layout/stick:__pkg__"],
+    deps = [":procedural_layout_test_proto"],
+)
+
+# The fixtures' parameters in binary, as the build writes a block's
+# (name_<pdk>_parameters.binpb), encoded by protoc from each textproto:
+# fixtures/parameters.txtpb, which every fixture reads, and a fixture's own
+# beside it.
+_PARAMETERS = [path.removesuffix(".txtpb") for path in glob(["fixtures/*.txtpb"])]
+
+[
+    genrule(
+        name = path.removeprefix("fixtures/") + "_parameters",
+        testonly = True,
+        srcs = [
+            path + ".txtpb",
+            ":procedural_layout_test_descriptors",
+        ],
+        outs = [path + ".binpb"],
+        cmd = "$(execpath @protobuf//:protoc) --descriptor_set_in=$(execpath :procedural_layout_test_descriptors) " +
+              "--encode=ledare.procedural_layout_test.LayoutTestParameters " +
+              "ledare/layout/procedural/procedural_layout_test.proto < $(execpath %s.txtpb) > $@" % path,
+        tools = ["@protobuf//:protoc"],
+        visibility = ["//ledare/layout/stick:__pkg__"],
+    )
+    for path in _PARAMETERS
+]
+
+# The descriptors of the fixtures' circuits.
+descriptor_set(
+    name = "circuit_descriptors",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = ["//ledare/circuit:circuit_proto"],
+)
+
+# The circuit that the fixtures are given on each PDK, written by hand, in
+# binary, as the build writes a block's (name_<pdk>_schematic_circuit.binpb).
+[
+    genrule(
+        name = "circuit_" + pdk,
+        testonly = True,
+        srcs = [
+            "circuits/%s.txtpb" % pdk,
+            ":circuit_descriptors",
+        ],
+        outs = ["circuits/%s.binpb" % pdk],
+        cmd = "$(execpath @protobuf//:protoc) --descriptor_set_in=$(execpath :circuit_descriptors) " +
+              "--encode=ledare.Package ledare/circuit/circuit.proto " +
+              "< $(execpath circuits/%s.txtpb) > $@" % pdk,
+        tools = ["@protobuf//:protoc"],
+        visibility = ["//ledare/layout/stick:__pkg__"],
+    )
+    for pdk in PDKS
+]
+
+rust_test(
+    name = "procedural_layout_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":procedural_layout",
+    data = [
+        "circuits/gf180mcuD.binpb",
+        "fixtures/parameters.binpb",
+        ":procedural_layout_test_descriptors",
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+    ],
+    env = {
+        "CIRCUIT": "$(rlocationpath circuits/gf180mcuD.binpb)",
+        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "PARAMETERS": "$(rlocationpath fixtures/parameters.binpb)",
+        "PROCEDURAL_LAYOUT_TEST_DESCRIPTORS": "$(rlocationpath :procedural_layout_test_descriptors)",
+    },
+    deps = ["@rules_rust//rust/runfiles"],
+)
+
+# The fixtures, each evaluated with fixtures/parameters.txtpb, or its own
+# parameters beside it, on gf180mcuD with its circuit, and each whose name
+# starts with `each_pdk_` on each PDK: its outputs, or each error at its
+# place, as fixtures_golden.txt holds them. After a change that is meant to
+# change them, update the golden file with
+# `bazel run //ledare/layout/procedural:fixtures_test -- --update`.
+rust_test(
+    name = "fixtures_test",
+    size = "small",
+    srcs = ["fixtures_test.rs"],
+    args = [
+        "--descriptors=$(rlocationpath :procedural_layout_test_descriptors)",
+        "--parameters=$(rlocationpath fixtures/parameters.binpb)",
+        "--golden=$(rlocationpath fixtures_golden.txt)",
+    ] + [
+        # gf180mcuD first: the PDK of every fixture but those of each PDK.
+        "--pdk=%s:$(rlocationpath //ledare/pdk:%s_descriptor_binpb):$(rlocationpath circuits/%s.binpb)" % (pdk, pdk, pdk)
+        for pdk in sorted(PDKS)
+    ] + [
+        "$(rlocationpath %s):$(rlocationpath %s)" % (
+            fixture,
+            fixture.removesuffix(".star") + ".binpb",
+        ) if fixture.removesuffix(".star") in _PARAMETERS else "$(rlocationpath %s)" % fixture
+        for fixture in glob(["fixtures/*.star"])
+    ],
+    data = [
+        "fixtures_golden.txt",
+        ":procedural_layout_test_descriptors",
+    ] + ["circuits/%s.binpb" % pdk for pdk in PDKS] + [
+        "//ledare/pdk:%s_descriptor_binpb" % pdk
+        for pdk in PDKS
+    ] + glob(["fixtures/*.star"]) + [path + ".binpb" for path in _PARAMETERS],
+    use_libtest_harness = False,
+    deps = [
+        ":procedural_layout",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# script_layout on a fixture that places its rows, on one that fails and
+# on one whose gap passes what the rows' placement holds, and with inputs
+# that don't read: its outputs and its exit codes, 0, 1 and 2.
+rust_test(
+    name = "script_layout_test",
+    size = "small",
+    srcs = ["script_layout_test.rs"],
+    args = [
+        "--script_layout=$(rlocationpath :script_layout)",
+        "--descriptors=$(rlocationpath :procedural_layout_test_descriptors)",
+        "--parameters-text=$(rlocationpath fixtures/parameters.txtpb)",
+        "--parameters=$(rlocationpath fixtures/parameters.binpb)",
+        "--circuit=$(rlocationpath circuits/gf180mcuD.binpb)",
+        "--pdk-descriptor=$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "--places=$(rlocationpath fixtures/defaults.star)",
+        "--fails=$(rlocationpath fixtures/rows_problem.star)",
+        "--overflows=$(rlocationpath fixtures/gap_overflow.star)",
+    ],
+    data = [
+        "circuits/gf180mcuD.binpb",
+        "fixtures/defaults.star",
+        "fixtures/gap_overflow.star",
+        "fixtures/parameters.binpb",
+        "fixtures/parameters.txtpb",
+        "fixtures/rows_problem.star",
+        ":procedural_layout_test_descriptors",
+        ":script_layout",
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+    ],
+    use_libtest_harness = False,
+    deps = [
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/rows:placed_rust_proto",
+        "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)

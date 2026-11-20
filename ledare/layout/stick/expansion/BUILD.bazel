@@ -140,7 +140,10 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":expanded_text",
-    deps = ["@crates//:buffa"],
+    deps = [
+        "//ledare:parameters_rust_proto",
+        "@crates//:buffa",
+    ],
 )
 
 # What the tests share: a variant's rows placed by the rows' crate.
