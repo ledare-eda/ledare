@@ -1,0 +1,93 @@
+// The schemas of the current DAC's own measurement type CodeTransition
+// (code_transition.py).
+
+edition = "2023";
+
+package blocks.current_dac;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/spec/measurements/roles.proto";
+
+// Of an update of a current-steering DAC's code: its controls, driven by
+// the type, step from one code to another, each ramping after a hold of
+// twenty ramps, the complements `skew` later, into its outputs' receiver.
+message CodeTransitionParameters {
+  // The controls, the drivers' supply, the outputs' ammeters and the
+  // reference's input, as CodeTransfer's (code_transfer.proto).
+  repeated ledare.Source controls = 1;
+  ledare.Source supply = 2;
+  ledare.Source outp = 3;
+  ledare.Source outn = 4;
+  ledare.Net input = 5;
+  // The codes before and after the update, which differ.
+  int32 before = 6;
+  int32 after = 7;
+  // Each control's ramp, and how long the outputs are observed after the
+  // last edge.
+  ledare.Quantity rise = 8 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "s"
+  ];
+  ledare.Quantity observe = 9 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "s"
+  ];
+  // How much later the complements' edges are than the true controls',
+  // earlier where negative.
+  ledare.Quantity skew = 10 [(ledare.dimension) = "s"];
+  // The transient's longest step, at most a thousandth of the observation
+  // and 600 ps, where it is less; and its integration, gear's unless
+  // `trapezoidal`.
+  ledare.Quantity max_step = 11 [(ledare.dimension) = "s"];
+  bool trapezoidal = 12;
+  // The times after the last edge at which the error and the residual
+  // charge are read.
+  repeated ledare.Quantity samples = 13 [(ledare.dimension) = "s"];
+  // The band about the final code's current into which the update
+  // settles, in nominal LSB; none where unset.
+  ledare.Quantity band = 14 [(ledare.dimension) = "LSB"];
+  // The reference current, twice which is a nominal differential LSB.
+  ledare.Quantity reference = 15 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "A"
+  ];
+}
+
+// What CodeTransition gives (code_transition.py): one update of the code, against an
+// independent operating point of the final code. A differential LSB is
+// nominally twice the reference current, so that the error has a fixed
+// scale even where a variant's gain or static linearity is poor.
+message CodeTransition {
+  int32 before_code = 1;
+  int32 after_code = 2;
+  // Each time point, in seconds from the end of the last digital edge;
+  // negative times are the initial hold and the edges.
+  repeated double time = 3;
+  // The differential current, outp's less outn's, in amperes, and the
+  // reference input's voltage, in volts, at each time point.
+  repeated double differential = 4;
+  repeated double bias_voltage = 5;
+  // The final code's differential current at its operating point, with
+  // the same receiver.
+  ledare.Quantity final_differential = 6 [(ledare.dimension) = "A"];
+  // The supply energy of the rail-to-rail control drivers, which recover
+  // nothing, MD's vdd gate, the dummy LSB's switch's, included, over the
+  // whole waveform.
+  ledare.Quantity drive_energy = 7 [(ledare.dimension) = "J"];
+  // The largest departure of the reference input from its initial
+  // voltage.
+  ledare.Quantity bias_kick = 8 [(ledare.dimension) = "V"];
+  // At each of the instance's `samples` after the last edge, in their order:
+  // the signed error of the differential current from the final code's,
+  // interpolated, in nominal differential LSB, and its magnitude; and the
+  // signed integral of that error from the last edge, the residual charge
+  // delivered to the receiver, not a bound on a glitch of its voltage.
+  repeated ledare.Quantity error = 9 [(ledare.dimension) = "LSB"];
+  repeated ledare.Quantity absolute_error = 10 [(ledare.dimension) = "LSB"];
+  repeated ledare.Quantity residual_charge = 11 [(ledare.dimension) = "C"];
+  // The first sample after the last excursion outside the instance's band
+  // about the final code's current, `band`: 0 if it stays in band
+  // throughout the window, infinite if it is outside at its end. Unset
+  // without a band.
+  ledare.Quantity settling = 12 [(ledare.dimension) = "s"];
+}

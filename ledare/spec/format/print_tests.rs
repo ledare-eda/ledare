@@ -18,11 +18,11 @@ use ruff_python_ast::comparable::ComparableExpr;
 use ruff_text_size::{TextRange, TextSize};
 
 use crate::model::{
-    Activity, Argument, Axis, Bench, Binding, ConditionOverride, Conditions, DcState, Drawing,
-    Driver, Dut, Element, Expectation, Expression, Fixture, FixtureParameter, FixtureUse, Flag,
-    Formula, Gradients, Instance, Measure, MonteCarlo, Names, Numbers, Passive, Place, Pulse,
-    Range, Reason, Reference, References, Source, Spec, Sweep, Test, Tolerance, argument, axis,
-    element, expectation, formula, measure, source,
+    Activity, Argument, Axis, Bench, Binding, Case, ConditionOverride, Conditions, DcState,
+    Drawing, Driver, Dut, Element, Expectation, Expression, Expressions, Fixture, FixtureParameter,
+    FixtureUse, Flag, Formula, Gradients, Instance, Measure, MonteCarlo, Names, Numbers, Passive,
+    Place, Pulse, Range, Reason, Reference, References, Source, Spec, Sweep, Table, Test,
+    Tolerance, argument, axis, element, expectation, formula, measure, source,
 };
 use crate::print::{float, quote};
 use crate::{File, check_bench, format, print_bench, print_spec, read_bench, read_spec};
@@ -585,6 +585,58 @@ fn numbers_print_as_python_writes_them() {
         text.contains("temperatures(-40, 27, 27.5, 1e+20, 0) * supplies(1.0, 0.9, 1e-05)"),
         "{text}"
     );
+}
+
+#[test]
+fn a_list_of_no_expressions_is_refused_and_a_list_of_no_names_round_trips() {
+    // The settling instance's samples, a list of expressions, as a GUI
+    // could empty it: the printer writes it as [], which reads as a list of
+    // no names, so that it wouldn't read back as itself, and the check
+    // refuses it, saying which form holds an empty list.
+    fn samples(model: &mut Bench) -> &mut argument::Value {
+        let settling = model
+            .measurements
+            .iter_mut()
+            .find(|instance| instance.r#type.name == "settling")
+            .expect("a settling instance");
+        let argument = settling
+            .arguments
+            .iter_mut()
+            .find(|argument| argument.name == "samples")
+            .expect("its samples");
+        argument.value.as_mut().expect("a value")
+    }
+    let read = read_bench(crate::tests::BENCH).expect("reads");
+    let mut empty = read.clone();
+    let argument::Value::Expressions(written) = samples(&mut empty).clone() else {
+        panic!("samples is a list of expressions");
+    };
+    *samples(&mut empty) = argument::Value::Expressions(Box::new(Expressions {
+        values: Vec::new(),
+        place: written.place.clone(),
+        ..Default::default()
+    }));
+    assert!(print_bench(&empty).contains("samples = []"));
+    let messages: Vec<String> = check_bench(&empty, &crate::tests::schema())
+        .into_iter()
+        .map(|diagnostic| diagnostic.message)
+        .collect();
+    assert_eq!(
+        messages,
+        [
+            "samples is a list of no expressions, which a file writes as [], a list of no names: hold an empty list as References of no names"
+        ]
+    );
+    // As References of no names, it is taken, and round-trips.
+    let mut none = read.clone();
+    *samples(&mut none) = argument::Value::References(Box::default());
+    assert_eq!(
+        check_bench(&none, &crate::tests::schema()),
+        Vec::new(),
+        "an empty list of names is taken"
+    );
+    let printed = round_trips_bench(&none);
+    assert!(printed.contains("samples = []"), "{printed}");
 }
 
 #[test]
@@ -1348,6 +1400,38 @@ impl Maker {
                     }))
                 };
                 bound.push(name.clone());
+                // After every other draw of the formula's, so that the
+                // models before it are as they were: now and then a table
+                // in place of its value, of an axis's key and number keys,
+                // whole or not.
+                let value = if self.chance(15) {
+                    let count = self.below(3) + 1;
+                    let cases = (0..count)
+                        .map(|key| Case {
+                            key: if self.chance(20) {
+                                key as f64 + 0.5
+                            } else {
+                                key as f64
+                            },
+                            place: self.place(),
+                            value: self.expression(false).into(),
+                            ..Default::default()
+                        })
+                        .collect();
+                    formula::Value::Table(Box::new(Table {
+                        key: Expression {
+                            text: "condition()[\"case\"]".to_string(),
+                            place: self.place(),
+                            ..Default::default()
+                        }
+                        .into(),
+                        cases,
+                        place: self.place(),
+                        ..Default::default()
+                    }))
+                } else {
+                    value
+                };
                 Formula {
                     name,
                     place: self.place(),
@@ -1494,8 +1578,15 @@ impl Maker {
         let arguments = (0..self.below(5))
             .map(|_| {
                 let name = self.name(&mut keywords, &["at", "doc"]);
-                let value = match self.below(4) {
+                let value = match self.below(5) {
                     0 => argument::Value::Expression(Box::new(self.expression(false))),
+                    // Of none too, which the structure refuses, as a file
+                    // writes it as a list of no names.
+                    4 => argument::Value::Expressions(Box::new(Expressions {
+                        values: (0..self.below(3)).map(|_| self.expression(false)).collect(),
+                        place: self.place(),
+                        ..Default::default()
+                    })),
                     1 => {
                         let net = self.string();
                         argument::Value::Reference(Box::new(self.reference(net)))
@@ -1719,6 +1810,8 @@ impl Maker {
                 } else {
                     Vec::new()
                 };
+                // And after them, every(...) in place of each(...).
+                let every = !each && self.chance(10);
                 Expectation {
                     label,
                     place,
@@ -1731,6 +1824,7 @@ impl Maker {
                     doc,
                     holds,
                     each,
+                    every,
                     entries,
                     ..Default::default()
                 }

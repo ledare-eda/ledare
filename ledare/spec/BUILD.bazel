@@ -1325,6 +1325,7 @@ py_library(
         ":spec_report_py_pb2",
         "//ledare:parallel",
         "//ledare/pdk",
+        "//ledare/pdk:stress_estimates",
         "//ledare/sim:session_cache",
         "//ledare/sim:session_py_pb2",
         "//ledare/sim:simulator",
@@ -1337,8 +1338,9 @@ py_library(
 
 # That a spec of data's tests run in process, on Ledare's own fixture: its
 # types made of their modules or refused, its report recorded as a check's,
-# of every test or those named, and an unknown test refused. It simulates
-# one operating point.
+# of every test or those named, an unknown test refused, and a test's calls
+# answered one by one, as it measures them or changed, but a search's. It
+# simulates one operating point at a time, a few.
 py_test(
     name = "data_run_test",
     size = "small",
@@ -1362,6 +1364,7 @@ py_test(
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:mismatch_estimates",
         "//ledare/pdk:stress_estimates",
+        "//ledare/quantity",
         "//ledare/signoff:testing",
         "//ledare/signoff/electromigration:testing",
         "//ledare/signoff/electromigration:testing_py_pb2",
@@ -1372,6 +1375,7 @@ py_test(
         "//ledare/spec/measurements:operating_point_library",
         "//ledare/spec/measurements:operating_point_py_pb2",
         "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/spec/measurements:roles_py_pb2",
         "@rules_python//python/runfiles",
     ] + [
         "//ledare/pdk:gf180mcuD_" + name

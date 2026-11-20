@@ -135,6 +135,7 @@ pub struct Read {
 /// An expression's tree, each node at its place in its file where the
 /// model was read from one, else in its text, and the statistics that it
 /// reads.
+#[derive(Clone)]
 pub struct Converted {
     pub tree: Expr<Location>,
     pub statistics: Vec<Read>,
@@ -429,6 +430,58 @@ pub fn key_of(part: &str) -> Option<&str> {
     part.strip_prefix('[')?.strip_suffix(']')
 }
 
+/// A path's part that a list's position is, as `[0]` or `[-1]` writes it:
+/// `#0`, which no name's or key's part can be.
+pub fn index_part(index: i64) -> String {
+    format!("#{index}")
+}
+
+/// The position that `part` is, where it is one, from the end where it is
+/// negative, as Python counts.
+pub fn index_of(part: &str) -> Option<i64> {
+    let rest = part.strip_prefix('#')?;
+    if rest.contains(':') {
+        return None;
+    }
+    rest.parse().ok()
+}
+
+/// A path's part that a range of a list's positions is, as `[1:]` writes
+/// it: `#1:`, the slice's start and stop, each where it is written.
+pub fn slice_part(start: Option<i64>, stop: Option<i64>) -> String {
+    let end = |bound: Option<i64>| bound.map(|bound| bound.to_string()).unwrap_or_default();
+    format!("#{}:{}", end(start), end(stop))
+}
+
+/// The slice that `part` is, its start and stop, where it is one.
+pub fn slice_of(part: &str) -> Option<(Option<i64>, Option<i64>)> {
+    let (start, stop) = part.strip_prefix('#')?.split_once(':')?;
+    let bound = |text: &str| -> Option<Option<i64>> {
+        if text.is_empty() {
+            Some(None)
+        } else {
+            text.parse().ok().map(Some)
+        }
+    };
+    Some((bound(start)?, bound(stop)?))
+}
+
+/// The positions that a slice of `start` and `stop` takes of a list of
+/// `length`, in their order, as Python slices one: a negative bound from
+/// the end, each clamped to the list.
+pub fn sliced(start: Option<i64>, stop: Option<i64>, length: usize) -> std::ops::Range<usize> {
+    let length = i64::try_from(length).unwrap_or(i64::MAX);
+    let bound = |bound: Option<i64>, default: i64| match bound {
+        None => default,
+        Some(at) if at < 0 => (length + at).max(0),
+        Some(at) => at.min(length),
+    };
+    let (start, stop) = (bound(start, 0), bound(stop, length));
+    let start = usize::try_from(start).unwrap_or(0);
+    let stop = usize::try_from(stop.max(0)).unwrap_or(0);
+    start..stop.max(start)
+}
+
 /// The axis of the block's own that `path` reads, `iin` of
 /// `condition()["iin"]`, where it reads one: the condition's word, then a
 /// key, whatever follows it, which only an axis's name can be.
@@ -469,10 +522,20 @@ pub fn written_quantity(expression: &Expression) -> Result<(f64, String), (Optio
     }
 }
 
-/// `path` as an expression writes it: `levels.currents["VDD"]`.
+/// `path` as an expression writes it: `levels.currents["VDD"]`,
+/// `step.error[0]`, `cycles.cycles[1:]`.
 pub fn shown(path: &[String]) -> String {
     let mut text = String::new();
     for part in path {
+        if let Some(index) = index_of(part) {
+            text.push_str(&format!("[{index}]"));
+            continue;
+        }
+        if let Some((start, stop)) = slice_of(part) {
+            let end = |bound: Option<i64>| bound.map(|bound| bound.to_string()).unwrap_or_default();
+            text.push_str(&format!("[{}:{}]", end(start), end(stop)));
+            continue;
+        }
         match key_of(part) {
             Some(key) => text.push_str(&format!("[{key:?}]")),
             None if text.is_empty() => text.push_str(part),
@@ -496,18 +559,10 @@ fn path_of(expr: &Py) -> Result<Vec<String>, (TextRange, String)> {
                 parts.push(attribute.attr.id.to_string());
                 base = &attribute.value;
             }
-            Py::Subscript(subscript) => match &*subscript.slice {
-                Py::StringLiteral(literal) if !literal.value.is_implicit_concatenated() => {
-                    parts.push(key_part(literal.value.to_str()));
-                    base = &subscript.value;
-                }
-                other => {
-                    return Err((
-                        other.range(),
-                        "a map is read by its key, a string, as currents[\"VDD\"]".to_string(),
-                    ));
-                }
-            },
+            Py::Subscript(subscript) => {
+                parts.push(subscript_part(&subscript.slice)?);
+                base = &subscript.value;
+            }
             Py::Name(name) => {
                 parts.push(name.id.to_string());
                 parts.reverse();
@@ -542,6 +597,55 @@ fn path_of(expr: &Py) -> Result<Vec<String>, (TextRange, String)> {
                 ));
             }
         }
+    }
+}
+
+/// What a path's subscript reads: a map's key, a string, `["VDD"]`; a
+/// list's position, an integer, `[0]`, from the end where it is negative,
+/// `[-1]`; or a range of its positions, a slice of integers or nothing,
+/// `[1:]`, `[:3]`, without a step, as Python slices; else where and why it
+/// is none.
+fn subscript_part(slice: &Py) -> Result<String, (TextRange, String)> {
+    const READS: &str = "a map is read by its key, a string, as currents[\"VDD\"], and a list by its position, an integer, as error[0], or by a range of them, as cycles[1:]";
+    let integer = |expr: &Py| -> Option<i64> {
+        let (negative, literal) = match expr {
+            Py::UnaryOp(unary) if unary.op == UnaryOp::USub => (true, &*unary.operand),
+            other => (false, other),
+        };
+        let Py::NumberLiteral(number) = literal else {
+            return None;
+        };
+        let ruff_python_ast::Number::Int(int) = &number.value else {
+            return None;
+        };
+        let value = int.as_i64()?;
+        Some(if negative { -value } else { value })
+    };
+    match slice {
+        Py::StringLiteral(literal) if !literal.value.is_implicit_concatenated() => {
+            Ok(key_part(literal.value.to_str()))
+        }
+        Py::Slice(range) => {
+            if let Some(step) = &range.step {
+                return Err((
+                    step.range(),
+                    "a slice takes a range of a list's positions, as cycles[1:], without a step"
+                        .to_string(),
+                ));
+            }
+            let bound = |bound: &Option<Box<Py>>| -> Result<Option<i64>, (TextRange, String)> {
+                match bound {
+                    None => Ok(None),
+                    Some(expr) => integer(expr)
+                        .map(Some)
+                        .ok_or_else(|| (expr.range(), READS.to_string())),
+                }
+            };
+            Ok(slice_part(bound(&range.lower)?, bound(&range.upper)?))
+        }
+        other => integer(other)
+            .map(index_part)
+            .ok_or_else(|| (other.range(), READS.to_string())),
     }
 }
 

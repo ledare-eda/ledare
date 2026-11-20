@@ -12,9 +12,9 @@ for each variant as its check does
 in `ledare_block`'s `spec`, `spec_of_data(...)` (below). The OTA's, the voltage
 divider's, the current mirror's, the RC low-pass's, the power switch's, the
 folded cascode's, the preamplifiers', the Miller OTA's, the inverter's, the
-buffer's and the buck stage's are data, and every other block's bench and spec
-are Python ([simulations.md](simulations.md)) until its port, which checks its
-spec of data beside its Python spec until its switch
+buffer's, the buck stage's and the current DAC's are data, and every other
+block's bench and spec are Python ([simulations.md](simulations.md)) until its
+port, which checks its spec of data beside its Python spec until its switch
 ([A port, until its switch](#a-port-until-its-switch)). The OTA's are the
 example, with the divider's
 ([voltage_divider.bench](../blocks/voltage_divider/voltage_divider.bench),
@@ -41,18 +41,24 @@ inside its instance that a probe reads, each key of a map,
 ([miller_ota.bench](../blocks/miller_ota/miller_ota.bench),
 [miller_ota.spec](../blocks/miller_ota/miller_ota.spec)), which holds its gain
 and its phase margin at its output's ends apart, a dict written in the file,
-`each({"low": low.dc_gain, "high": high.dc_gain})`, and the inverter's
+`each({"low": low.dc_gain, "high": high.dc_gain})`, the inverter's
 ([inverter.bench](../blocks/inverter/inverter.bench),
 [inverter.spec](../blocks/inverter/inverter.spec)), whose activity's input
 copies of itself drive, `driver(dut())`, the buffer's
 ([buffer.bench](../blocks/buffer/buffer.bench),
 [buffer.spec](../blocks/buffer/buffer.spec)), whose driver chains its first
-stage, `driver(dut("X1"))`, and the buck stage's
+stage, `driver(dut("X1"))`, the buck stage's
 ([buck_stage.bench](../blocks/buck_stage/buck_stage.bench),
 [buck_stage.spec](../blocks/buck_stage/buck_stage.spec)), whose formulas time
 its gates' pulses from its requirements and which measures the converter around
-it with a type of its own, ConverterPeriod:
-[ota.bench](../blocks/ota/ota.bench), [ota.spec](../blocks/ota/ota.spec) and
+it with a type of its own, ConverterPeriod, and the current DAC's
+([current_dac.bench](../blocks/current_dac/current_dac.bench),
+[current_dac.spec](../blocks/current_dac/current_dac.spec)), which chooses its
+outputs' levels by a table of cases,
+`{0: lowest, ...}[condition()["output_case"]]`, and reads its codes' figures
+across their collections, `every(curve.current_budget)`,
+`each(3 * sigma(curves.linearity))`: [ota.bench](../blocks/ota/ota.bench),
+[ota.spec](../blocks/ota/ota.spec) and
 [ota_low_offset.spec](../blocks/ota/ota_low_offset.spec). The decisions are
 [decisions/specs.md, The format of benches and specs](decisions/specs.md#the-format-of-benches-and-specs).
 
@@ -146,6 +152,17 @@ spec(
   formula of a computed value stands in it, which would be read as a double; a
   formula of a number alone does, as its literal, and a dimensionless value's
   exponent, which is evaluated whether written or named, reads any.
+- A formula may be a table of cases chosen by an axis of the block's own, as a
+  stick diagram's table chooses by a key
+  ([stick_format.md, Tables](stick_format.md#tables)):
+  `outp_level = {0: lowest, 1: middle, 2: highest}[condition()["output_case"]]`.
+  Its key is an axis swept in `1`, read alone; its keys are number literals, the
+  axis's values in `1`, exactly those to which each test that reads it sweeps
+  the axis, each once, and there is no default; its values are expressions all
+  numbers or all quantities, each two of one dimension and one kind, as an
+  axis's units are, so that `dB` stands beside no `V/V` or `W/W`, and a use
+  reads the one that the condition chooses. An axis's value is read as an index
+  nowhere else: there is no `int(...)`.
 - Where a number is written in place, an axis's values, `pvt(...)`'s and
   `samples`, no formula stands, as no expression does.
 - A formula is bound once, a bench's apart from its fixtures, reads neither
@@ -302,8 +319,9 @@ parameters by keyword, each a field of its parameters message:
   `ledare.Probe` a net inside the block under test by its path,
   `probes = ["DUT.tail"]`, whose figure the type gives by its path inside the
   instance, `voltages["tail"]` (`X1.mid` of `DUT.X1.mid`); every role is bound;
-- a quantity is an expression of its field's dimension, a number of `1`, a bool
-  `True` or `False`, a string a string;
+- a quantity is an expression of its field's dimension, a repeated one a list of
+  them, `samples = [r().max_settling_time]`, a number of `1`, a bool `True` or
+  `False`, a string a string;
 - `at = pvt(corner = "tt", temperature = 27, supply = 1.0)` measures at that
   condition rather than its test's, and `doc = "..."` describes the instance
   (below): so a type's parameters have no field named `at` or `doc`, which the
@@ -367,13 +385,27 @@ spec(
   `threshold_sensitivity(cases.offset)`; and the framework's `layout().area`,
   `layout().width`, `process().threshold_gradient` and
   `process().current_factor_gradient`.
-- Several figures that the report names apart are `each(...)`, the expectation's
-  whole value, each key's figure held to the limit as a measurement of its own,
-  labelled by its key in the label's `{}`: a map of a measure's figures, read in
-  its keys' order, sorted by their code points,
-  `between(each(headroom.voltages), q("0 V"), condition().vdd, label = "{}_voltage")`;
-  or a dict written in the file, each key a name and each value an expression as
-  an expectation's value is, all of one dimension, in its written order,
+- Several figures are `each(...)` or `every(...)`, the expectation's whole
+  value: `each` holds each key's figure to the limit as a measurement of its
+  own, labelled by its key in the label's `{}`; `every` holds every one to it as
+  one measurement of the one nearest failing, which records its key, its label
+  without `{}`. Their figures are an expression with one path of a measure's
+  result across a collection, every element's figure: across a map,
+  `each(headroom.voltages)`, by its keys, sorted by their code points; across a
+  list, `every(curve.current_budget)`, by its positions from 0; across a range
+  of a list's positions, `every(cycles.cycles[1:].decision_time)`, by their
+  positions in the whole list, as a slice keeps them; and through the elements
+  to each one's field, `each(step.outputs.settling[0])`. In a statistic it
+  crosses each sample's figure, each key's statistic of its samples,
+  `each(3 * sigma(curves.linearity))`. An index is an integer, `[0]`, `[-1]`; a
+  slice a range of them without a step, `[1:]`; a map is read by its key. The
+  expression's other operands are figures, `each(headroom.voltages / 2)`, each
+  key's half. A path that crosses a collection outside them, or two, is refused,
+  and so are two paths across one, each written whole with its slices and the
+  fields after the crossing, `each(errors[1:] + errors[:1])`, whose keys nothing
+  aligns; the same path twice is one. `each`'s figures may instead be a dict
+  written in the file, each key a name and each value an expression as an
+  expectation's value is, all of one dimension, in its written order,
   `at_least(each({"low": low.dc_gain, "high": high.dc_gain}), min_dc_gain, label = "dc_gain_at_output_{}")`.
 - A statistic reads one figure of its population, or an expression of its
   figures, which each sample or case gives a value of before the statistic takes

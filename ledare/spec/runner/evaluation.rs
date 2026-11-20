@@ -27,7 +27,9 @@ use buffa::{EnumValue, Enumeration, MessageField};
 use expectations::estimates::{Estimate, Refusal};
 use expectations::gradients::{COUNT, sensitivity};
 use expectations::recording::Expectation as Stated;
-use expectations::several::{Bound, Each, Expectations, Fault, Offered, PerKey, Stated as Several};
+use expectations::several::{
+    self, Bound, Each, Every, Expectations, Fault, Offered, PerKey, Stated as Several,
+};
 use expectations::statistics::{mean, samples, sigma};
 use expectations::values::Given;
 use holds_rust_proto::ledare::Holds;
@@ -37,12 +39,12 @@ use quantity_from_python::Location;
 use quantity_rust_proto::ledare::Quantity;
 use spec_format::estimates::{Operand, Step, analysis, binary, call, unary};
 use spec_format::model::{Expectation, Expression, Test, expectation, measure};
-use spec_format::{Formulas, Read, Statistic, Values};
+use spec_format::{Converted, Formulas, Read, Statistic, Values};
 
 use crate::BlockUnderTest;
 use crate::conditions::{Condition, gradients};
 use crate::figures::Extracted;
-use crate::scope::{Messages, Scope, placed, value_in};
+use crate::scope::{Crossing, Messages, Scope, placed, value_in};
 
 /// A value of an expression: a number, as a Python spec reads a float, a
 /// quantity, or a statistic of a Monte Carlo population (`Estimate`);
@@ -221,15 +223,21 @@ impl Reading<'_> {
         if stated.each {
             return self.each(stated);
         }
-        let value = self.figure(&stated.value, true)?;
-        let given = match value {
-            Figure::Estimate(estimate) => Given::Statistic(estimate.0),
-            other => Given::Quantity(other.quantity().expect("a number or a quantity")),
-        };
         let at = |why: String| self.at(stated, &why);
-        let holds = self.holds(stated)?;
-        let expectation = Stated::new(&stated.label, false, vec![(String::new(), given)], holds)
-            .map_err(|refusal| at(refusal.to_string()))?;
+        let expectation = if stated.every {
+            // Every figure across the collection, one expectation of the
+            // one nearest failing, as spec.py's `every` holds them.
+            let (keys, values) = self.crossed(stated)?;
+            let holds = self.holds(stated)?;
+            let every = Every::new(Some(keys), 0, values).map_err(|fault| at(fault.to_string()))?;
+            several::expectation(&stated.label, Several::Every(every), holds)
+                .map_err(|fault| at(fault.to_string()))?
+        } else {
+            let given = given(self.figure(&stated.value, true)?);
+            let holds = self.holds(stated)?;
+            Stated::new(&stated.label, false, vec![(String::new(), given)], holds)
+                .map_err(|refusal| at(refusal.to_string()))?
+        };
         let made = match &stated.limit {
             Some(expectation::Limit::AtLeast(limit)) => expectation.at_least(&self.limit(limit)?),
             Some(expectation::Limit::AtMost(limit)) => expectation.at_most(&self.limit(limit)?),
@@ -289,15 +297,13 @@ impl Reading<'_> {
     fn each(&self, stated: &Expectation) -> Result<Vec<Measurement>, Stopped> {
         let at = |why: String| self.at(stated, &why);
         let (keys, values) = if stated.entries.is_empty() {
-            self.entries(stated)?
+            let (keys, values) = self.crossed(stated)?;
+            (keys, values.into_iter().map(Several::One).collect())
         } else {
             let mut keys = Vec::new();
             let mut values = Vec::new();
             for entry in &stated.entries {
-                let given = match self.figure(&entry.value, true)? {
-                    Figure::Estimate(estimate) => Given::Statistic(estimate.0),
-                    other => Given::Quantity(other.quantity().expect("a number or a quantity")),
-                };
+                let given = given(self.figure(&entry.value, true)?);
                 keys.push(entry.name.clone());
                 values.push(Several::One(Offered::Given(given)));
             }
@@ -357,38 +363,93 @@ impl Reading<'_> {
         Ok(recorded)
     }
 
-    /// The keys and the figures of the map of a measure's figures that
-    /// `stated`'s value reads, `each(headroom.voltages)`, in its keys'
-    /// order, sorted by their code points (`scope::entries`).
-    fn entries(&self, stated: &Expectation) -> Result<(Vec<String>, Vec<Several>), String> {
+    /// The keys and the figures of an expectation's value of several,
+    /// `each(...)` or `every(...)` of an expression with one path of a
+    /// measure's result across a collection (`scope::Crossing`), which the
+    /// checker held it to: each element's key, in the collection's order,
+    /// and the expression's figure with the path read at that element, in
+    /// its statistics too, of each sample's or case's, whose keys are
+    /// alike, as a Python spec's comprehension over the keys computes each.
+    fn crossed(&self, stated: &Expectation) -> Result<(Vec<String>, Vec<Offered>), String> {
         let at = |why: String| self.at(stated, &why);
-        let converted = spec_format::tree(&stated.value, true)
-            .map_err(|_| at("each(...) reads a map of a measure's figures".to_string()))?;
-        let Node::Name(path) = &converted.tree.node else {
+        let mut converted = self.converted(&stated.value, true)?;
+        self.scope.formulas.in_place(&mut converted.tree);
+        for read in &mut converted.statistics {
+            self.scope.formulas.in_place(&mut read.argument);
+        }
+        let mut found: Option<(Vec<String>, Crossing)> = None;
+        for (path, _) in converted.names() {
+            let [root, rest @ ..] = path else {
+                continue;
+            };
+            let Some(measure) = self.test.measures.iter().find(|found| &found.name == root) else {
+                continue;
+            };
+            let ids = match measure.population {
+                None => vec![format!("{}/{}/{root}/0", self.test.name, self.index)],
+                Some(_) => ids(self.test, self.index, self.condition, measure),
+            };
+            let mut crossing: Option<Crossing> = None;
+            for id in &ids {
+                let of = self
+                    .evaluation
+                    .extracted
+                    .crossing(id, root, rest)
+                    .map_err(&at)?;
+                match (&crossing, of) {
+                    (_, None) => break,
+                    (None, Some(of)) => crossing = Some(of),
+                    (Some(first), Some(of)) if first.keys != of.keys => {
+                        let named = |crossing: &Crossing| {
+                            let keys: Vec<&str> =
+                                crossing.keys.iter().map(|(key, _)| key.as_str()).collect();
+                            keys.join(", ")
+                        };
+                        return Err(at(format!(
+                            "{}: {root}'s samples or cases read across it differ in their keys, {} in the first and {} in {id}",
+                            spec_format::shown(path),
+                            named(first),
+                            named(&of)
+                        )));
+                    }
+                    (Some(_), Some(_)) => {}
+                }
+            }
+            if let Some(crossing) = crossing {
+                match &found {
+                    Some((other, _)) if other.as_slice() != path => {
+                        return Err(at(format!(
+                            "{}(...) reads across one collection, and this reads across {} and {}",
+                            if stated.every { "every" } else { "each" },
+                            spec_format::shown(other),
+                            spec_format::shown(path)
+                        )));
+                    }
+                    _ => found = Some((path.to_vec(), crossing)),
+                }
+            }
+        }
+        let Some((path, crossing)) = found else {
             return Err(at(
-                "each(...) reads a map of a measure's figures".to_string()
+                "the value reads across no collection of a measure's result".to_string(),
             ));
         };
-        let [root, rest @ ..] = path.as_slice() else {
-            return Err(at(
-                "each(...) reads a map of a measure's figures".to_string()
-            ));
-        };
-        let id = format!("{}/{}/{root}/0", self.test.name, self.index);
-        let entries = self
-            .evaluation
-            .extracted
-            .entries(&id, root, rest)
-            .map_err(&at)?;
-        Ok(entries
-            .into_iter()
-            .map(|(key, value)| {
-                (
-                    key,
-                    Several::One(Offered::Given(Given::Quantity(quantity(&value)))),
-                )
-            })
-            .unzip())
+        let mut keys = Vec::with_capacity(crossing.keys.len());
+        let mut values = Vec::with_capacity(crossing.keys.len());
+        for (key, part) in &crossing.keys {
+            // The crossing's index is of the path after its root, the
+            // measure's name.
+            let mut element = vec![path[0].clone()];
+            element.extend(crossing.element(&path[1..], part));
+            let mut one = converted.clone();
+            read_at(&mut one.tree, &path, &element);
+            for read in &mut one.statistics {
+                read_at(&mut read.argument, &path, &element);
+            }
+            keys.push(key.clone());
+            values.push(Offered::Given(given(self.figure_of(one)?)));
+        }
+        Ok((keys, values))
     }
 
     /// A limit's bound, `expression`, a quantity.
@@ -407,8 +468,21 @@ impl Reading<'_> {
     /// the quantity crate, but where it holds a statistic of Monte Carlo
     /// samples, whose arithmetic is the estimate's (`Arithmetic`).
     fn figure(&self, expression: &Expression, statistics: bool) -> Result<Figure, String> {
+        let mut converted = self.converted(expression, statistics)?;
+        // A literal formula reads as its literal, as the checker typed it,
+        // in the statistics' arguments too, which are evaluated apart.
+        self.scope.formulas.in_place(&mut converted.tree);
+        for read in &mut converted.statistics {
+            self.scope.formulas.in_place(&mut read.argument);
+        }
+        self.figure_of(converted)
+    }
+
+    /// `expression` converted, its statistics' calls read where
+    /// `statistics` says; or why not, each error at its place in the file.
+    fn converted(&self, expression: &Expression, statistics: bool) -> Result<Converted, String> {
         let file = self.file();
-        let mut converted = spec_format::tree(expression, statistics).map_err(|errors| {
+        spec_format::tree(expression, statistics).map_err(|errors| {
             errors
                 .into_iter()
                 .map(|(at, message)| match at {
@@ -417,13 +491,13 @@ impl Reading<'_> {
                 })
                 .collect::<Vec<_>>()
                 .join("\n")
-        })?;
-        // A literal formula reads as its literal, as the checker typed it,
-        // in the statistics' arguments too, which are evaluated apart.
-        self.scope.formulas.in_place(&mut converted.tree);
-        for read in &mut converted.statistics {
-            self.scope.formulas.in_place(&mut read.argument);
-        }
+        })
+    }
+
+    /// The value of `converted`, an expression whose literal formulas read
+    /// in place (`figure`).
+    fn figure_of(&self, converted: Converted) -> Result<Figure, String> {
+        let file = self.file();
         let mut arithmetic = Arithmetic {
             file,
             values: BTreeMap::new(),
@@ -723,5 +797,32 @@ impl Arithmetic<'_> {
         }
         .map(Figure::Estimate)
         .map_err(|refusal| at(refusal.to_string()))
+    }
+}
+
+/// What `figure` gives, as the expectation core holds it: a statistic of
+/// Monte Carlo samples by its estimate, else a quantity, a number in `1`.
+fn given(figure: Figure) -> Given {
+    match figure {
+        Figure::Estimate(estimate) => Given::Statistic(estimate.0),
+        other => Given::Quantity(other.quantity().expect("a number or a quantity")),
+    }
+}
+
+/// `tree` with every name `path` read as `element`, its crossing's
+/// element's path (`scope::Crossing::element`).
+fn read_at(tree: &mut Expr<Location>, path: &[String], element: &[String]) {
+    let mut stack = vec![tree];
+    while let Some(expr) = stack.pop() {
+        match &mut expr.node {
+            Node::Name(found) if found.as_slice() == path => *found = element.to_vec(),
+            Node::Unary(_, operand) | Node::Convert(operand, _) => stack.push(operand),
+            Node::Binary(_, left, right) => {
+                stack.push(left);
+                stack.push(right);
+            }
+            Node::Call(_, args) => stack.extend(args.iter_mut()),
+            Node::Number(_) | Node::Quantity { .. } | Node::Name(_) => {}
+        }
     }
 }

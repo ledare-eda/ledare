@@ -30,12 +30,14 @@ from typing import Any
 
 from ledare.parallel import map_conditions
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import stress_estimates
 from ledare.sim import session_cache, session_pb2
 from ledare.sim.simulator import _ngspice
 from ledare.spec import _runner, data_spec_pb2, preparation, spec_report_pb2
 from ledare.spec.dut import dut_pb2
 from ledare.spec.measurements import description_pb2, program, protocol_pb2
 from ledare.spec.measurements.measurement_type import MeasurementType
+from ledare.spec.measurements.protocol import simulation_result
 
 # A type's class, which makes an instance of it without arguments, as its
 # program makes one.
@@ -120,6 +122,128 @@ def answered(types: Mapping[str, Made], calls: Mapping[str, bytes]) -> list[byte
     ]
 
 
+def _runner_of(
+    found: data_spec_pb2.DataSpec,
+    block: dut_pb2.BlockUnderTest,
+    tests: Sequence[str],
+) -> _runner.Runner:
+    """The runner of the spec of data `found`'s tests that `tests` names,
+    `test_<name>`, or all, on `block`."""
+    return _runner.Runner(
+        found.bench_path,
+        found.bench,
+        found.spec_path,
+        found.spec,
+        found.descriptors,
+        [(kind.name, kind.description) for kind in found.types],
+        found.parameters_type,
+        found.requirements_type,
+        block.SerializeToString(deterministic=True),
+        list(tests),
+    )
+
+
+def calls(
+    found: data_spec_pb2.DataSpec,
+    block: dut_pb2.BlockUnderTest,
+    tests: Sequence[str],
+) -> dict[str, protocol_pb2.Requests]:
+    """Each type's calls of the first round of the spec of data `found`'s
+    tests that `tests` names, `test_<name>`, or all, on `block`, by the
+    type's name, of each type that they call, as the runner makes them: a
+    request of each instance that
+    the tests measure at each of their conditions, its parameters resolved
+    there, and the fixtures that they place the block in. A script or a
+    test picks one by its condition (`Request.plan.condition`), changes its
+    parameters if it will, and runs it (`answered_alone`). Raises
+    ValueError as `run` does."""
+    found_calls = {
+        name: protocol_pb2.Requests.FromString(given)
+        for name, given in _runner_of(found, block, tests).plan().items()
+    }
+    return {name: given for name, given in found_calls.items() if given.requests}
+
+
+def answered_alone(
+    made: Made,
+    requests: protocol_pb2.Requests,
+    pdk: pdk_lib.Pdk,
+    *,
+    timeout: int = 3600,
+) -> dict[str, protocol_pb2.Response]:
+    """The response to each request of `requests`, one type's calls
+    (`calls`), on `pdk`, by its id: its result, extracted by a fresh
+    instance of `made` from its plan's simulations, which another planned,
+    each simulated alone, unmerged, through the run's session cache with
+    the models that its session takes (`PreparedSession.mismatch_models`),
+    and held, as the pool holds it, to what ngspice read back of Ledare's
+    estimate of each finger's stress, by the PDK's coefficients of it
+    (`preparation.check_read_back`); or the error that its plan or its
+    extraction gives. So a script or a
+    test runs a bench's instance as a spec's test calls it, or with its
+    parameters changed, without the spec's expectations or a pool's
+    merging. Raises ValueError for a type of several stages, whose
+    advances the runner makes (`run`), kernel.SimulationError where a
+    session fails, and readback.ReadbackError where ngspice simulated a
+    finger otherwise than its netlist states, or read nothing back of it."""
+    planned = program.respond(made(), requests).responses
+    answered = {response.id: response for response in planned}
+    ngspice, environment = _ngspice()
+    by_id = {request.id: request for request in requests.requests}
+    extractions = []
+    for response in planned:
+        if response.WhichOneof("outcome") != "planned":
+            continue
+        if response.planned.HasField("state"):
+            raise ValueError(
+                f"{response.id} plans a search's first stage, whose advances only "
+                "the runner makes: run its test (`run`)"
+            )
+        stressed = [
+            simulation.stressed
+            for simulation in response.planned.simulations
+            if simulation.HasField("stressed")
+        ]
+        results = []
+        for simulation in response.planned.simulations:
+            result = session_cache.execute(
+                simulation.request,
+                pdk_lib.mismatch_root(pdk)
+                if simulation.session.mismatch_models
+                else pdk_lib.models_root(pdk),
+                ngspice,
+                environment,
+                timeout=timeout,
+            )
+            # As the pool holds a session before a measurement reads it.
+            preparation.check_read_back(
+                simulation.session,
+                stressed,
+                {wave.name: wave.raw for wave in result.waveforms},
+                lambda: stress_estimates.coefficients(pdk),
+                response.id,
+            )
+            results.append(simulation_result(simulation.session, result))
+        request = by_id[response.id]
+        extractions.append(
+            protocol_pb2.Request(
+                id=request.id,
+                parameters=request.parameters,
+                fixture=request.fixture,
+                extract=protocol_pb2.Extract(results=results),
+            )
+        )
+    if extractions:
+        extracted = program.respond(
+            made(),
+            protocol_pb2.Requests(
+                pdk=requests.pdk, fixtures=requests.fixtures, requests=extractions
+            ),
+        ).responses
+        answered.update({response.id: response for response in extracted})
+    return answered
+
+
 def _simulated(
     sessions: Path,
     out: Path,
@@ -164,18 +288,7 @@ def run(
     seconds. Raises ValueError where the files don't check against the
     block, a call can't be made or a round can't be gathered, as a check's
     actions fail; and kernel.SimulationError where a session fails."""
-    runner = _runner.Runner(
-        found.bench_path,
-        found.bench,
-        found.spec_path,
-        found.spec,
-        found.descriptors,
-        [(kind.name, kind.description) for kind in found.types],
-        found.parameters_type,
-        found.requirements_type,
-        block.SerializeToString(deterministic=True),
-        list(tests),
-    )
+    runner = _runner_of(found, block, tests)
     stages = runner.stages()
     first = runner.plan()
     calls: Mapping[str, bytes] = first

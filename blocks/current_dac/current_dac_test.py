@@ -2,7 +2,8 @@
 both PDKs: the source array measured from the channels of the cells that
 its layout actions drew, a pin of each port, no m3 over the sources but
 ibias's, and other finger counts refused by the diagram before anything
-is placed; and the DC states that its spec declares.
+is placed; and the DC states that its spec of data declares
+(current_dac.spec).
 
 What the layout draws is pinned by the block's layout golden. The tests of
 Ledare that use the DAC's diagram are in framework_tests.
@@ -28,7 +29,6 @@ from python.runfiles import runfiles
 from blocks.current_dac import current_dac_parameters
 from blocks.current_dac.current_dac import current_dac
 from blocks.current_dac.current_dac_pb2 import CurrentDacParameters
-from blocks.current_dac.current_dac_spec import CurrentDacSpec
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, from_library
@@ -36,11 +36,14 @@ from ledare.layout.fingers import Finger, fingers
 from ledare.layout.geometry import Rect
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
+from ledare.spec import data_spec
 from ledare.spec.conditions import nominal
 from ledare.spec.spec import dc_states, typical_state
 
 _PDKS = current_dac_parameters.PROCESSES
 _BLOCK = "//blocks/current_dac:current_dac"
+# The DAC's spec of data, by its path in the runfiles.
+_SPEC = "_main/blocks/current_dac/current_dac_data_spec.binpb"
 
 
 def _runfile(rlocation: str) -> Path:
@@ -252,16 +255,17 @@ class DcStatesTest(unittest.TestCase):
         drops; full scale steers every unit's current through outp (code
         7) or outn (code 0), each with the outputs held at the middle of
         the receiver's range, as midcode's are."""
-        typical = typical_state(CurrentDacSpec)
+        spec_class = data_spec.made(data_spec.found_of(_SPEC))
+        typical = typical_state(spec_class)
         assert typical is not None
         self.assertEqual(typical.name, "midcode")
-        states = {state.name: state for state in dc_states(CurrentDacSpec)}
+        states = {state.name: state for state in dc_states(spec_class)}
         codes = {"midcode": 4, "full_scale_outp": 7, "full_scale_outn": 0}
         self.assertEqual(set(states), set(codes))
         for name in _PDKS:
             pdk = pdk_lib.load(name)
             params = _params(name)
-            spec = CurrentDacSpec(
+            spec = spec_class(
                 current_dac(params, pdk),
                 pdk,
                 params,

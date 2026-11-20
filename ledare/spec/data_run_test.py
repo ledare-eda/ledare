@@ -2,34 +2,55 @@
 signoff tests' loaded inverter (ledare/signoff/testing.py) and its bench and
 spec as data (ledare/tests/data_spec_test): its types made of their modules
 and refused where a module or a description doesn't give them; its report,
-of every test or of those that a sweep names, recorded as a check's; and
-an unknown test refused. The OTA's sweep runs its specs of data so
-(blocks/ota/ota_sweep_data_test.py)."""
+of every test or of those that a sweep names, recorded as a check's; an
+unknown test refused; and a test's calls answered one by one, as it
+measures them or with their parameters changed, but a search's, each
+session held to what ngspice read back of each finger's stress, of the
+inverter's netlist as an extraction gives it. The OTA's
+sweep runs its specs of data so (blocks/ota/ota_sweep_data_test.py), and
+the current DAC's tests run its bench's instances so
+(blocks/current_dac/current_dac_bench_test.py)."""
 
 from __future__ import annotations
 
 import tempfile
 import unittest
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
+from unittest.mock import patch
 
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ledare import units
+from ledare.layout import extracted
 from ledare.pdk import mismatch_estimates, stress_estimates
 from ledare.pdk import pdk as pdk_lib
-from ledare.schematic.schematic import Generator
+from ledare.quantity.quantity import value_in
+from ledare.schematic.schematic import Block, Generator
 from ledare.signoff import testing
 from ledare.signoff.electromigration.testing import lifetime
 from ledare.signoff.electromigration.testing_pb2 import Use
+from ledare.signoff.lvs import lvs_report_pb2
+from ledare.sim import readback, session_cache, session_pb2
 from ledare.spec import _runner, data_run, data_spec, data_spec_pb2, spec_report_pb2
 from ledare.spec.conditions import Condition
 from ledare.spec.dut import dut, dut_pb2
 from ledare.spec.measurements import description_pb2, program, protocol_pb2
-from ledare.spec.measurements.measurement_type import Fixture, Simulation
+from ledare.spec.measurements.measurement_type import (
+    Done,
+    Fixture,
+    Results,
+    Simulation,
+    Step,
+)
 from ledare.spec.measurements.operating_point import OperatingPoint
-from ledare.spec.measurements.operating_point_pb2 import OperatingPointParameters
+from ledare.spec.measurements.operating_point_pb2 import (
+    OperatingPointParameters,
+    OperatingPointResult,
+)
+from ledare.spec.measurements.protocol import pack, unpack
+from ledare.spec.measurements.roles_pb2 import Net
 
 _OPERATING_POINT = "ledare.spec.measurements.operating_point"
 
@@ -52,6 +73,43 @@ class _Noting(OperatingPoint):
             raise RuntimeError("it planned before")
         self.planned = True
         return super().plan(parameters, fixture, condition)
+
+
+class _Searching:
+    """An operating point planned as a search's first stage, of which the
+    runner alone makes the advances."""
+
+    parameters = OperatingPointParameters
+    result = OperatingPointResult
+    max_stages = 2
+
+    def plan(
+        self,
+        parameters: OperatingPointParameters,
+        fixture: Fixture,
+        condition: Condition,
+    ) -> Step:
+        return Step(
+            simulations=(OperatingPoint().plan(parameters, fixture, condition),),
+            state=parameters,
+        )
+
+    def advance(
+        self,
+        parameters: OperatingPointParameters,
+        fixture: Fixture,
+        condition: Condition,
+        results: Results,
+    ) -> Done:
+        return Done(state=parameters)
+
+    def extract(
+        self,
+        parameters: OperatingPointParameters,
+        fixture: Fixture,
+        results: Results,
+    ) -> OperatingPointResult:
+        return OperatingPoint().extract(parameters, fixture, results)
 
 
 def _runfile(path: str) -> Path:
@@ -82,11 +140,36 @@ def _found(module: str = _OPERATING_POINT) -> data_spec_pb2.DataSpec:
     )
 
 
+def _extracted(schematic: Block, pdk: pdk_lib.Pdk) -> Block:
+    """The loaded inverter's netlist as an extraction gives it, as LVS
+    passed it: its NMOS a finger with its sa and sb, which Ledare's
+    estimate of a finger's stress shifts on gf180mcuD, so that a session of
+    it reads back what ngspice simulated of the finger; and its load an
+    ideal resistor of 10 kohm."""
+    core = pdk.device_class("core").descriptor
+    spice = (
+        "* ledare: extracted from the GDS with sha256 5c1e\n"
+        f".subckt {schematic.name} a y vdd vss\n"
+        f"X0 y a vss vss {core.nmos.cell} w=2e-06 l=2.8e-07 sa=4.4e-07 sb=3e-06\n"
+        "R1 vdd y 10000\n"
+        ".ends\n"
+    )
+    lvs = lvs_report_pb2.LvsReport(
+        cell=schematic.name,
+        netlists_match=True,
+        properties_match=True,
+        result="Circuits match uniquely.",
+        gds_sha256="5c1e",
+    )
+    return extracted.block(schematic, spice, lvs, pdk)
+
+
 class DataRunTest(unittest.TestCase):
     def setUp(self) -> None:
         self.pdk = pdk_lib.load("gf180mcuD")
         p = units.um(2)
         schematic = testing.loaded(p, self.pdk)
+        self.schematic = schematic
         self.block = dut.block_under_test(
             label="//ledare/signoff:loaded",
             reference="ledare.signoff.testing:loaded",
@@ -185,6 +268,116 @@ class DataRunTest(unittest.TestCase):
         program.respond(shared, requests)
         (second,) = program.respond(shared, requests).responses
         self.assertIn("it planned before", second.error)
+
+    def test_a_call_is_answered_alone_as_its_test_measures_it(self) -> None:
+        found = _found()
+        given = data_run.calls(found, self.block, ["test_supply"])
+        self.assertEqual(list(given), ["operating_point"])
+        requests = given["operating_point"]
+        (request,) = requests.requests
+        # At the test's condition, the nominal one, on the fixture that it
+        # places the block in.
+        condition = request.plan.condition
+        self.assertEqual(
+            (condition.corner, value_in(condition.temperature, "degC")), ("tt", 27)
+        )
+        self.assertIn(request.fixture, requests.fixtures)
+        answered = data_run.answered_alone(OperatingPoint, requests, self.pdk)
+        found_current = unpack(answered[request.id].result, OperatingPointResult)
+        (measured,) = self._run(["test_supply"]).measurements
+        self.assertEqual(value_in(found_current.currents["VDD"], "A"), measured.value)
+        # Its parameters changed, it reads what they say; and what a plan
+        # refuses, its error.
+        changed = protocol_pb2.Requests()
+        changed.CopyFrom(requests)
+        parameters = unpack(request.parameters, OperatingPointParameters)
+        parameters.voltages.append(Net(name="y"))
+        changed.requests[0].parameters.CopyFrom(pack(parameters))
+        voltages = unpack(
+            data_run.answered_alone(OperatingPoint, changed, self.pdk)[
+                request.id
+            ].result,
+            OperatingPointResult,
+        ).voltages
+        self.assertEqual(list(voltages), ["y"])
+        parameters.voltages.append(Net(name="none"))
+        changed.requests[0].parameters.CopyFrom(pack(parameters))
+        refused = data_run.answered_alone(OperatingPoint, changed, self.pdk)
+        self.assertIn("none", refused[request.id].error)
+        # A search's first stage, whose advances only the runner makes.
+        with self.assertRaisesRegex(
+            ValueError, r"plans a search's first stage, .*run its test"
+        ):
+            data_run.answered_alone(_Searching, requests, self.pdk)
+
+    def test_a_call_answered_alone_is_held_to_what_ngspice_read_back(self) -> None:
+        """Of the extracted inverter, whose finger takes Ledare's estimate
+        of its stress, the session reads back what ngspice simulated of it,
+        which holds; and where its analysis's output is ngspice's and what
+        it read back of the finger isn't, or there is none, the call is
+        refused before its type reads the session, as the pool refuses it
+        (`preparation.check_read_back`)."""
+        block = dut.block_under_test(
+            label="//ledare/signoff:loaded",
+            reference="ledare.signoff.testing:loaded",
+            generator=_LOADED,
+            parameters=units.um(2),
+            requirements=Use(lifetime=lifetime(90, (1.0,))),
+            pdk=self.pdk,
+            schematic=self.schematic,
+            dut=_extracted(self.schematic, self.pdk),
+            lvs=lvs_report_pb2.LvsReport(
+                cell=self.schematic.name,
+                netlists_match=True,
+                properties_match=True,
+                result="Circuits match uniquely.",
+                gds_sha256="5c1e",
+            ),
+            places=None,
+            area=None,
+            estimated=(),
+            stressed=stress_estimates.load(self.pdk),
+            declined=(),
+            overrides={},
+            process=None,
+            cases=False,
+        )
+        (requests,) = data_run.calls(_found(), block, ["test_supply"]).values()
+        (request,) = requests.requests
+        answered = data_run.answered_alone(OperatingPoint, requests, self.pdk)
+        self.assertEqual(answered[request.id].WhichOneof("outcome"), "result")
+        execute = session_cache.execute
+
+        def reading_back(read: bytes | None) -> Any:
+            """`session_cache.execute`, its result's read-back `read`, or
+            none, its analyses' outputs as ngspice wrote them."""
+
+            def executed(*args: Any, **kwargs: Any) -> session_pb2.SessionResult:
+                result = execute(*args, **kwargs)
+                shown = [
+                    wave for wave in result.waveforms if wave.name.startswith("stress_")
+                ]
+                self.assertEqual([wave.name for wave in shown], ["stress_0.show"])
+                kept = [
+                    wave
+                    for wave in result.waveforms
+                    if not wave.name.startswith("stress_")
+                ]
+                del result.waveforms[:]
+                result.waveforms.extend(kept)
+                if read is not None:
+                    result.waveforms.add(name="stress_0.show", raw=read)
+                return result
+
+            return executed
+
+        for read in (b"garbage\n", None):
+            with self.subTest(read=read):
+                with patch.object(session_cache, "execute", reading_back(read)):
+                    with self.assertRaisesRegex(
+                        readback.ReadbackError, rf"{request.id}: session "
+                    ):
+                        data_run.answered_alone(OperatingPoint, requests, self.pdk)
 
     def test_a_type_is_made_of_its_module_or_refused(self) -> None:
         (made,) = data_run.measurement_types(_found()).values()

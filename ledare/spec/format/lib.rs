@@ -66,7 +66,8 @@ pub use check::{FRAMEWORK, PDK_MESSAGE, check, check_bench};
 pub use diagnostic::{At, Diagnostic, File};
 pub use expression::{
     CONDITION, Converted, LAYOUT, PARAMETERS, PDK, PROCESS, Population, REQUIREMENTS, Read,
-    STATISTICS, Statistic, WORDS, axis_of, key_of, names, tree, written_quantity,
+    STATISTICS, Statistic, WORDS, axis_of, index_of, index_part, key_of, key_part, names, shown,
+    slice_of, sliced, tree, written_quantity,
 };
 pub use formulas::{Formulas, MOST_AXES, Values, placed};
 pub use print::{WIDTH, format, print_bench, print_spec};

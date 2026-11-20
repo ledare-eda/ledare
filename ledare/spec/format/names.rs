@@ -204,6 +204,17 @@ pub fn twice(what: &str, name: &str) -> String {
     format!("{what} has {name} twice")
 }
 
+/// What a table is, as its refusals say.
+pub const TABLE_IS: &str = "a table chooses a value by an axis's value, {0: lowest, 1: middle}[condition()[\"output_case\"]]";
+
+/// What a table of no case is.
+pub const TABLE_EMPTY: &str = "a table has a case for each value of its axis, at least one, as {0: lowest, 1: middle}[condition()[\"output_case\"]]: it is empty";
+
+/// What a table's second case of one key is.
+pub fn table_twice(key: f64) -> String {
+    format!("a table has one case of each key, and this has {key} twice")
+}
+
 /// What a dict of `each({...})` is, as its keys' refusals name it.
 pub const EACH_DICT: &str = "each({...})'s figures";
 

@@ -1,0 +1,74 @@
+// The schemas of the current DAC's own measurement type CodeTransfer
+// (code_transfer.py).
+
+edition = "2023";
+
+package blocks.current_dac;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/spec/measurements/roles.proto";
+
+// Of a current-steering DAC's code transfer: a testbench each code, its
+// controls driven at the code's levels by the type, its outputs held by
+// its receiver.
+message CodeTransferParameters {
+  // Each bit's controls, its true control and then its complement, from
+  // the least significant bit, as `a`, `an`, `b`, `bn`, `c`, `cn`: each
+  // the source of a driver, which the type drives at the supply's level
+  // where the control is high and at 0 V where it is low.
+  repeated ledare.Source controls = 1;
+  // The drivers' supply, whose DC level a control is driven to where it
+  // is high, and whose current is the supply's.
+  ledare.Source supply = 2;
+  // The outputs' ammeters, 0 V sources whose currents flow into the
+  // block's outputs.
+  ledare.Source outp = 3;
+  ledare.Source outn = 4;
+  // The reference current's input, whose voltage its source leaves room
+  // for.
+  ledare.Net input = 5;
+  // The reference current, twice which is a nominal differential LSB.
+  ledare.Quantity reference = 6 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "A"
+  ];
+}
+
+// What CodeTransfer gives (code_transfer.py): the eight codes' operating points,
+// with one realization of mismatch. DNL and INL are from the straight
+// line through codes 0 and 7, whose differential LSB is nominally twice
+// the reference current; the gain error and the offset keep the absolute
+// reference, which that line removes from the linearity.
+message TransferCurve {
+  // Each code's output currents, in amperes, positive into the block.
+  repeated double outp = 1;
+  repeated double outn = 2;
+  // The endpoint line's step of the differential current: the fitted LSB.
+  ledare.Quantity lsb = 3 [(ledare.dimension) = "A"];
+  // The signed errors of the seven steps between adjacent codes, from
+  // code 0's to code 1's, in fitted LSB.
+  repeated ledare.Quantity dnl = 4 [(ledare.dimension) = "LSB"];
+  // Each code's signed departure from the endpoint line, codes 0 and 7's
+  // 0 by its construction.
+  repeated ledare.Quantity inl = 5 [(ledare.dimension) = "LSB"];
+  // The fitted LSB's fractional departure from twice the reference
+  // current.
+  ledare.Quantity gain_error = 6 [(ledare.dimension) = "1"];
+  // Code 0's error from -8 reference currents, in nominal differential
+  // LSB.
+  ledare.Quantity offset = 7 [(ledare.dimension) = "LSB"];
+  // Each code's static current, the reference's, both outputs' and vdd's:
+  // a cost of current, not of dynamic power, without the six
+  // complementary controls' external drivers and their charge.
+  repeated ledare.Quantity current_budget = 8 [(ledare.dimension) = "A"];
+  // Each code's reference input voltage, against its headroom.
+  repeated ledare.Quantity input_voltage = 9 [(ledare.dimension) = "V"];
+  // Each signed error by its name, safe to differentiate and sample: each
+  // step's DNL, "dnl_3_4", and each code's INL but codes 0 and 7's,
+  // "inl_3", which the endpoint line holds at 0 in every realization, so
+  // that their spread would measure nothing. Taking the worst absolute
+  // error before a finite difference would hide an odd sensitivity to a
+  // gradient at a symmetric placement, and Monte Carlo needs each code's
+  // spread before the worst. In no order, as a map.
+  map<string, ledare.Quantity> linearity = 10 [(ledare.dimension) = "LSB"];
+}

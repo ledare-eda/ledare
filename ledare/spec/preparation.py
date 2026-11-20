@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 import threading
 from collections import OrderedDict
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, TypeVar
@@ -157,6 +157,58 @@ def _set_state(invocation: preparation_pb2.PreparedInvocation, state: Message) -
     invocation.state.payload = state.SerializeToString(deterministic=True)
 
 
+def check_read_back(
+    session: preparation_pb2.PreparedSession,
+    stressed: Iterable[preparation_pb2.StressedSession],
+    raw: Mapping[str, bytes],
+    cells: Callable[[], Mapping[str, stress.Coefficients]] | None,
+    invocation: str,
+) -> None:
+    """Of `session`, whose result's outputs are `raw`, by their names, where
+    its deck read back what ngspice simulated of Ledare's estimate of each
+    finger's stress (`PreparedSession.read_back`): each instance held to the
+    estimate, by the coefficients that `cells` gives, at the scales that
+    `stressed`, its invocation's, carries of it, and ngspice's counts of its
+    instances to those that its netlist wrote (`PreparedSession.mosfets` and
+    `fingers`); raises a `readback.ReadbackError` where ngspice simulated it
+    otherwise or wrote no read-back that reads, naming the invocation
+    `invocation`, the session and the instance, so that no measurement reads
+    such a session, and a ValueError where no coefficients are given. A
+    session that read nothing back passes. As `data_of` holds a pool's
+    sessions, and `data_run.answered_alone` a call's."""
+    if not session.read_back:
+        return
+    if cells is None:
+        raise ValueError(
+            f"{session.digest} read back what ngspice simulated, which "
+            "no coefficients were given to check"
+        )
+    scales = {
+        scale
+        for found in stressed
+        if (found.digest, found.mismatch_models)
+        == (session.digest, session.mismatch_models)
+        for module in found.modules
+        for scale in module.scales
+    }
+    label = f"{invocation}: session {session.digest}"
+    try:
+        found = readback.checked(
+            raw,
+            session.read_back,
+            [session.seed],
+            session.mismatch_models,
+            scales,
+            cells(),
+            mosfets=session.mosfets,
+            fingers=session.fingers,
+        )
+    except readback.ReadbackError as error:
+        # A read-back that doesn't read, or none, named as a problem is.
+        raise type(error)(f"{label}: {error}") from error
+    readback.raise_problems(found, label)
+
+
 def data_of(
     invocation: preparation_pb2.PreparedInvocation,
     results: Results,
@@ -168,9 +220,9 @@ def data_of(
     it holds each instance to the estimate, by the coefficients that `cells`
     gives (`Catalog.cells`), at the scale that the session's
     netlist carries (`PreparedInvocation.stressed`), and ngspice's counts of
-    its instances to those that its netlist wrote (`PreparedSession.mosfets`
-    and `fingers`), and raises a `readback.ReadbackError` where ngspice
-    simulated it otherwise, naming the instance and what it had, so that no
+    its instances to those that its netlist wrote, and raises a
+    `readback.ReadbackError` where ngspice simulated it otherwise
+    (`check_read_back`), naming the instance and what it had, so that no
     measurement reads such a session."""
     sessions: list[tuple[Result, ...]] = []
     for session in invocation.sessions:
@@ -178,33 +230,7 @@ def data_of(
             wave.name: wave.raw
             for wave in results.read(session.digest, session.mismatch_models).waveforms
         }
-        if session.read_back:
-            if cells is None:
-                raise ValueError(
-                    f"{session.digest} read back what ngspice simulated, which "
-                    "no coefficients were given to check"
-                )
-            scales = {
-                scale
-                for stressed in invocation.stressed
-                if (stressed.digest, stressed.mismatch_models)
-                == (session.digest, session.mismatch_models)
-                for module in stressed.modules
-                for scale in module.scales
-            }
-            readback.raise_problems(
-                readback.checked(
-                    raw,
-                    session.read_back,
-                    [session.seed],
-                    session.mismatch_models,
-                    scales,
-                    cells(),
-                    mosfets=session.mosfets,
-                    fingers=session.fingers,
-                ),
-                f"{invocation.id}: session {session.digest}",
-            )
+        check_read_back(session, invocation.stressed, raw, cells, invocation.id)
         if len(session.commands) != len(session.plot_prefixes):
             raise ValueError("invalid session analysis metadata")
         analyses = []

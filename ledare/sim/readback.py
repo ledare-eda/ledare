@@ -210,6 +210,9 @@ class Shown:
 
     def read(self, outputs: Mapping[str, bytes], tag: str) -> list[Instance]:
         output = f"stress_{tag}.show"
+        if output not in outputs:
+            # As the runner's readback.rs says it.
+            raise ReadbackError(f"the result has no {output}")
         return shown(outputs[output].decode(), output)
 
 

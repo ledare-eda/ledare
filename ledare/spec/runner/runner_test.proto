@@ -44,6 +44,15 @@ message ProbeResult {
   // Named groups of such figures, of which an expectation reads one's
   // apart, `each(gain.groups["bias"].voltages)`.
   repeated ProbeGroup groups = 4;
+  // Figures that an expectation of several reads across: a list of
+  // quantities, a map of messages and a list of unnamed messages.
+  repeated ledare.Quantity errors = 5 [(ledare.dimension) = "V"];
+  map<string, ProbeGroup> tracks = 6;
+  repeated ProbeStep steps = 7;
+}
+
+message ProbeStep {
+  repeated ledare.Quantity settling = 1 [(ledare.dimension) = "s"];
 }
 
 message ProbeGroup {

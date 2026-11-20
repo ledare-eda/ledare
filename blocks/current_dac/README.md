@@ -64,19 +64,20 @@ therefore see the drivers' resistance and the extracted input capacitance,
 rather than prescribed ideal gate-voltage ramps. Static measurements use ideal
 voltage clamps. They hold each output between 0.35 and 0.65 of the supply; the
 static tests cover all codes with both outputs at the low, middle and high
-levels, and with one low and the other high, in both orders. A sixth case checks
-the 100 Ω receiver's complete DC transfer across PVT, so its code-dependent
-voltage drops cannot be hidden by the dynamic test's loaded DC target. Transient
-measurements use 100 Ω from each output to an ideal half-supply source, at most
-4 mV of nominal DC droop. Their independent final DC point uses the same load.
-This defines a resistive receiver input; it does not establish its bandwidth,
-closed-loop response or a voltage-output DAC's load response. Production
-transients use Gear integration with at most one thousandth of the observation
-window per internal step, and at most 600 ps, which the default 600 ns window
-gives. Fast bias peaks receive separate 20 ps measurements and time-step
-refinement. Energy readouts at the default step are estimates; nominal
-refinement changes them by about 2–3 %. The causal table below uses Gear
-integration at 20 ps.
+levels, and with one low and the other high, in both orders. A sixth case, a
+test of its own (`transfer_into_receiver`), as its testbench has the receiver's
+resistors where the clamps' has none, checks the 100 Ω receiver's complete DC
+transfer across PVT, so its code-dependent voltage drops cannot be hidden by the
+dynamic test's loaded DC target. Transient measurements use 100 Ω from each
+output to an ideal half-supply source, at most 4 mV of nominal DC droop. Their
+independent final DC point uses the same load. This defines a resistive receiver
+input; it does not establish its bandwidth, closed-loop response or a
+voltage-output DAC's load response. Production transients use Gear integration
+with at most one thousandth of the observation window per internal step, and at
+most 600 ps, which the default 600 ns window gives. Fast bias peaks receive
+separate 20 ps measurements and time-step refinement. Energy readouts at the
+default step are estimates; nominal refinement changes them by about 2–3 %. The
+causal table below uses Gear integration at 20 ps.
 
 The same spec runs before and after layout, on each supported PDK:
 
@@ -108,10 +109,9 @@ The same spec runs before and after layout, on each supported PDK:
   last source ramp finishes, the differential current is within 0.05 nominal LSB
   of the independent final-code DC value and stays in that band for the
   remainder of the 600 ns observation window, a fifth longer than the settling
-  time. The bench can characterize skew and refine its internal time step too.
-  Its fixtures, a code's testbench and a transition's, its preparations and its
-  readers stand apart, as `docs/decisions/specs.md` ("A bench holds its
-  fixtures, its preparations and its readers apart, ...") asks.
+  time. Its type, CodeTransition, can skew the complements' edges, refine its
+  internal time step and integrate with the trapezoidal method too, which the
+  bench's tests and the characterization tool ask of the spec's updates.
 - **Current and headroom:** each code draws nine reference currents within 10 %,
   with a fixed ceiling of 49.5 µA, the 45 µA design current plus 10 %. `ibias`
   stays at least 0.4 V below the supply. The current budget includes the
@@ -142,6 +142,31 @@ the codes' transitions, their 1 ns edges, the observation a fifth longer than
 the settling time, the 100 samples, each code's current within 10 % of nine
 reference currents, which checks the array against its reference beside the
 fixed ceiling, and the gradients' tenth of the mismatch budget.
+
+The bench and spec are data, `current_dac.bench` and `current_dac.spec`
+([bench_format.md](../../docs/bench_format.md)), ported from the Python's, whose
+checks they recorded the same, record by record, before layout and after it on
+both PDKs, and on the same solver requests
+([proposals/measurements.md](../../docs/proposals/measurements.md), step 6). Its
+instances are of the DAC's own types: CodeTransfer (`code_transfer.py`), a
+testbench a code, whose controls it drives at each code's levels, and
+CodeTransition (`code_transition.py`), whose controls it drives from code to
+code, against the final code's operating point
+([decisions/specs.md](../../docs/decisions/specs.md#measurement-types),
+"CurrentSettling is no library type: ..."). Its tables choose the outputs'
+levels by the output case and the codes by the transition,
+`{0: lowest, 1: middle, ...}[condition()["output_case"]]`, and its expectations
+read the codes' figures across their collections, `every(curve.current_budget)`,
+`each(3 * sigma(curves.linearity))`. Its fixtures name their nets in letters and
+digits, as a drawing does: its drivers' `drive<control>` and its receiver's
+`<output>rx`. Its bench tests (`current_dac_bench_test.py`) and the
+characterization tool run the bench's instances as the spec's tests call them,
+at one condition, each alone through its type, as the spec measures it or with a
+finer step, the trapezoidal method, skewed edges or other samples
+(`bench_calls.py`;
+[decisions/specs.md](../../docs/decisions/specs.md#the-runner), "A block's test
+or script that measures beyond its spec runs its bench's instances as its spec's
+tests call them, ...").
 
 ## Acceptance results
 
@@ -634,7 +659,8 @@ untouched extracted netlists are the physical acceptance.
 
 The retained characterization tool reads a physical sweep's report and its
 sibling variant directories. It checks the actual GDS fingerprint against
-passing LVS and the extraction's origin before running the nominal measurements.
+passing LVS and the extraction's origin before running the nominal measurements,
+the bench's instances as the spec's tests call them at the nominal condition.
 Diagnostic copies get new module names and lose that origin; helper tests ensure
 that the selected interventions preserve all other circuit elements and cannot
 be reused as verified extraction.

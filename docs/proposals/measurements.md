@@ -57,9 +57,10 @@ decision of 2026-11-19, 10;
 [decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs), "A
 bench or a spec binds formulas at its top, ..."). Step 6 is under way: the
 voltage divider's, the current mirror's, the RC low-pass's, the power switch's,
-the folded cascode's, the preamplifiers', the Miller OTA's, the inverter's and
-the buffer's benches and specs are data, each port's checks compared with its
-Python's check by check (`spec_comparison`) before its switch.
+the folded cascode's, the preamplifiers', the Miller OTA's, the inverter's, the
+buffer's, the buck stage's and the current DAC's benches and specs are data,
+each port's checks compared with its Python's check by check (`spec_comparison`)
+before its switch.
 
 ## Why
 
@@ -558,7 +559,7 @@ unless the table says doubles or arrays; units are the bench's.
 | 7 | cdac | `weights` | Each bit's weight by reciprocity; the array's and the top plate's parasitic capacitance | Ac, one point | 1 | dataclass `Weights`: bits, dummy (doubles), array F, parasitic F; properties gain V/V, capacitance F, DNL and INL and their magnitudes (LSB) | Custom: a source per plate and reciprocity; one user |
 | 8 | current_dac | `operating_point(code, ...)` | One code's output currents, the reference's input voltage, the supply's current | Op | 1 | dataclass `OperatingPoint`: outp, outn A, input_voltage V, supply_current A; differential A | OperatingPoint |
 | 9 | current_dac | `transfer(...)` | The eight codes' currents: endpoint DNL and INL, gain error, offset, each code's current and headroom | Op ×8, one testbench a code | 1 | dataclass `TransferCurve`: four arrays (doubles), reference; properties dnl, inl LSB, gain_error 1, offset LSB, current_budget A, input_voltage V; `linearity()` | Custom: a DAC's code transfer; one user |
-| 10 | current_dac | `transition(before, after, ...)` | A code's update into the receiver: the error at a time, settling into a band, drive energy, bias kick | Tran; Op of the final code | 1 | dataclass `CodeTransition`: time, outp, outn, bias (arrays), final current, reference (doubles), drive_energy J; bias_kick V; methods error, absolute_error LSB, settling s, residual_charge C | CurrentSettling, against the final DC point |
+| 10 | current_dac | `transition(before, after, ...)` | A code's update into the receiver: the error at a time, settling into a band, drive energy, bias kick | Tran; Op of the final code | 1 | dataclass `CodeTransition`: time, outp, outn, bias (arrays), final current, reference (doubles), drive_energy J; bias_kick V; methods error, absolute_error LSB, settling s, residual_charge C | Custom: CodeTransition, against the final DC point |
 | 11 | current_mirror | `output_current(input, output_voltage)` | The output's current | Op | 1 | `Quantity` A | OperatingPoint |
 | 12 | current_mirror | `current_ratio(input, output_voltage)` | The output's current over the input's, from 11's request | Op | 1 | `Quantity` A/A | OperatingPoint; the ratio an expression |
 | 13 | double_tail | `_simulate(...)` | The cycles' transient and the clock's edges | Tran | 1 | `Result` and times | None: a helper |
@@ -577,7 +578,7 @@ unless the table says doubles or arrays; units are the bench's.
 | 26 | miller_ota | `step(...)` | The switched-capacitor stage's slew rate and settling, each way | Tran | 1 | dataclass `Step`: slew_rising, slew_falling V/s, settling_rising, settling_falling s; low, high (doubles); time, output (arrays) | SwitchedCapacitorStep |
 | 27 | mirror_bank | `operating_point(output_voltage)` | Each output's current, the reference's voltage | Op | 1 | dataclass `OperatingPoint`: currents (by output) A, input_voltage V, reference (double); ratios A/A, normalized_ratios 1, total_current A | OperatingPoint; ratios and total expressions |
 | 28 | mirror_bank | `output_curve(stop)` | The outputs' currents as their voltage sweeps; where each stays in a band | Dc | 1 | dataclass `OutputCurve`: voltage, currents (arrays); method span V | Custom: an output's compliance; one user |
-| 29 | mirror_bank | `output_step(output, ...)` | One output ramped: the others' current errors and settling, the bias kick | Tran | 1 | dataclass `OutputStep`: time, voltage, bias, currents (arrays); bias_kick V; methods current_error, absolute_current_error 1, settling s | CurrentSettling, against the initial currents |
+| 29 | mirror_bank | `output_step(output, ...)` | One output ramped: the others' current errors and settling, the bias kick | Tran | 1 | dataclass `OutputStep`: time, voltage, bias, currents (arrays); bias_kick V; methods current_error, absolute_current_error 1, settling s | Custom: OutputStep, against the initial currents |
 | 30 | ota | `offset` | The follower's offset, v(inp) − v(out) | Op | 1 | `Quantity` V | AmplifierOffset |
 | 31 | ota | `systematic_drift(nominal_common_mode)` | The offset less its nominal value scaled with the supply | Op ×2: the condition, the nominal one | 1 | `Quantity` V | AmplifierOffset at the condition and at the nominal one; the drift an expression |
 | 32 | ota | `supply_current` | The supply's current, from 30's request | Op | 1 | `Quantity` A | OperatingPoint |
@@ -656,15 +657,19 @@ subclass. Its roles are what an instance binds of its fixture.
 | ComparatorOffset | the common mode, span, steps; the input as set or as read at the edge | as ComparatorCycles | `offset` V | double_tail, strongarm |
 | RegenerationOffset | the common mode, the first span, the step, the centring tolerance and count, the fraction of the supply read; several stages | as ComparatorCycles | `offset` V | double_tail, strongarm |
 | SwitchedCapacitorStep | the plate's swing, which the bench computes of low, high and the sampling and feedback capacitors; the settling time; the tolerance | the stepped source, which it drives; out | `settling_rising`, `settling_falling` s, `slew_rising`, `slew_falling` V/s, `low`, `high` V, `time`, `output` (repeated doubles) | folded_cascode, miller_ota |
-| CurrentSettling | the ramp, its time and the observation's; the reference, the initial currents or a final DC point; the scale, fractional or LSB; the times at which errors are read and the bands of settling | the ramped source; the outputs' ammeters; the bias net | `bias_kick` V; by output, `error` at each time and `settling` s in each band; for the DAC, drive energy J and residual charge C | current_dac, mirror_bank |
 | InputRecovery | period, large and small inputs, the steps' edge | inp, inn sources; outp, outn; the nets and probes that it bounds | `recovery` V; by node, least and greatest V | preamp, resistor_preamp |
 
-ComparatorCycles and CurrentSettling are the weakest: their two users differ in
-fixtures, references and arithmetic (the double tail integrates the supply's and
-the clocks' currents summed, the StrongARM each apart and then sums), so that
-each difference is either unified, moving figures that the port names, or a
-parameter. Each may instead stay two custom types, which the comparators' port
-decides.
+ComparatorCycles is the weakest: its two users differ in fixtures, references
+and arithmetic (the double tail integrates the supply's and the clocks' currents
+summed, the StrongARM each apart and then sums), so that each difference is
+either unified, moving figures that the port names, or a parameter. It may
+instead stay two custom types, which the comparators' port decides. A
+CurrentSettling of the current DAC's update and the mirror bank's output step,
+which differed so in every part, their stimulus, their reference, their scale
+and what they read, is two custom types, CodeTransition and OutputStep (below),
+as the current DAC's port decided
+([decisions/specs.md](../decisions/specs.md#measurement-types), "CurrentSettling
+is no library type: ...").
 
 The arguments that a spec passes to a result's methods today
 (`CodeTransition.settling(band)`, `OutputStep.current_error(output, after_s)`,
@@ -679,6 +684,8 @@ action.
 | ConverterPeriod | buck_stage `switching` | A buck converter's periodic state: one user |
 | CapacitorWeights | cdac `weights` | A source per plate and reciprocity; DNL and INL of the weights' levels; one user |
 | CodeTransfer | current_dac `transfer` | A testbench a code; endpoint DNL and INL, gain error and offset; one user. The CDAC's DNL and INL are the same arithmetic on other levels, which an expression function could share |
+| CodeTransition | current_dac `transition` | Its controls driven from code to code, against the final code's operating point, in LSB of twice the reference current, with its drivers' energy and residual charge: one user, as CurrentSettling's unification would have been a union type |
+| OutputStep | mirror_bank `output_step` | One output's voltage ramped, the others' currents against their own before it, as fractions of them: one user, CodeTransition's counterpart |
 | OutputCompliance | mirror_bank `output_curve` | The band around half the sweep in which an output's current stays; one user |
 | AmplifierSwing | ota `transfer_curve` | Where the open-loop gain is at least half its peak; one user |
 | InputCapacitance | rc_lowpass `input_capacitance` | The imaginary part of the input's current over 2πf; one user |
@@ -1890,6 +1897,46 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    solver action reran; the messages that only its Python read, `Converter` and
    `Switching`, went with it, and the docs' examples of a Python bench and spec,
    which were its, are the double tail's and the CDAC's.
+
+   Ported: the current DAC, its bench and spec as data, compared check by check
+   with its Python's before the switch, on both PDKs before layout and after it,
+   9,400 records each, every record the Python's, none moved, its requests the
+   Python's, each merged session alike. Its instances are of its own types,
+   CodeTransfer, its code transfer, and CodeTransition, its update into its
+   receiver, each driving its controls by code (Custom types, above); a
+   CurrentSettling of its update and the mirror bank's output step is two custom
+   types, as its port decided
+   ([decisions/specs.md](../decisions/specs.md#measurement-types),
+   "CurrentSettling is no library type: ..."). The Python changed first, so that
+   both plan the same requests: its testbenches' nets named in letters and
+   digits, as a drawing names them, its drivers' `drive<control>` and its
+   receiver's `<output>rx`, which reran its solver actions and moved no figure;
+   and its sixth output case, the receiver's resistance, a test of its own,
+   `transfer_into_receiver`, keeping its `output_case = 5` axis, as its
+   testbench has the receiver's resistors where the clamps' has none and a table
+   chooses values, not fixtures: the case's 45 conditions' records are
+   `transfer_into_receiver`'s where they were `transfer`'s, every figure the
+   same; the qualification table's `transfer` rows count 225 conditions where
+   they counted 270, and five of them, `dnl_1_2`, `dnl_2_3`, `dnl_4_5`, `inl_2`
+   and `inl_4`, whose worst was case 5's, now the new test's 32 rows, are at
+   another condition's; the sign-off table counts 108 expectations where it
+   counted 76; and both name the new test among those whose supply sky130A caps.
+   What the format lacked for it, built at the port: a path across a collection,
+   `each(curve.linearity)`, `every(curve.current_budget)`,
+   `each(3 * sigma(curves.linearity))`, with indexes and slices, and `every`;
+   tables of cases chosen by an axis of the block's own,
+   `{0: lowest, 1: middle, ...}[condition()["output_case"]]`; and a list for a
+   repeated quantity, `samples = [r().max_settling_time]`
+   ([decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs)).
+   At the switch its reports and tables were the same bytes, and no solver
+   action reran. Its bench's tests and its characterization of a sweep's
+   variants, which simulated the Python bench's testbenches, run the bench's
+   instances as its spec's tests call them, at one condition, each alone through
+   its type, as the spec measures it or with a finer step, another integration,
+   skewed edges or other samples
+   ([decisions/specs.md](../decisions/specs.md#the-runner), "A block's test or
+   script that measures beyond its spec runs its bench's instances as its spec's
+   tests call them, ...").
 
    A port is two MRs, the data files and then the switch, each keeping every
    report's figures or naming each that it moves:

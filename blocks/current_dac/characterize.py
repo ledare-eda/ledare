@@ -6,11 +6,16 @@ origin before simulation. Diagnostic circuit copies remove that origin and
 use a different module name; their results never establish physical acceptance.
 Each process runs one simulator at a time.
 
-It measures at the block's requirements on the report's process, as a
-sweep checks every variant at them: the receiver's resistance, both
-outputs at the middle of its range, and the updates observed for a fifth
-longer than the settling time, read at that time against its band. The
-refined measurements of fast peaks and skew keep their own 50 ns window.
+It measures the bench's instances as the spec's tests call them, at the
+block's requirements on the report's process, as a sweep checks every
+variant at them, and at the nominal condition (bench_calls.py): the
+transfer with both outputs clamped at the middle of the receiver's range,
+the transfer test's second output case, and the updates into the
+receiver's resistance at the middle of its range, observed for a fifth
+longer than the settling time and read at that time against its band, as
+the spec measures them, and read at 20 ns and at the window's end too. The
+refined measurements of fast peaks and skew keep their own 50 ns window,
+at most 20 ps a step.
 """
 
 from __future__ import annotations
@@ -26,9 +31,16 @@ from typing import Literal
 import numpy as np
 from google.protobuf import text_format
 
-from blocks.current_dac import current_dac_parameters
+from blocks.current_dac import bench_calls, current_dac_parameters
+from blocks.current_dac.code_transfer import CodeTransfer
+from blocks.current_dac.code_transfer_pb2 import TransferCurve
+from blocks.current_dac.code_transition import MAX_STEP_S
+from blocks.current_dac.code_transition import CodeTransition as Transition
+from blocks.current_dac.code_transition_pb2 import (
+    CodeTransition,
+    CodeTransitionParameters,
+)
 from blocks.current_dac.current_dac import current_dac
-from blocks.current_dac.current_dac_bench import MAX_STEP_S, CurrentDacBench
 from blocks.current_dac.current_dac_pb2 import (
     CurrentDacParameters,
     CurrentDacRequirements,
@@ -39,30 +51,26 @@ from ledare.circuit.external_spice import Card, Spice
 from ledare.layout import extracted, names, parasitics
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
-from ledare.quantity.quantity import value_in
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
 from ledare.signoff import verification_pb2
-from ledare.spec import runner
-from ledare.spec.bench import use
-from ledare.spec.conditions import Condition, nominal
-from ledare.spec.preparation import prepare
+from ledare.spec import data_spec, data_spec_pb2, runner
+from ledare.spec.dut import dut_pb2
 from ledare.sweep import sweep_pb2
 
 _CONTROLS = {"a", "an", "b", "bn", "c", "cn"}
 _MODES = Literal["no_control_bias_caps", "short_vss_returns"]
 
-# The updates are observed for a fifth longer than the settling time, as
-# the spec observes them.
-_OBSERVATION_PER_SETTLING = 1.2
+# A refined update's window and its longest step.
+_FINE_OBSERVE_S = 50e-9
+_FINE_MAX_STEP_S = 20e-12
 
 
 @dataclass(frozen=True)
 class Use:
-    """What the block's requirements say of the receiver and the updates."""
+    """What the block's requirements say of the receiver and the updates,
+    which the bench's instances read too."""
 
-    # The middle of the receiver's range, as a fraction of the supply,
-    # where the static transfer and the updates hold both outputs.
-    middle: float
     receiver_ohms: float
     settling_s: float
     band_lsb: float
@@ -70,11 +78,6 @@ class Use:
     @staticmethod
     def of(required: CurrentDacRequirements) -> Use:
         return Use(
-            middle=(
-                value_in(required.lowest_output_per_supply, "1")
-                + value_in(required.highest_output_per_supply, "1")
-            )
-            / 2,
             receiver_ohms=value_in(required.receiver_resistance, "ohm"),
             settling_s=value_in(required.max_settling_time, "s"),
             band_lsb=value_in(required.max_sampled_error, "LSB"),
@@ -199,6 +202,8 @@ class PhysicalVariant:
     parameters: CurrentDacParameters
     schematic: Block
     extracted: Block
+    # The extracted block's LVS report, which its sweep's report holds.
+    lvs: verification_pb2.LvsReport
 
 
 def _variant(
@@ -221,16 +226,86 @@ def _variant(
     # The block's choice of Ledare's estimate of the stress, as the sweep's
     # post-layout spec simulated it, which the diagnostics' copies keep.
     block = runner.with_recorded_stress(block, found.extracted)
-    return PhysicalVariant(name, params, schematic, block)
+    return PhysicalVariant(name, params, schematic, block, found.lvs)
 
 
-def _static(
-    label: str, block: Block, condition: Condition, reference: float, need: Use
-) -> None:
-    level = need.middle * condition.vdd
-    bench = CurrentDacBench(block, condition, reference)
-    call = bench.transfer(level)
-    curve = call.read(prepare(use(bench, call)))
+@dataclass(frozen=True)
+class Bench:
+    """The bench's instances, as the spec's tests call them, at the nominal
+    condition, on one block under test (bench_calls.py), and the reference
+    current of its variant, twice which is a nominal differential LSB."""
+
+    found: data_spec_pb2.DataSpec
+    pdk: Pdk
+    block: dut_pb2.BlockUnderTest
+    reference: float
+
+    @staticmethod
+    def of(
+        found: data_spec_pb2.DataSpec,
+        variant: PhysicalVariant,
+        dut: Block,
+        pdk: Pdk,
+        lvs: verification_pb2.LvsReport | None = None,
+    ) -> Bench:
+        """Of `dut`, the variant's schematic, its extracted block, whose LVS
+        report is `lvs`, or a diagnostic's copy, on `pdk`."""
+        return Bench(
+            found,
+            pdk,
+            bench_calls.under_test(variant.parameters, pdk, dut, lvs=lvs),
+            value_in(variant.parameters.reference_current, "A"),
+        )
+
+    def transfer(self) -> TransferCurve:
+        """The transfer with both outputs clamped at the middle of the
+        receiver's range, the transfer test's second output case."""
+        requests = bench_calls.call(
+            self.found, self.block, "test_transfer", self.pdk, swept={"output_case": 1}
+        )
+        return bench_calls.measured(CodeTransfer, requests, self.pdk, TransferCurve)
+
+    def transition(
+        self, before: int, after: int, *, skew_s: float, fine: bool
+    ) -> tuple[CodeTransition, float]:
+        """The update from `before` to `after`, the complements' edges
+        `skew_s` after the true controls', the code transition test's
+        update into the receiver otherwise: observed as the spec observes
+        it, read at 20 ns, at the window's end and at the settling time, the
+        spec's sample; or, `fine`, for `_FINE_OBSERVE_S` at most
+        `_FINE_MAX_STEP_S` a step, read at 20 ns and at its end; with its
+        window, in seconds."""
+        requests = bench_calls.call(
+            self.found,
+            self.block,
+            "test_code_transition",
+            self.pdk,
+            swept={"transition": 0},
+        )
+        parameters = bench_calls.parameters_of(requests, CodeTransitionParameters)
+        parameters.before, parameters.after = before, after
+        parameters.skew.CopyFrom(Quantity(value=skew_s, unit="s"))
+        if fine:
+            parameters.observe.CopyFrom(Quantity(value=_FINE_OBSERVE_S, unit="s"))
+            parameters.max_step.CopyFrom(Quantity(value=_FINE_MAX_STEP_S, unit="s"))
+        observe = value_in(parameters.observe, "s")
+        settling = list(parameters.samples)
+        del parameters.samples[:]
+        parameters.samples.extend(
+            [Quantity(value=2e-08, unit="s"), Quantity(value=observe, unit="s")]
+            + ([] if fine else settling)
+        )
+        result = bench_calls.measured(
+            Transition,
+            bench_calls.with_parameters(requests, parameters),
+            self.pdk,
+            CodeTransition,
+        )
+        return result, observe
+
+
+def _static(label: str, bench: Bench) -> None:
+    curve = bench.transfer()
     print(
         "STATIC",
         label,
@@ -255,7 +330,7 @@ def _static(
 
 def _transition(
     label: str,
-    bench: CurrentDacBench,
+    bench: Bench,
     before: int,
     after: int,
     need: Use,
@@ -263,24 +338,9 @@ def _transition(
     skew: float = 0.0,
     fine: bool = False,
 ) -> dict[str, float]:
-    observe = 50e-9 if fine else _OBSERVATION_PER_SETTLING * need.settling_s
-    level = need.middle * bench.condition.vdd
     # The error at 20 ns, at the window's end and, unrefined, at the
     # settling time; the residual charge at the window's end.
-    sample_s = (2e-08, observe) if fine else (2e-08, observe, need.settling_s)
-    call = bench.transition(
-        before,
-        after,
-        skew_s=skew,
-        observe_s=observe,
-        output_voltage=level,
-        receiver_resistance_ohms=need.receiver_ohms,
-        max_step_s=20e-12 if fine else None,
-        sample_s=sample_s,
-        band_lsb=need.band_lsb,
-    )
-    bench = prepare(use(bench, call))
-    result = call.read(bench)
+    result, observe = bench.transition(before, after, skew_s=skew, fine=fine)
     final = value_in(result.final_differential, "A")
     error = (np.array(result.differential) - final) / (2 * bench.reference)
     tail = np.array(result.time) >= (20e-9 if fine else need.settling_s)
@@ -306,7 +366,7 @@ def _transition(
         "SKEW_S",
         skew,
         "MAXSTEP_S",
-        20e-12 if fine else min(observe / 1000, MAX_STEP_S),
+        _FINE_MAX_STEP_S if fine else min(observe / 1000, MAX_STEP_S),
         "INTEGRATION",
         "gear",
         "OBSERVE_S",
@@ -319,12 +379,12 @@ def _transition(
 
 def _transitions(
     label: str,
+    found: data_spec_pb2.DataSpec,
     variant: PhysicalVariant,
-    condition: Condition,
+    pdk: Pdk,
     selected: list[tuple[int, int]] | None,
     need: Use,
 ) -> None:
-    reference = value_in(variant.parameters.reference_current, "A")
     updates = (
         selected
         if selected is not None
@@ -334,11 +394,10 @@ def _transitions(
             + [(0, 7), (7, 0)]
         )
     )
-    for kind, block in (
-        ("schematic", variant.schematic),
-        ("extracted", variant.extracted),
+    for kind, bench in (
+        ("schematic", Bench.of(found, variant, variant.schematic, pdk)),
+        ("extracted", Bench.of(found, variant, variant.extracted, pdk, variant.lvs)),
     ):
-        bench = CurrentDacBench(block, condition, reference)
         measured = []
         for before, after in updates:
             values = _transition(label + ":" + kind, bench, before, after, need)
@@ -372,27 +431,27 @@ def _transitions(
 
 def _diagnostics(
     label: str,
+    found: data_spec_pb2.DataSpec,
     variant: PhysicalVariant,
-    condition: Condition,
+    pdk: Pdk,
     selected: list[tuple[int, int]] | None,
     need: Use,
 ) -> None:
-    reference = value_in(variant.parameters.reference_current, "A")
     print(
         "COUPLING_FF",
         label,
         coupling(
-            extracted.parsed(variant.extracted, condition.pdk),
+            extracted.parsed(variant.extracted, pdk),
             names.flat_nets(variant.schematic.package),
         ),
         flush=True,
     )
-    _static(label, variant.extracted, condition, reference, need)
-    bench = CurrentDacBench(variant.extracted, condition, reference)
+    bench = Bench.of(found, variant, variant.extracted, pdk, variant.lvs)
+    _static(label, bench)
     updates = selected if selected is not None else [(3, 4), (4, 3), (0, 7), (7, 0)]
     for before, after in updates:
         _transition(label, bench, before, after, need, fine=True)
-    reduced = without_control_bias_caps(variant.extracted, condition.pdk)
+    reduced = without_control_bias_caps(variant.extracted, pdk)
     print(
         "UNVERIFIED_DIAGNOSTIC",
         "no_control_bias_caps",
@@ -403,14 +462,14 @@ def _diagnostics(
         reduced.unit,
         flush=True,
     )
-    bench = CurrentDacBench(reduced.block, condition, reference)
+    bench = Bench.of(found, variant, reduced.block, pdk)
     for before, after in ((3, 4), (4, 3)):
         if selected is not None and (before, after) not in selected:
             continue
         _transition(
             label + ":no_control_bias_caps", bench, before, after, need, fine=True
         )
-    shorted = short_vss_returns(variant.extracted, condition.pdk)
+    shorted = short_vss_returns(variant.extracted, pdk)
     print(
         "UNVERIFIED_DIAGNOSTIC",
         "short_vss_returns",
@@ -421,7 +480,7 @@ def _diagnostics(
         shorted.unit,
         flush=True,
     )
-    _static(label + ":short_vss_returns", shorted.block, condition, reference, need)
+    _static(label + ":short_vss_returns", Bench.of(found, variant, shorted.block, pdk))
 
 
 def main() -> None:
@@ -436,6 +495,11 @@ def main() -> None:
         "--variant", default="centroid", help="baseline variant in the report"
     )
     parser.add_argument(
+        "--spec",
+        required=True,
+        help="the block's spec of data, by its path in the runfiles, which the BUILD gives",
+    )
+    parser.add_argument(
         "--updates",
         type=_update,
         nargs="+",
@@ -446,10 +510,9 @@ def main() -> None:
     report_path = Path(os.environ.get("BUILD_WORKING_DIRECTORY", ".")) / args.report
     report = text_format.Parse(report_path.read_text(), sweep_pb2.SweepReport())
     pdk = pdk_lib.load(report.pdk)
-    (condition,) = nominal.resolve(pdk)
+    found = data_spec.found_of(args.spec)
     base = _variant(report, report_path.parent, args.variant, pdk)
     label = report.pdk + ":" + base.name
-    reference = value_in(base.parameters.reference_current, "A")
     need = Use.of(current_dac_parameters.requirements(report.pdk))
     print(
         "CHARACTERIZE",
@@ -474,15 +537,15 @@ def main() -> None:
         flush=True,
     )
     if args.phase in ("all", "static"):
-        for kind, block in (
-            ("schematic", base.schematic),
-            ("extracted", base.extracted),
+        for kind, bench in (
+            ("schematic", Bench.of(found, base, base.schematic, pdk)),
+            ("extracted", Bench.of(found, base, base.extracted, pdk, base.lvs)),
         ):
-            _static(label + ":" + kind, block, condition, reference, need)
+            _static(label + ":" + kind, bench)
     if args.phase in ("all", "transitions"):
-        _transitions(label, base, condition, args.updates, need)
+        _transitions(label, found, base, pdk, args.updates, need)
     if args.phase in ("all", "diagnostics"):
-        _diagnostics(label, base, condition, args.updates, need)
+        _diagnostics(label, found, base, pdk, args.updates, need)
     print("COMPLETE", label, args.phase, flush=True)
 
 

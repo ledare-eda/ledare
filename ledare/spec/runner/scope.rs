@@ -30,7 +30,7 @@ use quantity_rust_proto::ledare::Quantity;
 use spec_format::model::Expression;
 use spec_format::{
     CONDITION, ELEMENT_NAME, LAYOUT, LENGTH, PARAMETERS, PDK, PDK_MESSAGE, PROCESS, REQUIREMENTS,
-    Values, is_nanometres, named_elements,
+    Values, index_of, index_part, is_nanometres, key_part, named_elements, slice_of, sliced,
 };
 
 use crate::BlockUnderTest;
@@ -131,30 +131,79 @@ pub fn read(
     path: &[String],
 ) -> Result<(Value, bool), String> {
     match walk(pool, message, root, path)? {
-        Walked::Figure(value, number, _) => Ok((value, number)),
-        Walked::Message(_, named) => Err(format!(
+        Walked::Figure(value, number) => Ok((value, number)),
+        Walked::Message(named) => Err(format!(
             "{named} is a message, of which an expression reads a figure"
+        )),
+        Walked::Crossed(_, named) => Err(format!(
+            "{named} is a collection, of which an expression reads one element, every one only as each(...)'s or every(...)'s value"
         )),
     }
 }
 
+/// A collection that a path reads across, every element's figure, which
+/// `each(...)` and `every(...)` take (the format's `schema::Crossed`): the
+/// index in the path of the part that names its field; whether a slice's
+/// part follows it; and each element's key and the part that reads it
+/// alone, in their order: a map's keys, sorted by their code points as a
+/// Python spec sorts a map's items (decisions/specs.md, "A spec reads a
+/// result's map in an order that it states, ..."), each `["key"]`; a
+/// list's positions, or a slice's, each `[n]`, keyed by its position in the
+/// whole list, from 0, as Python's slice keeps it for `start`; and named
+/// elements' names, in their list's order, each `["name"]`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Crossing {
+    pub at: usize,
+    pub slice: bool,
+    pub keys: Vec<(String, String)>,
+}
+
+impl Crossing {
+    /// `path`, whose crossing this is, read at the element that `part`
+    /// reads alone: the part inserted after the crossed field's, in place
+    /// of its slice's.
+    pub fn element(&self, path: &[String], part: &str) -> Vec<String> {
+        let after = self.at + 1 + usize::from(self.slice);
+        let mut element = path[..=self.at].to_vec();
+        element.push(part.to_string());
+        element.extend_from_slice(&path[after..]);
+        element
+    }
+}
+
+/// The collection that `path` reads across of `message`, which `root`
+/// names, where it reads across one (`Crossing`), walked to as `read` walks
+/// a path; none where it reads one figure.
+pub fn crossing(
+    pool: &DescriptorPool,
+    message: &DynamicMessage,
+    root: &str,
+    path: &[String],
+) -> Result<Option<Crossing>, String> {
+    match walk(pool, message, root, path)? {
+        Walked::Crossed(crossing, _) => Ok(Some(crossing)),
+        Walked::Figure(..) | Walked::Message(..) => Ok(None),
+    }
+}
+
 /// Where a path leads through a message, as `read` walks it: a figure,
-/// whether it is a number's, and its name; or a message that isn't a
-/// quantity, by its name, where the path ends at one, the message that
-/// holds the map that `entries` reads.
-enum Walked<'m> {
-    Figure(Value, bool, String),
-    Message(&'m DynamicMessage, String),
+/// whether it is a number's, and its name; a message that isn't a
+/// quantity, by its name, where the path ends at one; or a collection that
+/// it reads across, its first, by its name (`crossing`).
+enum Walked {
+    Figure(Value, bool),
+    Message(String),
+    Crossed(Crossing, String),
 }
 
 /// The walk of `path` through `message`, which `root` names, that `read`
 /// and `entries` share (`Walked`).
-fn walk<'m>(
+fn walk(
     pool: &DescriptorPool,
-    message: &'m DynamicMessage,
+    message: &DynamicMessage,
     root: &str,
     path: &[String],
-) -> Result<Walked<'m>, String> {
+) -> Result<Walked, String> {
     let mut current = message;
     let mut named = root.to_string();
     let mut parts = path.iter().peekable();
@@ -166,12 +215,41 @@ fn walk<'m>(
         };
         named = format!("{named}.{part}");
         let set = current.field_by_number(field.number());
+        let at = path.len() - parts.len() - 1;
+        // The part after the field's, which reads one element, or a range.
+        let next: Option<&String> = parts.peek().copied();
         if let Some(element) = named_elements(pool, field) {
-            let Some(key) = parts.next().and_then(|part| key_of(part)) else {
-                return Err(format!(
-                    "{named} is a list of messages, of which an expression reads one by its {ELEMENT_NAME}, as {named}[\"...\"]"
+            let Some(key) = next.and_then(|part| key_of(part)) else {
+                // Across the list: every element by its name, in its order.
+                let by = element
+                    .field_by_name(ELEMENT_NAME)
+                    .expect("a named element has a name")
+                    .number();
+                let mut keys = Vec::new();
+                if let Some(Field::List(elements)) = set {
+                    for found in elements.iter() {
+                        if let Field::Message(found) = found
+                            && let Some(Field::String(name)) = found.field_by_number(by)
+                        {
+                            if keys.iter().any(|(seen, _): &(String, String)| seen == name) {
+                                return Err(format!(
+                                    "{named} has two elements named {name:?}, which its figures across it would name alike"
+                                ));
+                            }
+                            keys.push((name.clone(), key_part(name)));
+                        }
+                    }
+                }
+                return Ok(Walked::Crossed(
+                    Crossing {
+                        at,
+                        slice: false,
+                        keys,
+                    },
+                    named,
                 ));
             };
+            parts.next();
             named = format!("{named}[{key:?}]");
             let by = element
                 .field_by_name(ELEMENT_NAME)
@@ -200,11 +278,35 @@ fn walk<'m>(
                 key: ScalarType::String,
                 value,
             } => {
-                let Some(key) = parts.next().and_then(|part| key_of(part)) else {
-                    return Err(format!(
-                        "{named} is a map, which an expression reads by its key, as {named}[\"key\"]"
+                let Some(key) = next.and_then(|part| key_of(part)) else {
+                    // Across the map: every key, sorted by its code points.
+                    let mut keys: Vec<String> = match set {
+                        Some(Field::Map(map)) => map
+                            .iter()
+                            .filter_map(|(key, _)| match key {
+                                MapKey::String(key) => Some(key.clone()),
+                                _ => None,
+                            })
+                            .collect(),
+                        _ => Vec::new(),
+                    };
+                    keys.sort();
+                    return Ok(Walked::Crossed(
+                        Crossing {
+                            at,
+                            slice: false,
+                            keys: keys
+                                .into_iter()
+                                .map(|key| {
+                                    let part = key_part(&key);
+                                    (key, part)
+                                })
+                                .collect(),
+                        },
+                        named,
                     ));
                 };
+                parts.next();
                 named = format!("{named}[{key:?}]");
                 let entry = match set {
                     Some(Field::Map(map)) => map.get_str(key),
@@ -214,6 +316,42 @@ fn walk<'m>(
                     return Err(format!("{named} isn't set, which an expression reads"));
                 }
                 (value, entry)
+            }
+            FieldKind::List(kind) => {
+                let elements: &[Field] = match set {
+                    Some(Field::List(elements)) => elements,
+                    _ => &[],
+                };
+                if let Some(index) = next.and_then(|part| index_of(part)) {
+                    parts.next();
+                    let length = i64::try_from(elements.len()).unwrap_or(i64::MAX);
+                    let position = if index < 0 { length + index } else { index };
+                    let Some(element) = usize::try_from(position)
+                        .ok()
+                        .and_then(|position| elements.get(position))
+                    else {
+                        return Err(format!(
+                            "{named} has no element [{index}]: it has {}",
+                            elements.len()
+                        ));
+                    };
+                    named = format!("{named}[{index}]");
+                    (kind, Some(element))
+                } else {
+                    // Across the list, or a range of its positions, each
+                    // keyed by its position in the whole list.
+                    let (positions, slice) = match next.and_then(|part| slice_of(part)) {
+                        Some((start, stop)) => (sliced(start, stop, elements.len()), true),
+                        None => (0..elements.len(), false),
+                    };
+                    let keys = positions
+                        .map(|position| {
+                            let index = i64::try_from(position).unwrap_or(i64::MAX);
+                            (position.to_string(), index_part(index))
+                        })
+                        .collect();
+                    return Ok(Walked::Crossed(Crossing { at, slice, keys }, named));
+                }
             }
             _ => {
                 return Err(format!(
@@ -237,7 +375,7 @@ fn walk<'m>(
                     } else {
                         length_of(found, &named)
                     };
-                    return value.map(|value| Walked::Figure(value, false, named));
+                    return value.map(|value| Walked::Figure(value, false));
                 }
                 current = found;
             }
@@ -260,7 +398,7 @@ fn walk<'m>(
                 let Some(value) = number(found, scalar, || default_of(pool, &owner, field)) else {
                     return Err(format!("{named} is no number, which an expression reads"));
                 };
-                return Ok(Walked::Figure(Value::new(value, unit), !length, named));
+                return Ok(Walked::Figure(Value::new(value, unit), !length));
             }
             _ => {
                 return Err(format!(
@@ -269,57 +407,7 @@ fn walk<'m>(
             }
         }
     }
-    Ok(Walked::Message(current, named))
-}
-
-/// Each figure of the map of quantities that `path` names of `message`,
-/// whose root is `root`, by its key, in the keys' order, which a Python
-/// spec sorts a map's items in, by their code points, as its strings' bytes
-/// sort (decisions/specs.md, "A spec reads a result's map in an order that
-/// it states, ..."): the map that an expectation's value `each(...)` reads,
-/// none where it isn't set, the message that holds it walked to as `read`
-/// walks a path, through maps' values and named elements too
-/// (`groups["bias"].voltages`), and each figure read as `read` reads it by
-/// its key.
-pub fn entries(
-    pool: &DescriptorPool,
-    message: &DynamicMessage,
-    root: &str,
-    path: &[String],
-) -> Result<Vec<(String, Value)>, String> {
-    let Some((last, inner)) = path.split_last() else {
-        return Err(format!(
-            "{root} is a message, of which each(...) reads a map"
-        ));
-    };
-    let (current, named) = match walk(pool, message, root, inner)? {
-        Walked::Message(current, named) => (current, named),
-        Walked::Figure(_, _, named) => {
-            return Err(format!("{named} is a figure, which holds no map {last}"));
-        }
-    };
-    let descriptor = current.message_descriptor();
-    let Some(field) = descriptor.field_by_name(last) else {
-        return Err(format!("{named} has no field {last}"));
-    };
-    let keys: Vec<String> = match current.field_by_number(field.number()) {
-        Some(Field::Map(map)) => map
-            .iter()
-            .filter_map(|(key, _)| match key {
-                MapKey::String(key) => Some(key.clone()),
-                _ => None,
-            })
-            .collect(),
-        _ => Vec::new(),
-    };
-    let mut found = Vec::with_capacity(keys.len());
-    for key in keys {
-        let mut keyed = path.to_vec();
-        keyed.push(format!("[{key}]"));
-        let (value, _) = read(pool, message, root, &keyed)?;
-        found.push((key, value));
-    }
-    Ok(found)
+    Ok(Walked::Message(named))
 }
 
 /// The key that `part`, a path's part, names, `[VDD]` of `currents["VDD"]`
