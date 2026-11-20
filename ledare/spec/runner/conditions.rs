@@ -17,6 +17,7 @@ use pdk_rust_proto::ledare::voltage_figures::Kind;
 use pdk_rust_proto::ledare::voltages::Answer;
 use quantity_rust_proto::ledare::Quantity;
 use spec_format::model::{Axis, ConditionOverride, axis};
+use spec_format::{Expanded, Factor};
 
 use crate::protocol;
 
@@ -220,12 +221,13 @@ pub fn supply_cap(pdk: &Pdk) -> Result<Option<SupplyCap>, String> {
     }))
 }
 
-/// The supplies that `axes`, a test's conditions, expanded, state, as scales of the
-/// nominal supply, that `cap` lowers, in increasing order, each once
+/// The supplies that `expanded`, a test's conditions, state, as scales of
+/// the nominal supply, that `cap` lowers, in increasing order, each once
 /// (conditions.py's `above_cap`).
-pub fn above_cap(axes: &[Axis], cap: &SupplyCap) -> Vec<f64> {
-    let mut stated: Vec<f64> = axes
-        .iter()
+pub fn above_cap(expanded: &Expanded, cap: &SupplyCap) -> Vec<f64> {
+    let mut stated: Vec<f64> = expanded
+        .axes()
+        .into_iter()
         .filter_map(|found| match &found.kind {
             Some(axis::Kind::Supplies(numbers)) => Some(numbers.values.iter().copied()),
             _ => None,
@@ -249,62 +251,13 @@ enum Assigned {
     Swept(String, f64, String),
 }
 
-/// The conditions of a test whose conditions are `axes`, a product of them,
-/// each formula of conditions expanded into its axes, on `pdk`, in
-/// conditions.py's order: the first axis's values slowest; a
-/// supply above the PDK's cap at the cap, and two conditions that the cap
-/// makes one, once; no axis, the nominal condition alone.
-pub fn resolve(axes: &[Axis], pdk: &Pdk) -> Result<Vec<Condition>, String> {
-    let mut assignments: Vec<Vec<Assigned>> = vec![Vec::new()];
-    for found in axes {
-        let values: Vec<Assigned> = match &found.kind {
-            Some(axis::Kind::Corners(names)) => names_or(&names.names, &ALL_CORNERS)
-                .into_iter()
-                .map(Assigned::Corner)
-                .collect(),
-            Some(axis::Kind::PassiveCorners(names)) => names_or(&names.names, &ALL_PASSIVE_CORNERS)
-                .into_iter()
-                .map(Assigned::PassiveCorner)
-                .collect(),
-            Some(axis::Kind::Temperatures(numbers)) => numbers
-                .values
-                .iter()
-                .map(|&t| Assigned::Temperature(t))
-                .collect(),
-            Some(axis::Kind::Supplies(numbers)) => numbers
-                .values
-                .iter()
-                .map(|&s| Assigned::Supply(s))
-                .collect(),
-            Some(axis::Kind::Sweep(sweep)) => {
-                let name = &sweep.name.name;
-                let mut values = Vec::new();
-                for value in &sweep.values {
-                    let (value, unit) = spec_format::written_quantity(value)
-                        .map_err(|(_, why)| format!("the axis {name}: {why}"))?;
-                    values.push(Assigned::Swept(name.clone(), value, unit));
-                }
-                values
-            }
-            None => return Err("an axis of conditions of no kind".to_string()),
-            Some(axis::Kind::Formula(name)) => {
-                return Err(format!(
-                    "{} is a formula of conditions, which a test's conditions read expanded (`Formulas::expanded`)",
-                    name.name
-                ));
-            }
-        };
-        assignments = assignments
-            .iter()
-            .flat_map(|before| {
-                values.iter().map(move |value| {
-                    let mut after = before.clone();
-                    after.push(value.clone());
-                    after
-                })
-            })
-            .collect();
-    }
+/// The conditions of a test whose conditions are `expanded`, a sum of
+/// products, each formula of conditions expanded (`Expanded`), on `pdk`, in
+/// conditions.py's order (`assignments`); a supply above the PDK's cap at
+/// the cap, and two conditions that the cap makes one, once; no axis, the
+/// nominal condition alone.
+pub fn resolve(expanded: &Expanded, pdk: &Pdk) -> Result<Vec<Condition>, String> {
+    let assignments = assignments(expanded)?;
     let cap = supply_cap(pdk)?;
     let mut at_cap: Vec<Condition> = Vec::new();
     let mut resolved = Vec::new();
@@ -345,6 +298,81 @@ pub fn resolve(axes: &[Axis], pdk: &Pdk) -> Result<Vec<Condition>, String> {
         resolved.push(condition);
     }
     Ok(resolved)
+}
+
+/// The assignments of `expanded`, conditions.py's: each product's after
+/// those of the products before it, as its `+` joins two sets; and of a
+/// product, each of its first factor's with each of its next's, and so on,
+/// the first factor's slowest, as its `*` multiplies them, a factor that is
+/// a sum its own assignments in their order.
+fn assignments(expanded: &Expanded) -> Result<Vec<Vec<Assigned>>, String> {
+    let mut all = Vec::new();
+    for product in &expanded.products {
+        let mut assignments: Vec<Vec<Assigned>> = vec![Vec::new()];
+        for factor in product {
+            let values: Vec<Vec<Assigned>> = match factor {
+                Factor::Axis(found) => values(found)?
+                    .into_iter()
+                    .map(|value| vec![value])
+                    .collect(),
+                Factor::Sum(sum) => self::assignments(sum)?,
+            };
+            assignments = assignments
+                .iter()
+                .flat_map(|before| {
+                    values.iter().map(move |value| {
+                        let mut after = before.clone();
+                        after.extend(value.iter().cloned());
+                        after
+                    })
+                })
+                .collect();
+        }
+        all.extend(assignments);
+    }
+    Ok(all)
+}
+
+/// The values of `found`, an axis, each as conditions.py's assignments
+/// hold it.
+fn values(found: &Axis) -> Result<Vec<Assigned>, String> {
+    Ok(match &found.kind {
+        Some(axis::Kind::Corners(names)) => names_or(&names.names, &ALL_CORNERS)
+            .into_iter()
+            .map(Assigned::Corner)
+            .collect(),
+        Some(axis::Kind::PassiveCorners(names)) => names_or(&names.names, &ALL_PASSIVE_CORNERS)
+            .into_iter()
+            .map(Assigned::PassiveCorner)
+            .collect(),
+        Some(axis::Kind::Temperatures(numbers)) => numbers
+            .values
+            .iter()
+            .map(|&t| Assigned::Temperature(t))
+            .collect(),
+        Some(axis::Kind::Supplies(numbers)) => numbers
+            .values
+            .iter()
+            .map(|&s| Assigned::Supply(s))
+            .collect(),
+        Some(axis::Kind::Sweep(sweep)) => {
+            let name = &sweep.name.name;
+            let mut values = Vec::new();
+            for value in &sweep.values {
+                let (value, unit) = spec_format::written_quantity(value)
+                    .map_err(|(_, why)| format!("the axis {name}: {why}"))?;
+                values.push(Assigned::Swept(name.clone(), value, unit));
+            }
+            values
+        }
+        None => return Err("an axis of conditions of no kind".to_string()),
+        Some(axis::Kind::Formula(name)) => {
+            return Err(format!(
+                "{} is a formula of conditions, which a test's conditions read expanded (`Formulas::expanded`)",
+                name.name
+            ));
+        }
+    })
 }
 
 /// The names that `names` gives, or every one of `all` where it gives none.

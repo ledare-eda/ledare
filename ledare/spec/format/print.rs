@@ -30,9 +30,9 @@ use ruff_text_size::{Ranged, TextRange, TextSize};
 use crate::diagnostic::{Diagnostic, File, to_u32};
 use crate::expression;
 use crate::model::{
-    Activity, Axis, Bench, ConditionOverride, DcState, Element, Expectation, Expression, Fixture,
-    FixtureUse, Formula, Instance, Measure, Place, Reason, Source, Spec, Test, argument, axis,
-    element, expectation, formula, measure, source,
+    Activity, Axis, Bench, ConditionOverride, Conditions, DcState, Element, Expectation,
+    Expression, Fixture, FixtureUse, Formula, Instance, Measure, Place, Reason, Source, Spec, Test,
+    argument, axis, element, expectation, formula, measure, source,
 };
 use crate::prose;
 use crate::read::{self, read_bench, read_spec};
@@ -81,10 +81,12 @@ fn formula_part(bound: &Formula, close: bool) -> Part {
     let prefix = format!("{} = ", bound.name);
     let value = match &bound.value {
         Some(formula::Value::Expression(value)) => expression(value),
-        Some(formula::Value::Conditions(conditions)) => match product(&conditions.axes) {
-            Some(x) => P::Expression(x, (*bound.place).clone()),
-            None => P::Text("None".to_string()),
-        },
+        Some(formula::Value::Conditions(conditions)) => {
+            match sum(&conditions.axes, &conditions.added) {
+                Some(x) => P::Expression(x, (*bound.place).clone()),
+                None => P::Text("None".to_string()),
+            }
+        }
         // Its cases as a dict, keyed by numbers as its file writes them,
         // whole ones without a point, then its key in brackets.
         Some(formula::Value::Table(table)) => P::Indexed(
@@ -1306,8 +1308,24 @@ fn product(axes: &[Axis]) -> Option<X> {
     Some(X::Chain(Box::new(first), rest))
 }
 
+/// A sum of products of axes, `a * b + c * d`: the first product, `axes`,
+/// then each that it adds, `added`, as an expression's chain of `+` of
+/// chains of `*`; none where it has no first.
+fn sum(axes: &[Axis], added: &[Conditions]) -> Option<X> {
+    let first = product(axes)?;
+    let rest: Vec<(&'static str, X)> = added
+        .iter()
+        .filter_map(|found| product(&found.axes))
+        .map(|x| ("+", x))
+        .collect();
+    if rest.is_empty() {
+        return Some(first);
+    }
+    Some(X::Chain(Box::new(first), rest))
+}
+
 fn test(test: &Test) -> P {
-    let conditions = product(&test.conditions).map(|x| {
+    let conditions = sum(&test.conditions, &test.added).map(|x| {
         let place = (*test.conditions[0].place).clone();
         P::Expression(x, place)
     });
@@ -1406,27 +1424,28 @@ fn measure(measure: &Measure) -> P {
 }
 
 fn expectation(expectation: &Expectation) -> P {
+    // A bound of each key's own, `each(point.weights)`.
+    let bound = |found: &Expression| {
+        if found.each {
+            call("each", vec![expression(found)], Vec::new())
+        } else {
+            expression(found)
+        }
+    };
     let (word, limits) = match &expectation.limit {
         Some(expectation::Limit::IsTrue(_)) => ("is_true", Vec::new()),
-        Some(expectation::Limit::AtLeast(limit)) => ("at_least", vec![expression(limit)]),
-        Some(expectation::Limit::AtMost(limit)) => ("at_most", vec![expression(limit)]),
-        Some(expectation::Limit::Between(range)) => (
-            "between",
-            vec![expression(&range.low), expression(&range.high)],
-        ),
+        Some(expectation::Limit::AtLeast(limit)) => ("at_least", vec![bound(limit)]),
+        Some(expectation::Limit::AtMost(limit)) => ("at_most", vec![bound(limit)]),
+        Some(expectation::Limit::Between(range)) => {
+            ("between", vec![bound(&range.low), bound(&range.high)])
+        }
         Some(expectation::Limit::Within(tolerance)) => (
             "within",
-            vec![
-                expression(&tolerance.target),
-                expression(&tolerance.tolerance),
-            ],
+            vec![bound(&tolerance.target), bound(&tolerance.tolerance)],
         ),
         Some(expectation::Limit::WithinRelative(tolerance)) => (
             "within_relative",
-            vec![
-                expression(&tolerance.target),
-                expression(&tolerance.tolerance),
-            ],
+            vec![bound(&tolerance.target), bound(&tolerance.tolerance)],
         ),
         None => return P::Text("None".to_string()),
     };
@@ -1443,6 +1462,8 @@ fn expectation(expectation: &Expectation) -> P {
         call("each", vec![expression(&expectation.value)], Vec::new())
     } else if expectation.every {
         call("every", vec![expression(&expectation.value)], Vec::new())
+    } else if expectation.sum {
+        call("sum", vec![expression(&expectation.value)], Vec::new())
     } else {
         expression(&expectation.value)
     };

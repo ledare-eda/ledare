@@ -16,8 +16,8 @@ use quantity::evaluator::{Binary, Node};
 use crate::diagnostic::{At, Diagnostic, File};
 use crate::expression;
 use crate::model::{
-    Axis, Bench, Expectation, FixtureUse, Formula, Place, Reason, Spec, argument, axis, formula,
-    measure,
+    Axis, Bench, Conditions, Expectation, Expression, FixtureUse, Formula, Place, Reason, Spec,
+    argument, axis, expectation, formula, measure,
 };
 use crate::names::{self, Key, LEAST_SAMPLES};
 use crate::print;
@@ -91,6 +91,9 @@ impl Structure {
     fn each(&mut self, expectation: &Expectation) {
         let place = &expectation.place;
         let valued = expectation.value.as_option().is_some();
+        if !expectation.each && bounds(expectation).iter().any(|bound| bound.each) {
+            self.error(place, names::EACH_LIMIT_ALONE);
+        }
         if expectation.each && expectation.every {
             self.error(
                 place,
@@ -103,8 +106,20 @@ impl Structure {
                 "every(...) reads a path across a collection, its value, and no entries: unset the entries",
             );
         }
+        if expectation.sum && (expectation.each || expectation.every) {
+            self.error(
+                place,
+                "an expectation's value is sum(...)'s one figure, or each(...)'s or every(...)'s several, not both: unset sum, or each and every",
+            );
+        }
+        if expectation.sum && !expectation.entries.is_empty() {
+            self.error(
+                place,
+                "sum(...) reads a path across a collection, its value, and no entries: unset the entries",
+            );
+        }
         match (expectation.each, expectation.entries.is_empty(), valued) {
-            (false, false, _) if !expectation.every => self.error(
+            (false, false, _) if !expectation.every && !expectation.sum => self.error(
                 place,
                 "an expectation's entries are each({...})'s figures, which each marks: set each, or state the value",
             ),
@@ -182,15 +197,15 @@ impl Structure {
                     format!("formula {} binds nothing", bound.name),
                 ),
                 Some(formula::Value::Expression(expression)) => {
-                    // A value whose product names a formula of conditions
-                    // above it reads as conditions.
+                    // A value whose sum or product names a formula of
+                    // conditions above it reads as conditions.
                     let Ok(converted) = expression::tree(expression, false) else {
                         continue;
                     };
                     let mut factors = vec![&converted.tree];
                     while let Some(factor) = factors.pop() {
                         match &factor.node {
-                            Node::Binary(Binary::Multiply, left, right) => {
+                            Node::Binary(Binary::Multiply | Binary::Add, left, right) => {
                                 factors.push(left);
                                 factors.push(right);
                             }
@@ -200,7 +215,7 @@ impl Structure {
                                 self.error(
                                     &bound.place,
                                     format!(
-                                        "{} names {}, a formula of conditions above it, as a factor, so its file reads it as a product of conditions: bind it as one",
+                                        "{} names {}, a formula of conditions above it, as a factor or a term, so its file reads it as conditions: bind it as conditions",
                                         bound.name, path[0]
                                     ),
                                 );
@@ -232,8 +247,12 @@ impl Structure {
                     ),
                 ),
                 Some(formula::Value::Conditions(product)) => {
-                    self.axes(&product.axes);
-                    let read = product.axes.iter().any(|found| match &found.kind {
+                    self.sum(&bound.place, &product.axes, &product.added);
+                    let every = product
+                        .axes
+                        .iter()
+                        .chain(product.added.iter().flat_map(|added| &added.axes));
+                    let read = every.into_iter().any(|found| match &found.kind {
                         Some(axis::Kind::Formula(name)) => of_conditions(above, &name.name),
                         _ => true,
                     });
@@ -248,6 +267,35 @@ impl Structure {
                     }
                 }
             }
+        }
+    }
+
+    /// That a sum of products of conditions, at `place`, its first product
+    /// `axes` and those that it adds, `added`, writes as it reads: each
+    /// product's axes, each product that it adds of one axis or more and
+    /// of none of its own, after a first of one or more.
+    fn sum(&mut self, place: &Place, axes: &[Axis], added: &[Conditions]) {
+        self.axes(axes);
+        if axes.is_empty() && !added.is_empty() {
+            self.error(
+                place,
+                "a sum of conditions starts with a product of one axis or more, and its first is empty: none is the nominal condition, which adds no products",
+            );
+        }
+        for product in added {
+            if product.axes.is_empty() {
+                self.error(
+                    place,
+                    "a sum of conditions adds products of one axis or more, and one that it adds is empty",
+                );
+            }
+            if !product.added.is_empty() {
+                self.error(
+                    place,
+                    "a product that a sum of conditions adds adds none of its own: write each in the sum, a * b + c + d",
+                );
+            }
+            self.axes(&product.axes);
         }
     }
 
@@ -330,6 +378,13 @@ pub fn bench(bench: &Bench) -> Vec<Diagnostic> {
         file: File::Bench,
         diagnostics: Vec::new(),
     };
+    // A bench holds no expectation, so no bound of each key's own.
+    let mut copy = bench.clone();
+    let mut marked = 0;
+    crate::walk::bench(&mut copy, &mut |found| marked += usize::from(found.each));
+    if marked > 0 {
+        structure.error(&Place::default(), names::EACH_LIMIT_ALONE);
+    }
     structure.formulas(&bench.formulas, false);
     structure.keys(
         "fixtures",
@@ -473,6 +528,26 @@ pub fn spec(spec: &Spec) -> Vec<Diagnostic> {
         file: File::Spec,
         diagnostics: Vec::new(),
     };
+    // Of every expression marked a bound of each key's own, those of
+    // expectations' limits alone, which `each` holds to an each(...)
+    // expectation's.
+    let mut copy = spec.clone();
+    let mut marked = 0;
+    crate::walk::spec(&mut copy, &mut |found| marked += usize::from(found.each));
+    let bounded: usize = spec
+        .tests
+        .iter()
+        .flat_map(|test| &test.expectations)
+        .map(|expectation| {
+            bounds(expectation)
+                .iter()
+                .filter(|bound| bound.each)
+                .count()
+        })
+        .sum();
+    if marked > bounded {
+        structure.error(&Place::default(), names::EACH_LIMIT_ALONE);
+    }
     structure.formulas(&spec.formulas, true);
     structure.keys(
         "dc_states",
@@ -522,7 +597,7 @@ pub fn spec(spec: &Spec) -> Vec<Diagnostic> {
         if let Some(why) = names::test_refusal(&test.name) {
             structure.error(&test.place, why);
         }
-        structure.axes(&test.conditions);
+        structure.sum(&test.place, &test.conditions, &test.added);
         structure.keys(
             "measures",
             Some(Key::Name),
@@ -563,4 +638,29 @@ pub fn spec(spec: &Spec) -> Vec<Diagnostic> {
     }
     structure.canonical(print::faults_spec(spec));
     structure.diagnostics
+}
+
+/// The bounds of `expectation`'s limit, in their order.
+fn bounds(expectation: &Expectation) -> Vec<&Expression> {
+    match &expectation.limit {
+        Some(expectation::Limit::AtLeast(bound) | expectation::Limit::AtMost(bound)) => {
+            vec![bound.as_ref()]
+        }
+        Some(expectation::Limit::Between(range)) => {
+            vec![range.low.as_option(), range.high.as_option()]
+                .into_iter()
+                .flatten()
+                .collect()
+        }
+        Some(
+            expectation::Limit::Within(tolerance) | expectation::Limit::WithinRelative(tolerance),
+        ) => vec![
+            tolerance.target.as_option(),
+            tolerance.tolerance.as_option(),
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
+        Some(expectation::Limit::IsTrue(_)) | None => Vec::new(),
+    }
 }

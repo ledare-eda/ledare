@@ -124,6 +124,7 @@ def _figures(
         # The plain pair's places are its own; the quads' the cell's.
         places=None if plain else runner.drawn_cell(ota_low_offset_layout, params, pdk),
         area=None,
+        coupling=False,
         # The gradients' cases, which deal no mismatch, so no estimate; and
         # of a schematic, whose fingers take no stress.
         estimated=(),

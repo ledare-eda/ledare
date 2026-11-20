@@ -249,6 +249,8 @@ pub(crate) fn schema() -> Schema {
         &ports(),
     )
     .expect("the tests' schema")
+    // The block's source schematic's MOSFETs, which `schematic()` reads.
+    .with_mosfets(["MN".to_string(), "MP".to_string()])
 }
 
 /// `text` with `old`, which it holds, replaced by `new`, once.
@@ -574,7 +576,7 @@ fn values_are_of_their_shapes() {
     assert_eq!(
         spec_with(
             "conditions = corners(\"tt\", \"ss\")",
-            "conditions = corners(\"tt\", \"ss\") + supplies(1.0)"
+            "conditions = corners(\"tt\", \"ss\") - supplies(1.0)"
         ),
         [
             "spec:7:26: an axis of conditions is corners(...), passive_corners(...), temperatures(...), supplies(...), sweep(...) or a formula of conditions, by its name"
@@ -709,7 +711,7 @@ fn a_form_of_an_earlier_version_is_refused_with_what_to_write() {
     assert_eq!(
         bench_with("capacitor(r().load)", "capacitor(f().load)"),
         [
-            "bench:18:25: an attribute or a key of anything but a name or a word: a path is a name's, as loop.phase_margin or currents[\"VDD\"], or a word's, of p(), r(), condition(), layout(), process() and pdk()"
+            "bench:18:25: an attribute or a key of anything but a name or a word: a path is a name's, as loop.phase_margin or currents[\"VDD\"], or a word's, of p(), r(), condition(), layout(), process(), pdk() and schematic()"
         ]
     );
 }
@@ -1168,7 +1170,7 @@ fn every_name_exists_and_reads_a_figure() {
     assert_eq!(
         bench_with("vsource(level)", "vsource(levels)"),
         [
-            "bench:39:24: nothing is named levels here: an expression reads the fields of p(), r() and condition(), as p().bias_current, and the names of the fixture's parameters, level"
+            "bench:39:24: nothing is named levels here: an expression reads the fields of p(), r(), condition() and schematic(), as p().bias_current, and the names of the fixture's parameters, level"
         ]
     );
     // A nested message's figure, the framework's condition().supply_scale.
@@ -1332,7 +1334,7 @@ fn every_name_that_a_spec_reads_exists_in_its_bench() {
     assert_eq!(
         spec_with("at_least(response.dc_gain", "at_least(swing.dc_gain"),
         [
-            "spec:10:26: nothing is named swing here: an expression reads the fields of p(), r(), condition(), layout(), process() and pdk(), as p().bias_current, and the names of the test's measures, levels and response"
+            "spec:10:26: nothing is named swing here: an expression reads the fields of p(), r(), condition(), schematic(), layout(), process() and pdk(), as p().bias_current, and the names of the test's measures, levels and response"
         ]
     );
 }
@@ -2330,6 +2332,162 @@ fn a_path_reads_across_one_collection_as_each_or_every() {
 }
 
 #[test]
+fn a_limit_of_each_keys_own_reads_across_a_collection_as_the_value_does() {
+    // Each key's bound its own, of a path of a measure's result across a
+    // collection, whose keys the runner holds to the value's.
+    let kick = "at_most(step.kick, r().max_offset, label = \"kick\")";
+    let with = |expectation: &str| spec_with(kick, expectation);
+    for taken in [
+        "at_most(each(step.levels), each(step.levels), label = \"{}_level\")",
+        "within_relative(each(step.levels), each(step.levels), 0.1, label = \"{}_level\")",
+        "within(each(step.levels), each(step.levels), q(\"1 mV\"), label = \"{}_level\")",
+        "between(each(step.errors), q(\"0 1\"), each(step.errors * 2), label = \"{}_error\")",
+        "at_most(each({\"a\": step.kick}), each(step.levels), label = \"{}_level\")",
+    ] {
+        assert_eq!(with(taken), Vec::<String>::new(), "{taken}");
+    }
+    let refused = [
+        // Of an expectation whose value isn't each(...)'s.
+        (
+            "at_most(step.kick, each(step.levels), label = \"kick\")",
+            "spec:48:69: a limit of each key's own, each(...), is the limit of an expectation whose value is each(...), each key's bound its own: write each(...) for the value too, or a bound for every key",
+        ),
+        (
+            "at_most(every(step.errors), each(step.errors), label = \"error\")",
+            "spec:48:78: a limit of each key's own, each(...), is the limit of an expectation whose value is each(...), each key's bound its own: write each(...) for the value too, or a bound for every key",
+        ),
+        // Reading across nothing, or two paths, or of a dict.
+        (
+            "at_most(each(step.levels), each(r().max_offset), label = \"{}_level\")",
+            "spec:48:55: a limit of each key's own is each(...) of a path of a measure's result across a collection with the value's keys, as within_relative(each(point.ratios), each(point.weights), r().max_ratio_error, label = \"ratio_{}\")",
+        ),
+        (
+            "at_most(each(step.levels), each(step.levels + step.groups.level), label = \"{}_level\")",
+            "spec:48:55: a limit of each key's own reads one path across one collection, and this reads step.groups.level and step.levels: each key's bound is named by its key, which two paths would each give",
+        ),
+        (
+            "at_most(each(step.levels), each({\"a\": q(\"1 V\")}), label = \"{}_level\")",
+            "spec:48:50: a limit of each key's own is each(...) of a path of a measure's result across a collection with the value's keys, as within_relative(each(point.ratios), each(point.weights), r().max_ratio_error, label = \"ratio_{}\")",
+        ),
+        // Of the value's dimension, a quantity, as every limit is.
+        (
+            "at_most(each(step.levels), each(step.errors), label = \"{}_level\")",
+            "spec:48:55: {}_level's value is in V and its limit in 1, two dimensions: hold a figure to a limit of its own dimension",
+        ),
+    ];
+    for (expectation, why) in refused {
+        assert_eq!(with(expectation), [why], "{expectation}");
+    }
+    // It prints as it is written, and reads back with its flag.
+    let written =
+        "within_relative(each(step.levels), each(step.levels), 0.1, label = \"{}_level\")";
+    let formatted = crate::format(&replaced(SPEC, kick, written), File::Spec).expect("formats");
+    assert!(formatted.contains(written), "{formatted}");
+    let read = read_spec(&formatted).expect("reads");
+    let found = &read.tests[2].expectations[0];
+    let Some(expectation::Limit::WithinRelative(tolerance)) = &found.limit else {
+        panic!("a relative tolerance");
+    };
+    assert!(tolerance.target.each && !tolerance.tolerance.each);
+    assert_eq!(tolerance.target.text, "step.levels");
+    // A model, as a GUI edits the proto, marks a bound of each key's own
+    // in an each(...) expectation's limit alone.
+    let mut elsewhere = read.clone();
+    elsewhere.tests[2].expectations[0]
+        .value
+        .get_or_insert_default()
+        .each = true;
+    let messages: Vec<String> = crate::structure::spec(&elsewhere)
+        .iter()
+        .map(|d| d.message.clone())
+        .collect();
+    assert_eq!(messages, [crate::names::EACH_LIMIT_ALONE]);
+}
+
+#[test]
+fn sum_adds_the_figures_of_a_path_across_a_collection_the_layouts_coupling_too() {
+    // One measurement, of the figures' sum, of a path of a measure's result
+    // across a collection or of the layout's coupling into a sensitive net,
+    // by aggressor, which each(...) and every(...) read across too.
+    let kick = "at_most(step.kick, r().max_offset, label = \"kick\")";
+    let with = |expectation: &str| spec_with(kick, expectation);
+    for taken in [
+        "at_most(sum(step.levels), r().max_offset, label = \"levels\")",
+        "at_most(sum(abs(step.errors[1:])), q(\"1 1\"), label = \"errors\")",
+        "at_most(sum(abs(layout().coupling[\"ibias\"])), q(\"1 fF\"), label = \"ibias_coupling\")",
+        "at_most(layout().coupling[\"ibias\"][\"outa\"], q(\"1 fF\"), label = \"outa\")",
+        "at_most(each(layout().coupling[\"ibias\"]), q(\"1 fF\"), label = \"{}_coupling\")",
+        "at_most(every(layout().coupling[\"ibias\"]), q(\"1 fF\"), label = \"coupling\")",
+    ] {
+        assert_eq!(with(taken), Vec::<String>::new(), "{taken}");
+    }
+    let refused = [
+        // One measurement, whose label names no key.
+        (
+            "at_most(sum(step.levels), r().max_offset, label = \"{}_levels\")",
+            "spec:48:73: {}_levels: sum(...)'s expectation is one measurement, of its figures' sum: a label without {}, as \"ibias_coupling\"",
+        ),
+        // Across nothing, two paths, a dict, or a statistic of samples.
+        (
+            "at_most(sum(step.kick), r().max_offset, label = \"kick\")",
+            "spec:48:35: sum(...) adds several figures: a path across a map's or a list's elements, of a measure's result or of the layout's coupling into a net, as sum(abs(layout().coupling[\"ibias\"])) or sum(curve.current_budget), each element's figure, or an expression of it",
+        ),
+        (
+            "at_most(sum(step.levels + step.groups.level), r().max_offset, label = \"levels\")",
+            "spec:48:35: sum(...) reads one path across one collection, and this reads step.groups.level and step.levels: each element's figure is named by its key, which two paths would each give",
+        ),
+        (
+            "at_most(sum({\"a\": step.kick}), r().max_offset, label = \"kick\")",
+            "spec:48:31: sum(...) adds the figures of one path across a collection's elements, or of an expression of it, as sum(abs(layout().coupling[\"ibias\"])) or sum(curve.current_budget)",
+        ),
+        (
+            "at_most(sum(3 * sigma(steps.levels)), r().max_offset, label = \"levels\")",
+            "spec:48:35: sum(...) adds quantities, and this is a statistic of Monte Carlo samples, an estimate, which it doesn't add: hold each element's statistic to the limit apart, each(...)",
+        ),
+        // The layout's coupling: a net's, a map by aggressor, read across
+        // in a value of several alone; the map of nets read by a net's
+        // name; of F.
+        (
+            "at_most(layout().coupling[\"ibias\"], q(\"1 fF\"), label = \"coupling\")",
+            "spec:48:31: layout().coupling[\"ibias\"] is a map by aggressor, read across in an expectation's value, sum(abs(layout().coupling[\"ibias\"])), each(...) or every(...), or one aggressor's, layout().coupling[\"ibias\"][\"outa\"]",
+        ),
+        (
+            "at_most(layout().coupling, q(\"1 fF\"), label = \"coupling\")",
+            "spec:48:31: layout().coupling is a map by the sensitive nets of the block's schematic, each a map by aggressor of the capacitance that the extracted block's wiring couples into the net, in F: read a net's across its aggressors, sum(abs(layout().coupling[\"ibias\"])), or one aggressor's, layout().coupling[\"ibias\"][\"outa\"]",
+        ),
+        (
+            "at_most(sum(layout().coupling[\"ibias\"]), q(\"1 V\"), label = \"coupling\")",
+            "spec:48:64: coupling's value is in F and its limit in V, two dimensions: hold a figure to a limit of its own dimension",
+        ),
+    ];
+    for (expectation, why) in refused {
+        assert_eq!(with(expectation), [why], "{expectation}");
+    }
+    // It prints as it is written, and reads back with its flag.
+    let written =
+        "at_most(sum(abs(layout().coupling[\"ibias\"])), q(\"1 fF\"), label = \"ibias_coupling\")";
+    let formatted = crate::format(&replaced(SPEC, kick, written), File::Spec).expect("formats");
+    assert!(formatted.contains(written), "{formatted}");
+    let read = read_spec(&formatted).expect("reads");
+    let found = &read.tests[2].expectations[0];
+    assert!(found.sum && !found.each && !found.every);
+    assert_eq!(found.value.text, "abs(layout().coupling[\"ibias\"])");
+    // A model, as a GUI edits the proto, is one form, not two.
+    let mut both = read.clone();
+    both.tests[2].expectations[0].every = true;
+    let messages: Vec<String> = crate::structure::spec(&both)
+        .iter()
+        .map(|d| d.message.clone())
+        .collect();
+    assert_eq!(
+        messages,
+        [
+            "an expectation's value is sum(...)'s one figure, or each(...)'s or every(...)'s several, not both: unset sum, or each and every"
+        ]
+    );
+}
+
+#[test]
 fn a_repeated_quantity_is_a_list_of_expressions() {
     let samples = "samples = [q(\"1 ns\"), q(\"2 ns\")]";
     let with = |new: &str| bench_with(samples, new);
@@ -2381,6 +2539,73 @@ fn a_sources_ac_phase_is_an_angle_of_its_ac_drive() {
             "bench:17:56: VIN has an AC phase and no AC magnitude: give ac = ..., the drive whose phase it is"
         ]
     );
+}
+
+#[test]
+fn the_schematic_is_read_of_its_mosfets_multipliers() {
+    // A MOSFET's multiplier, a number, in a bench's expression and a
+    // spec's alike.
+    let load = "\"CL\": capacitor(r().load),";
+    let read = "schematic().mosfets[\"MP\"].multiplier";
+    assert_eq!(
+        bench_with(load, &format!("\"CL\": capacitor(r().load * {read}),")),
+        Vec::<String>::new()
+    );
+    let offset = "r().max_offset, label = \"level\"";
+    assert_eq!(
+        spec_with(
+            offset,
+            &format!("r().max_offset * {read}, label = \"level\"")
+        ),
+        Vec::<String>::new()
+    );
+    // What it doesn't read: a MOSFET that the schematic lacks, another
+    // field, a MOSFET by its position, another kind of device, and the word
+    // alone.
+    let with = |value: &str| bench_with(load, &format!("\"CL\": capacitor(r().load * {value}),"));
+    for (value, why) in [
+        (
+            "schematic().mosfets[\"MX\"].multiplier",
+            "bench:18:36: the block's schematic has no MOSFET MX: its MOSFETs are MN and MP",
+        ),
+        (
+            "schematic().mosfets[\"MN\"].w",
+            "bench:18:36: of a MOSFET of the block's schematic, schematic() reads its multiplier, a whole number, as schematic().mosfets[\"MN\"].multiplier, not its w",
+        ),
+        (
+            "schematic().mosfets[0].multiplier",
+            "bench:18:36: schematic().mosfets is a map of the schematic's MOSFETs by their names, read by a name, a string, as schematic().mosfets[\"M0\"]",
+        ),
+        (
+            "schematic().resistors[\"R1\"].multiplier",
+            "bench:18:36: schematic() reads the MOSFETs of the block's source schematic, schematic().mosfets, not its resistors, as schematic().mosfets[\"M0\"].multiplier",
+        ),
+        (
+            "schematic().mosfets",
+            "bench:18:36: schematic() reads the MOSFETs of the block's source schematic by their names, each its multiplier, a whole number, as schematic().mosfets[\"M0\"].multiplier",
+        ),
+    ] {
+        assert_eq!(with(value), [why], "{value}");
+    }
+    // A schema without the schematic's MOSFETs leaves a name to the
+    // runner, which reads the same schematic.
+    let bench = read_bench(&replaced(
+        BENCH,
+        load,
+        "\"CL\": capacitor(r().load * schematic().mosfets[\"MX\"].multiplier),",
+    ))
+    .expect("reads");
+    let spec = read_spec(SPEC).expect("reads");
+    let without = Schema::new(
+        descriptors(),
+        "ledare.format_test.TestParameters",
+        "ledare.format_test.TestRequirements",
+        "ledare.Condition",
+        types(),
+        &ports(),
+    )
+    .expect("the tests' schema");
+    assert_eq!(check(&bench, &spec, &without), Vec::new());
 }
 
 #[test]
@@ -3080,7 +3305,7 @@ fn a_model_edited_as_a_proto_is_held_to_the_readers_rules() {
             format!("spec:6:9: {blank}"),
             "spec:6:9: a test is named without test_, which its reports add: \"response\"".to_string(),
             format!("spec:10:66: {blank}"),
-            "spec:32:35: nothing is named offsets here: an expression reads the fields of p(), r(), condition(), layout(), process() and pdk(), as p().bias_current, and the names of the test's measures, cases and sigma".to_string(),
+            "spec:32:35: nothing is named offsets here: an expression reads the fields of p(), r(), condition(), schematic(), layout(), process() and pdk(), as p().bias_current, and the names of the test's measures, cases and sigma".to_string(),
             "spec:32:76: a label names the expectation in its report: it is empty".to_string(),
         ]
     );
@@ -3638,6 +3863,122 @@ fn an_axis_reads_through_formulas_and_formulas_of_conditions_sweep_it() {
             "spec:11:43: twice, which reads condition()[\"level\"], reads an axis of the block's own that test swing's conditions don't sweep, which they do as sweep(\"level\", ...)",
         ]
     );
+}
+
+#[test]
+fn a_tests_conditions_are_a_sum_of_products_as_conditions_py_joins_them() {
+    // A sum at a test's conditions and in a formula of conditions, which a
+    // product multiplies; each reads into its model and prints as written.
+    let product = "conditions = corners(\"tt\", \"ss\") * temperatures(-40, 125) * supplies(0.9, 1.1) * passive_corners(),";
+    let sum = "corners(\"tt\") * temperatures(-40, 27, 125) + corners(\"ff\", \"fs\") * temperatures(-40)";
+    let written = replaced(SPEC, product, &format!("conditions = {sum},"));
+    assert_eq!(diagnostics(BENCH, &written), Vec::<String>::new());
+    let spec = read_spec(&written).expect("the spec reads");
+    let response = &spec.tests[0];
+    assert_eq!((response.conditions.len(), response.added.len()), (2, 1));
+    assert_eq!(response.added[0].axes.len(), 2);
+    // Broken before its `+` where it doesn't fit on one line.
+    let printed = crate::print_tests::round_trips_spec(&spec);
+    assert!(
+        printed.contains(
+            "conditions = corners(\"tt\") * temperatures(-40, 27, 125)\n            + corners(\"ff\", \"fs\") * temperatures(-40),"
+        ),
+        "{printed}"
+    );
+    let formula = format!(
+        "matching = {sum}\n\n{}",
+        replaced(SPEC, product, "conditions = matching * supplies(0.9, 1.1),")
+    );
+    assert_eq!(diagnostics(BENCH, &formula), Vec::<String>::new());
+    let spec = read_spec(&formula).expect("the spec reads");
+    let Some(crate::model::formula::Value::Conditions(conditions)) = &spec.formulas[0].value else {
+        panic!("a formula of conditions");
+    };
+    assert_eq!((conditions.axes.len(), conditions.added.len()), (2, 1));
+    let printed = crate::print_tests::round_trips_spec(&spec);
+    assert!(
+        printed.contains(&format!("matching = {sum}\n")),
+        "{printed}"
+    );
+    // A sum written inside a product, and a term that is no axis.
+    for (conditions, why) in [
+        (
+            "conditions = corners(\"tt\") * (temperatures(-40) + temperatures(27)),",
+            "spec:7:43: a product of conditions multiplies axes and formulas of conditions, and no sum written in it: bind the sum to a formula, both = corners(\"tt\") + corners(\"ff\") * temperatures(-40), and multiply by its name",
+        ),
+        (
+            "conditions = corners(\"tt\") + 1,",
+            "spec:7:42: an axis of conditions is corners(...), passive_corners(...), temperatures(...), supplies(...), sweep(...) or a formula of conditions, by its name",
+        ),
+    ] {
+        assert_eq!(spec_with(product, conditions), [why], "{conditions}");
+    }
+    // An axis of the block's own that one product sweeps and another
+    // doesn't, which the swing reads at each condition; and one that a
+    // product sweeps twice, through a formula's sum.
+    let half = replaced(
+        &spec_testing(SWEPT),
+        "conditions = corners(\"tt\") * sweep(\"level\", q(\"0.5 V\"), q(\"900 mV\")),",
+        "conditions = corners(\"tt\") * sweep(\"level\", q(\"0.5 V\"), q(\"900 mV\")) + corners(\"ss\"),",
+    );
+    assert_eq!(
+        diagnostics(&swept_bench(), &half),
+        [
+            "spec:8:42: test swing measures bench().swing, which reads condition()[\"level\"] at the bench's 57:39, and its conditions don't sweep level: sweep it in them, as sweep(\"level\", ...), or measure an instance that reads none",
+            "spec:9:43: condition()[\"level\"] reads an axis of the block's own that test swing's conditions don't sweep, which they do as sweep(\"level\", ...)",
+        ]
+    );
+    let both = replaced(
+        &spec_testing(SWEPT),
+        "conditions = corners(\"tt\") * sweep(\"level\", q(\"0.5 V\"), q(\"900 mV\")),",
+        "conditions = corners(\"tt\") * sweep(\"level\", q(\"0.5 V\")) + corners(\"ss\") * sweep(\"level\", q(\"900 mV\")),",
+    );
+    assert_eq!(diagnostics(&swept_bench(), &both), Vec::<String>::new());
+    let twice = format!(
+        "ladder = sweep(\"level\", q(\"0.5 V\")) + corners(\"ss\")\n\n{}",
+        replaced(
+            &spec_testing(SWEPT),
+            "conditions = corners(\"tt\") * sweep(\"level\", q(\"0.5 V\"), q(\"900 mV\")),",
+            "conditions = sweep(\"level\", q(\"900 mV\")) * ladder,",
+        )
+    );
+    assert_eq!(
+        diagnostics(&swept_bench(), &twice),
+        [
+            "spec:1:16: test swing's conditions sweep level twice, and a condition has one value of it: sweep it once"
+        ]
+    );
+    // A model, as a GUI edits the proto, that would print otherwise than it
+    // reads: a product that a sum adds empty, or adding its own, and a sum
+    // whose first product is empty.
+    let read = read_spec(&written).expect("the spec reads");
+    let mut edited = read.clone();
+    edited.tests[0].added[0].axes.clear();
+    let mut nested = read.clone();
+    let inner = nested.tests[0].added[0].clone();
+    nested.tests[0].added[0].added.push(inner);
+    let mut first = read.clone();
+    first.tests[0].conditions.clear();
+    for (model, why) in [
+        (
+            edited,
+            "a sum of conditions adds products of one axis or more, and one that it adds is empty",
+        ),
+        (
+            nested,
+            "a product that a sum of conditions adds adds none of its own: write each in the sum, a * b + c + d",
+        ),
+        (
+            first,
+            "a sum of conditions starts with a product of one axis or more, and its first is empty: none is the nominal condition, which adds no products",
+        ),
+    ] {
+        let messages: Vec<String> = crate::structure::spec(&model)
+            .iter()
+            .map(|d| d.message.clone())
+            .collect();
+        assert_eq!(messages, [why]);
+    }
 }
 
 #[test]

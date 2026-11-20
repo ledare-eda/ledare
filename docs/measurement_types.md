@@ -343,8 +343,11 @@ requests of the test, each instance at each of its conditions with the fixtures
 that place the block, of which it picks one by its condition and changes its
 parameters if it will, and `data_run.answered_alone(made, requests, pdk)` plans,
 simulates and extracts each alone through the type's class, a search's through
-its advances, as the current DAC's bench tests and its characterization do
-(blocks/current_dac/bench_calls.py;
+its advances. `data_run.call` picks a test's one call at a condition, and
+`data_run.measured` gives its result, as the current DAC's bench tests and its
+characterization do, and the mirror bank's bench test
+(blocks/current_dac/bench_calls.py,
+blocks/mirror_bank/mirror_bank_bench_test.py;
 [decisions/specs.md](decisions/specs.md#the-runner), "A block's test or script
 that measures beyond its spec runs its bench's instances as its spec's tests
 call them, ...").

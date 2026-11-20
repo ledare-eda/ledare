@@ -1,8 +1,11 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//blocks:butted_taps.bzl", "unbutted")
-load("//ledare:ledare.bzl", "ledare_block")
+load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
 
 package(default_visibility = ["//blocks:users"])
 
@@ -23,6 +26,145 @@ proto_library(
 py_proto_library(
     name = "mirror_bank_py_pb2",
     deps = [":mirror_bank_proto"],
+)
+
+# The bank's own measurement types (proposals/measurements.md, "Custom
+# types"), in measurements/, each reading its outputs by their ammeters,
+# with their weights: its operating point, each output's ratio to the
+# reference and to its weight (measurements/output_ratios.py); its outputs'
+# curve as one source sweeps them, and each one's span within a band
+# (measurements/output_compliance.py); and one output stepped, its ammeter
+# driven, the others' errors and settling (measurements/output_step.py).
+proto_library(
+    name = "output_ratios_proto",
+    srcs = ["measurements/output_ratios.proto"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/spec/measurements:roles_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "output_ratios",
+    src = "measurements/output_ratios.py",
+    parameters = ":output_ratios_proto",
+    result = ":output_ratios_proto",
+    deps = [
+        "//ledare/quantity",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "//ledare/spec/measurements:roles_py_pb2",
+    ],
+)
+
+proto_library(
+    name = "output_compliance_proto",
+    srcs = ["measurements/output_compliance.proto"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/spec/measurements:roles_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "output_compliance",
+    src = "measurements/output_compliance.py",
+    parameters = ":output_compliance_proto",
+    result = ":output_compliance_proto",
+    deps = [
+        ":output_ratios_library",
+        "//ledare/quantity",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "@pypi//numpy",
+    ],
+)
+
+proto_library(
+    name = "output_step_proto",
+    srcs = ["measurements/output_step.proto"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/spec/measurements:roles_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "output_step",
+    src = "measurements/output_step.py",
+    parameters = ":output_step_proto",
+    result = ":output_step_proto",
+    deps = [
+        "//ledare:analysis",
+        "//ledare/quantity",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "@pypi//numpy",
+    ],
+)
+
+# The types' arithmetic, their plans and their refusals, on fixtures of
+# their own, without simulating. Small: in under a second.
+py_test(
+    name = "output_ratios_test",
+    size = "small",
+    srcs = ["measurements/output_ratios_test.py"],
+    deps = [
+        ":output_ratios_library",
+        ":output_ratios_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:roles_py_pb2",
+    ],
+)
+
+py_test(
+    name = "output_compliance_test",
+    size = "small",
+    srcs = ["measurements/output_compliance_test.py"],
+    deps = [
+        ":output_compliance_library",
+        ":output_compliance_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:roles_py_pb2",
+        "@pypi//numpy",
+    ],
+)
+
+py_test(
+    name = "output_step_test",
+    size = "small",
+    srcs = ["measurements/output_step_test.py"],
+    deps = [
+        ":output_step_library",
+        ":output_step_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:roles_py_pb2",
+        "@pypi//numpy",
+    ],
 )
 
 # The bank, in rows of three units: a row's centre unit straddles the axis
@@ -57,12 +199,29 @@ _GATE_OHMS = {
     "gf180mcuD": "M0's 6.83 ohms a finger, M1's and M2's 8.75, M3's 16.8 and M4's 16.3",
 }
 
+# The bank's bench and spec as data (docs/bench_format.md), which the runner
+# checks it against (ledare/spec/runner): its own OutputRatios of the
+# outputs at the middle of their range, OutputCompliance of them swept to
+# the supply and OutputStep of outd stepped, each of the testbench that
+# holds the outputs through their ammeters, the weights its schematic's
+# multipliers.
+_SPEC_OF_DATA = spec_of_data(
+    bench = "mirror_bank.bench",
+    descriptors = ":mirror_bank_format_descriptors",
+    parameters_type = "blocks.mirror_bank.MirrorBankParameters",
+    process = "//blocks:process",
+    requirements_type = "blocks.mirror_bank.MirrorBankRequirements",
+    spec = "mirror_bank.spec",
+    types = [
+        ":output_compliance",
+        ":output_ratios",
+        ":output_step",
+    ],
+)
+
 ledare_block(
     name = "mirror_bank",
-    srcs = [
-        "mirror_bank_bench.py",
-        "mirror_bank_spec.py",
-    ],
+    srcs = [],
     guideline_declines = unbutted({}, _UNBUTTED),
     # See README.md, "Matching".
     known_violations = {
@@ -88,11 +247,53 @@ ledare_block(
         "sky130A": "requirements/sky130A.txtpb",
     },
     schematic = "mirror_bank.schi",
-    spec = "mirror_bank_spec:MirrorBankSpec",
+    spec = _SPEC_OF_DATA,
+    deps = [":mirror_bank_py_pb2"],
+)
+
+# The descriptors of the bank's messages and the condition's.
+descriptor_set(
+    name = "mirror_bank_format_descriptors",
+    visibility = ["//visibility:private"],
     deps = [
-        ":mirror_bank_py_pb2",
-        "//blocks:process",
-        "//ledare/quantity",
+        ":mirror_bank_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# Its bench and spec read and checked against those descriptors, its
+# types' descriptions and the ports and MOSFETs of its schematic, each its
+# canonical text, and what the port holds refused where it would fail.
+rust_test(
+    name = "mirror_bank_format_test",
+    size = "small",
+    srcs = ["mirror_bank_format_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "mirror_bank.bench",
+        "mirror_bank.spec",
+        ":mirror_bank_format_descriptors",
+        ":mirror_bank_gf180mcuD_schematic_circuit.binpb",
+        ":output_compliance_description",
+        ":output_ratios_description",
+        ":output_step_description",
+    ],
+    env = {
+        "BENCH": "$(rlocationpath mirror_bank.bench)",
+        "CIRCUIT": "$(rlocationpath :mirror_bank_gf180mcuD_schematic_circuit.binpb)",
+        "DESCRIPTORS": "$(rlocationpath :mirror_bank_format_descriptors)",
+        "OUTPUT_COMPLIANCE": "$(rlocationpath :output_compliance_description)",
+        "OUTPUT_RATIOS": "$(rlocationpath :output_ratios_description)",
+        "OUTPUT_STEP": "$(rlocationpath :output_step_description)",
+        "SPEC": "$(rlocationpath mirror_bank.spec)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
     ],
 )
 
@@ -103,22 +304,34 @@ ledare_block(
 #   bazel run //blocks/mirror_bank:mirror_bank_sweep -- \
 #     blocks/mirror_bank/qualification/<pdk>.txtpb
 
-# The step's waveform reductions and stimulus, including time-step
-# convergence on both PDKs.
+# The bench's output step simulated through OutputStep on both PDKs, its
+# instance as its spec's test calls it (`data_run.call`), up and down,
+# another output stepped, and at a finer step: its ramp's ends and middle,
+# and its time step's convergence. Medium, as it was in Python: six
+# transients of the bank on each PDK.
 py_test(
     name = "mirror_bank_bench_test",
     size = "medium",
     srcs = ["mirror_bank_bench_test.py"],
+    data = [":mirror_bank_data_spec"],
     deps = [
         ":mirror_bank",
         ":mirror_bank_parameters",
+        ":output_step_library",
+        ":output_step_py_pb2",
+        "//blocks:process",
         "//ledare:analysis",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
         "//ledare/quantity",
-        "//ledare/spec",
-        "//ledare/spec:preparation",
+        "//ledare/schematic",
+        "//ledare/spec:conditions",
+        "//ledare/spec:data_run",
+        "//ledare/spec:data_spec",
+        "//ledare/spec/dut",
+        "//ledare/spec/dut:dut_py_pb2",
+        "//tools/python:protobuf",
         "@pypi//numpy",
     ],
 )

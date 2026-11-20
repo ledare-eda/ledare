@@ -576,7 +576,7 @@ unless the table says doubles or arrays; units are the bench's.
 | 24 | miller_ota | `open_loop(output_level)` | As 17 | Op, Ac | 1 | dataclass `OpenLoop`, as 17's | As 17 |
 | 25 | miller_ota | `offset(output_level)` | The input-referred offset | Op | 1 | `Quantity` V | AmplifierOffset |
 | 26 | miller_ota | `step(...)` | The switched-capacitor stage's slew rate and settling, each way | Tran | 1 | dataclass `Step`: slew_rising, slew_falling V/s, settling_rising, settling_falling s; low, high (doubles); time, output (arrays) | SwitchedCapacitorStep |
-| 27 | mirror_bank | `operating_point(output_voltage)` | Each output's current, the reference's voltage | Op | 1 | dataclass `OperatingPoint`: currents (by output) A, input_voltage V, reference (double); ratios A/A, normalized_ratios 1, total_current A | OperatingPoint; ratios and total expressions |
+| 27 | mirror_bank | `operating_point(output_voltage)` | Each output's current, the reference's voltage | Op | 1 | dataclass `OperatingPoint`: currents (by output) A, input_voltage V, reference (double); ratios A/A, normalized_ratios 1, total_current A | Custom: OutputRatios, by output, with each one's weight |
 | 28 | mirror_bank | `output_curve(stop)` | The outputs' currents as their voltage sweeps; where each stays in a band | Dc | 1 | dataclass `OutputCurve`: voltage, currents (arrays); method span V | Custom: an output's compliance; one user |
 | 29 | mirror_bank | `output_step(output, ...)` | One output ramped: the others' current errors and settling, the bias kick | Tran | 1 | dataclass `OutputStep`: time, voltage, bias, currents (arrays); bias_kick V; methods current_error, absolute_current_error 1, settling s | Custom: OutputStep, against the initial currents |
 | 30 | ota | `offset` | The follower's offset, v(inp) − v(out) | Op | 1 | `Quantity` V | AmplifierOffset |
@@ -691,6 +691,7 @@ action.
 | CodeTransition | current_dac `transition` | Its controls driven from code to code, against the final code's operating point, in LSB of twice the reference current, with its drivers' energy and residual charge: one user, as CurrentSettling's unification would have been a union type |
 | OutputStep | mirror_bank `output_step` | One output's voltage ramped, the others' currents against their own before it, as fractions of them: one user, CodeTransition's counterpart |
 | OutputCompliance | mirror_bank `output_curve` | The band around half the sweep in which an output's current stays; one user |
+| OutputRatios | mirror_bank `operating_point` | Each output's current against the reference and against its weight, by its output's net, and each weight, which a limit of each output's own reads as its ratio's centre: the library's OperatingPoint gives currents by source, not by output, and no weight; one user |
 | AmplifierSwing | ota `transfer_curve` | Where the open-loop gain is at least half its peak; one user |
 | InputCapacitance | rc_lowpass `input_capacitance` | The imaginary part of the input's current over 2πf; one user |
 | DecisionThreshold | strongarm `decision_threshold` | Three stages of scans, a bracket in the sources' difference; one user (blocks/strongarm/measurements/decision_threshold.py), its fixture, stimulus and decisions the library's comparators' |
@@ -2012,6 +2013,38 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    history test and characterization at a step and an integration of their own,
    which ComparatorCycles and DecisionThreshold take since its port; the
    characterization's raw traces, which a type's result doesn't give, went.
+
+   Ported: the mirror bank, its bench and spec as data, compared check by check
+   with its Python's before the switch, on both PDKs before layout and after it,
+   680 records each, every record the Python's, none moved, its requests the
+   Python's, each merged session alike. Its instances are of its own types,
+   OutputRatios, its operating point, OutputCompliance, its outputs' curve and
+   spans, and OutputStep, one output's ammeter driven to step it (Custom types,
+   above), each naming an output by its ammeter's net and weighing it by its
+   transistor's multiplier over M0's, which the bench reads of the schematic.
+   The Python changed first, so that both plan the same requests: each
+   condition's output curve sweeps to its own supply, where every condition's
+   swept to the highest over pvt so that the three supplies of a corner and
+   temperature shared one deck, 45 small DC decks a check where there were 15,
+   and no figure moved; a word for a test's highest supply would make a
+   condition read its test's others, and the type computing it would restate the
+   spec's supplies in the bench, so both were rejected. What the format lacked
+   for it, built at the port: `schematic()`, the block's source schematic, its
+   MOSFETs' multipliers
+   ([decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs),
+   "A bench's and a spec's expressions read the block's source schematic, ...");
+   a limit of each key's own, `each(point.weights)`, each output's ratio about
+   its weight; the layout's coupling into a sensitive net,
+   `layout().coupling["ibias"]`, and `sum(...)` of a path across a collection,
+   its aggressors added ("A spec's expressions read the layout's coupling into a
+   sensitive net, ..."); and a sum of products of conditions, its matching's tt
+   at three temperatures and its fast corners at -40 C ("A test's conditions,
+   and a formula's of conditions, are a sum of products of axes, ..."). At the
+   switch its reports and tables were the same bytes, and no solver action
+   reran; its bench test runs the spec's output step through OutputStep, by the
+   current DAC's helpers, which moved into Ledare for it, their second user
+   (`data_run.call`); and the docs' examples of a Python spec's DC state and
+   coupling are its data's.
 
    A port is two MRs, the data files and then the switch, each keeping every
    report's figures or naming each that it moves:

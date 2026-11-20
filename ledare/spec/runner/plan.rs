@@ -137,10 +137,10 @@ pub fn plan(check: &Check) -> Result<BTreeMap<String, protocol::Requests>, Vec<S
         .as_option()
         .ok_or_else(|| vec!["the block under test names no PDK".to_string()])?;
     for test in tests {
-        let axes = spec_formulas
-            .expanded(&test.conditions, check.spec_file)
+        let expanded = spec_formulas
+            .expanded(&test.conditions, &test.added, check.spec_file)
             .map_err(|why| vec![why])?;
-        let conditions = resolve(&axes, pdk).map_err(|why| vec![why])?;
+        let conditions = resolve(&expanded, pdk).map_err(|why| vec![why])?;
         for (index, condition) in conditions.iter().enumerate() {
             for found in &test.measures {
                 planner.measure(test, index, condition, found);

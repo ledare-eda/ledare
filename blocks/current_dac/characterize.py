@@ -8,7 +8,7 @@ Each process runs one simulator at a time.
 
 It measures the bench's instances as the spec's tests call them, at the
 block's requirements on the report's process, as a sweep checks every
-variant at them, and at the nominal condition (bench_calls.py): the
+variant at them, and at the nominal condition (`data_run.call`): the
 transfer with both outputs clamped at the middle of the receiver's range,
 the transfer test's second output case, and the updates into the
 receiver's resistance at the middle of its range, observed for a fifth
@@ -54,7 +54,7 @@ from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
 from ledare.signoff import verification_pb2
-from ledare.spec import data_spec, data_spec_pb2, runner
+from ledare.spec import data_run, data_spec, data_spec_pb2, runner
 from ledare.spec.dut import dut_pb2
 from ledare.sweep import sweep_pb2
 
@@ -232,7 +232,7 @@ def _variant(
 @dataclass(frozen=True)
 class Bench:
     """The bench's instances, as the spec's tests call them, at the nominal
-    condition, on one block under test (bench_calls.py), and the reference
+    condition, on one block under test (`bench_calls.under_test`), and the reference
     current of its variant, twice which is a nominal differential LSB."""
 
     found: data_spec_pb2.DataSpec
@@ -260,10 +260,10 @@ class Bench:
     def transfer(self) -> TransferCurve:
         """The transfer with both outputs clamped at the middle of the
         receiver's range, the transfer test's second output case."""
-        requests = bench_calls.call(
+        requests = data_run.call(
             self.found, self.block, "test_transfer", self.pdk, swept={"output_case": 1}
         )
-        return bench_calls.measured(CodeTransfer, requests, self.pdk, TransferCurve)
+        return data_run.measured(CodeTransfer, requests, self.pdk, TransferCurve)
 
     def transition(
         self, before: int, after: int, *, skew_s: float, fine: bool
@@ -275,14 +275,14 @@ class Bench:
         spec's sample; or, `fine`, for `_FINE_OBSERVE_S` at most
         `_FINE_MAX_STEP_S` a step, read at 20 ns and at its end; with its
         window, in seconds."""
-        requests = bench_calls.call(
+        requests = data_run.call(
             self.found,
             self.block,
             "test_code_transition",
             self.pdk,
             swept={"transition": 0},
         )
-        parameters = bench_calls.parameters_of(requests, CodeTransitionParameters)
+        parameters = data_run.parameters_of(requests, CodeTransitionParameters)
         parameters.before, parameters.after = before, after
         parameters.skew.CopyFrom(Quantity(value=skew_s, unit="s"))
         if fine:
@@ -295,9 +295,9 @@ class Bench:
             [Quantity(value=2e-08, unit="s"), Quantity(value=observe, unit="s")]
             + ([] if fine else settling)
         )
-        result = bench_calls.measured(
+        result = data_run.measured(
             Transition,
-            bench_calls.with_parameters(requests, parameters),
+            data_run.with_parameters(requests, parameters),
             self.pdk,
             CodeTransition,
         )

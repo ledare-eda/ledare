@@ -215,6 +215,14 @@ pub fn table_twice(key: f64) -> String {
     format!("a table has one case of each key, and this has {key} twice")
 }
 
+/// What a bound of each key's own reads, which the reader refuses of
+/// anything else.
+pub const EACH_LIMIT: &str = "a limit of each key's own is each(...) of a path of a measure's result across a collection with the value's keys, as within_relative(each(point.ratios), each(point.weights), r().max_ratio_error, label = \"ratio_{}\")";
+
+/// What a bound of each key's own is outside an `each(...)` expectation's
+/// limit, which the reader refuses of a file and the checker of a model.
+pub const EACH_LIMIT_ALONE: &str = "a limit of each key's own, each(...), is the limit of an expectation whose value is each(...), each key's bound its own: write each(...) for the value too, or a bound for every key";
+
 /// What a dict of `each({...})` is, as its keys' refusals name it.
 pub const EACH_DICT: &str = "each({...})'s figures";
 

@@ -1,0 +1,60 @@
+// The schemas of the mirror bank's own measurement type OutputCompliance
+// (output_compliance.py).
+
+edition = "2023";
+
+package blocks.mirror_bank;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/spec/measurements/roles.proto";
+
+// Of a bank of current mirrors fed its reference current, every output held
+// at one voltage by one source, each through an ammeter of its own, which
+// the type sweeps.
+message OutputComplianceParameters {
+  // Each output's ammeter, a 0 V source whose current flows into the output
+  // on its `n`, by whose net the result names the output, in the outputs'
+  // order.
+  repeated ledare.Source ammeters = 1;
+  // Each output's weight, in the ammeters' order: its nominal current over
+  // the reference current, a whole number of the reference's units.
+  repeated ledare.Quantity weights = 2 [(ledare.dimension) = "1"];
+  // The source that holds every output, which the type sweeps from 0 V to
+  // `stop` in steps of 10 mV.
+  ledare.Source swept = 3;
+  ledare.Quantity stop = 4 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "V"
+  ];
+  // The reference current, into the bank's input.
+  ledare.Quantity reference = 5 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "A"
+  ];
+  // The fraction of an output's nominal current, its weight times the
+  // reference, within which its span is; unset, the type finds no span.
+  ledare.Quantity band = 6 [(ledare.dimension) = "1"];
+}
+
+// What OutputCompliance gives of one output.
+message OutputSpan {
+  // The output's current at each of the sweep's voltages, in amperes,
+  // positive into the bank.
+  repeated double current = 1;
+  // The output voltages between which it sinks within the call's `band` of
+  // its nominal current, its weight times the reference current, around
+  // half the sweep: from where it last rises into that band below it to
+  // where it first leaves it above, interpolated; both half the sweep if it
+  // is outside the band there. Unset without a band.
+  ledare.Quantity low = 2 [(ledare.dimension) = "V"];
+  ledare.Quantity high = 3 [(ledare.dimension) = "V"];
+}
+
+// What OutputCompliance gives: the outputs' currents as their voltage
+// sweeps from 0 to the stop.
+message OutputCurve {
+  // The outputs' voltage at each point of the sweep, in volts.
+  repeated double voltage = 1;
+  // Each output's, by its net, in no order.
+  map<string, OutputSpan> outputs = 2;
+}

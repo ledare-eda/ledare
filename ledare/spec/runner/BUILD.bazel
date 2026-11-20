@@ -50,6 +50,7 @@ buffa_rust_library(
     proto = "//ledare/spec/dut:dut_proto",
     deps = [
         ":protocol_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/quantity:quantity_rust_proto",
         "//ledare/spec:spec_report_rust_proto",

@@ -17,9 +17,11 @@ estimates of a mismatch that its samples may rest on, and whether its
 generator is deterministic and its extracted fingers can be placed
 (`record_resting`, `record_stressed`, `record_chosen`, `determinism_case`,
 `places_case`); and the figures that a spec's expressions read beside the
-block's messages: its layout's area (`layout_size`), and the gradients
-that every spec assumes on the PDK, from the module that `--process` names,
-as blocks/process.py states them.
+block's messages: its layout's area (`layout_size`), the capacitance that
+its extracted wiring couples into each of its sensitive nets, by
+aggressor, as a Python spec's `coupling` gives it, and the gradients that
+every spec assumes on the PDK, from the module that `--process` names, as
+blocks/process.py states them.
 
 A spec check's Python program builds the same block in its own process;
 this one writes it for the runner, which builds the testbenches that place
@@ -140,6 +142,21 @@ def gradients(module: str, pdk: str) -> tuple[Quantity, Quantity]:
     )
 
 
+def wiring_coupling(dut: Block, pdk: pdk_lib.Pdk) -> dict[str, dut_pb2.Coupling]:
+    """The capacitance that `dut`'s extracted wiring couples into each
+    sensitive net of its source schematic, by aggressor, as a Python spec
+    reads it of the same block on `pdk` (`Spec.coupling`): of a mirrored
+    net, less what couples into its image; before layout, 0 of each."""
+    spec = cast(spec_lib.Spec, SimpleNamespace(dut=dut, pdk=pdk))
+    found: dict[str, dut_pb2.Coupling] = {}
+    for net in sorted(dut.sensitive):
+        into = dut_pb2.Coupling()
+        for aggressor, farads in spec_lib.Spec.coupling(spec, net).items():
+            into.aggressors[aggressor].CopyFrom(Quantity(value=farads, unit="F"))
+        found[net] = into
+    return found
+
+
 def block_under_test(
     *,
     label: str,
@@ -153,6 +170,7 @@ def block_under_test(
     lvs: lvs_report_pb2.LvsReport | None,
     places: Callable[[], Cell] | None,
     area: Callable[[], Cell] | None,
+    coupling: bool,
     estimated: Sequence[estimate_part_pb2.EstimatePart],
     stressed: Sequence[estimate_part_pb2.EstimatePart],
     declined: Collection[str],
@@ -166,10 +184,11 @@ def block_under_test(
     `lvs`, with the places of its fingers, and of an extracted block its
     units, from `places`, the cells that its layout drew, made when asked
     for (`read_cell`, `drawn_cell`), if given, its layout's area from `area`,
-    likewise, and Ledare's estimates as the block takes them; a check gives
-    its cells for both, and a sweep each where its tests read it, so that
-    it draws no layout that they don't read, as a Python spec's run draws
-    none;
+    likewise, the wiring's coupling into each of its sensitive nets where
+    `coupling`, and Ledare's estimates as the block takes them; a check gives
+    its cells for both and asks for the coupling, and a sweep each where its
+    tests read it, so that it draws no layout that they don't read, as a
+    Python spec's run draws none;
     with the cases of its code, that its generator is deterministic and
     that its extracted fingers can be placed, where `cases` (a check's, not
     a sweep's)."""
@@ -214,11 +233,17 @@ def block_under_test(
         cases=[
             dut_pb2.BlockCase(name=case.name, test=case.test) for case in found_cases
         ],
+        # Its source schematic, which `schematic()` reads before and after
+        # layout alike.
+        schematic=schematic.package,
     )
     size = layout_size(area)
     if size is not None:
         found.area.CopyFrom(size().area)
         found.width.CopyFrom(size().width)
+    if coupling:
+        for net, into in wiring_coupling(dut, pdk).items():
+            found.coupling[net].CopyFrom(into)
     if process:
         threshold, current_factor = gradients(process, pdk.name)
         found.threshold_gradient.CopyFrom(threshold)
@@ -333,6 +358,7 @@ def main(argv: Sequence[str]) -> int:
         lvs=lvs,
         places=cell,
         area=cell,
+        coupling=True,
         estimated=estimated,
         stressed=stressed,
         declined=declined,

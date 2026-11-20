@@ -6,7 +6,9 @@
 //! spec's expectations, the framework's figures that its Python wrote of the
 //! block, `layout().area`, `layout().width` and `process().threshold_gradient`, and the PDK's
 //! descriptor, `pdk().resistor_classes["poly_high"].sheet_resistance`; the
-//! condition's axes of the block's own, `condition()["iin"]`; a fixture's
+//! block's source schematic's MOSFETs' multipliers, which every expression
+//! reads, `schematic().mosfets["M0"].multiplier`; the condition's axes of
+//! the block's own, `condition()["iin"]`; a fixture's
 //! own parameters; and the file's formulas, each evaluated once a condition,
 //! when first read, of these names but a fixture's (spec_format's
 //! `Values`), so that every expression that the runner evaluates, the
@@ -29,23 +31,27 @@ use quantity::evaluator::{Value, check, evaluate};
 use quantity_rust_proto::ledare::Quantity;
 use spec_format::model::Expression;
 use spec_format::{
-    CONDITION, ELEMENT_NAME, LAYOUT, LENGTH, PARAMETERS, PDK, PDK_MESSAGE, PROCESS, REQUIREMENTS,
-    Values, index_of, index_part, is_nanometres, key_part, named_elements, slice_of, sliced,
+    CONDITION, COUPLING, ELEMENT_NAME, LAYOUT, LENGTH, PARAMETERS, PDK, PDK_MESSAGE, PROCESS,
+    REQUIREMENTS, SCHEMATIC, Values, index_of, index_part, is_nanometres, key_part, named_elements,
+    slice_of, sliced,
 };
 
-use crate::BlockUnderTest;
 use crate::conditions::Condition;
+use crate::{BlockUnderTest, Coupling};
 
 const QUANTITY: &str = "ledare.Quantity";
 
 /// The block's parameters and its use's requirements, decoded by their
-/// descriptors, and the PDK's descriptor, decoded so when an expression
-/// first reads it (`pdk`).
+/// descriptors, the PDK's descriptor, decoded so when an expression first
+/// reads it (`pdk`), and its source schematic's MOSFETs' multipliers, by
+/// their names, where the block under test carries its schematic
+/// (`with_mosfets`).
 pub struct Messages {
     pool: Arc<DescriptorPool>,
     parameters: DynamicMessage,
     requirements: DynamicMessage,
     pdk: OnceLock<Result<DynamicMessage, String>>,
+    mosfets: Option<BTreeMap<String, i32>>,
 }
 
 impl Messages {
@@ -71,7 +77,29 @@ impl Messages {
             requirements: decoded(requirements_type, requirements)?,
             pool,
             pdk: OnceLock::new(),
+            mosfets: None,
         })
+    }
+
+    /// These messages with the block's source schematic's MOSFETs, each its
+    /// multiplier by its name, which `schematic()` reads.
+    pub fn with_mosfets(mut self, mosfets: BTreeMap<String, i32>) -> Messages {
+        self.mosfets = Some(mosfets);
+        self
+    }
+
+    /// The multiplier of the MOSFET `name` of the block's source schematic,
+    /// a number (`schematic()`); or why it has none.
+    fn multiplier(&self, name: &str) -> Result<(Value, bool), String> {
+        let Some(mosfets) = &self.mosfets else {
+            return Err(format!(
+                "the block under test carries no source schematic, which {SCHEMATIC} reads"
+            ));
+        };
+        let multiplier = mosfets
+            .get(name)
+            .ok_or_else(|| format!("the block's schematic has no MOSFET {name}"))?;
+        Ok((Value::new(f64::from(*multiplier), "1"), true))
     }
 
     /// The descriptor of the PDK of `block`, the block whose messages these
@@ -688,6 +716,14 @@ impl Scope<'_> {
                     )),
                 }
             }
+            SCHEMATIC => match rest {
+                [field, key, attribute] if field == "mosfets" && attribute == "multiplier" => {
+                    let name = key_of(key)
+                        .ok_or_else(|| format!("{SCHEMATIC}.mosfets is read by a MOSFET's name"))?;
+                    self.messages.multiplier(name)
+                }
+                _ => Err(format!("the framework gives no {}", path.join("."))),
+            },
             PDK => {
                 let Some(block) = self.block else {
                     return Err(format!(
@@ -703,6 +739,20 @@ impl Scope<'_> {
                     ));
                 };
                 match (root.as_str(), rest) {
+                    (LAYOUT, [field, victim, aggressor]) if field == COUPLING => {
+                        let into = coupling_into(block, victim)?;
+                        let aggressor = key_of(aggressor).ok_or_else(|| {
+                            format!("{LAYOUT}.{COUPLING}[...] is read by an aggressor's net")
+                        })?;
+                        quantity(given(
+                            into.aggressors.get(aggressor),
+                            &format!(
+                                "{aggressor} couples nothing into {}: its aggressors are {}",
+                                key_of(victim).unwrap_or(victim),
+                                listed(into.aggressors.keys())
+                            ),
+                        ))
+                    }
                     (LAYOUT, [field]) if field == "area" || field == "width" => {
                         let module = block
                             .report
@@ -733,6 +783,68 @@ impl Scope<'_> {
             }
             _ => Err(format!("nothing is named {root} here")),
         }
+    }
+}
+
+/// What `block`'s wiring couples into `victim`, a part of a path, `[net]`,
+/// a sensitive net of its schematic, by aggressor (`layout().coupling`).
+fn coupling_into<'a>(block: &'a BlockUnderTest, victim: &str) -> Result<&'a Coupling, String> {
+    let net = key_of(victim)
+        .ok_or_else(|| format!("{LAYOUT}.{COUPLING} is read by a sensitive net's name"))?;
+    block.coupling.get(net).ok_or_else(|| {
+        if block.coupling.is_empty() {
+            format!(
+                "the block under test carries no coupling into {net}, which {LAYOUT}.{COUPLING} reads: its schematic declares no sensitive net"
+            )
+        } else {
+            format!(
+                "{net} is no sensitive net of the block's schematic, whose coupling {LAYOUT}.{COUPLING} reads: its sensitive nets are {}",
+                listed(block.coupling.keys())
+            )
+        }
+    })
+}
+
+/// `names`, sorted, as a message lists them: "a", "a and b", "a, b and c".
+fn listed<'a>(names: impl Iterator<Item = &'a String>) -> String {
+    let mut names: Vec<&str> = names.map(String::as_str).collect();
+    names.sort();
+    match names.as_slice() {
+        [] => "none".to_string(),
+        [one] => (*one).to_string(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
+impl Scope<'_> {
+    /// The collection that `rest` of `layout()` reads across, a sensitive
+    /// net's coupling by aggressor, `layout().coupling["ibias"]`, its
+    /// aggressors sorted, as a map's keys are (`Crossing`); none where it
+    /// reads none, `rest` another figure of the layout or one aggressor's.
+    pub fn layout_crossing(&self, rest: &[String]) -> Result<Option<Crossing>, String> {
+        let [field, victim] = rest else {
+            return Ok(None);
+        };
+        if field != COUPLING {
+            return Ok(None);
+        }
+        let Some(block) = self.block else {
+            return Err(format!(
+                "a spec's expectations alone read {LAYOUT}: a bench measures what is simulated"
+            ));
+        };
+        let into = coupling_into(block, victim)?;
+        let mut keys: Vec<(String, String)> = into
+            .aggressors
+            .keys()
+            .map(|aggressor| (aggressor.clone(), key_part(aggressor)))
+            .collect();
+        keys.sort();
+        Ok(Some(Crossing {
+            at: 1,
+            slice: false,
+            keys,
+        }))
     }
 }
 

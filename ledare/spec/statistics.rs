@@ -6,7 +6,8 @@
 //! bit: numpy's sum, pairwise in blocks of eight within its default buffers
 //! of 8192 values (`sum`), `np.std`'s two passes, IEEE's square root, which
 //! Python's `math.sqrt` and numpy's take, and scipy's quantiles, which the
-//! crate holds (`quantiles`).
+//! crate holds (`quantiles`). And Python's own `sum` of floats, which a
+//! spec's `sum(...)` adds by (`builtin_sum`).
 
 use expectations_rust_proto::ledare::Statistic;
 use quantity_rust_proto::ledare::Quantity;
@@ -32,6 +33,33 @@ pub fn sum(values: &[f64]) -> f64 {
     values
         .chunks(BUFFER)
         .fold(0.0, |total, buffer| total + pairwise(buffer))
+}
+
+/// Python's sum of `values`, floats, as its builtin `sum` adds them from
+/// its start, the int 0, since 3.12: the first added to 0, then each of the
+/// rest with Neumaier's compensation, which it adds at the end where it is
+/// finite and not 0 (CPython's `builtin_sum_impl`), so that a spec's
+/// `sum(...)` adds a comprehension's figures as a Python spec's `sum` did.
+/// 0 of none.
+pub fn builtin_sum(values: &[f64]) -> f64 {
+    let Some((first, rest)) = values.split_first() else {
+        return 0.0;
+    };
+    let mut total = 0.0 + first;
+    let mut compensation = 0.0;
+    for &value in rest {
+        let next = total + value;
+        if total.abs() >= value.abs() {
+            compensation += (total - next) + value;
+        } else {
+            compensation += (value - next) + total;
+        }
+        total = next;
+    }
+    if compensation != 0.0 && compensation.is_finite() {
+        total += compensation;
+    }
+    total
 }
 
 /// numpy's pairwise sum of `values` (its `pairwise_sum` of doubles): fewer

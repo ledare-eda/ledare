@@ -80,7 +80,12 @@ impl Walk<'_> {
             unplace(&mut bound.place);
             match &mut bound.value {
                 Some(formula::Value::Expression(value)) => self.expression(value),
-                Some(formula::Value::Conditions(conditions)) => self.axes(&mut conditions.axes),
+                Some(formula::Value::Conditions(conditions)) => {
+                    self.axes(&mut conditions.axes);
+                    for added in &mut conditions.added {
+                        self.axes(&mut added.axes);
+                    }
+                }
                 Some(formula::Value::Table(table)) => {
                     unplace(&mut table.place);
                     self.field(&mut table.key);
@@ -199,6 +204,9 @@ impl Walk<'_> {
         for test in &mut spec.tests {
             unplace(&mut test.place);
             self.axes(&mut test.conditions);
+            for added in &mut test.added {
+                self.axes(&mut added.axes);
+            }
             for read in &mut test.measures {
                 unplace(&mut read.place);
                 self.reference(&mut read.instance);

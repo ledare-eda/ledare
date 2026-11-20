@@ -483,7 +483,7 @@ fn wrong_variants_are_refused_at_their_places() {
             "layout().area",
             "layout().size",
             &[
-                "spec:86:31: the framework gives no layout().size: of layout() it gives layout().area and layout().width",
+                "spec:86:31: the framework gives no layout().size: of layout() it gives layout().area, layout().width and layout().coupling",
             ],
         ),
         (

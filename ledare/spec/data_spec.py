@@ -271,6 +271,11 @@ def made(found: data_spec_pb2.DataSpec) -> type[Spec[Any, Any]]:
                 spec.dut.package.SerializeToString(deterministic=True),
                 spec.parameters.SerializeToString(deterministic=True),
                 spec.requirements.SerializeToString(deterministic=True),
+                # Its source schematic, which `schematic()` reads, an
+                # extracted block's its schematic's.
+                (spec.dut.schematic or spec.dut).package.SerializeToString(
+                    deterministic=True
+                ),
             )
             made_hooks[spec] = hooked
         return hooked

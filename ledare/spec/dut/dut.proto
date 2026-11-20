@@ -7,13 +7,17 @@
 // descriptor; Ledare's estimates of a mismatch that the PDK's models don't
 // draw, as a Monte Carlo sample deals them; and the coefficients of its
 // estimates of a finger's stress, which what ngspice read back is held to;
-// what the check's report records that only Python makes of the block; and
-// the figures beside the block's messages that a spec's expressions read.
+// what the check's report records that only Python makes of the block; the
+// figures beside the block's messages that a spec's expressions read, its
+// layout's coupling into its sensitive nets too; and the block's source
+// schematic, which a bench's and a spec's expressions read as
+// `schematic()`.
 
 syntax = "proto3";
 
 package ledare.dut;
 
+import "ledare/circuit/circuit.proto";
 import "ledare/pdk/pdk.proto";
 import "ledare/quantity/quantity.proto";
 import "ledare/spec/measurements/protocol.proto";
@@ -74,6 +78,29 @@ message BlockUnderTest {
   // with the spec's tests at their conditions, by its name, as runner.py's
   // `shard` deals them; none where the program ran none, as a sweep's.
   repeated BlockCase cases = 12;
+  // The block's source schematic, the circuit that its generator makes of
+  // its parameters on the PDK, the same of a block extracted from its
+  // layout as of its schematic, which a bench's and a spec's expressions
+  // read as `schematic()`, its MOSFETs' multipliers by their names
+  // (decisions/specs.md, "A bench's and a spec's expressions read the
+  // block's source schematic, ...").
+  ledare.Package schematic = 14;
+  // The capacitance that the extracted block's wiring couples into each
+  // sensitive net of its source schematic, by the net, each of it by
+  // aggressor, which a spec's expressions read as
+  // `layout().coupling["ibias"]`, as a Python spec reads
+  // `self.coupling("ibias")` (`Spec.coupling` of ledare/spec/spec.py): of
+  // a mirrored net, less what couples into its image; of a block that
+  // isn't extracted, 0 of each aggressor. A check's carries every
+  // sensitive net's; a sweep's variant's none where its tests read none
+  // (decisions/specs.md, "A spec's expressions read the layout's coupling
+  // into a sensitive net, ...").
+  map<string, Coupling> coupling = 15;
+}
+
+// The capacitance coupled into a net, by each aggressor's net.
+message Coupling {
+  map<string, ledare.Quantity> aggressors = 1 [(ledare.dimension) = "F"];
 }
 
 // A case of a block's code (runner.py's `Case`): its name, which deals it

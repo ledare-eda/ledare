@@ -12,8 +12,8 @@ for each variant as its check does
 in `ledare_block`'s `spec`, `spec_of_data(...)` (below). The OTA's, the voltage
 divider's, the current mirror's, the RC low-pass's, the power switch's, the
 folded cascode's, the preamplifiers', the Miller OTA's, the inverter's, the
-buffer's, the buck stage's, the current DAC's, the CDAC's and the StrongARM's
-are data, and every other block's bench and spec are Python
+buffer's, the buck stage's, the current DAC's, the CDAC's, the StrongARM's and
+the mirror bank's are data, and every other block's bench and spec are Python
 ([simulations.md](simulations.md)) until its port, which checks its spec of data
 beside its Python spec until its switch
 ([A port, until its switch](#a-port-until-its-switch)). The OTA's are the
@@ -62,8 +62,14 @@ across their collections, `every(curve.current_budget)`,
 ([cdac.bench](../blocks/cdac/cdac.bench),
 [cdac.spec](../blocks/cdac/cdac.spec)), whose fixture draws a DUT whose ports
 are numbered, `DUT([top] [b0] ... [bd] [vss])`, and which holds every step's DNL
-by the code that it reaches, `every(weights.dnl_magnitude[1:])`:
-[ota.bench](../blocks/ota/ota.bench), [ota.spec](../blocks/ota/ota.spec) and
+by the code that it reaches, `every(weights.dnl_magnitude[1:])`, and the mirror
+bank's ([mirror_bank.bench](../blocks/mirror_bank/mirror_bank.bench),
+[mirror_bank.spec](../blocks/mirror_bank/mirror_bank.spec)), which weighs its
+outputs by its schematic's multipliers, `schematic().mosfets["M3"].multiplier`,
+holds each output's ratio about its own weight, `each(point.weights)`, samples
+at a sum of conditions, and adds its wiring's coupling into its bias,
+`sum(abs(layout().coupling["ibias"]))`: [ota.bench](../blocks/ota/ota.bench),
+[ota.spec](../blocks/ota/ota.spec) and
 [ota_low_offset.spec](../blocks/ota/ota_low_offset.spec). The decisions are
 [decisions/specs.md, The format of benches and specs](decisions/specs.md#the-format-of-benches-and-specs).
 
@@ -79,8 +85,11 @@ and names follow Stick's rule
   `p().bias_current`, the block's parameters, `r().load`, its use's
   requirements, `condition().vdd`, the condition, `condition()["iin"]`, an axis
   of the block's own, and in a spec `bench().offset`, what its bench names,
-  `layout().area`, `layout().width`, `process().threshold_gradient` and
-  `pdk().resistor_classes["poly_high"].sheet_resistance`, the PDK's descriptor.
+  `layout().area`, `layout().width`, `layout().coupling["ibias"]`,
+  `process().threshold_gradient` and
+  `pdk().resistor_classes["poly_high"].sheet_resistance`, the PDK's descriptor,
+  and in both `schematic().mosfets["M0"].multiplier`, the block's source
+  schematic.
 - A keyword stands before `=` inside a call: `ground = "vss"`.
 - Any other bare name is one that the file binds: a formula, `half_supply`, a
   fixture, `follower`, a fixture's parameter, `common_mode`, or a test's
@@ -148,8 +157,11 @@ spec(
   the bindings that it reads make it, so an alias of one, `other = pvt`, or a
   product of them, `pvt * hot`, is conditions too. A test's conditions read it
   as their axes, alone or in a product,
-  `conditions = pvt * supplies(0.9, 1.0, 1.1)`. A product of conditions expands
-  to at most 128 axes. A bench has no conditions.
+  `conditions = pvt * supplies(0.9, 1.0, 1.1)`. A formula of conditions may be a
+  sum of products, as a test's conditions may (below), which a product that
+  names it multiplies as one factor, each of its conditions before the sum with
+  each of the sum's in their order, as conditions.py's `*` does. Conditions
+  expand to at most 128 axes. A bench has no conditions.
 - Each use is of its formula's kind, a value where an expression reads it, of
   its unit, and conditions where a test's do. A formula that reads `process()`
   is read by an expectation alone. A dimensioned value's exponent is read
@@ -398,7 +410,12 @@ spec(
   `corners(...)`, `passive_corners(...)`, `temperatures(...)` in degC,
   `supplies(...)` as fractions of the nominal supply and `sweep(...)`, an axis
   of the block's own ([below](#axes-of-the-blocks-own)); none is the nominal
-  condition.
+  condition. They may be a sum of products, as conditions.py's `+` joins two
+  sets, each product's conditions after those of the products before it,
+  `corners("tt") * temperatures(-40, 27, 125) + corners("ff", "fs") * temperatures(-40)`,
+  which prints broken before a `+` where a line doesn't hold it. A sum isn't
+  written inside a product, `a * (b + c)`: bind it to a formula, and multiply by
+  its name. An axis of the block's own is swept where every product sweeps it.
 - Its `measures` name what it reads of the bench, each by a name of the test's
   own: `bench().dc_gain`, `monte_carlo(bench().offset, samples = 50)` or
   `gradients(bench().offset)`.
@@ -419,12 +436,20 @@ spec(
   `threshold_sensitivity(cases.offset)`; and the framework's `layout().area`,
   `layout().width`, `process().threshold_gradient` and
   `process().current_factor_gradient`.
-- Several figures are `each(...)` or `every(...)`, the expectation's whole
-  value: `each` holds each key's figure to the limit as a measurement of its
-  own, labelled by its key in the label's `{}`; `every` holds every one to it as
-  one measurement of the one nearest failing, which records its key, its label
-  without `{}`. Their figures are an expression with one path of a measure's
-  result across a collection, every element's figure: across a map,
+- The layout's coupling into a sensitive net of the block's schematic, a bias
+  port's too, is `layout().coupling["ibias"]`, a map by aggressor of the
+  capacitance in F that the extracted block's wiring couples into it, as a
+  Python spec's `self.coupling("ibias")`: a mirrored net's less its image's, 0
+  of each aggressor before layout. A value of several reads across it, by its
+  aggressors sorted, `each(layout().coupling["ibias"])`, and an expectation
+  reads one aggressor's, `layout().coupling["ibias"]["outa"]`; the run refuses a
+  net that isn't sensitive.
+- Several figures are `each(...)`, `every(...)` or `sum(...)`, the expectation's
+  whole value: `each` holds each key's figure to the limit as a measurement of
+  its own, labelled by its key in the label's `{}`; `every` holds every one to
+  it as one measurement of the one nearest failing, which records its key, its
+  label without `{}`. Their figures are an expression with one path of a
+  measure's result across a collection, every element's figure: across a map,
   `each(headroom.voltages)`, by its keys, sorted by their code points; across a
   list, `every(curve.current_budget)`, by its positions from 0; across a range
   of a list's positions, `every(cycles.cycles[1:].decision_time)`, by their
@@ -441,6 +466,14 @@ spec(
   written in the file, each key a name and each value an expression as an
   expectation's value is, all of one dimension, in its written order,
   `at_least(each({"low": low.dc_gain, "high": high.dc_gain}), min_dc_gain, label = "dc_gain_at_output_{}")`.
+  A bound of `each`'s limit may be each key's own, `each(...)` of a path across
+  a collection with the value's keys,
+  `within_relative(each(point.ratios), each(point.weights), r().max_ratio_error, label = "ratio_{}")`;
+  the run refuses keys other than the value's. `sum` adds the figures of its
+  path across a collection, as `each` reads them, in their order, as Python's
+  `sum` adds floats, one measurement, its label without `{}`,
+  `at_most(sum(abs(layout().coupling["ibias"])), r().max_ibias_coupling, label = "ibias_coupling")`;
+  it adds no statistic of Monte Carlo samples, and none of a collection of none.
 - A statistic reads one figure of its population, or an expression of its
   figures, which each sample or case gives a value of before the statistic takes
   them, as a Python spec's comprehension does:
@@ -453,6 +486,12 @@ spec(
   its classes, by an element's name, `pdk().resistor_classes["poly_high"]`; its
   quantities in their dimensions; its integers named `*_nm` lengths in nm, as
   `min_width_nm`; and any other integer a number.
+- The block's source schematic is `schematic()`, which every expression reads, a
+  bench's, a spec's and a hook's: the circuit that its generator makes of its
+  parameters on the PDK, the same before and after layout, never the extracted
+  netlist. It reads a MOSFET by its device's name and its multiplier, a number,
+  `schematic().mosfets["M3"].multiplier`; a name that the schematic lacks, and
+  any other field or device, is refused.
 - An exact length, a block's `ledare.Length`, as `p().unit_length`, is a
   quantity of length in nm, its whole nanometres. A length over a length is a
   ratio of them, `m/m`, never a number, so a strip's squares,

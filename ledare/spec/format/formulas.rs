@@ -14,7 +14,10 @@
 //! texts alone. A formula of conditions, a spec's, `pvt = corners() *
 //! temperatures(-40, 27, 125)`, is its product's axes, each formula of
 //! conditions that it names expanded into its own, which a test's
-//! conditions read as their own axes.
+//! conditions read as their own axes; a sum of products,
+//! `matching = corners("tt") * temperatures(-40, 27, 125) + corners("ff") *
+//! temperatures(-40)`, is each product so expanded, which a product that
+//! names it multiplies as one factor (`Expanded`).
 //!
 //! A formula reads the formulas bound above it, and neither itself nor one
 //! below it, so that the file reads from the top down and no formula's value
@@ -37,7 +40,7 @@ use quantity_from_python::Location;
 use crate::diagnostic::At;
 use crate::estimates::{Operand, analysis};
 use crate::expression::{self, names};
-use crate::model::{Axis, Bench, Expression, Formula, Place, Spec, axis, formula};
+use crate::model::{Axis, Bench, Conditions, Expression, Formula, Place, Spec, axis, formula};
 use crate::read::MOST_OPERATORS;
 
 /// The most axes that a product of conditions expands to, each formula of
@@ -56,6 +59,67 @@ pub const AXES: &[&str] = &[
     "supplies",
     "sweep",
 ];
+
+/// Conditions expanded, each formula of conditions that they name in its
+/// place: a sum of products, in their order, each product's factors in
+/// theirs, an axis, or the sum of a formula that adds products, which
+/// conditions.py multiplies as it joins, each condition of a factor with
+/// each of those after it, so that `x * matching` is, for each of x's
+/// values, matching's conditions in their order. A formula of one product
+/// stands as its factors, in place of its name. No conditions are one
+/// product of no factors, the nominal condition.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Expanded {
+    pub products: Vec<Vec<Factor>>,
+}
+
+/// A factor of a product of conditions, expanded (`Expanded`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Factor {
+    Axis(Axis),
+    Sum(Expanded),
+}
+
+impl Expanded {
+    /// One product of `axes`, each an axis that names no formula.
+    pub fn product(axes: &[Axis]) -> Expanded {
+        Expanded {
+            products: vec![axes.iter().cloned().map(Factor::Axis).collect()],
+        }
+    }
+
+    /// Every axis that it holds, its factors' sums' too, in their order.
+    pub fn axes(&self) -> Vec<&Axis> {
+        let mut found = Vec::new();
+        for product in &self.products {
+            for factor in product {
+                match factor {
+                    Factor::Axis(axis) => found.push(axis),
+                    Factor::Sum(sum) => found.extend(sum.axes()),
+                }
+            }
+        }
+        found
+    }
+}
+
+/// Every product of axes that `spec` writes, each of its formulas' of
+/// conditions and each of its tests' conditions, and each product that a
+/// sum of them adds.
+pub(crate) fn products(spec: &Spec) -> Vec<&[Axis]> {
+    let mut found: Vec<&[Axis]> = Vec::new();
+    for bound in &spec.formulas {
+        if let Some(formula::Value::Conditions(conditions)) = &bound.value {
+            found.push(&conditions.axes);
+            found.extend(conditions.added.iter().map(|added| added.axes.as_slice()));
+        }
+    }
+    for test in &spec.tests {
+        found.push(&test.conditions);
+        found.extend(test.added.iter().map(|added| added.axes.as_slice()));
+    }
+    found
+}
 
 /// A file's formulas, each converted or expanded, in their order.
 pub struct Formulas {
@@ -87,8 +151,9 @@ enum Held {
         cases: Vec<(f64, Option<Expr<Location>>)>,
         reads: Vec<usize>,
     },
-    /// A product of conditions, its axes expanded where they expand.
-    Conditions(Option<Vec<Axis>>),
+    /// Conditions, a sum of products, expanded where they expand, and how
+    /// many axes they expand to.
+    Conditions(Option<(Expanded, usize)>),
     /// Nothing, as a model may leave a formula, which its structure refuses.
     Unset,
 }
@@ -188,13 +253,14 @@ impl Formulas {
                     Held::Table { key, cases, reads }
                 }
                 Some(formula::Value::Conditions(conditions)) => {
-                    let expanded = found.expand(&conditions.axes, &formula.name, &index);
+                    let expanded =
+                        found.expand(&conditions.axes, &conditions.added, &formula.name, &index);
                     match expanded {
                         Ok((_, count)) if count > MOST_AXES => {
                             faults.push((At::of(&formula.place), too_many(count)));
                             Held::Conditions(None)
                         }
-                        Ok((axes, _)) => Held::Conditions(Some(axes)),
+                        Ok(expanded) => Held::Conditions(Some(expanded)),
                         Err(fault) => {
                             faults.extend(fault);
                             Held::Conditions(None)
@@ -300,12 +366,13 @@ impl Formulas {
         }
     }
 
-    /// `axes`, a test's conditions, each formula of conditions that it
-    /// names expanded into its axes; or why they don't expand, at its place.
-    pub fn conditions(&self, axes: &[Axis]) -> Result<Vec<Axis>, Unexpanded> {
+    /// A test's conditions, its product `axes` and the products that a sum
+    /// of them adds, `added`, each formula of conditions that they name
+    /// expanded (`Expanded`); or why they don't expand, at its place.
+    pub fn conditions(&self, axes: &[Axis], added: &[Conditions]) -> Result<Expanded, Unexpanded> {
         let names = self.names();
         let index = |name: &str| names.iter().position(|found| *found == name);
-        let (expanded, count) = self.expand(axes, "", &index)?;
+        let (expanded, count) = self.expand(axes, added, "", &index)?;
         if count > MOST_AXES {
             let at = axes.first().and_then(|first| At::of(&first.place));
             return Err(Some((at, too_many(count))));
@@ -313,33 +380,59 @@ impl Formulas {
         Ok(expanded)
     }
 
-    /// `axes`, a test's conditions, expanded (`conditions`), as the runner
-    /// reads them, of a spec that checked, `file` as an error names it.
-    pub fn expanded(&self, axes: &[Axis], file: &str) -> Result<Vec<Axis>, String> {
-        self.conditions(axes).map_err(|fault| match fault {
+    /// A test's conditions expanded (`conditions`), as the runner reads
+    /// them, of a spec that checked, `file` as an error names it.
+    pub fn expanded(
+        &self,
+        axes: &[Axis],
+        added: &[Conditions],
+        file: &str,
+    ) -> Result<Expanded, String> {
+        self.conditions(axes, added).map_err(|fault| match fault {
             Some((Some(at), message)) => format!("{file}:{}:{}: {message}", at.line, at.column),
             Some((None, message)) => format!("{file}: {message}"),
             None => format!("{file}: a test's conditions name a formula that doesn't expand"),
         })
     }
 
-    /// `axes` of the formula `this`, or of a test where it is empty, each
-    /// formula of conditions that it names, by `index` of all the file's,
-    /// expanded into its axes, of `self`'s, which are those above it; and
-    /// how many they are, of which it holds no more than `MOST_AXES`.
+    /// The conditions of the formula `this`, or of a test where it is
+    /// empty, the product `axes` and those that a sum adds, `added`, each
+    /// formula of conditions that they name, by `index` of all the file's,
+    /// expanded (`Expanded`), of `self`'s, which are those above it; and
+    /// how many axes they are, of which it holds no more than `MOST_AXES`.
     fn expand(
+        &self,
+        axes: &[Axis],
+        added: &[Conditions],
+        this: &str,
+        index: &dyn Fn(&str) -> Option<usize>,
+    ) -> Result<(Expanded, usize), Unexpanded> {
+        let mut products = Vec::new();
+        let mut count = 0;
+        let sum = std::iter::once(axes).chain(added.iter().map(|found| found.axes.as_slice()));
+        for product in sum {
+            let factors = self.product(product, this, index, &mut count)?;
+            products.push(factors);
+        }
+        Ok((Expanded { products }, count))
+    }
+
+    /// The factors of the product `axes`, each formula of conditions that
+    /// it names expanded, as `expand` gives them, its axes added to
+    /// `count`.
+    fn product(
         &self,
         axes: &[Axis],
         this: &str,
         index: &dyn Fn(&str) -> Option<usize>,
-    ) -> Result<(Vec<Axis>, usize), Unexpanded> {
+        count: &mut usize,
+    ) -> Result<Vec<Factor>, Unexpanded> {
         let mut expanded = Vec::new();
-        let mut count = 0;
         for found in axes {
             let Some(axis::Kind::Formula(named)) = &found.kind else {
-                count += 1;
-                if count <= MOST_AXES {
-                    expanded.push(found.clone());
+                *count += 1;
+                if *count <= MOST_AXES {
+                    expanded.push(Factor::Axis(found.clone()));
                 }
                 continue;
             };
@@ -360,12 +453,15 @@ impl Formulas {
                 return Err(Some((at, below(name, this))));
             };
             match &entry.held {
-                Held::Conditions(Some(axes)) => {
+                Held::Conditions(Some((sum, axes))) => {
                     // Each formula's are at most `MOST_AXES`, so that the
                     // count is of the file's length.
-                    count += axes.len();
-                    if count <= MOST_AXES {
-                        expanded.extend(axes.iter().cloned());
+                    *count += axes;
+                    if *count <= MOST_AXES {
+                        match sum.products.as_slice() {
+                            [one] => expanded.extend(one.iter().cloned()),
+                            _ => expanded.push(Factor::Sum(sum.clone())),
+                        }
                     }
                 }
                 Held::Conditions(None) | Held::Unset => return Err(None),
@@ -379,7 +475,7 @@ impl Formulas {
                 }
             }
         }
-        Ok((expanded, count))
+        Ok(expanded)
     }
 
     /// The formulas that the formula of index `at` reads, each above it.
@@ -628,15 +724,7 @@ pub(crate) fn read_in_spec(spec: &Spec) -> BTreeSet<String> {
         texts.push(std::mem::take(&mut e.text))
     });
     let mut read = read_in(texts);
-    let products = spec
-        .formulas
-        .iter()
-        .filter_map(|bound| match &bound.value {
-            Some(formula::Value::Conditions(product)) => Some(product.axes.as_slice()),
-            _ => None,
-        })
-        .chain(spec.tests.iter().map(|test| test.conditions.as_slice()));
-    for axes in products {
+    for axes in products(spec) {
         for found in axes {
             if let Some(axis::Kind::Formula(name)) = &found.kind {
                 read.insert(name.name.clone());

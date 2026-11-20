@@ -62,14 +62,14 @@ mod tests;
 /// The model: the messages of format.proto, package `ledare.format`.
 pub use format_rust_proto::ledare::format as model;
 
-pub use check::{FRAMEWORK, PDK_MESSAGE, check, check_bench};
+pub use check::{COUPLING, FRAMEWORK, PDK_MESSAGE, check, check_bench};
 pub use diagnostic::{At, Diagnostic, File};
 pub use expression::{
     CONDITION, Converted, LAYOUT, PARAMETERS, PDK, PROCESS, Population, REQUIREMENTS, Read,
-    STATISTICS, Statistic, WORDS, axis_of, index_of, index_part, key_of, key_part, names, shown,
-    slice_of, sliced, tree, written_quantity,
+    SCHEMATIC, STATISTICS, Statistic, WORDS, axis_of, index_of, index_part, key_of, key_part,
+    names, shown, slice_of, sliced, tree, written_quantity,
 };
-pub use formulas::{Formulas, MOST_AXES, Values, placed};
+pub use formulas::{Expanded, Factor, Formulas, MOST_AXES, Values, placed};
 pub use print::{WIDTH, format, print_bench, print_spec};
 pub use read::{MOST_LENGTH, MOST_NESTING, MOST_OPERATORS, read_bench, read_spec};
 pub use roles::{Binds, DRIVER_INTERFACE, DRIVER_PINS, ElementKind, ROLES, Role, port_words, role};

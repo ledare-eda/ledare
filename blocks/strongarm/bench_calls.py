@@ -75,6 +75,7 @@ def under_test(
         lvs=lvs,
         places=places,
         area=None,
+        coupling=False,
         estimated=mismatch_estimates.load(pdk) if sampled else (),
         stressed=(),
         declined=(),

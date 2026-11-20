@@ -26,23 +26,29 @@ import importlib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
+
+from google.protobuf.message import Message
 
 from ledare.parallel import map_conditions
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import stress_estimates
+from ledare.quantity.quantity import value_in
 from ledare.sim import session_cache, session_pb2
 from ledare.sim.simulator import _ngspice
 from ledare.spec import _runner, data_spec_pb2, preparation, spec_report_pb2
+from ledare.spec.conditions import nominal
 from ledare.spec.dut import dut_pb2
 from ledare.spec.measurements import description_pb2, program, protocol_pb2
 from ledare.spec.measurements.measurement_type import MeasurementType
-from ledare.spec.measurements.protocol import simulation_result
+from ledare.spec.measurements.protocol import pack, simulation_result, unpack
 from ledare.spec.preparation_pb2 import WorkflowState
 
 # A type's class, which makes an instance of it without arguments, as its
 # program makes one.
 Made = Callable[[], MeasurementType[Any, Any]]
+
+M = TypeVar("M", bound=Message)
 
 
 def measurement_types(found: data_spec_pb2.DataSpec) -> dict[str, Made]:
@@ -80,13 +86,16 @@ class LayoutReads:
     """What a spec's tests read of a block's layout: its size, an
     expectation's `layout().area` or `layout().width`; its fingers' places,
     which a population
-    of the gradients' cases shifts; and an extracted block's units, by which
+    of the gradients' cases shifts; an extracted block's units, by which
     a Monte Carlo sample deals its mismatch, which `places.attach` finds
-    with its places."""
+    with its places; and its wiring's coupling into a sensitive net, an
+    expectation's `layout().coupling["ibias"]`, of the block under test,
+    extracted or not."""
 
     area: bool
     gradients: bool
     samples: bool
+    coupling: bool
 
     def places(self, extracted: bool) -> bool:
         """Whether a block under test, `extracted` from its layout or not,
@@ -284,6 +293,111 @@ def answered_alone(
         ).responses
         answered.update({response.id: response for response in extracted})
     return answered
+
+
+def call(
+    found: data_spec_pb2.DataSpec,
+    block: dut_pb2.BlockUnderTest,
+    test: str,
+    pdk: pdk_lib.Pdk,
+    *,
+    supply_scale: float = 1.0,
+    sample: int = 0,
+    swept: Mapping[str, float] | None = None,
+) -> protocol_pb2.Requests:
+    """The call of the instance that the spec of data `found`'s test `test`,
+    `test_<name>`, measures on `block` (`calls`), at `pdk`'s nominal corner
+    and temperature, `supply_scale` and the test's own axes `swept`, each in
+    1, and of its Monte Carlo sample `sample`, 0 for none: its request alone,
+    with its fixture, which `answered_alone` or `measured` runs. Raises
+    ValueError where the test calls none there, or several."""
+    (typical,) = nominal.resolve(pdk)
+    wanted = dict(swept or {})
+    given = [
+        (requests, request)
+        for requests in calls(found, block, [test]).values()
+        for request in requests.requests
+        if _at(
+            request.plan.condition,
+            typical.corner,
+            typical.passive_corner,
+            typical.temperature_c,
+            supply_scale,
+            sample,
+            wanted,
+        )
+    ]
+    if len(given) != 1:
+        raise ValueError(
+            f"{test} calls {len(given)} instances at the nominal corner and "
+            f"temperature, the supply's scale {supply_scale:g}, sample {sample} "
+            f"and {wanted}, not one"
+        )
+    ((requests, request),) = given
+    return protocol_pb2.Requests(
+        pdk=requests.pdk,
+        requests=[request],
+        fixtures={request.fixture: requests.fixtures[request.fixture]},
+    )
+
+
+def _at(
+    condition: protocol_pb2.Condition,
+    corner: str,
+    passive_corner: str,
+    temperature_c: float,
+    supply_scale: float,
+    sample: int,
+    swept: Mapping[str, float],
+) -> bool:
+    """Whether `condition` is at `corner`, the passives' `passive_corner`,
+    `temperature_c`, `supply_scale` and no gradient, of Monte Carlo sample
+    `sample`, and at the block's own axes `swept`, each in 1."""
+    return (
+        condition.corner == corner
+        and condition.passive_corner == passive_corner
+        and not condition.HasField("gradient")
+        and value_in(condition.temperature, "degC") == temperature_c
+        and value_in(condition.supply_scale, "1") == supply_scale
+        and condition.sample == sample
+        and {found.name: value_in(found.quantity, "1") for found in condition.swept}
+        == swept
+    )
+
+
+def parameters_of(requests: protocol_pb2.Requests, kind: type[M]) -> M:
+    """The parameters, of type `kind`, of `requests`, one call (`call`)."""
+    (request,) = requests.requests
+    return unpack(request.parameters, kind)
+
+
+def with_parameters(
+    requests: protocol_pb2.Requests, parameters: Message
+) -> protocol_pb2.Requests:
+    """`requests`, one call (`call`), with its parameters `parameters`."""
+    changed = protocol_pb2.Requests()
+    changed.CopyFrom(requests)
+    (request,) = changed.requests
+    request.parameters.CopyFrom(pack(parameters))
+    return changed
+
+
+def measured(
+    made: Made,
+    requests: protocol_pb2.Requests,
+    pdk: pdk_lib.Pdk,
+    kind: type[M],
+    *,
+    timeout: int = 3600,
+) -> M:
+    """The result, of type `kind`, of `requests`, one call (`call`) of the
+    type whose class is `made`, on `pdk`, run alone, a search through its
+    advances, each session at most `timeout` seconds (`answered_alone`);
+    raises ValueError with the error that its type gives instead."""
+    (response,) = answered_alone(made, requests, pdk, timeout=timeout).values()
+    if response.WhichOneof("outcome") != "result":
+        raise ValueError(f"{response.id}: {response.error}")
+    return unpack(response.result, kind)
 
 
 def _simulated(

@@ -57,9 +57,10 @@ use schematic_parser::{Connectivity, PinNames};
 use crate::diagnostic::{At, Diagnostic, File, listed};
 use crate::estimates::{Operand, analysis};
 use crate::expression::{
-    self, CONDITION, LAYOUT, PARAMETERS, PDK, PROCESS, Population, REQUIREMENTS, Read, axis_of,
+    self, CONDITION, LAYOUT, PARAMETERS, PDK, PROCESS, Population, REQUIREMENTS, Read, SCHEMATIC,
+    axis_of,
 };
-use crate::formulas::Formulas;
+use crate::formulas::{Expanded, Factor, Formulas};
 use crate::model::{
     Bench, Binding, Drawing, Element, Expectation, Expression, Fixture, FixtureUse, Formula,
     Instance, Reference, Spec, Table, Test, argument, axis, element, expectation, formula, measure,
@@ -91,6 +92,11 @@ pub const FRAMEWORK: &[(&str, &str, bool)] = &[
     ("process().threshold_gradient", "V/m", true),
     ("process().current_factor_gradient", "%/mm", true),
 ];
+
+/// The field of `layout()` that is a map by the sensitive nets of the
+/// block's schematic, each a map by aggressor of the capacitance that the
+/// extracted block's wiring couples into the net (`Checker::coupling`).
+pub const COUPLING: &str = "coupling";
 
 /// The message of a PDK's descriptor, which `pdk()` reads, where the block's
 /// descriptors hold it.
@@ -925,6 +931,18 @@ impl Checker<'_> {
         expression: &Expression,
         scope: &Scope,
     ) -> Option<(String, bool)> {
+        self.estimated_value(file, expression, scope)
+            .map(|(unit, sigma, _)| (unit, sigma))
+    }
+
+    /// As `value`, and whether the value is a statistic of Monte Carlo
+    /// samples, an estimate, which `sum(...)` doesn't add.
+    fn estimated_value(
+        &mut self,
+        file: File,
+        expression: &Expression,
+        scope: &Scope,
+    ) -> Option<(String, bool, bool)> {
         let typed = self.checked(file, expression, scope)?;
         let unit = typed.checked.unit().to_string();
         let estimates: BTreeSet<String> = typed.estimates.keys().cloned().collect();
@@ -944,7 +962,7 @@ impl Checker<'_> {
                 );
                 None
             }
-            Ok(_) => Some((unit, typed.sigma)),
+            Ok(_) => Some((unit, typed.sigma, !estimates.is_empty())),
         }
     }
 
@@ -989,15 +1007,17 @@ impl Checker<'_> {
         typed.then_some((unit, sigma))
     }
 
-    /// The unit of an expectation's value of several figures, `each(...)`
-    /// or `every(...)` of `expression`, in `scope`, a test's, and whether
-    /// each is a spread of samples: typed as an expectation's value is
-    /// (`value`), with one path of a measure's result that reads across a
-    /// collection, a map or a list, every element's figure
-    /// (`schema::Crossed`), in its statistics too, each element's in turn,
-    /// the path written whole, its slices and its fields after the crossing
-    /// too, as the runner reads one path at each key; else none, each error
-    /// a diagnostic.
+    /// The unit of an expectation's value of several figures, `each(...)`,
+    /// `every(...)` or `sum(...)` of `expression`, in `scope`, a test's, and
+    /// whether each is a spread of samples: typed as an expectation's value
+    /// is (`value`), with one path that reads across a collection, a map or
+    /// a list, every element's figure, of a measure's result
+    /// (`schema::Crossed`) or of the layout's coupling into a net
+    /// (`coupling`), in its statistics too, each element's in turn, the
+    /// path written whole, its slices and its fields after the crossing
+    /// too, as the runner reads one path at each key; of `sum(...)`, of no
+    /// statistic of Monte Carlo samples, which it doesn't add; else none,
+    /// each error a diagnostic.
     fn crossed_value(
         &mut self,
         file: File,
@@ -1007,7 +1027,17 @@ impl Checker<'_> {
     ) -> Option<(String, bool)> {
         self.crossable.set(true);
         self.crossings.borrow_mut().clear();
-        let valued = self.value(file, expression, scope);
+        let valued = match self.estimated_value(file, expression, scope) {
+            Some((_, _, true)) if word == "sum" => {
+                self.error(
+                    file,
+                    At::of(&expression.place),
+                    "sum(...) adds quantities, and this is a statistic of Monte Carlo samples, an estimate, which it doesn't add: hold each element's statistic to the limit apart, each(...)",
+                );
+                None
+            }
+            valued => valued.map(|(unit, sigma, _)| (unit, sigma)),
+        };
         self.crossable.set(false);
         let crossings = std::mem::take(&mut *self.crossings.borrow_mut());
         let mut paths: Vec<&String> = crossings.iter().collect();
@@ -1019,14 +1049,18 @@ impl Checker<'_> {
                 self.error(
                     file,
                     place,
-                    format!(
-                        "{word}(...) holds several figures: a path of a measure's result across a map's or a list's elements, as {word}(curve.linearity), {word}(curve.current_budget) or {word}(cycles.cycles[1:].decision_time), each element's figure{}",
-                        if word == "each" {
-                            ", or a dict of figures, as each({\"low\": low.dc_gain, \"high\": high.dc_gain})"
-                        } else {
-                            ""
-                        }
-                    ),
+                    if word == "sum" {
+                        "sum(...) adds several figures: a path across a map's or a list's elements, of a measure's result or of the layout's coupling into a net, as sum(abs(layout().coupling[\"ibias\"])) or sum(curve.current_budget), each element's figure, or an expression of it".to_string()
+                    } else {
+                        format!(
+                            "{word}(...) holds several figures: a path of a measure's result across a map's or a list's elements, as {word}(curve.linearity), {word}(curve.current_budget) or {word}(cycles.cycles[1:].decision_time), each element's figure{}",
+                            if word == "each" {
+                                ", or a dict of figures, as each({\"low\": low.dc_gain, \"high\": high.dc_gain})"
+                            } else {
+                                ""
+                            }
+                        )
+                    },
                 );
                 None
             }
@@ -1066,6 +1100,14 @@ impl Checker<'_> {
                 file,
                 place,
                 format!("{label}: is_true holds every condition true, every(...), as one measurement naming the first that is false, not each a measurement of its own: {EXAMPLE}"),
+            );
+            return;
+        }
+        if expectation.sum {
+            self.error(
+                file,
+                place,
+                format!("{label}: is_true holds every condition true, every(...), not a sum of figures, sum(...): {EXAMPLE}"),
             );
             return;
         }
@@ -1152,9 +1194,45 @@ impl Checker<'_> {
 
     /// A bound of an expectation's limit, `expression`, in `scope`, where it
     /// checks: a quantity, of no statistic of Monte Carlo samples, as
-    /// Python's `expect` takes one; else none, each error a diagnostic.
+    /// Python's `expect` takes one; and of each key's own, `each(...)`, a
+    /// path of a measure's result across a collection, one, each element's
+    /// figure typed, whose keys the runner holds to the value's; else none,
+    /// each error a diagnostic.
     fn limit(&mut self, file: File, expression: &Expression, scope: &Scope) -> Option<Bound> {
-        let typed = self.checked(file, expression, scope)?;
+        if expression.each {
+            self.crossable.set(true);
+            self.crossings.borrow_mut().clear();
+        }
+        let typed = self.checked(file, expression, scope);
+        if expression.each {
+            self.crossable.set(false);
+            let crossings = std::mem::take(&mut *self.crossings.borrow_mut());
+            let mut paths: Vec<&String> = crossings.iter().collect();
+            paths.sort();
+            paths.dedup();
+            let place = at(&expression.place);
+            match paths.as_slice() {
+                [_] => {}
+                [] => {
+                    if typed.is_some() {
+                        self.error(file, place, crate::names::EACH_LIMIT);
+                    }
+                    return None;
+                }
+                _ => {
+                    self.error(
+                        file,
+                        place,
+                        format!(
+                            "a limit of each key's own reads one path across one collection, and this reads {}: each key's bound is named by its key, which two paths would each give",
+                            listed(&paths)
+                        ),
+                    );
+                    return None;
+                }
+            }
+        }
+        let typed = typed?;
         if let Some(at) = typed.estimates.values().next() {
             self.error(
                 file,
@@ -1374,6 +1452,7 @@ impl Checker<'_> {
             }
             PARAMETERS => return read(&self.schema.parameters),
             REQUIREMENTS => return read(&self.schema.requirements),
+            SCHEMATIC => return self.schematic(rest),
             PDK if test || spec_formula => {
                 if pool.message_by_name(PDK_MESSAGE).is_none() {
                     return Err(Some(format!(
@@ -1395,12 +1474,18 @@ impl Checker<'_> {
                     "a formula reads no {LAYOUT}: an expectation reads it in place, so that what a test reads of the layout, which a sweep draws for it, stands in the test"
                 )));
             }
+            LAYOUT if test && rest.first().map(String::as_str) == Some(COUPLING) => {
+                return self.coupling(path);
+            }
             LAYOUT | PROCESS if test || spec_formula => {
-                let names: Vec<&str> = FRAMEWORK
+                let mut names: Vec<&str> = FRAMEWORK
                     .iter()
                     .filter(|(name, _, _)| name.starts_with(&format!("{root}.")))
                     .map(|(name, _, _)| *name)
                     .collect();
+                if root == LAYOUT {
+                    names.push("layout().coupling");
+                }
                 return Err(Some(format!(
                     "the framework gives no {dotted}: of {root} it gives {}",
                     listed(&names)
@@ -1449,7 +1534,7 @@ impl Checker<'_> {
                     .to_string(),
             ));
         }
-        let mut words = vec![PARAMETERS, REQUIREMENTS, CONDITION];
+        let mut words = vec![PARAMETERS, REQUIREMENTS, CONDITION, SCHEMATIC];
         // The formulas of values that `scope` reads: those above a
         // formula, or every one of the file.
         let values: Vec<&str> = self.formulas.get(&file).map_or(Vec::new(), |facts| {
@@ -1502,6 +1587,80 @@ impl Checker<'_> {
             message.push_str(&format!(", and {whose}, {}", listed(&values)));
         }
         Err(Some(message))
+    }
+
+    /// What `rest` reads of the block's source schematic, `schematic()`, in
+    /// any expression, a bench's or a spec's, a hook's too: a MOSFET's
+    /// multiplier, a number, by the MOSFET's name, which the schema's
+    /// MOSFETs hold where it gives them (`Schema::with_mosfets`); else why
+    /// not, saying what it reads.
+    fn schematic(&self, rest: &[String]) -> Result<Named, Unresolved> {
+        let example = expression::example(SCHEMATIC);
+        let [field, key, attribute] = rest else {
+            return Err(Some(format!(
+                "{SCHEMATIC} reads the MOSFETs of the block's source schematic by their names, each its multiplier, a whole number, as {example}"
+            )));
+        };
+        if field != "mosfets" {
+            return Err(Some(format!(
+                "{SCHEMATIC} reads the MOSFETs of the block's source schematic, {SCHEMATIC}.mosfets, not its {field}, as {example}"
+            )));
+        }
+        let Some(name) = expression::key_of(key) else {
+            return Err(Some(format!(
+                "{SCHEMATIC}.mosfets is a map of the schematic's MOSFETs by their names, read by a name, a string, as {SCHEMATIC}.mosfets[\"M0\"]"
+            )));
+        };
+        if let Some(mosfets) = &self.schema.mosfets
+            && !mosfets.contains(name)
+        {
+            return Err(Some(if mosfets.is_empty() {
+                format!("the block's schematic has no MOSFET {name}: it has none")
+            } else {
+                format!(
+                    "the block's schematic has no MOSFET {name}: its MOSFETs are {}",
+                    listed(&mosfets.iter().collect::<Vec<_>>())
+                )
+            }));
+        }
+        if attribute != "multiplier" {
+            return Err(Some(format!(
+                "of a MOSFET of the block's schematic, {SCHEMATIC} reads its multiplier, a whole number, as {SCHEMATIC}.mosfets[{name:?}].multiplier, not its {attribute}"
+            )));
+        }
+        Ok(Named::figure("1".to_string(), true))
+    }
+
+    /// What `path` reads of the layout's coupling, `layout().coupling`, in a
+    /// spec's expectation: the capacitance in F that the extracted block's
+    /// wiring couples into a sensitive net of its source schematic, by the
+    /// net, a map of it by aggressor, which `each(...)`, `every(...)` and
+    /// `sum(...)` read across, an expression of it too, or one aggressor's;
+    /// else why not, saying what it reads. The runner holds the nets to the
+    /// block's, which its schematic declares.
+    fn coupling(&self, path: &[String]) -> Result<Named, Unresolved> {
+        const READS: &str = "layout().coupling is a map by the sensitive nets of the block's schematic, each a map by aggressor of the capacitance that the extracted block's wiring couples into the net, in F: read a net's across its aggressors, sum(abs(layout().coupling[\"ibias\"])), or one aggressor's, layout().coupling[\"ibias\"][\"outa\"]";
+        let net = |part: &String| expression::key_of(part).map(str::to_string);
+        match &path[1..] {
+            [_, victim] => {
+                let Some(victim) = net(victim) else {
+                    return Err(Some(READS.to_string()));
+                };
+                if !self.crossable.get() {
+                    return Err(Some(format!(
+                        "layout().coupling[{victim:?}] is a map by aggressor, read across in an expectation's value, sum(abs(layout().coupling[{victim:?}])), each(...) or every(...), or one aggressor's, layout().coupling[{victim:?}][\"outa\"]"
+                    )));
+                }
+                self.crossings
+                    .borrow_mut()
+                    .push(crate::expression::shown(path));
+                Ok(Named::figure("F".to_string(), false))
+            }
+            [_, victim, aggressor] if net(victim).is_some() && net(aggressor).is_some() => {
+                Ok(Named::figure("F".to_string(), false))
+            }
+            _ => Err(Some(READS.to_string())),
+        }
     }
 
     /// The unit of `rest` of the result of `name`, a test's measure, and
@@ -3053,19 +3212,12 @@ impl Checker<'_> {
     /// types in each that a condition states it in.
     fn sweeps(&mut self, spec: &Spec) {
         let file = File::Spec;
-        let products = spec
-            .formulas
-            .iter()
-            .filter_map(|bound| match &bound.value {
-                Some(formula::Value::Conditions(product)) => Some(product.axes.as_slice()),
-                _ => None,
-            })
-            .chain(spec.tests.iter().map(|test| test.conditions.as_slice()));
+        let products = crate::formulas::products(spec);
         // Each name's units, in the order that its sweeps state them, each
         // with where its sweep names the axis; and the names of a fault.
         let mut found: BTreeMap<String, Vec<(String, Option<At>)>> = BTreeMap::new();
         let mut faulty: BTreeSet<String> = BTreeSet::new();
-        for axis in products.flatten() {
+        for axis in products.into_iter().flatten() {
             let Some(axis::Kind::Sweep(sweep)) = &axis.kind else {
                 continue;
             };
@@ -3176,22 +3328,26 @@ impl Checker<'_> {
 
     fn test(&mut self, test: &Test, facts: &BenchFacts) {
         let file = File::Spec;
-        for condition in &test.conditions {
+        let written = test
+            .conditions
+            .iter()
+            .chain(test.added.iter().flat_map(|added| &added.axes));
+        for condition in written {
             self.axis(file, condition);
         }
         let expanded = self
             .formulas
             .get(&file)
-            .map(|facts| facts.formulas.conditions(&test.conditions));
+            .map(|facts| facts.formulas.conditions(&test.conditions, &test.added));
         if let Some(Err(Some((at, why)))) = &expanded {
             self.error(file, *at, why.clone());
         }
         // The axes of the block's own that its conditions sweep, each once,
         // where they expand; else none known, as a diagnostic says why.
         let (swept, values) = match expanded {
-            Some(Ok(axes)) => (
-                Some(self.swept_once(&test.name, &axes)),
-                swept_values(&axes),
+            Some(Ok(expanded)) => (
+                Some(self.swept_once(&test.name, &expanded)),
+                swept_values(&expanded.axes()),
             ),
             _ => (None, BTreeMap::new()),
         };
@@ -3264,6 +3420,18 @@ impl Checker<'_> {
                     );
                 }
                 self.crossed_value(file, "every", &expectation.value, &scope)
+            } else if expectation.sum {
+                // One measurement, of the figures' sum.
+                if label.contains("{}") {
+                    self.error(
+                        file,
+                        at(&expectation.place),
+                        format!(
+                            "{label}: sum(...)'s expectation is one measurement, of its figures' sum: a label without {{}}, as \"ibias_coupling\""
+                        ),
+                    );
+                }
+                self.crossed_value(file, "sum", &expectation.value, &scope)
             } else {
                 self.value(file, &expectation.value, &scope)
             };
@@ -3472,27 +3640,53 @@ impl Checker<'_> {
         }
     }
 
-    /// The axes of the block's own that `axes`, test `test`'s conditions,
-    /// expanded, sweep; each swept twice refused at its second sweep, as a
-    /// condition has one value of it, which conditions.py's `resolve` would
-    /// take the second's of.
-    fn swept_once(&mut self, test: &str, axes: &[crate::model::Axis]) -> BTreeSet<String> {
-        let mut swept = BTreeSet::new();
-        for found in axes {
-            if let Some(axis::Kind::Sweep(sweep)) = &found.kind
-                && !swept.insert(sweep.name.name.clone())
-            {
-                self.error(
-                    File::Spec,
-                    at(&sweep.name.place),
-                    format!(
-                        "test {test}'s conditions sweep {} twice, and a condition has one value of it: sweep it once",
-                        sweep.name.name
-                    ),
-                );
+    /// The axes of the block's own that every condition of `expanded`, test
+    /// `test`'s conditions, sweeps, of a sum those that each of its
+    /// products sweeps; each that a condition would sweep twice, in two
+    /// factors of a product, refused at its second sweep, as a condition
+    /// has one value of it, which conditions.py's `resolve` would take the
+    /// second's of.
+    fn swept_once(&mut self, test: &str, expanded: &Expanded) -> BTreeSet<String> {
+        let mut everywhere: Option<BTreeSet<String>> = None;
+        for product in &expanded.products {
+            // What every condition of the product sweeps, and what one may,
+            // whose second sweep in another factor is refused.
+            let mut swept = BTreeSet::new();
+            let mut any: BTreeSet<String> = BTreeSet::new();
+            for factor in product {
+                let (every, sweeps) = match factor {
+                    Factor::Axis(found) => (BTreeSet::new(), vec![found]),
+                    Factor::Sum(sum) => (self.swept_once(test, sum), sum.axes()),
+                };
+                let mut here = BTreeSet::new();
+                for found in sweeps {
+                    let Some(axis::Kind::Sweep(sweep)) = &found.kind else {
+                        continue;
+                    };
+                    let name = &sweep.name.name;
+                    if any.contains(name) {
+                        self.error(
+                            File::Spec,
+                            at(&sweep.name.place),
+                            format!(
+                                "test {test}'s conditions sweep {name} twice, and a condition has one value of it: sweep it once"
+                            ),
+                        );
+                    }
+                    if matches!(factor, Factor::Axis(_)) {
+                        swept.insert(name.clone());
+                    }
+                    here.insert(name.clone());
+                }
+                any.extend(here);
+                swept.extend(every);
             }
+            everywhere = Some(match everywhere {
+                None => swept,
+                Some(before) => before.intersection(&swept).cloned().collect(),
+            });
         }
-        swept
+        everywhere.unwrap_or_default()
     }
 
     /// That `measure` of `test`, of `instance`, reads no axis of the block's
@@ -3676,19 +3870,21 @@ fn table_reads(reads: &[AxisRead]) -> Vec<TableRead> {
 /// The values that `axes`, a test's conditions, expanded, sweep each axis
 /// of the block's own to, each in `1` where it is of that dimension, as a
 /// table's key reads it.
-fn swept_values(axes: &[crate::model::Axis]) -> BTreeMap<String, Vec<f64>> {
-    let mut values = BTreeMap::new();
+fn swept_values(axes: &[&crate::model::Axis]) -> BTreeMap<String, Vec<f64>> {
+    let mut values: BTreeMap<String, Vec<f64>> = BTreeMap::new();
     for found in axes {
         if let Some(axis::Kind::Sweep(sweep)) = &found.kind {
-            let numbers = sweep
-                .values
-                .iter()
-                .filter_map(|value| {
-                    let (value, unit) = expression::written_quantity(value).ok()?;
-                    quantity::convert(value, &unit, "1").ok()
-                })
-                .collect();
-            values.insert(sweep.name.name.clone(), numbers);
+            let numbers = sweep.values.iter().filter_map(|value| {
+                let (value, unit) = expression::written_quantity(value).ok()?;
+                quantity::convert(value, &unit, "1").ok()
+            });
+            // Of a sum, each product's values, each once.
+            let held = values.entry(sweep.name.name.clone()).or_default();
+            for number in numbers {
+                if !held.contains(&number) {
+                    held.push(number);
+                }
+            }
         }
     }
     values

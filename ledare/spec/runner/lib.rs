@@ -69,4 +69,4 @@ mod tests;
 pub use spec_fixtures::protocol;
 
 /// What a Python program of the framework's writes of a spec check's block.
-pub use spec_fixtures::BlockUnderTest;
+pub use spec_fixtures::{BlockUnderTest, Coupling};

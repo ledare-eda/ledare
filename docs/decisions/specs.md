@@ -2526,6 +2526,72 @@ as `ledare.Length`); a word for each kind of class,
 `resistor_class("poly_high")` (one word reads every field of the descriptor, as
 `p()` reads the parameters').
 
+**A bench's and a spec's expressions read the block's source schematic through
+the word `schematic()`, the circuit that its generator makes of the variant's
+parameters on the PDK, never the netlist extracted from its layout: a MOSFET by
+its device's name and its multiplier, a number,
+`schematic().mosfets["M3"].multiplier`, in any expression, a hook's too.** The
+mirror bank's outputs weigh 1, 1, 2 and 4 of its reference, each its
+transistor's multiplier over M0's, which its Python bench read from the circuit
+(`outputs(dut)`, !825) so that the bench restates none of what the schematic
+says; its bench passes each type each output's weight as
+`schematic().mosfets["M3"].multiplier / schematic().mosfets["M0"].multiplier`.
+The check's `dut` program writes the schematic's package into the block under
+test (`BlockUnderTest.schematic`), the one that `block_under_test` is given of a
+schematic and of a block extracted from its layout alike, as `outputs(dut)` read
+`dut.schematic or dut`, so the word reads the same before and after layout, and
+a sweep's variant its own; the runner reads it of that copy
+(`Messages.with_mosfets`), and the checker holds each name to its MOSFETs
+(`Schema::with_mosfets`), refusing at the read one that it lacks, another field,
+a MOSFET by a position, another kind of device and the word alone, each saying
+what the word reads. A hook reads it as any expression does, as the schematic is
+no simulated figure, and the hooks are given it (`_hooks.Hooks`). It reads what
+its first user needs, MOSFETs' multipliers, a whole number each, and another
+device's or field is added at the port that first needs it (the user's decision
+11). *Rejected:* the weights stated in the bench, `weights = [1, 1, 2, 4]` (a
+restatement of the circuit's ratios, which !825 moved out of the bench); the
+types reading the circuit themselves, each output's transistor and its drain's
+ammeter (a fixture that carries an extracted block's source schematic beside its
+netlist, the protocol's `Annotated`, and a role kind of a schematic's device,
+for what one word reads).
+
+**A spec's expressions read the layout's coupling into a sensitive net,
+`layout().coupling["ibias"]`, a map by aggressor of the capacitance in F that
+the extracted block's wiring couples into the net, as a Python spec's `coupling`
+gives it; and an expectation's value of the sum of several figures is `sum(...)`
+of one path across a collection, one measurement,
+`at_most(sum(abs(layout().coupling["ibias"])), r().max_ibias_coupling, label = "ibias_coupling")`.**
+The mirror bank's spec bounds the coupling into its bias input from every
+aggressor, its Python's `sum(abs(c) for c in self.coupling("ibias").values())`.
+The map is `Spec.coupling`'s, of each of the source schematic's sensitive nets,
+a bias port's too: a mirrored net's less what couples into its image, 0 of each
+aggressor before layout; the check's `dut` program writes it into the block
+under test (`BlockUnderTest.coupling`) as `Spec.coupling` computes it of the
+same block (`wiring_coupling`), and a sweep's variant carries it where its tests
+read it (`LayoutReads.coupling`), of its schematic or its extracted block, so
+that a schematic-only variant reads 0s and draws no layout for it. An
+expectation reads a net's map across its aggressors in `each(...)`, `every(...)`
+and `sum(...)`, as it reads a measure's map, by its keys sorted, or one
+aggressor's, `layout().coupling["ibias"]["outa"]`; the checker types each in F
+and refuses the map of nets read alone and a net's map read outside a value of
+several, and the runner refuses a net that isn't sensitive and an aggressor that
+couples nothing into it, naming those that are. `sum(...)` stands beside `each`
+and `every`: the value's expression of one path across a collection, read at
+each element as theirs is, and added in the collection's order, as a Python
+spec's `sum` adds a comprehension's floats, with CPython's compensation since
+3.12 (`builtin_sum`), so that the report holds the Python's figure to the bit;
+its label names no key, and it is refused where `each` and `every` are, of a
+dict, beside either, and of a statistic of Monte Carlo samples, an estimate,
+which it doesn't add, and the runner refuses it of a collection of none. The
+model holds the flag beside the value (`Expectation.sum`). *Rejected:* a figure
+of the framework's, the sum of a net's couplings' magnitudes,
+`layout().coupling_magnitude["ibias"]` (a figure shaped for one spec: the double
+tail weighs each aggressor's coupling by its swing); `sum` as a function of any
+expression (a reduction that only an expectation's value of several needs, which
+the checker types as theirs); a word of its own, `coupling("ibias")` (the
+coupling is the layout's, as its area is, which `layout()` reads, and which
+reaches a sweep's layout reads as the area does).
+
 **An exact length, a field of `ledare.Length`, reads as a quantity of length in
 nm, its whole nanometres as `units.length_nm` reads them, nm as stated and um
 times 1000 rounded half to even and refused off a whole nm, by the user's
@@ -2583,24 +2649,27 @@ gain and phase margin at its output's ends, its Python's
 map, a list or a range anywhere in a path, indexes and slices, `every`, and
 statistics per key, at the current DAC's, for its every code's current,
 `every(curve.current_budget)`, its linearity's spread and gradients by code,
-`each(3 * sigma(curves.linearity))`; at the mirror bank's port its outputs' step
-errors and settling, `each(step.outputs.absolute_error[0])`, and spans,
-`each(curve.outputs.low)`, read the same way, and at the comparators' their
-cycles after the first, `every(cycles.cycles[1:].reset_level)`. The model holds
-the value's expression and the `each` or `every` flag, or a dict's entries,
-`Binding`s, beside `each` and in place of the value (format.proto), which the
-printer writes as the call, a dict in its order; a path's parts hold a key as
-`[key]`, a position as `#n` and a range as `#a:b`, which no file writes
-(`index_part`, `slice_part`). The checker types the crossed path's element's
-figure (`schema::read_path`, `Crossed`) and the expression as an expectation's
-value of it, refusing: a path across a collection outside `each(...)` and
-`every(...)`, or of what no measure's result is, the block's parameters, its
-requirements, the condition and the PDK's descriptor; a path across two
-collections, and two paths across a collection in one value, each written whole;
-a slice of a map, a slice's step, a position of what is no list, a key of a
-list, a position that is no integer, a named list's element by its position; a
-value that reads across nothing; `every` of a dict, and `{}` in its label; a
-dict's key that is no name, twice, a dict of none, and figures of two
+`each(3 * sigma(curves.linearity))`; at the mirror bank's port its outputs'
+spans, `each(curve.outputs.low)`, and spreads,
+`each(3 * sigma(points.normalized_ratios))`, read the same way, its step's
+errors and settling a dict of the three outputs that the step doesn't step, and
+at the comparators' their cycles after the first,
+`every(cycles.cycles[1:].reset_level)`. The model holds the value's expression
+and the `each` or `every` flag, or a dict's entries, `Binding`s, beside `each`
+and in place of the value (format.proto), which the printer writes as the call,
+a dict in its order; a path's parts hold a key as `[key]`, a position as `#n`
+and a range as `#a:b`, which no file writes (`index_part`, `slice_part`). The
+checker types the crossed path's element's figure (`schema::read_path`,
+`Crossed`) and the expression as an expectation's value of it, refusing: a path
+across a collection outside `each(...)`, `every(...)` and `sum(...)` ("A spec's
+expressions read the layout's coupling into a sensitive net, ..."), or of what
+is neither a measure's result nor the layout's coupling into a net, the block's
+parameters, its requirements, the condition and the PDK's descriptor; a path
+across two collections, and two paths across a collection in one value, each
+written whole; a slice of a map, a slice's step, a position of what is no list,
+a key of a list, a position that is no integer, a named list's element by its
+position; a value that reads across nothing; `every` of a dict, and `{}` in its
+label; a dict's key that is no name, twice, a dict of none, and figures of two
 dimensions; and a model's entries without the flag or beside a value, or both
 flags. The runner finds the crossed collection of each sample's or case's result
 (`scope::crossing`), refusing samples whose keys differ and a position past a
@@ -2610,23 +2679,32 @@ one, through the expectation core's `Each`, `Every` and `Expectations`, as
 spec.py's `each` and `every` do, and keeps those recorded before one whose
 record raises, as of samples that spread by none, beside the test's error, as
 spec.py's `_all_recorded` appends each before it records the next, so that the
-report holds the Python's measurements and summaries. A limit of each key's own
-is the port's that first needs it (the mirror bank's ratios). *Rejected:* a loop
-of expectations (as "Values that the report names apart ..." rejects); an `each`
-of an expression of two paths across collections,
-`each(curve.outp - curve.outn)` read as each code's difference, or
-`each(errors[1:] + errors[:1])` (each path's keys would have to be aligned with
-the other's, a map's with a list's positions or a slice's with another slice's,
-which the expression doesn't say); a comprehension,
-`each({k: v.worst for k, v in m.items()})` (names bound inside an expression,
-which the format's names don't have, as "A statistic reads one figure of its
-population, ..." rejects); a `start` keyword (decision 12: the slice says which
-positions, and keeps them); `each` of a list of expressions written in the file,
-keyed by position (the figures' names are the keys, which the labels read); the
-map's order unstated (a protobuf map has none); a written dict's keys free text
-(a key names a measurement in its label, as a measure's name does); an
-expectation for each figure in its place (the Python spec's one requirement of
-many figures would be written once a figure, its limit too).
+report holds the Python's measurements and summaries. A limit of each key's own,
+which the mirror bank's ratios need, each output's centre its weight, is a bound
+of an `each(...)` expectation's limit written `each(...)` of a path of a
+measure's result across a collection,
+`within_relative(each(point.ratios), each(point.weights), r().max_ratio_error, label = "ratio_{}")`,
+as spec.py's `each` takes a mapping of one to each key: any of a limit's bounds,
+a tolerance's too, the model marking it (`Expression.each`), the checker typing
+it as the value's path (one path, of the value's dimension, a quantity), and the
+runner evaluating it key by key into the expectation core's `PerKey::Own`, which
+refuses keys other than the value's, as it refuses a Python mapping's; the
+reader refuses a dict or anything but one path in it, and the structure a bound
+so marked outside an `each(...)` expectation's limit. *Rejected:* a loop of
+expectations (as "Values that the report names apart ..." rejects); an `each` of
+an expression of two paths across collections, `each(curve.outp - curve.outn)`
+read as each code's difference, or `each(errors[1:] + errors[:1])` (each path's
+keys would have to be aligned with the other's, a map's with a list's positions
+or a slice's with another slice's, which the expression doesn't say); a
+comprehension, `each({k: v.worst for k, v in m.items()})` (names bound inside an
+expression, which the format's names don't have, as "A statistic reads one
+figure of its population, ..." rejects); a `start` keyword (decision 12: the
+slice says which positions, and keeps them); `each` of a list of expressions
+written in the file, keyed by position (the figures' names are the keys, which
+the labels read); the map's order unstated (a protobuf map has none); a written
+dict's keys free text (a key names a measurement in its label, as a measure's
+name does); an expectation for each figure in its place (the Python spec's one
+requirement of many figures would be written once a figure, its limit too).
 
 **A functional check, the Python's `expect_true`, is
 `is_true(value, label = ..., doc = ...)`: its value a bool of a measure's
@@ -2774,6 +2852,41 @@ met it); a read of a mixed axis typed in its concrete unit, `W/W` of `dB` and
 types, as one times `W`, means nothing); a level of a ratio alone read in `dB`
 (as `to(..., "V/V")` and `to(..., "W/W")` would both read, its dimension would
 be each read's choice).
+
+**A test's conditions, and a formula's of conditions, are a sum of products of
+axes,
+`corners("tt") * temperatures(-40, 27, 125) + corners("ff", "fs") * temperatures(-40)`,
+as conditions.py's `+` joins two sets: each product's conditions after those of
+the products before it, the cap applied and the conditions that it makes one
+made one across the whole sum, as `resolve` does; and a product that names a
+formula of a sum multiplies it as one factor, each of its conditions before the
+sum with each of the sum's, in their order, as conditions.py's `*` does.** The
+mirror bank's matching samples tt at three temperatures and ff and fs at -40 C,
+its Python's `_MATCHING_CONDITIONS`, a union that no product writes; it is built
+at that first need. The reader takes `+` of products at the top of a test's
+`conditions` and of a formula of conditions, and refuses a sum written inside a
+product, `a * (b + c)`, whose model would need a factor of another kind: bound
+to a formula, `x = b + c`, and multiplied by its name, it means the same. The
+model holds the first product as it did and the products that the sum adds after
+it, each of axes alone (`Test.added`, `Conditions.added`); the printer writes
+`+` between the products, broken before a `+` where a line doesn't hold them;
+and the structure refuses an added product that is empty or adds its own, and a
+sum whose first product is empty. A formula of a sum expands to a factor of its
+own wherever a product names it (`Expanded`, `Factor::Sum`), which the runner
+expands in conditions.py's order, so that `supplies(0.9, 1.0) * matching` is,
+for each supply, matching's conditions in their order, and
+`matching * supplies(0.9, 1.0)` each of matching's with each supply; a formula
+of one product stands as its axes, as it did. The checker holds an axis of the
+block's own to every condition: a test sweeps it where each of its products
+does, a table's keys are the values that any of them sweeps it to, and a
+condition that would sweep it twice, in two factors of a product, is refused at
+the second sweep; the count of axes is the whole sum's (`MOST_AXES`).
+*Rejected:* splitting the Python test in two, tt's and the fast corners' (the
+port would rename records, the reports' tests and their tables); widening the
+matching to a product, `corners("tt", "ff", "fs") * temperatures(-40, 27, 125)`
+(400 more Monte Carlo samples a check); a sum at a test's conditions alone (a
+formula of conditions is a value of the same kind, which refusing a sum would
+make an arbitrary edge, and a formula's sum costs one factor of a second kind).
 
 **A table of cases chosen by an axis of the block's own is a formula,
 `outp_level = {0: lowest, 1: middle, 2: highest}[condition()["output_case"]]`,
@@ -3449,22 +3562,26 @@ advance of the one before, from its results and its state, by another fresh
 instance, at the plan's condition, until an advance ends it, as the runner
 advances it, and its result is extracted from its last stage's results and its
 end's state, so that a script finds a search's result at one condition as a
-check finds it at each. So a block's bench tests and its scripts measure the
-fixtures that its spec checks, at a finer step or with another integration, as
-the current DAC's bench tests and its characterization do (blocks/current_dac),
-rather than a description of the testbench in Python that could drift from the
-bench's. *Rejected:* a testbench built in Python beside the bench's (a Python
-bench's, which a port removes, and a second description of each fixture); a
-bench and spec of the script's own (each fixture's drawing copied); instances of
-the bench's own that only a script reads (a bench holds what its spec checks);
-the type's program run through the harness on the calls
-(`measurements/harness.py`, which runs a type on a fixture of its own, a process
-for each file of calls, where the class answers in process as a sweep answers
-it); the calls merged and simulated as a round (a script varies one call, which
-shares no session with another, and a test reads one call's result without the
-spec's expectations); a search's call refused, its advances left to the runner
-(`run`, which runs every condition of a test, where a script measures one, and
-reads its figures through the spec's expectations).
+check finds it at each. `call` picks a test's one call at the nominal corner and
+temperature, a supply's scale, a sample and the block's own axes,
+`parameters_of` and `with_parameters` read and change its parameters, and
+`measured` gives its result or raises its error, which the current DAC's bench
+tests used first and the mirror bank's since. So a block's bench tests and its
+scripts measure the fixtures that its spec checks, at a finer step or with
+another integration, as the current DAC's bench tests and its characterization
+do (blocks/current_dac), rather than a description of the testbench in Python
+that could drift from the bench's. *Rejected:* a testbench built in Python
+beside the bench's (a Python bench's, which a port removes, and a second
+description of each fixture); a bench and spec of the script's own (each
+fixture's drawing copied); instances of the bench's own that only a script reads
+(a bench holds what its spec checks); the type's program run through the harness
+on the calls (`measurements/harness.py`, which runs a type on a fixture of its
+own, a process for each file of calls, where the class answers in process as a
+sweep answers it); the calls merged and simulated as a round (a script varies
+one call, which shares no session with another, and a test reads one call's
+result without the spec's expectations); a search's call refused, its advances
+left to the runner (`run`, which runs every condition of a test, where a script
+measures one, and reads its figures through the spec's expectations).
 
 ## A spec's class
 
