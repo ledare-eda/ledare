@@ -1,5 +1,5 @@
 """Ledare's lowering on the procedural double tail's graph
-(blocks/double_tail/double_tail_procedural.stk.star, the block
+(blocks/double_tail/double_tail.stk.star, the block
 `double_tail_procedural`'s layout): the lowering draws the graph that the
 host writes the same whatever its objects are called, the graph read from
 the host's `Expanded` (graph_messages.py's `graph_of_message`) and lowered

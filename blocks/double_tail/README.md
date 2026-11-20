@@ -40,11 +40,11 @@ as they turn off (see [Dummy switches](#dummy-switches)).
   (`place_double_tail`), are routed from three
   [routing pictures](../../docs/pictures.md), and with the dummy switches from
   three of their own (see [Layout](#layout)).
-- `double_tail_procedural.stk.star`: the construction that the pictures were
-  drawn from, of the same routing on the same rows, at the gaps that it needs,
-  as a procedural layout, the example of routes that depend on the parameters:
-  the layout of a block of its own, `double_tail_procedural`, beside the double
-  tail (see [The procedural layout](#the-procedural-layout)).
+- `double_tail.stk.star`: the construction that the pictures were drawn from, of
+  the same routing on the same rows, at the gaps that it needs, as a procedural
+  layout, the example of routes that depend on the parameters: the layout of a
+  block of its own, `double_tail_procedural`, beside the double tail (see
+  [The procedural layout](#the-procedural-layout)).
 - `double_tail_spec.py`: the requirements (see below).
 - `double_tail_inspection.py`: reports of either layout's route pairs, the
   pictures' or the procedural layout's (`--layout=procedural`), each against its
@@ -595,14 +595,14 @@ the layout derives, by 16.3 aF (0.67).
 
 ### The procedural layout
 
-`double_tail_procedural.stk.star`, the layout of the block
-`double_tail_procedural`, routes the same rows, at the gaps that its own routing
-needs (above), as a procedural layout (docs/procedural_layouts.md): a Starlark
-script, which the framework's actions draw with no Python of the block's, with
-collectors, accesses, images and orders. It was the authored construction,
-`route_authored` in `double_tail_authored_layout.py`, with the authored routing
-API (`ledare.layout.routing`: `Design`), which the double tail's layout drew
-where its parameters chose it (`routing: AUTHORED`), as the variant
+`double_tail.stk.star`, the layout of the block `double_tail_procedural`, routes
+the same rows, at the gaps that its own routing needs (above), as a procedural
+layout (docs/procedural_layouts.md): a Starlark script, which the framework's
+actions draw with no Python of the block's, with collectors, accesses, images
+and orders. It was the authored construction, `route_authored` in
+`double_tail_authored_layout.py`, with the authored routing API
+(`ledare.layout.routing`: `Design`), which the double tail's layout drew where
+its parameters chose it (`routing: AUTHORED`), as the variant
 `double_tail_authored` did, until its port made it a block of its own, its cells
 the same, byte for byte, and `routing` went from the parameters
 (proposals/procedural_layouts.md, step 6b; decisions/blocks.md, "The double

@@ -33,7 +33,7 @@ chains follow from the parameters
   chains, the parameter files' two units above the output and one below and
   `voltage_divider_units2_2`'s two and two. The ports' pins are m3, which a
   parent's `connect` joins. See [Layout](#layout).
-- `voltage_divider_procedural.stk.star`: the layout of a block of its own,
+- `voltage_divider.stk.star`: the layout of a block of its own,
   `voltage_divider_procedural`, over this block's schematic, spec and
   parameters' message, whose files its BUILD names rather than copies, with its
   variant `voltage_divider_units2_2_procedural`, whose whole suites check it at

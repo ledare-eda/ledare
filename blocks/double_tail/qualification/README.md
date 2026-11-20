@@ -5,7 +5,7 @@ routing needs: `double_tail_layout`, in `double_tail_layout.py`, routed from the
 block's three routing pictures, which is the block's layout, and the
 construction that the pictures were drawn from, kept beside them as the example
 of routes that depend on the parameters: a procedural layout,
-`double_tail_procedural.stk.star`, the layout of a block of its own,
+`double_tail.stk.star`, the layout of a block of its own,
 `double_tail_procedural` (see the block's [README](../README.md#layout)). These
 records were made of it as the authored construction in Python,
 `double_tail_authored_layout.py`, which the double tail's layout drew where its

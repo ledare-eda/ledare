@@ -227,7 +227,7 @@ py_test(
     ],
 )
 
-# The divider's procedural layout (voltage_divider_procedural.stk.star),
+# The divider's procedural layout (voltage_divider.stk.star),
 # a block of its own over the divider's schematic, spec and parameters'
 # message, their files named here, not copied, as the low-offset OTA names
 # the OTA's (proposals/procedural_layouts.md, step 5b): its units in the
@@ -245,7 +245,7 @@ ledare_block(
     name = "voltage_divider_procedural",
     guideline_declines = _SIZES["R0/R1/R2"],
     known_violations = _MATCHING["voltage_divider_procedural"],
-    layout = "voltage_divider_procedural.stk.star",
+    layout = "voltage_divider.stk.star",
     # Its routes keep no single cuts on either PDK, and the divider's
     # parameter files state none, as its diagram states its own.
     parameters_files = _PARAMETERS_FILES,
@@ -284,13 +284,13 @@ ledare_variant(
 # ledare/layout/procedural/script_layout.py): the script, the descriptor
 # set by which the host reads its parameters, and the host.
 _SCRIPT_ARGUMENTS = [
-    "--script=$(rlocationpath voltage_divider_procedural.stk.star)",
+    "--script=$(rlocationpath voltage_divider.stk.star)",
     "--descriptors=$(rlocationpath :voltage_divider_procedural_parameters_descriptors)",
     "--host=$(rlocationpath //ledare/layout/procedural:script_layout)",
 ]
 
 _SCRIPT_DATA = [
-    "voltage_divider_procedural.stk.star",
+    "voltage_divider.stk.star",
     ":voltage_divider_procedural_parameters_descriptors",
     "//ledare/layout/procedural:script_layout",
 ]

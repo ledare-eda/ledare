@@ -25,11 +25,11 @@ block of its own, `voltage_divider_procedural`, drawn from the script
 ([The ports in detail](#the-ports-in-detail), As built (5b)); the double tail's
 authored construction prepared for its port, its orders from the top down and
 its outputs' gates a bundle of each net's (6a), and its port, the block
-`double_tail_procedural`, whose layout is the script
-`double_tail_procedural.stk.star`, its cells the variant's byte for byte, the
-`routing` parameter gone ([As built (6b)](#as-built-6b)); and Ledare's tests off
-`Design` ([Ledare's tests](#ledares-tests), As built (7)); and `Design` deleted,
-what the pictures' expansion uses of it their package's private builder,
+`double_tail_procedural`, whose layout is the script `double_tail.stk.star`, its
+cells the variant's byte for byte, the `routing` parameter gone
+([As built (6b)](#as-built-6b)); and Ledare's tests off `Design`
+([Ledare's tests](#ledares-tests), As built (7)); and `Design` deleted, what the
+pictures' expansion uses of it their package's private builder,
 `pictures/_design.py`, and the ports' Python and parity tests gone
 ([As built (8)](#as-built-8)). What a layout draws directly stays Python's; the
 user's direction is that passives and composition go into the IR, through
@@ -126,7 +126,7 @@ them, and state the routing on them, as a schematic script declares its module.
 The voltage divider's, its units on one row of resistors:
 
 ```python
-# blocks/voltage_divider/voltage_divider_procedural.stk.star
+# blocks/voltage_divider/voltage_divider.stk.star
 """The voltage divider's procedural layout: its unit resistors in one row of
 resistors, `chain`, in the order of the chain, each turned over or not so
 that it meets the next at the end they share, where a straight wire joins
@@ -547,7 +547,7 @@ IR item that they write is graph.proto's, as `Design` writes it today:
 the bottom up in the Python (`"bottom_to_top"`) run from the top down here
 (`above`, its items reversed), which step 6a makes of the Python first
 ([The ports in detail](#the-ports-in-detail)). The double tail's procedural
-layout, `blocks/double_tail/double_tail_procedural.stk.star`, the block
+layout, `blocks/double_tail/double_tail.stk.star`, the block
 `double_tail_procedural`'s since step 6b, has these excerpts as they stand here,
 and the rest of the construction between them, which its parity test held to the
 Python's graph, byte for byte, at the block's sizes on each PDK with the dummy
@@ -627,7 +627,7 @@ holds a value. Then:
   writes a variant's rows' declarations as Python's API writes them, ..."). The
   host makes each declaration by the rows' crate's own parsers and checks, as
   Stick's expansion does, with its source, the script's file and the line of its
-  word's call (`double_tail_procedural.stk.star:12`), places the rows by
+  word's call (`double_tail.stk.star:12`), places the rows by
   `rows::messages::place` on the request that it derives
   ([The placement](#the-placement)), checks their pairs against the schematic's,
   and gives the placed rows.
@@ -1081,12 +1081,12 @@ host's outputs, as `name_<pdk>_stick` shows Stick's steps'.
   of no neighbours.
 - **The lowering's conflicts,** in the drawing step, each name of the script's
   in a conflict followed by its place,
-  `fn_input.collect.via2 (double_tail_procedural.stk.star:28:17)`, and after the
-  notes each place's line, what it is, and its callers, as `located` does for a
-  diagram (decisions/authored_routing.md, "What fails in a diagram is reported
-  at the diagram's places, ..."). The lowering's other failures, unproven,
-  unanchored or at a work limit, keep its own words, as for a diagram, and
-  `finish`'s are of nets and shapes.
+  `fn_input.collect.via2 (double_tail.stk.star:28:17)`, and after the notes each
+  place's line, what it is, and its callers, as `located` does for a diagram
+  (decisions/authored_routing.md, "What fails in a diagram is reported at the
+  diagram's places, ..."). The lowering's other failures, unproven, unanchored
+  or at a work limit, keep its own words, as for a diagram, and `finish`'s are
+  of nets and shapes.
 - **A difference between the host's rows and the drawing step's,** which share
   one implementation after step 2, is a fault of Ledare's, and the drawing step
   says so: "the rows that the host placed differ from those placed again".
@@ -1749,12 +1749,12 @@ outputs hold no reading but the rows' declarations.
   file, `voltage_divider.schi.star`, whose generated module the two blocks
   share, as the low-offset OTA names the OTA's `ota.schi`, and its variant
   `voltage_divider_units2_2_procedural`; their layout is
-  `voltage_divider_procedural.stk.star`; `routing` goes from the parameters'
-  message, with `draw_authored`. `voltage_divider_authored_layout.py` moves to
-  the block's test code (`testonly`), where its parity test holds the script's
-  graph to it until step 8. Where stick_blocks.md's port of the divider came
-  first and split the block, with the authored construction on `layout_py`, 5b
-  makes that block's layout the script, and takes the name above.
+  `voltage_divider.stk.star`; `routing` goes from the parameters' message, with
+  `draw_authored`. `voltage_divider_authored_layout.py` moves to the block's
+  test code (`testonly`), where its parity test holds the script's graph to it
+  until step 8. Where stick_blocks.md's port of the divider came first and split
+  the block, with the authored construction on `layout_py`, 5b makes that
+  block's layout the script, and takes the name above.
 
 As built (5b):
 
@@ -1804,11 +1804,11 @@ As built (5b):
   positions, every field but the nodes the same, which may move a tie of the
   solve; its MR says whether a golden moved, and why, before the port.
 - **6b, the port.** `double_tail_procedural`, a block of its own whose layout is
-  `double_tail_procedural.stk.star`, with the double tail's generator, as the
-  low-offset OTA has the OTA's; `routing` goes, with `draw_authored`. The Python
-  moves to the block's test code, where the parity test holds the script's graph
-  to it until step 8. As for the divider, a split that stick_blocks.md's port
-  made first is kept, its block's layout made the script.
+  `double_tail.stk.star`, with the double tail's generator, as the low-offset
+  OTA has the OTA's; `routing` goes, with `draw_authored`. The Python moves to
+  the block's test code, where the parity test holds the script's graph to it
+  until step 8. As for the divider, a split that stick_blocks.md's port made
+  first is kept, its block's layout made the script.
 - **The tests:** `double_tail_authored_layout_test` reads the rows from the
   cells that the actions drew and the graph from the host's `Expanded`;
   framework_tests' `double_tail_authored_test` reverses the names of the host's
@@ -1906,16 +1906,15 @@ byte. The two tests take the names of the new block at 6b.
 - **The size variants' golden keeps its 22 drawn entries byte for byte; its 20
   failures name the script's places:** the 12 conflicts in the same words, each
   thing's name followed by its place and the script's lines after them; the 4
-  rows' errors in the same words at the row's word,
-  `double_tail_procedural.stk.star`, where the Python's named
-  `double_tail_layout.py`; and the 4 of the precharge's clk gates, which the
-  Python refused as "clk_precharge: expected one contact", refused by the
-  script's `fail` in its words, with the count that the rows place ("... but the
-  rows place 2"). golden.py's `failed` keeps a script's row's source,
-  `x.stk.star:35`, which has no column, without its line, as it keeps a place of
-  a line and a column, so that a comment above the rows changes no golden; every
-  layout action, whose program it is, reran once, drawing the same, and no other
-  golden changed.
+  rows' errors in the same words at the row's word, `double_tail.stk.star`,
+  where the Python's named `double_tail_layout.py`; and the 4 of the precharge's
+  clk gates, which the Python refused as "clk_precharge: expected one contact",
+  refused by the script's `fail` in its words, with the count that the rows
+  place ("... but the rows place 2"). golden.py's `failed` keeps a script's
+  row's source, `x.stk.star:35`, which has no column, without its line, as it
+  keeps a place of a line and a column, so that a comment above the rows changes
+  no golden; every layout action, whose program it is, reran once, drawing the
+  same, and no other golden changed.
 - **The inspection's `--layout=procedural`** draws the block's script through
   `ScriptLayout.drawn`, at the block's parameters, given the script, the
   descriptor set and the host by its BUILD.
@@ -2045,14 +2044,14 @@ the pictures.
 ### As built (9a)
 
 - **The names:** the five blocks' schematic scripts, `cdac.schi.star` and the
-  others, the two procedural layouts, `double_tail_procedural.stk.star` and
-  `voltage_divider_procedural.stk.star`, the fixture blocks' scripts
-  (`ledare/tests/`; `drawn_layout.star` became `drawn.stk.star`, its block's
-  name), and the hosts' fixtures, `fixtures/*.schi.star` and
-  `fixtures/*.stk.star`, and Stick's comparisons' scripts, moved with `git mv`.
-  The tests' own names of a script that no file holds follow their host,
-  `test.schi.star` and `test.stk.star`, but for the shared host's,
-  `procedural_host`'s, which runs either dialect and keeps `test.star`.
+  others, the two procedural layouts, `double_tail.stk.star` and
+  `voltage_divider.stk.star`, the fixture blocks' scripts (`ledare/tests/`;
+  `drawn_layout.star` became `drawn.stk.star`, its block's name), and the hosts'
+  fixtures, `fixtures/*.schi.star` and `fixtures/*.stk.star`, and Stick's
+  comparisons' scripts, moved with `git mv`. The tests' own names of a script
+  that no file holds follow their host, `test.schi.star` and `test.stk.star`,
+  but for the shared host's, `procedural_host`'s, which runs either dialect and
+  keeps `test.star`.
 - **The build:** script.bzl's kinds are `.schi` and `.schi.star`, and
   `ledare_block`'s `layout` takes `.stk` or `.stk.star`; each refuses a bare
   `.star`, saying that a script names its dialect, and the other dialect's

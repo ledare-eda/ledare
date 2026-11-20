@@ -6,7 +6,7 @@ below the ground's tap row, the input pair with its tail M0 between its
 halves, and the precharge switches. The construction that the pictures
 were drawn from routes the same rows in a block of its own,
 `double_tail_procedural`, whose layout is a procedural layout,
-double_tail_procedural.stk.star: the example of routes that depend on
+double_tail.stk.star: the example of routes that depend on
 the parameters (decisions/blocks.md, "The double tail's procedural layout
 is a block of its own, ...").
 

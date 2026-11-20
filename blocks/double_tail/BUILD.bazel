@@ -665,7 +665,7 @@ _PROCEDURAL_FAR_SOURCES = {
 # The double tail's construction as a procedural layout, a block of its own
 # beside the double tail, whose pictures were drawn from it: the example of
 # routes that depend on the parameters, its layout a script,
-# double_tail_procedural.stk.star, which the framework's actions draw
+# double_tail.stk.star, which the framework's actions draw
 # with no Python of the block's (docs/procedural_layouts.md;
 # decisions/blocks.md, "The double tail's procedural layout is a block of
 # its own, ..."). Its schematic, spec, parameters' message and parameter
@@ -703,7 +703,7 @@ ledare_block(
         }
         for pdk in _SHORTFALLS
     },
-    layout = "double_tail_procedural.stk.star",
+    layout = "double_tail.stk.star",
     layout_golden = "golden/double_tail_procedural_layout_golden.txtpb",
     parameters = {
         pdk: {"single_cuts": _PROCEDURAL_SINGLE_CUTS[pdk]}
@@ -736,7 +736,7 @@ ledare_block(
 # (ledare/layout/procedural/script_layout.py).
 filegroup(
     name = "double_tail_procedural_script",
-    srcs = ["double_tail_procedural.stk.star"],
+    srcs = ["double_tail.stk.star"],
     visibility = ["//framework_tests:__pkg__"],
 )
 
@@ -744,13 +744,13 @@ filegroup(
 # process through `ScriptLayout`: the script, the descriptor set of the
 # block's code's protos and the host, by their rlocation paths.
 _SCRIPT_ARGUMENTS = [
-    "--script=$(rlocationpath double_tail_procedural.stk.star)",
+    "--script=$(rlocationpath double_tail.stk.star)",
     "--descriptors=$(rlocationpath :double_tail_procedural_parameters_descriptors)",
     "--host=$(rlocationpath //ledare/layout/procedural:script_layout)",
 ]
 
 _SCRIPT_DATA = [
-    "double_tail_procedural.stk.star",
+    "double_tail.stk.star",
     ":double_tail_procedural_parameters_descriptors",
     "//ledare/layout/procedural:script_layout",
 ]
