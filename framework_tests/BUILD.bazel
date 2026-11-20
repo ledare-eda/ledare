@@ -1975,16 +1975,10 @@ _STICK_VARIANT_FILES = {
 }
 
 # The variants in which a diagram fails, each with the one diagnostic that
-# the test holds it to, so that no other failure hides behind it.
-_STICK_FAILURES = {
-    # Its `require(gf180, ...)`: the diagram is of the gf180mcuD picture only.
-    # The block's sky130A picture is another construction, two frames (the
-    # core, with the second stage in its rows, and the compensation) where
-    # gf180mcuD's are three, and a frame can't take `when`
-    # (proposals/done/stick.md, "Open questions", "Frames per variant"), so
-    # one diagram can't hold both until it can.
-    ("miller_ota", "sky130A"): "this `require` fails, where pdk() = \"sky130A\": this document is the gf180mcuD picture only",
-}
+# the test holds it to, so that no other failure hides behind it. None
+# fails since the Miller OTA's diagram holds sky130A's construction too, its
+# frames per variant (stick_format.md, "Entries and conditions").
+_STICK_FAILURES = {}
 
 # That each reads, prints back to itself byte for byte, and passes every
 # check in each declared variant of its block, which it resolves as
@@ -2300,7 +2294,6 @@ _STICK_CHECKED = {
     (block, pdk): [v for (b, v, p) in _STICK_DECLARATIONS if b == block and p == pdk]
     for block, (_, pdks) in _STICK_DIAGRAMS.items()
     for pdk in pdks
-    if (block, pdk) != ("miller_ota", "sky130A")
 }
 
 # Each block's variants on each PDK drawn once by the harness, checked

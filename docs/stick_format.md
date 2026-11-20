@@ -470,9 +470,19 @@ so it stands there once.
   without meaning. A long one is a `"""` block of prose (see
   [Formatting](#formatting)). It must be written on `least_spaces`,
   `allow_unrelated_conductors`, `leave_open` and `require`.
-- These take `when` and `why`: `column`, `row`, `resistors`, `capacitors`,
-  `rail`, `track`, `wire`, `strap`, and every statement. `left_end`,
-  `right_end`, joins, frames and the layout take neither.
+- These take `when` and `why`: `frame`, `column`, `row`, `resistors`,
+  `capacitors`, `rail`, `track`, `wire`, `strap`, and every statement.
+  `left_end`, `right_end`, joins and the layout take neither.
+- A frame that doesn't exist takes every entry of its lists with it, which don't
+  exist either, whatever their own `when`, so their formulas aren't evaluated
+  there. The frames that exist stand left to right in the order of `frames`, and
+  two of them are neighbours where no frame between them exists: a gap statement
+  between them, and a column after the left one's `right_end` entries, stand
+  between them. A frame per variant is written so, and a frame of other rows in
+  some variants is an alternative of its label
+  (`core := frame(..., when = gf180)` and
+  `core := frame(..., when = not gf180)`), which the statements that name it
+  name in either.
 - A list of entries is a literal list, never a formula: an entry comes and goes
   with `when`, and a wire whose joins differ by variant is written as two wires,
   each with its `when`.
@@ -525,7 +535,9 @@ frame(
 ```
 
 A frame is rows and columns that stand together. A layout of one frame is
-`layout(frames = [frame(...)], ...)`.
+`layout(frames = [frame(...)], ...)`. A frame takes `when` and `why` too (see
+[Entries and conditions](#entries-and-conditions)): the frames of a variant are
+those that exist in it.
 
 The frames stand left to right, in the order of `frames`. How far apart two
 neighbours stand is the lowering's choice unless a gap statement says (see
@@ -741,7 +753,7 @@ height.
 ```
 rail(
     net: Net,
-    *joins: Ref<Column> | Via | contacts(Of, Net),
+    *joins: Ref<Column> | Via | contacts(Of, Net) | gate(Of, Net),
     contact_rows: F<Int>? = 1,
     width: F<Int>? = None,          # None: the PDK's
     ring: Ref<Rail>? = None,
@@ -782,12 +794,15 @@ Its joins:
   such a column is a `strap`.)
 - `contacts(row, net)`: every such contact of that row is strapped on metal 1 to
   the rail. The row is the nearest row above or below; tracks may lie between.
+- `gate(row, net)`: every such gate strap of that row is strapped on metal 1 to
+  the rail, as its contacts are: the row's dummies' gates tied to a supply's
+  tap, as sky130A's Miller OTA ties its input pair's to the well tap above it.
 
-The order of a rail's joins says nothing about where they stand: `contacts`
-joins are written first, then columns in the order of `columns`. Where along the
-rail a column lands is the lowering's choice, within what `columns` says. `cuts`
-on the rail says it of its joins with columns, as on a wire. A rail may have no
-joins.
+The order of a rail's joins says nothing about where they stand: `contacts` and
+`gate` joins are written first, then columns in the order of `columns`. Where
+along the rail a column lands is the lowering's choice, within what `columns`
+says. `cuts` on the rail says it of its joins with columns, as on a wire. A rail
+may have no joins.
 
 #### Tracks
 

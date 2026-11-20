@@ -42,6 +42,15 @@ enum_number_unknown.stk:1:53: `p().crossing` is 7, which `ledare.stick_test.Stic
 layer = {"four_tracks": "m4", "three_levels": "m3"}[p().crossing]
                                                     ^^^^^^^^^^^^
 
+== frames_that_do_not_exist.stk
+evaluates on gf180mcuD:
+  gf180 = True, computed
+  21:47 100 // p().count = 50, computed
+fails on sky130A, where its switches are gf180 False
+frames_that_do_not_exist.stk:11:44: `//` by zero: 100 // 0 (in sky130A)
+                top := rail("vss", width = 100 // (p().count - 2)),
+                                           ^^^^^^^^^^^^^^^^^^^^^^
+
 == lengths_that_fail.stk
 fails on gf180mcuD
 fails on sky130A

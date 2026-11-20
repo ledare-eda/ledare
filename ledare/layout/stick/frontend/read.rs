@@ -880,7 +880,7 @@ impl<'t> Reader<'t> {
                 ("straps", false),
                 ("symmetry", false),
             ],
-            false,
+            true,
         );
         let (label, call, word) = self.definition(expr, &["frame"], "`frames`")?;
         let label = self.label(label, Kind::Frame);
@@ -891,6 +891,7 @@ impl<'t> Reader<'t> {
         let rows = self.each(args.keyword("rows"), "`rows`", |r, e| r.rows_entry(e));
         let straps = self.each(args.keyword("straps"), "`straps`", |r, e| r.strap(e));
         let symmetry = self.each(args.keyword("symmetry"), "`symmetry`", |r, e| r.symmetry(e));
+        let entry = self.entry(&args);
         Some(Labelled {
             label,
             thing: Frame {
@@ -898,6 +899,7 @@ impl<'t> Reader<'t> {
                 rows,
                 straps,
                 symmetry,
+                entry,
                 range: args.range,
             },
             range: span(expr.range()),
@@ -1234,12 +1236,17 @@ impl<'t> Reader<'t> {
             );
         }
         self.no_part(expr, "a rail")?;
-        let (label, call, word) = self.definition(expr, &["via", "contacts"], "a rail's joins")?;
+        let (label, call, word) =
+            self.definition(expr, &["via", "contacts", "gate"], "a rail's joins")?;
         match word {
             "via" => Some(match self.via(label, call, span(expr.range()))? {
                 Ok(via) => RailJoin::Via(via),
                 Err(column) => RailJoin::Column(column),
             }),
+            "gate" => {
+                self.unlabelled(&label, word);
+                Some(RailJoin::Gate(self.gate(call)?))
+            }
             _ => {
                 self.unlabelled(&label, word);
                 let (of, net, cuts, range) = self.contacts_args(call)?;

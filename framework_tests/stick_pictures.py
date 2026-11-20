@@ -861,17 +861,26 @@ EXPECTED: tuple[Difference, ...] = (
         picture=(r"states single_cuts at via of vss m1-m2 by chain\.rail",),
     ),
     Difference(
-        "vss's strap to ground2 lands on ground too",
-        "The picture's m2 strap of vss to ground2 starts at vss_right's "
-        "landing on the ground rail's end, where the diagram's, "
-        '`strap("vss", ground, vss_right, ground2, layer = "m2")`, lands on '
+        "vss's strap to the next frame's rail lands on ground too",
+        "The picture's strap of vss to the next frame's rail, ground2's on "
+        "m2 on gf180mcuD and RZ's tap's on m4 on sky130A, starts at "
+        "vss_right's landing on the ground rail's end, where the diagram's, "
+        '`strap("vss", ground, vss_right, ground2, layer = "m2")` and '
+        '`strap("vss", ground, vss_right, ground3, layer = "m4")`, lands on '
         "the ground rail too, by a via of its own beside the column's, as "
-        "it lists the two rails that level the core's frame with the "
-        "second's (proposals/stick_blocks.md, step 2f: the strap without "
-        "vss_right left the proof finding vss's m1 unjoined, and lists both "
-        "rails since).",
-        ("miller_ota on gf180mcuD",),
-        diagram=(r"net via of vss m1-m2 by ground\.rail",),
+        "it lists the two rails that level the core's frame with the next "
+        "(proposals/stick_blocks.md, step 2f: the strap without vss_right "
+        "left the proof finding vss's m1 unjoined, and lists both rails "
+        "since). A strap that lists a rail of each frame is what holds two "
+        "frames' rails level in a diagram (stick_format.md, \"The layout and "
+        'its frames"), as `place_frames(align=...)` held them in the '
+        "picture's layout.",
+        ("miller_ota on gf180mcuD", "miller_ota on sky130A"),
+        picture=(r"net via of vss m1-m2 m2-m3 m3-m4 by ground\.rail",),
+        diagram=(
+            r"net via of vss m1-m2 by ground\.rail",
+            r"net via of vss m1-m2 m2-m3 m3-m4 by ground\.rail ×2",
+        ),
     ),
 )
 

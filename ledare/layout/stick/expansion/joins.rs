@@ -312,12 +312,17 @@ impl<'a> Expander<'a> {
         let mut pins: Vec<String> = Vec::new();
         for join in &rail.joins {
             match join {
-                RailJoin::Contacts(c) => {
-                    let below = match (self.lines.at.get(&id), self.lines.at.get(&c.of.band)) {
+                RailJoin::Contacts(_) | RailJoin::Gate(_) => {
+                    let (of, net, gate, range) = match join {
+                        RailJoin::Contacts(c) => (c.of, &c.net, false, c.range),
+                        RailJoin::Gate(g) => (g.of, &g.net, true, g.range),
+                        RailJoin::Via(_) => unreachable!("matched above"),
+                    };
+                    let below = match (self.lines.at.get(&id), self.lines.at.get(&of.band)) {
                         (Some(&(_, r)), Some(&(_, b))) => r > b,
                         _ => true,
                     };
-                    let found = self.take(None, &c.of, &c.net, false, &[], c.range, 0, 0);
+                    let found = self.take(None, &of, net, gate, &[], range, 0, 0);
                     for t in &found {
                         self.pin(t);
                         let contact = &t.contact.name;
@@ -327,21 +332,21 @@ impl<'a> Expander<'a> {
                             variant.name(id),
                             t.set
                         );
-                        if !self.rail_pin(&at, &source, c.range, format!("the pin of {words}")) {
+                        if !self.rail_pin(&at, &source, range, format!("the pin of {words}")) {
                             continue;
                         }
                         pins.push(at.clone());
                         let point = Point {
                             line: Line::Line(id),
                             place: Place::Set(Set {
-                                of: c.of,
-                                net: c.net.clone(),
-                                gate: false,
+                                of,
+                                net: net.clone(),
+                                gate,
                             }),
                         };
-                        self.made_point(point, Some(at.clone()), window(t.contact), c.range);
+                        self.made_point(point, Some(at.clone()), window(t.contact), range);
                         let strap = format!("{at}.strap");
-                        if !self.claim(&strap, c.range) {
+                        if !self.claim(&strap, range) {
                             continue;
                         }
                         self.segment(
@@ -355,7 +360,7 @@ impl<'a> Expander<'a> {
                                 segment::Direction::UP
                             },
                             false,
-                            c.range,
+                            range,
                             format!(
                                 "the strap on m1 from one of {} to {}",
                                 t.set,

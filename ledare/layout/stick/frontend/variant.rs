@@ -295,6 +295,8 @@ pub enum RailJoin {
     Via(Id),
     /// Contacts of the row above or below, strapped on metal 1 to it.
     Contacts(Contacts),
+    /// Gate straps of the row above or below, strapped on metal 1 to it.
+    Gate(Gate),
 }
 
 /// `track(...)`: one horizontal track.

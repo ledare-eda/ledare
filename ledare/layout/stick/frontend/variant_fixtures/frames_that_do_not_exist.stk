@@ -1,0 +1,25 @@
+gf180 = pdk() == "gf180mcuD"
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top),
+                right_end(top),
+            ],
+            rows = [
+                top := rail("vss", width = 100 // (p().count - 2)),
+            ],
+            when = not gf180,
+        ),
+        frame(
+            columns = [
+                left_end(bottom),
+                right_end(bottom),
+            ],
+            rows = [
+                bottom := rail("vss", width = 100 // p().count),
+            ],
+        ),
+    ],
+)

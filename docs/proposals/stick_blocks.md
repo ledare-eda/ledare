@@ -82,12 +82,13 @@ against their blocks.
 2. **Step 2's bar is the drawn cell, not the pictures' graph.** Each of the
    seven example diagrams (`framework_tests/stick/*.stk`) lowers in every
    declared variant of its block but the Miller OTA's on sky130A, which the
-   front end doesn't pass, and the drawn cell passes `finish`, DRC and LVS. The
-   MR that meets it compares each layout's area, and per net its count of vias
-   and of segments by layer, with the block's picture layout of today, and
-   explains the notable differences ([Acceptance](#acceptance)). A graph equal
-   to the pictures' expansion up to names isn't asked: a diagram binds less than
-   a picture's drawing, and its orders never keep a layout legal
+   front end didn't pass then (it does since step 5's frames per variant), and
+   the drawn cell passes `finish`, DRC and LVS. The MR that meets it compares
+   each layout's area, and per net its count of vias and of segments by layer,
+   with the block's picture layout of today, and explains the notable
+   differences ([Acceptance](#acceptance)). A graph equal to the pictures'
+   expansion up to names isn't asked: a diagram binds less than a picture's
+   drawing, and its orders never keep a layout legal
    (decisions/authored_routing.md, "A diagram's orders narrow the lowering's
    choices and never keep a layout legal, ...").
 3. **Step 1's bar stays:** for each of the seven, the declarations equal what
@@ -186,13 +187,13 @@ against their blocks.
      `//framework_tests:stick_declarations_test`, which holds each of the
      seven's declarations, in every declared variant of its block on each PDK,
      to its Python's. One difference stays, which it pins: the buck stage's
-     rings are named by their top rails, as a diagram names no ring. The Miller
-     OTA on sky130A isn't compared, as its diagram is of the gf180mcuD picture
-     alone. The voltage divider's authored variants were compared from when
-     their Python placed the pictures' row of resistors
-     ([procedural_layouts.md](procedural_layouts.md), step 5a), where it had
-     drawn its units with `layout.resistors` and declared no rows, until they
-     became a block of their own (Decided, 8).
+     rings are named by their top rails, as a diagram names no ring. The voltage
+     divider's authored variants were compared from when their Python placed the
+     pictures' row of resistors ([procedural_layouts.md](procedural_layouts.md),
+     step 5a), where it had drawn its units with `layout.resistors` and declared
+     no rows, until they became a block of their own (Decided, 8). The Miller
+     OTA on sky130A wasn't compared until its diagram held that PDK's
+     construction too (step 5), and its rows are equal to its Python's there.
 
    1b. **The side of a capacitor's contacts**, a small MR of its own, before 2c,
    which settles the side and builds it. Proposed:
@@ -314,9 +315,9 @@ against their blocks.
       `voltage_divider_procedural`, drawn from its procedural layout (Decided,
       8), which this port leaves alone;
    4. the Miller OTA, whose sky130A picture has two frames where gf180mcuD's has
-      three: how its diagram serves both, frames per variant or another way, is
-      its port's to decide (done/stick.md, "Open questions", "Frames per
-      variant");
+      three: its diagram serves both by frames per variant, a frame's `when`
+      (decisions/authored_routing.md, "A frame takes `when`, as an entry does,
+      ..."), which its port's first MR builds;
    5. the seven without a diagram (current_mirror, double_tail, inverter, ota,
       power_switch, preamp, resistor_preamp), the double tail's authored variant
       a block of its own (Decided, 8), `double_tail_procedural`, unless
@@ -466,6 +467,26 @@ against their blocks.
      buffer routes over them on m3 and m4, and `derived_gaps_test`, the sweep,
      `mismatch_units_test` and its proof's soundness test draw it from its
      diagram.
+
+   - Built, for the Miller OTA, its first MR: a frame's `when` and `why`
+     (stick_format.md, "Entries and conditions"), the front end giving a frame
+     that doesn't exist no `Id`, nor any entry of its lists, so that the
+     `Variant`'s frames are those that exist and two frames are neighbours where
+     none between them exists; and a rail's `gate(row, net)` joins, its gate
+     straps strapped to it on m1 as its `contacts` are, for the input pair's
+     dummies' gates on sky130A (decisions/authored_routing.md, "A frame takes
+     `when`, ..." and "A rail takes a row's gate straps among its joins, ...").
+     The Miller OTA's diagram holds both PDKs' constructions: gf180mcuD's `core`
+     and sky130A's are alternatives of one label, each under its `when`, the
+     `second` stage's frame gf180mcuD's alone, and the compensation shared. On
+     sky130A it lowers and passes `finish`, DRC and LVS in the harness, its cell
+     1320 µm² against its picture's 1373 µm² (−3.8 %), out's columns written
+     beyond the rails' ends, where the picture stands them within: the m4 strap
+     that levels the core's ground rail with RZ's tap's lands on the ground
+     rail's end by a via stack of its own, as on gf180mcuD on m2, which leaves
+     out's m3 column no room within the rail. Its declarations equal its
+     Python's, `stick_pictures_test` pins that landing as gf180mcuD's, and
+     `_STICK_FAILURES` is empty.
 
 6. **Reports in the diagram's names,** after lowering.md's step 6: each open
    choice's value, and the conflicts, by the diagram's labels and places.
@@ -1554,9 +1575,9 @@ from the block's own diagram.
 
 Step 2 is done when each of the seven example diagrams lowers in every declared
 variant of its block, but the Miller OTA's on sky130A, which the front end
-doesn't pass ([done/stick.md](done/stick.md), "Open questions", "Frames per
-variant"): 20 in all, the voltage divider's two authored variants among them,
-which the diagram's `require` admits. Each is drawn as
+didn't pass then ([done/stick.md](done/stick.md), "Open questions", "Frames per
+variant"; it does since step 5): 20 in all, the voltage divider's two authored
+variants among them, which the diagram's `require` admits. Each is drawn as
 [the harness](#the-harness) draws it, lowered once, and the cell passes
 `finish`, DRC and LVS. The MR that empties the harness's list compares each
 layout with the block's layout of today, its picture's or, for the voltage
@@ -1704,6 +1725,7 @@ direct drawing, and routing lowered together with the diagram's (Decided, 7).
 | Access `• x.g↑` or `x.g↓ •` | `wire("x", name, gate(row, "x"))` or `wire("x", gate(row, "x"), name)` by the side the column is drawn on; `wire("x", [gate(row, "x"), name])` if it is drawn on the via. Where the access is on one of several straps: a half's (`gate(left(row), "x")`) if that names it, and otherwise all of them |
 | Stub label with `│` to a via on a track | The same wire lists `contacts(row, net)` or `gate(row, net)` |
 | Rail straps `vss.sd↑` in a band | `contacts(row, "vss")` on the rail |
+| Rail straps of gates, `vdd.g↑` in a band | `gate(row, "vdd")` on the rail |
 | Diode `x.sd+g` | `strap("x", contacts(row, "x"), gate(row, "x"))` |
 | Join `x.sd↕` on a channel line | `strap("x", contacts(upper, "x"), contacts(lower, "x"))` |
 | `◆`, `•` where a column meets a run | The wire lists the column's name |

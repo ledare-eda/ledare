@@ -237,6 +237,21 @@ existence.stk:21:15: `spare` names a rail that doesn't exist in this variant (in
         clear(spare),
               ^^^^^
 
+== frames_per_variant.stk
+passes on: gf180mcuD, sky130A
+
+== frames_that_do_not_exist.stk
+passes on: 
+frames_that_do_not_exist.stk:36:22: `ground2` names a rail that doesn't exist in this variant (in sky130A)
+        strap("vss", ground2, ground3, layer = "m2"),
+                     ^^^^^^^
+frames_that_do_not_exist.stk:39:25: `second` names a frame that doesn't exist in this variant (in sky130A)
+        least_gap(core, second, 100),
+                        ^^^^^^
+frames_that_do_not_exist.stk:40:9: `core` and `last` aren't neighbours: a gap is between two bands next to each other in `rows`, tracks aside, or two frames next to each other (in gf180mcuD)
+        least_gap(core, last, 100),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == gaps_and_orders.stk
 passes on: 
 gaps_and_orders.stk:42:9: `first` and `third` aren't neighbours: a gap is between two bands next to each other in `rows`, tracks aside, or two frames next to each other (in gf180mcuD, sky130A)
@@ -431,7 +446,7 @@ nets.stk:22:49: this join is of "tail", where its wire, rail or strap is on "vss
 
 == order.stk
 passes on: 
-order.stk:16:45: a rail's `contacts` are written first, then its columns (in gf180mcuD, sky130A)
+order.stk:16:45: a rail's `contacts` and `gate` are written first, then its columns (in gf180mcuD, sky130A)
                 top := rail("vdd", vdd_col, contacts(load, "vdd")),
                                             ^^^^^^^^^^^^^^^^^^^^^
 order.stk:18:54: contacts and gate straps with no column between them are written this frame's before another frame's, the upper row first, `contacts` before `gate` (in gf180mcuD, sky130A)
@@ -618,12 +633,18 @@ port_edges.stk:19:21: a wire's pin doesn't reach the bottom edge, where the sche
                     wire("inp", [gate(pair, "inp"), inp_col], to = "right", pin = True),
                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== rail_gates.stk
+passes on: 
+rail_gates.stk:13:39: `bottom` names `pair`, which `bottom` can't: a rail's contacts and gate straps are of the nearest row above or below it, with only tracks between (in gf180mcuD, sky130A)
+                bottom := rail("vss", gate(pair, "vss")),
+                                      ^^^^^^^^^^^^^^^^^
+
 == rows.stk
 passes on: 
 rows.stk:12:36: `pair` has no contact of "vdd" (in gf180mcuD, sky130A)
                 top := rail("vdd", contacts(pair, "vdd")),
                                    ^^^^^^^^^^^^^^^^^^^^^
-rows.stk:12:36: `top` names `pair`, which `top` can't: a rail's contacts are of the nearest row above or below it, with only tracks between (in gf180mcuD, sky130A)
+rows.stk:12:36: `top` names `pair`, which `top` can't: a rail's contacts and gate straps are of the nearest row above or below it, with only tracks between (in gf180mcuD, sky130A)
                 top := rail("vdd", contacts(pair, "vdd")),
                                    ^^^^^^^^^^^^^^^^^^^^^
 rows.stk:15:61: `t_above` names `pair`, which `t_above` can't: a wire on it may name its row, the nearest row beyond it on its side, or for a track in `rows` the nearest row above or below it, with only tracks between, and a passive row of a neighbouring frame (in gf180mcuD, sky130A)
@@ -644,7 +665,7 @@ rows.stk:27:47: `tail` has no gate strap of "tail" (in gf180mcuD, sky130A)
 rows.stk:28:47: `t_chain` names `chain`, a passive row of its own frame: straps join a passive row's terminals, and a wire lists them only from a neighbouring frame (in gf180mcuD, sky130A)
                 t_chain := track(wire("mid", [contacts(chain, "mid"), mid_col])),
                                               ^^^^^^^^^^^^^^^^^^^^^^
-rows.stk:30:39: `bottom` names `tail`, which `bottom` can't: a rail's contacts are of the nearest row above or below it, with only tracks between (in gf180mcuD, sky130A)
+rows.stk:30:39: `bottom` names `tail`, which `bottom` can't: a rail's contacts and gate straps are of the nearest row above or below it, with only tracks between (in gf180mcuD, sky130A)
                 bottom := rail("vss", contacts(tail, "inp")),
                                       ^^^^^^^^^^^^^^^^^^^^^
 rows.stk:30:39: `tail` has no contact of "inp" (in gf180mcuD, sky130A)

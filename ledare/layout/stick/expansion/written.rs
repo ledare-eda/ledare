@@ -180,8 +180,10 @@ impl Expander<'_> {
                 }
                 Def::Rail(rail) => {
                     for join in &rail.joins {
-                        if let RailJoin::Contacts(c) = join {
-                            set(c.range, c.cuts, &c.net);
+                        match join {
+                            RailJoin::Contacts(c) => set(c.range, c.cuts, &c.net),
+                            RailJoin::Gate(g) => set(g.range, g.cuts, &g.net),
+                            RailJoin::Via(_) => {}
                         }
                     }
                 }

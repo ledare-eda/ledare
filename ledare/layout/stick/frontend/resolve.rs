@@ -102,6 +102,7 @@ fn built(
         things: Vec::new(),
         rings: Vec::new(),
         bodies: BTreeSet::new(),
+        frame_exists: true,
         diagnostics: Vec::new(),
     };
     builder.collect(document);
@@ -147,6 +148,9 @@ struct Builder<'a> {
     rings: Vec<(Id, Id, Span)>,
     /// The rows of resistors' bodies of the frame being built.
     bodies: BTreeSet<Id>,
+    /// Whether the frame that the first pass is in exists: one that
+    /// doesn't takes every entry of its lists with it.
+    frame_exists: bool,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -163,8 +167,10 @@ impl<'a> Builder<'a> {
         self.diagnostics.push(Diagnostic::new(range, message));
     }
 
+    /// Whether `entry` exists: its own `when` holds, and the frame that
+    /// holds it exists.
     fn exists(&self, entry: &doc::Entry) -> bool {
-        self.switches.exists(entry.when.as_ref()) == Some(true)
+        self.frame_exists && self.switches.exists(entry.when.as_ref()) == Some(true)
     }
 
     // ---- The first pass: each definition, and whether it exists ----
@@ -201,8 +207,19 @@ impl<'a> Builder<'a> {
     }
 
     fn collect(&mut self, document: &Document) {
-        for (index, frame) in document.layout.frames.iter().enumerate() {
-            self.slot(Kind::Frame, &frame.label, frame.range, true, Some(index));
+        // A frame's index is its place among the frames that exist, as
+        // `Variant::frames` holds them.
+        let mut index = 0;
+        for frame in &document.layout.frames {
+            self.frame_exists = true;
+            self.frame_exists = self.exists(&frame.thing.entry);
+            self.slot(
+                Kind::Frame,
+                &frame.label,
+                frame.range,
+                self.frame_exists,
+                Some(index),
+            );
             let f = &frame.thing;
             for entry in &f.columns {
                 if let doc::ColumnsEntry::Column(column) = entry {
@@ -248,13 +265,19 @@ impl<'a> Builder<'a> {
                         self.slot(Kind::Rail, &rail.label, rail.range, exists, Some(index));
                         self.collect_rail_vias(&rail.thing, exists, Some(index));
                     }
-                    doc::RowsEntry::Track(track) => self.collect_track(track, true, index),
+                    doc::RowsEntry::Track(track) => {
+                        self.collect_track(track, self.frame_exists, index)
+                    }
                 }
             }
             for strap in &f.straps {
                 self.collect_strap_vias(strap, Some(index));
             }
+            if self.frame_exists {
+                index += 1;
+            }
         }
+        self.frame_exists = true;
         for strap in &document.layout.straps {
             self.collect_strap_vias(strap, None);
         }
@@ -573,7 +596,11 @@ impl<'a> Builder<'a> {
     fn build(&mut self, document: &Document) -> Variant {
         let layout = &document.layout;
         let mut frames = Vec::new();
-        for (index, frame) in layout.frames.iter().enumerate() {
+        for frame in &layout.frames {
+            if !self.exists(&frame.thing.entry) {
+                continue;
+            }
+            let index = frames.len();
             let id = self.defined(frame.range);
             let built = self.frame(&frame.thing, index);
             self.define(id, Def::Frame(built));
@@ -1023,6 +1050,11 @@ impl<'a> Builder<'a> {
                             parts: Vec::new(),
                             range: contacts.range,
                         }));
+                    }
+                }
+                doc::RailJoin::Gate(gate) => {
+                    if let Some(gate) = self.gate(gate) {
+                        joins.push(RailJoin::Gate(gate));
                     }
                 }
             }
@@ -1512,5 +1544,6 @@ fn column_range(join: &doc::RailJoin) -> Span {
         doc::RailJoin::Column(column) => column.range,
         doc::RailJoin::Via(via) => via.range,
         doc::RailJoin::Contacts(contacts) => contacts.range,
+        doc::RailJoin::Gate(gate) => gate.range,
     }
 }

@@ -116,8 +116,8 @@ VARIANTS = {
 }
 
 # The variants, on their PDKs, that a diagram isn't of, as the BUILD file's
-# `_STICK_FAILURES` gives them: its `require` refuses them.
-UNDRAWN = {("miller_ota", "sky130A")}
+# `_STICK_FAILURES` gives them: its `require` refuses them. None is, today.
+UNDRAWN: set[tuple[str, str]] = set()
 
 _STAGES = {
     "declarations": pb.DECLARATIONS,

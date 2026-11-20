@@ -34,6 +34,8 @@ converted by graph_messages.py and lowered by routing/lowered.py, as
   the outer one's with one cut;
 - rails.stk: a rail's contacts strapped to it, a column landed on it and
   columns beyond its ends on its metal taken on, on to the cell's edges;
+- rail_gates.stk: a row's dummies' gate straps strapped on m1 to the rail
+  above them;
 - straps.stk: straps between two rows, on m1, a diode, and a strap beside
   a rail on m2 to columns beyond it;
 - rail_landings.stk: a strap landing on each end of a rail, and one
@@ -52,6 +54,9 @@ converted by graph_messages.py and lowered by routing/lowered.py, as
   taps outside the well, its rail vss's pin;
 - frames_ordered.stk: a column joined in two frames, in the order that
   its `above` states;
+- frames_per_variant.stk: a frame that exists on sky130A alone, its row
+  in the first frame's rows on gf180mcuD, and a gap to the frame after
+  it, which stands beside the first frame where it doesn't exist;
 - order_columns.stk, order_ends.stk, order_tracks.stk: the orders that
   the text binds, two columns whose metal overlaps in height, columns
   beyond the bands' ends, and two tracks whose wires pass each other, which
@@ -284,15 +289,17 @@ def _variant(work: Path, pdk: str, layout: Layout) -> str:
     return ":".join(["fixture", pdk, *map(str, files), _file(f"--{pdk}")])
 
 
-def _program(name: str, fixture: str, pdk: str, *flags: str) -> list[str]:
-    """The command line of program `name` on fixture `fixture` on `pdk`,
-    with `flags` after its own."""
+def _program(name: str, fixture: str, *flags: str) -> list[str]:
+    """The command line of program `name` on fixture `fixture`, with
+    `flags` after its own, which name its variant."""
     return [
         _file(f"--{name}"),
         f"--diagram={_file(f'--{fixture}')}",
         f"--descriptors={_file('--descriptors')}",
         f"--message={PARAMETERS}",
-        f"--pdks={pdk}",
+        # Both PDKs, so that a fixture can choose by `pdk()`; the variant
+        # names the one that it is on.
+        "--pdks=gf180mcuD,sky130A",
         f"--pdk-descriptors={_file('--pdk-descriptors')}",
         *flags,
     ]
@@ -311,7 +318,6 @@ def declared(
         _program(
             "stick_declarations",
             fixture,
-            pdk,
             f"--variant={variant}",
             f"--output={output}",
             f"--statements={statements}",
@@ -336,7 +342,6 @@ def expand(
         _program(
             "stick_expand",
             fixture,
-            pdk,
             f"--variant={variant}",
             f"--rows={work / 'rows.binpb'}",
             f"--output={work / 'expanded.binpb'}",
@@ -532,6 +537,18 @@ class LoweredTest(unittest.TestCase):
                 graph, _, _ = self.lowered("rails", pdk)
                 self.assertTrue(any(s.continues for s in graph.segments))
 
+    def test_a_rails_gate_straps_lower_strapped_to_it(self) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, at = self.lowered("rail_gates", pdk)
+                straps = [s for s in graph.segments if s.name.endswith(".strap")]
+                self.assertEqual(len(straps), 2)
+                for strap in straps:
+                    self.assertEqual(strap.layer, "m1")
+                    # Straight up from the gate strap to the rail.
+                    self.assertEqual(at[strap.start][0], at[strap.end][0])
+                    self.assertLess(at[strap.start][1], at[strap.end][1])
+
     def test_straps_between_rows_a_diode_and_beside_a_rail_lower(self) -> None:
         for pdk in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=pdk):
@@ -637,6 +654,29 @@ class LoweredTest(unittest.TestCase):
                 graph, _, _ = self.lowered("frames_ordered", pdk)
                 link = next(s for s in graph.segments if s.name == "link/ground-roof")
                 self.assertEqual((link.start, link.end), ("link_ground", "link_roof"))
+
+    def test_a_frame_that_doesnt_exist_stands_nowhere(self) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                self.lowered("frames_per_variant", pdk)
+                objects = objects_of(self.rows)
+                pair = objects["row.pair"].rect
+                # The tail's row, `low` in the first frame.
+                tail = objects["row.low" if pdk == "gf180mcuD" else "row.tail"].rect
+                load = objects["row.load"].rect
+                if pdk == "gf180mcuD":
+                    # The tail stands below the pair, in the first frame,
+                    # and the last frame next to it, the gap between them
+                    # stated.
+                    self.assertLessEqual(tail.y1, pair.y0)
+                    self.assertLess(tail.x0, pair.x1)
+                    self.assertLess(pair.x0, tail.x1)
+                    self.assertGreaterEqual(load.x0 - max(pair.x1, tail.x1), 1000)
+                else:
+                    # The tail stands in its own frame, between the first
+                    # and the last.
+                    self.assertLessEqual(pair.x1, tail.x0)
+                    self.assertGreaterEqual(load.x0 - tail.x1, 1000)
 
     def test_two_columns_that_overlap_in_height_lower_in_their_order(self) -> None:
         for pdk in ("gf180mcuD", "sky130A"):
@@ -1111,6 +1151,7 @@ def main() -> None:
         "--landings",
         "--over",
         "--rails",
+        "--rail_gates",
         "--straps",
         "--rail_landings",
         "--rail_landing_brackets",
@@ -1122,6 +1163,7 @@ def main() -> None:
         "--pin_landings",
         "--substrate_tie",
         "--frames_ordered",
+        "--frames_per_variant",
         "--order_columns",
         "--order_ends",
         "--order_tracks",
