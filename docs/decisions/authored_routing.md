@@ -5852,11 +5852,15 @@ nodes and segments in the order of the text, as the solve breaks its ties in the
 graph's order ("The metric solve breaks its ties in the graph's order"). The
 provenance gives each name its entry's text range and what it is in the
 diagram's words, which the diagnostics at the diagram's places and the reports
-in its names read (proposals/stick_blocks.md, steps 3 and 6). *Rejected:* a
-picture's fall-back to a count (`N+3`, `.2`, a collector's `bus0`), which an
-edit elsewhere moves, so that a statement or a report can't name its thing for
-good; the provenance in graph.proto (the IR keeps no client's syntax,
-proposals/lowering.md, "A program on a general IR").
+in its names read (proposals/stick_blocks.md, steps 3 and 6). A procedural
+layout's script writes the same message (proposals/procedural_layouts.md, "The
+output's contract (3a)"), each place with its callers (`Origin.callers`), the
+text ranges of the calls of the script's own functions through which the word's
+call was made, the innermost first, which a diagram's places, having no
+functions, leave empty. *Rejected:* a picture's fall-back to a count (`N+3`,
+`.2`, a collector's `bus0`), which an edit elsewhere moves, so that a statement
+or a report can't name its thing for good; the provenance in graph.proto (the IR
+keeps no client's syntax, proposals/lowering.md, "A program on a general IR").
 
 **The expansion takes the front end's judgements of the text from the `Variant`,
 the images of the symmetry statements' points and the pairs that the written
@@ -6088,11 +6092,18 @@ only, refuses every path from the front end, direct or not. That keeps the
 expansion's code out of the front end. The front end does use the rows' crate
 (`//ledare/layout/rows:rows_rust`), for its patterns' parsers and `text::Value`,
 and names no type of graph.proto or statements.proto, which only the expansion
-writes. *Rejected:* one crate with modules (nothing would stop the checks from
-reaching the IR); visibility to Ledare's users but the front end (the rows'
-package, which the front end uses, would see the expansion, and a path through
-it would pass); a test of transitive dependencies (not needed while visibility
-refuses every path).
+writes. The `Expanded`'s text, with what an expansion must never give
+(`problems`), is a crate of its own beside the expansion, `expanded_text`, which
+reads the message alone: the expansion's program and tests link it, and the
+procedural layouts' host, which writes an `Expanded` too, sees that crate and
+the message's, each visible to its package by the target's own `visibility`, and
+none of the expansion's code. *Rejected:* one crate with modules (nothing would
+stop the checks from reaching the IR); visibility to Ledare's users but the
+front end (the rows' package, which the front end uses, would see the expansion,
+and a path through it would pass); a test of transitive dependencies (not needed
+while visibility refuses every path); the host linking `stick_expansion` for its
+text (it would carry the front end, Ruff's parser among it, into a layout
+script's program).
 
 **The front end reads each variant as the build writes it: its merged parameters
 in binary, decoded by the descriptors of the block's protos as the build

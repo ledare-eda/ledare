@@ -2,12 +2,12 @@
 //! its variant on gf180mcuD, each on its rows as the rows' crate places
 //! step 1's declarations of it, which the test writes: two that it
 //! expands, which exit 0 and write the `Expanded` that the library makes,
-//! the first with `--text` that `Expanded` as text too, as `text::describe`
-//! writes it, and the second with its joins' `cuts` among its statements;
-//! and one that it refuses, a wire on m1 that takes contacts, which exits
-//! 1, prints the diagnostics at their places and writes nothing; and with
-//! an argument that doesn't read, which exits 2, as an argument that it no
-//! longer takes, `--leave-out`, does.
+//! the first with `--text` that `Expanded` as text too, as
+//! `expanded_text::describe` writes it, and the second with its joins'
+//! `cuts` among its statements; and one that it refuses, a wire on m1 that
+//! takes contacts, which exits 1, prints the diagnostics at their places
+//! and writes nothing; and with an argument that doesn't read, which exits
+//! 2, as an argument that it no longer takes, `--leave-out`, does.
 
 use std::path::PathBuf;
 use std::process::{Command, Output};
@@ -131,7 +131,7 @@ fn main() {
     let diagram = std::fs::read_to_string(runfile(&runfiles, "--contacts")).unwrap();
     assert_eq!(
         std::fs::read_to_string(&text_path).unwrap(),
-        stick_expansion::text::describe(&expected, "contacts.stk", &diagram)
+        expanded_text::describe(&expected, "contacts.stk", &diagram)
     );
 
     let (_, rows, _) = variant_and_rows(&runfiles, "on_m1");

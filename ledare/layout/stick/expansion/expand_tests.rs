@@ -93,7 +93,7 @@ fn layout(bands: &str, rows: &str) -> String {
 /// Every name that the graph's segments and accesses name is one of its
 /// nodes, each name is one thing's, and each has its provenance.
 fn closed(expanded: &Expanded) {
-    assert_eq!(crate::text::problems(expanded), Vec::<String>::new());
+    assert_eq!(expanded_text::problems(expanded), Vec::<String>::new());
 }
 
 #[test]
@@ -212,7 +212,7 @@ fn a_statement_is_the_layouts_and_a_cuts_where_no_via_stands_says_nothing() {
     let said: Vec<String> = found
         .statements
         .iter()
-        .map(crate::text::statement_text)
+        .map(expanded_text::statement_text)
         .collect();
     assert_eq!(said, ["cut choices heuristic"]);
 }

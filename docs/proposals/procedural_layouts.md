@@ -1,14 +1,17 @@
 # Proposal: procedural layouts in Starlark
 
-Status: proposed, decided; steps 1 and 2 are built: what the hosts share, the
-crate `procedural_host` (ledare/procedural/), on which the schematic's host
+Status: proposed, decided; steps 1, 2 and 3a are built: what the hosts share,
+the crate `procedural_host` (ledare/procedural/), on which the schematic's host
 runs; the rows' request and pairs' check in Rust, the crate `rows_inputs`
 (ledare/layout/rows/inputs.rs), which rows/inputs.py calls; `Layout.state`'s
 check, `statements::state_problem` (ledare/layout/state.rs), which
-`Layout.state` and `Snapshot.state` call through `_core`; and Stick's rows step,
-`place_rows` (ledare/layout/rows/place_rows.rs), a program of Rust's. The user
-settled every question that the proposal left open on 2026-11-19, as
-[The user's decisions](#the-users-decisions) records, each with its reason.
+`Layout.state` and `Snapshot.state` call through `_core`; Stick's rows step,
+`place_rows` (ledare/layout/rows/place_rows.rs), a program of Rust's; and the
+`Expanded`'s side of the host's output, `Origin.callers` in expansion.proto and
+the crate `expanded_text` (ledare/layout/stick/expansion/expanded_text.rs), its
+text's writer. The user settled every question that the proposal left open on
+2026-11-19, as [The user's decisions](#the-users-decisions) records, each with
+its reason.
 
 ## Why
 
@@ -1319,12 +1322,14 @@ byte range of a call of the script's own functions that made the word's call,
 the innermost first, which Stick's expansion leaves empty; and stick_expansion's
 `text`, which writes an `Expanded` from the message alone, with its `problems`,
 what an expansion must never give, moves into a crate of its own in the
-expansion's package, `expanded_text`, which writes the callers too and which the
-expansion and the host link, visible to the host's package with
-`expansion_rust_proto`, extracted early so that step 3 tests the host's outputs
-alone (the user's decision 13). Done when the expansion's fixtures' golden and
-`stick_chain_test` are unchanged. The drawing step's rendering of the callers is
-step 4's, with the host's action.
+expansion's package, `expanded_text`, which writes each place's callers on lines
+of their own after it, `called at <place>`, and which the expansion's program
+and tests and the host link (the expansion's library itself writes no text),
+visible to the host's package with `expansion_rust_proto`, extracted early so
+that step 3 tests the host's outputs alone (the user's decision 13). Done when
+the expansion's fixtures' golden and `stick_chain_test` are unchanged, and every
+diagram block's `expanded.binpb` and its text are byte for byte as before. The
+drawing step's rendering of the callers is step 4's, with the host's action.
 
 ### The crate and its program
 

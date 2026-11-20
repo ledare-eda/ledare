@@ -1,7 +1,8 @@
-//! Tests of what an expansion must never give, on graphs written by hand.
+//! Tests of what an expansion must never give, and of its text, on graphs
+//! written by hand.
 
 use buffa::{EnumValue, MessageField};
-use expansion_rust_proto::ledare::stick::{Expanded, Origin};
+use expansion_rust_proto::ledare::stick::{Caller, Expanded, Origin};
 use graph_rust_proto::ledare::routing::within::End;
 use graph_rust_proto::ledare::routing::{
     Graph, Junction, NativeAccess, Node, Pin, Segment, Via, Within, node,
@@ -101,6 +102,43 @@ fn the_text_gives_each_ranges_place_as_a_line_and_column() {
     let text = describe(&found, "f.stk", "ab\ncd\n");
     assert!(text.contains("  p: f.stk:2:2: it\n"), "{text}");
     assert!(!text.contains("problem"), "{text}");
+}
+
+#[test]
+fn the_text_gives_each_caller_after_its_place_the_innermost_first() {
+    let mut found = expanded(graph(), &["p", "v", "s", "a"]);
+    found.provenance[0].start = 4;
+    found.provenance[0].callers = vec![
+        Caller {
+            start: 7,
+            end: 9,
+            ..Default::default()
+        },
+        Caller {
+            start: 1,
+            end: 2,
+            ..Default::default()
+        },
+    ];
+    let text = describe(&found, "f.star", "ab\ncd\nef()\n");
+    assert!(
+        text.contains(
+            "  p: f.star:2:2: it\n    called at f.star:3:2\n    called at f.star:1:2\n  v: "
+        ),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_place_without_callers_is_one_line() {
+    let text = describe(&expanded(graph(), &["p", "v", "s", "a"]), "f.stk", "");
+    assert!(!text.contains("called at"), "{text}");
+    assert!(
+        text.ends_with(
+            "  p: f.stk:1:1: it\n  v: f.stk:1:1: it\n  s: f.stk:1:1: it\n  a: f.stk:1:1: it\n"
+        ),
+        "{text}"
+    );
 }
 
 fn within(name: &str, item: &str, object: &str) -> Within {
