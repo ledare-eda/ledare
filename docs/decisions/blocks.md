@@ -2997,33 +2997,44 @@ metal alone (a unit's wire would cross the other nets' tracks).
 
 ## Voltage divider
 
-**The voltage divider's layout is its picture, a picture of each chain that its
-targets declare; its authored construction is a block of its own,
+**The voltage divider's layout is its stick diagram, written for the chains that
+its targets declare; its authored construction is a block of its own,
 `voltage_divider_procedural`, whose layout is a procedural layout, the small
-example of a script's routing on passive terminals.**
-`voltage_divider_layout.py` places the units in one row of resistors
-(`place_rows`) and routes them from a picture of their chain on each PDK ("On
-GF180MCU, each head that the divider's chain leaves is left by two landings,
-...", and the two entries after it), `UNITS2_1_*` for the parameter files' 2 + 1
-units and `UNITS2_2_*` for `voltage_divider_units2_2`'s 2 + 2, which is the
-other side of the one choice of both layouts that depends on the parameters,
-which units turn over (`turned`): the last unit upright for every chain length,
-the first turned over when the chain is even. A picture names each unit by the
-schematic's name, so each draws one chain, and the layout refuses another by
-name before placement: it draws the chains that its targets' whole suites
-qualify, and another, as a variant at another chain would need, takes a picture
-of its own, stated in the block, rather than a drawing that no target checks, or
-`voltage_divider_procedural`, whose procedural layout draws any chain, as the
-error says. The user accepted this restriction (!213); a general means of
-varying a picture's counts, a picture-editing tool that the user has deferred
-and whose design is to reconcile with the pictures' being constants, is to lift
-it (proposals/framework_feedback.md, "A picture can't be edited structurally,
-..."). `voltage_divider_procedural_layout.star` places the units in the
-pictures' row of resistors (`place_rows`, as `place_divider` does), joins them
-on the row's terminals (`chain.R0.a`, `chain.rail`), and writes the routing IR,
-which the framework's drawing step lowers on the row's pins and objects, with no
-Python of the block's (proposals/procedural_layouts.md, step 5b); it draws a
-chain of any length. The authored construction in Python that it replaced,
+example of a script's routing on passive terminals.** `voltage_divider.stk`,
+which its BUILD names (`layout = "voltage_divider.stk"`), declares the units in
+one row of resistors above their body and their routing, as the routing pictures
+that drew it until its port stated them ("On GF180MCU, each head that the
+divider's chain leaves is left by two landings, ...", and the two entries after
+it), for the parameter files' 2 + 1 units and `voltage_divider_units2_2`'s 2 +
+2, which is the other side of the one choice of both layouts that depends on the
+parameters, which units turn over (`turned`): the last unit upright for every
+chain length, the first turned over when the chain is even. Its `require`
+refuses another chain, naming `voltage_divider_procedural`, as each picture drew
+one chain and the user accepted that (!213): it draws the chains that its
+targets' whole suites qualify. It states the cuts that the design needs, and
+keeps no single cut: two where `vss`'s strap feeds the body, landing on it side
+by side on GF180MCU (`two_x`) and meeting `vss`'s column one above the other on
+SKY130 (`two_y`), where the pictures' parameters kept one at each for reasons
+that its cells don't bear out, both fitting and passing DRC and LVS; two at each
+head's landing on GF180MCU (`two_x`), which the pictures drew as two landings, a
+gap that no diagram can say and that costs nothing here; and two one above the
+other on SKY130 (`two_y`) where the heads' straps join `vin`'s and `vss`'s
+columns, as the pictures' drawing had them: left to the lowering, which no level
+of its objective weighs the cell's width for, the solve stood them side by side,
+and the 2 + 1 cell was 96.78 µm², past its 93 µm² limit (the README's "Layout").
+It is ported from its pictures (proposals/stick_blocks.md, step 5): it draws
+cells 3.7 and 3.0 % smaller on gf180mcuD (50.83 against 52.77 µm², 63.21 against
+65.15) and 5.4 and 4.9 % on sky130A (87.69 against 92.68, 85.65 against 90.08),
+with the same shortfalls of the matching check and the same electromigration
+ratios, every connection two cuts, and passes DRC, LVS and the unchanged spec
+after layout on both PDKs; its MR gives the tables. The pictures, with their
+layout module and `picture_explain`, are gone.
+`voltage_divider_procedural_layout.star` places the units in the pictures' row
+of resistors (`place_rows`, as `place_divider` does), joins them on the row's
+terminals (`chain.R0.a`, `chain.rail`), and writes the routing IR, which the
+framework's drawing step lowers on the row's pins and objects, with no Python of
+the block's (proposals/procedural_layouts.md, step 5b); it draws a chain of any
+length. The authored construction in Python that it replaced,
 `voltage_divider_authored_layout.py`, which writes the same graph since it
 placed its units on the row (step 5a), is the block's test code (`testonly`),
 whose parity test holds the script's graph, rows and statements to it byte for
@@ -3111,16 +3122,20 @@ the tap's rail as `vss`'s pin (its two vias, 9.6 Ω on GF180MCU, stood in the
 lower leg, 0.14 % of the ratio at 2 + 1); edges declared on the ports, which the
 authored construction's pins don't reach.
 
-**On GF180MCU, each head that the divider's chain leaves is left by two landings
-and the chain runs on `m2`; the pictures join a head's landings over its label
-by an overlay on `m2`, and the chain's end heads' by a second on `m3`.** At 125
-°C, across the supply, a head's current falls short of GF180MCU's limits in an
-`m1` run from it at its least width, 1.99 of the limit with 5 µm units, and in
-one cut where it lands, 1.70 (proposals/done/electromigration.md, steps 7 and
-8); a picture's `width` sizes wires from `m2` up, and a via that lands on a
-terminal is one cut. So each head is left by two landings, one each side of its
-label, a cut of `via1` each, and the chain runs on `m2`, in the pictures and in
-the authored construction alike, whose `m2` is `wire_width` wide too. The
+**On GF180MCU, each head that the divider's chain leaves is left by two cuts and
+the chain runs on `m2`: its stick diagram lands each head once with room for two
+cuts (`cuts = "two_x"`), where the pictures left it by two landings, joined over
+its label by an overlay on `m2`, and the chain's end heads' by a second on
+`m3`.** A diagram's join on a terminal makes one via, whose `cuts` is its room,
+so it can't say the pictures' two landings; the one via of two cuts carries what
+they carried, its `via1` and `via2` at 0.72 of their limit at 2 + 1. At 125 °C,
+across the supply, a head's current falls short of GF180MCU's limits in an `m1`
+run from it at its least width, 1.99 of the limit with 5 µm units, and in one
+cut where it lands, 1.70 (proposals/done/electromigration.md, steps 7 and 8); a
+picture's `width` sizes wires from `m2` up, and a via that lands on a terminal
+is one cut. So each head is left by two landings, one each side of its label, a
+cut of `via1` each, and the chain runs on `m2`, in the pictures and in the
+authored construction alike, whose `m2` is `wire_width` wide too. The
 construction's ground's pin is the last head's landings' `m2`, and an `m1` wire
 at the least width joins the head to the tap's rail, carrying the tap's current
 alone, as a wire wider than the rail's 0.38 µm can't land on it; its `vin` stays

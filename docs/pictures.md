@@ -344,18 +344,19 @@ side of its label, which an overlay joins over the label, as the divider's below
 on gf180mcuD; their lower ones, each landed on by two vias too, run out to the
 outputs' pins on two `m2` runs, one from each landing, on lines of their own;
 and their rail landed at its ends and fed on `m2` to `vss`'s straps. The voltage
-divider's units are such a row alone
-(`blocks/voltage_divider/voltage_divider_layout.py`), a chain like the one above
-but with its last unit upright, and its pins `m3`, which a parent's `connect`
-joins, where it joins no `m1` run at a resistor's head: on sky130A, the first
-unit's free terminal and the last unit's end run on `m1` out of the row to
-straps beside it; on gf180mcuD, whose electromigration limits neither an `m1`
-run from a head nor one cut meets, two vias land on each terminal, one each side
-of its label, which an overlay joins over the label on `m2`, and at the chain's
-ends a second overlay on `m3` (see [Composing pictures](#composing-pictures)),
-and the chain runs on `m2`. Its rail, landed at its end, is fed on `m2` to the
-ground's strap. A picture names each resistor, so it draws one number of them:
-the divider has a picture of each chain that its targets declare, on each PDK.
+divider's units were such a row alone, in its pictures until its port to a stick
+diagram (`blocks/voltage_divider/voltage_divider.stk`), a chain like the one
+above but with its last unit upright, and its pins `m3`, which a parent's
+`connect` joins, where it joins no `m1` run at a resistor's head: on sky130A,
+the first unit's free terminal and the last unit's end run on `m1` out of the
+row to straps beside it; on gf180mcuD, whose electromigration limits neither an
+`m1` run from a head nor one cut meets, two vias land on each terminal, one each
+side of its label, which an overlay joins over the label on `m2`, and at the
+chain's ends a second overlay on `m3` (see
+[Composing pictures](#composing-pictures)), and the chain runs on `m2`. Its
+rail, landed at its end, is fed on `m2` to the ground's strap. A picture names
+each resistor, so it draws one number of them: the divider has a picture of each
+chain that its targets declare, on each PDK.
 
 A row of a capacitor (`capacitors("CC", name="cc", contacts="left")`, see
 [routing.md](routing.md#native-transistor-rows)) is a band too. Its labels are

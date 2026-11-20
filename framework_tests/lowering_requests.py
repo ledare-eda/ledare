@@ -33,20 +33,19 @@ class Target:
     pdks: tuple[str, ...] = BOTH
 
 
-_DIVIDER = "voltage_divider.voltage_divider_layout:voltage_divider_layout"
-
 # Every block's and variant's layout of Python's that lowers a graph of its
-# own, 14 on their PDKs: the 51 layouts that profile the lowering, as the
+# own, 10 on their PDKs: the 51 layouts that profile the lowering, as the
 # solve-hash runs counted them, but the mirror bank's two, the buck stage's
 # two, the current DAC's two, the power switch's two, the current mirror's
 # twelve, the preamplifier's one, the OTA's four, the inverter's and
-# inverter_x3's four and the Miller OTA's two, which their stick diagrams
-# draw in the build's actions (proposals/stick_blocks.md, steps 4 and 5);
-# voltage_divider_procedural's four, its block's and its variant's, which
-# its procedural layout draws there, its graph written as a message
-# (proposals/procedural_layouts.md, step 5b); and the procedural double
-# tail's two, which its script draws there (step 6b). The buffer's, the DAC
-# comparator's, the CDAC's and the RC lowpass's own cells lower none.
+# inverter_x3's four, the Miller OTA's two and the voltage divider's four,
+# which their stick diagrams draw in the build's actions
+# (proposals/stick_blocks.md, steps 4 and 5); voltage_divider_procedural's
+# four, its block's and its variant's, which its procedural layout draws
+# there, its graph written as a message (proposals/procedural_layouts.md,
+# step 5b); and the procedural double tail's two, which its script draws
+# there (step 6b). The buffer's, the DAC comparator's, the CDAC's and the
+# RC lowpass's own cells lower none.
 LAYOUTS = (
     Target(
         "double_tail.double_tail_layout:double_tail_layout", "double_tail.double_tail"
@@ -65,10 +64,6 @@ LAYOUTS = (
     *(
         Target("strongarm.strongarm_layout:strongarm_layout", f"strongarm.{n}")
         for n in ("strongarm", "strongarm_four_tracks")
-    ),
-    *(
-        Target(_DIVIDER, f"voltage_divider.{name}")
-        for name in ("voltage_divider", "voltage_divider_units2_2")
     ),
 )
 

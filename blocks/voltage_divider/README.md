@@ -20,19 +20,19 @@ chains follow from the parameters
   current, of which the spec computes the ratio,
   `divider.voltages["out"] / condition().vdd`, and the total resistance, the
   supply over the current.
-- `voltage_divider_layout.py`: the layout. The matched unit resistors stand in
-  one row of resistors, in the order of the chain, every other one turned over
-  so that each meets the next at the end they share, and the last upright, its
-  ground end above the substrate tap's rail. A routing picture of the chain on
-  each PDK ([pictures.md](../../docs/pictures.md)) joins the terminals that
-  meet: on SKY130 by `m1` runs, and on GF180MCU, whose electromigration limits
-  at 125 °C neither an `m1` run nor one cut meets, by `m2` from two landings on
-  each head, which two overlays join over its label (see
-  [Electromigration](#electromigration)). `UNITS2_1_SKY130A` and
-  `UNITS2_1_GF180MCUD` draw the parameter files' two units above the output and
-  one below, and `UNITS2_2_SKY130A` and `UNITS2_2_GF180MCUD` the two and two of
-  `voltage_divider_units2_2`. The ports' pins are m3, which a parent's `connect`
-  joins. See [Layout](#layout).
+- `voltage_divider.stk`: the layout, a stick diagram
+  ([stick_format.md](../../docs/stick_format.md)), which the BUILD names as its
+  `layout` and the framework's build actions draw. The matched unit resistors
+  stand in one row of resistors, in the order of the chain, every other one
+  turned over so that each meets the next at the end they share, and the last
+  upright, its ground end above the substrate tap's rail. Straps join the
+  terminals that meet: on SKY130 on `m1`, and on GF180MCU, whose
+  electromigration limits at 125 °C neither an `m1` run nor one cut meets, on
+  `m2` from one landing of two cuts on each head (see
+  [Electromigration](#electromigration)). It is written for the targets' two
+  chains, the parameter files' two units above the output and one below and
+  `voltage_divider_units2_2`'s two and two. The ports' pins are m3, which a
+  parent's `connect` joins. See [Layout](#layout).
 - `voltage_divider_procedural_layout.star`: the layout of a block of its own,
   `voltage_divider_procedural`, over this block's schematic, spec and
   parameters' message, whose files its BUILD names rather than copies, with its
@@ -110,150 +110,101 @@ for a parent.
 
 ## Layout
 
-A routing picture names the units by the schematic's names, `R0.a` to `R3.b`, so
-it draws one chain: on each PDK the layout routes the parameter files' chain of
-2 + 1 units from `UNITS2_1_*` and `voltage_divider_units2_2`'s 2 + 2 from
-`UNITS2_2_*`, and refuses another chain by name, before placement. The two are
-the chains of the targets, which the whole suite runs at; another chain needs a
-picture of its own, or `voltage_divider_procedural`, whose procedural layout
-draws any chain (`decisions/blocks.md`, "The voltage divider's layout is its
-picture, ..."). A general means of varying a picture's counts, a picture-editing
-tool that the user has deferred, is to lift the restriction
-(`docs/proposals/framework_feedback.md`, "A picture can't be edited
-structurally, ...").
-
-On SKY130, `UNITS2_1_SKY130A` joins the terminals that meet by `m1` runs:
-
-```text
-         A         T         O               S
-top      ↑                   ↑               ↑
-         ║@vin↕              ║@out      @vss↕║
-chain    •──[─R0.a    R1.b ──•── R2.a     ]  ║
-         ║  [                             ]  ║
-         ║  [ R0.b ── R1.a       R2.b ────]──•
-         ║  [                             ]  ║
-         ║  [─────── vss ────────────────•]━━•
-         ║                                   ║
-bottom   ↓                                   ↓
-```
-
-On GF180MCU, whose electromigration limits at 125 °C neither an `m1` run from a
-head nor one cut meets (see [Electromigration](#electromigration)),
-`UNITS2_1_GF180MCUD` leaves each head by two vias that land on it, one each side
-of its label, and runs the chain on `m2`, `vin`'s and `vss`'s ends on `m3` to
-tees on their straps:
-
-```text
-         A           T            O                 S
-top      ↑                        ↑                 ↑
-         ║@vin↕                   ║@out        @vss↕║
-chain    ╠═══[═•R0.a•  •R1.b•━━━━━•━━━━━•R2.a•  ]   ║
-         ║   [                                  ]   ║
-         ║   [ •R0.b•━━•R1.a•           •R2.b•══]═══╣
-         ║   [                                  ]   ║
-         ║   [─────── vss ─────────────────────•]━━━•
-         ║                                          ║
-bottom   ↓                                          ↓
-```
-
-The label stands between a head's two landings, so two overlays, drawn one over
-the other, join them over it: `HEADS2_1_GF180MCUD` every head's on `m2`, and
-`ENDS2_1_GF180MCUD` `vin`'s and `vss`'s on `m3` too, whose landings rise to
-`m3`; joined on one layer only, their stacks' pads must stand apart, which the
-head's 0.81 µm of `m1` doesn't hold:
-
-```text
-         A           T            O                 S
-chain          •━━━━•  •━━━━•           •━━━━•
-
-               •━━━━•  •━━━━•           •━━━━•
-```
-
-```text
-         A           T            O                 S
-chain          •════•
-
-                                        •════•
-```
+The layout is a stick diagram, `voltage_divider.stk`, which the BUILD names as
+its `layout` (`layout = "voltage_divider.stk"`). It states what the routing
+pictures that drew the block until its port stated
+([proposals/stick_blocks.md](../../docs/proposals/stick_blocks.md), step 5): one
+row of resistors, `chain`, above its body, the substrate tap's rail; `vin`'s and
+`vss`'s columns on `m3` beside the row, outside its ends, from the bottom edge
+to the top, joined to the first unit's free terminal and the last unit's end;
+`out`'s column over the joint between the legs to the nearer edge, the top at 2
+\+ 1 and the bottom, across the rail, at 2 + 2; and a strap of each net between
+the terminals that meet, on `m1` on SKY130 and on `m2` on GF180MCU, `vin`'s and
+`vss`'s on `m1` to their columns on SKY130 and `m3` on GF180MCU. `vss`'s column
+feeds the body by an `m2` strap that lands at the rail's end. Its `require`
+refuses another chain than the targets' two, naming
+`voltage_divider_procedural`, whose procedural layout draws any.
 
 The pins are `m3`, as a parent's `Layout.connect` lands a via stack on each,
 whose pad on the pin's layer must fit within the pin's height, 0.38 µm on
 GF180MCU and 0.32 µm on SKY130, which no `m1` run at a unit's head is (0.23 and
-0.14 µm tall): `vin`'s and `vss`'s are straps (`↕`) beside the row, outside its
-brackets, so that they stand over no unit, from the bottom edge to the top,
-joined to the first unit's free terminal and the last unit's end; `out`'s is a
-column from a via on the joint between the legs to the nearer edge, the top here
-and the bottom, across the rail, at 2 + 2. `vss`'s strap is fed on `m2` from a
-via at the rail's end, as a picture lands on a rail with a via. The schematic
-declares no edge for them, as the authored construction, which draws the same
-schematic, keeps its `m1` pins at the heads, which `finish` would refuse for a
-port with an edge that they don't reach. `voltage_divider_layout_test` joins
-every pin from a parent with `connect`, on both PDKs at both chains.
+0.14 µm tall). The schematic declares no edge for them, as
+`voltage_divider_procedural`, which draws the same schematic, keeps its `m1`
+pins at the heads. `voltage_divider_layout_test` joins every pin from a parent
+with `connect`, in every order, on both PDKs at both chains.
 
-Measured with the repository's pinned PDKs, extractor and simulator, with
-GF180MCU's 6 µm units and SKY130's 19 µm (14 µm at 2 + 2), the pictures on
-2026-11-05 and the authored construction, on its row of resistors, on
-2026-11-20, whose cells `voltage_divider_procedural`'s script draws byte for
-byte since. Both constructions and both chains ran the whole spec and the
-physical checks, through the sweeps in the
-[qualification record](qualification/README.md#reproduce). Ratio and current are
-the worst over their spec conditions; resistance is at the nominal condition.
-Dimensions and shape counts are from the current goldens:
+The diagram states the cuts that the design needs, each where the lowering would
+otherwise choose, and keeps no single cut:
+
+- **Two cuts where `vss`'s `m2` strap feeds the body.** On GF180MCU it lands on
+  the body with two side by side, `via(body, cuts = "two_x")`; on SKY130 it
+  meets `vss`'s column with two one above the other, `cuts = "two_y"`. The
+  pictures' parameters kept one cut at each, the landing's second pad said not
+  to fit its pin's window and the column's second cut to take the 2 + 1 cell
+  past its area limit: on the diagram's cells both fit, and pass DRC and LVS,
+  the SKY130 2 + 1 cell 155 nm taller, 87.69 µm², so the redundant cuts' check
+  finds none short.
+- **Two cuts at each head on GF180MCU,** `cuts = "two_x"` on the heads' joins,
+  for electromigration (see [Electromigration](#electromigration)): the pictures
+  left each head by two landings of one cut each, one each side of its label,
+  joined over it by overlays, which no diagram can say; one landing with room
+  for two cuts carries the same, and the lowering drew it so without the
+  statement, which now holds it.
+- **Two cuts one above the other on SKY130** where the heads' `m1` straps join
+  `vin`'s and `vss`'s columns, `cuts = "two_y"`, as the pictures' drawing had
+  them: left to the lowering, it stood them side by side, and the cell grew
+  wider, past the area limit at 2 + 1 (below).
+
+What the port found, by class (proposals/stick_blocks.md, "What a picture says
+that a stick diagram can't"):
+
+- **The lowering's own choice, class (b): the cells' width on SKY130.** Drawn
+  from the diagram as first written, the 2 + 1 cell was 4.01 µm wide, 96.78 µm²,
+  past its 93 µm² limit, where the picture's was 3.84 µm, 92.68 µm². The columns
+  stood no further out: `vss`'s centre stood at 1.62 µm from the axis, the
+  picture's at 1.735. The cell's edge was the pad of the via where each head's
+  `m1` strap joins its column, two cuts side by side, which reached 2.005 µm,
+  past the column's metal; the picture's lowering stood them one above the
+  other, within 1.92. Every level of the lowering's objective was the same
+  either way (connections by one cut, line ends, the rows' span, wire length,
+  bounded edges and choices not preferred): none of them weighs the cell's
+  width, so the solve's tie chose the axis; stating it takes the 2 + 1 cell from
+  4.01 to 3.61 µm wide. At 2 + 2 the cell was 4.84 µm wide, and the 400 nm that
+  it lost come from two choices: the heads' axis, stated alone, takes it to 4.64
+  µm; and where `vss`'s column meets the body's strap the wire length's level
+  chose two cuts side by side, 155 nm of wire less (23780 against 23935 nm) for
+  200 nm of width that no level counts, which stating that via's axis too takes
+  to 4.44 µm, 155 nm taller. The cells are 3.61 × 24.29 µm, 87.69 µm², and 4.44
+  × 19.29 µm, 85.65 µm², both smaller than the pictures'.
+- **An expressivity gap, class (c), that costs nothing here: a head left by two
+  landings.** gf180mcuD's pictures left each head by two separately placed
+  landing stacks, a cut of `via1` each side of its label, joined over it by an
+  overlay on `m2`, and `vin`'s and `vss`'s heads by a second on `m3`. A
+  diagram's join on a terminal makes one via, and its `cuts` is the room in that
+  one via: nothing places a second via on one terminal, orders two apart on it,
+  or joins them over its label. The diagram lands each head once with room for
+  two cuts side by side. The landings' `via1` and `via2` carry 0.71 to 0.72 of
+  their electromigration limit at 2 + 1 and 0.53 to 0.54 at 2 + 2, as the
+  pictures' did, and the cells are smaller; a head's two cuts stand side by side
+  on one pad, where the pictures' stood one each side of its label.
+
+Measured on the cells that the diagram draws, with GF180MCU's 6 µm units and
+SKY130's 19 µm (14 µm at 2 + 2), by the block's spec checks before and after
+layout, beside the pictures' cells that the port replaced:
 
 | Measure | GF180 2 + 1 | SKY130 2 + 1 | GF180 2 + 2 | SKY130 2 + 2 |
 | -- | -: | -: | -: | -: |
-| Cell, picture (µm) | 5.53 × 8.95 | 3.84 × 24.135 | 6.93 × 8.95 | 4.67 × 19.29 |
-| Cell, authored construction (µm) | 4.92 × 8.84 | 3.18 × 24.135 | 6.32 × 8.84 | 4.01 × 19.135 |
-| Area, picture / authored (µm²) | 49.49 / 43.49 | 92.68 / 76.75 | 62.02 / 55.87 | 90.08 / 76.73 |
-| Ratio error after layout, picture | +0.0140 % | +0.0077 % | +0.0005 % | +0.0005 % |
-| Ratio error after layout, authored construction | +0.0128 % | −0.0009 % | +0.0099 % | +0.0000 % |
-| Total resistance over the schematic's, picture / authored | +0.100 / +0.062 % | +0.078 / +0.045 % | +0.093 / +0.065 % | +0.100 / +0.061 % |
-| Current from `vin` after layout, picture / authored (µA) | 187.2 / 187.3 | 28.5 / 28.5 | 140.4 / 140.5 | 28.6 / 28.6 |
-| Pins, picture (µm): `vin`, `vss`; `out` | 0.46 × 8.95; 0.46 × 0.81 | 0.30 × 24.135; 0.30 × 2.405 | 0.46 × 8.95; 0.46 × 1.74 | 0.30 × 19.29; 0.30 × 1.185 |
-| Shapes, picture / authored | 167 / 107 | 129 / 95 | 204 / 144 | 159 / 123 |
+| Cell, diagram (µm) | 5.75 × 8.84 | 3.61 × 24.29 | 7.15 × 8.84 | 4.44 × 19.29 |
+| Area, diagram / picture (µm²) | 50.83 / 52.77 | 87.69 / 92.68 | 63.21 / 65.15 | 85.65 / 90.08 |
+| Area limit (µm²) | 67 | 93 | 67 | 93 |
+| Ratio after layout (V/V) | 0.3334 | 0.3334 | 0.5 | 0.5 |
+| Current from `vin` after layout (µA) | 187.2 | 28.48 | 140.4 | 28.63 |
+| Shapes, diagram / picture | 146 / 167 | 130 / 129 | 177 / 204 | 158 / 159 |
 
 The cell dimensions and areas include SKY130's 0.48 µm strip spacing (poly.9,
-licon.2c and npc.5), measured on 2026-11-02. The picture layouts fit their
-shared 93 µm² area limit: 92.6784 µm² at 2 + 1 and 90.0843 µm² at 2 + 2. The
-user set the limit on 2026-11-02, the 2 + 1 cell's area rounded up. The previous
-80 µm² came from strips 0.21 µm apart, which broke those rules. Any change that
-grows the cell fails `test_area`, and its limit goes back to the user. The
-electrical measurements above include that spacing and today's cut choices.
-Rerunning main's (`29c9802b`) 0.21 µm drawing rules reproduced its GDS byte for
-byte: the base's ratio error was already +0.0202268 %, against +0.0201582 % at
-0.48 µm, with each of `vss`'s vias one cut (`vss` stated whole). The older
-+0.0122 % figure was already stale on main; its difference from today's figure
-is not the strip spacing's effect (qualification/README.md).
-
-The limit on the ratio's error is 0.1 %. At 2 + 1 the vias between the chain and
-the `vin` and `vss` pins move the ratio: `vss`'s in the lower leg raise it,
-`vin`'s in the upper lower it by half as much, as the upper leg is twice the
-lower. The SKY130 base keeps one cut at `vss`'s `via2` where the rail's `m2`
-feed meets its strap (`via.S.chain+4`), whose second cut would take the cell to
-93.27 µm², past its limit, and two at `vss`'s other vias; the even chain keeps
-none. GF180MCU keeps one at the landing on the substrate tap's rail
-(`chain.landing`), whose second cut's pad fits its pin's window neither way, at
-both chains; there `via.S.chain+4` holds two cuts, for which each cell is 0.11
-µm taller, 8.95 µm rather than 8.84 µm (+1.2 % of its area). Named too, it would
-draw the cell of `vss` stated whole again, 48.89 µm² at 2 + 1, but its second
-cut fits, so the parameters don't name it. With 19 µm units the complete
-picture's error is +0.0077 %, where it was +0.0202 % with each of `vss`'s vias
-one cut (`vss` stated whole); on GF180MCU, with each end head's two stacks of
-`via1` and `via2` in parallel and 6 µm units, +0.0140 %. At 2 + 2, where the
-legs are alike, they balance. With `m2` pins, one cut each, it moved by +0.033 %
-and +0.022 % (a draft with 5 µm units, not kept: the supplies' straps are `m3`,
-which an abutting neighbour's continue). The authored construction's ratio on
-SKY130, where the pins are the units' own `m1`, has none of those vias; on
-GF180MCU it uses head pins without the picture's `m3` straps. Where the picture
-is worse: it draws the targets' two chains only; the cell is 0.61 µm (GF180MCU)
-and 0.66 µm (SKY130) wider, for the straps beside the row, and on GF180MCU 0.11
-µm taller, for the two cuts where the rail's feed meets `vss`'s strap; the ratio
-is further from its target at 2 + 1 (qualification/README.md); and it joins the
-last unit to the rail through vias and `m2`, where the authored construction
-draws one straight `m1` wire. With the rail as the ground's pin, as a draft with
-`m1` pins had it, the rail's two vias, 9.6 Ω on GF180MCU, stood in the lower
-leg, 0.14 % of the ratio. The shapes added are the vias, the straps and their
-runs.
+licon.2c and npc.5), measured on 2026-11-02. The user set the SKY130 area limit
+on 2026-11-02, the picture's 2 + 1 cell rounded up. Any change that grows the
+cell past it fails `test_area`, and its limit goes back to the user.
 
 ### Electromigration
 
@@ -269,21 +220,23 @@ on `m3`, at 1.63 (1.22), the one `via1` and `via2` where each landed, at 1.70
 (1.28), and each of the two contacts on a unit's head, which share its current,
 at 1.09 (0.82); `known_overcurrents` listed them.
 
-A picture's `width` sizes wires from `m2` up only, and a via that lands on a
-terminal is one cut, so gf180mcuD's pictures leave each head by two landings and
-run the chain on `m2` (see [Layout](#layout)), and the parameters state the
-chain's wires from `m2` up 0.46 µm wide (`wire_width`;
-`parameters/gf180mcuD.txtpb` has the arithmetic). A head's contacts are one row
-across its strip, so a wider strip, which holds more, draws as much more current
-at a length: 6 µm units lower the current to 256 µA (192 µA at 2 + 2). The
-electromigration test (`:voltage_divider_gf180mcuD_electromigration`), at every
-MOSFET corner with every passive corner, then finds every wire and cut within
-its limit: at worst each head's contacts, 0.92 (0.69 at 2 + 2), the landings'
-`via1` and `via2`, 0.72 (0.54), and the `m2` joints and `m3` straps, 0.56 mA per
-µm, 0.83 (0.62); nothing is listed. `voltage_divider_procedural` and its variant
-also run the chain on `m2` from two landings on each head and pass: their worst
-is the heads' contacts too, 0.92 (0.69 at 2 + 2). These figures were refreshed
-with both constructions on 2026-11-02, and with the pictures on 2026-11-05.
+A picture's `width` sized wires from `m2` up only, and a via that landed on a
+terminal was one cut, so gf180mcuD's pictures left each head by two landings;
+the diagram lands each once with room for two cuts. Both run the chain on `m2`
+(see [Layout](#layout)), and the parameters state the chain's wires from `m2` up
+0.46 µm wide (`wire_width`; `parameters/gf180mcuD.txtpb` has the arithmetic). A
+head's contacts are one row across its strip, so a wider strip, which holds
+more, draws as much more current at a length: 6 µm units lower the current to
+256 µA (192 µA at 2 + 2). The electromigration test
+(`:voltage_divider_gf180mcuD_electromigration`), at every MOSFET corner with
+every passive corner, then finds every wire and cut within its limit: at worst
+each head's contacts, 0.92 (0.69 at 2 + 2), the landings' `via1` and `via2`,
+0.72 (0.54), and the `m2` joints and `m3` straps, 0.56 mA per µm, 0.83 (0.62),
+on the cells that the diagram draws as on the pictures'; nothing is listed.
+`voltage_divider_procedural` and its variant also run the chain on `m2` from two
+landings on each head and pass: their worst is the heads' contacts too, 0.92
+(0.69 at 2 + 2). These figures were refreshed with both constructions on
+2026-11-02, and with the pictures on 2026-11-05.
 
 On sky130A, whose units are long enough to hold SKY130's preferred current
 ([Resistor current](#resistor-current)), it carries much less, 34.2 µA at its

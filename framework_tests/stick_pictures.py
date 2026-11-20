@@ -823,29 +823,6 @@ EXPECTED: tuple[Difference, ...] = (
         picture=(r"net via of clk m2-m3 .+", r"net clk exports clk on m3 at top, .+"),
         diagram=(r"net via of clk m2-m3 .+", r"net clk exports clk on m3 at top, .+"),
     ),
-    Difference(
-        "each head left by two landings",
-        "On gf180mcuD the picture leaves each head of the chain by two "
-        "landings, one each side of its label, joined over it on m2 "
-        "(HEADS2_1_GF180MCUD, HEADS2_2_GF180MCUD), where the diagram lands "
-        "each head once, and straps vin's on m3: two separately placed "
-        "landing stacks on one terminal joined by overlays are what a "
-        "diagram can't say (proposals/stick_blocks.md, \"What a picture "
-        "says that a stick diagram can't\"). The other heads' nets have m2 "
-        "in the diagram too, as the chain runs on it.",
-        tuple(
-            f"{name} on gf180mcuD"
-            for name in ("voltage_divider", "voltage_divider_units2_2")
-        ),
-        picture=(
-            r"net via of \w+ m1-m2( m2-m3)? by chain\.R\d\.[ab] ×2",
-            r"net vin segments on m2 m3",
-        ),
-        diagram=(
-            r"net via of \w+ m1-m2( m2-m3)? by chain\.R\d\.[ab]",
-            r"net vin segments on m3",
-        ),
-    ),
 )
 
 # The variants whose layout draws no picture, each with its reason: the

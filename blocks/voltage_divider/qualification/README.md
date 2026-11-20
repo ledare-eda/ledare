@@ -1,17 +1,17 @@
 # Qualification
 
-The layout, `voltage_divider_layout`, places the unit resistors in one row of
-resistors and routes them from a routing picture of their chain on each PDK,
-every port's pin on M3, which a parent's `connect` joins
-([README](../README.md#layout)). The authored construction, in
-`voltage_divider_authored_layout.py`, was the layout until then, and its
-construction is the layout of a block of its own, `voltage_divider_procedural`,
-a procedural layout since, `voltage_divider_procedural_layout.star`, which draws
-its cells byte for byte; its results when it was the layout are below. Schematic
-parameters and spec limits are the block's. The spec's current results at the
-parameter files' sizes, on both PDKs before and after layout, are in its
-qualification table, which
-`bazel run //blocks/voltage_divider:voltage_divider_qualification_table`
+The layout, the stick diagram `voltage_divider.stk`, places the unit resistors
+in one row of resistors and routes them, every port's pin on M3, which a
+parent's `connect` joins ([README](../README.md#layout)); it drew from routing
+pictures of each chain until its port, which the sweeps below measured. The
+authored construction, in `voltage_divider_authored_layout.py`, was the layout
+until then, and its construction is the layout of a block of its own,
+`voltage_divider_procedural`, a procedural layout since,
+`voltage_divider_procedural_layout.star`, which draws its cells byte for byte;
+its results when it was the layout are below. Schematic parameters and spec
+limits are the block's. The spec's current results at the parameter files'
+sizes, on both PDKs before and after layout, are in its qualification table,
+which `bazel run //blocks/voltage_divider:voltage_divider_qualification_table`
 renders.
 
 ## Reproduce

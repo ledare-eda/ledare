@@ -38,11 +38,17 @@ max_ratio_3sigma { value: 0.0478 unit: "V/V" }
 max_current { value: 124.5e-6 unit: "A" }
 
 # No use gives the divider room: 93 um^2, the user's decision of
-# 2026-11-02, today's cell's 92.68 um^2 with 19 um units, res_high_po's
-# strips 0.48 um apart (licon.2c, npc.5 and poly.9), rounded up. Any change
-# that grows the cell fails test_area, and its limit goes back to the user.
-# The previous 80 um^2 was measured with the strips 0.21 um apart, which
-# broke those rules.
+# 2026-11-02, the picture's cell's 92.68 um^2 with 19 um units,
+# res_high_po's strips 0.48 um apart (licon.2c, npc.5 and poly.9), rounded
+# up. Any change that grows the cell fails test_area, and its limit goes
+# back to the user. The previous 80 um^2 was measured with the strips
+# 0.21 um apart, which broke those rules. The cell that the stick diagram
+# draws is 87.69 um^2 (85.65 at 2 + 2), with no single cut: first written,
+# it was 96.78 um^2, the lowering's own choice (class (b), README.md,
+# "Layout"), two cuts side by side where the heads' m1 straps join vin's
+# and vss's columns, whose pads stood past the columns, as no level of its
+# objective weighs the cell's width; the diagram states them one above the
+# other (cuts = "two_y"), as the picture's drawing had them.
 max_area { value: 93e-12 unit: "m^2" }
 
 # Where the use's chip runs for its lifetime, at which the electromigration

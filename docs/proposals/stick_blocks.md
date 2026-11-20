@@ -315,9 +315,9 @@ against their blocks.
       write;
    3. the voltage divider, after a small change that lets `cuts` reach a strap's
       landing on a rail, for its single cut at vss's landing on gf180mcuD; its
-      authored variants are a block of their own already,
-      `voltage_divider_procedural`, drawn from its procedural layout (Decided,
-      8), which this port leaves alone;
+      authored variants are a block of their own, `voltage_divider_procedural`,
+      drawn from its procedural layout (Decided, 8), which the port leaves
+      alone; done;
    4. the Miller OTA, whose sky130A picture has two frames where gf180mcuD's has
       three: its diagram serves both by frames per variant, a frame's `when`
       (decisions/authored_routing.md, "A frame takes `when`, as an entry does,
@@ -534,6 +534,37 @@ against their blocks.
      single cut at its landing on the body on gf180mcuD, and
      `stick_pictures_test` pins that difference no longer; its heads' two
      landings stay pinned, as `cuts` is room in one via.
+
+   - Built, the voltage divider: `blocks/voltage_divider/voltage_divider.stk`,
+     moved from `framework_tests/stick/`, as the block's `layout`, its layout
+     module and `picture_explain` gone, and its parameters' single cuts gone:
+     the diagram lands `vss`'s strap on the body with two cuts on gf180mcuD and
+     meets `vss`'s column with two on sky130A, which fit and pass DRC and LVS,
+     so every connection holds two. Two findings, by class. The heads' two
+     landings on gf180mcuD are what a diagram can't say, class (c): a join on a
+     terminal is one via, whose `cuts` is its room, and nothing places a second
+     via on one terminal or joins two over its label; the diagram lands each
+     head once with room for two cuts (`cuts = "two_x"`), which carries what the
+     two landings carried, the landings' cuts at 0.72 of their electromigration
+     limit, so the gap costs nothing here. And sky130A's cells were wider, the
+     lowering's own choice, class (b): left open, the axis of two cuts where the
+     heads' straps join `vin`'s and `vss`'s columns tied at every level of the
+     lowering's objective, none of which weighs the cell's width, and the solve
+     stood them side by side, their pads past the columns, the 2 + 1 cell 96.78
+     µm², past its 93 µm² limit; at 2 + 2 the heads took 200 nm of the 400 nm
+     that the cell lost, and the wire length's level chose two cuts side by side
+     at `vss`'s feed of the body, 155 nm of wire for the other 200 nm of width.
+     The diagram states them one above the other (`cuts = "two_y"`), as the
+     pictures' drawing had them. Its cells are 3.7 and 3.0 % smaller on
+     gf180mcuD and 5.4 and 4.9 % on sky130A; its checks and its spec pass with
+     the same shortfalls but the redundant cuts', now none; its MR gives the
+     tables. `voltage_divider_stick_test` holds the counterparts of its
+     pictures' test (the row and the units turned over, no single cut, labels
+     renamed drawing the same cell); its layout test draws it from its diagram,
+     a parent's connect of each pin among it; its proof's soundness tests draw
+     it from its diagram; it left the comparisons with its Python, and the
+     normal form's test took the StrongARM's picture for the case that used its
+     picture.
 
 6. **Reports in the diagram's names,** after lowering.md's step 6: each open
    choice's value, and the conflicts, by the diagram's labels and places.
@@ -1724,7 +1755,9 @@ not everything that it draws.
 - Where on a passive terminal each of several landings or cuts stands, and two
   separately placed landing stacks on one terminal joined by overlays (the
   divider's heads on gf180mcuD, a cut of via1 each side of the label). `cuts` is
-  room for cuts in one via, not two landings.
+  room for cuts in one via, not two landings: the divider's diagram lands each
+  head once with room for two cuts, which carries what the two landings carried,
+  so it cost nothing there.
 - That runs which a picture draws on one line stand at one height. A diagram
   writes them as one track, a place in the order whose wires the lowering may
   stand at different heights; the lowering never held a picture's runs on one
@@ -1742,8 +1775,9 @@ not everything that it draws.
   (stick_format.md, "Joins on parts"): the StrongARM's clkb and the folded
   cascode's single cuts at single contacts of a set are written so. A strap's
   landing on a rail states its cuts as a join with a column does,
-  `via(rail, cuts = )` (stick_format.md, "Straps"): the voltage divider's single
-  cut at vss's landing.
+  `via(rail, cuts = )` (stick_format.md, "Straps"): the voltage divider's
+  picture kept one cut at vss's landing, and its diagram now states two cuts
+  there (`two_x` on gf180mcuD).
 - Stubs, collectors, accesses and feeds are all `wire`. Which contact gets which
   short metal 1 piece is the lowering's business.
 

@@ -258,39 +258,3 @@ strongarm_four_tracks on gf180mcuD: clk's column lands between the middle two of
   diagram: net clk exports clk on m3 at top, its run 1 via from pmos.clk.gate.{0,3}
   diagram: net via of clk m2-m3 1 via from pmos.clk.gate.{0,3}
   diagram: net via of clk m2-m3 2 vias from pmos.clk.gate.{0,3}
-
-voltage_divider on gf180mcuD: each head left by two landings
-  picture: net via of out m1-m2 by chain.R1.b ×2
-  picture: net via of out m1-m2 by chain.R2.a ×2
-  picture: net via of top1 m1-m2 by chain.R0.b ×2
-  picture: net via of top1 m1-m2 by chain.R1.a ×2
-  picture: net via of vin m1-m2 m2-m3 by chain.R0.a ×2
-  picture: net via of vss m1-m2 m2-m3 by chain.R2.b ×2
-  picture: net vin segments on m2 m3
-  diagram: net via of out m1-m2 by chain.R1.b
-  diagram: net via of out m1-m2 by chain.R2.a
-  diagram: net via of top1 m1-m2 by chain.R0.b
-  diagram: net via of top1 m1-m2 by chain.R1.a
-  diagram: net via of vin m1-m2 m2-m3 by chain.R0.a
-  diagram: net via of vss m1-m2 m2-m3 by chain.R2.b
-  diagram: net vin segments on m3
-
-voltage_divider_units2_2 on gf180mcuD: each head left by two landings
-  picture: net via of bottom1 m1-m2 by chain.R2.b ×2
-  picture: net via of bottom1 m1-m2 by chain.R3.a ×2
-  picture: net via of out m1-m2 by chain.R1.b ×2
-  picture: net via of out m1-m2 by chain.R2.a ×2
-  picture: net via of top1 m1-m2 by chain.R0.b ×2
-  picture: net via of top1 m1-m2 by chain.R1.a ×2
-  picture: net via of vin m1-m2 m2-m3 by chain.R0.a ×2
-  picture: net via of vss m1-m2 m2-m3 by chain.R3.b ×2
-  picture: net vin segments on m2 m3
-  diagram: net via of bottom1 m1-m2 by chain.R2.b
-  diagram: net via of bottom1 m1-m2 by chain.R3.a
-  diagram: net via of out m1-m2 by chain.R1.b
-  diagram: net via of out m1-m2 by chain.R2.a
-  diagram: net via of top1 m1-m2 by chain.R0.b
-  diagram: net via of top1 m1-m2 by chain.R1.a
-  diagram: net via of vin m1-m2 m2-m3 by chain.R0.a
-  diagram: net via of vss m1-m2 m2-m3 by chain.R3.b
-  diagram: net vin segments on m3

@@ -3,33 +3,8 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
-load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
-
-_SINGLE_CUT_DECLINES = {
-    "voltage_divider": {
-        "gf180mcuD": {"redundant_cuts": {
-            "vss: via1": {
-                "at_most": 1,
-                "why": "a second cut's pad on the landing on the substrate tap's rail fits its pin's window neither way",
-            },
-        }},
-        "sky130A": {"redundant_cuts": {
-            "vss: via2": {
-                "at_most": 1,
-                "why": "two cuts on its via2 where the rail's m2 feed meets vss's strap make the divider 93.27 um^2, past the 93 um^2 that its requirements allow",
-            },
-        }},
-    },
-    "voltage_divider_units2_2": {
-        "gf180mcuD": {"redundant_cuts": {
-            "vss: via1": {
-                "at_most": 1,
-                "why": "a second cut's pad on the landing on the substrate tap's rail fits its pin's window neither way",
-            },
-        }},
-    },
-}
 
 package(default_visibility = ["//blocks:users"])
 
@@ -67,24 +42,8 @@ _MATCHING = {
     },
 }
 
-_DECLINES = {
-    target: {
-        "gf180mcuD": {
-            "matching": {group + ": non-minimum size": {"why": _WIDTH}},
-            "redundant_cuts": _SINGLE_CUT_DECLINES[target]["gf180mcuD"]["redundant_cuts"],
-        },
-        "sky130A": dict(
-            _SINGLE_CUT_DECLINES[target].get("sky130A", {}),
-            matching = {group + ": non-minimum size": {"why": _SKY130A_WIDTH}},
-        ),
-    }
-    for target, group in (
-        ("voltage_divider", "R0/R1/R2"),
-        ("voltage_divider_units2_2", "R0/R1/R2/R3"),
-    )
-}
-
-# voltage_divider_procedural's, which keeps no single cuts.
+# The matching guidance that each chain's units fall short of, by its group:
+# the divider's and voltage_divider_procedural's, which keep no single cuts.
 _SIZES = {
     group: {
         "gf180mcuD": {"matching": {group + ": non-minimum size": {"why": _WIDTH}}},
@@ -134,14 +93,9 @@ _SPEC_OF_DATA = spec_of_data(
 
 ledare_block(
     name = "voltage_divider",
-    guideline_declines = _DECLINES["voltage_divider"],
+    guideline_declines = _SIZES["R0/R1/R2"],
     known_violations = _MATCHING["voltage_divider"],
-    layout_deps = [
-        "//ledare/layout/routing",
-        "//ledare/layout/routing/pictures",
-    ],
-    layout_py = "voltage_divider_layout:voltage_divider_layout",
-    layout_py_srcs = ["voltage_divider_layout.py"],
+    layout = "voltage_divider.stk",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.voltage_divider.VoltageDividerParameters",
     requirements_files = _REQUIREMENTS_FILES,
@@ -199,9 +153,9 @@ rust_test(
 
 # An even chain, which turns the first unit over, where the parameter
 # files' chain of three doesn't: the other side of the one choice of both
-# layouts that depends on the parameters, which units `flipped` turns over,
-# and a picture of its own on each PDK (UNITS2_2_*), as each picture draws
-# one chain. On sky130A its units are 14 um, where the parameter files' are
+# layouts, its diagram's and voltage_divider_procedural's, that depends on
+# the parameters, which units are turned over (`turned`), which the diagram
+# writes for each chain. On sky130A its units are 14 um, where the parameter files' are
 # 19 um, so that each carries at most SKY130's preferred 100 uA per um, a
 # guideline, as four units of a length carry less current than three
 # (README.md, "Resistor current"). Its whole suite has 28 tests; the
@@ -210,7 +164,7 @@ rust_test(
 ledare_variant(
     name = "voltage_divider_units2_2",
     block = ":voltage_divider",
-    guideline_declines = _DECLINES["voltage_divider_units2_2"],
+    guideline_declines = _SIZES["R0/R1/R2/R3"],
     known_violations = _MATCHING["voltage_divider_units2_2"],
     parameters = {
         "gf180mcuD": {
@@ -219,44 +173,45 @@ ledare_variant(
         },
         "sky130A": {
             "bottom_units": 2,
-            # None, in place of the block's, whose second cut at the via
-            # where the rail's m2 feed meets vss's strap takes the block
-            # to 93.27 um^2, past its 93 um^2 limit, but this chain fits
-            # (90.08 um^2). out's vias hold two cuts too: a parent's
-            # connect joins out with them, as with one cut, in every
-            # order of its calls (voltage_divider_layout_test).
-            "single_cuts": [],
             "top_units": 2,
             "unit_length": {"um": 14},
         },
     },
 )
 
-# What each element of the routing pictures expands to, for reading them:
-# `bazel run //blocks/voltage_divider:voltage_divider_picture_explain`
-# for the parameter files' chain (UNITS2_1_*), and
-# `:voltage_divider_units2_2_picture_explain` for the even chain
-# (UNITS2_2_*), each on gf180mcuD, and with `-- --pdk=sky130A` on sky130A.
-picture_explain(
-    name = "voltage_divider_picture_explain",
-    layout_py = "voltage_divider_layout:voltage_divider_layout",
-    parameters = ":voltage_divider_parameters",
+# The diagram, which Ledare's tests in framework_tests take as a specimen:
+# the stick harness draws it, and pins the points that its symmetry
+# statements leave without an image (framework_tests/README.md).
+filegroup(
+    name = "voltage_divider_diagram",
+    srcs = ["voltage_divider.stk"],
+    visibility = ["//framework_tests:__pkg__"],
 )
 
-picture_explain(
-    name = "voltage_divider_units2_2_picture_explain",
-    layout_py = "voltage_divider_layout:voltage_divider_layout",
-    parameters = ":voltage_divider_units2_2_parameters",
-)
-
-# The pictures' layout at the sizes that its targets declare, a picture
-# each: where its pins stand, a parent's connect of each, and the chains
-# that it refuses. The tests of Ledare on these pictures are
-# //framework_tests:voltage_divider_picture_test.
+# The layout drawn from its diagram at the sizes that its targets declare,
+# in the test's process as a tool draws it, each draw a fraction of a
+# second: where its pins stand, a parent's connect of each, the widths
+# that its parameters state, and the chains that it refuses
+# (voltage_divider_layout_test.py). The tests of Ledare on its diagram are
+# //framework_tests:voltage_divider_stick_test.
 py_test(
     name = "voltage_divider_layout_test",
     size = "small",
     srcs = ["voltage_divider_layout_test.py"],
+    args = [
+        "--diagram=$(rlocationpath voltage_divider.stk)",
+        "--descriptors=$(rlocationpath :voltage_divider_parameters_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = [
+        "voltage_divider.stk",
+        ":voltage_divider_parameters_descriptors",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
     deps = [
         ":voltage_divider",
         ":voltage_divider_parameters",
@@ -264,10 +219,12 @@ py_test(
         ":voltage_divider_units2_2_parameters",
         "//ledare/layout",
         "//ledare/layout:cells",
+        "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -290,10 +247,8 @@ ledare_block(
     guideline_declines = _SIZES["R0/R1/R2"],
     known_violations = _MATCHING["voltage_divider_procedural"],
     layout = "voltage_divider_procedural_layout.star",
-    # Its routes keep no single cuts on either PDK, where the divider's
-    # pictures keep one cut at vss's chain.landing on gf180mcuD and its
-    # via.S.chain+4 on sky130A (measured).
-    parameters = {pdk: {"single_cuts": []} for pdk in _PARAMETERS_FILES},
+    # Its routes keep no single cuts on either PDK, and the divider's
+    # parameter files state none, as its diagram states its own.
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.voltage_divider.VoltageDividerParameters",
     requirements_files = _REQUIREMENTS_FILES,

@@ -1129,10 +1129,10 @@ the joins of both are listed in one strap.
 `via(rail, cuts = )` among a strap's joins is that landing, written so where it
 says something of its own via, the room for its cuts, as `via(column, cuts = )`
 is a join with a column (see [Stating a choice](#stating-a-choice)): the voltage
-divider's vss keeps one cut on gf180mcuD where its strap lands on the row's
-body, `via(body, cuts = "one" if gf180 else None)`. Without `cuts` it is written
-as the rail's bare name, and reads as it. It takes no label: no statement names
-a landing, which its end holds already.
+divider's vss strap lands on its row's body with two cuts side by side on
+gf180mcuD, `via(body, cuts = "two_x" if gf180 else None)`. Without `cuts` it is
+written as the rail's bare name, and reads as it. It takes no label: no
+statement names a landing, which its end holds already.
 
 ### Edges and pins
 

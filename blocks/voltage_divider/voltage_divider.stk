@@ -3,6 +3,8 @@ two_below = p().bottom_units == 2
 out_edge = "bottom" if two_below else "top"
 chain_layer = {"gf180mcuD": "m2", "sky130A": "m1"}[pdk()]
 end_layer = {"gf180mcuD": "m3", "sky130A": "m1"}[pdk()]
+head_cuts = None if gf180 else "two_y"
+landing_cuts = "two_x" if gf180 else None
 
 layout(
     frames = [
@@ -27,15 +29,34 @@ layout(
                 ),
             ],
             straps = [
-                strap("vin", vin_pin, contacts(chain, "vin"), layer = end_layer),
-                strap("top1", contacts(chain, "top1"), layer = chain_layer),
-                strap("out", [contacts(chain, "out"), out_pin], layer = chain_layer),
-                strap("bottom1", contacts(chain, "bottom1"), layer = chain_layer, when = two_below),
-                strap("vss", contacts(chain, "vss"), vss_pin, layer = end_layer),
+                strap(
+                    "vin",
+                    via(vin_pin, cuts = head_cuts),
+                    contacts(chain, "vin", cuts = landing_cuts),
+                    layer = end_layer,
+                ),
+                strap("top1", contacts(chain, "top1", cuts = landing_cuts), layer = chain_layer),
+                strap(
+                    "out",
+                    [contacts(chain, "out", cuts = landing_cuts), out_pin],
+                    layer = chain_layer,
+                ),
+                strap(
+                    "bottom1",
+                    contacts(chain, "bottom1", cuts = landing_cuts),
+                    layer = chain_layer,
+                    when = two_below,
+                ),
                 strap(
                     "vss",
-                    via(body, cuts = "one" if gf180 else None),
-                    via(vss_pin, cuts = None if gf180 or two_below else "one"),
+                    contacts(chain, "vss", cuts = landing_cuts),
+                    via(vss_pin, cuts = head_cuts),
+                    layer = end_layer,
+                ),
+                strap(
+                    "vss",
+                    via(body, cuts = "two_x" if gf180 else None),
+                    via(vss_pin, cuts = None if gf180 else "two_y"),
                     layer = "m2",
                 ),
             ],
@@ -55,8 +76,8 @@ layout(
         require(
             p().top_units == 2 and (p().bottom_units == 1 or two_below),
             why = """
-                the chains are written for 2 + 1 and 2 + 2 units; the authored construction draws
-                any
+                the chains are written for 2 + 1 and 2 + 2 units; voltage_divider_procedural's
+                authored construction draws any
             """,
         ),
     ],
