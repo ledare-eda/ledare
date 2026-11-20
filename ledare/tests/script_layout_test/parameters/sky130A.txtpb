@@ -1,0 +1,8 @@
+# proto-file: ledare/tests/script_layout_test/drawn.proto
+# proto-message: ledare.tests.script_layout_test.DrawnParameters
+
+# Four fingers of 1.26 um, each source and drain tall enough for two mcons
+# within li's 0.12 um enclosure of a matched device's mcon (TCONOVLP);
+# each transistor's drain has two contacts, which the script collects.
+w { um: 5.04 }
+fingers: 4

@@ -44,7 +44,12 @@ notation's keywords again). A block's stick diagram writes its rows as text too,
 in Python's expression syntax, read by Ruff's parser and typed and checked by
 Stick's front end, which is the type checker that knows it, with the same row
 string and options (authored_routing.md, "A stick diagram is written in Python's
-expression syntax with none of Python's meaning, ...").
+expression syntax with none of Python's meaning, ..."). A procedural layout
+writes them with Stick's words, a call each, its name first,
+`row("pair", "M5 M6 | M6 M5", sd = "down")`, which `place_rows([...])` takes
+from the top down, made and checked by the rows' crate as a diagram's are
+(authored_routing.md, "Where a script and a stick diagram say the same thing
+they share words and write the same IR; ...").
 
 **A row's axis mirrors the schematic's pairs.** The pairs and the `|` of a
 mirrored row say the same thing twice, so `Layout.place_rows` and `place_frames`

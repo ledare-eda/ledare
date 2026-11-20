@@ -220,6 +220,10 @@ class DrawTest(unittest.TestCase):
         )
         # A name of the rows' own, the tap's rail, has no place.
         self.assertIn("below native.ground.rail on m1", said)
+        # Nor has the order, which its rows name as their source: the
+        # diagram labels it by its text, which their reasons quote.
+        self.assertIn("above(t_d, m1): t_d.d/m1.d.sd.1-d_col", said)
+        self.assertNotIn(": the order of ", said)
 
     def test_parameters_that_state_single_cuts_are_refused(self) -> None:
         """A diagram states its single cuts, and the BUILD their reasons,

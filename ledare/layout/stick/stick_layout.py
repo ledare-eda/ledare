@@ -27,6 +27,11 @@ where COMMON is what every step reads of the diagram and the variant:
 `place_rows` wrote. A step that fails prints
 why, at the diagram's places, saying which block's layout on which process
 fails, and exits 1; nothing that reads the layout can then be built.
+
+`draw` with `--script=<the script>` in place of `--diagram=` draws a
+procedural layout, from what its host wrote, by its script mode
+(ledare/layout/procedural/script_layout.py, `drawn_from`), needing
+neither `--pdk-descriptors` nor `--images`.
 """
 
 from __future__ import annotations
@@ -42,6 +47,7 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import generate
 from ledare.layout.errors import LayoutError
 from ledare.layout.layout import Layout
+from ledare.layout.procedural import script_layout
 from ledare.layout.routing.lowering.metric import ConstraintError
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.rows.native import NativeRows
@@ -60,18 +66,22 @@ def _parser() -> argparse.ArgumentParser:
         "--block",
         "--variant",
         "--pdk",
-        "--diagram",
         "--descriptors",
         "--pdks",
-        "--pdk-descriptors",
         "--parameters-text",
         "--parameters",
         "--circuit-in",
-        "--images",
         "--pdk-descriptor",
     ):
         parser.add_argument(flag, required=True)
+    # A diagram, its pdk.proto descriptors and its nets' images, which a
+    # diagram's every step requires; or, for `draw` alone, a procedural
+    # layout's script in place of the three.
     for flag in (
+        "--diagram",
+        "--pdk-descriptors",
+        "--images",
+        "--script",
         "--stick-declarations",
         "--stick-expand",
         "--declarations",
@@ -126,8 +136,52 @@ def _placed(
     return layout, parameters, native
 
 
+def _script(args: argparse.Namespace) -> None:
+    """`draw` of a procedural layout's script, from what its host wrote."""
+    if args.step != "draw":
+        raise SystemExit(
+            f"stick_layout {args.step}: a procedural layout's host writes what "
+            "this step writes of a diagram: give --diagram"
+        )
+    declared, statements, rows, expanded, gds, cells, drawing, spice, circuit = (
+        _required(
+            args,
+            "declarations",
+            "statements",
+            "rows",
+            "expanded",
+            "gds",
+            "cells",
+            "drawing",
+            "spice",
+            "circuit",
+        )
+    )
+    layout = script_layout.drawn_from(
+        diagram.Diagram(
+            Path(args.script),
+            Path(args.descriptors),
+            tuple(args.pdks.split(",")),
+            args.block,
+            script=True,
+        ),
+        Path(args.parameters_text),
+        Path(args.parameters),
+        Path(args.circuit_in),
+        Path(args.pdk_descriptor),
+        script_layout.Outputs(
+            Path(declared), Path(statements), Path(rows), Path(expanded)
+        ),
+    )
+    generate.write(layout, generate.Outputs(gds, cells, drawing, spice, circuit))
+
+
 def run(args: argparse.Namespace) -> None:
     """The step that `args` name, which raises what fails."""
+    if args.script is not None:
+        _script(args)
+        return
+    _required(args, "diagram", "pdk_descriptors", "images")
     diagram_ = diagram.Diagram(
         Path(args.diagram),
         Path(args.descriptors),
@@ -201,9 +255,10 @@ def main(argv: Sequence[str]) -> int:
     try:
         run(args)
     except (LayoutError, ConstraintError, ValueError) as error:
+        kind = "procedural layout" if args.script is not None else "stick diagram"
         print(
             f"The layout of {args.block} on {args.pdk} can't be drawn from its "
-            f"stick diagram, {Path(args.diagram).name} (step {args.step}): "
+            f"{kind}, {Path(args.script or args.diagram).name} (step {args.step}): "
             "nothing that reads the layout can be built until it can.\n"
             f"{error}",
             file=sys.stderr,

@@ -1,0 +1,330 @@
+"""A block's procedural layout drawn: the drawing step's script mode, which
+the build's drawing action calls, and the two steps run in a tool's or a
+test's process (proposals/procedural_layouts.md, step 4;
+decisions/authored_routing.md, "A block's procedural layout is drawn by two
+build actions, ..." and "A tool that draws a diagram block at parameters
+that no target declares runs the same steps in its process, ...").
+
+A leaf block's BUILD names its procedural layout, a Starlark script
+(`ledare_block(layout = "<block>_layout.star")`), and the build draws each
+declared variant on each of its PDKs in two actions (ledare/layout/
+layout.bzl, `_script_actions`): the host's, `script_layout`, a program of
+Rust's, which evaluates the script in the variant and writes the rows'
+declarations, the statements that they draw by, the rows placed and the
+`Expanded`; and the drawing, Stick's own step, `stick_layout draw`, given
+`--script=` in place of `--diagram=`, which calls the script mode here
+(`drawn_from`, `drawn_on`): it places the rows again (`placed`), fails
+where they differ from the host's, and draws them by diagram.py's `draw`,
+which states the statements in one call, lowers the graph once and
+finishes, as for a diagram.
+
+A tool or a test that draws the block at parameters that no target
+declares, as a sweep does, or a child of a Python parent there, runs the
+same two steps in its process, the host as a process of its own, through
+`ScriptLayout`, which the build names to it by a reference, `script:`
+(`ScriptLayout.of`, ledare/layout/references.py).
+"""
+
+from __future__ import annotations
+
+import subprocess
+import tempfile
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from google.protobuf import text_format
+from google.protobuf.message import Message
+
+from ledare.circuit import circuit_pb2
+from ledare.layout.cell import Cell
+from ledare.layout.child_cells import ChildCells
+from ledare.layout.errors import LayoutError
+from ledare.layout.layout import Layout, NativeRows
+from ledare.layout.rows.declarations_pb2 import Declarations
+from ledare.layout.statements_messages import statement_of_message
+from ledare.layout.statements_pb2 import Statements
+from ledare.layout.stick import diagram
+from ledare.layout.stick.expansion import expansion_pb2
+from ledare.pdk import pdk_pb2
+from ledare.pdk.pdk import Pdk
+from ledare.schematic.schematic import Block, Generator
+
+
+class ScriptError(LayoutError):
+    """A procedural layout that its host refuses in a variant: its errors at
+    the script's places, as the host prints them (`diagnostics`), each with
+    its line, carets and callers."""
+
+    def __init__(self, block: str, diagnostics: str) -> None:
+        self.diagnostics = diagnostics
+        super().__init__(
+            f"{block}: its procedural layout fails in the variant:\n"
+            f"{diagnostics.rstrip()}"
+        )
+
+
+@dataclass(frozen=True)
+class Outputs:
+    """What the host wrote of a variant that the drawing reads, by their
+    paths: the rows' declarations, the statements that they draw by, the
+    rows placed and the `Expanded`, in binary."""
+
+    declarations: Path
+    statements: Path
+    rows: Path
+    expanded: Path
+
+
+def name_of(script: diagram.Diagram) -> str:
+    """The path that the host names `script` by in its errors, as the
+    build's action names it, the script's in the source tree: its block's
+    package and its file's name, `blocks/x/x_layout.star`, wherever a tool
+    finds it."""
+    package = script.block.partition("//")[2].partition(":")[0]
+    return f"{package}/{script.name}" if package else script.name
+
+
+def evaluated(
+    host: Path, script: diagram.Diagram, variant: diagram.Variant, work: Path
+) -> Outputs:
+    """`script`, a procedural layout's (`script.script`), evaluated in
+    `variant` by `host`, the host's program, `script_layout`, as the build's
+    action runs it, its outputs written into `work`: a ScriptError with the
+    script's errors at their places where the host refuses it (exit 1), a
+    RuntimeError where its inputs don't read (exit 2)."""
+    parameters_text = work / "parameters.txtpb"
+    message = diagram.parameters_of(
+        script.descriptors, variant.message, variant.parameters.read_bytes()
+    )
+    # The header that names the message, as the build writes it at the head
+    # of every block's parameters, which the host reads the message's name
+    # from, and the parameters as text, as they are in binary.
+    parameters_text.write_text(
+        f"# proto-message: {variant.message}\n" + text_format.MessageToString(message)
+    )
+    outputs = Outputs(
+        work / "declarations.binpb",
+        work / "rows_statements.binpb",
+        work / "rows.binpb",
+        work / "expanded.binpb",
+    )
+    ran = subprocess.run(
+        [
+            str(host),
+            f"--script={script.path}",
+            f"--name={name_of(script)}",
+            f"--descriptors={script.descriptors}",
+            f"--parameters-text={parameters_text}",
+            f"--parameters={variant.parameters}",
+            f"--circuit={variant.circuit}",
+            f"--pdk-descriptor={variant.descriptor}",
+            f"--declarations={outputs.declarations}",
+            f"--rows-statements={outputs.statements}",
+            f"--rows={outputs.rows}",
+            f"--expanded={outputs.expanded}",
+            f"--text={work / 'outputs.txt'}",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if ran.returncode == 1:
+        raise ScriptError(script.block, ran.stdout)
+    if ran.returncode:
+        raise RuntimeError(f"{host.name} on {script.path}: {ran.stderr}")
+    return outputs
+
+
+def placed(
+    layout: Layout,
+    parameters: Message,
+    declared: Declarations,
+    statements: Statements,
+    block: str,
+) -> NativeRows:
+    """The rows that the host declared, `declared`, placed on `layout` as
+    `Layout.place_declarations` places them, after the statements that the
+    host wrote for the rows, `statements`, stated in one call: the
+    parameters' single cuts and matched devices' least enclosures, which
+    the host stated before the script ran, as a layout generator states a
+    Python layout's, and the script's statements that the rows draw by.
+    The drawing step's script mode of diagram.py's `place`, which refuses
+    a diagram's parameters' single cuts and states their least enclosures
+    itself. Parameters that state their pins' places in two fields are a
+    LayoutError, as there (`stated_pins`), and the rows' errors one that
+    names the script's line, from the declarations' sources."""
+    diagram.stated_pins(parameters, block)
+    try:
+        layout.state(*(statement_of_message(m) for m in statements.statements))
+        return layout.place_declarations(declared)
+    except ValueError as error:
+        raise LayoutError(
+            f"{block}: the rows that its procedural layout declares can't be "
+            f"placed:\n{str(error).rstrip()}"
+        ) from error
+
+
+def drawn_on(
+    layout: Layout, parameters: Message, script: diagram.Diagram, outputs: Outputs
+) -> Layout:
+    """`layout` drawn from what the host wrote of `script`, `outputs`, at
+    `parameters`: the drawing step's script mode, its rows placed again
+    (`placed`), which fails where they differ from the host's, a fault of
+    Ledare's, as the two place them through the same Rust, and then drawn
+    by diagram.py's `draw`, as a diagram's expansion is, its statements
+    stated in one call and a conflict of the lowering's located at the
+    script's places with their callers."""
+    native = placed(
+        layout,
+        parameters,
+        Declarations.FromString(outputs.declarations.read_bytes()),
+        Statements.FromString(outputs.statements.read_bytes()),
+        script.block,
+    )
+    if diagram.rows_of(native) != outputs.rows.read_bytes():
+        raise RuntimeError(
+            f"{script.block}: the rows that the host placed ({outputs.rows}) "
+            "differ from those placed again: the two place them through the "
+            "same Rust, so this is a fault of Ledare's"
+        )
+    expanded = expansion_pb2.Expanded.FromString(outputs.expanded.read_bytes())
+    diagram.draw(layout, parameters, native, expanded, script)
+    return layout
+
+
+def drawn_from(
+    script: diagram.Diagram,
+    parameters_text: Path,
+    parameters: Path,
+    circuit: Path,
+    pdk_descriptor: Path,
+    outputs: Outputs,
+) -> Layout:
+    """The layout drawn from `script` in the build's drawing action
+    (`stick_layout draw --script=`): of the variant's circuit, `circuit`,
+    on its PDK's descriptor, `pdk_descriptor`, at its parameters in binary,
+    `parameters`, decoded by the descriptors of the block's protos as the
+    message that their text's header names (`parameters_text`), from what
+    the host wrote, `outputs` (`drawn_on`)."""
+    message = diagram.message_of(parameters_text.read_text(), str(parameters_text))
+    decoded = diagram.parameters_of(
+        script.descriptors, message, parameters.read_bytes()
+    )
+    pdk = Pdk(pdk_pb2.Pdk.FromString(pdk_descriptor.read_bytes()))
+    layout = Layout(Block(circuit_pb2.Package.FromString(circuit.read_bytes())), pdk)
+    return drawn_on(layout, decoded, script, outputs)
+
+
+def drawn(
+    host: Path,
+    script: diagram.Diagram,
+    variant: diagram.Variant,
+    layout: Layout,
+    parameters: Message,
+    work: Path,
+) -> Layout:
+    """`layout` drawn from `script`, a procedural layout's, in `variant`, in
+    `work`, as a tool draws at parameters that no target declares: the
+    build's two steps, the host's run (`evaluated`) and the drawing step's
+    script mode (`drawn_on`)."""
+    return drawn_on(layout, parameters, script, evaluated(host, script, variant, work))
+
+
+# The reference's prefix, by which ledare/layout/references.py tells a
+# procedural layout's reference from a diagram's and a layout generator's.
+PREFIX = "script:"
+
+# The reference's fields, in its order.
+_FIELDS = ("generator", "block", "script", "descriptors", "pdks", "host")
+
+
+@dataclass
+class ScriptLayout:
+    """A block's procedural layout drawn in a tool's or a test's process, as
+    a layout generator of Python's draws one (`child_cells.Drawer`):
+    `schematic`, the block's schematic generator, `script`, the script and
+    its schema, and `host`, the host's program. It writes the variant's
+    files from the schematic and the parameters, runs the build's two steps
+    on them (`drawn`), and finishes. A block on a script is a leaf, which
+    places no other block. Cells are cached by the parameters and the Pdk's
+    identity, as a layout generator's are."""
+
+    schematic: Generator[Any]
+    script: diagram.Diagram
+    host: Path
+    _cache: dict[tuple[bytes, int], tuple[Pdk, Cell]] = field(
+        default_factory=dict, repr=False, compare=False
+    )
+
+    @property
+    def name(self) -> str:
+        """The script's name, which errors name, as a layout generator's
+        function's name names it."""
+        return f"{self.script.block}'s {self.script.name}"
+
+    @staticmethod
+    def of(reference: str, locate: Callable[[str], Path] = Path) -> ScriptLayout:
+        """The layout that `reference` names, as the build writes it
+        (ledare/ledare.bzl, `_drawer_reference`): `script:` and then
+        `field=value` pairs joined by `;`, the block's schematic generator,
+        "module:function", its label, its script's and its descriptor
+        set's paths, its PDKs, joined by commas, and the host's path, each
+        path found by `locate`, as a test's runfiles find their rlocation
+        paths. A ValueError where it isn't one."""
+        if not reference.startswith(PREFIX):
+            raise ValueError(f"{reference} is no procedural layout's")
+        given: dict[str, str] = {}
+        for pair in reference.removeprefix(PREFIX).split(";"):
+            key, equals, value = pair.partition("=")
+            if not equals or key not in _FIELDS or key in given:
+                raise ValueError(f"{reference}: {pair!r} is no field of it")
+            given[key] = value
+        if set(given) != set(_FIELDS):
+            missing = ", ".join(f for f in _FIELDS if f not in given)
+            raise ValueError(f"{reference} lacks {missing}")
+        return ScriptLayout(
+            diagram.schematic_generator(given["generator"]),
+            diagram.Diagram(
+                locate(given["script"]),
+                locate(given["descriptors"]),
+                tuple(given["pdks"].split(",")),
+                given["block"],
+                script=True,
+            ),
+            locate(given["host"]),
+        )
+
+    def __call__(
+        self, parameters: Message, pdk: Pdk, children: ChildCells | None = None
+    ) -> Cell:
+        """The cell drawn from `parameters` on `pdk`, as `draw` draws it,
+        once."""
+        key = (parameters.SerializeToString(deterministic=True), id(pdk))
+        entry = self._cache.get(key)
+        if entry is None:
+            entry = (pdk, self.draw(parameters, pdk, children).cell)
+            self._cache[key] = entry
+        return entry[1]
+
+    def draw(
+        self, parameters: Message, pdk: Pdk, children: ChildCells | None = None
+    ) -> Layout:
+        """The layout drawn afresh from the script at `parameters` on
+        `pdk`, and finished: a LayoutError for children given, or a
+        schematic that places blocks, which a script doesn't draw."""
+        block = self.schematic(parameters, pdk)
+        if block.blocks or (children is not None and len(children)):
+            raise LayoutError(
+                f"{self.script.block}: a procedural layout draws a leaf block, "
+                f"which places no other block, but {block.name} places "
+                f"{', '.join(sorted(block.blocks)) or 'the blocks given'}"
+            )
+        layout = Layout(block, pdk)
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            variant = diagram.variant_files(
+                block, pdk, parameters, work, self.schematic.name
+            )
+            return drawn(self.host, self.script, variant, layout, parameters, work)

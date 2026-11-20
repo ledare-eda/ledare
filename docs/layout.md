@@ -19,6 +19,7 @@ can mix the ways to draw:
 | -- | -- | -- |
 | A stick diagram, which the block's BUILD names, `layout = "<block>.stk"` | The rows and routing of a leaf block, in a text that people and agents read and write, with no Python of the block's | The diagram ([stick_format.md](stick_format.md)) declares the rows and the routing; the framework's build actions place, expand, lower and finish it ([Drawing a block from its stick diagram](#drawing-a-block-from-its-stick-diagram)). Ledare's fixture, the mirror bank, the current DAC and the power switch draw so; diagrams replace the pictures as the blocks are ported ([proposals/stick_blocks.md](proposals/stick_blocks.md)) |
 | `layout.place_rows` or `place_frames`, then a picture's `parse`, `expand` and `draw` | Transistors: amplifiers, comparators, mirrors, logic-like cells; and resistors and capacitors among them, or alone | Rows placed from named declarations ([Rows](#rows)), with explicit orientations, and gaps normally `auto`, which the lowering widens to the room that the routing needs ([routing.md](routing.md#native-transistor-rows)); rows of resistors and of a capacitor among them (`resistors("R1 \| R2", name="loads")`, `capacitors("CC", name="cc", contacts="left")`); frames of such rows side by side, aligned at their top or bottom rows or at named rows' rails, the gaps between them `auto` too unless stated (`frame`, [routing.md](routing.md#frames-side-by-side)); the picture states the routing, which the lowering sizes and places ([pictures.md](pictures.md)) |
+| A procedural layout, which the block's BUILD names, `layout = "<block>_layout.star"` | The rows and routing of a leaf block that a diagram can't state, as routes that the sizes choose between, with no Python of the block's | A Starlark script ([procedural_layouts.md](procedural_layouts.md)) declares the rows with Stick's words, places them, reads them and the PDK's rules, and states the routing IR; the framework's build actions evaluate it and draw it as they draw a diagram's. Ledare's fixture (`//ledare/tests/script_layout_test:drawn`) draws so |
 | `Design` calls ([routing.md](routing.md)) | Routing that a picture can't state | Typed wires, vias, paths and orders on placed terminals, lowered alike |
 | `layout.instance`, `side_by_side`, `connect` | Blocks made of blocks | Place the blocks' cells, join their pins by net |
 | `layout.resistors`, `layout.capacitor` | PDK resistors and MIM capacitors that no row of `place_rows` draws | Drawn at their sizes; placed and wired by the generator |
@@ -51,13 +52,15 @@ ledare_block(
 )
 ```
 
-A block's layout is its diagram or Python (`layout_py`), never both, and a
-diagram draws a leaf block: a block with `layout` and `layout_py`, or with
-`layout` and `children`, fails to build, saying why. A block that needs Python
-beside its diagram, children, passives, direct drawing such as `leave_open`, or
-routing lowered together with the diagram's, stays on `layout_py` until Stick
-can say it ([decisions/blocks.md](decisions/blocks.md#all-blocks), "A block's
-layout is its stick diagram or Python, ...").
+A block's layout is its diagram, its procedural layout
+([procedural_layouts.md](procedural_layouts.md)) or Python (`layout_py`), one of
+them, and a diagram or a script draws a leaf block: a block with `layout` and
+`layout_py`, or with `layout` and `children`, fails to build, saying why. A
+block that needs Python beside its diagram, children, passives, direct drawing
+such as `leave_open`, or routing lowered together with the diagram's, stays on
+`layout_py` until Stick or a script can say it
+([decisions/blocks.md](decisions/blocks.md#all-blocks), "A block's layout is its
+stick diagram, its procedural layout or Python, one of them: ...").
 
 The framework draws the diagram on each of the block's processes, and each
 variant's at the variant's own parameters, in four build actions

@@ -127,11 +127,25 @@ class Diagram:
     descriptors: Path
     pdks: tuple[str, ...]
     block: str
+    # A procedural layout's script in place of the diagram, which the
+    # drawing step draws by its script mode, a function of its own
+    # (ledare/layout/procedural/script_layout.py, `drawn_on`).
+    script: bool = False
 
     @property
     def name(self) -> str:
         """Its file's name, which its diagnostics name."""
         return self.path.name
+
+    @property
+    def kind(self) -> str:
+        """What it is, in an error's words."""
+        return "procedural layout" if self.script else "stick diagram"
+
+    @property
+    def writer(self) -> str:
+        """What writes the layout's things, in an error's words."""
+        return "script" if self.script else "diagram"
 
 
 @dataclass(frozen=True)
@@ -369,8 +383,9 @@ def draw(
     if stated and [_pin(p) for p in expanded.pins_at] != stated:
         raise LayoutError(
             f"{diagram.block}: the parameters state where its pins stand, but its "
-            f"stick diagram, {diagram.name}, doesn't place them there "
-            "(`pins_at`): give the parameters' pins to the diagram's `pins_at`"
+            f"{diagram.kind}, {diagram.name}, doesn't place them there "
+            f"(`pins_at`): give the parameters' pins to the {diagram.writer}'s "
+            "`pins_at`"
         )
     if expanded.abut:
         layout.abut(*_edges(expanded.abut))
@@ -405,16 +420,23 @@ def mark(layout: Layout, expanded: expansion_pb2.Expanded) -> None:
 class Place:
     """Where a name of the expansion's graph comes from in the diagram: its
     entry's text range, in bytes of the file, and what it is in the
-    diagram's words (expansion.proto's `Origin`)."""
+    diagram's words (expansion.proto's `Origin`); of a script's, also its
+    callers' ranges, the innermost first, which a diagram's leave empty."""
 
     start: int
     end: int
     what: str
+    callers: tuple[tuple[int, int], ...] = ()
 
 
 def places(expanded: expansion_pb2.Expanded) -> dict[str, Place]:
     """Each name of `expanded`'s graph by its place in the diagram."""
-    return {o.name: Place(o.start, o.end, o.what) for o in expanded.provenance}
+    return {
+        o.name: Place(
+            o.start, o.end, o.what, tuple((c.start, c.end) for c in o.callers)
+        )
+        for o in expanded.provenance
+    }
 
 
 def _position(text: bytes, offset: int) -> tuple[int, int, int, int]:
@@ -444,6 +466,17 @@ def render(path: str, text: bytes, place: Place, message: str) -> str:
     )
 
 
+def shown(path: str, text: bytes, place: Place, message: str) -> str:
+    """`message` at `place` in `text`, as `render` renders it, then each of
+    the place's callers, `called here`, as the procedural layouts' host
+    renders its own errors (procedural_host's `Diagnostic::render`); a
+    diagram's place, without callers, as `render` renders it."""
+    return render(path, text, place, message) + "".join(
+        render(path, text, Place(start, end, ""), "called here")
+        for start, end in place.callers
+    )
+
+
 def _at(path: str, text: bytes, place: Place) -> str:
     """`path:line:column` of `place` in `text`."""
     line, column, _, _ = _position(text, min(place.start, len(text)))
@@ -465,10 +498,14 @@ def located(
         return error
     found = places(expanded)
     text = diagram.path.read_bytes()
+    # An order's rows name it as their source; one that its client labels,
+    # as a diagram labels each by its text, is named by that label in their
+    # reasons already, and a script's, which carry none, by their places.
+    labelled = {o.name for o in expanded.graph.orders if o.label}
     named: list[str] = []
     for row in conflict.rows:
         for name in (*row.names, row.source):
-            if name in found and name not in named:
+            if name in found and name not in named and name not in labelled:
                 named.append(name)
     if not named:
         return error
@@ -479,15 +516,15 @@ def located(
             return name
         return f"{name} ({_at(diagram.name, text, place)})"
 
-    shown = "".join(
-        render(diagram.name, text, found[name], f"{name}: {found[name].what}")
+    written = "".join(
+        shown(diagram.name, text, found[name], f"{name}: {found[name].what}")
         for name in named
     )
     # Located, its notes, which `located` drops, kept before the places.
     said = error.located(locate)
     for note in error.notes:
         said = said.noted(note)
-    return said.noted(f"Where the diagram writes them:\n{shown.rstrip()}")
+    return said.noted(f"Where the {diagram.writer} writes them:\n{written.rstrip()}")
 
 
 def variant_files(

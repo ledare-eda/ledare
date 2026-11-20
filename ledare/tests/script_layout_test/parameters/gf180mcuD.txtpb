@@ -1,0 +1,8 @@
+# proto-file: ledare/tests/script_layout_test/drawn.proto
+# proto-message: ledare.tests.script_layout_test.DrawnParameters
+
+# Four fingers of 0.88 um, each source and drain wide enough for two
+# contacts; each transistor's drain has two contacts, which the script
+# collects.
+w { um: 3.52 }
+fingers: 4

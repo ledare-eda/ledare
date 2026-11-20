@@ -392,11 +392,13 @@ fn wide_space(tech: &Tech, layer: &str, width: i128, what: &str) -> Result<i64, 
     })
 }
 
-/// `difference` stated (`Constraints::add`), refused where the Constraints
-/// would hold it past their 64 bits.
+/// `difference` stated (`Constraints::add`), its row's source `source`, the
+/// graph's object that it comes from, or none: refused where the
+/// Constraints would hold it past their 64 bits.
 fn add<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     difference: &Wide,
+    source: &str,
 ) -> Result<(), Error> {
     constraints.add(
         &difference.before,
@@ -404,7 +406,7 @@ fn add<S: Solver + Clone>(
         difference.distance,
         &difference.reason,
         &difference.names,
-        "",
+        source,
     )?;
     Ok(())
 }
@@ -1245,7 +1247,10 @@ pub fn order_differences(
 
 /// The differences of the graph's orders but `held`'s (`graph_orders`),
 /// each checked: a supported direction, items that it names once, each an
-/// object with shapes, on the order's layers where it names them.
+/// object with shapes, on the order's layers where it names them. Each
+/// row's source is its order's name, so that a client finds the order by
+/// it, as a procedural layout's drawing finds an unlabelled order's place
+/// in the script.
 pub fn graph_orders<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     graph: &Graph,
@@ -1297,7 +1302,7 @@ pub fn graph_orders<S: Solver + Clone>(
             continue;
         }
         for d in order_differences(spaces, order, &label)? {
-            add(constraints, &d)?;
+            add(constraints, &d, &order.name)?;
         }
     }
     Ok(())
@@ -1773,7 +1778,7 @@ pub fn edges<S: Solver + Clone>(
             }
             for differences in &held {
                 for difference in differences {
-                    add(constraints, difference)?;
+                    add(constraints, difference, "")?;
                 }
             }
         }

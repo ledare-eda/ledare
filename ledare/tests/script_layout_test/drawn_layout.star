@@ -1,0 +1,110 @@
+"""The procedural layout of Ledare's fixture block drawn from a script: its
+matched pair, M1 and M2, mirrored about the axis of one row over the
+ground's tap row. Each gate rises on m3 from its access above the row to
+the cell's top edge; each drain leaves below the row and falls on m3 to the
+cell's bottom edge; each source contact is strapped on m1 down to the tap's
+rail, which an m1 extension continues beyond the row's right end, where
+the ground's column rises to the top edge.
+M2's routing is the image of M1's about the axis. A choice by the sizes: a drain of several contacts is
+collected on m2 and landed up to m3 on its track; a drain of one contact
+is reached on m3 by an access."""
+
+place_rows([
+    row("pair", "M1 | M2", sd = "down"),
+    rail("ground", "vss"),
+])
+
+[inp] = gate("pair", "inp")
+[inn] = gate("pair", "inn")
+outn = contacts("pair", "outn")
+outp = contacts("pair", "outp")
+
+def _gate(net, terminal):
+    """The gate `terminal` of `net`, reached on m3 above the row.
+
+    Gives its access and its column up to the cell's top edge.
+    """
+    reach = access(net + "_reach", terminal, layer = "m3", side = "up")
+    top = boundary(net + "_top", layer = "m3", side = "top")
+    column = segment(net + "_column", reach.landing, top, layer = "m3", direction = "up")
+    return reach, column
+
+def _drain(net, drains):
+    """The drain's contacts `drains`, of `net`, left below the row.
+
+    A drain of several contacts is collected on m2 and landed up to m3 on
+    its track, one of a contact is reached on m3: a choice by the sizes,
+    by the fingers that the parameters give. Gives the things made, its
+    foot on m3 and its column down from the foot to the cell's bottom edge.
+    """
+    if len(drains) > 1:
+        track = collect(net + "_track", drains, layer = "m2", side = "down")
+        foot = land(net + "_foot", track, top = "m3")
+        made = [track, foot]
+    else:
+        reach = access(net + "_reach", drains[0], layer = "m3", side = "down")
+        foot = reach.landing
+        made = [reach]
+    bottom = boundary(net + "_bottom", layer = "m3", side = "bottom")
+    column = segment(net + "_column", foot, bottom, layer = "m3", direction = "down")
+    return made + [column], foot, column
+
+gate_reach, gate_column = _gate("inp", inp)
+drain_made, foot, drain_column = _drain("outn", outn)
+
+# M2's gate and drain, the images of M1's about the axis between the gates:
+# each contact of outn with outp's at its mirror place, the outermost with
+# the outermost.
+side = image(
+    "outp_side",
+    [gate_reach, gate_column] + drain_made,
+    kind = "mirror_x",
+    attach = dict([(inp, inn)] + list(zip(outn, reversed(outp)))),
+    about = (inp, inn),
+)
+
+# Each source contact strapped down to a pin of its own on the tap's rail.
+for i, contact in enumerate(contacts("pair", "vss")):
+    pin = terminal("vss_rail%d" % i, source = "ground.rail")
+    segment("vss_strap%d" % i, contact, pin, layer = "m1", direction = "down")
+
+# The ground's column, beyond the row's right end, from a via on an m1
+# extension that continues the tap's rail up to the cell's top edge, its
+# whole run the ground's pin, at which a parent's wire joins it at any
+# height.
+landing = via("vss_landing", bottom = "m1", top = "m3")
+segment(
+    "vss_rail_on",
+    terminal("vss_rail_end", source = "ground.rail"),
+    landing,
+    layer = "m1",
+    direction = "right",
+    continues = True,
+)
+ground = segment(
+    "vss_column",
+    landing,
+    boundary("vss_top", layer = "m3", side = "top"),
+    layer = "m3",
+    direction = "up",
+)
+
+export("inp", gate_column)
+export("inn", side.counterpart(gate_column))
+export("outn", drain_column)
+export("outp", side.counterpart(drain_column))
+export("vss", ground)
+
+# The drains' feet between the row and its tap, and on m3 M2's columns and
+# foot left of the ground's column.
+above(bound("pair"), foot, bound("ground"), name = "outn_lane")
+above(bound("pair"), side.counterpart(foot), bound("ground"), name = "outp_lane")
+left_of(side.counterpart(gate_column), ground, layers = ["m3"], name = "gate_ground")
+left_of(side.counterpart(foot), ground, layers = ["m3"], name = "foot_ground")
+left_of(side.counterpart(drain_column), ground, layers = ["m3"], name = "drain_ground")
+
+# The drains' tracks keep the PDK's least space on m3, a relaxation of each
+# drain stated by a call of its own, its image's after it, which the host
+# checks after the run and the drawing states with the others in one call.
+least_spaces(nets = ["outn"], layers = ["m3"], why = "the fixture's drains keep the least space")
+least_spaces(nets = ["outp"], layers = ["m3"], why = "the fixture's drains keep the least space")

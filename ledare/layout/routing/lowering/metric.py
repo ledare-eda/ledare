@@ -82,7 +82,8 @@ class Row:
     # client reads which, as a field rather than from ``reason``: a
     # correspondence's rows carry its name, its reflections' and
     # equalities' (graph_rows.rs's `correspondences`) and its reaching ends'
-    # pulls (graph_rows.rs's `reach`).
+    # pulls (graph_rows.rs's `reach`), and an order's its name
+    # (graph_rows.rs's `graph_orders`).
     source: str = ""
 
     def value(self, values: Mapping[str, int]) -> int:

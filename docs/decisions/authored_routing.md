@@ -4,16 +4,19 @@ Authored routing on placed terminals: its principles, native row placement
 (`Layout.place_rows`, and `Layout.place_frames` for frames of rows side by
 side), the lowering, the statements that the routing IR carries, and routing
 pictures, which state it as drawings and are a block's default layout wherever
-they can draw it (their syntax, expansion, edit tools and explain), and stick
+they can draw it (their syntax, expansion, edit tools and explain), stick
 diagrams, a stored text of a leaf block's rows and routing, which its front end
 reads and checks and the framework's build actions draw, and which the mirror
-bank, the first block ported, and the buck stage draw from. See
-[routing.md](../routing.md), [pictures.md](../pictures.md) and
-[stick_format.md](../stick_format.md) for their use, and
+bank, the first block ported, and the buck stage draw from, and procedural
+layouts, Starlark scripts that build the same IR by a program, which a Rust host
+evaluates and the same drawing step draws. See [routing.md](../routing.md),
+[pictures.md](../pictures.md), [stick_format.md](../stick_format.md) and
+[procedural_layouts.md](../procedural_layouts.md) for their use, and
 [proposals/done/routing.md](../proposals/done/routing.md),
-[proposals/routing_pictures.md](../proposals/routing_pictures.md) and
-[proposals/stick_blocks.md](../proposals/stick_blocks.md) for which blocks use
-them and what remains.
+[proposals/routing_pictures.md](../proposals/routing_pictures.md),
+[proposals/stick_blocks.md](../proposals/stick_blocks.md) and
+[proposals/procedural_layouts.md](../proposals/procedural_layouts.md) for which
+blocks use them and what remains.
 
 Every change here reads "Authored routing", the principles; the other sections
 are by topic: read the one for your change, and any entry elsewhere whose title
@@ -31,7 +34,9 @@ to tune it made it good (!101); it was deleted once no block drew with it
 (!230). `ledare.layout.routing` instead records a chosen construction: layout
 Python names terminals, wires, vias, paths and transformed groups by typed
 objects, not coordinates, and states their topology, layers and local spatial
-orders explicitly. Lowering sizes and places that construction on already placed
+orders explicitly, as a stick diagram's expansion and a procedural layout's
+script name the same things of the routing IR ("A layout in code is a procedural
+layout, ..."). Lowering sizes and places that construction on already placed
 geometry (`Layout.place_rows` for transistors) by the PDK's rules, and checks
 its modelled clearances: it never chooses a detour, a layer or a topology.
 Placement reserves no routing space beyond its explicit gaps, and lowering
@@ -3031,11 +3036,16 @@ item, not what it states, so it takes no part in the item's equality or hash:
 the lowering matches orders by equality, a graph's against the layout's
 statements, and a labelled order once went unmatched, which changed the orders
 that the lowering reported. A graph's program prints a label only where it is
-set (`Graph.python`). *Rejected:* a field of its own for each kind (an order's
-`said`, a spacing's and a width's `statement`: three names for one thing); a
-label in the authoring API (no authored block needs one, and its reasons name
-its objects by their names); the label in the equality, each site that matches
-items setting it aside (every site would have to, and a new one would forget).
+set (`Graph.python`). Each row of a graph's order carries the order's name as
+its source, a field, as a correspondence's rows carry its name, so that a client
+finds the order of a conflict by its name, not from a reason's words: a
+procedural layout's drawing shows the place of an order that its script leaves
+unlabelled ("What fails in a diagram is reported at the diagram's places, ...").
+*Rejected:* a field of its own for each kind (an order's `said`, a spacing's and
+a width's `statement`: three names for one thing); a label in the authoring API
+(no authored block needs one, and its reasons name its objects by their names);
+the label in the equality, each site that matches items setting it aside (every
+site would have to, and a new one would forget).
 
 **Gaps held equal are a statement by the rows' names, `alike(*gaps, why=...)`,
 which any client may state and the sign-off table lists; a routing picture's
@@ -5988,19 +5998,20 @@ Each step's outputs are build outputs, which `name_<pdk>_stick` shows, so a
 step's result is inspected by building a target; the block's checks, golden,
 tables and parents read the layout's outputs unchanged. No block code runs in
 any step: the parameters are decoded by the descriptor set of the protos of the
-block's code (blocks.md, "A block's layout is its stick diagram or Python,
-..."), and the schematic is the circuit that `name_<pdk>_schematic_circuit`
-wrote. The lowering and the finish share an action, as the lowering's request is
-built from the layout's snapshot and, between its first request and its drawing
-request, the caller places the rows again where the solve put them, in Python
-(lowered.py, `lower_with`): an action of its own would rebuild the layout to
-replay what it drew, for no input that the finish reads apart from it. An edit
-of the diagram reruns the front end and each later step whose inputs change; the
-diagram's places are in the declarations (each row's `source`) and the
-expansion's provenance, so an edit that moves lines reruns the steps after them,
-the lowering among them. *Rejected:* the steps in the process that draws the
-layout, block code calling them (!685; blocks.md, "A block's layout is its stick
-diagram or Python, ..."): a parent, a sweep and a test drew the child there, and
+block's code (blocks.md, "A block's layout is its stick diagram, its procedural
+layout or Python, one of them: ..."), and the schematic is the circuit that
+`name_<pdk>_schematic_circuit` wrote. The lowering and the finish share an
+action, as the lowering's request is built from the layout's snapshot and,
+between its first request and its drawing request, the caller places the rows
+again where the solve put them, in Python (lowered.py, `lower_with`): an action
+of its own would rebuild the layout to replay what it drew, for no input that
+the finish reads apart from it. An edit of the diagram reruns the front end and
+each later step whose inputs change; the diagram's places are in the
+declarations (each row's `source`) and the expansion's provenance, so an edit
+that moves lines reruns the steps after them, the lowering among them.
+*Rejected:* the steps in the process that draws the layout, block code calling
+them (!685; blocks.md, "A block's layout is its stick diagram, its procedural
+layout or Python, ..."): a parent, a sweep and a test drew the child there, and
 a lowering, a CP-SAT solve, ran once per ancestor; one action for all four (no
 step's result to inspect, and a diagram edit that declares the same rows would
 place them again); an action for each of Stick's programs alone, the steps in
@@ -6032,47 +6043,64 @@ the process's `Layout`).
 
 **A tool that draws a diagram block at parameters that no target declares runs
 the same steps in its process, given a reference to the block's diagram that the
-build writes, never one found.** The sweep, the spec runner, a standalone golden
-test, framework_tests' size variants and the layouts of a parent's children that
-a tool draws first (layout_library.md, "A placed block's cell is the one that
-its own layout drew, ...") get a block's layout as a reference: a layout
-generator's, "module:attribute", or a diagram's, `stick:` and its schematic
-generator, label, diagram, descriptor set, PDKs and Stick's programs, each file
-by its path as the tool finds it (`_drawer_reference`, ledare/ledare.bzl), with
-the files in its inputs or runfiles. ledare/layout/references.py gives either as
-what draws (`child_cells.Drawer`): for a diagram, `DiagramLayout`, which writes
-the variant's files from the schematic and the parameters, as the block's
-targets write them, and runs the four steps, Stick's programs as processes, as
-the actions run them. A child that is a diagram of a Python parent is drawn so
-too (`--child-layout`). No check draws one: a parent's matching action reads the
-cells that its children's actions drew (layout_library.md, "A placed block's
-cell is the one that its own layout drew, ..."), so a diagram's lowering solves
-once per declared variant, in its own `draw` action, never once per ancestor.
-The checks' programs, which draw nothing, carry none of it (blocks.md, "A
-block's layout code is apart from its other code, ...").
-`//framework_tests:stick_chain_test` holds the actions' steps to the harness's
-declarations and `golden/stick_expansions/` on the seven example diagrams' 20
-variants, and the fixture's golden tests drawn in a test's process hold its
-cells to those that its actions drew. *Rejected:* a file of the diagram's
-arguments found by the layout's generator in the runfiles (!685: a name built
-from a module, and a repository's name written into Ledare's Python); the tools
-refusing a diagram block (a sweep is how a block's sizes are explored).
+build writes, never one found; a script block alike.** The sweep, the spec
+runner, a standalone golden test, framework_tests' size variants and the layouts
+of a parent's children that a tool draws first (layout_library.md, "A placed
+block's cell is the one that its own layout drew, ...") get a block's layout as
+a reference: a layout generator's, "module:attribute", a diagram's, `stick:` and
+its schematic generator, label, diagram, descriptor set, PDKs and Stick's
+programs, or a procedural layout's, `script:` and its schematic generator,
+label, script, descriptor set, PDKs and the host's program, each file by its
+path as the tool finds it (`_drawer_reference`, ledare/ledare.bzl), with the
+files in its inputs or runfiles. ledare/layout/references.py gives each as what
+draws (`child_cells.Drawer`): for a diagram, `DiagramLayout`, which writes the
+variant's files from the schematic and the parameters, as the block's targets
+write them, and runs the four steps, Stick's programs as processes, as the
+actions run them; for a script, `ScriptLayout`
+(ledare/layout/procedural/script_layout.py), which writes them alike and runs
+the two steps, the host as a process ("A block's procedural layout is drawn by
+two build actions, ..."). A child that is a diagram or a script of a Python
+parent is drawn so too (`--child-layout`). No check draws one: a parent's
+matching action reads the cells that its children's actions drew
+(layout_library.md, "A placed block's cell is the one that its own layout drew,
+..."), so a diagram's or a script's lowering solves once per declared variant,
+in its own drawing action, never once per ancestor. The checks' programs, which
+draw nothing, carry none of it (blocks.md, "A block's layout code is apart from
+its other code, ..."). `//framework_tests:stick_chain_test` holds the actions'
+steps to the harness's declarations and `golden/stick_expansions/` on the seven
+example diagrams' 20 variants, and each fixture's golden tests drawn in a test's
+process, Stick's and the procedural layouts'
+(`//ledare/tests/script_layout_test`), hold its cells to those that its actions
+drew. *Rejected:* a file of the diagram's arguments found by the layout's
+generator in the runfiles (!685: a name built from a module, and a repository's
+name written into Ledare's Python); the tools refusing a diagram block (a sweep
+is how a block's sizes are explored).
 
 **What fails in a diagram is reported at the diagram's places: the front end's
 diagnostics and the expansion's refusals as their programs render them, the
 rows' errors by the diagram's line, and a conflict of the lowering's with each
 thing of the diagram's in it named by its place, through the expansion's
-provenance.** A step's error names the block, the stage and each place, its line
-and carets under it (`DiagramError`); a conflict's names keep their graph names,
-each followed by its place, `t_d.d/m1.d.sd.1.via (conflict.stk:13:40)`, as a
-name says which of a set's contacts is meant, which a place can't, and after its
-notes each place's line with what it is in the diagram's words (`located`). The
-action that fails prints it with the block, its process and the step, and
-nothing that reads the layout builds. The lowering's other failures, unproven,
-unanchored or at a work limit, keep its own words until the reports in the
-diagram's names (proposals/stick_blocks.md, step 6). *Rejected:* the conflict
-rewritten in the diagram's words alone (a place can't tell a set's members
-apart).
+provenance; what fails in a script alike, each place with its callers.** A
+step's error names the block, the stage and each place, its line and carets
+under it (`DiagramError`); a conflict's names keep their graph names, each
+followed by its place, `t_d.d/m1.d.sd.1.via (conflict.stk:13:40)`, as a name
+says which of a set's contacts is meant, which a place can't, and after its
+notes each place's line with what it is in the diagram's words (`located`). A
+script's errors are the host's, rendered as the schematic's host renders them
+(`ScriptError` in a tool's process), and a conflict of its lowering's is located
+by the same `located`, which shows after each of its places the calls of the
+script's own functions that made it, the innermost first, `called here`, as the
+host shows its own errors' (`Origin.callers`); a diagram's places, without
+callers, show as before. An order's rows carry its name as their source
+(graph_rows.rs's `graph_orders`), by which `located` shows the place of an order
+that its client leaves unlabelled, as a script does, as `Design` did, with its
+callers; a diagram labels each order by its text, which the rows' reasons quote,
+and shows no place of it, as before. The action that fails prints it with the
+block, its process and the step, and nothing that reads the layout builds. The
+lowering's other failures, unproven, unanchored or at a work limit, keep its own
+words until the reports in the diagram's names (proposals/stick_blocks.md, step
+6). *Rejected:* the conflict rewritten in the diagram's words alone (a place
+can't tell a set's members apart).
 
 **Stick's expansion depends on its front end, never the reverse, and Bazel's
 visibility enforces it.** The front end reads, evaluates and checks a diagram
@@ -6367,3 +6395,146 @@ options carried to the placement (the rows' placement draws a row of resistors'
 tap itself, and Python's `resistors(...)` states none); a substrate tap as a
 statement of the diagram's that the drawing step draws after the lowering, a
 field of `Expanded` (rows.md, "Taps are rows. ...", gives why).
+
+## Procedural layouts
+
+A procedural layout, `<block>_layout.star`, is a Starlark script that declares a
+leaf block's rows with Stick's words, places them once, reads the placed rows
+and the PDK's rules, and states its routing as the IR, which a Rust host, the
+crate `procedural_layout` and its program `script_layout`
+(`ledare/layout/procedural/`), evaluates in each variant of the block, and the
+same drawing step as a stick diagram's lowers. A leaf block's BUILD names it as
+its layout (`layout = "<block>_layout.star"`; blocks.md, "A block's layout is
+its stick diagram, its procedural layout or Python, one of them: ..."). Its
+guide is [procedural_layouts.md](../procedural_layouts.md), and how it was built
+and what remains is
+[proposals/procedural_layouts.md](../proposals/procedural_layouts.md). A change
+to the format, its host or the actions that draw a script reads this section.
+
+**A layout in code is a procedural layout: a Starlark script, which a Rust host
+evaluates in a build action, data in and data out, writing the rows'
+declarations and Stick's `Expanded` for the drawing step to lower; the script
+never lowers or reads a lowered result.** It is the second of a layout's three
+levels: a stick diagram states a leaf block's rows and routing as data, a
+procedural layout builds the same IR by a program, as routes that the sizes
+choose between, and raw geometry, children, passives and shapes drawn directly,
+is a third, which stays Python's (`layout_py`) until it gets a name of its own
+(proposals/procedural_layouts.md, "Why", the user's decisions 1 and 6). Stick is
+to say most blocks and not grow without bound to say the rest, some layouts can
+be said only by a program, and the user's direction is to keep Python only as a
+block API surface where it is needed. A construction needs of a language its
+loops, conditionals, functions and integer arithmetic on the PDK's figures and
+the placed windows, which Starlark has; the host gives a script no file, clock
+or environment, so it is pure by construction, with the schematic scripts'
+dialect and bounds (schematics.md, "A schematic in code is a script, ..."). The
+lowering, a CP-SAT solve, runs in the drawing's action, after the script (the
+user's decision 3). The host shares with the schematic's host what every host is
+(`procedural_host`, ledare/procedural/), and with Stick the IR, the rows' crate
+and the `Expanded`'s message and its text's writer, never the front end's or the
+expansion's code ("Stick's expansion depends on its front end, never the
+reverse, ..."). *Rejected:* `Design` kept as a front end beside scripts (two
+front ends of one IR to keep alike, the user's decision 5); two scripts, or one
+of two entry points, the rows apart (the user's decision 2, and the placement
+costs milliseconds); the script calling the lowering or reading its result (the
+user's decision 3); a message of the script's own for its output (the drawing
+step reads an `Expanded` already, the user's decision 13); a generated Python
+module, as a schematic script's (no Python imports a layout's construction: a
+tool draws a script from its reference, as a diagram).
+
+**Where a script and a stick diagram say the same thing they share words and
+write the same IR; where they don't, a script's words are the IR's things,
+`segment` and `terminal` for `Design`'s `wire` and `pin`.** The rows' words,
+`row`, `rail`, `resistors`, `capacitors`, `least_gap` and `exact_gap`, the
+statements' words and the orders, `left_of` and `above`, are Stick's, a row's
+name first, as Starlark can't see the name of the variable that holds a value;
+each row's declaration is made and checked by the rows' crate's own parsers and
+checks, as Stick's expansion makes a diagram's
+(`//ledare/layout/stick:procedural_comparisons_test` holds the two to the same
+declarations and statements). The routing's words make the IR's things one a
+call: Stick's `wire` is a track's run with its joins and its `pin` a pin of a
+net, which a shared vocabulary can't let mean otherwise, so a script's straight
+segment is `segment` and its node at a placed source `terminal` (the user's
+decision 15); `image` makes one side from the other, writing the
+`Correspondence` and the copies, where a diagram writes both sides and states
+which are images. *Rejected:* Stick's tracks and joins in a script (a block that
+wants them writes a diagram, and the expansion compiles them); `Design`'s `pin`
+and `wire`; an order word of its own, `order(name, direction, items)` (`above`
+of the items reversed says `Design`'s "bottom_to_top").
+
+**A thing of a script's is a handle, its name a string given first; a record is
+a dict; and the graph's order is the order of the calls.** A word gives a handle
+of its thing, which hashes and compares by it, so a misspelt variable fails as a
+name that nothing binds, a composite's parts are its attributes, and a word
+checks the kind that it takes. The IR is keyed by names, which statements and
+tests read, so each thing that the graph names takes a name, any string of one
+character or more that doesn't begin with `$`, the lowering's own, and a
+composite names its parts after its own (`<collector>.via<i>`,
+`<image>.<thing>`): counts, which a diagram's naming refuses as its things are
+written, but a collector's contacts follow from the sizes. The solve breaks its
+ties in the graph's order ("The metric solve breaks its ties in the graph's
+order"), so each thing is written at its call, a composite's parts as `Design`
+made them and an image's copies in the order of its things' contents.
+*Rejected:* things by their names, as a schematic's nets (a misspelt name would
+be a second thing until the lowering refused it unmet); `struct`, or a record
+word of the host's (a second way to group values, which the schematic's dialect
+has not, where a dict does it).
+
+**A script places its rows once, by the rows' crate, on the request that
+`rows_inputs` derives, and each statement is checked at its call by
+`Layout.state`'s own check, `statements::state_problem`, but for the images'
+checks, which run after the script, all at the script's places.** One
+implementation of each (proposals/done/lowering_in_rust.md, Decided, 3), so that
+the drawing step, which places the rows again and states the same statements,
+refuses nothing that the host passed. The parameters' statements, their single
+cuts and matched devices' least enclosures, found by their types, are stated
+first, a call for each field, so that a refusal names its field; the images'
+checks wait for the run's end, as a script may state a net's image after the
+net. *Rejected:* the host's own derivation of the request, beside Python's (two
+to keep alike); a statement checked alone at its call, the layout's refusals
+left to the drawing (an unknown net would fail at no place of the script's); the
+rows placed where a word first reads them (the call is where the placement's
+errors stand and what a reader looks for).
+
+**A script's block states its single cuts in its parameters, with their reasons,
+which the host states as a layout generator states a Python layout's; two cuts'
+orientation and a pad's side are the script's to state.** A single cut is an
+exception that the block's sign-off lists with its reason, and the ports keep
+their variants' exceptions as they are, apart from a change of policy (the
+user's decision 9), so a script has no `single_cuts` and no `cuts = "one"`; the
+lowering's contract asks that every choice can be stated, so `cuts = "two_x"` or
+`"two_y"` and `side` are words. *Rejected:* single cuts in the script, as a
+diagram states them (a change of policy beside the port of a language).
+
+**A block's procedural layout is drawn by two build actions: the host's,
+`LedareScriptLayout`, which writes what Stick's first three steps write of a
+diagram, and the drawing, `LedareLayout`, Stick's own step in its script mode,
+which states the `Expanded`'s statements in one `Layout.state` call.**
+`block_layout` makes them (`_script_actions`, ledare/layout/layout.bzl) where
+the block's LedareBlockInfo has a `layout_script`, and
+`name_<pdk>_layout_script` shows the host's outputs: the rows' declarations, the
+statements that they draw by, the rows placed and the `Expanded`, and their
+text. The drawing, `stick_layout draw --script=` in place of `--diagram=`, calls
+the script mode, a function of its own
+(ledare/layout/procedural/script_layout.py, `drawn_from`), which draws by
+diagram.py's `draw`: it places the rows again in a `Layout` of the variant's
+circuit (`placed`, the script's `place`) and fails where they differ from the
+host's, a fault of Ledare's, as one Rust places both; states the host's rows'
+statements, the parameters' among them, in one call, where for a diagram it
+refuses the parameters' single cuts and states their least enclosures itself;
+holds the parameters' stated pins to the script's `pins_at`; states the
+`Expanded`'s statements in one call, as for a diagram, so that statements that
+are each other's images, a net's relaxation and its image's stated by two calls
+of the script's, pass together, as the host checked them; lowers the graph once,
+finishes, and writes what a Python layout's action writes. The host's action
+reruns on every edit of the script and places the rows again in milliseconds;
+the drawing reads the script too, to place a conflict at its lines, so it reruns
+on every edit as a diagram's does, and an edit that draws the same cells reruns
+nothing after it. Neither reads the nets' images or pdk.proto's descriptors,
+which only Stick's front end reads. *Rejected:* a rows step of its own, as a
+diagram's (the host places in milliseconds; Stick's rows step is apart as a
+diagram's declarations are a program of their own); a drawing step of the
+script's own (the drawing is the framework's Python, `Layout`, the lowering's
+caller and the finish, one for a diagram and a script); the `Expanded`'s
+statements stated one by one, as the script's calls state them (a net's
+relaxation stated before its image's would fail alone, where the host, which
+checks images after the run, passed both).
