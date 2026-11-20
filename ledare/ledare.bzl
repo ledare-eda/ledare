@@ -1766,8 +1766,9 @@ def _module_descriptors_deps(deps):
     The module, `<stem>_schematic_module`, is in the code of each block of
     the package that names the file, so a dependency that reaches such a
     block's code would make a cycle: a block whose `deps` name the code of
-    another block of the file, as the OTA's `ota_low_offset` names
-    `:ota_schematic`, declared before it. So the set is gathered from the
+    another block of the file, declared before it, as the OTA's
+    `ota_low_offset` named `:ota_schematic` while its generator was the
+    OTA's Python. So the set is gathered from the
     block's `deps` of other packages, and from those of its own package that
     are proto libraries declared above it, which the parameters message is
     in; never from a block's code, nor from its children, whose protos the

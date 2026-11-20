@@ -300,8 +300,7 @@ _TYPES = [
 
 ledare_block(
     name = "ota",
-    srcs = ["ota.py"],
-    generator = "ota:ota",
+    srcs = [],
     guideline_declines = far_sources(
         unbutted(
             _SINGLE_CUT_DECLINES["ota"],
@@ -326,10 +325,12 @@ ledare_block(
     layout_py = "ota_layout:ota_layout",
     layout_py_srcs = ["ota_layout.py"],
     parameters_files = _PARAMETERS_FILES,
+    parameters_type = "blocks.ota.OtaParameters",
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
     },
+    schematic = "ota.schi",
     # Its bench and spec as data, which the runner checks it against
     # (ledare/spec/runner).
     spec = spec_of_data(
@@ -428,7 +429,6 @@ _LOAD_GATES = "x has no pin, so its node is its other terminals, M1's drains and
 ledare_block(
     name = "ota_low_offset",
     srcs = [],
-    generator = "ota:ota",
     guideline_declines = far_sources(
         unbutted(
             _SINGLE_CUT_DECLINES["ota_low_offset"],
@@ -462,10 +462,14 @@ ledare_block(
     layout_py = "ota_low_offset_layout:ota_low_offset_layout",
     layout_py_srcs = ["ota_low_offset_layout.py"],
     parameters_files = _LOW_OFFSET_PARAMETERS_FILES,
+    parameters_type = "blocks.ota.OtaParameters",
     requirements_files = {
         "gf180mcuD": "requirements/ota_low_offset/gf180mcuD.txtpb",
         "sky130A": "requirements/ota_low_offset/sky130A.txtpb",
     },
+    # The base's schematic, whose module the base makes, and this block
+    # shares (docs/schematic_format.md, "The BUILD").
+    schematic = "ota.schi",
     # Its spec as data, of the base's bench, whose drift and gradients'
     # limits read the gradients that every spec assumes (blocks/process.py).
     spec = spec_of_data(
@@ -477,10 +481,7 @@ ledare_block(
         spec = "ota_low_offset.spec",
         types = _TYPES,
     ),
-    deps = [
-        ":ota_py_pb2",
-        ":ota_schematic",
-    ],
+    deps = [":ota_py_pb2"],
 )
 
 # The low-offset OTA's quads against a plain pair in the same places, under

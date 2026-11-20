@@ -473,29 +473,30 @@ later block's `parameters_type` or `children` differ from the first's
 own, `<stem>_schematic_descriptors`, gathered from the first block's `deps` of
 other packages and its proto libraries of its package, declared above it, never
 from a block's code of the package, which holds the module: a block declared
-before the one whose code its `deps` name, as `ota_low_offset` names
-`:ota_schematic`, would close a cycle through that code; the parameters' proto
-imports its children's, so the set needs no child. *Rejected:*
-`procedural_schematic` as an attribute of its own (a block has one schematic,
-and two attributes need a check that one is set, as `layout` and `layout_py`
-do), nor one for a drawn schematic's file (the same); the children's circuits by
-their targets' labels, which the parent's macro would write (a variant of the
-parent has only its block's provider, and a child without the process would be a
-missing target rather than an error that says why); the descriptor set through
-`name_code`, as a diagram's is (a cycle); the module written from the first
-block's `name_parameters_descriptors`, its `deps` and children (a cycle where
-the first block's `deps` name a later block's code, as the step's review found
-with the blocks declared the other way round); a test of the generated module in
-each variant (a variant runs the same programs on the same file, which the
-block's test holds); the module's target a block's, `name_generated_module`, as
-it was for a script (two blocks of one file would both write `<stem>.py`); the
-later block naming the first's generator, `generator = "ota:ota"`, as the
-low-offset OTA does of its Python (its circuit would be the circuit writer's,
-its Python in the path from its parameters to its circuit again); a module of
-each block, under the block's name (two generators of one file, and the module
-no longer the file's name, which a layout imports); a call in the BUILD file
-that makes the module, beside the blocks (a target that the author states for
-one case of one kind of file, where the macros can find it).
+before the one whose code its `deps` name, as `ota_low_offset` named
+`:ota_schematic` while its generator was the OTA's Python, would close a cycle
+through that code; the parameters' proto imports its children's, so the set
+needs no child. *Rejected:* `procedural_schematic` as an attribute of its own (a
+block has one schematic, and two attributes need a check that one is set, as
+`layout` and `layout_py` do), nor one for a drawn schematic's file (the same);
+the children's circuits by their targets' labels, which the parent's macro would
+write (a variant of the parent has only its block's provider, and a child
+without the process would be a missing target rather than an error that says
+why); the descriptor set through `name_code`, as a diagram's is (a cycle); the
+module written from the first block's `name_parameters_descriptors`, its `deps`
+and children (a cycle where the first block's `deps` name a later block's code,
+as the step's review found with the blocks declared the other way round); a test
+of the generated module in each variant (a variant runs the same programs on the
+same file, which the block's test holds); the module's target a block's,
+`name_generated_module`, as it was for a script (two blocks of one file would
+both write `<stem>.py`); the later block naming the first's generator,
+`generator = "ota:ota"`, as the low-offset OTA did of the OTA's Python (its
+circuit would be the circuit writer's, its Python in the path from its
+parameters to its circuit again); a module of each block, under the block's name
+(two generators of one file, and the module no longer the file's name, which a
+layout imports); a call in the BUILD file that makes the module, beside the
+blocks (a target that the author states for one case of one kind of file, where
+the macros can find it).
 
 **A block's parameters are written in binary too, and its circuit from its
 schematic alone, each by an action of its own that no check reads.** On each

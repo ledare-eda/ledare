@@ -127,7 +127,7 @@ module that the build writes, `inverter.py`
 ([The Python that imports its generator](#the-python-that-imports-its-generator)).
 
 Two blocks of one package may name one file, as the OTA's `ota` and
-`ota_low_offset` are to: the second states the first's `parameters_type` and
+`ota_low_offset` do: the second states the first's `parameters_type` and
 `children`, or its BUILD file fails to load, saying so, as the module that the
 build writes of the file imports one class of parameters and one generator a
 child. Each block builds the file at its own parameters.
