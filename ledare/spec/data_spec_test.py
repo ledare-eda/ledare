@@ -4,8 +4,9 @@ as data (ledare/tests/data_spec_test): its hooks declared as a Python
 spec's, typical and steered; each DC state's testbench the one that a
 Python spec's method draws, around the instance's own block under test, of
 the bench's and the spec's formulas at its condition;
-an activity's period, its testbench and its times; that the file of its
-hooks alone makes the same class; and what it refuses."""
+an activity's period, its testbench and its times, of a pulse too, the
+testbench that parts.py's `pulse` draws; that the file of its hooks alone
+makes the same class; and what it refuses."""
 
 from __future__ import annotations
 
@@ -106,6 +107,26 @@ def _held(dut: Block, condition: Condition, level: float) -> Block:
     return netlist.build("testbench", [ground(GROUND)])
 
 
+def _pulsed(dut: Block, condition: Condition) -> Block:
+    """The inverter, its input a pulse from ground to the supply every 10
+    ns, rising at 2.5 ns, each edge 20 ps, as `pulsed` draws it."""
+    edge = 20e-12
+    pulse = parts.pulse(
+        0,
+        condition.vdd,
+        delay_s=2.5e-9,
+        rise_s=edge,
+        fall_s=edge,
+        width_s=5e-9 - edge,
+        period_s=10e-9,
+    )
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("DUT", dut, a="a", y="y", vdd="vdd", vss=GROUND)
+    netlist.add("VDD", parts.vsource(condition.vdd), p="vdd", n=GROUND)
+    netlist.add("VA", parts.vsource(0, transient=pulse), p="a", n=GROUND)
+    return netlist.build("testbench", [ground(GROUND)])
+
+
 def _spec(pdk: pdk_lib.Pdk, files: Files | None = None) -> Spec[Any, Any]:
     """The loaded inverter's spec of data, 2 um wide, at its use's
     lifetime, as `testing.loaded_spec`'s."""
@@ -133,7 +154,8 @@ class DataSpecTest(unittest.TestCase):
         assert state is not None
         self.assertEqual(state.name, "midway")
         self.assertEqual(
-            [(a.name, a.steered) for a in activities(made)], [("rising", ("a",))]
+            [(a.name, a.steered) for a in activities(made)],
+            [("cycling", ()), ("rising", ("a",))],
         )
         self.assertEqual(
             (
@@ -176,7 +198,7 @@ class DataSpecTest(unittest.TestCase):
 
     def test_an_activity_is_its_testbench_and_its_times(self) -> None:
         spec = _spec(self.pdk)
-        (rising,) = activities(type(spec))
+        cycling, rising = activities(type(spec))
         period = rising.activity(spec, self.condition)
         self.assertEqual(
             period.testbench.package,
@@ -191,6 +213,14 @@ class DataSpecTest(unittest.TestCase):
         )
         self.assertEqual(period.period_s, seconds(10, "ns"))
         self.assertEqual(period.start_s, seconds(20, "ns") - seconds(10, "ns"))
+        # A source's pulse, its times in s, the testbench to the byte that
+        # parts.py's `pulse` makes, at the condition that the check asks for.
+        hot = Condition(self.pdk, temperature_c=125.0, supply_scale=1.1)
+        for condition in (self.condition, hot):
+            cycled = cycling.activity(spec, condition).testbench
+            python = _pulsed(spec.dut, condition)
+            self.assertEqual(cycled.package, python.package)
+            self.assertEqual(fixture_proto(cycled), fixture_proto(python))
 
     def test_a_plan_s_identity_names_its_class(self) -> None:
         # As a Python spec's names its class, so that a plan of the spec of
@@ -234,7 +264,7 @@ class DataSpecTest(unittest.TestCase):
             )
         # A Python spec's class name, which names no file.
         with self.assertRaises(AttributeError):
-            getattr(data_spec, "PowerSwitchSpec")
+            getattr(data_spec, "InverterSpec")
 
     def test_its_hooks_file_makes_the_same_class(self) -> None:
         # The file that `hooks_spec` writes of the spec's, which every

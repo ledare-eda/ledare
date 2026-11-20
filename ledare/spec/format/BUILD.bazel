@@ -45,6 +45,7 @@ rust_library(
         "schema.rs",
         "structure.rs",
         "tests.rs",
+        "transient.rs",
         "walk.rs",
     ],
     crate_name = "spec_format",

@@ -56,9 +56,9 @@ the OTA's files bind, every request, report and table the same bytes (the user's
 decision of 2026-11-19, 10;
 [decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs), "A
 bench or a spec binds formulas at its top, ..."). Step 6 is under way: the
-voltage divider's, the current mirror's and the RC low-pass's benches and specs
-are data, each port's checks compared with its Python's check by check
-(`spec_comparison`) before its switch.
+voltage divider's, the current mirror's, the RC low-pass's and the power
+switch's benches and specs are data, each port's checks compared with its
+Python's check by check (`spec_comparison`) before its switch.
 
 ## Why
 
@@ -649,7 +649,7 @@ subclass. Its roles are what an instance binds of its fixture.
 | LowPassResponse | start, stop, points a decade | output; the AC source. A differential pair is DifferentialLowPassResponse's, a type beside it that shares its result and figures (step 6) | `gain` V/V at the start, `bandwidth` Hz at −3 dB | rc_lowpass (2); preamp and resistor_preamp through DifferentialLowPassResponse |
 | SweptOffset | span, step | the swept source; the differential output | `offset` V | preamp, resistor_preamp |
 | LogicTransfer | points; inverting; the threshold, where the output equals the input or crosses half the supply | in, out; the swept source | `high`, `low`, `threshold` V, `gain` V/V | inverter, buffer |
-| EnergyPerCycle | the window; the source | the source whose charge it integrates | `energy` J | inverter, buffer, power_switch |
+| EnergyPerCycle | the window, `start` and `end`; the supply's voltage; the transient's `step`, `stop` and `max_step` | the source whose charge it integrates | `energy` J | inverter, buffer, power_switch |
 | PropagationDelay | inverting; the level, half the supply | in, out | `rising`, `falling` s | inverter, buffer |
 | ComparatorCycles | the differences, the common mode, the clock's period and edges; the reset level as the higher or lower output; where the input is read | inp, inn, clk, clkb, outp, outn, the supply; internal probes | repeated `Cycle`: input_difference V, decision, decision_time s, reset_level V, energy J, and where the fixture gives them input_at_edge, precharge_level, kickback, residual V | double_tail, strongarm |
 | ComparatorOffset | the common mode, span, steps; the input as set or as read at the edge | as ComparatorCycles | `offset` V | double_tail, strongarm |
@@ -1535,9 +1535,10 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    - a field read across a repeated message, `cycles.cycles.decision_time`, each
      cycle's decision time, which that port states: what it yields, how a slice
      and `every`'s positions combine with it, and what it refuses;
-   - activities that drive their block, time-varying sources, pulse and PWL, and
-     a transient's options, which a logic block's clock and a comparator's
-     inputs need;
+   - activities that drive their block, time-varying sources, a pulse, built at
+     the power switch's port (below), and PWL, and a transient's options, a
+     type's parameters as EnergyPerCycle's are, which a logic block's clock and
+     a comparator's inputs need;
    - a block's own axes of conditions, as the StrongARM's
      `sweep("common_mode", ...)`, built at the current mirror's port (below),
      and tables of cases chosen by the condition, as the current DAC's.
@@ -1650,6 +1651,50 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    analysis, 20 points a decade from 1 kHz to 100 GHz, which its one session
    today shares with an operating point and the offset's sweep, is an instance
    beside an OperatingPoint and a SweptOffset on one fixture.
+
+   Ported: the power switch, its bench and spec as data, compared check by check
+   with its Python's before the switch, all 4 checks, the switch on both PDKs
+   before layout and after it, 201 records each, every record the Python's, none
+   moved; an OperatingPoint of the switch on, of which the spec takes the drop
+   below the supply, `condition().vdd - on.voltages["vvdd"]`, held by its budget
+   with `holds = "SUPPLY_WIRING"`, and one of the switch off, of which it reads
+   the off current, the negative of the current that the source holding the
+   domain at ground drives into the circuit; and EnergyPerCycle, a library type
+   (below). Its fractions of the supply and of the load current stay numbers in
+   `1`, which the spec multiplies into its budgets in V and A, as `(V/V)*V` is
+   no `V` ([decisions/specs.md](../decisions/specs.md#quantities-and-units), "A
+   ratio of two quantities of one dimension is stated in that ratio's unit,
+   ..."). What the format lacked for it was built at the port, a source's
+   waveform in a transient (below). At the switch its reports and tables were
+   the same bytes, and no solver action reran.
+
+   A source's waveform, built at the power switch's port, is its fixture's,
+   `vsource(q("0 V"), transient = pulse(q("0 V"), condition().vdd, delay = ..., rise = ..., fall = ..., width = ..., period = ...))`,
+   as parts.py's `pulse`, each time in s and written, each figure as the Python
+   computes it, so that its testbench is the Python's to the byte
+   ([decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs),
+   "A source's waveform in a transient that its bench fixes is its fixture's,
+   ..."). It serves as built the inverter's and the buffer's cycles, a pulse
+   into their input, and their activities', `delay = period / 4`, of the period
+   that their use's rate gives, and the comparators' clocks. What it leaves to
+   their ports: a piecewise linear waveform, `transient = pwl(...)`, which the
+   folded cascode's and the Miller OTA's settling steps drive their step with in
+   their fixtures (`step_testbench`; their slewing activities' stepping is
+   pulses), the buck stage's gates and the comparators' activities' inputs, and
+   which needs a list of pairs of expressions, of which the format has no form
+   yet, and validate.py's check of its times; an AC phase, the preamplifier's
+   `ac_phase_degrees=180`; and a fixture that drives its input through copies of
+   its block's first stage, as the logic blocks' activities do
+   (`blocks/drivers.py`). EnergyPerCycle, the energy that a window of a
+   transient takes from a supply, its source's charge into the circuit times the
+   supply's voltage, plans the transient that its parameters state, its window
+   within it ([decisions/specs.md](../decisions/specs.md#measurement-types),
+   "EnergyPerCycle is the energy that a window of a fixture's transient takes
+   from a supply, ..."). It serves the inverter and the buffer as built, of
+   their supply, `source = "VDD"`, over their cycle, `start = q("0 s")` and
+   `end` its stop, at the condition's supply, beside a PropagationDelay of the
+   same fixture and transient; the comparators' cycles and the buck stage's
+   period carry energies of their own types'.
 
    A port is two MRs, the data files and then the switch, each keeping every
    report's figures or naming each that it moves:

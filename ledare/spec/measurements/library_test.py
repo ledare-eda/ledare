@@ -1,7 +1,9 @@
 """Ledare's library of types, each run as its program on a fixture of
 Ledare's own: an ideal amplifier of one pole, a transconductance `_GM`
-into `_R` and `_C`, whose figures its circuit gives; and an ideal RC
-low-pass, `_R_FILTER` into `_C`, unloaded.
+into `_R` and `_C`, whose figures its circuit gives; an ideal RC low-pass,
+`_R_FILTER` into `_C`, unloaded; and, for the energy of a cycle, a pulse
+that charges a capacitor through a resistor and a supply that drives a
+resistor.
 
 The amplifier's gain is A = gm R / (1 + s R C): 1000 at DC, falling to 1 at
 sqrt((gm R)^2 - 1) / (2 pi R C), about 159 MHz, where its phase is
@@ -14,13 +16,19 @@ The low-pass's response is H = 1 / (1 + j f / fc), fc = 1 / (2 pi R C),
 about 159 MHz, whose magnitude in decibels is -10 log10(1 + (f / fc)^2):
 3 dB below its value at a frequency f0 where 1 + (f / fc)^2 is
 10^0.3 (1 + (f0 / fc)^2).
+
+The pulse rises from 0 to `_PULSED` at 1 ns and falls at 5 ns, each edge
+0.1 ns, into `_CP` through `_RP`, 0.1 ns, so that it has charged the
+capacitor fully, `_CP * _PULSED`, before it falls, and taken it back to
+ground by 9 ns; the supply drives `_SUPPLY` into `_RS`, its current
+constant.
 """
 
 from __future__ import annotations
 
 import math
 import unittest
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from google.protobuf.message import Message
 
@@ -36,6 +44,10 @@ from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.amplifier_offset_pb2 import (
     AmplifierOffsetParameters,
     AmplifierOffsetResult,
+)
+from ledare.spec.measurements.energy_per_cycle_pb2 import (
+    EnergyPerCycleParameters,
+    EnergyPerCycleResult,
 )
 from ledare.spec.measurements.gain_pb2 import GainFigures
 from ledare.spec.measurements.harness import program, run
@@ -76,6 +88,32 @@ _R_FILTER = 1e3
 _CUTOFF_HZ = 1 / (2 * math.pi * _R_FILTER * _C)
 _FILTER_AC = 2.0
 
+_PULSED = 1.5
+_RP = 1e3
+_CP = 100e-15
+_SUPPLY = 1.2
+_RS = 2e3
+
+
+def _cycled() -> Block:
+    """VP's pulse into CP through RP, and VS's supply into RS (above)."""
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    pulse = parts.pulse(
+        0,
+        _PULSED,
+        delay_s=1e-9,
+        rise_s=100e-12,
+        fall_s=100e-12,
+        width_s=3.9e-9,
+        period_s=20e-9,
+    )
+    netlist.add("VP", parts.vsource(0, transient=pulse), p="p", n="gnd")
+    netlist.add("RP", parts.resistor(_RP), a="p", b="c")
+    netlist.add("CP", parts.capacitor(_CP), a="c", b="gnd")
+    netlist.add("VS", parts.vsource(_SUPPLY), p="s", n="gnd")
+    netlist.add("RS", parts.resistor(_RS), a="s", b="gnd")
+    return netlist.build("cycled", [ground("gnd")])
+
 
 def _amplifier(closed: bool) -> Block:
     """The amplifier, its input at `_LEVEL` and AC 1 V: as a follower, inn
@@ -105,56 +143,73 @@ def _low_pass() -> Block:
     return netlist.build("low_pass", [ground("gnd")])
 
 
+def _answered(
+    kind: str, instances: Mapping[str, Message], testbench: Block
+) -> dict[str, protocol_pb2.Response]:
+    """Each instance of type `kind`, by its id, on `testbench`: its
+    program planning their simulations in one run, the solver simulating
+    them and its program extracting their results in another; a plan that
+    fails is its response, which no extraction follows."""
+    (condition,) = nominal.resolve(_PDK)
+    fixture = fixture_proto(testbench)
+    path = program(f"_main/ledare/spec/measurements/{kind}_program")
+    planned = run(
+        path,
+        protocol_pb2.Requests(
+            pdk=_PDK.descriptor,
+            fixtures={"fixture": fixture},
+            requests=[
+                protocol_pb2.Request(
+                    id=id,
+                    parameters=pack(parameters),
+                    fixture="fixture",
+                    plan=protocol_pb2.Plan(condition=condition_proto(condition)),
+                )
+                for id, parameters in instances.items()
+            ],
+        ),
+    ).responses
+    answered = {response.id: response for response in planned}
+    ngspice, environment = _ngspice()
+    extractions = []
+    for response in planned:
+        if response.WhichOneof("outcome") != "planned":
+            continue
+        results: Sequence[protocol_pb2.SimulationResult] = [
+            simulation_result(
+                simulation.session,
+                kernel.execute(
+                    simulation.request,
+                    pdk_lib.models_root(_PDK),
+                    ngspice,
+                    environment,
+                    timeout=60,
+                ),
+            )
+            for simulation in response.planned.simulations
+        ]
+        extractions.append(
+            protocol_pb2.Request(
+                id=response.id,
+                parameters=pack(instances[response.id]),
+                fixture="fixture",
+                extract=protocol_pb2.Extract(results=results),
+            )
+        )
+    if extractions:
+        extracted = run(
+            path,
+            protocol_pb2.Requests(fixtures={"fixture": fixture}, requests=extractions),
+        ).responses
+        answered.update({response.id: response for response in extracted})
+    return answered
+
+
 def _measured(kind: str, parameters: Message, testbench: Block) -> protocol_pb2.Packed:
     """The result of an instance of type `kind`, its program planning its
     simulations, the solver simulating them and its program extracting
     the result from theirs."""
-    (condition,) = nominal.resolve(_PDK)
-    fixture = fixture_proto(testbench)
-    path = program(f"_main/ledare/spec/measurements/{kind}_program")
-    (planned,) = run(
-        path,
-        protocol_pb2.Requests(
-            pdk=_PDK.descriptor,
-            fixtures={"amplifier": fixture},
-            requests=[
-                protocol_pb2.Request(
-                    id="plan",
-                    parameters=pack(parameters),
-                    fixture="amplifier",
-                    plan=protocol_pb2.Plan(condition=condition_proto(condition)),
-                )
-            ],
-        ),
-    ).responses
-    ngspice, environment = _ngspice()
-    results: Sequence[protocol_pb2.SimulationResult] = [
-        simulation_result(
-            simulation.session,
-            kernel.execute(
-                simulation.request,
-                pdk_lib.models_root(_PDK),
-                ngspice,
-                environment,
-                timeout=60,
-            ),
-        )
-        for simulation in planned.planned.simulations
-    ]
-    (extracted,) = run(
-        path,
-        protocol_pb2.Requests(
-            fixtures={"amplifier": fixture},
-            requests=[
-                protocol_pb2.Request(
-                    id="extract",
-                    parameters=pack(parameters),
-                    fixture="amplifier",
-                    extract=protocol_pb2.Extract(results=results),
-                )
-            ],
-        ),
-    ).responses
+    extracted = _answered(kind, {"instance": parameters}, testbench)["instance"]
     assert extracted.WhichOneof("outcome") == "result", extracted
     return extracted.result
 
@@ -257,6 +312,62 @@ class LibraryTest(unittest.TestCase):
                 _measured("loop_gain", _loop_gain(), _amplifier(closed=True)),
                 GainFigures,
             )
+        )
+
+    def test_energy_per_cycle(self) -> None:
+        """The pulse's charge while it is high, CP's, and over its whole
+        cycle, none, as it takes CP's charge back to ground; the supply's
+        over 2 ns, its current's; each times the supply's voltage. A window
+        past the transient is the call's error."""
+
+        def seconds(value: float) -> Quantity:
+            return Quantity(value=value, unit="s")
+
+        def energy(source: str, start: float, end: float) -> EnergyPerCycleParameters:
+            return EnergyPerCycleParameters(
+                source=Source(name=source),
+                supply=Quantity(value=_SUPPLY, unit="V"),
+                start=seconds(start),
+                end=seconds(end),
+                step=seconds(10e-12),
+                stop=seconds(10e-9),
+                max_step=seconds(20e-12),
+            )
+
+        answered = _answered(
+            "energy_per_cycle",
+            {
+                "high": energy("VP", 1e-9, 5e-9),
+                "cycle": energy("VP", 0.0, 10e-9),
+                "supply": energy("VS", 1e-9, 3e-9),
+                "past": energy("VP", 1e-9, 11e-9),
+            },
+            _cycled(),
+        )
+        found = {
+            id: unpack(response.result, EnergyPerCycleResult)
+            for id, response in answered.items()
+            if response.WhichOneof("outcome") == "result"
+        }
+        self.assertEqual(sorted(found), ["cycle", "high", "supply"])
+        self.assertEqual(found["high"].energy.unit, "J")
+        self.assertAlmostEqual(
+            value_in(found["high"].energy, "J") / (_SUPPLY * _CP * _PULSED),
+            1.0,
+            places=3,
+        )
+        self.assertLess(
+            abs(value_in(found["cycle"].energy, "J")),
+            1e-3 * _SUPPLY * _CP * _PULSED,
+        )
+        self.assertAlmostEqual(
+            value_in(found["supply"].energy, "J") / (_SUPPLY * _SUPPLY / _RS * 2e-9),
+            1.0,
+            places=6,
+        )
+        self.assertIn(
+            "a window from 1e-09 s to 1.1e-08 s, of a transient from 0 to 1e-08 s",
+            answered["past"].error,
         )
 
     def test_a_gain_that_never_falls_to_1(self) -> None:

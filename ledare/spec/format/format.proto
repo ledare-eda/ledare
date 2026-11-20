@@ -144,10 +144,32 @@ message Element {
 message Dut {}
 
 // A source's DC value, and its AC analysis's magnitude where it drives one,
-// in V for a voltage source and A for a current source.
+// in V for a voltage source and A for a current source; and its waveform in
+// a transient analysis where it has one, as circuit.proto's SourceValue
+// holds a source's.
 message Source {
   Expression dc = 1;
   Expression ac = 2;
+  // `transient = pulse(...)`; unset, its DC value throughout. A piecewise
+  // linear waveform, which later ports need, is to be another member.
+  oneof transient {
+    Pulse pulse = 3;
+  }
+}
+
+// A pulse, `pulse(initial, pulsed, delay = ..., rise = ..., fall = ...,
+// width = ..., period = ...)`, as SPICE's PULSE and parts.py's `pulse` state
+// one: at `initial` until `delay`, rising to `pulsed` in `rise`, held for
+// `width`, falling back in `fall`, and again every `period`; its levels in
+// its source's unit, V or A, and its times in s.
+message Pulse {
+  Expression initial = 1;
+  Expression pulsed = 2;
+  Expression delay = 3;
+  Expression rise = 4;
+  Expression fall = 5;
+  Expression width = 6;
+  Expression period = 7;
 }
 
 // A resistor's resistance in ohm, a capacitor's capacitance in F, an

@@ -95,6 +95,7 @@ no_dependency_test(
     forbidden_targets = ["//ledare/spec"],
     programs = [
         ":amplifier_offset_program",
+        ":energy_per_cycle_program",
         ":loop_gain_program",
         ":low_pass_response_program",
         ":measurements",
@@ -258,6 +259,29 @@ ledare_measurement(
     ],
 )
 
+proto_library(
+    name = "energy_per_cycle_proto",
+    srcs = ["energy_per_cycle.proto"],
+    deps = [
+        ":roles_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "energy_per_cycle",
+    src = "energy_per_cycle.py",
+    parameters = ":energy_per_cycle_proto",
+    result = ":energy_per_cycle_proto",
+    deps = [
+        "//ledare:analysis",
+        "//ledare/quantity",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "@pypi//numpy",
+    ],
+)
+
 py_test(
     name = "measurement_type_test",
     size = "small",
@@ -331,13 +355,15 @@ py_test(
 # Each library type's program, planning and extracting, on an ideal
 # amplifier or RC low-pass simulated with gf180mcuD's models, whose
 # sections each deck includes: seven instances, two program runs and a
-# simulation each.
+# simulation each; and the energy of a cycle, of a pulse into a capacitor
+# and of a supply, four instances in two program runs, three simulated.
 py_test(
     name = "library_test",
     size = "small",
     srcs = ["library_test.py"],
     data = [
         ":amplifier_offset_program",
+        ":energy_per_cycle_program",
         ":loop_gain_program",
         ":low_pass_response_program",
         ":open_loop_response_program",
@@ -345,6 +371,7 @@ py_test(
     ],
     deps = [
         ":amplifier_offset_py_pb2",
+        ":energy_per_cycle_py_pb2",
         ":gain_py_pb2",
         ":harness_library",
         ":loop_gain_py_pb2",

@@ -20,17 +20,29 @@ Its picture states the width of `vdd`'s and `vvdd`'s wires, and the rail's (see
   around its n-well, which the layout ties with a tap, a port that no device
   uses. The build writes its generator, `blocks.power_switch.power_switch`,
   which the layout and the tests import.
-- `power_switch_bench.py`: the drop from `vdd` to `vvdd` at a load current, the
-  switch on (an operating point); the current that it leaks into the domain held
-  at ground, the switch off; and the energy that a cycle of `sleep` takes from
-  what drives the gate (a transient). The measurements return quantities: drop
-  in V, off current in A and gate energy in J. Its fixtures, the switch on, off
-  and through a cycle of `sleep`, its preparations and its readers stand apart,
-  as `docs/decisions/specs.md` ("A bench holds its fixtures, its preparations
-  and its readers apart, ...") asks.
-- `power_switch_spec.py`: the drop at the domain's current over corners,
-  temperatures and supplies, the current while off over the same, the gate's
-  energy over corners and temperatures, and the cell's area.
+- `power_switch.bench` and `power_switch.spec`: the bench and spec, as data
+  ([bench_format.md](../../docs/bench_format.md)), which the runner checks the
+  switch against. The bench's fixtures are the switch on, off and through a
+  cycle of `sleep`, whose gate source, `VSLEEP`, a pulse drives from ground to
+  the supply at 1 ns, turning the switch off, and back at 11 ns, each edge 100
+  ps
+  ([bench_format.md, A source's waveform](../../docs/bench_format.md#a-sources-waveform)),
+  the times its formulas, in s. Its instances are an OperatingPoint of the
+  switch on, `vvdd`'s voltage, of which the spec takes the drop below the
+  supply, `condition().vdd - on.voltages["vvdd"]`; one of the switch off, the
+  current that the source holding the domain at ground drives into the circuit,
+  whose negative is the off current; and an EnergyPerCycle of `VSLEEP`, its
+  charge from sleep's rise to its fall, while it draws on its driver's supply,
+  times the supply, over a transient of 5 ps steps to 21 ns, at most 20 ps. The
+  spec holds the drop at the domain's current over corners, temperatures and
+  supplies, the current while off over the same, the gate's energy over corners
+  and temperatures, and the cell's area. Its budgets are fractions of the supply
+  and of the load current, numbers in 1, which the spec multiplies into V and A,
+  the drop's with `holds = "SUPPLY_WIRING"`. Before the switch, the runner's
+  check of the switch on each PDK, before layout and after it, 201 records each,
+  was its Python check's, record by record, none moved, and at it no report or
+  table moved
+  ([proposals/measurements.md](../../docs/proposals/measurements.md), step 6).
 - `power_switch_layout.py`: the layout, the switch's fingers in two rows either
   side of the tap of their n-well, with a well tap beyond each, placed with
   `Layout.place_rows` and routed from its

@@ -27,14 +27,15 @@ use crate::formulas::AXES;
 use crate::model::{
     Activity, Argument, Axis, Bench, Binding, ConditionOverride, Conditions, DcState, Drawing,
     Element, Expectation, Expression, Fixture, FixtureParameter, FixtureUse, Flag, Formula,
-    Gradients, Instance, Measure, MonteCarlo, Names, Numbers, Passive, Place, Range, Reason,
+    Gradients, Instance, Measure, MonteCarlo, Names, Numbers, Passive, Place, Pulse, Range, Reason,
     Reference, References, Source, Spec, Sweep, Test, Tolerance, argument, axis, element,
-    expectation, formula, measure,
+    expectation, formula, measure, source,
 };
 use crate::names::{self, Key};
 use crate::print;
 use crate::prose;
 use crate::roles::ElementKind;
+use crate::transient::{self, PULSE_TIMES};
 
 /// The largest file that reading takes, in bytes, as it is written, which
 /// bounds the parser's work, and as the format writes it, which bounds the
@@ -889,7 +890,7 @@ impl<'t> Reader<'t> {
             };
             let kind = ElementKind::of_word(word).expect("a word of a kind");
             const DUT: Signature = entry(0, 0, &[]);
-            const SOURCE: Signature = entry(1, 1, &[("ac", false)]);
+            const SOURCE: Signature = entry(1, 1, &[("ac", false), ("transient", false)]);
             const PASSIVE: Signature = entry(1, 1, &[]);
             let signature = match kind {
                 ElementKind::Dut => &DUT,
@@ -938,11 +939,49 @@ impl<'t> Reader<'t> {
             Some(ac) => Some(self.expression(ac, false)?),
             None => None,
         };
+        let transient = match bound.keyword("transient") {
+            Some(transient) => Some(self.transient(transient)?),
+            None => None,
+        };
         Some(Source {
             dc: dc?.into(),
             ac: ac.into(),
+            transient,
             ..Default::default()
         })
+    }
+
+    /// A source's waveform in a transient, `pulse(initial, pulsed, delay =
+    /// ..., rise = ..., fall = ..., width = ..., period = ...)` (transient.rs).
+    fn transient(&mut self, expr: &Py) -> Option<source::Transient> {
+        const PULSE: Signature = signature(
+            2,
+            2,
+            &[
+                (PULSE_TIMES[0], true),
+                (PULSE_TIMES[1], true),
+                (PULSE_TIMES[2], true),
+                (PULSE_TIMES[3], true),
+                (PULSE_TIMES[4], true),
+            ],
+        );
+        let (call, _) = self.call_of(expr, transient::TRANSIENTS, "a source's transient")?;
+        let bound = self.bind(call, &PULSE)?;
+        let mut read = |expr: &Py| self.expression(expr, false);
+        let initial = read(bound.positional[0]);
+        let pulsed = read(bound.positional[1]);
+        let times = PULSE_TIMES.map(|keyword| bound.keyword(keyword).and_then(&mut read));
+        let [delay, rise, fall, width, period] = times;
+        Some(source::Transient::Pulse(Box::new(Pulse {
+            initial: initial?.into(),
+            pulsed: pulsed?.into(),
+            delay: delay?.into(),
+            rise: rise?.into(),
+            fall: fall?.into(),
+            width: width?.into(),
+            period: period?.into(),
+            ..Default::default()
+        })))
     }
 
     fn passive(&mut self, bound: &Bound) -> Option<Passive> {

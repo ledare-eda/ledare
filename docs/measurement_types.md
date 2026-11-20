@@ -137,6 +137,30 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
   that it can't read at all. It reads no condition: what it needs beside its
   results is a parameter, or a role's value in the fixture.
 
+## Ledare's library
+
+| Type | What it measures, of what fixture | Result |
+| -- | -- | -- |
+| OperatingPoint | The voltages of the nets and the currents of the sources that it names, at the fixture's operating point; a current is the source's into the circuit | `voltages` V, `currents` A, by name |
+| AmplifierOffset | v(inp) − v(held), of a fixture whose feedback holds `held` | `offset` V |
+| OpenLoopResponse | The gain from the AC source to the output, of a fixture whose loop is open at the analysed frequencies | `GainFigures` |
+| LoopGain | The loop gain T / (1 − T), of a fixture in unity feedback whose response is T | `GainFigures` |
+| LowPassResponse | The gain from the AC source to the output at the analysis's start, and where it has fallen 3 dB from there, of a fixture that drives a low-pass circuit from one AC source | `gain` V/V, `bandwidth` Hz |
+| EnergyPerCycle | The energy that a window of a transient takes from a supply: the charge that a voltage source drives into the circuit from `start` to `end`, times the supply's voltage, `supply`; of a fixture whose sources drive a cycle | `energy` J |
+
+EnergyPerCycle plans the transient that its parameters state, `step`, `stop` and
+`max_step`, and reads its source's charge over a window within it, refusing one
+past it. Its fixture states the cycle, a source's waveform such as a pulse
+([bench_format.md, A source's waveform](bench_format.md#a-sources-waveform)),
+which every instance on the fixture simulates; the type drives nothing. Its
+`supply` is the voltage at which the charge is drawn: a supply's own, where the
+source is the supply, as a logic gate's over a cycle of its input, or a
+driver's, where the source stands for what drives a gate, as the power switch's
+gate's source, whose window is from sleep's rise to its fall, since falling it
+takes the charge back to ground at no cost to the driver's supply (see
+"EnergyPerCycle is the energy that a window of a fixture's transient takes from
+a supply, ..." in [decisions/specs.md](decisions/specs.md#measurement-types)).
+
 ## A search of several stages
 
 A type that searches gives `max_stages` and `advance`, and its plan gives its

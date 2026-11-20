@@ -12,53 +12,52 @@ its port to data ([bench_format.md](bench_format.md)).
 
 A bench factory constructs a configured bench. Refer to the unbound factory
 inside the spec class; `self` does not exist while decorators are evaluated, as
-in the power switch's spec:
+in the inverter's spec:
 
 ```python
-class PowerSwitchSpec(
-    Spec[PowerSwitchParameters, PowerSwitchRequirements],
-    no_activity=(
-        "a switch whose wires carry its domain's DC current, which its DC "
-        "state carries: a parent turns it on for conversions, and its gate's "
-        "charge, at a cycle a conversion, averages about a hundredth of that "
-        "current (13 uA at 10 MS/s on gf180mcuD)"
-    ),
+class InverterSpec(
+    Spec[InverterParameters, InverterRequirements],
+    no_operating_point="CMOS logic: no current at rest but leakage",
 ):
-    def _bench(self, condition: Condition) -> PowerSwitchBench:
-        return PowerSwitchBench(self.dut, condition)
+    def _bench(self, condition: Condition) -> InverterBench:
+        return InverterBench(self.dut, condition)
 
-    @operating_point(typical=True)
-    def switched_on(self, condition: Condition) -> Block:
-        """The switch on, the domain drawing the load current, as
-        test_drop simulates it."""
+    @activity
+    def cycling(self, condition: Condition) -> Activity:
+        """The input cycling without pause at the use's rate, a rising and a
+        falling edge a period, into the use's load."""
+        period = 1 / value_in(self.requirements.rate, "Hz")
         bench = self._bench(condition)
-        return bench.on(value_in(self.requirements.load_current, "A"))
+        return Activity(
+            bench.cycling(period, value_in(self.requirements.load, "F")),
+            bench.cycling_transient(period, _ACTIVITY_PERIODS),
+            period,
+        )
 
-    @spec(pvt, current=(_bench, PowerSwitchBench.off_current.call()))
-    def test_off_current(self, condition: Condition, current: Quantity) -> None:
-        required = self.requirements
-        expect(current, "off_current").at_least(Quantity(value=0, unit="A"))
-        budget = value_in(required.max_off_current_per_load, "1") * value_in(
-            required.load_current, "A"
-        )
-        expect(current, "supply_current_budget").at_most(
-            Quantity(value=budget, unit="A")
-        )
+    @spec(
+        corners() * temperatures(-40, 125) * supplies(0.9, 1.1),
+        curve=(_bench, InverterBench.transfer_curve.call()),
+    )
+    def test_static_levels(self, condition: Condition, curve: TransferCurve) -> None:
+        vdd = condition.vdd
+        expect(curve.high, "output_high").at_least(Quantity(value=0.95 * vdd, unit="V"))
+        expect(curve.low, "output_low").at_most(Quantity(value=0.05 * vdd, unit="V"))
 ```
 
-`PowerSwitchBench.off_current.call()` is a typed declaration, not an invocation;
-the test receives what `PowerSwitchBench.off_current` returns, a `Quantity` in
-A, as its parameter `current`, which `expect` holds to a limit that it computes
-from the requirements. The `@operating_point` method is a hook that checks of
-the layout read, the switch's DC state, which builds its testbench without
-simulating it; every spec declares its block's DC states or refuses them, and
-its activities, `@activity` methods that build a testbench, its transient and
-the period that it ends with, or refuses them, as the power switch, whose wires
-carry its domain's DC current, does; and a block with a differential pair at its
-inputs marks the hooks that hold each input above the other, `steered=`, or
-refuses with `no_steering="why"`, as the folded cascode marks its slewing
-activity, `@activity(steered=("inp", "inn"))`, and the preamplifier its two DC
-states, `@operating_point(steered="inp")` and `steered="inn"`
+`InverterBench.transfer_curve.call()` is a typed declaration, not an invocation;
+the test receives what `InverterBench.transfer_curve` returns, a `TransferCurve`
+message whose figures are quantities, as its parameter `curve`, which `expect`
+holds to limits that it computes from the condition. The `@activity` method is a
+hook that checks of the layout read, the input cycling as its use drives it,
+which builds its testbench, its transient and the period that it ends with,
+without simulating them; every spec declares its activities or refuses them, and
+its block's DC states, `@operating_point` methods that build a testbench, or
+refuses them, as the inverter, which draws no current at rest but leakage, does
+(`no_operating_point`); and a block with a differential pair at its inputs marks
+the hooks that hold each input above the other, `steered=`, or refuses with
+`no_steering="why"`, as the folded cascode marks its slewing activity,
+`@activity(steered=("inp", "inn"))`, and the preamplifier its two DC states,
+`@operating_point(steered="inp")` and `steered="inn"`
 ([writing_a_block.md](writing_a_block.md#spec)).
 
 Each name declares one measurement, so a test that reads several declares a name
@@ -178,10 +177,10 @@ its figures as quantities, or as a message of its block's proto whose figures
 are, as the folded cascode's `open_loop` returns its `OpenLoop`, a gain, a
 frequency and an angle among them, each a `Quantity` field that states its
 dimension. The bench states each figure's unit where it computes it, as `offset`
-above does in V; the spec passes it straight to `expect`, as the power switch's
-`test_off_current` passes its `current`. `result` declares what the reader
-returns: a message class, `result=OpenLoop`, or `dimension("V")`, a `Quantity`
-of that dimension in any of its units, as a proto's field states one, so that
+above does in V; the spec passes it straight to `expect`, as the inverter's
+`test_delay` passes its `delay`. `result` declares what the reader returns: a
+message class, `result=OpenLoop`, or `dimension("V")`, a `Quantity` of that
+dimension in any of its units, as a proto's field states one, so that
 `dimension("V/V")` takes a gain in dB too. Each reading of a result checks it
 against its declaration, a message's every quantity against its field's
 dimension; a result that isn't what its measurement declares fails the test at

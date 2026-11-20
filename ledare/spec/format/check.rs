@@ -60,7 +60,7 @@ use crate::expression::{
 use crate::formulas::Formulas;
 use crate::model::{
     Bench, Drawing, Element, Expression, Fixture, FixtureUse, Formula, Instance, Reference, Spec,
-    Test, argument, axis, element, expectation, formula, measure,
+    Test, argument, axis, element, expectation, formula, measure, source,
 };
 use crate::names::RENAMED;
 use crate::roles::{Binds, ElementKind, Role};
@@ -68,6 +68,7 @@ use crate::schema::{
     FieldType, Integer, Schema, Typed, field_names, field_type, is_required, read_path,
 };
 use crate::structure;
+use crate::transient;
 
 /// The figures that the framework gives expressions beside the block's
 /// messages, the condition's fields and a test's measures, each with its
@@ -1453,6 +1454,30 @@ impl Checker<'_> {
                         dimension,
                         &format!("{name}'s AC magnitude, of {what},"),
                     );
+                }
+                match &source.transient {
+                    Some(source::Transient::Pulse(pulse)) => {
+                        let levels = transient::pulse_levels(pulse);
+                        for (level, which) in levels.into_iter().zip(["initial", "pulsed"]) {
+                            self.of_dimension(
+                                file,
+                                level,
+                                &scope,
+                                dimension,
+                                &format!("{name}'s pulse's {which} level, of {what},"),
+                            );
+                        }
+                        for (keyword, time) in transient::pulse_times(pulse) {
+                            self.of_dimension(
+                                file,
+                                time,
+                                &scope,
+                                "s",
+                                &format!("{name}'s pulse's {keyword}, a time,"),
+                            );
+                        }
+                    }
+                    None => {}
                 }
             }
             Some(element::Kind::Resistor(passive)) => {

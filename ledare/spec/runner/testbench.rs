@@ -15,11 +15,12 @@
 use buffa::{EnumValue, Message, MessageField};
 use circuit_rust_proto::ledare::{
     Connection, CurrentSource, Device, IdealCapacitor, IdealInductor, IdealResistor, Instance,
-    Module, Netlist, Package, Port, SourceValue, VoltageSource, device, module, port,
+    Module, Netlist, Package, Port, Pulse, SourceValue, VoltageSource, device, module, port,
+    source_value,
 };
 use sha2::{Digest, Sha256};
 use spec_format::ElementKind;
-use spec_format::model::{Fixture, element};
+use spec_format::model::{Expression, Fixture, element, source};
 
 use crate::protocol;
 use crate::scope::{Scope, evaluated, value_in};
@@ -106,7 +107,7 @@ pub fn built(
             nets.push(net.clone());
             Ok(net)
         };
-        let value = |expression, unit: &str, what: &str| {
+        let value = |expression: &Expression, unit: &str, what: &str| {
             let found = evaluated(expression, scope, file)?;
             value_in(
                 &found,
@@ -141,6 +142,30 @@ pub fn built(
                 };
                 if let Some(ac) = source.ac.as_option() {
                     given.ac_magnitude = value(ac, unit, "AC magnitude")?;
+                }
+                // As parts.py's `pulse` makes one, each figure in its field.
+                match &source.transient {
+                    Some(source::Transient::Pulse(pulse)) => {
+                        let [initial, pulsed] = spec_format::pulse_levels(pulse);
+                        let mut times = [0.0; 5];
+                        for (time, (keyword, expression)) in
+                            times.iter_mut().zip(spec_format::pulse_times(pulse))
+                        {
+                            *time = value(expression, "s", &format!("pulse's {keyword}"))?;
+                        }
+                        let [delay_s, rise_s, fall_s, width_s, period_s] = times;
+                        given.transient = Some(source_value::Transient::Pulse(Box::new(Pulse {
+                            initial: value(initial, unit, "pulse's initial level")?,
+                            pulsed: value(pulsed, unit, "pulse's pulsed level")?,
+                            delay_s,
+                            rise_s,
+                            fall_s,
+                            width_s,
+                            period_s,
+                            ..Default::default()
+                        })));
+                    }
+                    None => {}
                 }
                 let (p, n) = (on("p")?, on("n")?);
                 let kind = if voltage {
@@ -274,10 +299,12 @@ fn is_net(net: &str) -> bool {
 /// module, in its words, of the rules that a fixture can break: its nets'
 /// and its elements' names, its port's net, an element given twice, and
 /// its passives' values, a resistance or an inductance that isn't positive
-/// and a negative capacitance. Its sources hold no waveform, and the block's
-/// modules were checked when their Python built them, as `Netlist.build` and
-/// extraction check them, so that its floating gates, its intents and its
-/// symmetry are checked; a testbench has none of its own.
+/// and a negative capacitance. Its sources' waveforms are pulses, of which
+/// validate.py checks nothing, where it checks a piecewise linear one's
+/// times, and the block's modules were checked when their Python built
+/// them, as `Netlist.build` and extraction check them, so that its floating
+/// gates, its intents and its symmetry are checked; a testbench has none of
+/// its own.
 pub fn problems(module: &Module) -> Vec<String> {
     let name = &module.name;
     let Some(module::Body::Netlist(netlist)) = &module.body else {

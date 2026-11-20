@@ -1,0 +1,41 @@
+// The schemas of the measurement type EnergyPerCycle (energy_per_cycle.py).
+
+syntax = "proto3";
+
+package ledare.measurements;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/spec/measurements/roles.proto";
+
+// Of a fixture whose sources drive a cycle in a transient, as a pulse
+// does: a logic gate's input rising and falling, or a switch's gate driven
+// off and on again.
+message EnergyPerCycleParameters {
+  // The voltage source whose charge it integrates: what it drives into the
+  // circuit, out of its p terminal, over the window. A supply, whose own
+  // voltage gives the charge, or the source that stands for a driver,
+  // whose supply gives it, as a gate's driver draws its gate's charge from
+  // its supply.
+  ledare.Source source = 1;
+  // The voltage of the supply that gives the charge, by which the energy
+  // is the charge times it.
+  ledare.Quantity supply = 2 [(ledare.dimension) = "V"];
+  // The window over which it integrates, from `start` to `end`, within the
+  // transient: the whole cycle, or the part of it in which the source
+  // draws on its supply, as a driver that takes its charge back to ground
+  // after costs its supply nothing.
+  ledare.Quantity start = 3 [(ledare.dimension) = "s"];
+  ledare.Quantity end = 4 [(ledare.dimension) = "s"];
+  // The transient that it simulates, from 0 to `stop`, as the framework's
+  // `Tran` states one: its time step, its stop, and the most step that
+  // the solver takes.
+  ledare.Quantity step = 5 [(ledare.dimension) = "s"];
+  ledare.Quantity stop = 6 [(ledare.dimension) = "s"];
+  ledare.Quantity max_step = 7 [(ledare.dimension) = "s"];
+}
+
+message EnergyPerCycleResult {
+  // The energy that the window takes from the supply: the source's charge
+  // over it, times the supply's voltage.
+  ledare.Quantity energy = 1 [(ledare.dimension) = "J"];
+}

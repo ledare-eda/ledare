@@ -8,7 +8,8 @@ use buffa::{Message, MessageField};
 use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::{DynamicMessage, ReflectMessage, Value as Field};
 use circuit_rust_proto::ledare::{
-    Connection, Device, IdealResistor, Instance, Module, Netlist, Package, Port, device, module,
+    Connection, Device, IdealResistor, Instance, Module, Netlist, Package, Port, Pulse,
+    SourceValue, device, module, source_value,
 };
 use pdk_rust_proto::ledare::{
     DescriptorSignoff, DeviceClass, MosfetVoltages, Pdk, TerminalVoltages, VoltageFigure,
@@ -600,6 +601,54 @@ fn a_testbench_is_built_as_netlist_build_builds_one() {
         panic!("CL is no capacitor");
     };
     assert_eq!(load.farads, 1e-12);
+}
+
+#[test]
+fn a_sources_pulse_is_built_as_parts_py_makes_one() {
+    let pool = pool();
+    let messages = messages(&pool);
+    let given = r#""VIN": vsource(condition().vdd / 2, ac = q("1 V")),"#;
+    let pulsed = r#""VIN": vsource(q("0 V"), transient = pulse(q("0 V"), condition().vdd, delay = q("1e-9 s"), rise = q("100 ps"), fall = q("100e-12 s"), width = q("11e-9 s") - q("1e-9 s") - q("100e-12 s"), period = 2 * q("21e-9 s"))),"#;
+    assert!(BENCH.contains(given));
+    let bench = read_bench(&BENCH.replace(given, pulsed)).expect("the bench reads");
+    let at = condition("tt", 0.9);
+    let none = BTreeMap::new();
+    let formulas = no_formulas();
+    let values = Values::new(&formulas, "test.bench");
+    let scope = Scope {
+        messages: &messages,
+        condition: &at,
+        vdd: at.vdd(&pdk()).expect("a supply"),
+        local: &none,
+        formulas: &values,
+        block: None,
+    };
+    let found = built(&bench.fixtures[0], &scope, &dut(), "test.bench").expect("the testbench");
+    let package = found.testbench.as_option().expect("a package");
+    let top = &package.modules[1];
+    let Some(device::Kind::VoltageSource(vin)) = &netlist(top).devices[2].kind else {
+        panic!("VIN is no voltage source");
+    };
+    // `parts.vsource(0, transient=parts.pulse(0, vdd, delay_s=1e-9, ...))`:
+    // each figure in its field, in s, as the bench computes it, and the
+    // zeros left out of the message as Python's are.
+    assert_eq!(
+        vin.value.as_option(),
+        Some(&SourceValue {
+            transient: Some(source_value::Transient::Pulse(Box::new(Pulse {
+                pulsed: 1.8 * 0.9,
+                delay_s: 1e-9,
+                rise_s: 1e-10,
+                fall_s: 100e-12,
+                width_s: 11e-9 - 1e-9 - 100e-12,
+                period_s: 2.0 * 21e-9,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        })
+    );
+    // Its waveform is the testbench's content, and so in its name.
+    assert_ne!(package.top, follower(&at).testbench.top);
 }
 
 #[test]
