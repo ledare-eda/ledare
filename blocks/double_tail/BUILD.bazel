@@ -747,18 +747,19 @@ py_test(
     ],
 )
 
-# The offset from the regeneration's start, which the gradient test
-# measures, against the decisions that it is the offset of, under
-# gradients and with an offset at the inputs. Large: each simulation on
-# sky130A loads its models, and the test took 46 to 60 s alone at a load
-# average of 60, but 214 to 240 s in a whole `bazel test //...` at 65,
-# near medium's 300 s, with a third of the cases. In three shards, one
-# per test class, they took 22 to 43 s at a load average of 15 and 27 to
-# 76 s at 50.
+# RegenerationOffset's offset on the double tail, which the gradient test
+# measures, against the decisions that ComparatorCycles reads about it,
+# under gradients and with an offset at the inputs, in three shards.
+# Medium: its longest shard took 21.1 s in a full `bazel test //...`
+# (2026-11-20), four times which a medium test's 300 s holds.
 parallel_py_test(
-    name = "double_tail_bench_test",
-    size = "large",
-    srcs = ["double_tail_bench_test.py"],
+    name = "double_tail_offsets_test",
+    size = "medium",
+    srcs = ["double_tail_offsets_test.py"],
+    data = [
+        "//ledare/spec/measurements:comparator_cycles_program",
+        "//ledare/spec/measurements:regeneration_offset_program",
+    ],
     shard_count = 3,
     workers = 4,
     deps = [
@@ -774,8 +775,14 @@ parallel_py_test(
         "//ledare/schematic:parts",
         "//ledare/sim:gradient",
         "//ledare/spec",
-        "//ledare/spec:preparation",
         "//ledare/spec:runner",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:comparator_cycles_py_pb2",
+        "//ledare/spec/measurements:measured",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/spec/measurements:regeneration_offset_py_pb2",
+        "//ledare/spec/measurements:roles_py_pb2",
+        "//tools/python:protobuf",
         "//tools/python:sharded_unittest",
     ],
 )
@@ -813,21 +820,42 @@ py_binary(
     ],
 )
 
-# Every stage of the double tail's regeneration search as a
-# measurement type would plan it, from the bench's one fixture with its
-# inputs' sources driven to the stage's differences, held to the bench's
-# requests to the byte, on both PDKs: lowering only, no simulation.
+# The comparators' library types planned on the bench's one fixture, each
+# simulation held to the bench's request to the byte, but for the probes
+# that the bench saves in its offset's and regeneration's simulations
+# without reading them, on both PDKs, by a program run a plan; and their
+# figures from the simulations of their requests held to the bench's
+# readers', at the nominal condition on gf180mcuD. Small: 5.7 s in a full
+# `bazel test //...` (2026-11-20), four times which a small test's 60 s
+# holds.
 py_test(
-    name = "double_tail_drives_test",
+    name = "double_tail_types_test",
     size = "small",
-    srcs = ["double_tail_drives_test.py"],
+    srcs = ["double_tail_types_test.py"],
+    data = [
+        "//ledare/spec/measurements:comparator_cycles_program",
+        "//ledare/spec/measurements:comparator_offset_program",
+        "//ledare/spec/measurements:regeneration_offset_program",
+    ],
     deps = [
         ":double_tail",
         ":double_tail_parameters",
         "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/quantity",
+        "//ledare/sim:session_py_pb2",
         "//ledare/spec",
+        "//ledare/spec:preparation",
         "//ledare/spec/measurements",
+        "//ledare/spec/measurements:comparator_cycles_py_pb2",
+        "//ledare/spec/measurements:comparator_offset_py_pb2",
+        "//ledare/spec/measurements:measured",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/spec/measurements:regeneration_offset_library",
+        "//ledare/spec/measurements:regeneration_offset_py_pb2",
+        "//ledare/spec/measurements:roles_py_pb2",
+        "//tools/python:protobuf",
     ],
 )

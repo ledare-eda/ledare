@@ -135,7 +135,7 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
   of an element by its name; the program lowers each simulation from a copy of
   the fixture with its drives applied, which is the testbench that a bench would
   build with those values, its request to the byte
-  (`blocks/strongarm/strongarm_drives_test.py`).
+  (`blocks/strongarm/strongarm_types_test.py`).
 
 - **`extract`** gives the result from `results.sessions`, each simulation's
   `Result`s in its plan's order. It gives each figure as a quantity in the unit
@@ -160,6 +160,9 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
 | InputRecovery | How far a differential amplifier's outputs differ in a small input's direction half a clock period after a large one of the other sign, the type driving both inputs' sources; and the least and greatest voltage of each net and probe that it bounds | `recovery` V, `least` and `greatest` V by name |
 | LogicTransfer | A logic gate's levels at the ends of a DC sweep of its input from ground to `supply`, its threshold, where its output crosses `level` or, without one, its input, unset where it doesn't, and its steepest slope, each in its output's direction, `inverting` or not | `high`, `low`, `threshold` V, `gain` V/V |
 | PropagationDelay | A logic gate's delays from each edge of its input to the output's edge that it drives, each timed at `level`, of a transient that its parameters state | `rising`, `falling` s |
+| ComparatorCycles | A clocked comparator's cycles at its `differences`, which it steps its inputs' sources through, a cycle each: each one's decision and its time, the inputs' difference at the clock's rising edge and how far its kickback moves it until the latch commits, both outputs' and the `precharged` nets' levels at the reset's end, the residual where an input repeats, and the energy that it draws from the supply and the clocks | repeated `ComparatorCycle` |
+| ComparatorOffset | A clocked comparator's offset from a scan of its decisions, `steps` cycles from `span` below 0 to `span` above: the middle between the inputs' differences at the edge of the last cycle that decides negative and the first after it that decides positive | `offset` V |
+| RegenerationOffset | A clocked comparator's offset from where its latch's regeneration starts, a search: each stage four cycles, a warm-up and three about its middle, whose outputs' differences early in the regeneration against their inputs at the edge are a line that crosses 0 at the offset, centred until the offset stands within `centred` of the middle | `offset` V |
 
 EnergyPerCycle plans the transient that its parameters state, `step`, `stop` and
 `max_step`, and reads its source's charge over a window within it, refusing one
@@ -182,6 +185,23 @@ linear, and the fixture's value of it is replaced (see "SwitchedCapacitorStep is
 a switched-capacitor stage's step up and down: ..." in
 [decisions/specs.md](decisions/specs.md#measurement-types)).
 
+The comparators' types read one kind of fixture, a clocked comparator whose
+inputs a pair of sources drives, directly or through a DAC's capacitors, and
+share what they read of it (`comparator.py`): its clock, its role `clock`, a
+pulse that rises half a period into each period and falls at its end, its edges
+no longer than a quarter of it, whose period, edges and width time the cycles,
+and which they refuse otherwise, as each cycle's readings would stand outside
+it; the inputs' common mode, their sources' DC values, about which the type
+steps them a quarter of a period into each period, through `drive(...)`; and the
+supply's voltage, its source's DC value. Each reads the inputs' difference at
+the clock's edge, which is the sources' where they drive the inputs and what a
+DAC's step leaves on them otherwise, and gives both outputs' reset levels,
+`reset_high` and `reset_low`, which a spec reads as its comparator's reset pulls
+them (see "The comparators' types read one kind of fixture, ..." in
+[decisions/specs.md](decisions/specs.md#measurement-types)). A block's own type
+of such a fixture calls them too, as the StrongARM's DecisionThreshold
+(`blocks/strongarm/decision_threshold.py`) reads its scans' decisions.
+
 ## A search of several stages
 
 A type that searches gives `max_stages` and `advance`, and its plan gives its
@@ -195,11 +215,12 @@ def advance(
 
 `advance` reads the last stage's `results` and its state (`results.state`), and
 gives the next `Step` or `Done` with its last state, which `extract` reads as
-`results.state`. A stage's simulations may drive the fixture's sources
-otherwise, as the comparators' searches drive their inputs with each stage's
-differences. A type of one stage that plans a `Step`, a search that plans
-simulations, and a search that plans a stage past its `max_stages`, which its
-plan's counts as the first, are refused.
+`results.state`, as RegenerationOffset (`regeneration_offset.py`) centres its
+stages. A stage's simulations may drive the fixture's sources otherwise, as the
+comparators' searches drive their inputs with each stage's differences. A type
+of one stage that plans a `Step`, a search that plans simulations, and a search
+that plans a stage past its `max_stages`, which its plan's counts as the first,
+are refused.
 
 ## Declaring it
 
@@ -284,15 +305,23 @@ responses = run(program("_main/blocks/ota/amplifier_swing_program"), requests)
 
 and
 `bazel run //ledare/spec/measurements:harness -- --program=<path> --requests=<file>`
-prints the responses to a file of requests. Ledare's library is tested on
-fixtures of its own, whose figures their circuits give (`library_test.py`). A
-type that a bench's measurement is ported to is held to the bench while both
-exist: its requests, made from the bench's own fixtures, are the bench's
-preparation's to the byte, and its figures, from the bench's own results, its
-readers' to the bit, as the OTA's four were held to its Python bench until its
-port (proposals/measurements.md, step 5), or the port's MR says which moved and
-why. A port holds every check of its spec of data to its Python spec's, record
-by record, with `spec_comparison` until its switch
+prints the responses to a file of requests; `measured.py` measures an instance
+through its program, planned, simulated, of a search advanced stage by stage,
+and extracted, at the nominal condition or one that the test gives, a gradient's
+too. Ledare's library is tested on fixtures of its own, whose figures their
+circuits give (`library_test.py`; the comparators' on an ideal comparator and on
+a latch of gf180mcuD's transistors, `comparator_cycles_test.py` and
+`comparator_latch_test.py`). A type that a bench's measurement is ported to is
+held to the bench while both exist: its requests, made from the bench's own
+fixtures, are the bench's preparation's to the byte, and its figures, from the
+bench's own results, its readers' to the bit, as the OTA's four were held to its
+Python bench until its port (proposals/measurements.md, step 5), or the port's
+MR says which moved and why, as the comparators' types are held to the
+StrongARM's and the double tail's benches
+(`blocks/strongarm/strongarm_types_test.py`,
+`blocks/double_tail/double_tail_types_test.py`). A port holds every check of its
+spec of data to its Python spec's, record by record, with `spec_comparison`
+until its switch
 ([bench_format.md, A port, until its switch](bench_format.md#a-port-until-its-switch)).
 
 A test or a script that measures a block's bench beyond its spec, at a finer

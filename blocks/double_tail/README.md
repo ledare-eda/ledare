@@ -996,17 +996,17 @@ threshold's NMOS figure within 0.2 % on gf180mcuD and 0.3 % on sky130A, the
 PMOS's within 0.005 µm, and the current factor's within 0.08 µV per %/mm; with a
 source of ±5 mV at an input's gate, it is that source's within 0.01 µV. The
 cycles 10 mV apart alone were 0.13 µm and 0.61 µV per %/mm off on gf180mcuD.
-`double_tail_bench_test` checks on the schematic that without mismatch it is
-within 0.1 µV of zero; that with that source it is the source's within 0.2 µV;
-and that under those gradients, and with that source, the decisions change
-within a microvolt of it, in one transient more a condition, which bounds a
-threshold figure's error by 0.1 µm and a current factor's by 1 µV per %/mm, so
-that the bisection's agreement, not the test, resolves the current factor's
-figures on sky130A, of 0.8 to 1.1 µV per %/mm; and that the NMOS's threshold
-gradient moves it by 20 µV or more either way, so that the test can't pass with
-nothing shifted. It is no Monte Carlo sample's offset: the latches' own mismatch
-acts later than it reads, and the decisions of four samples changed 5 to 124 µV
-from it.
+`double_tail_offsets_test` checks, of RegenerationOffset, the library's type of
+it, on the schematic that without mismatch it is within 0.1 µV of zero; that
+with that source it is the source's within 0.2 µV; and that under those
+gradients, and with that source, the decisions change within a microvolt of it,
+in one transient more a condition, which bounds a threshold figure's error by
+0.1 µm and a current factor's by 1 µV per %/mm, so that the bisection's
+agreement, not the test, resolves the current factor's figures on sky130A, of
+0.8 to 1.1 µV per %/mm; and that the NMOS's threshold gradient moves it by 20 µV
+or more either way, so that the test can't pass with nothing shifted. It is no
+Monte Carlo sample's offset: the latches' own mismatch acts later than it reads,
+and the decisions of four samples changed 5 to 124 µV from it.
 
 The plain pair as the pictures draw it takes 6.94 / 6.93 µm (gf180mcuD) and 3.98
 / 4.02 µm (sky130A) of threshold, before / after layout, and 8.49 / 9.74 and

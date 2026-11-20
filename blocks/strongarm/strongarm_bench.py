@@ -693,8 +693,10 @@ class StrongArmBench(Bench):
         50 uV of their middle (see `_regeneration`). Under the threshold
         and current-factor gradients of `per_gradient` along x, and with a
         source of 5 mV at an input's gate, the decisions change within a
-        microvolt of it (strongarm_bench_test.py); bisection over them put
-        its figures within 0.2 % and 0.05 uV per %/mm of theirs. It is no
+        microvolt of it (strongarm_offsets_test.py, of the library's
+        RegenerationOffset, which strongarm_types_test.py holds this to);
+        bisection over them put its figures within 0.2 % and 0.05 uV per
+        %/mm of theirs. It is no
         Monte Carlo sample's offset: the latch's own mismatch acts later
         than it reads, and the decisions of four samples tried, two on each
         PDK, changed 6 to 108 uV from it. Raises ValueError if the offset

@@ -653,21 +653,25 @@ subclass. Its roles are what an instance binds of its fixture.
 | LogicTransfer | the supply; points; inverting; the level whose crossing is the threshold, half the supply, or none, where the output equals the input | the swept source, whose value is the input's; out | `high`, `low`, `threshold` V, `gain` V/V | inverter, buffer |
 | EnergyPerCycle | the window, `start` and `end`; the supply's voltage; the transient's `step`, `stop` and `max_step` | the source whose charge it integrates | `energy` J | inverter, buffer, power_switch |
 | PropagationDelay | inverting; the level, half the supply; the transient's step, stop and most step | in, out | `rising`, `falling` s | inverter, buffer |
-| ComparatorCycles | the differences, the common mode, the clock's period and edges; the reset level as the higher or lower output; where the input is read | inp, inn, clk, clkb, outp, outn, the supply; internal probes | repeated `Cycle`: input_difference V, decision, decision_time s, reset_level V, energy J, and where the fixture gives them input_at_edge, precharge_level, kickback, residual V | double_tail, strongarm |
-| ComparatorOffset | the common mode, span, steps; the input as set or as read at the edge | as ComparatorCycles | `offset` V | double_tail, strongarm |
-| RegenerationOffset | the common mode, the first span, the step, the centring tolerance and count, the fraction of the supply read; several stages | as ComparatorCycles | `offset` V | double_tail, strongarm |
+| ComparatorCycles | the differences, a cycle each; the commit, a fraction of the supply up to which the kickback is read | the inputs' sources, stepped about their DC values; inp, inn; outp, outn; the supply, whose DC value is its voltage; the clock, whose pulse times the cycles, and the other clocks; the precharged nets inside the DUT, probes | repeated `ComparatorCycle`: input_difference and input_at_edge V, decision, decision_time s, reset_high and reset_low V, precharge_level V where nets are precharged, kickback V, residual and residual_magnitude V where an input repeats, energy J | double_tail, strongarm (built, before their ports) |
+| ComparatorOffset | span, steps | as ComparatorCycles' but the other clocks and the precharged nets | `offset` V, in the inputs' difference at the clock's edge | double_tail, strongarm (built, before their ports) |
+| RegenerationOffset | span, the first stage's; step, the later ones'; centred and centrings; fraction, of the supply at which the outputs are read; warm_up, the warm-up cycle's input in steps above the middle; a search of up to four stages | as ComparatorOffset's | `offset` V, in the inputs' difference at the clock's edge | double_tail, strongarm (built, before their ports) |
 | SwitchedCapacitorStep | the plate's swing, which the bench computes of low, high and the sampling and feedback capacitors; the settling time; the tolerance | the stepped source, which it drives; out | `settling_rising`, `settling_falling` s, `slew_rising`, `slew_falling` V/s, `low`, `high` V, `time`, `output` (repeated doubles) | folded_cascode, miller_ota |
 | InputRecovery | period, large and small inputs, the steps' edge | inp, inn sources; outp, outn; the nets and probes that it bounds | `recovery` V; by node, least and greatest V | preamp, resistor_preamp |
 
 ComparatorCycles is the weakest: its two users differ in fixtures, references
 and arithmetic (the double tail integrates the supply's and the clocks' currents
 summed, the StrongARM each apart and then sums), so that each difference is
-either unified, moving figures that the port names, or a parameter. It may
-instead stay two custom types, which the comparators' port decides. A
-CurrentSettling of the current DAC's update and the mirror bank's output step,
-which differed so in every part, their stimulus, their reference, their scale
-and what they read, is two custom types, CodeTransition and OutputStep (below),
-as the current DAC's port decided
+either unified, moving figures that the port names, or a parameter. The
+comparators' three are unified, built before their ports: each reads the inputs
+at the clock's edge and integrates the currents summed, which moves the
+StrongARM's figures by rounding alone, gives both reset levels, and takes the
+regeneration's warm-up cycle as a parameter (the user's decision of 2026-11-20;
+[decisions/specs.md](../decisions/specs.md#measurement-types), "The comparators'
+types read one kind of fixture, ..."). A CurrentSettling of the current DAC's
+update and the mirror bank's output step, which differed so in every part, their
+stimulus, their reference, their scale and what they read, is two custom types,
+CodeTransition and OutputStep (below), as the current DAC's port decided
 ([decisions/specs.md](../decisions/specs.md#measurement-types), "CurrentSettling
 is no library type: ...").
 
@@ -689,7 +693,7 @@ action.
 | OutputCompliance | mirror_bank `output_curve` | The band around half the sweep in which an output's current stays; one user |
 | AmplifierSwing | ota `transfer_curve` | Where the open-loop gain is at least half its peak; one user |
 | InputCapacitance | rc_lowpass `input_capacitance` | The imaginary part of the input's current over 2πf; one user |
-| DecisionThreshold | strongarm `decision_threshold` | Three stages of scans; one user |
+| DecisionThreshold | strongarm `decision_threshold` | Three stages of scans, a bracket in the sources' difference; one user. Built before its port (blocks/strongarm/decision_threshold.py), its fixture, stimulus and decisions the library's comparators' |
 
 ## Steps
 
@@ -1937,6 +1941,25 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    ([decisions/specs.md](../decisions/specs.md#the-runner), "A block's test or
    script that measures beyond its spec runs its bench's instances as its spec's
    tests call them, ...").
+
+   Built before the comparators' ports: the library's ComparatorCycles,
+   ComparatorOffset and RegenerationOffset, the library's first search, and the
+   StrongARM's own DecisionThreshold, which share the comparators' fixture, its
+   stimulus and its readings (ledare/spec/measurements/comparator.py). Every
+   simulation that they plan of the benches' fixtures is the benches' request to
+   the byte on both PDKs, the double tail's offsets' but for the probes that it
+   saves without reading them, which its port drops from its Python first; and
+   their figures from the benches' own simulations are the double tail's to the
+   bit and the StrongARM's within its rounding (the user's decision of
+   2026-11-20; [decisions/specs.md](../decisions/specs.md#measurement-types),
+   "The comparators' types read one kind of fixture, ..."). The benches' tests
+   of their searches are the types' now, on the blocks' fixtures, under
+   gradients and with a source at an input's gate. What their ports need of the
+   format the current DAC's port built: paths across collections, `every`,
+   tables of cases and lists of quantities, as the cycles' differences are; and
+   the StrongARM's port builds a piecewise linear waveform,
+   `transient = pwl(...)`, its activities' inputs' (the user's decision of
+   2026-11-20).
 
    A port is two MRs, the data files and then the switch, each keeping every
    report's figures or naming each that it moves:
