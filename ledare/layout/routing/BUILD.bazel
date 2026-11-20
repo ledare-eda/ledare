@@ -262,30 +262,47 @@ py_library(
     ],
 )
 
-[
-    py_test(
-        name = name + "_test",
-        size = "small",
-        srcs = [name + "_test.py"],
-        deps = [
-            ":ir",
-            ":routing",
-            ":segment_cases",
-            "//ledare/layout",
-            "//ledare/layout:cells",
-            "//ledare/layout/devices",
-            "//ledare/layout/routing/lowering",
-            "//ledare/pdk:gf180mcuD_descriptor",
-            "//ledare/pdk:pdk_py_pb2",
-            "//ledare/pdk:sky130A_descriptor",
-            "//ledare/schematic",
-        ],
-    )
-    for name in [
-        "native_access",
-        "orders",
-    ]
-]
+py_test(
+    name = "orders_test",
+    size = "small",
+    srcs = ["orders_test.py"],
+    deps = [
+        ":ir",
+        ":routing",
+        ":segment_cases",
+        "//ledare/layout",
+        "//ledare/layout:cells",
+        "//ledare/layout/devices",
+        "//ledare/layout/routing/lowering",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic",
+    ],
+)
+
+# Native accesses' bounds and collectors lowered on native metal drawn by
+# hand, the collectors' graphs kept in textproto (testdata/native_*.txtpb).
+py_test(
+    name = "native_access_test",
+    size = "small",
+    srcs = ["native_access_test.py"],
+    data = glob(["testdata/native_*.txtpb"]),
+    deps = [
+        ":graph_texts",
+        ":ir",
+        ":routing",
+        ":segment_cases",
+        "//ledare/layout",
+        "//ledare/layout:cells",
+        "//ledare/layout/devices",
+        "//ledare/layout/routing/lowering",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic",
+    ],
+)
 
 # Graphs that tests keep in textproto (testdata/*.txtpb), read through
 # graph_messages.py.
@@ -311,6 +328,7 @@ py_test(
         exclude = [
             "testdata/graph.txtpb",
             "testdata/assisted_pair*.txtpb",
+            "testdata/native_*.txtpb",
         ],
     ),
     deps = [

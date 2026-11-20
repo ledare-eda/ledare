@@ -1,0 +1,47 @@
+# proto-file: ledare/layout/routing/graph.proto
+# proto-message: ledare.routing.Graph
+#
+# Two terminals, a and b, collected on an m2 track named bus, each
+# escaping up: native_access_test's layer edit, on m2.
+
+nodes { pin { name: "a" source: "a" native_area: AUTO } }
+nodes { pin { name: "b" source: "b" native_area: AUTO } }
+nodes { via { name: "bus.via0" bottom: "m1" top: "m2" } }
+nodes { via { name: "bus.via1" bottom: "m1" top: "m2" } }
+segments {
+  name: "bus.escape0"
+  layer: "m1"
+  start: "a"
+  end: "bus.via0"
+  direction: UP
+}
+segments {
+  name: "bus.escape1"
+  layer: "m1"
+  start: "b"
+  end: "bus.via1"
+  direction: UP
+}
+segments {
+  name: "bus.bus0"
+  layer: "m2"
+  start: "bus.via0"
+  end: "bus.via1"
+  direction: RIGHT
+}
+accesses {
+  name: "bus.access0"
+  pin: "a"
+  landing: "bus.via0"
+  side: UP
+  envelope: "bus.via0"
+  envelope: "bus.via1"
+}
+accesses {
+  name: "bus.access1"
+  pin: "b"
+  landing: "bus.via1"
+  side: UP
+  envelope: "bus.via0"
+  envelope: "bus.via1"
+}

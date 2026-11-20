@@ -1717,7 +1717,7 @@ byte. The two tests take the names of the new block at 6b.
 | Test | What of `Design` | Becomes |
 | -- | -- | -- |
 | routing/authoring_test.py | every method, the graph and its lowering | the host's fixtures for the words; graphs in textproto for the lowering's cases |
-| routing/native_access_test.py | accesses and collectors lowered on native rows | scripts of the fixture block's package, drawn through `ScriptLayout` |
+| routing/native_access_test.py | collectors lowered on native metal that the test draws | graphs in textproto for the lowering's cases; the host's fixtures for the words |
 | routing/assistance_test.py, assistance_case.py | `MatchedNets.terminals` | the host's `matched_nets` fixtures; `MatchedNets` itself stays for the inspection; the specimen's graph, which the inspection's and the checks' tests lower, in textproto |
 | lowering/capacitor_edges_test.py, lowering/site_bounds_test.py | graphs for the lowering | graphs in textproto |
 | lint/purity_test.py | `Design` in a fixture's text | another public name |
@@ -1748,8 +1748,15 @@ As built (7):
   inputs by their names, as the fixtures' circuit's mirror parasitics select the
   outputs alone. Its orders from the bottom up are orders from the top down,
   items reversed (`above`), as step 6a writes the double tail's.
-- **routing/native_access_test.py waits for step 4's fixture block and
-  `ScriptLayout`.**
+- **routing/native_access_test.py's collectors are graphs in textproto
+  (routing/testdata/native\_\*.txtpb), not scripts drawn through
+  `ScriptLayout`,** as its lowering's cases are of no rows: they lower on native
+  metal that the test draws by hand, move another net's metal under them,
+  compare the graph with one of explicit orders and one reversed, and read what
+  the lowering drew of each thing (`DrawnGraph`), which neither a script on the
+  fixture block's rows nor `ScriptLayout`'s finished layout gives. Its
+  constructions' cases are the host's fixtures (`collect_*`,
+  `image_collector_*`); `Bundle.middle` and `.only` go with `Design`.
 
 The eight tests of the pictures that build a `Design` for a comparison
 (routing/pictures/\*\_test.py) and the pictures' expansion
