@@ -157,7 +157,7 @@ fn keyed(
 }
 
 /// Several values, every one of which an expectation holds to its limit,
-/// each by its key (spec.py's `every`): conditions, which a functional
+/// each by its key (as spec.py's `every` was): conditions, which a functional
 /// check takes, or values that a limit holds, all quantities or all
 /// statistics of them.
 #[derive(Clone, PartialEq, Debug)]
@@ -229,7 +229,7 @@ impl Every {
 }
 
 /// Values that expectations hold to their limits one by one, each a
-/// measurement of its own, by its key (spec.py's `each`): each a value
+/// measurement of its own, by its key (as spec.py's `each` was): each a value
 /// that a limit holds, or several (`every`).
 #[derive(Clone, PartialEq, Debug)]
 pub struct Each {
@@ -371,8 +371,8 @@ fn listed<S: AsRef<str>>(names: &[S]) -> String {
     format!("[{}]", written.join(", "))
 }
 
-/// Values' expectations, one a key, waiting for their limits (spec.py's
-/// `Expectations`), each recorded as a measurement of its own, labelled
+/// Values' expectations, one a key, waiting for their limits (as spec.py's
+/// `Expectations` were), each recorded as a measurement of its own, labelled
 /// by its key in the label's `{}`.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Expectations {
@@ -501,7 +501,7 @@ impl Expectations {
     }
 }
 
-/// What a functional check checks (spec.py's `expect_true`): one
+/// What a functional check checks (as spec.py's `expect_true` did): one
 /// condition, conditions every one (`every`), or values that the report
 /// names apart (`each`), which it refuses.
 #[derive(Clone, PartialEq, Debug)]

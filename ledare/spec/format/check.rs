@@ -759,7 +759,7 @@ struct FormulaFacts {
 /// Why a name doesn't resolve; none where an earlier diagnostic says it.
 type Unresolved = Option<String>;
 
-/// The framework's figures that are numbers, as a Python spec reads a
+/// The framework's figures that are numbers, as Python reads a
 /// float, not quantities: the condition's supply over the nominal one.
 const NUMBERS: &[&str] = &["condition().supply_scale"];
 
@@ -1311,7 +1311,7 @@ impl Checker<'_> {
 
     /// A bound of an expectation's limit, `expression`, in `scope`, where it
     /// checks: a quantity, of no statistic of Monte Carlo samples, as
-    /// Python's `expect` takes one; and of each key's own, `each(...)`, a
+    /// Python's `expect` took one; and of each key's own, `each(...)`, a
     /// path of a measure's result across a collection, one, each element's
     /// figure typed, whose keys the runner holds to the value's; else none,
     /// each error a diagnostic.

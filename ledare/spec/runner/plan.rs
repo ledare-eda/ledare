@@ -5,7 +5,7 @@
 //! or as a population around it, the Monte Carlo samples or the gradients'
 //! cases of the condition, each at the instance's own condition where it
 //! states one (`at`): a plan's call, its id `<test>/<index>/<measure>/<sample>`
-//! as the Python spec check's entry's, with its instance's parameters
+//! as the Python check's entry's was, with its instance's parameters
 //! evaluated there and its fixture built there, each fixture once among its
 //! type's requests, by its testbench's name, which its content names.
 

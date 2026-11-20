@@ -169,7 +169,7 @@ ratio spec does not stand in for those checks.
   standard deviation from 100 samples is known to about 7 %.
 - **Gradients.** Each ratio's error, as a fraction of its weight, per unit of a
   linear gradient across the die, of threshold and of current factor, worst over
-  its direction (`gradient_sensitivities`; the bank has no PMOS), with the
+  its direction (`gradients` of each output; the bank has no PMOS), with the
   outputs at half the supply, at the nominal condition: what the common-centroid
   array cancels, which Monte Carlo mismatch doesn't model. At the gradients that
   every spec assumes ([process.py](../process.py), 10 mV/mm and 1 %/mm), the
@@ -697,9 +697,9 @@ the supply, at tt, 27 °C and the nominal supply, under linear gradients across
 the die, each finger shifted by its place in the cell (see "Gradients across the
 die" in
 [writing_a_block.md](../../docs/writing_a_block.md#gradients-across-the-die)),
-from one set of sixteen operating points for the four outputs
-(`gradient_sensitivities`). A ratio's error per unit of gradient is in ppm of
-its weight: per mV/mm of threshold gradient (the spec's µm/V) and per %/mm of
+from one set of sixteen operating points for the four outputs (the spec's
+`gradients`, by key). A ratio's error per unit of gradient is in ppm of its
+weight: per mV/mm of threshold gradient (the spec's µm/V) and per %/mm of
 current factor. Worst over the direction, before / after layout:
 
 |  | `outa` | `outb` | `outc` | `outd` |

@@ -5027,8 +5027,7 @@ layout drew, `name_<pdk>_circuit.binpb`, which its arguments give it as
 `circuit`: a block without a layout has no line of them, as its Layout line says
 that the checks of a layout don't apply. The spec says which of its limits holds
 a guideline with the limit, from Ledare's kinds, as the voltage divider's spec
-of data does, `holds = "RESISTOR_SIZE"`, where a Python spec's
-`expect(..., holds=RESISTOR_SIZE)` does:
+does, `holds = "RESISTOR_SIZE"`:
 
 ```python
 at_most(
@@ -5043,8 +5042,8 @@ as only the spec knows what its quantities depend on. Its measurements record it
 (`Measurement.holds`), by which the table finds the limit, never by its label,
 which keeps naming what the limit measures, as `ratio_3sigma` does, or its cost,
 as the power switch's `drop_budget` does (specs.md, "A block's costs are found
-by their labels"), which states `holds=SUPPLY_WIRING` too, so that both
-guidelines read alike. `expect` refuses a kind on a value that can't hold it,
+by their labels"), which states `holds = "SUPPLY_WIRING"` too, so that both
+guidelines read alike. The core refuses a kind on a value that can't hold it,
 where the spec knows what the value is, so that the table trusts what a report
 records; on a spread scaled by a negative number, as by a negative target, and
 on a drop stated from the load's side, either of which would pass any upper
@@ -5069,7 +5068,7 @@ error, leaves the line Unchecked. Each kind:
 
 - `RESISTOR_SIZE`, of GF180MCU's 5.4 item 4, "For better resistor accuracy, it
   is better to use wider and longer resistors": in a block with a resistor, at
-  any level, a limit that states `holds=RESISTOR_SIZE`, by which the spec says
+  any level, a limit that says it holds `RESISTOR_SIZE`, by which the spec says
   that the spread that it bounds is the one that its resistors' mismatch gives
   what its use requires, as the voltage divider's ratio, whose bound is a
   standard deviation's and whose test's samples vary a class of its resistors:
@@ -5077,7 +5076,7 @@ error, leaves the line Unchecked. Each kind:
   mismatch, and every Monte Carlo test where the PDK's models draw it (the
   descriptor's `mismatch_cells`). A resistor's spread falls as its area grows,
   so such a limit prices a resistor's size, where a search would otherwise take
-  the least. `expect` refuses it on what isn't a spread's bound
+  the least. The core refuses it on what isn't a spread's bound
   (`Estimate.spread`, which `sigma` sets and its scalings keep), a mean, a
   shifted statistic or a plain value, so that a mean never reaches a report so,
   and the table carries no quantiles of the statistics. Samples that vary a
@@ -5094,9 +5093,9 @@ error, leaves the line Unchecked. Each kind:
 - `SUPPLY_WIRING`, of GF180MCU's 5.3 item 7, "Use top-metal as power supply,
   ground, and bus signal and global interconnect since it has the lowest
   resistivity": in a block with a port of supply or ground, a limit after layout
-  that states `holds=SUPPLY_WIRING`, on the drop that the use's current makes
+  that says it holds `SUPPLY_WIRING`, on the drop that the use's current makes
   from port to port, which the extraction's resistance of every net adds to, as
-  the power switch's `drop_budget`. `expect` refuses it on a value in another
+  the power switch's `drop_budget`. The core refuses it on a value in another
   unit than V, a sanity check of the unit alone: that the value is a drop of a
   supply or ground at the use's current, its wiring included, is the writer's
   assertion. That a limit holds after layout is the table's to read, as one test
@@ -5109,11 +5108,11 @@ error, leaves the line Unchecked. Each kind:
 
 *Rejected:* - Not OK where the spec states no limit (the user, above); - the
 role carried by a label, `resistor_spread` and `drop_budget`, as !425 built it,
-`expect` refusing the first on what isn't a spread (no block writer would know
+the core refusing the first on what isn't a spread (no block writer would know
 or remember to name a mismatch statistic so, a role's name in place of the
 quantity's, which displaced the name that described the measurement,
 `ratio_3sigma`; the user, rejecting it); a field of the spec's report that names
-the limits (the spec would state the role apart from the limit, where `expect`
+the limits (the spec would state the role apart from the limit, where the core
 records it with each measurement); - of 5.3 item 7, any limit after layout, as
 the extraction gives every net its resistance (every block's line would be OK,
 holding a supply's wiring no more than any wire's), the symmetry test's drops (a

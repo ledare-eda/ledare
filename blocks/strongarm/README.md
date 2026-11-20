@@ -119,7 +119,7 @@ deciding while it is high.
   and a common mode of half the supply, where the comparator decides on a
   capacitor DAC's top plates. An offset shifts every code of the ADC alike.
 - The offset per unit of a linear gradient across the die, of threshold and of
-  current factor, worst over its direction, each polarity's own (`Gradients`),
+  current factor, worst over its direction, each polarity's own (`gradients`),
   at the same condition and common mode, which a cross-coupled quad of the input
   pair would cancel and Monte Carlo mismatch doesn't model: at the gradients
   that every spec assumes ([process.py](../process.py), 10 mV/mm and 1 %/mm),

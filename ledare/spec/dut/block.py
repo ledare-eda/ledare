@@ -39,7 +39,6 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.quantity import quantity
 from ledare.schematic.schematic import Block, Generator
 from ledare.sim import stress
-from ledare.spec import spec as spec_lib
 from ledare.spec import spec_report_pb2
 
 P = TypeVar("P", bound=Message)
@@ -66,7 +65,7 @@ TRANSIENT = (OSError, MemoryError)
 
 def portable(message: str) -> str:
     """`message`, such as a traceback, with each file of a program's runfiles
-    named by its path in the runfiles ("_main/ledare/spec/runner.py"), and
+    named by its path in the runfiles ("_main/ledare/spec/dut/block.py"), and
     each other file in the execution root, such as Python's own, by its path
     there ("external/...", or relative to the working directory), and no
     object's address, so that a report says the same wherever and whenever
@@ -121,10 +120,7 @@ def determinism_case(
 ) -> Case:
     """The case that records an error in `report` if building the block
     again in this process with `generator` ("module:function",
-    `reference`) gives another circuit than `schematic`. A
-    generator that builds another circuit in another process fails the check
-    to build instead, as its simulations aren't the spec's (runner.py's
-    `SpecRun.__init__`)."""
+    `reference`) gives another circuit than `schematic`."""
 
     def check() -> None:
         hashes = {
@@ -528,9 +524,28 @@ def read_cell(library: cell_pb2.Library) -> Callable[[], Cell]:
     return _once(lambda: from_library(library))
 
 
+@dataclass(frozen=True)
+class LayoutSize:
+    """A cell's bounding box over every shape, pin and placed block: its
+    width and height, quantities in m, and its area, in m^2, which the block
+    under test carries for a spec's `layout()`."""
+
+    width: quantity.Quantity
+    height: quantity.Quantity
+
+    @property
+    def area(self) -> quantity.Quantity:
+        """In square meters: 4.3e-10 is 430 um^2."""
+        return quantity.Quantity(
+            value=quantity.value_in(self.width, "m")
+            * quantity.value_in(self.height, "m"),
+            unit="m^2",
+        )
+
+
 def layout_size(
     cell: Callable[[], Cell] | None,
-) -> Callable[[], spec_lib.LayoutSize] | None:
+) -> Callable[[], LayoutSize] | None:
     """How a spec measures the block's layout, `cell` (`drawn_cell` or
     `read_cell`), or None without one. It asks for the cell when a test
     first asks for the size, so that specs that don't measure it don't draw
@@ -538,12 +553,12 @@ def layout_size(
     return None if cell is None else _once(functools.partial(_size, cell))
 
 
-def _size(cell: Callable[[], Cell]) -> spec_lib.LayoutSize:
+def _size(cell: Callable[[], Cell]) -> LayoutSize:
     """The size of the cell that `cell` gives, as quantities in meters,
     whose values are the doubles nearest to its whole nanometers (units.nm_to_m),
     so that a cell exactly as wide as its limit, as 37.575 um, meets it."""
     box = cell().bbox
-    return spec_lib.LayoutSize(
+    return LayoutSize(
         width=quantity.Quantity(value=units.nm_to_m(box.width), unit="m"),
         height=quantity.Quantity(value=units.nm_to_m(box.height), unit="m"),
     )

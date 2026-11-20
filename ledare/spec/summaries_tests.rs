@@ -1,5 +1,5 @@
 //! A report's summaries and the check of a label's units, as reports.py
-//! made them: the cases that spec_test.py checks through `summarize`, and
+//! made them: the cases that reports_test checks through `summarize`, and
 //! the orders and words that it doesn't reach.
 
 use measurement_rust_proto::ledare::Condition;

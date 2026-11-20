@@ -2629,7 +2629,7 @@ def ledare_block(
         ledare/listing.bzl), to why, the same on every PDK, which mustn't
         be blank or break a line: the checks, before layout and after it,
         neither plan nor run the spec's tests that declare a measurement
-        of that kind (a `MonteCarlo` population, the `Gradients` cases),
+        of that kind (a `monte_carlo(...)` population, `gradients(...)`),
         getting the kinds alone, and the sign-off table rates the spec
         Unchecked, and the qualification table, with the reasons, says so.
         Only of a block with a spec; the planning fails where the spec has

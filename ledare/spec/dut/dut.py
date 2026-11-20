@@ -16,20 +16,18 @@ rests on, the estimates of a finger's stress that its fingers take, the
 estimates of a mismatch that its samples may rest on, and whether its
 generator is deterministic and its extracted fingers can be placed
 (`record_resting`, `record_stressed`, `determinism_case`, `places_case`,
-and runner.py's `record_chosen`); and the figures that a spec's expressions read beside the
-block's messages: its layout's area (`layout_size`), the capacitance that
-its extracted wiring couples into each of its sensitive nets, by
-aggressor, as a Python spec's `coupling` gives it, and the gradients that
-every spec assumes on the PDK, from the module that `--process` names, as
-blocks/process.py states them.
+`chosen_mismatch`); and the figures that a spec's expressions read beside
+the block's messages: its layout's area (`layout_size`), the capacitance
+that its extracted wiring couples into each of its sensitive nets, by
+aggressor (`coupling`), and the gradients that every spec assumes on the
+PDK, from the module that `--process` names, as blocks/process.py states
+them.
 
-A spec check's Python program builds the same block in its own process;
-this one writes it for the runner, which builds the testbenches that place
-it (ledare/spec/runner). A sweep builds a variant's in its own process
-(`block_under_test`), without the cases of its code, which a sweep's Python
-spec doesn't run either. Its arguments are the check's planner's that say
-what it builds, with the full name of the requirements' message, which a
-spec of data doesn't declare as a Python spec's class does:
+The runner builds the testbenches that place it (ledare/spec/runner). A
+sweep builds a variant's in its own process (`block_under_test`), without
+the cases of its code. Its arguments are those of the check's that say what
+it builds, with the full name of the requirements' message, which a spec of
+data doesn't declare:
 
     dut --generator=module:function --pdk=sky130A --block=//blocks/ota:ota
         --parameters-file=<path> --requirements-file=<path>
@@ -51,14 +49,13 @@ import importlib
 import sys
 from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path
-from types import SimpleNamespace
-from typing import cast
 
 from google.protobuf import symbol_database
 from google.protobuf.message import Message
 
 from ledare import child, parameters
-from ledare.layout import cell_pb2, extracted
+from ledare.circuit import external_spice, symmetry
+from ledare.layout import cell_pb2, extracted, names, parasitics
 from ledare.layout.cell import Cell
 from ledare.pdk import estimate_part_pb2, mismatch_estimates, stress_estimates
 from ledare.pdk import estimates as estimates_lib
@@ -67,7 +64,6 @@ from ledare.quantity import quantity
 from ledare.quantity.quantity import Quantity
 from ledare.schematic.schematic import Block, Generator
 from ledare.signoff.lvs import lvs_report_pb2
-from ledare.spec import spec as spec_lib
 from ledare.spec import spec_report_pb2
 from ledare.spec.dut import dut_pb2
 from ledare.spec.dut.block import (
@@ -109,10 +105,10 @@ def chosen_mismatch(
     overrides: Mapping[str, float] = {},
 ) -> spec_report_pb2.ChosenMismatch:
     """The record of `estimate`, Ledare's estimate of a mismatch, and of
-    what the block takes of it (`declined`, `overrides`), in the words of
-    runner.py's `record_chosen`, but its device class and the tests whose
-    samples rest on it, which the runner adds; dut_test holds the two
-    alike."""
+    what the block takes of it (`declined`, `overrides`), but its device
+    class and the tests whose samples rest on it, which the runner adds
+    (ledare/spec/runner, `record_chosen`); dut_test holds it to the records
+    that the Python check made of the same estimates."""
     return spec_report_pb2.ChosenMismatch(
         estimate=estimate.name,
         phrase=estimate.phrase,
@@ -142,16 +138,57 @@ def gradients(module: str, pdk: str) -> tuple[Quantity, Quantity]:
     )
 
 
+def coupling(
+    dut: Block, pdk: pdk_lib.Pdk, net: str, *, difference: bool = True
+) -> dict[str, float]:
+    """The capacitance that `dut`'s extracted wiring couples into `net`, a
+    sensitive net of its source schematic, in farads by aggressor.
+
+    A mirrored victim measures C(aggressor, net) - C(aggressor, image),
+    what moves the pair apart; with ``difference=False``, C(aggressor,
+    net) alone, as a single-ended victim does, what moves the net whether
+    or not it moves its image alike, such as a clock's charge into a
+    latch's outputs. The victim and its image are excluded as aggressors.
+    Before layout, every contribution is zero. Intrinsic device
+    capacitances are excluded. Classification supplies no limit or swing:
+    the spec states those (`layout().coupling`).
+    """
+    source = dut.schematic or dut
+    if not source.module.HasField("netlist"):
+        raise ValueError("coupling needs the extracted block's source schematic")
+    if net not in source.sensitive:
+        raise ValueError(f"{source.name}: {net!r} is not a sensitive net")
+    modules = {m.name: m for m in source.package.modules}
+    image = symmetry.partial(modules, source.name).get(net, net)
+    aggressors = sorted(source.aggressors - {net, image})
+    if dut.module.HasField("netlist"):
+        return dict.fromkeys(aggressors, 0.0)
+    spice = external_spice.parse(
+        dut.module.name,
+        dut.module.external_spice.spice,
+        external_spice.vocabulary(pdk.descriptor),
+    )
+    capacitances = parasitics.capacitances(spice, names.flat_nets(source.package))
+    return {
+        aggressor: capacitances.get(frozenset((aggressor, net)), 0.0)
+        - (
+            capacitances.get(frozenset((aggressor, image)), 0.0)
+            if image != net and difference
+            else 0.0
+        )
+        for aggressor in aggressors
+    }
+
+
 def wiring_coupling(dut: Block, pdk: pdk_lib.Pdk) -> dict[str, dut_pb2.Coupling]:
     """The capacitance that `dut`'s extracted wiring couples into each
-    sensitive net of its source schematic, by aggressor, as a Python spec
-    reads it of the same block on `pdk` (`Spec.coupling`): of a mirrored
-    net, less what couples into its image; before layout, 0 of each."""
-    spec = cast(spec_lib.Spec, SimpleNamespace(dut=dut, pdk=pdk))
+    sensitive net of its source schematic, by aggressor (`coupling`): of a
+    mirrored net, less what couples into its image; before layout, 0 of
+    each."""
     found: dict[str, dut_pb2.Coupling] = {}
     for net in sorted(dut.sensitive):
         into = dut_pb2.Coupling()
-        for aggressor, farads in spec_lib.Spec.coupling(spec, net).items():
+        for aggressor, farads in coupling(dut, pdk, net).items():
             into.aggressors[aggressor].CopyFrom(Quantity(value=farads, unit="F"))
         found[net] = into
     return found
@@ -187,8 +224,7 @@ def block_under_test(
     likewise, the wiring's coupling into each of its sensitive nets where
     `coupling`, and Ledare's estimates as the block takes them; a check gives
     its cells for both and asks for the coupling, and a sweep each where its
-    tests read it, so that it draws no layout that they don't read, as a
-    Python spec's run draws none;
+    tests read it, so that it draws no layout that they don't read;
     with the cases of its code, that its generator is deterministic and
     that its extracted fingers can be placed, where `cases` (a check's, not
     a sweep's)."""

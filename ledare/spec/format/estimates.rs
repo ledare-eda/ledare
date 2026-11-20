@@ -11,7 +11,7 @@
 //! what means nothing of an estimate's unit, so that both read an
 //! expression alike. A
 //! number is one written, a figure of a number's field or the condition's
-//! supply scale, as a Python spec reads a float, and arithmetic of numbers
+//! supply scale, as Python reads a float, and arithmetic of numbers
 //! alone; a quantity is any other value, of the unit `1` too, which its
 //! unit can't tell from a number. A sensitivity to a gradient is a
 //! quantity, as `Sensitivity.worst` is.

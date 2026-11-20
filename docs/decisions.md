@@ -150,7 +150,7 @@ a value and its unit, whose field states its dimension
 (`[(ledare.dimension) = "F"]`), and code reads it through `value_in` in the unit
 that it names.** A new proto field of a figure, anywhere in Ledare, is one: an
 aspect fails the build on a `Quantity` field without its dimension, the loader
-refuses a quantity of another dimension, and `expect` takes nothing else, a
+refuses a quantity of another dimension, and expectations take nothing else, a
 functional check aside. Exact sizes that layout code reads stay `ledare.Length`
 and `ledare.Ratio`. [Details](decisions/specs.md#quantities-and-units);
 [expectations](decisions/specs.md#expectations).
@@ -191,13 +191,13 @@ plans, as a sign-off check's pool is its program's.
 [the runner's pool](decisions/specs.md#the-runner).
 
 **The hooks that a check reads are declared, never found by overriding a method
-or by a name.** A spec derives from `Spec` directly and says whether its block
-has DC states, its own `@operating_point` methods with one typical, or
-`no_operating_point="why"` in its class statement, and whether it switches, its
-own `@activity` methods, or `no_activity="why"`; one that answers either neither
-way fails when defined. A block opts out of a check by naming it, with a reason,
-in its BUILD.bazel. A check finds a requirement that it reads, as a use's
-lifetime (`ledare.Lifetime`), by its type, never by a field's name.
+or by a name.** A spec says whether its block has DC states, its `dc_states`
+with one `typical`, or `no_dc_state = "why"`, and whether it switches, its
+`activities`, or `no_activity = "why"`; one that answers either neither way
+fails when checked, and the checks read the class of `Spec` that data_spec.py
+makes of it. A block opts out of a check by naming it, with a reason, in its
+BUILD.bazel. A check finds a requirement that it reads, as a use's lifetime
+(`ledare.Lifetime`), by its type, never by a field's name.
 [Details](decisions/specs.md#hooks-dc-states-and-activities);
 [requirements](decisions/specs.md#requirements).
 

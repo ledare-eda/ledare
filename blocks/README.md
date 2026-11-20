@@ -120,8 +120,8 @@ the stage load (`SAR_ADC` in
 BUILD files put into their requirements; see "Requirements" in
 [writing_a_block.md](../docs/writing_a_block.md#requirements)).
 
-The areas that the limits bound are the cells' bounding boxes, as
-`Spec.layout_size` measures them, and the power is the worst over the spec's
+The areas that the limits bound are the cells' bounding boxes, as a spec's
+`layout().area` measures them, and the power is the worst over the spec's
 conditions, before or after layout, whichever is more (a dash where a block has
 no parameters for the PDK). Energies are a cycle's, or a decision's, from the
 supply, and for the comparators from the clocks' drivers too. The gates' and the

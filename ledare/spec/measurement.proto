@@ -67,7 +67,7 @@ message Measurement {
   Condition condition = 3;
   // The value in `unit`, the unit of its limit, into which `expect`
   // converted a quantity (decisions/specs.md, "A measurement's figures
-  // reach `expect` as quantities, ..."), or the unit that it stated of a
+  // reach the core as quantities, ..."), or the unit that it stated of a
   // number.
   double value = 4;
   string unit = 5;

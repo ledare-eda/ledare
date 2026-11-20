@@ -56,8 +56,9 @@ def table(goldens: Mapping[str, golden_pb2.GoldenFile], target: str) -> str:
         [
             f"<!-- Rendered by `bazel run {target}`. -->\n\n",
             "# The blocks' areas\n\n",
-            "Each block's cell's bounding box on each PDK, as `Spec.layout_size` "
-            "measures it, from its committed layout golden, rounded to a whole "
+            "Each block's cell's bounding box on each PDK, as a spec's "
+            "`layout().area` measures it, from its committed layout golden, "
+            "rounded to a whole "
             "µm², and a dash where the block has no parameters for the PDK. "
             'blocks/README.md, "Area and power", gives each block\'s limits '
             "and where they come from.\n\n",

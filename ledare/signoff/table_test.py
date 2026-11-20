@@ -4700,8 +4700,8 @@ class SpecHeldTest(unittest.TestCase):
         without DC current leaves alone, and a label, even the one that
         once said so, `resistor_spread`, holds nothing; nor does a drop's
         `drop_budget` alone. Each Unchecked, saying what the spec could
-        state. `expect` refuses `holds=RESISTOR_SIZE` on a mean
-        (spec_test.py), so the table trusts it."""
+        state. The core refuses `holds=RESISTOR_SIZE` on a mean
+        (recording_tests.rs), so the table trusts it."""
         circuit = _circuit(("estimated", "estimated_res"))
         for label in ("resistor_spread", "ratio_3sigma", "offset_mean"):
             with self.subTest(label=label):

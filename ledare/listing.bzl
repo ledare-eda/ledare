@@ -957,9 +957,9 @@ def check_guideline_listings(name, processes, layout, known_violations, guidelin
 
 # The simulations that a target's spec checks may leave out, by the key of
 # `unsimulated` on `ledare_block` and `ledare_variant`, each the bench that
-# a test of the spec declares to ask for them (ledare/spec/spec.py): a
-# population of Monte Carlo samples, `MonteCarlo`, and the gradients'
-# cases, `Gradients`. The runner, which plans the checks' simulations and
+# a test of the spec declares to ask for them (docs/bench_format.md): a
+# population of Monte Carlo samples, `monte_carlo(...)`, and the gradients'
+# cases, `gradients(...)`. The runner, which plans the checks' simulations and
 # writes their reports, runs none of the tests that declare one of those
 # that the target names (`UNSIMULATED` in ledare/spec/runner/plan.rs, and
 # the tables' words in ledare/spec/reading.py's, which have the same keys,

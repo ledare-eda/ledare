@@ -1392,8 +1392,8 @@ kind, `mismatch_estimates.load(pdk)` (ledare/pdk/mismatch_estimates.py): each
 that `ESTIMATES` gives the PDK must be in its runfiles, and the loader fails
 naming its library where it isn't, as `signoff.load` does; one that it doesn't
 give the PDK loads nothing. The listings are generated from `ESTIMATES`
-(`estimates_listing_python`, estimates.bzl), as the gradients' cases reach
-spec.py: one of every estimate, the estimates' test's, one of the mismatches,
+(`estimates_listing_python`, estimates.bzl), as the gradients' cases reach the
+crate: one of every estimate, the estimates' test's, one of the mismatches,
 which the spec checks' planning and reports, the symmetry check, the sweeps and
 the conformance tests carry, and one of each reader of a check's figures
 (`ESTIMATE_READERS` in listing.bzl: the sign-off checks' program, the voltage
@@ -1948,16 +1948,16 @@ module of the rows but rows:placed; and `ledare.quantity._quantity`
 ledare/quantity/quantity.py imports, an extension of its own so that specs,
 which read units, don't import the layout's `_core` (specs.md, "Quantities'
 units are one library in Rust, ..."); `ledare.spec._expectations`
-(//ledare/spec:expectations_extension), the expectation core, which spec.py
-imports, an extension of its own, as a spec's expectations are neither the
-layout's nor units', so that specs don't import the layout's `_core`, and which
-links its own copy of the crate `quantity`, whose units an expectation's values
-convert in, as `_core` does, and of the layout's crates `python_format` alone,
-Python's formats, one crate, which the layout's crates and the spec framework's
-read; `ledare.spec._reports` (//ledare/spec:reports_extension), the expectation
-core's part of a report, its summaries and its text, which reports.py imports,
-an extension of its own so that block code, which carries spec.py, carries none
-of spec_report.proto's messages, which it links with pdk.proto's and
+(//ledare/spec:expectations_extension), the expectation core's statistics, which
+spec.py imports, an extension of its own, as the checks' statistics are neither
+the layout's nor units', so that checks don't import the layout's `_core`, and
+which links its own copy of the crate `quantity`, whose units a statistic's
+samples convert in, as `_core` does, and of the layout's crates `python_format`
+alone, Python's formats, one crate, which the layout's crates and the spec
+framework's read; `ledare.spec._reports` (//ledare/spec:reports_extension), the
+expectation core's part of a report, its summaries and its text, which
+reports.py imports, an extension of its own so that what carries spec.py carries
+none of spec_report.proto's messages, which it links with pdk.proto's and
 lvs_report.proto's, and their descriptors, of which buffa-descriptor's
 reflection writes the text, with its own copy of `python_format` (a test's own,
 `ledare.spec._text_format_testing`, writes the text of any descriptors'

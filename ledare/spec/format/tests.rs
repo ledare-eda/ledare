@@ -3080,7 +3080,7 @@ fn a_type_with_a_field_named_as_an_instance_s_keyword_is_refused() {
 
 #[test]
 fn a_dc_state_and_an_activity_are_named_apart() {
-    // Hooks are one namespace, as a Python spec's methods are.
+    // Hooks are one namespace, as a Python class's methods are.
     assert_eq!(
         spec_with(
             "no_activity = \"biased at DC\",",

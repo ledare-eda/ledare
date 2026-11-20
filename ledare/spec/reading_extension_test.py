@@ -7,7 +7,7 @@ it is made; its errors are ValueErrors in the words that reading.py
 raised, of a quantity the caller's error, and an `IndexError` and a
 `KeyError` where reading.py raised them; and it is a library of its own,
 apart from spec.py's extension and from reports.py's, which the runner
-carries. reading_rust_test tests what the crate computes, and spec_test,
+carries. reading_rust_test tests what the crate computes; and
 reports_test, chosen_test and datasheet_test the Python API over it."""
 
 import math

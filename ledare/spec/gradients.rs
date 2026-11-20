@@ -1,29 +1,29 @@
 //! Gradient sensitivities (decisions/specs.md, "Gradients"): a measurement's
 //! parts odd in a linear gradient across the block, of threshold and of
 //! current factor, for each polarity's fingers along x and along y, from its
-//! values at the sixteen signed cases that `Gradients` measures, in
+//! values at the sixteen signed cases that `gradients(...)` measures, in
 //! gradient_cases.bzl's order (`CASES`), each per unit of the gradient, in the
 //! unit of the values' differences over the gradient's (`sensitivity`); and a
 //! sensitivity's worsts over the direction (`Sensitivity`), the length of
 //! each polarity's (x, y) as CPython's `math.hypot` computes it (`hypot`), and
 //! their sum. As spec.py computed them, to the bit: IEEE's operations in its
 //! order, and for the length CPython's own algorithm, not libm's `hypot`,
-//! whose last bit differs. spec.py's `Sensitivity`, a frozen dataclass of its
-//! figures' quantities, makes one of their values for each worst that it
-//! reads (layout_library.md, "A value type's data may be in both languages,
-//! ...", its logic here alone), and its conditions read the gradients' sizes
-//! here.
+//! whose last bit differs. The runner reduces a spec's `gradients(...)`
+//! population with them (ledare/spec/runner, evaluation.rs) and plans its
+//! cases in their order, at the gradients' sizes here, which spec.py reads
+//! too (`THRESHOLD_GRADIENT`, `CURRENT_FACTOR_GRADIENT`) for the tests that
+//! divide by them.
 
 use crate::estimates::Refusal;
 
-/// The gradient of threshold at which `Gradients` measures, in V/m: 10 uV/um
+/// The threshold gradient at which `gradients(...)` measures, in V/m: 10 uV/um
 /// (10 mV/mm). Small enough that what it changes is linear in it (a common
 /// centroid's third order along a 170 um row shows at 100 uV/um), and large
 /// enough that ngspice's convergence doesn't show (see
 /// docs/proposals/done/gradient.md).
 pub const THRESHOLD_GRADIENT: f64 = 10.0;
 
-/// The gradient of current factor at which `Gradients` measures, as a
+/// The gradient of current factor at which `gradients(...)` measures, as a
 /// fraction per metre: 1 %/mm, as small and as large for the same reasons.
 pub const CURRENT_FACTOR_GRADIENT: f64 = 10.0;
 
@@ -37,14 +37,14 @@ pub const THRESHOLD_UNIT: &str = "V/m";
 /// The unit of the gradients of current factor that a sensitivity is per.
 pub const CURRENT_FACTOR_UNIT: &str = "%/mm";
 
-/// A case of `Gradients`: the parameter, the polarity and the axis of a
+/// A case of `gradients(...)`: the parameter, the polarity and the axis of a
 /// gradient, and its sign, as gradient_cases.bzl names them.
 pub type Case = (&'static str, &'static str, &'static str, f64);
 
-/// The cases, in gradient_cases.bzl's order, in which spec.py plans a
+/// The cases, in gradient_cases.bzl's order, in which the runner plans a
 /// population and a measurement's values reach `sensitivity`: the .bzl
-/// writes them for the crate (BUILD.bazel's `_gradient_cases_table`) as for
-/// spec.py, so that planning and reduction share one order
+/// writes them for the crate (BUILD.bazel's `_gradient_cases_table`), which
+/// both read, so that planning and reduction share one order
 /// (decisions/netlists_and_simulation.md, "Gradient case order is shared by
 /// planning and reduction").
 pub const CASES: &[Case] = &include!(env!("GRADIENT_CASES"));
@@ -78,7 +78,7 @@ impl Parameter {
         }
     }
 
-    /// The size of the gradient at which `Gradients` measures, in its unit
+    /// The size of the gradient at which `gradients(...)` measures, in its unit
     /// (`unit`): 10 V/m of threshold, and of current factor 1 %/mm, its
     /// fraction per metre over `PERCENT_PER_MM`.
     fn size(self) -> f64 {
@@ -113,7 +113,7 @@ fn odd(numbers: &[f64; COUNT], parameter: Parameter, polarity: &str, axis: &str)
 /// How much a measurement changes per unit of a linear gradient of one
 /// parameter, for each polarity's fingers along x and along y, with the other
 /// polarity's as they are, its figures in one unit (spec.py's `Sensitivity`
-/// holds them as quantities). It is linear in the direction: along a unit
+/// held them as quantities). It is linear in the direction: along a unit
 /// vector (ux, uy) it is x ux + y uy, so the worst direction gives the length
 /// of (x, y).
 #[derive(Clone, Copy, PartialEq, Debug)]

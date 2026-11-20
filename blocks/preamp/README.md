@@ -96,7 +96,7 @@ area's:
   preamplifier's offset at their worst corners (10.6 dB and 11.7 mV), they are
   15.9 mV, against 36.3 mV for the StrongARM alone.
 - The offset per unit of a linear gradient across the die, of threshold and of
-  current factor, worst over its direction, each polarity's own (`Gradients`),
+  current factor, worst over its direction, each polarity's own (`gradients`),
   at tt, 27 °C and the nominal supply, which the quad is drawn to cancel and
   Monte Carlo mismatch doesn't model: at the gradients that every spec assumes
   ([process.py](../process.py), 10 mV/mm and 1 %/mm), the offset from each may

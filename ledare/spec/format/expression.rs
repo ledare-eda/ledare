@@ -108,7 +108,7 @@ pub struct Statistic {
 /// confidence bound (decisions/specs.md, "Monte Carlo statistics"); of the
 /// gradients' cases, the figure's worst change per unit of a gradient of
 /// threshold, in V/m, and of current factor, in %/mm, over the gradient's
-/// direction, each polarity's summed (`Sensitivity.worst`, ledare/spec/spec.py).
+/// direction, each polarity's summed (gradients.rs, `Sensitivity::worst`).
 pub const STATISTICS: &[Statistic] = &[
     Statistic {
         name: "sigma",

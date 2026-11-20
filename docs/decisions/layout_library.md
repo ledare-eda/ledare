@@ -632,7 +632,7 @@ the relaxed space, the cell's own, its own against a child's and two children's
 measures a space, which a statement must explain or the block's DRC test fails,
 and the sign-off names under "Relaxed metal space". sky130A gives no figure, and
 draws as before. 5.3 item 6's long parallel runs are held by the extracted
-coupling (`Spec.coupling`), not a length: the relaxed spaces leave a run at the
+coupling (`layout().coupling`), not a length: the relaxed spaces leave a run at
 least only where a block opts out (`least_spaces`), which the sign-off rates Not
 OK. *Rejected:* writing the relaxed figures into the descriptor's least spaces
 (not the PDK's figure; the legality checks read it, so an opted out pair or a

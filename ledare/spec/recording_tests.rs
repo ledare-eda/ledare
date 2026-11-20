@@ -1,7 +1,7 @@
 //! Recording a measurement as spec.py did: an expectation's checks when it
 //! is stated, its limit made of quantities, and the measurement that it
 //! records, with each refusal's words, which reports record as a test's
-//! error. spec_test.py checks the same through `expect`.
+//! error. spec_test.py checked the same through `expect`.
 
 use super::*;
 

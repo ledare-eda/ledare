@@ -90,6 +90,7 @@ py_library(
     srcs = ["operating_point.py"],
     deps = [
         ":mirror",
+        "//ledare:parallel",
         "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:names",

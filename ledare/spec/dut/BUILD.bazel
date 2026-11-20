@@ -57,7 +57,6 @@ py_library(
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/sim:stress",
-        "//ledare/spec",
         "//ledare/spec:spec_report_py_pb2",
         "//tools/python:protobuf",
     ],
@@ -80,6 +79,22 @@ py_test(
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/spec:spec_report_py_pb2",
+    ],
+)
+
+# The wiring's coupling into a sensitive net, which the block under test
+# carries for a spec's `layout().coupling`, of extractions written by hand.
+py_test(
+    name = "coupling_test",
+    size = "small",
+    srcs = ["coupling_test.py"],
+    deps = [
+        ":dut",
+        "//ledare/layout:extracted",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/schematic",
+        "//ledare/signoff:verification_py_pb2",
     ],
 )
 
@@ -110,9 +125,13 @@ py_library(
         ":dut_py_pb2",
         "//ledare:child",
         "//ledare:parameters",
+        "//ledare/circuit",
+        "//ledare/circuit:external_spice",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:extracted",
+        "//ledare/layout:names",
+        "//ledare/layout:parasitics",
         "//ledare/pdk",
         "//ledare/pdk:estimate_part_py_pb2",
         "//ledare/pdk:estimates",
@@ -121,7 +140,6 @@ py_library(
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/signoff/lvs:lvs_report_py_pb2",
-        "//ledare/spec",
         "//ledare/spec:spec_report_py_pb2",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements:protocol_py_pb2",

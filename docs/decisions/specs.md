@@ -3,12 +3,11 @@
 Whether a block has a spec, which of its simulations a target leaves out, how
 its bench holds its fixtures, preparations and readers apart, what a measurement
 type is and how its program is called, the format of benches and specs as data
-files, that a spec derives from `Spec` directly and how its tests receive their
-measurements, where a spec's conditions and limits live (a use's requirements),
-what a spec bounds (area, power, delay, offsets under gradients across the die),
-how it and a test check a statistic of Monte Carlo samples, the hooks that
-checks read (its DC states and activities), sweeps, and quantities and their
-units. How measurements run is in
+files, how its tests receive their measurements, where a spec's conditions and
+limits live (a use's requirements), what a spec bounds (area, power, delay,
+offsets under gradients across the die), how it and a test check a statistic of
+Monte Carlo samples, the hooks that checks read (its DC states and activities),
+sweeps, and quantities and their units. How measurements run is in
 [netlists_and_simulation.md](netlists_and_simulation.md).
 
 Its sections are by topic: a change reads the one for it, and any entry
@@ -49,7 +48,7 @@ plan nor run, and its tables rate Unchecked; it is then unfinished.**
 `unsimulated = {"monte_carlo": "why", "gradients": "why"}`, on `ledare_block`
 and `ledare_variant`, the target's own, the same on every process, names the
 kinds that the runner leaves out: every test that declares a measurement of a
-`MonteCarlo` population or the `Gradients` cases, before layout and after it.
+`monte_carlo(...)` population or `gradients(...)`, before layout and after it.
 The BUILD file fails to load on a key that isn't one of the two (`UNSIMULATED`
 in ledare/listing.bzl), a blank reason, a reason with a line break, and a target
 without a spec; the checks' planning fails, naming the kind, where the spec has
@@ -279,11 +278,11 @@ unit), `LSB`, `m^(1/2)`, a candidate past the registry's bounds or prefixes, a
 subnormal value, gives the figure as recorded. A measurement says that it is a
 quantity's (`Measurement.quantity`), and the datasheet and a sweep's table write
 it through `prefixes.quantity_text`. The one measurement that isn't, a
-functional check's (`expect_true`), records 1 or 0 of no unit, which tables
+functional check's (`is_true(...)`), records 1 or 0 of no unit, which tables
 print as recorded. Every reader of reports that a build runs, the tables, the
 merges of shards and the spec test, reads reports that its own build wrote, so
 none keeps the prefixes that tables chose for a number with its spec's unit
-string, which `expect` no longer takes (step 3 of proposals/done/units.md); a
+string, which the core no longer takes (step 3 of proposals/done/units.md); a
 report that an earlier revision saved, which the datasheet's command line reads
 by its path, prints such a number as recorded, with its unit. Reports and tables
 leave out a number's unit, `1`, and set a unit that starts with a digit, `1/K`,
@@ -572,9 +571,9 @@ quantity in `dB` is a difference of levels.** The kinds are the crate's (`kind`,
 - **Linear values**, as `V`, `K`, `V/V` and `1`: `+` and `-` take operands of
   one dimension and give the left one's unit, `1 mV + 2 V` being 2001 mV; `*`
   and `/` give the crate's `product` and `quotient`, never reduced, so `A * ohm`
-  is in `A*ohm`, which `expect` converts to its limit's `V`, and `V / V` in
-  `V/V`; a number, of unit `1`, scales a value and leaves its unit, `0.95 * vdd`
-  in `V`.
+  is in `A*ohm`, which an expectation converts to its limit's `V`, and `V / V`
+  in `V/V`; a number, of unit `1`, scales a value and leaves its unit,
+  `0.95 * vdd` in `V`.
 - **Levels** of a reference (`dBm`, `dBV`, `dBm/Hz`) and **`degC`**: `dBm + dB`
   is in dBm and `degC + K` in degC, the difference converted to `dB` or `K`;
   `dBm - dBm` is in dB and `degC - degC` in K, the right operand converted to
@@ -593,9 +592,9 @@ quantity in `dB` is a difference of levels.** The kinds are the crate's (`kind`,
   decibels times `1 dB` is a gain in dB, `20 * log10(x) * 1 dB`. An `Estimate`
   takes a quantity in `dB` so too; a statistic that it knows to be a mean of
   levels stays a level, as the mean of levels isn't the level of a mean. A
-  computed difference in dB that `expect` reads as a measured value will need
-  `Estimate.difference`'s guard, which keeps it from converting as a gain; that
-  is for the format's integration.
+  computed difference in dB that an expectation reads as a measured value will
+  need `Estimate.difference`'s guard, which keeps it from converting as a gain;
+  that is for the format's integration.
 - **Slopes**, as `dB/K`, add among themselves, scale, and times their
   denominator's dimension are a difference, `0.02 dB/K * 100 K` being 2 dB.
 - **`**`** takes a number of unit `1` (or `%`, converted) as its exponent. A
@@ -623,8 +622,8 @@ gain in dB is both readings at once); a ratio, as `V/V`, taken by a logarithm
 dB of powers as two units of a number" rejects; its level is its unit's, `dB`);
 a float exponent of a dimensioned value (its unit needs an exact one, and
 `V^0.5` isn't a unit); products and quotients reduced to a named unit (`A*ohm`
-to `V`: a choice that `expect` makes, converting to its limit's unit); `1` kept
-in a product (`1*V` is `V`, spelled longer).
+to `V`: a choice that an expectation makes, converting to its limit's unit); `1`
+kept in a product (`1*V` is `V`, spelled longer).
 
 ## Expectations
 
@@ -635,45 +634,49 @@ and optimization. *Rejected:* plain assertions (pass/fail alone loses margins);
 specs as lists of data-only checks (too weak for conditions, statistics and
 functional checks).
 
-**The expectation core is the crate `expectations`, in ledare/spec, which
-spec.py calls through the extension `ledare.spec._expectations`, and of reports
-the crates `reports` and `reading`, which reports.py and reading.py call through
-`ledare.spec._reports` and `ledare.spec._reading`, their Python API kept, so
-that spec.py, reports.py and reading.py are its wrappers; it moved there slice
-by slice, each keeping every report's bytes, and what moved is in Rust alone.**
-The runner of specs as data is Rust from the start, and two implementations of
-what an expectation means, Rust's for specs as data and Python's for the specs
-not yet ported, would have to agree to the bit through the blocks' port; so one
-implementation serves both (proposals/done/measurements.md, "The runner, in Rust
-from the start", and step 3, which lists the slices). Each Python module's crate
-and extension stand beside it, and its programs carry them and no other's:
-spec.py is the checks' spec library, which every check of a layout that reads a
-spec's hooks carries, as the electromigration check's program does, so
-`_expectations` links no message of spec_report.proto, and a field of the report
-reruns no layout and no check of one (verification.md, "A report is in a file
-that only its readers load", which :spec_report_imports_test holds of
-`_reports`); and the runner, which plans simulations and writes reports through
-reports.py, carries nothing of reading.py's, so that a change to how reports are
-read reruns no planning (:reading_imports_test). A ported piece keeps its
-Python's API, as the layout's do (layout_library.md, "A ported piece's Python
-holds its Rust value and keeps its API, ..."), so that no spec and no test of
-one changes: what Python calls from outside the code that moved stays, as a
-wrapper, and what only that code called goes with it; a test of an internal that
-moved moves to Rust beside the crate. What crosses is the messages that the
-runner of data will hold as they are: measurement.proto's, a measurement as
-`ledare.Measurement`'s bytes both ways; quantity.proto's, an expectation's value
-and its limit's bounds as `ledare.Quantity`'s; spec_report.proto's, a report as
-`ledare.SpecReport`'s both ways, and its text as a str; and of the words in
-which the spec test and the tables describe a report, a report, a measurement, a
-limit, a condition and a mismatch as their bytes, what a target lists as pairs,
-the words as strs, and the spec test's summary through the caller's `print`, a
-line as it is made, so that what it printed before a line that fails stays
-printed; and where no message holds what crosses, the crate's own
-(expectations.proto), which spec.py writes and only the crate and its extension
-read, a statistic of Monte Carlo samples as a `ledare.Statistic`; a place among
-several as an index; several values (`every`, `each`) as the crate's own values,
-which spec.py's `Every` and `Each` hold, each key as its name; and of gradients,
-a measurement's values at the cases and a sensitivity's figures as floats.
+**The expectation core is the crate `expectations`, in ledare/spec, which the
+runner calls, and spec.py through the extension `ledare.spec._expectations` for
+the checks' statistics, and of reports the crates `reports` and `reading`, which
+reports.py and reading.py call through `ledare.spec._reports` and
+`ledare.spec._reading`, their Python API kept, so that they are its wrappers; it
+moved there slice by slice, each keeping every report's bytes, and what moved is
+in Rust alone.** The runner of specs as data is Rust from the start, and two
+implementations of what an expectation means, Rust's for specs as data and
+Python's for the specs not yet ported, would have had to agree to the bit
+through the blocks' port; so one implementation served both
+(proposals/done/measurements.md, "The runner, in Rust from the start", and step
+3, which lists the slices). Since benches and specs are data alone ("A block's
+bench and spec are data, ..."), the runner calls the core itself, and of it
+Python calls the statistics of Monte Carlo samples, `sigma` and `mean`, each an
+`Estimate`, with which the symmetry check calibrates its limits, and the
+gradients' sizes, which the offsets tests divide by; what only the Python spec
+called went with it, `expect`, `every`, `each`, `expect_true` and the gradients'
+reductions, and so did their crossings. Each Python module's crate and extension
+stand beside it, and its programs carry them and no other's: spec.py is the
+checks' spec library, which every check of a layout that reads a spec's hooks
+carries, as the electromigration check's program does, so `_expectations` links
+no message of spec_report.proto, and a field of the report reruns no layout and
+no check of one (verification.md, "A report is in a file that only its readers
+load", which :spec_report_imports_test holds of `_reports`); and the runner,
+which plans simulations and writes reports through reports.py, carries nothing
+of reading.py's, so that a change to how reports are read reruns no planning
+(:reading_imports_test). A ported piece kept its Python's API, as the layout's
+do (layout_library.md, "A ported piece's Python holds its Rust value and keeps
+its API, ..."), so that no spec and no test of one changed through the port:
+what Python called from outside the code that moved stayed, as a wrapper, and
+what only that code called went with it; a test of an internal that moved moved
+to Rust beside the crate. What crosses is the messages that the runner holds as
+they are: a measurement as `ledare.Measurement`'s bytes; a statistic's samples
+as `ledare.Quantity`'s; a report as `ledare.SpecReport`'s both ways, and its
+text as a str; and of the words in which the spec test and the tables describe a
+report, a report, a measurement, a limit, a condition and a mismatch as their
+bytes, what a target lists as pairs, the words as strs, and the spec test's
+summary through the caller's `print`, a line as it is made, so that what it
+printed before a line that fails stays printed. Until the Python spec went, an
+expectation's value and its limit's bounds crossed as quantities, a statistic as
+the crate's `ledare.Statistic` (expectations.proto), several values (`every`,
+`each`) as the crate's own values, each key as its name, and of gradients a
+measurement's values at the cases and a sensitivity's figures as floats.
 spec.py's `Estimate` stays a frozen dataclass of plain values, whose equality,
 hash and helpers are the dataclass's, a NaN among its fields too: its arithmetic
 is the crate's alone, on the crate's value of its fields, which each operation
@@ -683,59 +686,55 @@ value type's data may be in both languages, ..."), at 2 to 4 us an operation, a
 NaN that it computes again to the same bits kept too, so that `{e, e * 1.0}` of
 an estimate with a NaN holds one where spec.py's held two; the crate's value
 held, as tech.py's `Tech` holds the layout's, made a NaN's estimate unequal to
-itself, as each read of a field was a new float. `Sensitivity` stays so too, a
-frozen dataclass of its figures' quantities, of whose values each worst makes
-the crate's value. A report that Python changed in place takes the crate's in
-place, `ParseFromString`, so that a part of it that a caller read before is no
-longer its own. An error is a `ValueError` or a `TypeError`, or of a quantity
-quantity.py's `QuantityError`, which spec.py gives the extension when it makes
-an expectation or an estimate, as tech.py gives `TechError`, and of an
-estimate's arithmetic a `ZeroDivisionError`, as spec.py raised it; Python's own
-error of what the extension reads as a number, as a fraction of `each`'s target,
-is raised as it is, where the Python raised it; and of the words, a quantity's
-the caller's `QuantityError`, and Python's `IndexError` and `KeyError` where
-reading.py raised them. The crate computes as spec.py did, to the bit: IEEE's
-operations in its order; Python's `min`, which keeps the first of those that tie
-and of a NaN and a number the first, where `f64::min` gives the number; numpy's
-sum, pairwise in blocks of eight within numpy's default buffers of 8192 values,
-which no program of Ledare's changes (`np.setbufsize`), and `np.std`'s two
-passes; CPython's `math.hypot`, its own algorithm, ported (gradients.rs), which
-gradients_python_test holds to the interpreter's, where Rust's `f64::hypot` is
-libm's; and in its words, Python's formats, which are one crate, the layout's
-`python_format`, which the layout's crates and `expectations`, `reports` and
-`reading` read: a float as Python's `repr` writes it, the nearest of the
-shortest decimals, a tie to the even digit, where Rust's shortest form rounds a
-tie up, and as its formats "g", "f" and "%" do, with "+", and a str's lines as
-`str.splitlines` splits them. Its first slice holds a limit made from its
-bounds, a value's margins at it, the bound of a statistic that it checks, the
-value nearest failing of several, and a label's worst measurement (`worst`,
-`least`); its second a report's summaries and the one check of a label's units
-(`summarize`, `unit_problems`, in `reports`) and the merge of a check's shards
-(`merge`, in `reading`), in Python's orders of dicts and of tuples of strs, but
-for a report's unknown fields, which only a report of another schema holds: the
-crate keeps them in their order and compares two in it, where Python compares
-them as sets, and writes a varint among them canonically; its third, recording a
-measurement: a statement's values, each quantity checked whole, and what its
-limit holds; its limit made of quantities, into whose unit its values convert;
-and the measurement that it records, but its test and condition, which spec.py's
-recording gives; its fourth, several values in one statement (`every`, `each`):
-their keys, a mapping's as spec.py names them, by `str`, and positions counted
-from `start`, a label's `{}` and two keys that name one measurement, a limit by
+itself, as each read of a field was a new float. A report that Python changed in
+place takes the crate's in place, `ParseFromString`, so that a part of it that a
+caller read before is no longer its own. An error is a `ValueError` or a
+`TypeError`, or of a quantity quantity.py's `QuantityError`, which spec.py gives
+the extension when it makes an estimate, as tech.py gives `TechError`, and of an
+estimate's arithmetic a `ZeroDivisionError`, as spec.py raised it; and of the
+words, a quantity's the caller's `QuantityError`, and Python's `IndexError` and
+`KeyError` where reading.py raised them. The crate computes as spec.py did, to
+the bit: IEEE's operations in its order; Python's `min`, which keeps the first
+of those that tie and of a NaN and a number the first, where `f64::min` gives
+the number; numpy's sum, pairwise in blocks of eight within numpy's default
+buffers of 8192 values, which no program of Ledare's changes (`np.setbufsize`),
+and `np.std`'s two passes; CPython's `math.hypot`, its own algorithm, ported
+(gradients.rs), which hypot_cpython_test holds to the interpreter's, bit by bit,
+on vectors written once, where Rust's `f64::hypot` is libm's; and in its words,
+Python's formats, which are one crate, the layout's `python_format`, which the
+layout's crates and `expectations`, `reports` and `reading` read: a float as
+Python's `repr` writes it, the nearest of the shortest decimals, a tie to the
+even digit, where Rust's shortest form rounds a tie up, and as its formats "g",
+"f" and "%" do, with "+", and a str's lines as `str.splitlines` splits them. Its
+first slice holds a limit made from its bounds, a value's margins at it, the
+bound of a statistic that it checks, the value nearest failing of several, and a
+label's worst measurement (`worst`, `least`); its second a report's summaries
+and the one check of a label's units (`summarize`, `unit_problems`, in
+`reports`) and the merge of a check's shards (`merge`, in `reading`), in
+Python's orders of dicts and of tuples of strs, but for a report's unknown
+fields, which only a report of another schema holds: the crate keeps them in
+their order and compares two in it, where Python compares them as sets, and
+writes a varint among them canonically; its third, recording a measurement: a
+statement's values, each quantity checked whole, and what its limit holds; its
+limit made of quantities, into whose unit its values convert; and the
+measurement that it records, but its test and condition, which spec.py's
+recording gave and the runner gives; its fourth, several values in one statement
+(`every`, `each`): their keys, a mapping's as spec.py named them, by `str`, and
+positions, a label's `{}` and two keys that name one measurement, a limit by
 key, every key's limit made before any is recorded, and a functional check's
 conditions; its fifth, statistics of Monte Carlo samples: the samples in one
 unit, `sigma` and `mean` with their bounds, of scipy's quantiles, which the
 crate compiles in ("The quantiles that bound a statistic are scipy's, ..."), and
 an estimate's arithmetic by kind; its sixth, gradient sensitivities: a
 measurement's parts odd in each gradient, in the cases' order, which
-gradient_cases.bzl writes for the crate as for spec.py
-(netlists_and_simulation.md, "Gradient case order is shared by planning and
-reduction"), and their units, a sensitivity's worsts, and the gradients' sizes,
-which spec.py's conditions read from the crate; and of its seventh, the reports'
-text, in which the runner writes them (`reports`' `text_format`,
-`reports.text`), as the pinned protobuf's Python `text_format.MessageToString`
-writes it, by a writer of descriptors, buffa's reflection of
-spec_report.proto's, which the crate compiles in, so that a field that the
-report gains needs no code of its own: each spec check's
+gradient_cases.bzl writes for the crate (netlists_and_simulation.md, "Gradient
+case order is shared by planning and reduction"), and their units, a
+sensitivity's worsts, and the gradients' sizes, which spec.py reads from the
+crate; and of its seventh, the reports' text, in which the runner writes them
+(`reports`' `text_format`, `reports.text`), as the pinned protobuf's Python
+`text_format.MessageToString` writes it, by a writer of descriptors, buffa's
+reflection of spec_report.proto's, which the crate compiles in, so that a field
+that the report gains needs no code of its own: each spec check's
 `<check>_report_text_test` holds every report that a build writes to Python's
 text of what it holds, and text_format_python_test the crate to Python's on
 random messages of every kind of field; and the spec test's and the tables'
@@ -745,27 +744,25 @@ choosing that a report rests on, what a target leaves unsimulated, what fails a
 report and the spec test's summary, in Python's orders of dicts, of sorted strs
 and of tuples of strs, and its groups of tuples of floats, -0.0 with 0.0 and no
 NaN with another, reading.py reading the files and the arguments and giving the
-test's verdict. spec.py refuses what isn't a quantity, naming its Python type,
-before the crate checks the statement's quantities, as the runner of data's type
-checker will, so that of a statement with two faults, one of them a value or a
-bound that isn't a quantity, that one is refused; but of `every`'s values, and
-of `each`'s values and limits by key, which spec.py checked key by key, its
-words cross with them, `("refused", words)`, and the crate raises them where
-spec.py did, among the statement's other refusals, so that one with two faults
-names the one that spec.py named. A statement holds its values as they were when
-it was made, `every`'s and `each`'s when they were called, so that a quantity
-that a spec changes after `expect` records as it was. A slice's MR compares
-every report and table with its base's. *Rejected:* a second implementation in
-Rust for the runner, held to Python's by tests (each change made twice, and a
-sample of inputs compared: proposals/done/rows_in_rust.md, "Not chosen"); the
-core moved in one MR (too large to review, and a report that moved couldn't be
-traced to its cause); a program on messages run as a subprocess (`expect` is
-called at every expectation of a test's process, as layout_library.md rejects a
-subprocess for a fine-grained API); a measurement crossing as its fields, plain
-values (the runner of data holds `Measurement`s, and the order is theirs);
-spec.py's refusals of what isn't a quantity interleaved with the crate's checks
-of the quantities, value by value, as spec.py checked them (a crossing for each,
-to keep which of two faults of one statement is named); of `every` and `each`,
+test's verdict. spec.py refused what wasn't a quantity, naming its Python type,
+before the crate checked the statement's quantities, as the runner's checker
+does, so that of a statement with two faults, one of them a value or a bound
+that isn't a quantity, that one is refused; but of `every`'s values, and of
+`each`'s values and limits by key, which spec.py checked key by key, its words
+crossed with them, `("refused", words)`, and the crate raises them where spec.py
+did, among the statement's other refusals, so that one with two faults names the
+one that spec.py named. A slice's MR compared every report and table with its
+base's. *Rejected:* a second implementation in Rust for the runner, held to
+Python's by tests (each change made twice, and a sample of inputs compared:
+proposals/done/rows_in_rust.md, "Not chosen"); the core moved in one MR (too
+large to review, and a report that moved couldn't be traced to its cause); a
+program on messages run as a subprocess (`expect` was called at every
+expectation of a test's process, as layout_library.md rejects a subprocess for a
+fine-grained API); a measurement crossing as its fields, plain values (the
+runner of data holds `Measurement`s, and the order is theirs); spec.py's
+refusals of what isn't a quantity interleaved with the crate's checks of the
+quantities, value by value, as spec.py checked them (a crossing for each, to
+keep which of two faults of one statement is named); of `every` and `each`,
 spec.py's refusals before the crate's checks, as of one value (a statement with
 two faults would name another, as `every([True, 2.0])` names its mix of
 conditions, and spec.py would count the positions that it names, which the crate
@@ -795,13 +792,13 @@ random pairs on macOS); the gradients' sizes passed with each reduction
 that every cycle decides in time, or that every code's spread is within a
 budget, bounds each of the values, and which of them is the worst is the
 limit's: the largest under `at_most`, the smallest under `at_least`, the one
-nearest an end under a range. So a test gives `expect` `every(values)`, a
-mapping's named by its keys and other values by their positions, counted from
-`start` (`every([c.energy for c in cycles[1:]], start=1)`), and `expect` records
+nearest an end under a range. So an expectation's value is `every(...)` of a
+path across a collection, a map's named by its keys and a list's by their
+positions in the whole list (`every(cycles.cycles[1:].energy)`), and it records
 the one with the least margin, a value that isn't a number before any, with its
 key and how many there are (`Measurement.every`), which the runner's messages
 and the datasheet show (`the worst of 8, at [3]`). Statistics of Monte Carlo
-samples are each checked by their bound, and `expect_true` takes `every` of
+samples are each checked by their bound, and `is_true` takes `every` of
 conditions. How a test reduces a measurement's values is the spec's, not the
 bench's: a measurement returns them, such as each clock cycle's decision, and
 the test states which of them a requirement covers, such as the cycles after the
@@ -820,11 +817,11 @@ the tables).
 key, never a loop of expectations.** A requirement on each output's ratio, each
 code's current or each node's recovery names each value in the report and the
 tables, `ratio_outa` to `ratio_outd`, which reports, sweeps and optimizers track
-by label. So a test gives `expect` `each(values)`, named by a mapping's keys or
+by label. So an expectation's value is `each(...)`, named by the map's keys or
 by positions as `every`'s are, with a label that names each by its key in `{}`
-(`"ratio_{}"`), and a limit that is a quantity, the same for every key, or a
-mapping of one to each key, the values' own keys or positions, matched to them
-by their names, `str`, as the label names them, as each output's weight is
+(`"ratio_{}"`), and a limit that is a quantity, the same for every key, or
+`each(...)`, one to each key, the values' own keys or positions, matched to them
+by their names, as the label names them, as each output's weight is
 (`within_relative(weights, tolerance)`). Every key's limit is made, and its
 value converted into the limit's unit, before any is recorded, so that one that
 can't be, as an empty range, refuses the statement whole. A key's value may be
@@ -842,15 +839,15 @@ runner of data names a key by a string, so a limit keyed by 1.0 of the position
 1 would be one runner's and not the other's, and keys of two types named alike,
 `"1"` and 1, were refused in words that named both `['1']`).
 
-**A measurement's figures reach `expect` as quantities (`ledare.Quantity`), each
+**A measurement's figures reach the core as quantities (`ledare.Quantity`), each
 held to a limit that is a quantity in the unit that the spec states, into which
-`expect` converts the value, compares it and records it; `expect` takes nothing
-else, and a functional check is `expect_true`'s.** Specs and benches are to
+the core converts the value, compares it and records it; the core takes nothing
+else, and a functional check is `is_true(...)`'s.** Specs and benches are to
 become data, and a figure's unit was stated where nothing checked it: in its
 result's comment ("in seconds"), in `expect`'s unit string, and in the
 requirement's field (`.seconds`); the unit messages of !641, a message for each
 quantity, hold neither compound units nor dB (proposals/done/units.md, "Why").
-So a test gives `expect` its measurement's quantity, `gain` in V/V, with no
+So a test gives the core its measurement's quantity, `gain` in V/V, with no
 unit, and a limit that is a quantity, as a requirement's
 `{ value: 40 unit: "dB" }`: the value is converted into the limit's unit,
 compared there and recorded in it, the measurement's `unit` the limit's, so that
@@ -868,19 +865,18 @@ condition; a check's conditions run in shards of their own, so the spec test
 fails a label that two of them record in two units (`reports.unit_problems`), as
 its worst and the tables compare them, and a run in one process, as a sweep's,
 records it as its test's error and drops its summary (`reports.summarize`). What
-a spec computes is made into a quantity by hand where it's computed,
-`Quantity(value=0.95 * condition.vdd, unit="V")`, unchecked, until the data
-format's expressions combine units: no arithmetic on quantities is added (the
-user's decision of 2026-11-16). The framework gives the units of what it
-derives: a statistic's are its samples' ("Monte Carlo statistics"), and a
-gradient sensitivity's are its values' differences over the gradient's,
-`V/(V/m)` and `V/(%/mm)` of an offset, which the library combines as expressions
-(`quotient`), never as values; `gradient_sensitivity` and
-`gradient_sensitivities` take quantities alone, in their normative unit unless
+a spec computes is an expression, whose units the format combines,
+`0.95 * condition().vdd`, where a Python spec made a quantity of it by hand,
+unchecked, as no arithmetic on quantities was added (the user's decision of
+2026-11-16). The framework gives the units of what it derives: a statistic's are
+its samples' ("Monte Carlo statistics"), and a gradient sensitivity's are its
+values' differences over the gradient's, `V/(V/m)` and `V/(%/mm)` of an offset,
+which the library combines as expressions (`quotient`), never as values; the
+gradients' sensitivities take quantities alone, in their normative unit unless
 the spec names another. `every` and `each` take quantities, each value converted
 into its limit's unit, a key's own where a mapping gives one, and `every`
-conditions, which `expect_true` takes; `holds=SUPPLY_WIRING` takes a quantity of
-a voltage's dimension, read in V. A functional check, `expect_true`, records 1
+conditions, which `is_true` takes; `holds = "SUPPLY_WIRING"` takes a quantity of
+a voltage's dimension, read in V. A functional check, `is_true(...)`, records 1
 or 0 of no unit, held to at least 1, the one measurement that isn't a
 quantity's. *Rejected:* the limit converted into the value's unit (a
 requirement's 30 dB would be recorded as 31.62 V/V, which no document states); a
@@ -933,13 +929,11 @@ period's arrays to repeated doubles and back costs about 20 ns a double each way
 under upb, filled from `tolist()` and read by `np.fromiter`: reading one of the
 double tail's activities at a condition, 120 waveforms of 419 times, takes 3.1
 rather than 1.9 ms, about half a second of its electromigration check's 12 s and
-its voltage check's 5 s, at 75 conditions. A spec passes results to `expect`,
-`every`, `each` and the statistics as they are, and makes a quantity only of a
-limit that it computes, `Quantity(value=0.95 * condition.vdd, unit="V")`, or a
-target beside a requirement, until the data format's expressions combine units.
-This is a step toward specs as data, whose expectations name a measurement's
-figures, and whose type checker reads a result's schema. *Rejected:* the unit at
-`expect` (proposals/done/units.md's interim, which left each spec to restate
+its voltage check's 5 s, at 75 conditions. A spec's expressions read results as
+they are, and a limit that it computes is an expression, whose units the format
+combines, `0.95 * condition().vdd`, where a Python spec made a quantity of it by
+hand; the format's checker reads a result's schema. *Rejected:* the unit at the
+expectation (proposals/done/units.md's interim, which left each spec to restate
 it); dataclass results, with a dimension in each field's metadata (a second
 schema beside the proto's, which ty and the data format can't read); `result`
 optional, with a test that scans the source tree's Python for the measurements
@@ -953,7 +947,7 @@ a cost that repeated doubles keep small); the sign-off's devices as a repeated
 entry each, in the order in which the reader found them (a list of what is a
 dict by name, for an order that no reader needs); declarations of a list of
 quantities or a dict of messages (forms that a message's repeated fields and
-maps hold); the check where `expect` reads a figure (only what a test reads,
+maps hold); the check where the core reads a figure (only what a test reads,
 after it starts); the check in the Python check's catalog alone (a bench's tests
 read through the bench).
 
@@ -1036,7 +1030,7 @@ proposals/done/units.md proposed (a number's relative margin of 0, which no
 report wrote, would read as none recorded, and a level's margin of 0 as a
 relative margin of 0: the mode would be inferred from a missing field); a
 relative margin of 0 written as such (every report would gain a line for each
-margin of 0, as of each `expect_true` that passes); a merge of the shards'
+margin of 0, as of each functional check that passes); a merge of the shards'
 worsts alone (the one of least margin may be in a shard whose worst was ranked
 by relative margin); NaN ranked as -inf (a gain of 0 against a finite bound in
 dB, -inf, would tie with one that failed to measure, and the first would be
@@ -1236,13 +1230,13 @@ ported (step 4 there):
   before its port, and as the OTA's and the voltage divider's Python benches'
   `transfer_curve(span, step)` and `measure()` bound
   `common_mode=self.common_mode` and `supply=self.condition.vdd` before their
-  ports. A spec declares it in a factory, `use(bench, bench.measure())`, and
-  never states a bound value nor names the private measurement. A builder reads
+  ports. A spec declared it in a factory, `use(bench, bench.measure())`, and
+  never stated a bound value nor named the private measurement. A builder reads
   the configuration as fixtures and preparations do, and nothing else. A
-  measurement whose parameters are all the spec's own stays public, and the spec
-  calls it as before, `(_bench, Bench.transfer_curve.call())`, as the inverter's
-  Python spec did before its port (the user's decision of 2026-11-19, on
-  review).
+  measurement whose parameters are all the spec's own stayed public, and the
+  spec called it as before, `(_bench, Bench.transfer_curve.call())`, as the
+  inverter's Python spec did before its port (the user's decision of 2026-11-19,
+  on review).
 - *A search of several stages:* its preparation gives the first `Step`, as a
   preparation gives simulations; `advance(self, data, *parameters)` reads its
   results as a reader does, through functions of its data, its state and its
@@ -1392,7 +1386,7 @@ function fills, as two messages that nothing holds alike).
 **A library type gives each figure in one unit, whichever unit its users'
 benches computed it in, and a ratio in its linear unit, never its level: a spec
 that holds the figure in another unit of its dimension states its limit in that
-unit, into which `expect` converts the value and records it there.** So
+unit, into which an expectation converts the value and records it there.** So
 LowPassResponse gives its gain as the response's magnitude in V/V, as the
 preamplifiers' Python benches computed it, where the RC low-pass's computed it
 in dB, 20 log10 of it; the RC low-pass's spec holds it within 0.05 dB of 0 dB,
@@ -1958,7 +1952,7 @@ name, a fixture with a value of each of its parameters, the type's parameters as
 arguments, each an expression, a name, a list of names or a flag, and a
 condition that it measures at instead of its test's (`ConditionOverride`); a
 test is its axes of conditions, its measures, each an instance of the bench
-alone or a population around it (`MonteCarlo`, `Gradients`), and its
+alone or a population around it (`monte_carlo`, `gradients`), and its
 expectations, each a value, a limit of one of five forms and a label; and each
 entry, a fixture, an element, an instance, a DC state, an activity, a test and
 an expectation, its `doc`, empty where it has none (below). A model is a proto
@@ -2519,14 +2513,14 @@ it and failed the run).
 **An expectation states the guideline of the PDK's that its limit holds as
 `holds = "<name>"`, after its `label`, the name of a value of `ledare.Holds`
 (ledare/spec/holds.proto) but its unset one, as a fixed value is a string, as
-Python's `expect(..., holds=RESISTOR_SIZE)` states it; the model keeps it as a
+Python's `expect(..., holds=RESISTOR_SIZE)` stated it; the model keeps it as a
 `Reference`, its name and its place.** The voltage divider's spread holds
 `RESISTOR_SIZE`, which the sign-off table rates by it (verification.md, "A
 guideline of the PDK's that only a limit of the block's spec can hold ..."). The
 checker refuses a name that the enum, which the condition's descriptors import,
 doesn't have, listing those it has; `RESISTOR_SIZE` on a value that reads no
 `sigma`; and `SUPPLY_WIRING` on one of another dimension than V; the runner
-gives the expectation core the value, which holds it as Python's `expect` does,
+gives the expectation core the value, which holds it as Python's `expect` did,
 refusing in its words what else it can't hold. *Rejected:* a word,
 `holds = resistor_size()` (a word reads a figure, where this names a fixed
 value); the enum's number (no reader knows it); a lower-case name (the
@@ -2604,16 +2598,16 @@ for what one word reads).
 
 **A spec's expressions read the layout's coupling into a sensitive net,
 `layout().coupling["ibias"]`, a map by aggressor of the capacitance in F that
-the extracted block's wiring couples into the net, as a Python spec's `coupling`
-gives it; and an expectation's value of the sum of several figures is `sum(...)`
-of one path across a collection, one measurement,
+the extracted block's wiring couples into the net, as dut's `coupling` gives it;
+and an expectation's value of the sum of several figures is `sum(...)` of one
+path across a collection, one measurement,
 `at_most(sum(abs(layout().coupling["ibias"])), r().max_ibias_coupling, label = "ibias_coupling")`.**
 The mirror bank's spec bounds the coupling into its bias input from every
 aggressor, its Python's `sum(abs(c) for c in self.coupling("ibias").values())`.
-The map is `Spec.coupling`'s, of each of the source schematic's sensitive nets,
-a bias port's too: a mirrored net's less what couples into its image, 0 of each
+The map is `dut.coupling`'s, of each of the source schematic's sensitive nets, a
+bias port's too: a mirrored net's less what couples into its image, 0 of each
 aggressor before layout; the check's `dut` program writes it into the block
-under test (`BlockUnderTest.coupling`) as `Spec.coupling` computes it of the
+under test (`BlockUnderTest.coupling`) as dut's `coupling` computes it of the
 same block (`wiring_coupling`), and a sweep's variant carries it where its tests
 read it (`LayoutReads.coupling`), of its schematic or its extracted block, so
 that a schematic-only variant reads 0s and draws no layout for it. An
@@ -2723,15 +2717,15 @@ flags. The runner finds the crossed collection of each sample's or case's result
 list's end, and evaluates the expression once a key, the path read at that key's
 element, in its statistics too, recording each key's measurement, or every key's
 one, through the expectation core's `Each`, `Every` and `Expectations`, as
-spec.py's `each` and `every` do, and keeps those recorded before one whose
+spec.py's `each` and `every` did, and keeps those recorded before one whose
 record raises, as of samples that spread by none, beside the test's error, as
-spec.py's `_all_recorded` appends each before it records the next, so that the
+spec.py's `_all_recorded` appended each before it recorded the next, so that the
 report holds the Python's measurements and summaries. A limit of each key's own,
 which the mirror bank's ratios need, each output's centre its weight, is a bound
 of an `each(...)` expectation's limit written `each(...)` of a path of a
 measure's result across a collection,
 `within_relative(each(point.ratios), each(point.weights), r().max_ratio_error, label = "ratio_{}")`,
-as spec.py's `each` takes a mapping of one to each key: any of a limit's bounds,
+as spec.py's `each` took a mapping of one to each key: any of a limit's bounds,
 a tolerance's too, the model marking it (`Expression.each`), the checker typing
 it as the value's path (one path, of the value's dimension, a quantity), and the
 runner evaluating it key by key into the expectation core's `PerKey::Own`, which
@@ -2805,13 +2799,13 @@ figures is `each(...)`, ..."); a dict of a key's own value in place of a missing
 key (no default, as a table has none, so that a new key is refused until the
 dict weighs it).
 
-**A functional check, the Python's `expect_true`, is
+**A functional check, once the Python's `expect_true`, is
 `is_true(value, label = ..., doc = ...)`: its value a bool of a measure's
 result, or `every(...)` of a path across a collection to a bool of each element,
 which a type gives as a figure of its own, as ComparatorCycles' `decided`; it
 takes no limit and no guideline, and the runner records it through the
 expectation core's `functional`, each condition 1 or 0, of no unit, held to at
-least 1, naming the first that is false, as the Python records it.** The
+least 1, naming the first that is false, as the Python recorded it.** The
 comparators' Python specs held every cycle's decision to its input's sign, until
 their ports,
 `expect_true(every(map(_decided, cycles.cycles)), "correct_decisions")`, where
@@ -2826,7 +2820,7 @@ and a guideline; and a bool is read by no other expectation and no expression.
 (a boolean type in the quantity crate's expressions and its checker, for one
 predicate); the condition a number, 1 or 0, held by
 `at_least(every(cycles.cycles.decided), 1, ...)` (its records numeric where the
-Python's are functional, which the comparators' ports would list as moved).
+Python's were functional, which the comparators' ports would list as moved).
 
 **A statistic reads one figure of its population, `sigma(offsets.offset)`, or an
 expression of its figures, `sigma(dividers.voltages["out"] / condition().vdd)`:
@@ -3640,49 +3634,25 @@ a script measures one, and reads its figures through the spec's expectations).
 
 ## A spec's class
 
-**A spec derives from `Spec` directly, never from another spec.**
-`Spec.__init_subclass__` refuses a base that is a spec, saying to state another
-limit in the block's requirements (a variant's, or a sweep's requirements file)
-or to write a spec of its own; a helper base that isn't a spec is allowed, and
-declares no hook. A derived spec's overrides hide what its block's spec checks,
-and the hooks would need rules for what a subclass inherits. *Rejected:* derived
-specs with inherited hooks (rules for an inherited refusal, a state and a
-refusal across a base and its subclass, and an override of a declared state
-without its decorator); a derived spec that adds a check or loosens a limit (the
-check belongs in the block's spec, where every use gets it, and the limit in the
-requirements, as data).
-
-**A test receives each measurement's result by the name that declares it.**
-`@spec(..., curve=(_bench, Bench.transfer_curve.call()))` passes what
-`Bench.transfer_curve` returns to the test's parameter `curve`, and `MonteCarlo`
-or `Gradients` around a declaration passes the population's `Samples`, one
-result a sample; a spec of data's test names its bench's instances so,
-`measures = {"offset": bench().offset}`, and reads each by its name
-(bench_format.md). A name declares one call: a tuple of a bench factory and the
-call, or a method that returns `use(bench, call)` where the call's arguments
-depend on the condition or the spec. As the class is defined, `@spec` refuses a
-tuple of another form, a declaration that is neither, and a test whose
-parameters after `condition` aren't the declared names, each passed by keyword;
-a factory that returns other than one call is refused where the spec's
-measurements are resolved, which calls it. `conditions` is positional only, so
-no name is reserved. The runner reads the results before the test runs, which
-never sees a bench. A test so states each measurement once, and then
-expectations on results, a step towards specs that a document could state: a
-test that received its bench called each measurement again with its
-declaration's arguments, which had to match, six of them in the current DAC's
-transition. Two names whose measurements make the same request share its
-simulation, as the pool runs each request once; a test that reads several calls
-whose arguments the spec computes has a factory for each, as the buffer's delays
-and energy. *Rejected:* results by position, in the declarations' order (two
+**A test reads each measure's result by the name that declares it in its
+`measures`.** A test names its bench's instances,
+`measures = {"offset": bench().offset}`, and its expressions read each by its
+name (bench_format.md); `monte_carlo(...)` or `gradients(...)` around an
+instance gives its population, one result a sample. The runner reads the results
+before it evaluates the test, which never sees a bench. A test so states each
+measurement once, and then expectations on results: a test that received its
+bench called each measurement again with its declaration's arguments, which had
+to match, six of them in the current DAC's transition. Two names whose
+measurements make the same request share its simulation, as the pool runs each
+request once. *Rejected:* results by position, in the declarations' order (two
 results of one type swap silently, as the low-offset OTA's offset at its
 condition and at the nominal one would, and a population of several calls needs
-a rule of its own); a parameter that finds the bench's method of its name (it
-passes no arguments, can't read one measurement twice, and finds by a name, as
-"The hooks that a check reads are declared, ..." rejects); passing the bench, as
-tests did before (each measurement stated twice); checking the parameters'
-annotations against the measurements' return types (ty can't see through the
-decorator, and resolving string annotations of generics such as `Samples[float]`
-is fragile).
+a rule of its own); passing the bench, as Python tests did before their port
+(each measurement stated twice); a derived spec, whose class derives from
+another's (a derived spec's overrides hid what its block's spec checks; a check
+belongs in the block's spec, where every use gets it, and a looser limit in the
+requirements, as data), which data_spec.py's classes, each made of one spec,
+never are, as `Spec` refuses.
 
 **A test of Monte Carlo samples or gradients reads a measurement that simulates
 only what the test reads.** Each sample simulates its measurement's analyses
@@ -3736,12 +3706,11 @@ their simulation pools and the sweep read the built file from the block's
 LedareBlockInfo (netlists_and_simulation.md, "A spec check's simulations and
 arguments are rules that read the block's LedareBlockInfo, ...", and
 verification.md, "The symmetry and matching tests' simulations and arguments are
-rules ..."). The spec declares both types,
-`Spec[InverterParameters, InverterRequirements]`, and reads `self.requirements`,
-which ty checks field by field. A test's declaration of a measurement in its
-`@spec` runs when the class is defined, before there is a `self`, so a
-measurement that takes a value of the requirements is declared by a bench
-factory, a method that has `self` and returns `use(bench, call)`. A limit that
+rules ..."). The block names both types, in `spec_of_data`, `parameters_type`
+and `requirements_type`, and the spec's expressions read the requirements as
+`r()`, which its checker types field by field; a bench reads them where it
+builds a fixture, so that a measurement that takes a value of the requirements
+states it there, as the inverter's load, `capacitor(r().load)`. A limit that
 depends on what the spec varies stays derived: the file holds the energy per
 load C V², and the spec multiplies it by the load and the supply's square at
 each condition. A limit that is a constant per process is one value, with its
@@ -4208,13 +4177,14 @@ draws.** A sweep or a search ranks the variants that a block's intent allows by
 its spec alone, so the spec states what a variant may cost as well as what it
 must do: without a limit on area, the biggest variants tend to win
 ([sweeps.md](../sweeps.md)). A block without a layout has no area to bound until
-it has one (below). A spec test measures the layout with `self.layout_size()`:
-the width, height and area of the cell that the block's layout generator draws
-from the spec's parameters, its bounding box over every shape, pin and placed
-block, which is what a parent places and what a sweep's table gives as its size.
-It gives them as quantities, the width and height in m and the area in m^2,
-which a spec limits with `expect` like any other measurement:
-`expect(size.area, "area").at_most(required.max_area)` (see "A measurement gives
+it has one (below). A spec test reads the layout's size, `layout().area` and
+`layout().width`: the area and width of the cell that the block's layout
+generator draws from the spec's parameters, its bounding box over every shape,
+pin and placed block, which is what a parent places and what a sweep's table
+gives as its size. They are quantities, the width in m and the area in m^2,
+which the block under test carries (dut/block.py's `layout_size`), and which a
+spec limits like any other figure:
+`at_most(layout().area, r().max_area, label = "area")` (see "A measurement gives
 its figures as quantities, ..."). The margin is then in the report, the sweep's
 table and the datasheet, where a search sees it as it sees the others. A spec
 check reads the cell that the block's layout action drew (`name_<pdk>_layout`,
@@ -4327,9 +4297,9 @@ reports, sweeps' tables and a scorecard of what blocks cost find them alike in
 every block; labels are already the keys by which reports are compared over
 time. A label names what the limit measures or costs, never a role: the sign-off
 table finds a limit that holds a guideline of the PDK's by what the spec states
-with it, `expect`'s `holds`, as the power switch's `drop_budget` states
-`holds=SUPPLY_WIRING` (verification.md, "A guideline of the PDK's that only a
-limit of the block's spec can hold ..."). A floor that checks a cost's
+with it, its `holds`, as the power switch's `drop_budget` states
+`holds = "SUPPLY_WIRING"` (verification.md, "A guideline of the PDK's that only
+a limit of the block's spec can hold ..."). A floor that checks a cost's
 measurement has the measurement's plain name, `energy` or `capacitance`, as
 `supply_current` is the OTAs' check that their bias works: it is not a cost, and
 a search shouldn't read its margin as one. The capacitor array's `width` is at
@@ -4461,12 +4431,12 @@ statistic of few of them as if it were exact: the preamplifier's 3-sigma offset,
 11.1 mV after layout from 50 samples against 15 mV, became 14.07 mV after a 15
 nm gap change that redealt them, a margin of 6 % inside the 10 % by which a
 standard deviation of 50 samples is known; its three runs pooled put it near
-12.3 mV. So a check reduces samples with `spec.sigma` and `spec.mean`, which
+12.3 mV. So a test reduces samples with `sigma(...)` and `mean(...)`, which
 return an `Estimate`: the estimate, its bounds below and above at the
 confidence, and n, which scale, shift and take an absolute value as the
 statistic does (`3 * sigma(offsets)`, `abs(mean(offsets))`,
 `3 * sigma(ratios) / target`), and their samples' unit, the samples being
-quantities (below). `expect` checks the bound towards the limit: the upper for
+quantities (below). The core checks the bound towards the limit: the upper for
 `at_most`, the lower for `at_least`, and for a range the one nearer its end. A
 standard deviation's bounds are the chi-square's of n - 1 degrees, exact for
 normal samples, as mismatch is to first order: the upper is 1.28, 1.20 and 1.13
@@ -4535,7 +4505,7 @@ establish none, as `normative("dB")` raises, and samples that disagree, V and A,
 neither, so a statistic of them names its unit. A mean of gains is of V/V unless
 the spec asks for the mean of their levels, `mean(gains, unit="dB")`; a spread
 of gains in dB, `sigma(gains, unit="dB")`, is the spread of their levels, a
-difference in dB, as datasheets state a gain's spread, which `expect` holds to a
+difference in dB, as datasheets state a gain's spread, which the core holds to a
 limit in dB alone, never converted as a level would be (`Estimate.difference`);
 and a spread of temperatures in degC is in K. What arithmetic means depends on
 the estimate's kind, never on a spelling: a difference of levels (a spread in
@@ -4556,10 +4526,10 @@ estimate by a linear quantity, its ratio where they are of one dimension, and a
 difference of levels by a difference in dB; nothing else, as a spread in dB by
 10 dBm. An estimate of a number, so divided, has no unit to convert, so it
 divides by another quantity only once the spec states its unit (`stated`), and
-`expect` refuses it until then. A spread stated in a unit is a difference of it,
+the core refuses it until then. A spread stated in a unit is a difference of it,
 stated in the unit of its differences alone: a spread of gains stated in dB is
 held to a limit in dB, never converted as a level, and one stated in degC or dBm
-is refused, as its unit is K or dB. `expect` converts a statistic's estimate and
+is refused, as its unit is K or dB. The core converts a statistic's estimate and
 the bounds that its limit checks, the lower for `at_least`, the upper for
 `at_most` and both for a range: the mean of 1 and 100 V/V is at most 363 V/V at
 95 %, so at most 60 dB, though its lower bound, -262 V/V, has no level, which a
@@ -4572,7 +4542,7 @@ check would raise for the bound that it doesn't check); arithmetic of estimates
 with quantities that carries units (proposals/done/units.md, "Computed limits
 are made by hand").
 
-**A statistic of samples that don't spread is refused.** `expect` raises for a
+**A statistic of samples that don't spread is refused.** The core raises for a
 statistic of Monte Carlo samples whose bounds coincide, to 1e-12 of their size
 or the limit's, and the report keeps why as the test's error, with the
 measurements that the test made before it. Such samples measure no mismatch, and
@@ -4586,7 +4556,7 @@ the limit, and of the blocks' checks, the bound nearest its estimate stood 0.66
 % of its limit from it. A block leaves such a statistic out, as the current
 DAC's linearity does its endpoints, or gives the devices that it depends on a
 mismatch. Of several statistics that an expectation holds to its limit
-(`every`), `expect` refuses only the one that it records, which the check rests
+(`every`), the core refuses only the one that it records, which the check rests
 on: the CDAC holds every code's spread to its budget, those of its end codes 0
 by the line through them, and its check measures the others. *Rejected:* a
 failed measurement with a reason (its margin, which sweeps and optimizers read,
@@ -4810,9 +4780,9 @@ per unit of gradient compares layouts whatever its real size
 (proposals/done/gradient.md). A `Condition` may carry a `Gradient`
 (ledare/sim/gradient.py): a parameter, threshold or current factor; a polarity;
 a direction; and a size, in V/m or a fraction per metre, about the centre of the
-block's cell. `Gradients(declaration)` prepares sixteen measurements: each
-parameter and polarity along x and y at ±10 µV/µm or ±1 %/mm.
-`gradient_sensitivity` reduces their parts odd in the gradient, per V/m for the
+block's cell. A measure in `gradients(...)` prepares sixteen measurements: each
+parameter and polarity along x and y at ±10 µV/µm or ±1 %/mm, in their order.
+The expectation core reduces their parts odd in the gradient, per V/m for the
 threshold (a measurement in volts gives a length, 1 µm being 1 µV per mV/mm) and
 per %/mm for the current factor, with each parameter's `worst`: the sum of the
 two polarities' lengths of (x, y), the most that two gradients of size one, one
@@ -4820,16 +4790,20 @@ per polarity, each in its own direction, move it by. The expectation core
 computes both, from the cases in gradient_cases.bzl's order, each length as
 CPython's `math.hypot` does (ledare/spec/gradients.rs; "The expectation core is
 the crate `expectations`, ..."), and holds the reference gradients' sizes, which
-the conditions read. A spec bounds the worst with `expect`, from its budget and
+the conditions read. A spec bounds the worst with a limit, from its budget and
 the gradients that it assumes, and the figures are in its report, its datasheet
 and a sweep's table like any other measurement, before and after layout. Of the
 low-offset OTA at its sizes, the base OTA's plain pair gives 23.4 µm (gf180mcuD)
 and 139.1 µm (sky130A) after layout, the quads 0.025 and 0.056 µm; per %/mm,
 27.6 and 82.5 µV against 0.11 and 0.04 µV, as the proposal's spike measured
-them. `ledare/spec/gradient_test.py` checks the sixteen conditions on made-up
-measurements: linear, with a common shift and a second order, which the odd part
-leaves out, and with polarities whose parts cancel under one gradient, which
-`worst` adds. *Rejected:* a gradient of threshold alone (it counts an OTA load's
+them. ledare/spec/gradients_tests.rs holds the reduction on made-up
+measurements: the cases in gradient_cases.bzl's order; the parts odd in each
+gradient, per unit of it, a common shift left out, in IEEE's order and their
+unit; and polarities whose parts cancel under one gradient, which `worst` adds.
+hypot_cpython_test holds the lengths to CPython's `math.hypot`, to the bit, on
+random vectors; the runner's tests.rs the sixteen conditions of
+`gradients(...)`, and report_tests.rs a report's worst to the reduction of its
+cases. *Rejected:* a gradient of threshold alone (it counts an OTA load's
 difference by its transconductance over the pair's, 0.12 on gf180mcuD, where a
 gradient of current factor counts it as the pair's; and stress from the package
 acts mostly on the current factor); one gradient for NMOS and PMOS (the pair's
@@ -4984,10 +4958,10 @@ gradient: of the comparators' 30 mV, 300 µm (µV of offset per mV/mm) and 3 mV
 per %/mm; of the preamplifier's 15 mV, 150 µm and 1.5 mV; of the folded
 cascode's 16.5 mV (1 % of its full scale), 165 µm and 1.65 mV; of the mirror
 bank's 3.5 %, 350 µm/V (a ratio's error per V/m, 0.035 % per mV/mm) and 0.35 %
-per %/mm; the low-offset OTA's as before. `gradient_sensitivities` reduces keyed
+per %/mm; the low-offset OTA's as before. The core's `sensitivity` reduces keyed
 measurements from the same sixteen prepared cases, the mirror bank's four
 outputs' ratios, by key; each condition's measurement must have the same keys,
-or it raises ValueError. A spec's docstring and its README say what its picture
+or the runner refuses it. A spec's docstring and its README say what its picture
 and the other one give, the plain picture where it draws common centroids and
 the quad where it draws a plain pair
 ([blocks/README.md](../../blocks/README.md#gradients) lists them). *Rejected:*
@@ -5013,7 +4987,7 @@ labels name).
 **Published spatial mismatch coefficients inform, but do not calibrate, the
 blocks' assumed gradient bounds.** The gradient proposal now records primary
 measurements, their process and package, units and statistical meaning. Its
-current API uses declared `Gradients` populations and prepared-data reductions;
+current format declares `gradients(...)` populations, which the runner reduces;
 the historical spike remains labeled separately. The measured distance term
 describes the spread of pair differences, whereas `process.py` supplies a
 deterministic gradient bound in any direction. Replacing that bound needs

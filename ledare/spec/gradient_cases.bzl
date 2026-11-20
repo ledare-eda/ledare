@@ -1,6 +1,5 @@
-"""The gradient case order, which spec.py reads as a generated Python constant,
-to plan a population, and the expectation core as a generated Rust one, to
-reduce it."""
+"""The gradient case order, which the expectation core reads as a generated
+Rust constant, by which the runner plans a population and reduces it."""
 
 load("//ledare:users.bzl", "USERS")
 
@@ -12,22 +11,6 @@ GRADIENT_CASES = tuple([
     for axis in ("x", "y")
     for sign in (1.0, -1.0)
 ])
-
-def _gradient_cases_python_impl(ctx):
-    ctx.actions.write(ctx.outputs.out, """\
-# Generated from gradient_cases.bzl; keep measurement order stable.
-from typing import Literal
-
-GRADIENT_CASES: tuple[
-    tuple[Literal["threshold", "current_factor"], Literal["nmos", "pmos"], str, float], ...
-] = (
-""" + "".join(["    " + repr(case) + ",\n" for case in GRADIENT_CASES]) + ")\n")
-    return [DefaultInfo(files = depset([ctx.outputs.out]))]
-
-gradient_cases_python = rule(
-    implementation = _gradient_cases_python_impl,
-    outputs = {"out": "%{name}.py"},
-)
 
 def _gradient_cases_rust_impl(ctx):
     # An expression, an array of the cases' tuples, which Starlark's repr

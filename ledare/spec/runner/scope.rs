@@ -150,7 +150,7 @@ impl Messages {
 /// (`resistor_classes["poly_high"]`, as pdk.py's `resistor_class` finds
 /// one). A message, a key or a name that isn't set has no figure, as a
 /// Python reader of it raises. With it, whether it is a number's field, not
-/// a quantity's, as a Python spec reads a float (spec_format's
+/// a quantity's, as Python reads a float (spec_format's
 /// `estimates`).
 pub fn read(
     pool: &DescriptorPool,
@@ -177,7 +177,7 @@ pub fn read(
 /// index in the path of the part that names its field; whether a slice's
 /// part follows it; and each element's key and the part that reads it
 /// alone, in their order: a map's keys, sorted by their code points as a
-/// Python spec sorts a map's items (decisions/specs.md, "A spec reads a
+/// Python spec sorted a map's items (decisions/specs.md, "A spec reads a
 /// result's map in an order that it states, ..."), each `["key"]`; a
 /// list's positions, or a slice's, each `[n]`, keyed by its position in the
 /// whole list, from 0, as Python's slice keeps it for `start`; and named
@@ -647,7 +647,7 @@ impl Scope<'_> {
     }
 
     /// The value of the name `path`, and whether it is a number, not a
-    /// quantity, as a Python spec reads a float: a number's field of the
+    /// quantity, as Python reads a float: a number's field of the
     /// block's messages, the condition's supply scale and sample, and a
     /// formula of numbers; a fixture's own parameter, or a formula, by its
     /// bare name, the formula evaluated here once, when first read, of the
