@@ -278,7 +278,10 @@ Writing it out settled four things:
 - **A child's rail goes on at its own width.** The comparator's rail pin is the
   whole rail, and the wire that takes it to this cell's edges must be as wide.
   The IR's segment that continues a tap row's rail (`Segment.continues`) is to
-  continue a cell's rail pin too.
+  continue a cell's rail pin too. The lowering does already, at the pin's own
+  width, along it, upright after a quarter turn (met at R4:
+  decisions/routing.md, "A wire that continues a rail continues a tap row's rail
+  or a row of cells' rail pin, ..."); the expansion is to write the segment.
 - **`pass_through` says the rest:** `clk`, both pins of `clkb`, `outp`, `outn`,
   the top plates at the bottom edge and every bottom plate, whatever their
   number.
@@ -754,8 +757,10 @@ they are reached.
    check of a row of cells; a cell in each of the eight ways it can stand.
 3. **The pad on a pin** ([above](#the-pad-on-a-pin)).
 4. **The expansion:** the joins on a row of cells' pins, tracks over the row, a
-   cell's rail continued, the pins passed through, `meet`; a cell's pins as a
-   symmetry statement's points, and its centre from them.
+   cell's rail continued (the expansion's `continues` segments alone: the
+   lowering continues a cell's rail pin already, met at R4), the pins passed
+   through, `meet`; a cell's pins as a symmetry statement's points, and its
+   centre from them.
 5. **The build and the drawing step:** `children` beside a diagram; the cells to
    the rows', the expansion's and the drawing's actions; a child's cell found by
    its module's name; the placements in the parent's cell; a tool that draws in

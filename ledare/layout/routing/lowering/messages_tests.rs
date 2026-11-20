@@ -4417,6 +4417,17 @@ fn standalone_rows_refuse_missing_gap_kinds_bad_sources_duplicates_and_empty_rec
             "contact 'cc.C1.a': kind 8 is none of a contact's",
         ),
         (
+            "only a rail stands upright",
+            Box::new(|m| m.rows[1].contacts[0].upright = true),
+            "contact 'cc.C1.a': it stands upright, but is no rail",
+        ),
+        (
+            "a tap row's rail lies across",
+            Box::new(|m| m.rows[0].rail.get_or_insert_default().upright = true),
+            "contact 'upper.rail': a tap row's rail lies across its row, so it doesn't stand \
+             upright",
+        ),
+        (
             "objects form a mapping keyed by name",
             Box::new(|m| m.objects.push(m.objects[0].clone())),
             "objects: 'row.upper' comes twice",

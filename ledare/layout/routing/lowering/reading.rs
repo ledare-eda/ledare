@@ -88,7 +88,9 @@ impl From<tech::Error> for Error {
 /// objects; what is drawn before the routing; the segments that widths
 /// size and why each shape is as wide as it is; the straight runs and the
 /// landings' tracks; the vias whose pads a segment or a track joins; the
-/// rails' pins; the segments that meet each point, by its alias; the pins
+/// rails' pins, a tap row's rail's and a row of cells' rail pins', and of
+/// those the pins of the rails that stand upright (`Rows::rails`); the
+/// segments that meet each point, by its alias; the pins
 /// whose native metal meets its layer's area, each with its layer; the
 /// spacings for `finish`; the spaces that they ask; and the block's
 /// `no_end_pads` statements, which release the room of the end pads.
@@ -115,6 +117,7 @@ pub struct Read<'a> {
     pub tracks: Ordered<String, Track>,
     pub joined: Ordered<Pair, BTreeSet<String>>,
     pub rails: BTreeSet<String>,
+    pub upright: BTreeSet<String>,
     pub incident: Ordered<String, Vec<Segment>>,
     pub native_area: BTreeSet<(String, String)>,
     pub kept: Vec<Spaced>,
@@ -202,18 +205,25 @@ pub fn read<'a>(
     let tracks = graph_rows::tracks(&landings, &runs, &alias).map_err(Error::Layout)?;
     let joined = graph_rows::joined(&nodes, &graph.segments, &tracks);
     let native = request.placed.native_rows.as_ref();
-    let rail_names: BTreeSet<&str> = native
+    // A tap row's rail and a row of cells' rail pin alike, each source with
+    // whether it stands upright.
+    let rail_names: HashMap<&str, bool> = native
         .iter()
-        .flat_map(|n| &n.rows)
-        .filter_map(|r| r.rail.as_ref().map(|c| c.name.as_str()))
+        .flat_map(|n| n.rails())
+        .map(|(c, upright)| (c.name.as_str(), upright))
         .collect();
-    let rails = nodes
-        .iter()
-        .filter_map(|(name, n)| match &n.kind {
-            Some(Kind::Pin(pin)) if rail_names.contains(pin.source.as_str()) => Some(name.clone()),
-            _ => None,
-        })
-        .collect();
+    let mut rails = BTreeSet::new();
+    let mut upright = BTreeSet::new();
+    for (name, n) in nodes.iter() {
+        if let Some(Kind::Pin(pin)) = &n.kind
+            && let Some(&up) = rail_names.get(pin.source.as_str())
+        {
+            rails.insert(name.clone());
+            if up {
+                upright.insert(name.clone());
+            }
+        }
+    }
     // The segments that meet each point, by its alias, in the graph's
     // order.
     let mut incident: Ordered<String, Vec<Segment>> = Ordered::new();
@@ -234,14 +244,15 @@ pub fn read<'a>(
     if !graph.widths.is_empty()
         && let Some(native) = native
     {
-        // How tall each rail is, which a conflict between wide wires and a
-        // rail says, as the rail's height is native placement's.
-        for r in &native.rows {
-            if let Some(rail) = &r.rail {
-                let rect = &rail.shape.rect;
-                let tall = i128::from(rect.y1) - i128::from(rect.y0);
-                widened_by.insert(rail.obstacle(), format!("{} um tall", um(tall)));
-            }
+        // How far across its length each rail is, how tall where it lies
+        // across, how wide where it stands upright, which a conflict between
+        // wide wires and a rail says, as the rail's size is native
+        // placement's, or the child cell's.
+        for (rail, up) in native.rails() {
+            let rect = &rail.shape.rect;
+            let word = if up { "wide" } else { "tall" };
+            let across = lowered_rows::across(rect, up);
+            widened_by.insert(rail.obstacle(), format!("{} um {word}", um(across)));
         }
     }
     let kept = spacings::check_spacings(
@@ -303,6 +314,7 @@ pub fn read<'a>(
         tracks,
         joined,
         rails,
+        upright,
         incident,
         native_area,
         kept,

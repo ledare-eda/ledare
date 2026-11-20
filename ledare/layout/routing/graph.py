@@ -75,12 +75,14 @@ class Segment:
     direction: Direction
     # Across the segment, in nm; 0 for its layer's least width.
     width: int = 0
-    # Whether the segment continues the tap row's rail of the pin at its
-    # start, along it, beyond the rail's end on its side: the pin stands
-    # there, in the rail's middle, and the segment is as tall as the rail,
-    # so that what else touches the rail joins it through the rail's metal
-    # (a rail taken on to the cell's edge); or goes on, the same way, from
-    # the end of a segment that does, past a via there.
+    # Whether the segment continues the rail of the pin at its start, a tap
+    # row's rail or a row of cells' rail pin, along it, beyond the rail's end
+    # on its side, left or right, or up or down where a cell's rail pin
+    # stands upright after a quarter turn: the pin stands there, in the
+    # rail's middle across, and the segment is as wide as the rail is
+    # across, so that what else touches the rail joins it through the
+    # rail's metal (a rail taken on to the cell's edge); or goes on, the
+    # same way, from the end of a segment that does, past a via there.
     continues: bool = False
 
     @property

@@ -117,28 +117,35 @@ gate's end cap, where room allows; `least_enclosures(...)` and
 shapes at Ledare's relaxed space too, in its orders and its proof;
 `least_spaces(...)` lets the pairs it covers stand at the least. A PDK without
 G13's descriptor figure draws its old widths. A segment marked `continues`
-continues a tap row's rail, whose pin its start is, beyond the rail's end and
-along it, left or right, as a picture takes a rail on to the cell's edge. The
-lowering puts the pin at the rail's end on the wire's side, in its middle, and
-draws the wire as tall as the rail; what else touches the rail joins the wire
-through it, without a separation of its own. A segment marked so may also start
-where one that continues the rail ends, at a via there, and go on the same way:
-the rail taken on past a landing, to another or to the cell's edge. It refuses
-the mark on another terminal, across the rail, back the other way or on another
-layer. Nothing but the mark makes a wire continue a rail, whatever its width. A
-via at a pin of a rail, whose pad on the rail's layer the pin's window holds
-within the rail, or at the end of a wire that continues one, whose metal covers
-that pad, needs no space on that layer from what else of its net touches the
-rail: the pad is the rail's metal, so a landing may stand anywhere along the
-rail, between the straps that join the row's contacts to it or over one. An
-export with `run` makes the pin the whole straight run that the wire is in, as
-the lowering draws it: a strap from the bottom edge to the top through vias is
-one pin, not one per wire (the inverter's supplies are straps). An exported wire
-that a boundary ends at the edge where the schematic joins its port stands where
-the block's parameters state the port's pin (`layout.pins_at`): the lowering
-puts the boundary there, in its own solve, and a place that the other relations
-can't meet makes it infeasible. No other coordinate is stated rather than
-solved.
+continues a rail, whose pin its start is, beyond the rail's end and along it, as
+a picture takes a rail on to the cell's edge: a tap row's rail, left or right,
+or a row of cells' rail pin, a cell's pin that spans its cell edge to edge,
+which lies across as a tap row's rail does, or, where its contact says so
+(`upright`), as the placement sets it after a quarter turn, stands upright and
+is continued up or down. The lowering puts the pin at the rail's end on the
+wire's side, in its middle across, half the wire's width within that end, or
+within the other end on a rail shorter than it is across, and draws the wire as
+wide as the rail is across, a tap row's rail's height, an upright pin's width;
+what else touches the rail joins the wire through it, without a separation of
+its own. A pin of a rail must be the rail's metal, and a rail under half as long
+as it is across is refused, as the wire would start past it. A segment marked so
+may also start where one that continues the rail ends, at a via there, and go on
+the same way: the rail taken on past a landing, to another or to the cell's
+edge. It refuses the mark on another terminal, across the rail, back the other
+way or on another layer. Nothing but the mark makes a wire continue a rail,
+whatever its width. A via at a pin of a rail, whose pad on the rail's layer the
+pin's window holds within the rail, or at the end of a wire that continues one,
+whose metal covers that pad, needs no space on that layer from what else of its
+net touches the rail: the pad is the rail's metal, so a landing may stand
+anywhere along the rail, between the straps that join the row's contacts to it
+or over one. An export with `run` makes the pin the whole straight run that the
+wire is in, as the lowering draws it: a strap from the bottom edge to the top
+through vias is one pin, not one per wire (the inverter's supplies are straps).
+An exported wire that a boundary ends at the edge where the schematic joins its
+port stands where the block's parameters state the port's pin
+(`layout.pins_at`): the lowering puts the boundary there, in its own solve, and
+a place that the other relations can't meet makes it infeasible. No other
+coordinate is stated rather than solved.
 
 A reaching junction is the end of one wire at nothing, which only its
 counterparts under a correspondence hold. Lowering leaves that wire out of the
@@ -614,33 +621,40 @@ leaves out. Where segments of a stated width meet at a via, each cut of the via
 between two layers whose segments there all have stated widths, or whose only
 metal is the via's own pad on a layer that the width sizes, is the largest array
 of cuts whose pads fit in the square of the narrowest of them (`primitives.via`
-with `regions`), less the enclosures; a tap row's rail that the via lands on, or
-the track that a landing stands on, bounds it across. An array as long both ways
-as a cut's `array_cuts` keeps its cuts the cut's `array_space_nm` apart
-(GF180MCU's V\*.2b, 0.36 um in a 4 x 4 array or more). Where the cuts of several
-vias, together, would be such an array under its space, as the PDK's decks read
-cuts within a reach of each other (`array_reach_nm`, 0.40 um on gf180mcuD) as
-one, from an extent (`array_extent_nm`), as two landings' arrays on neighbouring
-rails or four small landings in a square, the lowering keeps them apart, the
-vias that can make one selected in the lowering's discovery problem, and so it
-keeps a via apart from the cuts drawn before the routing, a child's or an
-earlier lowering's, that it could make one with; a field or a stagger of single
-cuts is outside the rule, and the lowering refuses any drawn array under its
-space that the rule didn't hold, naming its vias (decisions/routing.md, "Where
-the lowering's cuts make a cluster that the PDK's decks would read as an array
-..."). A via that a segment of its layer's least width meets there, such as a
-contact's escape, has no array at that layer: the rows' metal sets it, as many
-cuts as fit within it and the segment that the via joins (see
-[The graph's things](#the-graphs-things)). Nor has a cut to a metal that
-`layers=` leaves out, the via's own pad there one cut's, as the net stays narrow
-there. A via that no segment of a stated width meets has no array, as before
-widths, so a width changes no other via.
+with `regions`), less the enclosures; a rail that the via lands on, a tap row's
+or a cell's rail pin, holds it within its metal both ways, across it and along
+it, as a short pin needs, and the track that a landing stands on bounds it
+across. An array as long both ways as a cut's `array_cuts` keeps its cuts the
+cut's `array_space_nm` apart (GF180MCU's V\*.2b, 0.36 um in a 4 x 4 array or
+more). Where the cuts of several vias, together, would be such an array under
+its space, as the PDK's decks read cuts within a reach of each other
+(`array_reach_nm`, 0.40 um on gf180mcuD) as one, from an extent
+(`array_extent_nm`), as two landings' arrays on neighbouring rails or four small
+landings in a square, the lowering keeps them apart, the vias that can make one
+selected in the lowering's discovery problem, and so it keeps a via apart from
+the cuts drawn before the routing, a child's or an earlier lowering's, that it
+could make one with; a field or a stagger of single cuts is outside the rule,
+and the lowering refuses any drawn array under its space that the rule didn't
+hold, naming its vias (decisions/routing.md, "Where the lowering's cuts make a
+cluster that the PDK's decks would read as an array ..."). A via that a segment
+of its layer's least width meets there, such as a contact's escape, has no array
+at that layer: the rows' metal sets it, as many cuts as fit within it and the
+segment that the via joins (see [The graph's things](#the-graphs-things)). Nor
+has a cut to a metal that `layers=` leaves out, the via's own pad there one
+cut's, as the net stays narrow there. A via that no segment of a stated width
+meets has no array, as before widths, so a width changes no other via.
 
 The metric solve is unchanged: a width is a fixed size of its segments'
 footprints, which the orders and the separation proof keep apart as any other.
 An order keeps the layer's wide-metal space from a segment at least the layer's
 wide width (`LayoutRules`' `wide_width_nm`, 3.005 um on sky130A, 10.005 um on
-gf180mcuD), as its length is free, and the proof measures the shapes as drawn.
+gf180mcuD), as its length is free, from another shape of its layer and from an
+object that stands for that layer, alone, as a child's shape on a layer that the
+child leaves open does, or among others, as a row's bound does; an object keeps
+its own space (`Object.spaces`), a child's shape the wide metal's where it is
+wide, and a row of cells' bound, on each metal that its cells fill, the largest
+space any rule asks of that layer, as at a seam between two cells, less its
+metal's inset from the bound's edge; and the proof measures the shapes as drawn.
 Where the wider wires need more room between native rows, the lowering's solve
 widens the gaps that are `auto` or `at_least` as far as they need, and `lower`
 places the rows again there, as for any construction; where a gap is pinned, or
@@ -650,7 +664,9 @@ the widths make of their items: a segment's width
 (`at the end of a wire 1.5 um wide by ...`) or its arrays' pads
 (`its cuts arrays, its pads up to 1.5 um across by ...`), and, where widths are
 stated, how tall a rail is (`native.mid.rail 0.33 um tall`, and a landing's pin
-window `in a rail 0.33 um tall`), as a rail's height is native placement's.
+window `in a rail 0.33 um tall`), as a rail's height is native placement's, or
+how wide a cell's rail pin that stands upright is (`0.34 um wide`), as its width
+is the child's.
 
 The lowering refuses a width without a unique name, of no net, of a net that
 nothing in the graph, its pins or what is drawn before it has, of a net that

@@ -6,6 +6,7 @@
 //! track.
 
 use circuit_rust_proto::ledare::{Netlist, module};
+use geometry::Rect;
 
 #[path = "graph_testing.rs"]
 mod graph_testing;
@@ -247,6 +248,60 @@ fn stated_widths_fill_only_the_cut_layers_whose_wires_are_sized() {
 }
 
 #[test]
+fn a_short_rail_pins_array_fits_the_pin_both_ways() {
+    // A cell's rail pin on gf180mcuD's m1, 500 nm by 1000 about the via's
+    // point, upright and lying, under a stated 1.6 um m2 wire: the region
+    // is held within the pin both ways, 500 across it and 1000 along it,
+    // not as long as the wire is wide, where three via1 cuts, 1.3 um
+    // before their enclosure, would stand past the pin. So it has two cuts
+    // along the pin's length, 260 nm square and 260 apart, and its m1 pad
+    // stays within the pin.
+    let tech = tech("gf180mcuD");
+    let v = via("v", "m1", "m2", Some("rail"), None);
+    let meeting = [segment("w", "m2", "v", "j", 1600)];
+    let stated: BTreeSet<String> = ["w".into()].into();
+    let rails: BTreeSet<String> = ["rail".into()].into();
+    for (pin, region) in [
+        (Rect::new(-250, -500, 250, 500), (-250, -500, 250, 500)),
+        (Rect::new(-500, -250, 500, 250), (-500, -250, 500, 250)),
+    ] {
+        let mut terminals = Ordered::new();
+        terminals.insert("rail".into(), Shape::new("m1", pin, "a"));
+        let regions = arrays(
+            &tech,
+            &v,
+            &meeting,
+            &stated,
+            &BTreeSet::new(),
+            &terminals,
+            &rails,
+            &Ordered::new(),
+            &[],
+            None,
+        )
+        .expect("rail window");
+        let found: Vec<(&str, Edges)> = regions
+            .iter()
+            .map(|(k, r)| (k.as_str(), (r.x0, r.y0, r.x1, r.y1)))
+            .collect();
+        assert_eq!(found, vec![("via1", region)], "{pin:?}");
+        let out = draw_arrays(&tech, "m2", &regions, vec![], vec!["m1".into()]);
+        let cuts: Vec<Rect> = out
+            .iter()
+            .filter(|s| s.layer == "via1")
+            .map(|s| s.rect)
+            .collect();
+        assert_eq!(cuts.len(), 2, "{pin:?}: {cuts:?}");
+        for cut in &cuts {
+            assert_eq!((cut.width(), cut.height()), (260, 260));
+        }
+        for pad in out.iter().filter(|s| s.layer == "m1") {
+            assert!(pin.contains(&pad.rect), "{pin:?}: {:?}", pad.rect);
+        }
+    }
+}
+
+#[test]
 fn a_matched_rail_array_preserves_capacity_and_fits_the_rail_height() {
     let tech = tech("gf180mcuD");
     let v = via("v", "m1", "m2", Some("rail"), None);
@@ -299,6 +354,31 @@ fn a_matched_rail_array_preserves_capacity_and_fits_the_rail_height() {
             .map(|(k, r)| (k.as_str(), (r.x0, r.y0, r.x1, r.y1)))
             .collect();
         assert_eq!(found, vec![("via1", region)], "{height} {matched}");
+        // The rail turned a quarter, upright, as a cell's rail pin after a
+        // quarter turn: held across it in x, the region's x and y swapped.
+        let mut turned = Ordered::new();
+        turned.insert(
+            "rail".into(),
+            Shape::new("m1", Rect::new(-height / 2, -5000, height / 2, 5000), "a"),
+        );
+        let regions_turned = arrays(
+            &tech,
+            &v,
+            &meeting,
+            &stated,
+            &BTreeSet::new(),
+            &turned,
+            &rails,
+            &Ordered::new(),
+            &[],
+            Some(&around),
+        )
+        .expect("rail window");
+        let swapped: Vec<(&str, Edges)> = regions_turned
+            .iter()
+            .map(|(k, r)| (k.as_str(), (r.y0, r.x0, r.y1, r.x1)))
+            .collect();
+        assert_eq!(swapped, vec![("via1", region)], "{height} {matched}");
         let out = draw_arrays(&tech, "m2", &regions, around, vec!["m1".into()]);
         // The ordinary 900 nm region has 60 nm inset. A matched figure
         // adds 2*(120-60), giving 1020; its 120 nm inset leaves the same
@@ -404,7 +484,10 @@ fn wide_wire_array_regions_keep_margins_past_64_bits() {
     // a 9e18 enclosure adds 9e18-85. Thus their half spans are H+15
     // and H+9e18-85. Halving W before adding only one excess catches
     // both an overflowing W+2*excess and doubling the excess.
-    // At via1 the native rail clips y to [-60,60]; without a rail its
+    // At via1 the native rail clips y to [-60,60], and x to its length,
+    // from i64::MIN to i64::MAX, 2^64-1, which H+15 either side stays
+    // within and H+9e18-85 passes, so that region stands from -2^63 to
+    // 2^63-1, the rail's half rounded down either way; without a rail its
     // pin blocks that region. Via2 has no terminal or excess: [-H,H]^2.
     let tech = tech("sky130A");
     let v = via("v", "m1", "m3", Some("pa"), None);
@@ -416,7 +499,7 @@ fn wide_wire_array_regions_keep_margins_past_64_bits() {
     let mut terminals = Ordered::new();
     terminals.insert(
         "pa".to_string(),
-        Shape::new("m1", Rect::new(-200, -60, 200, 60), "a"),
+        Shape::new("m1", Rect::new(i64::MIN, -60, i64::MAX, 60), "a"),
     );
     let names =
         |items: &[&str]| -> BTreeSet<String> { items.iter().map(|n| n.to_string()).collect() };
@@ -433,13 +516,13 @@ fn wide_wire_array_regions_keep_margins_past_64_bits() {
         ],
     )];
     let half = i128::from(wide) / 2;
-    let past = half + 9_000_000_000_000_000_000 - 85;
+    let (low, high) = (i128::from(i64::MIN), i128::from(i64::MAX));
     for (rails, figure, expected) in [
         (
             vec!["pa"],
             Some(&vast),
             vec![
-                ("via1", (-past, -60, past, 60)),
+                ("via1", (low, -60, high, 60)),
                 ("via2", (-half, -half, half, half)),
             ],
         ),

@@ -1471,6 +1471,7 @@ mod _placement {
                     kind: "sd",
                     up: None,
                     matched: false,
+                    upright: false,
                 }))
             }
         }

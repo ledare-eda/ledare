@@ -410,7 +410,7 @@ def rows_of(native: NativeRows) -> Rows:
     the caller may change, stay behind)."""
 
     def contact(c: NativeContact) -> Contact:
-        return Contact(c.name, c.shape, c.region, c.kind, c.up, c.matched)
+        return Contact(c.name, c.shape, c.region, c.kind, c.up, c.matched, c.upright)
 
     return Rows(
         rows=tuple(

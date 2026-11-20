@@ -243,6 +243,13 @@ fn row_of(m: &view::Row, field: &str) -> Result<Row, String> {
         Some(rail) => Some(contact_of(rail, &format!("{field}.rail"))?),
         None => None,
     };
+    // A tap row's rail lies across its row, whatever a contact may say.
+    if let Some(rail) = rail.as_ref().filter(|r| r.upright) {
+        return Err(format!(
+            "contact {}: a tap row's rail lies across its row, so it doesn't stand upright",
+            repr(&rail.name)
+        ));
+    }
     let contacts = m
         .contacts
         .iter()
@@ -275,6 +282,12 @@ fn contact_of(m: &view::Contact, field: &str) -> Result<Contact, String> {
             ));
         }
     };
+    if m.upright && kind != Kind::Rail {
+        return Err(format!(
+            "contact {}: it stands upright, but is no rail",
+            repr(&m.name)
+        ));
+    }
     Ok(Contact {
         name: m.name.clone(),
         shape: shape_of_message(&m.shape, &format!("{field}.shape"))?,
@@ -282,6 +295,7 @@ fn contact_of(m: &view::Contact, field: &str) -> Result<Contact, String> {
         kind,
         up: m.up,
         matched: m.matched,
+        upright: m.upright,
     })
 }
 

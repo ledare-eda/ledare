@@ -1,0 +1,159 @@
+# proto-file: ledare/layout/rows/placed.proto
+# proto-message: ledare.rows.Rows
+#
+# A row of cells as the rows' placement gives it to the lowering
+# (rows/native.rs's `instance_row`), written by hand: two cells 4 um square
+# side by side, X1 as drawn and X2 turned a quarter, counterclockwise. Each
+# has a vss pin on m1 that spans it edge to edge, a rail, 0.34 um across:
+# X1's along its bottom, left to right, and X2's, turned, along its right
+# edge, bottom to top, which its contact says (`upright`), as the placement
+# knows from the turn; and a pin `a` on m2, a terminal. Each leaves m3 open,
+# and has a shape there, an object of its layer with its own space: X1's
+# 0.3 um wide at m3's space, X2's 3.2 um wide, past m3's wide width on
+# sky130A, at the wide metal's. The row's bound stands for the layers that
+# the cells fill. The lowering's tests continue the rails to the cell's
+# edges (proofs_tests.rs, graph_rows_relations_tests.rs, passes_tests.rs).
+
+rows {
+  name: "cells"
+  envelope { x0: -5000 y0: 0 x1: 5000 y1: 4000 }
+  contacts {
+    name: "cells.X1.a"
+    shape {
+      layer: "m2"
+      net: "a"
+      rect { x0: -3200 y0: 2000 x1: -2800 y1: 2400 }
+    }
+    region { x0: -3200 y0: 2000 x1: -2800 y1: 2400 }
+    kind: TERMINAL
+  }
+  contacts {
+    name: "cells.X1.vss"
+    shape {
+      layer: "m1"
+      net: "vss"
+      rect { x0: -5000 y0: 0 x1: -1000 y1: 340 }
+    }
+    region { x0: -5000 y0: 0 x1: -1000 y1: 340 }
+    kind: RAIL
+  }
+  contacts {
+    name: "cells.X2.a"
+    shape {
+      layer: "m2"
+      net: "a"
+      rect { x0: 2800 y0: 1000 x1: 3200 y1: 1400 }
+    }
+    region { x0: 2800 y0: 1000 x1: 3200 y1: 1400 }
+    kind: TERMINAL
+  }
+  contacts {
+    name: "cells.X2.vss"
+    shape {
+      layer: "m1"
+      net: "vss"
+      rect { x0: 4660 y0: 0 x1: 5000 y1: 4000 }
+    }
+    region { x0: 4660 y0: 0 x1: 5000 y1: 4000 }
+    kind: RAIL
+    upright: true
+  }
+}
+pins {
+  name: "cells.X1.a"
+  shape {
+    layer: "m2"
+    net: "a"
+    rect { x0: -3200 y0: 2000 x1: -2800 y1: 2400 }
+  }
+}
+pins {
+  name: "cells.X1.vss"
+  shape {
+    layer: "m1"
+    net: "vss"
+    rect { x0: -5000 y0: 0 x1: -1000 y1: 340 }
+  }
+}
+pins {
+  name: "cells.X2.a"
+  shape {
+    layer: "m2"
+    net: "a"
+    rect { x0: 2800 y0: 1000 x1: 3200 y1: 1400 }
+  }
+}
+pins {
+  name: "cells.X2.vss"
+  shape {
+    layer: "m1"
+    net: "vss"
+    rect { x0: 4660 y0: 0 x1: 5000 y1: 4000 }
+  }
+}
+objects {
+  name: "native.cells.X1.a"
+  rect { x0: -3200 y0: 2000 x1: -2800 y1: 2400 }
+  row: "cells"
+  role: SUPPORT
+  net: "a"
+}
+objects {
+  name: "native.cells.X1.vss"
+  rect { x0: -5000 y0: 0 x1: -1000 y1: 340 }
+  row: "cells"
+  role: SUPPORT
+  net: "vss"
+}
+objects {
+  name: "native.cells.X2.a"
+  rect { x0: 2800 y0: 1000 x1: 3200 y1: 1400 }
+  row: "cells"
+  role: SUPPORT
+  net: "a"
+}
+objects {
+  name: "native.cells.X2.vss"
+  rect { x0: 4660 y0: 0 x1: 5000 y1: 4000 }
+  row: "cells"
+  role: SUPPORT
+  net: "vss"
+}
+objects {
+  name: "row.cells"
+  rect { x0: -5000 y0: 0 x1: 5000 y1: 4000 }
+  layers: "m1"
+  layers: "m2"
+  layers: "via1"
+  row: "cells"
+  role: BOUND
+}
+objects {
+  name: "metal.cells.X1.0"
+  rect { x0: -4500 y0: 3000 x1: -4200 y1: 3600 }
+  layers: "m3"
+  spaces { layer: "m3" nm: 300 }
+  row: "cells"
+  role: METAL
+  net: "X1/n"
+}
+objects {
+  name: "metal.cells.X2.0"
+  rect { x0: 1200 y0: 400 x1: 4400 y1: 3600 }
+  layers: "m3"
+  spaces { layer: "m3" nm: 400 }
+  row: "cells"
+  role: METAL
+  net: "X2/n"
+}
+anchors { name: "cells.X1.a" row: "cells" }
+anchors { name: "native.cells.X1.a" row: "cells" }
+anchors { name: "cells.X1.vss" row: "cells" }
+anchors { name: "native.cells.X1.vss" row: "cells" }
+anchors { name: "cells.X2.a" row: "cells" }
+anchors { name: "native.cells.X2.a" row: "cells" }
+anchors { name: "cells.X2.vss" row: "cells" }
+anchors { name: "native.cells.X2.vss" row: "cells" }
+anchors { name: "row.cells" row: "cells" }
+anchors { name: "metal.cells.X1.0" row: "cells" }
+anchors { name: "metal.cells.X2.0" row: "cells" }

@@ -317,6 +317,8 @@ class NativeContact:
     device's strap, head or terminal, where the PDK holds a matched
     device's cuts (`mos.Terminal.matched`), whose first via above it the
     lowering encloses by the PDK's figure (`Tech.matched_enclosure`).
+    An ``upright`` contact is a rail that runs bottom to top, a cell's rail
+    pin after a quarter turn, as its cell's transform says.
     """
 
     name: str
@@ -325,6 +327,7 @@ class NativeContact:
     kind: Literal["gate", "sd", "rail", "terminal"]
     up: bool | None
     matched: bool = False
+    upright: bool = False
 
     @property
     def obstacle(self) -> str:
@@ -963,6 +966,7 @@ def _view(
             _KINDS[c.kind],
             c.up if c.HasField("up") else None,
             c.matched,
+            c.upright,
         )
 
     def groups(found: Sequence[placement_pb2.PlannedGroup]) -> list[mos.Group]:

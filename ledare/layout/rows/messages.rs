@@ -606,6 +606,7 @@ fn contact_view(c: &native::Contact) -> view::Contact {
         }),
         up: c.up,
         matched: c.matched,
+        upright: c.upright,
         ..Default::default()
     }
 }

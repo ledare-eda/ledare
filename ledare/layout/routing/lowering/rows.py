@@ -71,8 +71,9 @@ class Contact:
     its name; its metal's shape, a transistor contact's fixed-x window, a
     tap's whole rail or a passive device's terminal's metal; its region; its
     kind; its native escape's direction, None for a tap's rail and a
-    terminal; and whether its metal is a matched device's, whose first via
-    the lowering encloses by the PDK's figure."""
+    terminal; whether its metal is a matched device's, whose first via
+    the lowering encloses by the PDK's figure; and whether it is a rail that
+    runs bottom to top, a cell's rail pin after a quarter turn."""
 
     name: str
     shape: Shape
@@ -80,6 +81,7 @@ class Contact:
     kind: Literal["gate", "sd", "rail", "terminal"]
     up: bool | None
     matched: bool = False
+    upright: bool = False
 
     @property
     def obstacle(self) -> str:

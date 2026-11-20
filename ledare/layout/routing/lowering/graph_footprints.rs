@@ -1739,16 +1739,18 @@ fn joins(read: &Read, footprints: &mut [Footprint]) -> Result<(), Error> {
 /// The window that `name`'s pin holds what lands on it in (its rects about
 /// the pin's point, `native`, exact): its terminal shrunk by them, across
 /// the rows from the row's offset, which the pin moves with, across the
-/// frames from its frame's; with `centred`, at its middle across a rail,
-/// whose height a conflict says (`rail`). Refused where that middle passes
-/// the 64 bits in which the rules take it, before they take it.
+/// frames from its frame's; `centred` in an axis, at its middle across a
+/// rail in it, y where the rail lies across, x where it stands upright
+/// (`Rows::rails`), whose size across a conflict says (`rail`). Refused
+/// where that middle passes the 64 bits in which the rules take it, before
+/// they take it.
 fn window(
     tech: &Tech,
     held_rows: &RowsHeld,
     name: &str,
     terminal: &Shape,
     native: &[Region],
-    centred: bool,
+    centred: Option<&str>,
     rail: &str,
 ) -> Result<Vec<Wide>, via_rows::Error> {
     let mut out = Vec::new();
@@ -1780,7 +1782,7 @@ fn window(
         ),
     ] {
         let at = i128::from(held_rows.rows_at.get(base).copied().unwrap_or(0));
-        if centred && axis == "y" && low < high {
+        if centred == Some(axis) && low < high {
             // The rules take the middle in 64 bits (`Tech::snap_down`):
             // refused past them, before they take it.
             let middle = floor_div_wide(low + high, 2);
@@ -1858,8 +1860,9 @@ fn windows<S: Solver + Clone>(
         .iter()
         .map(|e| e.segment.clone())
         .collect();
-    // A rail's height where a via of a stated width's arrays lands on it,
-    // as a conflict says, as the rail holds the via's pads.
+    // How far a rail is across its length where a via of a stated width's
+    // arrays lands on it, how tall or how wide, as a conflict says, as the
+    // rail holds the via's pads.
     let mut held: HashMap<String, String> = HashMap::new();
     for n in &read.graph.nodes {
         let Some(Kind::Via(via)) = &n.kind else {
@@ -1872,8 +1875,10 @@ fn windows<S: Solver + Clone>(
             let Some(terminal) = terminals.get(at.as_str()) else {
                 continue;
             };
-            let height = i128::from(terminal.rect.y1) - i128::from(terminal.rect.y0);
-            held.insert(at.clone(), format!(", in a rail {} um tall", um(height)));
+            let up = read.upright.contains(at);
+            let word = if up { "wide" } else { "tall" };
+            let across = lowered_rows::across(&terminal.rect, up);
+            held.insert(at.clone(), format!(", in a rail {} um {word}", um(across)));
         }
     }
     let window_of =
@@ -1903,6 +1908,13 @@ fn windows<S: Solver + Clone>(
                     && !via_choices::axes_of(&choice.options[k], cuts).is_empty();
             }
             let rail = held.get(name).map_or("", String::as_str);
+            // Across the rail: in x where it stands upright, else in y.
+            let axis = if read.upright.contains(name) {
+                "x"
+            } else {
+                "y"
+            };
+            let centred = centred.then_some(axis);
             window(tech, held_rows, name, terminal, &native, centred, rail)
         };
     let landings = |name: &str| pad_sets.choices_at(&[name]);
