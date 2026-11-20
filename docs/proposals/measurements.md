@@ -1674,18 +1674,19 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    "A source's waveform in a transient that its bench fixes is its fixture's,
    ..."). It serves as built the inverter's and the buffer's cycles, a pulse
    into their input, and their activities', `delay = period / 4`, of the period
-   that their use's rate gives, and the comparators' clocks. What it leaves to
-   their ports: a piecewise linear waveform, `transient = pwl(...)`, which the
-   folded cascode's and the Miller OTA's settling steps drive their step with in
-   their fixtures (`step_testbench`; their slewing activities' stepping is
-   pulses), the buck stage's gates and the comparators' activities' inputs, and
-   which needs a list of pairs of expressions, of which the format has no form
-   yet, and validate.py's check of its times; and a fixture that drives its
-   input through copies of its block's first stage, as the logic blocks'
-   activities do, `driver(...)`, built at the inverter's port (below).
-   EnergyPerCycle, the energy that a window of a transient takes from a supply,
-   its source's charge into the circuit times the supply's voltage, plans the
-   transient that its parameters state, its window within it
+   that their use's rate gives, the buck stage's gates, two pulses apart, which
+   its bench's formulas time from its requirements, and the comparators' clocks.
+   What it leaves to their ports: a piecewise linear waveform,
+   `transient = pwl(...)`, which the folded cascode's and the Miller OTA's
+   settling steps drive their step with in their fixtures (`step_testbench`;
+   their slewing activities' stepping is pulses) and the comparators'
+   activities' inputs, and which needs a list of pairs of expressions, of which
+   the format has no form yet, and validate.py's check of its times; and a
+   fixture that drives its input through copies of its block's first stage, as
+   the logic blocks' activities do, `driver(...)`, built at the inverter's port
+   (below). EnergyPerCycle, the energy that a window of a transient takes from a
+   supply, its source's charge into the circuit times the supply's voltage,
+   plans the transient that its parameters state, its window within it
    ([decisions/specs.md](../decisions/specs.md#measurement-types),
    "EnergyPerCycle is the energy that a window of a fixture's transient takes
    from a supply, ..."). It serves the inverter and the buffer as built, of
@@ -1865,6 +1866,30 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    names none
    ([decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs),
    "A logic block's driver is an element of its fixture, ...").
+
+   Ported: the buck stage, its bench and spec as data, compared check by check
+   with its Python's before the switch, all 4 checks, on both PDKs before layout
+   and after it, every record the Python's, none moved, each check's requests
+   the Python check's. Its drops are an OperatingPoint of lx with each switch
+   on, its gates both at 0 V or both at the supply, each drop an expression of
+   it, `condition().vdd - high.voltages["lx"]` and `-low.voltages["lx"]`, whose
+   budgets hold a supply's wiring, `holds = "SUPPLY_WIRING"`; its gates are
+   pulses, which its bench's formulas time from its requirements as its Python's
+   `timing` timed them; and its switching is its own type, ConverterPeriod
+   (blocks/buck_stage/converter_period.py), the transient of `periods` periods
+   of the converter around the stage and its last, read as its Python bench read
+   it, the same operations in their order. Its activity is the converter
+   switching, 12 periods at steps of an edge. The format lacked nothing for it.
+   Its Python's `timing` refused a duty cycle and a dead time that leave the low
+   side's gate no more than an edge, whose pulse's width, `low - edge`, the
+   runner refuses as it isn't more than 0, where it builds the fixture, as it
+   refuses every pulse's times that ngspice would replace, built for this port
+   ([decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs),
+   "A source's waveform in a transient that its bench fixes is its fixture's,
+   ..."). At the switch its reports and tables were the same bytes, and no
+   solver action reran; the messages that only its Python read, `Converter` and
+   `Switching`, went with it, and the docs' examples of a Python bench and spec,
+   which were its, are the double tail's and the CDAC's.
 
    A port is two MRs, the data files and then the switch, each keeping every
    report's figures or naming each that it moves:

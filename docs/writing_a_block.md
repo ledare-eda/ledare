@@ -380,36 +380,42 @@ configuration fixes. The framework executes the instructions before a spec's
 tests receive their results:
 
 ```python
-class BuckStageBench(Bench):
-    def conducting_testbench(self, high_side: bool) -> Block:
-        gate = 0.0 if high_side else self.condition.vdd
-        netlist = self._netlist(parts.vsource(gate), parts.vsource(gate))
-        netlist.add("LOAD", parts.isource(self.converter.load_current_a), p="lx", n=GROUND)
+class CdacBench(Bench):
+    def testbench(self, plates: tuple[str, ...]) -> Block:
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        nets = {pin: GROUND if pin == "vss" else pin for pin in self.dut.pins}
+        netlist.place("DUT", self.dut, nets)
+        netlist.add("VTOP", parts.vsource(0, ac=1), p="top", n=GROUND)
+        for net in plates:
+            netlist.add(f"V{net.upper()}", parts.vsource(0), p=net, n=GROUND)
         return netlist.build("testbench", [ground(GROUND)])
 
-    def _prepare_drop(self, high_side: bool, supply: float) -> Simulation:
+    def _prepare_weights(self, plates: tuple[str, ...]) -> Simulation:
         return Simulation(
-            bench=self.conducting_testbench(high_side),
+            bench=self.testbench(plates),
             condition=self.condition,
-            analyses=(Op(),),
+            analyses=[Ac(_FREQUENCY_HZ, _FREQUENCY_HZ, 1)],
         )
 
-    @measurement(prepare=_prepare_drop, result=dimension("V"))
-    def _drop(
-        self: object, data: MeasurementData, high_side: bool, supply: float
-    ) -> Quantity:
-        lx = data.sessions[0][0].scalar_v("lx")
-        return Quantity(value=supply - lx if high_side else -lx, unit="V")
+    @measurement(prepare=_prepare_weights, result=Weights)
+    def _weights(
+        self: object, data: MeasurementData, plates: tuple[str, ...]
+    ) -> Weights:
+        (result,) = data.sessions[0]
+        ...
 
-    def drop(self, high_side: bool) -> MeasurementCall[BuckStageBench, Quantity]:
-        return BuckStageBench._drop.call(high_side=high_side, supply=self.condition.vdd)
+    def weights(self) -> MeasurementCall[CdacBench, Weights]:
+        plates = tuple(pin for pin in self.dut.pins if pin not in ("top", "vss"))
+        return CdacBench._weights.call(plates=plates)
 ```
 
 What a reader needs beside its results is a parameter of its measurement, which
-its preparation takes, and ignores where only the reader reads it. Which switch
-conducts is the spec's choice, which it passes; the supply is the bench's
-condition's, so the measurement is private and its builder, `drop`, binds it,
-and the spec declares `bench.drop(high_side=True)`, never stating the supply.
+its preparation takes, and ignores where only the reader reads it. The bottom
+plates are the bench's DUT's pins, the array's ports but `top` and `vss`, so the
+measurement is private and its builder, `weights`, binds them, and the spec
+declares `bench.weights()`, never stating them; a value that the spec chooses,
+as the double tail's inputs, its call passes,
+`bench.cycles(sequence, common_mode)`.
 
 `result` declares what the reader returns, `dimension("s")` for a `Quantity` of
 a time, or a message class of the block's proto, which each reading of the
@@ -483,25 +489,48 @@ describes: what the block must do, as test methods run at each of their
 conditions, with the requirements' conditions and limits:
 
 ```python
-class BuckStageSpec(
-    Spec[BuckStageParameters, BuckStageRequirements],
-    no_operating_point="a converter's stage switches without pause: ...",
+_DECISION_CONDITIONS = (
+    corners()
+    * temperatures(-40, 125)
+    * supplies(0.9, 1.0, 1.1)
+    * sweep("common_mode", *_COMMON_MODES)
+)
+
+
+class DoubleTailSpec(
+    Spec[DoubleTailParameters, DoubleTailRequirements],
+    no_operating_point="a clocked comparator: no DC state carries its current, ...",
 ):
-    def _bench(self, condition: Condition) -> BuckStageBench:
-        return BuckStageBench(self.dut, condition, converter_of(self.requirements))
-
-    # Its activity, `@activity` on `switching` (below).
-
-    def _high_side_drop(self, condition: Condition) -> BenchUse[BuckStageBench]:
-        bench = self._bench(condition)
-        return use(bench, bench.drop(high_side=True))
-
-    @spec(pvt, drop=_high_side_drop)
-    def test_high_side_drop(self, condition: Condition, drop: Quantity) -> None:
-        expect(drop, "drop").at_least(Quantity(value=0, unit="V"))
-        expect(drop, "drop_budget", holds=SUPPLY_WIRING).at_most(
-            self._drop_budget(condition)
+    def _bench(
+        self, condition: Condition, clkb_delay_s: float = 0.0
+    ) -> DoubleTailBench:
+        required = self.requirements
+        return DoubleTailBench(
+            self.dut,
+            condition,
+            value_in(required.clock_period, "s"),
+            value_in(required.dac_capacitance, "F"),
+            load_farads=value_in(required.load, "F"),
+            clkb_delay_s=clkb_delay_s,
         )
+
+    def _decisions_bench(self, condition: Condition) -> BenchUse[DoubleTailBench]:
+        common_mode = value_in(condition["common_mode"], "1") * condition.vdd
+        sequence = self._inputs(1, -1, -1, 1, 1)
+        bench = self._bench(condition)
+        return use(bench, bench.cycles(sequence, common_mode))
+
+    @spec(_DECISION_CONDITIONS, cycles=_decisions_bench)
+    def test_decisions(self, condition: Condition, cycles: Cycles) -> None:
+        required = self.requirements
+        expect_true(every(map(_decided, cycles.cycles)), "correct_decisions")
+        expect(
+            every(c.decision_time for c in cycles.cycles),
+            "decision_time",
+        ).at_most(required.max_decision_time)
+        ...
+
+    # Its activities, `@activity` on each (below).
 ```
 
 - Conditions combine with `*`: `corners()` (the MOSFETs'), `passive_corners()`
@@ -533,13 +562,15 @@ class BuckStageSpec(
   requirement states dB. A measurement gives its figures as quantities in the
   units that its bench computes them in, `gain` in `V/V`, a fraction in `1`; the
   spec passes them straight to `expect`. A limit that the spec computes is made
-  into one, `Quantity(value=0.95 * condition.vdd, unit="V")`. A range's end
-  beside a requirement's quantity is in the requirement's unit,
-  `Quantity(value=0, unit=required.max_undershoot.unit)`, so that a variant that
-  states the requirement in another unit still holds. `within`'s tolerance is in
-  its target's difference unit (`quantity.difference_unit`: dB about a level, K
-  about `degC`, the target's own unit otherwise), so a target made beside a
-  tolerance that a requirement states is in the unit whose difference that is,
+  into one, `Quantity(value=0.95 * condition.vdd, unit="V")`. A range's end or a
+  target beside a requirement's quantity is in the requirement's unit, as the
+  double tail's systematic offset's target, 0, is,
+  `Quantity(value=0, unit=self.requirements.max_systematic_offset.unit)`, so
+  that a variant that states the requirement in another unit still holds.
+  `within`'s tolerance is in its target's difference unit
+  (`quantity.difference_unit`: dB about a level, K about `degC`, the target's
+  own unit otherwise), so a target made beside a tolerance that a requirement
+  states is in the unit whose difference that is,
   `Quantity(value=0, unit=required.max_offset.unit)` for an offset. `expect`
   refuses a number, a unit string beside the value and any message that isn't a
   quantity, naming what to write instead
@@ -570,7 +601,7 @@ class BuckStageSpec(
   PDK, from its requirement file, and `self.layout_size()` the size of its
   layout (see [What the block costs](#what-the-block-costs)). The spec's class
   names the types of the parameters and the requirements,
-  `Spec[BuckStageParameters, BuckStageRequirements]`, so ty checks every field
+  `Spec[DoubleTailParameters, DoubleTailRequirements]`, so ty checks every field
   that the spec reads.
 
 - Limits, and conditions of the use such as a load, go in the requirements, not
@@ -581,12 +612,12 @@ class BuckStageSpec(
   requirements, and other tests are a spec of their own
   ([decisions/specs.md](decisions/specs.md#a-specs-class)).
 
-- A test names each measurement that it reads, `drop=_high_side_drop`, and
+- A test names each measurement that it reads, `cycles=_decisions_bench`, and
   receives its result as the parameter of that name, which `@spec` checks. The
   declaration runs when the class is defined, before there is a `self`, so a
   measurement that takes a value of the requirements, such as a load, or whose
   call a bench's builder gives, is declared by a bench factory that returns
-  `use(bench, call)`, as `_high_side_drop` does, and one whose call takes
+  `use(bench, call)`, as `_decisions_bench` does, and one whose call takes
   neither by a tuple of the factory and the call,
   `curve=(_bench, Bench.transfer_curve.call())` (see
   [simulations.md](simulations.md#ordinary-specs)).

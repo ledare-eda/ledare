@@ -12,55 +12,75 @@ its port to data ([bench_format.md](bench_format.md)).
 
 A bench factory constructs a configured bench. Refer to the unbound factory
 inside the spec class; `self` does not exist while decorators are evaluated, as
-in the buck stage's spec:
+in the double tail's spec:
 
 ```python
-class BuckStageSpec(
-    Spec[BuckStageParameters, BuckStageRequirements],
+class DoubleTailSpec(
+    Spec[DoubleTailParameters, DoubleTailRequirements],
     no_operating_point=(
-        "a converter's stage switches without pause: its use ... never holds "
-        "either switch on, as a converter in dropout holds its high side"
+        "a clocked comparator: no DC state carries its current, which comes "
+        "from its activity"
     ),
 ):
-    def _bench(self, condition: Condition) -> BuckStageBench:
-        """The stage in the converter that its use's requirements state."""
-        return BuckStageBench(self.dut, condition, converter_of(self.requirements))
+    def _bench(
+        self, condition: Condition, clkb_delay_s: float = 0.0
+    ) -> DoubleTailBench:
+        required = self.requirements
+        return DoubleTailBench(
+            self.dut,
+            condition,
+            value_in(required.clock_period, "s"),
+            value_in(required.dac_capacitance, "F"),
+            load_farads=value_in(required.load, "F"),
+            clkb_delay_s=clkb_delay_s,
+        )
+
+    def _decisions_bench(self, condition: Condition) -> BenchUse[DoubleTailBench]:
+        common_mode = value_in(condition["common_mode"], "1") * condition.vdd
+        sequence = self._inputs(1, -1, -1, 1, 1)
+        bench = self._bench(condition)
+        return use(bench, bench.cycles(sequence, common_mode))
+
+    @spec(_DECISION_CONDITIONS, cycles=_decisions_bench)
+    def test_decisions(self, condition: Condition, cycles: Cycles) -> None:
+        required = self.requirements
+        expect_true(every(map(_decided, cycles.cycles)), "correct_decisions")
+        expect(
+            every(c.decision_time for c in cycles.cycles),
+            "decision_time",
+        ).at_most(required.max_decision_time)
+        ...
+
+    def _activity(
+        self, condition: Condition, sign: int, common_mode: float
+    ) -> Activity:
+        """Clocked without pause at its use's clock, deciding the smallest
+        input, of `sign`, every cycle, at `common_mode` of the supply, its
+        inputs on the DAC's top plates: ..."""
+        bench = self._bench(condition)
+        inputs = self._inputs(*[sign] * _ACTIVITY_PERIODS)
+        return Activity(
+            bench.testbench(inputs, common_mode * condition.vdd),
+            bench.transient(_ACTIVITY_PERIODS),
+            bench.period,
+        )
 
     @activity
-    def switching(self, condition: Condition) -> Activity:
-        """The converter switching at its use's rate, duty cycle and dead
-        time, into its inductor and its load at the load's current."""
-        bench = self._bench(condition)
-        return Activity(
-            bench.converter_testbench(),
-            bench.converter_transient(),
-            period_s(bench.converter),
-        )
-
-    def _high_side_drop(self, condition: Condition) -> BenchUse[BuckStageBench]:
-        """MP's drop, from the condition's supply, which the bench binds."""
-        bench = self._bench(condition)
-        return use(bench, bench.drop(high_side=True))
-
-    @spec(pvt, drop=_high_side_drop)
-    def test_high_side_drop(self, condition: Condition, drop: Quantity) -> None:
-        expect(drop, "drop").at_least(Quantity(value=0, unit="V"))
-        expect(drop, "drop_budget", holds=SUPPLY_WIRING).at_most(
-            self._drop_budget(condition)
-        )
+    def positive_at_half_supply(self, condition: Condition) -> Activity:
+        return self._activity(condition, 1, _INPUT_RANGE[0])
 ```
 
-`bench.drop(high_side=True)` is a typed declaration, not an invocation; the test
-receives what the bench's `_drop` returns, a `Quantity` of a voltage, as its
-parameter `drop`, which `expect` holds to limits, one that it computes from the
-condition. A call whose arguments neither the condition nor the spec gives is
-declared as a tuple of the factory and the call,
+`bench.cycles(sequence, common_mode)` is a typed declaration, not an invocation;
+the test receives what the bench's `_cycles` returns, a `Cycles` of the
+decisions, a cycle each, as its parameter `cycles`, whose figures `expect` holds
+to limits, the requirements' here. A call whose arguments neither the condition
+nor the spec gives is declared as a tuple of the factory and the call,
 `curve=(_bench, Bench.transfer_curve.call())`. The `@activity` method is a hook
-that checks of the layout read, the stage switching as its use drives it, which
-builds its testbench, its transient and the period that it ends with, without
-simulating them; every spec declares its activities or refuses them, and its
-block's DC states, `@operating_point` methods that build a testbench, or refuses
-them, as the buck stage, which its use never holds still, does
+that checks of the layout read, the comparator clocked as its use clocks it,
+which builds its testbench, its transient and the period that it ends with,
+without simulating them; every spec declares its activities or refuses them, and
+its block's DC states, `@operating_point` methods that build a testbench, or
+refuses them, as the double tail, a clocked comparator, does
 (`no_operating_point`); and a block with a differential pair at its inputs marks
 the hooks that hold each input above the other, `steered=`, or refuses with
 `no_steering="why"`, as the double tail marks its activities of a large input of
@@ -68,15 +88,15 @@ either sign, `@activity(steered="inp")` and `@activity(steered="inn")`
 ([writing_a_block.md](writing_a_block.md#spec)).
 
 Each name declares one measurement, so a test that reads several declares a name
-for each, in any order, as a test of both of the buck stage's drops would, each
-name's call made by a factory (below; its spec holds each in a test of its own):
+for each, in any order, as a test of both of the double tail's runs of decisions
+would, at its clocks' nominal timing and with clkb late, each name's call made
+by a factory (below; its spec holds each in a test of its own):
 
 ```python
-@spec(pvt, high=_high_side_drop, low=_low_side_drop)
-def test_drops(self, condition: Condition, high: Quantity, low: Quantity) -> None:
-    budget = self._drop_budget(condition)
-    expect(high, "high_side_drop").at_most(budget)
-    expect(low, "low_side_drop").at_most(budget)
+@spec(_DECISION_CONDITIONS, cycles=_decisions_bench, late=_late_clkb_bench)
+def test_decisions(self, condition: Condition, cycles: Cycles, late: Cycles) -> None:
+    expect_true(every(map(_decided, cycles.cycles)), "correct_decisions")
+    expect_true(every(map(_decided, late.cycles)), "correct_decisions_late_clkb")
 ```
 
 The test's parameters after `condition` must be the declared names, which
@@ -91,8 +111,8 @@ share its simulation, as the pool runs each request once.
 When measurement arguments depend on the condition, the parameters or the
 requirements (a load), or a bench's method gives the call (a call builder,
 below), use a factory returning `BenchUse` of one call instead of evaluating
-them in the decorator, as the double tail's common mode and inputs and the buck
-stage's converter, which its requirements give:
+them in the decorator, as the double tail's common mode and inputs, and the
+CDAC's bottom plates, which its bench's builder binds from its DUT's pins:
 
 ```python
 # DoubleTailSpec's:
@@ -106,12 +126,12 @@ def _late_clkb_bench(self, condition: Condition) -> BenchUse[DoubleTailBench]:
     bench = self._bench(condition, delay)
     return use(bench, bench.cycles(sequence, common_mode))
 
-# BuckStageSpec's:
-def _switching(self, condition: Condition) -> BenchUse[BuckStageBench]:
-    """The converter's last period, from the condition's supply and of
-    the bench's converter, which the bench binds."""
+# CdacSpec's:
+def _weighed(self, condition: Condition) -> BenchUse[CdacBench]:
+    """The bits' weights, of the DUT's bottom plates, which the bench
+    binds."""
     bench = self._bench(condition)
-    return use(bench, bench.switching())
+    return use(bench, bench.weights())
 ```
 
 The results are read before the test runs, so a reader that raises fails the
@@ -131,47 +151,63 @@ and reads them and its measurement's parameters alone: its `self` is an
 `object`, which ty refuses to read anything of:
 
 ```python
-class BuckStageBench(Bench):
-    def conducting_testbench(self, high_side: bool) -> Block:
-        vdd = self.condition.vdd
-        gate = 0.0 if high_side else vdd
-        netlist = self._netlist(parts.vsource(gate), parts.vsource(gate))
-        netlist.add(
-            "LOAD", parts.isource(self.converter.load_current_a), p="lx", n=GROUND
-        )
+class CdacBench(Bench):
+    def testbench(self, plates: tuple[str, ...]) -> Block:
+        """The array whose bottom plates are `plates`, its top plate driven
+        by a source of 0 V and 1 V of AC, each bottom plate held at AC
+        ground by a source of its own, of 0 V."""
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        nets = {pin: GROUND if pin == "vss" else pin for pin in self.dut.pins}
+        netlist.place("DUT", self.dut, nets)
+        netlist.add("VTOP", parts.vsource(0, ac=1), p="top", n=GROUND)
+        for net in plates:
+            netlist.add(f"V{net.upper()}", parts.vsource(0), p=net, n=GROUND)
         return netlist.build("testbench", [ground(GROUND)])
 
-    def _prepare_drop(self, high_side: bool, supply: float) -> Simulation:
+    def _prepare_weights(self, plates: tuple[str, ...]) -> Simulation:
         return Simulation(
-            bench=self.conducting_testbench(high_side),
+            bench=self.testbench(plates),
             condition=self.condition,
-            analyses=(Op(),),
+            analyses=[Ac(_FREQUENCY_HZ, _FREQUENCY_HZ, 1)],
         )
 
-    @measurement(prepare=_prepare_drop, result=dimension("V"))
-    def _drop(
-        self: object, data: MeasurementData, high_side: bool, supply: float
-    ) -> Quantity:
-        lx = data.sessions[0][0].scalar_v("lx")
-        return Quantity(value=supply - lx if high_side else -lx, unit="V")
+    @measurement(prepare=_prepare_weights, result=Weights)
+    def _weights(
+        self: object, data: MeasurementData, plates: tuple[str, ...]
+    ) -> Weights:
+        (result,) = data.sessions[0]
+        omega = 2 * np.pi * _FREQUENCY_HZ
+        top = -complex(np.asarray(result.i("VTOP"))[0])
+        into = {
+            net: complex(np.asarray(result.i(f"V{net.upper()}"))[0]) for net in plates
+        }
+        ...
+        return Weights(
+            bits=bit_weights,
+            dummy=dummy,
+            array=Quantity(value=array, unit="F"),
+            parasitic=Quantity(value=parasitic, unit="F"),
+            gain=Quantity(value=sum(bit_weights) + dummy, unit="V/V"),
+            ...
+        )
 ```
 
 What a reader needs beside its results is a parameter of its measurement, which
 its preparation takes, and ignores where only the reader reads it; what the
 simulation holds, as a sweep's x values, it reads of its data. A parameter that
-the spec chooses, as the switch that conducts, its call passes. One that the
-bench's configuration fixes, as the supply below which the buck stage's drop
-above is taken, the bench binds: the measurement is private, and a method of the
-bench of its name, a call builder, returns its call with the value bound from
-the configuration, which the spec declares and never states:
+the spec chooses, as the double tail's inputs, its call passes. One that the
+bench's configuration fixes, as the CDAC's bottom plates above, its DUT's pins,
+the bench binds: the measurement is private, and a method of the bench of its
+name, a call builder, returns its call with the value bound from the
+configuration, which the spec declares and never states:
 
 ```python
-class BuckStageBench(Bench):
-    def drop(self, high_side: bool) -> MeasurementCall[BuckStageBench, Quantity]:
-        """`_drop` of the high side or the low side, which the spec chooses,
-        from the condition's supply, which it binds: the call that a spec
-        declares."""
-        return BuckStageBench._drop.call(high_side=high_side, supply=self.condition.vdd)
+class CdacBench(Bench):
+    def weights(self) -> MeasurementCall[CdacBench, Weights]:
+        """`_weights` of the DUT's bottom plates, which the bench binds from
+        its pins: the call that a spec declares."""
+        plates = tuple(pin for pin in self.dut.pins if pin not in ("top", "vss"))
+        return CdacBench._weights.call(plates=plates)
 ```
 
 A test gives `expect` each figure as a quantity (`ledare.Quantity`), without a
@@ -181,18 +217,18 @@ made into one, `Quantity(value=0.95 * condition.vdd, unit="V")`, and a statistic
 of quantities has their unit ([decisions/specs.md](decisions/specs.md), "A
 measurement's figures reach `expect` as quantities, ..."). A measurement returns
 its figures as quantities, or as a message of its block's proto whose figures
-are, as the buck stage's `_switching` returns its `Switching`, voltages, an
-energy and currents among them, each a `Quantity` field that states its
-dimension. The bench states each figure's unit where it computes it, as `_drop`
-above does in V; the spec passes it straight to `expect`, as the buck stage's
-`test_high_side_drop` passes its `drop`. `result` declares what the reader
-returns: a message class, `result=Switching`, or `dimension("V")`, a `Quantity`
-of that dimension in any of its units, as a proto's field states one, so that
-`dimension("V/V")` takes a gain in dB too. Each reading of a result checks it
-against its declaration, a message's every quantity against its field's
-dimension; a result that isn't what its measurement declares fails the test at
-that condition, naming the bench, the measurement and the field, as a reader
-that raises does, and ty holds the reader's return type to it
+are, as the CDAC's `_weights` returns its `Weights`, capacitances, a gain and
+nonlinearities in LSB among them, each a `Quantity` field that states its
+dimension. The bench states each figure's unit where it computes it, as
+`_weights` above does in F and V/V; the spec passes it straight to `expect`, as
+the CDAC's `test_linearity` passes its `weights.gain`. `result` declares what
+the reader returns: a message class, `result=Weights`, or `dimension("V")`, a
+`Quantity` of that dimension in any of its units, as a proto's field states one,
+so that `dimension("V/V")` takes a gain in dB too. Each reading of a result
+checks it against its declaration, a message's every quantity against its
+field's dimension; a result that isn't what its measurement declares fails the
+test at that condition, naming the bench, the measurement and the field, as a
+reader that raises does, and ty holds the reader's return type to it
 ([decisions/specs.md](decisions/specs.md), "A measurement gives its figures as
 quantities, ..."). A list is a repeated field of the message, a dict a map,
 which a test reads sorted by its keys or in an order that the block states, and

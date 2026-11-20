@@ -11,10 +11,10 @@ for each variant as its check does
 ([sweeps.md, A spec of data](sweeps.md#a-spec-of-data)). A block names its files
 in `ledare_block`'s `spec`, `spec_of_data(...)` (below). The OTA's, the voltage
 divider's, the current mirror's, the RC low-pass's, the power switch's, the
-folded cascode's, the preamplifiers', the Miller OTA's, the inverter's and the
-buffer's are data, and every other block's bench and spec are Python
-([simulations.md](simulations.md)) until its port, which checks its spec of data
-beside its Python spec until its switch
+folded cascode's, the preamplifiers', the Miller OTA's, the inverter's, the
+buffer's and the buck stage's are data, and every other block's bench and spec
+are Python ([simulations.md](simulations.md)) until its port, which checks its
+spec of data beside its Python spec until its switch
 ([A port, until its switch](#a-port-until-its-switch)). The OTA's are the
 example, with the divider's
 ([voltage_divider.bench](../blocks/voltage_divider/voltage_divider.bench),
@@ -44,11 +44,15 @@ and its phase margin at its output's ends apart, a dict written in the file,
 `each({"low": low.dc_gain, "high": high.dc_gain})`, and the inverter's
 ([inverter.bench](../blocks/inverter/inverter.bench),
 [inverter.spec](../blocks/inverter/inverter.spec)), whose activity's input
-copies of itself drive, `driver(dut())`, and the buffer's
+copies of itself drive, `driver(dut())`, the buffer's
 ([buffer.bench](../blocks/buffer/buffer.bench),
 [buffer.spec](../blocks/buffer/buffer.spec)), whose driver chains its first
-stage, `driver(dut("X1"))`: [ota.bench](../blocks/ota/ota.bench),
-[ota.spec](../blocks/ota/ota.spec) and
+stage, `driver(dut("X1"))`, and the buck stage's
+([buck_stage.bench](../blocks/buck_stage/buck_stage.bench),
+[buck_stage.spec](../blocks/buck_stage/buck_stage.spec)), whose formulas time
+its gates' pulses from its requirements and which measures the converter around
+it with a type of its own, ConverterPeriod:
+[ota.bench](../blocks/ota/ota.bench), [ota.spec](../blocks/ota/ota.spec) and
 [ota_low_offset.spec](../blocks/ota/ota_low_offset.spec). The decisions are
 [decisions/specs.md, The format of benches and specs](decisions/specs.md#the-format-of-benches-and-specs).
 
