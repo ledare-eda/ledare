@@ -395,41 +395,41 @@ diagram and a script both, or `children`, which neither can place (`_block`,
 ledare/ledare.bzl). A block that needs Python beside its diagram or its script,
 children, passives, other direct drawing, or routing lowered together with
 theirs, stays on `layout_py` until they can say it; the layers that a block
-leaves open for its parents, its diagram states (`leave_open`, routing.md, "A
-stick diagram states the layers that its block leaves open, ...").
-LedareBlockInfo says the layout is a diagram or a script: its `layout` is the
-file's short path, so every rule that asks whether a block has a layout (its
-tables, a variant's `has_layout`, `name_cells`, the checks) treats it as one
-that has, and its `diagram`, or its `layout_script`, holds the file, the
-descriptor set of the protos of the block's code, which type the diagram's
-formulas and read the script's parameters, the block's PDKs, its label and
-Stick's programs, or the host's, from which `block_layout` makes its actions and
-a tool's reference to it is written (routing.md, "A block's stick diagram is
-drawn by a chain of build actions, ...", "A block's procedural layout is drawn
-by two build actions, ..." and "A tool that draws a diagram block at parameters
-that no target declares runs the same steps in its process, ..."). A
-`ledare_variant` of it draws with its block's diagram or script at its own
-parameters, in its own actions, as it draws a Python block with the block's
-generator. The descriptor set is `name_parameters_descriptors`, every proto that
-the block's code depends on, which an aspect gathers through its
-`py_proto_library`s, as the build compiled them (a block whose schematic is a
-file has it too, gathered from its `deps` and children: "A block's schematic is
-a file or Python's, never both, ...", below); the parameters message's full name
-is in the head of the block's built parameters (ledare/merged_parameters.py),
-which the actions read, so the BUILD names the diagram alone. *Rejected:* a
-layout function that draws the diagram in its process, `diagram.draw(layout)`,
-with a file of the diagram's arguments found by the layout's generator in the
-runfiles and the parameters' descriptors written from Python's (!685: a Python
-parent, a sweep and a test drew the child again in their own process, which
-children placed as data, layout_library.md, "A placed block's cell is the one
-that its own layout drew, ...", made needless; block code that ran programs
-needed the purity test's exceptions; and every ancestor solved the child's
-lowering again); a diagram beside a layout of Python's (two ways of one cell to
-keep in step, which no first-ported block needs); the block's proto target named
-in its BUILD (a second name of what its code's dependencies state);
-`diagram_variants`, which listed a block's variants for its edit tool (each
-variant's own build checks it, "A block on a stick diagram has
-`name_stick_edit`, ...").
+leaves open for its parents, its diagram or its script states (`leave_open`,
+routing.md, "A stick diagram states the layers that its block leaves open, ..."
+and "A layout in code is a procedural layout: ..."). LedareBlockInfo says the
+layout is a diagram or a script: its `layout` is the file's short path, so every
+rule that asks whether a block has a layout (its tables, a variant's
+`has_layout`, `name_cells`, the checks) treats it as one that has, and its
+`diagram`, or its `layout_script`, holds the file, the descriptor set of the
+protos of the block's code, which type the diagram's formulas and read the
+script's parameters, the block's PDKs, its label and Stick's programs, or the
+host's, from which `block_layout` makes its actions and a tool's reference to it
+is written (routing.md, "A block's stick diagram is drawn by a chain of build
+actions, ...", "A block's procedural layout is drawn by two build actions, ..."
+and "A tool that draws a diagram block at parameters that no target declares
+runs the same steps in its process, ..."). A `ledare_variant` of it draws with
+its block's diagram or script at its own parameters, in its own actions, as it
+draws a Python block with the block's generator. The descriptor set is
+`name_parameters_descriptors`, every proto that the block's code depends on,
+which an aspect gathers through its `py_proto_library`s, as the build compiled
+them (a block whose schematic is a file has it too, gathered from its `deps` and
+children: "A block's schematic is a file or Python's, never both, ...", below);
+the parameters message's full name is in the head of the block's built
+parameters (ledare/merged_parameters.py), which the actions read, so the BUILD
+names the diagram alone. *Rejected:* a layout function that draws the diagram in
+its process, `diagram.draw(layout)`, with a file of the diagram's arguments
+found by the layout's generator in the runfiles and the parameters' descriptors
+written from Python's (!685: a Python parent, a sweep and a test drew the child
+again in their own process, which children placed as data, layout_library.md, "A
+placed block's cell is the one that its own layout drew, ...", made needless;
+block code that ran programs needed the purity test's exceptions; and every
+ancestor solved the child's lowering again); a diagram beside a layout of
+Python's (two ways of one cell to keep in step, which no first-ported block
+needs); the block's proto target named in its BUILD (a second name of what its
+code's dependencies state); `diagram_variants`, which listed a block's variants
+for its edit tool (each variant's own build checks it, "A block on a stick
+diagram has `name_stick_edit`, ...").
 
 **A block on a stick diagram has `name_stick_edit`, which checks a track edit
 against the block's own declaration, its parameters on each of its PDKs; each

@@ -108,3 +108,11 @@ left_of(side.counterpart(drain_column), ground, layers = ["m3"], name = "drain_g
 # checks after the run and the drawing states with the others in one call.
 least_spaces(nets = ["outn"], layers = ["m3"], why = "the fixture's drains keep the least space")
 least_spaces(nets = ["outp"], layers = ["m3"], why = "the fixture's drains keep the least space")
+
+# On sky130A the cell carries its own fill on m3 and m4, where its parent,
+# `placing`, joins its pins by `connect`: its wires on m4 over the cell, and
+# their vias' pads on m3 beside the pins. On gf180mcuD the fill keeps a ring
+# 6 um wide inside a block's box clear on every metal, which leaves a cell
+# this small no fill of its own there, so it leaves nothing open.
+if pdk() == "sky130A":
+    leave_open("m3", "m4", why = "its parent joins its pins from m4, over it")

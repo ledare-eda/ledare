@@ -13,3 +13,4 @@
 # See "Changing what layout code draws" in docs/layout.md.
 
 entries { name: "gf180mcuD" drawn { sha256: "8003c8454fc6bd3ba2d245a70a6cbef57832d341ce7515e80c7e286c4d0c643f" shapes: 282 pins: 8 cells: 2 bbox { x0: -3.61 y0: -0.16 x1: 4.565 y1: 3.755 } pins_sha256: "f7b5cd9af95e95840eb408a7a612360b1150076ef7895f185881004f408dd456" shapes_sha256: "3a00645ce99cdb4a448b9c7c9f594d3bb7189f4bad0553422e71f3bcf09887e2" other_sha256: "c459756764a0c06ee4358c685f7fc509ad9c0c31eb75123a851044708767aa80" } }
+entries { name: "sky130A" drawn { sha256: "30a2334bf919db066ac784b3c0fd61a62dc1a14d2d4b3c2ffa9b7b15f2d5708d" shapes: 228 pins: 8 cells: 2 bbox { x0: -2.57 y0: -0.28 x1: 2.845 y1: 2.66 } pins_sha256: "04fd972b24cb5c1cca21779ebebb5d442d0e7d6bd8c1b472f903e6086e4f2edf" shapes_sha256: "27dbd5709e45fbbe6fb3b457591ce8c503646733e282fe6a2ec034011c019786" other_sha256: "0d660334ed1373b6b1ba0ef7422fe537189196854900a97eb04c47d162f1091f" } }

@@ -69,8 +69,8 @@ drawing, or routing lowered together with the diagram's, stays on `layout_py`
 until Stick or a script can say it
 ([decisions/blocks.md](decisions/blocks.md#all-blocks), "A block's layout is its
 stick diagram, its procedural layout or Python, one of them: ..."). The layers
-that a block leaves open for its parents, its diagram states, with `leave_open`
-([Fill](#fill)).
+that a block leaves open for its parents, its diagram or its script states, with
+`leave_open` ([Fill](#fill)).
 
 The framework draws the diagram on each of the block's processes, and each
 variant's at the variant's own parameters, in four build actions
@@ -1203,6 +1203,10 @@ layout, which `when` may give some variants alone
 ```python
 leave_open("m3", "m4", why = "a chain of inverters runs its supplies over them"),
 ```
+
+A block drawn from its procedural layout states it with the same word, a call of
+the script's, which an `if` may make on some variants alone
+([procedural_layouts.md, Statements](procedural_layouts.md#statements)).
 
 A parent's shape over a block on a layer that it fills, beyond the ring at its
 edge and its own shapes and pins, fails the parent's `finish`, which names both,

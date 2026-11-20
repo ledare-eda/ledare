@@ -1687,6 +1687,66 @@ least_spaces_without_image.stk.star:12:1: fixture: least_spaces(nets="outp", lay
 least_spaces(nets = ["outp"], layers = ["m2"], why = "outp's track is dense")
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== leave_open.stk.star
+declarations:
+  frame ""
+    row("M0", sd="up", name="tail") at leave_open.stk.star:5
+    tap("vss", name="ground") at leave_open.stk.star:6
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "tail" offset 1045 envelope -1200 575 1200 2265
+  row "ground" offset 0 envelope -1200 -10 1200 370
+pins:
+  tail.bias.gate.0 bias on m1 at -115 625 115 885
+  tail.tail.sd.1 tail on m1 at -115 1140 115 1950
+  tail.vss.sd.2 vss on m1 at -1135 1140 -905 1950
+  tail.vss.sd.3 vss on m1 at 905 1140 1135 1950
+  ground.rail vss on m1 at -1200 -10 1200 370
+nodes:
+segments:
+accesses:
+leaves open:
+  m4, m5: a parent routes its supplies over the cell
+  m3: a parent's columns too
+provenance:
+
+== leave_open_no_layer.stk.star
+leave_open_no_layer.stk.star:3:1: `leave_open` names no layer: name a layer or more that the PDK draws, each a str
+leave_open(why = "no layer")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== leave_open_not_a_layer.stk.star
+leave_open_not_a_layer.stk.star:3:1: `layer 2` is an int: a layer's name, a str
+leave_open("m3", 4, why = "a layer by its number")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== leave_open_not_drawn.stk.star
+leave_open_not_drawn.stk.star:3:1: gf180mcuD draws no "m9"
+leave_open("m4", "m9", why = "a layer that the PDK doesn't draw")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== leave_open_twice.stk.star
+leave_open_twice.stk.star:4:1: "m4" is left open twice, first at line 3: name each layer once, in one `leave_open`
+leave_open("m5", "m4", why = "m4 a second time")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== leave_open_twice_in_one.stk.star
+leave_open_twice_in_one.stk.star:3:1: "m3" is left open twice: name each layer once, in one `leave_open`
+leave_open("m3", "m3", why = "a layer named twice in one call")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== leave_open_why_blank.stk.star
+leave_open_why_blank.stk.star:3:1: a blank `why`: say why the layers stay open, which a reader of the script reads
+leave_open("m3", "m4", why = "  ")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== leave_open_why_left_out.stk.star
+leave_open_why_left_out.stk.star:3:1: `leave_open` takes `why = `, which is left out
+leave_open("m3")
+^^^^^^^^^^^^^^^^
+
 == matched_nets.stk.star
 matched_nets.stk.star:4:1: fail: outp and outn, capacitance True, resistance True
 fail("%s and %s, capacitance %s, resistance %s" % (

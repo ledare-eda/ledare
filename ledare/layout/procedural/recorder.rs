@@ -2,6 +2,7 @@
 //! and the outputs that it becomes after the checks.
 
 use buffa::{EnumValue, MessageField};
+use cell_rust_proto::ledare::OpenLayers;
 use expansion_rust_proto::ledare::stick::Expanded;
 use parameters_rust_proto::ledare::EdgePin;
 use placed_rust_proto::ledare::rows::Rows;
@@ -107,6 +108,10 @@ pub(crate) struct Recorder {
     pub abut: Vec<String>,
     /// Where the ports' pins stand along their edges (`pins_at`).
     pub pins_at: Vec<EdgePin>,
+    /// The layers that the cell leaves open, each call's with its reason
+    /// (`leave_open`), and the call's place, which a later call that names
+    /// one of them again is refused by.
+    pub open_layers: Vec<(OpenLayers, Place)>,
 }
 
 impl Recorder {
@@ -136,6 +141,7 @@ impl Recorder {
             routing: Routing::default(),
             abut: Vec::new(),
             pins_at: Vec::new(),
+            open_layers: Vec::new(),
         }
     }
 
@@ -166,7 +172,8 @@ impl Recorder {
     /// statements, the parameters' first; and the `Expanded`, its graph in
     /// the order of the calls with each name's provenance, and the layout's
     /// statements in the order of their calls, then one of two cuts for
-    /// each axis, at its vias in the order of their calls.
+    /// each axis, at its vias in the order of their calls, and the layers
+    /// left open, an entry for each call of `leave_open`, in their order.
     pub fn into_outputs(self) -> Outputs {
         let rows_statements = self.going(&Goes::Rows);
         let mut layout_statements = self.going(&Goes::Layout);
@@ -203,6 +210,11 @@ impl Recorder {
                 statements: layout_statements,
                 abut: self.abut,
                 pins_at: self.pins_at,
+                open_layers: self
+                    .open_layers
+                    .into_iter()
+                    .map(|(opened, _)| opened)
+                    .collect(),
                 ..Default::default()
             },
         }

@@ -308,10 +308,9 @@ py_proto_library(
 
 # A block of Python's that places the block drawn from its script, whose
 # layout action places the cells that the child's own actions drew, given
-# to it as data (ledare/layout/child_cells.py). On gf180mcuD alone: on
-# sky130A the child's own fill is on m3 and m4, where `connect` would join
-# its pins, and a script draws nothing directly, so it leaves no layer open
-# (`Layout.leave_open`).
+# to it as data (ledare/layout/child_cells.py). On both PDKs: on sky130A
+# the child's script leaves m3 and m4 open (`leave_open`), where `connect`
+# joins its pins over it, which its own fill would otherwise hold.
 ledare_block(
     name = "placing",
     srcs = [
@@ -322,16 +321,22 @@ ledare_block(
     generator = "placing:placing",
     # Its own single cuts, which `connect` draws, one at each of the
     # child's pins: two of `in` and of `out`, one of `vss`.
-    guideline_declines = {"gf180mcuD": {"redundant_cuts": {
-        "%s: via3" % net: {
-            "at_most": 1 if net == "vss" else 2,
-            "why": "connect joins the ports by one cut, as the fixture draws it",
-        }
-        for net in ("in", "out", "vss")
-    }}},
+    guideline_declines = {
+        pdk: {"redundant_cuts": {
+            "%s: via3" % net: {
+                "at_most": 1 if net == "vss" else 2,
+                "why": "connect joins the ports by one cut, as the fixture draws it",
+            }
+            for net in ("in", "out", "vss")
+        }}
+        for pdk in ("gf180mcuD", "sky130A")
+    },
     layout_py = "placing:placing_layout",
     # None of its own: its child's are all its parameters.
-    parameters = {"gf180mcuD": {}},
+    parameters = {
+        "gf180mcuD": {},
+        "sky130A": {},
+    },
     spec = "placing_spec:PlacingSpec",
     unchecked = _UNCHECKED,
     deps = [":placing_py_pb2"],
@@ -373,7 +378,10 @@ layout_action_test(
 layout_golden_test(
     name = "placing_drawn_golden",
     block = ":placing",
-    processes = ["gf180mcuD"],
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
 )
 
 # Golden tests of the block and its variant drawn in the test's process, as

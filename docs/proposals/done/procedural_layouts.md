@@ -2161,7 +2161,8 @@ the pictures.
   routes over it checks that composition on each of the parent's PDKs before it
   splits the block; where it fails, the parent routes otherwise, or the block's
   layout stays Python's until a level that draws directly can leave a layer open
-  (the user's decision 1).
+  (the user's decision 1). Since built: a script's `leave_open`, Stick's word
+  (!890), which the fixture's script states on sky130A, its parent on both PDKs.
 - **The preparatory MRs' goldens.** 5a's change, which a level-2 port can't
   avoid; 6a's matched gates, the two feedback-gate pairs each in the other
   order. The lowering's tie rules make a moved tie possible, and its MR reviews
@@ -2202,11 +2203,9 @@ Not designed here, each for a change of its own:
   in double_tail.stk.star, which the double tail's procedural block's actions
   and tests read (10); and "authored construction" in voltage_divider.stk's
   `require`, a diagram's words.
-- **A script has no `leave_open`,** so a Python parent whose `connect` crosses a
-  script's child on a layer that the child fills fails `finish`, which is why a
-  composition over a script's child fails on sky130A, which fills m3 and m4, and
-  the fixture's parent is on gf180mcuD alone ([Risks](#risks), the first; the
-  user's decision 1).
+- **A script's `leave_open`,** which a parent's `connect` over a script's child
+  on sky130A needs, was built after the proposal, Stick's word (!890;
+  [Risks](#risks), the first).
 - **No bound on the counts that a word asks for.** The host bounds a script's
   steps and the depth of its calls, but `row(..., dummies = 10000)` is one step,
   and the rows' declarations take any whole number from 0, so a script that asks

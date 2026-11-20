@@ -14,7 +14,8 @@
 //! same, byte for byte, as the `Expanded`s hold them, and the graph's
 //! spacings, widths and same metals but for their names and labels, each
 //! format's text of its statement (procedural_comparisons/statements.stk.star,
-//! a width's layers as written among them).
+//! a width's layers as written among them), and the layers left open, each
+//! statement's with its reason.
 //!
 //! A test of Ledare's in this package, which may see Stick's expansion,
 //! where the host's package may not.
@@ -58,6 +59,11 @@ fn without_sources(mut declarations: Declarations) -> Vec<u8> {
         }
     }
     declarations.encode_to_vec()
+}
+
+/// Each of `messages`' bytes.
+fn messages_of<M: Message>(messages: &[M]) -> Vec<Vec<u8>> {
+    messages.iter().map(Message::encode_to_vec).collect()
 }
 
 /// The spacings, widths and same metals of `graph`, without their names
@@ -214,16 +220,15 @@ fn main() {
             // and labels, each format's text of its statement.
             let expanded = stick_expansion::expand(&variant, &outputs.rows, &facts)
                 .unwrap_or_else(|e| panic!("{diagram_name} on {name}: {e:?}"));
-            let messages = |statements: &[statements_rust_proto::ledare::Statement]| {
-                statements
-                    .iter()
-                    .map(Message::encode_to_vec)
-                    .collect::<Vec<_>>()
-            };
             assert_eq!(
-                messages(&outputs.expanded.statements),
-                messages(&expanded.statements),
+                messages_of(&outputs.expanded.statements),
+                messages_of(&expanded.statements),
                 "{label}: the layout's statements differ from the diagram's"
+            );
+            assert_eq!(
+                messages_of(&outputs.expanded.open_layers),
+                messages_of(&expanded.open_layers),
+                "{label}: the layers left open differ from the diagram's"
             );
             let (host, stick) = (
                 unnamed(outputs.expanded.graph.as_option()),

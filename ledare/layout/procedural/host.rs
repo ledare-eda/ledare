@@ -109,8 +109,8 @@ pub struct Outputs {
     /// The rows as placed.
     pub rows: Rows,
     /// The routing IR and the layout's statements, each name's provenance,
-    /// the abutting edges and the pins' places; its frames' index and
-    /// `freed` empty, as a script has no tracks.
+    /// the abutting edges, the pins' places and the layers left open; its
+    /// frames' index and `freed` empty, as a script has no tracks.
     pub expanded: Expanded,
 }
 
