@@ -55,6 +55,14 @@ blank_why.stk:9:45: a blank `why`: a `why` says why, which a reader of the diagr
         least_spaces(layers = ["m2"], why = ""),
                                             ^^
 
+== capacitors_turned.stk
+capacitors_turned.stk:10:69: `capacitors` takes no `turned`: a capacitor's terminals stand side by side, a over its top plates and b over its bottom plate's cuts, so turning it over would swap neither, as it swaps a resistor's ends; `contacts` states the side that b stands on
+                cap := capacitors("C1", contacts = "left", turned = ["C1"]),
+                                                                    ^^^^^^
+capacitors_turned.stk:11:72: `capacitors` takes no `turned`: a capacitor's terminals stand side by side, a over its top plates and b over its bottom plate's cuts, so turning it over would swap neither, as it swaps a resistor's ends; `contacts` states the side that b stands on
+                other := capacitors("C2", contacts = "right", turned = None),
+                                                                       ^^^^
+
 == comment.stk
 comment.stk:1:18: a comment: a stick diagram has none, as the formatter couldn't keep it in place; a note is a `why`, which stays with its entry
 x = p().doubled  # a note

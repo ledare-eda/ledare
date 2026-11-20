@@ -120,6 +120,12 @@ const STATEMENTS: &[&str] = &[
     "cut_choices",
 ];
 
+/// Why `capacitors` takes no `turned`, which `resistors` takes.
+const CAPACITORS_TURNED: &str = "`capacitors` takes no `turned`: a capacitor's terminals stand \
+     side by side, a over its top plates and b over its bottom plate's cuts, so turning it over \
+     would swap neither, as it swaps a resistor's ends; `contacts` states the side that b \
+     stands on";
+
 /// A word's signature: its positional parameters (the first `required` of
 /// them required), the one that takes the rest, its keywords (and whether
 /// each must be written), and whether it takes `when` and `why`.
@@ -1164,12 +1170,15 @@ impl<'t> Reader<'t> {
         let args = self.bind(call, "capacitors", &SIG)?;
         let pattern = self.formula(args.positional[0], "`capacitors`' `pattern`");
         let contacts = self.formula(args.required("contacts"), "`capacitors`' `contacts`");
-        let turned = self.optional(&args, "turned");
+        // A word that takes no `turned` would say only that it has none:
+        // a reader who writes it, as `resistors` takes it, is told why.
+        if let Some(turned) = args.keyword("turned") {
+            self.error(span(turned.range()), CAPACITORS_TURNED);
+        }
         let entry = self.entry(&args);
         Some(Capacitors {
             pattern: pattern?,
             contacts: contacts?,
-            turned,
             entry,
             range: args.range,
         })

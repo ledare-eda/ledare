@@ -603,9 +603,9 @@ impl<'a> Builder<'a> {
         value
     }
 
-    /// The units that stand upside down, devices of the schematic; that a
-    /// row of resistors' are its own, the rows' crate checks where the row
-    /// is read.
+    /// A row of resistors' units that stand upside down, devices of the
+    /// schematic; that they are the row's own, the rows' crate checks where
+    /// the row is read.
     fn turned(
         &mut self,
         formula: &Option<doc::Formula<Option<types::List<types::Device>>>>,
@@ -729,6 +729,7 @@ impl<'a> Builder<'a> {
                         );
                     }
                     self.body_options(&r.body.thing);
+                    self.body_net(&pattern, &r.body.thing.net);
                     let body = self.rail(&r.body, Some(index));
                     rows.push(id);
                     if let Some(body) = body {
@@ -761,15 +762,7 @@ impl<'a> Builder<'a> {
                         Some("right") => Edge::Right,
                         _ => Edge::Left,
                     };
-                    let turned = self.turned(&row.thing.turned);
-                    self.define(
-                        id,
-                        Def::Capacitors(Capacitors {
-                            pattern,
-                            contacts,
-                            turned,
-                        }),
-                    );
+                    self.define(id, Def::Capacitors(Capacitors { pattern, contacts }));
                     rows.push(id);
                 }
                 doc::RowsEntry::Rail(rail) => {
@@ -1010,6 +1003,31 @@ impl<'a> Builder<'a> {
                     ),
                 );
             }
+        }
+    }
+
+    /// That a row of resistors' body is on its resistors' body net, on
+    /// which the row draws its tap whatever the rail says, so that what the
+    /// diagram joins to the rail is on the tap's net; resistors of two
+    /// bodies in one row are the rows' placement's to refuse.
+    fn body_net(&mut self, pattern: &Pattern, net: &Spanned<String>) {
+        let bodies: BTreeSet<&str> = pattern
+            .devices()
+            .filter_map(|name| self.facts.devices.get(name))
+            .filter(|device| device.kind == DeviceKind::Resistor)
+            .filter_map(|device| device.net("body"))
+            .collect();
+        let [body] = bodies.into_iter().collect::<Vec<_>>()[..] else {
+            return;
+        };
+        if body != net.value {
+            let message = format!(
+                "a row of resistors' body is the row's own tap, which it draws on its \
+                 resistors' body, {body:?}, as the schematic gives it: write the rail on \
+                 {body:?}, not {:?}",
+                net.value
+            );
+            self.fail(net.range, message);
         }
     }
 

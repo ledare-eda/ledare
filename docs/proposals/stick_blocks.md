@@ -1807,7 +1807,7 @@ direct drawing, and routing lowered together with the diagram's (Decided, 7).
 | Row band `name [ ... ]` and its `row(...)` in `place_rows` | `name := row(pattern, sd = , dummies = , butted = )` |
 | Tap row with its rail and its `tap(...)` | `name := rail(net, contact_rows = , width = )` |
 | `ring(...)` around rows | `ring = ` on the rail that is its bottom, naming the rail that is its top |
-| `resistors(...)`, `capacitors(...)` | `name := resistors(pattern, body := rail(net), turned = [...])`, `name := capacitors(pattern, contacts = side, turned = [...])`, its side the one that `capacitors(..., contacts=)` declares; terminals joined by straps |
+| `resistors(...)`, `capacitors(...)` | `name := resistors(pattern, body := rail(net), turned = [...])`, `name := capacitors(pattern, contacts = side)`, its side the one that `capacitors(..., contacts=)` declares; terminals joined by straps |
 | Channel line (a line outside every row's brackets) with runs | `name := track(...)` in `rows`, its runs its wires: runs on one line, which share a place in the order, are one track |
 | Run on a channel line that today may stand inside the row's outline, over its narrower fingers: its landing on the contact's access (the `•` beside the label) is not on the line next to the row, and every nearer line is empty in that landing's columns | `track(...)` in that row's `above` / `below`, by itself; the line's other runs stay in `rows` |
 | Run on a line inside a row's brackets, with `↑` / `↓` labels | `track(...)` in that row's `above` / `below`, by the arrow and not by which of the band's lines it is drawn on |

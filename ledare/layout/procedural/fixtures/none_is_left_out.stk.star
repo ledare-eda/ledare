@@ -12,5 +12,5 @@ place_rows([
     row("tail", "M0", sd = "up"),
     rail("ground", "vss", contact_rows = None),
     resistors("divider", "R0 R1", turned = None),
-    capacitors("cap", "C0", contacts = "left", turned = None),
+    capacitors("cap", "C0", contacts = "left"),
 ], gaps = None)

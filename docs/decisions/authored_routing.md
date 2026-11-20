@@ -1538,41 +1538,53 @@ head, as the rows engine's side accesses had (a picture's via that touches a
 terminal lands on it).
 
 **A row of a capacitor is drawn as `Layout.capacitor` draws one, the side of its
-bottom plate's cuts stated, its top plates centred on the axis.** It is
-`capacitors("CC", name="cc", contacts="left")`: a row string that names one of
-the schematic's MIM capacitors, which `passives.capacitor` draws, each
-multiplier a top plate on one bottom plate, the bottom plate's cuts, terminal b,
-on the `contacts` side of the top plates. The row states that side as a row of
-transistors states `sd`, with no default: native placement takes orientations
-stated ("Expose native rows before authored routing, with explicit spacing"),
-and neither side is the natural one, as the side that terminal b leaves from is
-the routing's choice. The middle of its top plates' span stands at x = 0, on the
-grid, as a row of resistors centres its strips: the top plates are where its
-capacitance is, and the bottom plate reaches past them on its contacts' side.
-Its terminals are the rows' contacts of the terminal kind,
-`{row}.{device}.{a or b}`, their windows its metal above the bottom plate as
-drawn (`m4` on SKY130, `m5` on GF180MCU), a over the top plates and b over the
-cuts; it has no rail. It stacks as a row of resistors does ("A row of resistors
-is centred on the axis, ..."), its drawing's clearance the space that the
-capacitor rules ask between its bottom plate and other metal (`space_nm`:
-MIMTM.1, capm.11), which every other row's shapes keep from its box, as
-`Devices.clearance` asks of other devices: more than the rows' diffusion, poly
-and `m1` need, but the descriptors give no rules between the capacitor's layers
-and theirs, which the clearance stands for; `capacitor_cases.py`'s fixtures pass
-DRC and LVS so. `NativeRows.plates` gives each capacitor's top plates, which
-`finish` counts. *Rejected:* `capacitor(...)`, proposals/done/composition.md's
-sketch, which `layout.py` exported as the rows engine's passive
-(`passive_stack`) until step 9 deleted it, where `capacitors`, the devices that
-the row draws, reads as `resistors` does; several capacitors in a row (no
-drawing of capacitors side by side is a matched one: `Layout.capacitor` draws
-one, and arrays place their units one by one, layout_library.md, "Capacitor
-arrays place their units one at a time"); a default side, as `Layout.capacitor`
-has; centring its box (its capacitance would stand off the axis by half the
-cuts' reach); growing terminal b's metal to hold any via's pad, as a row of
-resistors' heads are (it would reach towards the top plate's, which the cuts'
-space keeps apart, and a via lands on a capacitor's terminal from above only, "A
-passive row's labels are its devices' terminals, ..."; so no via lands on
-terminal b, which `expand` refuses, and a picture runs from it on its metal).
+bottom plate's cuts stated and nothing turned, its top plates centred on the
+axis.** It is `capacitors("CC", name="cc", contacts="left")`: a row string that
+names one of the schematic's MIM capacitors, which `passives.capacitor` draws,
+each multiplier a top plate on one bottom plate, the bottom plate's cuts,
+terminal b, on the `contacts` side of the top plates. The row states that side
+as a row of transistors states `sd`, with no default: native placement takes
+orientations stated ("Expose native rows before authored routing, with explicit
+spacing"), and neither side is the natural one, as the side that terminal b
+leaves from is the routing's choice. That side is the orientation that a row of
+capacitors supports: it has no turning, as a row of resistors' `flipped`, for a
+capacitor's terminals stand side by side, a over its top plates and b over the
+cuts, and turning it over would swap neither, as it swaps a resistor's ends at
+its top and its bottom. A capacitor turned through 180 degrees isn't the same
+geometry as its mirror image, as gf180mcuD's `MIM_L_MK` marker then stands at
+the top (passives_test.py's rotation test), but no block needs that rotation,
+and a row doesn't draw it. So Stick's `capacitors` and a procedural layout's
+refuse `turned` where it is written, as Python's `capacitors` takes none. The
+middle of its top plates' span stands at x = 0, on the grid, as a row of
+resistors centres its strips: the top plates are where its capacitance is, and
+the bottom plate reaches past them on its contacts' side. Its terminals are the
+rows' contacts of the terminal kind, `{row}.{device}.{a or b}`, their windows
+its metal above the bottom plate as drawn (`m4` on SKY130, `m5` on GF180MCU), a
+over the top plates and b over the cuts; it has no rail. It stacks as a row of
+resistors does ("A row of resistors is centred on the axis, ..."), its drawing's
+clearance the space that the capacitor rules ask between its bottom plate and
+other metal (`space_nm`: MIMTM.1, capm.11), which every other row's shapes keep
+from its box, as `Devices.clearance` asks of other devices: more than the rows'
+diffusion, poly and `m1` need, but the descriptors give no rules between the
+capacitor's layers and theirs, which the clearance stands for;
+`capacitor_cases.py`'s fixtures pass DRC and LVS so. `NativeRows.plates` gives
+each capacitor's top plates, which `finish` counts. *Rejected:*
+`capacitor(...)`, proposals/done/composition.md's sketch, which `layout.py`
+exported as the rows engine's passive (`passive_stack`) until step 9 deleted it,
+where `capacitors`, the devices that the row draws, reads as `resistors` does;
+several capacitors in a row (no drawing of capacitors side by side is a matched
+one: `Layout.capacitor` draws one, and arrays place their units one by one,
+layout_library.md, "Capacitor arrays place their units one at a time"); a
+default side, as `Layout.capacitor` has; centring its box (its capacitance would
+stand off the axis by half the cuts' reach); a turning, `flipped` or a diagram's
+`turned` (it would move no terminal, so a diagram would state nothing by it),
+and Stick's `turned` read and dropped before the placement, as its expansion
+dropped it (a written option whose effect disappears is worse than a refusal);
+growing terminal b's metal to hold any via's pad, as a row of resistors' heads
+are (it would reach towards the top plate's, which the cuts' space keeps apart,
+and a via lands on a capacitor's terminal from above only, "A passive row's
+labels are its devices' terminals, ..."; so no via lands on terminal b, which
+`expand` refuses, and a picture runs from it on its metal).
 
 **A row of a capacitor's bound keeps other metal of its bottom plate's layer the
 plate's space, and the proof keeps unrelated metal that far from the plate.**

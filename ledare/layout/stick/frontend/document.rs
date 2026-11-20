@@ -213,8 +213,6 @@ pub struct Capacitors {
     pub pattern: Formula<types::Pattern>,
     /// The side of its top plates on which its bottom plate's cuts stand.
     pub contacts: Formula<types::HEdge>,
-    /// The units that stand upside down.
-    pub turned: Option<Formula<Option<types::List<types::Device>>>>,
     /// Its `why` and `when`.
     pub entry: Entry,
     /// The call.

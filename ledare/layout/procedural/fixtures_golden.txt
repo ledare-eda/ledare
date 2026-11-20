@@ -54,7 +54,7 @@ capacitors("cap", "C0")
 ^^^^^^^^^^^^^^^^^^^^^^^
 
 == capacitors_turned.stk.star
-capacitors_turned.stk.star:3:1: `capacitors` takes no `turned`: the placement turns no capacitor, as rows/declarations.proto's `Capacitors` holds no turning; its keyword is `contacts`
+capacitors_turned.stk.star:3:1: `capacitors` takes no `turned`: a capacitor's terminals stand side by side, a over its top plates and b over its bottom plate's cuts, so turning it over would swap neither, as it swaps a resistor's ends; `contacts` states the side that b stands on
 capacitors("cap", "C0", contacts = "left", turned = ["C0"])
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
