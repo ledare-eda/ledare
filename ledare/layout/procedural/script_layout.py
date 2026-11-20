@@ -42,7 +42,9 @@ from ledare.layout.cell import Cell
 from ledare.layout.child_cells import ChildCells
 from ledare.layout.errors import LayoutError
 from ledare.layout.layout import Layout, NativeRows
+from ledare.layout.routing.lowered import DrawnGraph
 from ledare.layout.rows.declarations_pb2 import Declarations
+from ledare.layout.rows.placed_pb2 import Rows
 from ledare.layout.statements_messages import statement_of_message
 from ledare.layout.statements_pb2 import Statements
 from ledare.layout.stick import diagram
@@ -75,6 +77,40 @@ class Outputs:
     statements: Path
     rows: Path
     expanded: Path
+
+    def read(self) -> Written:
+        """The outputs, read as their messages."""
+        return Written(
+            Declarations.FromString(self.declarations.read_bytes()),
+            Statements.FromString(self.statements.read_bytes()),
+            Rows.FromString(self.rows.read_bytes()),
+            expansion_pb2.Expanded.FromString(self.expanded.read_bytes()),
+        )
+
+
+@dataclass(frozen=True)
+class Written:
+    """What the host wrote of a variant, read (`Outputs.read`): the rows'
+    declarations, the statements that they draw by, the rows placed and
+    the `Expanded`."""
+
+    declarations: Declarations
+    statements: Statements
+    rows: Rows
+    expanded: expansion_pb2.Expanded
+
+
+@dataclass(frozen=True)
+class Drawn:
+    """A procedural layout drawn from what the host wrote of it: the layout,
+    finished; the host's `Expanded`, whose graph the drawing lowered; and
+    what the lowering drew (`DrawnGraph`), each shape by its thing's name,
+    with the rows that it drew on, which a tool or a test that inspects the
+    routes reads, as the double tail's inspection does."""
+
+    layout: Layout
+    expanded: expansion_pb2.Expanded
+    lowered: DrawnGraph
 
 
 def name_of(script: diagram.Diagram) -> str:
@@ -168,14 +204,15 @@ def placed(
 
 def drawn_on(
     layout: Layout, parameters: Message, script: diagram.Diagram, outputs: Outputs
-) -> Layout:
+) -> Drawn:
     """`layout` drawn from what the host wrote of `script`, `outputs`, at
     `parameters`: the drawing step's script mode, its rows placed again
     (`placed`), which fails where they differ from the host's, a fault of
     Ledare's, as the two place them through the same Rust, and then drawn
     by diagram.py's `draw`, as a diagram's expansion is, its statements
     stated in one call and a conflict of the lowering's located at the
-    script's places with their callers."""
+    script's places with their callers; with the `Expanded` and what the
+    lowering drew."""
     native = placed(
         layout,
         parameters,
@@ -190,8 +227,8 @@ def drawn_on(
             "same Rust, so this is a fault of Ledare's"
         )
     expanded = expansion_pb2.Expanded.FromString(outputs.expanded.read_bytes())
-    diagram.draw(layout, parameters, native, expanded, script)
-    return layout
+    lowered = diagram.draw(layout, parameters, native, expanded, script)
+    return Drawn(layout, expanded, lowered)
 
 
 def drawn_from(
@@ -214,7 +251,7 @@ def drawn_from(
     )
     pdk = Pdk(pdk_pb2.Pdk.FromString(pdk_descriptor.read_bytes()))
     layout = Layout(Block(circuit_pb2.Package.FromString(circuit.read_bytes())), pdk)
-    return drawn_on(layout, decoded, script, outputs)
+    return drawn_on(layout, decoded, script, outputs).layout
 
 
 def drawn(
@@ -224,7 +261,7 @@ def drawn(
     layout: Layout,
     parameters: Message,
     work: Path,
-) -> Layout:
+) -> Drawn:
     """`layout` drawn from `script`, a procedural layout's, in `variant`, in
     `work`, as a tool draws at parameters that no target declares: the
     build's two steps, the host's run (`evaluated`) and the drawing step's
@@ -314,6 +351,28 @@ class ScriptLayout:
         """The layout drawn afresh from the script at `parameters` on
         `pdk`, and finished: a LayoutError for children given, or a
         schematic that places blocks, which a script doesn't draw."""
+        return self.drawn(parameters, pdk, children).layout
+
+    def written(self, parameters: Message, pdk: Pdk) -> Written:
+        """What the host writes of the script at `parameters` on `pdk`,
+        read, the build's first step alone, without the drawing: for a
+        tool or a test that reads the script's rows, statements or graph,
+        as the double tail's parity test reads them, or draws them itself.
+        A ScriptError where the host refuses the variant."""
+        block = self.schematic(parameters, pdk)
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            variant = diagram.variant_files(
+                block, pdk, parameters, work, self.schematic.name
+            )
+            return evaluated(self.host, self.script, variant, work).read()
+
+    def drawn(
+        self, parameters: Message, pdk: Pdk, children: ChildCells | None = None
+    ) -> Drawn:
+        """The layout drawn afresh as `draw` draws it, with the host's
+        `Expanded` and what the lowering drew, for a tool or a test that
+        reads the routing or inspects the routes."""
         block = self.schematic(parameters, pdk)
         if block.blocks or (children is not None and len(children)):
             raise LayoutError(

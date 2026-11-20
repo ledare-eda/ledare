@@ -17,6 +17,9 @@ scripts of drawing/:
   `pins_at` (drawing/pinned.star), and a script that places none where the
   parameters state some is refused in a script's words;
 - a schematic that places blocks is refused, as a script draws a leaf;
+- what the host writes is read alone, without the drawing (`written`), and
+  the drawing gives the `Expanded` that it lowered and what the lowering
+  drew (`drawn`), for a tool that reads the routing or inspects the routes;
 - a reference reads as the build writes it, and fails naming what it
   lacks; and the host's errors name the script by its path in the source
   tree.
@@ -237,6 +240,39 @@ class DrawTest(unittest.TestCase):
             LayoutError, "a procedural layout draws a leaf block, which places no"
         ):
             _layout("transistor", placing).draw(NoParameters(), _gf180())
+
+    def test_what_the_host_writes_is_read_alone(self) -> None:
+        """The host's outputs, read as their messages, without the drawing:
+        the rows that the script declares, placed, the parameters' single
+        cuts among the statements that the rows draw by, and the graph."""
+        given = Stated(single_cuts=[SingleCuts(nets=["d"], why="narrow")])
+        written = _layout("transistor").written(given, _gf180())
+        self.assertTrue(written.declarations.frames)
+        self.assertTrue(written.rows.rows)
+        self.assertTrue(
+            any(s.HasField("single_cuts") for s in written.statements.statements)
+        )
+        self.assertTrue(written.expanded.graph.nodes)
+
+    def test_the_drawing_gives_its_graph_and_what_the_lowering_drew(self) -> None:
+        """The layout, finished, with the host's `Expanded`, the one that
+        `written` reads, and what the lowering drew of it: each of its
+        shapes by the name of the graph's thing that drew it, and the rows
+        that it drew on."""
+        pdk = _gf180()
+        layout = _layout("transistor")
+        drawn = layout.drawn(Stated(), pdk)
+        self.assertEqual(drawn.expanded, layout.written(Stated(), pdk).expanded)
+        self.assertEqual(sorted(p.net for p in drawn.layout.cell.pins), ["d", "g", "s"])
+        names = {
+            getattr(n, n.WhichOneof("kind")).name for n in drawn.expanded.graph.nodes
+        } | {s.name for s in drawn.expanded.graph.segments}
+        self.assertTrue(drawn.lowered.shapes)
+        self.assertTrue(
+            {owner for owner, _ in drawn.lowered.shapes} <= names,
+            {owner for owner, _ in drawn.lowered.shapes} - names,
+        )
+        self.assertIsNotNone(drawn.lowered.native)
 
     def test_the_cell_is_drawn_once(self) -> None:
         layout = _layout("transistor")

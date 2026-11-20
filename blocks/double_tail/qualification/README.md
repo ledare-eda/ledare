@@ -2,15 +2,17 @@
 
 The double tail has two layouts of the same rows, each at the gaps that its own
 routing needs: `double_tail_layout`, in `double_tail_layout.py`, routed from the
-block's three routing pictures, which is the block's layout, and the authored
-construction that the pictures were drawn from, in
-`double_tail_authored_layout.py`, which the layout draws where the parameters
-choose it (`routing: AUTHORED`, as the variant `double_tail_authored` does),
-kept beside them as the authored routing API's example of routes that depend on
-the parameters (see the block's [README](../README.md#layout)). Both place the
-stages' rows with `Layout.place_rows`, their gaps `auto`, which each layout's
-lowering widens to the room that its own routing needs, and use no automatic
-routing. SKY130 uses a 7 µm PMOS latch with a 28 µm tail and switches in two 1.5
+block's three routing pictures, which is the block's layout, and the
+construction that the pictures were drawn from, kept beside them as the example
+of routes that depend on the parameters: a procedural layout,
+`double_tail_procedural_layout.star`, the layout of a block of its own,
+`double_tail_procedural` (see the block's [README](../README.md#layout)). These
+records were made of it as the authored construction in Python,
+`double_tail_authored_layout.py`, which the double tail's layout drew where its
+parameters chose it (`routing: AUTHORED`, as the variant `double_tail_authored`
+did) before its port, which draws the same cells, byte for byte. Both place the
+stages' rows, their gaps `auto`, which each layout's lowering widens to the room
+that its own routing needs, and use no automatic routing. SKY130 uses a 7 µm PMOS latch with a 28 µm tail and switches in two 1.5
 µm fingers; GF180 sizes and every spec limit are as they were set, but SKY130's
 energy, which the user raised from 1.2625 to 1.33 pJ for the dummy switches.
 
@@ -237,22 +239,23 @@ These are discrete points, not a continuous range.
 
 The layout goldens pin what each layout draws from its sizes:
 `:double_tail_layout_golden`, the pictures', from the parameter files, and
-`:double_tail_authored_layout_golden`, the variant's, the authored
-construction's from its own sizes (on SKY130 one switch finger). Ledare's tests
-pin each layout's size variants
+`:double_tail_procedural_layout_golden`, the procedural layout's block's, from
+its own sizes, the parameter files' (on SKY130 one switch finger when these
+records were made). Ledare's tests pin each layout's size variants
 (`//framework_tests:double_tail_size_variants_golden` and
-`:double_tail_authored_size_variants_golden`): of their 42 layouts each, the
-pictures draw 34 and the authored construction 37; the four that only the
-authored construction draws all fail at the PMOS row's supply via, which it
-lands beyond the rail (the README's "The authored construction"). The parameter
-files say which sizes those are, and how to sweep them. Every check of a layout
-checks the pictures' at the parameter files' sizes, and the variant's the
-authored construction's at its own, and Ledare's tests run DRC and LVS of the
-authored construction at five variants that take the other sides of its routes
-that depend on the sizes, and on SKY130 at the parameter file's
-(`//framework_tests:double_tail_authored_variants_check_test_<pdk>`). A variant
-that draws isn't qualified by that: only the parameter files' sizes run the
-spec.
+`:double_tail_procedural_size_variants_golden`): of their 42 layouts each, the
+pictures draw 21 and the procedural layout 22; the one that only the procedural
+layout draws is the NMOS latch's one more finger on gf180mcuD, where the
+picture's `clkb` riser and `outn`'s gate access stand at one x (the README's
+"The procedural layout"). The parameter files say which sizes those are, and
+how to sweep them. Every check of a layout checks the pictures' at the
+parameter files' sizes, and the procedural layout's block's at its own, and
+Ledare's tests run DRC and LVS of the procedural layout at five variants that
+take the other sides of its routes that depend on the sizes, and on SKY130 at
+the parameter file's
+(`//framework_tests:double_tail_procedural_variants_check_test_<pdk>`). A
+variant that draws isn't qualified by that: only the parameter files' sizes run
+the spec.
 
 ## Reproduce
 
@@ -269,8 +272,10 @@ for pdk in gf180mcuD sky130A; do
 done
 ```
 
-Set `routing: AUTHORED` in a sweep's variants to sweep the authored construction
-(until !316, these records' commands appended
+Sweep the procedural layout with its block's sweep,
+`//blocks/double_tail:double_tail_procedural_sweep`, on the same files (until
+its port, these records' variants set `routing: AUTHORED`, and until !316 their
+commands appended
 `--layout=blocks.double_tail.double_tail_authored_layout:double_tail_authored_layout`,
 a layout generator of its own then). `parameters_gf180mcuD.txtpb` runs the full
 spec at the five GF180 points above, `switches_sky130A.txtpb` at the four SKY130
@@ -290,11 +295,11 @@ variants:
 
 ```sh
 timeout -k 60 -s INT 300 bazel run //blocks/double_tail:double_tail_layout_golden -- --update
-timeout -k 60 -s INT 300 bazel run //blocks/double_tail:double_tail_authored_layout_golden -- --update  # the variant's
+timeout -k 60 -s INT 300 bazel run //blocks/double_tail:double_tail_procedural_layout_golden -- --update  # the procedural layout's
 timeout -k 60 -s INT 900 bazel run --test_sharding_strategy=disabled \
   //framework_tests:double_tail_size_variants_golden -- --update
 timeout -k 60 -s INT 900 bazel run --test_sharding_strategy=disabled \
-  //framework_tests:double_tail_authored_size_variants_golden -- --update
+  //framework_tests:double_tail_procedural_size_variants_golden -- --update
 ```
 
 Write either layout's GDS and route inspection reports for `inp`, `fn` and
@@ -303,7 +308,7 @@ it:
 
 ```sh
 timeout -k 60 -s INT 180 bazel run //blocks/double_tail:double_tail_inspection -- \
-  sky130A --layout=authored --out="$PWD/scratch/double_tail_inspection"
+  sky130A --layout=procedural --out="$PWD/scratch/double_tail_inspection"
 timeout -k 60 -s INT 180 bazel run //ledare/layout:render -- --pdk=sky130A \
   --gds="$PWD/scratch/double_tail_inspection/layout.gds" \
   --out="$PWD/scratch/double_tail_inspection.png"

@@ -1,12 +1,13 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//blocks:butted_taps.bzl", "unbutted")
 load("//blocks:hot_carriers.bzl", "with_least_lengths")
 load("//blocks:voltages.bzl", "excursions")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
-load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain", "simulation_schedule")
+load("//ledare:ledare.bzl", "ledare_block", "picture_explain", "simulation_schedule")
 load("//ledare:parallel.bzl", "parallel_py_test")
 
 _SINGLE_CUT_DECLINES = {
@@ -148,7 +149,7 @@ _SINGLE_CUT_DECLINES = {
             },
         }},
     },
-    "double_tail_authored": {
+    "double_tail_procedural": {
         "gf180mcuD": {"redundant_cuts": {
             "fn: contact": {
                 "at_most": 1,
@@ -427,8 +428,8 @@ _ORIGINAL_GUIDELINES_DOUBLE_TAIL = {
 # `guideline_declines`, Not OK: with the reason that the block's own
 # sources give for its least length, where they give one, or as the least
 # length as drawn, not yet weighed (proposals/done/pdk_rules.md, G21).
-# The same of double_tail_authored, whose devices and activities are the
-# block's.
+# The same of double_tail_procedural, whose devices and activities are the
+# double tail's.
 _HOT_CARRIERS = {
     "gf180mcuD": {
         "M0: V_DS": 1.49,
@@ -481,6 +482,32 @@ _UNBUTTED = {
     "M8": {"why": "its NMOS latch's row, M7 and M8 at its outer ends, butted, costs the cell no area, but leaves M5 and M6, the switches between them in that row, a finger each at a diffusion's end, which their matched group's dummies rule refuses, and turns the authored construction's routes, which at latch_p fingers*2 then take no axis-side feedback (proposals/done/pdk_rules.md, G3)"},
 }
 
+# What the SAR ADC states about its comparator
+# (blocks/cdac/requirements/sar_adc.bzl), as for the StrongARM: the
+# capacitor array's column, the clock, the load, the DAC that the inputs
+# are, the smallest input, the time to decide it, and the offset; and
+# where its chip runs for its lifetime. The double tail's use, which its
+# procedural layout's block, double_tail_procedural, states too.
+_REQUIREMENTS = {
+    process: {
+        "clock_period": SAR_ADC[process]["comparator_clock_period"],
+        "dac_capacitance": SAR_ADC[process]["comparator_dac_capacitance"],
+        "lifetime": SAR_ADC[process]["lifetime"],
+        "load": SAR_ADC[process]["comparator_load"],
+        "max_decision_time": SAR_ADC[process]["comparator_decision_time"],
+        "max_mean_offset": SAR_ADC[process]["comparator_mean_offset"],
+        "max_offset_3sigma": SAR_ADC[process]["comparator_offset_3sigma"],
+        "max_width": SAR_ADC[process]["column_width"],
+        "smallest_input": SAR_ADC[process]["comparator_smallest_input"],
+    }
+    for process in _PARAMETERS_FILES
+}
+
+_REQUIREMENTS_FILES = {
+    "gf180mcuD": "requirements/gf180mcuD.txtpb",
+    "sky130A": "requirements/sky130A.txtpb",
+}
+
 ledare_block(
     name = "double_tail",
     srcs = [
@@ -509,41 +536,14 @@ ledare_block(
         }
         for pdk in _SHORTFALLS
     },
-    layout_deps = [
-        "//ledare/layout/routing",
-        "//ledare/layout/routing/pictures",
-    ],
+    layout_deps = ["//ledare/layout/routing/pictures"],
     layout_golden = "golden/double_tail_layout_golden.txtpb",
     layout_py = "double_tail_layout:double_tail_layout",
-    layout_py_srcs = [
-        "double_tail_authored_layout.py",
-        "double_tail_layout.py",
-    ],
+    layout_py_srcs = ["double_tail_layout.py"],
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.double_tail.DoubleTailParameters",
-    # What the SAR ADC states about its comparator
-    # (blocks/cdac/requirements/sar_adc.bzl), as for the StrongARM: the
-    # capacitor array's column, the clock, the load, the DAC that the
-    # inputs are, the smallest input, the time to decide it, and the
-    # offset; and where its chip runs for its lifetime.
-    requirements = {
-        process: {
-            "clock_period": SAR_ADC[process]["comparator_clock_period"],
-            "dac_capacitance": SAR_ADC[process]["comparator_dac_capacitance"],
-            "lifetime": SAR_ADC[process]["lifetime"],
-            "load": SAR_ADC[process]["comparator_load"],
-            "max_decision_time": SAR_ADC[process]["comparator_decision_time"],
-            "max_mean_offset": SAR_ADC[process]["comparator_mean_offset"],
-            "max_offset_3sigma": SAR_ADC[process]["comparator_offset_3sigma"],
-            "max_width": SAR_ADC[process]["column_width"],
-            "smallest_input": SAR_ADC[process]["comparator_smallest_input"],
-        }
-        for process in _PARAMETERS_FILES
-    },
-    requirements_files = {
-        "gf180mcuD": "requirements/gf180mcuD.txtpb",
-        "sky130A": "requirements/sky130A.txtpb",
-    },
+    requirements = _REQUIREMENTS,
+    requirements_files = _REQUIREMENTS_FILES,
     schematic = "double_tail.schi",
     simulations = simulation_schedule(stages = 4),
     spec = "double_tail_spec:DoubleTailSpec",
@@ -575,7 +575,6 @@ py_test(
     srcs = ["double_tail_layout_test.py"],
     deps = [
         ":double_tail",
-        ":double_tail_authored_parameters",
         ":double_tail_parameters",
         ":double_tail_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
@@ -586,35 +585,12 @@ py_test(
     ],
 )
 
-# That the authored construction places the pictures' rows and mirrors its
-# routes; that it draws the same whatever its objects are called is
-# //framework_tests:double_tail_authored_test's. Medium: it lowers the
-# construction three times on each PDK, and the pictures once, in 15 to 30 s at
-# a low load, and it timed out at small's 60 s in a `bazel test //...` that
-# started at a load average of 30 (2026-11-01). See
-# decisions/netlists_and_simulation.md, "A test's size is the least whose
-# timeout ...".
-py_test(
-    name = "double_tail_authored_layout_test",
-    size = "medium",
-    srcs = ["double_tail_authored_layout_test.py"],
-    deps = [
-        ":double_tail",
-        ":double_tail_authored_parameters",
-        ":double_tail_parameters",
-        ":double_tail_py_pb2",
-        "//ledare/layout",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:inspection",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-    ],
-)
-
-# The nets whose connections keep one cut at its own routes, each with
-# what a second cut would cost there, measured (routing.md, "Single
-# cuts"), in place of the block's.
-_AUTHORED_SINGLE_CUTS = {
+# The nets whose connections keep one cut at the procedural layout's
+# routes, each with what a second cut would cost there, measured
+# (routing.md, "Single cuts"), in place of the double tail's, which its
+# parameters state, as a script's block states them
+# (docs/procedural_layouts.md, "Statements").
+_PROCEDURAL_SINGLE_CUTS = {
     "gf180mcuD": [
         {
             "nets": [
@@ -662,39 +638,43 @@ _AUTHORED_SINGLE_CUTS = {
 }
 
 # Why its spec checks leave out the Monte Carlo and gradients' tests, which
-# take 54 of the 176 solver actions of each of the block's spec checks (its
-# execution log on 2026-10-31, against the variant's 122): it routes the
-# block's rows at the block's sizes, whose offsets the block's own tests
-# measure.
-_KEPT = "the authored routing API's example of routes that depend on the parameters, which nothing places: it routes the block's rows at the block's sizes, whose offset from mismatch and under the gradients the block's own tests measure; the threshold without mismatch, which its routes move, is a nominal test, which runs"
+# take 54 of the 176 solver actions of each of the double tail's spec
+# checks (its execution log on 2026-10-31, against the 122 of the authored
+# variant that this block was before its port): it routes the double
+# tail's rows at the double tail's sizes, whose offsets the double tail's
+# own tests measure.
+_KEPT = "the procedural layouts' example of routes that depend on the parameters, which nothing places: it routes the double tail's rows at the double tail's sizes, whose offset from mismatch and under the gradients the double tail's own tests measure; the threshold without mismatch, which its routes move, is a nominal test, which runs"
 
-# The authored construction, kept beside the pictures as the authored
-# routing API's example of routes that depend on the parameters
-# (double_tail_authored_layout.py), which the layout draws where the
-# parameters choose it (`routing: AUTHORED`), at the block's sizes. Its
-# whole suite runs, but for its spec's Monte Carlo and gradients
-# (`unsimulated`).
-# DRC and LVS of the size variants that take its routes' other sides, and
-# a golden of them, are Ledare's tests:
-# //framework_tests:double_tail_authored_variants_check_test_<pdk> and
-# :double_tail_authored_size_variants_golden.
-_ORIGINAL_GUIDELINES_DOUBLE_TAIL_AUTHORED = {
+_ORIGINAL_GUIDELINES_DOUBLE_TAIL_PROCEDURAL = {
     pdk: {"matching": {item: entry for item, entry in _SHORTFALLS[pdk].items() if item.endswith(": non-minimum size")}}
     for pdk in _SHORTFALLS
 }
 
-ledare_variant(
-    name = "double_tail_authored",
-    block = ":double_tail",
+# The double tail's construction as a procedural layout, a block of its own
+# beside the double tail, whose pictures were drawn from it: the example of
+# routes that depend on the parameters, its layout a script,
+# double_tail_procedural_layout.star, which the framework's actions draw
+# with no Python of the block's (docs/procedural_layouts.md;
+# decisions/blocks.md, "The double tail's procedural layout is a block of
+# its own, ..."). Its schematic, spec, parameters' message and parameter
+# files are the double tail's, as the low-offset OTA's schematic is the
+# OTA's, with its own single cuts (above). Its whole suite runs, but for its
+# spec's Monte Carlo and gradients (`unsimulated`), which marks it
+# unfinished. DRC and LVS of the size variants that take its routes' other
+# sides, and a golden of them, are Ledare's tests:
+# //framework_tests:double_tail_procedural_variants_check_test_<pdk> and
+# :double_tail_procedural_size_variants_golden.
+ledare_block(
+    name = "double_tail_procedural",
     guideline_declines = unbutted(
         with_least_lengths(
             {
-                pdk: _ORIGINAL_GUIDELINES_DOUBLE_TAIL_AUTHORED.get(pdk, {}) | _SINGLE_CUT_DECLINES["double_tail_authored"].get(pdk, {})
+                pdk: _ORIGINAL_GUIDELINES_DOUBLE_TAIL_PROCEDURAL.get(pdk, {}) | _SINGLE_CUT_DECLINES["double_tail_procedural"].get(pdk, {})
                 for pdk in [
                     "gf180mcuD",
                     "sky130A",
                 ]
-                if pdk in _ORIGINAL_GUIDELINES_DOUBLE_TAIL_AUTHORED or pdk in _SINGLE_CUT_DECLINES["double_tail_authored"]
+                if pdk in _ORIGINAL_GUIDELINES_DOUBLE_TAIL_PROCEDURAL or pdk in _SINGLE_CUT_DECLINES["double_tail_procedural"]
             },
             _HOT_CARRIERS,
             _HOT_CARRIER_REASONS,
@@ -708,19 +688,181 @@ ledare_variant(
         }
         for pdk in _SHORTFALLS
     },
-    layout_golden = "golden/double_tail_authored_layout_golden.txtpb",
+    layout = "double_tail_procedural_layout.star",
+    layout_golden = "golden/double_tail_procedural_layout_golden.txtpb",
     parameters = {
-        pdk: {
-            "routing": "AUTHORED",
-            "single_cuts": _AUTHORED_SINGLE_CUTS[pdk],
-        }
+        pdk: {"single_cuts": _PROCEDURAL_SINGLE_CUTS[pdk]}
         for pdk in _PARAMETERS_FILES
     },
+    parameters_files = _PARAMETERS_FILES,
+    parameters_type = "blocks.double_tail.DoubleTailParameters",
+    # The double tail's use.
+    requirements = _REQUIREMENTS,
+    requirements_files = _REQUIREMENTS_FILES,
+    # The double tail's schematic, whose module the double tail makes, and
+    # this block shares (docs/schematic_format.md, "The BUILD").
+    schematic = "double_tail.schi",
+    simulations = simulation_schedule(stages = 4),
+    # The double tail's spec, of its code without its layout's.
+    spec = "double_tail_spec:DoubleTailSpec",
     unchecked = _UNCHECKED,
     unsimulated = {
         "gradients": _KEPT,
         "monte_carlo": _KEPT,
     },
+    deps = [
+        ":double_tail_py_pb2",
+        ":double_tail_schematic",
+    ],
+)
+
+# The script, for Ledare's tests in framework_tests that draw it at sizes
+# that no target declares, through `ScriptLayout`
+# (ledare/layout/procedural/script_layout.py).
+filegroup(
+    name = "double_tail_procedural_script",
+    srcs = ["double_tail_procedural_layout.star"],
+    visibility = ["//framework_tests:__pkg__"],
+)
+
+# The arguments of a test or tool that draws the procedural layout in its
+# process through `ScriptLayout`: the script, the descriptor set of the
+# block's code's protos and the host, by their rlocation paths.
+_SCRIPT_ARGUMENTS = [
+    "--script=$(rlocationpath double_tail_procedural_layout.star)",
+    "--descriptors=$(rlocationpath :double_tail_procedural_parameters_descriptors)",
+    "--host=$(rlocationpath //ledare/layout/procedural:script_layout)",
+]
+
+_SCRIPT_DATA = [
+    "double_tail_procedural_layout.star",
+    ":double_tail_procedural_parameters_descriptors",
+    "//ledare/layout/procedural:script_layout",
+]
+
+# What the block's `LedareScriptLayout` action wrote on each PDK, for a test
+# that reads the build's host outputs: `--layout-script <pdk>` and the
+# files of `double_tail_procedural_<pdk>_layout_script`.
+_LAYOUT_SCRIPT_ARGUMENTS = [
+    arg
+    for pdk in _PARAMETERS_FILES
+    for arg in (
+        "--layout-script",
+        pdk,
+        "$(rlocationpaths :double_tail_procedural_%s_layout_script)" % pdk,
+    )
+]
+
+_LAYOUT_SCRIPT_DATA = [
+    ":double_tail_procedural_%s_layout_script" % pdk
+    for pdk in _PARAMETERS_FILES
+]
+
+# The cells that the procedural layout's actions drew place the rows that
+# the pictures route, as the double tail's actions drew them, and the
+# procedural layout draws mirror images but for its crossing, its graph
+# the host's: that it draws the same whatever its objects are called is
+# //framework_tests:double_tail_procedural_test's. Medium: it lowers the
+# script three times on each PDK in its process, through `ScriptLayout`,
+# as the authored construction's test lowered it, which took 15 to 30 s at
+# a low load and timed out at small's 60 s in a `bazel test //...` that
+# started at a load average of 30 (2026-11-01). See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
+py_test(
+    name = "double_tail_procedural_layout_test",
+    size = "medium",
+    srcs = ["double_tail_procedural_layout_test.py"],
+    args = _SCRIPT_ARGUMENTS + [
+        "--%s=%s:%s=$(rlocationpath :%s_%s_%s.binpb)" % (kind, block, pdk, block, pdk, kind)
+        for block in ("double_tail", "double_tail_procedural")
+        for pdk in _PARAMETERS_FILES
+        for kind in ("cells", "circuit")
+    ] + _LAYOUT_SCRIPT_ARGUMENTS,
+    data = _SCRIPT_DATA + _LAYOUT_SCRIPT_DATA + [
+        ":%s_%s_%s.binpb" % (block, pdk, kind)
+        for block in ("double_tail", "double_tail_procedural")
+        for pdk in _PARAMETERS_FILES
+        for kind in ("cells", "circuit")
+    ],
+    deps = [
+        ":double_tail",
+        ":double_tail_procedural_parameters",
+        ":double_tail_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:graph_py_pb2",
+        "//ledare/layout/routing:inspection",
+        "//ledare/layout/rows:placed_py_pb2",
+        "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick/expansion:expansion_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The authored construction in Python that the script was ported from,
+# test code that no layout draws, which the parity test holds the script's
+# graph to until docs/proposals/procedural_layouts.md's step 8 deletes
+# `Design`, and this with it.
+py_library(
+    name = "double_tail_authored_layout",
+    testonly = True,
+    srcs = ["double_tail_authored_layout.py"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/layout",
+        "//ledare/layout/routing",
+    ],
+)
+
+# The script run through the host, `script_layout`, against the authored
+# construction's Python, byte for byte, without the lowering: its graph,
+# its rows' declarations but for their sources, its statements and its
+# rows placed, at the block's parameters on each PDK, where the host's
+# outputs are its `LedareScriptLayout` actions', with its dummy switches
+# and without them, at each of the size variants of
+# //framework_tests:double_tail_procedural_size_variants_golden whose rows
+# place, and at those of the variants check, which take the other side of
+# each of its choices by the sizes. Small: some fifty placements and
+# constructions without their lowering, of a few milliseconds each, and
+# as many runs of the host.
+py_test(
+    name = "double_tail_procedural_test",
+    size = "small",
+    srcs = ["double_tail_procedural_test.py"],
+    args = _SCRIPT_ARGUMENTS + _LAYOUT_SCRIPT_ARGUMENTS,
+    data = _SCRIPT_DATA + _LAYOUT_SCRIPT_DATA,
+    deps = [
+        ":double_tail",
+        ":double_tail_authored_layout",
+        ":double_tail_procedural_parameters",
+        ":double_tail_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:block_golden",
+        "//ledare/layout:errors",
+        "//ledare/layout:statements",
+        "//ledare/layout:statements_py_pb2",
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:graph_py_pb2",
+        "//ledare/layout/rows:declared",
+        "//ledare/layout/rows:placed_py_pb2",
+        "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick/expansion:expansion_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 # Keep the focused extracted-coupling regression alongside the full spec.
@@ -799,24 +941,33 @@ py_proto_library(
 
 # Inspection of either layout's routes, mirror image against mirror image,
 # for reading them: `bazel run //blocks/double_tail:double_tail_inspection
-# -- sky130A --out=$PWD/scratch/inspection` (qualification/README.md), at
-# the block's parameters, or with `--parameters-file=<absolute path>` at
-# others.
+# -- sky130A --out=$PWD/scratch/inspection` (qualification/README.md), the
+# pictures' at the double tail's parameters, or with
+# `--layout=procedural` the procedural layout's at its own, drawn through
+# `ScriptLayout`, whose script, descriptor set and host it is given here;
+# or with `--parameters-file=<absolute path>` at others.
 py_binary(
     name = "double_tail_inspection",
     testonly = True,
     srcs = ["double_tail_inspection.py"],
+    args = _SCRIPT_ARGUMENTS,
+    data = _SCRIPT_DATA,
     deps = [
         ":double_tail",
         ":double_tail_parameters",
+        ":double_tail_procedural_parameters",
         ":double_tail_py_pb2",
         "//ledare:parameters",
         "//ledare/layout",
         "//ledare/layout:gds",
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/routing",
         "//ledare/layout/routing:inspection",
+        "//ledare/layout/stick:diagram",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
         "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
     ],
 )
 

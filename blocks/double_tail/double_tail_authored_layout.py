@@ -1,16 +1,19 @@
-"""The double tail's authored construction: the rows that the block's
-pictures route (`place_double_tail`, in double_tail_layout.py, which places
-them and gives them to `route_authored`), routed with the authored routing
-API (`ledare.layout.routing`; routing.md) rather than from a picture.
+"""The double tail's authored construction in Python, with `Design`, as it
+stood before its port: the Python that the procedural layout's script,
+double_tail_procedural_layout.star, the layout of the block
+`double_tail_procedural`, was ported from, which the parity test,
+double_tail_procedural_test, holds the script's graph to, byte for byte,
+until step 8 of docs/proposals/procedural_layouts.md deletes `Design` and
+this file with it. Test code (`testonly`), which no layout draws.
 
 The rows, top to bottom, about one vertical axis at x = 0: `vdd_top`, a
 tap; `latch_p`, the PMOS latch M9 | M10 with its tail M11 at the row's ends;
 `latch_n`, the NMOS latch M7 | M8 outside the switches M5 | M6; `vss`, the
 ground's tap; `input`, the input pair M1 | M2 with its tail M0 between its
-halves; `precharge`, the switches M3 | M4; and `vdd_bottom`, a tap. With
-the dummy switches (`dummy_switches`), MD11 stands at latch_p's ends,
-beyond M11, and MD3 and MD4 at the precharge row's, stepped onto M3's and
-M4's drains.
+halves; `precharge`, the switches M3 | M4; and `vdd_bottom`, a tap, as
+`place_double_tail` (double_tail_layout.py) places them. With the dummy
+switches (`dummy_switches`), MD11 stands at latch_p's ends, beyond M11, and
+MD3 and MD4 at the precharge row's, stepped onto M3's and M4's drains.
 
 A `Design` names each route's parts: the rows as obstacles (`d.obstacle`);
 a row's contacts as bundles, and a tap row's rail as a pin on its native
@@ -18,22 +21,15 @@ window (`d.pin`); collectors, accesses, wires, vias and junctions. It
 groups the parts of one side and mirrors the group onto the other
 (`transform`), takes the nets that it mirrors from the schematic's intent
 (`MatchedNets`), makes a wire each port's pin (`d.export`), and orders
-parts against each other and the rows. `lower` then sizes and places them
-on the placed rows by the PDK's rules, without choosing a layer, a detour
-or a topology.
+parts against each other and the rows. `routing` gives the `Design`, whose
+graph the parity test writes as a message (graph_messages.py) without
+lowering it.
 
 The routes: flanking m3 inter-stage trunks (fn, fp); outer m3 output
 trunks; and local m3 spines of the latch's gates joined across the latch by
 two m4 tracks, which turn between the clkb risers and the spines. The
-clock's complement joins over the PMOS row on m3. The pictures were drawn
-from this construction, and draw the same but for the crossing's ends at
-nothing and where the lowering puts some tracks (README.md, "The authored
-construction").
-
-The block keeps it beside its pictures, though they are its layout, as the
-API's example of routes that depend on the parameters, which its Python
-chooses from the sizes (decisions/blocks.md, "The double tail keeps its
-authored construction beside its picture"):
+clock's complement joins over the PMOS row on m3. The routes that depend
+on the parameters, which it chooses from the sizes, as the script does:
 
 - each `vdd` rail's via beside the outer strap of the row next to it, where
   the rail has room for it, else beyond the rail on an m1 extension: a
@@ -48,16 +44,6 @@ authored construction beside its picture"):
   from M11's columns down to MD3's and MD4's gates, jogging between the
   ground's tap row and the input row, and clk from a via on the axis out
   on m4 to MD11's risers (`_dummy_clocks`).
-
-The block's layout draws it where the parameters choose it (`routing:
-AUTHORED`), as the variant double_tail_authored does at the block's sizes,
-whose whole suite checks it, but for its spec's Monte Carlo and gradients;
-:double_tail_authored_layout_test checks that it places the pictures' rows
-and draws mirror images but for its crossing. Ledare's tests in
-framework_tests run DRC and LVS of the size variants that take the
-other side of each of those routes
-(double_tail_authored_variants_check_test_<pdk>), and pin its size
-variants (double_tail_authored_size_variants_golden).
 """
 
 from __future__ import annotations
@@ -71,7 +57,6 @@ from ledare.layout.routing import (
     Bundle,
     Collector,
     Design,
-    DrawnGraph,
     MatchedNets,
     Obstacle,
     Point,
@@ -79,8 +64,6 @@ from ledare.layout.routing import (
     Terminal,
     Via,
     Wire,
-    lower,
-    objects_of,
 )
 
 
@@ -182,7 +165,7 @@ def _output_drains(
     )
 
 
-def _routing(
+def routing(
     layout: Layout, native: NativeRows, dummy_switches: bool = False
 ) -> Routing:
     """The construction on the placed rows ``native``: each net's routes,
@@ -723,34 +706,3 @@ def _dummy_clocks(
         clkb_falls=(left_b[3], right_b[3]),
         clkb_landings=(left_b[4], right_b[4]),
     )
-
-
-@dataclass(frozen=True)
-class AuthoredDoubleTail:
-    """The authored construction's native geometry, as it drew on it,
-    routing and lowering, for inspection."""
-
-    native: NativeRows
-    routing: Routing
-    drawn: DrawnGraph
-
-
-def route_authored(
-    layout: Layout, native: NativeRows, dummy_switches: bool = False
-) -> AuthoredDoubleTail:
-    """Route and lower the construction on the pictures' rows, ``native``,
-    as `place_double_tail` placed them, with the dummy switches' clocks
-    where the rows place them (``dummy_switches``)."""
-    routing = _routing(layout, native, dummy_switches)
-    drawn = lower(
-        layout.snapshot(),
-        routing.graph(),
-        native.pins,
-        objects_of(native),
-    )
-    # What it drew, which the lowering returns, drawing nothing itself.
-    layout.apply(drawn.routed)
-    # The rows that it drew on, which the lowering places again where it
-    # widens gaps that the rows state as at least a value.
-    assert drawn.native is not None
-    return AuthoredDoubleTail(drawn.native, routing, drawn)

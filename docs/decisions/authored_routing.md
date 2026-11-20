@@ -2350,8 +2350,8 @@ GF180MCU. The StrongARM's picture test relabels its picture's columns and lines
 same layout on both PDKs (`test_relabelled_columns_and_lines_draw_the_same`): it
 fails with ties by name, and with a graph whose order follows the names. The
 other picture blocks' tests relabel theirs too, and lower their graphs, and the
-double tail's authored one, with every name's order reversed
-(`routing/renaming.py`). No picture block's default layout moved; six of the
+double tail's authored one, the procedural layout's host's graph since its port,
+with every name's order reversed (`routing/renaming.py`). No picture block's default layout moved; six of the
 double tail's size variants did, and two of them left a notch that a fill now
 closes ("The lowering fills the notch between a pad and the native metal that
 its run leaves"). A tie-break is solved only where the rows leave it open, so
@@ -2596,8 +2596,8 @@ DRC are the backstop (`segments_test`'s
 checks it against everything else. Graph-order ties put that landing 85 nm past
 the rail on two GF180MCU size variants (`latch_p fingers*2`, `tail2 fingers*2`),
 two M1.2a violations each; the fill adds two shapes to each and changes no box,
-and `//framework_tests:double_tail_authored_variants_check_test_gf180mcuD` runs
-DRC on both. *Rejected:* an order keeping the landing beyond the rail, in the
+and `//framework_tests:double_tail_procedural_variants_check_test_gf180mcuD`
+runs DRC on both. *Rejected:* an order keeping the landing beyond the rail, in the
 block: an order against a placed object keeps the graph's largest space (m3's),
 which widened two SKY130 variants by 0.26 µm, and every block would have to
 state it; joining nothing but the pad (the fill then lacks a proof against the
@@ -6165,10 +6165,20 @@ steps to the harness's declarations and `golden/stick_expansions/` on the seven
 example diagrams' 20 variants, and each fixture's golden tests drawn in a test's
 process, Stick's and the procedural layouts'
 (`//ledare/tests/script_layout_test`), hold its cells to those that its actions
-drew. *Rejected:* a file of the diagram's arguments found by the layout's
-generator in the runfiles (!685: a name built from a module, and a repository's
-name written into Ledare's Python); the tools refusing a diagram block (a sweep
-is how a block's sizes are explored).
+drew. A tool or a test that reads what a script's host writes at parameters
+that no target declares, or what its lowering drew, takes it from
+`ScriptLayout`: `written`, the host's run alone, its outputs read as their
+messages, and `drawn`, the layout drawn with the host's `Expanded` and the
+lowering's `DrawnGraph`, as the double tail's parity test, its layout test and
+its inspection read them (blocks.md, "The double tail's procedural layout is a
+block of its own, ..."). *Rejected:* a file of the diagram's arguments found by
+the layout's generator in the runfiles (!685: a name built from a module, and a
+repository's name written into Ledare's Python); the tools refusing a diagram
+block (a sweep is how a block's sizes are explored); each tool writing the
+variant's files and running the host itself (three copies of `ScriptLayout`'s
+steps, as the parity, renaming and derived gaps tests had them); a tool
+wrapping the drawing step's `apply_lowering` to keep what it drew (a private
+name of diagram.py's that each such tool would patch alike).
 
 **What fails in a diagram is reported at the diagram's places: the front end's
 diagnostics and the expansion's refusals as their programs render them, the

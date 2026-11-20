@@ -70,11 +70,11 @@ latch_n {
 # The block's layout, drawn from its pictures, draws either with twice its
 # fingers, with MD11 at the PMOS row's ends. Without the dummy switches (a
 # variant that clears dummy_switches), it can't: vdd_top's via then has no
-# room on the rail beyond the row's outer strap. To sweep them so, set
-# `routing: AUTHORED` in the sweep's variants, whose authored construction
-# lands the via beyond the rail on an m1 extension, with the single cuts
-# of the variant double_tail_authored (BUILD.bazel, _AUTHORED_SINGLE_CUTS)
-# in place of these below.
+# room on the rail beyond the row's outer strap. To sweep them so, sweep
+# the block double_tail_procedural (its `double_tail_procedural_sweep`),
+# whose procedural layout lands the via beyond the rail on an m1
+# extension, with its own single cuts (BUILD.bazel,
+# _PROCEDURAL_SINGLE_CUTS) in place of these below.
 latch_p {
   w { um: 4 }
   l { um: 0.28 }

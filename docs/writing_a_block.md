@@ -1923,7 +1923,12 @@ leave the rest to sweeps.
 A block keeps another layout, its circuit drawn another way, to keep a technique
 working, as a choice that its layout's parameters make, and checks it as a
 variant that makes it: the block's layout generator draws both, so the variant's
-whole suite checks the other, as the block's checks its own. The StrongARM's
+whole suite checks the other, as the block's checks its own. A layout of another
+kind than the block's, as a procedural layout beside a block's pictures, is a
+block of its own over the same schematic, spec and parameters' message, as a
+block's layout is one kind: the double tail's, `double_tail_procedural`
+([decisions/blocks.md](decisions/blocks.md#strongarm-and-double-tail), "The
+double tail's procedural layout is a block of its own, ..."). The StrongARM's
 parameters choose how its outputs cross:
 
 ```proto
@@ -1967,8 +1972,7 @@ ledare_variant(
   file, `<block>_layout.py`. A construction in Python long enough to read better
   apart has a file of its own, `<block>_<name>_layout.py`, which the layout
   imports and which imports nothing of the layout's: the layout places the rows
-  and gives them to it, as the double tail's gives its rows to `route_authored`.
-  A choice of the layout alone gives one circuit two layouts, so no cell's
+  and gives them to it. A choice of the layout alone gives one circuit two layouts, so no cell's
   hierarchy places both (above).
 - **What it leaves out.** A layout that nothing places needs its spec after
   layout, which judges what its routes cost, and every check of its layout. Its

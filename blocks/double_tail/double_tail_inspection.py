@@ -1,22 +1,41 @@
 """Inspect intent-selected route pairs of the double tail: the inputs', the
 integrating nodes' and the outputs' routes, each against its mirror image,
-as the pictures or the authored construction draw them, at the block's
-parameters on the PDK, or at those of `--parameters-file`."""
+as the pictures draw them, at the double tail's parameters on the PDK, or
+as the procedural layout draws them (`--layout=procedural`), the block
+`double_tail_procedural`'s, at its parameters, drawn in the process
+through `ScriptLayout`, which gives what the lowering drew of each thing;
+or at those of `--parameters-file`."""
 
 import argparse
 from pathlib import Path
 
 from google.protobuf import text_format
+from python.runfiles import runfiles
 
-from blocks.double_tail import double_tail_parameters
+from blocks.double_tail import (
+    double_tail_parameters,
+    double_tail_procedural_parameters,
+)
 from blocks.double_tail.double_tail import double_tail
-from blocks.double_tail.double_tail_layout import draw_authored, draw_double_tail
+from blocks.double_tail.double_tail_layout import draw_double_tail
 from blocks.double_tail.double_tail_pb2 import DoubleTailParameters
 from ledare import parameters
 from ledare.layout import gds
+from ledare.layout.cell import Cell
 from ledare.layout.layout import Layout
+from ledare.layout.procedural import script_layout
 from ledare.layout.routing.inspection import Frame, describe, inspect
+from ledare.layout.routing.lowered import DrawnGraph
+from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
+
+
+def _runfile(rlocation: str) -> Path:
+    files = runfiles.Create()
+    located = files.Rlocation(rlocation) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(f"{rlocation} is not in the runfiles")
+    return Path(located)
 
 
 def main() -> None:
@@ -24,22 +43,34 @@ def main() -> None:
     parser.add_argument("pdk", choices=("gf180mcuD", "sky130A"))
     parser.add_argument(
         "--layout",
-        choices=("picture", "authored"),
+        choices=("picture", "procedural"),
         default="picture",
-        help="the block's layout, drawn from its pictures, or the authored one",
+        help="the double tail's layout, drawn from its pictures, or the "
+        "procedural one, double_tail_procedural's",
     )
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--radius-nm", type=int, default=1000)
     parser.add_argument(
         "--parameters-file",
         type=Path,
-        help="other parameters than the block's on the PDK, an absolute path",
+        help="other parameters than the layout's block's on the PDK, an absolute path",
     )
+    # The procedural layout's script, the descriptor set of its block's
+    # code's protos and the host, by their rlocation paths, which BUILD
+    # gives.
+    parser.add_argument("--script", required=True)
+    parser.add_argument("--descriptors", required=True)
+    parser.add_argument("--host", required=True)
     args = parser.parse_args()
     if not args.out.is_absolute():
         parser.error("--out must be absolute")
     if args.parameters_file is None:
-        p = double_tail_parameters.parameters(args.pdk)
+        library = (
+            double_tail_parameters
+            if args.layout == "picture"
+            else double_tail_procedural_parameters
+        )
+        p = library.parameters(args.pdk)
     elif not args.parameters_file.is_absolute():
         parser.error("--parameters-file must be absolute")
     else:
@@ -49,14 +80,30 @@ def main() -> None:
             str(args.parameters_file),
         )
     pdk = pdks.load(args.pdk)
-    target = Layout(double_tail(p, pdk), pdk)
+    target: Layout
+    drawn: DrawnGraph
     if args.layout == "picture":
+        target = Layout(double_tail(p, pdk), pdk)
         drawn = draw_double_tail(p, target).lowered
         native = target.native_rows
         assert native is not None
+        cell: Cell = target.finish()
     else:
-        authored = draw_authored(p, target)
-        drawn, native = authored.drawn, authored.native
+        layout = script_layout.ScriptLayout(
+            double_tail,
+            diagram.Diagram(
+                _runfile(args.script),
+                _runfile(args.descriptors),
+                tuple(double_tail_procedural_parameters.PROCESSES),
+                "//blocks/double_tail:double_tail_procedural",
+                script=True,
+            ),
+            _runfile(args.host),
+        )
+        made = layout.drawn(p, pdk)
+        target, drawn, native = made.layout, made.lowered, made.lowered.native
+        assert native is not None
+        cell = target.cell
     # Native rows explicitly use the vertical axis x=0. Intent selects nets.
     frame = Frame("mirror_x", 0, 0)
     args.out.mkdir(parents=True, exist_ok=True)
@@ -72,7 +119,7 @@ def main() -> None:
         )
         (args.out / (net + ".txtpb")).write_text(text_format.MessageToString(report))
         print(describe(report), flush=True)
-    gds.write(target.finish(), target.tech, args.out / "layout.gds")
+    gds.write(cell, target.tech, args.out / "layout.gds")
 
 
 if __name__ == "__main__":

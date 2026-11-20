@@ -78,10 +78,12 @@ covers only where its spec has such tests. So its `name` and its
 `name_<pdk>_gds` fail to build, saying so, and it is `name_library`, which its
 package, scratch code and framework_tests can use (verification.md, "A block
 that lists what a foundry or its use rejects is unfinished, ..."). The
-StrongARM's four tracks and the double tail's authored construction leave both
-out (blocks.md, "A block is its schematic, bench and spec, ..."): their Monte
-Carlo and gradients' tests take about a third of the solver actions of each of
-their blocks' spec checks, as their BUILD files count. A sweep chooses its tests
+StrongARM's four tracks and the double tail's procedural layout,
+`double_tail_procedural`, leave both out (blocks.md, "A block is its schematic,
+bench and spec, ..." and "The double tail's procedural layout is a block of its
+own, ..."): their Monte Carlo and gradients' tests take about a third of the
+solver actions of each of the StrongARM's and the double tail's spec checks, as
+their BUILD files count. A sweep chooses its tests
 itself (`tests` in its file), as before. *Rejected:*
 
 - such a target usable by other blocks (its nominal requirements are checked

@@ -6,7 +6,7 @@
 # facts about it,
 # and the SHA-256 of its rows' description; or why it can't be
 # drawn. Written by
-#   //blocks/double_tail:double_tail_authored_layout_golden
+#   //blocks/double_tail:double_tail_procedural_layout_golden
 # After a change to what layout code draws, update every golden
 # file with
 #   bazel run //ledare/layout:golden_update

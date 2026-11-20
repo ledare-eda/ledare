@@ -1,20 +1,17 @@
 """The double tail's pictures, its layout (double_tail_layout.py), are kept
 formatted, and the dummy switches' crossing is FEEDBACK made wider; the
 layout draws a pin of each port on both PDKs; a variant that clears the
-dummy switches draws, from the pictures and from the authored
-construction, with the single cuts that the parameter files say it states;
-and the dummy switches draw at ratios of their own. The authored
-construction's other tests are double_tail_authored_layout_test.py's, and
-the tests of Ledare that use these pictures are in framework_tests.
+dummy switches draws from the pictures, with the single cuts that the
+parameter files say it states; and the dummy switches draw at ratios of
+their own. The procedural layout's tests, the block double_tail_procedural's,
+are double_tail_procedural_layout_test.py's, and the tests of Ledare that
+use these pictures are in framework_tests.
 """
 
 import textwrap
 import unittest
 
-from blocks.double_tail import (
-    double_tail_authored_parameters,
-    double_tail_parameters,
-)
+from blocks.double_tail import double_tail_parameters
 from blocks.double_tail.double_tail import double_tail
 from blocks.double_tail.double_tail_layout import (
     FEEDBACK,
@@ -100,8 +97,8 @@ class DoubleTailLayoutTest(unittest.TestCase):
     def test_draws_without_the_dummy_switches(self) -> None:
         # Through the block's layout, as a sweep's variant draws it: the
         # pictures, at the cells that the layout drew before the dummy
-        # switches, and the authored construction, with the variant
-        # double_tail_authored's single cuts. The pictures' area on
+        # switches (the procedural layout's, double_tail_procedural's, are
+        # its test's). The pictures' area on
         # gf180mcuD is at G13's relaxed spaces, with the rooms that the
         # pads' line ends stand along their lines, and with the orders that
         # the lowering completes keeping their objects' own shapes apart
@@ -109,16 +106,12 @@ class DoubleTailLayoutTest(unittest.TestCase):
         areas = {"gf180mcuD": 260.94, "sky130A": 166.67}
         for pdk_name in double_tail_parameters.PROCESSES:
             pdk = pdks.load(pdk_name)
-            with self.subTest(pdk=pdk_name, routing="pictures"):
+            with self.subTest(pdk=pdk_name):
                 p = plain(params(pdk_name), pdk_name)
                 box = double_tail_layout.draw(p, pdk).cell.bbox
                 self.assertAlmostEqual(
                     box.width * box.height / 1e6, areas[pdk_name], places=2
                 )
-            with self.subTest(pdk=pdk_name, routing="authored"):
-                p = double_tail_authored_parameters.parameters(pdk_name)
-                p.ClearField("dummy_switches")
-                double_tail_layout.draw(p, pdk)
 
     def test_sizes_each_dummy_switch_at_its_own_ratio(self) -> None:
         # MD11 a quarter of M11, MD3 and MD4 half of M3 and M4. Of the

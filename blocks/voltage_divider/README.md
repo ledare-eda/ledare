@@ -57,7 +57,11 @@ chains follow from the parameters
   step 5b): test code now (`testonly`), which
   `voltage_divider_procedural_parity_test` holds the script's graph, rows and
   statements to, byte for byte, until the routing-construction API
-  ([routing.md](../../docs/routing.md)) goes, at that proposal's step 8.
+  ([routing.md](../../docs/routing.md)) goes, at that proposal's step 8. The
+  parameter that chose it, `routing`, went from the parameters' message when the
+  construction became a block of its own, with no `reserved` entry
+  ([decisions/blocks.md](../../docs/decisions/blocks.md), "A parameter that no
+  layout of the block draws is deleted from its proto, ...").
 - `voltage_divider.spec`: the spec, as data: the ratio is within 0.1 % over
   corners and temperatures, and its 3-sigma spread from the units' mismatch, of
   64 Monte Carlo samples at the nominal condition, within its requirements'

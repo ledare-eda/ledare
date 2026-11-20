@@ -1,9 +1,11 @@
-"""The double tail's procedural layout: the rows that its pictures route,
-and the authored construction that routes them, as
-blocks/double_tail/double_tail_authored_layout.py writes it with `Design`,
-in the same calls in the same order, so that the host writes the same graph
-(docs/proposals/procedural_layouts.md, "The format", whose excerpts of it
-this script holds as they stand there).
+"""The procedural double tail's layout: the rows that the double tail's
+pictures route, and the construction that its pictures were drawn from,
+which routes them, the example of routes that depend on the sizes
+(decisions/blocks.md, "The double tail's procedural layout is a block of
+its own, ..."). The parity test, double_tail_procedural_test, holds its
+graph to the Python's that it was ported from, double_tail_authored_layout.py,
+byte for byte; docs/proposals/procedural_layouts.md, "The format", quotes
+it as it stands here.
 
 The rows, top to bottom, about one vertical axis: `vdd_top`, a tap; the
 PMOS latch with its tail at the row's ends; the NMOS latch outside its
@@ -13,9 +15,15 @@ dummy switches, MD11 stands at latch_p's ends and MD3 and MD4 at the
 precharge row's.
 
 One side's routes are drawn and the other side's made as their mirror
-image (`image`); the routes that depend on the sizes choose by the placed
-rows and the PDK's rules: the ground's joints, each vdd rail's via, and
-the feedback's branches."""
+image (`image`): the outer m3 trunks of the outputs, the m3 trunks of fn
+and fp between the stages, and the spines of the latch's gates, which two
+m4 tracks join across the latch, turning between the clkb risers and the
+spines. The routes that depend on the sizes choose by the placed rows and
+the PDK's rules: the ground's joints, where two rows' straps meet the rail
+at one x; each vdd rail's via, beside the outer strap where the rail has
+room, else beyond it on an m1 extension; and the feedback's branches,
+between the latch's gates where both of their m2 areas fit, else from the
+axis side of both."""
 
 dummies = p().dummy_switches != None
 
@@ -237,12 +245,23 @@ def _dummy_orders(clocks, stage_tracks):
         lane = lane if i == 0 else lane[::-1]
         left_of(lane[0], lane[1], name = "dummy_lane%d" % i)
 
+def _one_gate(name, row, net):
+    """The one gate strap of `net` on `row`, which the construction joins.
+
+    A row that places more, as more fingers of the precharge switches do,
+    is refused, the selection named `name`, with the count that it found.
+    """
+    found = gate(row, net)
+    if len(found) != 1:
+        fail("%s: expected one contact, the gate strap of %s on %s, but the rows place %d" % (name, net, row, len(found)))
+    return found[0]
+
 straps, rails = _supplies()
 
 tail1 = collect("tail1", contacts("input", "tail1"), layer = "m2", side = "up")
 tail2 = collect("tail2", contacts("latch_p", "tail2"), layer = "m2", side = "up")
-[clk_low] = gate("precharge", "clk")
-[clk_high] = gate("input", "clk")
+clk_low = _one_gate("clk_precharge", "precharge", "clk")
+clk_high = _one_gate("clk_input", "input", "clk")
 clk_hub = None
 if dummies:
     # A via on the axis between the two stages' clk gates, from which m4

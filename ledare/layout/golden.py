@@ -104,17 +104,20 @@ _RENDERED = re.compile(
     r"([^\n]*(?:\n(?![\w./-]+\.(?:schi|star):\d+:\d+:)[^\n]*)*?)"
     r"\n[^\n]*\n *\^+(?=\n|$)"
 )
-# A place in such a file that no line and carets follow.
-_PLACE = re.compile(r"(\b[\w.-]+\.(?:schi|star)):\d+:\d+\b")
+# A place in such a file that no line and carets follow, its line and
+# column, or its line alone, as a script's row's source
+# (`x_layout.star:35`), which the rows' errors name.
+_PLACE = re.compile(r"(\b[\w.-]+\.(?:schi|star)):\d+(?::\d+)?\b")
 
 
 def failed(name: str, error: Exception) -> Entry:
     """An entry that can't be drawn, with the error's type and text. A
     source location in the text keeps its file but not its line, so that
     editing a block's source above it doesn't change the golden: a Python
-    file's line, and a schematic file's line and column, with the line of
-    the file and the carets that its front end prints under them; its
-    messages, every line of each, and the values in them stay."""
+    file's line, and a schematic file's or a script's line and column, with
+    the line of the file and the carets that its front end prints under
+    them, or its line alone, as a script's row's source; its messages,
+    every line of each, and the values in them stay."""
     text = _SOURCE_LINE.sub(r"\1", f"{type(error).__name__}: {error}")
     text = _PLACE.sub(r"\1", _RENDERED.sub(r"\1:\2", text))
     return Entry(name, error=text)

@@ -140,8 +140,7 @@ against their blocks.
    of 2026-11-19).** The voltage divider's authored variants
    (`voltage_divider_authored`, `voltage_divider_units2_2_authored`) drew with
    Python, beside the pictures, from one `layout_py` that a parameter switched
-   (`routing: AUTHORED`), as the double tail's (`double_tail_authored`) does
-   until its port. Their constructions stay, as the authored routing API's
+   (`routing: AUTHORED`), as the double tail's (`double_tail_authored`) did. Their constructions stay, as the authored routing API's
    examples, and as the escape hatch where Stick can't say what a block needs:
    in the user's words, they "demonstrate the authored API… the Stick format is
    not always going to be sufficiently powerful and then it's good to have an
@@ -170,8 +169,13 @@ against their blocks.
    kind, the divider's schematic, spec, parameters' message and files named in
    their BUILD, and `routing` gone; their layout
    `voltage_divider_procedural_layout.star` since procedural_layouts.md's step
-   5b, the authored construction test code. The double tail's waits for its
-   port, procedural_layouts.md's step 6b.
+   5b, the authored construction test code. Done for the double tail:
+   `double_tail_procedural`, the double tail's schematic, spec, parameters'
+   message, files and requirements named in its BUILD, and `routing` gone; its
+   layout `double_tail_procedural_layout.star` since procedural_layouts.md's
+   step 6b, the authored construction test code. The double tail's port here
+   splits no block: `double_tail` draws from its diagram, and
+   `double_tail_procedural` stays as it is.
 
 ## Steps
 
@@ -319,10 +323,10 @@ against their blocks.
       (decisions/authored_routing.md, "A frame takes `when`, as an entry does,
       ..."), which its port's first MR builds;
    5. the seven without a diagram (current_mirror, double_tail, inverter, ota,
-      power_switch, preamp, resistor_preamp), the double tail's authored variant
-      a block of its own (Decided, 8), `double_tail_procedural`, unless
-      procedural_layouts.md's step 6b has split it first, whose layout is its
-      procedural layout, never `layout_py`.
+      power_switch, preamp, resistor_preamp); the double tail's authored
+      variant is a block of its own already, `double_tail_procedural`, drawn
+      from its procedural layout ([procedural_layouts.md](procedural_layouts.md),
+      step 6b; Decided, 8), which this port leaves alone.
 
    - Built: the buck stage, `blocks/buck_stage/buck_stage.stk`, moved from
      `framework_tests/stick/`, as the block's `layout`, its layout module and
@@ -599,7 +603,8 @@ against their blocks.
      gives the tables.
 
 7. **The pictures removed:** the `pictures/` package and renaming.py but
-   `fingerprints`, which the double tail's authored test uses, the edit tool,
+   `fingerprints`, which the double tail's procedural test uses
+   (`//framework_tests:double_tail_procedural_test`), the edit tool,
    the pictures' fixtures and goldens, the framework tests that pin what
    pictures mean, pictures.md, the "Routing pictures" section of
    decisions/authored_routing.md (what still holds moves to "Stick diagrams"),

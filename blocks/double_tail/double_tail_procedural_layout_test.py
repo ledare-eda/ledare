@@ -1,0 +1,308 @@
+"""The procedural double tail's layout (double_tail_procedural_layout.star):
+the cells that its layout actions drew place the rows that the double
+tail's pictures route, as the double tail's own actions drew them, at the
+gaps that its own routing needs; it draws mirror images but for its
+crossing, of the graph that its host's action wrote, with its single cuts
+and without them; and it draws without the dummy switches. Its golden pins
+what it draws, and the parity test, double_tail_procedural_test, holds its
+graph to the Python's that it was ported from; that it draws the same
+whatever its objects are called is
+//framework_tests:double_tail_procedural_test's.
+
+The rows are read from the cells that the actions drew, and the graph from
+the host's `Expanded`; the mirror images are drawn in the test's process,
+through `ScriptLayout` (ledare/layout/procedural/script_layout.py), as the
+inspection draws them, as what the lowering drew of each thing, which they
+compare, is in no action's output.
+
+    double_tail_procedural_layout_test --script=<rlocation>
+        --descriptors=<rlocation> --host=<rlocation>
+        --cells=<block>:<pdk>=<rlocation> --circuit=<block>:<pdk>=<rlocation>
+        ... --layout-script <pdk> <rlocation> ... ...
+
+each `--layout-script` the files that the host's action wrote on the PDK
+(`<block>_<pdk>_layout_script`), among them its rows and its `Expanded`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+import unittest
+from pathlib import Path
+
+from python.runfiles import runfiles
+
+from blocks.double_tail import double_tail_procedural_parameters
+from blocks.double_tail.double_tail import double_tail
+from blocks.double_tail.double_tail_pb2 import DoubleTailParameters
+from ledare.circuit import circuit_pb2
+from ledare.layout import cell_pb2
+from ledare.layout.procedural import script_layout
+from ledare.layout.routing.graph_pb2 import Graph
+from ledare.layout.routing.inspection import Frame, difference, inspect
+from ledare.layout.rows.placed_pb2 import Rows
+from ledare.layout.stick import diagram
+from ledare.layout.stick.expansion.expansion_pb2 import Expanded
+from ledare.pdk import pdk as pdks
+
+_BLOCK = "//blocks/double_tail:double_tail_procedural"
+
+
+def _runfile(rlocation: str) -> Path:
+    files = runfiles.Create()
+    located = files.Rlocation(rlocation) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(f"{rlocation} is not in the runfiles")
+    return Path(located)
+
+
+class _Files:
+    """The test's files, from its arguments: each block's cells and circuit
+    on each PDK as its layout action wrote them, by block and PDK; the
+    procedural layout's rows and `Expanded` on each PDK as its host's
+    action wrote them; and what draws the script in the test's process."""
+
+    cells: dict[tuple[str, str], Path] = {}
+    circuits: dict[tuple[str, str], Path] = {}
+    rows: dict[str, Path] = {}
+    expanded: dict[str, Path] = {}
+    layout: script_layout.ScriptLayout
+
+
+def _top(block: str, pdk: str) -> cell_pb2.Cell:
+    """The top cell that `block`'s layout action drew on `pdk`."""
+    library = cell_pb2.Library.FromString(_Files.cells[(block, pdk)].read_bytes())
+    (top,) = (cell for cell in library.cells if cell.name == library.top)
+    return top
+
+
+def _across(cell: cell_pb2.Cell) -> tuple[list[str], list[str]]:
+    """`cell`'s rows as it records them, its transistor rows and its tap
+    rows, each but for where it stands up and down, which the gaps that
+    its routing needs set: their plans, and where they stand across."""
+    transistors = []
+    for row in cell.geometry.transistor_rows:
+        copy = cell_pb2.TransistorRow()
+        copy.CopyFrom(row)
+        copy.active.ClearField("y0")
+        copy.active.ClearField("y1")
+        transistors.append(str(copy))
+    taps = []
+    for tap in cell.geometry.tap_rows:
+        copied = cell_pb2.TapRow()
+        copied.CopyFrom(tap)
+        copied.tap.ClearField("y0")
+        copied.tap.ClearField("y1")
+        taps.append(str(copied))
+    return transistors, taps
+
+
+def _vias(graph: Graph) -> set[str]:
+    """The names of `graph`'s vias."""
+    return {n.via.name for n in graph.nodes if n.WhichOneof("kind") == "via"}
+
+
+class DoubleTailProceduralLayoutTest(unittest.TestCase):
+    def test_places_the_rows_that_the_pictures_route(self) -> None:
+        # Both blocks place the double tail's rows, whose gaps are auto, so
+        # that each lowering widens them to the room that its own routing
+        # needs: the procedural layout's rows, as its cells record them,
+        # are the pictures', but for where they stand up and down. The
+        # rows draw nothing on m2 and above, which is the routing's.
+        for pdk in double_tail_procedural_parameters.PROCESSES:
+            with self.subTest(pdk=pdk):
+                procedural = _top("double_tail_procedural", pdk)
+                picture = _top("double_tail", pdk)
+                self.assertTrue(procedural.geometry.transistor_rows)
+                self.assertEqual(_across(procedural), _across(picture))
+                self.assertEqual(
+                    list(procedural.geometry.dummies), list(picture.geometry.dummies)
+                )
+                package = circuit_pb2.Package.FromString(
+                    _Files.circuits[("double_tail_procedural", pdk)].read_bytes()
+                )
+                (module,) = (m for m in package.modules if m.name == package.top)
+                self.assertEqual(
+                    {pin.net for pin in procedural.geometry.pins},
+                    {port.name for port in module.ports},
+                )
+                rows = Rows.FromString(_Files.rows[pdk].read_bytes())
+                self.assertTrue(rows.shapes)
+                self.assertFalse(
+                    any(s.layer in ("m2", "m3", "m4") for s in rows.shapes)
+                )
+
+    def test_mirrors_its_routes(self) -> None:
+        self._mirrors(stated=True)
+
+    def test_mirrors_its_doubled_vias_without_single_cuts(self) -> None:
+        self._mirrors(stated=False)
+
+    def _mirrors(self, *, stated: bool) -> None:
+        # Each route pair is its mirror image but for the outputs' crossing.
+        # Check paired vias' pads and cuts directly, with the block's single
+        # cuts, which its parameters state, and without them. The complete
+        # outputs, crossing pads included, must have equal areas on every
+        # layer too.
+        for pdk_name in double_tail_procedural_parameters.PROCESSES:
+            with self.subTest(pdk=pdk_name):
+                pdk = pdks.load(pdk_name)
+                p = double_tail_procedural_parameters.parameters(pdk_name)
+                if not stated:
+                    p.ClearField("single_cuts")
+                drawn = _Files.layout.drawn(p, pdk)
+                graph = drawn.expanded.graph
+                if stated:
+                    # The graph that the host's action wrote, at the
+                    # block's parameters.
+                    action = Expanded.FromString(_Files.expanded[pdk_name].read_bytes())
+                    self.assertEqual(
+                        graph.SerializeToString(deterministic=True),
+                        action.graph.SerializeToString(deterministic=True),
+                    )
+                vias = _vias(graph)
+                frame = Frame("mirror_x", 0, 0)
+                shapes = drawn.lowered.shapes
+                paired = 0
+                for correspondence in graph.correspondences:
+                    for pair in correspondence.pairs:
+                        a, b = pair.first, pair.second
+                        if a not in vias or b not in vias:
+                            continue
+                        paired += 1
+                        left = [
+                            (s.layer, s.rect.x0, s.rect.y0, s.rect.x1, s.rect.y1)
+                            for owner, s in shapes
+                            if owner == a
+                        ]
+                        right = []
+                        for owner, s in shapes:
+                            if owner == b:
+                                r = frame.rect(s.rect)
+                                right.append((s.layer, r.x0, r.y0, r.x1, r.y1))
+                        self.assertTrue(left, a)
+                        self.assertEqual(sorted(left), sorted(right), (a, b))
+                self.assertGreater(paired, 0)
+                if not stated and pdk_name == "gf180mcuD":
+                    for via in ("feedback_high_lift", "outn_gates.feedback_high_lift"):
+                        self.assertGreaterEqual(
+                            sum(
+                                owner == via and s.layer == "via2"
+                                for owner, s in shapes
+                            ),
+                            2,
+                            via,
+                        )
+                native = drawn.lowered.native
+                assert native is not None
+                reports = {
+                    net: inspect(
+                        drawn.layout.schematic,
+                        drawn.lowered,
+                        native,
+                        net=net,
+                        frame=Frame("mirror_x", 0, 0),
+                        layers=("m1", "m2", "m3", "m4", "via1", "via2", "via3"),
+                        radius_nm=1000,
+                    )
+                    for net in ("inp", "fn", "outp")
+                }
+                for net, report in reports.items():
+                    self.assertFalse(report.unmapped_nets, net)
+                    self.assertFalse(
+                        any(
+                            c.differences
+                            for c in report.comparisons
+                            if c.role == c.ROUTE and c.net not in ("outp", "outn")
+                        ),
+                        net,
+                    )
+                owners = {
+                    owner
+                    for comparison in reports["outp"].comparisons
+                    if comparison.net in ("outp", "outn")
+                    for residual in comparison.differences
+                    for owner in residual.owners
+                }
+                self.assertTrue(owners & {"cross_p", "cross_n"})
+                cell = drawn.layout.cell
+                for layer in {
+                    s.layer for s in cell.shapes if s.net in ("outp", "outn")
+                }:
+                    a = [
+                        s.rect
+                        for s in cell.shapes
+                        if s.net == "outp" and s.layer == layer
+                    ]
+                    b = [
+                        s.rect
+                        for s in cell.shapes
+                        if s.net == "outn" and s.layer == layer
+                    ]
+                    self.assertEqual(
+                        sum(r.area for r in difference(a)),
+                        sum(r.area for r in difference(b)),
+                        layer,
+                    )
+
+    def test_draws_without_the_dummy_switches(self) -> None:
+        # As a sweep's variant that clears them draws it, with the block's
+        # single cuts: the script declares the rows without them, and routes
+        # those rows, a pin of each port among them.
+        for pdk_name in double_tail_procedural_parameters.PROCESSES:
+            with self.subTest(pdk=pdk_name):
+                p: DoubleTailParameters = double_tail_procedural_parameters.parameters(
+                    pdk_name
+                )
+                p.ClearField("dummy_switches")
+                layout = _Files.layout.draw(p, pdks.load(pdk_name))
+                self.assertEqual(
+                    {pin.net for pin in layout.cell.pins}, set(layout.schematic.pins)
+                )
+
+
+def _by_block_and_pdk(given: list[str]) -> dict[tuple[str, str], Path]:
+    found = {}
+    for argument in given:
+        key, _, rlocation = argument.partition("=")
+        block, _, pdk = key.partition(":")
+        found[(block, pdk)] = _runfile(rlocation)
+    return found
+
+
+def _written(given: list[list[str]], suffix: str) -> dict[str, Path]:
+    """Of each PDK's files that the host's action wrote, the one whose name
+    ends in `suffix`."""
+    found = {}
+    for pdk, *rlocations in given:
+        (file,) = (r for r in rlocations if r.endswith(suffix))
+        found[pdk] = _runfile(file)
+    return found
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--script", required=True)
+    parser.add_argument("--descriptors", required=True)
+    parser.add_argument("--host", required=True)
+    for flag in ("--cells", "--circuit"):
+        parser.add_argument(flag, action="append", default=[])
+    parser.add_argument("--layout-script", action="append", nargs="+", default=[])
+    arguments, rest = parser.parse_known_args()
+    _Files.cells = _by_block_and_pdk(arguments.cells)
+    _Files.circuits = _by_block_and_pdk(arguments.circuit)
+    _Files.rows = _written(arguments.layout_script, "_layout_script_rows.binpb")
+    _Files.expanded = _written(arguments.layout_script, "_layout_script_expanded.binpb")
+    _Files.layout = script_layout.ScriptLayout(
+        double_tail,
+        diagram.Diagram(
+            _runfile(arguments.script),
+            _runfile(arguments.descriptors),
+            tuple(double_tail_procedural_parameters.PROCESSES),
+            _BLOCK,
+            script=True,
+        ),
+        _runfile(arguments.host),
+    )
+    unittest.main(argv=[sys.argv[0], *rest])

@@ -23,23 +23,9 @@ message DoubleTailParameters {
   // The latch stage's PMOS tail M11, clocked by clkb.
   ledare.MosfetSize tail2 = 7 [features.field_presence = LEGACY_REQUIRED];
 
-  // How the layout states the routes on its rows (double_tail_layout.py).
-  // It changes the layout but not the circuit, whose hash names the cell.
-  enum Routing {
-    // From its pictures, LATCH and INPUT stacked with FEEDBACK's crossing
-    // over them: the block's layout.
-    PICTURES = 0;
-    // By the authored construction (double_tail_authored_layout.py), which
-    // chooses some routes in Python from the sizes: the authored routing
-    // API's example of routes that depend on the parameters, which the
-    // variant double_tail_authored keeps checked (decisions/blocks.md, "The
-    // double tail keeps its authored construction beside its picture, ...").
-    AUTHORED = 1;
-  }
-  Routing routing = 8;
-
   // The nets whose connections keep one cut where the layout would draw
-  // two, with why, which the layout generator states before it draws
+  // two, with why, which the layout generator, or the procedural layout's
+  // host (double_tail_procedural), states before it draws
   // (ledare.SingleCuts): each variant states what it needs.
   repeated ledare.SingleCuts single_cuts = 9 [(ledare.variant) = true];
 
@@ -52,8 +38,9 @@ message DoubleTailParameters {
   DummySwitches dummy_switches = 10;
 
   // The matched devices whose cuts keep their layers' own least
-  // enclosures, with why, which the layout generator states before it
-  // draws (ledare.NoMatchedEnclosures): each variant states what it needs.
+  // enclosures, with why, which the layout generator, or the procedural
+  // layout's host, states before it draws (ledare.NoMatchedEnclosures):
+  // each variant states what it needs.
   repeated ledare.NoMatchedEnclosures no_matched_enclosures = 11 [(ledare.variant) = true];
 }
 

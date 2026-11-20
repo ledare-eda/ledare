@@ -12,7 +12,10 @@ library's parameters, as the layout action does, a block that draws from
 its stick diagram from the diagram that its arguments give, in the test's
 process as a tool draws it (ledare/layout/stick/diagram.py,
 `DiagramLayout`), whose rows the framework places by the same
-`place_rows` or `place_frames`, then again with the gaps
+`place_rows` or `place_frames`, and a block that draws from its
+procedural layout from the host's outputs at the parameters, on rows that
+the test places by `place_rows` as the drawing step does (`_Script`),
+then again with the gaps
 that the first draw derived pinned in its `place_rows` or `place_frames`
 (derived_gaps.py in ledare/layout/routing/pictures), where its
 lowerings reported that they stood the rows, and again with the rooms of
@@ -34,8 +37,9 @@ OTA's on sky130A, which this test compares; and one kept differently moved
 the current DAC's cells on sky130A where no fixture's moved.
 
     derived_gaps_test [--diagram=<package>:<rlocation>:<rlocation> ...]
+        [--script=<package>:<name>:<rlocation>:<rlocation> ...]
         --stick-declarations=<rlocation> --stick-expand=<rlocation>
-        --pdk-descriptors=<rlocation>
+        --pdk-descriptors=<rlocation> --script-layout=<rlocation>
 """
 
 from __future__ import annotations
@@ -51,7 +55,8 @@ from unittest import mock
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from ledare.layout.layout import LayoutGenerator, TwoCuts
+from ledare.layout.layout import Layout, LayoutGenerator, TwoCuts
+from ledare.layout.procedural import script_layout
 from ledare.layout.routing.pictures.derived_gaps import (
     chosen,
     compared,
@@ -72,13 +77,16 @@ class Target:
     generator (module:attribute) and its parameters library (module); or,
     where it draws from its stick diagram, its block's schematic generator
     (module:function) and the package whose diagram the test's arguments
-    give (`diagram`)."""
+    give (`diagram`); or, where it draws from its procedural layout, its
+    schematic generator and the name of the block whose script they give
+    (`script`)."""
 
     name: str
     pdk: str
     generator: str
     parameters: str
     diagram: str = ""
+    script: str = ""
 
 
 def _layouts(
@@ -106,6 +114,15 @@ def _diagrams(package: str, *names: str, pdks: tuple[str, ...] = ()) -> list[Tar
     ]
 
 
+def _scripts(package: str, *names: str, schematic: str) -> list[Target]:
+    """`_layouts`'s, of a block that draws from its procedural layout, of
+    the schematic generator blocks.<package>.<schematic>'s <schematic>."""
+    return [
+        replace(t, script=t.name)
+        for t in _layouts(package, f"{package}.{schematic}:{schematic}", *names)
+    ]
+
+
 _STRONGARM = "strongarm.strongarm_layout:strongarm_layout"
 _DOUBLE_TAIL = "double_tail.double_tail_layout:double_tail_layout"
 
@@ -118,7 +135,9 @@ _DOUBLE_TAIL = "double_tail.double_tail_layout:double_tail_layout"
 # inverter_x3 among the inverter's, the buffer's: their
 # rows are placed by `place_rows`, as a Python layout's are, which `stated`
 # pins the gaps in, and the test's arguments in BUILD.bazel give their
-# diagrams. The buffer's and the
+# diagrams; and the double tail's procedural layout (`_scripts`), whose
+# script the arguments give, its rows placed alike (`_Script`). The
+# buffer's and the
 # DAC comparator's own cells place their children's cells and no rows of
 # their own, which inverter_x3's and the StrongARM's entries cover. A new
 # block's layout of such rows goes here, in a group: each group is a class,
@@ -167,7 +186,7 @@ LAYOUTS: dict[str, list[Target]] = {
         ),
         *_diagrams("mirror_bank", "mirror_bank", pdks=("gf180mcuD",)),
         *_layouts("strongarm", _STRONGARM, "strongarm", "strongarm_four_tracks"),
-        *_layouts("double_tail", _DOUBLE_TAIL, "double_tail_authored"),
+        *_scripts("double_tail", "double_tail_procedural", schematic="double_tail"),
         *_diagrams(
             "current_mirror",
             "current_mirror",
@@ -197,15 +216,63 @@ def _runfile(rlocation: str) -> Path:
 class _Diagrams:
     """From the test's arguments: each block's stick diagram and the
     descriptor set of its code's protos, by package, and Stick's
-    programs."""
+    programs; and each block's procedural layout and its code's descriptor
+    set, by the block's name and with its package, and the host."""
 
     files: dict[str, tuple[Path, Path]] = {}
     programs: diagram.Programs
+    scripts: dict[str, tuple[str, Path, Path]] = {}
+    host: Path
 
 
-def _drawer(target: Target) -> LayoutGenerator[Message] | diagram.DiagramLayout:
-    """What draws ``target``: its layout generator, or its diagram, drawn in
-    the test's process as a tool draws it."""
+@dataclass(frozen=True)
+class _Script:
+    """A block's procedural layout, drawn from what the host writes at the
+    parameters, as `ScriptLayout` draws it, but on rows that the drawing
+    step's placement places (`script_layout.placed`), by `place_rows`,
+    which `stated` pins the gaps in, and that the test doesn't hold to the
+    host's: the host places them at the gaps that the script gives, which
+    `stated` can't reach. The graph is the host's of the rows at those
+    gaps, which the double tail's script writes alike at any, as it reads
+    where its rows stand across alone."""
+
+    layout: script_layout.ScriptLayout
+
+    def draw(self, params: Message, pdk: pdk_lib.Pdk) -> Layout:
+        written = self.layout.written(params, pdk)
+        layout = Layout(self.layout.schematic(params, pdk), pdk)
+        native = script_layout.placed(
+            layout,
+            params,
+            written.declarations,
+            written.statements,
+            self.layout.script.block,
+        )
+        diagram.draw(layout, params, native, written.expanded, self.layout.script)
+        return layout
+
+
+def _drawer(
+    target: Target,
+) -> LayoutGenerator[Message] | diagram.DiagramLayout | _Script:
+    """What draws ``target``: its layout generator, or its diagram or its
+    procedural layout, drawn in the test's process as a tool draws it."""
+    if target.script:
+        package, file, descriptors = _Diagrams.scripts[target.script]
+        processes = importlib.import_module(target.parameters).PROCESSES
+        return _Script(
+            script_layout.ScriptLayout(
+                diagram.schematic_generator(target.generator),
+                diagram.Diagram(
+                    file,
+                    descriptors,
+                    tuple(processes),
+                    f"//blocks/{package}:{target.script}",
+                    script=True,
+                ),
+                _Diagrams.host,
+            )
+        )
     if target.diagram:
         file, descriptors = _Diagrams.files[target.diagram]
         processes = importlib.import_module(target.parameters).PROCESSES
@@ -350,13 +417,24 @@ def main(argv: list[str]) -> None:
         default=[],
         help="<package>:<diagram rlocation>:<code descriptors rlocation>",
     )
+    p.add_argument(
+        "--script",
+        action="append",
+        default=[],
+        help="<package>:<block>:<script rlocation>:<code descriptors rlocation>",
+    )
     p.add_argument("--stick-declarations", required=True)
     p.add_argument("--stick-expand", required=True)
     p.add_argument("--pdk-descriptors", required=True)
+    p.add_argument("--script-layout", required=True)
     args, rest = p.parse_known_args(argv[1:])
     for given in args.diagram:
         package, file, descriptors = given.split(":")
         _Diagrams.files[package] = (_runfile(file), _runfile(descriptors))
+    for given in args.script:
+        package, name, file, descriptors = given.split(":")
+        _Diagrams.scripts[name] = (package, _runfile(file), _runfile(descriptors))
+    _Diagrams.host = _runfile(args.script_layout)
     _Diagrams.programs = diagram.Programs(
         _runfile(args.stick_declarations),
         _runfile(args.stick_expand),

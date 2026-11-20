@@ -40,49 +40,55 @@ parameters, which every target of it reads, fail to build, naming the child and
 both fixes (a layout for the child, or none for the parent), for one without. A
 layout's routing pictures are in its layout's file. A block that keeps another
 layout, its circuit drawn another way, keeps it as a technique that its layout's
-parameters choose, an enum (the StrongARM's `output_crossing`, the double tail's
-`routing`), which a sweep can vary, and checks it as a `ledare_variant` that
-chooses it, whose whole suite runs, as "A block at other sizes, or for another
-use, is a variant of it; ..." (schematics.md) takes a layout that the block's
-layout generator draws. Its layout generator is one, `<block>_layout.py`, which
-holds the pictures of each technique, as they belong to the layout that draws
-them; a construction in Python long enough to read better apart is in a file of
-its own, `<block>_<name>_layout.py` (the double tail's authored construction),
-which the layout imports and which imports nothing of the layout's, as the
-layout gives it what it places. A variant may leave its spec's Monte Carlo and
-gradients unsimulated, which marks it unfinished (specs.md, "A target may leave
-its spec's tests of Monte Carlo samples ..."), and state its own schedule
-(`simulations`). The tests are a file per layout file, the alternative's beside
-the default's where they are written against them, as the StrongARM's are. The
-tests of Ledare on a block's pictures are in `framework_tests` (below), where
-each layout file with pictures has its own `assert_edits_keep_routing` call, as
-the check asks that every picture of one module be used (pictures.md, "Reading
-and editing"). A variant of its parameters that the block qualifies is a
-`ledare_block` with `parameters` that runs the whole spec, as the current
-mirror's are, and a sweep explores the rest. Another module needs a reason that
-these files can't meet. A layout that a better one replaces goes, with its
-comparisons: git keeps them. The blocks are examples of the API as well as its
-tests, and a new block copies their shape. *Rejected:* a picture module beside
-the layout, which splits one layout over two files and belongs to no layout;
-layout cases and check tests of a block's own, which a variant with the spec
-replaces; another layout that a block keeps checked by tests of its own,
-`layout_golden_test` given its generator, `layout_matching_test`, DRC and LVS
-tests in the block's package and, in !311, `layout_signoff_test`, as it was
-(each check was added one at a time, so the sign-off checks' was missing until
-!311, each drew the layout again, four times, and the checks that a variant
-gets, the electromigration test and the spec after layout among them, found what
-those didn't: the divider's construction over GF180MCU's limits, the four tracks
-over the block's ceiling on the clock's coupling; the user, 2026-10-31: "I see
-those alternative layouts as legit blocks still, it's strange to introduce
-alternative APIs for them"); a `ledare_block` of its own for each (a layout
-generator of its own, the use's requirements written again, and a technique that
-no sweep of the block can choose); a layout generator per alternative, named by
-a variant (a variant runs its block's layout generator, which is what keeps it
-the block's); keeping a replaced layout to compare against; requiring a layout,
-as !171 did of a variant's block (work before layout is useful); a parent with a
-layout that draws a child without one itself, or leaves the error to its
-matching test (the cell would be one that no test of the child's draws, and the
-matching test's "place it as a child's target draws it" points at another fix).
+parameters choose, an enum (the StrongARM's `output_crossing`), which a sweep
+can vary, and checks it as a
+`ledare_variant` that chooses it, whose whole suite runs, as "A block at other
+sizes, or for another use, is a variant of it; ..." (schematics.md) takes a
+layout that the block's layout generator draws. A layout of another kind than
+the block's, a procedural layout beside its pictures, is a block of its own over
+the same schematic, spec and parameters' message, as a block's layout is one
+kind (the double tail's and the voltage divider's, "The double tail's procedural
+layout is a block of its own, ..."). Its layout generator is one,
+`<block>_layout.py`, which holds the pictures of each technique, as they belong
+to the layout that draws them; a construction in Python long enough to read
+better apart is in a file of its own, `<block>_<name>_layout.py`, which the
+layout imports and which imports nothing of the layout's, as the layout gives it
+what it places. A
+variant may leave its spec's Monte Carlo and gradients unsimulated, which marks
+it unfinished (specs.md, "A target may leave its spec's tests of Monte Carlo
+samples ..."), and state its own schedule (`simulations`). The tests are a file
+per layout file, the alternative's beside the default's where they are written
+against them, as the StrongARM's are. The tests of Ledare on a block's pictures
+are in `framework_tests` (below), where each layout file with pictures has its
+own `assert_edits_keep_routing` call, as the check asks that every picture of
+one module be used (pictures.md, "Reading and editing"). A variant of its
+parameters that the block qualifies is a `ledare_block` with `parameters` that
+runs the whole spec, as the current mirror's are, and a sweep explores the rest.
+Another module needs a reason that these files can't meet. A layout that a
+better one replaces goes, with its comparisons: git keeps them. The blocks are
+examples of the API as well as its tests, and a new block copies their shape.
+*Rejected:* a picture module beside the layout, which splits one layout over two
+files and belongs to no layout; layout cases and check tests of a block's own,
+which a variant with the spec replaces; another layout that a block keeps
+checked by tests of its own, `layout_golden_test` given its generator,
+`layout_matching_test`, DRC and LVS tests in the block's package and, in !311,
+`layout_signoff_test`, as it was (each check was added one at a time, so the
+sign-off checks' was missing until !311, each drew the layout again, four times,
+and the checks that a variant gets, the electromigration test and the spec after
+layout among them, found what those didn't: the divider's construction over
+GF180MCU's limits, the four tracks over the block's ceiling on the clock's
+coupling; the user, 2026-10-31: "I see those alternative layouts as legit blocks
+still, it's strange to introduce alternative APIs for them"); a `ledare_block`
+of its own for each (a layout generator of its own, the use's requirements
+written again, and a technique that no sweep of the block can choose), of a
+layout that the block's layout generator draws; a layout generator per
+alternative, named by a variant (a variant runs its block's layout
+generator, which is what keeps it the block's); keeping a replaced layout to
+compare against; requiring a layout, as !171 did of a variant's block (work
+before layout is useful); a parent with a layout that draws a child without one
+itself, or leaves the error to its matching test (the cell would be one that no
+test of the child's draws, and the matching test's "place it as a child's target
+draws it" points at another fix).
 
 **A block's default layout is a routing picture wherever pictures can draw it;
 authored routing is a complement, kept as examples, and a procedural layout the
@@ -93,26 +99,25 @@ their specs, that the language is expressive enough to draw real layouts, and
 show where it isn't, as gaps for it to close (proposals/routing_pictures.md). A
 picture is also a layout that its reader can see, and the edit tools and explain
 read it. Authored routing, the `Design` calls that pictures expand into, is a
-complement for what pictures can't state, and two blocks keep constructions of
-it as examples: the double tail, beside its picture, for complex routes that
-depend on the parameters, and the voltage divider, small, on the terminals of a
-row of resistors. A block that pictures can't draw yet keeps the layout that it
-has; once they can, a picture becomes its default. As diagrams replace the
-pictures, the complement where a diagram can't state a construction is a
-procedural layout, a script that builds the same IR by a program
-(authored_routing.md, "Procedural layouts"), which the two examples become at
-their ports, each a block of its own (proposals/procedural_layouts.md, steps 5
-and 6): the divider's is `voltage_divider_procedural`, drawn from its script
-(step 5b), and the double tail's stays Python's until its port. *Rejected:*
-authored constructions as the defaults wherever they already pass (the language
-would be proven only on the blocks that happened to be ported, and the same
-routing takes many more lines that neither the edit tools nor explain read: the
-double tail's some 450 against three pictures of 26 lines, the mirror bank's
-some 300 against a picture of 37); one style per block (no block would show a
-route that a picture can't state beside the picture that draws the rest, and the
-double tail's example would go); more authored examples than these two (another
-would be a second construction of what a picture draws, kept and checked beside
-it, showing nothing of the API that these two don't).
+complement for what pictures can't state, and two blocks' constructions are its
+examples, each a procedural layout since its port, a block of its own beside the
+block that its pictures draw (proposals/procedural_layouts.md, steps 5 and 6):
+the double tail's, for complex routes that depend on the parameters,
+`double_tail_procedural` (step 6b), and the voltage divider's, small, on the
+terminals of a row of resistors, `voltage_divider_procedural` (step 5b). A
+block that pictures can't draw yet keeps the layout that it has; once they can,
+a picture becomes its default. As diagrams replace the pictures, the complement
+where a diagram can't state a construction is a procedural layout, a script that
+builds the same IR by a program (authored_routing.md, "Procedural layouts"), a
+block of its own beside the block that its diagram or pictures draw, as a
+block's layout is one kind. *Rejected:* authored constructions as the defaults
+wherever they already pass (the language would be proven only on the blocks that
+happened to be ported, and the same routing takes many more lines that neither
+the edit tools nor explain read: the double tail's some 450 against three
+pictures of 26 lines, the mirror bank's some 300 against a picture of 37); more
+authored examples than these two (another would be a second construction of what
+a picture draws, kept and checked beside it, showing nothing of the API that
+these two don't).
 
 **Every use of a block depends on a declared target, whose whole suite runs at
 that use's parameters and requirements.** A use is an instance of a block in
@@ -169,7 +174,7 @@ error that Ledare raises for it, that names don't move what it draws, a picture
 or a diagram of the test's own over its schematic and placement (the current
 mirror's m3 collector, its diagram changed in memory), its layouts at sizes that
 no block declares (the golden of the picture layouts' size variants, and the DRC
-and LVS of the double tail's authored construction at the variants that take its
+and LVS of the double tail's procedural layout at the variants that take its
 routes' other sides; layout_library.md, "The picture layouts' size variants are
 Ledare's tests, of three changes"), a sweep of it. Where a fixture of Ledare's
 own that copies no block serves (the pictures' crossing cases, the routing IR's
@@ -1656,83 +1661,107 @@ pairs failed the symmetry test, !143); excluding the clock's couplings from the
 intent, or a larger tolerance (the intent is the circuit's requirement, which a
 layout must meet rather than choose).
 
-**The double tail keeps its authored construction beside its picture, as the
-example of routes that depend on the parameters, a variant's layout, and checks
-those routes beyond its nominal sizes.** `route_authored`, in
-`double_tail_authored_layout.py`, routes the pictures' rows, which the layout
-places (`place_double_tail`) and gives it, with the routing API (`Design`,
-collectors, accesses, reflected groups and orders), as the pictures do, and
-chooses some routes in Python from the sizes: a supply's via beside the rail's
+**The double tail's procedural layout is a block of its own,
+`double_tail_procedural`, the example of routes that depend on the parameters,
+and Ledare's tests check those routes beyond its sizes (proposals/
+procedural_layouts.md, step 6b).** Its layout is a script,
+`double_tail_procedural_layout.star`, which the framework's actions draw with no
+Python of the block's (authored_routing.md, "Procedural layouts"): the
+construction that the double tail's pictures were drawn from, on the pictures'
+rows, which it declares as `place_double_tail` does, with routes that it chooses
+from the placed rows and the PDK's figures: a supply's via beside the rail's
 outer strap where the rail has room, else beyond the rail on an `m1` extension;
 the feedback's branches between the latch's gates where both minimum areas fit,
 else from the axis side; a ground joint where two rows' straps meet the rail at
 one x; reflections about corresponding extreme contacts, so that collected
 drains may have several; and, where the parameters choose the dummy switches,
 their clocks' routes ("The double tail's dummy switches are half its precharge
-switches and half its latch's tail, ..."). The voltage divider keeps the other,
-without rows. Only the first was beyond a picture, which can draw either landing
-but states one for every size (proposals/routing_pictures.md, gap 17): the
-pictures, which land beside the outer strap, failed at the supply's via where
-the PMOS latch's or its tail's fingers double, which the rail left no room for
-beyond the PMOS row's outer strap, and with the dummy switches at that row's
-ends they draw them. Of the 42 size variants of each that Ledare's tests pin
-(layout_library.md, "The picture layouts' size variants are Ledare's tests, of
-three changes"), the pictures draw 33 and the authored construction 34, neither
-the precharge switches in two fingers with the dummy switches; the pictures draw
-the feedback wherever the authored construction takes the axis side (their spine
-may stand over a gate's access), and the joints wherever it does. Its value is
-in those routes, which the block's sizes take one side of, so its checks reach
-the other sides too, at little cost. The layout draws it where the parameters
-choose it (`routing: AUTHORED`), and the variant `double_tail_authored` chooses
-it at the block's sizes, whose whole suite runs there on both PDKs, the spec
-after layout, the sign-off checks and the electromigration test among them, but
-for its spec's Monte Carlo and gradients, which it leaves unsimulated, which
-marks it unfinished (specs.md, "A target may leave its spec's tests of Monte
-Carlo samples ..."): nothing places it, and it routes the block's rows at the
-block's sizes, whose offsets the block's own tests measure. Ledare's, in
-`framework_tests`, as they check the authored API at sizes that no target uses:
-DRC and LVS of the five size variants that take the extension, the axis-side
-branches and joints off the axis, each checked to take its branches
-(`double_tail_authored_variants_check_test_<pdk>`), those that take the
-extension without the dummy switches, as with them MD11's contacts end the PMOS
-row and the rail always has room for the landing; and a golden of its size
-variants. Before the dummy switches its own sizes were the block's but on SKY130
-the switches in one 3 µm finger, at which it was qualified as the block's layout
-(the qualification README), as at the block's two its outputs' capacitances to
-ground differed by 0.95 of the symmetry test's tolerance; with them, that
-difference is 0.70 of it, its nearest pair (0.74 on GF180MCU, to `tail2`), and
-its sizes are the block's. At that adoption it passed its spec's nominal tests
-after layout on both PDKs, and every check of its layout, with the matching
-test's shortfalls of its sizes and the block's voltage listing. Later 2 ns
-failures and the revised 3 ns qualification are recorded in the README.
-*Rejected:* removing it (no block would show authored routing on rows whose
-routes depend on the sizes); checking it at its nominal sizes alone (they reach
-one side of each route, and the notch that the lowering fills beside the `m1`
-extension, which DRC backs, only a variant draws); a `ledare_block` of its own
-(a layout generator of its own, the use's requirements written again, and a
-technique that no sweep of the block can choose); tests of its own in the
-block's package, DRC, LVS, the symmetry, matching and golden tests, as it had (a
-variant runs every check, and they missed the sign-off checks: "A block is its
+switches and half its latch's tail, ..."). Only the first was beyond a picture,
+which can draw either landing but states one for every size
+(proposals/routing_pictures.md, gap 17): the pictures, which land beside the
+outer strap, failed at the supply's via where the PMOS latch's or its tail's
+fingers double, which the rail left no room for beyond the PMOS row's outer
+strap, and with the dummy switches at that row's ends they draw them. Of the 42
+size variants of each that Ledare's tests pin (layout_library.md, "The picture
+layouts' size variants are Ledare's tests, of three changes"), the pictures draw
+21 and the procedural layout 22, ten and twelve fewer than before the input
+pair's keep-off refused a clock column over its gates, neither the precharge
+switches in two fingers with the dummy switches; the pictures draw the feedback
+wherever the procedural layout takes the axis side (their spine may stand over a
+gate's access), and the joints wherever it does. Its value is in those routes, which the double tail's
+sizes take one side of, so its checks reach the other sides too, at little cost.
+It is a block over the double tail's schematic (`double_tail.schi`, whose module
+the double tail makes), spec, parameters' message, parameter files and
+requirements, which the BUILD file states once for both, as the low-offset OTA
+is a block over the OTA's schematic ("`ota_fast` is a variant of the OTA;
+`ota_low_offset` is a block of its own."), and states its own single cuts in its
+parameters, as a script's block does. A block's layout is one kind ("A block's
+layout is its stick diagram, its procedural layout or Python, one of them:
+..."), and a variant draws with its block's, so a script can't be a variant's
+layout beside the double tail's pictures (proposals/stick_blocks.md, Decided, 8):
+the variant `double_tail_authored`, which drew the construction in Python where
+its parameters chose it, `routing: AUTHORED`, went with the parameter, and the
+block took its sizes, its listings and its goldens, which draw the same cells,
+byte for byte. Its whole suite runs on both PDKs, the spec after layout, the
+sign-off checks and the electromigration test among them, but for its spec's
+Monte Carlo and gradients, which it leaves unsimulated, which marks it
+unfinished (specs.md, "A target may leave its spec's tests of Monte Carlo
+samples ..."): nothing places it, and it routes the double tail's rows at the
+double tail's sizes, whose offsets the double tail's own tests measure. A sweep
+of its sizes is its own, `double_tail_procedural_sweep`. The Python that it was
+ported from, `double_tail_authored_layout.py`, is the block's test code
+(`testonly`), to which its parity test, `double_tail_procedural_test`, holds the
+script's graph, rows' declarations and statements, byte for byte but for the
+rows' sources, at its sizes and each size variant whose rows place, until
+`Design` goes (step 8). Ledare's tests, in `framework_tests`, as they check a
+procedural layout at sizes that no target uses: DRC and LVS of the five size
+variants that take the extension, the axis-side branches and joints off the
+axis, each drawn through `ScriptLayout` and checked to take its branches by the
+host's graph (`double_tail_procedural_variants_check_test_<pdk>`), those that
+take the extension without the dummy switches, as with them MD11's contacts end
+the PMOS row and the rail always has room for the landing; and a golden of its
+size variants. Before the dummy switches its own sizes were the double tail's
+but on SKY130 the switches in one 3 µm finger, at which it was qualified as the
+double tail's layout (the qualification README), as at the double tail's two its
+outputs' capacitances to ground differed by 0.95 of the symmetry test's
+tolerance; with them, that difference is 0.70 of it, its nearest pair (0.74 on
+GF180MCU, to `tail2`), and its sizes are the double tail's. At that adoption it
+passed its spec's nominal tests after layout on both PDKs, and every check of
+its layout, with the matching test's shortfalls of its sizes and the block's
+voltage listing. Later 2 ns failures and the revised 3 ns qualification are
+recorded in the README. *Rejected:* removing it (no block would show routes on
+rows that depend on the sizes, which a diagram can't state); a variant of the
+double tail whose layout is the script (a variant draws with its block's layout,
+and a block's layout is one kind); keeping it the double tail's in Python, as a
+technique that its parameters choose (`Design` goes for procedural layouts,
+proposals/procedural_layouts.md, the user's decision 5, and Python beside a
+diagram would be two layouts of one block once the double tail's pictures are a
+diagram); its requirements written again in its BUILD (one use, stated once);
+checking it at its sizes alone (they reach one side of each route, and the notch
+that the lowering fills beside the `m1` extension, which DRC backs, only a
+variant draws); tests of its own in the block's package, DRC, LVS, the symmetry,
+matching and golden tests, as the authored construction had (a block's suite
+runs every check, and they missed the sign-off checks: "A block is its
 schematic, bench and spec, and its layout once drawn"); its Monte Carlo and
 gradients run (about a third of the solver actions of a spec check, for the
-offsets of rows that the block's own tests measure); keeping its one 3 µm switch
-finger on SKY130 with the dummy switches (its worst decision then took 524 ps,
-past the 500 ps limit, and 1.366 pJ); keeping its other crossings, the direct
-and the reversed, and the single supply trunk, which only compared crossings,
-and the rows engine's layout, with its quad (a block keeps an alternative only
-where it shows a pattern: "A block is its schematic, bench and spec, and its
-layout once drawn"); selecting another route silently after a lowering error, or
-claiming that the nominal qualification covers every size (Ledare's tests pin
-the variants' drawings and their DRC and LVS, not their electrical results);
-checking its symmetry at one sizing and its matching and golden at another (one
-target, one statement of its sizes); giving the authored crossing the pictures'
-ends, so that it might pass at two fingers before the dummy switches (not a
-small change: the other output's via pad on its spine, 0.505 to 0.835 µm from
-the axis, would stop an end at about 1.1 µm, against its turn's 1.27, so its
-spines would have to move too, which is another crossing than the one qualified,
-and with the cause unknown nothing shows that it would pass); listing the
-mismatch as known (`ParasiticSymmetry` is the schematic's requirement, which a
-layout meets rather than waives).
+offsets of rows that the double tail's own tests measure); keeping its one 3 µm
+switch finger on SKY130 with the dummy switches (its worst decision then took
+524 ps, past the 500 ps limit, and 1.366 pJ); keeping its other crossings, the
+direct and the reversed, and the single supply trunk, which only compared
+crossings, and the rows engine's layout, with its quad (a block keeps an
+alternative only where it shows a pattern: "A block is its schematic, bench and
+spec, and its layout once drawn"); selecting another route silently after a
+lowering error, or claiming that the nominal qualification covers every size
+(Ledare's tests pin the variants' drawings and their DRC and LVS, not their
+electrical results); checking its symmetry at one sizing and its matching and
+golden at another (one target, one statement of its sizes); giving its crossing
+the pictures' ends, so that it might pass at two fingers before the dummy
+switches (not a small change: the other output's via pad on its spine, 0.505 to
+0.835 µm from the axis, would stop an end at about 1.1 µm, against its turn's
+1.27, so its spines would have to move too, which is another crossing than the
+one qualified, and with the cause unknown nothing shows that it would pass);
+listing the mismatch as known (`ParasiticSymmetry` is the schematic's
+requirement, which a layout meets rather than waives).
 
 **The double tail's SKY130 latch is 7/28 µm, and its switches two 1.5 µm
 fingers, for the decision time.** SKY130 keeps the input stage and uses a 7 µm

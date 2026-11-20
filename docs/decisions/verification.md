@@ -5818,7 +5818,7 @@ device's that keeps the guideline, or none named, so that two with one reason,
 or two placed blocks', can't hide a stale one; and a group named in part, a
 device that isn't matched, a block with no matched transistor or resistor, or a
 statement on a PDK that holds no figure fails as the layout draws. The double
-tail and its authored construction decline it on sky130A, as their decision time
+tail and its procedural layout's block decline it on sky130A, as their decision time
 and energy fall short after layout with the figure, and the StrongARM's four
 tracks, whose threshold scan finds no threshold (their READMEs, "Matched cuts").
 *Rejected:* the decline as entries of `guideline_declines` alone (they reach the

@@ -70,7 +70,7 @@ from ledare.layout.layout import (
     parameters_single_cuts,
 )
 from ledare.layout.routing.graph_messages import graph_of_message
-from ledare.layout.routing.lowered import apply_lowering, objects_of
+from ledare.layout.routing.lowered import DrawnGraph, apply_lowering, objects_of
 from ledare.layout.routing.lowering.metric import ConstraintError
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.statements_messages import statement_of_message
@@ -368,7 +368,7 @@ def draw(
     native: NativeRows,
     expanded: expansion_pb2.Expanded,
     diagram: Diagram,
-) -> None:
+) -> DrawnGraph:
     """Step 4: `expanded`'s graph lowered once on `layout`, whose rows
     `native` it was expanded on, and the layout finished: the cell's
     abutting edges and its pins' places stated as `Layout.abut` and
@@ -378,7 +378,9 @@ def draw(
     its statements as `Layout.state`; and, once the graph is lowered, what
     the expansion says of the drawn cell (`mark`). A conflict of the
     lowering's is raised with each thing of the diagram's in it named by
-    its place, and each place's line shown after it (`located`)."""
+    its place, and each place's line shown after it (`located`). Gives what
+    the lowering drew, with the rows that it drew on, which a tool that
+    inspects the routes reads (ledare/layout/routing/inspection.py)."""
     stated = stated_pins(parameters, diagram.block)
     if stated and [_pin(p) for p in expanded.pins_at] != stated:
         raise LayoutError(
@@ -394,11 +396,12 @@ def draw(
     layout.state(*(statement_of_message(m) for m in expanded.statements))
     graph = graph_of_message(expanded.graph)
     try:
-        apply_lowering(layout, graph, native.pins, objects_of(native))
+        lowered = apply_lowering(layout, graph, native.pins, objects_of(native))
     except ConstraintError as error:
         raise located(error, diagram, expanded) from None
     mark(layout, expanded)
     layout.finish()
+    return lowered
 
 
 def mark(layout: Layout, expanded: expansion_pb2.Expanded) -> None:
