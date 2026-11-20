@@ -372,13 +372,13 @@ fn a_row_of_cells_declares_its_instances_halves_mirrors_and_turns() {
     assert_eq!(arrays.source.as_deref(), Some("test.stk:14"));
 }
 
-/// A row of cells' statements: `meet`, which the front end reads and
-/// checks, is refused until the rows' placement takes meets (the seam that
-/// declarations.proto's `Declarations.meets` closes), and `pass_through` and
-/// `exclude_fill`, which the rows don't read, change no declaration.
+/// A row of cells' statements: each `meet` is the layout's `Meet`, in the
+/// order written, its sets their rows' labels, halves and nets, its source
+/// its line; and `pass_through` and `exclude_fill`, which the rows don't
+/// read, change no declaration.
 #[test]
-fn a_meet_waits_for_the_rows_placement_and_the_other_statements_declare_nothing() {
-    let frame = frame(
+fn a_meet_is_the_layouts_and_the_other_statements_declare_nothing() {
+    let cells = frame(
         "",
         "stages, arrays",
         "                stages := cells(\"X1 X2\"),
@@ -386,9 +386,10 @@ fn a_meet_waits_for_the_rows_placement_and_the_other_statements_declare_nothing(
 ",
         "",
     );
-    let plain = expanded(&layout(std::slice::from_ref(&frame), "")).unwrap();
+    let plain = expanded(&layout(std::slice::from_ref(&cells), "")).unwrap();
+    assert!(plain.meets.is_empty());
     let stated = expanded(&layout(
-        std::slice::from_ref(&frame),
+        std::slice::from_ref(&cells),
         "    statements = [
         pass_through(stages, arrays),
         exclude_fill(arrays, why = \"the arrays keep the fill out\"),
@@ -398,20 +399,70 @@ fn a_meet_waits_for_the_rows_placement_and_the_other_statements_declare_nothing(
     .unwrap();
     assert_eq!(plain, stated);
     let met = expanded(&layout(
-        &[frame],
+        &[cells],
         "    statements = [
         exact_gap(stages, arrays, 0),
         meet(contact_set(stages, \"outp\"), contact_set(left(arrays), \"outp\")),
+        meet(contact_set(stages, \"vss\"), contact_set(right(arrays), \"vss\")),
     ],
 ",
-    ));
+    ))
+    .unwrap();
+    let pins = |p: &message::PinSet| (p.row.clone(), p.half.as_known(), p.net.clone());
+    let found: Vec<_> = met
+        .meets
+        .iter()
+        .map(|m| {
+            (
+                pins(m.a.as_option().unwrap()),
+                pins(m.b.as_option().unwrap()),
+                m.source.clone(),
+            )
+        })
+        .collect();
+    let whole = Some(message::pin_set::Half::WHOLE);
     assert_eq!(
-        met,
-        Err(vec![
-            "`meet` is read and checked, and placed once the rows' placement takes meets"
-                .to_string()
-        ])
+        found,
+        [
+            (
+                ("stages".to_string(), whole, "outp".to_string()),
+                (
+                    "arrays".to_string(),
+                    Some(message::pin_set::Half::LEFT),
+                    "outp".to_string()
+                ),
+                Some("test.stk:16".to_string()),
+            ),
+            (
+                ("stages".to_string(), whole, "vss".to_string()),
+                (
+                    "arrays".to_string(),
+                    Some(message::pin_set::Half::RIGHT),
+                    "vss".to_string()
+                ),
+                Some("test.stk:17".to_string()),
+            ),
+        ]
     );
+    // The rest is the declarations without the meets.
+    let mut without = met.clone();
+    without.meets.clear();
+    let gapped = expanded(&layout(
+        &[frame(
+            "",
+            "stages, arrays",
+            "                stages := cells(\"X1 X2\"),
+                arrays := cells(\"XP | XN\", mirrored = [\"XP\"]),
+",
+            "",
+        )],
+        "    statements = [
+        exact_gap(stages, arrays, 0),
+    ],
+",
+    ))
+    .unwrap();
+    assert_eq!(without, gapped);
 }
 
 #[test]

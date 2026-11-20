@@ -299,6 +299,17 @@ py_test(
     ],
 )
 
+# The rows of cells' fixtures, which Stick's test of a diagram's meets
+# places too (//ledare/layout/stick/expansion:meets_test).
+exports_files(
+    [
+        "testdata/cells_circuit.txtpb",
+        "testdata/half.txtpb",
+        "testdata/latch.txtpb",
+    ],
+    visibility = ["//ledare/layout/stick/expansion:__pkg__"],
+)
+
 # Rows of cells in native placement: what the declaration refuses and its
 # code, the cells side by side, mirrored and turned, a mirrored row's halves,
 # a lone cell's axis, meets, their pins, bound and objects, their place among

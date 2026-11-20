@@ -45,6 +45,10 @@
 //!   `place_frames` aligns at one tuple.
 //! - Each row has its `source`, the diagram's file and the line where its
 //!   definition starts, "mirror_bank.stk:12", a passive row's too.
+//! - Each `meet(a, b)` is a `Meet` of the layout's (`Declarations.meets`),
+//!   in the order written: each set its row's label, its half and its net,
+//!   and the meet's source the line where it starts. The rows' placement
+//!   moves `b`'s row, or its half with its image, under `a`'s pins.
 //!
 //! Each declaration is made by the rows' crate's own parsers and checked
 //! by its own checks (rows/declarations.rs), as Python's constructors make
@@ -67,10 +71,13 @@ use rows::declarations::{
     self as rows_declarations, Capacitors, CellRow, Instances, Item, Resistors, Taps, Transistors,
     Wrong,
 };
-use rows::messages::{gap_message, row_message, value_message};
+use rows::declarations::{Half as PinsHalf, Meet, Pins};
+use rows::messages::{gap_message, meet_message, row_message, value_message};
 use rows::native::{Native, StatedGap};
 use rows::text::Value;
-use stick_frontend::variant::{Def, Id, Landing, Side, StatementKind, StrapJoin, Variant};
+use stick_frontend::variant::{
+    ContactSet, Def, Half, Id, Landing, Side, StatementKind, StrapJoin, Variant,
+};
 use stick_frontend::{Diagnostic, Span};
 
 /// The rows' declarations of `variant`, a diagram of `text` read from the
@@ -129,9 +136,14 @@ impl Expansion<'_> {
     /// Where `id` is defined: the file and the line where its definition
     /// starts, from 1.
     fn source(&self, id: Id) -> Option<String> {
-        let start = (self.variant.thing(id).range.start as usize).min(self.text.len());
+        Some(self.line(self.variant.thing(id).range))
+    }
+
+    /// The file and the line, from 1, where `range` starts.
+    fn line(&self, range: Span) -> String {
+        let start = (range.start as usize).min(self.text.len());
         let line = self.text[..start].matches('\n').count() + 1;
-        Some(format!("{}:{line}", self.file))
+        format!("{}:{line}", self.file)
     }
 
     fn layout(&mut self) -> message::Declarations {
@@ -145,7 +157,6 @@ impl Expansion<'_> {
             self.rings(rows);
         }
         let (own, between) = self.gaps(&frames);
-        self.meets();
         let several = variant.frames.len() > 1;
         let mut declared = message::Declarations::default();
         let mut named: BTreeSet<String> = BTreeSet::new();
@@ -162,6 +173,7 @@ impl Expansion<'_> {
                 ..Default::default()
             });
         }
+        declared.meets = self.meets();
         if several {
             declared.gaps = between.iter().map(gap_message).collect();
             declared.align = MessageField::some(value_message(&self.align(&frames)));
@@ -421,24 +433,34 @@ impl Expansion<'_> {
         }
     }
 
-    /// A `meet`, which the front end reads and checks, refused here.
-    ///
-    /// SEAM (proposals/stick_hierarchy.md, step 2): declarations.proto's
-    /// `Declarations.meets` (`Meet`, `PinSet`) comes with the rows'
-    /// placement of meets (the plan's R2b, !907). Once it is on main, this
-    /// writes each `meet` as a `Meet` of two `PinSet`s, its row's label, its
-    /// half and its net, with its source, as the plan's section 3 sketches,
-    /// in place of the refusal.
-    fn meets(&mut self) {
+    /// Each `meet`, in the order written, as declarations.proto's `Meet`
+    /// (`Declarations.meets`): each set a `PinSet` of its row's label, its
+    /// half and its net, and the meet's source, the diagram's file and the
+    /// line where it starts. What the rows' placement refuses of a meet, it
+    /// refuses where it places them, after that source.
+    fn meets(&self) -> Vec<message::Meet> {
         let variant = self.variant;
-        for statement in &variant.statements {
-            if let StatementKind::Meet { .. } = statement.kind {
-                self.fail(
-                    statement.range,
-                    "`meet` is read and checked, and placed once the rows' placement takes meets",
-                );
-            }
-        }
+        let pins = |set: &ContactSet| Pins {
+            row: self.label(set.of.band),
+            half: match set.of.half {
+                None => PinsHalf::Whole,
+                Some(Half::Left) => PinsHalf::Left,
+                Some(Half::Right) => PinsHalf::Right,
+            },
+            net: set.net.clone(),
+        };
+        variant
+            .statements
+            .iter()
+            .filter_map(|statement| match &statement.kind {
+                StatementKind::Meet { a, b } => Some(meet_message(&Meet {
+                    a: pins(a),
+                    b: pins(b),
+                    source: Some(self.line(statement.range)),
+                })),
+                _ => None,
+            })
+            .collect()
     }
 
     /// Each frame's gaps between its rows, and the gaps between the

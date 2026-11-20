@@ -1732,9 +1732,11 @@ needs. Not placed yet, each refused where a row states it: a row of cells in
 frames side by side, whose facing reads the rows' shapes, and a meet there; a
 row of cells or a passive row between a guard ring's tap rows, an outer ring's
 of a ring around a ring among them, after the row's own source (rows.md, under
-"What a ring surrounds"); and a meet that a declarations' message holds in
-`Layout`, whose Python declarations hold no meet yet
-(proposals/stick_hierarchy.md, steps 2 and 5); cells edge to edge where both
+"What a ring surrounds"). A meet that a declarations' message holds reaches the
+placement's request beside the rows in `Layout` too
+(`Layout.place_declarations`), which Python's declarations don't hold, so that
+the drawing step places a diagram's rows as `place_rows` does, byte for byte,
+and again with the rows that a lowering moves. Cells edge to edge where both
 abut there are step 2's to come. *Rejected:* the placements in placed.proto's
 `Row` (the lowering never looks inside a cell, and its input holds nothing that
 only the placement's caller reads: proposals/done/rows_in_rust.md, "Not
@@ -1954,27 +1956,29 @@ overlaps into that part and the rest, each piece keeping the whole shape's space
 rows' where they face, ..."), so that `exact_gap(comparator, arrays, 0)` can
 hold and the rest of a pin's shape, as a bar on its stem, keeps its space from
 the other row. A meet has no Python of its own: only a diagram states one, and
-`Layout` refuses a message that holds one until it draws rows of cells.
-*Rejected:* `aligned` (Stick joins only what is written, and the pins join by
-touching: proposals/stick_hierarchy.md, "The DAC comparator"); a meet that moves
-`a` too, or both rows towards each other (one row stands first, which the meet
-names); the pins' edges aligned rather than their middles (an input pin and an
-array's column of other widths stand centred, as the Python placed them); a move
-rounded to the grid (a mirrored row's two meets could round apart, the pins off
-each other's middles); the gap implied by a meet (the diagram states each gap,
-`exact_gap`, which the refusal asks for); a meet checked only once drawn (the
-drawing step checks the drawn pins too, but the placement refuses before a
-solve, with the meet's source); the exception for every shape that a pin
-overlaps (a bar on a pin's stem that stops short of the seam, facing wider metal
-of the other row, would leave a notch under the space: the review of !907 found
-one of 200 nm against gf180mcuD's 280); each pair of rectangles taken alone (it
-refused a legal meet whose m2 and m3 pins joined but stood 50 nm apart across
-the layers, and a rectangle within a pin that another covers, stopping short of
-the seam: the re-check of !907); a piece of the merged metal joined, or a space
-apart, alone (a column that joins, a bar beside it stopping short of the seam,
-leaves a notch within one piece); a closing of the merged metal by a square of
-the space (a square slips past a diagonal gap, which the decks' Euclidean checks
-find).
+`Layout.place_declarations` sends a message's meets to the placement's request
+beside its rows, as `place_rows` does, so that the drawing step places a
+diagram's rows as the build's step does, and again with the rows that a lowering
+moves. *Rejected:* `aligned` (Stick joins only what is written, and the pins
+join by touching: proposals/stick_hierarchy.md, "The DAC comparator"); a meet
+that moves `a` too, or both rows towards each other (one row stands first, which
+the meet names); the pins' edges aligned rather than their middles (an input pin
+and an array's column of other widths stand centred, as the Python placed them);
+a move rounded to the grid (a mirrored row's two meets could round apart, the
+pins off each other's middles); the gap implied by a meet (the diagram states
+each gap, `exact_gap`, which the refusal asks for); a meet checked only once
+drawn (the drawing step checks the drawn pins too, but the placement refuses
+before a solve, with the meet's source); the exception for every shape that a
+pin overlaps (a bar on a pin's stem that stops short of the seam, facing wider
+metal of the other row, would leave a notch under the space: the review of !907
+found one of 200 nm against gf180mcuD's 280); each pair of rectangles taken
+alone (it refused a legal meet whose m2 and m3 pins joined but stood 50 nm apart
+across the layers, and a rectangle within a pin that another covers, stopping
+short of the seam: the re-check of !907); a piece of the merged metal joined, or
+a space apart, alone (a column that joins, a bar beside it stopping short of the
+seam, leaves a notch within one piece); a closing of the merged metal by a
+square of the space (a square slips past a diagonal gap, which the decks'
+Euclidean checks find).
 
 **A row of cells stacks by the rules between its cells' shapes and the other
 rows' where they face, each pair at least the seam's largest space between their
@@ -6008,29 +6012,30 @@ side and refuses every meet there. The rows' gap is written,
 `exact_gap(a_row, b_row, 0)`, as a diagram writes everything out, and the front
 end refuses a meet without it, saying what to write: the rows' placement places
 a meet only where that gap is pinned at 0, and refuses one whose gap isn't
-before it looks at the pins. Until the rows' placement takes meets
-(declarations.proto's `Declarations.meets`, the plan's R2b), the rows'
-declarations refuse a `meet` at its place. A `pass_through` passes each port
-that no wire's, column's or rail's `pin` pins and that a cell of its rows joins,
-which `resolve` lists in the `Variant` for the expansion; a port that the
-diagram pins keeps its own pin, as the DAC comparator's `vdd` and `vss` do while
-the statement passes everything else of its comparator and arrays, the bottom
-plates whatever their number. A `pass_through` that passes no port is refused,
-and a row is passed through, and excluded from the fill, once. *Rejected:* parts
-of a set in a meet (two sets meet whole; a part's count is the placement's,
-which a meet moves); a meet of either order (the placement moves `b`'s cells
-under `a`'s, and the statement reads as it acts); a meet that implies its rows'
-gap, or one left to the placement's refusal (the gap would be said by a
-statement that doesn't name it, and a missing gap would surface only at the
-placement, after the front end has passed the diagram); a whole mirrored row as
-`b` (the placement moves only a half with its image); a meet within one of
-several frames (the placement refuses it, so the front end would pass what can't
-be placed); refusing a port that is pinned and passed through (the DAC's rows
-join `vdd` and `vss`, which its wires pin, and a diagram can't list the ports
-that it passes where their number follows a parameter); the expansion finding
-the ports passed (the front end reads the pins and the schematic's ports
-already, and refuses a statement that passes none); naming a fill exclusion's
-instances (a diagram names rows, and an instance stands in one row of cells).
+before it looks at the pins. The rows' declarations write each meet as the
+layout's `Meet` (declarations.proto's `Declarations.meets`), its sets their
+rows' labels, halves and nets, its source the line where it starts, which the
+rows' placement places. A `pass_through` passes each port that no wire's,
+column's or rail's `pin` pins and that a cell of its rows joins, which `resolve`
+lists in the `Variant` for the expansion; a port that the diagram pins keeps its
+own pin, as the DAC comparator's `vdd` and `vss` do while the statement passes
+everything else of its comparator and arrays, the bottom plates whatever their
+number. A `pass_through` that passes no port is refused, and a row is passed
+through, and excluded from the fill, once. *Rejected:* parts of a set in a meet
+(two sets meet whole; a part's count is the placement's, which a meet moves); a
+meet of either order (the placement moves `b`'s cells under `a`'s, and the
+statement reads as it acts); a meet that implies its rows' gap, or one left to
+the placement's refusal (the gap would be said by a statement that doesn't name
+it, and a missing gap would surface only at the placement, after the front end
+has passed the diagram); a whole mirrored row as `b` (the placement moves only a
+half with its image); a meet within one of several frames (the placement refuses
+it, so the front end would pass what can't be placed); refusing a port that is
+pinned and passed through (the DAC's rows join `vdd` and `vss`, which its wires
+pin, and a diagram can't list the ports that it passes where their number
+follows a parameter); the expansion finding the ports passed (the front end
+reads the pins and the schematic's ports already, and refuses a statement that
+passes none); naming a fill exclusion's instances (a diagram names rows, and an
+instance stands in one row of cells).
 
 **A symmetry statement's `nets = schematic()` pairs the nets that the
 schematic's pairs make each other's images, of the statement's frame; it is

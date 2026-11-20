@@ -8,7 +8,7 @@ it; rows that a meet joins edge to edge, their pins touching; their pins as
 the row's contacts, on the layout's nets, rails where they span their cells
 edge to edge; their bound by layer and their shapes on the layers that they
 leave open; their placements; their place among the rows, outside wells;
-the row read from its message, but a message's meet refused; and a
+the row read from its message, and a message's meets as given; and a
 layout's request of them, which carries its children's cells and the
 modules below its own (inputs.py)."""
 
@@ -162,18 +162,17 @@ class DeclarationTest(unittest.TestCase):
         assert isinstance(stages, native.Instances)
         self.assertEqual(stages.source, "buffer.stk:5")
 
-    def test_a_message_with_a_meet_is_refused_until_a_layout_draws_cells(
-        self,
-    ) -> None:
+    def test_a_messages_meets_come_from_it_as_given(self) -> None:
         message = declarations_pb2.Declarations()
-        message.frames.add().rows.add().instances.left.append("XC")
-        message.meets.append(_meet("topp", declarations_pb2.PinSet.LEFT))
-        with self.assertRaisesRegex(
-            RowsError,
-            "dac.stk:9: a meet of rows 'comparator' and 'arrays': a layout's "
-            "declarations hold no meet yet",
-        ):
-            from_message.declared(message)
+        comparator = message.frames.add().rows.add().instances
+        comparator.left.append("XC")
+        comparator.name.str = "comparator"
+        meets = (
+            _meet("topp", declarations_pb2.PinSet.LEFT),
+            _meet("topn", declarations_pb2.PinSet.RIGHT),
+        )
+        message.meets.extend(meets)
+        self.assertEqual(from_message.declared(message).meets, meets)
 
 
 class PlacementTest(unittest.TestCase):
