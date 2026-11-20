@@ -1,15 +1,15 @@
 # Proposal: procedural layouts in Starlark
 
-Status: proposed, decided; steps 1 to 7 are built: what the hosts
-share, the crate `procedural_host` (ledare/procedural/), on which the
-schematic's host runs; the rows' request and pairs' check in Rust, the crate
-`rows_inputs` (ledare/layout/rows/inputs.rs), which rows/inputs.py calls;
-`Layout.state`'s check, `statements::state_problem` (ledare/layout/state.rs),
-which `Layout.state` and `Snapshot.state` call through `_core`; Stick's rows
-step, `place_rows` (ledare/layout/rows/place_rows.rs), a program of Rust's; and
-the `Expanded`'s side of the host's output, `Origin.callers` in expansion.proto
-and the crate `expanded_text` (ledare/layout/stick/expansion/expanded_text.rs),
-its text's writer; and the host, the crate `procedural_layout` and its program
+Status: proposed, decided; steps 1 to 7 are built: what the hosts share, the
+crate `procedural_host` (ledare/procedural/), on which the schematic's host
+runs; the rows' request and pairs' check in Rust, the crate `rows_inputs`
+(ledare/layout/rows/inputs.rs), which rows/inputs.py calls; `Layout.state`'s
+check, `statements::state_problem` (ledare/layout/state.rs), which
+`Layout.state` and `Snapshot.state` call through `_core`; Stick's rows step,
+`place_rows` (ledare/layout/rows/place_rows.rs), a program of Rust's; and the
+`Expanded`'s side of the host's output, `Origin.callers` in expansion.proto and
+the crate `expanded_text` (ledare/layout/stick/expansion/expanded_text.rs), its
+text's writer; and the host, the crate `procedural_layout` and its program
 `script_layout` (ledare/layout/procedural/), with the reading, the rows' words
 and `place_rows` ([As built (3b)](#as-built-3b)), and the routing's words,
 `image`, the orders, the statements and their checks, the checks after the run
@@ -28,8 +28,8 @@ its outputs' gates a bundle of each net's (6a), and its port, the block
 `double_tail_procedural`, whose layout is the script
 `double_tail_procedural_layout.star`, its cells the variant's byte for byte, the
 `routing` parameter gone ([As built (6b)](#as-built-6b)); and Ledare's tests off
-`Design` ([Ledare's tests](#ledares-tests), As built (7)). The user settled every
-question that the proposal left open on 2026-11-19, as
+`Design` ([Ledare's tests](#ledares-tests), As built (7)). The user settled
+every question that the proposal left open on 2026-11-19, as
 [The user's decisions](#the-users-decisions) records, each with its reason.
 
 ## Why
@@ -541,13 +541,13 @@ the bottom up in the Python (`"bottom_to_top"`) run from the top down here
 (`above`, its items reversed), which step 6a makes of the Python first
 ([The ports in detail](#the-ports-in-detail)). The double tail's procedural
 layout, `blocks/double_tail/double_tail_procedural_layout.star`, the block
-`double_tail_procedural`'s since step 6b, has these excerpts as they stand
-here, and the rest of the construction between them, which its parity test,
-`//blocks/double_tail:double_tail_procedural_test`, holds to the Python's
-graph, byte for byte, at the block's sizes on each PDK with the dummy switches
-and without, at each of its size variants whose rows place, and at the five
-size variants of its variants check, which take the other side of each choice
-by the sizes ([As built (6b)](#as-built-6b)).
+`double_tail_procedural`'s since step 6b, has these excerpts as they stand here,
+and the rest of the construction between them, which its parity test,
+`//blocks/double_tail:double_tail_procedural_test`, holds to the Python's graph,
+byte for byte, at the block's sizes on each PDK with the dummy switches and
+without, at each of its size variants whose rows place, and at the five size
+variants of its variants check, which take the other side of each choice by the
+sizes ([As built (6b)](#as-built-6b)).
 
 ### What a script reads
 
@@ -1747,10 +1747,9 @@ As built (5b):
   schematic file, spec, parameters' message, files and requirements, `routing`
   reserved, which 6b's MR deleted, as decisions/blocks.md decides, with no
   `reserved` entry; 5b made their `layout` the script and dropped their
-  `layout_py`. The
-  helpers that the pictures' layout shares with the Python, `units` and
-  `turned`, went back to voltage_divider_layout.py, so that the block's layout
-  imports no test code.
+  `layout_py`. The helpers that the pictures' layout shares with the Python,
+  `units` and `turned`, went back to voltage_divider_layout.py, so that the
+  block's layout imports no test code.
 - **The parity test reads the block's own actions' outputs,**
   `voltage_divider_procedural_parity_test` in the block's package (where a test
   of a block goes), not a run of the host of its own, as
@@ -1829,18 +1828,18 @@ byte. The two tests take the names of the new block at 6b.
 
 - **`double_tail_procedural` is a `ledare_block` over the double tail's
   schematic, spec, parameters' message, parameter files and requirements,** as
-  the low-offset OTA is over the OTA's schematic: `schematic = "double_tail.schi"`,
-  whose module the double tail makes and it shares, its spec the double tail's
-  `double_tail_spec:DoubleTailSpec` through `:double_tail_schematic`, the double
-  tail's code without its layout's, so that its checks' programs carry no layout
-  code, and the requirements stated once in the BUILD for both. Its single cuts
-  are its parameters', the variant's, and its listings and `unsimulated` the
-  variant's. Its cells are the variant's at `e2bd5be42`, byte for byte, on both
-  PDKs: the cells, the drawing, the circuit, the GDS and the SPICE. `routing` and
-  its enum went from double_tail.proto with no `reserved` entry
-  (decisions/blocks.md, "A parameter that no layout of the block draws is
-  deleted from its proto, ..."), `draw_authored` from double_tail_layout.py,
-  and `route_authored` and `AuthoredDoubleTail` from
+  the low-offset OTA is over the OTA's schematic:
+  `schematic = "double_tail.schi"`, whose module the double tail makes and it
+  shares, its spec the double tail's `double_tail_spec:DoubleTailSpec` through
+  `:double_tail_schematic`, the double tail's code without its layout's, so that
+  its checks' programs carry no layout code, and the requirements stated once in
+  the BUILD for both. Its single cuts are its parameters', the variant's, and
+  its listings and `unsimulated` the variant's. Its cells are the variant's at
+  `e2bd5be42`, byte for byte, on both PDKs: the cells, the drawing, the circuit,
+  the GDS and the SPICE. `routing` and its enum went from double_tail.proto with
+  no `reserved` entry (decisions/blocks.md, "A parameter that no layout of the
+  block draws is deleted from its proto, ..."), `draw_authored` from
+  double_tail_layout.py, and `route_authored` and `AuthoredDoubleTail` from
   double_tail_authored_layout.py, a testonly library now, whose one entry point
   is `routing`, the `Design` that the parity test writes as a message.
 - **The parity test places the Python's rows after the parameters' statements,
@@ -1852,12 +1851,11 @@ byte. The two tests take the names of the new block at 6b.
   two of the ground's joints were the Python's alone. It holds the graph, the
   rows' declarations but for their sources (rows/declared.py's `normal`) and the
   statements, the rows' and the `Expanded`'s, in their order, and the rows
-  placed, byte for byte, to the Python's at 51 cases: the
-  block's on each PDK with the dummy switches and without, the 42 size variants
-  of the golden, and the variants check's five; 43 compared, and 8 that the
-  Python's rows or construction refuse, which the host refuses too. The other 12
-  of the golden's 20 failures are the lowering's, of rows that place, which are
-  among the 43.
+  placed, byte for byte, to the Python's at 51 cases: the block's on each PDK
+  with the dummy switches and without, the 42 size variants of the golden, and
+  the variants check's five; 43 compared, and 8 that the Python's rows or
+  construction refuse, which the host refuses too. The other 12 of the golden's
+  20 failures are the lowering's, of rows that place, which are among the 43.
 - **A tool or a test reads what the host writes at parameters that no target
   declares, or what the lowering drew, from `ScriptLayout`:** `written`, the
   host's run alone, its outputs read (`Outputs.read`, `Written`), and `drawn`,
@@ -1876,17 +1874,18 @@ byte. The two tests take the names of the new block at 6b.
   and down, and the host's rows, which draw nothing on m2 and above;** its
   mirror images are drawn in its process through `ScriptLayout.drawn`, as what
   the lowering drew of each thing is in no action's output, the graph held to
-  the one that the host's action wrote; and it draws without the dummy
-  switches, which the picture's test did of the variant.
-- **framework_tests:** `double_tail_authored_test` is `double_tail_procedural_test`,
-  the host's graph lowered on the script's rows placed as the drawing step
-  places them; `double_tail_procedural_variants_check_test_<pdk>` and
-  `double_tail_procedural_size_variants_golden`, with its arguments' test of
-  the `script:` reference; `derived_gaps_test` keeps the procedural layout among
-  its layouts, drawing it on rows that it places itself (`_Script`), as the
-  drawing step holds its rows to the host's, which its pinned gaps would part;
-  and `lowering_requests.py` leaves it out, as it lowers in no Python layout,
-  16 layouts on their PDKs since the inverter's port, which its three counting
+  the one that the host's action wrote; and it draws without the dummy switches,
+  which the picture's test did of the variant.
+- **framework_tests:** `double_tail_authored_test` is
+  `double_tail_procedural_test`, the host's graph lowered on the script's rows
+  placed as the drawing step places them;
+  `double_tail_procedural_variants_check_test_<pdk>` and
+  `double_tail_procedural_size_variants_golden`, with its arguments' test of the
+  `script:` reference; `derived_gaps_test` keeps the procedural layout among its
+  layouts, drawing it on rows that it places itself (`_Script`), as the drawing
+  step holds its rows to the host's, which its pinned gaps would part; and
+  `lowering_requests.py` leaves it out, as it lowers in no Python layout, 16
+  layouts on their PDKs since the inverter's port, which its three counting
   tests hold.
 - **The size variants' golden keeps its 22 drawn entries byte for byte; its 20
   failures name the script's places:** the 12 conflicts in the same words, each
@@ -1895,12 +1894,12 @@ byte. The two tests take the names of the new block at 6b.
   `double_tail_procedural_layout.star`, where the Python's named
   `double_tail_layout.py`; and the 4 of the precharge's clk gates, which the
   Python refused as "clk_precharge: expected one contact", refused by the
-  script's `fail` in its words, with the count that the rows place ("... but
-  the rows place 2"). golden.py's `failed` keeps a script's row's source,
-  `x_layout.star:35`, which has no column, without its line, as it keeps a
-  place of a line and a column, so that a comment above the rows changes no
-  golden; every layout action, whose program it is, reran once, drawing the
-  same, and no other golden changed.
+  script's `fail` in its words, with the count that the rows place ("... but the
+  rows place 2"). golden.py's `failed` keeps a script's row's source,
+  `x_layout.star:35`, which has no column, without its line, as it keeps a place
+  of a line and a column, so that a comment above the rows changes no golden;
+  every layout action, whose program it is, reran once, drawing the same, and no
+  other golden changed.
 - **The inspection's `--layout=procedural`** draws the block's script through
   `ScriptLayout.drawn`, at the block's parameters, given the script, the
   descriptor set and the host by its BUILD.

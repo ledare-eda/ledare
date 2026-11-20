@@ -1970,8 +1970,8 @@ ledare_variant(
   file, `<block>_layout.py`. A construction in Python long enough to read better
   apart has a file of its own, `<block>_<name>_layout.py`, which the layout
   imports and which imports nothing of the layout's: the layout places the rows
-  and gives them to it. A choice of the layout alone gives one circuit two layouts, so no cell's
-  hierarchy places both (above).
+  and gives them to it. A choice of the layout alone gives one circuit two
+  layouts, so no cell's hierarchy places both (above).
 - **What it leaves out.** A layout that nothing places needs its spec after
   layout, which judges what its routes cost, and every check of its layout. Its
   Monte Carlo and gradients take about a third of the solver actions of the

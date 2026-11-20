@@ -12,9 +12,10 @@ records were made of it as the authored construction in Python,
 parameters chose it (`routing: AUTHORED`, as the variant `double_tail_authored`
 did) before its port, which draws the same cells, byte for byte. Both place the
 stages' rows, their gaps `auto`, which each layout's lowering widens to the room
-that its own routing needs, and use no automatic routing. SKY130 uses a 7 µm PMOS latch with a 28 µm tail and switches in two 1.5
-µm fingers; GF180 sizes and every spec limit are as they were set, but SKY130's
-energy, which the user raised from 1.2625 to 1.33 pJ for the dummy switches.
+that its own routing needs, and use no automatic routing. SKY130 uses a 7 µm
+PMOS latch with a 28 µm tail and switches in two 1.5 µm fingers; GF180 sizes and
+every spec limit are as they were set, but SKY130's energy, which the user
+raised from 1.2625 to 1.33 pJ for the dummy switches.
 
 ## With the dummy switches
 
@@ -247,13 +248,12 @@ records were made). Ledare's tests pin each layout's size variants
 pictures draw 21 and the procedural layout 22; the one that only the procedural
 layout draws is the NMOS latch's one more finger on gf180mcuD, where the
 picture's `clkb` riser and `outn`'s gate access stand at one x (the README's
-"The procedural layout"). The parameter files say which sizes those are, and
-how to sweep them. Every check of a layout checks the pictures' at the
-parameter files' sizes, and the procedural layout's block's at its own, and
-Ledare's tests run DRC and LVS of the procedural layout at five variants that
-take the other sides of its routes that depend on the sizes, and on SKY130 at
-the parameter file's
-(`//framework_tests:double_tail_procedural_variants_check_test_<pdk>`). A
+"The procedural layout"). The parameter files say which sizes those are, and how
+to sweep them. Every check of a layout checks the pictures' at the parameter
+files' sizes, and the procedural layout's block's at its own, and Ledare's tests
+run DRC and LVS of the procedural layout at five variants that take the other
+sides of its routes that depend on the sizes, and on SKY130 at the parameter
+file's (`//framework_tests:double_tail_procedural_variants_check_test_<pdk>`). A
 variant that draws isn't qualified by that: only the parameter files' sizes run
 the spec.
 

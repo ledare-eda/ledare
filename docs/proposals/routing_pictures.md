@@ -1364,8 +1364,8 @@ proposal is built.
   branches to the axis side, as the picture's spine may stand over a gate's
   access, the pads of the vias that one run joins overlapping (gap 9), and the
   ground joints of straps at one x, which join. *Proposal:* not designed yet.
-  The authored construction stays beside the double tail's picture, a
-  procedural layout since its port, the block `double_tail_procedural`
+  The authored construction stays beside the double tail's picture, a procedural
+  layout since its port, the block `double_tail_procedural`
   ([procedural_layouts.md](procedural_layouts.md), step 6b), as the example of
   such routes, and Ledare's tests pin them: the golden of its size variants, and
   DRC and LVS at the variants that take their other sides.

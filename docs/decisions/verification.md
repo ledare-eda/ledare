@@ -5818,21 +5818,21 @@ device's that keeps the guideline, or none named, so that two with one reason,
 or two placed blocks', can't hide a stale one; and a group named in part, a
 device that isn't matched, a block with no matched transistor or resistor, or a
 statement on a PDK that holds no figure fails as the layout draws. The double
-tail and its procedural layout's block decline it on sky130A, as their decision time
-and energy fall short after layout with the figure, and the StrongARM's four
-tracks, whose threshold scan finds no threshold (their READMEs, "Matched cuts").
-*Rejected:* the decline as entries of `guideline_declines` alone (they reach the
-tests and the table, never the layout action, which draws by the figure, and an
-item's `at_most` is a ratio to it, unbounded of a cut flush with its metal);
-with a pin of each item's count there, as `single_cuts`' are pinned (a count
-that every drawing change moves, for what the statement already says with its
-reason); a statement in the layout code (a variant on a PDK differs from its
-block by its parameters, as the four tracks' crossing does); a statement of a
-device of a group alone (the group's members' cuts are drawn alike); a shared
-cut waived where the first of its devices declines (another group's shortfall at
-a cut that it shares, a rail's via, disappeared, as !432's review found); the
-records summed by their reason (a stale statement beside a live one with the
-same reason, or a child's beside another's, passed).
+tail and its procedural layout's block decline it on sky130A, as their decision
+time and energy fall short after layout with the figure, and the StrongARM's
+four tracks, whose threshold scan finds no threshold (their READMEs, "Matched
+cuts"). *Rejected:* the decline as entries of `guideline_declines` alone (they
+reach the tests and the table, never the layout action, which draws by the
+figure, and an item's `at_most` is a ratio to it, unbounded of a cut flush with
+its metal); with a pin of each item's count there, as `single_cuts`' are pinned
+(a count that every drawing change moves, for what the statement already says
+with its reason); a statement in the layout code (a variant on a PDK differs
+from its block by its parameters, as the four tracks' crossing does); a
+statement of a device of a group alone (the group's members' cuts are drawn
+alike); a shared cut waived where the first of its devices declines (another
+group's shortfall at a cut that it shares, a rail's via, disappeared, as !432's
+review found); the records summed by their reason (a stale statement beside a
+live one with the same reason, or a child's beside another's, passed).
 
 *Rejected:* every cut of every device, drawn so by the descriptor's enclosures
 (the user's decision 15: 8 of 25 layouts needed a picture edit, for what is

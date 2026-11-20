@@ -535,12 +535,12 @@ bazel run //blocks/strongarm:strongarm_layout_golden -- --update
 
 - A sweep explores parameters, using the block's current generators and
   requirements. A layout's techniques that its parameters choose, such as the
-  StrongARM's `output_crossing`, are parameters like any other, which a variant sets (`output_crossing: FOUR_TRACKS`). To
-  sweep another layout generator than the block's, name it after the sweep file,
-  as `module:function` (`--layout=`): it must lay out the block's schematic, and
-  be in the block's library, which the sweep imports it from. To try a layout
-  that none of them draws, change a layout generator, or add one to the block's
-  library, and sweep again.
+  StrongARM's `output_crossing`, are parameters like any other, which a variant
+  sets (`output_crossing: FOUR_TRACKS`). To sweep another layout generator than
+  the block's, name it after the sweep file, as `module:function` (`--layout=`):
+  it must lay out the block's schematic, and be in the block's library, which
+  the sweep imports it from. To try a layout that none of them draws, change a
+  layout generator, or add one to the block's library, and sweep again.
 - A variant draws every connection two cuts but on the nets that its parameters
   state keep single cuts, or at the vias that they name (`single_cuts`, the
   base's unless it sets its own; see [routing.md](routing.md#single-cuts)). A
