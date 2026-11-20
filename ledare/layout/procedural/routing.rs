@@ -320,6 +320,7 @@ fn contact_terminals<'v>(
             Native::Capacitors(_) => "row of a capacitor",
             Native::Cell(CellRow::Taps(_)) => "row of taps",
             Native::Cell(CellRow::Transistors(_)) => "row of transistors",
+            Native::Instances(_) => "row of cells",
             Native::Other(_) => "row",
         };
         if gates && !transistor {

@@ -2,8 +2,9 @@
 # proto-message: ledare.rows.Rows
 #
 # The lowering's native rows written by hand, every field set: a contact up,
-# down and of no escape, an object of each role, shapes of each source, each
-# kind of gap, and two frames side by side, aligned at rows. rows_messages_test
+# down and of no escape, an object of each role, one that stands for no
+# layer, shapes of each source, each kind of gap, and two frames side by
+# side, aligned at rows. rows_messages_test
 # takes it to the rows and back to its bytes; message_edits.py edits it into
 # what no rows give.
 
@@ -136,6 +137,12 @@ objects {
 objects {
   name: "keep"
   rect { x0: 0 y0: 0 x1: 10 y1: 10 }
+}
+objects {
+  name: "row.open"
+  rect { x0: 20 y0: 0 x1: 30 y1: 10 }
+  role: BOUND
+  no_layers: true
 }
 anchors { name: "row.upper" row: "upper" }
 anchors { name: "upper.a.sd.0" row: "upper" }

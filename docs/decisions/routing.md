@@ -1245,43 +1245,44 @@ defined here, not by the code that computes it:
   routing shape is its owner and its role, a node's pads by layer (a via's from
   the bottom of its stack up; a pin's, a junction's or a boundary's on its
   layer), then a segment's wire. A shape drawn before the routing is keyed by
-  its holder, the smallest native object whose rectangle contains it, by area,
-  the first by the native objects' key among those as small; then by its own
-  layer, in the PDK's order of layers, its rectangle in its holder's frame (its
-  row's, else the layout's), by x0, y0, x1 and y1, and its net's place in the
-  schematic's nets, a shape or an object of no net after every net's. A shape
-  that no native object contains comes after every held one, by its layer, its
-  rectangle in the layout's frame and its net's place. Two shapes alike in all
-  of these are one shape, keyed once. First the open choices, by kind (a via's
-  room, a pad's side, an order; a later kind after these, as its decision
-  states), then by members: a group's vias by place; a pad's via, its pad's
-  layer, then the shape that it keeps apart from; an order's two items by place,
-  a native object among them by its key. Each takes the first option of its
-  kind's list that the terms before allow: a via's room, two cuts along x, along
-  y, one cut; a pad's side, left, right, below, above; an order, the relation
-  that its client prefers where it states one, then by line before left to
-  right, by line the earlier of the two items in the graph's order above the
-  later first, left to right the earlier left of the later first. A pad's side
-  breaks a tie only in the draw pass, before the coordinates, with the rooms,
-  the orders and the gaps as decided (`side_choice`); the decide pass decides no
-  side and breaks no side's tie: a stated room or a pinned gap can state or
-  prove a side that the derived layout's solve left open, and that side's tie,
-  broken before the orders' and the gaps', would leave the solve another set of
-  points to break them over, so that the rooms, the orders and the gaps that a
-  layout derived, stated, could draw another layout ("A gap between native rows
-  is pinned, ..."). The sides' ties after the orders' and the gaps' in the
-  decide pass would be as sound, but solves of ties whose outcome it doesn't
-  keep. Then the gaps: with frames side by side, those between the frames from
-  left to right, then each frame's rows' gaps, frame by frame from the left,
-  each frame's from the bottom up; without frames, the rows' gaps from the
-  bottom up. Then the cell's bounded edges, bottom, left, right, top; then the
-  reaching ends' pulls, by their correspondence's place in the graph and their
-  pair's place in it; then each node's x and then its y, by place ("The metric
-  solve breaks its ties in the graph's order"). A variable that the others fix,
-  as a pad's edge that its via's point and room fix, isn't broken; the binaries
-  that place a coordinate among the regions that a statement allows, as the same
-  metal's, and those of the choices of sides between frames' shapes, break no
-  tie, the coordinates deciding them.
+  its holder, the smallest native object that stands for its layer and whose
+  rectangle contains it, by area, the first by the native objects' key among
+  those as small; then by its own layer, in the PDK's order of layers, its
+  rectangle in its holder's frame (its row's, else the layout's), by x0, y0, x1
+  and y1, and its net's place in the schematic's nets, a shape or an object of
+  no net after every net's. A shape that no such object holds comes after every
+  held one, by its layer, its rectangle in the layout's frame and its net's
+  place. Two shapes alike in all of these are one shape, keyed once. First the
+  open choices, by kind (a via's room, a pad's side, an order; a later kind
+  after these, as its decision states), then by members: a group's vias by
+  place; a pad's via, its pad's layer, then the shape that it keeps apart from;
+  an order's two items by place, a native object among them by its key. Each
+  takes the first option of its kind's list that the terms before allow: a via's
+  room, two cuts along x, along y, one cut; a pad's side, left, right, below,
+  above; an order, the relation that its client prefers where it states one,
+  then by line before left to right, by line the earlier of the two items in the
+  graph's order above the later first, left to right the earlier left of the
+  later first. A pad's side breaks a tie only in the draw pass, before the
+  coordinates, with the rooms, the orders and the gaps as decided
+  (`side_choice`); the decide pass decides no side and breaks no side's tie: a
+  stated room or a pinned gap can state or prove a side that the derived
+  layout's solve left open, and that side's tie, broken before the orders' and
+  the gaps', would leave the solve another set of points to break them over, so
+  that the rooms, the orders and the gaps that a layout derived, stated, could
+  draw another layout ("A gap between native rows is pinned, ..."). The sides'
+  ties after the orders' and the gaps' in the decide pass would be as sound, but
+  solves of ties whose outcome it doesn't keep. Then the gaps: with frames side
+  by side, those between the frames from left to right, then each frame's rows'
+  gaps, frame by frame from the left, each frame's from the bottom up; without
+  frames, the rows' gaps from the bottom up. Then the cell's bounded edges,
+  bottom, left, right, top; then the reaching ends' pulls, by their
+  correspondence's place in the graph and their pair's place in it; then each
+  node's x and then its y, by place ("The metric solve breaks its ties in the
+  graph's order"). A variable that the others fix, as a pad's edge that its
+  via's point and room fix, isn't broken; the binaries that place a coordinate
+  among the regions that a statement allows, as the same metal's, and those of
+  the choices of sides between frames' shapes, break no tie, the coordinates
+  deciding them.
 
 A drawing reports each level as this defines it, evaluated at what it drew
 (`Drawn.objective`, proposals/lowering.md, step 6), not taken from a solve's
@@ -1633,6 +1634,224 @@ layers its descriptor names ...". *Rejected:* allowing a wire inside a plate
 (the inverse rule); treating the projection as metal that needs the layer's
 space (the deck permits abutment); silently detouring an authored wire (its path
 is stated).
+
+**A row of cells places the schematic's instances as the cells that their
+blocks' own layouts drew, each mirrored and turned as the row states, side by
+side at the clearance between their shapes and centred on the axis; its cells'
+pins are its contacts, its bound stands for the layers that a cell of it doesn't
+leave open, and its cells' shapes are the instances', none the rows'.** It is
+declarations.proto's `Instances`, Stick's `cells` and Python's
+`instances("X1 X2", name="stages", mirrored=..., turned=...)`, which the crates
+call a row of instances, as their `CellRow` is a row of transistors or taps
+already. The request carries the children's cells, each the Library that a
+child's own layout drew, found by its `top`, the module that an instance names
+(`PlaceRequest.cells`), and the modules below the layout's (`modules`), which
+the rows' step takes from the circuit's package and `--cells`; the placement
+never draws a child again (layout_library.md, "A placed block's cell is the one
+that its own layout drew, ..."). rows/instances.rs places the row: each cell
+mirrored left to right where `mirrored` names it, then turned counterclockwise
+by `turned`'s 90, 180 or 270 degrees, which cell.proto's placement writes as a
+mirror about x with a further half turn (`Transform`, geometry.rs, held to
+geometry.py's by mirrored_test); the cells from left to right, their boxes'
+bottoms level, each as near the cells before it as `spacing::clearance` allows,
+as `Layout.side_by_side` placed blocks (layout_library.md, "Blocks side by side
+are as close as the rules between their shapes allow."), each pair of their
+shapes across the seam the largest space that any rule asks between their layers
+("At a seam between two cells, each pair of their shapes keeps the largest space
+..."), and, on a cut layer whose PDK holds an array's cuts further apart
+(GF180MCU's V\*.2b, `Cut.array_space_nm`), where the cuts that would join across
+the seam at that place make a cluster that the PDK reads as an array
+(`array_cuts` squared cuts or more, `array_extent_nm` across both ways), with
+its cuts more than the reach at which the PDK's decks join two cuts into one
+cluster (`array_reach_nm`) from the cells' before it, by a grid step, corner to
+corner too, snapped to the grid, every cut layer checked again at each place
+that this moves the cell to, until none asks for more (`clear_of_arrays`: a move
+widens the clusters that it doesn't part, as a 15 nm move that a via3 array asks
+for widens a 16-cut via2 cluster from 1.81 um to 1.825, an array then, whose
+cuts face 375 nm apart); a cluster counted and spanned as it stands, without the
+decks' closing that holds a cluster with narrow parts an array only in its
+cores, so that a one-cut-wide L of 16 cuts, which has no core, is kept the reach
+too, more than the decks ask: DRC-safe and simple before exact, as over-spacing
+is safe and under-spacing isn't; and the row's box's middle on the axis, as a
+row of resistors' strips' is. It stacks among the rows as a passive row's
+drawing does, by the rules between every shape of its cells and the other rows'
+shapes, with no clearance of its own, and is outside wells ("A passive row is
+outside wells, ..."). Each pin of its cells is a contact,
+`<row>.<instance>.<port>`, `.<k>` after it where a port has several, on the
+layout's net that the instance joins the port to, its window the pin's metal: a
+rail where it spans its cell from its left edge to its right in the cell's own
+coordinates, as a tap row's rail drawn to both edges does, and so from bottom to
+top after a quarter turn, else a terminal. A cell leaves open the layers that it
+states (`Layout.leave_open`) and each cut that joins only those
+(`instances::open_layers`), one set for its row's bound and its objects. The
+bound, `row.<name>`, is the box of the row's cells and stands for each conductor
+and cut that a cell of the row doesn't leave open, so that the routing passes
+over the row only where every cell leaves the layer open, and for no layer where
+every cell leaves every one open (`Object.no_layers`, "A native row's bound
+stands for the row's own layers"); each cell's shapes on the layers that it
+leaves open, at every depth, a cut's among them, are objects of their layer and
+their net, `metal.<row>.<instance>.<k>`, the layout's net or a net within the
+cell by its path ("X1/n", "X1/X3/n"), a metal's with the space that other shapes
+on its layer keep from it as its own (`Object.spaces`: its layer's drawn space,
+a wide metal's by the wide-metal rule at its width, or where it is of a piece of
+wide metal, a MIM capacitor's bottom plate's), so that an order over the row
+keeps its space from them. An object reads wide metal as DRC-safe and simple
+before exact: a piece of a cell's metal on a layer with a wide-metal rule, its
+shapes that touch or overlap, corner to corner too, is wide where its box spans
+a grid step under the descriptor's `wide_width_nm` or more both ways
+(`instances::wide_metal`), so that a stub of a wide plate is wide metal, as
+gf180mcuD's MT.2b holds it, and metal exactly 3.000 um wide on sky130A, as
+Magic's deck holds it (drc/sky130A/sections/magic_metal.drc), though the
+descriptor gives the least on the grid past "wider than 3 um", 3005 nm; an L of
+narrow wires whose box spans that much is wide too, more than the decks ask,
+never less; and each shape of a MIM capacitor's bottom plate metal in a cell
+that draws the top plate keeps the capacitor's space, a strip beside the plate
+too. `spacing` sizes each rectangle by its own width, as before, for its other
+callers. None of the cells' shapes is among the rows' (`Rows.shapes`) or owned
+by the row: they are the instances', which the drawing step places from the
+row's placements (`PlacedRow.placements`, cell.proto's `Placement`, where the
+rows stand). Not placed yet, each refused where a row states it: a row with an
+axis, whose halves would be mirror images; a row of cells in frames side by
+side, whose facing reads the rows' shapes; a row of cells or a passive row
+between a guard ring's tap rows, an outer ring's of a ring around a ring among
+them, after the row's own source (rows.md, under "What a ring surrounds"); and
+in `Layout`, which doesn't draw the cells yet (proposals/stick_hierarchy.md,
+steps 2 and 5); cells edge to edge where both abut there, a lone cell's own
+axis, `meet` and the pairs' check of a row of cells are step 2's to come.
+*Rejected:* the placements in placed.proto's `Row` (the lowering never looks
+inside a cell, and its input holds nothing that only the placement's caller
+reads: proposals/done/rows_in_rust.md, "Not chosen"); the cells' shapes among
+the rows', as a passive row's are (a cell is drawn once, in its own cell, which
+the parent places; the drawing step would draw them again in the parent's); a
+bound that stands for every layer, as an object of no layers does (a parent's
+wire couldn't pass over a block on a layer that it leaves open, as the buffer's
+joins pass over the inverters' `m3` and `m4`), and a bound of no layers as empty
+`layers` (every layer to the lowering, a keep-out of the whole row) or as no
+bound (an order that names the row would name nothing); a cut open only where a
+cell names it (`leave_open` names the layers that a block fills, and a cut
+between two that it leaves open would be in neither its bound nor its objects);
+a box of each net's metal on the open layers, as a passive row's
+`metal.<row>.<net>` (an L-shaped wire's box would keep the routing off where
+nothing is drawn); only the arrays' space between two cells' cuts (a cluster at
+the ordinary space within the reach of another cell's array joins it, and its
+cuts are then held to the arrays' space, at which no cell drew them); the array
+rule in `spacing::clearance` (`Layout.side_by_side` would move the blocks that
+parents in Python place, which go at the proposal's step 9); an object's wide
+metal by the merged metal in `spacing` (its other callers' layouts, Python's
+`Layout.side_by_side` goldens among them, would move) or by the merged metal's
+own width (a reading of its own, which could fall short of the decks'), or by
+each cell's widest shape (wide metal of several rectangles would read as
+narrow); the arrays' reach wherever two cells' cuts face (two facing pairs of
+cuts, which can't make an array, would stand 385 nm apart where 310 nm holds);
+one check at the ordinary place (the move that it asks for can make an array on
+another layer, its cuts then under the arrays' space); the decks' closing
+modelled (a reading of the cores of its own, which could fall short of the
+decks' wherever it read them otherwise, for a few nanometres on clusters that
+cells rarely draw); finding a cell by its generator and parameters, as
+`Layout.instance` does (a diagram's chain has neither, and the module names the
+cell); a pin's net as the child's own port (the routing joins the layout's
+nets); `turned` as a proto map (its entries' order is no message's, where a
+mapping is a repeated field of entries in its order, as placed.proto keeps
+them).
+
+**At a seam between two cells, each pair of their shapes keeps the largest space
+that any rule asks between their layers, whatever their widths, nets, overlaps
+or merging.** A row of cells places a cell past the cells before it
+(rows/instances.rs) where, besides `spacing::clearance`, every shape of it
+stands from every shape of theirs that it faces, nearer vertically than that
+space, the space between their two layers (rows/seams.rs, `seams::space`): as
+the decks read layers, by GDS layer, so that gf180mcuD's diff and tap are one
+layer, COMP, and a resistor's body is poly; of the descriptor's figures, a
+layer's least space, its wide metal's whatever the metal's width, the relaxed
+space at which the layout draws metal, a cut's and its arrays' space, a rule's
+space between two layers either way, a MIM capacitor's top plate's space from
+another and from its plate's cuts, and its bottom plate metal's where either
+side draws the top plate; and the spaces that the decks ask beyond those, a
+table per PDK in the rows crate, each entry citing its rules (`seams::extras`).
+A rule that measures a shape within a layer, as a gate within poly, a poly
+contact within its contact or an unsalicided poly within its salicide block, is
+held between that layer and the other, as a shape within a layer stands at least
+as far from another as the layer does; a rule of a cell's derived shape that
+grows past its layers, as sky130A's bottom plate sized from the top plate, by
+the layers that the cell's own rules make enclose it; and a rule whose shapes
+only one marker makes, where the marker reaches past them, as a poly resistor's
+poly, which is resistor poly wherever it touches poly.res or RES_MK, where
+either side draws the marker (`Extra.when`); else always. A marker that makes a
+shape of its own rules of what it touches, as poly.res makes resistor poly of
+all the poly that it touches and gf180mcuD's RES_MK, SAB and RESISTOR make
+resistor poly of implanted poly, keeps from the other cell's shapes of that
+layer the space that its rules ask of what it makes (poly.res 0.48 um from poly,
+RES_MK and SAB 0.6 um, RESISTOR 0.4 um), so that it touches none of them and no
+cell's shape is ever its neighbour's marked shape; the scoping by `when` then
+holds for the cells' own shapes. This assumes that a parent draws no marker over
+its children: it draws wires. A rule whose requirement within a cell tightens
+where another layer stands near holds that layer from the other cell's shapes at
+the distance that tightens it: gf180mcuD's PP.5d II, a P+ implant within 0.43 um
+of an n-well extending 0.16 um past its COMP, holds nwell 0.43 um from pplus;
+NP.11 and PP.11, no butted implant within 0.43 um of an n-well edge, and NP.3c,
+whose 0.16 um space selects PCOMP outside an n-well within 0.43 um of it
+(drc/gf180mcuD/sections/implants.drc), hold by nwell's 0.43 um from COMP; NP.5d
+and PP.3c measure within a cell's own well, which nwell's space keeps from
+another's; sky130A has none that reaches across a seam. The via arrays' reach is
+the cuts' fixed point on top ("A row of cells places the schematic's instances
+..."). An over-spaced pair is safe; cells that must stand tight against each
+other state it, edge to edge (`abut`, R2b's follow-up). The rules held, audited
+from both decks' rule ledgers (drc/sky130A/rules.txtpb,
+drc/gf180mcuD/rules.txtpb) and the decks themselves for the figures that the
+manuals give as N/A, each at its figure, and held so by seams_tests.rs: on
+sky130A, nwell.2a, difftap.3, .7, .9, .11, poly.2, .4, .5, .6, .9, rpm.2, .6,
+.7, varac.4, .6, n/psd.2, .7, npc.2, .4, licon.2, .2b, .2c, .2d, .5b, .9, .10,
+.11, .13, .14, ct.2, li.3, capm.2a, .2b, .2b_a, .5, .8, .11, m1.2, .3a, .3b,
+via.2, m2.2, .3a, .3b, via2.2, m3.2, .3c, .3d, via3.2, m4.2, .5a, .5b, m5.2,
+via4.2, and of the manual's assumptions FOMCDSP, NWMCDSP, RPMCDSP, P1G, P1MCDSP,
+NPCMCDSP, PSDMCDSP, NSDMCDSP, LICM1SLCDSP, LI1MCDSP, CTM1CDSP, MM1CDSP, VIMCDSP,
+CAPMCDSP, MM2CDSP, VIM2CDSP, MM3CDSP, VIM3CDSP, MM4CDSP, VIM4CDSP, MM5CDSP,
+PFDSE, PFTSE, NPNWLU, NWPTS, DPTS and PNPTS; on gf180mcuD, at its LV figures
+(the descriptor draws no Dualgate), NW.2a, NW.2b, DF.3a, DF.16, DF.17, PL.3a,
+PL.5a, PL.5b, NP.2, NP.3a, NP.3c, NP.4a, NP.4b, NP.7, PP.2, PP.3a, PP.3c, PP.4a,
+PP.4b, PP.7, SB.2, SB.3, SB.4, SB.5a, SB.5b, SB.14a, SB.14b, SB.15a, SB.15b,
+CO.2a, CO.2b, CO.7, CO.8, Mn.2a, Mn.2b, Vn.2a, Vn.2b, MT.2a, MT.2b, PRES.2, .3,
+.4, .7, .9b, LRES.2, .3, .4, .7, .9b, HRES.1, .3, .5, .6, .8, .12b (RES_MK 20 um
+from RES_MK, whatever its size, as the pinned deck reads a large one by its area
+and edge length alone), PP.5d, NP.11, PP.11, MIMTM.1, .5, .6, .9, DE.4 and
+LPW.2b. Set aside, of the ledgers' spacing entries: those of a layer that the
+descriptor doesn't draw, which no layout of Ledare's has (deep nwell, sky130A's
+hvi, uhvi and vhvi and their devices, hvtp, hvtr, lvtn, ncm, tunm, hvntm, pwbm,
+pwde, nsm, the areaid markers, pads, redistribution and polyimide, fuses, vpp
+capacitors, photodiodes, blockages, fill and mask layers; gf180mcuD's DNWELL,
+Dualgate's MV figures, LDMOS, MVSD and MVPSD, NAT, ESD, OTP, YMTP, SRAM, EEPROM,
+Schottky and BJT markers, fuses, guard ring markers, pads, fill and slots);
+those that set no least space between two shapes (maxima, a minimum and maximum,
+centres, enclosures and extensions, notches, latch-up tap distances, extraction
+distances, merging notes); a relaxation within named cells or areas (sky130A's
+licon.11a to .11d, li.3a, the core figures), which the rule it relaxes holds;
+another back end's figure (sky130A's assumptions for TNV, S8TM and TLM, past its
+configured via2 and m3); and one that neither a deck nor the manual gives a
+figure (sky130A's x.20, of pins). What no table of pairs holds, and the checks
+that catch it: DCF.8b and DCF.11b, a row of dummy COMP or a tie between a large
+RES_MK or NDMY and transistor channels, which another cell's transistors beside
+the marker can need, and the notches that a parent's wires bridging two cells'
+shapes make, the block's DRC of the composed cell; gf180mcuD's LU.3 and LU.4,
+whose most distant tap shortens from 50 um to 30 and to 15 um as an n-well comes
+within 2 and 1 um of NCOMP outside it, which another cell's well or a pair
+within it can do to cells clean alone, Ledare's own flat tap-distance check of
+the finished cell (`tap_distance`; verification.md, "The tap distance is the
+furthest point's, ..."), not DRC; and gf180mcuD's density, which a window of
+several cells sets, the whole die's verification, as the block's DRC runs the
+PDK's deck without it (drc/gf180mcuD/decks.txtpb, `decks=all,-density`). A seam
+floor for LU.3 and LU.4, nwell 2 um from COMP, wouldn't hold them: a pair within
+another cell, an n-well 0.8 um from NCOMP, still enters a device's 50 um window.
+*Rejected:* fixing each seam case as a review found it (five rounds: arrays,
+wide metal at a threshold and at a stub, a MIM bottom plate's strip, a poly
+contact beside another cell's implant), which `spacing`'s readings per shape
+miss: its wide metal by each rectangle's width, its capacitor space only from
+what overlaps the top plate, and no rule between an implant and a contact; the
+extras as the descriptor's `rules` (every other reader of them, the lowering,
+the rows' stacking and `Layout.side_by_side` among them, would keep them, and
+their layouts and goldens would move); the decks' derived layers read exactly (a
+reading of its own per rule, which could fall short where it read one
+otherwise); a marker's rules always (poly 0.48 um from poly at every seam on
+sky130A, 0.6 um on gf180mcuD).
 
 **Frames of rows stand side by side, each placed as one frame's rows, aligned at
 their top or bottom rows or at named rows' rails, each as near the frames before
@@ -2926,14 +3145,24 @@ and the lowering fills a notch between an access's pad and other native metal of
 its net across its lane, as it fills the one between a pad and its own bar, but
 where a fill would be narrower than the layer's least width, which the proof
 lacks ("The lowering fills the gap between two shapes of one net ..."). Rails,
-contacts' supports and per-net boxes still stand for every layer. *Rejected:* an
-order against a row that leaves the shapes off its layers free (a picture's
-columns moved over its rows, no longer where it draws them, the authored double
-tails lacked proofs, and solves slowed); the layers as part of `objects`' values
-(every reader of a row's bound would change); inferring a row's layers in the
-lowering from the shapes inside its bound (objects are names for bounds, and the
-proof reads the shapes); for the notch, what "The lowering fills the notch
-between a pad and the native metal that its run leaves" rejects.
+contacts' supports and per-net boxes still stand for every layer. An object that
+stands for no layer at all says so (`Object.no_layers`), as an empty `layers` is
+every layer: a row of cells' bound where every cell leaves every layer open,
+which faces nothing, so that an order keeps nothing from it, while the cells'
+shapes on the layers that they leave open, objects of their own, still keep
+routes from them ("A row of cells places the schematic's instances ..."). An
+object holds a shape drawn before the routing (`holder`) only where it stands
+for the shape's layer, and one of no layer holds none, though a row's bound
+comes first among objects of one rectangle and a cell's `m2` object may lie on
+its `m3` plate: completion orders against a shape's holder, and an order against
+an object that faces nothing on the shape's layer would separate nothing.
+*Rejected:* an order against a row that leaves the shapes off its layers free (a
+picture's columns moved over its rows, no longer where it draws them, the
+authored double tails lacked proofs, and solves slowed); the layers as part of
+`objects`' values (every reader of a row's bound would change); inferring a
+row's layers in the lowering from the shapes inside its bound (objects are names
+for bounds, and the proof reads the shapes); for the notch, what "The lowering
+fills the notch between a pad and the native metal that its run leaves" rejects.
 
 ## Routing statements
 

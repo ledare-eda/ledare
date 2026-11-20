@@ -299,6 +299,11 @@ fn the_first_request_refuses_what_its_records_cant_hold() {
             "request.objects.objects[1]: object 'R1.a''s spaces: 'm1' comes twice",
         ),
         (
+            Box::new(|m| m.objects.get_or_insert_default().objects[1].no_layers = true),
+            "request.objects.objects[1]: object 'R1.a': it stands for no layer, so it lists no \
+             layers and no spaces of its own",
+        ),
+        (
             Box::new(|m| m.stated[0] = Default::default()),
             "request.stated[0]: statement: its kind is unset",
         ),
@@ -1842,9 +1847,21 @@ fn the_written_rows_give_their_every_value() {
             Some(Role::Rail),
             Some(Role::Metal),
             Some(Role::Support),
-            None
+            None,
+            Some(Role::Bound)
         ]
     );
+    // Of no layer, only the bound that says so.
+    let no_layers: Vec<&str> = r
+        .objects
+        .iter()
+        .filter(|(_, o)| o.no_layers)
+        .map(|(n, o)| {
+            assert!(o.layers.is_empty() && o.spaces.is_empty());
+            n.as_str()
+        })
+        .collect();
+    assert_eq!(no_layers, ["row.open"]);
     let spaces: Vec<(&str, i64)> = r
         .objects
         .get(&"row.upper".to_string())

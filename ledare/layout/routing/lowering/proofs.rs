@@ -234,6 +234,7 @@ fn check_objects(tech: &Tech, objects: &Ordered<String, Object>) -> Result<(), E
     for (name, o) in objects.iter() {
         for (layer, &nm) in o.spaces.iter() {
             if (!is_metal(tech, layer) && (nm != 0 || !tech.has(layer)))
+                || o.no_layers
                 || (!o.layers.is_empty() && !o.layers.contains(layer))
                 || nm < 0
             {
@@ -1359,7 +1360,7 @@ pub fn lacks<S: Solver + Clone>(
     let mut base: Vec<Footprint> = Vec::new();
     let mut plates: HashMap<usize, i64> = HashMap::new();
     for (i, shape) in base_shapes.iter().chain(&projected).enumerate() {
-        let mut footprint = placing::fixed(&holder(objects, &shape.rect, places), shape);
+        let mut footprint = placing::fixed(&holder(objects, shape, places), shape);
         if i < base_shapes.len() {
             footprint.joins = joints[i].clone();
             if let Some(&space) = bottom.get(&i) {

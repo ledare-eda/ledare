@@ -1,0 +1,332 @@
+//! The spaces that a row of cells keeps between two cells across a seam
+//! (decisions/routing.md, "At a seam between two cells, each pair of their
+//! shapes keeps the largest space ..."): between a shape of one cell and a shape of the other, the largest
+//! space that any rule of the PDK asks between their layers, whatever the
+//! shapes' widths, nets, overlaps or merging, as the decks read layers, by
+//! their GDS layers ([`space`]). Over-spacing is safe; a cell that must sit
+//! tight beside another states it, edge to edge.
+//!
+//! The descriptor's own figures give most of them: a layer's least space,
+//! its wide metal's (whatever the metal's width), the relaxed space at
+//! which the layout draws metal, a cut's and its arrays' space, a rule's
+//! space between two layers, and a MIM capacitor's spaces where a side
+//! draws its top plate. [`extras`] gives what the decks ask beyond those,
+//! each with the rules that ask it, read from the decks and the rule
+//! ledgers (drc/sky130A/rules.txtpb, drc/gf180mcuD/rules.txtpb). A rule
+//! that measures a shape within a layer, as a gate within poly or a poly
+//! contact within its contact, is held between that layer and the other:
+//! a shape within a layer stands at least as far from another as the layer
+//! does. A rule whose shapes only one marker makes, as a poly resistor's
+//! poly, which resistor poly is wherever it touches the marker, holds where
+//! either side draws that marker (`Extra.when`); and a marker that makes
+//! of what it touches a shape of its own rules, as poly.res makes resistor
+//! poly of all the poly that it touches, keeps from the other cell's shapes
+//! of that layer the space that its rules ask of what it makes, so that it
+//! touches none of them and no cell's shape is another's marked shape: the
+//! scoping by `when` then holds for the cells' own shapes. A parent draws no
+//! marker over its children, only its wires.
+//!
+//! The via arrays' reach is the cuts' own fixed point
+//! (`instances::clear_of_arrays`), past these.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use devices::Shape;
+use tech::{LeastRows, Tech};
+
+use crate::Result;
+use crate::stacking::reached;
+
+/// A space that a PDK's decks ask between two layers beyond its descriptor's
+/// figures: `space_nm` between shapes on `layer` and `other`, either way,
+/// and on every layer of the same GDS layer, where either side draws one of
+/// `when`, or always where `when` is empty; `rules`, the rules that ask it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Extra {
+    pub layer: &'static str,
+    pub other: &'static str,
+    pub space_nm: i64,
+    pub when: &'static [&'static str],
+    pub rules: &'static [&'static str],
+}
+
+const fn extra(
+    layer: &'static str,
+    other: &'static str,
+    space_nm: i64,
+    when: &'static [&'static str],
+    rules: &'static [&'static str],
+) -> Extra {
+    Extra {
+        layer,
+        other,
+        space_nm,
+        when,
+        rules,
+    }
+}
+
+/// sky130A's: the periphery rules (drc/sky130A/rules.txtpb) and the manual's
+/// assumptions, by their table names.
+const SKY130A: &[Extra] = &[
+    extra("capm", "m3", 500, &[], &["capm.11"]),
+    extra("capm", "via2", 140, &[], &["capm.8"]),
+    extra(
+        "contact",
+        "contact",
+        510,
+        &[],
+        &["licon.2b", "licon.2c", "licon.2d"],
+    ),
+    extra("contact", "diff", 190, &[], &["licon.14"]),
+    extra(
+        "contact",
+        "poly",
+        250,
+        &[],
+        &["varac.4", "licon.10", "licon.11"],
+    ),
+    extra("contact", "pplus", 110, &[], &["licon.9"]),
+    extra("diff", "nplus", 130, &[], &["n/psd.7"]),
+    extra("diff", "pplus", 130, &[], &["n/psd.7"]),
+    extra("tap", "nplus", 130, &[], &["n/psd.7"]),
+    extra("tap", "pplus", 130, &[], &["n/psd.7"]),
+    extra("npc", "poly", 90, &[], &["npc.4"]),
+    extra("rpm", "nplus", 200, &[], &["rpm.6"]),
+    extra("rpm", "poly", 200, &[], &["rpm.7"]),
+    extra("nwell", "tap", 230, &[], &["NPNWLU"]),
+    extra("poly", "tap", 300, &[], &["poly.6"]),
+    extra("poly", "poly", 480, &["polyres"], &["poly.9"]),
+    extra("poly", "diff", 480, &["polyres"], &["poly.9"]),
+    extra("poly", "tap", 480, &["polyres"], &["poly.9"]),
+    // poly.res makes resistor poly of all poly that it touches.
+    extra("polyres", "poly", 480, &[], &["poly.9"]),
+];
+
+/// gf180mcuD's: its rules outside Dualgate, the LV column, as the descriptor
+/// draws no Dualgate (drc/gf180mcuD/rules.txtpb).
+const GF180MCUD: &[Extra] = &[
+    extra("contact", "poly", 150, &[], &["CO.7"]),
+    extra(
+        "contact",
+        "sab",
+        220,
+        &[],
+        &["SB.4", "PRES.7", "LRES.7", "HRES.8"],
+    ),
+    extra("diff", "nplus", 160, &[], &["NP.3a", "NP.3c"]),
+    extra("diff", "pplus", 160, &[], &["PP.3a", "PP.3c"]),
+    extra("diff", "sab", 220, &[], &["SB.3"]),
+    extra("diff", "hres", 300, &[], &["HRES.6"]),
+    // RESISTOR makes high-resistance poly of the poly that it touches.
+    extra("hres", "poly", 400, &[], &["HRES.5", "HRES.3"]),
+    extra("nplus", "poly", 320, &[], &["NP.4a", "NP.4b"]),
+    extra("pplus", "poly", 320, &[], &["PP.4a", "PP.4b"]),
+    extra("nplus", "sab", 320, &[], &["NP.7", "SB.15a", "SB.15b"]),
+    extra("pplus", "sab", 320, &[], &["PP.7", "SB.15a", "SB.15b"]),
+    // SAB and RES_MK make resistor poly of the implanted poly that they
+    // touch.
+    extra(
+        "poly",
+        "sab",
+        600,
+        &[],
+        &[
+            "SB.5a", "SB.5b", "SB.14b", "PRES.3", "PRES.4", "LRES.3", "LRES.4",
+        ],
+    ),
+    extra(
+        "res_mk",
+        "poly",
+        600,
+        &[],
+        &["PRES.3", "PRES.4", "LRES.3", "LRES.4"],
+    ),
+    extra(
+        "res_mk",
+        "res_mk",
+        20000,
+        &[],
+        &["PRES.9b", "LRES.9b", "HRES.12b"],
+    ),
+    extra("nwell", "pplus", 430, &[], &["PP.5d"]),
+    extra("sab", "sab", 560, &[], &["SB.14a"]),
+    extra("poly", "poly", 400, &["hres"], &["HRES.3"]),
+    extra(
+        "poly",
+        "poly",
+        600,
+        &["res_mk"],
+        &["PRES.2", "PRES.4", "LRES.2", "LRES.4"],
+    ),
+    extra("poly", "diff", 600, &["res_mk"], &["PRES.3", "LRES.3"]),
+];
+
+/// The spaces that `pdk`'s decks ask across a seam beyond its descriptor's
+/// figures; none for a PDK that has no table here.
+pub fn extras(pdk: &str) -> &'static [Extra] {
+    match pdk {
+        "sky130A" => SKY130A,
+        "gf180mcuD" => GF180MCUD,
+        _ => &[],
+    }
+}
+
+/// The GDS layer of `layer` as the decks read it, `None` where the
+/// descriptor gives none, and so the layer by its name alone.
+fn gds(tech: &Tech, layer: &str) -> Option<(i32, i32)> {
+    tech.pdk()
+        .layout
+        .layers
+        .iter()
+        .find(|l| l.name == layer)
+        .and_then(|l| l.gds.as_option())
+        .map(|g| (g.layer, g.datatype))
+}
+
+/// `layer` and every layer of the descriptor on its GDS layer, which the
+/// decks can't tell apart from it: gf180mcuD's diff and tap on COMP, a
+/// resistor's body on poly, a top plate's cuts among the vias.
+fn aliases<'a>(tech: &'a Tech, layer: &'a str) -> Vec<&'a str> {
+    let Some(found) = gds(tech, layer) else {
+        return vec![layer];
+    };
+    let mut names: Vec<&str> = tech
+        .pdk()
+        .layout
+        .layers
+        .iter()
+        .filter(|l| l.gds.as_option().map(|g| (g.layer, g.datatype)) == Some(found))
+        .map(|l| l.name.as_str())
+        .collect();
+    if !names.contains(&layer) {
+        names.push(layer);
+    }
+    names
+}
+
+/// The descriptor's space between shapes on `layer` itself: its least
+/// space, its wide metal's, the relaxed space at which the layout draws it
+/// as metal, a cut's and its arrays' space, and, as a MIM capacitor's
+/// bottom plate metal, the capacitor's space from it where a side draws
+/// the capacitor's top plate (one of `present`).
+fn own(tech: &Tech, least: LeastRows, layer: &str, present: &BTreeSet<&str>) -> Result<i64> {
+    let mut best = 0;
+    if let Ok(rule) = tech.layer(layer) {
+        best = best.max(rule.min_space_nm).max(rule.wide_space_nm);
+        if tech.is_metal(layer) {
+            best = best.max(tech.drawn_space(layer, None, least)?);
+        }
+    }
+    if tech.is_cut(layer) {
+        let cut = tech.cut(layer)?;
+        best = best.max(cut.space_nm).max(cut.array_space_nm);
+    }
+    for c in &tech.pdk().layout.capacitors {
+        if c.plate == layer {
+            best = best.max(c.plate_space_nm);
+        }
+        if c.bottom == layer && present.contains(c.plate.as_str()) {
+            best = best.max(c.space_nm);
+        }
+    }
+    Ok(best)
+}
+
+/// The largest space that any rule of `tech`'s PDK asks between a shape on
+/// `layer` and one on `other` of another cell, whatever their widths, nets,
+/// overlaps or merging, as the decks read layers, by their GDS layers
+/// ([`aliases`]): of each layer of the two, its own spaces where the two
+/// are one layer ([`own`]), the descriptor's rules between the two either
+/// way, a MIM capacitor's space from its top plate to its plate's cuts, and
+/// [`extras`] whose `when` one of `present` meets, `present` the layers
+/// that either side draws.
+pub fn space(
+    tech: &Tech,
+    least: LeastRows,
+    layer: &str,
+    other: &str,
+    present: &BTreeSet<&str>,
+) -> Result<i64> {
+    let (here, there) = (aliases(tech, layer), aliases(tech, other));
+    let one = here.iter().any(|l| there.contains(l));
+    let mut best = 0;
+    if one {
+        for l in &here {
+            best = best.max(own(tech, least, l, present)?);
+        }
+    }
+    for a in &here {
+        for b in &there {
+            let ruled = [tech.rule_space(a, b), tech.rule_space(b, a)];
+            best = best.max(ruled.into_iter().flatten().max().unwrap_or(0));
+            for c in &tech.pdk().layout.capacitors {
+                let pair = (c.plate.as_str(), c.plate_cut.as_str());
+                if pair == (*a, *b) || pair == (*b, *a) {
+                    best = best.max(c.contact_space_nm);
+                }
+            }
+        }
+    }
+    for e in extras(&tech.pdk().name) {
+        let applies = e.when.is_empty() || e.when.iter().any(|w| present.contains(w));
+        let named = |x: &str, y: &str| here.contains(&x) && there.contains(&y);
+        if applies && (named(e.layer, e.other) || named(e.other, e.layer)) {
+            best = best.max(e.space_nm);
+        }
+    }
+    Ok(best)
+}
+
+/// How far `right` must move right, from where it stands, for each of its
+/// shapes to stand from each of `left`'s that it faces, nearer vertically
+/// than that space, the [`space`] between their layers, as
+/// `spacing::clearance` holds a space. Only the shapes within the largest
+/// such space of the seam's two sides can ask for anything, which the
+/// search keeps to. 0 where none asks for more; refused past
+/// [`crate::stacking::REACH`].
+pub fn clearance(tech: &Tech, least: LeastRows, left: &[Shape], right: &[Shape]) -> Result<i64> {
+    let present: BTreeSet<&str> = left.iter().chain(right).map(|s| s.layer.as_str()).collect();
+    let mut spaces: BTreeMap<(&str, &str), i64> = BTreeMap::new();
+    let before: BTreeSet<&str> = left.iter().map(|s| s.layer.as_str()).collect();
+    let after: BTreeSet<&str> = right.iter().map(|s| s.layer.as_str()).collect();
+    for a in &before {
+        for b in &after {
+            spaces.insert((a, b), space(tech, least, a, b, &present)?);
+        }
+    }
+    let w = i128::from;
+    let most = w(spaces.values().copied().max().unwrap_or(0));
+    let (Some(edge), Some(start)) = (
+        left.iter().map(|s| s.rect.x1).max(),
+        right.iter().map(|s| s.rect.x0).min(),
+    ) else {
+        return Ok(0);
+    };
+    let near_left: Vec<&Shape> = left
+        .iter()
+        .filter(|s| w(s.rect.x1) + most > w(start))
+        .collect();
+    let near_right: Vec<&Shape> = right
+        .iter()
+        .filter(|s| w(s.rect.x0) < w(edge) + most)
+        .collect();
+    let mut need: i128 = 0;
+    for a in &near_left {
+        for b in &near_right {
+            let s = w(spaces[&(a.layer.as_str(), b.layer.as_str())]);
+            if s == 0 {
+                continue;
+            }
+            let (a, b) = (a.rect, b.rect);
+            if w(b.y0) < w(a.y1) + s && w(a.y0) < w(b.y1) + s {
+                need = need.max(w(a.x1) + s - w(b.x0));
+            }
+        }
+    }
+    reached(need, "a cell clear of the shapes before it")
+}
+
+#[cfg(test)]
+#[path = "seams_tests.rs"]
+mod tests;

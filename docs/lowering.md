@@ -204,13 +204,22 @@ its `spaces` give it, as a capacitor row's bound keeps other metal of its bottom
 plate's layer the plate's space. A native row's bound stands for the row's own
 layers, so an order keeps an item's `m1` `m1`'s space from the row, and its `m2`
 and `m3` a grid: a column beside a row needn't keep `m3`'s space from diffusion
-that `m3` never meets. With `layers=["m2"]` an order separates only their shapes
-on the same one of those layers, and any of their shapes from a layerless object
-such as a rail: where they face. The layer names may include cuts, for example
-`layers=["via1"]`, to order the cuts while allowing their metal pads to overlap.
-An item with no shape on the order's layers is refused, since the order would
-separate nothing. Shapes the order no longer separates are still checked, and an
-unproven separation is still an error.
+that `m3` never meets. An object whose record says that it stands for no layer
+(`Object.no_layers`), which empty `layers` can't, as they are every layer, faces
+nothing: an order keeps nothing from it, and an order on a layer finds no shape
+of it there. A row of cells' bound is such an object where every cell of it
+leaves every layer open: the bound keeps nothing out, while the cells' own
+shapes on the layers that they leave open, objects of their layers, still keep
+routes their spaces ([layout.md, Rows of cells](layout.md#rows-of-cells)). With
+`layers=["m2"]` an order separates only their shapes on the same one of those
+layers, and any of their shapes from a layerless object such as a rail: where
+they face. The layer names may include cuts, for example `layers=["via1"]`, to
+order the cuts while allowing their metal pads to overlap. An item with no shape
+on the order's layers is refused, since the order would separate nothing. Shapes
+the order no longer separates are still checked, and an unproven separation is
+still an error. A shape drawn before the routing is held by the smallest object
+whose rectangle contains it of those that stand for its layer, none of no layer,
+and completion orders a route against that holder.
 
 A within holds an item within an object across x, which no order can, as an
 order keeps two things apart: graph.py's

@@ -25,7 +25,7 @@ fn a_holder_compares_areas_across_the_full_coordinate_range() {
         (Rect::new(-5, -5, 20, 20), "huge"),
         (Rect::new(min, min, max, max), "huge"),
     ] {
-        assert_eq!(holder(&objects, &rect, &none), held, "{rect:?}");
+        assert_eq!(holder(&objects, &on("m1", rect), &none), held, "{rect:?}");
     }
     // Of the two as large, the first by their native keys.
     let mut native = Places::default();
@@ -34,9 +34,122 @@ fn a_holder_compares_areas_across_the_full_coordinate_range() {
         .insert("huge2".into(), (0, 0, (0, 0, 1, 1), 0));
     native.native.insert("huge".into(), (0, 1, (0, 0, 1, 1), 0));
     assert_eq!(
-        holder(&objects, &Rect::new(-5, -5, 20, 20), &native),
+        holder(&objects, &on("m1", Rect::new(-5, -5, 20, 20)), &native),
         "huge2"
     );
+}
+
+#[test]
+fn an_object_of_no_layer_holds_no_shape_though_it_comes_first() {
+    // A row of cells' bound where every cell leaves every layer open, and
+    // its cell's m3 plate, one rectangle: the bound comes first by its
+    // native key, but stands for no layer, so the plate's object holds the
+    // plate's shape; an ordinary bound there holds it.
+    let rect = Rect::new(0, 0, 4000, 4000);
+    let mut native = Places::default();
+    native.native.insert(
+        "row.cells".into(),
+        (0, role_place(Some(Role::Bound)), (0, 0, 4000, 4000), 0),
+    );
+    native.native.insert(
+        "metal.cells.X1.0".into(),
+        (0, role_place(Some(Role::Metal)), (0, 0, 4000, 4000), 0),
+    );
+    for (no_layers, held) in [(true, "metal.cells.X1.0"), (false, "row.cells")] {
+        let mut objects = Ordered::new();
+        objects.insert(
+            "row.cells".to_string(),
+            Object {
+                role: Some(Role::Bound),
+                row: "cells".into(),
+                no_layers,
+                ..Object::of(rect)
+            },
+        );
+        objects.insert(
+            "metal.cells.X1.0".to_string(),
+            Object {
+                layers: vec!["m3".into()],
+                ..metal("cells", "y", rect)
+            },
+        );
+        assert_eq!(
+            holder(&objects, &on("m3", rect), &native),
+            held,
+            "{no_layers}"
+        );
+    }
+    // Alone, it holds nothing.
+    let mut alone = Ordered::new();
+    alone.insert(
+        "row.cells".to_string(),
+        Object {
+            no_layers: true,
+            ..Object::of(rect)
+        },
+    );
+    assert_eq!(holder(&alone, &on("m3", rect), &native), UNHELD);
+}
+
+#[test]
+fn an_object_holds_only_the_shapes_of_its_own_layers() {
+    // A cell's two pins of one port at one rectangle, on m2 and on m3, and
+    // the row's bound of the cell's other layers around them: each plate is
+    // held by the object of its own layer, whichever comes first by name or
+    // key, and a via there by the bound, which stands for the cuts. A shape
+    // of a layer that none stands for is held by none.
+    let plate = Rect::new(0, 0, 4000, 4000);
+    let mut native = Places::default();
+    native.native.insert(
+        "row.cells".into(),
+        (0, role_place(Some(Role::Bound)), (0, 0, 5000, 5000), 0),
+    );
+    for (k, object) in ["metal.cells.X4.0", "metal.cells.X4.1"].iter().enumerate() {
+        native.native.insert(
+            (*object).into(),
+            (0, role_place(Some(Role::Metal)), (0, 0, 4000, 4000), k),
+        );
+    }
+    let mut objects = Ordered::new();
+    objects.insert(
+        "row.cells".to_string(),
+        Object {
+            role: Some(Role::Bound),
+            row: "cells".into(),
+            layers: vec!["m1".into(), "via2".into(), "via3".into()],
+            ..Object::of(Rect::new(0, 0, 5000, 5000))
+        },
+    );
+    for (object, layer) in [("metal.cells.X4.0", "m2"), ("metal.cells.X4.1", "m3")] {
+        objects.insert(
+            object.to_string(),
+            Object {
+                layers: vec![layer.into()],
+                ..metal("cells", "a", plate)
+            },
+        );
+    }
+    for (layer, held) in [
+        ("m2", "metal.cells.X4.0"),
+        ("m3", "metal.cells.X4.1"),
+        ("via2", "row.cells"),
+        ("m4", UNHELD),
+    ] {
+        assert_eq!(
+            holder(&objects, &on(layer, plate), &native),
+            held,
+            "{layer}"
+        );
+    }
+    // An object that lists no layers stands for every layer, and holds
+    // each where it is the smallest.
+    objects.insert("any".to_string(), Object::of(plate));
+    assert_eq!(holder(&objects, &on("m4", plate), &native), "any");
+}
+
+/// A shape on `layer` at `rect`, of no net.
+fn on(layer: &str, rect: Rect) -> Shape {
+    Shape::new(layer, rect, "")
 }
 
 /// The gf180mcuD rules, whose cuts give the layers' places.
@@ -59,6 +172,7 @@ fn metal(row: &str, net: &str, rect: Rect) -> Object {
         row: row.into(),
         role: Some(Role::Metal),
         net: net.into(),
+        no_layers: false,
     }
 }
 
@@ -161,7 +275,11 @@ fn a_native_object_of_a_dotted_net_is_keyed_by_its_whole_nets_place() {
     // holder is a.b's.
     assert!(places.of("metal.loads.a.b") < places.of("metal.loads.z"));
     assert_eq!(
-        holder(&objects, &Rect::new(150, 2200, 250, 2400), &places),
+        holder(
+            &objects,
+            &on("m1", Rect::new(150, 2200, 250, 2400)),
+            &places
+        ),
         "metal.loads.a.b"
     );
 }

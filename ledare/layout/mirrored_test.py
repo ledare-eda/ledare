@@ -36,12 +36,13 @@ from ledare.layout.cell import Edge, Shape
 from ledare.layout.connectivity import Cornered, facing_gap
 from ledare.layout.devices import mos, passives
 from ledare.layout.devices.mos import Dimensions, Group
-from ledare.layout.geometry import Rect
+from ledare.layout.geometry import Rect, Transform
 from ledare.layout.relaxed_rules import _shape_key
 from ledare.layout.rows import _placement
 from ledare.layout.rows.declarations import Taps, Transistors
 from ledare.layout.rows.facing import Facing
 from ledare.layout.rows.native import (
+    Instances,
     MosRow,
     NativeContact,
     NativeRing,
@@ -252,6 +253,48 @@ def _moves() -> Iterator[tuple[Rect, int, int]]:
     for rect in LARGE[::7]:
         for dx, dy in itertools.product((_LOW, -1, 0, 1, _HIGH), repeat=2):
             yield rect, dx, dy
+
+
+# A placement's eight ways: each turn, unmirrored and mirrored.
+_ORIENTATIONS = [
+    (rotation, mirror) for rotation in (0, 90, 180, 270) for mirror in (False, True)
+]
+
+
+def _transforms() -> Iterator[tuple[Transform, Rect]]:
+    """A transform and a rectangle: every small rectangle in each of the
+    eight ways, moved a little; and large ones, moved to the ends of 64
+    bits, where an answer passes them or stays within them."""
+    for (rotation, mirror), rect in itertools.product(_ORIENTATIONS, SMALL):
+        for x, y in ((0, 0), (3, -2), (-5, 7)):
+            yield Transform(x, y, rotation, mirror), rect
+    for (rotation, mirror), rect in itertools.product(_ORIENTATIONS, LARGE[::9]):
+        for x, y in ((0, 0), (_LOW, _HIGH), (1, -1), (_HIGH, _LOW)):
+            yield Transform(x, y, rotation, mirror), rect
+
+
+def _transform_moves() -> Iterator[tuple[Transform, int, int]]:
+    for rotation, mirror in _ORIENTATIONS:
+        for x, y in ((0, 0), (_HIGH, _LOW), (5, -3)):
+            for dx, dy in itertools.product((_LOW, -1, 0, 1, _HIGH), repeat=2):
+                yield Transform(x, y, rotation, mirror), dx, dy
+
+
+def _transformed(transform: Transform, rect: Rect, found: Any) -> None:
+    corners = _corners(transform.rect(rect))
+    if _fits(*corners):
+        _equal(found, corners)
+    else:
+        _panicked(found)
+
+
+def _transform_moved(transform: Transform, dx: int, dy: int, found: Any) -> None:
+    x, y = transform.x + dx, transform.y + dy
+    if _fits(x, y):
+        moved = Transform(x, y, transform.rotation, transform.mirror)
+        _equal(found, (moved.x, moved.y, moved.rotation, moved.mirror))
+    else:
+        _panicked(found)
 
 
 def _boundings() -> Iterator[tuple[list[Rect]]]:
@@ -489,6 +532,15 @@ def _resistors() -> Iterator[tuple[Resistors]]:
             yield (Resistors(left, None, "r"),)
             right = tuple(f"{name}'" for name in left)
             yield (Resistors(left, right, "r", flipped=left[:1]),)
+
+
+def _instances() -> Iterator[tuple[Instances]]:
+    for count in range(1, 4):
+        for left in itertools.permutations(_NAMES, count):
+            yield (Instances(left, None, "r"),)
+            right = tuple(f"{name}'" for name in left)
+            yield (Instances(left, right, "r", mirrored=left[:1]),)
+            yield (Instances(left, None, "r", turned=((left[-1], 90),)),)
 
 
 def _nets() -> Iterator[tuple[str]]:
@@ -907,6 +959,12 @@ CASES: dict[str, tuple[str, CaseGenerator, Callable[..., None]]] = {
         _comparison_pairs,
         lambda a, b, f: _equal(f, _sign(a, b)),
     ),
+    "geometry::Transform::rect": ("Transform.rect", _transforms, _transformed),
+    "geometry::Transform::moved": (
+        "Instance.move: Transform(t.x + dx, t.y + dy, ...)",
+        _transform_moves,
+        _transform_moved,
+    ),
     "spacing::Obstacle::clears": (
         "Obstacle.clears",
         _obstacles,
@@ -961,6 +1019,11 @@ CASES: dict[str, tuple[str, CaseGenerator, Callable[..., None]]] = {
     "rows::declarations::Resistors::names": (
         "Resistors.names",
         _resistors,
+        lambda r, f: _equal(f, list(r.names)),
+    ),
+    "rows::declarations::Instances::names": (
+        "Instances.names",
+        _instances,
         lambda r, f: _equal(f, list(r.names)),
     ),
     "rows::declarations::Taps::on": ("Taps(net, source=None)", _nets, _taps_fields),
@@ -1079,7 +1142,7 @@ _LISTING = {
 }
 
 
-# Per-method visit inventory (71 methods, 30,530,439 calls). Six comparison
+# Per-method visit inventory (74 methods, 30,536,979 calls). Six comparison
 # methods replace LARGE pairs with complete order/conversion corpora; touches
 # retains its original random pairs. Every other path retains its old count.
 VISITS = {
@@ -1112,6 +1175,8 @@ VISITS = {
     "geometry::Rect::Display::fmt": 3_632,
     "geometry::Rect::Ord::cmp": 9_072,
     "geometry::Rect::PartialOrd::partial_cmp": 9_072,
+    "geometry::Transform::rect": 5_472,
+    "geometry::Transform::moved": 600,
     "spacing::Obstacle::clears": 5_062_176,
     "joined::Shape::key_order": 20_736,
     "devices::mos::Group::region": 100,
@@ -1152,6 +1217,7 @@ VISITS = {
     "rows::planning::MosRow::bulk": 21,
     "rows::declarations::Transistors::names": 340,
     "rows::declarations::Resistors::names": 312,
+    "rows::declarations::Instances::names": 468,
     "rows::declarations::Taps::on": 12,
     "devices::mos::Group::flip": 48,
 }
@@ -1534,8 +1600,8 @@ class MirroredTest(unittest.TestCase):
         for unit in UNITS:
             counts[unit.path] += unit.count
         self.assertEqual(dict(counts), VISITS)
-        self.assertEqual(sum(counts.values()), 30_530_439)
-        self.assertEqual(len(counts), 71)
+        self.assertEqual(sum(counts.values()), 30_536_979)
+        self.assertEqual(len(counts), 74)
 
     def test_each_method_of_a_marked_type_is_a_listed_copy(self) -> None:
         """A method of a Rust type marked as a Python value type's copy,

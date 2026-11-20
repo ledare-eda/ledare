@@ -1066,12 +1066,14 @@ pub struct OrderSpaces<'a> {
     pub wide: RefCell<HashMap<(String, i128), i64>>,
 }
 
-/// A shape's layer; an object's own, else None: every layer.
+/// A shape's layer; an object's own, none of an object that stands for no
+/// layer (`Object::no_layers`), else None: every layer.
 fn layers_of(objects: &Ordered<String, Object>, f: &Footprint) -> Option<Vec<String>> {
     if !f.layer.is_empty() {
         return Some(vec![f.layer.clone()]);
     }
     match objects.get(f.owner.as_str()) {
+        Some(o) if o.no_layers => Some(Vec::new()),
         Some(o) if !o.layers.is_empty() => Some(o.layers.clone()),
         _ => None,
     }
@@ -2107,7 +2109,8 @@ pub fn extent_undrawn(side: &str) -> String {
 /// layer), or None where they don't face: the largest of the rules' spaces
 /// between their layers; with the order's layers, only on the same one of
 /// those, but against a layerless object, which faces everything at the
-/// graph's largest space.
+/// graph's largest space. An object that stands for no layer faces
+/// nothing.
 fn order_gap(
     tech: &Tech,
     order: &[String],
@@ -2115,6 +2118,9 @@ fn order_gap(
     second: Option<&[String]>,
     default_space: i64,
 ) -> Result<Option<i64>, Error> {
+    if first.is_some_and(<[String]>::is_empty) || second.is_some_and(<[String]>::is_empty) {
+        return Ok(None);
+    }
     let (Some(first), Some(second)) = (first, second) else {
         return Ok(Some(default_space));
     };

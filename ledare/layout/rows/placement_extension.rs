@@ -8,8 +8,9 @@
 //! images, the placement, and what sign-off draws again of the rows
 //! (rows/redrawing.py).
 //!
-//! A declaration crosses as Python's `Taps` or `Transistors`, whose fields
-//! this reads by their attributes; an argument that a check may find of the
+//! A declaration crosses as Python's `Taps` or `Transistors`, or native.py's
+//! `Resistors`, `Capacitors` or `Instances`, whose fields this reads by
+//! their attributes; an argument that a check may find of the
 //! wrong type as a `rows::text::Value`, with its repr where it is none of
 //! Python's plain values. The circuit's MOSFETs cross as their messages'
 //! bytes, which the crate reads as the circuit's buffa messages. A problem
@@ -43,7 +44,7 @@ mod _placement {
     use rows::building;
     use rows::checking::Devices;
     use rows::declarations::{
-        self as declared, Capacitors, CellRow, Item, Resistors, Taps, Transistors,
+        self as declared, Capacitors, CellRow, Instances, Item, Resistors, Taps, Transistors,
     };
     use rows::mirroring;
     use rows::native::{Native, StatedGap};
@@ -243,6 +244,19 @@ mod _placement {
             names: strs(obj, "names")?,
             name: attribute(obj, "name")?,
             contacts: attribute(obj, "contacts")?,
+            source: source(obj)?,
+        })
+    }
+
+    /// A row of cells, native.py's `Instances`, by its attributes: its
+    /// turns as pairs of a name and an int, which its constructor checks.
+    fn read_instances(obj: &Bound<'_, PyAny>) -> PyResult<Instances> {
+        Ok(Instances {
+            left: strs(obj, "left")?,
+            right: obj.getattr("right")?.extract()?,
+            name: attribute(obj, "name")?,
+            mirrored: strs(obj, "mirrored")?,
+            turned: obj.getattr("turned")?.extract()?,
             source: source(obj)?,
         })
     }
@@ -466,6 +480,40 @@ mod _placement {
             Ok(declared::capacitors_repr(&read_capacitors(row)?))
         }
 
+        /// The sides of `instances(names, name=..., ...)`, written at
+        /// `source`, or its `RowsError`, after its source.
+        fn instances(
+            &self,
+            py: Python<'_>,
+            names: &str,
+            name: &Bound<'_, PyAny>,
+            source: Option<String>,
+        ) -> PyResult<(Vec<String>, Option<Vec<String>>)> {
+            let name = value(name)?;
+            declared::instances(names).map_err(|wrong| {
+                let call = declared::instances_call(names, &name);
+                self.rows_error(py, declared::located(&source, &format!("{call}: {wrong}")))
+            })
+        }
+
+        /// Refuse a row of cells, `row`, that `Instances` refuses, after
+        /// its source and its code.
+        fn check_instances(&self, py: Python<'_>, row: &Bound<'_, PyAny>) -> PyResult<()> {
+            let row = read_instances(row)?;
+            declared::check_instances(&row).map_err(|wrong| {
+                let code = declared::instances_repr(&row);
+                self.rows_error(
+                    py,
+                    declared::located(&row.source, &format!("{code}: {wrong}")),
+                )
+            })
+        }
+
+        /// A row of cells as the code that makes it.
+        fn instances_code(&self, row: &Bound<'_, PyAny>) -> PyResult<String> {
+            Ok(declared::instances_repr(&read_instances(row)?))
+        }
+
         /// Refuse a frame named `name` of `rows` rows that `Frame` refuses.
         fn check_frame(
             &self,
@@ -647,15 +695,16 @@ mod _placement {
     }
 
     /// Python's classes of the declarations that a placement's request
-    /// holds: rows of taps, of transistors, of resistors and of a
-    /// capacitor, a frame, and a gap at least a value; of which `request`
-    /// writes Python's declarations into their message.
+    /// holds: rows of taps, of transistors, of resistors, of a capacitor
+    /// and of cells, a frame, and a gap at least a value; of which
+    /// `request` writes Python's declarations into their message.
     #[pyclass(frozen)]
     struct Requests {
         taps: Py<PyType>,
         transistors: Py<PyType>,
         resistors: Py<PyType>,
         capacitors: Py<PyType>,
+        instances: Py<PyType>,
         frame: Py<PyType>,
         at_least: Py<PyType>,
     }
@@ -671,6 +720,8 @@ mod _placement {
                 Native::Resistors(read_resistors(item)?)
             } else if item.is_instance(self.capacitors.bind(py))? {
                 Native::Capacitors(read_capacitors(item)?)
+            } else if item.is_instance(self.instances.bind(py))? {
+                Native::Instances(read_instances(item)?)
             } else {
                 let name = item.getattr_opt(intern!(py, "name"))?;
                 Native::Other(match name {
@@ -713,6 +764,7 @@ mod _placement {
             transistors: Bound<'_, PyType>,
             resistors: Bound<'_, PyType>,
             capacitors: Bound<'_, PyType>,
+            instances: Bound<'_, PyType>,
             frame: Bound<'_, PyType>,
             at_least: Bound<'_, PyType>,
         ) -> Self {
@@ -721,6 +773,7 @@ mod _placement {
                 transistors: transistors.unbind(),
                 resistors: resistors.unbind(),
                 capacitors: capacitors.unbind(),
+                instances: instances.unbind(),
                 frame: frame.unbind(),
                 at_least: at_least.unbind(),
             }
@@ -1281,7 +1334,7 @@ mod _placement {
         use pyo3::exceptions::PyValueError;
         use pyo3::prelude::*;
         use pyo3::types::PyTuple;
-        use rows::declarations::{Resistors, Taps, Transistors};
+        use rows::declarations::{Instances, Resistors, Taps, Transistors};
 
         /// A mos.py `Group`, read as the extension reads one.
         struct G(Group);
@@ -1332,6 +1385,17 @@ mod _placement {
 
             fn extract(row: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
                 Ok(R(super::read_resistors(&row)?))
+            }
+        }
+
+        /// A native.py `Instances`, read as the extension reads one.
+        struct I(Instances);
+
+        impl<'py> FromPyObject<'_, 'py> for I {
+            type Error = PyErr;
+
+            fn extract(row: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+                Ok(I(super::read_instances(&row)?))
             }
         }
 
@@ -1520,6 +1584,8 @@ mod _placement {
                 => |row: T| row.0.names().cloned().collect::<Vec<_>>();
             rows::declarations::Resistors::names as "Resistors.names"
                 => |row: R| row.0.names();
+            rows::declarations::Instances::names as "Instances.names"
+                => |row: I| row.0.names();
             rows::declarations::Taps::on as "Taps(net, source=None)"
                 => |net: String| fields(Taps::on(&net));
             devices::mos::Group::flip as "Group.flip"

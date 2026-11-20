@@ -353,6 +353,78 @@ fn resistors_and_capacitors() {
 }
 
 #[test]
+fn a_row_of_cells_names_its_instances_and_how_each_stands() {
+    assert_eq!(
+        instances("X1 X2 | X3 X4"),
+        Ok((strs(&["X1", "X2"]), Some(strs(&["X3", "X4"]))))
+    );
+    assert_eq!(
+        instances("X1 | X2 | X3").unwrap_err().0,
+        "it has 2 axes; a row has at most one \"|\""
+    );
+    let row = |left: &[&str], mirrored: &[&str], turned: &[(&str, i64)]| Instances {
+        left: strs(left),
+        right: None,
+        name: Value::from("stages"),
+        mirrored: strs(mirrored),
+        turned: turned.iter().map(|(n, d)| (n.to_string(), *d)).collect(),
+        source: Some("buffer.stk:5".into()),
+    };
+    assert_eq!(
+        check_instances(&row(&["X1", "X2"], &["X1"], &[("X2", 90), ("X1", 180)])),
+        Ok(())
+    );
+    // In order: its sides, what it mirrors, then what it turns.
+    for (found, wrong) in [
+        (
+            row(&[], &[], &[]),
+            "it names no instances; a row names one or more",
+        ),
+        (
+            row(&["X2", "X1", "X2"], &["X9"], &[]),
+            "names X2 more than once; a row of cells places each instance once",
+        ),
+        (
+            row(&["X1"], &["X9", "X3", "X9"], &[]),
+            "mirrors X3, X9, which it doesn't name",
+        ),
+        (
+            row(&["X1"], &["X1", "X1"], &[("X9", 90)]),
+            "mirrors X1 twice; name each instance that it mirrors once",
+        ),
+        (
+            row(&["X1"], &[], &[("X9", 90)]),
+            "turns X9, which it doesn't name",
+        ),
+        (
+            row(&["X1"], &[], &[("X1", 90), ("X1", 90)]),
+            "turns X1 twice; give each instance that it turns one turn",
+        ),
+        (
+            row(&["X1", "X2"], &[], &[("X2", 0), ("X1", 45)]),
+            "turns X2 0 degrees; a turn is counterclockwise, 90, 180 or 270",
+        ),
+    ] {
+        assert_eq!(check_instances(&found), Err(Wrong(wrong.to_string())));
+    }
+    assert_eq!(
+        instances_repr(&row(&["X1", "X2"], &["X1"], &[("X2", 270), ("X1", 90)])),
+        "instances('X1 X2', name='stages', mirrored=('X1',), turned={'X2': 270, 'X1': 90})"
+    );
+    let mut halves = row(&["X1"], &[], &[]);
+    halves.right = Some(strs(&["X2"]));
+    assert_eq!(halves.names(), strs(&["X1", "X2"]));
+    assert_eq!(
+        instances_repr(&halves),
+        "instances('X1 | X2', name='stages')"
+    );
+    assert_eq!(
+        instances_call("X1  X2", &Value::Int(3)),
+        "instances('X1  X2', name=3)"
+    );
+}
+
+#[test]
 fn a_frames_name_is_a_word() {
     assert_eq!(check_frame(&Value::from("_core2"), 1), Ok(()));
     // Python's \w takes in a letter or number beyond ASCII, but not a

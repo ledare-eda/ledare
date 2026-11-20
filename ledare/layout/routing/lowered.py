@@ -454,7 +454,7 @@ def objects_of(native: NativeRows) -> dict[str, Object]:
     with the row that holds it (``NativeRows.anchors``), its role there and
     its net, a contact's its metal's, and with the layers that it stands for
     and its spaces of its own (``NativeRows.object_layers``,
-    ``object_spaces``)."""
+    ``object_spaces``), or none (``NativeRows.no_layers``)."""
     kinds: dict[str, tuple[Role, str]] = {}
     for r in native.rows:
         kinds[r.obstacle] = ("bound", "")
@@ -474,6 +474,7 @@ def objects_of(native: NativeRows) -> dict[str, Object]:
             native.anchors.get(name, ""),
             role,
             net,
+            name in native.no_layers,
         )
     return found
 

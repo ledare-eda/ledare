@@ -139,6 +139,7 @@ from ledare.layout.rows.declarations import (
     Sd,
     Taps,
     Transistors,
+    located,
     ring,
     row,
     tap,
@@ -149,6 +150,7 @@ from ledare.layout.rows.native import (
     Capacitors,
     Frame,
     Gap,
+    Instances,
     Native,
     NativeContact,
     NativeFrame,
@@ -1307,7 +1309,9 @@ class Layout:
         """Draw native devices, taps and wells for explicitly authored routing.
 
         Rows are named row(...), tap(...), resistors(...) and capacitors(...)
-        objects, from top to bottom. Every transistor row states sd, and
+        objects, from top to bottom; a row of cells, instances(...), which
+        the rows' placement places, is refused, as a layout doesn't draw
+        one yet. Every transistor row states sd, and
         every capacitor row its contacts. A resistor row draws
         the schematic's resistors that it names as matched resistors are
         drawn, side by side above a substrate tap whose rail is their body
@@ -1426,11 +1430,22 @@ class Layout:
     def _check_unplaced(self, rows: Sequence[Native]) -> None:
         """That no rows are drawn yet in this cell, and none of the passive
         devices that ``rows`` draw, as place_rows and place_frames draw one
-        set of rows, and each device once."""
+        set of rows, and each device once; and that ``rows`` hold no row
+        of cells, which the rows' placement places but a layout doesn't
+        draw yet (proposals/stick_hierarchy.md, step 5)."""
         if self._descriptions:
             raise LayoutError(
                 f"{self.schematic.name}: place_rows and place_frames draw one set "
                 "of rows per cell"
+            )
+        cells = next((r for r in rows if isinstance(r, Instances)), None)
+        if cells is not None:
+            refused = (
+                f"{cells!r}: a layout doesn't draw a row of cells yet; the rows' "
+                "placement places one, but its cells aren't placed in the layout's cell"
+            )
+            raise LayoutError(
+                f"{self.schematic.name}: {located(cells.source, refused)}"
             )
         drawn_before = sorted(
             n
@@ -3209,7 +3224,7 @@ class Layout:
                         for r in native.rows
                         if placed is None or r.frame == placed.name
                     )
-                    if not isinstance(r.declaration, PassiveRow)
+                    if isinstance(r.declaration, Transistors | Taps)
                 ]
                 stacks.append(
                     (

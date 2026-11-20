@@ -119,9 +119,10 @@ fn once<'a>(names: impl Iterator<Item = &'a String>) -> Vec<&'a String> {
 ///
 /// `breaks` are the rows (by index) above which a row of no transistors or
 /// taps stands, between them and the row before: native placement's
-/// passive rows, which are outside wells, as an NMOS row is, and so end a
-/// run of rows in a well, as they are drawn: a well's taps reach only the
-/// rows in their well, and a substrate tap the NMOS rows across them.
+/// passive rows and rows of cells, which are outside wells, as an NMOS row
+/// is, and so end a run of rows in a well, as they are drawn: a well's taps
+/// reach only the rows in their well, and a substrate tap the NMOS rows
+/// across them.
 pub fn native_problems(
     rows: &[CellRow],
     devices: &Devices,
@@ -652,7 +653,7 @@ fn taps(
         &|| bodies(rows, &bulks, &wells, breaks),
         &|| reach(rows, &bulks, &wells, breaks),
         &|| butted(rows, &kinds, breaks),
-        &|| rings(rows, &bulks, breaks),
+        &|| rings(rows, &bulks),
     ];
     checks
         .iter()
@@ -662,11 +663,13 @@ fn taps(
 }
 
 /// The problems of the rows' guard rings (rows/declarations.py's `ring`):
-/// each ring's two taps, its top and its bottom, and between them, with no
-/// passive row (`breaks`), the rows that it surrounds, each on its net, in
-/// no other ring; or, for a ring around a ring (`Taps.around`), that ring
-/// alone.
-fn rings(rows: &[CellRow], bulks: &[&str], breaks: &BTreeSet<usize>) -> Vec<Problem> {
+/// each ring's two taps, its top and its bottom, and between them the rows
+/// that it surrounds, each on its net, in no other ring; or, for a ring
+/// around a ring (`Taps.around`), that ring alone. A passive row or a row of
+/// cells in a ring the placement refuses where it stands among all the rows
+/// (rows/native.rs's `ringless`), as these see the rows of transistors and
+/// taps alone.
+fn rings(rows: &[CellRow], bulks: &[&str]) -> Vec<Problem> {
     let mut problems = Vec::new();
     let mut at: InOrder<&str, Vec<usize>> = InOrder::default();
     for (k, row) in rows.iter().enumerate() {
@@ -707,13 +710,6 @@ fn rings(rows: &[CellRow], bulks: &[&str], breaks: &BTreeSet<usize>) -> Vec<Prob
                 ));
             }
             continue;
-        }
-        if let Some(k) = (top + 1..=bottom).find(|k| breaks.contains(k)) {
-            problems.push(Problem::new(
-                path(k),
-                format!("a passive row stands in ring {}", repr(name)),
-                "a ring surrounds rows of transistors and taps: put the passive row outside it",
-            ));
         }
         for k in top + 1..bottom {
             if let Some(other) = held.get(&k) {

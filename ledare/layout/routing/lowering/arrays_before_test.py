@@ -62,11 +62,14 @@ class LoweringTest(unittest.TestCase):
     def test_a_via_ordered_beside_an_array_drawn_before_keeps_its_space(
         self,
     ) -> None:
-        # A 4 x 4 array of n's via1 drawn before the routing, its m2 pad a
-        # placed object, arr, and v at pin a on n's m1 right of it, which an
-        # order keeps right of arr. The order kept the m2 pads' space, so
-        # v's cut stood 0.35 um from the array's, within the decks' reach
-        # under the array's space; it keeps the array's space from arr.
+        # A 4 x 4 array of n's via1 drawn before the routing, its m2 pad and
+        # its cuts a placed object, arr, of both layers, and v at pin a on
+        # n's m1 right of it, which an order keeps right of arr. The order
+        # kept the m2 pads' space, so v's cut stood 0.35 um from the array's,
+        # within the decks' reach under the array's space; it keeps the
+        # array's space from arr. An object of m2 alone holds none of the
+        # cuts (graph_order.rs's `holder`), so that no order could keep v's
+        # cut from them, and the proof would lack them.
         layout = _layout()
         # The order keeps v's pads, not the room of their end pads, which an
         # object of its own net's metal would keep off too, from arr
@@ -88,7 +91,8 @@ class LoweringTest(unittest.TestCase):
             (Segment("s", "m2", "v", "j", "right"),),
             (left_to_right(["arr", "v"]),),
         )
-        drawn = apply_lowering(layout, graph, {"a": pin}, {"arr": Object(pad, ("m2",))})
+        objects = {"arr": Object(pad, ("m2", "via1"))}
+        drawn = apply_lowering(layout, graph, {"a": pin}, objects)
         (cut,) = (s.rect for _, s in drawn.shapes if s.layer == "via1")
         self.assertEqual(cut.x0 - pad.x1, ARRAY)
 

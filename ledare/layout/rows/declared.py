@@ -58,9 +58,10 @@ def _rows(
     | declarations_pb2.Taps
     | declarations_pb2.Resistors
     | declarations_pb2.Capacitors
+    | declarations_pb2.Instances
 ]:
     """Each row of ``found`` that has a source: of transistors, of taps,
-    of resistors and of a capacitor."""
+    of resistors, of a capacitor and of cells."""
     for frame in found.frames:
         for row in frame.rows:
             kind = row.WhichOneof("row")
@@ -72,6 +73,8 @@ def _rows(
                 yield row.resistors
             elif kind == "capacitors":
                 yield row.capacitors
+            elif kind == "instances":
+                yield row.instances
 
 
 def normal(
@@ -98,9 +101,11 @@ def _name(
     row: declarations_pb2.Transistors
     | declarations_pb2.Taps
     | declarations_pb2.Resistors
-    | declarations_pb2.Capacitors,
+    | declarations_pb2.Capacitors
+    | declarations_pb2.Instances,
 ) -> str:
-    """A row's name, a passive row's where it is a str."""
+    """A row's name, a passive row's or a row of cells' where it is a
+    str."""
     if isinstance(row, declarations_pb2.Transistors | declarations_pb2.Taps):
         return row.name
     return row.name.str if row.name.WhichOneof("value") == "str" else repr(row.name)

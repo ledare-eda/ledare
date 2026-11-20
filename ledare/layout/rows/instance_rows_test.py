@@ -1,0 +1,359 @@
+"""Rows of cells in native placement (`native.instances`, Stick's `cells`):
+what the declaration refuses and writes as its code; the cells that their
+blocks' own layouts drew (testdata/cells.txtpb, of
+testdata/cells_circuit.txtpb's modules) placed side by side, each
+mirrored and turned as the row says, centred on the axis; their pins as
+the row's contacts, on the layout's nets, rails where they span their cells
+edge to edge; their bound by layer and their shapes on the layers that they
+leave open; their placements; their place among the rows, outside wells;
+and the row read from its message."""
+
+from __future__ import annotations
+
+import os
+import unittest
+from collections.abc import Sequence
+
+from google.protobuf import text_format
+
+from ledare.circuit import circuit_pb2
+from ledare.layout import cell_pb2
+from ledare.layout.geometry import Rect, Transform
+from ledare.layout.rows import declarations_pb2, from_message, native, testing
+from ledare.layout.rows.declarations import RowsError, row, tap
+from ledare.layout.tech import Tech
+
+_TESTDATA = os.path.join(os.path.dirname(__file__), "testdata")
+
+
+def _text(name: str, message: cell_pb2.Library | circuit_pb2.Package) -> None:
+    with open(os.path.join(_TESTDATA, name)) as f:
+        text_format.Parse(f.read(), message)
+
+
+def _libraries(pdk: str) -> list[cell_pb2.Library]:
+    """testdata/cells.txtpb's Library, of double, unit and wide, on
+    ``pdk``, and unit's and wide's own, each of its cell."""
+    double = cell_pb2.Library()
+    _text("cells.txtpb", double)
+    double.pdk = pdk
+    found = [double]
+    for name in ("unit", "wide"):
+        alone = cell_pb2.Library(pdk=pdk, top=name)
+        alone.cells.extend(c for c in double.cells if c.name == name)
+        found.append(alone)
+    return found
+
+
+def _modules() -> dict[str, circuit_pb2.Module]:
+    package = circuit_pb2.Package()
+    _text("cells_circuit.txtpb", package)
+    return {m.name: m for m in package.modules}
+
+
+def _place(
+    tech: Tech,
+    rows: Sequence[native.Native],
+    cells: Sequence[cell_pb2.Library] | None = None,
+) -> native.NativeRows:
+    """``rows`` placed on ``tech``, an inverter's MOSFETs and
+    testdata/cells_circuit.txtpb's top's instances among them, with
+    ``cells``, the fixtures' where None."""
+    modules = _modules()
+    return testing.place(
+        tech,
+        rows,
+        testing.inverter(tech.pdk),
+        instances=list(modules["top"].netlist.instances),
+        cells=_libraries(tech.pdk.name) if cells is None else cells,
+        modules=[m for name, m in modules.items() if name != "top"],
+    )
+
+
+class DeclarationTest(unittest.TestCase):
+    def test_a_row_names_instances_and_how_each_stands(self) -> None:
+        stages = native.instances(
+            "X1 X2", name="stages", mirrored=("X1",), turned={"X2": 90}
+        )
+        self.assertEqual(
+            (stages.names, stages.right, stages.mirrored, stages.turned),
+            (("X1", "X2"), None, ("X1",), (("X2", 90),)),
+        )
+        self.assertEqual(
+            repr(stages),
+            "instances('X1 X2', name='stages', mirrored=('X1',), turned={'X2': 90})",
+        )
+        self.assertEqual(native.instances("X1 | X2", name="pair").right, ("X2",))
+
+    def test_a_row_that_isnt_one_is_refused_after_its_line(self) -> None:
+        for names, mirrored, turned, message in (
+            ("", (), {}, "names no instances"),
+            ("X1 | X2 | X3", (), {}, "2 axes"),
+            ("X1 X1", (), {}, "names X1 more than once"),
+            ("X1", ("X2",), {}, "mirrors X2, which it doesn't name"),
+            (
+                "X1",
+                "X1",
+                {},
+                r"mirrored is 'X1'; it names instances, as mirrored=\('X1',\)",
+            ),
+            ("X1", (), {"X1": 45}, "turns X1 45 degrees"),
+            ("X1", (), {"X2": 90}, "turns X2, which it doesn't name"),
+        ):
+            with self.subTest(names=names, mirrored=mirrored, turned=turned):
+                with self.assertRaisesRegex(
+                    RowsError, f"instance_rows_test.py:\\d+: .*{message}"
+                ):
+                    native.instances(names, name="r", mirrored=mirrored, turned=turned)
+        with self.assertRaisesRegex(
+            RowsError, "turned is .*it gives instances their turns"
+        ):
+            native.Instances(("X1",), None, "r", turned=(("X1", True),))
+
+    def test_a_row_comes_from_its_message_as_it_was_written(self) -> None:
+        message = declarations_pb2.Declarations()
+        frame = message.frames.add()
+        cells = frame.rows.add().instances
+        cells.left.extend(["X1", "X2"])
+        cells.name.str = "stages"
+        cells.mirrored.append("X2")
+        cells.turned.add(instance="X2", degrees=180)
+        cells.source = "buffer.stk:5"
+        found = from_message.declared(message)
+        assert found.rows is not None
+        (stages,) = found.rows
+        self.assertEqual(
+            stages,
+            native.instances(
+                "X1 X2", name="stages", mirrored=("X2",), turned={"X2": 180}
+            ),
+        )
+        assert isinstance(stages, native.Instances)
+        self.assertEqual(stages.source, "buffer.stk:5")
+
+
+class PlacementTest(unittest.TestCase):
+    def test_cells_stand_side_by_side_centred_their_pins_the_rows_contacts(
+        self,
+    ) -> None:
+        for pdk in testing.PDKS:
+            with self.subTest(pdk=pdk):
+                tech = testing.tech(pdk)
+                stages = native.instances("X1 X2", name="stages")
+                found = _place(tech, (stages,))
+                placed = found.row(stages)
+                self.assertEqual(found.shapes, ())
+                self.assertIsNone(placed.rail)
+                self.assertEqual(
+                    sorted((c.name, c.kind, c.shape.net) for c in placed.contacts),
+                    [
+                        ("stages.X1.a", "terminal", "in"),
+                        ("stages.X1.vdd", "rail", "vdd"),
+                        ("stages.X1.vss", "rail", "vss"),
+                        ("stages.X1.y", "terminal", "mid"),
+                        ("stages.X2.a", "terminal", "mid"),
+                        ("stages.X2.vdd", "rail", "vdd"),
+                        ("stages.X2.vss", "rail", "vss"),
+                        ("stages.X2.y", "terminal", "out"),
+                    ],
+                )
+                for contact in placed.contacts:
+                    self.assertEqual(found.pins[contact.name], contact.shape)
+                    self.assertEqual(found.objects[contact.obstacle], contact.region)
+                # Each cell a unit, 2000 nm wide, the second right of the
+                # first, their boxes' bottoms level and the row centred.
+                first, second = placed.placements
+                self.assertEqual((first.name, first.cell), ("X1", "unit"))
+                self.assertEqual((second.name, second.cell), ("X2", "unit"))
+                self.assertEqual(first.transform.y, second.transform.y)
+                self.assertGreaterEqual(second.transform.x - first.transform.x, 2000)
+                box = placed.envelope
+                self.assertLess(abs(box.x0 + box.x1), 2 * tech.grid)
+                self.assertEqual(found.objects[placed.obstacle], box)
+                # Its bound stands for what its cells fill, not for m3 and m4,
+                # which they leave open, where their own shapes are objects of
+                # their layer and the layout's nets.
+                layers = found.object_layers[placed.obstacle]
+                self.assertIn("m2", layers)
+                self.assertNotIn("m3", layers)
+                self.assertNotIn("m4", layers)
+                self.assertEqual(
+                    [
+                        (name, found.object_layers[name], net)
+                        for name, net in placed.metal
+                    ],
+                    [
+                        ("metal.stages.X1.0", ("m3",), "X1/n"),
+                        ("metal.stages.X1.1", ("m3",), "mid"),
+                        ("metal.stages.X2.0", ("m3",), "X2/n"),
+                        ("metal.stages.X2.1", ("m3",), "out"),
+                    ],
+                )
+
+    def test_a_cell_stands_mirrored_and_turned_as_the_row_says(self) -> None:
+        tech = testing.tech("sky130A")
+        for mirrored, turn, rotation in (
+            ((), 0, 0),
+            (("X1",), 0, 180),
+            ((), 90, 90),
+            (("X1",), 90, 270),
+            ((), 180, 180),
+            (("X1",), 180, 0),
+            ((), 270, 270),
+            (("X1",), 270, 90),
+        ):
+            with self.subTest(mirrored=mirrored, turn=turn):
+                turned = {"X1": turn} if turn else {}
+                stage = native.instances(
+                    "X1", name="stage", mirrored=mirrored, turned=turned
+                )
+                placed = _place(tech, (stage,)).row(stage)
+                (placement,) = placed.placements
+                transform = placement.transform
+                self.assertEqual(
+                    (transform.rotation, transform.mirror), (rotation, bool(mirrored))
+                )
+                # Its pins where its placement puts its cell's, the y pin's
+                # m3 at the unit's top right.
+                (y,) = [c for c in placed.contacts if c.name == "stage.X1.y"]
+                self.assertEqual(
+                    y.shape.rect, transform.rect(Rect(1500, 1800, 1800, 2100))
+                )
+                # A quarter turn stands its rails upright, from the cell's
+                # bottom to its top.
+                (vss,) = [c for c in placed.contacts if c.name == "stage.X1.vss"]
+                self.assertEqual(vss.kind, "rail")
+                box = placed.envelope
+                if turn in (90, 270):
+                    self.assertEqual(
+                        (vss.shape.rect.y0, vss.shape.rect.y1), (box.y0, box.y1)
+                    )
+                else:
+                    self.assertEqual(
+                        (vss.shape.rect.x0, vss.shape.rect.x1), (box.x0, box.x1)
+                    )
+
+    def test_a_row_of_cells_stacks_among_the_rows_outside_wells(self) -> None:
+        for pdk in testing.PDKS:
+            with self.subTest(pdk=pdk):
+                stages = native.instances("X1 X3", name="stages")
+                found = _place(
+                    testing.tech(pdk),
+                    (
+                        tap("vdd", name="top"),
+                        row("MP", name="pmos", sd="down"),
+                        stages,
+                        row("MN", name="nmos", sd="up"),
+                        tap("vss", name="ground"),
+                    ),
+                )
+                placed = found.row(stages)
+                self.assertGreaterEqual(
+                    found.row("pmos").envelope.y0, placed.envelope.y1
+                )
+                self.assertGreaterEqual(
+                    placed.envelope.y0, found.row("nmos").envelope.y1
+                )
+                for placement in placed.placements:
+                    self.assertEqual(placement.transform.y, placed.offset)
+                for well in (s for s in found.shapes if s.layer == "nwell"):
+                    self.assertFalse(well.rect.overlaps(placed.envelope), well.rect)
+                self.assertEqual(
+                    placed.placements[1],
+                    native.NativePlacement(
+                        "X3",
+                        "double",
+                        Transform(
+                            placed.placements[1].transform.x,
+                            placed.offset,
+                            0,
+                            False,
+                        ),
+                    ),
+                )
+
+    def test_several_pins_of_a_port_and_the_shapes_on_open_layers(self) -> None:
+        # wide's two pins of a, at one place on m2 and m3, are two contacts
+        # in its cell's order; its m3 plate, 4 um wide, keeps the wide-metal
+        # rule's space of its own, and its via3, between the layers that it
+        # leaves open, is an object of that layer.
+        tech = testing.tech("sky130A")
+        stages = native.instances("X4", name="stages")
+        found = _place(tech, (stages,))
+        placed = found.row(stages)
+        self.assertEqual(
+            [(c.name, c.shape.layer, c.shape.net) for c in placed.contacts],
+            [
+                ("stages.X4.a.0", "m2", "in"),
+                ("stages.X4.a.1", "m3", "in"),
+                ("stages.X4.y", "m4", "out"),
+            ],
+        )
+        self.assertEqual(len(found.pins), 3)
+        m3 = tech.layer("m3")
+        self.assertEqual(
+            [
+                (
+                    name,
+                    net,
+                    found.object_layers[name],
+                    dict(found.object_spaces.get(name, {})),
+                )
+                for name, net in placed.metal
+            ],
+            [
+                ("metal.stages.X4.0", "out", ("m3",), {"m3": m3.wide_space_nm}),
+                ("metal.stages.X4.1", "out", ("via3",), {}),
+                (
+                    "metal.stages.X4.2",
+                    "out",
+                    ("m4",),
+                    {"m4": tech.layer("m4").min_space_nm},
+                ),
+                ("metal.stages.X4.3", "in", ("m3",), {"m3": m3.min_space_nm}),
+            ],
+        )
+        self.assertEqual(found.no_layers, frozenset())
+
+    def test_a_bound_of_cells_that_leave_every_layer_open_stands_for_none(self) -> None:
+        # unit leaves every layer that the PDK draws open: the row's bound
+        # stays, its box its cells', and stands for no layer, which its
+        # empty layers can't say alone.
+        tech = testing.tech("gf180mcuD")
+        cells = _libraries(tech.pdk.name)
+        (unit,) = cells[1].cells
+        opened = unit.geometry.open_layers[0].layers
+        del opened[:]
+        opened.extend(layer.name for layer in tech.pdk.descriptor.layout.layers)
+        stages = native.instances("X1", name="stages")
+        found = _place(tech, (stages,), cells)
+        self.assertEqual(found.no_layers, frozenset({"row.stages"}))
+        self.assertEqual(found.object_layers.get("row.stages", ()), ())
+        self.assertEqual(found.objects["row.stages"], found.row(stages).envelope)
+
+    def test_what_it_cant_place_is_refused(self) -> None:
+        tech = testing.tech("sky130A")
+        for rows, message in (
+            (
+                (native.instances("X1 X9", name="stages"),),
+                r"instances\('X1 X9', name='stages'\): X9 is no instance of the "
+                "schematic",
+            ),
+            (
+                (native.instances("X1 | X2", name="stages"),),
+                r"a row of cells with an axis, \"\|\", isn't placed yet",
+            ),
+            (
+                (
+                    native.instances("X1", name="a"),
+                    native.instances("X2 X1", name="b"),
+                ),
+                "place_rows places X1 in two rows of cells; an instance is placed once",
+            ),
+        ):
+            with self.subTest(rows=rows), self.assertRaisesRegex(RowsError, message):
+                _place(tech, rows)
+
+
+if __name__ == "__main__":
+    unittest.main()

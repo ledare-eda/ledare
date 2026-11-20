@@ -2,14 +2,16 @@
 //! compiled, its rules, rows made for a test, the schematics' MOSFETs and
 //! the pictures of rows that the stages' tests draw (rows/testing.py's,
 //! whose pictures and transistors these copy), the geometry that tests
-//! compare drawn shapes with, and Python's random numbers, as CPython
-//! draws them.
+//! compare drawn shapes with, Python's random numbers, as CPython draws
+//! them, and the cells and modules that rows of cells place
+//! (testdata/cells.txtpb, testdata/cells_circuit.txtpb).
 
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 
 use buffa::Message;
-use circuit_rust_proto::ledare::{Mosfet, Polarity};
+use cell_rust_proto::ledare::Library;
+use circuit_rust_proto::ledare::{Module, Mosfet, Package, Polarity};
 use devices::mos;
 use devices::{Rect, Shape};
 use pdk_rust_proto::ledare::Pdk;
@@ -34,6 +36,60 @@ pub fn descriptor(name: &str) -> Pdk {
         .unwrap_or_else(|| panic!("{path} is not in the runfiles"));
     let bytes = std::fs::read(file).expect("the descriptor's bytes");
     Pdk::decode_from_slice(&bytes).expect("the descriptor decodes")
+}
+
+/// The bytes of a file of the test's runfiles, by the environment variable
+/// that holds its rlocation path.
+fn runfile(variable: &str) -> Vec<u8> {
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var(variable).expect("the file's rlocation path");
+    let file = runfiles
+        .rlocation(&path)
+        .unwrap_or_else(|| panic!("{path} is not in the runfiles"));
+    std::fs::read(file).expect("the file's bytes")
+}
+
+/// testdata/cells.txtpb's Library, of double and unit, its top double,
+/// drawn on PDK `pdk`.
+pub fn cells(pdk: &str) -> Library {
+    let mut found = Library::decode_from_slice(&runfile("CELLS")).expect("the cells decode");
+    found.pdk = pdk.to_string();
+    found
+}
+
+/// The Library of testdata/cells.txtpb's cell `name` alone, which places
+/// none, drawn on PDK `pdk`.
+pub fn alone(pdk: &str, name: &str) -> Library {
+    let mut found = cells(pdk);
+    found.cells.retain(|c| c.name == name);
+    found.top = name.to_string();
+    found
+}
+
+/// unit's own Library, its cell of testdata/cells.txtpb's, drawn on PDK
+/// `pdk`.
+pub fn unit(pdk: &str) -> Library {
+    alone(pdk, "unit")
+}
+
+/// The fixtures' Libraries on `pdk`, by the module that each lays out:
+/// double's, unit's and wide's.
+pub fn libraries(pdk: &str) -> BTreeMap<String, Library> {
+    [cells(pdk), unit(pdk), alone(pdk, "wide")]
+        .into_iter()
+        .map(|l| (l.top.clone(), l))
+        .collect()
+}
+
+/// testdata/cells_circuit.txtpb's modules, double, top, unit and wide, by
+/// name.
+pub fn cell_modules() -> BTreeMap<String, Module> {
+    Package::decode_from_slice(&runfile("CELLS_CIRCUIT"))
+        .expect("the circuit decodes")
+        .modules
+        .into_iter()
+        .map(|m| (m.name.clone(), m))
+        .collect()
 }
 
 /// A PDK's rules, by its name.

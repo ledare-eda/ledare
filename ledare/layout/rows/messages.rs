@@ -10,8 +10,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::{EnumValue, Message, MessageField};
-use cell_rust_proto::ledare::{Rect as RectMessage, Shape as ShapeMessage};
-use circuit_rust_proto::ledare::{Module, device, module, port};
+use cell_rust_proto::ledare::{
+    Library, Placement as PlacementMessage, Rect as RectMessage, Shape as ShapeMessage,
+};
+use circuit_rust_proto::ledare::{Instance, Module, device, module, port};
 use devices::passives::{Capacitor, Resistor};
 use devices::{Rect, Shape};
 use placed::{Align, Gap};
@@ -19,7 +21,8 @@ use placed_rust_proto::ledare::rows as view;
 use placement_rust_proto::ledare::rows as message;
 use tech::{LeastRows, Tech};
 
-use crate::declarations::{self, Capacitors, CellRow, Resistors, Taps, Transistors};
+use crate::declarations::{self, Capacitors, CellRow, Instances, Resistors, Taps, Transistors};
+use crate::instances::Children;
 use crate::native::{self, Failure, Frame, Given, Native, Placement, StatedGap};
 use crate::text::Value;
 use crate::{
@@ -49,6 +52,20 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
     let least = LeastRows::of(request.least_rows.iter().map(String::as_str));
     let circuit = request.circuit.as_option().cloned().unwrap_or_default();
     let (devices, resistors, capacitors) = circuit_of(&circuit);
+    let instances: BTreeMap<String, Instance> = match &circuit.body {
+        Some(module::Body::Netlist(netlist)) => netlist
+            .instances
+            .iter()
+            .map(|i| (i.name.clone(), i.clone()))
+            .collect(),
+        _ => BTreeMap::new(),
+    };
+    let cells = cells_of(&request.cells)?;
+    let modules: BTreeMap<String, Module> = request
+        .modules
+        .iter()
+        .map(|m| (m.name.clone(), m.clone()))
+        .collect();
     let grounds: Grounds = circuit
         .ports
         .iter()
@@ -65,6 +82,11 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
         grounds: &grounds,
         resistors: &resistors,
         capacitors: &capacitors,
+        children: Children {
+            instances: &instances,
+            cells: &cells,
+            modules: &modules,
+        },
         matched: &matched,
         current: &current,
         single: &request.single,
@@ -127,6 +149,30 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
     )
 }
 
+/// The children's cells of a request, `libraries`, by the module that each
+/// lays out (`Library.top`): two of one top that differ refused, as a GDS
+/// holds one cell of a name, and two alike one.
+fn cells_of(libraries: &[Library]) -> Result<BTreeMap<String, Library>, Failure> {
+    let mut found: BTreeMap<String, Library> = BTreeMap::new();
+    for library in libraries {
+        match found.get(&library.top) {
+            Some(known) if known != library => {
+                return Err(Failure::Error(Error::Rows(format!(
+                    "the request's cells hold two different Libraries of {}, and a layout holds \
+                     one cell of a name: two different cells are named {}",
+                    python_format::repr(&library.top),
+                    library.top
+                ))));
+            }
+            Some(_) => {}
+            None => {
+                found.insert(library.top.clone(), library.clone());
+            }
+        }
+    }
+    Ok(found)
+}
+
 /// A digest of what the rows are placed of but their gaps: `request`, its
 /// stated gaps and the gaps found left out, in the bytes that it encodes to.
 pub fn rows_digest(request: &message::PlaceRequest) -> (u64, u64) {
@@ -148,9 +194,9 @@ pub fn rows_digest(request: &message::PlaceRequest) -> (u64, u64) {
 /// order in which a layout's code makes them: each frame's rows, top to
 /// bottom, its gaps, then the frame (`Frame`), and the gaps between the
 /// frames; a row of taps as `Taps` refuses it (a `DeclarationError`), a row
-/// of resistors as `Resistors`, a row of a capacitor as `Capacitors`, a gap
-/// at least a length below 0 as `AtLeast` and a frame as `Frame` (each a
-/// `RowsError`). A row of transistors `Transistors` refuses nothing of,
+/// of resistors as `Resistors`, a row of a capacitor as `Capacitors`, a row
+/// of cells as `Instances`, a gap at least a length below 0 as `AtLeast`
+/// and a frame as `Frame` (each a `RowsError`). A row of transistors `Transistors` refuses nothing of,
 /// nor any other item: the placement's checks refuse them, as they refuse
 /// Python's.
 fn declared(declarations: &message::Declarations) -> Result<(), Failure> {
@@ -196,6 +242,13 @@ fn declared_row(row: &Native) -> Result<(), Failure> {
             let code = declarations::capacitors_repr(c);
             refused(declarations::located(
                 &c.source,
+                &format!("{code}: {wrong}"),
+            ))
+        }),
+        Native::Instances(i) => declarations::check_instances(i).map_err(|wrong| {
+            let code = declarations::instances_repr(i);
+            refused(declarations::located(
+                &i.source,
                 &format!("{code}: {wrong}"),
             ))
         }),
@@ -414,6 +467,18 @@ pub fn native_of(row: &message::DeclaredRow) -> Native {
             contacts: value_of(c.contacts.as_option()),
             source: c.source.clone(),
         }),
+        Some(R::Instances(i)) => Native::Instances(Instances {
+            left: i.left.clone(),
+            right: names_of(&i.right),
+            name: value_of(i.name.as_option()),
+            mirrored: i.mirrored.clone(),
+            turned: i
+                .turned
+                .iter()
+                .map(|t| (t.instance.clone(), t.degrees))
+                .collect(),
+            source: i.source.clone(),
+        }),
         Some(R::Other(name)) => Native::Other(value_of(Some(name))),
         None => Native::Other(Value::None),
     }
@@ -463,6 +528,23 @@ pub fn row_message(row: &Native) -> message::DeclaredRow {
                 name: value(&c.name),
                 contacts: value(&c.contacts),
                 source: c.source.clone(),
+                ..Default::default()
+            })),
+            Native::Instances(i) => R::Instances(Box::new(message::Instances {
+                left: i.left.clone(),
+                right: names_message(&i.right),
+                name: value(&i.name),
+                mirrored: i.mirrored.clone(),
+                turned: i
+                    .turned
+                    .iter()
+                    .map(|(instance, degrees)| message::Turn {
+                        instance: instance.clone(),
+                        degrees: *degrees,
+                        ..Default::default()
+                    })
+                    .collect(),
+                source: i.source.clone(),
                 ..Default::default()
             })),
             Native::Other(name) => R::Other(Box::new(value_message(name))),
@@ -636,6 +718,7 @@ fn placed_message(p: &Placement) -> message::Placed {
                     row: p.anchors.get(name).cloned().unwrap_or_default(),
                     role: EnumValue::from(role),
                     net,
+                    no_layers: p.no_layers.contains(name),
                     ..Default::default()
                 }
             })
@@ -796,6 +879,19 @@ fn placed_message(p: &Placement) -> message::Placed {
                         })
                     }
                 },
+                placements: r
+                    .placements
+                    .iter()
+                    .map(|p| PlacementMessage {
+                        name: p.name.clone(),
+                        cell: p.cell.clone(),
+                        x: p.transform.x,
+                        y: p.transform.y,
+                        rotation: p.transform.rotation,
+                        mirror: p.transform.mirror,
+                        ..Default::default()
+                    })
+                    .collect(),
                 ..Default::default()
             })
             .collect(),

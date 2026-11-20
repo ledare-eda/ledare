@@ -191,8 +191,8 @@ pub fn shape_of_message(m: &ShapeMessage, field: &str) -> Result<Shape, String> 
 }
 
 /// The object that `m` holds (`object_of_message`): refused where its role
-/// is none of an object's, its rectangle, `field`'s, is empty or a space's
-/// layer comes twice.
+/// is none of an object's, its rectangle, `field`'s, is empty, a space's
+/// layer comes twice, or it stands for no layer but lists layers or spaces.
 pub fn object_of_message(m: &view::Object, field: &str) -> Result<Object, String> {
     use view::object::Role as R;
     let role = match m.role {
@@ -208,6 +208,12 @@ pub fn object_of_message(m: &view::Object, field: &str) -> Result<Object, String
             ));
         }
     };
+    if m.no_layers && (!m.layers.is_empty() || !m.spaces.is_empty()) {
+        return Err(format!(
+            "object {}: it stands for no layer, so it lists no layers and no spaces of its own",
+            repr(&m.name)
+        ));
+    }
     let rect = rect_of(&m.rect, &format!("{field}.rect"))?;
     let spaces = unique(
         &format!("object {}'s spaces", repr(&m.name)),
@@ -221,6 +227,7 @@ pub fn object_of_message(m: &view::Object, field: &str) -> Result<Object, String
         row: m.row.clone(),
         role,
         net: m.net.clone(),
+        no_layers: m.no_layers,
     })
 }
 

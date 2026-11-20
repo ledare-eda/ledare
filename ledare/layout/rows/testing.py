@@ -24,6 +24,7 @@ from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from types import MappingProxyType
 
 from ledare.circuit import circuit_pb2
+from ledare.layout import cell_pb2
 from ledare.layout.cell import Shape
 from ledare.layout.rows.declarations import (
     CellRow,
@@ -530,9 +531,10 @@ def module(
     devices: Mapping[str, circuit_pb2.Mosfet],
     resistors: Mapping[str, circuit_pb2.PdkResistor] = MappingProxyType({}),
     capacitors: Mapping[str, circuit_pb2.PdkCapacitor] = MappingProxyType({}),
+    instances: Sequence[circuit_pb2.Instance] = (),
 ) -> circuit_pb2.Module:
-    """A module of the devices given by name, as a request holds a
-    schematic's."""
+    """A module of the devices given by name, and of ``instances``, as a
+    request holds a schematic's."""
     module = circuit_pb2.Module()
     found = module.netlist.devices
     for name, mosfet in devices.items():
@@ -541,6 +543,7 @@ def module(
         found.add(name=name, pdk_resistor=resistor)
     for name, capacitor in capacitors.items():
         found.add(name=name, pdk_capacitor=capacitor)
+    module.netlist.instances.extend(instances)
     return module
 
 
@@ -562,10 +565,15 @@ def place(
     matched: Collection[str] = (),
     current: Sequence[Collection[str]] = (),
     single: Collection[str] = (),
+    instances: Sequence[circuit_pb2.Instance] = (),
+    cells: Sequence[cell_pb2.Library] = (),
+    modules: Sequence[circuit_pb2.Module] = (),
 ) -> NativeRows:
     """``rows`` placed as `Layout.place_rows` places a layout's, from the
     top down, of the schematic's ``devices`` given by name, with minimum
-    adjacent gaps in nm, through the placement's request (`request`).
+    adjacent gaps in nm, through the placement's request (`request`). A
+    row of cells places the schematic's ``instances`` as ``cells``, their
+    blocks' Libraries, of ``modules``, their blocks' modules.
 
     Orientations must be stated. Omitted, every gap is ``auto``: as near as
     the PDK's clearances let the rows be. Tap rails span the native diffusion
@@ -587,7 +595,7 @@ def place(
     single cuts (`Layout.single_cuts`), one (mos.rs's `mos_row`)."""
     found = request(
         tech,
-        module(devices, resistors, capacitors),
+        module(devices, resistors, capacitors, instances),
         rows=rows,
         gaps=gaps if stated is None else stated,
         rail_widths=rail_widths,
@@ -595,6 +603,8 @@ def place(
         current=current,
         single=single,
         at=None if stated is None else [[_nm(g) for g in gaps]],
+        cells=cells,
+        modules=modules,
     )
     return placed_request(found, rows=rows, mosfets=devices, rail_widths=rail_widths)
 

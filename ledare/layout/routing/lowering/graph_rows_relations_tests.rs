@@ -2649,6 +2649,58 @@ fn scoped_object_orders_take_the_larger_requested_spacing_and_refuse_empty_scope
 }
 
 #[test]
+fn an_order_keeps_nothing_from_an_object_that_stands_for_no_layer() {
+    // A row of cells whose cells leave every layer open has a bound that
+    // stands for none (rows/instances.rs's `bound_layers`): a wire ordered
+    // right of it may still cross it, where it pins the wire at x = 2100,
+    // across the bound; an object of every layer keeps it the graph's
+    // largest space to its right.
+    let t = tech("sky130A");
+    let wire = extent("w", (0, 0, 400, 400), "a");
+    let none = Ordered::new();
+    for no_layers in [true, false] {
+        let objects = ordered(vec![(
+            "o".into(),
+            Object {
+                no_layers,
+                ..Object::of(Rect::new(2000, 0, 2400, 400))
+            },
+        )]);
+        let object = placing::fixed("o", &shape("", (2000, 0, 2400, 400), ""));
+        let spaces = OrderSpaces {
+            tech: &t,
+            extents: ordered(vec![
+                ("w".into(), vec![wire.clone()]),
+                ("o".into(), vec![object]),
+            ]),
+            own: Ordered::new(),
+            rooms: Ordered::new(),
+            widened_by: &none,
+            objects: &objects,
+            default_space: 300,
+            spaced: &Asked::default(),
+            clustered: Clusters::default(),
+            gaps: Default::default(),
+            wide: Default::default(),
+        };
+        let order = SpatialOrder {
+            direction: Towards::LEFT_TO_RIGHT.into(),
+            items: vec!["o".into(), "w".into()],
+            ..Default::default()
+        };
+        let found = order_differences(&spaces, &order, "orders[0]").expect("differences");
+        assert_eq!(found.is_empty(), no_layers);
+        let graph = Graph {
+            orders: vec![order],
+            ..Default::default()
+        };
+        let mut cs = constraints(&[("w.x", 2100), ("w.y", 0)]);
+        graph_orders(&mut cs, &graph, &spaces, &[]).expect("the order");
+        assert_eq!(cs.solve().is_ok(), no_layers, "{no_layers}");
+    }
+}
+
+#[test]
 fn order_construction_refuses_each_malformed_direction_list_and_extent() {
     let t = tech("sky130A");
     let none = Ordered::new();

@@ -930,7 +930,8 @@ def rows_refused() -> list[tuple[str, RowsEdit, str]]:
     """Edits of the written rows that no rows give, each with words of its
     refusal: a gap, an alignment, a contact's kind, an object's role or a
     shape's source of no value, a shape's index outside ``shapes``, a name
-    or a shape that a mapping holds twice, and an empty rectangle."""
+    or a shape that a mapping holds twice, an object that stands for no
+    layer but lists one, and an empty rectangle."""
 
     def twice(field: str) -> RowsEdit:
         return lambda m: getattr(m, field).append(getattr(m, field)[0])
@@ -1017,6 +1018,12 @@ def rows_refused() -> list[tuple[str, RowsEdit, str]]:
             "space twice",
             lambda m: m.objects[0].spaces.append(m.objects[0].spaces[0]),
             "object 'row.upper''s spaces: 'm4' comes twice",
+        ),
+        (
+            "no layers but some",
+            lambda m: setattr(m.objects[0], "no_layers", True),
+            "object 'row.upper': it stands for no layer, so it lists no layers and "
+            "no spaces of its own",
         ),
         (
             "unknown source",

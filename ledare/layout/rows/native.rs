@@ -7,7 +7,14 @@
 //! rows' checks, the mirroring, the planning, the building, the stacking,
 //! the rings and the rows' taps. A passive row is one drawing of the
 //! devices' (`passives::resistors`, `passives::capacitor`), centred on the
-//! axis, which stacks among them. The rows placed give their contacts and
+//! axis, which stacks among them. A row of cells (`instances`) is the
+//! cells that its blocks' own layouts drew, side by side, centred on the
+//! axis, which stacks among them by its cells' shapes as a passive row's
+//! drawing does, outside wells, and of which no shape is the rows': its
+//! pins are its contacts, its bound stands for the layers that a cell of it
+//! doesn't leave open, its cells' shapes on the layers that they leave open
+//! are objects of their nets, and its cells' placements are what the
+//! drawing step places. The rows placed give their contacts and
 //! their pins' windows on their metal (`placed::window`), the objects that
 //! a lowering's orders name, the rows that own each shape, the edges of the
 //! implants, wells and guard rings' taps that none owns, the latch-up
@@ -28,8 +35,10 @@ use tech::{LeastRows, Tech};
 
 use crate::checking::{self, Devices, Problem};
 use crate::declarations::{
-    Capacitors, CellRow, Resistors, Taps, capacitors_repr, located, resistor_images, resistors_repr,
+    Capacitors, CellRow, Instances, Resistors, Taps, capacitors_repr, instances_repr, located,
+    resistor_images, resistors_repr,
 };
+use crate::instances::{self as cells, Children};
 use crate::planning::{self, MosRow};
 use crate::stacking::{self, Second, Setter, Stacked};
 use crate::taps::{self as row_taps, Held, Hold, Limits};
@@ -37,13 +46,14 @@ use crate::text::{Value, set_order, tuple};
 use crate::{Error, Result, building, mirroring, rings};
 
 /// A native row's declaration: transistors or taps, resistors, a
-/// capacitor, or any other item given among the rows, by the name that it
-/// has, which placement refuses (native.py's `Native`).
+/// capacitor, a row of cells, or any other item given among the rows, by
+/// the name that it has, which placement refuses (native.py's `Native`).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Native {
     Cell(CellRow),
     Resistors(Resistors),
     Capacitors(Capacitors),
+    Instances(Instances),
     Other(Value),
 }
 
@@ -55,6 +65,7 @@ impl Native {
             Native::Cell(CellRow::Transistors(t)) => Value::Str(t.name.clone()),
             Native::Resistors(r) => r.name.clone(),
             Native::Capacitors(c) => c.name.clone(),
+            Native::Instances(i) => i.name.clone(),
             Native::Other(name) => name.clone(),
         }
     }
@@ -76,6 +87,15 @@ impl Native {
         }
     }
 
+    /// Whether it stacks among the rows as one drawing, outside wells: a
+    /// passive row or a row of cells, of no transistor or tap.
+    fn drawn_whole(&self) -> bool {
+        matches!(
+            self,
+            Native::Resistors(_) | Native::Capacitors(_) | Native::Instances(_)
+        )
+    }
+
     /// Where it was written, which its refusals stand after; None for
     /// nowhere, and for an item that is no declaration.
     pub fn source(&self) -> Option<&str> {
@@ -84,6 +104,7 @@ impl Native {
             Native::Cell(CellRow::Transistors(t)) => t.source.as_deref(),
             Native::Resistors(r) => r.source.as_deref(),
             Native::Capacitors(c) => c.source.as_deref(),
+            Native::Instances(i) => i.source.as_deref(),
             Native::Other(_) => None,
         }
     }
@@ -94,6 +115,7 @@ impl Native {
             Native::Cell(row) => row.code(),
             Native::Resistors(r) => resistors_repr(r),
             Native::Capacitors(c) => capacitors_repr(c),
+            Native::Instances(i) => instances_repr(i),
             Native::Other(value) => value.repr(),
         }
     }
@@ -161,6 +183,7 @@ pub struct Frame {
 /// What the placement reads beside the declarations: the PDK's rules and
 /// the rows' figures that the layout keeps at the PDK's least; the
 /// schematic's MOSFETs, PDK resistors and PDK capacitors, by name; its
+/// instances, the cells of their blocks and the modules of those; its
 /// devices whose cuts the rows enclose as a matched device's; its matched
 /// groups that ask for the same current direction; and the nets that keep
 /// single cuts.
@@ -173,6 +196,8 @@ pub struct Given<'a> {
     pub grounds: &'a checking::Grounds,
     pub resistors: &'a BTreeMap<String, Resistor>,
     pub capacitors: &'a BTreeMap<String, Capacitor>,
+    /// What rows of cells place (`instances::Children`).
+    pub children: Children<'a>,
     pub matched: &'a BTreeSet<String>,
     pub current: &'a [Vec<String>],
     pub single: &'a [String],
@@ -295,11 +320,23 @@ impl TapDistance {
     }
 }
 
+/// A cell that a row of cells places, as the drawing step is to place it
+/// in the layout's cell (native.py's `NativePlacement`): its instance, its
+/// cell, its module's name, and its placement there.
+///
+/// Mirrored: `ledare.layout.rows.native.NativePlacement`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CellPlacement {
+    pub name: String,
+    pub cell: String,
+    pub transform: geometry::Transform,
+}
+
 /// One placed declaration (native.py's `NativeRow`): its index among the
 /// rows as declared, its name, active region, envelope, contacts left to
 /// right and rail, its own nets, how far up it moved, its frame, a passive
-/// row's clearance, its tap distance, its boxes of one net's metal and a
-/// transistor row's plan.
+/// row's clearance, its tap distance, its boxes of one net's metal, a
+/// transistor row's plan and a row of cells' placements, left to right.
 ///
 /// Mirrored: `ledare.layout.rows.native.NativeRow`.
 #[derive(Clone, Debug, PartialEq)]
@@ -317,6 +354,7 @@ pub struct Row {
     pub tap_distance: Option<TapDistance>,
     pub metal: Vec<(String, String)>,
     pub plan: Option<MosRow>,
+    pub placements: Vec<CellPlacement>,
 }
 
 /// A frame as placed beside the others (native.py's `NativeFrame`).
@@ -478,6 +516,10 @@ pub struct Placement {
     pub strips: ByName<i64>,
     pub plates: ByName<i64>,
     pub object_spaces: ByName<Vec<(String, i64)>>,
+    /// The objects that stand for no layer, their `object_layers` empty: a
+    /// row of cells' bound where every cell of it leaves every layer open,
+    /// which keeps nothing from the routing.
+    pub no_layers: BTreeSet<String>,
     pub frames: Vec<PlacedFrame>,
     pub frame_gaps: Vec<Gap>,
     pub align: Option<Align>,
@@ -1149,6 +1191,10 @@ struct Records {
     object_layers: ByName<Vec<String>>,
     anchors: ByName<String>,
     owners: ByShape<String>,
+    /// A row of cells' objects' spaces of their own, by layer.
+    object_spaces: ByName<Vec<(String, i64)>>,
+    /// The objects that stand for no layer (`Placement::no_layers`).
+    no_layers: BTreeSet<String>,
 }
 
 fn spacing_shapes(shapes: &[Shape]) -> Vec<spacing::Shape<'_>> {
@@ -1255,6 +1301,116 @@ fn passive_row(
         tap_distance: None,
         metal,
         plan: None,
+        placements: Vec::new(),
+    })
+}
+
+/// A placed row of cells, `drawn` where the rows stand, as a passive row
+/// is made of its drawing ([`passive_row`]), but owning no shape, as its
+/// cells' shapes are the instances': its cells' pins as its contacts,
+/// `<row>.<instance>.<port>`, `.<k>` after it where a port has several (k
+/// from 0 in the cell's order), each a rail where it spans its cell edge to
+/// edge (`instances::Pin::rail`) and else a terminal, its window the pin's
+/// metal; its bound the box of its cells, standing for the layers that a
+/// cell of it doesn't leave open (`instances::bound_layers`), and for none
+/// where every cell leaves every layer open (`Placement::no_layers`); and
+/// each cell's shapes on the layers that it leaves open, cuts between two
+/// of them among them (`instances::open_layers`), objects of their nets
+/// and their layers, `metal.<row>.<instance>.<k>` (k from 0 in the cell's
+/// order of those), a metal's with the space that other shapes on its
+/// layer keep from it as its own (`object_spaces`), as the wide-metal rule
+/// asks more of a wide shape. Its nets are its instances' connections'.
+fn instance_row(
+    tech: &Tech,
+    declaration: &Native,
+    drawn: &cells::Drawn,
+    offset: i64,
+    records: &mut Records,
+    frame: &str,
+    nets: BTreeSet<String>,
+) -> Result<Row> {
+    let name = declaration.name();
+    let mut contacts = Vec::new();
+    for cell in &drawn.cells {
+        for (k, pin) in cell.pins.iter().enumerate() {
+            let of_port: Vec<usize> = (0..cell.pins.len())
+                .filter(|&j| cell.pins[j].port == pin.port)
+                .collect();
+            let base = format!("{name}.{}.{}", cell.instance, pin.port);
+            let key = if of_port.len() > 1 {
+                let place = of_port
+                    .iter()
+                    .position(|&j| j == k)
+                    .expect("a pin of its port");
+                format!("{base}.{place}")
+            } else {
+                base
+            };
+            contacts.push(Contact {
+                name: key,
+                shape: pin.shape.clone(),
+                region: pin.shape.rect,
+                kind: if pin.rail { "rail" } else { "terminal" },
+                up: None,
+                matched: false,
+            });
+        }
+    }
+    for c in &contacts {
+        records.pins.insert(&c.name, c.shape.clone());
+        records.objects.insert(&c.obstacle(), c.region);
+        records.anchors.insert(&c.name, name.clone());
+        records.anchors.insert(&c.obstacle(), name.clone());
+    }
+    let bound = drawn.bbox()?;
+    let bound_name = format!("row.{name}");
+    records.objects.insert(&bound_name, bound);
+    records.anchors.insert(&bound_name, name.clone());
+    let layers = cells::bound_layers(tech, &drawn.cells);
+    if layers.is_empty() {
+        records.no_layers.insert(bound_name.clone());
+    }
+    records.object_layers.insert(&bound_name, layers);
+    let mut metal = Vec::new();
+    for cell in &drawn.cells {
+        for (k, open) in cell.open.iter().enumerate() {
+            let s = &open.shape;
+            let lot = format!("metal.{name}.{}.{k}", cell.instance);
+            records.objects.insert(&lot, s.rect);
+            records.anchors.insert(&lot, name.clone());
+            records.object_layers.insert(&lot, vec![s.layer.clone()]);
+            if tech.is_metal(&s.layer) {
+                records
+                    .object_spaces
+                    .insert(&lot, vec![(s.layer.clone(), open.space)]);
+            }
+            metal.push((lot, s.net.clone()));
+        }
+    }
+    contacts.sort_by(|a, b| (a.shape.rect.cx(), &a.name).cmp(&(b.shape.rect.cx(), &b.name)));
+    Ok(Row {
+        declaration: declaration.clone(),
+        name: name.clone(),
+        active: bound,
+        envelope: bound,
+        contacts,
+        rail: None,
+        nets,
+        offset,
+        frame: frame.to_string(),
+        clearance: 0,
+        tap_distance: None,
+        metal,
+        plan: None,
+        placements: drawn
+            .cells
+            .iter()
+            .map(|c| CellPlacement {
+                name: c.instance.clone(),
+                cell: c.cell.clone(),
+                transform: c.transform,
+            })
+            .collect(),
     })
 }
 
@@ -1776,8 +1932,8 @@ fn place_frame(
     for row in rows {
         if matches!(row, Native::Other(_)) {
             return refused(format!(
-                "{what} accepts only named row(...), tap(...), resistors(...) and \
-                 capacitors(...) declarations"
+                "{what} accepts only named row(...), tap(...), resistors(...), capacitors(...) \
+                 and instances(...) declarations"
             ));
         }
         let name = row.name();
@@ -1825,16 +1981,22 @@ fn place_frame(
             twice.join(", ")
         ));
     }
+    placed_once(rows, what)?;
+    ringless(rows)?;
+    // The rows that stack as one drawing each, outside wells, which end a
+    // run of rows of transistors and taps in a well: passive rows and rows
+    // of cells.
+    let whole: Vec<&Native> = rows.iter().filter(|r| r.drawn_whole()).collect();
     let mut breaks: BTreeSet<usize> = BTreeSet::new();
     let mut seen = 0;
     for row in rows {
-        if row.passives().is_none() {
+        if !row.drawn_whole() {
             seen += 1;
         } else if 0 < seen && seen < cells.len() {
             breaks.insert(seen);
         }
     }
-    if !cells.is_empty() || passive.is_empty() {
+    if !cells.is_empty() || whole.is_empty() {
         let owned_cells: Vec<CellRow> = cells.iter().map(|c| (*c).clone()).collect();
         let problems =
             checking::native_problems(&owned_cells, given.devices, given.grounds, &breaks);
@@ -2032,6 +2194,14 @@ fn place_frame(
             _ => {}
         }
     }
+    // Each row of cells, top to bottom, in its own coordinates.
+    let mut instance_rows: Vec<(String, cells::Drawn)> = Vec::new();
+    for r in rows {
+        if let Native::Instances(declaration) = r {
+            let drawn = cells::drawn(tech, given.least, &given.children, declaration)?;
+            instance_rows.push((r.name(), drawn));
+        }
+    }
     let mut cell_rows = built_cells.into_iter();
     let mut built: Vec<Stacked> = Vec::with_capacity(rows.len());
     for r in rows.iter().rev() {
@@ -2043,6 +2213,14 @@ fn place_frame(
                 .map(|(_, d)| d.clone())
                 .expect("a passive row's drawing");
             built.push(Stacked::Drawing(drawing));
+        } else if let Native::Instances(_) = r {
+            let name = r.name();
+            let drawn = instance_rows
+                .iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, d)| d.drawing())
+                .expect("a row of cells as placed");
+            built.push(Stacked::Drawing(drawn));
         } else {
             built.push(Stacked::Row(cell_rows.next().expect("a row as built")));
         }
@@ -2092,6 +2270,23 @@ fn place_frame(
         .zip(offsets.iter().rev())
     {
         let name = declaration.name();
+        if let Native::Instances(declared) = declaration {
+            let drawn = instance_rows
+                .iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, d)| d.moved(0, offset))
+                .expect("a row of cells as placed");
+            native.push(instance_row(
+                tech,
+                declaration,
+                &drawn,
+                offset,
+                &mut records,
+                frame,
+                instance_nets(given, declared),
+            )?);
+            continue;
+        }
         let drawn = match drawn {
             Stacked::Drawing(d) => {
                 native.push(passive_row(
@@ -2198,6 +2393,7 @@ fn place_frame(
                 .iter()
                 .find(|(n, _)| *n == name)
                 .map(|(_, p)| p.clone()),
+            placements: Vec::new(),
         });
     }
     let rings = placed_rings(given, &cells, &placed_cells, &columns, &mut records.owners)?;
@@ -2254,10 +2450,13 @@ fn place_frame(
         second_rows.push((low, high));
     }
     let implants = stacking::edged(tech, &placed, &ring_columns, &seconds)?;
+    // The rows' shapes, bottom up: a row of cells' none, its cells' shapes
+    // being the instances' that the drawing step places.
     let mut shapes: Vec<Shape> = Vec::new();
-    for r in &placed {
+    for (r, declaration) in placed.iter().zip(rows.iter().rev()) {
         match r {
             Stacked::Row(r) => shapes.extend(r.shapes.iter().cloned()),
+            Stacked::Drawing(_) if matches!(declaration, Native::Instances(_)) => {}
             Stacked::Drawing(d) => shapes.extend(d.shapes.iter().cloned()),
         }
     }
@@ -2344,6 +2543,7 @@ fn place_frame(
     for (n, by) in spaces {
         object_spaces.insert(&format!("row.{n}"), by);
     }
+    object_spaces.update(&records.object_spaces);
     Ok(Placement {
         rows: native,
         shapes,
@@ -2362,6 +2562,7 @@ fn place_frame(
         strips,
         plates,
         object_spaces,
+        no_layers: records.no_layers,
         frames: Vec::new(),
         frame_gaps: Vec::new(),
         align: None,
@@ -2370,6 +2571,85 @@ fn place_frame(
         edges,
         stepped,
     })
+}
+
+/// Refuse an instance that two of `rows`, rows of cells, place: an
+/// instance is one cell, placed once, as a device is drawn once.
+fn placed_once(rows: &[Native], what: &str) -> Placing<()> {
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    let mut twice: BTreeSet<String> = BTreeSet::new();
+    for row in rows {
+        let Native::Instances(declared) = row else {
+            continue;
+        };
+        let names: BTreeSet<String> = declared.names().into_iter().collect();
+        for name in names {
+            if !seen.insert(name.clone()) {
+                twice.insert(name);
+            }
+        }
+    }
+    if twice.is_empty() {
+        return Ok(());
+    }
+    let twice: Vec<String> = twice.into_iter().collect();
+    refused(format!(
+        "{what} places {} in two rows of cells; an instance is placed once",
+        twice.join(", ")
+    ))
+}
+
+/// Refuse a passive row or a row of cells of `rows` that stands between a
+/// guard ring's two tap rows, as the rows are declared, after its source
+/// and its code: a ring surrounds rows of transistors and taps alone
+/// (decisions/rows.md, under "What a ring surrounds"), and an outer ring
+/// around a ring surrounds that ring alone, so that one between the outer
+/// ring's tap and the inner's stands in the outer ring. The rows' checks
+/// (`checking::native_problems`) see the rows of transistors and taps
+/// alone, in which such a row stands nowhere.
+fn ringless(rows: &[Native]) -> Placing<()> {
+    // Each ring by its name, and the first and the last of its tap rows.
+    let mut spans: Vec<(&str, usize, usize)> = Vec::new();
+    for (k, row) in rows.iter().enumerate() {
+        if let Native::Cell(CellRow::Taps(t)) = row
+            && !t.ring.is_empty()
+        {
+            match spans.iter_mut().find(|(n, _, _)| *n == t.ring) {
+                Some(span) => span.2 = k,
+                None => spans.push((&t.ring, k, k)),
+            }
+        }
+    }
+    for (k, row) in rows.iter().enumerate() {
+        if !row.drawn_whole() {
+            continue;
+        }
+        if let Some((ring, _, _)) = spans
+            .iter()
+            .find(|(_, top, bottom)| *top < k && k < *bottom)
+        {
+            return refused(located(
+                &row.source().map(str::to_string),
+                &format!(
+                    "{}: it stands in ring {}, between its tap rows, and a ring surrounds rows \
+                     of transistors and taps alone: put it outside the ring",
+                    row.code(),
+                    repr(ring)
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The nets of a row of cells' instances' connections, sorted.
+fn instance_nets(given: &Given<'_>, declared: &Instances) -> BTreeSet<String> {
+    declared
+        .names()
+        .iter()
+        .filter_map(|n| given.children.instances.get(n))
+        .flat_map(|i| i.connections.iter().map(|c| c.net.clone()))
+        .collect()
 }
 
 /// Python's own error of the planning's, or its `RowsError`.
@@ -2448,6 +2728,19 @@ fn frames_placed(
         .collect();
     if let Some(first) = twice.iter().next() {
         return refused(format!("place_frames repeats frame name {}", repr(first)));
+    }
+    // The frames' facing, here and in a lowering that places them again,
+    // reads the rows' shapes, of which a row of cells has none.
+    if let Some(f) = frames
+        .iter()
+        .find(|f| f.rows.iter().any(|r| matches!(r, Native::Instances(_))))
+    {
+        return refused(format!(
+            "place_frames: frame {} holds a row of cells, which frames side by side don't \
+             place yet, as how near they stand reads the rows' shapes, of which the cells' are \
+             none: place a row of cells in one frame's rows (place_rows)",
+            repr(&f.name)
+        ));
     }
     unique_rows(&frames)?;
     let stated: Vec<StatedGap> = if gaps.is_empty() {
@@ -2863,6 +3156,14 @@ fn shifted(native: &Placement, dx: i64, dy: i64) -> Placement {
             rail: r.rail.as_ref().map(|c| contact(c, dx, dy)),
             offset: r.offset + dy,
             tap_distance: r.tap_distance.as_ref().map(|t| t.moved(dx, dy)),
+            placements: r
+                .placements
+                .iter()
+                .map(|p| CellPlacement {
+                    transform: p.transform.moved(dx, dy),
+                    ..p.clone()
+                })
+                .collect(),
             ..r.clone()
         })
         .collect();
@@ -2906,9 +3207,11 @@ fn merged(
     let mut strips = ByName::default();
     let mut plates = ByName::default();
     let mut object_spaces = ByName::default();
+    let mut no_layers = BTreeSet::new();
     let mut edges = ByShape::default();
     let mut dummies = Vec::new();
     for native in &placed {
+        no_layers.extend(native.no_layers.iter().cloned());
         for (device, count) in &native.fingers.entries {
             let had = fingers.get(device).copied().unwrap_or(0);
             fingers.insert(device, had + count);
@@ -2998,6 +3301,7 @@ fn merged(
         strips,
         plates,
         object_spaces,
+        no_layers,
         frames: placed_frames,
         frame_gaps: gaps,
         align: Some(align),
