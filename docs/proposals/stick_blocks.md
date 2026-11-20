@@ -140,34 +140,34 @@ against their blocks.
    of 2026-11-19).** The voltage divider's authored variants
    (`voltage_divider_authored`, `voltage_divider_units2_2_authored`) drew with
    Python, beside the pictures, from one `layout_py` that a parameter switched
-   (`routing: AUTHORED`), as the double tail's (`double_tail_authored`) did. Their constructions stay, as the authored routing API's
-   examples, and as the escape hatch where Stick can't say what a block needs:
-   in the user's words, they "demonstrate the authored API… the Stick format is
-   not always going to be sufficiently powerful and then it's good to have an
-   escape hatch". So Decided 7 holds block by block: a block's layout is its
-   diagram or Python, never both, and a variant draws with its block's layout.
-   At the voltage divider's and the double tail's ports, each authored
-   construction becomes a block of its own over the same schematic, spec and
-   parameters' message (decisions.md, "A block at other sizes, or for another
-   use, is a variant of it; another block only where its measurements or layout
-   differ"), whose layout is a procedural layout, its construction as a Starlark
-   script ([procedural_layouts.md](procedural_layouts.md), steps 5b and 6b), and
-   the block itself draws from its diagram; the `routing` parameter goes, and
-   the authored variants with it. Whichever of the two proposals' ports reaches
-   the block first splits it, and neither splits it again nor keeps the
-   construction on `layout_py`, Python's alone: its Python is the block's test
-   code, which a parity test holds the script's graph to until
-   procedural_layouts.md's step 8 deletes `Design` (its user's decision 14). The
-   build needs no change for it: a block's `layout` beside `layout_py` fails at
-   analysis today, which this keeps. *Rejected:* a variant that draws with its
-   own layout, Python beside its block's diagram (two layouts behind one block's
-   name, which the macros refuse and Decided 7 rules out); the authored
-   constructions removed with the pictures (the API would lose its examples, and
-   a block that Stick can't say its escape). Done for the voltage divider:
-   `voltage_divider_procedural` and its variant
-   `voltage_divider_units2_2_procedural`, named for procedural_layouts.md's
-   kind, the divider's schematic, spec, parameters' message and files named in
-   their BUILD, and `routing` gone; their layout
+   (`routing: AUTHORED`), as the double tail's (`double_tail_authored`) did.
+   Their constructions stay, as the authored routing API's examples, and as the
+   escape hatch where Stick can't say what a block needs: in the user's words,
+   they "demonstrate the authored API… the Stick format is not always going to
+   be sufficiently powerful and then it's good to have an escape hatch". So
+   Decided 7 holds block by block: a block's layout is its diagram or Python,
+   never both, and a variant draws with its block's layout. At the voltage
+   divider's and the double tail's ports, each authored construction becomes a
+   block of its own over the same schematic, spec and parameters' message
+   (decisions.md, "A block at other sizes, or for another use, is a variant of
+   it; another block only where its measurements or layout differ"), whose
+   layout is a procedural layout, its construction as a Starlark script
+   ([procedural_layouts.md](procedural_layouts.md), steps 5b and 6b), and the
+   block itself draws from its diagram; the `routing` parameter goes, and the
+   authored variants with it. Whichever of the two proposals' ports reaches the
+   block first splits it, and neither splits it again nor keeps the construction
+   on `layout_py`, Python's alone: its Python is the block's test code, which a
+   parity test holds the script's graph to until procedural_layouts.md's step 8
+   deletes `Design` (its user's decision 14). The build needs no change for it:
+   a block's `layout` beside `layout_py` fails at analysis today, which this
+   keeps. *Rejected:* a variant that draws with its own layout, Python beside
+   its block's diagram (two layouts behind one block's name, which the macros
+   refuse and Decided 7 rules out); the authored constructions removed with the
+   pictures (the API would lose its examples, and a block that Stick can't say
+   its escape). Done for the voltage divider: `voltage_divider_procedural` and
+   its variant `voltage_divider_units2_2_procedural`, named for
+   procedural_layouts.md's kind, the divider's schematic, spec, parameters'
+   message and files named in their BUILD, and `routing` gone; their layout
    `voltage_divider_procedural_layout.star` since procedural_layouts.md's step
    5b, the authored construction test code. Done for the double tail:
    `double_tail_procedural`, the double tail's schematic, spec, parameters'
@@ -321,12 +321,12 @@ against their blocks.
    4. the Miller OTA, whose sky130A picture has two frames where gf180mcuD's has
       three: its diagram serves both by frames per variant, a frame's `when`
       (decisions/authored_routing.md, "A frame takes `when`, as an entry does,
-      ..."), which its port's first MR builds;
+      ..."), which its port's first MR builds, and the second ports it;
    5. the seven without a diagram (current_mirror, double_tail, inverter, ota,
-      power_switch, preamp, resistor_preamp); the double tail's authored
-      variant is a block of its own already, `double_tail_procedural`, drawn
-      from its procedural layout ([procedural_layouts.md](procedural_layouts.md),
-      step 6b; Decided, 8), which this port leaves alone.
+      power_switch, preamp, resistor_preamp); the double tail's authored variant
+      is a block of its own already, `double_tail_procedural`, drawn from its
+      procedural layout ([procedural_layouts.md](procedural_layouts.md), step
+      6b; Decided, 8), which this port leaves alone.
 
    - Built: the buck stage, `blocks/buck_stage/buck_stage.stk`, moved from
      `framework_tests/stick/`, as the block's `layout`, its layout module and
@@ -492,6 +492,35 @@ against their blocks.
      Python's, `stick_pictures_test` pins that landing as gf180mcuD's, and
      `_STICK_FAILURES` is empty.
 
+   - Built, the Miller OTA, its second MR: `blocks/miller_ota/miller_ota.stk`,
+     moved from `framework_tests/stick/`, as the block's `layout`, its layout
+     module and `picture_explain` gone, and its parameters' single cuts, which
+     the diagram states. Its cell is 0.5 % larger on gf180mcuD and 4.6 % smaller
+     on sky130A; its checks and its spec pass with the same shortfalls and
+     ratings, gf180mcuD's DMF.5 end pads leaving 38 landings without a pad where
+     the picture left 26, and its MR gives the tables. Beside its pictures,
+     sky130A's diagram straps vss to RZ's tap on m2 where the picture ran m4,
+     and states `same_metal(["M3", "M4"], coverage = "equal")`, which the
+     picture's drawing held without a statement, and in both cores a `mirror_x`
+     over each outer track of the inputs' crossing alone, which the picture's
+     drawing held too: without them the inputs' couplings to `out` on sky130A
+     were 94 % of the tolerance apart and to `vss` on gf180mcuD 90 %, with them
+     11.6 % and 38.9 % (the picture's 12.5 % and 59 %; the block's README, "The
+     stick diagram"). A sweep of the input pair's or the bias devices' sizes
+     doesn't draw from the diagram, which writes the inputs' columns within the
+     tail row's ends: of the size variants, its pictures drew 11 of 24 and the
+     diagram draws gf180mcuD's three driver ones (the user's decision of
+     2026-11-20), a follow-up of Stick's (done/stick.md, "Open questions", "A
+     column between two bands' ends, whose order the rows' placement decides").
+     Its layout test reads the cells that its actions drew and draws the diagram
+     at other parameters; `miller_ota_stick_test` holds the counterparts of its
+     pictures' test (its frames per PDK, `clear` refused at its place by the
+     front end and in the drawn cell by `finish`, labels renamed drawing the
+     same cell), `stick_diagrams_test` its unpaired points, and
+     `derived_gaps_test` draws it from its diagram; it left the comparisons with
+     its Python, and the normal form's test took the StrongARM's and the folded
+     cascode's pictures for the four cases that used its pictures.
+
 6. **Reports in the diagram's names,** after lowering.md's step 6: each open
    choice's value, and the conflicts, by the diagram's labels and places.
 
@@ -604,9 +633,9 @@ against their blocks.
 
 7. **The pictures removed:** the `pictures/` package and renaming.py but
    `fingerprints`, which the double tail's procedural test uses
-   (`//framework_tests:double_tail_procedural_test`), the edit tool,
-   the pictures' fixtures and goldens, the framework tests that pin what
-   pictures mean, pictures.md, the "Routing pictures" section of
+   (`//framework_tests:double_tail_procedural_test`), the edit tool, the
+   pictures' fixtures and goldens, the framework tests that pin what pictures
+   mean, pictures.md, the "Routing pictures" section of
    decisions/authored_routing.md (what still holds moves to "Stick diagrams"),
    and CLAUDE.md's "Editing a routing picture" and its row. routing_pictures.md
    moves to `done/` with its final status. concepts.md and decisions.md name

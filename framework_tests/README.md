@@ -35,9 +35,9 @@ What belongs here, for any block:
   sides, and at the block's switches on sky130A, each drawn through
   `ScriptLayout` (`double_tail_procedural_variants_check_test_<pdk>`); and that
   the lowering draws its host's graph the same whatever its objects are called
-  (`double_tail_procedural_test`). A block's own golden pins
-  its parameters only. See "The picture layouts' size variants are Ledare's
-  tests, of three changes" in
+  (`double_tail_procedural_test`). A block's own golden pins its parameters
+  only. See "The picture layouts' size variants are Ledare's tests, of three
+  changes" in
   [decisions/layout_library.md](../docs/decisions/layout_library.md);
 - the tools run on a real block, as `sweep_inverter_test` sweeps the inverter,
   and `sweep_buffer_test` the buffer from the arguments that its target writes,
@@ -93,9 +93,10 @@ What belongs here, for any block:
   what it draws, `current_dac_stick_test` the current DAC's rows kept clear, its
   vss widths and its derived gaps' symmetry, `power_switch_stick_test` the power
   switch's widths, a width of the graph and arrays of cuts where its wide wires
-  meet, and that names don't move what it draws, and `ota_stick_test` the OTA's
-  rows and pins, an input's stub refused without its image and its rows kept
-  clear;
+  meet, and that names don't move what it draws, `ota_stick_test` the OTA's rows
+  and pins, an input's stub refused without its image and its rows kept clear,
+  and `miller_ota_stick_test` the Miller OTA's frames per PDK, its rows kept
+  clear and that names don't move what it draws;
 - what a check's rule writes of a real block that no fixture of Ledare's is
   like: `buffer_children_arguments_test`, the children test's arguments of a
   parent whose children state lifetimes, which its `cooler` reads.

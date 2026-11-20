@@ -6,13 +6,14 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//blocks:butted_taps.bzl", "unbutted")
 load("//blocks:source_taps.bzl", "far_sources")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
-load("//ledare:ledare.bzl", "ledare_block", "picture_explain", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
 package(default_visibility = ["//blocks:users"])
 
-# The routing parameters state why these single cuts remain; the BUILD
-# pins each guideline item and count for sign-off review.
+# The single cuts that the stick diagram states (`single_cuts`), each with
+# why it remains, which the sign-off table gives; the BUILD pins each
+# guideline item and count for sign-off review.
 _REDUNDANT_CUT_DECLINES = {
     "gf180mcuD": {
         "inn: via1": {
@@ -58,7 +59,7 @@ _REDUNDANT_CUT_DECLINES = {
         # Among the 8, y's via down from the load line into RZ and the
         # driver's gate landing each join their own m1 by one cut: the
         # lowering's proof holds y's m1 run into RZ apart from the gate's
-        # metal, which the picture joins to it through m2 alone
+        # metal, which the diagram joins to it through m2 alone
         # (decisions/authored_routing.md, "The lowering fills the gap between
         # two shapes of one net ..."), and the statement, which names the
         # net, keeps both at one cut.
@@ -125,7 +126,7 @@ py_proto_library(
 
 _CENTROID = "interdigitated in one mirrored row, two places per member (M1 M2 | M1 M2, M3 M4 | M3 M4), whose centroids are apart along it, 0.27 to 0.29 of the group's extent; four places per member, as ABBA BAAB, would put them together, which the block doesn't try, as every post-layout measurement of README.md is of these rows"
 
-_COUPLING = "the pair's drains, x and y, have no mirror image, and the pictures collect them on a track each in the channel below the pair, x's between y's and tail's, so x couples more to tail than y (0.277 against 0.241 fF per finger on sky130A, 0.371 against 0.320 fF on gf180mcuD, with the rows' dummies)"
+_COUPLING = "the pair's drains, x and y, have no mirror image, and the diagram collects them on a track each in the channel below the pair, x's between y's and tail's, so x couples more to tail than y (0.470 against 0.390 fF per finger on sky130A, 0.538 against 0.459 fF on gf180mcuD, with the rows' dummies, measured on the stick diagram's layout, 2026-11-20)"
 
 # The inverting input's excursion in the slewing activity, held to Ledare's
 # rough estimate of |V_GB| on sky130A, which its ranges give no figure of
@@ -159,7 +160,7 @@ _UNBUTTED = {
 # row than the rows would stack one, which the source's distance to its
 # taps finds on gf180mcuD (GF180MCU's 14.3.4 item 3), and what stands
 # between (blocks/source_taps.bzl).
-_PAIR_TRACKS = "its input pair's row turns its sources and drains down to the well tap row below it, and the tracks of its drains, x's and y's, and of its sources, tail's, which the picture draws between them, stand in the gap, which the lowering widens for them; the tap row above, top, stands beyond the tail's row"
+_PAIR_TRACKS = "its input pair's row turns its sources and drains down to the well tap row below it, and the tracks of its drains, x's and y's, and of its sources, tail's, which the diagram writes between them, stand in the gap, which the lowering widens for them; the tap row above, top, stands beyond the tail's row"
 
 _FAR_SOURCES = {
     "M1": _PAIR_TRACKS,
@@ -209,9 +210,7 @@ ledare_block(
             "why": _INN,
         }}},
     },
-    layout_deps = ["//ledare/layout/routing/pictures"],
-    layout_py = "miller_ota_layout:miller_ota_layout",
-    layout_py_srcs = ["miller_ota_layout.py"],
+    layout = "miller_ota.stk",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.miller_ota.MillerOtaParameters",
     # What the SAR ADC states about the switched-capacitor stage in front
@@ -302,39 +301,65 @@ rust_test(
     ],
 )
 
-# What each element of the routing pictures expands to, for reading them:
-# `bazel run //blocks/miller_ota:miller_ota_picture_explain`.
-picture_explain(
-    name = "miller_ota_picture_explain",
-    layout_py = "miller_ota_layout:miller_ota_layout",
-    parameters = ":miller_ota_parameters",
+# The diagram, which Ledare's tests in framework_tests take as a specimen:
+# the stick harness draws it, and pins the points that its symmetry
+# statements leave without an image (framework_tests/README.md).
+filegroup(
+    name = "miller_ota_diagram",
+    srcs = ["miller_ota.stk"],
+    visibility = ["//framework_tests:__pkg__"],
 )
 
-# The pictures' kept form, their pins and the edges that they reach, the
-# gaps between the frames that the parameters state, the bottom rails level,
-# what the pictures refuse (stage_gap on sky130A) and other sizes that they
-# draw. The tests of Ledare on the pictures are
-# //framework_tests:miller_ota_picture_test.
+# The cells that its layout actions drew from its diagram: their pins and
+# the edges that they reach, and the supplies' and out's wires as wide as
+# stated; and its diagram drawn in the test's process at other parameters,
+# as a tool draws it (ledare/layout/stick/diagram.py, `DiagramLayout`):
+# the gaps between the frames that the parameters state, the bottom rails
+# level, the rails as tall as stated, what the diagram refuses (stage_gap
+# on sky130A) and other sizes that it draws (miller_ota_layout_test.py).
+# The tests of Ledare on the diagram are
+# //framework_tests:miller_ota_stick_test.
 py_test(
     name = "miller_ota_layout_test",
-    # It draws the layout 15 times, 9 of them on gf180mcuD, in 130 to 194 s
-    # at a low load, and it timed out at medium's 300 s in a `bazel test
-    # //...` that started at a load average of 30 (2026-11-01). See
-    # decisions/netlists_and_simulation.md, "A test's size is the least
-    # whose timeout ...".
-    size = "large",
+    # Medium: its eleven draws in its process took 60 s at a low load
+    # (2026-11-20), which a loaded machine's slower draws could take past
+    # small's 60 s. See decisions/netlists_and_simulation.md, "A test's size
+    # is the least whose timeout ...".
+    size = "medium",
     srcs = ["miller_ota_layout_test.py"],
+    args = [
+        "--cells=%s=$(rlocationpath :miller_ota_%s_cells.binpb)" % (pdk, pdk)
+        for pdk in _PARAMETERS_FILES
+    ] + [
+        "--diagram=$(rlocationpath miller_ota.stk)",
+        "--descriptors=$(rlocationpath :miller_ota_parameters_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = [
+        ":miller_ota_%s_cells.binpb" % pdk
+        for pdk in _PARAMETERS_FILES
+    ] + [
+        "miller_ota.stk",
+        ":miller_ota_parameters_descriptors",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
     deps = [
         ":miller_ota",
         ":miller_ota_parameters",
         ":miller_ota_py_pb2",
         "//ledare:units",
         "//ledare/layout",
-        "//ledare/layout/routing/pictures",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
-        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -345,21 +370,10 @@ py_binary(
     name = "sky130_passive_sweep",
     testonly = True,
     srcs = ["sky130_passive_sweep.py"],
-    args = [
-        "--block=//blocks/miller_ota:miller_ota",
-        "--generator=blocks.miller_ota.miller_ota:miller_ota",
-        "--spec=ledare.spec.data_spec:$(rlocationpath :miller_ota_data_spec)",
-        "--layout=blocks.miller_ota.miller_ota_layout:miller_ota_layout",
-        "--magic=$(rlocationpath //tools/magic)",
-        "--netgen=$(rlocationpath //tools/netgen)",
-        "--klayout=$(rlocationpath //tools/klayout:strmrun)",
-    ],
-    data = [
-        ":miller_ota_data_spec",
-        "//tools/klayout:strmrun",
-        "//tools/magic",
-        "//tools/netgen",
-    ],
+    # The block's own sweep's arguments, its layout's reference among them,
+    # which draws its diagram (ledare/layout/references.py), and its tools.
+    args = ["@$(rlocationpath :miller_ota_sweep_arguments)"],
+    data = [":miller_ota_sweep_arguments"],
     deps = [
         ":miller_ota",
         ":miller_ota_measurement_types",

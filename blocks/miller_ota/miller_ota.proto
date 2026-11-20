@@ -53,8 +53,8 @@ message MillerOtaParameters {
   // on out, from the inputs' wiring (README.md, "Layout").
   ledare.Length compensation_gap = 22;
   // How wide the layout draws vdd's and vss's wires from m2 up, and out's
-  // on m2 and m3 (OUT_LAYERS), which carry the second stage's current
-  // (width(...) in its pictures): the supplies' and out's straps, the lanes
+  // on m2 and m3, which carry the second stage's current (`width(...)` in
+  // its stick diagram): the supplies' and out's straps, the lanes
   // and runs that join the frames' supplies, and the tracks that collect
   // the second stage's drains. out's run onto CC's bottom plate, on the
   // metal above it, keeps its least. Unset, each layer's least width; set,
@@ -63,14 +63,15 @@ message MillerOtaParameters {
   // How tall the layout draws the tap rows' m1 rails, which the rows'
   // sources strap to and the supplies' straps land on (place_frames's
   // rail_widths), but those that carry no current, which stay at the least
-  // (UNLOADED in miller_ota_layout.py: gf180mcuD's middle well tap of the
-  // second stage). Unset, the least that holds a via's pad; set, more than
-  // 0.
+  // (gf180mcuD's middle well tap of the second stage, `well_mid`, which its
+  // stick diagram writes without a width). Unset, the least that holds a
+  // via's pad; set, more than 0.
   ledare.Length rail_width = 24;
 
-  // The nets whose connections keep one cut where the layout would draw
-  // two, with why, which the layout generator states before it draws
-  // (ledare.SingleCuts): each variant states what it needs.
+  // Unset: the block draws from its stick diagram, which states its single
+  // cuts, and its layout's actions refuse parameters that state any
+  // (decisions/authored_routing.md, "A stick diagram states cuts in the
+  // forms of today's statements, ...").
   repeated ledare.SingleCuts single_cuts = 25 [(ledare.variant) = true];
 }
 

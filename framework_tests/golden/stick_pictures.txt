@@ -243,13 +243,6 @@ folded_cascode on gf180mcuD: its two cuts
   picture: states two_cuts along y at via of x m2-m3 1 via from ncas.x.sd.{30-31}
   picture: states two_cuts along y at via of x m2-m3 1 via from pcas.x.sd.{28,31}
 
-miller_ota on gf180mcuD: vss's strap to the next frame's rail lands on ground too
-  diagram: net via of vss m1-m2 by ground.rail
-
-miller_ota on sky130A: vss's strap to the next frame's rail lands on ground too
-  picture: net via of vss m1-m2 m2-m3 m3-m4 by ground.rail
-  diagram: net via of vss m1-m2 m2-m3 m3-m4 by ground.rail ×2
-
 strongarm on gf180mcuD: clk's column lands between the middle two of the PMOS row's gates
   picture: net clk exports clk on m3 at top, its run 1 via from pmos.clk.gate.{1-2}
   picture: net via of clk m2-m3 1 via from pmos.clk.gate.{1-2}

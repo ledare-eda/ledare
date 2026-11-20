@@ -41,36 +41,35 @@ both fixes (a layout for the child, or none for the parent), for one without. A
 layout's routing pictures are in its layout's file. A block that keeps another
 layout, its circuit drawn another way, keeps it as a technique that its layout's
 parameters choose, an enum (the StrongARM's `output_crossing`), which a sweep
-can vary, and checks it as a
-`ledare_variant` that chooses it, whose whole suite runs, as "A block at other
-sizes, or for another use, is a variant of it; ..." (schematics.md) takes a
-layout that the block's layout generator draws. A layout of another kind than
-the block's, a procedural layout beside its pictures, is a block of its own over
-the same schematic, spec and parameters' message, as a block's layout is one
-kind (the double tail's and the voltage divider's, "The double tail's procedural
-layout is a block of its own, ..."). Its layout generator is one,
-`<block>_layout.py`, which holds the pictures of each technique, as they belong
-to the layout that draws them; a construction in Python long enough to read
-better apart is in a file of its own, `<block>_<name>_layout.py`, which the
-layout imports and which imports nothing of the layout's, as the layout gives it
-what it places. A
-variant may leave its spec's Monte Carlo and gradients unsimulated, which marks
-it unfinished (specs.md, "A target may leave its spec's tests of Monte Carlo
-samples ..."), and state its own schedule (`simulations`). The tests are a file
-per layout file, the alternative's beside the default's where they are written
-against them, as the StrongARM's are. The tests of Ledare on a block's pictures
-are in `framework_tests` (below), where each layout file with pictures has its
-own `assert_edits_keep_routing` call, as the check asks that every picture of
-one module be used (pictures.md, "Reading and editing"). A variant of its
-parameters that the block qualifies is a `ledare_block` with `parameters` that
-runs the whole spec, as the current mirror's are, and a sweep explores the rest.
-Another module needs a reason that these files can't meet. A layout that a
-better one replaces goes, with its comparisons: git keeps them. The blocks are
-examples of the API as well as its tests, and a new block copies their shape.
-*Rejected:* a picture module beside the layout, which splits one layout over two
-files and belongs to no layout; layout cases and check tests of a block's own,
-which a variant with the spec replaces; another layout that a block keeps
-checked by tests of its own, `layout_golden_test` given its generator,
+can vary, and checks it as a `ledare_variant` that chooses it, whose whole suite
+runs, as "A block at other sizes, or for another use, is a variant of it; ..."
+(schematics.md) takes a layout that the block's layout generator draws. A layout
+of another kind than the block's, a procedural layout beside its pictures, is a
+block of its own over the same schematic, spec and parameters' message, as a
+block's layout is one kind (the double tail's and the voltage divider's, "The
+double tail's procedural layout is a block of its own, ..."). Its layout
+generator is one, `<block>_layout.py`, which holds the pictures of each
+technique, as they belong to the layout that draws them; a construction in
+Python long enough to read better apart is in a file of its own,
+`<block>_<name>_layout.py`, which the layout imports and which imports nothing
+of the layout's, as the layout gives it what it places. A variant may leave its
+spec's Monte Carlo and gradients unsimulated, which marks it unfinished
+(specs.md, "A target may leave its spec's tests of Monte Carlo samples ..."),
+and state its own schedule (`simulations`). The tests are a file per layout
+file, the alternative's beside the default's where they are written against
+them, as the StrongARM's are. The tests of Ledare on a block's pictures are in
+`framework_tests` (below), where each layout file with pictures has its own
+`assert_edits_keep_routing` call, as the check asks that every picture of one
+module be used (pictures.md, "Reading and editing"). A variant of its parameters
+that the block qualifies is a `ledare_block` with `parameters` that runs the
+whole spec, as the current mirror's are, and a sweep explores the rest. Another
+module needs a reason that these files can't meet. A layout that a better one
+replaces goes, with its comparisons: git keeps them. The blocks are examples of
+the API as well as its tests, and a new block copies their shape. *Rejected:* a
+picture module beside the layout, which splits one layout over two files and
+belongs to no layout; layout cases and check tests of a block's own, which a
+variant with the spec replaces; another layout that a block keeps checked by
+tests of its own, `layout_golden_test` given its generator,
 `layout_matching_test`, DRC and LVS tests in the block's package and, in !311,
 `layout_signoff_test`, as it was (each check was added one at a time, so the
 sign-off checks' was missing until !311, each drew the layout again, four times,
@@ -82,13 +81,13 @@ still, it's strange to introduce alternative APIs for them"); a `ledare_block`
 of its own for each (a layout generator of its own, the use's requirements
 written again, and a technique that no sweep of the block can choose), of a
 layout that the block's layout generator draws; a layout generator per
-alternative, named by a variant (a variant runs its block's layout
-generator, which is what keeps it the block's); keeping a replaced layout to
-compare against; requiring a layout, as !171 did of a variant's block (work
-before layout is useful); a parent with a layout that draws a child without one
-itself, or leaves the error to its matching test (the cell would be one that no
-test of the child's draws, and the matching test's "place it as a child's target
-draws it" points at another fix).
+alternative, named by a variant (a variant runs its block's layout generator,
+which is what keeps it the block's); keeping a replaced layout to compare
+against; requiring a layout, as !171 did of a variant's block (work before
+layout is useful); a parent with a layout that draws a child without one itself,
+or leaves the error to its matching test (the cell would be one that no test of
+the child's draws, and the matching test's "place it as a child's target draws
+it" points at another fix).
 
 **A block's default layout is a routing picture wherever pictures can draw it;
 authored routing is a complement, kept as examples, and a procedural layout the
@@ -104,9 +103,9 @@ examples, each a procedural layout since its port, a block of its own beside the
 block that its pictures draw (proposals/procedural_layouts.md, steps 5 and 6):
 the double tail's, for complex routes that depend on the parameters,
 `double_tail_procedural` (step 6b), and the voltage divider's, small, on the
-terminals of a row of resistors, `voltage_divider_procedural` (step 5b). A
-block that pictures can't draw yet keeps the layout that it has; once they can,
-a picture becomes its default. As diagrams replace the pictures, the complement
+terminals of a row of resistors, `voltage_divider_procedural` (step 5b). A block
+that pictures can't draw yet keeps the layout that it has; once they can, a
+picture becomes its default. As diagrams replace the pictures, the complement
 where a diagram can't state a construction is a procedural layout, a script that
 builds the same IR by a program (authored_routing.md, "Procedural layouts"), a
 block of its own beside the block that its diagram or pictures draw, as a
@@ -777,7 +776,7 @@ little.** The Miller OTA (`pair_columns` and `load_columns`, its pair's row and
 its mirror's) offered its precise groups' rows in a group whose columns are
 clear, by a parameter (`ledare.Stack.Group.Columns`; unset, or `ANY`, drew the
 rows without a group), as the StrongARM did (`input_pair_columns`), until their
-rows-engine layouts went; the Miller OTA's pictures state the rows clear. A
+rows-engine layouts went; the Miller OTA's diagram states the rows clear. A
 sweep of each on each PDK through layout, DRC, LVS, the matching test, the
 symmetry test and the spec after layout weighed the two sides (the blocks'
 READMEs; after layout, worst over each test's conditions; "metal" is other nets'
@@ -1079,13 +1078,13 @@ on that PDK alone.** A PDK needs a tap row where its tap distance does
 only where a row is beyond them. The user decided it on step 5b: the low-offset
 OTA, whose one picture draws both PDKs, has its two tap rows on both (5b-1,
 !287), though gf180mcuD's 20 µm needs neither, its cell 3.5 % larger; the Miller
-OTA, which has a picture per PDK, has its well tap between the tail and the pair
-on sky130A alone (5b-2, !293); on 2026-10-30 (5b-5, !297), the inverter, whose
-one picture draws it on both PDKs, has a second with a well tap between its
-rows, which only inverter_x3, three times as wide, needs, and only on sky130A,
-where inverter_x3 sets the field of the inverter's parameters that chooses it
-("The inverter draws a well tap between its rows where its parameters ask,
-..."); and the same day (5b-4, !296, "Ledare fix, one picture"), the power
+OTA, which has a construction per PDK, has its well tap between the tail and the
+pair on sky130A alone (5b-2, !293); on 2026-10-30 (5b-5, !297), the inverter,
+whose one picture draws it on both PDKs, has a second with a well tap between
+its rows, which only inverter_x3, three times as wide, needs, and only on
+sky130A, where inverter_x3 sets the field of the inverter's parameters that
+chooses it ("The inverter draws a well tap between its rows where its parameters
+ask, ..."); and the same day (5b-4, !296, "Ledare fix, one picture"), the power
 switch, whose one picture draws it on both PDKs, has its two tap rows on both,
 though gf180mcuD's 20 µm needs neither: its cell 10 % larger, 423 rather than
 384 µm², once !298 let the column that joins them stay narrow (15 % before), and
@@ -1688,41 +1687,42 @@ layouts' size variants are Ledare's tests, of three changes"), the pictures draw
 pair's keep-off refused a clock column over its gates, neither the precharge
 switches in two fingers with the dummy switches; the pictures draw the feedback
 wherever the procedural layout takes the axis side (their spine may stand over a
-gate's access), and the joints wherever it does. Its value is in those routes, which the double tail's
-sizes take one side of, so its checks reach the other sides too, at little cost.
-It is a block over the double tail's schematic (`double_tail.schi`, whose module
-the double tail makes), spec, parameters' message, parameter files and
-requirements, which the BUILD file states once for both, as the low-offset OTA
-is a block over the OTA's schematic ("`ota_fast` is a variant of the OTA;
-`ota_low_offset` is a block of its own."), and states its own single cuts in its
-parameters, as a script's block does. A block's layout is one kind ("A block's
-layout is its stick diagram, its procedural layout or Python, one of them:
-..."), and a variant draws with its block's, so a script can't be a variant's
-layout beside the double tail's pictures (proposals/stick_blocks.md, Decided, 8):
-the variant `double_tail_authored`, which drew the construction in Python where
-its parameters chose it, `routing: AUTHORED`, went with the parameter, and the
-block took its sizes, its listings and its goldens, which draw the same cells,
-byte for byte. Its whole suite runs on both PDKs, the spec after layout, the
-sign-off checks and the electromigration test among them, but for its spec's
-Monte Carlo and gradients, which it leaves unsimulated, which marks it
-unfinished (specs.md, "A target may leave its spec's tests of Monte Carlo
-samples ..."): nothing places it, and it routes the double tail's rows at the
-double tail's sizes, whose offsets the double tail's own tests measure. A sweep
-of its sizes is its own, `double_tail_procedural_sweep`. The Python that it was
-ported from, `double_tail_authored_layout.py`, is the block's test code
-(`testonly`), to which its parity test, `double_tail_procedural_test`, holds the
-script's graph, rows' declarations and statements, byte for byte but for the
-rows' sources, at its sizes and each size variant whose rows place, until
-`Design` goes (step 8). Ledare's tests, in `framework_tests`, as they check a
-procedural layout at sizes that no target uses: DRC and LVS of the five size
-variants that take the extension, the axis-side branches and joints off the
-axis, each drawn through `ScriptLayout` and checked to take its branches by the
-host's graph (`double_tail_procedural_variants_check_test_<pdk>`), those that
-take the extension without the dummy switches, as with them MD11's contacts end
-the PMOS row and the rail always has room for the landing; and a golden of its
-size variants. Before the dummy switches its own sizes were the double tail's
-but on SKY130 the switches in one 3 µm finger, at which it was qualified as the
-double tail's layout (the qualification README), as at the double tail's two its
+gate's access), and the joints wherever it does. Its value is in those routes,
+which the double tail's sizes take one side of, so its checks reach the other
+sides too, at little cost. It is a block over the double tail's schematic
+(`double_tail.schi`, whose module the double tail makes), spec, parameters'
+message, parameter files and requirements, which the BUILD file states once for
+both, as the low-offset OTA is a block over the OTA's schematic ("`ota_fast` is
+a variant of the OTA; `ota_low_offset` is a block of its own."), and states its
+own single cuts in its parameters, as a script's block does. A block's layout is
+one kind ("A block's layout is its stick diagram, its procedural layout or
+Python, one of them: ..."), and a variant draws with its block's, so a script
+can't be a variant's layout beside the double tail's pictures
+(proposals/stick_blocks.md, Decided, 8): the variant `double_tail_authored`,
+which drew the construction in Python where its parameters chose it,
+`routing: AUTHORED`, went with the parameter, and the block took its sizes, its
+listings and its goldens, which draw the same cells, byte for byte. Its whole
+suite runs on both PDKs, the spec after layout, the sign-off checks and the
+electromigration test among them, but for its spec's Monte Carlo and gradients,
+which it leaves unsimulated, which marks it unfinished (specs.md, "A target may
+leave its spec's tests of Monte Carlo samples ..."): nothing places it, and it
+routes the double tail's rows at the double tail's sizes, whose offsets the
+double tail's own tests measure. A sweep of its sizes is its own,
+`double_tail_procedural_sweep`. The Python that it was ported from,
+`double_tail_authored_layout.py`, is the block's test code (`testonly`), to
+which its parity test, `double_tail_procedural_test`, holds the script's graph,
+rows' declarations and statements, byte for byte but for the rows' sources, at
+its sizes and each size variant whose rows place, until `Design` goes (step 8).
+Ledare's tests, in `framework_tests`, as they check a procedural layout at sizes
+that no target uses: DRC and LVS of the five size variants that take the
+extension, the axis-side branches and joints off the axis, each drawn through
+`ScriptLayout` and checked to take its branches by the host's graph
+(`double_tail_procedural_variants_check_test_<pdk>`), those that take the
+extension without the dummy switches, as with them MD11's contacts end the PMOS
+row and the rail always has room for the landing; and a golden of its size
+variants. Before the dummy switches its own sizes were the double tail's but on
+SKY130 the switches in one 3 µm finger, at which it was qualified as the double
+tail's layout (the qualification README), as at the double tail's two its
 outputs' capacitances to ground differed by 0.95 of the symmetry test's
 tolerance; with them, that difference is 0.70 of it, its nearest pair (0.74 on
 GF180MCU, to `tail2`), and its sizes are the double tail's. At that adoption it
@@ -2407,41 +2407,72 @@ proposals/done/electromigration.md added it for the electromigration test, and
 the spec's tests could name the passive corners now, which would move its
 results and multiply its simulations).
 
-**The Miller OTA's layout is a picture per PDK: frames side by side on
-gf180mcuD, a stack and its compensation on sky130A.** It draws
-proposals/done/composition.md's section 3 pictures (decisions 1 and 5): on
-gf180mcuD the core, the second stage in a well of its own and the compensation,
-aligned at their bottom rails (below); on sky130A one stack, the second stage
-split across its axis, and the compensation beside it, aligned at the ground
-rail and the resistor's tap's (`align=("ground", "rz")`), so that one `vss` run
-lands on both. The core's declarations hold its frame (`frame="core"`), and the
-pair and the mirror are kept clear. Where the paper drew otherwise: M8 and M3
-are diode-connected in their rows (`ibias.sd+g`, `x.sd+g`), so that no column
-but `y`'s, held on the axis, crosses the mirror; and sky130A's `y` lane passes
-the capacitor's lines as well as the resistor's, which orders it left of the
-capacitor at any resistor length. `stage_gap` keeps the wells as far apart as
-the rows engine's frames did; `compensation_gap` is the spacing sweep's least
-that passes the symmetry test. The README's "Layout" gives the figures.
-*Rejected:* the paper's access to M8's drain on the axis (`draw` can't order its
-escape against the gates' access); `x`'s column across the mirror (over one of
-M3's gates on sky130A, which same metal refuses); `y`'s column off the axis
-(nothing holds it over a contact); `y`'s lane beside the resistor alone
-(unproven against the capacitor at short resistors); the ground rail drawn
-taller to meet the resistor's (`rail_widths`, a number for one PDK's implant); a
-step between the two rails' lines or a `vss` track below them (a column shorter
-than a spacing, or a track's height); `stage_gap` at the rows engine's value
-between envelopes (the wells nearer); `compensation_extra_gap` kept as an
-addition (the lowering derives the room).
+**The Miller OTA's layout is its stick diagram, a construction per PDK by frames
+per variant: frames side by side on gf180mcuD, a stack and its compensation on
+sky130A.** Its diagram, `miller_ota.stk`, holds both PDKs' constructions, which
+its pictures drew one each: gf180mcuD's `core` and sky130A's are alternatives of
+one label, each under its `when`, the second stage's frame is gf180mcuD's alone,
+and the compensation is shared (authored_routing.md, "A frame takes `when`, as
+an entry does, ..."). Beside its pictures, it writes three things otherwise. On
+sky130A the strap that levels the core's ground rail with RZ's tap's is `m2`,
+where the picture's run from `vss`'s column to RZ's tap was `m4`: a strap that
+lists a rail of each frame lands on the ground rail's end by a stack of its own,
+and an `m1` to `m4` stack there left `out`'s `m3` column no room within the
+rail. `vdd`'s columns stand beyond the tail's ends, as the rows place the tail
+narrower than the pair. And on sky130A it states
+`same_metal(["M3", "M4"], coverage = "equal")`, which the picture's drawing held
+without a statement: without it the lowering stood `x`'s track over M3's gates'
+ends, the same metal 85 % of its tolerance apart. And in both cores it states
+each outer track of the inputs' crossing its own mirror image (`mirror_x` within
+`[t3, t3]` and `[t0, t0]`, the step columns left out), which the picture's
+drawing held: without them the inputs' couplings to `out` on sky130A were 94 %
+of the tolerance apart, and to `vss` on gf180mcuD 90 %, where with them they are
+11.6 % and 38.9 % (the picture's 12.5 % and 59 %); orders of the step columns
+and the free ends against `ibias`'s column moved both past their tolerance, and
+a `mirror_x` over all four tracks contradicts the geometry (the README's "The
+stick diagram"). And it draws fewer sizes than its pictures did (accepted by the
+user, 2026-11-20): it writes the inputs' columns within the tail row's ends and
+`vdd`'s beyond them, which no lowering can draw where a wider pair or tail row
+orders the rows' ends the other way, so of the size variants its pictures drew
+11 of 24 and its diagram the three of gf180mcuD's driver, and a sweep of the
+pair's or the bias devices' sizes doesn't draw (proposals/done/stick.md, "Open
+questions", "A column between two bands' ends, whose order the rows' placement
+decides"), a follow-up of Stick's (proposals/stick_blocks.md, step 5). The
+constructions are proposals/done/composition.md's section 3 pictures (decisions
+1 and 5): on gf180mcuD the core, the second stage in a well of its own and the
+compensation, aligned at their bottom rails (below); on sky130A one stack, the
+second stage split across its axis, and the compensation beside it, aligned at
+the ground rail and the resistor's tap's (`align=("ground", "rz")`), so that one
+`vss` run lands on both. The core's declarations hold its frame
+(`frame="core"`), and the pair and the mirror are kept clear. Where the paper
+drew otherwise: M8 and M3 are diode-connected in their rows (`ibias.sd+g`,
+`x.sd+g`), so that no column but `y`'s, held on the axis, crosses the mirror;
+and sky130A's `y` lane passes the capacitor's lines as well as the resistor's,
+which orders it left of the capacitor at any resistor length. `stage_gap` keeps
+the wells as far apart as the rows engine's frames did; `compensation_gap` is
+the spacing sweep's least that passes the symmetry test. The README's "Layout"
+gives the figures. *Rejected:* one construction for both PDKs (it redraws a
+qualified layout: authored_routing.md's entry above); the paper's access to M8's
+drain on the axis (`draw` can't order its escape against the gates' access);
+`x`'s column across the mirror (over one of M3's gates on sky130A, which same
+metal refuses); `y`'s column off the axis (nothing holds it over a contact);
+`y`'s lane beside the resistor alone (unproven against the capacitor at short
+resistors); the ground rail drawn taller to meet the resistor's (`rail_widths`,
+a number for one PDK's implant); a step between the two rails' lines or a `vss`
+track below them (a column shorter than a spacing, or a track's height);
+`stage_gap` at the rows engine's value between envelopes (the wells nearer);
+`compensation_extra_gap` kept as an addition (the lowering derives the room).
 
 **On gf180mcuD the Miller OTA's supplies and output are 0.9 µm wide, and the
 rails that carry their current as tall, as electromigration asks of a landing's
 cuts.** Its parameters state the width of `vdd`'s and `vss`'s wires from `m2` up
-and of `out`'s on `m2` and `m3` (`wire_width`, `width(...)` in its picture's
-techniques), and the tap rows' rails' height (`rail_width`,
-`tap(..., rail_width=...)`), 0.9 µm on gf180mcuD and unset on sky130A, whose
-least widths pass, but for a rail that carries no current, the second stage's
-middle well tap's since 8b-1, at its least (`UNLOADED`; "The Miller OTA's
-gf180mcuD second stage has a third well tap, ...") (decided on !262, step 7 of
+and of `out`'s on `m2` and `m3` (`wire_width`, `width(...)` in its stick
+diagram, `layers = ["m2", "m3"]` for `out`'s), and the tap rows' rails' height
+(`rail_width`, each rail's `width`), 0.9 µm on gf180mcuD and unset on sky130A,
+whose least widths pass, but for a rail that carries no current, the second
+stage's middle well tap's since 8b-1, at its least (`well_mid`, which its
+diagram writes without a width; "The Miller OTA's gf180mcuD second stage has a
+third well tap, ...") (decided on !262, step 7 of
 proposals/done/electromigration.md). A parent may join a supply at one strap,
 which then carries up to 0.521 mA, and where it lands on a rail 0.43 mA, more
 than two cuts of `via1` or `via2` carry at 0.18 mA a cut: 0.9 µm is the least in
@@ -2476,36 +2507,38 @@ while the frames aligned at their tops, had to stand as tall alike); one
 parameter per net (each of the three needs 0.9 µm for its arrays).
 
 **On gf180mcuD the Miller OTA's frames align at their bottom rails, and `vdd`
-steps between their top rails.** `align=("ground", "ground2", "rz")` stands the
-core's ground rail, the second stage's and RZ's tap's level, which one `vss` run
-along their line joins, and each frame as tall as its own routing needs: the
-second stage, the tallest, sets the cell's height, its top rail 2.4 µm above the
-core's, and `vdd` steps between them on a lane of its own (G, `m3`), from a
-landing beyond the core's top bracket to the second stage's top rail taken on to
-it. Aligned so, the cell was 2021 µm² (1977 µm² since `out`'s lane to CC is
-`m4`, !272), 9.2 % less than aligned at their tops (2226 µm²), at the same
-widths, without an electromigration shortfall, with the matching and symmetry
-checks as before and every requirement met (decided on !268; the README's "The
-bottom rails on one line" gives the figures). *Rejected:* aligned at their tops
-with the bottom rails on one line too (2149 µm²: the core's gaps widen to stand
-it as tall as the second stage, to meet the second stage's ground rail and its
-bias's gates); `vss`'s step from the second stage's ground rail to the core's,
-as !262 drew it (2226 µm²); the step G right of `vss`'s strap W, which would
-leave W, and S as its image, 0.33 µm further in, or on `m2` under W (either way
-nothing orders G's landing on the core's rail against the second stage's straps
-to its top rail, which the proof lacks apart); G on `m4` (2019 µm², a third
-level of cuts for 1.6 µm²); `vdd`'s run on the second stage's top rail's line
-from V, the core's strap (the run crosses the core's columns there, below the
-inputs' crossing, which goes above it: 2160 µm²); `y` into RZ by its lane J
-(RZ's terminal, level with the bottom rails' line, stands within 0.2 µm of where
-`vss`'s run below holds `y`'s, and a step between two lines' runs needs 0.56
-µm); the core's gap below its tail stated `at_least(825)`, which keeps the size
-variant with M8's fingers doubled drawing (the cell 2047 µm², 26 more; 800
-fails): a number that holds one size's proof, where the general fix is
-framework_feedback.md's ("`draw` can't order an access's escape"). So that
-variant no longer draws on gf180mcuD, as on sky130A: aligned at the tops, the
-routing held the core's gap below its tail 1.11 µm wide, which kept the access
-to M8's gates apart from its diode's bus.
+steps between their top rails.** The diagram's straps that join a rail of each
+frame (`strap("vss", ground, vss_right, ground2, layer = "m2")` and
+`strap("vss", ground2, ground3, layer = "m2")`), as its pictures' layout's
+`align=("ground", "ground2", "rz")` did, stand the core's ground rail, the
+second stage's and RZ's tap's level, which one `vss` run along their line joins,
+and each frame as tall as its own routing needs: the second stage, the tallest,
+sets the cell's height, its top rail 2.4 µm above the core's, and `vdd` steps
+between them on a lane of its own (G, `m3`), from a landing beyond the core's
+top bracket to the second stage's top rail taken on to it. Aligned so, the cell
+was 2021 µm² (1977 µm² since `out`'s lane to CC is `m4`, !272), 9.2 % less than
+aligned at their tops (2226 µm²), at the same widths, without an
+electromigration shortfall, with the matching and symmetry checks as before and
+every requirement met (decided on !268; the README's "The bottom rails on one
+line" gives the figures). *Rejected:* aligned at their tops with the bottom
+rails on one line too (2149 µm²: the core's gaps widen to stand it as tall as
+the second stage, to meet the second stage's ground rail and its bias's gates);
+`vss`'s step from the second stage's ground rail to the core's, as !262 drew it
+(2226 µm²); the step G right of `vss`'s strap W, which would leave W, and S as
+its image, 0.33 µm further in, or on `m2` under W (either way nothing orders G's
+landing on the core's rail against the second stage's straps to its top rail,
+which the proof lacks apart); G on `m4` (2019 µm², a third level of cuts for 1.6
+µm²); `vdd`'s run on the second stage's top rail's line from V, the core's strap
+(the run crosses the core's columns there, below the inputs' crossing, which
+goes above it: 2160 µm²); `y` into RZ by its lane J (RZ's terminal, level with
+the bottom rails' line, stands within 0.2 µm of where `vss`'s run below holds
+`y`'s, and a step between two lines' runs needs 0.56 µm); the core's gap below
+its tail stated `at_least(825)`, which keeps the size variant with M8's fingers
+doubled drawing (the cell 2047 µm², 26 more; 800 fails): a number that holds one
+size's proof, where the general fix is framework_feedback.md's ("`draw` can't
+order an access's escape"). So that variant no longer draws on gf180mcuD, as on
+sky130A: aligned at the tops, the routing held the core's gap below its tail
+1.11 µm wide, which kept the access to M8's gates apart from its diode's bus.
 
 **The Miller OTA's sky130A core has a well tap between the tail and the pair,
 which holds every diffusion within sky130A's 6 µm of a tap.** sky130A holds
@@ -2518,14 +2551,14 @@ holds it at 4.85 µm and the pair at 2.91; the worst is then the driver's 5.21
 the tail's gates' access, on `ibias`, and the pair's, on the inputs, which cross
 it on their columns, and shields them: each input couples 0.99 fF to `ibias`
 rather than 1.38. The cell is 0.57 µm taller, 1263 µm² rather than 1240 (1.9 %).
-gf180mcuD, whose tap rows meet its 20 µm, has none, as the block has a picture
-per PDK ("Where one picture draws a block on both PDKs, its tap rows go on both,
-..."). The README's "The well tap between the tail and the pair" gives the
-figures. *Rejected:* a tap row above the tail instead, between it and M7's row
-(it would hold the tail too, but leave the pair at 4.97 µm and its gates' access
-beside the tail's); the same tap row on gf180mcuD (that entry rejects it: 2071
-µm² rather than 1977, 1.47 µm taller); another tap row for margin (the worst,
-the driver's, is where it was).
+gf180mcuD, whose tap rows meet its 20 µm, has none, as the block has a
+construction per PDK ("Where one picture draws a block on both PDKs, its tap
+rows go on both, ..."). The README's "The well tap between the tail and the
+pair" gives the figures. *Rejected:* a tap row above the tail instead, between
+it and M7's row (it would hold the tail too, but leave the pair at 4.97 µm and
+its gates' access beside the tail's); the same tap row on gf180mcuD (that entry
+rejects it: 2071 µm² rather than 1977, 1.47 µm taller); another tap row for
+margin (the worst, the driver's, is where it was).
 
 **The Miller OTA's gf180mcuD second stage has a third well tap, between M7's
 rows, its rail at its least, for GF180MCU's LU.7 (decided by the user,
@@ -2540,18 +2573,18 @@ short (proposals/done/signoff.md, step 8b's probe). A well tap between the rows
 M7's furthest point is nearer its taps (the tap distance's worst is M5's 9.19
 µm, 0.46 of 20, where M7's was 9.48). Its rail carries no current, as M7's
 sources strap to the taps above and below, so `rail_width` leaves it at its
-least (`UNLOADED`): the cell is 1.07 µm taller, 2046 µm² rather than 1977 (3.5
-%), where at the stated 0.9 µm it was 2079 µm². Every expectation of the spec
-still passes after layout, each figure within 0.2 % of what it was. sky130A
-needs none, as SKY130 answers LU.7 unchecked (its latch-up rules beyond the tap
-distance are under NDA), and its picture is its own ("Where one picture draws a
-block on both PDKs, its tap rows go on both, ..."). The README's "The third well
-tap of gf180mcuD's second stage" gives the figures. *Rejected:* listing the
-shortfall, a guideline's trade-off (the user chose the tap, at 3.5 % of the
-cell); two rows of contacts in the taps above and below (a tap that the rows
-didn't draw until G17's `contact_rows`, rows.md, "A tap row draws as many rows
-of contacts as it states, ..."); the middle rail as tall as the others (0.52 µm
-taller for a rail that carries nothing).
+least (`well_mid`, written without a width): the cell is 1.07 µm taller, 2046
+µm² rather than 1977 (3.5 %), where at the stated 0.9 µm it was 2079 µm². Every
+expectation of the spec still passes after layout, each figure within 0.2 % of
+what it was. sky130A needs none, as SKY130 answers LU.7 unchecked (its latch-up
+rules beyond the tap distance are under NDA), and its construction is its own
+("Where one picture draws a block on both PDKs, its tap rows go on both, ...").
+The README's "The third well tap of gf180mcuD's second stage" gives the figures.
+*Rejected:* listing the shortfall, a guideline's trade-off (the user chose the
+tap, at 3.5 % of the cell); two rows of contacts in the taps above and below (a
+tap that the rows didn't draw until G17's `contact_rows`, rows.md, "A tap row
+draws as many rows of contacts as it states, ..."); the middle rail as tall as
+the others (0.52 µm taller for a rail that carries nothing).
 
 **The Miller OTA's input pair is 0.56 µm long on gf180mcuD, twice the least, as
 GF180MCU's MP.9 asks of a matched group from moderate up, its width kept
@@ -2577,8 +2610,8 @@ their targets ask for, ..." requires: M7's ratio against M5's moves the offset
 without mismatch only through the first stage's gain, so M7 needs M8's units,
 drawn one way and near them, not M8's well. The layout's two wells on gf180mcuD,
 M7 in the second stage's own well, which `stage_gap` keeps from the core's so
-that the input pair's well-edge sums match ("The Miller OTA's layout is a
-picture per PDK, ..."), were the occasion for asking, not the reason: the user
+that the input pair's well-edge sums match ("The Miller OTA's layout is its
+stick diagram, ..."), were the occasion for asking, not the reason: the user
 asked whether the intent was wrong rather than the layout. The same well is one
 connected n-well (verification.md, "Every matched group asks for the same well,
 ..."). The intents are the circuit's, so sky130A, whose M7 stands in the core's
@@ -2603,15 +2636,15 @@ to 564 µA at ff, −40 °C and 1.1 of the supply, 0.8 % over its 560 µA budget
 with a dummy at each end of every row but the driver's, drawn, it is 531 µA, 5.2
 % inside, every test passing after layout, in 2371 µm² from 2207, 7.4 % more.
 The pair's row ends on `tail`, so its dummies' gates go to `vdd`: on sky130A
-straps up to the well tap above it, `vdd.g↑` in its picture, and on gf180mcuD,
-which has no tap row there, accesses to `vdd`'s straps at the core's sides, D
-and V, on a line of the channel above the pair, its picture's one edit; the
-other rows end on their bulk. Both groups then meet the dummies rule on both
-PDKs. *Rejected:* two dummies (one passes, in less area; on gf180mcuD the pair's
-dummies' gates don't fit the picture's accesses); none (the specs fall short);
-the driver's dummies on gf180mcuD (tied to `vss` on `m1` round its row's ends,
-the lowering can't prove them apart from `y`'s `m1` run into RZ, and every test
-passes without them).
+straps up to the well tap above it (its diagram's `gate(input, "vdd")` on the
+rail, `vdd.g↑` in its picture), and on gf180mcuD, which has no tap row there,
+accesses to `vdd`'s straps at the core's sides on a track of the channel above
+the pair (`t_vdd_input`); the other rows end on their bulk. Both groups then
+meet the dummies rule on both PDKs. *Rejected:* two dummies (one passes, in less
+area; on gf180mcuD the pair's dummies' gates don't fit the picture's accesses);
+none (the specs fall short); the driver's dummies on gf180mcuD (tied to `vss` on
+`m1` round its row's ends, the lowering can't prove them apart from `y`'s `m1`
+run into RZ, and every test passes without them).
 
 ## Folded cascode
 
