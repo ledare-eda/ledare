@@ -33,24 +33,31 @@ chains follow from the parameters
   one below, and `UNITS2_2_SKY130A` and `UNITS2_2_GF180MCUD` the two and two of
   `voltage_divider_units2_2`. The ports' pins are m3, which a parent's `connect`
   joins. See [Layout](#layout).
-- `voltage_divider_authored_layout.py`: the authored construction, which was the
-  layout until the pictures (step 3 of
+- `voltage_divider_procedural_layout.star`: the layout of a block of its own,
+  `voltage_divider_procedural`, over this block's schematic, spec and
+  parameters' message, whose files its BUILD names rather than copies, with its
+  variant `voltage_divider_units2_2_procedural`, whose whole suites check it at
+  both chains: a procedural layout
+  ([procedural_layouts.md](../../docs/procedural_layouts.md)), which the
+  framework's build actions draw with no Python of the block's. It places the
+  units and their tap in the pictures' row of resistors and joins them on the
+  row's terminals, on SKY130 by straight M1 wires, the last unit's ground end to
+  the rail among them, and on GF180MCU on M2 from two landings on each head, as
+  the pictures run the chain there (see [Electromigration](#electromigration)).
+  It draws a chain of any length. Its pins on SKY130 stay on M1 at the units'
+  heads, of which a parent's `connect` joins `vss`'s and `vin`'s; on GF180MCU
+  the output's and the ground's are its M2, which `connect` joins, and the
+  input's the first unit's head, 0.46 µm tall since the metal around the matched
+  contacts of step 8c (`decisions/blocks.md`, "Voltage divider").
+- `voltage_divider_authored_layout.py`: the authored construction in Python,
+  which was the layout until the pictures (step 3 of
   [proposals/done/composition.md](../../docs/proposals/done/composition.md)),
-  kept beside them as Ledare's small example of authored routing on resistor
-  terminals: `place_rows` places the units and their tap in the pictures' row of
-  resistors, and wires authored with the routing-construction API
-  ([routing.md](../../docs/routing.md)) join them, on SKY130 straight M1 wires,
-  the last unit's ground end to the rail among them, and on GF180MCU M2 from two
-  landings on each head, as the pictures run the chain there (see
-  [Electromigration](#electromigration)). It draws a chain of any length; the
-  layout draws it where the parameters choose it (`routing: AUTHORED`), as the
-  variants `voltage_divider_authored` and `voltage_divider_units2_2_authored`
-  do, whose whole suites check it at both chains, and as a sweep's variants may.
-  Its pins on SKY130 stay on M1 at the units' heads, of which a parent's
-  `connect` joins `vss`'s and `vin`'s; on GF180MCU the output's and the ground's
-  are its M2, which `connect` joins, and the input's the first unit's head, 0.46
-  µm tall since the metal around the matched contacts of step 8c
-  (`decisions/blocks.md`, "Voltage divider").
+  and then `voltage_divider_procedural`'s until its script
+  ([proposals/procedural_layouts.md](../../docs/proposals/procedural_layouts.md),
+  step 5b): test code now (`testonly`), which
+  `voltage_divider_procedural_parity_test` holds the script's graph, rows and
+  statements to, byte for byte, until the routing-construction API
+  ([routing.md](../../docs/routing.md)) goes, at that proposal's step 8.
 - `voltage_divider.spec`: the spec, as data: the ratio is within 0.1 % over
   corners and temperatures, and its 3-sigma spread from the units' mismatch, of
   64 Monte Carlo samples at the nominal condition, within its requirements'
@@ -104,12 +111,10 @@ it draws one chain: on each PDK the layout routes the parameter files' chain of
 2 + 1 units from `UNITS2_1_*` and `voltage_divider_units2_2`'s 2 + 2 from
 `UNITS2_2_*`, and refuses another chain by name, before placement. The two are
 the chains of the targets, which the whole suite runs at; another chain needs a
-picture of its own, or the authored construction, which draws any chain and
-which a target's parameters choose (`routing: AUTHORED`), as the variants
-`voltage_divider_authored` and `voltage_divider_units2_2_authored` do
-(`decisions/blocks.md`, "The voltage divider's layout is its picture, ..."). A
-general means of varying a picture's counts, a picture-editing tool that the
-user has deferred, is to lift the restriction
+picture of its own, or `voltage_divider_procedural`, whose procedural layout
+draws any chain (`decisions/blocks.md`, "The voltage divider's layout is its
+picture, ..."). A general means of varying a picture's counts, a picture-editing
+tool that the user has deferred, is to lift the restriction
 (`docs/proposals/framework_feedback.md`, "A picture can't be edited
 structurally, ...").
 
@@ -184,7 +189,8 @@ every pin from a parent with `connect`, on both PDKs at both chains.
 Measured with the repository's pinned PDKs, extractor and simulator, with
 GF180MCU's 6 µm units and SKY130's 19 µm (14 µm at 2 + 2), the pictures on
 2026-11-05 and the authored construction, on its row of resistors, on
-2026-11-20. Both constructions and both chains ran the whole spec and the
+2026-11-20, whose cells `voltage_divider_procedural`'s script draws byte for
+byte since. Both constructions and both chains ran the whole spec and the
 physical checks, through the sweeps in the
 [qualification record](qualification/README.md#reproduce). Ratio and current are
 the worst over their spec conditions; resistance is at the nominal condition.
@@ -270,10 +276,10 @@ electromigration test (`:voltage_divider_gf180mcuD_electromigration`), at every
 MOSFET corner with every passive corner, then finds every wire and cut within
 its limit: at worst each head's contacts, 0.92 (0.69 at 2 + 2), the landings'
 `via1` and `via2`, 0.72 (0.54), and the `m2` joints and `m3` straps, 0.56 mA per
-µm, 0.83 (0.62); nothing is listed. The authored variants also run the chain on
-`m2` from two landings on each head and pass: their worst is the heads' contacts
-too, 0.92 (0.69 at 2 + 2). These figures were refreshed with both constructions
-on 2026-11-02, and with the pictures on 2026-11-05.
+µm, 0.83 (0.62); nothing is listed. `voltage_divider_procedural` and its variant
+also run the chain on `m2` from two landings on each head and pass: their worst
+is the heads' contacts too, 0.92 (0.69 at 2 + 2). These figures were refreshed
+with both constructions on 2026-11-02, and with the pictures on 2026-11-05.
 
 On sky130A, whose units are long enough to hold SKY130's preferred current
 ([Resistor current](#resistor-current)), it carries much less, 34.2 µA at its
@@ -285,9 +291,9 @@ each of `vss`'s vias one cut, `vss` stated whole), and the `m1` from each head,
 0.14 µm, 0.09 (0.09); each head's contact, a licon on poly, 0.034 mA, 0.12 of
 `licon`'s figure at 90 °C, 0.28 mA, Ledare's rough estimate of it, GF180MCU's
 COMP contact's at 110 °C, the most (0.12). The 2026-11-02 refresh gives the same
-worst ratio for the authored variants. With 5 µm units it carried 123 µA at 1.1
-of the supply, 1.98 V, which its use no longer states, the `via1` at 0.42. Its
-heads, 0.35 µm wide, have no room for two landings.
+worst ratio for `voltage_divider_procedural` and its variant. With 5 µm units it
+carried 123 µA at 1.1 of the supply, 1.98 V, which its use no longer states, the
+`via1` at 0.42. Its heads, 0.35 µm wide, have no room for two landings.
 
 ## Resistor current
 
@@ -399,7 +405,7 @@ take units of more than 1000 times the area.
 What a foundry's sign-off asks of the block, a line per check on each PDK, with
 what checked it and what came of it, is in its sign-off table, which
 `bazel run //blocks/voltage_divider:voltage_divider_signoff_table` prints, the
-even chain's by `voltage_divider_units2_2_signoff_table`, and the authored
-construction's by `voltage_divider_authored_signoff_table` and
-`voltage_divider_units2_2_authored_signoff_table`
+even chain's by `voltage_divider_units2_2_signoff_table`, and the procedural
+layout's by `voltage_divider_procedural_signoff_table` and
+`voltage_divider_units2_2_procedural_signoff_table`
 ([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)).

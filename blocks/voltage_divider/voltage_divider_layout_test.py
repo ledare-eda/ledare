@@ -165,8 +165,8 @@ class DividerLayoutTest(unittest.TestCase):
                         LayoutError,
                         rf"draw the chains of its targets, 2 \+ 1 units .* and "
                         rf"2 \+ 2 .*, but the parameters' is {top} \+ {bottom}.* or "
-                        r"choose the authored construction \(routing: AUTHORED\), "
-                        r"which draws any chain$",
+                        r"use voltage_divider_procedural, whose procedural "
+                        r"layout draws any chain$",
                     ):
                         draw_divider(p, layout)
 

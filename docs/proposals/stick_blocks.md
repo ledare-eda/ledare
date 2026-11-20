@@ -137,27 +137,40 @@ against their blocks.
 8. **A layout drawn by authored routing in Python is a block of its own beside
    the block drawn from its diagram, never a variant of it (the user's decision
    of 2026-11-19).** The voltage divider's authored variants
-   (`voltage_divider_authored`, `voltage_divider_units2_2_authored`) and the
-   double tail's (`double_tail_authored`) draw with Python today, beside the
-   pictures, from one `layout_py` that a parameter switches
-   (`routing: AUTHORED`). They stay, as the authored routing API's examples, and
-   as the escape hatch where Stick can't say what a block needs: in the user's
-   words, they "demonstrate the authored API… the Stick format is not always
-   going to be sufficiently powerful and then it's good to have an escape
-   hatch". So Decided 7 holds block by block: a block's layout is its diagram or
-   Python, never both, and a variant draws with its block's layout. At the
-   voltage divider's and the double tail's ports, each authored construction
-   becomes a block of its own over the same schematic, spec and parameters'
-   message, with `layout_py` (decisions.md, "A block at other sizes, or for
-   another use, is a variant of it; another block only where its measurements or
-   layout differ"), and the block itself draws from its diagram; the `routing`
-   parameter goes, and the authored variants with it. The build needs no change
-   for it: a block's `layout` beside `layout_py` fails at analysis today, which
-   this keeps. *Rejected:* a variant that draws with its own layout, Python
-   beside its block's diagram (two layouts behind one block's name, which the
-   macros refuse and Decided 7 rules out); the authored constructions removed
-   with the pictures (the API would lose its examples, and a block that Stick
-   can't say its escape).
+   (`voltage_divider_authored`, `voltage_divider_units2_2_authored`) drew with
+   Python, beside the pictures, from one `layout_py` that a parameter switched
+   (`routing: AUTHORED`), as the double tail's (`double_tail_authored`) does
+   until its port. Their constructions stay, as the authored routing API's
+   examples, and as the escape hatch where Stick can't say what a block needs:
+   in the user's words, they "demonstrate the authored API… the Stick format is
+   not always going to be sufficiently powerful and then it's good to have an
+   escape hatch". So Decided 7 holds block by block: a block's layout is its
+   diagram or Python, never both, and a variant draws with its block's layout.
+   At the voltage divider's and the double tail's ports, each authored
+   construction becomes a block of its own over the same schematic, spec and
+   parameters' message (decisions.md, "A block at other sizes, or for another
+   use, is a variant of it; another block only where its measurements or layout
+   differ"), whose layout is a procedural layout, its construction as a Starlark
+   script ([procedural_layouts.md](procedural_layouts.md), steps 5b and 6b), and
+   the block itself draws from its diagram; the `routing` parameter goes, and
+   the authored variants with it. Whichever of the two proposals' ports reaches
+   the block first splits it, and neither splits it again nor keeps the
+   construction on `layout_py`, Python's alone: its Python is the block's test
+   code, which a parity test holds the script's graph to until
+   procedural_layouts.md's step 8 deletes `Design` (its user's decision 14). The
+   build needs no change for it: a block's `layout` beside `layout_py` fails at
+   analysis today, which this keeps. *Rejected:* a variant that draws with its
+   own layout, Python beside its block's diagram (two layouts behind one block's
+   name, which the macros refuse and Decided 7 rules out); the authored
+   constructions removed with the pictures (the API would lose its examples, and
+   a block that Stick can't say its escape). Done for the voltage divider:
+   `voltage_divider_procedural` and its variant
+   `voltage_divider_units2_2_procedural`, named for procedural_layouts.md's
+   kind, the divider's schematic, spec, parameters' message and files named in
+   their BUILD, and `routing` gone; their layout
+   `voltage_divider_procedural_layout.star` since procedural_layouts.md's step
+   5b, the authored construction test code. The double tail's waits for its
+   port, procedural_layouts.md's step 6b.
 
 ## Steps
 
@@ -175,10 +188,11 @@ against their blocks.
      to its Python's. One difference stays, which it pins: the buck stage's
      rings are named by their top rails, as a diagram names no ring. The Miller
      OTA on sky130A isn't compared, as its diagram is of the gf180mcuD picture
-     alone. The voltage divider's authored variants are compared since their
-     Python places the pictures' row of resistors
-     ([procedural_layouts.md](procedural_layouts.md), step 5a), where it drew
-     its units with `layout.resistors` and declared no rows.
+     alone. The voltage divider's authored variants were compared from when
+     their Python placed the pictures' row of resistors
+     ([procedural_layouts.md](procedural_layouts.md), step 5a), where it had
+     drawn its units with `layout.resistors` and declared no rows, until they
+     became a block of their own (Decided, 8).
 
    1b. **The side of a capacitor's contacts**, a small MR of its own, before 2c,
    which settles the side and builds it. Proposed:
@@ -296,14 +310,18 @@ against their blocks.
       write;
    3. the voltage divider, after a small change that lets `cuts` reach a strap's
       landing on a rail, for its single cut at vss's landing on gf180mcuD; its
-      authored variants become a block of their own (Decided, 8);
+      authored variants are a block of their own already,
+      `voltage_divider_procedural`, drawn from its procedural layout (Decided,
+      8), which this port leaves alone;
    4. the Miller OTA, whose sky130A picture has two frames where gf180mcuD's has
       three: how its diagram serves both, frames per variant or another way, is
       its port's to decide (done/stick.md, "Open questions", "Frames per
       variant");
    5. the seven without a diagram (current_mirror, double_tail, inverter, ota,
       power_switch, preamp, resistor_preamp), the double tail's authored variant
-      a block of its own (Decided, 8).
+      a block of its own (Decided, 8), `double_tail_procedural`, unless
+      procedural_layouts.md's step 6b has split it first, whose layout is its
+      procedural layout, never `layout_py`.
 
    - Built: the buck stage, `blocks/buck_stage/buck_stage.stk`, moved from
      `framework_tests/stick/`, as the block's `layout`, its layout module and

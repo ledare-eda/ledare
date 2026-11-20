@@ -110,12 +110,7 @@ VARIANTS = {
     "power_switch": ("power_switch",),
     "preamp": ("preamp",),
     "strongarm": ("strongarm", "strongarm_four_tracks"),
-    "voltage_divider": (
-        "voltage_divider",
-        "voltage_divider_authored",
-        "voltage_divider_units2_2",
-        "voltage_divider_units2_2_authored",
-    ),
+    "voltage_divider": ("voltage_divider", "voltage_divider_units2_2"),
 }
 
 # The variants, on their PDKs, that a diagram isn't of, as the BUILD file's

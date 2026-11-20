@@ -1,5 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain", "spec_of_data")
@@ -56,7 +57,7 @@ _MATCHING = {
         pdk: {"matching": {"R0/R1/R2: " + rule: {"why": why} for rule, why in _UNITS.items()}}
         for pdk in ("gf180mcuD", "sky130A")
     },
-    "voltage_divider_authored": {
+    "voltage_divider_procedural": {
         pdk: {"matching": {"R0/R1/R2: " + rule: {"why": why} for rule, why in _UNITS.items()}}
         for pdk in ("gf180mcuD", "sky130A")
     },
@@ -83,7 +84,7 @@ _DECLINES = {
     )
 }
 
-# The authored variants', which keep no single cuts.
+# voltage_divider_procedural's, which keeps no single cuts.
 _SIZES = {
     group: {
         "gf180mcuD": {"matching": {group + ": non-minimum size": {"why": _WIDTH}}},
@@ -112,6 +113,11 @@ _PARAMETERS_FILES = {
     "sky130A": "parameters/sky130A.txtpb",
 }
 
+_REQUIREMENTS_FILES = {
+    "gf180mcuD": "requirements/gf180mcuD.txtpb",
+    "sky130A": "requirements/sky130A.txtpb",
+}
+
 # The divider's bench and spec as data (docs/bench_format.md), which the
 # runner checks it against (ledare/spec/runner): an OperatingPoint of the
 # divider across the supply, whose ratio, a ratio of voltages, is in V/V, as
@@ -135,16 +141,10 @@ ledare_block(
         "//ledare/layout/routing/pictures",
     ],
     layout_py = "voltage_divider_layout:voltage_divider_layout",
-    layout_py_srcs = [
-        "voltage_divider_authored_layout.py",
-        "voltage_divider_layout.py",
-    ],
+    layout_py_srcs = ["voltage_divider_layout.py"],
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.voltage_divider.VoltageDividerParameters",
-    requirements_files = {
-        "gf180mcuD": "requirements/gf180mcuD.txtpb",
-        "sky130A": "requirements/sky130A.txtpb",
-    },
+    requirements_files = _REQUIREMENTS_FILES,
     schematic = "voltage_divider.star",
     spec = _SPEC_OF_DATA,
     deps = [
@@ -271,63 +271,157 @@ py_test(
     ],
 )
 
-# The authored construction, kept beside the pictures as Ledare's small
-# example of authored routing on the terminals of a row of resistors, the
-# pictures' row (voltage_divider_authored_layout.py), which the layout
-# draws where the parameters choose it (`routing: AUTHORED`): at the
-# parameter files' odd chain and at voltage_divider_units2_2's even one,
-# which take the two sides of its one choice that depends on the
-# parameters, which units turn over.
-# Their whole suites run, as the targets of a block that nothing places,
-# the spread's Monte Carlo test too, eight sessions of an operating point
-# on each PDK, before layout and after, of a few seconds each. Their
-# matching tests measure the units' group, as the block's do, and their
-# symmetry tests compare its drops, as the block's do.
-ledare_variant(
-    name = "voltage_divider_authored",
-    block = ":voltage_divider",
+# The divider's procedural layout (voltage_divider_procedural_layout.star),
+# a block of its own over the divider's schematic, spec and parameters'
+# message, their files named here, not copied, as the low-offset OTA names
+# the OTA's (proposals/procedural_layouts.md, step 5b): its units in the
+# pictures' row, joined on m1 on sky130A and on m2 from two landings on
+# each head on gf180mcuD, a chain of any length, with no Python of the
+# block's. It draws the parameter files' odd chain, and
+# voltage_divider_units2_2_procedural the even one, the two sides of its
+# one choice that depends on the parameters, which units turn over. Their
+# whole suites run, as the targets of a block that nothing places, the
+# spread's Monte Carlo test too, eight sessions of an operating point on
+# each PDK, before layout and after, of a few seconds each. Their matching
+# tests measure the units' group, as the divider's do, and their symmetry
+# tests compare its drops.
+ledare_block(
+    name = "voltage_divider_procedural",
     guideline_declines = _SIZES["R0/R1/R2"],
-    known_violations = _MATCHING["voltage_divider_authored"],
-    # Its routes keep no single cuts on either PDK, where the block's
+    known_violations = _MATCHING["voltage_divider_procedural"],
+    layout = "voltage_divider_procedural_layout.star",
+    # Its routes keep no single cuts on either PDK, where the divider's
     # pictures keep one cut at vss's chain.landing on gf180mcuD and its
     # via.S.chain+4 on sky130A (measured).
-    parameters = {pdk: {
-        "routing": "AUTHORED",
-        "single_cuts": [],
-    } for pdk in _PARAMETERS_FILES},
+    parameters = {pdk: {"single_cuts": []} for pdk in _PARAMETERS_FILES},
+    parameters_files = _PARAMETERS_FILES,
+    parameters_type = "blocks.voltage_divider.VoltageDividerParameters",
+    requirements_files = _REQUIREMENTS_FILES,
+    # The divider's schematic, whose module the divider's targets make, and
+    # this block shares (docs/schematic_format.md, "The BUILD").
+    schematic = "voltage_divider.star",
+    spec = _SPEC_OF_DATA,
+    deps = [
+        ":voltage_divider_py_pb2",
+        "//ledare/quantity",
+    ],
 )
 
+# The even chain, at voltage_divider_units2_2's sizes.
 ledare_variant(
-    name = "voltage_divider_units2_2_authored",
-    block = ":voltage_divider_units2_2",
+    name = "voltage_divider_units2_2_procedural",
+    block = ":voltage_divider_procedural",
     guideline_declines = _SIZES["R0/R1/R2/R3"],
     known_violations = _MATCHING["voltage_divider_units2_2"],
-    # Its routes keep no single cuts on either PDK, where the even chain's
-    # pictures keep one cut at vss's chain.landing on gf180mcuD and none
-    # on sky130A (measured).
-    parameters = {pdk: {
-        "routing": "AUTHORED",
-        "single_cuts": [],
-    } for pdk in _PARAMETERS_FILES},
+    parameters = {
+        "gf180mcuD": {
+            "bottom_units": 2,
+            "top_units": 2,
+        },
+        "sky130A": {
+            "bottom_units": 2,
+            "top_units": 2,
+            "unit_length": {"um": 14},
+        },
+    },
 )
 
-# Where it puts its pins, at both variants' sizes, which of them a parent's
-# connect joins, and that a leg without units is refused by name.
+_PROCEDURAL = ("voltage_divider_procedural", "voltage_divider_units2_2_procedural")
+
+# What draws the block's script in a test's process (ScriptLayout,
+# ledare/layout/procedural/script_layout.py): the script, the descriptor
+# set by which the host reads its parameters, and the host.
+_SCRIPT_ARGUMENTS = [
+    "--script=$(rlocationpath voltage_divider_procedural_layout.star)",
+    "--descriptors=$(rlocationpath :voltage_divider_procedural_parameters_descriptors)",
+    "--host=$(rlocationpath //ledare/layout/procedural:script_layout)",
+]
+
+_SCRIPT_DATA = [
+    "voltage_divider_procedural_layout.star",
+    ":voltage_divider_procedural_parameters_descriptors",
+    "//ledare/layout/procedural:script_layout",
+]
+
+# Where the procedural layout puts its pins, at both targets' sizes, drawn
+# in the test's process from its script, which of them a parent's connect
+# joins, and that a leg without units is refused at the script's line.
 py_test(
-    name = "voltage_divider_authored_layout_test",
+    name = "voltage_divider_procedural_layout_test",
     size = "small",
-    srcs = ["voltage_divider_authored_layout_test.py"],
+    srcs = ["voltage_divider_procedural_layout_test.py"],
+    args = _SCRIPT_ARGUMENTS,
+    data = _SCRIPT_DATA,
     deps = [
         ":voltage_divider",
-        ":voltage_divider_authored_parameters",
         ":voltage_divider_parameters",
+        ":voltage_divider_procedural_parameters",
         ":voltage_divider_py_pb2",
-        ":voltage_divider_units2_2_authored_parameters",
+        ":voltage_divider_units2_2_procedural_parameters",
         "//ledare:parameters",
         "//ledare/layout",
+        "//ledare/layout:cells",
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/routing",
+        "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The authored construction, the block's layout before its procedural
+# layout, kept as test code for the parity test alone, until `Design`
+# goes (proposals/procedural_layouts.md, step 8).
+py_library(
+    name = "voltage_divider_authored_layout",
+    testonly = True,
+    srcs = ["voltage_divider_authored_layout.py"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":voltage_divider",
+        ":voltage_divider_py_pb2",
+        "//ledare:units",
+        "//ledare/layout",
+        "//ledare/layout/routing",
+    ],
+)
+
+# The host's outputs of the block's script, as its actions wrote them, at
+# both targets on each PDK, against what the authored construction's
+# Python gives at their parameters, drawn as its layout action drew it: the
+# graph, byte for byte, the pins' sources among it; the rows' declarations,
+# but for their sources, the script's lines; the rows' statements and the
+# script's; and the rows placed. Small: four of the Python's draws, of a
+# second or two each.
+py_test(
+    name = "voltage_divider_procedural_parity_test",
+    size = "small",
+    srcs = ["voltage_divider_procedural_parity_test.py"],
+    data = [
+        ":%s_%s_layout_script" % (target, pdk)
+        for target in _PROCEDURAL
+        for pdk in _PARAMETERS_FILES
+    ],
+    deps = [
+        ":voltage_divider_authored_layout",
+        ":voltage_divider_procedural_parameters",
+        ":voltage_divider_py_pb2",
+        ":voltage_divider_units2_2_procedural_parameters",
+        "//ledare/layout",
+        "//ledare/layout:statements",
+        "//ledare/layout:statements_py_pb2",
+        "//ledare/layout/routing",
+        "//ledare/layout/rows:placement",
+        "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick/expansion:expansion_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
     ],
 )

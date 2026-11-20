@@ -762,9 +762,9 @@ def rc_lowpass_layout(p: RcLowpassParameters, layout: Layout) -> None:
   edge at y = 0, across its width (`CapacitorLayout.length_marker`). It turns
   and mirrors with the plate.
 
-See `blocks/rc_lowpass`. The authored construction that
-`blocks/voltage_divider`'s layout draws where its parameters choose it joins
-such resistors with authored routing instead (see [routing.md](routing.md)).
+See `blocks/rc_lowpass`. `blocks/voltage_divider`'s procedural block,
+`voltage_divider_procedural`, joins resistors on a row of them by a script
+instead (see [procedural_layouts.md](procedural_layouts.md)).
 
 Resistors that stand among a block's rows, or that a picture routes, as the
 voltage divider's units and the resistor-load preamplifier's loads are, are a

@@ -337,10 +337,10 @@ sweeps, even though the blocks’ declared targets still work:
   ([routing pictures, gap 20][picture-gaps]) and structural picture editing
   ([framework feedback][feedback], deferred) remain gaps.
 - **Divider lengths:** the default picture draws only the two declared chains, 2
-  \+ 1 and 2 + 2. The authored Python example still draws any chain length, but
-  ordinary targets/variants do not select it; a sweep can name it as an
-  alternate layout. [The divider’s guard][divider] and
-  [authored example][divider-authored] make that distinction explicit.
+  \+ 1 and 2 + 2. A chain of any length is drawn by a block of its own,
+  `voltage_divider_procedural`, whose [procedural layout][divider-procedural]
+  draws any; a sweep of it can visit other chains.
+  [The divider’s guard][divider] names it.
 - **Structural/generative edits:** `stack`/`overlay`, formatting and
   routing-preserving column/line edits exist. A tool to repeat fragments or
   change topology for a new count does not. Sweeping dimensions within a
@@ -433,7 +433,7 @@ implemented.
 [dc-states]: decisions/specs.md#hooks-dc-states-and-activities
 [direction]: concepts.md#where-layout-is-going-techniques-stated-not-drawn
 [divider]: ../blocks/voltage_divider/voltage_divider_layout.py
-[divider-authored]: ../blocks/voltage_divider/voltage_divider_authored_layout.py
+[divider-procedural]: ../blocks/voltage_divider/voltage_divider_procedural_layout.star
 [double-tail]: ../blocks/double_tail/double_tail_layout.py
 [double-tail-parameters]: ../blocks/double_tail/double_tail.proto
 [drc-decisions]: decisions/verification.md#drc-and-lvs

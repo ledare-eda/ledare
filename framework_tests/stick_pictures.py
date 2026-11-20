@@ -877,17 +877,7 @@ EXPECTED: tuple[Difference, ...] = (
 
 # The variants whose layout draws no picture, each with its reason: the
 # test holds that it expands none, so that one that starts to is
-# compared.
-UNPICTURED: dict[tuple[str, str], str] = {
-    (block, name): (
-        "The authored construction joins the row's units in Python "
-        "(voltage_divider_authored_layout.py), its "
-        "pins at the units' heads, where the diagram draws the pictures' "
-        "construction in every variant, which only the parameters' "
-        "`routing` sets apart: no picture says what to hold it to."
-    )
-    for block, name in (
-        ("voltage_divider", "voltage_divider_authored"),
-        ("voltage_divider", "voltage_divider_units2_2_authored"),
-    )
-}
+# compared. None now: the voltage divider's authored variants were the
+# last, which became a block of their own, voltage_divider_procedural,
+# that no diagram is of (proposals/stick_blocks.md, Decided, 8).
+UNPICTURED: dict[tuple[str, str], str] = {}

@@ -1,33 +1,47 @@
-"""The divider's authored construction (voltage_divider_authored_layout.py),
-which the block's layout draws where the parameters choose it, at the sizes
-of the targets that choose it: voltage_divider_authored's, the parameter
-files' chain of three units, and voltage_divider_units2_2_authored's, an
-even chain, which turns the first unit over: where it puts its pins, on m1
-on sky130A and on m2 but for the input's on gf180mcuD, and which of them a
-parent's connect can join. Their whole suites check it, its DRC and LVS
-among them (:voltage_divider_authored_<pdk>_drc, ...)."""
+"""voltage_divider_procedural's procedural layout
+(voltage_divider_procedural_layout.star), drawn in the test's process
+from its script as a tool draws it (`ScriptLayout`), at the sizes of its
+targets: voltage_divider_procedural's, the parameter files' chain of
+three units, and voltage_divider_units2_2_procedural's, an even chain,
+which turns the first unit over: where it puts its pins, on m1 on sky130A
+and on m2 but for the input's on gf180mcuD, which of them a parent's
+connect can join, and that a leg without units is refused at the script's
+line. Their whole suites check it, its DRC and LVS among them
+(:voltage_divider_procedural_<pdk>_drc, ...).
 
+    voltage_divider_procedural_layout_test --script=<rlocation>
+        --descriptors=<rlocation> --host=<rlocation>
+"""
+
+import argparse
 import re
+import sys
 import unittest
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+from unittest import mock
+
+from python.runfiles import runfiles
 
 from blocks.voltage_divider import (
-    voltage_divider_authored_parameters,
     voltage_divider_parameters,
-    voltage_divider_units2_2_authored_parameters,
+    voltage_divider_procedural_parameters,
+    voltage_divider_units2_2_procedural_parameters,
 )
 from blocks.voltage_divider.voltage_divider import voltage_divider
-from blocks.voltage_divider.voltage_divider_layout import (
-    draw_authored,
-    voltage_divider_layout,
-)
 from blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
 from ledare import parameters
 from ledare.layout import child_cells
+from ledare.layout.cell import Shape
 from ledare.layout.layout import Layout, LayoutError
+from ledare.layout.procedural.script_layout import ScriptError, ScriptLayout
+from ledare.layout.routing import DrawnGraph
+from ledare.layout.stick import diagram
+from ledare.layout.stick.diagram import Diagram
 from ledare.pdk import pdk as pdks
 from ledare.schematic.schematic import (
     Netlist,
-    SchematicError,
     generator,
     ground,
     inp,
@@ -39,15 +53,64 @@ _PDKS = voltage_divider_parameters.PROCESSES
 # The targets whose parameters the test reads, from their parameters
 # libraries.
 _TARGETS = {
-    "voltage_divider_authored": voltage_divider_authored_parameters.parameters,
-    "voltage_divider_units2_2_authored": (
-        voltage_divider_units2_2_authored_parameters.parameters
+    "voltage_divider_procedural": voltage_divider_procedural_parameters.parameters,
+    "voltage_divider_units2_2_procedural": (
+        voltage_divider_units2_2_procedural_parameters.parameters
     ),
 }
 
 
+_ARGUMENTS: argparse.Namespace
+
+
 def params(target: str, pdk: str) -> VoltageDividerParameters:
     return _TARGETS[target](pdk)
+
+
+def _runfile(rlocation: str) -> Path:
+    files = runfiles.Create()
+    located = files.Rlocation(rlocation) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(f"{rlocation} is not in the runfiles")
+    return Path(located)
+
+
+def script_layout() -> ScriptLayout:
+    """The block's layout, drawn from its script by the build's two steps
+    in the test's process, as `ScriptLayout.of` reads the block's
+    reference."""
+    return ScriptLayout(
+        voltage_divider,
+        Diagram(
+            _runfile(_ARGUMENTS.script),
+            _runfile(_ARGUMENTS.descriptors),
+            tuple(_PDKS),
+            "//blocks/voltage_divider:voltage_divider_procedural",
+            script=True,
+        ),
+        _runfile(_ARGUMENTS.host),
+    )
+
+
+def drawn_with_shapes(
+    p: VoltageDividerParameters, pdk: pdks.Pdk
+) -> tuple[Layout, Mapping[str, Shape]]:
+    """The block's layout drawn from its script at `p` on `pdk`, and the
+    shapes that its lowering drew, by the names of the script's things
+    (`DrawnGraph.shapes`), which the drawing step's `apply_lowering`
+    returns and keeps no record of: the test wraps it to keep them."""
+    kept: list[DrawnGraph] = []
+    lowering = diagram.apply_lowering
+
+    def keeping(*arguments: Any, **options: Any) -> DrawnGraph:
+        drawn = lowering(*arguments, **options)
+        kept.append(drawn)
+        return drawn
+
+    with mock.patch.object(diagram, "apply_lowering", keeping):
+        layout = script_layout().draw(p, pdk)
+    (drawn,) = kept
+    return layout, dict(drawn.shapes)
 
 
 @generator(
@@ -84,14 +147,14 @@ _JOINED = {"gf180mcuD": {"vin", "out", "vss"}, "sky130A": {"vin", "vss"}}
 _PADS = {"gf180mcuD": "0.38", "sky130A": "0.32"}
 
 
-class DividerAuthoredLayoutTest(unittest.TestCase):
+class DividerProceduralLayoutTest(unittest.TestCase):
     def test_every_unit_drawn_with_its_pins(self) -> None:
         for pdk_name in _PDKS:
             pdk = pdks.load(pdk_name)
             for target in _TARGETS:
                 with self.subTest(pdk=pdk_name, target=target):
                     p = params(target, pdk_name)
-                    drawn = voltage_divider_layout.draw(p, pdk)
+                    drawn = script_layout().draw(p, pdk)
                     units = p.top_units + p.bottom_units
                     self.assertEqual(drawn.drawn, {f"R{i}": 1 for i in range(units)})
                     self.assertEqual(
@@ -100,7 +163,7 @@ class DividerAuthoredLayoutTest(unittest.TestCase):
                     )
                     self.assertNotIn("m3", {s.layer for s in drawn.cell.shapes})
 
-    def test_pins_are_where_the_construction_puts_them(self) -> None:
+    def test_pins_are_where_the_script_puts_them(self) -> None:
         """The input on the first unit's free head, the output on the joint
         where the legs meet, ground on the last unit's bottom end, which the
         wire to the rail meets on sky130A, and its landings' m2 on
@@ -111,19 +174,20 @@ class DividerAuthoredLayoutTest(unittest.TestCase):
             for target in _TARGETS:
                 with self.subTest(pdk=pdk_name, target=target):
                     p = params(target, pdk_name)
-                    layout = Layout(voltage_divider_layout.schematic(p, pdk), pdk)
-                    result = draw_authored(p, layout)
-                    shapes = dict(result.drawn.shapes)
+                    layout, shapes = drawn_with_shapes(p, pdk)
+                    native = layout.native_rows
+                    assert native is not None
                     pins = {pin.net: pin.rect for pin in layout.cell.pins}
                     # The row's terminals, by the row's names of them.
-                    placed = {
-                        name: shape.rect for name, shape in result.native.pins.items()
-                    }
+                    placed = {name: shape.rect for name, shape in native.pins.items()}
                     first = placed["chain.R0.a"]
                     self.assertEqual(pins["vin"], first)
                     last = f"R{p.top_units + p.bottom_units - 1}"
                     end = placed[f"chain.{last}.b"]
                     if pdk_name == "sky130A":
+                        # The whole m1 joint between the legs, and the whole
+                        # m1 wire from the last unit's end down to the rail,
+                        # as the lowering drew the script's segments.
                         joint = shapes[f"join{p.top_units - 1}"].rect
                         self.assertEqual(pins["out"], joint)
                         self.assertEqual(pins["vss"], shapes["body_return"].rect)
@@ -156,7 +220,7 @@ class DividerAuthoredLayoutTest(unittest.TestCase):
                         enclosing = Layout(
                             block,
                             pdk,
-                            child_cells.drawn(block, pdk, [voltage_divider_layout]),
+                            child_cells.drawn(block, pdk, [script_layout()]),
                         )
                         enclosing.instance("X")
                         if net in _JOINED[pdk_name]:
@@ -170,6 +234,7 @@ class DividerAuthoredLayoutTest(unittest.TestCase):
                                 enclosing.connect(net)
 
     def test_empty_leg_has_named_error(self) -> None:
+        # The script's `fail`, at its line, before it declares its rows.
         for pdk_name in _PDKS:
             pdk = pdks.load(pdk_name)
             for target in _TARGETS:
@@ -177,28 +242,12 @@ class DividerAuthoredLayoutTest(unittest.TestCase):
                     with self.subTest(pdk=pdk_name, target=target, leg=leg):
                         p = params(target, pdk_name)
                         setattr(p, leg, 0)
-                        layout = Layout(voltage_divider_layout.schematic(p, pdk), pdk)
                         with self.assertRaisesRegex(
-                            LayoutError, "at least one unit in each leg"
+                            ScriptError,
+                            r"voltage_divider_procedural_layout\.star:\d+:\d+: .*"
+                            "the divider needs at least one unit in each leg",
                         ):
-                            draw_authored(p, layout)
-
-    def test_an_unknown_routing_is_refused(self) -> None:
-        # An open enum reads an unknown number, which the schematic's host
-        # refuses by its number before the layout draws: it reads the whole
-        # message for `p()`, though the script reads no `routing`.
-        pdk = pdks.load("sky130A")
-        p = params("voltage_divider_authored", "sky130A")
-        setattr(p, "routing", 7)
-        with self.assertRaisesRegex(
-            SchematicError,
-            re.escape(
-                "`p().routing` is 7, which "
-                "`blocks.voltage_divider.VoltageDividerParameters.Routing` "
-                "names no value"
-            ),
-        ):
-            voltage_divider_layout.draw(p, pdk)
+                            script_layout().draw(p, pdk)
 
     def test_a_variant_with_an_empty_leg_is_refused(self) -> None:
         # Before the schematic, which would read 0 units as one: a sweep's
@@ -216,4 +265,9 @@ class DividerAuthoredLayoutTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--script", required=True)
+    parser.add_argument("--descriptors", required=True)
+    parser.add_argument("--host", required=True)
+    _ARGUMENTS, rest = parser.parse_known_args()
+    unittest.main(argv=[sys.argv[0], *rest])
