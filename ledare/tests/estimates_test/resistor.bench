@@ -1,0 +1,32 @@
+biased = fixture(
+    drawing = r"""
+   [a]
+    |
+    p
+    VA
+    n
+    |
+   [b]
+
+      DUT([a] [b])
+""",
+    ground = "b",
+    elements = {
+        "DUT": dut(),
+        "VA": vsource(q("1 V"), doc = "1 V across the resistor."),
+    },
+    doc = "The resistor, from a to b, its body's net, with 1 V across it.",
+)
+
+bench(
+    measurements = {
+        "current": operating_point(
+            biased,
+            currents = ["VA"],
+            doc = """
+                The current that 1 V drives through the resistor, by which a spec reads its
+                resistance.
+            """,
+        ),
+    },
+)

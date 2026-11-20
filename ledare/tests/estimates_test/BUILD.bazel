@@ -2,7 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "rules_for_tests", "spec_of_data")
-load("//ledare:spec_check_test.bzl", "spec_report_test", "spec_simulations_test")
+load("//ledare:spec_check_test.bzl", "spec_runner_report_test", "spec_runner_simulations_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
 load(":pool_estimates.bzl", "pool_estimates_tests")
@@ -48,8 +48,14 @@ ledare_block(
     srcs = ["resistor.py"],
     generator = "resistor:resistor",
     parameters_files = {"gf180mcuD": "parameters.txtpb"},
-    spec = "resistor:ResistorSpec",
-    deps = ["//ledare/quantity"],
+    spec = spec_of_data(
+        bench = "resistor.bench",
+        descriptors = ":resistor_descriptors",
+        parameters_type = "ledare.NoParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "resistor.spec",
+        types = ["//ledare/spec/measurements:operating_point"],
+    ),
 )
 
 # Its report, as its check's action wrote it: the statistic measured, within
@@ -136,24 +142,43 @@ py_test(
     deps = ["//ledare/spec:reading"],
 )
 
-# The declined estimate's name reaches the check's planning and reports,
-# without its reason, and the overridden figure, without its reason.
+# The declined estimate's name reaches the block under test, which the
+# check's planning and reports read, without its reason, and so does the
+# overridden figure, without its reason; neither reaches the reports' own
+# arguments. The resistor's bench and spec, which each check plans from.
+_DATA = {
+    "--bench": "ledare/tests/estimates_test/resistor.bench",
+    "--descriptors": "ledare/tests/estimates_test/resistor_descriptors.binpb",
+    "--spec": "ledare/tests/estimates_test/resistor.spec",
+}
+
+_ESTIMATE_FLAGS = [
+    "--declined-estimate",
+    "--estimate-override",
+]
+
 _DECLINED = [
     "--block=//ledare/tests/estimates_test:resistor_declined",
     "--declined-estimate=estimated_resistor_mismatch",
 ]
 
-spec_simulations_test(
+spec_runner_simulations_test(
     name = "resistor_declined_spec_simulations_test",
     arguments = _DECLINED,
-    files = {},
+    data = _DATA,
+    files = {
+        "--parameters-file": "ledare/tests/estimates_test/resistor_gf180mcuD_parameters.txtpb",
+        "--requirements-file": "ledare/tests/estimates_test/resistor_gf180mcuD_requirements.txtpb",
+    },
+    measures = True,
     target_under_test = ":resistor_declined_gf180mcuD_simulations",
 )
 
-spec_report_test(
+spec_runner_report_test(
     name = "resistor_declined_spec_report_test",
-    arguments = _DECLINED,
-    files = [],
+    absent = _ESTIMATE_FLAGS,
+    arguments = ["report"],
+    files = ["--block=ledare/tests/estimates_test/resistor_declined_gf180mcuD_simulations/block_under_test.binpb"],
     target_under_test = ":resistor_declined_gf180mcuD_report",
 )
 
@@ -162,17 +187,23 @@ _OVERRIDDEN = [
     "--estimate-override=estimated_resistor_mismatch|2.5",
 ]
 
-spec_simulations_test(
+spec_runner_simulations_test(
     name = "resistor_overridden_spec_simulations_test",
     arguments = _OVERRIDDEN,
-    files = {},
+    data = _DATA,
+    files = {
+        "--parameters-file": "ledare/tests/estimates_test/resistor_overridden_gf180mcuD_parameters.txtpb",
+        "--requirements-file": "ledare/tests/estimates_test/resistor_overridden_gf180mcuD_requirements.txtpb",
+    },
+    measures = True,
     target_under_test = ":resistor_overridden_gf180mcuD_simulations",
 )
 
-spec_report_test(
+spec_runner_report_test(
     name = "resistor_overridden_spec_report_test",
-    arguments = _OVERRIDDEN,
-    files = [],
+    absent = _ESTIMATE_FLAGS,
+    arguments = ["report"],
+    files = ["--block=ledare/tests/estimates_test/resistor_overridden_gf180mcuD_simulations/block_under_test.binpb"],
     target_under_test = ":resistor_overridden_gf180mcuD_report",
 )
 
@@ -199,33 +230,39 @@ ledare_block(
     generator = "parent:parent",
     # None of its own: its child's are all its parameters.
     parameters = {"gf180mcuD": {}},
-    spec = "parent:ParentSpec",
-    deps = [
-        ":parent_py_pb2",
-        "//ledare/quantity",
-    ],
+    spec = spec_of_data(
+        bench = "resistor.bench",
+        descriptors = ":parent_descriptors",
+        parameters_type = "ledare.tests.estimates_test.ParentParameters",
+        requirements_type = "ledare.NoRequirements",
+        # The resistor's spec, which it measures as the resistor's own does.
+        spec = "resistor.spec",
+        types = ["//ledare/spec/measurements:operating_point"],
+    ),
+    deps = [":parent_py_pb2"],
 )
 
-# Its child's override reaches neither its planning nor its reports, which
-# take none of the parent's own (decision 6).
-_NO_ESTIMATE_FLAGS = [
-    "--declined-estimate",
-    "--estimate-override",
-]
-
-spec_simulations_test(
+# Its child's override reaches neither its block under test, which its
+# planning and its reports read, nor its reports, which take none of the
+# parent's own (decision 6).
+spec_runner_simulations_test(
     name = "parent_spec_simulations_test",
-    absent = _NO_ESTIMATE_FLAGS,
+    absent = _ESTIMATE_FLAGS,
     arguments = ["--block=//ledare/tests/estimates_test:parent"],
-    files = {},
+    data = _DATA | {"--descriptors": "ledare/tests/estimates_test/parent_descriptors.binpb"},
+    files = {
+        "--parameters-file": "ledare/tests/estimates_test/parent_gf180mcuD_parameters.txtpb",
+        "--requirements-file": "ledare/tests/estimates_test/parent_gf180mcuD_requirements.txtpb",
+    },
+    measures = True,
     target_under_test = ":parent_gf180mcuD_simulations",
 )
 
-spec_report_test(
+spec_runner_report_test(
     name = "parent_spec_report_test",
-    absent = _NO_ESTIMATE_FLAGS,
-    arguments = ["--block=//ledare/tests/estimates_test:parent"],
-    files = [],
+    absent = _ESTIMATE_FLAGS,
+    arguments = ["report"],
+    files = ["--block=ledare/tests/estimates_test/parent_gf180mcuD_simulations/block_under_test.binpb"],
     target_under_test = ":parent_gf180mcuD_report",
 )
 
@@ -411,6 +448,27 @@ descriptor_set(
     name = "transistor_descriptors",
     deps = [
         ":transistor_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# The descriptors of resistor's messages and the condition's, which its
+# spec of data is checked against (docs/bench_format.md).
+descriptor_set(
+    name = "resistor_descriptors",
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# The descriptors of parent's messages and the condition's, which its
+# spec of data is checked against (docs/bench_format.md).
+descriptor_set(
+    name = "parent_descriptors",
+    deps = [
+        ":parent_proto",
         "//ledare:parameters_proto",
         "//ledare/spec:measurement_proto",
     ],

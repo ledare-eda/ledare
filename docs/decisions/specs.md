@@ -3244,8 +3244,8 @@ the class's libraries through `_block_libraries` of ledare.bzl, from the block's
 LedareBlockInfo, which a variant's are its block's, and which a Python spec has
 none of. A parent's children test, which imports each child's spec as a class to
 read its use, takes what makes a class of a child's spec of data from its
-children's LedareBlockInfo, whatever the parent's own spec
-(`//framework_tests:ota_parent`, a Python spec's parent of the OTA). With either
+children's LedareBlockInfo, whatever the parent's own spec (the buffer's, of a
+parent whose spec is data, and the DAC comparator's, without one). With either
 in the block's code, which every program of the block carries, an edit of a
 bench's `doc` or a test's limit reran the block's layouts and every sign-off
 report, and an edit of the format's crate, which the class's extension links,

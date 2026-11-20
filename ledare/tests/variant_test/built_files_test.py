@@ -4,7 +4,8 @@ process in binary (`name_<pdk>_parameters_binary`), which decode to the
 message of its built textproto; and its circuit from its schematic alone
 (`name_<pdk>_schematic_circuit`), which is the variant's own, and is the
 circuit that its layout's action writes, for a block with a layout, and
-built without one for a variant of a block that has none."""
+built without one for a variant of a block that has none, or for a block
+of no device."""
 
 from __future__ import annotations
 
@@ -72,6 +73,17 @@ class SchematicCircuitTest(unittest.TestCase):
     def test_a_variant_of_a_block_without_a_layout(self) -> None:
         circuit = _circuit("required_high")
         self.assertTrue(circuit.top.startswith("required"), circuit.top)
+
+    def test_a_block_of_no_device(self) -> None:
+        """unlaid's, whose spec holds the current into its input alone: its
+        own module, the top, of its two ports and no device."""
+        circuit = _circuit("unlaid")
+        (module,) = circuit.modules
+        self.assertEqual(circuit.top, module.name)
+        self.assertTrue(module.name.startswith("unlaid"), module.name)
+        self.assertEqual(["a", "y"], [port.name for port in module.ports])
+        self.assertEqual([], list(module.netlist.devices))
+        self.assertEqual([], list(module.netlist.instances))
 
 
 if __name__ == "__main__":

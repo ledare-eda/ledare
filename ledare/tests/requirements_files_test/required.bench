@@ -1,0 +1,30 @@
+leveled = fixture(
+    drawing = r"""
+   [a]       [y]
+    |          |
+    p          p
+  LEVEL       VY
+    n          n
+    |          |
+  [gnd]      [gnd]
+
+      DUT([a] [y])
+""",
+    ground = "gnd",
+    elements = {
+        "DUT": dut(),
+        "LEVEL": vsource(r().level, doc = "The input at the level that the use requires."),
+        "VY": vsource(q("0 V"), doc = "The output held at ground."),
+    },
+    doc = "The block's input driven to its use's level, its output held at ground.",
+)
+
+bench(
+    measurements = {
+        "level": operating_point(
+            leveled,
+            voltages = ["a"],
+            doc = "The level that LEVEL drives, which the requirements give its declaration.",
+        ),
+    },
+)

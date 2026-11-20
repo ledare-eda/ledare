@@ -5,7 +5,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "layout_action_test")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule", "spec_of_data")
-load("//ledare:spec_check_test.bzl", "spec_report_test")
+load("//ledare:spec_check_test.bzl", "spec_runner_report_test", "spec_runner_simulations_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
@@ -237,26 +237,57 @@ block_info_test(
     requirements_files = {"gf180mcuD": "ledare/tests/variant_test/required_high_gf180mcuD_requirements.txtpb"},
     simulations = json.encode(simulation_schedule()),
     sources = ["ledare/tests/requirements_files_test/required.py"],
-    spec = "ledare.tests.requirements_files_test.required:RequiredSpec",
+    # Its block's spec of data's hooks.
+    spec = "ledare.spec.data_spec:_main/ledare/tests/requirements_files_test/required_hooks_spec.binpb",
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":required_high",
 )
 
-# Its spec check reads its own requirements, and names no layout.
-spec_report_test(
-    name = "required_high_spec_report_test",
+# Its spec check reads its own requirements, and names no layout: its block
+# under test, built from them, and its block's bench and spec.
+spec_runner_simulations_test(
+    name = "required_high_spec_simulations_test",
+    absent = [
+        "--cells",
+        "--extracted",
+        "--lvs",
+    ],
     arguments = [
         "--generator=ledare.tests.requirements_files_test.required:required",
-        "--spec=ledare.tests.requirements_files_test.required:RequiredSpec",
         "--pdk=gf180mcuD",
         "--block=//ledare/tests/variant_test:required_high",
+        "--requirements-type=ledare.tests.requirements_files_test.Required",
+    ],
+    data = {
+        "--bench": "ledare/tests/requirements_files_test/required.bench",
+        "--descriptors": "ledare/tests/requirements_files_test/required_descriptors.binpb",
+        "--spec": "ledare/tests/requirements_files_test/required.spec",
+        "--type": "operating_point=|ledare/spec/measurements/operating_point_description.binpb",
+    },
+    files = {
+        "--parameters-file": "ledare/tests/variant_test/required_high_gf180mcuD_parameters.txtpb",
+        "--requirements-file": "ledare/tests/variant_test/required_high_gf180mcuD_requirements.txtpb",
+    },
+    measures = True,
+    target_under_test = ":required_high_gf180mcuD_simulations",
+)
+
+spec_runner_report_test(
+    name = "required_high_spec_report_test",
+    arguments = [
+        "report",
+        "--requirements-type=ledare.tests.requirements_files_test.Required",
     ],
     files = [
-        "--parameters-file=ledare/tests/variant_test/required_high_gf180mcuD_parameters.txtpb",
-        "--requirements-file=ledare/tests/variant_test/required_high_gf180mcuD_requirements.txtpb",
-        "--simulation-manifest=ledare/tests/variant_test/required_high_gf180mcuD_simulations/stage_1.binpb",
-        "--simulation-mismatch-results=ledare/tests/variant_test/required_high_gf180mcuD_simulations/mismatch_results_0",
-        "--simulation-results=ledare/tests/variant_test/required_high_gf180mcuD_simulations/results_0",
+        "--bench=ledare/tests/requirements_files_test/required.bench",
+        "--block=ledare/tests/variant_test/required_high_gf180mcuD_simulations/block_under_test.binpb",
+        "--descriptors=ledare/tests/requirements_files_test/required_descriptors.binpb",
+        "--extracted=ledare/tests/variant_test/required_high_gf180mcuD_simulations/extracted.binpb",
+        "--mismatch-results=ledare/tests/variant_test/required_high_gf180mcuD_simulations/mismatch_results_0",
+        "--plan=ledare/tests/variant_test/required_high_gf180mcuD_simulations/stage_1.binpb",
+        "--results=ledare/tests/variant_test/required_high_gf180mcuD_simulations/results_0",
+        "--spec=ledare/tests/requirements_files_test/required.spec",
+        "--type=operating_point=|ledare/spec/measurements/operating_point_description.binpb",
     ],
     target_under_test = ":required_high_gf180mcuD_report",
 )
@@ -267,7 +298,7 @@ check_arguments_test(
     arguments = [
         "--block=//ledare/tests/variant_test:required_high",
         "--generator=ledare.tests.requirements_files_test.required:required",
-        "--spec=ledare.tests.requirements_files_test.required:RequiredSpec",
+        "--spec=ledare.spec.data_spec:_main/ledare/tests/requirements_files_test/required_data_spec.binpb",
         "--parameters-file=gf180mcuD=_main/ledare/tests/variant_test/required_high_gf180mcuD_parameters.txtpb",
         "--requirements-file=gf180mcuD=_main/ledare/tests/variant_test/required_high_gf180mcuD_requirements.txtpb",
     ],
@@ -289,11 +320,17 @@ ledare_block(
     srcs = ["unlaid.py"],
     generator = "unlaid:unlaid",
     parameters = {"gf180mcuD": {}},
-    spec = "unlaid:UnlaidSpec",
+    spec = spec_of_data(
+        bench = "unlaid.bench",
+        descriptors = ":unlaid_descriptors",
+        parameters_type = "ledare.NoParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "unlaid.spec",
+        types = ["//ledare/spec/measurements:operating_point"],
+    ),
     # For known_failure_test's parent with a layout, whose child it can't
     # be.
     visibility = ["//ledare/tests/known_failure_test:__pkg__"],
-    deps = ["//ledare/quantity"],
 )
 
 rules_for_tests.block_parameters(
@@ -483,7 +520,7 @@ py_test(
 # What the blocks' and the variants' targets write for programs outside
 # Python: their parameters in binary, the textprotos' messages, and their
 # circuits from their schematics alone, the layouts' circuits where they
-# have layouts.
+# have layouts, and unlaid's, of no device, which its spec doesn't hold.
 py_test(
     name = "built_files_test",
     size = "small",
@@ -497,6 +534,7 @@ py_test(
         ":sized_long_gf180mcuD_layout",
         ":sized_long_gf180mcuD_parameters_binary",
         ":sized_long_gf180mcuD_schematic_circuit",
+        ":unlaid_gf180mcuD_schematic_circuit",
     ],
     deps = [
         ":required_high_parameters",
@@ -568,6 +606,16 @@ descriptor_set(
     name = "sized_descriptors",
     deps = [
         ":sized_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# The descriptors of unlaid's messages and the condition's, which its
+# spec of data is checked against (docs/bench_format.md).
+descriptor_set(
+    name = "unlaid_descriptors",
+    deps = [
         "//ledare:parameters_proto",
         "//ledare/spec:measurement_proto",
     ],

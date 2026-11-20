@@ -1,9 +1,10 @@
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:layout_check_test.bzl", "check_arguments_test")
-load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule")
-load("//ledare:spec_check_test.bzl", "spec_report_test", "spec_simulations_test")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule", "spec_of_data")
+load("//ledare:spec_check_test.bzl", "spec_runner_report_test", "spec_runner_simulations_test")
 load("//ledare/layout:layout.bzl", "block_layout")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 
@@ -12,15 +13,36 @@ package(default_testonly = True)
 # Exercises shared populations, CPU budgets and whole-target condition
 # sharding with small declared simulations: its checks' cases are dealt to
 # two report actions each, which its tests read together
-# (scheduled_spec_report_test).
+# (scheduled_spec_report_test). Its spec (scheduled.spec) is a resistor's
+# Monte Carlo through Ledare's estimate of its mismatch: a population of 12
+# that two tests share, and one of 5 at each of three temperatures, whose
+# mean each temperature holds to its own nominal current, so that a
+# condition that read another's population fails.
+#
+# What it no longer covers: its tests under the gradients went with its
+# Python spec, as data states gradients of a layout's fingers alone. The
+# gradients stay covered end to end by eight blocks' specs (the current
+# DAC, the double tail, the folded cascode, the mirror bank, the low-offset
+# OTA, both preamps and the StrongARM), but none of them declares
+# conditions on its gradient test or shares a gradient measurement across
+# tests, so grouped and shared gradients have no end-to-end test of their
+# own: the runner's Rust tests cover building the gradients' cases and
+# sharing populations, each apart (ledare/spec/runner/tests.rs,
+# ledare/spec/gradients_tests.rs).
 ledare_block(
     name = "scheduled",
     srcs = ["scheduled.py"],
     generator = "scheduled:scheduled",
     parameters_files = {"gf180mcuD": "parameters.txtpb"},
     shard_count = 2,
-    spec = "scheduled:ScheduledSpec",
-    deps = ["//ledare/quantity"],
+    spec = spec_of_data(
+        bench = "scheduled.bench",
+        descriptors = ":scheduled_descriptors",
+        parameters_type = "ledare.NoParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "scheduled.spec",
+        types = ["//ledare/spec/measurements:operating_point"],
+    ),
 )
 
 # The same code, with its parameters stated inline (an empty dict, as its
@@ -32,7 +54,14 @@ ledare_block(
     parameters = {"gf180mcuD": {}},
     parameters_files = {"gf180mcuD": "parameters.txtpb"},
     simulations = simulation_schedule(stages = 2),
-    spec = "scheduled:ScheduledSpec",
+    spec = spec_of_data(
+        bench = "scheduled.bench",
+        descriptors = ":scheduled_descriptors",
+        parameters_type = "ledare.NoParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "scheduled.spec",
+        types = ["//ledare/spec/measurements:operating_point"],
+    ),
     deps = [":scheduled_schematic"],
 )
 
@@ -45,65 +74,76 @@ block_info_test(
     requirements_files = {"gf180mcuD": "ledare/tests/scheduling_test/staged_gf180mcuD_requirements.txtpb"},
     simulations = json.encode(simulation_schedule(stages = 2)),
     sources = ["ledare/tests/scheduling_test/scheduled.py"],
-    spec = "ledare.tests.scheduling_test.scheduled:ScheduledSpec",
+    # Its own spec of data's hooks.
+    spec = "ledare.spec.data_spec:_main/ledare/tests/scheduling_test/staged_hooks_spec.binpb",
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":staged",
 )
 
 # Its spec check plans in its schedule's stages, from what its
 # `name` returns, and the test names each stage's results.
-spec_simulations_test(
+_DATA = {
+    "--bench": "ledare/tests/scheduling_test/scheduled.bench",
+    "--descriptors": "ledare/tests/scheduling_test/scheduled_descriptors.binpb",
+    "--spec": "ledare/tests/scheduling_test/scheduled.spec",
+    "--type": "operating_point=|ledare/spec/measurements/operating_point_description.binpb",
+}
+
+# What each report reads of the bench and the spec.
+_FILES = [
+    "--bench=ledare/tests/scheduling_test/scheduled.bench",
+    "--descriptors=ledare/tests/scheduling_test/scheduled_descriptors.binpb",
+    "--spec=ledare/tests/scheduling_test/scheduled.spec",
+]
+
+spec_runner_simulations_test(
     name = "staged_spec_simulations_test",
     arguments = [
         "--generator=ledare.tests.scheduling_test.scheduled:scheduled",
-        "--spec=ledare.tests.scheduling_test.scheduled:ScheduledSpec",
         "--pdk=gf180mcuD",
         "--block=//ledare/tests/scheduling_test:staged",
-        "--simulation-stages=2",
     ],
+    data = _DATA,
     files = {
         "--parameters-file": "ledare/tests/scheduling_test/staged_gf180mcuD_parameters.txtpb",
         "--requirements-file": "ledare/tests/scheduling_test/staged_gf180mcuD_requirements.txtpb",
     },
+    measures = True,
     stages = 2,
     target_under_test = ":staged_gf180mcuD_simulations",
 )
 
-spec_report_test(
+spec_runner_report_test(
     name = "staged_spec_report_test",
     arguments = [
-        "--generator=ledare.tests.scheduling_test.scheduled:scheduled",
-        "--spec=ledare.tests.scheduling_test.scheduled:ScheduledSpec",
-        "--pdk=gf180mcuD",
-        "--block=//ledare/tests/scheduling_test:staged",
+        "report",
     ],
-    files = [
-        "--parameters-file=ledare/tests/scheduling_test/staged_gf180mcuD_parameters.txtpb",
-        "--requirements-file=ledare/tests/scheduling_test/staged_gf180mcuD_requirements.txtpb",
-        "--simulation-manifest=ledare/tests/scheduling_test/staged_gf180mcuD_simulations/stage_2.binpb",
-        "--simulation-mismatch-results=ledare/tests/scheduling_test/staged_gf180mcuD_simulations/mismatch_results_0",
-        "--simulation-mismatch-results=ledare/tests/scheduling_test/staged_gf180mcuD_simulations/mismatch_results_1",
-        "--simulation-results=ledare/tests/scheduling_test/staged_gf180mcuD_simulations/results_0",
-        "--simulation-results=ledare/tests/scheduling_test/staged_gf180mcuD_simulations/results_1",
+    files = _FILES + [
+        "--block=ledare/tests/scheduling_test/staged_gf180mcuD_simulations/block_under_test.binpb",
+        "--extracted=ledare/tests/scheduling_test/staged_gf180mcuD_simulations/extracted.binpb",
+        "--mismatch-results=ledare/tests/scheduling_test/staged_gf180mcuD_simulations/mismatch_results_0",
+        "--mismatch-results=ledare/tests/scheduling_test/staged_gf180mcuD_simulations/mismatch_results_1",
+        "--plan=ledare/tests/scheduling_test/staged_gf180mcuD_simulations/stage_2.binpb",
+        "--results=ledare/tests/scheduling_test/staged_gf180mcuD_simulations/results_0",
+        "--results=ledare/tests/scheduling_test/staged_gf180mcuD_simulations/results_1",
+        "--type=operating_point=|ledare/spec/measurements/operating_point_description.binpb",
     ],
     target_under_test = ":staged_gf180mcuD_report",
 )
 
 # Its two shards are an action each.
-spec_report_test(
+spec_runner_report_test(
     name = "scheduled_spec_report_test",
     arguments = [
-        "--generator=ledare.tests.scheduling_test.scheduled:scheduled",
-        "--spec=ledare.tests.scheduling_test.scheduled:ScheduledSpec",
-        "--pdk=gf180mcuD",
-        "--block=//ledare/tests/scheduling_test:scheduled",
+        "report",
     ],
-    files = [
-        "--parameters-file=ledare/tests/scheduling_test/scheduled_gf180mcuD_parameters.txtpb",
-        "--requirements-file=ledare/tests/scheduling_test/scheduled_gf180mcuD_requirements.txtpb",
-        "--simulation-manifest=ledare/tests/scheduling_test/scheduled_gf180mcuD_simulations/stage_1.binpb",
-        "--simulation-mismatch-results=ledare/tests/scheduling_test/scheduled_gf180mcuD_simulations/mismatch_results_0",
-        "--simulation-results=ledare/tests/scheduling_test/scheduled_gf180mcuD_simulations/results_0",
+    files = _FILES + [
+        "--block=ledare/tests/scheduling_test/scheduled_gf180mcuD_simulations/block_under_test.binpb",
+        "--extracted=ledare/tests/scheduling_test/scheduled_gf180mcuD_simulations/extracted.binpb",
+        "--mismatch-results=ledare/tests/scheduling_test/scheduled_gf180mcuD_simulations/mismatch_results_0",
+        "--plan=ledare/tests/scheduling_test/scheduled_gf180mcuD_simulations/stage_1.binpb",
+        "--results=ledare/tests/scheduling_test/scheduled_gf180mcuD_simulations/results_0",
+        "--type=operating_point=|ledare/spec/measurements/operating_point_description.binpb",
     ],
     shards = 2,
     target_under_test = ":scheduled_gf180mcuD_report",
@@ -116,7 +156,7 @@ check_arguments_test(
     arguments = [
         "--block=//ledare/tests/scheduling_test:scheduled",
         "--generator=ledare.tests.scheduling_test.scheduled:scheduled",
-        "--spec=ledare.tests.scheduling_test.scheduled:ScheduledSpec",
+        "--spec=ledare.spec.data_spec:_main/ledare/tests/scheduling_test/scheduled_data_spec.binpb",
         "--parameters-file=gf180mcuD=_main/ledare/tests/scheduling_test/scheduled_gf180mcuD_parameters.txtpb",
         "--requirements-file=gf180mcuD=_main/ledare/tests/scheduling_test/scheduled_gf180mcuD_requirements.txtpb",
     ],
@@ -163,12 +203,11 @@ fails_to_build_test(
     target_under_test = ":no_layout_sweep_arguments",
 )
 
-# Why the variant below leaves out its spec's Monte Carlo and gradients'
-# tests.
+# Why the variant below leaves out its spec's Monte Carlo tests.
 _LEFT_OUT = "a fixture of the opt-out, whose nominal test is all that it checks"
 
-# The block with its spec's tests of Monte Carlo samples and under the
-# gradients left out (`unsimulated`), which marks it unfinished: its `name`
+# The block with its spec's tests of Monte Carlo samples left out
+# (`unsimulated`), which marks it unfinished: its `name`
 # fails to build, saying why (nominal_unfinished_test), and it is
 # `nominal_library`; its checks plan and run its nominal test alone, its
 # LedareBlockInfo says so (nominal_block_info_test), its planning and its
@@ -180,10 +219,7 @@ ledare_variant(
     block = ":scheduled",
     has_layout = False,
     parameters = {"gf180mcuD": {}},
-    unsimulated = {
-        "gradients": _LEFT_OUT,
-        "monte_carlo": _LEFT_OUT,
-    },
+    unsimulated = {"monte_carlo": _LEFT_OUT},
 )
 
 block_info_test(
@@ -195,56 +231,53 @@ block_info_test(
     requirements_files = {"gf180mcuD": "ledare/tests/scheduling_test/nominal_gf180mcuD_requirements.txtpb"},
     simulations = json.encode(simulation_schedule()),
     sources = ["ledare/tests/scheduling_test/scheduled.py"],
-    spec = "ledare.tests.scheduling_test.scheduled:ScheduledSpec",
+    # Its block's spec of data's hooks.
+    spec = "ledare.spec.data_spec:_main/ledare/tests/scheduling_test/scheduled_hooks_spec.binpb",
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":nominal_library",
-    unsimulated = {
-        "gradients": _LEFT_OUT,
-        "monte_carlo": _LEFT_OUT,
-    },
+    unsimulated = {"monte_carlo": _LEFT_OUT},
 )
 
 fails_to_build_test(
     name = "nominal_unfinished_test",
-    message = "//ledare/tests/scheduling_test:nominal leaves its spec's Monte Carlo and gradients unsimulated, so nothing has judged its statistics, and no other block can use it until they run; see unsimulated in its BUILD.bazel. (Scratch code and framework_tests can use :nominal_library.)",
+    message = "//ledare/tests/scheduling_test:nominal leaves its spec's Monte Carlo unsimulated, so nothing has judged its statistics, and no other block can use it until they run; see unsimulated in its BUILD.bazel. (Scratch code and framework_tests can use :nominal_library.)",
     target_under_test = ":nominal",
 )
 
-# The kinds alone, in planning and in the report, by key: the reasons
-# reach the tables, so that an edit of one reruns no action.
-spec_simulations_test(
+# The kind alone, in planning and in the report, by key: the reason
+# reaches the tables, so that an edit of it reruns no action.
+spec_runner_simulations_test(
     name = "nominal_spec_simulations_test",
     arguments = [
         "--generator=ledare.tests.scheduling_test.scheduled:scheduled",
-        "--spec=ledare.tests.scheduling_test.scheduled:ScheduledSpec",
         "--pdk=gf180mcuD",
         "--block=//ledare/tests/scheduling_test:nominal",
-        "--unsimulated=gradients",
-        "--unsimulated=monte_carlo",
     ],
+    data = _DATA,
     files = {
         "--parameters-file": "ledare/tests/scheduling_test/nominal_gf180mcuD_parameters.txtpb",
         "--requirements-file": "ledare/tests/scheduling_test/nominal_gf180mcuD_requirements.txtpb",
     },
+    measures = True,
+    plan_arguments = [
+        "--unsimulated=monte_carlo",
+    ],
     target_under_test = ":nominal_gf180mcuD_simulations",
 )
 
-spec_report_test(
+spec_runner_report_test(
     name = "nominal_spec_report_test",
     arguments = [
-        "--generator=ledare.tests.scheduling_test.scheduled:scheduled",
-        "--spec=ledare.tests.scheduling_test.scheduled:ScheduledSpec",
-        "--pdk=gf180mcuD",
-        "--block=//ledare/tests/scheduling_test:nominal",
-        "--unsimulated=gradients",
+        "report",
         "--unsimulated=monte_carlo",
     ],
-    files = [
-        "--parameters-file=ledare/tests/scheduling_test/nominal_gf180mcuD_parameters.txtpb",
-        "--requirements-file=ledare/tests/scheduling_test/nominal_gf180mcuD_requirements.txtpb",
-        "--simulation-manifest=ledare/tests/scheduling_test/nominal_gf180mcuD_simulations/stage_1.binpb",
-        "--simulation-mismatch-results=ledare/tests/scheduling_test/nominal_gf180mcuD_simulations/mismatch_results_0",
-        "--simulation-results=ledare/tests/scheduling_test/nominal_gf180mcuD_simulations/results_0",
+    files = _FILES + [
+        "--block=ledare/tests/scheduling_test/nominal_gf180mcuD_simulations/block_under_test.binpb",
+        "--extracted=ledare/tests/scheduling_test/nominal_gf180mcuD_simulations/extracted.binpb",
+        "--mismatch-results=ledare/tests/scheduling_test/nominal_gf180mcuD_simulations/mismatch_results_0",
+        "--plan=ledare/tests/scheduling_test/nominal_gf180mcuD_simulations/stage_1.binpb",
+        "--results=ledare/tests/scheduling_test/nominal_gf180mcuD_simulations/results_0",
+        "--type=operating_point=|ledare/spec/measurements/operating_point_description.binpb",
     ],
     target_under_test = ":nominal_gf180mcuD_report",
 )
@@ -274,7 +307,7 @@ py_test(
 rendered_table_test(
     name = "nominal_signoff_table_test",
     lines = [
-        "| Spec: Unchecked | Its expectation met. Its tests of Monte Carlo samples and under the gradients across the die aren't simulated, as its BUILD.bazel lists: a fixture of the opt-out, whose nominal test is all that it checks. Leaving them out marks the block unfinished: no other block can use it | Its requirements, before layout, at their conditions: it has no layout |",
+        "| Spec: Unchecked | Its expectation met. Its tests of Monte Carlo samples aren't simulated, as its BUILD.bazel lists: a fixture of the opt-out, whose nominal test is all that it checks. Leaving them out marks the block unfinished: no other block can use it | Its requirements, before layout, at their conditions: it has no layout |",
     ],
     path = "ledare/tests/scheduling_test/nominal_signoff.md",
     table = ":nominal_signoff_table_launcher",
@@ -283,7 +316,7 @@ rendered_table_test(
 rendered_table_test(
     name = "nominal_qualification_table_test",
     lines = [
-        "Unchecked: the block's spec checks leave out some of its tests, which have no rows. Its tests of Monte Carlo samples and under the gradients across the die aren't simulated, as its BUILD.bazel lists: a fixture of the opt-out, whose nominal test is all that it checks.",
+        "Unchecked: the block's spec checks leave out some of its tests, which have no rows. Its tests of Monte Carlo samples aren't simulated, as its BUILD.bazel lists: a fixture of the opt-out, whose nominal test is all that it checks.",
     ],
     parts = [
         "| conditions | temperature | ",
@@ -292,12 +325,23 @@ rendered_table_test(
     table = ":nominal_qualification_table_launcher",
 )
 
-# A spec checked in two shards, whose reports the Spec line reads together.
+# A spec checked in two shards, whose reports the Spec line reads together,
+# naming the Monte Carlo tests of both that rest on Ledare's estimate.
 rendered_table_test(
     name = "scheduled_signoff_table_test",
     lines = [
-        "| Spec: OK | All 7 expectations met | Its requirements, before layout, at their conditions: it has no layout |",
+        "| Spec: OK, with Ledare's estimated resistor mismatch | All 5 expectations met. Its Monte Carlo tests vary `poly_high` by Ledare's estimate, 3.47 % µm, from another PDK's figure, SKY130's res_high_po and res_xhigh_po, as GF's model document gives ppolyf_u_1k no local statistical model (table 1.4.4), and its models draw no mismatch of it: `keyed_statistic`, `shared_statistic` and `statistic` | Its requirements, before layout, at their conditions: it has no layout |",
     ],
     path = "ledare/tests/scheduling_test/scheduled_signoff.md",
     table = ":scheduled_signoff_table_launcher",
+)
+
+# The descriptors of scheduled's messages and the condition's, which its
+# spec of data is checked against (docs/bench_format.md).
+descriptor_set(
+    name = "scheduled_descriptors",
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
 )

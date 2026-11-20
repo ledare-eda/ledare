@@ -1,0 +1,15 @@
+spec(
+    no_dc_state = "a fixture of a script's build, whose spec checks it at one bias alone",
+    no_activity = "a fixture of a script's build, whose spec checks it at one bias alone",
+    tests = {
+        "current": test(
+            measures = {"across": bench().across},
+            expect = [between(across.currents["VIN"], q("1e-9 A"), q("1e-2 A"), label = "current")],
+            doc = """
+                The current through the chain across the supply, within loose bounds: the cheapest
+                check that simulates the block. Its resistors, one a unit, in series from vin to
+                out, are held by scripted_circuit_test.
+            """,
+        ),
+    },
+)
