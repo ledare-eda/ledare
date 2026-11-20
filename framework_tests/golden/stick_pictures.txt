@@ -246,6 +246,26 @@ folded_cascode on gf180mcuD: its two cuts
 miller_ota on gf180mcuD: vss's strap to ground2 lands on ground too
   diagram: net via of vss m1-m2 by ground.rail
 
+power_switch on gf180mcuD: vvdd's column lands within each row's drains, not at the last
+  picture: net via of vvdd m1-m2 m2-m3 by lower.vvdd.sd.26
+  picture: net via of vvdd m1-m2 m2-m3 by upper.vvdd.sd.26
+  picture: net vvdd exports vvdd on m3 at bottom, its run by lower.vvdd.sd.26 upper.vvdd.sd.26
+  diagram: net via of vvdd m1-m2 by lower.vvdd.sd.26
+  diagram: net via of vvdd m1-m2 by upper.vvdd.sd.26
+  diagram: net via of vvdd m2-m3 1 via from lower.vvdd.sd.{14,26}
+  diagram: net via of vvdd m2-m3 1 via from upper.vvdd.sd.{14,26}
+  diagram: net vvdd exports vvdd on m3 at bottom, its run 1 via from lower.vvdd.sd.{14,26} upper.vvdd.sd.{14,26}
+
+power_switch on sky130A: vvdd's column lands within each row's drains, not at the last
+  picture: net via of vvdd m1-m2 m2-m3 by lower.vvdd.sd.61
+  picture: net via of vvdd m1-m2 m2-m3 by upper.vvdd.sd.61
+  picture: net vvdd exports vvdd on m3 at bottom, its run by lower.vvdd.sd.61 upper.vvdd.sd.61
+  diagram: net via of vvdd m1-m2 by lower.vvdd.sd.61
+  diagram: net via of vvdd m1-m2 by upper.vvdd.sd.61
+  diagram: net via of vvdd m2-m3 1 via from lower.vvdd.sd.{32,61}
+  diagram: net via of vvdd m2-m3 1 via from upper.vvdd.sd.{32,61}
+  diagram: net vvdd exports vvdd on m3 at bottom, its run 1 via from lower.vvdd.sd.{32,61} upper.vvdd.sd.{32,61}
+
 strongarm on gf180mcuD: clk's column lands between the middle two of the PMOS row's gates
   picture: net clk exports clk on m3 at top, its run 1 via from pmos.clk.gate.{1-2}
   picture: net via of clk m2-m3 1 via from pmos.clk.gate.{1-2}

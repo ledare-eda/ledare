@@ -82,6 +82,7 @@ PDKS = {
     "folded_cascode": ("gf180mcuD",),
     "miller_ota": ("gf180mcuD", "sky130A"),
     "mirror_bank": ("gf180mcuD", "sky130A"),
+    "power_switch": ("gf180mcuD", "sky130A"),
     "strongarm": ("gf180mcuD", "sky130A"),
     "voltage_divider": ("gf180mcuD", "sky130A"),
 }
@@ -94,6 +95,7 @@ VARIANTS = {
     "folded_cascode": ("folded_cascode",),
     "miller_ota": ("miller_ota",),
     "mirror_bank": ("mirror_bank",),
+    "power_switch": ("power_switch",),
     "strongarm": ("strongarm", "strongarm_four_tracks"),
     "voltage_divider": (
         "voltage_divider",

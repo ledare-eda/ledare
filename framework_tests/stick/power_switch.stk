@@ -1,0 +1,49 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(vdd_upper, upper, mid, lower, vdd_lower),
+                G := column("sleep", to = "top", pin = "top"),
+                V := column("vdd", to = "top", pin = "top"),
+                W := column("vdd", layer = "m4"),
+                O := column("vvdd", to = "bottom", pin = "bottom"),
+                right_end(vdd_upper, upper, mid, lower, vdd_lower),
+            ],
+            rows = [
+                vdd_upper := rail("vdd", W),
+                upper := row(
+                    "MP",
+                    above = [upper_sleep := track(wire("sleep", [gate(upper, "sleep"), G]))],
+                    sd = "down",
+                ),
+                upper_vvdd := track(wire("vvdd", [contacts(upper, "vvdd"), O])),
+                mid := rail(
+                    "vdd",
+                    contacts(upper, "vdd"),
+                    contacts(lower, "vdd"),
+                    V,
+                    W,
+                    width = p().rail_width,
+                ),
+                lower_vvdd := track(wire("vvdd", [contacts(lower, "vvdd"), O])),
+                lower := row(
+                    "MP",
+                    below = [lower_sleep := track(wire("sleep", [gate(lower, "sleep"), G]))],
+                    sd = "up",
+                ),
+                vdd_lower := rail("vdd", W),
+            ],
+        ),
+    ],
+    statements = [
+        width(["vdd", "vvdd"], p().wire_width, layers = ["m2", "m3"]),
+        require(
+            p().wire_width == None or p().wire_width > 0,
+            why = "wire_width is the least where it is unset, and more than 0 where it is set",
+        ),
+        require(
+            p().rail_width == None or p().rail_width > 0,
+            why = "rail_width is the least where it is unset, and more than 0 where it is set",
+        ),
+    ],
+)
