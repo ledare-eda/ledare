@@ -315,6 +315,11 @@ impl Walker<'_, '_> {
                 }
             }
             StatementKind::PinsAt { pins } => self.formula(pins),
+            StatementKind::LeaveOpen { layers } => {
+                for layer in layers {
+                    self.formula(layer);
+                }
+            }
             StatementKind::Require { test } => {
                 self.evaluator
                     .require(&test.node, statement.entry.why.as_ref());

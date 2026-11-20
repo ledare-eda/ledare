@@ -5381,6 +5381,36 @@ circuit needs); Stick's own parsing of a pattern (it split at Rust's whitespace,
 not Python's, and left the marks and the halves to a placement that a diagram
 doesn't reach yet).
 
+**A stick diagram states the layers that its block leaves open for what places
+it with `leave_open(layer, ..., why = ...)`, today's `Layout.leave_open`; the
+expansion writes them into the `Expanded`'s `open_layers`, in the cell's own
+message, `ledare.OpenLayers`, one for each statement, and the drawing step
+states each as `Layout.leave_open`.** A parent routes over a block only on the
+layers that the block leaves open (layout_library.md, "A block carries its own
+fill, ..."): the inverter leaves m3 and m4 open for the buffer's and
+inverter_x3's routing, and a diagram that couldn't say so kept its block on
+Python (blocks.md, "A block's layout is its stick diagram or Python, ...").
+Reading refuses one without a `why`, and `resolve` one with no layer, a layer
+that the PDK doesn't draw, and a layer left open twice in a variant, by one
+statement or two; `when` gives it some variants alone, as any statement. What
+`Layout.leave_open` derives and checks stays its own, and `finish`'s: the layers
+that a PDK's mark keeps with one written, which it opens too, and that every
+block that the cell places leaves them open, so that the logic is in one
+language, and the expansion writes the layers as written. The field is the
+cell's message, which says nothing of Stick's, so that whatever writes an
+`Expanded`, a layout script among them (proposals/procedural_layouts.md), states
+its open layers in it; the drawing step's `mark` applies it, which the harness
+of framework_tests calls too, so that `stick_pictures_test` compares a diagram's
+open layers with its picture's Python. *Rejected:* a kind of statements.proto's
+`Statement` in the `Expanded`'s `statements` (no statement of the lowering's or
+of `Layout.state`, which `finish` checks against the drawn shapes: leaving a
+layer open changes the fill alone); an attribute of the block's BUILD (what a
+parent may route over is a fact of the layout, which its layout states, as the
+Python did, and which variants may differ in); one reason for every layer left
+open (each call of Python's carries its own, which the cell records); the mark's
+closure in Rust (a second copy of `Layout.leave_open`'s, which reads the PDK's
+marks).
+
 **A stick diagram states cuts in the forms of today's statements, and its single
 cuts with no reason of their own: the block's BUILD gives the reason.**
 `cuts = "one"`, `"two_x"` or `"two_y"` on a join, or on a wire, rail or strap of
@@ -5991,9 +6021,10 @@ are diagram.py's functions:
    pins, lowers the graph once, through routing/lowered.py, which runs the
    lowering's program, marks the cell as its own image top to bottom where the
    expansion says so (`Expanded.top_to_bottom`), as a picture's `draw` marks it,
-   finishes the layout, and writes what a Python layout's action writes
-   (generate.py, `write`): the cells, the Drawing, LVS's netlist, the circuit
-   and the drawn GDS, which the fill action fills.
+   states the layers that the cell leaves open (`Expanded.open_layers`) as
+   `Layout.leave_open`, finishes the layout, and writes what a Python layout's
+   action writes (generate.py, `write`): the cells, the Drawing, LVS's netlist,
+   the circuit and the drawn GDS, which the fill action fills.
 
 Each step's outputs are build outputs, which `name_<pdk>_stick` shows, so a
 step's result is inspected by building a target; the block's checks, golden,

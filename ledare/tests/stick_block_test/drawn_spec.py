@@ -18,8 +18,9 @@ class DrawnSpec(
     @spec()
     def test_area(self, condition: Condition) -> None:
         # The cell of one transistor and its tap is about 10 um^2 on
-        # gf180mcuD; the bounds are loose, as what is tested is that the
-        # layout is drawn at all.
+        # gf180mcuD, and the wide variants' (BUILD.bazel) about 600 um^2;
+        # the bounds are loose, as what is tested is that the layout is
+        # drawn at all.
         expect(self.layout_size().area, "area").between(
-            Quantity(value=1e-12, unit="m^2"), Quantity(value=100e-12, unit="m^2")
+            Quantity(value=1e-12, unit="m^2"), Quantity(value=2000e-12, unit="m^2")
         )

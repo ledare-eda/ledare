@@ -10,9 +10,10 @@
 //!   takes them then, so that `stick_declarations` writes them beside the
 //!   rows' declarations.
 //! - [`stated`]: the layout's statement of each other statement but the
-//!   orders, the gaps, `abut`, `pins_at` and `require`, which the expansion
-//!   gives in its `Expanded` ([`crate::expand`]), with the vias' cuts that
-//!   its joins state and the gaps that its symmetry statements hold equal.
+//!   orders, the gaps, `abut`, `pins_at`, `leave_open` and `require`, which
+//!   the expansion gives in its `Expanded` ([`crate::expand`]), with the
+//!   vias' cuts that its joins state and the gaps that its symmetry
+//!   statements hold equal.
 //!
 //! The nets, layers and devices are as the diagram writes them, in its
 //! order: `resolve` has checked them, and the layout's checks read them as
@@ -58,7 +59,7 @@ pub(crate) fn draws_rows(kind: &StatementKind) -> bool {
 
 /// The layout's statement of `written`, of `variant`; `None` for one that
 /// the graph's orders, the rows' declarations or the expansion's own fields
-/// hold: the orders, the gaps, `abut` and `pins_at`.
+/// hold: the orders, the gaps, `abut`, `pins_at` and `leave_open`.
 pub(crate) fn stated(variant: &Variant, written: &variant::Statement) -> Option<Statement> {
     let why = || written.why.clone().unwrap_or_default();
     let kind = match &written.kind {
@@ -126,6 +127,7 @@ pub(crate) fn stated(variant: &Variant, written: &variant::Statement) -> Option<
         })),
         StatementKind::Abut { .. }
         | StatementKind::PinsAt { .. }
+        | StatementKind::LeaveOpen { .. }
         | StatementKind::LeftOf { .. }
         | StatementKind::LeftOfContacts { .. }
         | StatementKind::Above { .. }

@@ -1,3 +1,5 @@
+opened = p().open
+
 layout(
     frames = [
         frame(
@@ -18,5 +20,6 @@ layout(
     ],
     statements = [
         single_cuts(["d", "s"]),
+        leave_open("m4", "m5", why = "a parent routes over the transistor", when = opened),
     ],
 )

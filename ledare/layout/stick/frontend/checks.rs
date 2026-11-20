@@ -1755,6 +1755,7 @@ impl<'a> Checker<'a> {
         let mut single: BTreeMap<&str, Span> = BTreeMap::new();
         let mut shields: BTreeMap<&str, &str> = BTreeMap::new();
         let mut cut_choices = 0;
+        let mut opened: BTreeSet<&str> = BTreeSet::new();
         let metals = &self.facts.pdk.metals;
         let routed: BTreeSet<&str> = metals.iter().skip(1).map(String::as_str).collect();
         for s in statements {
@@ -2058,6 +2059,25 @@ impl<'a> Checker<'a> {
                     self.gap(*a, *b, range);
                 }
                 StatementKind::Abut { .. } => {}
+                StatementKind::LeaveOpen { layers } => {
+                    if layers.is_empty() {
+                        self.fail(range, "this `leave_open` names no layer");
+                    }
+                    for layer in layers {
+                        if !self.facts.pdk.layers.contains(layer) {
+                            self.fail(range, format!("the PDK draws no {layer:?}"));
+                        }
+                        if !opened.insert(layer) {
+                            self.fail(
+                                range,
+                                format!(
+                                    "{layer:?} is left open twice: name each layer once, in one \
+                                     `leave_open`"
+                                ),
+                            );
+                        }
+                    }
+                }
             }
         }
         // The nets of `single_cuts`: no `cuts` on their joins, and their

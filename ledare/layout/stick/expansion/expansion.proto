@@ -17,6 +17,7 @@ syntax = "proto3";
 
 package ledare.stick;
 
+import "ledare/layout/cell.proto";
 import "ledare/layout/routing/graph.proto";
 import "ledare/layout/statements.proto";
 import "ledare/parameters.proto";
@@ -33,9 +34,9 @@ message Expanded {
   // The statements that the caller states on the layout, as `Layout.state`
   // states a picture's, before the graph is lowered: the diagram's
   // statements in the order of the text, but those that the rows draw by,
-  // the orders, the gaps and `abut` and `pins_at`; then the vias' cuts that
-  // its joins state, a statement of single cuts for each net and of two
-  // cuts for each axis, in the order of their first joins; then each set of
+  // the orders, the gaps, `abut`, `pins_at` and `leave_open`; then the
+  // vias' cuts that its joins state, a statement of single cuts for each net
+  // and of two cuts for each axis, in the order of their first joins; then each set of
   // gaps between rows that its symmetry statements keep each other's
   // images, held equal (`Alike`), as `draw` states a picture's.
   repeated ledare.Statement statements = 3;
@@ -63,6 +64,16 @@ message Expanded {
   // picture's `draw` sets it for a `mirror_y` without `within` or `frame`
   // (decisions/layout_library.md, "A block carries its own fill, ...").
   bool top_to_bottom = 8;
+  // The layers that the cell leaves open for what places it, each with its
+  // reason, which the caller states as `Layout.leave_open`, one call for
+  // each, in the order stated: its own fill draws no squares and no mark
+  // over its box on them, so that a parent may route and fill over it there
+  // (decisions/layout_library.md, "A block carries its own fill, ...").
+  // Each layer by the PDK's name, as written: `Layout.leave_open` opens
+  // with it any layer whose fill a PDK's mark keeps out with it. A stick
+  // diagram's are its `leave_open` statements, one entry each; another
+  // writer of the message, as a layout script, gives each call of its own.
+  repeated ledare.OpenLayers open_layers = 9;
 }
 
 // What a search freed.

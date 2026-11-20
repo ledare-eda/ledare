@@ -5,13 +5,14 @@
 //! picture's expansion names them (`_spacings`, `_widths`, `_same_metals`);
 //! the layout's statements that the caller states, each of
 //! [`crate::statements::stated`] but those that the rows draw by, which
-//! `stick_declarations` gives; the cell's abutting edges and its pins'
-//! places; and the vias' cuts that the joins state, by the vias' names in
+//! `stick_declarations` gives; the cell's abutting edges, its pins' places
+//! and the layers that it leaves open; and the vias' cuts that the joins state, by the vias' names in
 //! the graph.
 
 use std::collections::BTreeMap;
 
 use buffa::{EnumValue, MessageField};
+use cell_rust_proto::ledare::OpenLayers;
 use graph_rust_proto::ledare::routing::{SameMetal, Spacing, Width, same_metal};
 use parameters_rust_proto::ledare::{EdgePin, SingleCuts};
 use statements_rust_proto::ledare::{Statement, TwoCuts, statement, two_cuts};
@@ -25,11 +26,12 @@ use super::{Expander, all_straps, origin};
 use crate::statements::{SINGLE_CUTS_WHY, draws_rows, stated};
 
 /// What the statements give beside the graph: the layout's statements, the
-/// abutting edges and the pins' places.
+/// abutting edges, the pins' places and the layers left open.
 pub(super) struct Written {
     pub statements: Vec<Statement>,
     pub abut: Vec<String>,
     pub pins_at: Vec<EdgePin>,
+    pub open_layers: Vec<OpenLayers>,
 }
 
 impl Expander<'_> {
@@ -41,6 +43,7 @@ impl Expander<'_> {
             statements: Vec::new(),
             abut: Vec::new(),
             pins_at: Vec::new(),
+            open_layers: Vec::new(),
         };
         let mut spacings = Vec::new();
         let mut widths = Vec::new();
@@ -110,6 +113,13 @@ impl Expander<'_> {
                         }),
                         ..Default::default()
                     }));
+                }
+                StatementKind::LeaveOpen { layers } => {
+                    found.open_layers.push(OpenLayers {
+                        layers: layers.clone(),
+                        why: written.why.clone().unwrap_or_default(),
+                        ..Default::default()
+                    });
                 }
                 _ => {}
             }

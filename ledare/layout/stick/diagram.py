@@ -19,8 +19,8 @@ here, whose outputs are build outputs that a target shows
    `place` places them here (`Layout.place_declarations`), and writes the
    placed rows (rows/placed.proto's `Rows`);
 3. `expand`: Stick's expansion, `stick_expand`, on those rows: the graph,
-   its statements, the cell's abutting edges, its pins' places and each
-   name's provenance;
+   its statements, the cell's abutting edges, its pins' places, the layers
+   that it leaves open and each name's provenance;
 4. `draw`: the rows placed again in a `Layout` of the variant's circuit,
    which must place them as step 2 did, the expansion's statements, edges
    and pins stated, the graph lowered once, through routing/lowered.py,
@@ -411,9 +411,15 @@ def mark(layout: Layout, expanded: expansion_pb2.Expanded) -> None:
     fill is mirrored across its middle row too (ledare/layout/fill/fill.py;
     decisions/layout_library.md, "A block carries its own fill, ..."). The
     harness of framework_tests marks what it draws by it too, so that the
-    two draw alike."""
+    two draw alike. And the layers that the diagram leaves open
+    (`Expanded.open_layers`, its `leave_open` statements) are stated as
+    `Layout.leave_open`, one call each, with its reason, so that the fill
+    leaves them to a parent (decisions/layout_library.md, "A block carries
+    its own fill, ...")."""
     if expanded.top_to_bottom:
         layout.cell.top_to_bottom = True
+    for opened in expanded.open_layers:
+        layout.leave_open(*opened.layers, why=opened.why)
 
 
 @dataclass(frozen=True)

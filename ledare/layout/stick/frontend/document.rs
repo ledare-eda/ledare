@@ -600,8 +600,8 @@ pub struct About {
 pub struct Statement {
     /// Which, and its arguments.
     pub kind: StatementKind,
-    /// Its `why` and `when`. `least_spaces`, `allow_unrelated_conductors` and
-    /// `require` always have a `why`.
+    /// Its `why` and `when`. `least_spaces`, `allow_unrelated_conductors`,
+    /// `leave_open` and `require` always have a `why`.
     pub entry: Entry,
     /// The call.
     pub range: Span,
@@ -670,6 +670,11 @@ pub enum StatementKind {
     PinsAt {
         /// The pins' placements.
         pins: Formula<types::Pins>,
+    },
+    /// `leave_open(layer, ..., why = ...)`.
+    LeaveOpen {
+        /// The layers that the block leaves open.
+        layers: Vec<Formula<types::PdkLayer>>,
     },
     /// `require(test, why = ...)`.
     Require {

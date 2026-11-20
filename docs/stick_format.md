@@ -469,7 +469,7 @@ so it stands there once.
 - `why = "..."` is a literal `Text`: a note for the reader, kept, shown, and
   without meaning. A long one is a `"""` block of prose (see
   [Formatting](#formatting)). It must be written on `least_spaces`,
-  `allow_unrelated_conductors` and `require`.
+  `allow_unrelated_conductors`, `leave_open` and `require`.
 - These take `when` and `why`: `column`, `row`, `resistors`, `capacitors`,
   `rail`, `track`, `wire`, `strap`, and every statement. `left_end`,
   `right_end`, joins, frames and the layout take neither.
@@ -494,10 +494,10 @@ Two marks for absence:
 - `F<T?>` with no default: it must be written, and a `None` value removes the
   statement in that variant.
 
-Wires are on `"m1"` to `"m5"`, and `least_spaces` may also name a PDK layer that
-is not a metal, such as `"diff"`. A rail is on m1, and unless `layer =` says
-otherwise, a strap is on m1, a wire (horizontal) on m2 and a column (vertical)
-on m3.
+Wires are on `"m1"` to `"m5"`, and `least_spaces` and `leave_open` may also name
+a PDK layer that is not a metal, such as `"diff"`. A rail is on m1, and unless
+`layer =` says otherwise, a strap is on m1, a wire (horizontal) on m2 and a
+column (vertical) on m3.
 
 Two wires on different layers that cross are not joined. Two things are joined
 only where one lists the other as a join. A wire, rail or strap lists only
@@ -1324,6 +1324,7 @@ shield(net: F<Net>, *, by: F<Net>) -> Statement
 allow_unrelated_conductors(devices: F<List[Device]>, *, why: Text) -> Statement
 abut(*edges: F<Edge>) -> Statement
 pins_at(pins: F<Pins>) -> Statement
+leave_open(*layers: F<PdkLayer>, why: Text) -> Statement
 require(test: F<Bool>, *, why: Text) -> Statement
 ```
 
@@ -1338,10 +1339,12 @@ require(test: F<Bool>, *, why: Text) -> Statement
 | `allow_unrelated_conductors(devices, why = "...")` | Today's technique of that name: the lowering doesn't keep other nets' routing off the gates of the matched group that asks for no unrelated conductors, named by all its members; one statement for each group. |
 | `abut(edge, ...)` | Today's `layout.abut`: the cell abuts its neighbours on those edges. |
 | `pins_at(p().pins)` | Today's `layout.pins_at`: the parameters say where each pin stands along its edge. |
+| `leave_open("m3", "m4", why = "...")` | Today's `layout.leave_open`: the block leaves those layers open for what places it, so that a parent may route and fill over it there. Its own fill draws no squares and no mark over its box on them, and a layer whose fill a PDK's mark keeps out with another's opens with it (SKY130's li1 with m1). |
 | `require(formula, why = "...")` | The diagram is for parameters that make the formula true. For others the front end refuses, with `why` and the values of the parameters that the formula reads, and reports every `require` that fails. |
 
 `nets`, `devices` and `layers` in these statements are always lists, of one name
-too. (In a symmetry statement `nets` and `columns` are dicts.)
+too, but `leave_open`'s layers, which are written one by one, as `abut`'s edges
+are. (In a symmetry statement `nets` and `columns` are dicts.)
 
 ### Stating a choice
 
@@ -1589,6 +1592,14 @@ today, as below.
   lowering: it states the places as `Layout.pins_at` does, which refuses one off
   the grid, and ends each port's exported wire there. `finish`: a pin of each
   port centred there.
+- **`leave_open(layer, ..., why = ...)`.** Reading: its `why`. `resolve`: a
+  layer at least, each a layer that the PDK draws, and none left open twice in
+  the variant, by one statement or two. The expansion: the layers and the
+  reason, in the `Expanded`'s `open_layers`. The drawing: it states them as
+  `Layout.leave_open` does, after the lowering, before `finish`, which then
+  holds every block that the cell places to leave them open too. The fill: none
+  of the cell's own squares and marks on them. A parent's `finish`: none of its
+  shapes over the block on a layer that the block doesn't leave open.
 - **`require(test, why = ...)`.** `resolve` alone.
 
 ### The symmetry statements and their listed points
@@ -1724,6 +1735,8 @@ These need the variant's parameters, its PDK and its schematic:
   lands on to its own, and a wire's or strap's contacts and gate straps, from m1
   to its layer.
 - **Gaps:** `a` and `b` are neighbours.
+- **Open layers:** a `leave_open` names a layer at least, each a layer that the
+  PDK draws, and no layer is left open twice, by one statement or two.
 - **Orders:** a `left_of` or `above` against what the written order binds is
   refused, and so is one that names one thing twice. The front end judges the
   orders that the text binds without distances, on the statement's `layers`

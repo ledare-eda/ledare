@@ -1790,6 +1790,82 @@ provenance:
   row.pair: least_spaces.stk:9:17: the bound of `pair`, as the rows place it
   row.tail: least_spaces.stk:13:17: the bound of `tail`, as the rows place it
 
+== leave_open.stk
+nodes:
+  pin pair.outn.sd.2 source pair.outn.sd.2 native_area auto
+  via t_outn.outn/pair.outn.sd.2.via m1 to m2
+  pin pair.outp.sd.3 source pair.outp.sd.3 native_area auto
+  via t_outp.outp/pair.outp.sd.3.via m1 to m3
+  pin pair.tail.sd.4 source pair.tail.sd.4 native_area auto
+  via t_tail.tail/pair.tail.sd.4.via m1 to m2
+  pin pair.tail.sd.5 source pair.tail.sd.5 native_area auto
+  via t_tail.tail/pair.tail.sd.5.via m1 to m2
+  pin pair.tail.sd.6 source pair.tail.sd.6 native_area auto
+  via t_tail.tail/pair.tail.sd.6.via m1 to m2
+  pin tail.tail.sd.1 source tail.tail.sd.1 native_area auto
+segments:
+  t_outn.outn/pair.outn.sd.2.escape on m1: pair.outn.sd.2 down to t_outn.outn/pair.outn.sd.2.via
+  t_outp.outp/pair.outp.sd.3.escape on m1: pair.outp.sd.3 down to t_outp.outp/pair.outp.sd.3.via
+  t_tail.tail/pair.tail.sd.4.escape on m1: pair.tail.sd.4 down to t_tail.tail/pair.tail.sd.4.via
+  t_tail.tail/pair.tail.sd.5.escape on m1: pair.tail.sd.5 down to t_tail.tail/pair.tail.sd.5.via
+  t_tail.tail/pair.tail.sd.6.escape on m1: pair.tail.sd.6 down to t_tail.tail/pair.tail.sd.6.via
+  t_tail.tail/tail.tail.sd.1.escape on m1: tail.tail.sd.1 up to t_tail.tail/pair.tail.sd.5.via
+  t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 on m2: t_tail.tail/pair.tail.sd.4.via right to t_tail.tail/pair.tail.sd.5.via
+  t_tail.tail/pair.tail.sd.5-pair.tail.sd.6 on m2: t_tail.tail/pair.tail.sd.5.via right to t_tail.tail/pair.tail.sd.6.via
+accesses:
+  t_outn.outn/pair.outn.sd.2 of pair.outn.sd.2 at t_outn.outn/pair.outn.sd.2.via down, envelope [t_outn.outn/pair.outn.sd.2.via]
+  t_outp.outp/pair.outp.sd.3 of pair.outp.sd.3 at t_outp.outp/pair.outp.sd.3.via down, envelope [t_outp.outp/pair.outp.sd.3.via]
+  t_tail.tail/pair.tail.sd.4 of pair.tail.sd.4 at t_tail.tail/pair.tail.sd.4.via down, envelope [t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.5.via, t_tail.tail/pair.tail.sd.6.via]
+  t_tail.tail/pair.tail.sd.5 of pair.tail.sd.5 at t_tail.tail/pair.tail.sd.5.via down, envelope [t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.5.via, t_tail.tail/pair.tail.sd.6.via]
+  t_tail.tail/pair.tail.sd.6 of pair.tail.sd.6 at t_tail.tail/pair.tail.sd.6.via down, envelope [t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.5.via, t_tail.tail/pair.tail.sd.6.via]
+  t_tail.tail/tail.tail.sd.1 of tail.tail.sd.1 at t_tail.tail/pair.tail.sd.5.via up, envelope [t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.5.via, t_tail.tail/pair.tail.sd.6.via]
+orders:
+  above(t_outn, t_tail)/t_outn.outn/pair.outn.sd.2.via/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: t_outn.outn/pair.outn.sd.2.via above t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 on m2, own, labelled above(t_outn, t_tail)
+  above(pair, t_outn)/row.pair/t_outn.outn/pair.outn.sd.2.via: row.pair above t_outn.outn/pair.outn.sd.2.via, own, labelled above(pair, t_outn)
+  above(t_outn, tail)/t_outn.outn/pair.outn.sd.2.via/row.tail: t_outn.outn/pair.outn.sd.2.via above row.tail, own, labelled above(t_outn, tail)
+  above(pair, t_outp)/row.pair/t_outp.outp/pair.outp.sd.3.via: row.pair above t_outp.outp/pair.outp.sd.3.via, own, labelled above(pair, t_outp)
+  above(t_outp, tail)/t_outp.outp/pair.outp.sd.3.via/row.tail: t_outp.outp/pair.outp.sd.3.via above row.tail, own, labelled above(t_outp, tail)
+  above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: row.pair above t_tail.tail/pair.tail.sd.4-pair.tail.sd.5, own, labelled above(pair, t_tail)
+  above(t_tail, tail)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.tail: t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 above row.tail, own, labelled above(t_tail, tail)
+leaves open:
+  m4, m5: a parent routes its supplies over the pair
+  m2: the fixture at its default count
+provenance:
+  pair.outn.sd.2: leave_open.stk:12:46: one of `pair`'s contacts of "outn"
+  t_outn.outn/pair.outn.sd.2.via: leave_open.stk:12:46: the via of the wire of "outn" on `t_outn` over one of `pair`'s contacts of "outn"
+  pair.outp.sd.3: leave_open.stk:13:46: one of `pair`'s contacts of "outp"
+  t_outp.outp/pair.outp.sd.3.via: leave_open.stk:13:46: the via of the wire of "outp" on `t_outp` over one of `pair`'s contacts of "outp"
+  pair.tail.sd.4: leave_open.stk:14:46: one of `pair`'s contacts of "tail"
+  t_tail.tail/pair.tail.sd.4.via: leave_open.stk:14:46: the via of the wire of "tail" on `t_tail` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.5: leave_open.stk:14:46: one of `pair`'s contacts of "tail"
+  t_tail.tail/pair.tail.sd.5.via: leave_open.stk:14:46: the via of the wire of "tail" on `t_tail` over one of `pair`'s contacts of "tail" and the one of `tail`'s contacts of "tail" that faces it
+  pair.tail.sd.6: leave_open.stk:14:46: one of `pair`'s contacts of "tail"
+  t_tail.tail/pair.tail.sd.6.via: leave_open.stk:14:46: the via of the wire of "tail" on `t_tail` over one of `pair`'s contacts of "tail"
+  tail.tail.sd.1: leave_open.stk:14:70: one of `tail`'s contacts of "tail"
+  t_outn.outn/pair.outn.sd.2.escape: leave_open.stk:12:46: the escape from one of `pair`'s contacts of "outn" to the wire of "outn" on `t_outn`
+  t_outp.outp/pair.outp.sd.3.escape: leave_open.stk:13:46: the escape from one of `pair`'s contacts of "outp" to the wire of "outp" on `t_outp`
+  t_tail.tail/pair.tail.sd.4.escape: leave_open.stk:14:46: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.5.escape: leave_open.stk:14:46: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.6.escape: leave_open.stk:14:46: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail`
+  t_tail.tail/tail.tail.sd.1.escape: leave_open.stk:14:70: the escape from one of `tail`'s contacts of "tail" to the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: leave_open.stk:14:33: a piece of the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.5-pair.tail.sd.6: leave_open.stk:14:33: a piece of the wire of "tail" on `t_tail`
+  t_outn.outn/pair.outn.sd.2: leave_open.stk:12:46: the access from the wire of "outn" on `t_outn` to one of `pair`'s contacts of "outn"
+  t_outp.outp/pair.outp.sd.3: leave_open.stk:13:46: the access from the wire of "outp" on `t_outp` to one of `pair`'s contacts of "outp"
+  t_tail.tail/pair.tail.sd.4: leave_open.stk:14:46: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
+  t_tail.tail/pair.tail.sd.5: leave_open.stk:14:46: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
+  t_tail.tail/pair.tail.sd.6: leave_open.stk:14:46: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
+  t_tail.tail/tail.tail.sd.1: leave_open.stk:14:70: the access from the wire of "tail" on `t_tail` to one of `tail`'s contacts of "tail"
+  above(t_outn, t_tail)/t_outn.outn/pair.outn.sd.2.via/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: leave_open.stk:14:17: the order of `t_outn` above `t_tail`, as the frame's lines write them and both have wires on m2
+  above(pair, t_outn)/row.pair/t_outn.outn/pair.outn.sd.2.via: leave_open.stk:12:17: the order of `t_outn` below `pair`, the nearest band above it in `rows`
+  above(t_outn, tail)/t_outn.outn/pair.outn.sd.2.via/row.tail: leave_open.stk:12:17: the order of `t_outn` above `tail`, the nearest band below it in `rows`
+  above(pair, t_outp)/row.pair/t_outp.outp/pair.outp.sd.3.via: leave_open.stk:13:17: the order of `t_outp` below `pair`, the nearest band above it in `rows`
+  above(t_outp, tail)/t_outp.outp/pair.outp.sd.3.via/row.tail: leave_open.stk:13:17: the order of `t_outp` above `tail`, the nearest band below it in `rows`
+  above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: leave_open.stk:14:17: the order of `t_tail` below `pair`, the nearest band above it in `rows`
+  above(t_tail, tail)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.tail: leave_open.stk:14:17: the order of `t_tail` above `tail`, the nearest band below it in `rows`
+  row.pair: leave_open.stk:11:17: the bound of `pair`, as the rows place it
+  row.tail: leave_open.stk:15:17: the bound of `tail`, as the rows place it
+
 == left_of.stk
 nodes:
   boundary outn_col.top on m3 side TOP

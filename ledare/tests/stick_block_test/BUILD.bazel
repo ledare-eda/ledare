@@ -95,6 +95,89 @@ ledare_variant(
     unchecked = _UNCHECKED,
 )
 
+# The block's transistor wide enough that gf180mcuD's fill, which keeps
+# 6 um from the cell's edges on m4 and m5, draws squares on both: 24 fingers
+# of 16 um, a cell of about 25 by 21 um. `drawn_wide` fills m4 and m5, and
+# `drawn_open`, at the same sizes, makes its diagram's `leave_open` exist
+# (`when = opened`), m4 and m5 left open for what places it. The test reads
+# both as the build drew and filled them: the open variant's cell states
+# the layers open, and its fill has no squares and none of the marks on
+# them, where the wide variant's has squares and marks on both
+# (drawn_open_test.py).
+_WIDE = {
+    "fingers": 24,
+    "w": {"um": 384},
+}
+
+# What the wide transistor falls short of, a fixture's, which no use asks
+# of it: its diagram's single cuts, on d's via1 at each of its 12 drains
+# and once on each of d's via2 and s's via1 and via2, its contacts holding
+# two as its block's wider variant's do; and its one substrate tap's
+# contacts, 0.62 of LU.7's 3 % of its 24 channels' area.
+_WIDE_DECLINES = {"gf180mcuD": {
+    "butted_taps": _GUIDELINE_DECLINES["gf180mcuD"]["butted_taps"],
+    "redundant_cuts": {
+        item: {
+            "at_most": cuts,
+            "why": "a fixture of the fill's open layers, whose diagram states its transistor's source and drain single, as its narrow block's",
+        }
+        for item, cuts in {
+            "d: via1": 12,
+            "d: via2": 1,
+            "s: via1": 1,
+            "s: via2": 1,
+        }.items()
+    },
+    "tap_contacts": {"substrate": {
+        "at_most": 1.64,
+        "why": "a fixture of the fill's open layers, a transistor as wide as the fill needs beside the one tap row of its narrow block's diagram",
+    }},
+}}
+
+[
+    ledare_variant(
+        name = name,
+        block = ":drawn",
+        guideline_declines = _WIDE_DECLINES,
+        parameters = {"gf180mcuD": _WIDE | extra},
+        unchecked = _UNCHECKED,
+    )
+    for name, extra in (
+        ("drawn_wide", {}),
+        (
+            "drawn_open",
+            {"open": True},
+        ),
+    )
+]
+
+py_test(
+    name = "drawn_open_test",
+    size = "small",
+    srcs = ["drawn_open_test.py"],
+    args = [
+        "$(rlocationpath :drawn_open_gf180mcuD_cells.binpb)",
+        "$(rlocationpath :drawn_open_gf180mcuD.gds)",
+        "$(rlocationpath :drawn_wide_gf180mcuD_cells.binpb)",
+        "$(rlocationpath :drawn_wide_gf180mcuD.gds)",
+    ],
+    data = [
+        ":drawn_open_gf180mcuD.gds",
+        ":drawn_open_gf180mcuD_cells.binpb",
+        ":drawn_wide_gf180mcuD.gds",
+        ":drawn_wide_gf180mcuD_cells.binpb",
+    ],
+    deps = [
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:gds",
+        "//ledare/layout/fill:fill_cells",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "@pypi//gdstk",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # What the block's and its variant's `name` return of the diagram: its
 # file, which a variant takes from its block, and no layout generator.
 [

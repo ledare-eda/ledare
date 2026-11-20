@@ -56,11 +56,13 @@ A block's layout is its diagram, its procedural layout
 ([procedural_layouts.md](procedural_layouts.md)) or Python (`layout_py`), one of
 them, and a diagram or a script draws a leaf block: a block with `layout` and
 `layout_py`, or with `layout` and `children`, fails to build, saying why. A
-block that needs Python beside its diagram, children, passives, direct drawing
-such as `leave_open`, or routing lowered together with the diagram's, stays on
-`layout_py` until Stick or a script can say it
+block that needs Python beside its diagram, children, passives, other direct
+drawing, or routing lowered together with the diagram's, stays on `layout_py`
+until Stick or a script can say it
 ([decisions/blocks.md](decisions/blocks.md#all-blocks), "A block's layout is its
-stick diagram, its procedural layout or Python, one of them: ...").
+stick diagram, its procedural layout or Python, one of them: ..."). The layers
+that a block leaves open for its parents, its diagram states, with `leave_open`
+([Fill](#fill)).
 
 The framework draws the diagram on each of the block's processes, and each
 variant's at the variant's own parameters, in four build actions
@@ -898,6 +900,14 @@ open, where its fill draws no squares and no mark:
 layout.leave_open(
     "m3", "m4", why="a chain of inverters runs its supplies over them"
 )
+```
+
+A block drawn from its stick diagram states it there, as a statement of its
+layout, which `when` may give some variants alone
+([stick_format.md, Other statements](stick_format.md#other-statements)):
+
+```python
+leave_open("m3", "m4", why = "a chain of inverters runs its supplies over them"),
 ```
 
 A parent's shape over a block on a layer that it fills, beyond the ring at its

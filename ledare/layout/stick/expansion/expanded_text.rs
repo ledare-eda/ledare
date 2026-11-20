@@ -1,9 +1,9 @@
 //! The crate `expanded_text`: an [`Expanded`] as text, one line for each
 //! node, segment, access, order, correspondence and its pairs, spacing,
-//! width, same metal, within, statement, pin's place and name's provenance,
-//! with a line for each of its callers where a script's place has any, the
-//! abutting edges, and whether the drawing is its own image top to bottom as
-//! a whole, which the fixtures' golden file holds
+//! width, same metal, within, statement, pin's place, layers left open and
+//! name's provenance, with a line for each of its callers where a script's
+//! place has any, the abutting edges, and whether the drawing is its own
+//! image top to bottom as a whole, which the fixtures' golden file holds
 //! (proposals/stick_blocks.md, "Where the tests go"). Each field is
 //! written out, a pin's native area, an access's envelope and an order's
 //! layers and label among them, so that the golden pins them explicitly;
@@ -248,6 +248,12 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
                 None => "nowhere".to_string(),
             };
             let _ = writeln!(out, "  {} at {at}", pin.port);
+        }
+    }
+    if !expanded.open_layers.is_empty() {
+        out.push_str("leaves open:\n");
+        for opened in &expanded.open_layers {
+            let _ = writeln!(out, "  {}: {}", opened.layers.join(", "), opened.why);
         }
     }
     if expanded.top_to_bottom {

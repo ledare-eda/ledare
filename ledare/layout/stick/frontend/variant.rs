@@ -855,6 +855,12 @@ pub enum StatementKind {
         /// Each pin's place.
         pins: Vec<EdgePin>,
     },
+    /// `leave_open(layer, ...)`: the layers that the block leaves open for
+    /// what places it, in the order written, its `why` the statement's.
+    LeaveOpen {
+        /// The layers, by the PDK's names.
+        layers: Vec<String>,
+    },
     /// `single_cuts(nets)`.
     SingleCuts {
         /// The nets.
