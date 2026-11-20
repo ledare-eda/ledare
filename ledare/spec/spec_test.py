@@ -57,6 +57,7 @@ from ledare.spec.conditions import (
     temperatures,
     use_supplies,
 )
+from ledare.spec.dut import block as dut_block
 from ledare.spec.spec import (
     CONFIDENCE,
     RESISTOR_SIZE,
@@ -2160,7 +2161,7 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(run.tests(), ["test_raises", "test_threshold"])
 
     def test_method_selection_keeps_every_selected_condition(self) -> None:
-        def ids(cases: list[runner.Case]) -> list[str]:
+        def ids(cases: list[dut_block.Case]) -> list[str]:
             return [case.name for case in cases]
 
         run, _ = self._run()
@@ -2187,7 +2188,7 @@ class RunnerTest(unittest.TestCase):
             run, report = self._run()
             cases = runner.shard(run.cases(), 4, index)
             nonempty += bool(cases)
-            runner.run_cases(cases, report)
+            dut_block.run_cases(cases, report)
             seen.extend(
                 (m.test, m.condition.corner, m.condition.vdd.value)
                 for m in report.measurements
@@ -2628,8 +2629,8 @@ class LayoutSizeTest(unittest.TestCase):
 
     def test_size_of_the_drawn_cell(self) -> None:
         pdk = _sky130()
-        size = runner.layout_size(
-            runner.drawn_cell(inverter_layout, NoParameters(), pdk)
+        size = dut_block.layout_size(
+            dut_block.drawn_cell(inverter_layout, NoParameters(), pdk)
         )
         assert size is not None
         box = inverter_layout(NoParameters(), pdk).bbox
@@ -2641,7 +2642,7 @@ class LayoutSizeTest(unittest.TestCase):
     def test_size_of_the_cells_read(self) -> None:
         pdk = _sky130()
         drawn = inverter_layout(NoParameters(), pdk)
-        size = runner.layout_size(runner.read_cell(drawn.library(pdk.name)))
+        size = dut_block.layout_size(dut_block.read_cell(drawn.library(pdk.name)))
         assert size is not None
         box = drawn.bbox
         self.assertEqual(
@@ -2649,7 +2650,7 @@ class LayoutSizeTest(unittest.TestCase):
         )
 
     def test_without_a_layout_generator(self) -> None:
-        self.assertIsNone(runner.layout_size(None))
+        self.assertIsNone(dut_block.layout_size(None))
         dut = inverter(NoParameters(), _sky130())
         area = _AreaSpec(dut, _sky130(), NoParameters())
         with self.assertRaisesRegex(RuntimeError, "has no layout generator"):

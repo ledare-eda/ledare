@@ -63,7 +63,7 @@ def under_test(
     `places` where given, which a gradient needs, Ledare's estimates of the
     devices' mismatch where `sampled`, by which a Monte Carlo sample deals
     it, and none of a finger's stress, which an extracted `dut` carries as
-    the check that it repeats chose it (`runner.with_recorded_stress`)."""
+    the check that it repeats chose it (`ledare.spec.dut.block.with_recorded_stress`)."""
     return dut_lib.block_under_test(
         label="//blocks/strongarm:strongarm",
         reference="blocks.strongarm.strongarm:strongarm",

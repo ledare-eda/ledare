@@ -34,8 +34,9 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
-from ledare.spec import data_run, data_spec, data_spec_pb2, runner
+from ledare.spec import data_run, data_spec, data_spec_pb2
 from ledare.spec.conditions import Condition
+from ledare.spec.dut import block as dut_block
 from ledare.sweep import sweep_pb2
 
 
@@ -112,7 +113,7 @@ def characterize(
         # The block's choice of Ledare's estimate of the stress, as the
         # sweep's post-layout spec simulated it, which the interventions'
         # copies keep.
-        dut = runner.with_recorded_stress(dut, variant.extracted)
+        dut = dut_block.with_recorded_stress(dut, variant.extracted)
         result.baseline_gds_sha256 = variant.lvs.gds_sha256
         references = {
             case.BASELINE: (),

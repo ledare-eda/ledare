@@ -4,19 +4,19 @@ decisions/specs.md, "What only Python builds of a spec check's block,
 ..."): the block under test, built from its generator and parameters on
 the PDK, or extracted from its layout, with the places of its fingers
 from the cells that its layout action drew, and of an extracted block its
-units and the scale of Ledare's estimate of each finger's stress, as
-ledare/spec/runner.py's check builds it (`with_places`, `with_stress`);
+units and the scale of Ledare's estimate of each finger's stress
+(ledare/spec/dut/block.py, `with_places`, `with_stress`);
 its parameters and its use's requirements in binary; the PDK's
 descriptor; Ledare's estimates of a mismatch that a Monte Carlo sample
 deals, of the block's choices (`estimates.dealt`); the coefficients of its
 estimates of a finger's stress, by cell, which what ngspice read back is
 held to (`stress_estimates.coefficients`); what the check's report records
-that only Python makes of the block, in runner.py's words: what its netlist
+that only Python makes of the block, in block.py's words: what its netlist
 rests on, the estimates of a finger's stress that its fingers take, the
 estimates of a mismatch that its samples may rest on, and whether its
 generator is deterministic and its extracted fingers can be placed
-(`record_resting`, `record_stressed`, `record_chosen`, `determinism_case`,
-`places_case`); and the figures that a spec's expressions read beside the
+(`record_resting`, `record_stressed`, `determinism_case`, `places_case`,
+and runner.py's `record_chosen`); and the figures that a spec's expressions read beside the
 block's messages: its layout's area (`layout_size`), the capacitance that
 its extracted wiring couples into each of its sensitive nets, by
 aggressor, as a Python spec's `coupling` gives it, and the gradients that
@@ -70,9 +70,7 @@ from ledare.signoff.lvs import lvs_report_pb2
 from ledare.spec import spec as spec_lib
 from ledare.spec import spec_report_pb2
 from ledare.spec.dut import dut_pb2
-from ledare.spec.measurements import protocol_pb2
-from ledare.spec.measurements.protocol import fixture_proto
-from ledare.spec.runner import (
+from ledare.spec.dut.block import (
     Case,
     determinism_case,
     layout_size,
@@ -85,6 +83,8 @@ from ledare.spec.runner import (
     with_places,
     with_stress,
 )
+from ledare.spec.measurements import protocol_pb2
+from ledare.spec.measurements.protocol import fixture_proto
 
 
 def requirements_class(full_name: str) -> type[Message]:
@@ -207,11 +207,8 @@ def block_under_test(
         declined,
         overrides,
     )
-    # As the Python check records them (`SpecRun`, `main` of runner.py),
-    # whose helpers read a spec's block and PDK alone.
-    spec = cast(spec_lib.Spec, SimpleNamespace(dut=dut, pdk=pdk))
-    record_resting(spec, report, stressed, declined, overrides)
-    record_stressed(spec, report, stressed, declined, overrides)
+    record_resting(dut, pdk, report, stressed, declined, overrides)
+    record_stressed(dut, pdk, report, stressed, declined, overrides)
     found_cases: list[Case] = []
     if cases:
         found_cases.append(

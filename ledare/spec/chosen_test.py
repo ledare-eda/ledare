@@ -97,7 +97,7 @@ def _stressed(
     fingers: int, declined: bool = False, own_scale: float = 0.0
 ) -> spec_report_pb2.SpecReport:
     """A report after layout on gf180mcuD whose `fingers` extracted fingers
-    take Ledare's estimate of a finger's stress, as `runner.record_stressed`
+    take Ledare's estimate of a finger's stress, as `block.record_stressed`
     records it, declined or scaled, with what three sessions simulated of
     it, as `runner.record_netlisted_stress` records it: each of its MOSFET
     instances at the scale that the choice gives, and as each session read

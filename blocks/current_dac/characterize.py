@@ -54,7 +54,8 @@ from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
 from ledare.signoff import verification_pb2
-from ledare.spec import data_run, data_spec, data_spec_pb2, runner
+from ledare.spec import data_run, data_spec, data_spec_pb2
+from ledare.spec.dut import block as dut_block
 from ledare.spec.dut import dut_pb2
 from ledare.sweep import sweep_pb2
 
@@ -225,7 +226,7 @@ def _variant(
     )
     # The block's choice of Ledare's estimate of the stress, as the sweep's
     # post-layout spec simulated it, which the diagnostics' copies keep.
-    block = runner.with_recorded_stress(block, found.extracted)
+    block = dut_block.with_recorded_stress(block, found.extracted)
     return PhysicalVariant(name, params, schematic, block, found.lvs)
 
 
