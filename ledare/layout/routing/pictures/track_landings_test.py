@@ -17,7 +17,6 @@ from typing import Literal
 from ledare.layout.cell import Shape
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout, LayoutError, NativeRows
-from ledare.layout.routing import Design
 from ledare.layout.routing import graph as core
 from ledare.layout.routing.lowered import apply_lowering, objects_of
 from ledare.layout.routing.pictures import (
@@ -31,6 +30,7 @@ from ledare.layout.routing.pictures import (
     overlay,
     parse,
 )
+from ledare.layout.routing.pictures._design import Design
 from ledare.layout.routing.pictures.landing_cases import CASES, TRACK
 from ledare.layout.routing.pictures.sources import Source
 from ledare.layout.routing.pictures.testing import (

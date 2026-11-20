@@ -97,26 +97,27 @@ picture language can state it, so that the blocks prove, through DRC, LVS and
 their specs, that the language is expressive enough to draw real layouts, and
 show where it isn't, as gaps for it to close (proposals/routing_pictures.md). A
 picture is also a layout that its reader can see, and the edit tools and explain
-read it. Authored routing, the `Design` calls that pictures expand into, is a
-complement for what pictures can't state, and two blocks' constructions are its
-examples, each a procedural layout since its port, a block of its own beside the
-block that its pictures draw (proposals/procedural_layouts.md, steps 5 and 6):
-the double tail's, for complex routes that depend on the parameters,
-`double_tail_procedural` (step 6b), and the voltage divider's, small, on the
-terminals of a row of resistors, `voltage_divider_procedural` (step 5b). A block
-that pictures can't draw yet keeps the layout that it has; once they can, a
-picture becomes its default. As diagrams replace the pictures, the complement
-where a diagram can't state a construction is a procedural layout, a script that
-builds the same IR by a program (authored_routing.md, "Procedural layouts"), a
-block of its own beside the block that its diagram or pictures draw, as a
-block's layout is one kind. *Rejected:* authored constructions as the defaults
-wherever they already pass (the language would be proven only on the blocks that
-happened to be ported, and the same routing takes many more lines that neither
-the edit tools nor explain read: the double tail's some 450 against three
-pictures of 26 lines, the mirror bank's some 300 against a picture of 37); more
-authored examples than these two (another would be a second construction of what
-a picture draws, kept and checked beside it, showing nothing of the API that
-these two don't).
+read it. Authored routing in code, a procedural layout, a script that writes the
+IR that pictures expand into (its Python API, `Design`, deleted at
+proposals/procedural_layouts.md's step 8), is a complement for what pictures
+can't state, and two blocks' constructions are its examples, each a block of its
+own since its port, beside the block that its pictures draw
+(proposals/procedural_layouts.md, steps 5 and 6): the double tail's, for complex
+routes that depend on the parameters, `double_tail_procedural` (step 6b), and
+the voltage divider's, small, on the terminals of a row of resistors,
+`voltage_divider_procedural` (step 5b). A block that pictures can't draw yet
+keeps the layout that it has; once they can, a picture becomes its default. As
+diagrams replace the pictures, the complement where a diagram can't state a
+construction is a procedural layout, a script that builds the same IR by a
+program (authored_routing.md, "Procedural layouts"), a block of its own beside
+the block that its diagram or pictures draw, as a block's layout is one kind.
+*Rejected:* authored constructions as the defaults wherever they already pass
+(the language would be proven only on the blocks that happened to be ported, and
+the same routing takes many more lines that neither the edit tools nor explain
+read: the double tail's some 450 against three pictures of 26 lines, the mirror
+bank's some 300 against a picture of 37); more authored examples than these two
+(another would be a second construction of what a picture draws, kept and
+checked beside it, showing nothing of the API that these two don't).
 
 **Every use of a block depends on a declared target, whose whole suite runs at
 that use's parameters and requirements.** A use is an instance of a block in
@@ -906,10 +907,10 @@ with the schematic scripts' conventions; the drawing step that lowers it,
 no side effects (AGENTS.md, "Conventions"), so that the framework can cache and
 parallelize its generators and simulations. Each block's purity test
 (`ledare/lint/purity.py`) admits imports from an allowlist, whose only layout
-modules are `layout.layout` and the public routing packages,
-`ledare.layout.routing` and its `pictures`, and refuses calls such as `open` and
-`eval` and the simulator's immediate API; code that reads files is testonly,
-which block code can't depend on; the spec's determinism test builds the circuit
+modules are `layout.layout` and the public routing pictures' package,
+`ledare.layout.routing.pictures`, and refuses calls such as `open` and `eval`
+and the simulator's immediate API; code that reads files is testonly, which
+block code can't depend on; the spec's determinism test builds the circuit
 twice; and ty checks it, warnings as errors. The checks catch mistakes, not
 determined circumvention. The rule is block code's, which the purity test reads:
 Ledare's own code that a block calls may run a program that is a deterministic
@@ -1709,10 +1710,11 @@ leave its spec's tests of Monte Carlo samples ..."): nothing places it, and it
 routes the double tail's rows at the double tail's sizes, whose offsets the
 double tail's own tests measure. A sweep of its sizes is its own,
 `double_tail_procedural_sweep`. The Python that it was ported from,
-`double_tail_authored_layout.py`, is the block's test code (`testonly`), to
-which its parity test, `double_tail_procedural_test`, holds the script's graph,
-rows' declarations and statements, byte for byte but for the rows' sources, at
-its sizes and each size variant whose rows place, until `Design` goes (step 8).
+`double_tail_authored_layout.py`, was the block's test code (`testonly`), to
+which a parity test held the script's graph, rows' declarations and statements,
+byte for byte but for the rows' sources, at its sizes and each size variant
+whose rows place, until step 8 deleted it with `Design`; the script is the
+block's only layout, which its goldens, DRC, LVS, sign-off and spec hold.
 Ledare's tests, in `framework_tests`, as they check a procedural layout at sizes
 that no target uses: DRC and LVS of the five size variants that take the
 extension, the axis-side branches and joints off the axis, each drawn through
@@ -3035,11 +3037,11 @@ terminals (`chain.R0.a`, `chain.rail`), and writes the routing IR, which the
 framework's drawing step lowers on the row's pins and objects, with no Python of
 the block's (proposals/procedural_layouts.md, step 5b); it draws a chain of any
 length. The authored construction in Python that it replaced,
-`voltage_divider_authored_layout.py`, which writes the same graph since it
-placed its units on the row (step 5a), is the block's test code (`testonly`),
-whose parity test holds the script's graph, rows and statements to it byte for
-byte until `Design` goes (step 8). The script is the layout of a block of its
-own, `voltage_divider_procedural`, with its variant
+`voltage_divider_authored_layout.py`, which wrote the same graph since it placed
+its units on the row (step 5a), was the block's test code (`testonly`), whose
+parity test held the script's graph, rows and statements to it byte for byte
+until step 8 deleted it with `Design`. The script is the layout of a block of
+its own, `voltage_divider_procedural`, with its variant
 `voltage_divider_units2_2_procedural` at the even chain, over the divider's
 schematic, spec and parameters' message, whose files its BUILD names rather than
 copies, as the low-offset OTA names the OTA's, its parameters the divider's with

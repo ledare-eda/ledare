@@ -1,6 +1,6 @@
 # Proposal: procedural layouts in Starlark
 
-Status: proposed, decided; steps 1 to 7 are built: what the hosts share, the
+Status: proposed, decided; steps 1 to 8 are built: what the hosts share, the
 crate `procedural_host` (ledare/procedural/), on which the schematic's host
 runs; the rows' request and pairs' check in Rust, the crate `rows_inputs`
 (ledare/layout/rows/inputs.rs), which rows/inputs.py calls; `Layout.state`'s
@@ -28,9 +28,12 @@ its outputs' gates a bundle of each net's (6a), and its port, the block
 `double_tail_procedural`, whose layout is the script
 `double_tail_procedural_layout.star`, its cells the variant's byte for byte, the
 `routing` parameter gone ([As built (6b)](#as-built-6b)); and Ledare's tests off
-`Design` ([Ledare's tests](#ledares-tests), As built (7)). The user settled
-every question that the proposal left open on 2026-11-19, as
-[The user's decisions](#the-users-decisions) records, each with its reason.
+`Design` ([Ledare's tests](#ledares-tests), As built (7)); and `Design` deleted,
+what the pictures' expansion uses of it their package's private builder,
+`pictures/_design.py`, and the ports' Python and parity tests gone
+([As built (8)](#as-built-8)). The user settled every question that the proposal
+left open on 2026-11-19, as [The user's decisions](#the-users-decisions)
+records, each with its reason.
 
 ## Why
 
@@ -542,12 +545,12 @@ the bottom up in the Python (`"bottom_to_top"`) run from the top down here
 ([The ports in detail](#the-ports-in-detail)). The double tail's procedural
 layout, `blocks/double_tail/double_tail_procedural_layout.star`, the block
 `double_tail_procedural`'s since step 6b, has these excerpts as they stand here,
-and the rest of the construction between them, which its parity test,
-`//blocks/double_tail:double_tail_procedural_test`, holds to the Python's graph,
-byte for byte, at the block's sizes on each PDK with the dummy switches and
-without, at each of its size variants whose rows place, and at the five size
-variants of its variants check, which take the other side of each choice by the
-sizes ([As built (6b)](#as-built-6b)).
+and the rest of the construction between them, which its parity test held to the
+Python's graph, byte for byte, at the block's sizes on each PDK with the dummy
+switches and without, at each of its size variants whose rows place, and at the
+five size variants of its variants check, which take the other side of each
+choice by the sizes ([As built (6b)](#as-built-6b)), until step 8 deleted the
+Python.
 
 ### What a script reads
 
@@ -1180,7 +1183,9 @@ host's outputs, as `name_<pdk>_stick` shows Stick's steps'.
     the pictures, at stick_blocks.md's step 7, which its deletion depends on;
     step 8 doesn't wait for it. Done when no Python of a block's or a test's of
     Ledare's names `Design`, the pictures' private builder and its eight tests
-    aside, and `//...` passes.
+    aside, and `//...` passes. What the parity tests held beyond the Python, the
+    double tail's host run in a test's process against its actions' outputs,
+    stays, in the block's layout test ([As built (8)](#as-built-8)).
 
 09. **The rename:** "authored routing" becomes "procedural layout" where it
     names this kind, and the files that it names ([The rename](#the-rename)).
@@ -1971,6 +1976,60 @@ the pictures'; pins.py is the pictures' derived gaps' and the lowering's tests';
 renaming.py is the pictures' tests' and the double tail's; `MatchedNets` is the
 inspection's. Each goes when its last user does: the drawing step's Python, or
 the pictures.
+
+### As built (8)
+
+- **The pictures' private builder, `ledare/layout/routing/pictures/_design.py`
+  (842 lines), is authoring.py moved, less what neither the expansion nor the
+  eight tests use:** `Routing.python()`, `Path` with `Design.path` and the `Leg`
+  alias (graph.py's `Leg` stays, segment_cases' and the lowering's tests'),
+  `Design.half_turn`, `Derived.counterpart`, and `Bundle.middle` and `.only`. It
+  keeps `group` and `transform`, which the expansion doesn't call, for
+  `track_landings_test`'s image of a landing on a track, which calls them,
+  rather than rewriting a test that goes with the pictures. The expansion
+  imports it in place of authoring.py, and its `_members` lost the branch for a
+  `Path`, which it never made; the eight tests changed their imports alone. The
+  pictures' library holds it; the purity check refuses it to block code, a path
+  below the package. Every picture golden and test is unchanged.
+- **`ledare.layout.routing` exports the lowering and `MatchedNets` alone:**
+  `lower`, `objects_of`, `DrawnGraph`, `Lack`, `Unproven`, `ConstraintError`,
+  `UnspecifiedGeometry` and `Object`. `MatchedNets` lost `terminals`,
+  `TerminalPair`, and the schematic and fingerprint that only `terminals` read;
+  the inspection reads its pair and images, as before.
+- **The purity allowlist admits `ledare.layout.routing.pictures` alone**
+  (purity.py's `PUBLIC_PACKAGES`), and the exception for the routing's `Path`
+  went with it; its test refuses the routing package, its modules and the
+  pictures' private builder.
+- **The ports' Python and their parity tests went:**
+  voltage_divider_authored_layout.py (281 lines),
+  voltage_divider_procedural_parity_test.py (183),
+  double_tail_authored_layout.py (708) and the block's
+  double_tail_procedural_test.py (299), with their targets. Each held the
+  script's outputs to the Python's: the graph byte for byte, the rows'
+  declarations but for their sources, the statements in their order and the rows
+  placed, the divider's at its two targets on each PDK, the double tail's at 51
+  cases, of which the Python refused 8, as the host did. The scripts are the
+  blocks' only layouts now, which their goldens, DRC, LVS, sign-off and specs
+  hold, and the double tail's size variants' golden holds the host's refusals in
+  its failures, at the script's places. The parity tests' check that each row's
+  source names the script's line goes with them, as the host's own test holds it
+  (rows_tests.rs, `each_rows_source_is_the_scripts_file_and_its_words_line`).
+  What the double tail's held beyond the Python stays: at the block's parameters
+  on each PDK, the host's run in the test's process (`ScriptLayout.written`)
+  writes what the block's `LedareScriptLayout` actions wrote, byte for byte, its
+  four outputs, now `double_tail_procedural_layout_test`'s
+  `test_writes_in_its_process_what_its_actions_wrote`. That test reads the
+  actions' outputs through `script_layout.Outputs.read`, so no block's package
+  reads Stick's `expansion_py_pb2`, whose visibility entries for the two blocks
+  went.
+- **The guides and decisions** that named `Design` as current say that it is
+  deleted: routing.md opens with it, its `MatchedNets` section shows the query
+  alone, and its links to the deleted files went; layout.md's table lost its
+  row, and layout_coverage.md, pictures.md, concepts.md, decisions.md,
+  blocks.md, AGENTS.md's table and authored_routing.md's entries that
+  [What it changes of the decisions](#what-it-changes-of-the-decisions) names
+  for this step name a script's words. The rest of routing.md's account of
+  `Design`, and the name "authored routing", are step 9's.
 
 ## The rename
 

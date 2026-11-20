@@ -14,7 +14,7 @@ from ledare.layout import connectivity, pinning
 from ledare.layout.cell import Pin, Shape
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout, LayoutError, NativeRows, row, tap
-from ledare.layout.routing import Design, lowered
+from ledare.layout.routing import lowered
 from ledare.layout.routing.lowered import apply_lowering, objects_of
 from ledare.layout.routing.lowering import Object
 from ledare.layout.routing.lowering.results import Limits
@@ -38,6 +38,7 @@ from ledare.layout.routing.pictures import (
     parse,
     stack,
 )
+from ledare.layout.routing.pictures._design import Design
 from ledare.layout.routing.pictures.editing import (
     delete_columns,
     delete_lines,

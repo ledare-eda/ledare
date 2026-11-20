@@ -1,5 +1,16 @@
 # Explicit routing constructions
 
+> **`Design`, the Python API that this page describes, is deleted**
+> ([proposals/procedural_layouts.md](proposals/procedural_layouts.md), step 8):
+> a construction in code is a procedural layout, a Starlark script that writes
+> the same graph with the same words
+> ([procedural_layouts.md](procedural_layouts.md)), and `ledare.layout.routing`
+> exports the lowering and `MatchedNets` alone. The pictures' expansion keeps
+> the builder, private to the pictures' package, until the pictures go. What
+> this page says of the lowering holds for every client; its account of `Design`
+> stays until that proposal's step 9, which moves the rest into a guide to the
+> lowering.
+
 `ledare.layout.routing` describes chosen routing on already placed native
 terminals. A block or an agent chooses topology, metal layers, local spatial
 orders and counterpart relationships in Python. Ledare then sizes and places
@@ -238,14 +249,13 @@ the parameter points swept through the full spec.
 
 The [double-tail comparator](../blocks/double_tail/double_tail_layout.py) routes
 two stages from its pictures: reflected supply and integrating-node trunks,
-outer output trunks and an M4 feedback crossing. Its
-[authored construction](../blocks/double_tail/double_tail_authored_layout.py) of
+outer output trunks and an M4 feedback crossing. Its authored construction of
 the same routing, the example of routes that depend on the parameters (a supply
 via beyond a narrow rail on an M1 extension, feedback branches that approach the
 gates from the axis side where their lane closes), is a procedural layout since
 its port, the block `double_tail_procedural`'s script
-([procedural_layouts.md](procedural_layouts.md)); its Python stays as test code,
-which the script's parity test holds the script's graph to until `Design` goes.
+([double_tail_procedural_layout.star](../blocks/double_tail/double_tail_procedural_layout.star),
+[procedural_layouts.md](procedural_layouts.md)); its Python went with `Design`.
 Its [qualification](../blocks/double_tail/qualification/README.md) gives both
 layouts' results against the full spec on both PDKs.
 
@@ -272,12 +282,11 @@ picture: its lowering takes a few seconds, and deriving its gaps, in 19
 lowerings, about 10 s. Its [README](../blocks/folded_cascode/README.md#layout)
 gives its results against the unchanged spec.
 
-The voltage divider's authored construction on passive terminals
-([voltage_divider_authored_layout.py](../blocks/voltage_divider/voltage_divider_authored_layout.py))
-is test code since its block's layout became a procedural layout
+The voltage divider's authored construction on passive terminals is a
+procedural layout since its port
 ([voltage_divider_procedural_layout.star](../blocks/voltage_divider/voltage_divider_procedural_layout.star),
-[procedural_layouts.md](procedural_layouts.md)), which writes the same graph and
-a parity test holds to it until this API goes. Both place the units and their
+[procedural_layouts.md](procedural_layouts.md)), which writes the graph that
+its Python wrote, which went with `Design`. Both place the units and their
 tap in the pictures' row of resistors (below;
 [pictures.md](pictures.md#passive-terminals)), bind their pins to the row's
 terminals (`chain.R0.a`, `chain.rail`) and lower on the row's pins and objects
@@ -891,24 +900,18 @@ the room's builds or its solve meet, which more room wouldn't cure.
 
 ## Optional schematic assistance
 
-`MatchedNets` is an opt-in query in layout Python. It selects a net's
-counterpart from declared full circuit symmetry and parasitic-symmetry scope. It
-does not choose a row, layer, escape side, topology, order or physical
-transformation:
+`MatchedNets` is an opt-in query of the schematic, which the inspection reads
+(below). It selects a net's counterpart from declared full circuit symmetry and
+parasitic-symmetry scope. It does not choose a row, layer, escape side,
+topology, order or physical transformation. A script's query is the procedural
+layouts' host's `matched_nets`, which finds and checks the pair as it does
+([procedural_layouts.md](procedural_layouts.md)).
 
 ```python
-from ledare.layout.routing import Design, MatchedNets
+from ledare.layout.routing import MatchedNets
 
-# inputs is the actual row(...) declaration already passed to place_rows.
-d = Design("routing")
 pair = MatchedNets.from_schematic(layout.schematic, "inp")
-contacts = pair.terminals(d, "inputs", layout, row=inputs, kind="gate")
-arm = d.access("input_access", contacts.a, layer="m2", side="up")
-mate = d.transform(
-    "other_input", arm, kind="mirror_x",
-    attach={contacts.a: contacts.b}, about=(contacts.a, contacts.b),
-)
-# Add explicit orders, remaining connections and exports before lowering.
+assert (pair.a, pair.b) == ("inp", "inn")
 ```
 
 The query requires a flat schematic with a distinct counterpart. Partial
@@ -919,16 +922,8 @@ sufficient. Capacitance-only intent must leave at least one nontrivial
 comparison involving the pair after that declaration's exclusions; another
 declaration may add a comparison back. The query's `capacitance` and
 `resistance` flags explain selection, not achieved matching. It does not apply
-electrical exceptions as geometry rules.
-
-Both `MatchedNets(block, net)` and `from_schematic` validate. A query retains
-its schematic object and module snapshot. Terminal selection rejects another or
-changed schematic, a row declaration not owned by this layout, and zero or
-multiple contacts of the requested kind. Authors must explicitly select or
-collect ambiguous contacts. Selection records one named bundle atomically, in
-physical left-to-right order; returned `.a` and `.b` follow the requested net
-pair, including queries in the reverse direction. No failed selection leaves a
-partial construction. The public `layout.native_rows` accessor returns the
+electrical exceptions as geometry rules. Both `MatchedNets(block, net)` and
+`from_schematic` validate. The public `layout.native_rows` accessor returns the
 result of `place_rows`, or `None` for layouts that have not used that entry
 point.
 
@@ -982,7 +977,8 @@ responsibility.
 A complete two-transistor example exercises explicit reflection, lowering and
 inspection together, its graph kept in textproto
 (`ledare/layout/routing/testdata/assisted_pair*.txtpb`), as `Design` wrote it
-with its terminals selected explicitly or by `MatchedNets`; built from either
+with its terminals selected explicitly or by `MatchedNets`' selection, which
+went with `Design`; built from either
 net of each pair, it passes DRC/LVS on both PDKs. Generate its GDS and textproto
 reports with the pinned Bazel version:
 
@@ -1666,8 +1662,8 @@ each request where the caller's side hands it to the program
 
 ## Implementation and migration
 
-The supported package separates `authoring.py`, `graph.py`, `transforms.py`,
-`orders.py` and the lowering's package, `lowering/`, whose Rust crates are the
+The supported package separates `graph.py`, `transforms.py`, `orders.py` and
+the lowering's package, `lowering/`, whose Rust crates are the
 lowering and whose Python holds its requests and results and their messages.
 Neither production code nor its tests depend on the research package or blocks.
 Tests use placed passive devices and synthetic native metal; the tests of

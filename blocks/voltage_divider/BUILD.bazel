@@ -1,6 +1,5 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "spec_of_data")
@@ -281,8 +280,6 @@ ledare_variant(
     },
 )
 
-_PROCEDURAL = ("voltage_divider_procedural", "voltage_divider_units2_2_procedural")
-
 # What draws the block's script in a test's process (ScriptLayout,
 # ledare/layout/procedural/script_layout.py): the script, the descriptor
 # set by which the host reads its parameters, and the host.
@@ -323,60 +320,6 @@ py_test(
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-# The authored construction, the block's layout before its procedural
-# layout, kept as test code for the parity test alone, until `Design`
-# goes (proposals/procedural_layouts.md, step 8).
-py_library(
-    name = "voltage_divider_authored_layout",
-    testonly = True,
-    srcs = ["voltage_divider_authored_layout.py"],
-    visibility = ["//visibility:private"],
-    deps = [
-        ":voltage_divider",
-        ":voltage_divider_py_pb2",
-        "//ledare:units",
-        "//ledare/layout",
-        "//ledare/layout/routing",
-    ],
-)
-
-# The host's outputs of the block's script, as its actions wrote them, at
-# both targets on each PDK, against what the authored construction's
-# Python gives at their parameters, drawn as its layout action drew it: the
-# graph, byte for byte, the pins' sources among it; the rows' declarations,
-# but for their sources, the script's lines; the rows' statements and the
-# script's; and the rows placed. Small: four of the Python's draws, of a
-# second or two each.
-py_test(
-    name = "voltage_divider_procedural_parity_test",
-    size = "small",
-    srcs = ["voltage_divider_procedural_parity_test.py"],
-    data = [
-        ":%s_%s_layout_script" % (target, pdk)
-        for target in _PROCEDURAL
-        for pdk in _PARAMETERS_FILES
-    ],
-    deps = [
-        ":voltage_divider_authored_layout",
-        ":voltage_divider_procedural_parameters",
-        ":voltage_divider_py_pb2",
-        ":voltage_divider_units2_2_procedural_parameters",
-        "//ledare/layout",
-        "//ledare/layout:statements",
-        "//ledare/layout:statements_py_pb2",
-        "//ledare/layout/routing",
-        "//ledare/layout/rows:placement",
-        "//ledare/layout/rows:placement_py_pb2",
-        "//ledare/layout/stick:diagram",
-        "//ledare/layout/stick/expansion:expansion_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-        "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )

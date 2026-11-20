@@ -8,7 +8,6 @@ from collections.abc import Sequence
 from dataclasses import replace
 from unittest.mock import patch
 
-from ledare.layout.routing.authoring import Design, OrderDirection
 from ledare.layout.routing.graph import Graph, Pin, Via
 from ledare.layout.routing.orders import SpatialOrder
 from ledare.layout.routing.pictures import (
@@ -24,6 +23,7 @@ from ledare.layout.routing.pictures import (
     edits_fixture_alternative as alternative,
 )
 from ledare.layout.routing.pictures import edits_fixture_default as default
+from ledare.layout.routing.pictures._design import Design, OrderDirection
 from ledare.layout.routing.pictures.editing import Operation
 from ledare.layout.routing.pictures.naming import Names
 from ledare.layout.routing.pictures.sources import Source

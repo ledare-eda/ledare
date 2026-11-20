@@ -1,7 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
-load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//blocks:butted_taps.bzl", "unbutted")
 load("//blocks:hot_carriers.bzl", "with_least_lengths")
@@ -759,10 +758,11 @@ _LAYOUT_SCRIPT_DATA = [
 ]
 
 # The cells that the procedural layout's actions drew place the rows that
-# the pictures route, as the double tail's actions drew them, and the
-# procedural layout draws mirror images but for its crossing, its graph
-# the host's: that it draws the same whatever its objects are called is
-# //framework_tests:double_tail_procedural_test's. Medium: it lowers the
+# the pictures route, as the double tail's actions drew them; the host's
+# run in the test's process writes what its actions wrote, byte for byte;
+# and the procedural layout draws mirror images but for its crossing, its
+# graph the host's: that it draws the same whatever its objects are called
+# is //framework_tests:double_tail_procedural_test's. Medium: it lowers the
 # script three times on each PDK in its process, through `ScriptLayout`,
 # as the authored construction's test lowered it, which took 15 to 30 s at
 # a low load and timed out at small's 60 s in a `bazel test //...` that
@@ -797,70 +797,10 @@ py_test(
         "//ledare/layout/routing",
         "//ledare/layout/routing:graph_py_pb2",
         "//ledare/layout/routing:inspection",
-        "//ledare/layout/rows:placed_py_pb2",
         "//ledare/layout/stick:diagram",
-        "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-# The authored construction in Python that the script was ported from,
-# test code that no layout draws, which the parity test holds the script's
-# graph to until docs/proposals/procedural_layouts.md's step 8 deletes
-# `Design`, and this with it.
-py_library(
-    name = "double_tail_authored_layout",
-    testonly = True,
-    srcs = ["double_tail_authored_layout.py"],
-    visibility = ["//visibility:private"],
-    deps = [
-        "//ledare/layout",
-        "//ledare/layout/routing",
-    ],
-)
-
-# The script run through the host, `script_layout`, against the authored
-# construction's Python, byte for byte, without the lowering: its graph,
-# its rows' declarations but for their sources, its statements and its
-# rows placed, at the block's parameters on each PDK, where the host's
-# outputs are its `LedareScriptLayout` actions', with its dummy switches
-# and without them, at each of the size variants of
-# //framework_tests:double_tail_procedural_size_variants_golden whose rows
-# place, and at those of the variants check, which take the other side of
-# each of its choices by the sizes. Small: some fifty placements and
-# constructions without their lowering, of a few milliseconds each, and
-# as many runs of the host.
-py_test(
-    name = "double_tail_procedural_test",
-    size = "small",
-    srcs = ["double_tail_procedural_test.py"],
-    args = _SCRIPT_ARGUMENTS + _LAYOUT_SCRIPT_ARGUMENTS,
-    data = _SCRIPT_DATA + _LAYOUT_SCRIPT_DATA,
-    deps = [
-        ":double_tail",
-        ":double_tail_authored_layout",
-        ":double_tail_procedural_parameters",
-        ":double_tail_py_pb2",
-        "//ledare/layout",
-        "//ledare/layout:block_golden",
-        "//ledare/layout:errors",
-        "//ledare/layout:statements",
-        "//ledare/layout:statements_py_pb2",
-        "//ledare/layout/procedural:script",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:graph_py_pb2",
-        "//ledare/layout/rows:declared",
-        "//ledare/layout/rows:placed_py_pb2",
-        "//ledare/layout/rows:placement_py_pb2",
-        "//ledare/layout/stick:diagram",
-        "//ledare/layout/stick/expansion:expansion_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-        "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )

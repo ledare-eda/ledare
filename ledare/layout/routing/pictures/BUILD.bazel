@@ -81,10 +81,14 @@ py_test(
     ],
 )
 
+# The pictures, with their expansion's builder of the routing IR,
+# _design.py, private to the package, which goes with them
+# (proposals/procedural_layouts.md, step 8).
 py_library(
     name = "pictures",
     srcs = [
         "__init__.py",
+        "_design.py",
         "contacts.py",
         "editing.py",
         "expansion.py",

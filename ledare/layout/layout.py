@@ -1713,9 +1713,9 @@ class Layout:
         self, statements: Sequence[Spaced | Widened | SameMetal]
     ) -> None:
         """The spacings, widths and the same metal over matched devices'
-        gates that the routing lowering kept (`Design.spacing`,
-        `Design.width`, `Design.same_metal`), for `finish` to check in the
-        drawn cell as it checks those that `state` takes."""
+        gates that the routing lowering kept (the graph's `Spacing`,
+        `Width` and `SameMetal`), for `finish` to check in the drawn cell as
+        it checks those that `state` takes."""
         for statement in statements:
             if statement not in self._stated:
                 self._stated.append(statement)
@@ -3261,7 +3261,7 @@ class Layout:
                     self.cell.pins,
                     [s for s in self._stated if isinstance(s, Shielded)],
                 )
-        # Spacings, stated or kept by the routing lowering (Design.spacing),
+        # Spacings, stated or kept by the routing lowering (graph.Spacing),
         # on native rows or not, with the placed blocks' metal.
         spaced = [s for s in self._stated if isinstance(s, Spaced)]
         if spaced:
@@ -3271,12 +3271,12 @@ class Layout:
                 else self.cell.shapes
             )
             problems += techniques.unspaced_nets(self.tech, drawn, spaced)
-        # Widths, stated or drawn by the routing lowering (Design.width).
+        # Widths, stated or drawn by the routing lowering (graph.Width).
         widened = [s for s in self._stated if isinstance(s, Widened)]
         if widened:
             problems += techniques.narrow_wires(self.tech, self.cell.shapes, widened)
         # The same metal over matched devices' gates, stated or kept by
-        # the routing lowering (Design.same_metal), with the placed
+        # the routing lowering (graph.SameMetal), with the placed
         # blocks' metal.
         covered = [s for s in self._stated if isinstance(s, SameMetal)]
         if covered:

@@ -24,7 +24,6 @@ from ledare.layout.devices import primitives
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout, LayoutError, NativeRows, row, tap
 from ledare.layout.layout import width as layout_width
-from ledare.layout.routing import Design
 from ledare.layout.routing.graph import Graph, Width
 from ledare.layout.routing.lowered import DrawnGraph, apply_lowering, objects_of
 from ledare.layout.routing.lowering.metric import ConstraintError
@@ -38,6 +37,7 @@ from ledare.layout.routing.pictures import (
     parse,
     width,
 )
+from ledare.layout.routing.pictures._design import Design
 from ledare.layout.routing.pictures.editing import insert_columns, insert_lines
 from ledare.layout.routing.pictures.width_cases import (
     CASES,

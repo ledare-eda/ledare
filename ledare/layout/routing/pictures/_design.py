@@ -1,4 +1,12 @@
-"""Named Python handles and retained routing transformations.
+"""The pictures' expansion's builder of the routing IR: named Python
+handles and retained routing transformations, private to the pictures'
+package.
+
+What the pictures' expansion and the eight tests of the pictures that
+compare with a ``Design`` use of the authored routing's Python, which
+procedural layouts replaced (docs/proposals/procedural_layouts.md, step 8,
+and the user's decision 10). It goes with the pictures
+(docs/proposals/stick_blocks.md, step 7); no block or other code imports it.
 
 Object identity is used only to validate references within a builder. Explicit
 names identify the inspectable graph and determine all lowering inputs.
@@ -6,7 +14,6 @@ names identify the inspectable graph and determine all lowering inputs.
 
 from __future__ import annotations
 
-import keyword
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal, TypeVar, cast
@@ -30,7 +37,6 @@ Layer = Literal["m1", "m2", "m3", "m4", "m5", "m6"]
 # The side that a native contact's escape leaves it on.
 EscapeSide = Literal["up", "down"]
 OrderDirection = Literal["left_to_right", "bottom_to_top", "top_to_bottom"]
-Leg = core.Leg
 
 
 @dataclass(frozen=True, eq=False)
@@ -96,24 +102,8 @@ class Wire(Named):
 
 
 @dataclass(frozen=True, eq=False)
-class Path(Named):
-    start: Point
-    end: Point
-    layer: Layer
-    legs: tuple[Leg, ...]
-    segments: tuple[Wire, ...]
-    free_end: bool = False
-
-    def segment(self, leg: Leg) -> Wire:
-        for definition, wire in zip(self.legs, self.segments, strict=True):
-            if definition is leg:
-                return wire
-        raise LayoutError(f"{self.name}: leg {leg.name} is not part of this path")
-
-
-@dataclass(frozen=True, eq=False)
 class Group(Named):
-    members: tuple[Path | Wire | Via | Group, ...]
+    members: tuple[Wire | Via | Group, ...]
 
 
 @dataclass(frozen=True, eq=False)
@@ -130,20 +120,6 @@ class Bundle(Named):
     @property
     def last(self) -> Terminal:
         return self.contacts[-1]
-
-    @property
-    def middle(self) -> Terminal:
-        if len(self.contacts) % 2 != 1:
-            raise LayoutError(
-                f"{self.name}: no unique middle contact; select a contact or adjacent pair"
-            )
-        return self.contacts[len(self.contacts) // 2]
-
-    @property
-    def only(self) -> Terminal:
-        if len(self.contacts) != 1:
-            raise LayoutError(f"{self.name}: expected one contact")
-        return self.contacts[0]
 
 
 @dataclass(frozen=True, eq=False)
@@ -191,7 +167,7 @@ T = TypeVar("T", bound=Named)
 
 @dataclass(frozen=True, eq=False)
 class Derived(Named):
-    source: Path | Group
+    source: Group
     transform: Transform
     attach: tuple[tuple[Terminal, Terminal], ...]
     about: tuple[Terminal, Terminal]
@@ -199,12 +175,6 @@ class Derived(Named):
     # The axes on which the pairs reflect about a centre where they put it,
     # rather than about ``about``'s (`Design.transform`).
     free: tuple[Literal["x", "y"], ...] = ()
-
-    def counterpart(self, item: T) -> T:
-        for source, target in self.pairs:
-            if source is item:
-                return cast(T, target)
-        raise LayoutError(f"{self.name}: {item.name} is not part of the source")
 
 
 @dataclass(frozen=True, eq=False)
@@ -262,12 +232,9 @@ def contents(item: Named) -> tuple[Named, ...]:
         if value in found:
             return
         found[value] = None
-        if isinstance(value, (Wire, Path)):
+        if isinstance(value, Wire):
             visit(value.start)
             visit(value.end)
-            if isinstance(value, Path):
-                for segment in value.segments:
-                    visit(segment)
         elif isinstance(value, Via) and value.at is not None:
             visit(value.at)
         elif isinstance(value, Bundle):
@@ -384,111 +351,6 @@ class Routing:
             tuple(spacings),
             tuple(widths),
             tuple(same_metals),
-        )
-
-    def python(self) -> str:
-        """Export named constructors and references, retaining transformations."""
-        refs: dict[Named, str] = {}
-        used = {"d", "Design", "Leg", "Routing"}
-        lines = [f"    d = Design({self.name!r})"]
-        for i, n in enumerate(self.definitions):
-            variable = n.name.replace(".", "_")
-            if (
-                not variable.isidentifier()
-                or keyword.iskeyword(variable)
-                or variable in used
-            ):
-                variable = f"item_{i}"
-                while variable in used:
-                    variable += "_"
-            used.add(variable)
-            args = f"{n.name!r}"
-            if isinstance(n, Bundle):
-                call = f"bundle({args}, sources={tuple(t.source for t in n.contacts)!r}, layer={n.layer!r})"
-                for j, terminal in enumerate(n.contacts):
-                    refs[terminal] = f"{variable}.contacts[{j}]"
-            elif isinstance(n, Collector):
-                selection = (
-                    f"({refs[n.selection[0]]}, {refs[n.selection[1]]})"
-                    if isinstance(n.selection, tuple)
-                    else refs[n.selection]
-                    if n.selection is not None
-                    else "None"
-                )
-                call = f"collect({args}, {refs[n.bundle]}, layer={n.layer!r}, side={n.side!r}, spine={selection}, spine_layer={n.spine_layer!r})"
-                for j, member in enumerate(n.members):
-                    refs[member] = f"{variable}.members[{j}]"
-                for j, access in enumerate(n.accesses):
-                    refs[access] = f"{variable}.accesses[{j}]"
-                    refs[access.landing] = f"{variable}.accesses[{j}].landing"
-                    refs[access.wire] = f"{variable}.accesses[{j}].wire"
-                refs[n.spine] = f"{variable}.spine"
-                for j, tap in enumerate(n.taps):
-                    refs[tap] = f"{variable}.taps[{j}]"
-                for j, wire in enumerate(n.wires):
-                    refs[wire] = f"{variable}.wires[{j}]"
-            elif isinstance(n, Access):
-                call = f"access({args}, {refs[n.terminal]}, layer={n.landing.top!r}, side={n.side!r}, bottom={n.landing.bottom!r})"
-                refs[n.landing] = f"{variable}.landing"
-                refs[n.wire] = f"{variable}.wire"
-            elif isinstance(n, Terminal):
-                call = f"pin({args}, source={n.source!r})"
-                if n.native_area:
-                    call = call[:-1] + f", native_area={n.native_area!r})"
-            elif isinstance(n, Junction):
-                call = f"junction({args}, layer={n.layer!r})"
-                if n.reaching:
-                    call = call[:-1] + ", reaching=True)"
-            elif isinstance(n, Boundary):
-                call = f"boundary({args}, layer={n.layer!r}, side={n.side!r})"
-            elif isinstance(n, Via) and n.on is not None:
-                call = f"land({args}, {refs[n.on]}, top={n.top!r})"
-            elif isinstance(n, Via):
-                call = f"via({args}, bottom={n.bottom!r}, top={n.top!r}, at={refs[n.at] if n.at else 'None'})"
-            elif isinstance(n, Obstacle):
-                call = f"obstacle({args})"
-            elif isinstance(n, Wire):
-                call = f"wire({args}, {refs[n.start]}, {refs[n.end]}, layer={n.layer!r}, direction={n.direction!r})"
-                if n.width:
-                    call = call[:-1] + f", width={n.width!r})"
-                if n.continues:
-                    call = call[:-1] + ", continues=True)"
-            elif isinstance(n, Path):
-                end = "None" if n.free_end else refs[n.end]
-                call = f"path({args}, {refs[n.start]}, {end}, layer={n.layer!r}, legs={n.legs!r})"
-                for j, segment in enumerate(n.segments):
-                    refs[segment] = f"{variable}.segments[{j}]"
-                    if segment.end not in refs:
-                        refs[segment.end] = f"{variable}.segments[{j}].end"
-            elif isinstance(n, Group):
-                call = f"group({args}, [{', '.join(refs[m] for m in n.members)}])"
-            elif isinstance(n, Derived):
-                mapping = ", ".join(f"{refs[a]}: {refs[b]}" for a, b in n.attach)
-                free = f", free={list(n.free)!r}" if n.free else ""
-                call = f"transform({args}, {refs[n.source]}, kind={n.transform!r}, attach={{{mapping}}}, about=({refs[n.about[0]]}, {refs[n.about[1]]}){free})"
-                for source, target in n.pairs:
-                    if target not in refs:
-                        refs[target] = f"{variable}.counterpart({refs[source]})"
-            elif isinstance(n, Order):
-                layers = f", layers={list(n.layers)!r}" if n.layers else ""
-                call = f"order({args}, {n.direction!r}, [{', '.join(refs[m] for m in n.items)}]{layers})"
-            elif isinstance(n, Export):
-                call = f"export({args}, {n.net!r}, {refs[n.at]})"
-                if n.run:
-                    call = call[:-1] + ", run=True)"
-            elif isinstance(n, Spacing):
-                call = f"spacing({args}, {n.a!r}, {n.b!r}, times={n.times!r})"
-            elif isinstance(n, Width):
-                call = f"width({args}, {n.nets!r}, {n.nm!r})"
-            elif isinstance(n, SameMetal):
-                call = f"same_metal({args}, {n.members!r}, coverage={n.coverage!r})"
-            else:
-                raise LayoutError(f"unsupported definition {n}")
-            refs[n] = variable
-            lines.append(f"    {variable} = d.{call}")
-        return (
-            "from ledare.layout.routing.authoring import Design, Leg, Routing\n\n"
-            "def build() -> Routing:\n" + "\n".join(lines) + "\n    return d.finish()\n"
         )
 
 
@@ -747,37 +609,7 @@ class Design:
                 )
         return self._add(Wire(name, start, end, layer, direction, width, continues))
 
-    def path(
-        self,
-        name: str,
-        start: Point,
-        end: Point | None = None,
-        *,
-        layer: Layer,
-        legs: Sequence[Leg],
-    ) -> Path:
-        self._require(start, *((end,) if end else ()))
-        if (
-            not legs
-            or len({l.name for l in legs}) != len(legs)
-            or any(not l.name for l in legs)
-        ):
-            raise LayoutError(f"{name}: needs nonempty uniquely named legs")
-        finish = end if end is not None else Junction(name + ".end", layer)
-        points = (
-            start,
-            *(Junction(name + ".after_" + l.name, layer) for l in legs[:-1]),
-            finish,
-        )
-        wires = tuple(
-            Wire(name + "." + l.name, points[i], points[i + 1], layer, l.direction)
-            for i, l in enumerate(legs)
-        )
-        return self._add(
-            Path(name, start, finish, layer, tuple(legs), wires, end is None)
-        )
-
-    def group(self, name: str, members: Sequence[Path | Wire | Via | Group]) -> Group:
+    def group(self, name: str, members: Sequence[Wire | Via | Group]) -> Group:
         self._require(*members)
         if not members:
             raise LayoutError(f"{name}: empty group")
@@ -786,7 +618,7 @@ class Design:
     def transform(
         self,
         name: str,
-        source: Path | Group,
+        source: Group,
         *,
         kind: Transform,
         attach: Mapping[Terminal, Terminal],
@@ -850,16 +682,6 @@ class Design:
                     n.width,
                     n.continues,
                 )
-            elif isinstance(n, Path):
-                target = Path(
-                    label,
-                    copy(n.start),
-                    copy(n.end),
-                    n.layer,
-                    tuple(Leg(l.name, transformed(l.direction, kind)) for l in n.legs),
-                    tuple(copy(s) for s in n.segments),
-                    n.free_end,
-                )
             elif isinstance(n, Bundle):
                 target = Bundle(label, tuple(copy(t) for t in n.contacts), n.layer)
             elif isinstance(n, Access):
@@ -915,38 +737,6 @@ class Design:
                 tuple((n, copies[n]) for n in members),
                 tuple(free),
             )
-        )
-
-    def half_turn(
-        self,
-        name: str,
-        source: Path,
-        *,
-        start: Terminal,
-        end: Terminal | None = None,
-        about: tuple[Terminal, Terminal] | None = None,
-        free: Sequence[Literal["x", "y"]] = (),
-    ) -> Derived:
-        if not isinstance(source.start, Terminal) or (
-            not source.free_end and not isinstance(source.end, Terminal)
-        ):
-            raise LayoutError(
-                f"{name}: simple half_turn needs native path endpoints; use transform with explicit attachments"
-            )
-        if source.free_end != (end is None):
-            raise LayoutError(
-                f"{name}: provide end exactly when the source has an attached end"
-            )
-        mapping = {source.start: start}
-        if isinstance(source.end, Terminal) and end is not None:
-            mapping[source.end] = end
-        return self.transform(
-            name,
-            source,
-            kind="half_turn",
-            attach=mapping,
-            about=about or (source.start, start),
-            free=free,
         )
 
     def order(

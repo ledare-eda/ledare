@@ -1,17 +1,17 @@
 """The procedural double tail's layout (double_tail_procedural_layout.star):
 the cells that its layout actions drew place the rows that the double
 tail's pictures route, as the double tail's own actions drew them, at the
-gaps that its own routing needs; it draws mirror images but for its
+gaps that its own routing needs; the host's run in the test's process
+writes what its host's actions wrote; it draws mirror images but for its
 crossing, of the graph that its host's action wrote, with its single cuts
 and without them; and it draws without the dummy switches. Its golden pins
-what it draws, and the parity test, double_tail_procedural_test, holds its
-graph to the Python's that it was ported from; that it draws the same
-whatever its objects are called is
+what it draws; that it draws the same whatever its objects are called is
 //framework_tests:double_tail_procedural_test's.
 
 The rows are read from the cells that the actions drew, and the graph from
-the host's `Expanded`; the mirror images are drawn in the test's process,
-through `ScriptLayout` (ledare/layout/procedural/script_layout.py), as the
+the host's `Expanded`; the host's run and the mirror images are in the
+test's process, through `ScriptLayout`
+(ledare/layout/procedural/script_layout.py), as a tool runs it and the
 inspection draws them, as what the lowering drew of each thing, which they
 compare, is in no action's output.
 
@@ -41,9 +41,7 @@ from ledare.layout import cell_pb2
 from ledare.layout.procedural import script_layout
 from ledare.layout.routing.graph_pb2 import Graph
 from ledare.layout.routing.inspection import Frame, difference, inspect
-from ledare.layout.rows.placed_pb2 import Rows
 from ledare.layout.stick import diagram
-from ledare.layout.stick.expansion.expansion_pb2 import Expanded
 from ledare.pdk import pdk as pdks
 
 _BLOCK = "//blocks/double_tail:double_tail_procedural"
@@ -59,14 +57,13 @@ def _runfile(rlocation: str) -> Path:
 
 class _Files:
     """The test's files, from its arguments: each block's cells and circuit
-    on each PDK as its layout action wrote them, by block and PDK; the
-    procedural layout's rows and `Expanded` on each PDK as its host's
-    action wrote them; and what draws the script in the test's process."""
+    on each PDK as its layout action wrote them, by block and PDK; what the
+    procedural layout's host's action wrote on each PDK, read; and what
+    draws the script in the test's process."""
 
     cells: dict[tuple[str, str], Path] = {}
     circuits: dict[tuple[str, str], Path] = {}
-    rows: dict[str, Path] = {}
-    expanded: dict[str, Path] = {}
+    written: dict[str, script_layout.Written] = {}
     layout: script_layout.ScriptLayout
 
 
@@ -127,11 +124,30 @@ class DoubleTailProceduralLayoutTest(unittest.TestCase):
                     {pin.net for pin in procedural.geometry.pins},
                     {port.name for port in module.ports},
                 )
-                rows = Rows.FromString(_Files.rows[pdk].read_bytes())
+                rows = _Files.written[pdk].rows
                 self.assertTrue(rows.shapes)
                 self.assertFalse(
                     any(s.layer in ("m2", "m3", "m4") for s in rows.shapes)
                 )
+
+    def test_writes_in_its_process_what_its_actions_wrote(self) -> None:
+        # The host's run in the test's process, as a tool runs it
+        # (`ScriptLayout.written`), writes at the block's parameters what its
+        # `LedareScriptLayout` actions wrote, byte for byte: the rows'
+        # declarations, their statements, the rows placed and the
+        # `Expanded`, so that what a tool or a test draws in its process is
+        # the build's.
+        for pdk_name in double_tail_procedural_parameters.PROCESSES:
+            with self.subTest(pdk=pdk_name):
+                p = double_tail_procedural_parameters.parameters(pdk_name)
+                written = _Files.layout.written(p, pdks.load(pdk_name))
+                action = _Files.written[pdk_name]
+                for field in ("declarations", "statements", "rows", "expanded"):
+                    self.assertEqual(
+                        getattr(written, field).SerializeToString(deterministic=True),
+                        getattr(action, field).SerializeToString(deterministic=True),
+                        field,
+                    )
 
     def test_mirrors_its_routes(self) -> None:
         self._mirrors(stated=True)
@@ -156,7 +172,7 @@ class DoubleTailProceduralLayoutTest(unittest.TestCase):
                 if stated:
                     # The graph that the host's action wrote, at the
                     # block's parameters.
-                    action = Expanded.FromString(_Files.expanded[pdk_name].read_bytes())
+                    action = _Files.written[pdk_name].expanded
                     self.assertEqual(
                         graph.SerializeToString(deterministic=True),
                         action.graph.SerializeToString(deterministic=True),
@@ -271,14 +287,22 @@ def _by_block_and_pdk(given: list[str]) -> dict[tuple[str, str], Path]:
     return found
 
 
-def _written(given: list[list[str]], suffix: str) -> dict[str, Path]:
-    """Of each PDK's files that the host's action wrote, the one whose name
-    ends in `suffix`."""
-    found = {}
-    for pdk, *rlocations in given:
-        (file,) = (r for r in rlocations if r.endswith(suffix))
-        found[pdk] = _runfile(file)
-    return found
+def _written(given: list[list[str]]) -> dict[str, script_layout.Written]:
+    """What the host's action wrote on each PDK, its files read."""
+
+    def file(rlocations: list[str], suffix: str) -> Path:
+        (found,) = (r for r in rlocations if r.endswith(suffix))
+        return _runfile(found)
+
+    return {
+        pdk: script_layout.Outputs(
+            file(rlocations, "_layout_script_declarations.binpb"),
+            file(rlocations, "_layout_script_rows_statements.binpb"),
+            file(rlocations, "_layout_script_rows.binpb"),
+            file(rlocations, "_layout_script_expanded.binpb"),
+        ).read()
+        for pdk, *rlocations in given
+    }
 
 
 if __name__ == "__main__":
@@ -292,8 +316,7 @@ if __name__ == "__main__":
     arguments, rest = parser.parse_known_args()
     _Files.cells = _by_block_and_pdk(arguments.cells)
     _Files.circuits = _by_block_and_pdk(arguments.circuit)
-    _Files.rows = _written(arguments.layout_script, "_layout_script_rows.binpb")
-    _Files.expanded = _written(arguments.layout_script, "_layout_script_expanded.binpb")
+    _Files.written = _written(arguments.layout_script)
     _Files.layout = script_layout.ScriptLayout(
         double_tail,
         diagram.Diagram(
