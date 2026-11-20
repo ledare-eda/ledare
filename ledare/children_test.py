@@ -14,7 +14,6 @@ from pathlib import Path
 
 from google.protobuf import text_format
 
-from ledare import child as child_lib
 from ledare import children, units
 from ledare.child import Child, Other
 from ledare.children import benches, cooler, misplaced
@@ -510,7 +509,7 @@ class CoolerTest(unittest.TestCase):
         path = directory / "requirements.txtpb"
         path.write_text(text_format.MessageToString(_lifetime(125)))
         spec = f"{__name__}:_LifetimeSpec"
-        used = child_lib.with_uses(
+        used = children.with_uses(
             _CHILDREN, [f"first|{spec}|{path}", f"second|{spec}|"]
         )
         self.assertEqual([c.spec for c in used], [spec, spec])
@@ -526,7 +525,7 @@ class CoolerTest(unittest.TestCase):
         ):
             with self.subTest(error=error):
                 with self.assertRaisesRegex(ValueError, error):
-                    child_lib.with_uses(_CHILDREN, uses)
+                    children.with_uses(_CHILDREN, uses)
 
 
 class _LifetimeSpec(

@@ -2,6 +2,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/pdk:pdks.bzl", "PDKS")
 
@@ -41,6 +42,17 @@ py_binary(
     name = "stick_layout",
     srcs = ["stick_layout.py"],
     deps = [":stick_layout_lib"],
+)
+
+# That the program carries no spec library, spec.py and bench.py: it reads
+# a child's generator alone, never its use, so that an edit of the spec
+# library redraws no layout, as no block's code carries it either.
+no_dependency_test(
+    name = "stick_layout_imports_test",
+    size = "small",
+    forbidden_targets = ["//ledare/spec"],
+    programs = [":stick_layout"],
+    why = "The program that draws a stick or procedural layout reads a child's generator alone (//ledare:child), never a child's use, whose spec and requirements children.py reads, so that an edit of the spec library, spec.py and bench.py, redraws no layout (decisions/blocks.md, \"A block's layout code is apart from its other code, ...\")",
 )
 
 # Its main, which a test runs as the actions run it.

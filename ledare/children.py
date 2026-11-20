@@ -62,8 +62,9 @@ block, of its children and of the blocks that it depends on.
 from __future__ import annotations
 
 import argparse
+import importlib
 import sys
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
@@ -499,6 +500,55 @@ def benches(instance: spec_lib.Spec) -> list[tuple[str, Block]]:
     return found
 
 
+def with_uses(
+    children: Sequence[Child],
+    uses: Sequence[str],
+    locate: Callable[[str], Path] = Path,
+) -> list[Child]:
+    """`children` with their uses, from `--child-use` arguments, which the
+    children test alone is given (child.py's docstring),
+    "<field>|<module:Class>|<requirements path>": each child's spec and its
+    requirements, read from the file that `locate` finds through the
+    spec's requirements type, or none for an empty path. Raises ValueError
+    for a use of no child's field, two of one, and a child without one."""
+    found: dict[str, tuple[str, str]] = {}
+    for argument in uses:
+        field, spec, path = argument.split("|")
+        if field in found:
+            raise ValueError(f"--child-use gives {field}'s use twice")
+        found[field] = (spec, path)
+    fields = {child.field for child in children}
+    if stray := sorted(set(found) - fields):
+        raise ValueError(f"--child-use names no child's field: {', '.join(stray)}")
+    if missing := sorted(fields - set(found)):
+        raise ValueError(f"--child-use gives no use of {', '.join(missing)}")
+    return [
+        replace(
+            child,
+            spec=found[child.field][0],
+            requirements=requirements_lib.read(
+                spec_class(found[child.field][0]),
+                locate(found[child.field][1]),
+                child.target,
+            )
+            if found[child.field][1]
+            else None,
+        )
+        for child in children
+    ]
+
+
+def spec_class(reference: str) -> type[spec_lib.Spec[Any, Any]]:
+    """The spec class that `reference`, "module:Class", names."""
+    module_name, _, attribute = reference.partition(":")
+    if not attribute:
+        raise ValueError(f"expected module:Class, got {reference!r}")
+    imported = getattr(importlib.import_module(module_name), attribute)
+    if not (isinstance(imported, type) and issubclass(imported, spec_lib.Spec)):
+        raise TypeError(f"{reference} is not a Spec")
+    return imported
+
+
 def _runfile(path: str) -> Path:
     """The file at `path` in the runfiles, or at `path` if it is absolute."""
     files = runfiles.Create()
@@ -533,7 +583,7 @@ def main(argv: Sequence[str]) -> int:
         generator.parameters_type,
         args.parameters_file,
     )
-    children = child_lib.with_uses(
+    children = with_uses(
         [child_lib.parse(argument, _runfile) for argument in args.child],
         args.child_use,
         _runfile,
@@ -543,13 +593,13 @@ def main(argv: Sequence[str]) -> int:
     roots = [("", schematic)]
     requirements: Message | None = None
     if args.spec:
-        spec_class = child_lib.spec_class(args.spec)
+        made = spec_class(args.spec)
         requirements = requirements_lib.read(
-            spec_class,
+            made,
             _runfile(args.requirements_file) if args.requirements_file else None,
             f"{args.block} on {pdk.name}",
         )
-        roots += benches(spec_class(schematic, pdk, params, requirements=requirements))
+        roots += benches(made(schematic, pdk, params, requirements=requirements))
     problems = misplaced(roots, generator, children, others)
     name = f"{args.block} on {pdk.name}"
     if problems:

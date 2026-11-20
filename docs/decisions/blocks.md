@@ -373,13 +373,18 @@ script is the framework's actions' input, in no program's sandbox, and
 `name_check_imports_test` holds the checks' programs to carry none of what draws
 a diagram or a script either (`//ledare/layout/stick:diagram`,
 `//ledare/layout/procedural:script`; "A block's layout is its stick diagram, its
-procedural layout or Python, one of them: ..."). *Rejected:* the layout's files
-found from `layout_py` (a module that only the layout imports, as the CDAC's
-placement, would be in neither); `name` without the layout, with `name_layout`
-beside it (every parent, test and binary that draws would name a second target,
-where the programs that draw nothing are a few of Ledare's); the planners on
-`name`, as they were (each carried the routing, scipy and HiGHS, and an edit of
-its block's layout code reran every planning action of the block).
+procedural layout or Python, one of them: ..."). And the program that draws
+them, `//ledare/layout/stick:stick_layout`, carries no spec library, as no
+block's code does: it reads a child's generator alone (//ledare:child), and
+children.py a child's use, its spec and requirements, so that an edit of spec.py
+or bench.py redraws no layout, which `stick_layout_imports_test` holds.
+*Rejected:* the layout's files found from `layout_py` (a module that only the
+layout imports, as the CDAC's placement, would be in neither); `name` without
+the layout, with `name_layout` beside it (every parent, test and binary that
+draws would name a second target, where the programs that draw nothing are a few
+of Ledare's); the planners on `name`, as they were (each carried the routing,
+scipy and HiGHS, and an edit of its block's layout code reran every planning
+action of the block).
 
 **A block's layout is its stick diagram, its procedural layout or Python, one of
 them: `layout = "<block>.stk"` or `layout = "<block>.stk.star"`, which the
