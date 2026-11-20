@@ -129,34 +129,71 @@ impl<'a> Layout<'a> {
     }
 }
 
-/// The statements of the layout of `inputs` once `call` is stated on it,
-/// `before` those stated already, with `rows` placed, None before they
-/// are, and nothing drawn (`Layout.state`, `statements::stating`): refused
-/// in the words of its check, which name the block's module, or, where the
-/// check fails as Python raised no refusal of the statements, as a fault of
-/// Ledare's.
-pub(crate) fn stating(
-    inputs: &Inputs,
-    rows: Option<&[statements::Row]>,
-    before: Vec<Stated>,
-    call: Vec<Stated>,
-) -> Result<Vec<Stated>, String> {
-    let layout = statements::Layout {
+/// The layout of `inputs` as the statements' check reads it, with `rows`
+/// placed, None before they are, nothing drawn but them, and no lowering.
+fn checked_layout<'a>(
+    inputs: &'a Inputs,
+    rows: Option<&'a [statements::Row]>,
+) -> statements::Layout<'a> {
+    statements::Layout {
         package: &inputs.package,
         module: inputs.module(),
         tech: &inputs.tech,
         frozen: false,
         rows,
-        bare: true,
+        bare: rows.is_none(),
         lowerings: 0,
-    };
-    match statements::stating(&layout, before, call) {
-        Ok(stated) => stated,
-        Err(statements::Raised::Value(failure)) => Err(failure.to_string()),
-        Err(raised) => Err(format!(
+    }
+}
+
+/// What the statements' check raised, which no statement of a script's
+/// reaches but a value's own failure, in its words, else as a fault of
+/// Ledare's.
+fn raised(inputs: &Inputs, raised: statements::Raised) -> String {
+    match raised {
+        statements::Raised::Value(failure) => failure.to_string(),
+        raised => format!(
             "{}: the statements' check failed, a fault of Ledare's: {raised:?}",
             inputs.package.top
-        )),
+        ),
+    }
+}
+
+/// The statements of the layout of `inputs` once `call` is stated on it,
+/// `before` those stated already, with `rows` placed, None before they
+/// are, and nothing drawn but them (`Layout.state`, `statements::stating`),
+/// with the images' checks where `images` is true, else without them, for
+/// the checks after the run: refused in the words of its check, which name
+/// the block's module, or, where the check fails as Python raised no
+/// refusal of the statements, as a fault of Ledare's.
+pub(crate) fn stating(
+    inputs: &Inputs,
+    rows: Option<&[statements::Row]>,
+    before: Vec<Stated>,
+    call: Vec<Stated>,
+    images: bool,
+) -> Result<Vec<Stated>, String> {
+    let layout = checked_layout(inputs, rows);
+    let stated = if images {
+        statements::stating(&layout, before, call)
+    } else {
+        statements::stating_but_images(&layout, before, call)
+    };
+    stated.unwrap_or_else(|failure| Err(raised(inputs, failure)))
+}
+
+/// The images' checks of `stated`, every statement of the layout of
+/// `inputs` with `rows` placed (`statements::images_problem`): the place
+/// among them of the statement that they refuse, and their words.
+pub(crate) fn images_problem(
+    inputs: &Inputs,
+    rows: Option<&[statements::Row]>,
+    stated: &[Stated],
+) -> Option<(usize, String)> {
+    let layout = checked_layout(inputs, rows);
+    match statements::images_problem(&layout, &statements::Typed(stated)) {
+        Ok(found) => found,
+        Err(failure) => Some((stated.len().saturating_sub(1), raised(inputs, failure))),
     }
 }
 
@@ -168,8 +205,9 @@ pub(crate) fn stating(
 /// Refused at no place of the script's: a message with two fields of
 /// either, a statement that its own check refuses, or one that the
 /// layout's check refuses.
-fn parameters_statements(inputs: &Inputs) -> Result<Vec<Stated>, Diagnostic> {
-    let mut stated = Vec::new();
+fn parameters_statements(inputs: &Inputs) -> Result<Vec<(Stated, String)>, Diagnostic> {
+    let mut stated: Vec<Stated> = Vec::new();
+    let mut fields: Vec<String> = Vec::new();
     for field in [
         stated_parameters::single_cuts_field(&inputs.parameters),
         stated_parameters::no_matched_enclosures_field(&inputs.parameters),
@@ -187,9 +225,10 @@ fn parameters_statements(inputs: &Inputs) -> Result<Vec<Stated>, Diagnostic> {
             .map(stated_parameters::written)
             .collect::<Result<Vec<Stated>, String>>()
             .map_err(refused)?;
-        stated = stating(inputs, None, stated, call).map_err(refused)?;
+        stated = stating(inputs, None, stated, call, true).map_err(refused)?;
+        fields.resize(stated.len(), field.name.clone());
     }
-    Ok(stated)
+    Ok(stated.into_iter().zip(fields).collect())
 }
 
 /// Evaluates the script of `inputs` with the layout's words and at most
@@ -198,7 +237,7 @@ fn parameters_statements(inputs: &Inputs) -> Result<Vec<Stated>, Diagnostic> {
 /// steps that it took.
 pub(crate) fn evaluate(
     inputs: &Inputs,
-    stated: Vec<Stated>,
+    stated: Vec<(Stated, String)>,
     max_steps: u64,
 ) -> (Result<Recorder, Diagnostic>, u64) {
     let layout = Layout {
@@ -218,7 +257,7 @@ pub fn run(inputs: &Inputs) -> Result<Outputs, Vec<Diagnostic>> {
     let recorder = evaluate(inputs, stated, MAX_STEPS)
         .0
         .map_err(|error| vec![error])?;
-    let failures = checks::check(&recorder, inputs.text());
+    let failures = checks::check(inputs, &recorder);
     if !failures.is_empty() {
         return Err(failures);
     }

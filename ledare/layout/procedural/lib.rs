@@ -14,18 +14,25 @@
 //!   Stick's expansion makes a diagram's; `place_rows`, once, places them
 //!   by the request that the rows' inputs' crate derives
 //!   (`rows_inputs::request`) and checks their pairs against the
-//!   schematic's, and gives the placed rows; then the checks after the run
-//!   hold that the rows were placed and that `place_rows` took each row's
-//!   and gap's value. It gives the outputs, or every error as a
+//!   schematic's, and gives the placed rows; the routing's words make the
+//!   things of the routing IR on them, each written into the graph at its
+//!   call with its provenance, and give their handles (routing.rs,
+//!   images.rs, things.rs, handles.rs); the statements' words state each
+//!   statement, checked at its call as `Layout.state` checks it
+//!   (stating.rs); then the checks after the run hold that the rows were
+//!   placed, that
+//!   `place_rows` took each row's and gap's value, that something of the
+//!   graph meets every terminal and that the statements' images are stated
+//!   alike (checks.rs). It gives the outputs, or every error as a
 //!   [`Diagnostic`], which [`Diagnostic::render`] shows at its place.
 //! - [`describe`] writes the outputs as text, a line each.
 //!
 //! What a script reads beside its rows: `p()` and `value_in`, every host's
 //! (`procedural_host`); `pdk()`, the PDK's name; `rules()`, the PDK's rules
 //! as Ledare draws by them, the methods of the rows' Rust `tech::Tech`;
-//! and `matched_nets(net)`, the schematic's pair of a net and its image, as
-//! routing/assistance.py's `MatchedNets` finds and checks it. Its routing's
-//! words are step 3c's.
+//! `matched_nets(net)`, the schematic's pair of a net and its image, as
+//! routing/assistance.py's `MatchedNets` finds and checks it; and the
+//! attributes of the handles that the routing's words give.
 //!
 //! The run, its dialect and bounds, the places and the diagnostics are
 //! what every host shares, the crate `procedural_host`
@@ -41,13 +48,18 @@
 
 mod checks;
 mod describe;
+mod handles;
 mod host;
+mod images;
 mod matched;
 mod recorder;
+mod routing;
 mod rows;
 mod rules;
+mod stating;
 #[cfg(test)]
 mod testing;
+mod things;
 mod values;
 mod words;
 

@@ -1,0 +1,12 @@
+"""A landing whose top isn't above its collector's track."""
+
+place_rows([
+    rail("top", "vdd"),
+    row("loads", "M3 M4", sd = "down"),
+    row("pair", "M1 M2", sd = "up"),
+    row("tail", "M0", sd = "up"),
+    rail("ground", "vss"),
+])
+
+track = collect("track", contacts("tail", "vss"), layer = "m2", side = "down")
+land("column", track, top = "m2")

@@ -1,0 +1,441 @@
+"""The double tail's procedural layout: the rows that its pictures route,
+and the authored construction that routes them, as
+blocks/double_tail/double_tail_authored_layout.py writes it with `Design`,
+in the same calls in the same order, so that the host writes the same graph
+(docs/proposals/procedural_layouts.md, "The format", whose excerpts of it
+this script holds as they stand there).
+
+The rows, top to bottom, about one vertical axis: `vdd_top`, a tap; the
+PMOS latch with its tail at the row's ends; the NMOS latch outside its
+switches; `vss`, the ground's tap; the input pair with its tail between
+its halves; the precharge switches; and `vdd_bottom`, a tap. With the
+dummy switches, MD11 stands at latch_p's ends and MD3 and MD4 at the
+precharge row's.
+
+One side's routes are drawn and the other side's made as their mirror
+image (`image`); the routes that depend on the sizes choose by the placed
+rows and the PDK's rules: the ground's joints, each vdd rail's via, and
+the feedback's branches."""
+
+dummies = p().dummy_switches != None
+
+rows = place_rows([
+    rail("vdd_top", "vdd"),
+    row("latch_p", "MD11 M11 M9 | M10 M11 MD11" if dummies else "M11 M9 | M10 M11", sd = "up"),
+    row("latch_n", "M7 M5 | M6 M8", sd = "down"),
+    rail("vss", "vss"),
+    row("input", "M1 M0 | M0 M2", sd = "up"),
+    row("precharge", "MD3 ~ M3 | M4 ~ MD4" if dummies else "M3 | M4", sd = "down"),
+    rail("vdd_bottom", "vdd"),
+])
+
+def _feed(name, terminals, side, direction):
+    """`terminals` collected on an m2 track, fed to a via up to m3.
+
+    The collector stands on `side` of their row, and an m2 feed leaves its
+    first or last tap, as `direction` says, for the via, where the caller's
+    column joins it.
+    """
+    collector = collect(name + ".collect", terminals, layer = "m2", side = side)
+    column = via(name + ".column", bottom = "m2", top = "m3")
+    tap = collector.taps[0] if direction == "left" else collector.taps[-1]
+    wire = segment(name + ".feed", tap, column, layer = "m2", direction = direction)
+    return collector, column, wire
+
+def _supplies():
+    """Each supply contact's strap to a pin of its own on its tap row's rail.
+
+    But where straps of the two rows beside the ground's rail meet it at one
+    x: there they share one pin, a joint, `ground_center` on the axis and
+    others off it as the sizes put them (`joints`, by x). Gives the straps
+    and the pins, by row.
+    """
+    joints = {0: terminal("ground_center", source = "vss.rail")}
+    straps = {}
+    pins = {}
+    for name, net, tap, side in [
+        ("precharge", "vdd", "vdd_bottom", "down"),
+        ("input", "vss", "vss", "up"),
+        ("latch_n", "vss", "vss", "down"),
+        ("latch_p", "vdd", "vdd_top", "up"),
+    ]:
+        straps[name] = []
+        pins[name] = []
+        for i, contact in enumerate(contacts(name, net)):
+            x = contact.rect.cx
+            if net == "vss" and x in joints:
+                pin = joints[x]
+            else:
+                pin = terminal("%s.rail%d" % (name, i), source = tap + ".rail")
+                if net == "vss":
+                    joints[x] = pin
+            pins[name].append(pin)
+            strap = segment("%s.supply%d" % (name, i), contact, pin, layer = "m1", direction = side)
+            straps[name].append(strap)
+            if name == "input" and i == 0:
+                export(net, strap)
+    return straps, pins
+
+def _mirrored(left, right):
+    """Each contact of `left` with its image among `right`'s.
+
+    Each is a list of a net's contacts row by row, `right` of the partner
+    net's: the outermost with the outermost, so that a collected drain may
+    have several contacts.
+    """
+    return {a: b for one, other in zip(left, right) for a, b in zip(one, reversed(other))}
+
+def _output_drains(left, right):
+    """Outer m3 trunks, each feeding both m4 heights on its side.
+
+    A same-net loop of an m3 trunk outside and an m4 turn inside, outn's the
+    image of outp's about the PMOS row's outermost drains. Gives the parts
+    that the crossing and the orders take, by name.
+    """
+    nd, ncol, nf = _feed("outp_n", left[0], "down", "left")
+    pd, pcol, pf = _feed("outp_p", left[1], "up", "left")
+    tap = via("outp_feedback", bottom = "m3", top = "m4")
+    lower = segment("outp_lower", ncol, tap, layer = "m3", direction = "up")
+    high = via("outp_high", bottom = "m3", top = "m4")
+    middle = segment("outp_middle", tap, high, layer = "m3", direction = "up")
+    upper = segment("outp_upper", high, pcol, layer = "m3", direction = "up")
+    turn_low = junction("turn_low", layer = "m4")
+    turn_high = junction("turn_high", layer = "m4")
+    outer_low = segment("outer_low", tap, turn_low, layer = "m4", direction = "right")
+    outer_high = segment("outer_high", high, turn_high, layer = "m4", direction = "right")
+    turn = segment("turn", turn_low, turn_high, layer = "m4", direction = "up")
+    outn = image(
+        "outn_drains",
+        [nd, nf, pd, pf, lower, middle, upper, outer_low, outer_high, turn],
+        kind = "mirror_x",
+        attach = _mirrored(left, right),
+        about = (left[1][0], right[1][-1]),
+    )
+    return {
+        "crossing_ends": (turn_low, outn.counterpart(turn_high)),
+        "lower_feed": nf,
+        "outer_taps": (tap, outn.counterpart(high)),
+        "ports": (lower, outn.counterpart(lower)),
+        "turns": (turn, outn.counterpart(turn)),
+        "upper_collector": pd,
+        "upper_taps": (pd.taps[0], outn.counterpart(pd.taps[0])),
+    }
+
+def _supply(straps, rails):
+    """Each vdd rail's via, and the m3 trunk between them, vdd's pin.
+
+    The via lands beside the outer strap of the row next to its rail, where
+    the rail reaches far enough beyond that strap for the via's m1 pad a
+    space from the strap, else beyond the rail on an m1 extension: a choice
+    by the sizes. The image of each side's parts, the trunk's among them, is
+    the other's.
+    """
+    half_wire = -(-r.width("m1") // (2 * r.grid)) * r.grid
+    cut = r.cut_between("m1", "m2")
+    pad_width = cut.size_nm + 2 * r.enclosure("m1", cut.name).sides
+    if pad_width < r.width("m1"):
+        pad_width += 2 * r.grid * -(-(r.width("m1") - pad_width) // (2 * r.grid))
+    ends = []
+    mates = {}
+    parts = []
+    for name in ("vdd_bottom", "vdd_top"):
+        adjacent = "precharge" if name == "vdd_bottom" else "latch_p"
+        outer = straps[adjacent][-1]
+        required = outer.start.rect.cx + half_wire + r.drawn_space("m1") + pad_width
+        separate = required <= rows.pins[name + ".rail"].rect.x1
+        if separate:
+            pin = terminal(name + ".contact", source = name + ".rail")
+            mates[pin] = terminal(name + ".contact.mate", source = name + ".rail")
+        else:
+            # A narrow rail has no lane beyond its outer diffusion strap:
+            # m1 from that joint, lifted outside the native rail.
+            pin = rails[adjacent][-1]
+            mates[pin] = rails[adjacent][0]
+        landing = via(name + ".landing", bottom = "m1", top = "m2", at = pin if separate else None)
+        left_of(outer, landing, name = name + ".rail_landing")
+        if not separate:
+            parts.append(segment(name + ".rail_extension", pin, landing, layer = "m1", direction = "right"))
+        end = via(name + ".column", bottom = "m2", top = "m3")
+        parts.extend([landing, end, segment(name + ".feed", landing, end, layer = "m2", direction = "right")])
+        ends.append(end)
+    trunk = segment("vdd", ends[0], ends[1], layer = "m3", direction = "up")
+    export("vdd", trunk)
+    image(
+        "paired_supply",
+        parts + [trunk],
+        kind = "mirror_x",
+        attach = mates,
+        about = (inp_gate, inn_gate),
+    )
+    return trunk
+
+def _dummy_clocks(hub, clkb_landings):
+    """The dummy switches' clocks.
+
+    clk from `hub`, its via on the axis, out on m4 to an m3 riser up to each
+    of MD11's gates; clkb from each M11 gate's landing (`clkb_landings`)
+    down m3 to an m2 jog under the latch's gates, and from it down m3 to
+    MD3's or MD4's gate. Gives their parts, left side first, by name.
+    """
+    md11 = gate("latch_p", "clk")
+    md3 = gate("precharge", "clkb")
+    clk = []
+    for i, contact in enumerate(md11):
+        landing = access("clk_access%d" % i, contact, layer = "m3", side = "down").landing
+        foot = via("clk_foot%d" % i, bottom = "m3", top = "m4")
+        riser = segment("clk_rise%d" % i, landing, foot, layer = "m3", direction = "down")
+        ends = (foot, hub) if i == 0 else (hub, foot)
+        arm = segment("clk_arm%d" % i, ends[0], ends[1], layer = "m4", direction = "right")
+        clk.append((landing, riser, arm))
+    falls = []
+    for i, (landing, contact) in enumerate(zip(clkb_landings, md3)):
+        drop = via("clkb_drop%d" % i, bottom = "m2", top = "m3")
+        segment("clkb_down%d" % i, landing, drop, layer = "m3", direction = "down")
+        turn = via("clkb_turn%d" % i, bottom = "m2", top = "m3")
+        ends = (drop, turn) if i == 0 else (turn, drop)
+        jog = segment("clkb_jog%d" % i, ends[0], ends[1], layer = "m2", direction = "right")
+        dummy = access("clkb_dummy%d" % i, contact, layer = "m3", side = "up").landing
+        fall = segment("clkb_fall%d" % i, turn, dummy, layer = "m3", direction = "down")
+        falls.append((drop, turn, jog, fall, dummy))
+    return {
+        "clk_arms": [c[2] for c in clk],
+        "clk_landings": [c[0] for c in clk],
+        "clk_risers": [c[1] for c in clk],
+        "clkb_drops": [c[0] for c in falls],
+        "clkb_falls": [c[3] for c in falls],
+        "clkb_jogs": [c[2] for c in falls],
+        "clkb_landings": [c[4] for c in falls],
+        "clkb_turns": [c[1] for c in falls],
+    }
+
+def _dummy_orders(clocks, stage_tracks):
+    """Where the dummy switches' clocks stand, of `clocks`, `_dummy_clocks`'.
+
+    clkb's jog between the ground's tap row and the input row, above the
+    stages' tracks `stage_tracks`; MD11's clk landings among the latch's
+    gates; under the input row, the clk arms above the precharge row and
+    MD3's and MD4's clkb landings above them, below the inputs' tracks; and
+    left to right, each clk riser beside its side's clkb columns.
+    """
+    for i in (0, 1):
+        for name, part in (
+            ("drop", clocks["clkb_drops"][i]),
+            ("turn", clocks["clkb_turns"][i]),
+            ("jog", clocks["clkb_jogs"][i]),
+        ):
+            above(bound("vss"), part, bound("input"), name = "clkb_%s_track%d" % (name, i))
+            above(part, stage_tracks[i], name = "clkb_%s_above%d" % (name, i))
+        above(clocks["clk_landings"][i], low_feed, name = "clk_landing%d" % i)
+        above(
+            input_wire,
+            clocks["clkb_landings"][i],
+            clocks["clk_arms"][i],
+            bound("precharge"),
+            name = "dummy_channel%d" % i,
+        )
+        lane = [clocks["clk_risers"][i], clocks["clkb_falls"][i]]
+        lane = lane if i == 0 else lane[::-1]
+        left_of(lane[0], lane[1], name = "dummy_lane%d" % i)
+
+straps, rails = _supplies()
+
+tail1 = collect("tail1", contacts("input", "tail1"), layer = "m2", side = "up")
+tail2 = collect("tail2", contacts("latch_p", "tail2"), layer = "m2", side = "up")
+[clk_low] = gate("precharge", "clk")
+[clk_high] = gate("input", "clk")
+clk_hub = None
+if dummies:
+    # A via on the axis between the two stages' clk gates, from which m4
+    # reaches out to the risers to MD11's gates.
+    clk_hub = via("clk_hub", bottom = "m1", top = "m4")
+    segment("clk_lower", clk_low, clk_hub, layer = "m1", direction = "up")
+    clk = segment("clk", clk_hub, clk_high, layer = "m1", direction = "up")
+else:
+    clk = segment("clk", clk_low, clk_high, layer = "m1", direction = "up")
+export("clk", clk)
+
+inputs = matched_nets("inp")
+[inp_gate] = gate("input", inputs.a)
+[inn_gate] = gate("input", inputs.b)
+input_left = access("input_left", inp_gate, layer = "m2", side = "down")
+input_tip = junction("input_tip", layer = "m2")
+input_wire = segment("input_wire", input_tip, input_left.landing, layer = "m2", direction = "right")
+input_right = image(
+    "input_right",
+    [input_left, input_wire],
+    kind = "mirror_x",
+    attach = {inp_gate: inn_gate},
+    about = (inp_gate, inn_gate),
+)
+export(inputs.a, input_wire)
+export(inputs.b, input_right.counterpart(input_wire))
+
+# Each integrating node branches to the precharge, input pair and latch
+# switch.
+stages = matched_nets("fn")
+stage_rows = [("precharge", contacts), ("input", contacts), ("latch_n", gate)]
+left = [word(name, stages.a) for name, word in stage_rows]
+right = [word(name, stages.b) for name, word in stage_rows]
+precharge, pc, pc_feed = _feed("fn_precharge", left[0], "down", "left")
+integration, pair, pair_feed = _feed("fn_input", left[1], "up", "left")
+switch, sw, sw_feed = _feed("fn_switch", left[2], "up", "left")
+fn0 = segment("fn_lower", pc, pair, layer = "m3", direction = "up")
+fn1 = segment("fn_upper", pair, sw, layer = "m3", direction = "up")
+fp = image(
+    "fp_group",
+    [precharge, pc_feed, integration, pair_feed, switch, sw_feed, fn0, fn1],
+    kind = "mirror_x",
+    attach = _mirrored(left, right),
+    about = (left[0][0], right[0][-1]),
+)
+
+# The output drains' reflected collectors and outer m3 trunks.
+drains = _output_drains(
+    [contacts(name, "outp") for name in ("latch_n", "latch_p")],
+    [contacts(name, "outn") for name in ("latch_n", "latch_p")],
+)
+
+outputs = matched_nets("outp")
+[lower_a] = gate("latch_n", outputs.a)
+[lower_b] = gate("latch_n", outputs.b)
+[upper_a] = gate("latch_p", outputs.a)
+[upper_b] = gate("latch_p", outputs.b)
+low = access("feedback_low", lower_a, layer = "m2", side = "up")
+high = access("feedback_high", upper_a, layer = "m2", side = "down")
+low_end = junction("feedback_low_end", layer = "m3")
+low_lift = via("feedback_low_lift", bottom = "m2", top = "m3", at = low_end)
+high_end = junction("feedback_high_end", layer = "m3")
+high_lift = via("feedback_high_lift", bottom = "m2", top = "m3", at = high_end)
+
+# The branches leave the gates between them where the lane between the
+# lower and the upper gate holds both, each as long as m2's area asks
+# beyond its via, else from the axis side of both: a choice by the sizes.
+r = rules()
+feed_width = -(-r.width("m2") // (2 * r.grid)) * 2 * r.grid
+feed_length = r.snap_up(max(r.grid, -(-r.area("m2") // feed_width) - feed_width))
+between_gates = lower_a.rect.cx - upper_a.rect.cx >= 2 * feed_length
+low_feed = segment("feedback_low_feed", low_lift, low.landing, layer = "m2", direction = "right")
+high_feed = segment(
+    "feedback_high_feed",
+    high.landing if between_gates else high_lift,
+    high_lift if between_gates else high.landing,
+    layer = "m2",
+    direction = "right",
+)
+spine = segment("feedback_spine", low_end, high_end, layer = "m3", direction = "up")
+gate_n = image(
+    "outn_gates",
+    [low, high, low_feed, high_feed, spine],
+    kind = "mirror_x",
+    attach = {lower_a: lower_b, upper_a: upper_b},
+    about = (lower_a, lower_b),
+)
+gate_p_cross = via("gate_p_cross", bottom = "m3", top = "m4", at = low_end)
+gate_n_cross = via("gate_n_cross", bottom = "m3", top = "m4", at = gate_n.counterpart(high_end))
+cross_p = segment(
+    "cross_p",
+    drains["crossing_ends"][0],
+    gate_p_cross,
+    layer = "m4",
+    direction = "right",
+)
+cross_n = segment(
+    "cross_n",
+    gate_n_cross,
+    drains["crossing_ends"][1],
+    layer = "m4",
+    direction = "right",
+)
+left_of(
+    drains["outer_taps"][0],
+    drains["turns"][0],
+    gate_n_cross,
+    gate_p_cross,
+    drains["turns"][1],
+    drains["outer_taps"][1],
+    name = "central_turns",
+)
+export(outputs.a, drains["ports"][0])
+export(outputs.b, drains["ports"][1])
+
+# The two complementary clock gates join above the PMOS row, leaving the
+# feedback's channel to the differential signals.
+clock_ends = []
+clock_landings = []
+for i, contact in enumerate(gate("latch_p", "clkb")):
+    landing = access("clkb_access%d" % i, contact, layer = "m3", side = "down").landing
+    clock_landings.append(landing)
+    above(landing, low_feed, name = "clkb_access_order%d" % i)
+
+    # Both clkb gates leave the gate side, tail2 the other: their vias'
+    # pads apart too, for wider PMOS rows.
+    for j, supply_tap in enumerate(tail2.taps):
+        above(supply_tap, landing, name = "clkb_tail2_order%d_%d" % (i, j))
+    if i == 0:
+        left_of(landing, gate_n.counterpart(high_lift), name = "clkb_access_lane0")
+    else:
+        left_of(high_lift, landing, name = "clkb_access_lane%d" % i)
+    end = junction("clkb_top%d" % i, layer = "m3")
+    segment("clkb_rise%d" % i, landing, end, layer = "m3", direction = "up")
+    if i == 0:
+        left_of(end, drains["turns"][0], name = "turn_clock_lane0")
+    else:
+        left_of(drains["turns"][1], end, name = "turn_clock_lane%d" % i)
+    clock_ends.append(end)
+clkb = segment("clkb", clock_ends[0], clock_ends[1], layer = "m3", direction = "right")
+export("clkb", clkb)
+above(clkb, bound("latch_p"), name = "clkb_above_pmos")
+clocks = _dummy_clocks(clk_hub, clock_landings) if dummies else None
+
+supply = _supply(straps, rails)
+
+# Where the routes stand against each other and the rows, left to right and
+# from the top down.
+left_of(
+    drains["ports"][0],
+    fn0,
+    bound("input"),
+    fp.counterpart(fn0),
+    drains["ports"][1],
+    supply,
+    name = "trunks",
+)
+above(bound("vss"), integration.spine, tail1.spine, input_wire, name = "input_tail")
+above(
+    bound("vdd_top"),
+    drains["upper_collector"].spine,
+    tail2.spine,
+    high_feed,
+    name = "output_tail",
+)
+
+# The spines' order leaves tail2's vias' pads beside the outputs' first
+# taps, whose feeds leave them: state it of the vias too.
+for j, supply_tap in enumerate(tail2.taps):
+    for k, upper in enumerate(drains["upper_taps"]):
+        above(upper, supply_tap, name = "tail2_below_output_tap%d_%d" % (j, k))
+above(high_feed, low_feed, sw_feed, name = "feedback_tracks")
+if between_gates:
+    left_of(upper_a, low_end, lower_a, name = "feedback_spine_lane")
+else:
+    # Larger pitches or more fingers can close the channel between the
+    # gates: both m2 branches then approach from the axis side of theirs.
+    left_of(low_end, lower_a, name = "feedback_spine_low")
+    left_of(high_end, upper_a, name = "feedback_spine_high")
+above(cross_n, cross_p, name = "crossing_tracks")
+above(bound("input"), input_wire, bound("precharge"), name = "input_port_channel")
+above(input_wire, pc_feed, bound("vdd_bottom"), name = "precharge_channel")
+above(sw_feed, drains["lower_feed"], bound("vss"), name = "output_lower_channel")
+if dummies:
+    _dummy_orders(clocks, (integration.spine, fp.counterpart(integration).spine))
+    above(bound("input"), clk_hub, bound("precharge"), name = "clk_hub_channel")
+
+    # Above the precharge's inner fn and fp taps, so that the hub's second
+    # cuts are proven apart from them.
+    for i, tap in enumerate((precharge.taps[-1], fp.counterpart(precharge).taps[-1])):
+        above(clk_hub, tap, name = "clk_hub_above%d" % i)
+    for i, (outer, inner) in enumerate(((fn0, fn1), (fp.counterpart(fn0), fp.counterpart(fn1)))):
+        riser = clocks["clk_risers"][i]
+        for trunk in (outer, inner):
+            ends = (trunk, riser) if i == 0 else (riser, trunk)
+            left_of(ends[0], ends[1], name = "clk_riser_lane%d_%s" % (i, trunk.name))

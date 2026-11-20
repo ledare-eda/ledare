@@ -2,19 +2,21 @@
 # proto-message: ledare.Package
 # The circuit that every fixture of the procedural layouts host is given on
 # gf180mcuD, written by hand, which copies no block: a differential pair M1 and
-# M2, a symmetric pair and a matched group, on its tail M0, with diode loads
+# M2, a symmetric pair and a matched group that asks for the same metal over
+# its gates and no unrelated conductors, on its tail M0, with diode loads
 # M3 and M4, a symmetric pair; a bias divider of resistors R0 and R1 from
 # vdd to vss, and R2, as R1 but twice as long, beside R1; and a MIM
 # capacitor C0 from bias to vss. A mirror parasitics intent selects outp
-# and outn, the pair that `matched_nets` finds.
+# and outn, the pair that `matched_nets` finds, whose ports declare the
+# cell's top edge, which `pins_at` places their pins along.
 top: "fixture"
 modules {
   name: "fixture"
   kind: MANUFACTURABLE
   ports { name: "inp" direction: INPUT role: SIGNAL }
   ports { name: "inn" direction: INPUT role: SIGNAL }
-  ports { name: "outp" direction: OUTPUT role: SIGNAL }
-  ports { name: "outn" direction: OUTPUT role: SIGNAL }
+  ports { name: "outp" direction: OUTPUT role: SIGNAL edge: TOP }
+  ports { name: "outn" direction: OUTPUT role: SIGNAL edge: TOP }
   ports { name: "bias" direction: INPUT role: BIAS }
   ports { name: "vdd" direction: INOUT role: SUPPLY }
   ports { name: "vss" direction: INOUT role: GROUND }
@@ -156,7 +158,11 @@ modules {
     intents {
       match {
         members: [ "M1", "M2" ]
-        geometry: [ UNIT_DEVICES ]
+        geometry: [
+          UNIT_DEVICES,
+          EQUAL_METAL_COVERAGE,
+          NO_UNRELATED_CONDUCTORS
+        ]
       }
     }
     intents {

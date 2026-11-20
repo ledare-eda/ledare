@@ -475,6 +475,108 @@ py_test(
     ],
 )
 
+# The proposal's procedural layout of the voltage divider
+# (procedural/voltage_divider_procedural_layout.star, as
+# docs/proposals/procedural_layouts.md gives it) run through the layout
+# host at the divider's authored variants on each PDK, against the graph
+# that its authored construction's Python writes, byte for byte, but for
+# the pins' sources, which the test renames until step 5a puts the Python
+# on the script's row of resistors. Small: four runs of the host, of a few
+# milliseconds each, and four constructions without their lowering.
+_DIVIDER_PROCEDURAL_VARIANTS = [
+    (variant, pdk)
+    for variant in ("voltage_divider_authored", "voltage_divider_units2_2_authored")
+    for pdk in _PDKS
+]
+
+py_test(
+    name = "voltage_divider_procedural_test",
+    size = "small",
+    srcs = ["voltage_divider_procedural_test.py"],
+    args = [
+        "--script_layout=$(rlocationpath //ledare/layout/procedural:script_layout)",
+        "--script=$(rlocationpath procedural/voltage_divider_procedural_layout.star)",
+        "--descriptors=$(rlocationpath :voltage_divider_code_descriptors)",
+    ] + [
+        "--variant=%s:%s:%s" % (
+            variant,
+            pdk,
+            ":".join(["$(rlocationpath %s)" % f for f in [
+                "//blocks/voltage_divider:%s_%s_parameters" % (variant, pdk),
+                "//blocks/voltage_divider:%s_%s_parameters.binpb" % (variant, pdk),
+                "//blocks/voltage_divider:%s_%s_schematic_circuit.binpb" % (variant, pdk),
+                "//ledare/pdk:%s_descriptor_binpb" % pdk,
+            ]]),
+        )
+        for variant, pdk in _DIVIDER_PROCEDURAL_VARIANTS
+    ],
+    data = [
+        "procedural/voltage_divider_procedural_layout.star",
+        ":voltage_divider_code_descriptors",
+        "//ledare/layout/procedural:script_layout",
+    ] + [
+        "//blocks/voltage_divider:%s_%s_%s" % (variant, pdk, output)
+        for variant, pdk in _DIVIDER_PROCEDURAL_VARIANTS
+        for output in ("parameters", "parameters.binpb", "schematic_circuit.binpb")
+    ] + ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in _PDKS],
+    deps = [
+        "//blocks/voltage_divider",
+        "//blocks/voltage_divider:voltage_divider_py_pb2",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:graph_py_pb2",
+        "//ledare/layout/stick/expansion:expansion_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The double tail's construction as a procedural layout
+# (procedural/double_tail_procedural_layout.star, which holds the
+# proposal's excerpts as they stand there) run through the layout host at
+# the block's parameters on each PDK, with its dummy switches and without
+# them, and at the size variants that take the other side of each of its
+# choices by the sizes, against the graph that its authored construction's
+# Python writes, byte for byte. Small: nine placements and constructions
+# without their lowering, of a few milliseconds each, and nine runs of the
+# host.
+rules_for_tests.parameters_descriptors(
+    name = "double_tail_code_descriptors",
+    testonly = True,
+    deps = ["//blocks/double_tail"],
+)
+
+py_test(
+    name = "double_tail_procedural_test",
+    size = "small",
+    srcs = ["double_tail_procedural_test.py"],
+    args = [
+        "--script_layout=$(rlocationpath //ledare/layout/procedural:script_layout)",
+        "--script=$(rlocationpath procedural/double_tail_procedural_layout.star)",
+        "--descriptors=$(rlocationpath :double_tail_code_descriptors)",
+    ] + [
+        "--pdk=%s:$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % (pdk, pdk)
+        for pdk in _PDKS
+    ],
+    data = [
+        "procedural/double_tail_procedural_layout.star",
+        ":double_tail_code_descriptors",
+        "//ledare/layout/procedural:script_layout",
+    ] + ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in _PDKS],
+    deps = [
+        "//blocks/double_tail",
+        "//blocks/double_tail:double_tail_parameters",
+        "//blocks/double_tail:double_tail_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:block_golden",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:graph_py_pb2",
+        "//ledare/layout/stick/expansion:expansion_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # The lowering's first request of every block's and variant's layout that
 # lowers, each stopped there, before any solve, for the tests of its
 # messages.

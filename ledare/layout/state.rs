@@ -438,6 +438,49 @@ pub fn state_problem(
     given: &impl Given,
     before: usize,
 ) -> Result<Option<String>, Raised> {
+    problem(layout, given, before, true)
+}
+
+/// [`state_problem`] but for the checks against all the statements, of the
+/// images of a net's single cuts and relaxations under the schematic's
+/// symmetry, which a procedural layout's host makes after its run
+/// ([`images_problem`]), as a script may state a net's image after the net
+/// (proposals/procedural_layouts.md, "Statements").
+pub fn state_problem_but_images(
+    layout: &Layout<'_>,
+    given: &impl Given,
+    before: usize,
+) -> Result<Option<String>, Raised> {
+    problem(layout, given, before, false)
+}
+
+/// Why the statements of `given` can't all be stated of `layout` by the
+/// checks against all of them that [`state_problem`] makes after each
+/// statement's own (`_single_images_problem`, `_relaxation_images_problem`):
+/// the place of the statement that they refuse, and the words that `state`
+/// raises, after the block's name; None if they can.
+pub fn images_problem(
+    layout: &Layout<'_>,
+    given: &impl Given,
+) -> Result<Option<(usize, String)>, Raised> {
+    let name = layout.package.top.as_str();
+    let mut checks = Checks::new(given.count());
+    let mut images = Images::default();
+    let mut found = single_images_problem(layout, given, &mut checks, &mut images)?;
+    if found.is_none() {
+        found = relaxation_images_problem(layout, given, &mut checks, &mut images)?;
+    }
+    Ok(found.map(|(k, wrong)| (k, format!("{name}: {wrong}"))))
+}
+
+/// [`state_problem`], or with `images` false
+/// [`state_problem_but_images`].
+fn problem(
+    layout: &Layout<'_>,
+    given: &impl Given,
+    before: usize,
+    images: bool,
+) -> Result<Option<String>, Raised> {
     let name = layout.package.top.as_str();
     if layout.frozen {
         return Ok(Some(format!("{name} is finished and can't change")));
@@ -677,13 +720,15 @@ pub fn state_problem(
             return Ok(Some(format!("{name}: {wrong}")));
         }
     }
-    let mut images = Images::default();
-    let mut wrong = single_images_problem(layout, given, &mut checks, &mut images)?;
-    if wrong.is_empty() {
-        wrong = relaxation_images_problem(layout, given, &mut checks, &mut images)?;
-    }
-    if !wrong.is_empty() {
-        return Ok(Some(format!("{name}: {wrong}")));
+    if images {
+        let mut images = Images::default();
+        let mut found = single_images_problem(layout, given, &mut checks, &mut images)?;
+        if found.is_none() {
+            found = relaxation_images_problem(layout, given, &mut checks, &mut images)?;
+        }
+        if let Some((_, wrong)) = found {
+            return Ok(Some(format!("{name}: {wrong}")));
+        }
     }
     // A lowering that drew has made room at the vias that it found, and
     // taken their pads' sides; a cell that lowers several graphs states its
@@ -728,12 +773,32 @@ pub fn stating(
     before: Vec<Stated>,
     call: Vec<Stated>,
 ) -> Result<Result<Vec<Stated>, String>, Raised> {
+    stated(layout, before, call, true)
+}
+
+/// [`stating`] by [`state_problem_but_images`]: the images' checks are
+/// left to the caller's [`images_problem`], after it states the last.
+pub fn stating_but_images(
+    layout: &Layout<'_>,
+    before: Vec<Stated>,
+    call: Vec<Stated>,
+) -> Result<Result<Vec<Stated>, String>, Raised> {
+    stated(layout, before, call, false)
+}
+
+/// [`stating`], or with `images` false [`stating_but_images`].
+fn stated(
+    layout: &Layout<'_>,
+    before: Vec<Stated>,
+    call: Vec<Stated>,
+    images: bool,
+) -> Result<Result<Vec<Stated>, String>, Raised> {
     if call.is_empty() {
         return Ok(Ok(before));
     }
     let count = before.len();
     let all: Vec<Stated> = before.iter().chain(&call).cloned().collect();
-    if let Some(words) = state_problem(layout, &Typed(&all), count)? {
+    if let Some(words) = problem(layout, &Typed(&all), count, images)? {
         return Ok(Err(words));
     }
     let mut stated = before;
@@ -950,15 +1015,16 @@ fn alike_problem(given: &impl Given, i: usize, rows: &[Row]) -> Result<String, F
 
 /// Why the single cuts stated can't hold: a net stated whole whose image
 /// under the schematic's symmetry (`symmetry::partial`) isn't, or is
-/// stated by its vias, as mirror images take their cuts alike; "" if none
-/// is (`_single_images_problem`). The lowering holds the vias that
-/// statements name so.
+/// stated by its vias, as mirror images take their cuts alike, with the
+/// place of the statement that it refuses; None if none is
+/// (`_single_images_problem`). The lowering holds the vias that statements
+/// name so.
 fn single_images_problem(
     layout: &Layout<'_>,
     given: &impl Given,
     checks: &mut Checks,
     images: &mut Images,
-) -> Result<String, Raised> {
+) -> Result<Option<(usize, String)>, Raised> {
     // Each net stated whole, with the last statement that states it, and
     // each net stated by its vias.
     let mut single: BTreeMap<String, usize> = BTreeMap::new();
@@ -976,10 +1042,10 @@ fn single_images_problem(
         }
     }
     if single.is_empty() {
-        return Ok(String::new());
+        return Ok(None);
     }
     let Some(images) = images.of(layout)? else {
-        return Ok(String::new());
+        return Ok(None);
     };
     for k in 0..given.count() {
         if given.kind(k) != Some(Kind::SingleCuts) {
@@ -994,33 +1060,40 @@ fn single_images_problem(
     for (net, &k) in &single {
         let image = images.get(net).unwrap_or(net);
         if image != net && by_vias.contains(image) {
-            return Ok(format!(
-                "{}: {net}'s image under the schematic's symmetry, {image}, is stated by its \
+            return Ok(Some((
+                k,
+                format!(
+                    "{}: {net}'s image under the schematic's symmetry, {image}, is stated by its \
                  vias: state both whole or both by their vias, as mirror images take their cuts \
                  alike",
-                given.text(k)?
-            ));
+                    given.text(k)?
+                ),
+            )));
         }
         if image != net && !single.contains_key(image) {
-            return Ok(format!(
-                "{}: {net}'s image under the schematic's symmetry, {image}, keeps two cuts: \
+            return Ok(Some((
+                k,
+                format!(
+                    "{}: {net}'s image under the schematic's symmetry, {image}, keeps two cuts: \
                  state it too, as mirror images take their cuts alike",
-                given.text(k)?
-            ));
+                    given.text(k)?
+                ),
+            )));
         }
     }
-    Ok(String::new())
+    Ok(None)
 }
 
 /// Why the relaxations stated can't hold: an opt-out of a paired net that
 /// doesn't also cover its mirror image, by a statement of its kind on the
-/// same layers; "" if none is (`_relaxation_images_problem`).
+/// same layers, with the place of the statement that it refuses; None if
+/// none is (`_relaxation_images_problem`).
 fn relaxation_images_problem(
     layout: &Layout<'_>,
     given: &impl Given,
     checks: &mut Checks,
     images: &mut Images,
-) -> Result<String, Raised> {
+) -> Result<Option<(usize, String)>, Raised> {
     let mut scoped: Vec<(usize, Relaxation)> = Vec::new();
     for k in 0..given.count() {
         if !matches!(given.kind(k), Some(Kind::Relaxation(_))) {
@@ -1031,10 +1104,10 @@ fn relaxation_images_problem(
         }
     }
     if scoped.is_empty() {
-        return Ok(String::new());
+        return Ok(None);
     }
     let Some(images) = images.of(layout)? else {
-        return Ok(String::new());
+        return Ok(None);
     };
     for (k, statement) in &scoped {
         for net in &statement.nets {
@@ -1053,14 +1126,18 @@ fn relaxation_images_problem(
                 }
             }
             if !covered {
-                return Ok(format!(
-                    "{}: {net}'s mirror image {image} needs the same opt-out on the same layers",
-                    given.text(*k)?
-                ));
+                return Ok(Some((
+                    *k,
+                    format!(
+                        "{}: {net}'s mirror image {image} needs the same opt-out on the same \
+                         layers",
+                        given.text(*k)?
+                    ),
+                )));
             }
         }
     }
-    Ok(String::new())
+    Ok(None)
 }
 
 /// Why `statement`, statement `i`, of allowed unrelated conductors, can't

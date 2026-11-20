@@ -1,24 +1,4 @@
-use super::*;
 use crate::testing::outcome;
-
-#[test]
-fn edits_count_single_characters() {
-    assert_eq!(edits("top", "top"), 0);
-    assert_eq!(edits("tpo", "top"), 2);
-    assert_eq!(edits("vs", "vss"), 1);
-    assert_eq!(edits("", "ab"), 2);
-    assert_eq!(edits("µa", "a"), 1);
-}
-
-#[test]
-fn the_nearest_net_is_within_two_edits_and_first_by_name() {
-    let nets = ["b1", "b2", "top", "vdd"];
-    assert_eq!(nearest("b3", nets.iter().copied()), Some("b1"));
-    assert_eq!(nearest("tpo", nets.iter().copied()), Some("top"));
-    assert_eq!(nearest("substrate", nets.iter().copied()), None);
-    // Not the net itself.
-    assert_eq!(nearest("vdd", ["vdd"].iter().copied()), None);
-}
 
 #[test]
 fn a_pin_left_open_is_no_nearest_net() {

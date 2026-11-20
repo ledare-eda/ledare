@@ -1,0 +1,8 @@
+# proto-file: ledare/layout/procedural/procedural_layout_test.proto
+# proto-message: ledare.procedural_layout_test.LayoutTestParameters
+# The parameters of pins_at_no_edge.star: the place of inp's pin, whose
+# port declares no edge.
+pins {
+  port: "inp"
+  at { nm: 0 }
+}

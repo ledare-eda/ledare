@@ -1,0 +1,33 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, loads, pair, tail, ground),
+                right_end(top, loads, pair, tail, ground),
+            ],
+            rows = [
+                top := rail("vdd"),
+                loads := row("M3 M4", sd = "down"),
+                t_out := track(
+                    wire("outn", contacts(loads, "outn"), contacts(pair, "outn")),
+                    wire("outp", contacts(loads, "outp"), contacts(pair, "outp")),
+                ),
+                pair := row("M1 M2", sd = "up"),
+                tail := row("M0", sd = "up"),
+                ground := rail("vss"),
+            ],
+        ),
+    ],
+    statements = [
+        width(["outp", "outn"], 400, layers = ["m3", "m2", "m3"]),
+        spacing(["outp"], ["outn"], times = 2),
+        same_metal(["M1", "M2"], coverage = "equal"),
+        least_spaces(
+            nets = ["outp", "outn"],
+            layers = ["m2"],
+            why = "the outputs' tracks are dense",
+        ),
+        allow_unrelated_conductors(["M1", "M2"], why = "the pair allows them"),
+        cut_choices("heuristic"),
+    ],
+)

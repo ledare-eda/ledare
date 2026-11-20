@@ -1021,6 +1021,56 @@ fn mirror_images_keep_their_cuts_and_their_opt_outs_alike() {
 }
 
 #[test]
+fn the_images_checks_wait_for_every_statement_where_the_caller_defers_them() {
+    // A procedural layout's host states a script's statements one call at
+    // a time, a net's image after the net, and checks their images after
+    // its run.
+    let (package, tech) = (block(intents()), sky130());
+    let placed = rows();
+    let at = layout(&package, &tech, Some(&placed));
+    let one = single(&["i1"], &[]);
+    let opt_out = relaxed(Relaxed::LeastWidths, &["o1"], &["m3"], "w");
+    for alone in [&one, &opt_out] {
+        let given = [alone.clone()];
+        assert_eq!(
+            state_problem_but_images(&at, &Typed(&given), 0).expect("no failure"),
+            None
+        );
+        assert!(
+            stating_but_images(&at, Vec::new(), given.to_vec())
+                .expect("no failure")
+                .is_ok()
+        );
+        let refused = images_problem(&at, &Typed(&given)).expect("no failure");
+        assert_eq!(refused, Some((0, problem(&at, &[], &given))));
+    }
+    // The statement that they refuse by its place, of all of them.
+    let all = [
+        spacing(&["a"], &["b"]),
+        relaxed(Relaxed::LeastWidths, &["o2"], &["m3"], "w"),
+        opt_out.clone(),
+        relaxed(Relaxed::LeastWidths, &["o1"], &["m4"], "w"),
+    ];
+    let refused = images_problem(&at, &Typed(&all)).expect("no failure");
+    assert_eq!(refused.map(|(k, _)| k), Some(3));
+    // Its image after it, in a later call.
+    let both = [
+        opt_out,
+        relaxed(Relaxed::LeastWidths, &["o2"], &["m3"], "w"),
+    ];
+    assert_eq!(
+        images_problem(&at, &Typed(&both)).expect("no failure"),
+        None
+    );
+    // Every other check is as `state_problem`'s.
+    let shields = [shield("i1", "vss"), shield("i1", "vdd")];
+    assert_eq!(
+        state_problem_but_images(&at, &Typed(&shields), 1).expect("no failure"),
+        state_problem(&at, &Typed(&shields), 1).expect("no failure")
+    );
+}
+
+#[test]
 fn the_vias_statements_come_before_a_lowering_draws_them() {
     let (package, tech) = (block(intents()), sky130());
     let placed = rows();

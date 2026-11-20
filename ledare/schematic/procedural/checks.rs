@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use declarations_rust_proto::ledare::procedural::declared_intent::Intent;
-use procedural_host::{Diagnostic, Place};
+use procedural_host::{Diagnostic, Place, nearest};
 
 use crate::recorder::{Gave, Part, Recorder};
 
@@ -35,31 +35,6 @@ fn pins_are(pins: &[&OnNet]) -> String {
         Some((last, rest)) => format!("{} and {last} are", rest.join(", ")),
         None => String::new(),
     }
-}
-
-/// The number of single-character edits that make `a` of `b`.
-fn edits(a: &str, b: &str) -> usize {
-    let b: Vec<char> = b.chars().collect();
-    let mut previous: Vec<usize> = (0..=b.len()).collect();
-    for (i, ca) in a.chars().enumerate() {
-        let mut current = vec![i + 1];
-        for (j, cb) in b.iter().enumerate() {
-            let substitution = previous[j] + usize::from(ca != *cb);
-            current.push(substitution.min(previous[j + 1] + 1).min(current[j] + 1));
-        }
-        previous = current;
-    }
-    previous[b.len()]
-}
-
-/// The module's net nearest `net`: the fewest single-character edits from
-/// it, the first by name of those, where it is two edits or fewer.
-fn nearest<'a>(net: &str, nets: impl Iterator<Item = &'a str>) -> Option<&'a str> {
-    nets.filter(|other| *other != net)
-        .map(|other| (edits(net, other), other))
-        .filter(|(distance, _)| *distance <= 2)
-        .min()
-        .map(|(_, other)| other)
 }
 
 /// The parts and the nets that `intent` names.

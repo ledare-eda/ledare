@@ -10,7 +10,11 @@
 //! None, written or computed, is as if left out in both. A case named
 //! `refused_*` is one that both take and the rows' placement refuses: the
 //! host's error at `place_rows` is the placement's refusal of Stick's
-//! declarations, in its words.
+//! declarations, in its words. And the statements that both state are the
+//! same, byte for byte, as the `Expanded`s hold them, and the graph's
+//! spacings, widths and same metals but for their names and labels, each
+//! format's text of its statement (procedural_comparisons/statements.star,
+//! a width's layers as written among them).
 //!
 //! A test of Ledare's in this package, which may see Stick's expansion,
 //! where the host's package may not.
@@ -22,6 +26,7 @@ use buffa::Message;
 use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::DynamicMessage;
 use circuit_rust_proto::ledare::Package;
+use graph_rust_proto::ledare::routing::{Graph, SameMetal, Spacing, Width};
 use net_images_rust_proto::ledare::NetImages;
 use pdk_rust_proto::ledare::Pdk;
 use placement_rust_proto::ledare::rows::Declarations;
@@ -53,6 +58,34 @@ fn without_sources(mut declarations: Declarations) -> Vec<u8> {
         }
     }
     declarations.encode_to_vec()
+}
+
+/// The spacings, widths and same metals of `graph`, without their names
+/// and labels.
+fn unnamed(graph: Option<&Graph>) -> (Vec<Spacing>, Vec<Width>, Vec<SameMetal>) {
+    let graph = graph.cloned().unwrap_or_default();
+    (
+        (graph.spacings.into_iter())
+            .map(|s| Spacing {
+                name: String::new(),
+                label: String::new(),
+                ..s
+            })
+            .collect(),
+        (graph.widths.into_iter())
+            .map(|w| Width {
+                name: String::new(),
+                label: String::new(),
+                ..w
+            })
+            .collect(),
+        (graph.same_metals.into_iter())
+            .map(|m| SameMetal {
+                name: String::new(),
+                ..m
+            })
+            .collect(),
+    )
 }
 
 fn main() {
@@ -176,6 +209,35 @@ fn main() {
                 Some(&outputs.rows) == placed.rows.as_option(),
                 "{label}: the rows placed differ from the diagram's"
             );
+            // The statements that both state, byte for byte, and the
+            // graph's spacings, widths and same metals but for their names
+            // and labels, each format's text of its statement.
+            let expanded = stick_expansion::expand(&variant, &outputs.rows, &facts)
+                .unwrap_or_else(|e| panic!("{diagram_name} on {name}: {e:?}"));
+            let messages = |statements: &[statements_rust_proto::ledare::Statement]| {
+                statements
+                    .iter()
+                    .map(Message::encode_to_vec)
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(
+                messages(&outputs.expanded.statements),
+                messages(&expanded.statements),
+                "{label}: the layout's statements differ from the diagram's"
+            );
+            let (host, stick) = (
+                unnamed(outputs.expanded.graph.as_option()),
+                unnamed(expanded.graph.as_option()),
+            );
+            assert_eq!(
+                host, stick,
+                "{label}: the graph's statements differ from the diagram's"
+            );
+            if script_name == "statements.star" {
+                // A width's layers as written, one repeated and out of order,
+                // where `Design.width` writes them sorted, each once.
+                assert_eq!(host.1[0].layers, ["m3", "m2", "m3"], "{label}");
+            }
         }
     }
 }

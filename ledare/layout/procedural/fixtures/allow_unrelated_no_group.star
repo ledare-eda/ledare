@@ -1,0 +1,12 @@
+"""Unrelated conductors allowed over devices that are no matched group
+that asks for none."""
+
+place_rows([
+    rail("top", "vdd"),
+    row("loads", "M3 M4", sd = "down"),
+    row("pair", "M1 M2", sd = "up"),
+    row("tail", "M0", sd = "up"),
+    rail("ground", "vss"),
+])
+
+allow_unrelated_conductors(["M3", "M4"], why = "the loads allow them")

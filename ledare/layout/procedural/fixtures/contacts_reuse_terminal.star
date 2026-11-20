@@ -1,0 +1,14 @@
+"""A terminal that the script makes of a contact's name, at the contact,
+its native area "auto": `contacts` takes it for the contact's, as
+`Design.bundle` takes one, and the graph holds it once, at its word."""
+
+place_rows([
+    rail("top", "vdd"),
+    row("loads", "M3 M4", sd = "down"),
+    row("pair", "M1 M2", sd = "up"),
+    row("tail", "M0", sd = "up"),
+    rail("ground", "vss"),
+])
+terminal("pair.outp.sd.3", source = "pair.outp.sd.3", native_area = "auto")
+[contact] = contacts("pair", "outp")
+export("outp", contact)

@@ -270,3 +270,35 @@ fn a_statement_of_matched_devices_least_enclosures_reads_as_its_devices_and_why(
         "no matched enclosures [M1, M2]: the spec"
     );
 }
+
+#[test]
+fn an_order_and_a_pads_side_read_as_their_items_and_relation() {
+    use statements_rust_proto::ledare::{Ordered, Sided, ordered};
+    let ordered = Statement {
+        kind: Some(statement::Kind::Ordered(Box::new(Ordered {
+            first: "a".to_string(),
+            second: "b".to_string(),
+            relation: ordered::Relation::LEFT_OF.into(),
+            layers: vec!["m2".to_string()],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    assert_eq!(statement_text(&ordered), "ordered a left of b on [m2]");
+    let sided = |shape| Statement {
+        kind: Some(statement::Kind::Sided(Box::new(Sided {
+            via: "v".to_string(),
+            other: "row.r".to_string(),
+            relation: ordered::Relation::ABOVE.into(),
+            layer: "m1".to_string(),
+            shape,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    assert_eq!(statement_text(&sided(None)), "sided v above row.r on m1");
+    assert_eq!(
+        statement_text(&sided(Some(2))),
+        "sided v above row.r on m1, its shape 2"
+    );
+}

@@ -2,8 +2,9 @@
 # proto-message: ledare.procedural_layout_test.LayoutTestParameters
 # The parameters that every fixture reads but those beside their own: each
 # field that reads, set or left unset as its comment in
-# procedural_layout_test.proto says, and a statement of single cuts and one
-# of the matched pair's least enclosures, which the host states first.
+# procedural_layout_test.proto says, a statement of single cuts and one of
+# the matched pair's least enclosures, which the host states first, and the
+# outputs' pins' places, which `pins_at` reads.
 units: 2
 dummies: 1
 sd: "down"
@@ -17,4 +18,12 @@ single_cuts {
 declined {
   devices: [ "M1", "M2" ]
   why: "the fixtures' pair keeps the least enclosures"
+}
+pins {
+  port: "outp"
+  at { nm: 1000 }
+}
+pins {
+  port: "outn"
+  at { nm: -1000 }
 }

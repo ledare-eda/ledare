@@ -155,10 +155,10 @@ py_test(
 # same thing (procedural_comparisons_test.rs): each pair of
 # procedural_comparisons/, `<case>.star` and `<case>.stk`, on the procedural
 # layouts host's fixtures' circuit and parameters on each PDK, their
-# declarations byte for byte but for the rows' sources, and their rows
-# placed. Here, as this package may see Stick's expansion and the host's
-# may not (decisions/authored_routing.md, "Stick's expansion depends on its
-# front end, never the reverse, ...").
+# declarations byte for byte but for the rows' sources, their rows placed,
+# and the statements that both state. Here, as this package may see Stick's
+# expansion and the host's may not (decisions/authored_routing.md, "Stick's
+# expansion depends on its front end, never the reverse, ...").
 _COMPARISONS = [path.removesuffix(".star") for path in glob(["procedural_comparisons/*.star"])]
 
 rust_test(
@@ -190,7 +190,9 @@ rust_test(
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:net_images_rust_proto",
         "//ledare/layout:statements_rust",
+        "//ledare/layout:statements_rust_proto",
         "//ledare/layout/procedural:procedural_layout",
+        "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/rows:placement_rust_proto",
         "//ledare/layout/rows:rows_inputs_rust",
         "//ledare/layout/rows:rows_rust",

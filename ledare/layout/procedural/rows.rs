@@ -44,6 +44,7 @@ use starlark::values::dict::{AllocDict, DictRef};
 use starlark::values::list::ListRef;
 use starlark::values::structs::AllocStruct;
 use starlark::values::{Heap, Value};
+use statements::RowKind;
 
 use crate::host::Layout;
 use crate::recorder::{Declared, GapStated, Placed};
@@ -226,7 +227,7 @@ fn pairs_refusal(layout: &Layout, declarations: &Declarations) -> Option<String>
 
 /// `rect`'s value: a struct of `x0`, `y0`, `x1` and `y1`, and `cx` and
 /// `cy`, its centre rounded down, as Python's `Rect.cx`, in nm.
-fn rect_value<'v>(rect: &cell_rust_proto::ledare::Rect, heap: Heap<'v>) -> Value<'v> {
+pub(crate) fn rect_value<'v>(rect: &cell_rust_proto::ledare::Rect, heap: Heap<'v>) -> Value<'v> {
     let centre = |a: i64, b: i64| (i128::from(a) + i128::from(b)).div_euclid(2) as i64;
     heap.alloc(AllocStruct([
         ("x0", heap.alloc(rect.x0)),
@@ -719,6 +720,7 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
             inputs.module(),
             recorder.stated(),
         );
+        let owned: Vec<String> = names.iter().map(|name| name.to_string()).collect();
         drop(recorder);
         let found = match rows::messages::place(&request).result {
             Some(place_result::Result::Placed(found)) => found,
@@ -734,12 +736,28 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
         }
         let rows = found.rows.as_option().cloned().unwrap_or_default();
         let value = rows_value(&rows, eval.heap());
+        let checked = owned
+            .into_iter()
+            .zip(&natives)
+            .map(|(name, native)| statements::Row {
+                name,
+                frame: String::new(),
+                kind: match native {
+                    Native::Cell(CellRow::Transistors(_)) => RowKind::Transistors,
+                    Native::Resistors(_) => RowKind::Resistors,
+                    Native::Capacitors(_) => RowKind::Capacitors,
+                    // Of any other, a row of taps, as techniques.py's
+                    // `row_kind` reads it; no word declares one.
+                    Native::Cell(CellRow::Taps(_)) | Native::Other(_) => RowKind::Taps,
+                },
+            })
+            .collect();
         let mut recorder = layout.recorder.borrow_mut();
-        recorder.before_rows = recorder.statements.len();
         recorder.placed = Some(Placed {
             place: call.place,
             declarations,
             rows,
+            checked,
         });
         Ok(value)
     }

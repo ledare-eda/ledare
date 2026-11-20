@@ -1,0 +1,12 @@
+"""A collector whose spine's layer isn't above its track's."""
+
+place_rows([
+    rail("top", "vdd"),
+    row("loads", "M3 M4", sd = "down"),
+    row("pair", "M1 M2", sd = "up"),
+    row("tail", "M0", sd = "up"),
+    rail("ground", "vss"),
+])
+
+vss = contacts("tail", "vss")
+collect("track", vss, layer = "m3", side = "down", spine = vss[0], spine_layer = "m2")
