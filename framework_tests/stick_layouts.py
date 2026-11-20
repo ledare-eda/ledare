@@ -142,6 +142,7 @@ SCHEMATICS = {
     "buck_stage": "buck_stage.buck_stage:buck_stage",
     "current_dac": "current_dac.current_dac:current_dac",
     "current_mirror": "current_mirror.current_mirror:current_mirror",
+    "inverter": "inverter.inverter:inverter",
     "mirror_bank": "mirror_bank.mirror_bank:mirror_bank",
     "ota": "ota.ota:ota",
     "power_switch": "power_switch.power_switch:power_switch",
@@ -288,11 +289,23 @@ def schematic(block: str) -> Generator[Message]:
     return found
 
 
+# The package of each variant that another package than its block's
+# declares, by its name, as the BUILD file's `_STICK_VARIANT_PACKAGES`
+# gives it.
+PACKAGES = {"inverter_x3": "buffer"}
+
+
+def package(variant: Variant) -> str:
+    """The package, of blocks, that declares `variant`: its block's, or the
+    one that `PACKAGES` gives."""
+    return PACKAGES.get(variant.name, variant.block)
+
+
 def parameters(variant: Variant) -> Message:
     """`variant`'s parameters, from its parameters library, as the layout
     action reads them."""
     return importlib.import_module(
-        f"blocks.{variant.block}.{variant.name}_parameters"
+        f"blocks.{package(variant)}.{variant.name}_parameters"
     ).parameters(variant.pdk)
 
 

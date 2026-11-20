@@ -26,8 +26,8 @@ message InverterParameters {
   // The channel length of both.
   ledare.Length l = 3 [features.field_presence = LEGACY_REQUIRED];
   // Whether the layout draws a well tap between the PMOS and the NMOS as
-  // well, so that the PMOS has a tap on each side (inverter_layout.py's
-  // WELL_TAP picture): for a PMOS too wide for its one tap row to hold
+  // well, so that the PMOS has a tap on each side (inverter.stk's `well`
+  // rail, `when = well_tap`): for a PMOS too wide for its one tap row to hold
   // within the PDK's tap distance, as inverter_x3's on sky130A. Without it,
   // at sky130A's 6 um, the rows hold a PMOS up to 5.67 um wide (2.7 times
   // the parameters' widths) and refuse one of 5.78 um, 6.055 um from its
@@ -39,10 +39,10 @@ message InverterParameters {
   // without.
   bool well_tap_between_rows = 4 [(ledare.variant) = true];
 
-  // The nets whose connections keep one cut where the layout would draw
-  // two, with why, which the layout generator states before it draws
-  // (ledare.SingleCuts): each variant states what it needs.
-  repeated ledare.SingleCuts single_cuts = 5 [(ledare.variant) = true];
+  // Once the nets whose connections keep one cut, which its stick diagram
+  // states since it draws from it (`single_cuts`, inverter.stk), as a
+  // diagram's block's parameters state none.
+  reserved 5;
 }
 
 // What a use requires of the inverter: the load that it drives, how often

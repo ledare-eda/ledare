@@ -643,10 +643,11 @@ half the rail's height within its end, and goes on from there at least a grid
 step. A column that must stand further within on one PDK and beyond the rail's
 end on another can be drawn neither way: within the brackets, the rail's window
 keeps its landing on the rail, and beyond them, the lowering finds the
-constraints contradictory. The inverter's supplies' straps land beyond the
-brackets (`blocks/inverter/inverter_layout.py`), `vdd`'s beyond the left end of
-its tap and `vss`'s beyond the right end of its own, each tap's rail going on to
-both edges; on gf180mcuD, `vdd`'s stands within its rail's end, at that limit:
+constraints contradictory. The inverter's picture, before the block drew from
+its stick diagram (`blocks/inverter/inverter.stk`), landed its supplies' straps
+beyond the brackets, `vdd`'s beyond the left end of its tap and `vss`'s beyond
+the right end of its own, each tap's rail going on to both edges; on gf180mcuD,
+`vdd`'s stood within its rail's end, at that limit:
 
 ```text
                 A     V            Y         W
@@ -725,9 +726,8 @@ the via's pad may reach past. Explain notes each such port with what its column
 ends at
 (`@y: port y, exporting the whole column through wire.Y.top-pmos+1, from nmos.y.sd.access.via to the cell's top edge`).
 `expand` refuses the mark where the port is on no column: on a track, on a
-rail's name, or after an annotation's label. The inverter's supplies are straps
-(`blocks/inverter/inverter_layout.py`), the Miller OTA's inputs are columns from
-their gates to the top edge, through their crossing's vias
+rail's name, or after an annotation's label. The Miller OTA's inputs are columns
+from their gates to the top edge, through their crossing's vias
 (`blocks/miller_ota/miller_ota_layout.py`), and
 `ledare/layout/routing/pictures/supplies_test.py` tests the mark on a specimen.
 

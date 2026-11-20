@@ -18,8 +18,8 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from blocks.inverter import inverter_parameters
-from blocks.inverter.inverter_layout import inverter_layout
 from blocks.inverter.inverter_pb2 import InverterParameters
+from ledare.layout import references
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.spec import spec_report_pb2
@@ -61,36 +61,43 @@ def _loose_requirements() -> Path:
     return path
 
 
-def _spec() -> str:
-    """The inverter's spec of data, `ledare.spec.data_spec:<file>`, as
-    ledare.bzl gives it to the inverter's sweep, in the file of arguments
-    that its target writes (`--spec`)."""
+def _arguments(flag: str) -> list[str]:
+    """The values of `flag` in the file of arguments that the inverter's
+    sweep target writes, as ledare.bzl gives them to it."""
     arguments = _runfile("_main/blocks/inverter/inverter_sweep_arguments.args")
-    (spec,) = (
-        line.removeprefix("--spec=")
+    return [
+        line.removeprefix(flag + "=")
         for line in arguments.read_text().splitlines()
-        if line.startswith("--spec=")
-    )
+        if line.startswith(flag + "=")
+    ]
+
+
+def _spec() -> str:
+    """The inverter's spec of data, `ledare.spec.data_spec:<file>`, in the
+    sweep's arguments (`--spec`)."""
+    (spec,) = _arguments("--spec")
     return spec
 
 
 def _pool_checks() -> tuple[sweep.PoolCheck, ...]:
-    """The checks that read the electromigration check's pool beside it, as
-    ledare.bzl gives them to the inverter's sweep, in the file of arguments
-    that its target writes (`--pool-check`)."""
-    arguments = _runfile("_main/blocks/inverter/inverter_sweep_arguments.args")
-    return tuple(
-        sweep.PoolCheck.parse(line.removeprefix("--pool-check="))
-        for line in arguments.read_text().splitlines()
-        if line.startswith("--pool-check=")
-    )
+    """The checks that read the electromigration check's pool beside it, in
+    the sweep's arguments (`--pool-check`)."""
+    return tuple(sweep.PoolCheck.parse(line) for line in _arguments("--pool-check"))
+
+
+def _layout() -> str:
+    """The inverter's layout, a reference to its stick diagram's files in the
+    runfiles, as its sweep's arguments give it (`--layout`)."""
+    (reference,) = _arguments("--layout")
+    return reference
 
 
 def _area(variant: sweep_pb2.VariantReport) -> float:
-    """The area of the cell that the inverter's layout generator draws from
-    the variant's parameters, in square meters."""
+    """The area of the cell that the inverter's stick diagram draws from the
+    variant's parameters, in square meters."""
     params = text_format.Parse(variant.parameters, InverterParameters())
-    box = inverter_layout(params, pdk_lib.load("gf180mcuD")).bbox
+    layout = references.resolve(_layout(), _runfile)
+    box = layout.draw(params, pdk_lib.load("gf180mcuD")).cell.bbox
     return box.width * box.height * 1e-18
 
 
@@ -100,7 +107,7 @@ class SweepInverterTest(unittest.TestCase):
             label="//blocks/inverter:inverter",
             generator="blocks.inverter.inverter:inverter",
             spec=_spec(),
-            layout="blocks.inverter.inverter_layout:inverter_layout",
+            layout=_layout(),
             parameters_files={
                 "gf180mcuD": inverter_parameters.parameters_file("gf180mcuD")
             },
@@ -224,7 +231,7 @@ class SweepInverterTest(unittest.TestCase):
             label="//blocks/inverter:inverter",
             generator="blocks.inverter.inverter:inverter",
             spec=_spec(),
-            layout="blocks.inverter.inverter_layout:inverter_layout",
+            layout=_layout(),
             parameters_files={
                 "gf180mcuD": inverter_parameters.parameters_file("gf180mcuD")
             },

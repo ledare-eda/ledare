@@ -31,10 +31,10 @@ of the inverter declared here, with the buffer's load (see
   drain up to its top edge, overlaps the second's input pin, from its gates up
   to its top edge ([inverter](../inverter#layout)). With the first at its
   parameters' sizes, they overlap for any second inverter that the inverter
-  draws (from 0.6 times as wide as the first on gf180mcuD, the narrowest whose
-  picture fits, and 0.35 times on sky130A, its least NMOS width) up to 7.8 times
-  as wide on gf180mcuD, and on sky130A, with the well tap between its rows that
-  `inverter_x3` has there ([Its stages](#its-stages)), 4.4 times
+  draws (from 0.6 times as wide as the first on gf180mcuD, the narrowest that
+  its diagram draws, and 0.35 times on sky130A, its least NMOS width) up to 7.8
+  times as wide on gf180mcuD, and on sky130A, with the well tap between its rows
+  that `inverter_x3` has there ([Its stages](#its-stages)), 4.4 times
   (`buffer_layout_test`, which measures the range), as the input's pin spans its
   column. Past them, at 7.85 and 4.45 times, the rows' reach rule refuses the
   stage, at gf180mcuD's 20 µm and sky130A's 6 µm (below); the pins once stopped
@@ -164,20 +164,23 @@ On sky130A `inverter_x3` also sets the well tap between the inverter's rows
 its widths), so that its PMOS, 6.3 µm wide, has a tap on each side: with its one
 tap row it was 6.575 µm from a tap at its furthest, beyond sky130A's 6 µm
 (proposals/done/signoff.md, decision 4), and the buffer with it, which places
-it; with the well tap it is 3.715 µm, 0.62 of 6 µm. The inverter draws it in a
-second picture ([inverter](../inverter#layout)). The cell is 0.525 µm taller,
-2.52 × 11.81 µm, 29.76 µm² rather than 28.44 (4.7 %), and the buffer 5.18 ×
-11.81 µm, 61.18 µm² rather than 58.46; after layout the stage's delay is 0.6 %
-longer (148.8 ps rather than 147.9), and the buffer's edges 1.1 % and 1.0 %
-slower (274.5 and 235.2 ps rather than 271.6 and 232.8) and its cycle 0.3 %
-costlier (426.3 fJ rather than 424.9). In the extraction the stage's input
-couples 0.93 fF to `vdd` rather than 0.67, its column crossing the well tap's
-rail, and the buffer's `mid` 1.51 fF to `vdd` rather than 1.24. gf180mcuD's 15
-µm holds its PMOS without it, 7.98 µm, 0.53 of 15 µm, so there it doesn't: there
-the well tap would cost the stage and the buffer 8.9 % of their area, 1.21 µm of
-height (decisions/blocks.md, "Where one picture draws a block on both PDKs, its
-tap rows go on both, ..."). The sign-off tests hold `inverter_x3`'s sky130A cell
-and the buffer's to the 6 µm that the descriptor gives.
+it; with the well tap it is 3.715 µm, 0.62 of 6 µm. The inverter's stick diagram
+draws it where the parameters ask ([inverter](../inverter#layout)). Its stage's
+cell is 2.595 × 11.93 µm on sky130A, 30.96 µm², and the buffer 5.435 × 11.93 µm,
+64.84 µm², since the inverter draws from its diagram. When the well tap was
+decided, as its picture drew it, the cell was 0.525 µm taller, 2.52 × 11.81 µm,
+29.76 µm² rather than 28.44 (4.7 %), and the buffer 5.18 × 11.81 µm, 61.18 µm²
+rather than 58.46; after layout the stage's delay is 0.6 % longer (148.8 ps
+rather than 147.9), and the buffer's edges 1.1 % and 1.0 % slower (274.5 and
+235.2 ps rather than 271.6 and 232.8) and its cycle 0.3 % costlier (426.3 fJ
+rather than 424.9). In the extraction the stage's input couples 0.93 fF to `vdd`
+rather than 0.67, its column crossing the well tap's rail, and the buffer's
+`mid` 1.51 fF to `vdd` rather than 1.24. gf180mcuD's 15 µm holds its PMOS
+without it, 7.98 µm, 0.53 of 15 µm, so there it doesn't: there the well tap
+would cost the stage and the buffer 8.9 % of their area, 1.21 µm of height
+(decisions/blocks.md, "Where one picture draws a block on both PDKs, its tap
+rows go on both, ..."). The sign-off tests hold `inverter_x3`'s sky130A cell and
+the buffer's to the 6 µm that the descriptor gives.
 
 This stage's delay limit is a quarter over what it takes alone, from a 20 ps
 input edge, at the buffer's load (`requirements/inverter_x3/`); the first's is
