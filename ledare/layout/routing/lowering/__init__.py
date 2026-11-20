@@ -2,7 +2,7 @@
 
 The lowering, which realizes explicit routing on placed native terminals
 and obstacles, is the Rust program `lower` (lower.rs), which
-``routing.lowered`` runs for every request (routing.md, "Lowering a
+``routing.lowered`` runs for every request (lowering.md, "Lowering a
 request"). This package holds what crosses between them: the requests as
 records of plain values (request.py, the rows' rows.py) and the results
 (results.py, the metric's records and errors in metric.py and the

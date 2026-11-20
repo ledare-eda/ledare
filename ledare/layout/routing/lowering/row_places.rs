@@ -1,5 +1,5 @@
 //! The native rows' and frames' places in the solve
-//! (decisions/authored_routing.md, "A gap between native rows is pinned,
+//! (decisions/routing.md, "A gap between native rows is pinned,
 //! ..." and "Frames side by side are placed in the one solve, ..."): what
 //! moves with each row and frame (`anchored`, `shape_frames`) and the rows
 //! whose offsets the solve decides (`free_rows`), which the reading reads;
@@ -210,7 +210,7 @@ pub fn free_rows(
         // name names ($row.<name>), and each frame across by its own
         // ($frame.<name>): two of one name would be one variable, which can't
         // stand in two places, a gap between them relating it to itself. A
-        // request may name two rows alike (decisions/authored_routing.md, "The
+        // request may name two rows alike (decisions/routing.md, "The
         // lowering's requests and its results, ..."), which a pass that moves
         // no row reads alike, each where it stands.
         if let Some(name) = repeated(placed.rows.iter().map(|r| r.name.as_str())) {
@@ -1290,7 +1290,7 @@ fn frames_span<S: Solver + Clone>(
 }
 
 /// The rows' span of `placed`, as they stand, as the objective's term
-/// defines it (`span`, decisions/authored_routing.md, "The lowering's
+/// defines it (`span`, decisions/routing.md, "The lowering's
 /// objective is lexicographic: ..."): in height, from the lowest of the
 /// rows' envelopes' bottoms to the highest of their tops, a stack's or
 /// frames side by side alike, None without a row; and, where frames stand

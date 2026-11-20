@@ -94,35 +94,35 @@ itself, or leaves the error to its matching test (the cell would be one that no
 test of the child's draws, and the matching test's "place it as a child's target
 draws it" points at another fix).
 
-**A block's default layout is a routing picture wherever pictures can draw it;
-authored routing is a complement, kept as examples, and a procedural layout the
-complement where a diagram can't state a construction.** Each block's default
-layout is drawn from routing pictures in its `<block>_layout.py` wherever the
-picture language can state it, so that the blocks prove, through DRC, LVS and
-their specs, that the language is expressive enough to draw real layouts, and
-show where it isn't, as gaps for it to close (proposals/routing_pictures.md). A
-picture is also a layout that its reader can see, and the edit tools and explain
-read it. Authored routing in code, a procedural layout, a script that writes the
-IR that pictures expand into (its Python API, `Design`, deleted at
-proposals/procedural_layouts.md's step 8), is a complement for what pictures
-can't state, and two blocks' constructions are its examples, each a block of its
-own since its port, beside the block that its pictures draw
-(proposals/procedural_layouts.md, steps 5 and 6): the double tail's, for complex
-routes that depend on the parameters, `double_tail_procedural` (step 6b), and
-the voltage divider's, small, on the terminals of a row of resistors,
-`voltage_divider_procedural` (step 5b). A block that pictures can't draw yet
-keeps the layout that it has; once they can, a picture becomes its default. As
-diagrams replace the pictures, the complement where a diagram can't state a
-construction is a procedural layout, a script that builds the same IR by a
-program (authored_routing.md, "Procedural layouts"), a block of its own beside
-the block that its diagram or pictures draw, as a block's layout is one kind.
-*Rejected:* authored constructions as the defaults wherever they already pass
-(the language would be proven only on the blocks that happened to be ported, and
-the same routing takes many more lines that neither the edit tools nor explain
-read: the double tail's some 450 against three pictures of 26 lines, the mirror
-bank's some 300 against a picture of 37); more authored examples than these two
-(another would be a second construction of what a picture draws, kept and
-checked beside it, showing nothing of the API that these two don't).
+**A block's default layout is a routing picture wherever pictures can draw it,
+and a procedural layout the complement where a diagram can't state a
+construction.** Each block's default layout is drawn from routing pictures in
+its `<block>_layout.py` wherever the picture language can state it, so that the
+blocks prove, through DRC, LVS and their specs, that the language is expressive
+enough to draw real layouts, and show where it isn't, as gaps for it to close
+(proposals/routing_pictures.md). A picture is also a layout that its reader can
+see, and the edit tools and explain read it. A construction in code, a
+procedural layout, a script that writes the IR that pictures expand into (its
+Python API, `Design`, deleted at proposals/procedural_layouts.md's step 8), is a
+complement for what pictures can't state, and two blocks' constructions are its
+examples, each a block of its own since its port, beside the block that its
+pictures draw (proposals/procedural_layouts.md, steps 5 and 6): the double
+tail's, for complex routes that depend on the parameters,
+`double_tail_procedural` (step 6b), and the voltage divider's, small, on the
+terminals of a row of resistors, `voltage_divider_procedural` (step 5b). A block
+that pictures can't draw yet keeps the layout that it has; once they can, a
+picture becomes its default. As diagrams replace the pictures, the complement
+where a diagram can't state a construction is a procedural layout, a script that
+builds the same IR by a program (routing.md, "Procedural layouts"), a block of
+its own beside the block that its diagram or pictures draw, as a block's layout
+is one kind. *Rejected:* authored constructions as the defaults wherever they
+already pass (the language would be proven only on the blocks that happened to
+be ported, and the same routing takes many more lines that neither the edit
+tools nor explain read: the double tail's some 450 against three pictures of 26
+lines, the mirror bank's some 300 against a picture of 37); more authored
+examples than these two (another would be a second construction of what a
+picture draws, kept and checked beside it, showing nothing of the API that these
+two don't).
 
 **Every use of a block depends on a declared target, whose whole suite runs at
 that use's parameters and requirements.** A use is an instance of a block in
@@ -395,19 +395,19 @@ diagram and a script both, or `children`, which neither can place (`_block`,
 ledare/ledare.bzl). A block that needs Python beside its diagram or its script,
 children, passives, other direct drawing, or routing lowered together with
 theirs, stays on `layout_py` until they can say it; the layers that a block
-leaves open for its parents, its diagram states (`leave_open`,
-authored_routing.md, "A stick diagram states the layers that its block leaves
-open, ..."). LedareBlockInfo says the layout is a diagram or a script: its
-`layout` is the file's short path, so every rule that asks whether a block has a
-layout (its tables, a variant's `has_layout`, `name_cells`, the checks) treats
-it as one that has, and its `diagram`, or its `layout_script`, holds the file,
-the descriptor set of the protos of the block's code, which type the diagram's
+leaves open for its parents, its diagram states (`leave_open`, routing.md, "A
+stick diagram states the layers that its block leaves open, ...").
+LedareBlockInfo says the layout is a diagram or a script: its `layout` is the
+file's short path, so every rule that asks whether a block has a layout (its
+tables, a variant's `has_layout`, `name_cells`, the checks) treats it as one
+that has, and its `diagram`, or its `layout_script`, holds the file, the
+descriptor set of the protos of the block's code, which type the diagram's
 formulas and read the script's parameters, the block's PDKs, its label and
 Stick's programs, or the host's, from which `block_layout` makes its actions and
-a tool's reference to it is written (authored_routing.md, "A block's stick
-diagram is drawn by a chain of build actions, ...", "A block's procedural layout
-is drawn by two build actions, ..." and "A tool that draws a diagram block at
-parameters that no target declares runs the same steps in its process, ..."). A
+a tool's reference to it is written (routing.md, "A block's stick diagram is
+drawn by a chain of build actions, ...", "A block's procedural layout is drawn
+by two build actions, ..." and "A tool that draws a diagram block at parameters
+that no target declares runs the same steps in its process, ..."). A
 `ledare_variant` of it draws with its block's diagram or script at its own
 parameters, in its own actions, as it draws a Python block with the block's
 generator. The descriptor set is `name_parameters_descriptors`, every proto that
@@ -561,12 +561,11 @@ stick diagram would read what its own action writes); a Python layout's action
 reading the schematic's circuit (it builds the schematic that it draws anyway,
 and every layout action, and what reads a layout, would rerun on the changed
 inputs; a block drawn from its stick diagram runs no block code, so its layout's
-actions do read it, as they read its parameters in binary: authored_routing.md,
-"A block's stick diagram is drawn by a chain of build actions, ..."); the
-binaries on `name_code` (an edit of the layout's code would rerun them); the
-images in a field of circuit.proto (every action that reads a circuit would
-rerun); the images computed in Rust from the pairs (two definitions of one
-function).
+actions do read it, as they read its parameters in binary: routing.md, "A
+block's stick diagram is drawn by a chain of build actions, ..."); the binaries
+on `name_code` (an edit of the layout's code would rerun them); the images in a
+field of circuit.proto (every action that reads a circuit would rerun); the
+images computed in Rust from the pairs (two definitions of one function).
 
 **`ledare_block` states a block's loading-time facts, and makes its checks from
 its target.** Every check of a block is a rule that builds its actions from the
@@ -889,11 +888,11 @@ solver action runs the kernel alone, ...") are Rust. A block's stick diagram,
 `<block>.stk`, states its rows and routing in Python's expression syntax with
 none of Python's meaning: people and agents read and write it, and Stick's front
 end, in Rust, types and checks it, as Python never runs it, so that a view and
-later an editor read and write the same document (authored_routing.md, "A stick
-diagram is written in Python's expression syntax with none of Python's meaning,
-..."). *Rejected:* Rust for block code (strong typing, but no layout ecosystem
-and heavy for circuit authoring); benches and specs in Python for good (typed
-only as they run, so that a limit of the wrong dimension fails at the end of its
+later an editor read and write the same document (routing.md, "A stick diagram
+is written in Python's expression syntax with none of Python's meaning, ...").
+*Rejected:* Rust for block code (strong typing, but no layout ecosystem and
+heavy for circuit authoring); benches and specs in Python for good (typed only
+as they run, so that a limit of the wrong dimension fails at the end of its
 pool, and much of each bench written twice, proposals/measurements.md, "Why");
 drawn schematics in Python until the format with geometry (thirteen blocks would
 keep their Python until its editor, and all of a `.schi` file but its drawing is
@@ -901,9 +900,9 @@ what that format states too, proposals/done/schematic_format.md, "Not chosen").
 A layout in code is a script too, a procedural layout, `<block>.stk.star`,
 Starlark that a Rust host evaluates in a build action, data in and data out,
 which writes the layout's IR, as a diagram's expansion does, for the drawing
-step to lower (authored_routing.md, "A layout in code is a procedural layout,
-...", the user's direction "eventually eliminate most of the Python in Ledare,
-and only keep it as a block API surface when necessary" and decision 7 of
+step to lower (routing.md, "A layout in code is a procedural layout, ...", the
+user's direction "eventually eliminate most of the Python in Ledare, and only
+keep it as a block API surface when necessary" and decision 7 of
 proposals/procedural_layouts.md): pure by construction, as a schematic script,
 with the schematic scripts' conventions; the drawing step that lowers it,
 `Layout` and its finish, stays Ledare's Python, shared with a diagram.
@@ -920,22 +919,21 @@ twice; and ty checks it, warnings as errors. The checks catch mistakes, not
 determined circumvention. The rule is block code's, which the purity test reads:
 Ledare's own code that a block calls may run a program that is a deterministic
 function of its input, run hermetically from the runfiles, as the layout's
-lowering of its routing runs the lowering's program on each request
-(authored_routing.md, "The lowering is a pure function from data to data, ..."),
-which is no breach of it, as the action that draws the layout stays a function
-of its inputs, which Bazel caches. A schematic script's purity is its host's: it
-can call only what the host gives it, no file, clock or environment
-(schematics.md, "A schematic in code is a script, ..."), so it has no purity
-test, which reads Python, and the host and the finish are Ledare's programs,
-deterministic functions of their inputs. A drawn schematic's file has none
-either: it states its module and nothing else, data that its front end reads,
-and calls nothing (schematics.md, "A drawn schematic is a file, `<block>.schi`,
-..."). A procedural layout's purity is its host's alike: the host gives it no
-file, clock or environment, nor any result of the lowering, which runs in an
-action of its own (authored_routing.md, "A layout in code is a procedural
-layout, ..."), so it has no purity test either. *Rejected:* relying on
-convention (a side effect breaks caching silently, far from the code that caused
-it).
+lowering of its routing runs the lowering's program on each request (routing.md,
+"The lowering is a pure function from data to data, ..."), which is no breach of
+it, as the action that draws the layout stays a function of its inputs, which
+Bazel caches. A schematic script's purity is its host's: it can call only what
+the host gives it, no file, clock or environment (schematics.md, "A schematic in
+code is a script, ..."), so it has no purity test, which reads Python, and the
+host and the finish are Ledare's programs, deterministic functions of their
+inputs. A drawn schematic's file has none either: it states its module and
+nothing else, data that its front end reads, and calls nothing (schematics.md,
+"A drawn schematic is a file, `<block>.schi`, ..."). A procedural layout's
+purity is its host's alike: the host gives it no file, clock or environment, nor
+any result of the lowering, which runs in an action of its own (routing.md, "A
+layout in code is a procedural layout, ..."), so it has no purity test either.
+*Rejected:* relying on convention (a side effect breaks caching silently, far
+from the code that caused it).
 
 **Optimizers live outside generators.** Sizing is an external search over the
 parameters that a block declares, ranked by its spec's margins. Generators never
@@ -954,20 +952,20 @@ load, and simulation plans, requests and results are binary. GDS, SPICE
 netlists, rendered PNGs and markdown tables, which other tools and people read,
 keep their own formats, and so does a block's stick diagram, `<block>.stk`,
 which people and agents read and write and Stick's front end types and checks
-(authored_routing.md, "A stick diagram is a stored text of a block's rows and
-routing, ..."), whose model is the front end's types, not a proto, and so does a
-block's schematic script, `<block>.schi.star`, Starlark that people and agents
-write and its host evaluates (schematics.md, "Scripts"), whose declarations are
-a proto, and so does a block's drawn schematic, `<block>.schi`, in Python's
-syntax with a drawing and formulas, which people and agents read and write and
-its front end types (schematics.md, "Drawn schematics' files"), whose
-declarations are the same proto, and so does a block's procedural layout,
-`<block>.stk.star`, Starlark that people and agents write and its host evaluates
-(authored_routing.md, "Procedural layouts"), whose outputs are protos, the rows'
-declarations and Stick's `Expanded`. The extensions are protobuf's
-recommendation: "`.txtpb` is the canonical text format file extension and should
-be preferred to the alternatives", for its brevity and its consistency with the
-wire format's `.binpb`
+(routing.md, "A stick diagram is a stored text of a block's rows and routing,
+..."), whose model is the front end's types, not a proto, and so does a block's
+schematic script, `<block>.schi.star`, Starlark that people and agents write and
+its host evaluates (schematics.md, "Scripts"), whose declarations are a proto,
+and so does a block's drawn schematic, `<block>.schi`, in Python's syntax with a
+drawing and formulas, which people and agents read and write and its front end
+types (schematics.md, "Drawn schematics' files"), whose declarations are the
+same proto, and so does a block's procedural layout, `<block>.stk.star`,
+Starlark that people and agents write and its host evaluates (routing.md,
+"Procedural layouts"), whose outputs are protos, the rows' declarations and
+Stick's `Expanded`. The extensions are protobuf's recommendation: "`.txtpb` is
+the canonical text format file extension and should be preferred to the
+alternatives", for its brevity and its consistency with the wire format's
+`.binpb`
 ([Text Format Language Specification](https://protobuf.dev/reference/protobuf/textformat-spec/#text-format-files),
 "Text Format Files";
 [Techniques](https://protobuf.dev/programming-guides/techniques/#suffixes),
@@ -1028,53 +1026,54 @@ the user, 2026-11-01).** Each block's parameters message has one repeated field,
 reason and the vias that it names, if any, marked `(ledare.variant) = true`;
 `LayoutGenerator.draw` finds the field by its type and states each before the
 layout draws (`layout.parameters_single_cuts`), as
-`layout.state(single_cuts(...))` would (routing.md, "Single cuts"). A block on a
-stick diagram states them in its diagram instead, each item's reason in its
+`layout.state(single_cuts(...))` would (lowering.md, "Single cuts"). A block on
+a stick diagram states them in its diagram instead, each item's reason in its
 BUILD, and its layout's actions refuse parameters of it that state any
-(authored_routing.md, "A stick diagram states cuts in the forms of today's
-statements, ..."). A statement of vias, `at`, names them as the routing objects
-are named, which errors, explain and the lowering's report of the vias that it
-kept (`Layout._cuts_kept`) use: a picture's by pictures.md's "How elements are
-named" (`via.E.sink1+3`, `sink1.f1.sd.access.5.via`), authored routing's by its
-own. Every other connection of its nets then holds two cuts, where a statement
-of a net whole accepts every single cut of the net for the few vias that can't
-take two (!332 gives the folded cascode's figures). Several statements of vias
-may name one net, each with its reason; a net stated whole and by its vias, a
-via named twice, and one whose mirror image isn't named too, as the lowering
-takes images alike, are refused, as is `at` on a layout that lowers no routing.
-A name decides which vias the lowering doesn't try, and an edit of a picture can
-move it: onto nothing, which `finish` refuses; onto a wire, a via of another net
-or one whose image isn't named, which the lowering refuses; or onto another via
-of the statement's nets, which then keeps one cut in the named one's place,
-under a reason that isn't its own, even where it could take two, and nothing
-reports it. The picture edit tool doesn't see a block's `at`. That is the cost
-of naming. The rows' contacts are no routing objects, so a net whose contacts
-keep one cut is stated whole. Which connections keep one cut is a fact of the
-layout that the sizes draw: inverter_x3 on sky130A keeps its gates' contacts
-single for its area, where the inverter at its own sizes keeps none, and a
-statement by PDK alone in the layout's code had the inverter draw those single
-too, for inverter_x3's needs (the review of !325). In the parameters, each
-variant states its own as it states its sizes: a block's parameter file per PDK,
-a `ledare_variant`'s values (`"single_cuts": [...]`, which replace the block's,
-`[]` none), a sweep's variant (sweeps.md, "Things to know"), and the redundant
-cuts' check holds each to its own. A sweep's size that leaves a new single cut
-so fails the check, naming the via, until the variant states it: the user's
-strict default working (verification.md, "The redundant cuts hold every
-connection to two cuts ..."). *Rejected:* a table by PDK in the layout's code,
-as !325 first had (above); a table by the variant's name (the layout doesn't
-know it, and a sweep's variants have none that a block could list); derived in
-the layout's code from the sizes (a rule per block of which sizes need which
-nets, which only drawing them finds, and which a sweep's sizes outrun); a field
-of each block's own type (one type of Ledare's lets the layout generator find
-and state it for every block alike). For the vias that keep one cut: a count per
-net, `at_most` (it accepts any single cuts up to the count wherever they stand,
-so a change that moves one from a via that can't take two to one that can
-passes, and it tells the lowering nothing of where not to make room); a via's
-position (every change of the sizes or of the solve moves it, where a name moves
-only with an edit of the picture); a glyph in the picture (the picture is one
-text for every PDK and variant, where which vias can't take two is a fact of
-each variant's sizes, as the statement is the parameters'); a cut layer, the
-check's item (`f1: via1` would still accept every single via1 of the net).
+(routing.md, "A stick diagram states cuts in the forms of today's statements,
+..."). A statement of vias, `at`, names them as the routing objects are named,
+which errors, explain and the lowering's report of the vias that it kept
+(`Layout._cuts_kept`) use: a picture's by pictures.md's "How elements are named"
+(`via.E.sink1+3`, `sink1.f1.sd.access.5.via`), a diagram's and a script's by
+their own. Every other connection of its nets then holds two cuts, where a
+statement of a net whole accepts every single cut of the net for the few vias
+that can't take two (!332 gives the folded cascode's figures). Several
+statements of vias may name one net, each with its reason; a net stated whole
+and by its vias, a via named twice, and one whose mirror image isn't named too,
+as the lowering takes images alike, are refused, as is `at` on a layout that
+lowers no routing. A name decides which vias the lowering doesn't try, and an
+edit of a picture can move it: onto nothing, which `finish` refuses; onto a
+wire, a via of another net or one whose image isn't named, which the lowering
+refuses; or onto another via of the statement's nets, which then keeps one cut
+in the named one's place, under a reason that isn't its own, even where it could
+take two, and nothing reports it. The picture edit tool doesn't see a block's
+`at`. That is the cost of naming. The rows' contacts are no routing objects, so
+a net whose contacts keep one cut is stated whole. Which connections keep one
+cut is a fact of the layout that the sizes draw: inverter_x3 on sky130A keeps
+its gates' contacts single for its area, where the inverter at its own sizes
+keeps none, and a statement by PDK alone in the layout's code had the inverter
+draw those single too, for inverter_x3's needs (the review of !325). In the
+parameters, each variant states its own as it states its sizes: a block's
+parameter file per PDK, a `ledare_variant`'s values (`"single_cuts": [...]`,
+which replace the block's, `[]` none), a sweep's variant (sweeps.md, "Things to
+know"), and the redundant cuts' check holds each to its own. A sweep's size that
+leaves a new single cut so fails the check, naming the via, until the variant
+states it: the user's strict default working (verification.md, "The redundant
+cuts hold every connection to two cuts ..."). *Rejected:* a table by PDK in the
+layout's code, as !325 first had (above); a table by the variant's name (the
+layout doesn't know it, and a sweep's variants have none that a block could
+list); derived in the layout's code from the sizes (a rule per block of which
+sizes need which nets, which only drawing them finds, and which a sweep's sizes
+outrun); a field of each block's own type (one type of Ledare's lets the layout
+generator find and state it for every block alike). For the vias that keep one
+cut: a count per net, `at_most` (it accepts any single cuts up to the count
+wherever they stand, so a change that moves one from a via that can't take two
+to one that can passes, and it tells the lowering nothing of where not to make
+room); a via's position (every change of the sizes or of the solve moves it,
+where a name moves only with an edit of the picture); a glyph in the picture
+(the picture is one text for every PDK and variant, where which vias can't take
+two is a fact of each variant's sizes, as the statement is the parameters'); a
+cut layer, the check's item (`f1: via1` would still accept every single via1 of
+the net).
 
 **Where one picture draws a block on both PDKs, its tap rows go on both; where
 each PDK has a picture of its own, a tap row goes only on the PDK that needs it;
@@ -1274,8 +1273,8 @@ three levels between `vdd` tracks.** At its original adoption the picture passed
 the then-unchanged spec after layout, DRC, LVS, the symmetry test and the
 matching test on both PDKs, falling short of the same matching rules as the
 rows-engine layout (with the clock's columns over the pair), so it is the
-block's layout, as blocks adopt authored routing one at a time once their specs
-qualify it (authored_routing.md, "Routing is authored on placed terminals,
+block's layout, as blocks adopt routing on placed terminals one at a time once
+their specs qualify it (routing.md, "Routing is authored on placed terminals,
 ..."). The rows-engine layout was the alternative until it was removed, as the
 blocks are there to exercise the API and to be examples of its use, with one
 layout each and an alternative only where it shows a pattern (the four tracks'
@@ -1297,8 +1296,8 @@ pair's gates there, but it decides 10 ps later on SKY130, is 9.9 µm² larger on
 GF180MCU and 5.7 µm² larger on SKY130, has 12.5 % (the clock and `vdd`) rather
 than 2.5 % over the pair on SKY130, and its thresholds without mismatch spread
 wider (-25 to 350 rather than 25 to 175 µV on GF180MCU, -50 to 500 rather than
--50 to 250 µV on SKY130); blocks adopt authored routing once their specs qualify
-it, and the picture's offset rests on no cancellation.
+-50 to 250 µV on SKY130); blocks adopt routing on placed terminals once their
+specs qualify it, and the picture's offset rests on no cancellation.
 
 The gates' columns end on the middle track; `outp` steps up and `outn` down from
 it to cross the axis to their trunks, so that `outn`'s route is `outp`'s turned
@@ -1379,8 +1378,8 @@ tail's gate past the pair to the jog, and nothing but the orders fixes their x
 (pictures.md, "What the expansion adds"): under 8c's rows the order that `draw`
 added between C's foot and the input's column E's top held them 1.12 um from the
 axis, between the pair's gates; since the first via1s on the matched rows' metal
-enclose their cuts by 0.12 um (authored_routing.md, "A matched device's first
-vias, ..."), `draw` keeps the jog's vias below the latch's outputs' vias by line
+enclose their cuts by 0.12 um (routing.md, "A matched device's first vias,
+..."), `draw` keeps the jog's vias below the latch's outputs' vias by line
 instead, C's and E's pads no longer face, and the columns stood 0.56 um from it,
 against the tail's column, over the pair's gates: 9.33 % of each member's gate
 area under the clock's m3, past the matching test's 1 % of no unrelated
@@ -1671,50 +1670,49 @@ layout must meet rather than choose).
 and Ledare's tests check those routes beyond its sizes (proposals/
 procedural_layouts.md, step 6b).** Its layout is a script,
 `double_tail.stk.star`, which the framework's actions draw with no Python of the
-block's (authored_routing.md, "Procedural layouts"): the construction that the
-double tail's pictures were drawn from, on the pictures' rows, which it declares
-as `place_double_tail` does, with routes that it chooses from the placed rows
-and the PDK's figures: a supply's via beside the rail's outer strap where the
-rail has room, else beyond the rail on an `m1` extension; the feedback's
-branches between the latch's gates where both minimum areas fit, else from the
-axis side; a ground joint where two rows' straps meet the rail at one x;
-reflections about corresponding extreme contacts, so that collected drains may
-have several; and, where the parameters choose the dummy switches, their clocks'
-routes ("The double tail's dummy switches are half its precharge switches and
-half its latch's tail, ..."). Only the first was beyond a picture, which can
-draw either landing but states one for every size
-(proposals/routing_pictures.md, gap 17): the pictures, which land beside the
-outer strap, failed at the supply's via where the PMOS latch's or its tail's
-fingers double, which the rail left no room for beyond the PMOS row's outer
-strap, and with the dummy switches at that row's ends they draw them. Of the 42
-size variants of each that Ledare's tests pin (layout_library.md, "The picture
-layouts' size variants are Ledare's tests, of three changes"), the pictures draw
-21 and the procedural layout 22, ten and twelve fewer than before the input
-pair's keep-off refused a clock column over its gates, neither the precharge
-switches in two fingers with the dummy switches; the pictures draw the feedback
-wherever the procedural layout takes the axis side (their spine may stand over a
-gate's access), and the joints wherever it does. Its value is in those routes,
-which the double tail's sizes take one side of, so its checks reach the other
-sides too, at little cost. It is a block over the double tail's schematic
-(`double_tail.schi`, whose module the double tail makes), spec, parameters'
-message, parameter files and requirements, which the BUILD file states once for
-both, as the low-offset OTA is a block over the OTA's schematic ("`ota_fast` is
-a variant of the OTA; `ota_low_offset` is a block of its own."), and states its
-own single cuts in its parameters, as a script's block does. A block's layout is
-one kind ("A block's layout is its stick diagram, its procedural layout or
-Python, one of them: ..."), and a variant draws with its block's, so a script
-can't be a variant's layout beside the double tail's pictures
-(proposals/stick_blocks.md, Decided, 8): the variant `double_tail_authored`,
-which drew the construction in Python where its parameters chose it,
-`routing: AUTHORED`, went with the parameter, and the block took its sizes, its
-listings and its goldens, which draw the same cells, byte for byte. Its whole
-suite runs on both PDKs, the spec after layout, the sign-off checks and the
-electromigration test among them, but for its spec's Monte Carlo and gradients,
-which it leaves unsimulated, which marks it unfinished (specs.md, "A target may
-leave its spec's tests of Monte Carlo samples ..."): nothing places it, and it
-routes the double tail's rows at the double tail's sizes, whose offsets the
-double tail's own tests measure. A sweep of its sizes is its own,
-`double_tail_procedural_sweep`. The Python that it was ported from,
+block's (routing.md, "Procedural layouts"): the construction that the double
+tail's pictures were drawn from, on the pictures' rows, which it declares as
+`place_double_tail` does, with routes that it chooses from the placed rows and
+the PDK's figures: a supply's via beside the rail's outer strap where the rail
+has room, else beyond the rail on an `m1` extension; the feedback's branches
+between the latch's gates where both minimum areas fit, else from the axis side;
+a ground joint where two rows' straps meet the rail at one x; reflections about
+corresponding extreme contacts, so that collected drains may have several; and,
+where the parameters choose the dummy switches, their clocks' routes ("The
+double tail's dummy switches are half its precharge switches and half its
+latch's tail, ..."). Only the first was beyond a picture, which can draw either
+landing but states one for every size (proposals/routing_pictures.md, gap 17):
+the pictures, which land beside the outer strap, failed at the supply's via
+where the PMOS latch's or its tail's fingers double, which the rail left no room
+for beyond the PMOS row's outer strap, and with the dummy switches at that row's
+ends they draw them. Of the 42 size variants of each that Ledare's tests pin
+(layout_library.md, "The picture layouts' size variants are Ledare's tests, of
+three changes"), the pictures draw 21 and the procedural layout 22, ten and
+twelve fewer than before the input pair's keep-off refused a clock column over
+its gates, neither the precharge switches in two fingers with the dummy
+switches; the pictures draw the feedback wherever the procedural layout takes
+the axis side (their spine may stand over a gate's access), and the joints
+wherever it does. Its value is in those routes, which the double tail's sizes
+take one side of, so its checks reach the other sides too, at little cost. It is
+a block over the double tail's schematic (`double_tail.schi`, whose module the
+double tail makes), spec, parameters' message, parameter files and requirements,
+which the BUILD file states once for both, as the low-offset OTA is a block over
+the OTA's schematic ("`ota_fast` is a variant of the OTA; `ota_low_offset` is a
+block of its own."), and states its own single cuts in its parameters, as a
+script's block does. A block's layout is one kind ("A block's layout is its
+stick diagram, its procedural layout or Python, one of them: ..."), and a
+variant draws with its block's, so a script can't be a variant's layout beside
+the double tail's pictures (proposals/stick_blocks.md, Decided, 8): the variant
+`double_tail_authored`, which drew the construction in Python where its
+parameters chose it, `routing: AUTHORED`, went with the parameter, and the block
+took its sizes, its listings and its goldens, which draw the same cells, byte
+for byte. Its whole suite runs on both PDKs, the spec after layout, the sign-off
+checks and the electromigration test among them, but for its spec's Monte Carlo
+and gradients, which it leaves unsimulated, which marks it unfinished (specs.md,
+"A target may leave its spec's tests of Monte Carlo samples ..."): nothing
+places it, and it routes the double tail's rows at the double tail's sizes,
+whose offsets the double tail's own tests measure. A sweep of its sizes is its
+own, `double_tail_procedural_sweep`. The Python that it was ported from,
 `double_tail_authored_layout.py`, was the block's test code (`testonly`), to
 which a parity test held the script's graph, rows' declarations and statements,
 byte for byte but for the rows' sources, at its sizes and each size variant
@@ -2420,13 +2418,13 @@ per variant: frames side by side on gf180mcuD, a stack and its compensation on
 sky130A.** Its diagram, `miller_ota.stk`, holds both PDKs' constructions, which
 its pictures drew one each: gf180mcuD's `core` and sky130A's are alternatives of
 one label, each under its `when`, the second stage's frame is gf180mcuD's alone,
-and the compensation is shared (authored_routing.md, "A frame takes `when`, as
-an entry does, ..."). Beside its pictures, it writes three things otherwise. On
-sky130A the strap that levels the core's ground rail with RZ's tap's is `m2`,
-where the picture's run from `vss`'s column to RZ's tap was `m4`: a strap that
-lists a rail of each frame lands on the ground rail's end by a stack of its own,
-and an `m1` to `m4` stack there left `out`'s `m3` column no room within the
-rail. `vdd`'s columns stand beyond the tail's ends, as the rows place the tail
+and the compensation is shared (routing.md, "A frame takes `when`, as an entry
+does, ..."). Beside its pictures, it writes three things otherwise. On sky130A
+the strap that levels the core's ground rail with RZ's tap's is `m2`, where the
+picture's run from `vss`'s column to RZ's tap was `m4`: a strap that lists a
+rail of each frame lands on the ground rail's end by a stack of its own, and an
+`m1` to `m4` stack there left `out`'s `m3` column no room within the rail.
+`vdd`'s columns stand beyond the tail's ends, as the rows place the tail
 narrower than the pair. And on sky130A it states
 `same_metal(["M3", "M4"], coverage = "equal")`, which the picture's drawing held
 without a statement: without it the lowering stood `x`'s track over M3's gates'
@@ -2460,16 +2458,16 @@ which orders it left of the capacitor at any resistor length. `stage_gap` keeps
 the wells as far apart as the rows engine's frames did; `compensation_gap` is
 the spacing sweep's least that passes the symmetry test. The README's "Layout"
 gives the figures. *Rejected:* one construction for both PDKs (it redraws a
-qualified layout: authored_routing.md's entry above); the paper's access to M8's
-drain on the axis (`draw` can't order its escape against the gates' access);
-`x`'s column across the mirror (over one of M3's gates on sky130A, which same
-metal refuses); `y`'s column off the axis (nothing holds it over a contact);
-`y`'s lane beside the resistor alone (unproven against the capacitor at short
-resistors); the ground rail drawn taller to meet the resistor's (`rail_widths`,
-a number for one PDK's implant); a step between the two rails' lines or a `vss`
-track below them (a column shorter than a spacing, or a track's height);
-`stage_gap` at the rows engine's value between envelopes (the wells nearer);
-`compensation_extra_gap` kept as an addition (the lowering derives the room).
+qualified layout: routing.md's entry above); the paper's access to M8's drain on
+the axis (`draw` can't order its escape against the gates' access); `x`'s column
+across the mirror (over one of M3's gates on sky130A, which same metal refuses);
+`y`'s column off the axis (nothing holds it over a contact); `y`'s lane beside
+the resistor alone (unproven against the capacitor at short resistors); the
+ground rail drawn taller to meet the resistor's (`rail_widths`, a number for one
+PDK's implant); a step between the two rails' lines or a `vss` track below them
+(a column shorter than a spacing, or a track's height); `stage_gap` at the rows
+engine's value between envelopes (the wells nearer); `compensation_extra_gap`
+kept as an addition (the lowering derives the room).
 
 **On gf180mcuD the Miller OTA's supplies and output are 0.9 µm wide, and the
 rails that carry their current as tall, as electromigration asks of a landing's
@@ -2502,17 +2500,17 @@ on `m4` to a via of its own (1993 µm²: a completed order keeps its via from K)
 the whole lane on `m5` (1977 µm² too, with a `via4` more at the track); a width
 per column or row, which would leave the lane at its least on `m2` and `m3`
 (1995 µm²), and M7's drain tracks too, a further 11 µm² less, only with arrays
-over a wide column's overlap with a narrower track (authored_routing.md, "A
-picture's width names the metals that it sizes (`layers=`), ..."); 0.88 µm or
-less (each landing one cut, 2.38 of the limit); 0.9 µm wires on 0.38 µm rails (a
-landing 1 x 2 cuts, about 0.21 mA a cut); a width of `out`'s whole net (the
-lowering refuses its `m5` in the plate's window); `out` at its least width, its
-current split over several columns (the tracks' labels leave no room for them,
-and each one-cut landing's share would be the solve's); taller rails only where
-the current is most (the core's well rail, which carries least, drawn at its
-least leaves the cell as tall, and the frames' top rails, which one run joined
-while the frames aligned at their tops, had to stand as tall alike); one
-parameter per net (each of the three needs 0.9 µm for its arrays).
+over a wide column's overlap with a narrower track (routing.md, "A picture's
+width names the metals that it sizes (`layers=`), ..."); 0.88 µm or less (each
+landing one cut, 2.38 of the limit); 0.9 µm wires on 0.38 µm rails (a landing 1
+x 2 cuts, about 0.21 mA a cut); a width of `out`'s whole net (the lowering
+refuses its `m5` in the plate's window); `out` at its least width, its current
+split over several columns (the tracks' labels leave no room for them, and each
+one-cut landing's share would be the solve's); taller rails only where the
+current is most (the core's well rail, which carries least, drawn at its least
+leaves the cell as tall, and the frames' top rails, which one run joined while
+the frames aligned at their tops, had to stand as tall alike); one parameter per
+net (each of the three needs 0.9 µm for its arrays).
 
 **On gf180mcuD the Miller OTA's frames align at their bottom rails, and `vdd`
 steps between their top rails.** The diagram's straps that join a rail of each
@@ -2728,13 +2726,13 @@ which the matching test's same metal holds for a group from moderate up
 (gf180mcuD's sign-off file). MB1/M3/M4's shortfall of the same rule, which equal
 coverage can't hold without a picture change, stays listed until the user
 decides. The picture states equal coverage over MB3 and M0
-(`same_metal("MB3", "M0", coverage="equal")`; authored_routing.md, "A statement
-of the same metal by equal coverage, ..."), which holds it at no area
-(README.md, Matching). *Rejected:* the same metal listed, as the block did from
-2026-10-30 (the user would accept increased area within the spec limit to follow
-the PDK rule); a picture edit that keeps them within 1 % (a picture places a
-free column by orders and wire length, not by a distance; widening `bp`'s column
-moves `bnc`'s with it, 180 nm over MB3 either way, and the edit tool refuses to
+(`same_metal("MB3", "M0", coverage="equal")`; routing.md, "A statement of the
+same metal by equal coverage, ..."), which holds it at no area (README.md,
+Matching). *Rejected:* the same metal listed, as the block did from 2026-10-30
+(the user would accept increased area within the spec limit to follow the PDK
+rule); a picture edit that keeps them within 1 % (a picture places a free column
+by orders and wire length, not by a distance; widening `bp`'s column moves
+`bnc`'s with it, 180 nm over MB3 either way, and the edit tool refuses to
 reorder the two); the same metal kept off both
 (`same_metal("MB3", "M0", coverage="none")`, which the lowering refuses: the
 supplies' straps, 0.9 µm wide, fit between none of M0's gates); the tail's row
@@ -3084,13 +3082,13 @@ proposals/procedural_layouts.md); a path around the row for even chains, which
 would need an order and a detour where turning the units differently needs
 neither; the research program's restriction to odd chains; a notation that names
 no unit, labels by net (`vin.t`) and an annotation that straps neighbouring
-resistors' terminals on one net (`↔`), as !215 built (authored_routing.md, "A
-passive row's labels are its devices' terminals, ...", gives why; here the `m3`
-pins still took four pictures, one for each pair of the legs' parities, as
-`out`'s column rises from its joint, whose line the bottom leg's parity
-decides); layout cases with DRC and LVS checks of the block's own, which a
-declared variant with the spec replaces ("A block is its schematic, bench and
-spec, and its layout once drawn").
+resistors' terminals on one net (`↔`), as !215 built (routing.md, "A passive
+row's labels are its devices' terminals, ...", gives why; here the `m3` pins
+still took four pictures, one for each pair of the legs' parities, as `out`'s
+column rises from its joint, whose line the bottom leg's parity decides); layout
+cases with DRC and LVS checks of the block's own, which a declared variant with
+the spec replaces ("A block is its schematic, bench and spec, and its layout
+once drawn").
 
 **The divider's pins are m3, which a parent's connect can join.** Its default
 layout is a picture block's now, and a parent must be able to join it:
@@ -3364,35 +3362,35 @@ two pictures, `ROUTING` and `WELL_TAP`, and held to them by
 `stick_pictures_test` before it became the layout (proposals/stick_blocks.md,
 step 5). Two of the pictures' constructions needed Stick to say more: the layers
 left open for the buffer's wires over it, `leave_open("m3", "m4", ...)`
-(authored_routing.md, "A stick diagram states the layers that its block leaves
-open, ..."), and the one via between the rows on which both rows' gates join,
-which their gate straps, facing each other on `a`'s wire, share
-(authored_routing.md, "Two rows' contacts, or two rows' gate straps, that face
-each other on one wire share one via, ..."); without the second, a track for
-each row's gates made gf180mcuD's cells 0.295 µm taller, inverter_x3's 95.9 % of
-its area limit. Two it can't say: `WELL_TAP`'s `m2` link from the PMOS's gates
-across the tap's rail, which a diagram can't write beside the gates' via of an
-`m2` wire, so the PMOS's gates take a wire of their own to the input's column,
-on sky130A a second single via2 of `a`'s; and the brackets that stood the
-input's column and `vdd`'s strap beyond `vdd`'s tap but within the transistor
-rows and `vss`'s tap, where the rows place both taps' ends at one place and the
-NMOS's within them, so the input's column and `vss`'s strap stand beyond every
-row's end, and `vdd`'s strap within them on gf180mcuD, where the picture's stood
-0.185 µm within its rail's end, and beyond them on sky130A, its column written
-for each PDK under `when`. The cells: on gf180mcuD 3.76 × 7.44 µm, 27.97 µm²
-(+1.5 %, 0.055 µm wider), and inverter_x3's 54.44 µm², 94.1 % of its 57.875 µm²
-limit, against the picture's 92.7 %; on sky130A 18.36 µm² (−18 %) and 30.96 µm²
-(−10 %, 87.2 % of 35.5 µm², against 97.2 %). The single cuts that the parameters
-stated are the diagram's `single_cuts`: on gf180mcuD the lowering keeps `vdd`'s
-one cut unstated too, and on sky130A inverter_x3's second cuts would cost its
-cell 3.2 % for `vdd`'s and 3.5 % for `a`'s. The spec after layout moves by at
-most about 1.1 % (sky130A's energy budget, 79.4 % to 80.3 % of its limit); on
-gf180mcuD, `y`'s two cuts at each drain now contest their pads' room (DMF.5's
-route end pads, already Not OK, and the relaxed cut enclosure, G13, Not OK, 8
-cuts each), the end pads' room that the lowering's change in review (!801) takes
-up. *Rejected:* a track for each row's gates (above); two cuts along x at `y`'s
-vias, or single cuts there, which the README weighs ("End pads"), as the port
-changes no technique of the picture's.
+(routing.md, "A stick diagram states the layers that its block leaves open,
+..."), and the one via between the rows on which both rows' gates join, which
+their gate straps, facing each other on `a`'s wire, share (routing.md, "Two
+rows' contacts, or two rows' gate straps, that face each other on one wire share
+one via, ..."); without the second, a track for each row's gates made
+gf180mcuD's cells 0.295 µm taller, inverter_x3's 95.9 % of its area limit. Two
+it can't say: `WELL_TAP`'s `m2` link from the PMOS's gates across the tap's
+rail, which a diagram can't write beside the gates' via of an `m2` wire, so the
+PMOS's gates take a wire of their own to the input's column, on sky130A a second
+single via2 of `a`'s; and the brackets that stood the input's column and `vdd`'s
+strap beyond `vdd`'s tap but within the transistor rows and `vss`'s tap, where
+the rows place both taps' ends at one place and the NMOS's within them, so the
+input's column and `vss`'s strap stand beyond every row's end, and `vdd`'s strap
+within them on gf180mcuD, where the picture's stood 0.185 µm within its rail's
+end, and beyond them on sky130A, its column written for each PDK under `when`.
+The cells: on gf180mcuD 3.76 × 7.44 µm, 27.97 µm² (+1.5 %, 0.055 µm wider), and
+inverter_x3's 54.44 µm², 94.1 % of its 57.875 µm² limit, against the picture's
+92.7 %; on sky130A 18.36 µm² (−18 %) and 30.96 µm² (−10 %, 87.2 % of 35.5 µm²,
+against 97.2 %). The single cuts that the parameters stated are the diagram's
+`single_cuts`: on gf180mcuD the lowering keeps `vdd`'s one cut unstated too, and
+on sky130A inverter_x3's second cuts would cost its cell 3.2 % for `vdd`'s and
+3.5 % for `a`'s. The spec after layout moves by at most about 1.1 % (sky130A's
+energy budget, 79.4 % to 80.3 % of its limit); on gf180mcuD, `y`'s two cuts at
+each drain now contest their pads' room (DMF.5's route end pads, already Not OK,
+and the relaxed cut enclosure, G13, Not OK, 8 cuts each), the end pads' room
+that the lowering's change in review (!801) takes up. *Rejected:* a track for
+each row's gates (above); two cuts along x at `y`'s vias, or single cuts there,
+which the README weighs ("End pads"), as the port changes no technique of the
+picture's.
 
 ## Power switch
 
@@ -3407,35 +3405,34 @@ needs, keeps the row 1.68 µm from it. A tap row beyond each row's gates,
 `vdd_upper` and `vdd_lower`, the fewest, one a row, holds every point within
 4.15 µm, 0.69 of 6 µm. W stands beside `vdd`'s column V, away from `sleep`'s
 column G, and lands on all three rails; it carries no current, so it is on `m4`,
-which the width, on `m2` and `m3`, leaves out (authored_routing.md, "A picture's
-width names the metals that it sizes (`layers=`), and a metal where a net has
-only its vias' pads; ..."), while V's landing on `mid` keeps its arrays of cuts.
-One picture drew both PDKs, as one diagram does since ("The power switch's
-layout is its stick diagram, ...", below), so gf180mcuD, whose 20 µm `mid` met
-(7.43 µm), has the two tap rows as well ("Where one picture draws a block on
-both PDKs, its tap rows go on both, ...", the user's decision of 2026-10-30 for
-this block): its worst is 4.13 µm, and its cell 1.62 µm taller, 423 rather than
-384 µm² (10.1 %), where sky130A's is 1.52 µm taller, 544 rather than 497 µm²
-(9.4 %), both within their limits. The spec after layout moves within its last
-digits, but on gf180mcuD the switch at 300 µm with its wires at their least no
-longer passes its drop (29.9 of 29.7 mV; the block's README, "Widths").
-*Rejected:* a picture per PDK, the tap rows on sky130A alone, which would keep
-gf180mcuD's 384 µm² and its 300 µm alternative, for a second picture of the same
-rows and routing, every later edit made twice and explain's comparison of the
-PDKs filled with their differences, where the 10 % leaves gf180mcuD 12 % of its
-area limit (that entry); a second picture that a parameter chooses on sky130A,
-as the inverter's was (that entry): the inverter keeps its plain construction
-for its own sizes, which need no tap row between its rows, but every size and
-use of the switch needs these tap rows on sky130A, so the plain picture would be
-there only for gf180mcuD's area, the picture per PDK above under another name; W
-on `m3` at the net's width, 1.5 µm, as this entry first had it (its ends the
-cell's top and bottom edges: 0.97 µm of sky130A's height and 0.82 µm of
-gf180mcuD's, 23 and 20 µm² more than on `m4`, where its landings' pads on `m3`
-still set 0.22 µm of sky130A's); V going on down to land on all three rails (its
-landings stood beside G's via to each row's gate contact, which held the tap row
-15 nm further from the row than sky130A's 6 µm let the lowering move it, so the
-cell didn't draw; at 15 µm it was 0.40 µm taller than with W on `m3`, 0.85 µm on
-gf180mcuD).
+which the width, on `m2` and `m3`, leaves out (routing.md, "A picture's width
+names the metals that it sizes (`layers=`), and a metal where a net has only its
+vias' pads; ..."), while V's landing on `mid` keeps its arrays of cuts. One
+picture drew both PDKs, as one diagram does since ("The power switch's layout is
+its stick diagram, ...", below), so gf180mcuD, whose 20 µm `mid` met (7.43 µm),
+has the two tap rows as well ("Where one picture draws a block on both PDKs, its
+tap rows go on both, ...", the user's decision of 2026-10-30 for this block):
+its worst is 4.13 µm, and its cell 1.62 µm taller, 423 rather than 384 µm² (10.1
+%), where sky130A's is 1.52 µm taller, 544 rather than 497 µm² (9.4 %), both
+within their limits. The spec after layout moves within its last digits, but on
+gf180mcuD the switch at 300 µm with its wires at their least no longer passes
+its drop (29.9 of 29.7 mV; the block's README, "Widths"). *Rejected:* a picture
+per PDK, the tap rows on sky130A alone, which would keep gf180mcuD's 384 µm² and
+its 300 µm alternative, for a second picture of the same rows and routing, every
+later edit made twice and explain's comparison of the PDKs filled with their
+differences, where the 10 % leaves gf180mcuD 12 % of its area limit (that
+entry); a second picture that a parameter chooses on sky130A, as the inverter's
+was (that entry): the inverter keeps its plain construction for its own sizes,
+which need no tap row between its rows, but every size and use of the switch
+needs these tap rows on sky130A, so the plain picture would be there only for
+gf180mcuD's area, the picture per PDK above under another name; W on `m3` at the
+net's width, 1.5 µm, as this entry first had it (its ends the cell's top and
+bottom edges: 0.97 µm of sky130A's height and 0.82 µm of gf180mcuD's, 23 and 20
+µm² more than on `m4`, where its landings' pads on `m3` still set 0.22 µm of
+sky130A's); V going on down to land on all three rails (its landings stood
+beside G's via to each row's gate contact, which held the tap row 15 nm further
+from the row than sky130A's 6 µm let the lowering move it, so the cell didn't
+draw; at 15 µm it was 0.40 µm taller than with W on `m3`, 0.85 µm on gf180mcuD).
 
 **The power switch's layout is its stick diagram, which ties its substrate to
 `vss` with a row of the substrate's taps above its rows, `vss_tie`, and lands

@@ -35,7 +35,7 @@ load_multiplier: 3
 vdd_width { um: 0.3 }
 
 # The nets whose connections keep one cut, each with what a second cut
-# would cost on this layout, measured (routing.md, "Single cuts";
+# would cost on this layout, measured (lowering.md, "Single cuts";
 # decisions/blocks.md, "A block's parameters state the nets whose
 # connections keep single cuts, ...").
 single_cuts {

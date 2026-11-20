@@ -109,7 +109,7 @@ COVERED = (
 # picture leaves out, and their digest, which the failure lists to re-pin:
 # each pair of drawn objects that the differences prove apart on no side, a
 # row's own objects among them, with any relation that keeps them apart, by
-# the IR's rule (decisions/authored_routing.md, "A picture's layout
+# the IR's rule (decisions/routing.md, "A picture's layout
 # completes its orders in the lowering's solve, ..."), on the rows where the
 # solve puts their gaps: on gf180mcuD 80 and on sky130A 34, the 35 and 14
 # that the picture's rule, the relations that the picture draws, took,
@@ -124,7 +124,7 @@ COVERED = (
 # the loads' collectors' vias against vdd's landings, by line on m1, and 4
 # of those at the crossing.
 # On gf180mcuD the rooms of the end pads add candidates of their own
-# (decisions/authored_routing.md, "The lowering keeps the room of the end
+# (decisions/routing.md, "The lowering keeps the room of the end
 # pad ..."), which the count and the digest pin with the rest: 100, and 86
 # since the rooms read the metal at G13's far stations.
 DRAWS = {

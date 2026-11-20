@@ -1,4 +1,4 @@
-//! The arrays' rule in the one solve (decisions/authored_routing.md, "Where
+//! The arrays' rule in the one solve (decisions/routing.md, "Where
 //! the lowering's cuts, with those drawn before the routing, make a cluster
 //! ..."): the pairs of vias that it holds apart, selected in the decide
 //! pass's discovery problem (`selected`), and the checks of the drawn cuts
@@ -803,7 +803,7 @@ pub fn selected<S: Solver + Clone>(
 /// A gap a grid step past a layer's arrays' reach that `clustered`, a
 /// pass's selection, holds past the 64 bits in which its message holds it,
 /// refused (`gaps_held`), a restriction of the input
-/// (decisions/authored_routing.md, "The lowering's requests and its
+/// (decisions/routing.md, "The lowering's requests and its
 /// results, ... are messages ..."): where the pass's discovery holds it,
 /// which a decision and a drawing carry (assembly's `orders_opened`), after
 /// the orders that the rule holds are stated and those that the graph

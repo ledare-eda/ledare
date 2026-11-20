@@ -226,7 +226,7 @@ class DoubleTailPictureTest(unittest.TestCase):
         # picture leaves out, by PDK, each pair of drawn objects that the
         # differences prove apart on no side, a row's own objects among
         # them, with any relation that keeps them apart, by the IR's rule
-        # (decisions/authored_routing.md, "A picture's layout completes its
+        # (decisions/routing.md, "A picture's layout completes its
         # orders in the lowering's solve, ..."), and with their mirror
         # images: 110 on gf180mcuD and 64 on sky130A, by a digest of the
         # sorted list, which the failure lists to re-pin, and among them
@@ -321,7 +321,7 @@ class DoubleTailPictureTest(unittest.TestCase):
         }
         taken = {
             # With the rooms of the end pads' own candidates
-            # (decisions/authored_routing.md, "The lowering keeps the room
+            # (decisions/routing.md, "The lowering keeps the room
             # of the end pad ..."), 140; 121 since the rooms read the metal
             # at G13's far stations.
             "gf180mcuD": (121, "23284c7113230fa6"),
@@ -417,7 +417,7 @@ class DoubleTailPictureTest(unittest.TestCase):
             (beside, ("wire.high.N+19-P", access2)),
         }
         # On gf180mcuD the rooms of the end pads' own orders keep these apart
-        # otherwise (decisions/authored_routing.md, "The lowering keeps the
+        # otherwise (decisions/routing.md, "The lowering keeps the
         # room of the end pad ...").
         sky_only: set[tuple[str, tuple[str, ...]]] = {
             (above, ("wire.low+2.F-N+3", clk)),

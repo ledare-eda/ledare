@@ -820,7 +820,7 @@ def _joined_vias(
     tech = fixture.layout.tech
     layout = Layout(fixture.block, pdk)
     # The wall keeps the upper via's pads, not the rooms of their end pads,
-    # its drawn space away (decisions/authored_routing.md, "The lowering
+    # its drawn space away (decisions/routing.md, "The lowering
     # keeps the room of the end pad ...").
     layout.state(no_end_pads("link", why="the test's subject is the pads"))
     if single:

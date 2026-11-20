@@ -1,7 +1,7 @@
 //! The lowering's failures as values: what a request's result holds where
 //! the lowering failed (lowering.proto's `Failure`), each failure by its
 //! fields, from which the caller's side raises it again of its class
-//! (decisions/authored_routing.md, "A lowering's failure holds as records
+//! (decisions/routing.md, "A lowering's failure holds as records
 //! what its passes composed as words, ..."): a ConstraintError
 //! (`ConstraintFailure`), the metric's Unanchored and BoxDependent, an
 //! Unproven with what it lacks (`Lacking`, `Lack`) and the pair ruled out

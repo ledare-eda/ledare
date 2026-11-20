@@ -803,7 +803,7 @@ class RefusalsTest(unittest.TestCase):
         self.assertIn("in a rail 0.38 um tall", message)
 
     def test_a_via_at_a_terminal_has_no_widths_array_there(self) -> None:
-        # Authored routing's via at a terminal that isn't a rail, whose
+        # A graph's via at a terminal that isn't a rail, whose
         # metal isn't the routing's: at the terminal's layer, no array of
         # the width's but the room of two cuts that the solve chooses there,
         # as at any via of the lowering's, around which the realization

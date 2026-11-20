@@ -323,8 +323,8 @@ of a pin left open, and one added to it would change the modules' hashes.
 
 A program of a crate in `ledare/schematic/procedural/`, protobuf in and out, as
 Stick's front end and expansion are
-([decisions/authored_routing.md](../../decisions/authored_routing.md#stick-diagrams),
-"Stick's front end and expansion are programs, protobuf in and out, ..."):
+([decisions/routing.md](../../decisions/routing.md#stick-diagrams), "Stick's
+front end and expansion are programs, protobuf in and out, ..."):
 
 - **In:** the script; the block's built parameters in binary with the descriptor
   set of its protos, `name_parameters_descriptors`, which a block drawn from a

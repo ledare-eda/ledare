@@ -5,12 +5,12 @@
 //! orders and the accesses' bounds, each in the graph's order. Its mappings keep their order
 //! of insertion (`exact::Ordered`), never a hash's, as the order reaches the
 //! solve's rows, its tie-breaks and the refusals (decisions.md, "Results are
-//! reproducible, ..."; decisions/authored_routing.md, "The metric solve
+//! reproducible, ..."; decisions/routing.md, "The metric solve
 //! breaks its ties in the graph's order"). Each refusal is the first that it
 //! meets. Its arithmetic on a request's coordinates is exact, in i128; a
 //! value derived from the request that passes 64 bits where a 64-bit type
 //! takes it is refused there, a restriction of the input
-//! (decisions/authored_routing.md, "The lowering's requests and its results,
+//! (decisions/routing.md, "The lowering's requests and its results,
 //! ... are messages ..."): a difference where the Constraints hold it
 //! (`Constraints::add`), and a via's regions and a rail window's middle
 //! before the rules take them.
@@ -156,7 +156,7 @@ pub struct Pads {
     /// within holds of it, never what else stands at its node, as the
     /// squares of the wires' ends that meet it.
     pub own: Ordered<String, Vec<Shape>>,
-    /// Each via's rooms of its end pads (decisions/authored_routing.md,
+    /// Each via's rooms of its end pads (decisions/routing.md,
     /// "The lowering keeps the room of the end pad ..."): footprints of
     /// its own, net and joins, which the solve keeps apart from other nets'
     /// shapes and the lowering never draws, edges of the solve's own
@@ -456,7 +456,7 @@ fn regions_held(n: &Via, regions: &Ordered<String, Region>) -> Result<Vec<(Strin
 
 /// Via `n` whose pads `primitives::via` could compute past the 64 bits in
 /// which the rules take their area, refused before it computes them, a
-/// restriction of the input (decisions/authored_routing.md, "The lowering's
+/// restriction of the input (decisions/routing.md, "The lowering's
 /// requests and its results, ... are messages ..."): a bound that covers
 /// each of its sums, from its stack's largest figures, rather than an exact
 /// condition, which would copy its sums and change with them.
@@ -1020,7 +1020,7 @@ fn via_placed<S: Solver + Clone>(
 
 /// The wires that leave via `n`, by each metal of its stack on which G13
 /// may draw an end pad at its cuts, bottom up, as the IR states them before
-/// the solve (`leaving`; decisions/authored_routing.md, "The lowering keeps
+/// the solve (`leaving`; decisions/routing.md, "The lowering keeps
 /// the room of the end pad ..."): a metal above the PDK's first, which a
 /// cut of the via's stack names for the end-pad guideline
 /// (`Tech::end_pad_reach`) and the block's `no_end_pads` statements leave
@@ -1101,7 +1101,7 @@ fn away(read: &Read, s: &Segment, point: &str) -> bool {
 
 /// The routing on `layer` that wire `s`, which leaves `point`, leads to,
 /// along its line from its other end on (`reached`;
-/// decisions/authored_routing.md, "The lowering keeps the room of the end
+/// decisions/routing.md, "The lowering keeps the room of the end
 /// pad ..."), as metal that may stand at G13's far station wherever the
 /// solve sets it: the spans across the line, about the line, of each wire
 /// at its points, as G13 widens it where it is the least wide, one that
@@ -2009,7 +2009,7 @@ fn cell_edges<S: Solver + Clone>(
         .map(|(n, picks)| (n.clone(), vec![Vec::new(); picks.len()]))
         .collect();
     // Each node's pads with the rooms of its vias' end pads, which the
-    // edges hold as the pads (decisions/authored_routing.md, "The lowering
+    // edges hold as the pads (decisions/routing.md, "The lowering
     // keeps the room of the end pad ...").
     let mut options: Ordered<String, Vec<Vec<Shape>>> = Ordered::new();
     for (n, picks) in flat.iter() {
@@ -2240,7 +2240,7 @@ fn room_extents(read: &Read, pad_sets: &Pads) -> Ordered<String, Vec<Footprint>>
 /// states them so that its problem holds every layout that a later pass's
 /// does, as a via's pads, and with them a flush end's place, depend on its
 /// room for its cuts, which the passes learn in turn
-/// (decisions/authored_routing.md, "A column written within a band's ends
+/// (decisions/routing.md, "A column written within a band's ends
 /// is held there by the IR's own relation, ..."):
 ///
 /// - a within by its points (`Within.points`), a via's or a junction's

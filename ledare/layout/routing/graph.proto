@@ -1,5 +1,5 @@
 // The routing IR as data (graph.py): the named straight-segment graph that
-// pictures, authored routing and stick diagrams expand into and the lowering
+// pictures, stick diagrams and procedural layouts write and the lowering
 // binds to the placed geometry (docs/proposals/lowering.md, "The
 // messages and the program").
 //

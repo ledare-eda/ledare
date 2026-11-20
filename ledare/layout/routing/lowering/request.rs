@@ -10,7 +10,7 @@
 //! and the native rows and the objects `lowered_rows`' records. Its
 //! mappings keep their order of insertion (`exact::Ordered`), which their
 //! messages keep and by which the lowering's errors name the first stale
-//! pin or bad object (decisions/authored_routing.md, "The lowering's
+//! pin or bad object (decisions/routing.md, "The lowering's
 //! requests and its results, ... are messages ..."). The crate `messages`
 //! decodes each from its message (lowering.proto's `Request`, `Drawing` and
 //! `RoomRequest`), refusing what the records can't hold or the lowering
@@ -31,7 +31,7 @@ use shapes::Shape;
 use statements::Stated;
 
 /// The rule by which a request completes the orders that the graph leaves
-/// open (`Rule`, decisions/authored_routing.md, "A picture's layout
+/// open (`Rule`, decisions/routing.md, "A picture's layout
 /// completes its orders in the lowering's solve, ..."): the IR's, every
 /// relation that keeps two objects apart, none preferred, by line first; or
 /// the IR's with each pair's relations reversed, under which

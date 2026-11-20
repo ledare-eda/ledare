@@ -1,7 +1,7 @@
 """The pads' sides near shapes drawn before the routing break their ties by
 the keys of the native objects that hold those shapes, in their holders'
 frames (`Places.shape`), as the graph's order breaks the solve's other ties
-(decisions/authored_routing.md, "The metric solve breaks its ties in the
+(decisions/routing.md, "The metric solve breaks its ties in the
 graph's order"): never by the order in which the layout drew the shapes,
 nor by where their rows stand. On some of Ledare's picture fixtures, those
 with like shapes in different rows, and two frames: each drawn, then again

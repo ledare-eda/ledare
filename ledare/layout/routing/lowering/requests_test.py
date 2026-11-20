@@ -1,5 +1,5 @@
 """Tests the lowering's two requests (`lowered.first`, `lowered.drawing`;
-decisions/authored_routing.md, "The lowering is a pure function from data to
+decisions/routing.md, "The lowering is a pure function from data to
 data, ..."): where the solve moves the native rows, the first request
 returns its decision as values (`Decision`), which, built again field by
 field from those values, with the rows placed at its gaps by
@@ -24,7 +24,7 @@ hold nothing of the placement's, their objects records with the role and
 the net that the graph's order read from their names before (`Object`).
 A request names the order completion's rule, which the caller's side
 fills (`lowered.RULE`). And what a lowering reports of its open choices
-(`DrawnGraph.choices`), stated back by the statements that routing.md
+(`DrawnGraph.choices`), stated back by the statements that lowering.md
 gives for each kind (pins.py's `pinning`), the gaps pinned, draws the same
 shapes, on fixtures of rows and of frames, rooms of one cut layer and of
 two, and pictures' orders and decisions: pinned equals derived of the
@@ -290,7 +290,7 @@ def _stated_back(
     pins_of: Callable[[NativeRows], Mapping[str, Shape]] | None = None,
 ) -> _Lowering:
     """``given`` with ``choices``, what a lowering of it reported, stated
-    back by the statements that routing.md gives for each kind ("The
+    back by the statements that lowering.md gives for each kind ("The
     lowering's choices and their statements"), as `pinning` makes them, a
     client's library apart from the lowering: each gap between the native
     rows, and between frames side by side, pinned at its nm, the rows placed
@@ -714,7 +714,7 @@ class RequestsTest(unittest.TestCase):
         # pass's selection, the two landings held apart on via2 and tight on
         # via1, with those two layers' gaps. The rooms of the end pads,
         # which add candidates of their own, are released: the test's
-        # subject is the report (decisions/authored_routing.md, "The
+        # subject is the report (decisions/routing.md, "The
         # lowering keeps the room of the end pad ...").
         given = _picture("widths", "neighbours", "gf180mcuD")
         released = no_end_pads(why="the test's subject is the discovery's report")
@@ -847,7 +847,7 @@ class StatedBackTest(unittest.TestCase):
     same shapes at the same points, and reports each choice as stated: the
     property that lets a client pin what the solve chose, as the
     derived-gaps tests hold of the layouts' records (decisions/
-    authored_routing.md, "The lowering's input, the IR and the statements,
+    routing.md, "The lowering's input, the IR and the statements,
     ..."). A report that named a gap of the rows as the first request
     placed them, a room's other way, or an order's other relation would pin
     other shapes."""
@@ -1110,7 +1110,7 @@ class StatedBackTest(unittest.TestCase):
         # (`assert_stated_back`). The rooms of the end pads, which orders
         # keep apart, would keep the pads apart too, which leaves no side
         # to choose: the test states them released, as its subject is the
-        # sides (decisions/authored_routing.md, "The lowering keeps the
+        # sides (decisions/routing.md, "The lowering keeps the
         # room of the end pad ...").
         given = _picture("crossings", "quad", "gf180mcuD")
         released = no_end_pads(why="the test's subject is the pads' sides")
@@ -1132,7 +1132,7 @@ class StatedBackTest(unittest.TestCase):
         # that it forms without the statement (`free`), and its connections
         # by one cut are the block's, which the objective's level leaves
         # out, 3 to 0, as the cell's records and the sign-off's rating of
-        # them change (routing.md, "The lowering's choices and their
+        # them change (lowering.md, "The lowering's choices and their
         # statements").
         derived, stated = self.assert_stated_back(
             _picture("landings", "track", "sky130A")

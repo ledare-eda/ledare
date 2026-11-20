@@ -17,7 +17,7 @@ declarations. Through the names that the edit moved, it compares:
 
 Where the picture draws two objects that the graph orders not, it doesn't
 compare: the lowering completes their order by the IR's rule, which reads
-nothing of the picture (decisions/authored_routing.md, "A picture's layout
+nothing of the picture (decisions/routing.md, "A picture's layout
 completes its orders in the lowering's solve, ...").
 
 A move or a swap of columns may change the orders between what went along

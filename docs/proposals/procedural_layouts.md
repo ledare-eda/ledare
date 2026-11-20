@@ -257,7 +257,7 @@ writes the rows' declarations of one frame of no name, holding one `Resistors`
 graph.proto's `Pin`s (each `native_area` OFF), `Via`s with `at`, `Segment`s with
 `width`, `SpatialOrder`s left to right with their `layers`, and `Export`s, of a
 segment or of a pin, as the lowering takes them
-([Export a native terminal as a port without a wire](../decisions/authored_routing.md#routing-statements)).
+([Export a native terminal as a port without a wire](../decisions/routing.md#routing-statements)).
 The row's sources are the rows' names of its terminals, `chain.R0.a`, and of its
 tap's rail, `chain.rail`, which `place_rows` gives
 ([The rows' value](#the-rows-value)).
@@ -610,8 +610,8 @@ script's port words give values that `ports` takes:
   `flipped` is Stick's `turned`). A capacitor row takes no `turned`, which the
   host refuses whatever it holds, None too, saying why: a capacitor's terminals
   stand side by side, so turning it over would swap neither, and `contacts` is
-  the orientation that a row supports (decisions/authored_routing.md, "A row of
-  a capacitor is drawn as `Layout.capacitor` draws one, ..."). Stick's
+  the orientation that a row supports (decisions/routing.md, "A row of a
+  capacitor is drawn as `Layout.capacitor` draws one, ..."). Stick's
   `capacitors` refuses it so too, where its expansion had dropped it before the
   placement, a gap of Stick's that this proposal found;
 - `least_gap(a, b, nm)` and `exact_gap(a, b, nm)`, Stick's gap statements
@@ -623,14 +623,13 @@ holds a value. Then:
 
 - **`place_rows(rows, gaps = [])`,** once: the rows from the top down and the
   gaps between neighbours that a gap word states, the others `auto`, as Stick's
-  expansion writes a frame's (decisions/authored_routing.md, "Stick's expansion
-  writes a variant's rows' declarations as Python's API writes them, ..."). The
-  host makes each declaration by the rows' crate's own parsers and checks, as
-  Stick's expansion does, with its source, the script's file and the line of its
-  word's call (`double_tail.stk.star:12`), places the rows by
-  `rows::messages::place` on the request that it derives
-  ([The placement](#the-placement)), checks their pairs against the schematic's,
-  and gives the placed rows.
+  expansion writes a frame's (decisions/routing.md, "Stick's expansion writes a
+  variant's rows' declarations as Python's API writes them, ..."). The host
+  makes each declaration by the rows' crate's own parsers and checks, as Stick's
+  expansion does, with its source, the script's file and the line of its word's
+  call (`double_tail.stk.star:12`), places the rows by `rows::messages::place`
+  on the request that it derives ([The placement](#the-placement)), checks their
+  pairs against the schematic's, and gives the placed rows.
 
 A row's source is its declaration's: `Transistors` and `Taps` carry one today
 (rows/declarations.proto), which the rows' problems and the pairs' check put
@@ -777,12 +776,12 @@ segments' names) read. A composite names its parts after its own, as `Design`
 did: an access's `<name>.via` and `<name>.escape`; a collector's
 `<name>.via<i>`, `.escape<i>`, `.access<i>`, `.bus<i>` and `.spine`; an image's
 `<image>.<thing>`. Those are counts, which Stick's naming refuses
-(decisions/authored_routing.md, "The expansion names what it makes of the graph
-and the statements from the diagram's labels, never from a count, ..."): a
-diagram's things are written, and a collector's contacts aren't, as their number
-follows from the sizes. A name stated twice fails at the second call, naming the
-first's line, and one that begins with `$`, the lowering's own, is refused, as
-`Design` refuses both.
+(decisions/routing.md, "The expansion names what it makes of the graph and the
+statements from the diagram's labels, never from a count, ..."): a diagram's
+things are written, and a collector's contacts aren't, as their number follows
+from the sizes. A name stated twice fails at the second call, naming the first's
+line, and one that begins with `$`, the lowering's own, is refused, as `Design`
+refuses both.
 
 **A record is a dict.** The dialect has no `struct`, as a schematic script's
 hasn't (decisions/schematics.md, "A schematic in code is a script, ..."), and
@@ -792,15 +791,15 @@ place in the crate's words, as a misspelt attribute would; a function that gives
 a few things gives a tuple.
 
 **The graph's order is the calls'.** The lowering breaks its ties in the graph's
-order (decisions/authored_routing.md, "The metric solve breaks its ties in the
-graph's order"), so the order is part of what a script states: each thing is
-written at the call that makes it; a composite's parts as `Design` made them (a
-collector's vias in its contacts' order, its spine's among them, then its
-escapes, then its buses); and an image's copies in the order in which its things
-hold their parts, each once, as `Design`'s `contents` traverses a group today (a
-segment, then its ends; a via, then its `at`; an access, then its envelope and
-its own; a collector, then its contacts, then its accesses), which step 3 ports
-with a test on the double tail's images.
+order (decisions/routing.md, "The metric solve breaks its ties in the graph's
+order"), so the order is part of what a script states: each thing is written at
+the call that makes it; a composite's parts as `Design` made them (a collector's
+vias in its contacts' order, its spine's among them, then its escapes, then its
+buses); and an image's copies in the order in which its things hold their parts,
+each once, as `Design`'s `contents` traverses a group today (a segment, then its
+ends; a via, then its `at`; an access, then its envelope and its own; a
+collector, then its contacts, then its accesses), which step 3 ports with a test
+on the double tail's images.
 
 ### Statements
 
@@ -814,10 +813,10 @@ named by their text and the layout's statements beside them (stick_expansion's
 
 **Every choice of the lowering's can be stated exactly.** The lowering's input
 is a contract in which every discrete choice can be stated
-(decisions/authored_routing.md, "The lowering's input, the IR and the
-statements, and its definition of optimality are a stable contract with the
-blocks, ..."): a via's room for its cuts and its axis, an order, a pad's side
-and a gap. A script states each, with Stick's words where Stick has them:
+(decisions/routing.md, "The lowering's input, the IR and the statements, and its
+definition of optimality are a stable contract with the blocks, ..."): a via's
+room for its cuts and its axis, an order, a pad's side and a gap. A script
+states each, with Stick's words where Stick has them:
 
 - **A via's room for two cuts,** `cuts = "two_x"` or `"two_y"`, Stick's keyword,
   on the words that make vias: `via`, `land`, `access` (its via) and `collect`
@@ -932,10 +931,10 @@ place's conversion to a message is each host's, as the schematic's
 It shares with Stick the IR, the rows' crate and the `Expanded`'s message and
 its text's writer, never the front end's or the expansion's code: it links
 neither the front end, with Ruff's parser, nor the expansion
-(decisions/authored_routing.md, "Stick's expansion depends on its front end,
-never the reverse, ..."). The expansion's package lets the host's see its
-message and the writer, which step 3a moves out of the expansion's crate into
-one of its own there.
+(decisions/routing.md, "Stick's expansion depends on its front end, never the
+reverse, ..."). The expansion's package lets the host's see its message and the
+writer, which step 3a moves out of the expansion's crate into one of its own
+there.
 
 | Crate | Depends on | Is |
 | -- | -- | -- |
@@ -1038,12 +1037,12 @@ A diagram's chain is `LedareStickDeclarations` → `LedareStickRows` →
 Stick's own: it places the rows again in a `Layout` of the variant's circuit,
 fails where they differ from the host's, states the statements, the edges and
 the pins, lowers the graph once, locates a conflict at the script's places,
-finishes and writes what a Python layout's action writes
-(decisions/authored_routing.md, "A block's stick diagram is drawn by a chain of
-build actions, ..."). For a script it states the host's rows' statements, which
-hold the parameters', where for a diagram it refuses the parameters' single cuts
-and states their least enclosures itself. `name_<pdk>_layout_script` shows the
-host's outputs, as `name_<pdk>_stick` shows Stick's steps'.
+finishes and writes what a Python layout's action writes (decisions/routing.md,
+"A block's stick diagram is drawn by a chain of build actions, ..."). For a
+script it states the host's rows' statements, which hold the parameters', where
+for a diagram it refuses the parameters' single cuts and states their least
+enclosures itself. `name_<pdk>_layout_script` shows the host's outputs, as
+`name_<pdk>_stick` shows Stick's steps'.
 
 - **Caching:** the host's action reruns on every edit of the script, and places
   the rows again in a few milliseconds ([The placement](#the-placement)). The
@@ -1062,8 +1061,8 @@ host's outputs, as `name_<pdk>_stick` shows Stick's steps'.
   (ledare/layout/procedural/script_layout.py), which writes the variant's files,
   runs the host and the drawing step in its process, and gives the layout and
   the lowering's result, as `DiagramLayout` draws a diagram
-  (decisions/authored_routing.md, "A tool that draws a diagram block at
-  parameters that no target declares runs the same steps in its process, ...").
+  (decisions/routing.md, "A tool that draws a diagram block at parameters that
+  no target declares runs the same steps in its process, ...").
 - **Formatting:** `//:format` formats the script with every `.star` file
   ([Formatting and lint](#formatting-and-lint)).
 
@@ -1083,10 +1082,10 @@ host's outputs, as `name_<pdk>_stick` shows Stick's steps'.
   in a conflict followed by its place,
   `fn_input.collect.via2 (double_tail.stk.star:28:17)`, and after the notes each
   place's line, what it is, and its callers, as `located` does for a diagram
-  (decisions/authored_routing.md, "What fails in a diagram is reported at the
-  diagram's places, ..."). The lowering's other failures, unproven, unanchored
-  or at a work limit, keep its own words, as for a diagram, and `finish`'s are
-  of nets and shapes.
+  (decisions/routing.md, "What fails in a diagram is reported at the diagram's
+  places, ..."). The lowering's other failures, unproven, unanchored or at a
+  work limit, keep its own words, as for a diagram, and `finish`'s are of nets
+  and shapes.
 - **A difference between the host's rows and the drawing step's,** which share
   one implementation after step 2, is a fault of Ledare's, and the drawing step
   says so: "the rows that the host placed differ from those placed again".
@@ -1650,8 +1649,7 @@ outputs hold no reading but the rows' declarations.
   simulation; a variant at other sizes that takes another branch of a choice by
   the sizes; a Python parent that places it; and a sweep of it.
 - **The decisions and the guide:** a section "Procedural layouts" in
-  decisions/authored_routing.md with step 3's and this step's decisions; the
-  entries of
+  decisions/routing.md with step 3's and this step's decisions; the entries of
   [What it changes of the decisions](#what-it-changes-of-the-decisions) marked
   step 4; `docs/procedural_layouts.md`, the format's guide, as
   schematic_scripts.md is a schematic script's; and AGENTS.md's row, "Write or
@@ -1734,16 +1732,15 @@ outputs hold no reading but the rows' declarations.
   and `objects_of(native)`. It is a drawing change of its own: the row stands
   centred on the axis, where `Layout.resistors` drew at the origin, the native
   rows' records and objects come with it, and its terminals are the row's, which
-  hold a via's pad either way (decisions/authored_routing.md, "A row of
-  resistors' terminals hold a via's pad either way"). The review's probe found
-  gf180mcuD's units moved alone, the first head 1.02 um wide and 52 native
-  shapes either way, and on sky130A the first head 320 nm wide on the row
-  against 230 by `Layout.resistors`, and 92 native shapes against its 86, so the
-  MR gives the cells' areas, the sign-off tables before and after and a parent's
-  connection of each pin. It is accepted as a drawing change of its own, which
-  DRC, LVS, a parent's connections, the area and the variants' suites decide
-  (the user's decision 11). Its `Design` calls are already in the script's
-  order.
+  hold a via's pad either way (decisions/routing.md, "A row of resistors'
+  terminals hold a via's pad either way"). The review's probe found gf180mcuD's
+  units moved alone, the first head 1.02 um wide and 52 native shapes either
+  way, and on sky130A the first head 320 nm wide on the row against 230 by
+  `Layout.resistors`, and 92 native shapes against its 86, so the MR gives the
+  cells' areas, the sign-off tables before and after and a parent's connection
+  of each pin. It is accepted as a drawing change of its own, which DRC, LVS, a
+  parent's connections, the area and the variants' suites decide (the user's
+  decision 11). Its `Design` calls are already in the script's order.
 - **5b, the port.** `voltage_divider_procedural`, a block of its own over the
   divider's schematic, spec and parameters' message, its schematic the divider's
   file, `voltage_divider.schi.star`, whose generated module the two blocks
@@ -1876,11 +1873,11 @@ byte. The two tests take the names of the new block at 6b.
   declares, or what the lowering drew, from `ScriptLayout`:** `written`, the
   host's run alone, its outputs read (`Outputs.read`, `Written`), and `drawn`,
   the layout with the `Expanded` and the `DrawnGraph` (`Drawn`), which
-  diagram.py's `draw` now gives (decisions/authored_routing.md, "A tool that
-  draws a diagram block at parameters that no target declares runs the same
-  steps in its process, ..."). It changes diagram.py, the drawing step of every
-  diagram's actions, which rerun once, drawing the same. The block's tests read
-  the actions' `Expanded` too, by Stick's `expansion_py_pb2`, which admits the
+  diagram.py's `draw` now gives (decisions/routing.md, "A tool that draws a
+  diagram block at parameters that no target declares runs the same steps in its
+  process, ..."). It changes diagram.py, the drawing step of every diagram's
+  actions, which rerun once, drawing the same. The block's tests read the
+  actions' `Expanded` too, by Stick's `expansion_py_pb2`, which admits the
   double tail's package beside the divider's until step 8; at the block's own
   parameters the parity test holds the host's run in its process to the
   `LedareScriptLayout` actions' outputs, byte for byte.
@@ -2033,12 +2030,12 @@ the pictures.
   reads Stick's `expansion_py_pb2`, whose visibility entries for the two blocks
   went.
 - **The guides and decisions** that named `Design` as current say that it is
-  deleted: routing.md opens with it, its `MatchedNets` section shows the query
-  alone, and its links to the deleted files went; layout.md's table lost its
-  row, and layout_coverage.md, pictures.md, concepts.md, decisions.md,
+  deleted: docs/routing.md opened with it, its `MatchedNets` section showed the
+  query alone, and its links to the deleted files went; layout.md's table lost
+  its row, and layout_coverage.md, pictures.md, concepts.md, decisions.md,
   blocks.md, AGENTS.md's table and authored_routing.md's entries that
   [What it changes of the decisions](#what-it-changes-of-the-decisions) names
-  for this step name a script's words. The rest of routing.md's account of
+  for this step name a script's words. The rest of docs/routing.md's account of
   `Design`, and the name "authored routing", are step 9's.
 
 ### As built (9a)
@@ -2096,11 +2093,11 @@ the pictures.
   changes what the graph's parity compares, so that a difference is never a
   rename's and a port's at once (the user's decision 13).
 - **Its reach:** `authored_routing` is named in 169 files, 499 times, 55 of them
-  Rust sources, 42 the lowering's, and `routing.md` linked from 64 files. The
-  links and Markdown move in one MR, with the Python, `.bzl`, BUILD and proto
-  comments; the Rust comments keep their lines, so that the lowering's program,
-  which every layout's drawing reads, stays the same bytes, which the MR checks,
-  and otherwise reruns every drawing once.
+  Rust sources, 42 the lowering's, and `docs/routing.md` linked from 64 files.
+  The links and Markdown move in one MR, with the Python, `.bzl`, BUILD and
+  proto comments; the Rust comments keep their lines, so that the lowering's
+  program, which every layout's drawing reads, stays the same bytes, which the
+  MR checks, and otherwise reruns every drawing once.
 
 ## Acceptance
 
@@ -2194,17 +2191,16 @@ decisions").
   Python holds its Rust value and keeps its API, ..." (the check reads its
   statements through `statements::Given`, Python's own answers of them, and
   every check against the others of the call reads their typed records).
-- Step 2c:
-  [decisions/authored_routing.md](../decisions/authored_routing.md#stick-diagrams),
-  "A block's stick diagram is drawn by a chain of build actions, ...": the rows
+- Step 2c: [decisions/routing.md](../decisions/routing.md#stick-diagrams), "A
+  block's stick diagram is drawn by a chain of build actions, ...": the rows
   step runs a Rust program, and its rejected alternative's reason that "the
   rows' placement are Python's" goes.
 - Step 3: schematics.md's "The circuit's library is Python's and Rust's, ..."
   (`circuit::electrical` copies `covers` for `matched_nets`);
-  [decisions/authored_routing.md](../decisions/authored_routing.md#stick-diagrams),
-  "The expansion names what it makes of the graph ..." (`Origin.callers`, 3a)
-  and "Stick's expansion depends on its front end, never the reverse, ..." (the
-  host sees the expansion's message and the text's crate, never its code, 3a).
+  [decisions/routing.md](../decisions/routing.md#stick-diagrams), "The expansion
+  names what it makes of the graph ..." (`Origin.callers`, 3a) and "Stick's
+  expansion depends on its front end, never the reverse, ..." (the host sees the
+  expansion's message and the text's crate, never its code, 3a).
 - Step 4:
   - [decisions.md](../decisions.md): "Python for block code, but a schematic in
     code is a Starlark script, ..." (a layout in code is a script too); "Strict
@@ -2219,7 +2215,7 @@ decisions").
     block's default layout is a routing picture wherever pictures can draw it;
     authored routing is a complement, kept as examples." (the complement, where
     a diagram can't state a construction, is a procedural layout).
-  - [decisions/authored_routing.md](../decisions/authored_routing.md#authored-routing):
+  - [decisions/routing.md](../decisions/routing.md#routing-on-placed-terminals):
     "Routing is authored on placed terminals, ..." (a script names the things
     that layout Python named); a new section, "Procedural layouts"; "A tool that
     draws a diagram block ..." and "What fails in a diagram is reported at the
@@ -2244,15 +2240,15 @@ decisions").
   5, which then neither repeat the split nor keep the construction on
   `layout_py` (the user's decision 14).
 - Step 8:
-  [decisions/authored_routing.md](../decisions/authored_routing.md#authored-routing),
+  [decisions/routing.md](../decisions/routing.md#routing-on-placed-terminals),
   "Allow block authors to import the public routing package." (removed, with the
   allowlist's admission) and "Block code imports the pictures package as it
   imports the routing package." (the pictures alone, until they go);
-  [Routing statements](../decisions/authored_routing.md#routing-statements),
-  "Export a native terminal as a port without a wire." and "An authored
-  transform frees any axis that it reflects." (`export` and `image`);
-  [Adoption and assistance](../decisions/authored_routing.md#adoption-and-assistance),
-  "Keep intent assistance optional and bound to the authoring context."
+  [Routing statements](../decisions/routing.md#routing-statements), "Export a
+  native terminal as a port without a wire." and "An authored transform frees
+  any axis that it reflects." (`export` and `image`);
+  [Adoption and assistance](../decisions/routing.md#procedural-layouts), "Keep
+  intent assistance optional and bound to the authoring context."
   (`matched_nets`).
 - Step 9: the file's name and its sections, AGENTS.md's table, and every link.
 - Step 10: [concepts.md](../concepts.md), "Layout"; decisions.md's entries that

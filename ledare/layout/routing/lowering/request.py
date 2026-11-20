@@ -1,4 +1,4 @@
-"""The lowering's requests as values (decisions/authored_routing.md, "The
+"""The lowering's requests as values (decisions/routing.md, "The
 lowering is a pure function from data to data, ..."): what its first
 request reads (`Request`), its drawing request (`Drawing`) and the room's
 (`RoomRequest`). Their mappings are read-only copies and their sequences
@@ -54,7 +54,7 @@ class Placed:
 
 
 # The rule by which a request completes the orders that the graph leaves
-# open (decisions/authored_routing.md, "A picture's layout completes its
+# open (decisions/routing.md, "A picture's layout completes its
 # orders in the lowering's solve, ..."): the IR's, every relation that keeps
 # two objects apart, none preferred, by line first; or the IR's with each
 # pair's relations reversed, under which framework_tests's soundness test

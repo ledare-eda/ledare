@@ -1,6 +1,6 @@
 """A block's layout drawn from its stick diagram, by the framework's chain
 of build actions (proposals/stick_blocks.md, step 3;
-decisions/authored_routing.md, "A block's stick diagram is drawn by a chain
+decisions/routing.md, "A block's stick diagram is drawn by a chain
 of build actions, ...").
 
 A leaf block's BUILD names its diagram (`ledare_block(layout =
@@ -273,7 +273,7 @@ def place(
     the rows draw by, `statements`, and the parameters' matched devices
     that keep their layers' least enclosures are stated. A block on a
     diagram states its single cuts there, and its BUILD gives their reasons
-    (decisions/authored_routing.md, "A stick diagram states cuts in the
+    (decisions/routing.md, "A stick diagram states cuts in the
     forms of today's statements, ..."), so parameters that state any
     (`single_cuts`) are a LayoutError, as are parameters that state their
     pins' places in two fields (`stated_pins`), before anything is placed.

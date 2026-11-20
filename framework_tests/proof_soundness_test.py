@@ -1,5 +1,5 @@
 """The separation proof's soundness on the blocks' picture layouts, and
-on those drawn from a stick diagram (decisions/authored_routing.md, "The
+on those drawn from a stick diagram (decisions/routing.md, "The
 separation proof holds whatever the solve prefers, ..."): every layout
 that a block's layout generator, or its diagram drawn in the test's
 process (ledare/layout/references.py), draws under the order completion's

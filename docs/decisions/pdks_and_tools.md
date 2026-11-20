@@ -998,9 +998,9 @@ as its deck's findings, unjudged, fail the DRC test. The answer is in the
 descriptor, with the tap distance's (`IN_DESCRIPTOR`), as the rows and the
 lowering read it (`Tech.matched_enclosure`, `Tech.holds_matched_cuts`; rows.md,
 "A matched device's contacts are enclosed by the PDK's figure on every side,
-..."; authored_routing.md, "A matched device's first vias, ..."), so that its
-edit reruns every layout; a descriptor that leaves it unanswered or answers it
-by a deck can't be drawn by, which the rows refuse. *Rejected:* the figure in
+..."; routing.md, "A matched device's first vias, ..."), so that its edit reruns
+every layout; a descriptor that leaves it unanswered or answers it by a deck
+can't be drawn by, which the rows refuse. *Rejected:* the figure in
 `LayoutRules`' enclosures (it would hold every cut, where the user held matched
 devices' alone, decision 15); in the sign-off file (the rows and the lowering
 read it); a hazard of `redundant_cuts`' message, as the proposal first filed it
@@ -1695,13 +1695,13 @@ The descriptor and the sign-off file, which every reader loads whole, could
 follow (proposals/framework_feedback.md, "An edit to a PDK's descriptor reruns
 every block's layout checks"). Stick's `stick_check` reads the descriptor whole
 too, for its layers; their extraction can come with the framework's action that
-runs Stick's front end (authored_routing.md, "The front end reads each variant
-as the build writes it, ..."). *Rejected:* splitting the sources by what each
-reader needs, as a listing per kind in listing.bzl or an estimate's words in a
-file apart from its figure (the files would follow the build's readers rather
-than what they say, and change shape with each new reader); a reader that loads
-the whole file (an edit of what it doesn't read reruns it, as a new check's
-figure would rerun every planning action).
+runs Stick's front end (routing.md, "The front end reads each variant as the
+build writes it, ..."). *Rejected:* splitting the sources by what each reader
+needs, as a listing per kind in listing.bzl or an estimate's words in a file
+apart from its figure (the files would follow the build's readers rather than
+what they say, and change shape with each new reader); a reader that loads the
+whole file (an edit of what it doesn't read reruns it, as a new check's figure
+would rerun every planning action).
 
 ## Tools
 
@@ -1811,10 +1811,10 @@ the transition, and lint's configuration sets its flag, so that clang-tidy reads
 them. A cold build of CP-SAT's library took 67 s on 32 cores, 1,858 s of its
 actions, and 3 s from the disk cache. The patches, the reproducers of the issues
 whose fixes the pin holds, and when to move it are in
-third_party/ortools/README.md; the solver's own decision is authored_routing.md,
-"The metric solve runs CP-SAT, ...". *Rejected:* the registry's 9.15 (three
-wrong answers in its presolve); protobuf 35 for the repository (it changes the
-PyPI runtime and every generated module, and so every Python action); C++20, or
+third_party/ortools/README.md; the solver's own decision is routing.md, "The
+metric solve runs CP-SAT, ...". *Rejected:* the registry's 9.15 (three wrong
+answers in its presolve); protobuf 35 for the repository (it changes the PyPI
+runtime and every generated module, and so every Python action); C++20, or
 optimization, for the whole repository (every C++ tool would build again, and
 every check that they run would run again); OR-Tools' own MODULE.bazel (its pip,
 maven and Go extensions would join the repository's, pip's querying PyPI for

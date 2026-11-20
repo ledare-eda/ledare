@@ -4,10 +4,10 @@ Status: decided by the user ([Decisions](#decisions)) and built: steps 1 (!233),
 2 (!238), 3 (!249), 4 (!250), 5 (!254), 6 (!256), 8 (!255), 9 (!267) and 10
 (!269), their decisions recorded in decisions.md, decisions/specs.md,
 decisions/verification.md, decisions/pdks_and_tools.md,
-decisions/netlists_and_simulation.md and decisions/authored_routing.md, and step
-7 for each block that listed shortfalls, the voltage divider (!258), the Miller
-OTA (!262, on !260's widths per layer) and the resistor-load preamplifier
-(!264), recorded in decisions/blocks.md. Two follow-ups that building it found,
+decisions/netlists_and_simulation.md and decisions/routing.md, and step 7 for
+each block that listed shortfalls, the voltage divider (!258), the Miller OTA
+(!262, on !260's widths per layer) and the resistor-load preamplifier (!264),
+recorded in decisions/blocks.md. Two follow-ups that building it found,
 crediting a child with a shortfall that its own test finds and checking
 differential blocks in their steered states, are in
 [framework_feedback.md](../framework_feedback.md); what it leaves for a block
@@ -873,7 +873,7 @@ corner:
 As the probe found, only the resistor-load preamplifier falls short. Its picture
 draws `vdd` from the loads to its straps on one `m1` run, which a `width`
 doesn't size: a width sizes wires from `m2` up, and a via that an `m1` segment
-meets stays one cut at that layer (routing.md, "Wire widths"), so with
+meets stays one cut at that layer (lowering.md, "Wire widths"), so with
 `width("vdd", 600)` its straps are 0.6 µm wide and the run and its `via1` carry
 what they did. It lists both in `known_overcurrents` until step 7 (decision 17).
 `li` and the contacts, which the LEF doesn't limit, carry at most 0.021 mA per
@@ -1042,10 +1042,10 @@ steps 9 and 10 whenever they're ready.
     until its port to a picture (!229); SKY130 reported as unchecked; the
     decisions in verification.md and specs.md, with a few lines in decisions.md,
     among them that a check finds its requirement by its type, beside step 1's
-    rule for hooks; and decisions/authored_routing.md's rejection of a width
-    derived from a current, whose reason "the pinned PDKs carry none" it makes
-    stale. **Built** (!238): the check is ledare/signoff/electromigration (one
-    module then, a package of them since), the limits and resistances
+    rule for hooks; and decisions/routing.md's rejection of a width derived from
+    a current, whose reason "the pinned PDKs carry none" it makes stale.
+    **Built** (!238): the check is ledare/signoff/electromigration (one module
+    then, a package of them since), the limits and resistances
     `Pdk.electromigration`, read through `Tech.limit_column`, `current_limit`
     and `resistance`. The Miller OTA's pictures (!229) fall short as its rows
     engine's layout did, and list their shortfalls, which step 7 fixes with

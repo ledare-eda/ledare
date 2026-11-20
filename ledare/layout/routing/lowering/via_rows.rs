@@ -1,4 +1,4 @@
-//! The vias' rooms in the solve (decisions/authored_routing.md, "The
+//! The vias' rooms in the solve (decisions/routing.md, "The
 //! lowering makes room for a second cut at every via that would make a
 //! ..."): each option's pads and footprints (`choice_footprints`,
 //! `chosen_footprints`, `two_cuts`, `within_two`), the bounds at the sites
@@ -16,7 +16,7 @@
 //! exact: a difference or a row is refused past the 64 bits of the
 //! Constraints and the metric where they take it (`constraints::row`,
 //! `Constraints::add`), and a length past those of the rules before they
-//! take it, a restriction of the input (decisions/authored_routing.md, "The
+//! take it, a restriction of the input (decisions/routing.md, "The
 //! lowering's requests and its results ... are messages ...").
 
 use std::collections::BTreeSet;
@@ -816,7 +816,7 @@ fn choice_stated<S: Solver + Clone>(
         .collect();
     if keep.is_empty() {
         // An error, never an option without the bounds that rule it out
-        // (decisions/authored_routing.md, "The lowering's objective is
+        // (decisions/routing.md, "The lowering's objective is
         // lexicographic: ...").
         let whys: Vec<&str> = dropped
             .iter()
@@ -996,7 +996,7 @@ fn along(axis: &Option<String>) -> Option<Way> {
 }
 
 /// What one option of a choice counts of the objective's levels of the
-/// vias' rooms (`OptionLevels`, decisions/authored_routing.md, "The
+/// vias' rooms (`OptionLevels`, decisions/routing.md, "The
 /// lowering's objective is lexicographic: ..."): the cuts that it keeps
 /// single, each a connection by one cut; where its room of two stands
 /// across the line that its cuts stand on, the ends of the short lines that
@@ -1316,7 +1316,7 @@ pub fn within_two(
 /// right or up, and its width, exact where a width states it and else its
 /// layer's least; and the routing that it leads to on the metal, which may
 /// stand at G13's far station wherever the solve sets it (`far`, `open`;
-/// decisions/authored_routing.md, "The lowering keeps the room of the end
+/// decisions/routing.md, "The lowering keeps the room of the end
 /// pad ..."): the spans across the line of the metal that holds the line
 /// there, about the via's point, the vias' pads and the lines that go on
 /// along it; and whether metal of its own may reach any distance below and
@@ -1391,7 +1391,7 @@ fn about(width: i64) -> (i64, i64) {
 /// along the line, which are later stages; nor for metal of the net's that
 /// no wire of the via leads to, as a loop of its routing that comes back to
 /// the via's far station or to the station on its other side
-/// (decisions/authored_routing.md, "The lowering keeps the room of the end
+/// (decisions/routing.md, "The lowering keeps the room of the end
 /// pad ...").
 pub fn end_room(
     tech: &Tech,
@@ -1562,7 +1562,7 @@ pub fn widening(tech: &Tech, layer: &str) -> Result<i128, Error> {
 
 /// `region`, a room of `via`'s end pads on `layer`, as a rectangle:
 /// refused past the 64 bits in which a shape holds its rectangle, a
-/// restriction of the input (decisions/authored_routing.md, "The
+/// restriction of the input (decisions/routing.md, "The
 /// lowering's requests and its results, ... are messages ...").
 fn held_rect(via: &Via, layer: &str, region: &Region) -> Result<Rect, Error> {
     let edge = |value: i128| {

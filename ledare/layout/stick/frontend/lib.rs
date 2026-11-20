@@ -6,7 +6,7 @@
 //! ledare/layout/stick/expansion/, compiles a [`Variant`] into the rows'
 //! declarations and the routing IR; it depends on this crate, never the
 //! reverse, which Bazel's visibility enforces
-//! (docs/decisions/authored_routing.md, "Stick's expansion depends on
+//! (docs/decisions/routing.md, "Stick's expansion depends on
 //! its front end, never the reverse, ...").
 //!
 //! The format is docs/stick_format.md, and the plan of this crate

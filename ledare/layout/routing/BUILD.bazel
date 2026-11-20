@@ -172,7 +172,7 @@ py_library(
 )
 
 # The statements that pin a lowering's reported choices (pins.py's
-# `pinning`), by routing.md's table, for a client to state what a lowering
+# `pinning`), by lowering.md's table, for a client to state what a lowering
 # took: a library, as the lowering reports and states nothing.
 py_library(
     name = "pins",
@@ -211,7 +211,7 @@ exports_files(
 # The lowering at a tool's limits (tool_limits.py), which gives the
 # lowering's program limits other than a build's as its flags: visible to the
 # designer's tools in framework_tests alone, so that no build, and no
-# block's code, can depend on it (decisions/authored_routing.md, "Budget the
+# block's code, can depend on it (decisions/routing.md, "Budget the
 # metric solve's work in CP-SAT's deterministic time and its conflicts,
 # ..."), which framework_tests' tool_limits_visibility_test holds. Its own
 # test is in this package.

@@ -141,7 +141,7 @@ bias_current { value: 20e-6 unit: "A" }
 # (README.md, finding 6).
 supply_width { um: 0.9 }
 
-# The vias that keep one cut, by their names in the picture (routing.md,
+# The vias that keep one cut, by their names in the picture (lowering.md,
 # "Single cuts"; decisions/blocks.md, "A block's parameters state the nets
 # whose connections keep single cuts, ..."): each that the lowering finds
 # no room for a second cut at, as its report of the vias that it kept

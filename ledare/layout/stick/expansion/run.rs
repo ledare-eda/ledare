@@ -1002,7 +1002,7 @@ impl<'a> Expander<'a> {
     /// object as the rows place it, `native.<row>.rail`, never the metal
     /// drawn there, so that a rail taken on past that end keeps it: its pads
     /// on m1, the rail's metal, alone, as a wider pad of the strap's layer
-    /// would else be the one held flush (decisions/authored_routing.md, "A
+    /// would else be the one held flush (decisions/routing.md, "A
     /// strap's landing at its rail's end is held there by the IR's own
     /// relation, ..."). Named and labelled as an order is, by the diagram's
     /// words for that end, `right_end(ground)`, and its item; `None` where

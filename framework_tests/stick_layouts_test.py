@@ -177,7 +177,7 @@ class StickLayoutsTest(unittest.TestCase):
 
     def test_the_harnesss_expansion_frees_nothing_unless_asked(self) -> None:
         # The harness's draw expands with no `--free`, the search's own mode
-        # (decisions/authored_routing.md, "The expansion's freeing is the
+        # (decisions/routing.md, "The expansion's freeing is the
         # search's own mode, ..."); only the draw report's program asks.
         variant = stick_layouts.Variant(
             "b", "v", "gf180mcuD", "", "", "p", "c", "i", "d"

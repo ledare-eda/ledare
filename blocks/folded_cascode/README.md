@@ -610,7 +610,7 @@ it. Aspect ratio 2.3. See findings 3 and 7.
 ### Single cuts
 
 The parameters name the vias that keep one cut (`single_cuts`'s `at`,
-[routing.md, Single cuts](../../docs/routing.md#single-cuts)), each that the
+[lowering.md, Single cuts](../../docs/lowering.md#single-cuts)), each that the
 lowering finds no room for a second cut at, and every other connection holds
 two:
 
@@ -688,12 +688,11 @@ spaces, the solve keeps the four via1s one cut each, past the parameters'
 statements, which the redundant cuts' check would fail.
 
 The lowering keeps the room of DMF.5's end pads at its vias' cuts on `m2` and up
-([decisions](../../docs/decisions/authored_routing.md#routing-statements), "The
-lowering keeps the room of the end pad ..."). `cut_statements` states
-`no_end_pads` for `f1`'s and `f2`'s `m2`: their collectors end facing each other
-between the NMOS cascodes' contacts, whose native pin windows fix the
-collectors' end vias, with no room for either end's pad; G13 found none there
-before either.
+([decisions](../../docs/decisions/routing.md#routing-statements), "The lowering
+keeps the room of the end pad ..."). `cut_statements` states `no_end_pads` for
+`f1`'s and `f2`'s `m2`: their collectors end facing each other between the NMOS
+cascodes' contacts, whose native pin windows fix the collectors' end vias, with
+no room for either end's pad; G13 found none there before either.
 
 ## Matching
 

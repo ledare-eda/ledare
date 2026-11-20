@@ -4,10 +4,10 @@ The rows' placement (`//ledare/layout/rows:placement`), which
 `Layout.place_rows` and `Layout.place_frames` draw with: rows declared with
 `row` and `tap`, fingers and shared diffusion, mirrored rows and the schematic's
 pairs, taps and wells, and dummies. Native rows' gaps, passive rows and frames,
-and the routing on rows, are in [authored_routing.md](authored_routing.md). The
-automatic rows engine, which routed rows from a plan of its decisions, was
-deleted in !230; git keeps its decisions. Mentions of layout.md mean the usage
-guide, [../layout.md](../layout.md).
+and the routing on rows, are in [routing.md](routing.md). The automatic rows
+engine, which routed rows from a plan of its decisions, was deleted in !230; git
+keeps its decisions. Mentions of layout.md mean the usage guide,
+[../layout.md](../layout.md).
 
 Every change here reads "Rows"; a change to the tests reads "Tests" too, and any
 entry elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
@@ -21,8 +21,8 @@ Ledare. See "Recording decisions" in AGENTS.md before adding one.
 devices and taps are declared from the top down, with `|` for a symmetric row's
 axis and each row's turning (`sd`) stated. Ledare splits fingers among a
 device's places and turns each group to share diffusion with its neighbours;
-sizes come from the schematic, and the routing on the rows is a picture's or
-authored routing's. The turning is required: only the rows engine's routing
+sizes come from the schematic, and the routing on the rows is a picture's, a
+diagram's or a script's. The turning is required: only the rows engine's routing
 chose it, and a default would decide what the block's author didn't. *Rejected:*
 automatic device placement (hides the author's arrangement); placing each device
 in code (fragile when sizes change); a default turning (above).
@@ -43,13 +43,13 @@ notation's keywords again). A block's stick diagram writes its rows as text too,
 `pair := row("M5 M6 | M6 M5", sd = "down")`, but not in a notation of its own:
 in Python's expression syntax, read by Ruff's parser and typed and checked by
 Stick's front end, which is the type checker that knows it, with the same row
-string and options (authored_routing.md, "A stick diagram is written in Python's
+string and options (routing.md, "A stick diagram is written in Python's
 expression syntax with none of Python's meaning, ..."). A procedural layout
 writes them with Stick's words, a call each, its name first,
 `row("pair", "M5 M6 | M6 M5", sd = "down")`, which `place_rows([...])` takes
 from the top down, made and checked by the rows' crate as a diagram's are
-(authored_routing.md, "Where a script and a stick diagram say the same thing
-they share words and write the same IR; ...").
+(routing.md, "Where a script and a stick diagram say the same thing they share
+words and write the same IR; ...").
 
 **A row's axis mirrors the schematic's pairs.** The pairs and the `|` of a
 mirrored row say the same thing twice, so `Layout.place_rows` and `place_frames`
@@ -244,8 +244,8 @@ PDK's latch-up distance (in its well, for PMOS), and implants and wells follow
 from the rows. Tap rows span the rows, so they also shield rows from each other.
 A well is drawn over each run of rows in one, and joins their bulks, so the rows
 in a well must share a bulk net, as must the rows outside wells, which share the
-substrate; a passive row, outside wells, ends a well's run (authored_routing.md,
-"A passive row is outside wells, ..."). The tie as a row is what a stick diagram
+substrate; a passive row, outside wells, ends a well's run (routing.md, "A
+passive row is outside wells, ..."). The tie as a row is what a stick diagram
 can state, which draws nothing after the lowering (proposals/stick_blocks.md,
 Decided, 7), and the rows place it and the lowering knows it, so its routing
 keeps off it and may land on it: the power switch's tie row, above its well's
@@ -734,12 +734,12 @@ resistance-critical nets, ..."), which `Layout` gives `place_rows`,
   were as wide as the pad of the first via that the routing lands on it, the
   via1 and the figure each side, 0.50 um on gf180mcuD (`Dimensions.room`, which
   `_apart` and a mirrored row's axis read), as the lowering draws that pad by
-  the figure, wider than the 0.46 um strap (authored_routing.md, "A matched
-  device's first vias, ..."): the StrongARM's two `outp` collectors on
-  neighbouring PMOS straps, 0.69 um apart, were 0.04 um short of their pads and
-  Metal1's space; and a mirrored row's halves keep the Metal2 pads of those
-  vias, 0.50 um, their space across the axis (`building::axis_clearance`), where
-  a variant of the double tail's latch fell 0.05 um short;
+  the figure, wider than the 0.46 um strap (routing.md, "A matched device's
+  first vias, ..."): the StrongARM's two `outp` collectors on neighbouring PMOS
+  straps, 0.69 um apart, were 0.04 um short of their pads and Metal1's space;
+  and a mirrored row's halves keep the Metal2 pads of those vias, 0.50 um, their
+  space across the axis (`building::axis_clearance`), where a variant of the
+  double tail's latch fell 0.05 um short;
 - a tap row's rail on the net of a matched group's strap is no less tall than
   holds as many rows of a first via's cuts at the PDK's figure as of another
   via's at the layers' own enclosure (`native::rail_width`,
@@ -748,11 +748,10 @@ resistance-critical nets, ..."), which `Layout` gives `place_rows`,
   0.9 um (`tap(..., rail_width=...)`, the Miller OTA's), two rows, where a
   stated height that holds them already stays, as the lowering draws by the
   figure every via that the routing stands on a rail that it joins to a matched
-  device's sources (authored_routing.md, "A matched device's first vias, ..."):
-  at 0.38 um their pads, which the rail's window holds, didn't fit, and seven
-  layouts didn't draw; at 0.9 um the Miller OTA's rail vias held one row of cuts
-  where they had two, 0.206 mA a cut against the electromigration limit's 0.18
-  mA;
+  device's sources (routing.md, "A matched device's first vias, ..."): at 0.38
+  um their pads, which the rail's window holds, didn't fit, and seven layouts
+  didn't draw; at 0.9 um the Miller OTA's rail vias held one row of cuts where
+  they had two, 0.206 mA a cut against the electromigration limit's 0.18 mA;
 - a PDK that answers the hazard unchecked draws a matched group as any other
   (`Tech.holds_matched_cuts`), and one that doesn't answer it, or answers it by
   a deck, is an error, as the rows draw by the figure;
@@ -903,7 +902,7 @@ the two's edges, the piece's own row's and the well's first or last row's
 from a well stands √(s² − dx²) above or below it. The pieces within the reach at
 the least placement include those within it wherever the rows stand further
 apart, so a step asks its space of more pieces than the rules do, a conservative
-rule written down so (authored_routing.md, "The lowering's input, the IR and the
+rule written down so (routing.md, "The lowering's input, the IR and the
 statements, ..."). The discovery and the room read what every option holds, no
 space: the rows that every option's reach spans, from the highest lower row to
 the lowest upper one, at most the largest of the options' slacks further apart

@@ -1,5 +1,5 @@
 """Pins of whole choices keep every other choice
-(decisions/authored_routing.md, "The lowering's input, the IR and the
+(decisions/routing.md, "The lowering's input, the IR and the
 statements, ..."), on some of Ledare's picture fixtures: each drawn, then
 again with each whole choice that its solve made stated alone at the value
 that the solve took, as its lowering reported it pinned (derived_gaps.py's
@@ -41,7 +41,7 @@ from tools.python import sharded_unittest
 # each; each gap of top, wide and level,
 # between rows and between frames, and of the capacitors' stacks, pinned
 # alone, as the decide pass finds its orders and the arrays' rule's vias
-# with every gap free (decisions/authored_routing.md, "The lowering's
+# with every gap free (decisions/routing.md, "The lowering's
 # input, the IR and the statements, ...").
 EVERY = frozenset({"groups", "orders", "gaps"})
 # A common multiple of 4, 6 and 8 gives each candidate shard count an equal
@@ -51,7 +51,7 @@ CHOICE_BUCKETS = 24
 # The last field pins the active inventory (rooms, orders, free gaps). A
 # changed solve must not silently remove the individual-choice coverage. On
 # gf180mcuD the rooms of the end pads add orders' candidates of their own
-# (decisions/authored_routing.md, "The lowering keeps the room of the end
+# (decisions/routing.md, "The lowering keeps the room of the end
 # pad ..."): the latch's 53 to 113 (119 before the rooms read the metal at
 # G13's far stations), the mirrored frames' 0 to 5.
 CASES = (

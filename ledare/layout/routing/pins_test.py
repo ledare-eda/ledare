@@ -1,5 +1,5 @@
 """The pins of a lowering's report (pins.py's `pinning`), on reports written
-by hand, by routing.md's table ("The lowering's choices and their
+by hand, by lowering.md's table ("The lowering's choices and their
 statements"): each room that no statement gave (`RoomTaken.stated`, not its
 mode), a statement of its own in the report's order, two cuts along its way
 or one cut on its vias' nets for the reason given; each open order that no

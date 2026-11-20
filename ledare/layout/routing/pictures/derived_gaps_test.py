@@ -125,7 +125,7 @@ class DerivedGapsTest(unittest.TestCase):
         # block that states its rooms does: pins of whole choices at the
         # solve's values keep every other choice, so the solve takes the
         # orders that it took with the rooms open
-        # (decisions/authored_routing.md, "The lowering's input, the IR and
+        # (decisions/routing.md, "The lowering's input, the IR and
         # the statements, ...").
         for fixture in fixture_goldens.fixtures(self.family):
             for pdk in fixture_goldens.PDKS:

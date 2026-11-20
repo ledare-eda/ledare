@@ -1403,10 +1403,10 @@ crossing experiment".) These didn't:
   column, so that both columns end alike: the symmetry test passed, but the
   supplies' difference, no longer cancelled, put the threshold at 0.6 to 2.8 mV
   on gf180mcuD, where the worst decision took 706 ps;
-- four tracks, as the rows engine crossed (decisions/authored_routing.md, "Nets
-  that cross the axis"), with each output's top and bottom tracks joined by a
-  column of its own, as a picture can't draw the rows engine's stubs, whose far
-  ends join nothing:
+- four tracks, as the rows engine crossed (decisions/routing.md, "Nets that
+  cross the axis"), with each output's top and bottom tracks joined by a column
+  of its own, as a picture can't draw the rows engine's stubs, whose far ends
+  join nothing:
   - with the joining columns between the trunks and the axis, five `m3` columns
     didn't fit between the PMOS row's internal-node landings on sky130A, and the
     layout didn't draw there;
@@ -1738,25 +1738,25 @@ which drew them two cuts at the least space. The pins stand at ±0.59 µm (see
 "Standing on the DAC").
 
 The lowering keeps the room of DMF.5's end pads at its vias' cuts on `m2` and up
-([decisions](../../docs/decisions/authored_routing.md#routing-statements), "The
-lowering keeps the room of the end pad ..."). Both pictures state `no_end_pads`
-for inp's, the tail's and inn's `m3` (`_END_PADS` in `strongarm_layout.py`):
-those three lines end between the inputs' pins, 1.18 µm apart, the clock's
-columns E and F over the pins and the tail's spine between them, and at the
-relaxed space they leave no room for an end pad, so that the lowering found no
-layout with the rooms kept; G13 found none there before either. The rooms make
-the cells larger on gf180mcuD, the main one's from 292.2 to 324.6 µm² and the
-four tracks' from 301.4 to 339.4 µm², for which the requirements raise the area
-that the use allows from 321.25 to 345 µm² (`requirements/gf180mcuD.txtpb`): the
-layout keeps the guideline by default. The gap between vss2 and the pair is
-pinned at the least on gf180mcuD (`_GAPS`): `auto`, the solve derived it 30 nm
-wider for the rooms, which stood M1's and M2's sources 0.42 µm from vss2, past
-the 0.39 µm of a tap row stacked beside their row. At the least, the tail's
-collector has room for its second cuts only with the rooms of M1's and M10's
-drain collectors' ends above it released, so both pictures state `no_end_pads`
-on `m2` at `pair.M1.d.sd.collect.via0` and `via2` and
-`pair.M10.d.sd.collect.via0` and `via2`: every connection keeps two cuts and
-M1's and M2's sources stand within 0.39 µm of vss2, for four padless ends.
+([decisions](../../docs/decisions/routing.md#routing-statements), "The lowering
+keeps the room of the end pad ..."). Both pictures state `no_end_pads` for
+inp's, the tail's and inn's `m3` (`_END_PADS` in `strongarm_layout.py`): those
+three lines end between the inputs' pins, 1.18 µm apart, the clock's columns E
+and F over the pins and the tail's spine between them, and at the relaxed space
+they leave no room for an end pad, so that the lowering found no layout with the
+rooms kept; G13 found none there before either. The rooms make the cells larger
+on gf180mcuD, the main one's from 292.2 to 324.6 µm² and the four tracks' from
+301.4 to 339.4 µm², for which the requirements raise the area that the use
+allows from 321.25 to 345 µm² (`requirements/gf180mcuD.txtpb`): the layout keeps
+the guideline by default. The gap between vss2 and the pair is pinned at the
+least on gf180mcuD (`_GAPS`): `auto`, the solve derived it 30 nm wider for the
+rooms, which stood M1's and M2's sources 0.42 µm from vss2, past the 0.39 µm of
+a tap row stacked beside their row. At the least, the tail's collector has room
+for its second cuts only with the rooms of M1's and M10's drain collectors' ends
+above it released, so both pictures state `no_end_pads` on `m2` at
+`pair.M1.d.sd.collect.via0` and `via2` and `pair.M10.d.sd.collect.via0` and
+`via2`: every connection keeps two cuts and M1's and M2's sources stand within
+0.39 µm of vss2, for four padless ends.
 
 ### The rows' gaps
 
@@ -1772,8 +1772,8 @@ Both pictures place the rows with their gaps `auto` (`place_strongarm`;
 proposals/routing_pictures.md, gap 19): the lowering widens each to the room
 that the routing needs, where they were stated before, found by trial. They
 could be `auto` once Ledare held a picture's point that is its own image on its
-axis (decisions/authored_routing.md, "A point that is its own image is held on
-the axis"): until then the clock's column on the axis stood where the solve's
+axis (decisions/routing.md, "A point that is its own image is held on the
+axis"): until then the clock's column on the axis stood where the solve's
 tie-break put it, and at the gaps that `auto` derives on gf180mcuD that was
 0.605 µm left of the axis, where the clock coupled 0.663 fF into `outn` and
 0.502 fF into `outp`, so that the symmetry test failed and the threshold scan
@@ -1906,12 +1906,11 @@ by 0.12 µm of `m1` and `m2` on every side, GF180MCU's Vn.3iii and Vn.4iii, as
 the user decided on 2026-10-31: those on the matched straps and heads, the gate
 accesses' and the outputs' collectors', those at the escapes' ends and those on
 the rails that the routing joins to the matched sources, their pads 0.5 µm
-square
-([decisions/authored_routing.md](../../docs/decisions/authored_routing.md)). The
-rows keep room for them beside the matched straps, and a tap row's rail on a
-matched net is 0.50 µm tall ([decisions/rows.md](../../docs/decisions/rows.md)):
-the PMOS row's two `outp` collectors on neighbouring straps, 0.69 µm apart,
-didn't draw without it.
+square ([decisions/routing.md](../../docs/decisions/routing.md)). The rows keep
+room for them beside the matched straps, and a tap row's rail on a matched net
+is 0.50 µm tall ([decisions/rows.md](../../docs/decisions/rows.md)): the PMOS
+row's two `outp` collectors on neighbouring straps, 0.69 µm apart, didn't draw
+without it.
 
 The clock's columns C and D then stood 0.56 µm from the axis, over the input
 pair's gates, 9.33 % of each member's gate area under the clock's `m3`, past the
@@ -2281,21 +2280,21 @@ gf180mcuD), for a decision that the spec times (measured on the rows-engine
 layout); the NMOS latch's single fingers would still end their runs at the axis.
 In the picture, the default, the clock's columns C and D rise over the pair from
 the tail's gate to the PMOS row's, which the lowering keeps off its gates, as
-the pair asks for no unrelated conductors (decisions/authored_routing.md, "The
-lowering keeps other nets' routing off the gates of a matched group that asks
-for no unrelated conductors ..."): between them on both PDKs, within the rule's
-1 % (over 5.42 % of each one's gate area on sky130A before, and at the gaps
-stated before `auto`, 9.33 % and 2.5 %); the picture keeps no columns clear and
-refuses the pair kept clear, which it can't state on either PDK, as its text
-draws the columns within the pair's brackets. In the rows-engine layout, which
-the rest of this paragraph is about, other nets' columns run over its gates: on
-sky130A the clock's and `vdd`'s, over 12.5 % of each one's gate area (the
-clock's, an aggressor beside the inputs, over 1.04 %), and on gf180mcuD `vdd`'s,
-over 1.33 %. The outputs' pins reach only from the NMOS latch's drains to the
-top edge (see "Pins"), so their columns no longer cross the pair, as they did
-when every pin spanned the cell, over 16.7 % and 1.67 %; on gf180mcuD `vdd`'s
-columns took the room beside them, nearer the axis. The clock's and `vdd`'s pins
-span the cell. The parameters offered the pair kept clear of them
+the pair asks for no unrelated conductors (decisions/routing.md, "The lowering
+keeps other nets' routing off the gates of a matched group that asks for no
+unrelated conductors ..."): between them on both PDKs, within the rule's 1 %
+(over 5.42 % of each one's gate area on sky130A before, and at the gaps stated
+before `auto`, 9.33 % and 2.5 %); the picture keeps no columns clear and refuses
+the pair kept clear, which it can't state on either PDK, as its text draws the
+columns within the pair's brackets. In the rows-engine layout, which the rest of
+this paragraph is about, other nets' columns run over its gates: on sky130A the
+clock's and `vdd`'s, over 12.5 % of each one's gate area (the clock's, an
+aggressor beside the inputs, over 1.04 %), and on gf180mcuD `vdd`'s, over 1.33
+%. The outputs' pins reach only from the NMOS latch's drains to the top edge
+(see "Pins"), so their columns no longer cross the pair, as they did when every
+pin spanned the cell, over 16.7 % and 1.67 %; on gf180mcuD `vdd`'s columns took
+the room beside them, nearer the axis. The clock's and `vdd`'s pins span the
+cell. The parameters offered the pair kept clear of them
 (`input_pair_columns: CLEAR`), which met the rule, but the cell was then over
 its area limit on sky130A, and 20 % larger on gf180mcuD for a decision 0.9 %
 sooner, so the parameter files didn't choose it. `vdd`'s pin reaching only the
@@ -2676,12 +2675,12 @@ to centre.
     and the symmetry test's tolerance, the same for every capacitance, whatever
     swings across it, which ranks this difference below those of the outputs'
     static capacitances to vdd and vss. *Classification:* engine-bug:
-    decisions/authored_routing.md rejected crossing on eight tracks in a
-    common-centroid order, which would cancel what is below and above the
-    crossing to first order, because "what remains is already well within the
-    tolerance"; what remains is what costs here, as the net beside it is the
-    clock. A tolerance that weighs a coupling by how far the other net swings
-    would have shown it in any block.
+    decisions/routing.md rejected crossing on eight tracks in a common-centroid
+    order, which would cancel what is below and above the crossing to first
+    order, because "what remains is already well within the tolerance"; what
+    remains is what costs here, as the net beside it is the clock. A tolerance
+    that weighs a coupling by how far the other net swings would have shown it
+    in any block.
 11. **Nets that cross the axis cross on four tracks.** The outputs' crossing is
     four `m2` tracks across the middle of the cell, above the supply's tap row
     (1). Cut out of the layout with their vias, they are 0.59 fF of each
@@ -2703,10 +2702,9 @@ to centre.
     which crossing is faster depends on the clock's couplings, 29 ps in favour
     of two tracks as extracted and 10 ps in favour of four with the couplings
     equal. *Decision:* nets that cross the axis cross on four `m2` tracks (see
-    "Nets that cross the axis" in decisions/authored_routing.md).
-    *Classification:* trade-off: symmetry against capacitance; here, about 2 %
-    of the worst decision on sky130A for crossings that the symmetry test
-    passes.
+    "Nets that cross the axis" in decisions/routing.md). *Classification:*
+    trade-off: symmetry against capacitance; here, about 2 % of the worst
+    decision on sky130A for crossings that the symmetry test passes.
 12. **Columns go to the median of their terminals, in whole pitches.** On
     sky130A the columns are at x = 0 (`clk`), ±0.675 µm (the outputs' pins),
     ±1.305 µm (the outputs' other columns), ±2.32 µm (the inputs), ±3.345 µm

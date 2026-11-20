@@ -11,7 +11,7 @@ package(default_testonly = True)
 
 # Why its narrow transistor's source and drain keep one cut each, which its
 # diagram states (`single_cuts(["d", "s"])`) without a reason, as a block's
-# BUILD gives it (decisions/authored_routing.md, "A stick diagram states
+# BUILD gives it (decisions/routing.md, "A stick diagram states
 # cuts in the forms of today's statements, ..."), and its sign-off table
 # gives it from here.
 _NARROW = "the narrow transistor's source and drain hold one contact each"

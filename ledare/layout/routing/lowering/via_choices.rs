@@ -1,5 +1,5 @@
 //! An open choice, the vias' rooms, before the solve
-//! (decisions/authored_routing.md, "The lowering makes room for a second
+//! (decisions/routing.md, "The lowering makes room for a second
 //! cut at every via that would make a ..."): the vias whose cut a
 //! connection has alone (`room_targets`), their groups (`mirror_groups`,
 //! `coupled_groups`; "A via's group follows from the IR by a fixed rule,
@@ -571,7 +571,7 @@ pub fn stated_vias(
 /// The vias of `graph` that the block's statements of no end pads name
 /// (`no_end_pads`'s `at`), whose rooms of end pads the lowering doesn't
 /// keep and whose cuts G13 doesn't pad (`end_pad_vias`;
-/// decisions/authored_routing.md, "The lowering keeps the room of the end
+/// decisions/routing.md, "The lowering keeps the room of the end
 /// pad ..."). A LayoutError for a name of `graph`'s that isn't a via; for
 /// a via whose mirror image, by the correspondences of `graph`, the
 /// statements don't name too; and for a mirror group of a named via whose

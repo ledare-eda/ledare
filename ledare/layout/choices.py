@@ -137,7 +137,7 @@ class FrameGapTaken:
 class Choices:
     """Each open choice's value as a request drew it, by the graph's and
     the rows' names (results.rs's `Choices`; proposals/lowering.md, step 6),
-    for a client to pin by the statement that routing.md gives for its kind
+    for a client to pin by the statement that lowering.md gives for its kind
     ("The lowering's choices and their statements"): the rooms of the vias'
     cuts that drew a via, in the order of the single-cut pass's choices; the
     orders that the solve stated or chose of those that the graph leaves

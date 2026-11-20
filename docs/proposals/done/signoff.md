@@ -554,8 +554,8 @@ ledare_block(
   is a gap in them, which the entry names and framework_feedback.md records.
   With the lower-level APIs, the author's geometry can be the cause: authored
   routing models clearance conservatively and is "not a complete DRC engine"
-  (routing.md). An antenna is often the block's: its wiring makes it, and Ledare
-  draws no diode to protect it.
+  (lowering.md). An antenna is often the block's: its wiring makes it, and
+  Ledare draws no diode to protect it.
 - **LVS and the invariants take no entries.** A layout that doesn't match its
   schematic is Ledare's error whatever API drew it, a gap in what `finish` or a
   check before LVS catches, closed there (verification.md, "A generated layout
@@ -1280,8 +1280,8 @@ decisions/verification.md, "The matched cuts hold each matched device's contacts
 figure on every side, ..."). Its Vn.3iii and Vn.4iii, the same of a via, held no
 cut there with 8c, as the straps over a contact are Metal1; since !317 they hold
 every via1 on the Metal1 that joins a matched device's contacts, which the
-lowering draws at 0.12 µm (decisions/authored_routing.md, "A matched device's
-first vias, ..."). Step 8 gives what each cost.
+lowering draws at 0.12 µm (decisions/routing.md, "A matched device's first vias,
+..."). Step 8 gives what each cost.
 
 ## What the PDKs don't publish enough to check
 
@@ -2319,24 +2319,24 @@ which they're built, below the list.
    over the narrow reading, the via1s on the straps and heads alone
    (decisions/verification.md); the lowering draws those vias' pads, and the
    cuts that it fills there, by the figure, finding them in its graph before it
-   solves (decisions/authored_routing.md, "A matched device's first vias, ...");
-   the rows keep room for their pads beside a matched strap and at a mirrored
-   row's axis, draw a matched resistor's head for two of them and a tap row's
-   rail on a matched net 0.50 µm tall (decisions/rows.md); and the redundant
-   cuts read the room for a second cut beside a matched device's cut at the
-   figure, so that the 7 single cuts beside a track's end that the figure leaves
-   no room to double, of the current DAC's `b`, the folded cascode's `bp`,
-   `ibias`, `inn` and `inp` and the preamplifier's `inn` and `inp`, pass its
-   rule, room within the drawn conductors; the queued redundant vias' stricter
-   reading, every connection at least two cuts with a net's opt-out, is where
-   they would be found (decisions/verification.md). Measured first, on the
-   layouts of !310, every one of the 616 via1s of 13 layouts that stand within
-   0.12 µm of a matched device's contact fell short, at worst none of Metal1
-   past a side, a cut flush with a strap's or a head's edge, and 10 nm of
-   Metal2, a track's or a pad's side; the narrow reading held 634 on its own
-   layouts, and left 410 that the broad reading holds short, which its check
-   passed. Held so, every gf180mcuD layout draws, and its checks hold 1,188
-   first via1s in 29 layouts and variants, 23 of which hold any, none short:
+   solves (decisions/routing.md, "A matched device's first vias, ..."); the rows
+   keep room for their pads beside a matched strap and at a mirrored row's axis,
+   draw a matched resistor's head for two of them and a tap row's rail on a
+   matched net 0.50 µm tall (decisions/rows.md); and the redundant cuts read the
+   room for a second cut beside a matched device's cut at the figure, so that
+   the 7 single cuts beside a track's end that the figure leaves no room to
+   double, of the current DAC's `b`, the folded cascode's `bp`, `ibias`, `inn`
+   and `inp` and the preamplifier's `inn` and `inp`, pass its rule, room within
+   the drawn conductors; the queued redundant vias' stricter reading, every
+   connection at least two cuts with a net's opt-out, is where they would be
+   found (decisions/verification.md). Measured first, on the layouts of !310,
+   every one of the 616 via1s of 13 layouts that stand within 0.12 µm of a
+   matched device's contact fell short, at worst none of Metal1 past a side, a
+   cut flush with a strap's or a head's edge, and 10 nm of Metal2, a track's or
+   a pad's side; the narrow reading held 634 on its own layouts, and left 410
+   that the broad reading holds short, which its check passed. Held so, every
+   gf180mcuD layout draws, and its checks hold 1,188 first via1s in 29 layouts
+   and variants, 23 of which hold any, none short:
 
    | Layout, gf180mcuD | Area, µm² | Change |
    | -- | -- | -- |
@@ -2369,18 +2369,17 @@ which they're built, below the list.
    cascode's `vss` first vias, on the tracks from its sinks' straps, kept two
    cuts each at the figure once a matched via's array may reach past its wire by
    the figure, where with one MB1's and MB2's drops had come 293 µV apart, past
-   the symmetry test's 257 µV (decisions/authored_routing.md). The Miller OTA's
-   rails on matched nets are 1.02 µm tall where it states 0.9 µm, so that its
-   rail vias keep the two rows of cuts that its current needs
-   (decisions/rows.md). The divider's authored construction lands on heads that
-   `Layout.resistors` draws wide enough for two first vias. The double tail
-   draws at main's placement. Of the size variants, the StrongARM's and its four
-   tracks' `reset fingers+1` and `reset fingers*2` on gf180mcuD, which draw on
-   main, no longer draw, four regressions, 5 nm short: the rows' room widened
-   their PMOS row past the column that the pair's `M10` drain holds. *Rejected,*
-   measured: the narrow reading, above; the landings from a matched strap or
-   head held, the routing's Metal1 and the rails not, which left 60 vias on tap
-   rails short.
+   the symmetry test's 257 µV (decisions/routing.md). The Miller OTA's rails on
+   matched nets are 1.02 µm tall where it states 0.9 µm, so that its rail vias
+   keep the two rows of cuts that its current needs (decisions/rows.md). The
+   divider's authored construction lands on heads that `Layout.resistors` draws
+   wide enough for two first vias. The double tail draws at main's placement. Of
+   the size variants, the StrongARM's and its four tracks' `reset fingers+1` and
+   `reset fingers*2` on gf180mcuD, which draw on main, no longer draw, four
+   regressions, 5 nm short: the rows' room widened their PMOS row past the
+   column that the pair's `M10` drain holds. *Rejected,* measured: the narrow
+   reading, above; the landings from a matched strap or head held, the routing's
+   Metal1 and the rails not, which left 60 vias on tap rails short.
 
 9. **The sweep's columns**, `signoff` and `volts`, and what a `schematic_only`
    sweep checks (decision 8). **Built** (!307):
@@ -2685,7 +2684,7 @@ user saw step 8b's probe of the guidelines, 18 the same day, on !301's review,
     whose the violation is: with the rows and the pictures, a gap in Ledare's
     rules, which framework_feedback.md records; with the lower-level APIs, the
     author's geometry can be the cause, as authored routing is "not a complete
-    DRC engine" (routing.md), and an antenna is the wiring's. LVS takes no
+    DRC engine" (lowering.md), and an antenna is the wiring's. LVS takes no
     entries: a mismatch is Ledare's error whatever drew the layout, which
     `finish` or a check before LVS should catch (verification.md, "A generated
     layout that fails LVS fails the build"). *Rejected:* no entries for DRC, as

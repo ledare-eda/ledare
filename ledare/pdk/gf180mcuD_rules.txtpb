@@ -186,7 +186,7 @@ rules {
       answer: "Has: groups and resistance-critical nets\' devices, every via1 on the Metal1 that joins their contacts (!317; G9). Other via1s: No, as CO.6iii\'s other nets. Via2 to Via4 on a matched device\'s nets: No, by decision: measured, their figure no longer drew 7 of 30 gf180mcuD layouts and grew the double tail by 15.6 %, for cuts that carry a device\'s current through many in parallel (decisions/verification.md, \"A matched device\'s vias above its first via1s keep ...\")"
     }
     technique {
-      answer: "Has: the lowering draws those via1s\' pads at 0.12 µm (decisions/authored_routing.md, \"A matched device\'s first vias, ...\"). Others: as the intent"
+      answer: "Has: the lowering draws those via1s\' pads at 0.12 µm (decisions/routing.md, \"A matched device\'s first vias, ...\"). Others: as the intent"
     }
     check {
       answer: "Has: `matched_cuts`, on those via1s; every via, by the package guideline deck, which checks this entry in full"

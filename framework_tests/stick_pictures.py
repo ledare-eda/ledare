@@ -47,7 +47,7 @@ written once with its count, " ×k". The lines are:
   its net, layer and its run's place. A spacing's, width's or same
   metal's name and label, and every statement's reason, are left out:
   they bind nothing that the lowering draws, and a diagram's single cuts
-  take their reason from its block's BUILD (decisions/authored_routing.md,
+  take their reason from its block's BUILD (decisions/routing.md,
   "A stick diagram states cuts in the forms of today's statements, ...");
 - the edges that the cell abuts at (`Placed.abutting`), and its pins'
   places on them (`Placed.pin_positions`);
@@ -83,7 +83,7 @@ layout's (`Ordered`) in the request, and the columns held within their bands' en
 draws, and its expansion states an order of each pair that it places,
 where a diagram writes only the orders that the design needs, and the
 lowering completes the rest; a diagram's orders narrow the lowering's
-choices and never keep a layout legal (decisions/authored_routing.md, "A
+choices and never keep a layout legal (decisions/routing.md, "A
 diagram's orders narrow the lowering's choices and never keep a layout
 legal, ..."; proposals/stick_blocks.md, Decided, 2). So the two sets of
 orders differ by design, and what of them matters, that the cell is legal

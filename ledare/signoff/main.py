@@ -384,7 +384,7 @@ def excepted_end_pads(tech: Tech, part: Cell) -> Iterator[tuple[Shape, str, str]
     by the cut's net and the metal, and, where the statement names the
     routing's vias (`at`), the cuts that those vias drew alone, as the cell
     records them (`Cell.named_cuts`), as single cuts' are
-    (decisions/authored_routing.md, "The lowering keeps the room of the
+    (decisions/routing.md, "The lowering keeps the room of the
     end pad ...")."""
     named_vias = {
         (named.cut.layer, named.cut.rect): named.via for named in part.named_cuts

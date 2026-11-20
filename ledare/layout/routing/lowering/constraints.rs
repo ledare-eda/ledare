@@ -5,7 +5,7 @@
 //! metric solves of them all (the crate `metric`), with the work that
 //! settling a choice carries on to the next metric, against one budget, and
 //! what each kind of their calls spent, which a failure at a limit names
-//! (decisions/authored_routing.md, "Budget the metric solve's work in
+//! (decisions/routing.md, "Budget the metric solve's work in
 //! CP-SAT's deterministic time and its conflicts, ..."). Its edges and rows
 //! keep the order in which they were added, which each metric that it
 //! builds takes, so that the same relations give the same model
@@ -15,7 +15,7 @@
 //! each difference, bound and coefficient in the 64 bits of the solve,
 //! refusing one past them where it would hold it, before anything holds or
 //! drops it, in its own words (`Error::Refused`): a value derived from the
-//! request that the lowering doesn't take (decisions/authored_routing.md,
+//! request that the lowering doesn't take (decisions/routing.md,
 //! "The lowering's requests and its results ... are messages ..."). A row
 //! of the solve that the lowering makes elsewhere is made by [`row`], which
 //! refuses it alike. What it gives back, a path's length, a bound, a
@@ -1272,7 +1272,7 @@ impl<S: Solver + Clone> Constraints<S> {
     /// metric's ties, each as low as it can be in turn, would give, found
     /// without its box. A variable that the differences don't anchor is
     /// `Unanchored` whatever the objective, as a run's end at a port alone
-    /// that nothing places (decisions/authored_routing.md, "A run may end
+    /// that nothing places (decisions/routing.md, "A run may end
     /// at a port alone where the picture places its end").
     pub fn solve(&mut self) -> Result<Vec<(String, i128)>, Error> {
         self.check_differences()?;
@@ -1396,7 +1396,7 @@ impl<S: Solver + Clone> Constraints<S> {
     /// `least_holding`), exact; without an objective, the longest paths
     /// from the origin (`from_variable`). The least point is the same in
     /// whatever order a tie-break minimizes the variables, the graph's
-    /// (decisions/authored_routing.md, "The metric solve breaks its ties in
+    /// (decisions/routing.md, "The metric solve breaks its ties in
     /// the graph's order") among them, as the points at the least are a
     /// system of differences. An objective that has no least, its
     /// variables bounded below as they are, is a fault of the lowering's:

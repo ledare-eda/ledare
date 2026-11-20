@@ -1,5 +1,5 @@
 //! The passes of a lowering, run by the program's entries
-//! (decisions/authored_routing.md, "The lowering is a pure function from
+//! (decisions/routing.md, "The lowering is a pure function from
 //! data to data, ..."). A first request (`first`), a drawing request
 //! (`drawing`), a failed lowering's room (`room_of`) and the room that a
 //! request needs (`needed_room`) each run their preamble, the checks of the
@@ -180,7 +180,7 @@ fn failed(error: assembly::Error, pass: Pass) -> Stopped {
 /// fault, a work limit, the rules' or a cell's, and geometry that the
 /// build leaves undetermined, unanchored or decided by the box, none of
 /// which more room cures, and past which a room would say nothing of it
-/// (decisions/authored_routing.md, "A room's search and its builds go on
+/// (decisions/routing.md, "A room's search and its builds go on
 /// only past a conflict of the constraints, ...").
 fn room_failed(error: assembly::Error) -> Result<(), Stopped> {
     match error {
@@ -1145,7 +1145,7 @@ fn crossings_failed(error: assembly::Error) -> Result<Option<BTreeSet<Crossing>>
 /// request's does (`choices_of`): it solves, and its realization reads its
 /// points, so that without the completion it could stand them elsewhere and
 /// meet a failure that the first request never meets, which would end the
-/// entry with no fault of the request's (decisions/authored_routing.md, "A
+/// entry with no fault of the request's (decisions/routing.md, "A
 /// room's search and its builds go on only past a conflict of the
 /// constraints, ...").
 #[allow(clippy::too_many_arguments)]

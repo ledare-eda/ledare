@@ -64,7 +64,7 @@ or a choice's binary that it numbers without its option's number; and an
 unanchored's points that aren't what its names give (`metric.point_of`).
 
 A failure holds the fields of those that the lowering holds as records
-(decisions/authored_routing.md, "A lowering's failure holds as records
+(decisions/routing.md, "A lowering's failure holds as records
 ..."), and of the others their text and kind: a refusal of the request
 (LayoutError), geometry left undetermined (UnspecifiedGeometry) or a fault
 (`metric.Fault`), and a cell's or the PDK descriptor's error of the
@@ -1972,7 +1972,7 @@ def _constraint_unheld(error: ConstraintError) -> str:
     keep-off's choices explain may hold one (keep_off.rs's `Rounds::explained`),
     or a crossing whose band passes them (`band_unheld`); "" where each
     fits. A value derived from the request that the lowering doesn't take
-    (decisions/authored_routing.md, "The lowering's requests and its results
+    (decisions/routing.md, "The lowering's requests and its results
     ... are messages ..."), refused where the message would take it, so
     that a caller that catches the error and reads only its crossings, as
     a room's search does, reads them as before."""

@@ -1,5 +1,5 @@
 //! The lowering's requests and its results from their messages, as the
-//! program reads them (decisions/authored_routing.md, "The lowering's
+//! program reads them (decisions/routing.md, "The lowering's
 //! requests and its results, ... are messages ..."): `request_of_message`,
 //! `drawing_of_message`, `decision_of_message`, `room_request_of_message`,
 //! `conflict_of_message`, `room_of_message`, `drawn_of_message` and

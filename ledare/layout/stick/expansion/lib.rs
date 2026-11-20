@@ -3,7 +3,7 @@
 //! [`Variant`](stick_frontend::Variant)), compiles into
 //! (proposals/stick_blocks.md, "Scope"). The front end reads, evaluates and
 //! checks a diagram; the expansion depends on it, never the reverse
-//! (decisions/authored_routing.md, "Stick's expansion depends on its front
+//! (decisions/routing.md, "Stick's expansion depends on its front
 //! end, never the reverse, ...").
 //!
 //! - [`declarations`] writes the rows' declarations of a variant, the message

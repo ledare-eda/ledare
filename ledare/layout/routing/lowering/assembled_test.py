@@ -4,7 +4,7 @@ accesses' bounds, and of an access from no pin of the routing, as the
 program's result (`lowered.result_of`). Each request is the hand-written
 drawing request's first (testdata/drawing.txtpb), without its order,
 edited. The assembly's refusals of the values that it gives the rules in 64
-bits (decisions/authored_routing.md, "The lowering's requests and its
+bits (decisions/routing.md, "The lowering's requests and its
 results ... are messages ..."), a via's regions and a rail window's middle,
 are held by the crate `graph_footprints`' tests (graph_footprints_tests.rs)."""
 

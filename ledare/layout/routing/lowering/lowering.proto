@@ -524,7 +524,7 @@ message Drawn {
   // names.
   Choices choices = 20;
   // The rooms of the end pads that it kept, each with its via, which it
-  // draws none of (decisions/authored_routing.md, "The lowering keeps the
+  // draws none of (decisions/routing.md, "The lowering keeps the
   // room of the end pad ...").
   repeated Owned end_rooms = 21;
 }
@@ -567,7 +567,7 @@ message CutKept {
 }
 
 // The lowering's objective's levels at what a request drew, each as
-// decisions/authored_routing.md defines it ("The lowering's objective is
+// decisions/routing.md defines it ("The lowering's objective is
 // lexicographic: ..."), evaluated at the drawing, not taken from a solve's
 // optima: the connections that the vias' rooms make by one cut, but those
 // that statements of single cuts name; the cuts of rooms of two that stand
@@ -590,7 +590,7 @@ message Objective {
 
 // The value of each open choice that a request drew, keyed by the graph's
 // and the rows' names of what it is about (proposals/lowering.md, step 6),
-// for a client to pin by the statement that routing.md gives for its kind
+// for a client to pin by the statement that lowering.md gives for its kind
 // ("The lowering's choices and their statements"): each choice of vias'
 // rooms that draws a via, in the single-cut pass's order of its choices,
 // each via in the room that drew it; each order that the
@@ -728,7 +728,7 @@ message Work {
 // messages.py raises it again with the same words (failures.py renders them,
 // and a conflict's and a room's own `describe`): the failures that the
 // lowering holds as records, and those that stay text by their kind
-// (decisions/authored_routing.md, "A lowering's failure holds as records
+// (decisions/routing.md, "A lowering's failure holds as records
 // ...").
 message Failure {
   oneof failure {
@@ -904,7 +904,7 @@ message Lack {
 // out (metric.py's `OutOfBudget`), as records, whose words failures.py renders
 // (`work_limit`): the pass whose metric met it, what met which limit, at its
 // value, what the metric's calls of CP-SAT had spent (the crate `work`'s
-// `Limited`; decisions/authored_routing.md, "Budget the metric solve's work in
+// `Limited`; decisions/routing.md, "Budget the metric solve's work in
 // CP-SAT's deterministic time and its conflicts, ...") and what the pass left
 // open where its solve or its proof met it.
 message WorkLimit {
@@ -1109,7 +1109,7 @@ message Result {
 }
 
 // The limits that a request's solves were held to (the crate `metric`'s
-// `Limits`; decisions/authored_routing.md, "Budget the metric solve's work in
+// `Limits`; decisions/routing.md, "Budget the metric solve's work in
 // CP-SAT's deterministic time and its conflicts, ..."): the deterministic
 // time, in CP-SAT's units, and the conflicts that one solve may take, and the
 // deterministic time that a metric's solves may take in all. A build's are 10,

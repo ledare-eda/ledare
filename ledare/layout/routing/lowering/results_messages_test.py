@@ -1242,7 +1242,7 @@ def _written_before(name: str) -> str:
 
 # The options that `int()` reads but the lowering never writes, which the
 # way back refuses though their text is written, by decision
-# (decisions/authored_routing.md, "The lowering's requests and its results
+# (decisions/routing.md, "The lowering's requests and its results
 # ... are messages ...").
 _UNWRITTEN = ("$choice.v.+1", "$choice.v. 1", "$choice.v.1_0", "$choice.v.\u0661")
 

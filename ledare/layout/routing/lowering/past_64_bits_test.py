@@ -1,5 +1,5 @@
 """Tests the lowering's refusals of requests whose values pass a 64-bit
-type where the program takes them (decisions/authored_routing.md, "The
+type where the program takes them (decisions/routing.md, "The
 lowering's requests and its results ... are messages ..."), each a request
 that the program `lower` refuses as the request's (`lowered.result_of`): two
 orders of fixed objects at either end of 64 bits that a review found, one
@@ -220,7 +220,7 @@ class FillsAndProofTest(unittest.TestCase):
         # within 64 bits, and 1000 nm longer, past them, which the proof
         # takes exactly (proofs.rs's `unfilled`) as far as the decks' 32 bits,
         # which a first request refuses in the pass that draws. The room that
-        # it needs proves nothing (decisions/authored_routing.md, "A
+        # it needs proves nothing (decisions/routing.md, "A
         # clearance proof is sought only where ..."), so it never meets the
         # decks' 32 bits, which only a proof holds a drawing to, and the
         # request, with no native rows, needs no room.

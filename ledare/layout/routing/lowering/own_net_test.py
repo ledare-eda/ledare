@@ -1,5 +1,5 @@
 """The separation proof between a routed shape and a shape drawn before the
-routing of its own net (decisions/authored_routing.md, "The lowering fills
+routing of its own net (decisions/routing.md, "The lowering fills
 the gap between two shapes of one net ..."), through a layout: a fill
 beside a native piece carries its joints no further than the shapes that it
 joins, so the proof lacks what stands beyond them. The joints, the proof's

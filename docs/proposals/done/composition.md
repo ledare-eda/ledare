@@ -45,30 +45,30 @@ The names are the implementation's to settle: `frame` would clash with
 `ledare/layout/frames.py`, the rows engine's check of its compositions, until
 step 9 deleted it, as `capacitor` did with the rows engine's passive, so step 4
 named a capacitor's row `capacitors`, as `resistors` names a row of resistors
-(one capacitor a row, its `contacts` stated, decisions/authored_routing.md, "A
-row of a capacitor is drawn as `Layout.capacitor` draws one, ..."). Step 5 kept
-`frame` and `place_frames`: unlike `capacitor`, no name that `layout.py` exports
+(one capacitor a row, its `contacts` stated, decisions/routing.md, "A row of a
+capacitor is drawn as `Layout.capacitor` draws one, ..."). Step 5 kept `frame`
+and `place_frames`: unlike `capacitor`, no name that `layout.py` exports
 clashes, and the rows engine's frames were the same idea, which step 9 deleted
-(decisions/authored_routing.md, "Frames of rows stand side by side, ...").
-`align` has no default. `place_rows(*rows)` stays, the placement of one frame.
-Row names are unique across the frames, as the picture names its rows by them.
+(decisions/routing.md, "Frames of rows stand side by side, ..."). `align` has no
+default. `place_rows(*rows)` stays, the placement of one frame. Row names are
+unique across the frames, as the picture names its rows by them.
 
 A **passive row** is drawn by `passives.resistors` or `passives.capacitor`, as
 `Layout.resistors` and `Layout.capacitor` draw them: matched resistors side by
 side where their markers merge, with their substrate tap below them, whose rail
 is their body terminal, or one capacitor. A resistor row's terminals' `m1` is
 grown to hold a via's pad either way, as a tap's rail does, which the heads' own
-doesn't (decisions/authored_routing.md, "A row of resistors' terminals hold a
-via's pad either way"). Native placement centres it on the frame's axis; a
-mirrored resistor row (`R1 | R2`) is one drawing whose halves are mirror images
-about the axis, each resistor turned so that the nets at mirrored terminals are
-mirror images, which `_check_pairs` checks against the schematic's `Symmetric`
-and `Mirrored` pairs as it checks a transistor row's. Outside wells, as an NMOS
-row is, a resistor row ends a well's run, and the rows' rules about wells and
-taps see it so. It stacks among the frame's rows by the rules between their
-shapes and the drawing's own clearance, its gaps `auto` like any other; its
-terminals are the frame's pins, its bound an object with its own layers, as a
-row's are (`NativeRows`).
+doesn't (decisions/routing.md, "A row of resistors' terminals hold a via's pad
+either way"). Native placement centres it on the frame's axis; a mirrored
+resistor row (`R1 | R2`) is one drawing whose halves are mirror images about the
+axis, each resistor turned so that the nets at mirrored terminals are mirror
+images, which `_check_pairs` checks against the schematic's `Symmetric` and
+`Mirrored` pairs as it checks a transistor row's. Outside wells, as an NMOS row
+is, a resistor row ends a well's run, and the rows' rules about wells and taps
+see it so. It stacks among the frame's rows by the rules between their shapes
+and the drawing's own clearance, its gaps `auto` like any other; its terminals
+are the frame's pins, its bound an object with its own layers, as a row's are
+(`NativeRows`).
 
 *Why:* the passives must move with the rows when a lowering places the rows
 again (gap 19); `Layout._widened` refuses to place the rows again once anything
@@ -109,10 +109,10 @@ where the routing first fits needn't be the least at which it would.
 
 *Why:* what stands in a gap, the columns that join the frames, is drawn, and the
 room that it needs is the lowering's to find, as a channel's tracks between rows
-are (decisions/authored_routing.md, "A gap between native rows is pinned, or at
-least a value, ..."). The Miller OTA's `stage_gap`, 5 µm for the input pair's
-well edge, is `at_least(5000)`, a least that something other than the routing
-sets. *Rejected:* corridor lanes that placement reserves, as the rows engine's
+are (decisions/routing.md, "A gap between native rows is pinned, or at least a
+value, ..."). The Miller OTA's `stage_gap`, 5 µm for the input pair's well edge,
+is `at_least(5000)`, a least that something other than the routing sets.
+*Rejected:* corridor lanes that placement reserves, as the rows engine's
 `Corridor` does (it counts lanes before the routing and sizes them by a rule of
 its own, where the picture states what stands in the gap); gaps as numbers by
 default (an author would find by trial what the lowering derives); a vertical
@@ -557,8 +557,8 @@ otherwise:
   pinned, and `_widened`, as `draw`'s and `lower`'s loops call it, placing the
   frames again with the room's gaps between them as least values. Tying the
   aligned rows waits for a layout of frames that states a side edge's pin
-  (decisions/authored_routing.md, "A lowering that can't hold on native rows
-  says what room between them it needs").
+  (decisions/routing.md, "A lowering that can't hold on native rows says what
+  room between them it needs").
 - an object's own space: a passive row's bound keeps other metal of its plate's
   layer its drawing's clearance (a capacitor's `space_nm`), which isn't a rule
   between layers, as `spacing.obstacles_of` gives `side_by_side`. Built in step
@@ -599,14 +599,14 @@ Each step keeps every golden it doesn't mean to change, and runs
 entry, as AGENTS.md says.
 
 1. **Resistor rows in one frame**: placement, the passive labels, `Layout` and
-   the docs. It extends decisions/authored_routing.md, "Expose native rows
-   before authored routing, with explicit spacing" (`place_rows` takes rows and
-   taps). *Evidence:* Ledare's fixtures in `ledare` (a resistor pair above
-   transistor rows, a resistor chain), with DRC and LVS on both PDKs; no golden
-   changes. **Built** (!209): `resistors(...)` rows in `place_rows`, the
-   fixtures in `ledare/layout/routing/pictures/resistor_cases.py` (those two,
-   and a turned pair of two strips each between a PMOS and an NMOS row), checked
-   by `:resistors_check_test_<pdk>`.
+   the docs. It extends decisions/routing.md, "Expose native rows before
+   authored routing, with explicit spacing" (`place_rows` takes rows and taps).
+   *Evidence:* Ledare's fixtures in `ledare` (a resistor pair above transistor
+   rows, a resistor chain), with DRC and LVS on both PDKs; no golden changes.
+   **Built** (!209): `resistors(...)` rows in `place_rows`, the fixtures in
+   `ledare/layout/routing/pictures/resistor_cases.py` (those two, and a turned
+   pair of two strips each between a PMOS and an NMOS row), checked by
+   `:resistors_check_test_<pdk>`.
 2. **The resistor-load preamplifier's picture** (sky130A). *Evidence:* its
    golden and render, DRC, LVS, the symmetry and matching tests, and its spec
    after layout, the README's table measured again; its `known_mismatches`
@@ -641,14 +641,14 @@ entry, as AGENTS.md says.
 5. **Frames side by side, the gaps between them pinned**, and the lowering's
    error giving the room between frames too. It changes decisions.md, "Routing
    is authored on placed terminals, ..." (every row's x is kept within its
-   frame, which moves), and decisions/authored_routing.md's "A gap between
-   native rows is pinned, or at least a value, ..." (a flat-stack contract), "A
-   lowering that can't hold on native rows says what room between them it needs"
-   (the bottom row kept; with top alignment, the top rows) and "A picture's
-   elements are named after its own names for columns and lines" (the positional
-   margin); and pictures.md's rail rule. *Evidence:* fixtures of two stacks and
-   a passive frame, with DRC and LVS on both PDKs; every one-frame golden
-   unchanged. **Built** (!217): `frame("core", *rows, gaps=...)` and
+   frame, which moves), and decisions/routing.md's "A gap between native rows is
+   pinned, or at least a value, ..." (a flat-stack contract), "A lowering that
+   can't hold on native rows says what room between them it needs" (the bottom
+   row kept; with top alignment, the top rows) and "A picture's elements are
+   named after its own names for columns and lines" (the positional margin); and
+   pictures.md's rail rule. *Evidence:* fixtures of two stacks and a passive
+   frame, with DRC and LVS on both PDKs; every one-frame golden unchanged.
+   **Built** (!217): `frame("core", *rows, gaps=...)` and
    `Layout.place_frames(*frames, gaps=[...], align="top")`, `align` stated, each
    gap between frames pinned, `auto` and `at_least` refused there until step 6;
    the lowering's `$frame.<name>`, every row's x within its frame, and its room
@@ -660,9 +660,9 @@ entry, as AGENTS.md says.
    `ledare/layout/routing/pictures/frame_cases.py` (a two-stage amplifier's
    stages and compensation, a capacitor and a resistor, aligned at their tops,
    and at their bottoms with the resistor over the capacitor), a picture per
-   PDK, are checked by `:frames_check_test_<pdk>`;
-   decisions/authored_routing.md, "Frames of rows stand side by side, ..." and
-   "One picture draws frames side by side, ...".
+   PDK, are checked by `:frames_check_test_<pdk>`; decisions/routing.md, "Frames
+   of rows stand side by side, ..." and "One picture draws frames side by side,
+   ...".
 6. **The free gaps between frames** (`at_least`, `auto`), placed again by the
    rules at their new heights. It changes the gap entry above again. *Evidence:*
    the fixtures' gaps derived and pinned by their tests; every one-frame golden
@@ -684,10 +684,9 @@ entry, as AGENTS.md says.
    kept rather than tied, as no layout of frames states a side edge's pin; and
    `draw` refuses a matched group whose members stand in unequal shares on both
    sides of a gap between frames that the lowering may move, deriving it, or as
-   the rules set a pinned one again at new heights
-   (decisions/authored_routing.md, "A gap between native rows is pinned, ..."
-   and "A group in several rows across a derived gap is declared symmetric top
-   to bottom").
+   the rules set a pinned one again at new heights (decisions/routing.md, "A gap
+   between native rows is pinned, ..." and "A group in several rows across a
+   derived gap is declared symmetric top to bottom").
 7. **The Miller OTA's pictures**, one per PDK as above, with the fields of the
    alternatives that decision 7 drops removed from its proto. *Evidence:*
    goldens, renders, DRC, LVS, the symmetry and matching tests and the whole
@@ -695,16 +694,16 @@ entry, as AGENTS.md says.
    overlap check (`sky130_passive_sweep`, `sky130_overlap_sensitivity`); README
    tables measured again. **Built** (!229): its README gives the evidence. A
    symmetry declaration on a picture of frames holds one frame, which
-   `frame="core"` names (decisions/authored_routing.md, "On a picture of frames
-   side by side, a symmetry declaration holds one frame, ..."), which
-   frame_cases.py's PAIRS, two pairs side by side each mirrored about its own
-   axis, checks on both PDKs. The pictures depart from section 3's where it says
-   ("**Built**" there). The proto drops `second_stage`, `source_rows`,
-   `driver_rows`, `source_bottom_tap`, `frame_alignment`, `pair_columns` and
-   `load_columns`, and `compensation_extra_gap` for `compensation_gap`, the
-   least gap between the compensation and the rows beside it; the composition
-   sweeps go, and `miller_ota_routing_test` keeps the rows engine's composed
-   plan as its own, until step 9.
+   `frame="core"` names (decisions/routing.md, "On a picture of frames side by
+   side, a symmetry declaration holds one frame, ..."), which frame_cases.py's
+   PAIRS, two pairs side by side each mirrored about its own axis, checks on
+   both PDKs. The pictures depart from section 3's where it says ("**Built**"
+   there). The proto drops `second_stage`, `source_rows`, `driver_rows`,
+   `source_bottom_tap`, `frame_alignment`, `pair_columns` and `load_columns`,
+   and `compensation_extra_gap` for `compensation_gap`, the least gap between
+   the compensation and the rows beside it; the composition sweeps go, and
+   `miller_ota_routing_test` keeps the rows engine's composed plan as its own,
+   until step 9.
 8. **`current_dac`'s picture**, independent of the rest. *Evidence:* as 7.
    **Done** (!206): its README gives the evidence.
 9. **Deleting the rows engine's routing**: `//ledare/layout/rows:rows` and
@@ -744,7 +743,7 @@ entry, as AGENTS.md says.
    (`routing/pictures/dummy_cases.py`; decisions/rows.md, "A matrix of rows is
    checked with each PDK's signoff DRC, unrouted, ..."). decisions/rows.md keeps
    the placement's entries; "Nets that cross the axis cross on four `m2` tracks,
-   ..." moved to decisions/authored_routing.md, as pictures draw that crossing.
+   ..." moved to decisions/routing.md, as pictures draw that crossing.
    layout.md's pin sections are its "Pins".
 
 ## 6. Decisions

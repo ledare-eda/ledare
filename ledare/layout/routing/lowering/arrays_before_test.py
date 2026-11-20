@@ -1,5 +1,5 @@
 """The arrays' rule between the lowering's vias and the cuts drawn before
-the routing (decisions/authored_routing.md, "Where the lowering's cuts
+the routing (decisions/routing.md, "Where the lowering's cuts
 make a cluster ..."), on cuts of Ledare's own: a lowering beside an array
 drawn before, whose order with it keeps the gap, stands its via at the
 array's space, where it stood within the decks' reach under it. The
@@ -70,7 +70,7 @@ class LoweringTest(unittest.TestCase):
         layout = _layout()
         # The order keeps v's pads, not the room of their end pads, which an
         # object of its own net's metal would keep off too, from arr
-        # (decisions/authored_routing.md, "The lowering keeps the room of
+        # (decisions/routing.md, "The lowering keeps the room of
         # the end pad ...").
         layout.state(no_end_pads(why="the test's subject is the cuts' space"))
         for shape in ARRAY_CUTS:

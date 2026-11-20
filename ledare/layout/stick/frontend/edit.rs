@@ -14,7 +14,7 @@
 //! document passed, and leaves no point without an image that it paired. An
 //! edit of a track that has another track as its image under a symmetry
 //! statement is refused so, and the caller makes it with its image's edit as
-//! one sequence, which [`edit`] checks whole (decisions/authored_routing.md,
+//! one sequence, which [`edit`] checks whole (decisions/routing.md,
 //! "A track edit is one operation on the text, ...", and "A merge's wires
 //! stand in the order that its caller gives, ...").
 

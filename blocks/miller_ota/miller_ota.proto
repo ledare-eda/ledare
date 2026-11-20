@@ -70,7 +70,7 @@ message MillerOtaParameters {
 
   // Unset: the block draws from its stick diagram, which states its single
   // cuts, and its layout's actions refuse parameters that state any
-  // (decisions/authored_routing.md, "A stick diagram states cuts in the
+  // (decisions/routing.md, "A stick diagram states cuts in the
   // forms of today's statements, ...").
   repeated ledare.SingleCuts single_cuts = 25 [(ledare.variant) = true];
 }

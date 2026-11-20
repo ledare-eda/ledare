@@ -24,7 +24,7 @@
 //!   holds it there by a within (graph.proto's `Within`), its run's points,
 //!   its centre line, or its join's point at the band, within the object
 //!   that an order would name ([`Expander::within`]; stick_format.md, "Row
-//!   ends"; decisions/authored_routing.md, "A column
+//!   ends"; decisions/routing.md, "A column
 //!   written within a band's ends is held there by the IR's own relation,
 //!   ..."). Nor has a column that the band's rail is taken on to beyond its
 //!   end, against that band, as the rail's own metal joins it there.
@@ -395,7 +395,7 @@ impl<'a> Expander<'a> {
     /// Whether nodes `a` and `b` stand on the metal of one run or rail on
     /// `layer`: two columns' joins there, which its pieces already stand in
     /// order and whose pads its metal joins, so that an order on its layer
-    /// would keep them a space apart (decisions/authored_routing.md, "An
+    /// would keep them a space apart (decisions/routing.md, "An
     /// order may name the layers it separates, ...").
     fn joined_on(&self, a: &str, b: &str, layer: &str) -> bool {
         self.on_metal
@@ -775,7 +775,7 @@ impl<'a> Expander<'a> {
     /// would name (graph.proto's `Within`, at neither end): its run, a
     /// segment, or where it has none, its join at the band, a via or a
     /// junction, as [`column_within`] holds them (stick_format.md, "Row ends";
-    /// decisions/authored_routing.md, "A column written within a band's
+    /// decisions/routing.md, "A column written within a band's
     /// ends is held there by the IR's own relation, ..."). Named as a
     /// strap's landing at its rail's end is, its label and its item. A
     /// rail is never taken on to a column within its ends, which lands at

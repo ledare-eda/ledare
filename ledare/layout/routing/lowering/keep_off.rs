@@ -4,7 +4,7 @@
 //! for no unrelated conductors, `intent_groups`), and equal coverage
 //! places what crosses them so that each member's share under it is the
 //! same; each a generator of the solve's choices (`kept_off`) and a check
-//! of the drawing (`check_kept_off`), as decisions/authored_routing.md, "A
+//! of the drawing (`check_kept_off`), as decisions/routing.md, "A
 //! statement of the same metal over a matched group's gates, ...", "A
 //! statement of the same metal by equal coverage, ..." and "The lowering
 //! keeps other nets' routing off the gates of a matched group that ...",
@@ -15,7 +15,7 @@
 //! product of two spans makes, and what multiplies them, in `BigInt`; a
 //! value that the solve takes is refused past its 64 bits as the
 //! Constraints refuse one, in their words (`add_wide`, `kept_rows`), a
-//! restriction of the input (decisions/authored_routing.md, "The
+//! restriction of the input (decisions/routing.md, "The
 //! lowering's requests and its results, ... are messages ..."). Its
 //! iterations keep a stated order, never a hash's, as the order reaches
 //! the solve's rows and a refusal's words: its mappings are
@@ -348,7 +348,7 @@ impl<S: Solver + Clone> Keeping<'_, S> {
 /// it, where its rows would round a place and the areas at its ends, and
 /// could miss the best place or admit one that the drawing's check refuses
 /// after the solve. No layout that `finish` passes has a shape off the grid
-/// (decisions/authored_routing.md, "The lowering's requests and its
+/// (decisions/routing.md, "The lowering's requests and its
 /// results, ... are messages ...").
 fn on_grid<S: Solver + Clone>(
     constraints: &Constraints<S>,
@@ -536,7 +536,7 @@ pub fn kept_off<S: Solver + Clone>(
     // that the layout allows them over (`allow_unrelated_conductors`): the
     // routing of a net other than a member's terminals' is kept off its
     // gates, within MP.10's 1 % of its gate area (decisions/
-    // authored_routing.md, "The lowering keeps other nets' routing off the
+    // routing.md, "The lowering keeps other nets' routing off the
     // gates of a matched group that asks for no unrelated conductors ...").
     let (intent_groups, own) = intent_groups(request);
     let intents: BTreeSet<&str> = intent_groups.iter().map(|(n, _)| n.as_str()).collect();
@@ -809,7 +809,7 @@ fn stated_gates(
 /// The area that `parts`, each within a gate's channel, cover together,
 /// as the crate `geometry` measures it, in 128 bits; refused past them, in
 /// words that `what` begins, a value derived from the request that the
-/// lowering doesn't take (decisions/authored_routing.md, "The lowering's
+/// lowering doesn't take (decisions/routing.md, "The lowering's
 /// requests and its results, ... are messages ..."). The crate `geometry`
 /// gives none exactly where the area passes them.
 fn union_held(parts: &[Rect], what: &str) -> Result<BigInt, Error> {

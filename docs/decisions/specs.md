@@ -2239,11 +2239,11 @@ the text is the model's: `print(read(t))` is `t` for every canonical text `t`,
 and `read(print(m))` is `m` but for its places and its expressions' texts, whose
 trees are equal, which the printer's tests hold on the format's fixtures,
 Ledare's own files and models made at random from every field of the model, as
-its descriptors list them (print_tests.rs). Its layout is Stick's
-(authored_routing.md, "There is one canonical text, which `print` writes; ..."):
-lines of 100 characters; a call, list or dict on one line where it fits, else
-broken after its opening bracket, one element to a line with a trailing comma;
-`fixture`, `bench`, `spec` and `test` always broken, and the dicts of elements,
+its descriptors list them (print_tests.rs). Its layout is Stick's (routing.md,
+"There is one canonical text, which `print` writes; ..."): lines of 100
+characters; a call, list or dict on one line where it fits, else broken after
+its opening bracket, one element to a line with a trailing comma; `fixture`,
+`bench`, `spec` and `test` always broken, and the dicts of elements,
 measurements, DC states, activities and tests; keywords in their signature's
 order, `doc` last; strings as JSON writes them, on one line, but prose that a
 `"""` block writes exactly where it is long or holds paragraphs (below); a
@@ -2351,21 +2351,20 @@ canonical text is held to, a block changes only a file's length, measured on the
 canonical text, whose blocks indent each line, which can take a file that reads
 as written past it, refused where it is read; a block is one token of the
 lexer's, which nests and charges nothing over its lines. Stick's `why` does too
-([authored_routing.md, Stick diagrams](authored_routing.md#stick-diagrams)), so
-that the formats agree. The reason is that a long doc read on one line, as the
-low-offset OTA's gradient test's of 516 characters was, needs a reader's editor
-to scroll or wrap it, and its review's diff marks the whole of it for a word
-changed, where a block reads as a paragraph and a diff marks its lines.
-*Rejected:* every string on one line, as the format had (the reason); adjacent
-string literals, `("..." "...")`, as Python breaks a string (two literals of one
-value, whose split means nothing and its spaces at either end of each part a
-reader's guess, which the reader refuses as strings side by side, and a GUI's
-edit would split again); normalizing any prose string's whitespace in the model,
-as a block reads (lossy: a `"..."` string's exact whitespace, a file's or a
-GUI's, would change as it is read, and the formatter would change a model);
-refusing a model's string with stray whitespace (a GUI's edit would fail for a
-trailing space, and a file's `"..."` string, which says each character exactly,
-would not format).
+([routing.md, Stick diagrams](routing.md#stick-diagrams)), so that the formats
+agree. The reason is that a long doc read on one line, as the low-offset OTA's
+gradient test's of 516 characters was, needs a reader's editor to scroll or wrap
+it, and its review's diff marks the whole of it for a word changed, where a
+block reads as a paragraph and a diff marks its lines. *Rejected:* every string
+on one line, as the format had (the reason); adjacent string literals,
+`("..." "...")`, as Python breaks a string (two literals of one value, whose
+split means nothing and its spaces at either end of each part a reader's guess,
+which the reader refuses as strings side by side, and a GUI's edit would split
+again); normalizing any prose string's whitespace in the model, as a block reads
+(lossy: a `"..."` string's exact whitespace, a file's or a GUI's, would change
+as it is read, and the formatter would change a model); refusing a model's
+string with stray whitespace (a GUI's edit would fail for a trailing space, and
+a file's `"..."` string, which says each character exactly, would not format).
 
 **A role is a field of a type's parameters whose message the checker recognizes
 by its full name, `ledare.Net`, a labelled net of the fixture's drawing,

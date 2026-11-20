@@ -1,5 +1,5 @@
 //! The lowering's results as their messages, as the program writes them
-//! (decisions/authored_routing.md, "The lowering's requests and its
+//! (decisions/routing.md, "The lowering's requests and its
 //! results, ... are messages ..."): a decision, a conflict, a room and what
 //! a drawing drew, with its objective's levels, its passes' work and its
 //! choices' values, a failure, and the limits that a result names, each

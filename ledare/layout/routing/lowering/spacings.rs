@@ -1,4 +1,4 @@
-//! A technique, the spacings (decisions/authored_routing.md, "A spacing
+//! A technique, the spacings (decisions/routing.md, "A spacing
 //! keeps two sets of nets a whole number of each layer's least spacing
 //! ..."): the distance that a spacing asks between two nets' shapes on a
 //! layer, the layout's drawn space between them, and the spacings as
@@ -90,7 +90,7 @@ impl Asked {
     /// Whether the lowering keeps a room of an end pad of net `a`'s from
     /// net `b`'s shapes (`room_kept`): but where a shield statement pairs
     /// them, which holds the shield's columns as near the net's as the
-    /// rules let (decisions/authored_routing.md, "The lowering keeps the
+    /// rules let (decisions/routing.md, "The lowering keeps the
     /// room of the end pad ...").
     pub fn room_kept(&self, a: &str, b: &str) -> bool {
         !self
@@ -149,7 +149,7 @@ impl Asked {
 /// on the lowering's rules, whose grid is more than 0 (the passes'
 /// `rules`); and before, where the rules would compute a metal's drawn
 /// space past them (`relaxed_held`). Each a restriction of the input
-/// (decisions/authored_routing.md, "The lowering's requests and its results
+/// (decisions/routing.md, "The lowering's requests and its results
 /// ... are messages ...").
 pub fn spaces_asked(
     tech: &Tech,

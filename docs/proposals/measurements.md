@@ -1396,19 +1396,19 @@ requests and rerun simulations (the user's decision of 2026-11-18).
      [bench_format.md, Formatting](../bench_format.md#formatting)).
      - It mirrors Stick's front end
        ([stick_format.md, Formatting](../stick_format.md#formatting);
-       [decisions/authored_routing.md](../decisions/authored_routing.md), "There
-       is one canonical text, which `print` writes; ..."): `print_bench` and
-       `print_spec` write the canonical text; `format(text, file)` reads a
-       file's shape alone, as the reader does, and prints it; `spec_fmt` formats
-       `*.bench` and `*.spec` in `//:format` and `//:format.check`, and Ruff's
-       formatter leaves them to it; and two properties are tested,
-       `print(read(t)) == t` for every canonical text, and `read(print(m))`
-       equal to `m` but for places and for each expression's text, which the
-       printer canonicalizes (`q("1 V")+q("2 V")` gains spaces): their
-       expressions' trees are equal. They hold on every fixture of the format's
-       tests that reads, on Ledare's own bench and spec, and on 200 benches and
-       200 specs made at random, which set every field of every message of the
-       model, as its descriptors list them, in about a second.
+       [decisions/routing.md](../decisions/routing.md), "There is one canonical
+       text, which `print` writes; ..."): `print_bench` and `print_spec` write
+       the canonical text; `format(text, file)` reads a file's shape alone, as
+       the reader does, and prints it; `spec_fmt` formats `*.bench` and `*.spec`
+       in `//:format` and `//:format.check`, and Ruff's formatter leaves them to
+       it; and two properties are tested, `print(read(t)) == t` for every
+       canonical text, and `read(print(m))` equal to `m` but for places and for
+       each expression's text, which the printer canonicalizes
+       (`q("1 V")+q("2 V")` gains spaces): their expressions' trees are equal.
+       They hold on every fixture of the format's tests that reads, on Ledare's
+       own bench and spec, and on 200 benches and 200 specs made at random,
+       which set every field of every message of the model, as its descriptors
+       list them, in about a second.
      - Stick's layout: lines of 100 characters; a call, list or dict that fits
        stays on one line, and otherwise breaks one element to a line with a
        trailing comma; `fixture`, `bench`, `spec` and `test` always break, and
@@ -1461,8 +1461,8 @@ requests and rerun simulations (the user's decision of 2026-11-18).
        strings of the OTA's files and Ledare's fixtures are all wrap-safe, 23 of
        them blocks now, and every report, plan, request and table is the same
        bytes. Stick's `why` does too
-       ([decisions/authored_routing.md](../decisions/authored_routing.md#stick-diagrams)),
-       so that the formats agree.
+       ([decisions/routing.md](../decisions/routing.md#stick-diagrams)), so that
+       the formats agree.
    - **(e) The switch** (built). The data files are the OTA's: `ledare_block`
      takes them as the block's spec, `spec_of_data(...)`, the bench, the spec,
      the types, the descriptors, the parameters' and requirements' messages by

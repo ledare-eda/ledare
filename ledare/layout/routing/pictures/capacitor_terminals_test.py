@@ -330,7 +330,7 @@ class DrawTest(unittest.TestCase):
         # terminal, not the plate below it, which no pin of the routing is
         # on. Its m3 pad, on the plate, and its via3 cut, among the plate's
         # cuts, which the solve may stand it nearer than their space, lack a
-        # separation from them (decisions/authored_routing.md, "The lowering
+        # separation from them (decisions/routing.md, "The lowering
         # fills the gap between two shapes of one net ...").
         layout, native = _placed("over", "sky130A")
         design = Design("joined")

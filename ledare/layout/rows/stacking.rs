@@ -521,7 +521,7 @@ pub enum Setter {
 /// whatever the gap between them; one that a row's gate contacts cut
 /// stands with that row, and one that a guard ring's columns cut with the
 /// ring's tap row that sets their bottom or top
-/// (decisions/authored_routing.md, "Frames side by side are placed in the
+/// (decisions/routing.md, "Frames side by side are placed in the
 /// one solve, ...").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Edge {

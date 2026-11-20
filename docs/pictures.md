@@ -5,12 +5,12 @@ sketch it: which contacts are collected onto which track, where columns rise,
 where vias are, and what lies above, below, left or right of what. Positions
 mean order and nothing else: there are no distances, and columns aren't to
 scale. Python still places the rows and chooses sizes; the picture replaces the
-routing construction (see [routing.md](routing.md)).
+routing construction (see [lowering.md](lowering.md)).
 
 `parse` reads a picture, `expand` turns it into the routing IR on the block's
-placed rows (`Design` calls and spatial orders), and `draw` lowers that like any
-authored routing. Block code imports them from `ledare.layout.routing.pictures`.
-The blocks drawn so far are the examples:
+placed rows (its things and spatial orders), and `draw` lowers that as a
+diagram's or a script's ([lowering.md](lowering.md)). Block code imports them
+from `ledare.layout.routing.pictures`. The blocks drawn so far are the examples:
 `blocks/{strongarm,double_tail,folded_cascode,resistor_preamp,voltage_divider}/*_layout.py`
 and `blocks/ota/ota_low_offset_layout.py`; the mirror bank's, the first ported,
 the buck stage's, the current DAC's, the power switch's, the current mirror's,
@@ -282,11 +282,11 @@ disagrees with the conductor's is an error.
 ## Passive terminals
 
 A row of resistors (`resistors("R1 | R2", name="loads")` among the rows that
-`place_rows` places, see [routing.md](routing.md#native-transistor-rows)) is a
-band like any row's. Its labels are its resistors' terminals, by the schematic's
-names: `R1.a`, `R1.b`. Its last line is its tap's rail, their body, named by its
-net, which takes landings, goes on beyond the row's brackets and to the cell's
-edges, and is a port's pin, as a tap row's rail does (see
+`place_rows` places, see [layout.md](layout.md#rows)) is a band like any row's.
+Its labels are its resistors' terminals, by the schematic's names: `R1.a`,
+`R1.b`. Its last line is its tap's rail, their body, named by its net, which
+takes landings, goes on beyond the row's brackets and to the cell's edges, and
+is a port's pin, as a tap row's rail does (see
 [Landings on a rail](#landings-on-a-rail)). The chain of
 `ledare/layout/routing/pictures/resistor_cases.py`, four unit resistors turned
 alternately, as the voltage divider's are:
@@ -359,10 +359,10 @@ each resistor, so it draws one number of them: the divider has a picture of each
 chain that its targets declare, on each PDK.
 
 A row of a capacitor (`capacitors("CC", name="cc", contacts="left")`, see
-[routing.md](routing.md#native-transistor-rows)) is a band too. Its labels are
-its capacitor's terminals, `CC.a` over its top plates and `CC.b` over its bottom
-plate's cuts, both on the metal above the bottom plate, `m4` on SKY130 and `m5`
-on GF180MCU. The capacitor over a resistor of
+[layout.md](layout.md#rows)) is a band too. Its labels are its capacitor's
+terminals, `CC.a` over its top plates and `CC.b` over its bottom plate's cuts,
+both on the metal above the bottom plate, `m4` on SKY130 and `m5` on GF180MCU.
+The capacitor over a resistor of
 `ledare/layout/routing/pictures/capacitor_cases.py`, in series as a Miller
 compensation's are, on GF180MCU, where the terminals' runs are `m5` (`┄`, `┆`):
 
@@ -413,7 +413,7 @@ them; `:capacitors_check_test_<pdk>` checks both with DRC and LVS.
 ## Frames side by side
 
 Frames of rows that stand side by side (`Layout.place_frames`, see
-[routing.md](routing.md#frames-side-by-side)) are drawn in one picture, each
+[layout.md](layout.md#frames-side-by-side)) are drawn in one picture, each
 frame's rows in columns of their own, left to right as placed, and top to bottom
 as placed within each. Several frames' rows may share a line. The two-stage
 amplifier of `ledare/layout/routing/pictures/frame_cases.py`, its first stage,
@@ -506,13 +506,13 @@ As between rows, the picture states no distances between frames: a gap that
 `place_frames` states `auto` (normally) or `at_least(n)` the lowering widens to
 the room that what the picture draws in it needs, in its one solve, which keeps
 the frames' shapes apart by the rules at the heights that it gives them
-([routing.md](routing.md#frames-side-by-side)). `:frames_check_test_<pdk>`
-checks the file's cases with DRC and LVS, at the gaps that the lowering derives
-and at gaps pinned: TOP, BOTTOM (aligned at the frames' bottoms, the resistor
-over the capacitor), and WIDE, TOP's picture of a block whose resistor is wider
-than its capacitor; and PAIRS, two pairs side by side, each mirrored about its
-own axis (see [Symmetry](#symmetry)). The Miller OTA's pictures drew three
-frames on gf180mcuD and two on sky130A, which its stick diagram
+([layout.md](layout.md#frames-side-by-side)). `:frames_check_test_<pdk>` checks
+the file's cases with DRC and LVS, at the gaps that the lowering derives and at
+gaps pinned: TOP, BOTTOM (aligned at the frames' bottoms, the resistor over the
+capacitor), and WIDE, TOP's picture of a block whose resistor is wider than its
+capacitor; and PAIRS, two pairs side by side, each mirrored about its own axis
+(see [Symmetry](#symmetry)). The Miller OTA's pictures drew three frames on
+gf180mcuD and two on sky130A, which its stick diagram
 (`blocks/miller_ota/miller_ota.stk`) draws now, a frame per variant.
 
 ## Pins at the cell's edge
@@ -739,10 +739,10 @@ ends at a dot below or above it. One dot serves every layer and way: the one run
 it touches says which. Such an end exists for a symmetry: a net runs on another
 net's track as far as that net's image would, so that each side's column meets
 the tracks its mirror image's does. The crossing on four tracks
-(decisions/authored_routing.md, "Nets that cross the axis cross on four `m2`
-tracks, ...") has four: here `outp` rises from G to the second track just left
-of the axis and crosses it to P, `outn` does the same turned half a turn from H,
-and each runs on the other's tracks from its own columns towards the axis:
+(decisions/routing.md, "Nets that cross the axis cross on four `m2` tracks,
+...") has four: here `outp` rises from G to the second track just left of the
+axis and crosses it to P, `outn` does the same turned half a turn from H, and
+each runs on the other's tracks from its own columns towards the axis:
 
 ```text
           G     N           T           P     H
@@ -1137,16 +1137,16 @@ the same, including on PDKs without G13's descriptor figure.
   The picture has no distances, so `expand` checks only that both sets are drawn
   on one layer from `m2` up, and refuses a set drawn there not at all, or two
   drawn on no layer alike, which it would keep nothing apart on. The lowering
-  keeps the distance: the expansion puts the statement into the routing IR
-  (`Design.spacing`, see
-  [routing.md](routing.md#orders-and-counterpart-construction)), so that every
+  keeps the distance: the expansion puts the statement into the routing IR (the
+  graph's `Spacing`, see
+  [lowering.md](lowering.md#orders-withins-and-correspondences)), so that every
   order between an item of one set and an item of the other keeps it where they
   face on a layer, and the separation proof asks it of every pair of their
   shapes on a layer; for two that no order relates, the lowering completes an
   order, which keeps it too. Where it doesn't fit, the conflict's order lines
   name it (see
-  [When constraints contradict](routing.md#when-constraints-contradict)), as for
-  `ina` kept 20 times the spacing from `vss` in the picture of
+  [When constraints contradict](lowering.md#when-constraints-contradict)), as
+  for `ina` kept 20 times the spacing from `vss` in the picture of
   `pictures/statements_test.py`:
 
   > order.wire.high+3.S-T.pair.ina.gate.access.via: wire.high+3.S-T (L6C18)
@@ -1159,8 +1159,8 @@ the same, including on PDKs without G13's descriptor figure.
   spacing of the two contradicts the shield once it asks for that room and short
   of it only narrows it. `expand` judges a set's metal from the picture alone:
   it refuses a net whose metal from `m2` up is only in a block placed before the
-  picture is drawn, which a spacing in the routing IR (`Design.spacing`) can
-  keep apart instead. The StrongARM's picture states
+  picture is drawn, which a spacing in the routing IR (the graph's `Spacing`)
+  can keep apart instead. The StrongARM's picture states
   `spacing("clk", "tail", times=3)` on gf180mcuD, which stands the clock's
   columns over the input pair's drains rather than its gates.
 
@@ -1170,11 +1170,11 @@ the same, including on PDKs without G13's descriptor figure.
   space or a spec forbids the second cut. The lowering doesn't make room for a
   second cut on those nets, the rows' heads on them hold one, and the redundant
   cuts' check takes their single cuts as shortfalls that the block accepts
-  (routing.md, "Single cuts"). The picture has no cuts to check, so `expand`
+  (lowering.md, "Single cuts"). The picture has no cuts to check, so `expand`
   checks only that a net's image under a symmetry declaration keeps single cuts
   too, so that the images stay alike, naming the statement that would hold. It
   states nets whole; the vias that keep one cut alone, by their names, a block's
-  parameters state (`at`, routing.md, "Single cuts").
+  parameters state (`at`, lowering.md, "Single cuts").
 
 - **`width(nets, nm)`.** A net or a tuple of nets, and a width in nm, which a
   block takes from its parameters, as it is a size of each PDK: every routed
@@ -1183,13 +1183,13 @@ the same, including on PDKs without G13's descriptor figure.
   that carries current, whose drop or electromigration its least width would
   make a design error. `m1` runs are a contact's stubs and straps, in its lane,
   whose width the rows' contacts set, and keep their least. The lowering draws
-  it: the expansion puts it into the routing IR (`Design.width`, see
-  [routing.md](routing.md#wire-widths)), which sizes the nets' segments, and
+  it: the expansion puts it into the routing IR (the graph's `Width`, see
+  [lowering.md](lowering.md#wire-widths)), which sizes the nets' segments, and
   where two of them meet at a via, the via's cuts between their layers are an
   array that fills the narrowest of them (a 4 x 4 array or more keeps GF180MCU's
   larger space between its cuts, V\*.2b). At every other via the lowering makes
   room for a second cut, keeping one only where it finds none, and draws as many
-  as fit where its shapes hold more (routing.md, "Single cuts"). Orders and the
+  as fit where its shapes hold more (lowering.md, "Single cuts"). Orders and the
   separation proof keep the wide metal's spacing from a wire at least the
   layer's wide width (3.005 um on sky130A, 10.005 um on gf180mcuD). The picture
   has no widths, so `expand` checks only that each net is drawn from `m2` up,
@@ -1200,15 +1200,15 @@ the same, including on PDKs without G13's descriptor figure.
   gaps that are `auto` or `at_least`; where a gap is pinned, or no gaps would
   do, its constraints contradict, and their conflict says what the widths make
   of each item, a wire's width, a via's arrays' pads, and a rail's height
-  (`native.mid.rail 0.38 um tall`, see [routing.md](routing.md#wire-widths));
+  (`native.mid.rail 0.38 um tall`, see [lowering.md](lowering.md#wire-widths));
   free the gap, or change the rail or the width. The lowering refuses a width
   under a layer's least where it sizes a segment there, an odd number of grid
   steps, as a wire is centred on its points, a net sized by two statements, and
   a statement that sizes no segment. A rail's width is native placement's
-  (`place_rows(..., rail_widths=...)`, see
-  [routing.md](routing.md#native-transistor-rows)), as a picture doesn't draw
-  the rail. The power switch's picture stated `width(("vdd", "vvdd"), ...)`
-  before its port to its stick diagram (blocks/power_switch).
+  (`place_rows(..., rail_widths=...)`, see [layout.md](layout.md#rows)), as a
+  picture doesn't draw the rail. The power switch's picture stated
+  `width(("vdd", "vvdd"), ...)` before its port to its stick diagram
+  (blocks/power_switch).
 
   `layers=` names the metals that it sizes, a metal or a collection of them,
   each from `m2` up; the nets' wires on the others keep their least, and
@@ -1269,18 +1269,19 @@ the same, including on PDKs without G13's descriptor figure.
   The picture shows no gate, nor where along a row a column crosses it, so
   `expand` checks only that each member is in one of its rows of transistors,
   and explain lists what it draws within those rows' brackets. The lowering
-  holds it: the expansion puts it into the routing IR (`Design.same_metal`, see
-  [routing.md](routing.md#orders-and-counterpart-construction)), and each shape
-  that the lowering draws on such a conductor stands off the members' gates,
-  where the solve chooses, as it chooses a coordinate: a column that crosses
-  their row beside the gates or between two where it fits, over a contact; a
-  track along the row below or above them; any other shape on one side of each
-  gate. Nothing in the picture says where, so one picture serves both PDKs: on
-  gf180mcuD an `m3` column fits over the 0.52 µm of a contact between two gates,
-  and on sky130A, over 0.28 µm, none does. Where no place holds, the lowering
-  refuses, with the choice that can't hold, each of its options numbered, and
-  what rules each out, as for the StrongARM's clock column on sky130A, which the
-  picture draws between its internal node's column and the axis (shortened):
+  holds it: the expansion puts it into the routing IR (the graph's `SameMetal`,
+  see [lowering.md](lowering.md#orders-withins-and-correspondences)), and each
+  shape that the lowering draws on such a conductor stands off the members'
+  gates, where the solve chooses, as it chooses a coordinate: a column that
+  crosses their row beside the gates or between two where it fits, over a
+  contact; a track along the row below or above them; any other shape on one
+  side of each gate. Nothing in the picture says where, so one picture serves
+  both PDKs: on gf180mcuD an `m3` column fits over the 0.52 µm of a contact
+  between two gates, and on sky130A, over 0.28 µm, none does. Where no place
+  holds, the lowering refuses, with the choice that can't hold, each of its
+  options numbered, and what rules each out, as for the StrongARM's clock column
+  on sky130A, which the picture draws between its internal node's column and the
+  axis (shortened):
 
   > contradictory geometry constraints: these 9 can't all hold, whichever of its
   > options each choice among them takes: wire.C.jog-clock (L22C32) (m3, clk)
@@ -1427,13 +1428,13 @@ on the layers where they face; against a rail, or between items that share no
 facing layer, it separates every layer, and against a row the row's own layers,
 its diffusion, poly, contacts and `m1`, which keep an item's `m1` `m1`'s spacing
 off the row and its other shapes on their side of it (see
-[routing.md](routing.md#orders-and-counterpart-construction)). So a column drawn
-beside a row that has none of its layers, such as an `m3` column beside a row of
-transistors, stands beyond the row's end at every size, where one drawn within
-the row's brackets may stand over it. Where it also stands within a wider row's
-brackets, which hold it there, a size at which the narrower row grows past the
-wider breaks the order, which nothing says before that size; explain lists such
-columns ("Beside rows that have none of their layers, and within others'
+[lowering.md](lowering.md#orders-withins-and-correspondences)). So a column
+drawn beside a row that has none of its layers, such as an `m3` column beside a
+row of transistors, stands beyond the row's end at every size, where one drawn
+within the row's brackets may stand over it. Where it also stands within a wider
+row's brackets, which hold it there, a size at which the narrower row grows past
+the wider breaks the order, which nothing says before that size; explain lists
+such columns ("Beside rows that have none of their layers, and within others'
 brackets"). Two vias that one column joins get no order: the column puts one
 below the other and joins their pads on its layer, which an order would keep a
 spacing apart, so two tracks that rise to one column of their net are as close
@@ -1447,7 +1448,7 @@ two apart, either left of the other or either below the other, wherever the
 picture draws them, as its objective chooses, preferring none, and where all
 else ties by line first, by line the earlier of the two in the graph's order
 above the later first, left to right the earlier left of the later first
-(decisions/authored_routing.md, "A picture's layout completes its orders in the
+(decisions/routing.md, "A picture's layout completes its orders in the
 lowering's solve, ..."); so a completed order may stand two objects otherwise
 than the picture draws them. Where a block means the relation that the picture
 draws, it states it, as `order(first, second, relation)`. A completed order is
@@ -1463,22 +1464,22 @@ rows leave no room to stand above. The expansion's own orders are never chosen.
 
 Where the rows are too near for what the picture draws between them and the
 layout pins the gaps, the error ends with the least gaps at which its
-constraints hold (see [routing.md](routing.md#when-constraints-contradict)), a
+constraints hold (see [lowering.md](lowering.md#when-constraints-contradict)), a
 diagnostic of the relations that the lowering states before its choices, every
 via at one cut's room, with, where frames stand side by side, the orders that
 the picture leaves one relation, which the lowering finds whatever the gaps: it
 holds none of the solve's choices, a via's second cut or an order's side, so the
-picture may need more room than it gives (decisions/authored_routing.md, "A
-lowering that can't hold on native rows says what room between them it needs").
+picture may need more room than it gives (decisions/routing.md, "A lowering that
+can't hold on native rows says what room between them it needs").
 
 A picture's rows are normally placed with `auto` gaps, which the lowering widens
 to the room that the picture needs in its one solve (`place_rows`'s `auto`,
-`at_least`; see [routing.md](routing.md#native-transistor-rows)): its decide
-pass solves the gaps with the vias' rooms and the orders that the picture leaves
-open, and its draw pass draws once on the rows that `lower` places again there,
-so that derived gaps draw what they draw stated. Gaps that the picture's
-declarations keep each other's images stand equal (see [Symmetry](#symmetry)).
-`draw` lowers once, and `Drawn.seconds` says how long it took.
+`at_least`; see [layout.md](layout.md#rows)): its decide pass solves the gaps
+with the vias' rooms and the orders that the picture leaves open, and its draw
+pass draws once on the rows that `lower` places again there, so that derived
+gaps draw what they draw stated. Gaps that the picture's declarations keep each
+other's images stand equal (see [Symmetry](#symmetry)). `draw` lowers once, and
+`Drawn.seconds` says how long it took.
 
 A column or point whose x no contact fixes stands where the lowering places it,
 between what the orders keep either side of it, by its wires' length and the
@@ -1563,7 +1564,7 @@ name it again after an edit that renames it, which the edit tool doesn't see:
 the old name may then name nothing, which the layout's `finish` refuses, a wire,
 a via of another net or a via whose mirror image isn't named, which the lowering
 refuses, or another via of the statement's nets, which then keeps one cut in its
-place, unreported, even where it could take two (routing.md, "Single cuts"). A
+place, unreported, even where it could take two (lowering.md, "Single cuts"). A
 block's picture test in `framework_tests` pins names (its symmetry report, the
 orders that `draw` completes, the edits that change what the picture means), so
 where those fall back, name the column or the line in the picture, as the

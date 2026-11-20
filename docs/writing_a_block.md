@@ -2345,7 +2345,7 @@ BUILD.bazel lists: ..."):
 A check is OK where it identified no issue; Not OK where it identified one, also
 one that the block accepts in its BUILD.bazel, including cuts its parameters
 state remain single, of its nets or at its vias
-([routing.md, Single cuts](routing.md#single-cuts)), or that leaves the block
+([lowering.md, Single cuts](lowering.md#single-cuts)), or that leaves the block
 unfinished. The BUILD keeps guideline acceptances in `guideline_declines`, apart
 from rules' `known_violations`, by PDK and guideline ID. Each entry names its
 output counts and a reason. The Guidelines part stays Not OK when a block

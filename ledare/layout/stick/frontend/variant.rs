@@ -589,7 +589,7 @@ pub struct Symmetry {
 
 /// What `resolve` judges of a symmetry statement on the text
 /// (stick_format.md, "Symmetry"), which the expansion takes rather than
-/// judging the text again (decisions/authored_routing.md, "The expansion
+/// judging the text again (decisions/routing.md, "The expansion
 /// takes the front end's judgements of the text from the `Variant`, ...").
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Judged {

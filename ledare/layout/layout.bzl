@@ -154,7 +154,7 @@ def _stick_actions(ctx, info, pdk, drawn):
     declarations, the rows placed by a program of Rust's, `place_rows`,
     which runs no Python, the expansion on them, and the drawing,
     whose lowering is the costly CP-SAT solve, which the layout's outputs
-    then hold (decisions/authored_routing.md, "A block's stick diagram is
+    then hold (decisions/routing.md, "A block's stick diagram is
     drawn by a chain of build actions, ...").
 
     Args:
@@ -281,7 +281,7 @@ def _script_actions(ctx, info, pdk, drawn):
     step, `stick_layout draw` with `--script=` in place of `--diagram=`,
     which places the rows again, fails where they differ from the host's,
     states the statements, lowers the graph once and finishes
-    (decisions/authored_routing.md, "A block's procedural layout is drawn
+    (decisions/routing.md, "A block's procedural layout is drawn
     by two build actions, ...").
 
     Args:

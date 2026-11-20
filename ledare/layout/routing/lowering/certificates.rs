@@ -1,5 +1,5 @@
 //! The metric's exact algebra, which proves a conflict's rows contradictory
-//! (decisions/authored_routing.md, "An infeasible lowering reports a
+//! (decisions/routing.md, "An infeasible lowering reports a
 //! conflict: ..."): the factors by which the rows add up to no variable and
 //! a positive excess (`certificate`, by `null_space` and `whole`, checked by
 //! `proves`), and, where there are none, whether the rows could hold off

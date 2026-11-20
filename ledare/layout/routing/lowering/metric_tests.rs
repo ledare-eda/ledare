@@ -562,7 +562,7 @@ fn each_call_hands_its_solver_the_metrics_limits_and_names_the_one_met() {
 #[test]
 fn a_solve_stopped_by_a_limit_of_its_own_names_the_one_that_it_met() {
     // The second case's minimum, from no point, takes 6,240 conflicts in
-    // 3.1 units (decisions/authored_routing.md, "Budget the metric solve's
+    // 3.1 units (decisions/routing.md, "Budget the metric solve's
     // work in CP-SAT's deterministic time and its conflicts, ..."), which
     // the native solver finds within a build's limits
     // (`rows_that_highs_1_8_called_infeasible_are_solved`). Held to 1 unit

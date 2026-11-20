@@ -2,7 +2,7 @@
 below and one above, which the redundant cuts' check reads
 (signoff/redundant_cuts/redundant_cuts.py) and the lowering makes room for
 a second cut at (`connections`; decisions/verification.md, "The redundant
-cuts hold every connection to two cuts ..."; decisions/authored_routing.md,
+cuts hold every connection to two cuts ..."; decisions/routing.md,
 "The lowering makes room for a second cut at every via ..."); and the
 pieces that a layer's shapes make (`pieces`), which the matched cuts' check
 reads too. The crate `cut_connections` (cut_connections.rs) finds them,

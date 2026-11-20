@@ -1,5 +1,5 @@
 """For tests that rows with derived gaps draw the cells that they draw
-stated (decisions/authored_routing.md, "A gap between native rows is
+stated (decisions/routing.md, "A gap between native rows is
 pinned, or at least a value, ..."): the gaps between a layout's rows as a
 lowering placed them (`placed`); what its lowerings reported of the values
 that they took, pinned (`chosen`, routing/pins.py's `pinning`): each room
@@ -106,7 +106,7 @@ def chosen(layout: Layout) -> Pins:
     again. A room or an order that the layout states is its own, which it
     states again when drawn again: so a test that states these pins whole
     choices at the value that the solve took, which keep every other
-    choice (decisions/authored_routing.md, "The lowering's input, the IR
+    choice (decisions/routing.md, "The lowering's input, the IR
     and the statements, ...")."""
     each = [pinning(c, why=CHOSEN) for c in layout.lowered_choices]
     last = each[-1] if each else Pins()
@@ -169,7 +169,7 @@ def _discoveries() -> Iterator[list[Discovery]]:
 @contextmanager
 def discovered() -> Iterator[list[tuple[str, object]]]:
     """What the lowerings drawn within it found in their discovery problems
-    (decisions/authored_routing.md, "The lowering's input, the IR and the
+    (decisions/routing.md, "The lowering's input, the IR and the
     statements, ..."), in the order found (`Discovery.passes`): each pass's
     vias that the arrays' rule holds apart, the decide pass's ("arrays"),
     and its orders' candidates, the forced and those of two relations

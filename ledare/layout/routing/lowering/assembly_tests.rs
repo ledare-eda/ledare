@@ -82,7 +82,7 @@ fn a_shape_moved_with_its_row_past_64_bits_is_refused() {
     // The frames' requests' later frame moved across by the single-cut pass
     // so far that its shape's right side stands at 2^63 - 1 nm, or a nm
     // further, past the 64 bits in which a shape holds its rectangle,
-    // refused where the pass moves it (decisions/authored_routing.md, "The
+    // refused where the pass moves it (decisions/routing.md, "The
     // lowering's requests and its results, ...").
     let mut m = request_testing::frames_request(request_testing::frames_rows());
     // The rows' shapes drawn before the routing, as a layout's snapshot
@@ -436,7 +436,7 @@ fn the_junction_edge_and_both_drawn_pads_follow_the_selected_rooms() {
         // cut, which the back wire leaves across: G13's pad at either cut
         // is 380 + 2 * 60 wide, which the edge holds too, without what its
         // room keeps for a line that G13 widens toward it
-        // (decisions/authored_routing.md, "The lowering keeps the room of
+        // (decisions/routing.md, "The lowering keeps the room of
         // the end pad ..."), past the pads' 190; at one cut the pads reach
         // further than any room.
         let reach = if way == Way::Y {
@@ -1463,7 +1463,7 @@ fn the_single_cut_pass_proves_nothing_and_a_pass_that_draws_proves_what_it_draws
     // which the differences alone don't prove, so it asks the metric's
     // least of `left_high_lift.y - $zero`, written in its key's order. A
     // solver that meets its work limit on every such query: the single-cut
-    // pass (`dry`), which proves nothing (decisions/authored_routing.md, "A
+    // pass (`dry`), which proves nothing (decisions/routing.md, "A
     // clearance proof is sought only where ..."), asks none and gives what
     // it would draw; a pass that draws, every via at one cut and nothing
     // open, as the decide pass draws where nothing is open, asks that one,

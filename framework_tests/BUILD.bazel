@@ -757,7 +757,7 @@ py_test(
 )
 
 # Rows with derived gaps draw the cells that they draw stated
-# (decisions/authored_routing.md, "A gap between native rows is pinned, or
+# (decisions/routing.md, "A gap between native rows is pinned, or
 # at least a value, ..."): each block's and variant's layout whose rows'
 # gaps derive (derived_gaps_test.py's LAYOUTS, which says why the folded
 # cascode's isn't among them), the current DAC's, the current mirror's,
@@ -1242,7 +1242,7 @@ layout_golden_test(
     shard_count = 2,
 )
 
-# The separation proof's soundness (decisions/authored_routing.md, "The
+# The separation proof's soundness (decisions/routing.md, "The
 # separation proof holds whatever the solve prefers, ..."): each picture
 # layout, a block's or a variant's on each of its PDKs and its size
 # variants, and the current DAC's, the Miller OTA's and the mirror bank's,
@@ -2887,7 +2887,7 @@ py_binary(
 )
 
 # The boundary of a tool's limits (//ledare/layout/routing:tool_limits and
-# its source, tool_limits.py, decisions/authored_routing.md, "Budget the
+# its source, tool_limits.py, decisions/routing.md, "Budget the
 # metric solve's work in CP-SAT's deterministic time and its conflicts, ..."):
 # what of the two each of a block's, a picture's and authored routing's
 # libraries may see by Bazel's visibility, and the stick harness, which may

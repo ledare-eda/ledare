@@ -1264,7 +1264,7 @@ class LinesTest(unittest.TestCase):
     ) -> None:
         """A block on a stick diagram states its single cuts there without
         a reason, which its BUILD's entry for each item gives
-        (decisions/authored_routing.md, "A stick diagram states cuts in the
+        (decisions/routing.md, "A stick diagram states cuts in the
         forms of today's statements, ..."): the line gives the entries'
         reasons, a sentence each, never the statement's, which only says
         where the reason is. A block on a picture keeps its statement's."""

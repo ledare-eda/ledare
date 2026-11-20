@@ -826,7 +826,7 @@ message Cut {
   int32 array_cuts = 7;
   // How the PDK's DRC decks read cuts as one array, for the routing's
   // lowering to keep its vias' cuts out of one that falls short of
-  // `array_space_nm` (decisions/authored_routing.md, "Where the
+  // `array_space_nm` (decisions/routing.md, "Where the
   // lowering's cuts make a cluster ..."): the decks grow each cut by half
   // of `array_reach_nm`, merge them and shrink them back, which joins cuts
   // that face each other at most the reach apart, and diagonal neighbours

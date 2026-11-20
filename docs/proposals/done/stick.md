@@ -6,7 +6,7 @@ prints it, evaluates its formulas and checks it in each variant of its block,
 and the seven example diagrams pass in every declared variant of their blocks,
 but the Miller OTA's on sky130A. No block draws from one yet. The format is
 defined in [stick_format.md](../../stick_format.md), and the decisions are in
-[decisions/authored_routing.md, Stick diagrams](../../decisions/authored_routing.md#stick-diagrams),
+[decisions/routing.md, Stick diagrams](../../decisions/routing.md#stick-diagrams),
 with buffa's in decisions/pdks_and_tools.md and the build's inputs in
 decisions/blocks.md. !481 explored the format on paper: readers' translations of
 four blocks, seven example documents, sketches of a view, and a comparison with
@@ -210,8 +210,7 @@ A Rust crate, `stick_frontend`, in `ledare/layout/stick/frontend/`: a stick
 diagram declares a layout's rows as well as its routing. It reads a stick
 diagram and checks it; Stick's expansion, in `ledare/layout/stick/expansion/`,
 lowers it ([stick_blocks.md](../stick_blocks.md)), and depends on the front end,
-never the reverse
-([decisions/authored_routing.md](../../decisions/authored_routing.md), "Stick's
+never the reverse ([decisions/routing.md](../../decisions/routing.md), "Stick's
 expansion depends on its front end, never the reverse, ..."). The front end is
 Rust so that the view, and later an editor in a browser, use the same code, and
 as Ledare ports Python to Rust where Python strains its Bazel build.
@@ -333,7 +332,7 @@ of scope.
 ## Decided
 
 In discussion of !481 and of this proposal. Each is recorded in
-[decisions/authored_routing.md, Stick diagrams](../../decisions/authored_routing.md#stick-diagrams),
+[decisions/routing.md, Stick diagrams](../../decisions/routing.md#stick-diagrams),
 but buffa's, in decisions/pdks_and_tools.md.
 
 - **The format is distinct from the IR, and lowers to it.** A stick diagram is a
@@ -341,8 +340,8 @@ but buffa's, in decisions/pdks_and_tools.md.
 - **Its orders narrow the solve's choices; they don't keep the layout legal.** A
   layout that fails with fewer orders shows a bug in the lowering, not a binding
   that the diagram lacks, unless the diagram asks more than the lowering can
-  complete within reasonable work (decisions/authored_routing.md, "A diagram
-  that the lowering fails on, ...").
+  complete within reasonable work (decisions/routing.md, "A diagram that the
+  lowering fails on, ...").
 - **No preference for the written order** where it doesn't bind, as for
   pictures.
 - **Keeping a layout the same across edits isn't a goal of its own.** Where a
@@ -444,8 +443,8 @@ Ledare's, in the crate.
 
 5. **The decisions and the reference.**
 
-   - decisions/authored_routing.md gains a section, "Stick diagrams", with the
-     decisions above.
+   - decisions/routing.md gains a section, "Stick diagrams", with the decisions
+     above.
    - The decisions that a stick diagram departs from say so:
      - decisions.md's "Python for block code" and "Protobuf for Ledare's own
        data formats", and their entries in decisions/blocks.md: a block's stick
@@ -510,8 +509,8 @@ Still open:
   than the pins, until a diagram needs one.
 - **Frames per variant:** closed by the Miller OTA's port, whose diagram holds
   its two PDKs' constructions, three frames on gf180mcuD and two on sky130A: a
-  frame takes `when`, as an entry does (decisions/authored_routing.md, "A frame
-  takes `when`, as an entry does, ..."; stick_blocks.md, step 5).
+  frame takes `when`, as an entry does (decisions/routing.md, "A frame takes
+  `when`, as an entry does, ..."; stick_blocks.md, step 5).
 - **Single cuts in a variant that the diagram's author didn't foresee.** Today a
   sweep's variant states its own in its parameters. A diagram states them under
   a formula, so a new variant that needs another via at one cut needs the

@@ -6,7 +6,7 @@ package ledare.routing;
 // which the crate `cpsat`'s tests solve (metric_corpus.binpb): a few of each
 // kind of solve of each of the ten layouts that lowering step 1 profiled, and
 // of each fault of HiGHS's, from the 11,155 that step 3 exported, each as the
-// solve handed it to the solver (decisions/authored_routing.md, "The metric
+// solve handed it to the solver (decisions/routing.md, "The metric
 // solve runs CP-SAT, ...").
 message MetricCorpus {
   repeated MetricModel models = 1;

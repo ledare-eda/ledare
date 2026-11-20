@@ -1,5 +1,5 @@
 """The rooms of the end pads that the lowering keeps at its vias' cuts
-where G13 would draw them (decisions/authored_routing.md, "The lowering keeps
+where G13 would draw them (decisions/routing.md, "The lowering keeps
 the room of the end pad ..."): on gf180mcuD, whose descriptor names a via's
 metals for DMF.5's end pads, each room keeps the drawn space from a wall,
 the lowering reports it and draws none of it; where no room fits, its

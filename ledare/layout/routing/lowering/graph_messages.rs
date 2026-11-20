@@ -4,7 +4,7 @@
 //! graph.proto doesn't know, a correspondence's `about` unset, and a name
 //! that repeats where the lowering asks for unique ones, each in its words
 //! and order, so that the lowering refuses what the graph's conversion
-//! refuses (decisions/authored_routing.md, "The routing graph's message
+//! refuses (decisions/routing.md, "The routing graph's message
 //! (graph.proto, ..."); and an access's bound decoded as its
 //! `access_bound_of_message` decodes it.
 

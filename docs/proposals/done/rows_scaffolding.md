@@ -502,7 +502,7 @@ message RowsPlan {
 
     enum Style {
       STYLE_UNSPECIFIED = 0;
-      // Four tracks of the pair's own (see decisions/authored_routing.md): each net crosses
+      // Four tracks of the pair's own (see decisions/routing.md): each net crosses
       // the axis on a middle track, and the lowest and highest tracks are
       // mirror images.
       FOUR_TRACKS = 1;

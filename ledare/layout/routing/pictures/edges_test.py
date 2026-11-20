@@ -745,7 +745,7 @@ class LoweringTest(unittest.TestCase):
                     name, BESIDE, {"outa": "top", "outb": "top"}
                 )
                 # The rooms of the end pads add candidates of their own
-                # (decisions/authored_routing.md, "The lowering keeps the
+                # (decisions/routing.md, "The lowering keeps the
                 # room of the end pad ..."): the test's subject is the
                 # picture's orders.
                 layout.state(no_end_pads(why="the test's subject is the orders"))

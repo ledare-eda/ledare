@@ -4,7 +4,7 @@ names, as it makes room at every other via of their nets, records the cuts
 that they draw for the redundant cuts' check (`Layout.finish`,
 `Cell.named_cuts`), and refuses a name that isn't a via of the statement's
 nets or leaves a mirror image out; `finish` refuses a name that no
-lowering found (routing.md, "Single cuts"). On `segment_cases.three_vias`:
+lowering found (lowering.md, "Single cuts"). On `segment_cases.three_vias`:
 a via that takes two cuts and two on pads that a second cut's pad fits
 neither way, of one net. The options by which the bounds at a pin's
 window, an access's envelope or a cell's edge read the pads of the choices

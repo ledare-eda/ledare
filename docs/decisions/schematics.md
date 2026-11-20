@@ -1109,22 +1109,22 @@ block's Python to build its circuit. A schematic needs little of a language:
 none of the five that blocks wrote with `@generator` imported numpy, used
 `while` or defined a class. Its name says its dialect: Ledare has two Starlark
 dialects whose words don't mix, a schematic script's and a procedural layout's,
-`<block>.stk.star` (authored_routing.md, "A layout in code is a procedural
-layout, ..."), so a reader, an editor or an agent tells from the file's name
-which host runs it, and the build refuses a bare `.star` with that reason (the
-user's decision of 2026-11-20). The double extension pairs it with `.schi` by
-role, as both fill a block's `schematic`: a `.schi` is a drawn schematic, a
-drawing and its intents, and a `.schi.star` gives a block what a `.schi` gives
-it, its circuit and its intents, but as a netlist that the script states, with
-no drawing. `.star` stays last, which editors, GitLab and Buildifier know. A
-drawing stays the form of a schematic that a person designs ("ASCII drawings for
-hand-designed cells, code for generated structure", above); a script is for
-parts that follow from the parameters, and for wiring that only connects pins to
-named nets. A script states one module, the block's, by declarations at its top
-level, as a BUILD file declares its package's targets: `ports([...])` once, each
-`inp`, `out`, `inout`, `supply`, `ground`, `bias` or `clock`; each device by its
-kind's word, `nmos("M1", "core", d = ..., ...)`, with the PDK's class by the
-name that its descriptor gives it as its second argument, always written;
+`<block>.stk.star` (routing.md, "A layout in code is a procedural layout, ..."),
+so a reader, an editor or an agent tells from the file's name which host runs
+it, and the build refuses a bare `.star` with that reason (the user's decision
+of 2026-11-20). The double extension pairs it with `.schi` by role, as both fill
+a block's `schematic`: a `.schi` is a drawn schematic, a drawing and its
+intents, and a `.schi.star` gives a block what a `.schi` gives it, its circuit
+and its intents, but as a netlist that the script states, with no drawing.
+`.star` stays last, which editors, GitLab and Buildifier know. A drawing stays
+the form of a schematic that a person designs ("ASCII drawings for hand-designed
+cells, code for generated structure", above); a script is for parts that follow
+from the parameters, and for wiring that only connects pins to named nets. A
+script states one module, the block's, by declarations at its top level, as a
+BUILD file declares its package's targets: `ports([...])` once, each `inp`,
+`out`, `inout`, `supply`, `ground`, `bias` or `clock`; each device by its kind's
+word, `nmos("M1", "core", d = ..., ...)`, with the PDK's class by the name that
+its descriptor gives it as its second argument, always written;
 `instance(name, child("dac"), **pins)`; and `intents([...])` once at most, in
 the order of the declarations, which the module holds canonical ("Schematic
 intents compose through the schematic's one list of them, `intents`", above), of
@@ -1485,19 +1485,19 @@ holds both to one rule); `.sch`, xschem's and KiCad's, and `.sci`, Scilab's.
 its words are the scripts', its formulas Stick's, its drawing a bench fixture's
 and its prose the bench format's.** A word stands before `(`, always with its
 brackets, a keyword before `=` in a call, and any other bare name is a formula
-that the file binds at its top, as in a stick diagram (authored_routing.md, "A
-stick diagram is written in Python's expression syntax with none of Python's
-meaning, ..."). A port's, a device's and an intent's word is the vocabulary's,
-with a script's arguments in their order ("The words of a schematic are one
-crate's, `schematic_words`, ...", above), so that one vocabulary reads in both,
-and a test holds the words that the reader reads to the tables'. A drawing and
-data make two things other: a part is an entry of a dict, its key its name, with
-no pins' nets, which the drawing connects, and no `no_connect()`, as a drawing
+that the file binds at its top, as in a stick diagram (routing.md, "A stick
+diagram is written in Python's expression syntax with none of Python's meaning,
+..."). A port's, a device's and an intent's word is the vocabulary's, with a
+script's arguments in their order ("The words of a schematic are one crate's,
+`schematic_words`, ...", above), so that one vocabulary reads in both, and a
+test holds the words that the reader reads to the tables'. A drawing and data
+make two things other: a part is an entry of a dict, its key its name, with no
+pins' nets, which the drawing connects, and no `no_connect()`, as a drawing
 leaves no pin open; and the format has words of its own, `schematic`, `sheet`,
 `instance(child("field"))`, `p()`, `preset_match` and `require`. A formula is
-the crate `formulas`' (authored_routing.md, "A diagram's formulas are typed
-once, ..."), without `pdk()`: a schematic that must differ between PDKs reads a
-parameter, as a script does. A position that takes a message, a part's `size` a
+the crate `formulas`' (routing.md, "A diagram's formulas are typed once, ..."),
+without `pdk()`: a schematic that must differ between PDKs reads a parameter, as
+a script does. A position that takes a message, a part's `size` a
 `ledare.MosfetSize` and a dummy switch's `ratio` a `ledare.Ratio`, takes a path
 to it, `p().input`, as no formula yields a message. The drawing is one raw
 string, or sheets of them ("A schematic's parts that some variants lack are
@@ -1543,10 +1543,10 @@ would fail it).
 **A schematic's parts that some variants lack are entries with a `when`, drawn
 on a sheet of their own, and an entry's `when` narrows what it reads.** A part,
 an intent or a sheet with `when = cond` exists only where `cond` holds, as a
-stick diagram's entry does (authored_routing.md, "Stick diagrams"): switches,
-formulas of type `Bool` bound at the top, each maybe under `not`, joined by
-`and`, read and evaluated by the crate `formulas`, which both front ends share
-(`When`, `Switches`). The drawing is then a list of sheets,
+stick diagram's entry does (routing.md, "Stick diagrams"): switches, formulas of
+type `Bool` bound at the top, each maybe under `not`, joined by `and`, read and
+evaluated by the crate `formulas`, which both front ends share (`When`,
+`Switches`). The drawing is then a list of sheets,
 `[sheet(r"""..."""), sheet(r"""...""", when = cond)]`, and a variant's drawing
 is its sheets that exist, joined with an empty line between two, so that a label
 names one net across them and nothing of one touches another; an error stands at

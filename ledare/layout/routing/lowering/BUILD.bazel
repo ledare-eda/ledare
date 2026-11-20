@@ -226,7 +226,7 @@ py_test(
 )
 
 # The metric solve's solver, CP-SAT behind a native boundary
-# (decisions/authored_routing.md, "The metric solve runs CP-SAT, ..."): C++
+# (decisions/routing.md, "The metric solve runs CP-SAT, ..."): C++
 # that builds its models from arrays (cpsat.h), built as OR-Tools needs, in
 # a configuration of its own (third_party/ortools/native.bzl).
 cc_library(
@@ -873,7 +873,7 @@ rust_test(
     crate = ":certificates_rust",
 )
 
-# The metric solve (decisions/authored_routing.md, "The metric solve runs
+# The metric solve (decisions/routing.md, "The metric solve runs
 # CP-SAT, ..."): `IntegerMetric`, its calls of the native solver through the
 # crate `cpsat` and its conflicts' certificates through `certificates`, the
 # crate `metric`. What links it builds in OR-Tools' configuration.
@@ -962,7 +962,7 @@ native_binary(
     binary = ":replay_rust",
 )
 
-# The lowering as a program (lower.rs; routing.md, "Lowering a request"),
+# The lowering as a program (lower.rs; lowering.md, "Lowering a request"),
 # the lowering's interface for every caller, `Layout`'s own process among
 # them, which runs it on each request (routing/lowered.py): `bazel run` with
 # a LoweringRequest's file and the Result's to write. It reads a request,
@@ -1000,7 +1000,7 @@ native_binary(
     visibility = ["//visibility:public"],
 )
 
-# The program's command line, exit statuses and writes (routing.md,
+# The program's command line, exit statuses and writes (lowering.md,
 # "Lowering a request"), a failure and no room written as results among
 # them, built in OR-Tools' configuration alone, which `lower_rust_test`
 # runs there.
@@ -1164,7 +1164,7 @@ binary_proto(
 
 # The lowering's shape: cell.py's `Shape` with its source, comparing and
 # hashing without it, as cell.py's does and as the lowering's messages say
-# (decisions/authored_routing.md, "The lowering's requests and its
+# (decisions/routing.md, "The lowering's requests and its
 # results, ... are messages ..."), the crate `shapes`, which the lowering's
 # crates hold shapes as.
 rust_library(
@@ -1267,7 +1267,7 @@ rust_test(
     crate = ":lowered_rows_rust",
 )
 
-# A technique, the spacings (decisions/authored_routing.md, "A spacing
+# A technique, the spacings (decisions/routing.md, "A spacing
 # keeps two sets of nets a whole number of each layer's least spacing
 # apart, ..."): the distances that spacings ask, the drawn space, and the
 # spacings as statements for `finish` to check, on graph.proto's messages,
@@ -1318,7 +1318,7 @@ rust_test(
     ],
 )
 
-# A technique, the widths (decisions/authored_routing.md, "A width is a
+# A technique, the widths (decisions/routing.md, "A width is a
 # statement on nets, `width(nets, nm)`, ..."): the segments that widths
 # size, their refusals, a width's name and a via's arrays, by the landings'
 # tracks (graph_rows' `Track`), on graph.proto's messages, the crate
@@ -1497,7 +1497,7 @@ native_clippy(
     crate = ":graph_rows_rust_unit_test",
 )
 
-# The lowering's proofs (decisions/authored_routing.md, "The separation
+# The lowering's proofs (decisions/routing.md, "The separation
 # proof holds whatever the solve prefers: ..."): the graph's checks against
 # its request (`checked`), which the reading reads; whether the relations
 # prove two shapes apart (`proven`, `separated`), which the accesses'
@@ -1642,7 +1642,7 @@ native_clippy(
     crate = ":row_places_rust_unit_test",
 )
 
-# The orders that a picture leaves open (decisions/authored_routing.md, "A
+# The orders that a picture leaves open (decisions/routing.md, "A
 # picture's layout completes its orders in the lowering's solve, ..."): the
 # orders that the layout states, the candidates, the completion's options
 # and their rows and terms in the solve, the crate `open_orders`. What links
@@ -1715,7 +1715,7 @@ native_clippy(
 )
 
 # The room that a lowering that can't hold reports (decisions/
-# authored_routing.md, "A lowering that can't hold on native rows says what
+# routing.md, "A lowering that can't hold on native rows says what
 # room between them it needs"), the crate `least_gaps`: the gaps that the
 # statements hold equal, held so in the solve, and the least gaps between
 # the rows and between frames side by side at which a lowering's
@@ -1844,7 +1844,7 @@ native_clippy(
     crate = ":reading_rust_unit_test",
 )
 
-# The keep-off of matched groups' gates (decisions/authored_routing.md,
+# The keep-off of matched groups' gates (decisions/routing.md,
 # "The lowering keeps other nets' routing off the gates of a matched group
 # that asks for no unrelated conductors, ..."), the crate `keep_off`: the
 # solve's choices that keep the routing's metal off the gates or place what
@@ -2068,7 +2068,7 @@ native_clippy(
     crate = ":assembly_rust_unit_test",
 )
 
-# The lowering's entries (routing.md, "Lowering a request"): a first
+# The lowering's entries (lowering.md, "Lowering a request"): a first
 # request, a drawing request and the rooms, each with its preamble and its
 # passes' reading, assembly, discovery, solve and drawing, whose events and
 # whose metrics' they trace, the crate `passes`.
@@ -2173,7 +2173,7 @@ rust_test(
 )
 
 # An open choice, the vias' rooms, before the solve
-# (decisions/authored_routing.md, "The lowering makes room for a second cut
+# (decisions/routing.md, "The lowering makes room for a second cut
 # at every via that would make a connection by one, ..."): the vias whose
 # cut a connection has alone, their groups, the choices of their cuts in the
 # kind's modes and ways, and the statements of one and of two cuts, the
@@ -2220,7 +2220,7 @@ rust_test(
     ],
 )
 
-# The arrays' rule (decisions/authored_routing.md, "Where the lowering's
+# The arrays' rule (decisions/routing.md, "Where the lowering's
 # cuts, with those drawn before the routing, make a cluster ..."): the pairs
 # of vias that it holds apart, selected in the decide pass's discovery
 # problem (`selected`), and the checks of the drawn cuts that the decks
@@ -2428,7 +2428,7 @@ native_clippy(
 # how their first cut's conductors enclose it (`matched_vias`), which the
 # assembly reads; and each via's first cut, as many as fit, after the
 # solve, with the metal that encloses a matched via's cuts by the PDK's
-# figure (`contact_cuts`; decisions/authored_routing.md, "A matched
+# figure (`contact_cuts`; decisions/routing.md, "A matched
 # device's first vias, ..."), the crate `cuts`.
 rust_library(
     name = "cuts_rust",
@@ -3023,7 +3023,7 @@ rust_test(
 )
 
 # The graph's order, the key that breaks the objective's ties
-# (decisions/authored_routing.md, "The metric solve breaks its ties in the
+# (decisions/routing.md, "The metric solve breaks its ties in the
 # graph's order"), and the native object that holds a shape drawn before
 # the routing (`Places`, `places`, `holder`), the crate `graph_order`.
 rust_library(
@@ -3117,7 +3117,7 @@ rust_test(
 # The lowering's failures as values: what a request's result holds where
 # the lowering failed, as records what its passes composed as words, which
 # failures.py renders, and as text what it carries from where it was made
-# (decisions/authored_routing.md, "A lowering's failure holds as records
+# (decisions/routing.md, "A lowering's failure holds as records
 # what its passes composed as words, ..."), the crate `failures`.
 rust_library(
     name = "failures_rust",

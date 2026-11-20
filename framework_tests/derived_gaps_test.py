@@ -4,7 +4,7 @@ A layout's gaps between its native rows that it leaves to the lowering
 (`auto`, `at_least`) widen to the room that its routing needs, the
 lowering's solve deciding them with its vias' cuts, so that the layout
 draws what its gaps draw stated, and what they and its vias' cuts draw
-stated as chosen (decisions/authored_routing.md, "A gap between native
+stated as chosen (decisions/routing.md, "A gap between native
 rows is pinned, or at least a value, ...", "The lowering makes room for a
 second cut at every via ..."). This test holds the blocks' layouts whose
 rows' gaps derive to it (`LAYOUTS`): it draws each from its parameters

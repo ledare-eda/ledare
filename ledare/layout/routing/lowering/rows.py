@@ -1,4 +1,4 @@
-"""The native rows as the lowering reads them (decisions/authored_routing.md,
+"""The native rows as the lowering reads them (decisions/routing.md,
 "The lowering is a pure function from data to data, ..."): frozen values of
 their own (`Rows`, `Row`, `Frame`, `Contact`), which the lowering's caller
 builds from the rows' placement's (`lowered.rows_of`), holding nothing that
@@ -40,7 +40,7 @@ class Object:
     """An object that a lowering keeps the routing's shapes from and that
     the graph's orders name, by the name that keys it among a request's
     objects: its rectangle; the layers that it stands for, every layer
-    where it gives none (decisions/authored_routing.md, "A native row's
+    where it gives none (decisions/routing.md, "A native row's
     bound stands for the row's own layers"); its space of its own from other
     metal, by layer ("A row of a capacitor's bound keeps other metal of its
     bottom plate's layer the plate's space, ..."); and, of a native row's,
@@ -188,7 +188,7 @@ class Rows:
         frame that holds no row, and, but for frames aligned at their tops
         or bottoms, a frame of which the alignment names no row, or names
         one that isn't of it; a request's rows that the decoding takes, which
-        `placed.aligned` would fail on (decisions/authored_routing.md, "The
+        `placed.aligned` would fail on (decisions/routing.md, "The
         lowering's requests and its results ... are messages ...")."""
         frames = [f.name for f in self.frames]
         own: dict[str, list[str]] = {}

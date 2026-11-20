@@ -1,7 +1,7 @@
 """The routing IR's lowering on placed native geometry, as its clients call
 it, and the intent query that the inspection reads.
 
-See docs/routing.md for the supported boundary.
+See docs/lowering.md for the supported boundary.
 """
 
 from ledare.layout.routing.assistance import MatchedNets as MatchedNets

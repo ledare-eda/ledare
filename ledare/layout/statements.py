@@ -91,7 +91,7 @@ class Alike:
     picture's `draw` states it of the gaps that the picture's declarations
     keep each other's images, for `why`: the lowering holds them equal in
     its solve and in its errors' rooms, a gap that the layout pins holding
-    the others as wide (decisions/authored_routing.md, "A gap between
+    the others as wide (decisions/routing.md, "A gap between
     native rows is pinned, or at least a value, ...")."""
 
     gaps: tuple[tuple[str, str], ...]
@@ -278,7 +278,7 @@ class LeastWidths:
 class NoEndPads:
     """Nets and metal layers whose route ends omit extra pads for `why`,
     and the room that the routing lowering keeps for them
-    (decisions/authored_routing.md, "The lowering keeps the room of the end
+    (decisions/routing.md, "The lowering keeps the room of the end
     pad ..."). With `at`, the routing's vias of the nets, by name, whose
     cuts alone omit them: the lowering keeps the room at every other via,
     and G13 pads every other cut. `no_end_pad_vias` writes the vias
@@ -434,7 +434,7 @@ class Ordered:
     "right of", "below" or "above" `second`, on `layers` (every layer where
     empty), as a block states it with `order(first, second, relation)`: the
     exact value of an order that a picture leaves open between them, which
-    the lowering's solve otherwise takes (decisions/authored_routing.md, "A
+    the lowering's solve otherwise takes (decisions/routing.md, "A
     picture's layout completes its orders in the lowering's solve"), and
     which it reports as it took it (`Routed.choices`' orders, `OrderTaken`),
     for a layout to pin. A larger pad's side of a shape is `Sided`'s."""
@@ -459,7 +459,7 @@ class Sided:
     reports (`Routed.choices`, `SideTaken`), each of the via's pads on
     `layer` apart from each of `other`'s shapes on `layer`, and on each
     layer that the rules keep a space from it, by the space that that
-    choice keeps (decisions/authored_routing.md, "A pad's side is stated by
+    choice keeps (decisions/routing.md, "A pad's side is stated by
     `side`, ..."). `other` is a node or a segment of the routing, a
     straight run of several segments by its first, a native object, which
     stands for the shapes drawn before the routing that it holds, or
@@ -497,7 +497,7 @@ class AllowUnrelatedConductors:
     nets' conductors, for `why`, as a block states it with
     `allow_unrelated_conductors(*members, why=...)`, naming the group by all
     its members: the routing lowering doesn't keep other nets' routing off
-    the members' gates (decisions/authored_routing.md, "The lowering keeps
+    the members' gates (decisions/routing.md, "The lowering keeps
     other nets' routing off the gates of a matched group that asks for no
     unrelated conductors ..."), and nothing else changes: the matching test
     measures the group as before, the target's known violations record its

@@ -106,7 +106,7 @@ fn the_reviews_frames_past_64_bits_are_refused() {
     // Frames side by side: the left frame's shape as far right as 64 bits
     // reach, and the right frame's, of no row, its edges past 64 bits
     // where its row stands, each refused where the rules would take the
-    // value, as the request's failure (decisions/authored_routing.md, "The
+    // value, as the request's failure (decisions/routing.md, "The
     // lowering's requests and its results, ...").
     let why = "frames left and right: their shapes apart by the rules between them";
     let most = i128::from(i64::MAX);
@@ -672,7 +672,7 @@ fn a_gap_past_64_bits_is_refused_by_the_decks_coordinate_bound() {
     // A wire and the metal of its net beside it 100 nm away, along y and
     // along x, their common extent 2^63 - 8 nm long, within 64 bits, and
     // 1000 nm longer, past them, which the proof takes exactly as far as
-    // the decks' 32 bits (decisions/authored_routing.md, "The lowering's
+    // the decks' 32 bits (decisions/routing.md, "The lowering's
     // requests and its results, ..."): a first request refuses both, in the
     // pass that draws. The room that it needs proves nothing ("A clearance
     // proof is sought only where ..."): its crossings' discovery solves a
@@ -713,7 +713,7 @@ fn the_pass_that_draws_meets_the_decks_coordinate_bound_and_the_single_cut_pass_
     // The tall wire above, of the lesser height, stands where its two pins
     // put it in every pass, so the refusal of its rectangle past the decks'
     // 32 bits is the first request's whichever pass proves it. The
-    // single-cut pass proves nothing (decisions/authored_routing.md, "A
+    // single-cut pass proves nothing (decisions/routing.md, "A
     // clearance proof is sought only where ..."); with no via, row or
     // order open, the decide pass draws, and its proof refuses, after both
     // passes' assemblies: two `assembled` events, where a single-cut pass
@@ -774,7 +774,7 @@ fn the_hand_written_drawing_requests_draw_pass_refuses_its_order_of_no_object() 
 fn a_grid_that_isnt_positive_is_refused_as_the_rules_are_built() {
     // A grid of 0 and of 5 nm below 0 refused, the rules' error, before
     // anything reads the rules, as no PDK has such a grid and no length
-    // snaps to one of 0 (decisions/authored_routing.md, "The lowering's
+    // snaps to one of 0 (decisions/routing.md, "The lowering's
     // requests and its results, ..."); one of 1 nm, the least that is
     // positive, taken.
     let with_grid = |grid: i64| {
@@ -2219,7 +2219,7 @@ fn a_rooms_builds_go_on_only_past_a_conflict_and_end_at_any_other_failure() {
     // discovery; any other failure ends the room's entry with it, as
     // `failed` makes the program's result of it, where every failure but a
     // work limit, a conflict whose text can't be written, the rules' and a
-    // cell's went on (decisions/authored_routing.md, "A room's search and
+    // cell's went on (decisions/routing.md, "A room's search and
     // its builds go on only past a conflict of the constraints, ...").
     // room_of_test.py's `UnwritableTest` holds what the caller's side says
     // of a room's refusal.
@@ -3611,7 +3611,7 @@ mod program_wiring {
         }
         // A finished layout meets its own refusal first, which ends the
         // room's build as every refusal does, where it went on to no room
-        // (decisions/authored_routing.md, "A room's search and its builds go
+        // (decisions/routing.md, "A room's search and its builds go
         // on only past a conflict of the constraints, ...").
         m.placed.get_or_insert_default().frozen = true;
         let finished = "width wide: width(\"x\", 400, layers=\"m2\"): wire is finished";
@@ -5504,7 +5504,7 @@ mod program_boundaries {
         // crossings' discovery (`discovery_crossings`). Each ends its entry
         // with the first request's refusal, in its words and of kind
         // REQUEST (`room_failed`, `crossings_failed`), where both went on
-        // to no room (decisions/authored_routing.md, "A room's search and
+        // to no room (decisions/routing.md, "A room's search and
         // its builds go on only past a conflict of the constraints, ...").
         // Beside it, a conflict that the same reading meets, a run cycle,
         // gives no room, as before
@@ -5652,7 +5652,7 @@ mod program_boundaries {
         // as placed, so the upper row's least offset is u; a room of
         // differences counts where every variable at its least stands within
         // half the solver's box, 2^30 grid steps of 5 nm, 5,368,709,120 nm
-        // (decisions/authored_routing.md, "A lowering that can't hold on
+        // (decisions/routing.md, "A lowering that can't hold on
         // native rows says what room between them it needs"). At half the
         // box the room is the stack's, the gap placed and least u - 200; at
         // u = 6,000,000,000 nm, past it, the room can't be determined, which
@@ -6047,7 +6047,7 @@ mod program_boundaries {
     }
 }
 
-/// The IR's withins through the passes (decisions/authored_routing.md, "A
+/// The IR's withins through the passes (decisions/routing.md, "A
 /// column written within a band's ends is held there by the IR's own
 /// relation, ..."), on small requests whose geometry each case states: a
 /// via's pads within an object, flush at its ends on and off the grid, a
@@ -7052,7 +7052,7 @@ mod withins {
 /// What a drawing reports of its objective's levels and of its passes'
 /// CP-SAT work, on small requests whose rows don't move, each level
 /// derived from the geometry or from the definition that it reports
-/// (decisions/authored_routing.md, "The lowering's objective is
+/// (decisions/routing.md, "The lowering's objective is
 /// lexicographic: ..."), and the work held to the native calls that the
 /// trace writes.
 mod reports {
@@ -8198,7 +8198,7 @@ mod reports {
     }
 
     /// `m`, a first request that drew `d`, with what `d` reports of its
-    /// open choices stated back, by the statements that routing.md gives
+    /// open choices stated back, by the statements that lowering.md gives
     /// for each kind: each room that no statement gave, two cuts along its
     /// way, or one cut, on its vias' nets; each open order that no
     /// statement gave; and each gap pinned at its nm, where the rows stand,
@@ -8378,7 +8378,7 @@ mod reports {
 /// (open_orders.rs's `open_orders`), reported rather than dropped: in the
 /// discovery of every pass that completes, and in the Unproven of a pass
 /// whose proof then lacks the pair, each relation with the rows that rule
-/// it out (decisions/authored_routing.md, "A picture's layout completes its
+/// it out (decisions/routing.md, "A picture's layout completes its
 /// orders in the lowering's solve, ..."). On sky130A: a 5 nm
 /// grid, m1 and m2 140 nm wide at least and 140 nm apart; a wire ends half
 /// its width past its point, and a pin's window holds the wire's end

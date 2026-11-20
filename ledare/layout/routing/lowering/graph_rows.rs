@@ -13,14 +13,14 @@
 //! order of insertion (`exact::Ordered`), never a hash's, as the order
 //! reaches the solve's rows, its tie-breaks and the refusals (decisions.md,
 //! "Results are reproducible, ...";
-//! decisions/authored_routing.md, "The metric solve breaks its ties in the
+//! decisions/routing.md, "The metric solve breaks its ties in the
 //! graph's order"). Each refusal is the first that it meets. Its arithmetic
 //! on a request's coordinates is exact, in i128, which holds every sum,
 //! difference and midpoint of 64-bit coordinates; a difference is refused
 //! past the 64 bits of the Constraints where they take it
 //! (`Constraints::add`), an access's bound past those of its message, and a
 //! width or a rectangle past those of the rules before they take it, each a
-//! restriction of the input (decisions/authored_routing.md, "The lowering's
+//! restriction of the input (decisions/routing.md, "The lowering's
 //! requests and its results, ... are messages ...").
 
 use std::cell::RefCell;
@@ -1168,7 +1168,7 @@ pub fn order_differences(
         // Every pair of the items' shapes, then each room of an end pad
         // with the other item's shapes and rooms of other nets, which it
         // keeps apart as a pad, though the lowering draws no room
-        // (decisions/authored_routing.md, "The lowering keeps the room of
+        // (decisions/routing.md, "The lowering keeps the room of
         // the end pad ...").
         let mut pairs: Vec<(&Footprint, &Footprint, Option<&Footprint>)> = Vec::new();
         for first in shapes(&a) {

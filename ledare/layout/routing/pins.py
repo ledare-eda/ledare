@@ -1,5 +1,5 @@
 """The statements that pin a lowering's open choices at the values that it
-reports (`pinning`), by docs/routing.md's table, "The lowering's
+reports (`pinning`), by docs/lowering.md's table, "The lowering's
 choices and their statements": what a client states to keep what a lowering
 took, a block's author or a tool that writes them (proposals/lowering.md,
 step 6), the lowering reporting each value (`Choices`) and stating none.
@@ -63,7 +63,7 @@ class Pins:
 
 def pinning(choices: Choices, *, why: str) -> Pins:
     """The pins of ``choices``, what a lowering reported of the values that
-    it took, by routing.md's table ("The lowering's choices and their
+    it took, by lowering.md's table ("The lowering's choices and their
     statements"):
 
     - each room that no statement gave, in the report's order, a statement
@@ -89,7 +89,7 @@ def pinning(choices: Choices, *, why: str) -> Pins:
     room without a reason, a room with no via). Pinning every room is
     exact, the shapes the same, but at one cut, where the vias' connections
     become the block's, which the cell's records of single cuts and the
-    objective's count of connections by one cut change (routing.md says
+    objective's count of connections by one cut change (lowering.md says
     so); a heuristic room pinned alone is exact only with the mode kept."""
     rooms = tuple(
         single_cuts(

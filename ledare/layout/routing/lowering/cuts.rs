@@ -1,6 +1,6 @@
 //! The realization's cuts: the first vias above a matched device's metal
 //! and how their first cut's conductors enclose it (`matched_vias`;
-//! decisions/authored_routing.md, "A matched device's first vias, ..."),
+//! decisions/routing.md, "A matched device's first vias, ..."),
 //! which the assembly reads; and each via's first cut, as many as fit
 //! within the shapes that it lands on, after the solve (`contact_cuts`;
 //! "The lowering makes room for a second cut at every via that would make a

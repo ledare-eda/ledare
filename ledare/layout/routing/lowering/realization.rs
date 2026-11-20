@@ -1,14 +1,14 @@
 //! The realization from the solved geometry: the fills of the small
 //! same-net notches that the drawing leaves (`filled`), which the
 //! single-cut pass's drawing, and so the decide pass, reads
-//! (decisions/authored_routing.md, "The lowering fills the gap between two
+//! (decisions/routing.md, "The lowering fills the gap between two
 //! shapes of one net ..." and "The lowering fills the notch between a pad
 //! and the native metal ..."); and what the lowering draws (`drawn_graph`),
 //! with its checks. Each fill is a footprint whose edges are those of the
 //! shapes that it joins, so that the separation proof follows them wherever
 //! the solve could put them. A width that the rules take past their 64 bits
 //! is refused before they take it, in its own words, as the request's
-//! failure (decisions/authored_routing.md, "The lowering's requests and its
+//! failure (decisions/routing.md, "The lowering's requests and its
 //! results, ...").
 
 use std::collections::BTreeSet;

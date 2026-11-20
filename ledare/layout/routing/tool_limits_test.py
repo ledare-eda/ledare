@@ -22,7 +22,7 @@ from ledare.layout.routing.lowering.results import Limits
 from ledare.pdk import pdk as pdks
 
 # A build's limits, 10 units and 100,000 conflicts a solve and 110 units a
-# metric (decisions/authored_routing.md, "Budget the metric solve's work in
+# metric (decisions/routing.md, "Budget the metric solve's work in
 # CP-SAT's deterministic time and its conflicts, ...").
 _BUILDS = Limits(10.0, 100_000, 110.0)
 

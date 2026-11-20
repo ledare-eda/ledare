@@ -71,9 +71,8 @@ Python (Decided 02). CP-SAT stays the solver, called through the same C++
     The curated corpus wasn't the small suite: its requests were recordings of
     tests whose reasoning lives in their source. The corpus and its test of the
     Python library against the Python binary were deleted in 10c; no expected
-    results were checked in beside the recordings
-    (decisions/authored_routing.md, "The lowering's recording holds each request
-    whole, ...").
+    results were checked in beside the recordings (decisions/routing.md, "The
+    lowering's recording holds each request whole, ...").
 10. The lowering's refusals, about 90 raise sites of `LayoutError`, stay text,
     which the Rust writes word for word, with a coarse kind where the result
     needs one (a malformed request or a fault: 11.6c's `refused`).
@@ -106,8 +105,8 @@ Python (Decided 02). CP-SAT stays the solver, called through the same C++
 - **Steps that users compose.** Ledare's users should be able to build their own
   flows from key steps that are programs with protobuf input and output, rather
   than one library. After lowering.md's steps 9 to 11 the lowering is such a
-  step: a pure function of a complete request (decisions/authored_routing.md,
-  "The lowering is a pure function from data to data, ...").
+  step: a pure function of a complete request (decisions/routing.md, "The
+  lowering is a pure function from data to data, ...").
 - **Rust's own clients.** Stick's expansion builds the graph in Rust
   (graph.proto's crate, MR 11.3), and can then lower in the same process.
 
@@ -122,7 +121,7 @@ two entry points: the lowering itself, a first request (`passes.first`) and,
 where that one decides the gaps between the rows and its caller places them
 there, a drawing request (`passes.drawing`); and the room, of a failed lowering
 (`passes.room_of`) or of a request (`passes.needed_room`). MR 11.7's binary,
-`lower`, public, run with `bazel run` and described in routing.md's "Lowering a
+`lower`, public, run with `bazel run` and described in lowering.md's "Lowering a
 request", takes any of them (`LoweringRequest`, a oneof) and writes a `Result`
 (a oneof of a drawing, a decision, a failure, a room or none). Its exit status
 is numbered as the solver kernel's (sim/solver/main.rs): 0 where it wrote a
@@ -470,36 +469,35 @@ drawings.
     length, a bound, a coordinate, is i128 too. A value narrows to i64 only
     where a 64-bit type takes it, and one derived from the request that passes
     it there is refused, in both programs, as the request's failure, a
-    restriction of the input (decisions/authored_routing.md, "The lowering's
-    requests and its results ... are messages ..."): a difference where the
-    Constraints hold it, past the pinned variables' values and rounded to the
-    grid (`add`), before they hold or drop it; a bound or a coefficient where a
-    row of the solve is made (constraints.py's `kept_row`, the crate
-    `constraints`' `row`), and again where the Constraints take rows
-    (`transient`, its reflections, sums and choices); an access's bound where
-    its record holds it, as its message does; and a width, a length or a
-    rectangle before the rules' `_core` takes it (the wide metal's space, a row
-    of cuts' count, a run's area's rectangles, a via's cuts' regions, a rail
-    window's middle), or computes it past 64 bits (a metal's drawn space, its
-    least spacing relaxed by the descriptor's percent, `_relaxed_held`). Each in
-    words of the Python's that name the relation and the value. The solver's
-    arrays and a message's fields take nothing past 64 bits then, nor geometry's
-    64-bit `Rect`: a footprint's shape at the solve's coordinates
-    (`Footprint::shape`) is refused, in both programs, where the shape takes it,
-    at its first edge past them (step 8b), as 7b refused the shapes that the
-    single-cut pass moves with its rows past them; before, the Rust faulted
-    there where the Python's int went on to fail at its message or at the proof.
-    The crates build with overflow checks (`-Coverflow-checks=on`), so that an
-    overflow past those types faults rather than wraps. cpsat.h's own checks (a
-    row that the box could overflow; an optimum compared in 128 bits) are
-    shared. Rejected: i64 with overflow checks, which faults on decodable
-    geometry where the Python's int goes on, as near either end of 64 bits. The
-    elimination's `Fraction`s are whole throughout, as it only multiplies and
-    adds whole coefficients and bounds, so the crate `certificates` computes it
-    in `BigInt`, and the null space, which divides, in `BigRational`. No fixed
-    width would do: a certificate's factors grow with the rows' count however
-    small their coefficients, as a chain of 83 rows, each x at least 3 times the
-    last, needs 3^81, past 2^127.
+    restriction of the input (decisions/routing.md, "The lowering's requests and
+    its results ... are messages ..."): a difference where the Constraints hold
+    it, past the pinned variables' values and rounded to the grid (`add`),
+    before they hold or drop it; a bound or a coefficient where a row of the
+    solve is made (constraints.py's `kept_row`, the crate `constraints`' `row`),
+    and again where the Constraints take rows (`transient`, its reflections,
+    sums and choices); an access's bound where its record holds it, as its
+    message does; and a width, a length or a rectangle before the rules' `_core`
+    takes it (the wide metal's space, a row of cuts' count, a run's area's
+    rectangles, a via's cuts' regions, a rail window's middle), or computes it
+    past 64 bits (a metal's drawn space, its least spacing relaxed by the
+    descriptor's percent, `_relaxed_held`). Each in words of the Python's that
+    name the relation and the value. The solver's arrays and a message's fields
+    take nothing past 64 bits then, nor geometry's 64-bit `Rect`: a footprint's
+    shape at the solve's coordinates (`Footprint::shape`) is refused, in both
+    programs, where the shape takes it, at its first edge past them (step 8b),
+    as 7b refused the shapes that the single-cut pass moves with its rows past
+    them; before, the Rust faulted there where the Python's int went on to fail
+    at its message or at the proof. The crates build with overflow checks
+    (`-Coverflow-checks=on`), so that an overflow past those types faults rather
+    than wraps. cpsat.h's own checks (a row that the box could overflow; an
+    optimum compared in 128 bits) are shared. Rejected: i64 with overflow
+    checks, which faults on decodable geometry where the Python's int goes on,
+    as near either end of 64 bits. The elimination's `Fraction`s are whole
+    throughout, as it only multiplies and adds whole coefficients and bounds, so
+    the crate `certificates` computes it in `BigInt`, and the null space, which
+    divides, in `BigRational`. No fixed width would do: a certificate's factors
+    grow with the rows' count however small their coefficients, as a chain of 83
+    rows, each x at least 3 times the last, needs 3^81, past 2^127.
   - The decks' 32 bits: where the proof reads a net's merged metal as the decks
     do (proofs.py's `_cornered`), both programs refuse a layer's least width or
     space past the 32 bits in which KLayout takes a distance, and a rectangle
@@ -507,22 +505,22 @@ drawings.
     it takes a coordinate, where KLayout's checks answer wrongly, raise or don't
     return. The refusal stays after the swap, where the crate `cornered` answers
     in 64 bits, as its reason is the decks' and GDSII's 32 bits
-    (decisions/authored_routing.md, "The lowering's requests and its results ...
-    are messages ...").
+    (decisions/routing.md, "The lowering's requests and its results ... are
+    messages ...").
   - The arrays' raster: the closing's raster (array_rule.py's `_closing`, the
     crate `raster`) has as many squares as the arrays' reach against the grid
     that the cuts share asks, whatever their count; both programs refuse one
     past 10^9 squares before it is built (`_squares_held`), where NumPy raised a
     bare ValueError or would exhaust memory and the Rust's count overflowed,
     about 233 times the most that the full recording asks for
-    (decisions/authored_routing.md, "The lowering's requests and its results ...
-    are messages ..."); and then one that would grow its cuts by half a reach
-    below 0, where NumPy raised a bare ValueError (a raster of fewer than no
-    squares) or RuntimeError (a filter of no size) and the Rust panicked, as a
-    reach that cancels the cuts' size where the cells that find cuts within it
-    would be 0 nm across (`_within`), where both divided by zero. The reach's
-    half is Python's floor division in both, as one below 0 may be odd. A raster
-    that the reach doesn't size, which would drop the limit, waits for the swap.
+    (decisions/routing.md, "The lowering's requests and its results ... are
+    messages ..."); and then one that would grow its cuts by half a reach below
+    0, where NumPy raised a bare ValueError (a raster of fewer than no squares)
+    or RuntimeError (a filter of no size) and the Rust panicked, as a reach that
+    cancels the cuts' size where the cells that find cuts within it would be 0
+    nm across (`_within`), where both divided by zero. The reach's half is
+    Python's floor division in both, as one below 0 may be odd. A raster that
+    the reach doesn't size, which would drop the limit, waits for the swap.
   - A via's pads: `_core.via` computes them from the stack's figures, which a
     descriptor may give past what its sums hold; both programs refuse a via
     whose pads it could compute past the 64 bits of their area, by one bound
@@ -571,10 +569,10 @@ drawings.
     TypeError of iterating them, as the Python's message of the statement raised
     it), a word of a set that equals the word by Python's `==` but is no str of
     it, and a str that doesn't encode to UTF-8 where a name is asked
-    (decisions/authored_routing.md, "The lowering's requests and its results ...
-    are messages ..."). A value that contradicts its field's annotation, or a
-    value of a subclass of a built-in type that overrides its methods or depends
-    on object identity, is read as the crate reads it, and its result may differ
+    (decisions/routing.md, "The lowering's requests and its results ... are
+    messages ..."). A value that contradicts its field's annotation, or a value
+    of a subclass of a built-in type that overrides its methods or depends on
+    object identity, is read as the crate reads it, and its result may differ
     from the old Python's (the same entry): as a str subclass's own methods,
     which the crate calls where the Python's own check called them but where
     another statement's check reads its typed record doesn't; a `__class__` that
@@ -666,8 +664,8 @@ drawings.
     grew a run's length for ever in graph_rows' `least_length`, or drew. Since
     step 8b both programs refuse it, as the rules' error in the same words,
     where the lowering builds its rules from the descriptor (`_rules`), before
-    any event, a restriction of the input (decisions/authored_routing.md, "The
-    lowering's requests and its results ... are messages ...").
+    any event, a restriction of the input (decisions/routing.md, "The lowering's
+    requests and its results ... are messages ...").
   - The command line: `lower`'s contract is its documented forms
     (`lower [--trace=<dir>] <request> <result>`, `-` for stdin or stdout, and
     `-h`), which the Rust reads as lower.py's argparse does, a path as the
@@ -941,15 +939,15 @@ else of `//...` reran.
     refuses a rail taller than 2^63 − 1 nm that a segment continues (proofs.py's
     `_continuing`), which raised nothing before: the Python's int carried the
     rail's height on as the segment's width, a length that no wire's width, nor
-    any message, holds (decisions/authored_routing.md, "The lowering's requests
-    and its results ... are messages ..."). On the full recording, of the 46
-    first requests that the Python refuses before any event, the 44 that the
-    reading or the preamble refuses are the same, and the 2 that the assembly
-    refuses, graph_orders' (`_orders`) and `unstacked`'s (`_joins`), are not
-    yet, 6c's. 6b is in too, before 6c, whose assembly calls it: the crates
-    `via_choices` and `via_rows`, the rest of `graph_rows` (the accesses' bounds
-    in their lanes, the correspondences, the orders' differences, the anchors,
-    the unstacked landings, the cell's edges, the runs' least lengths and the
+    any message, holds (decisions/routing.md, "The lowering's requests and its
+    results ... are messages ..."). On the full recording, of the 46 first
+    requests that the Python refuses before any event, the 44 that the reading
+    or the preamble refuses are the same, and the 2 that the assembly refuses,
+    graph_orders' (`_orders`) and `unstacked`'s (`_joins`), are not yet, 6c's.
+    6b is in too, before 6c, whose assembly calls it: the crates `via_choices`
+    and `via_rows`, the rest of `graph_rows` (the accesses' bounds in their
+    lanes, the correspondences, the orders' differences, the anchors, the
+    unstacked landings, the cell's edges, the runs' least lengths and the
     reaching ends' pulls), proofs' `proven` and `separated`, sides' `NearPair`
     (the crate `sides`, which step 7 completes), and the routing IR's own small
     methods that the crates read (the crate `routing_ir`: graph.py's
@@ -1479,7 +1477,7 @@ else of `//...` reran.
       messages can't carry is refused before the lowering reads it, where the
       Python library refused it in its own words (lowered_test.py holds each).
       The program refuses as malformed a graph that repeats a name where the
-      lowering asks for unique ones (routing.md, "Lowering a request"), in the
+      lowering asks for unique ones (lowering.md, "Lowering a request"), in the
       words
       `request.graph: graph.<field>: the name '<name>' repeats, where the lowering asks for unique names`,
       where the library said:
@@ -1522,11 +1520,11 @@ else of `//...` reran.
       correspondence's free axis "z" and an object's role "wall", which
       contradict their fields' annotations, and a pin shape's source that is
       none of cell.proto's, typed int, are refused alike, restrictions of the
-      input (decisions/authored_routing.md, "The lowering's requests and its
-      results ... are messages ..."); so is a correspondence's pair or about, or
-      a via's landing, of other than two names,
-      `pair ('a', 'b', 'x'): not two names`, where the library raised a bare
-      ValueError of a pair (`too many values to unpack (expected 2)`) and said
+      input (decisions/routing.md, "The lowering's requests and its results ...
+      are messages ..."); so is a correspondence's pair or about, or a via's
+      landing, of other than two names, `pair ('a', 'b', 'x'): not two names`,
+      where the library raised a bare ValueError of a pair
+      (`too many values to unpack (expected 2)`) and said
       `c: about must name two native pins` of an about and
       `a_lift: a landing stands on a track between two of its vias, at no pin or junction`
       of a landing.
@@ -1679,17 +1677,17 @@ else of `//...` reran.
       `every_way` moved into results.py and `straight_runs` into
       routing/runs.py.
 
-11. **The decisions and the guides.** decisions/authored_routing.md: "The metric
-    solve runs CP-SAT, ...", whose arrays the Rust hands over and whose
-    constraint generation is no longer Python's, and "The lowering is a pure
-    function from data to data, ...", a program; layout_library.md's entries on
-    the core's port, where the Rust `Rect` as Python's one type was deferred
-    until the lowering moved; pdks_and_tools.md's on PyO3's extensions and
-    OR-Tools' configuration; routing.md and layout.md where they name the
-    lowering's modules or its corpus, and its "Lowering a request", which then
-    describes the Rust `lower`. The proposal moves to `done/`.
+11. **The decisions and the guides.** decisions/routing.md: "The metric solve
+    runs CP-SAT, ...", whose arrays the Rust hands over and whose constraint
+    generation is no longer Python's, and "The lowering is a pure function from
+    data to data, ...", a program; layout_library.md's entries on the core's
+    port, where the Rust `Rect` as Python's one type was deferred until the
+    lowering moved; pdks_and_tools.md's on PyO3's extensions and OR-Tools'
+    configuration; routing.md and layout.md where they name the lowering's
+    modules or its corpus, and its "Lowering a request", which then describes
+    the Rust `lower`. The proposal moves to `done/`.
 
-    Status: done. authored_routing.md's two entries say that the crate `metric`
+    Status: done. decisions/routing.md's two entries say that the crate `metric`
     hands the solver its arrays through the crate `cpsat` and that the lowering
     is a program, whose error values the caller raises as exceptions, and its
     entries on the messages and the failures name neither a second

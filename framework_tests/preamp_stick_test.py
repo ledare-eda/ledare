@@ -175,7 +175,7 @@ class PreampRowsTest(unittest.TestCase):
         self.assertLess(drains[4], z)
         self.assertLess(z, drains[5])
         # As far out as the rooms of the end pads stand the tail's columns
-        # (decisions/authored_routing.md, "The lowering keeps the room of
+        # (decisions/routing.md, "The lowering keeps the room of
         # the end pad ...": -6325 and 6325 nm before them).
         self.assertEqual((a, z), (-7095, 7095))
 
@@ -185,7 +185,7 @@ class PreampGapsTest(unittest.TestCase):
         # The rows' gaps derive, the least that the routing draws in: 100,
         # 1260, 1510, 1290 and 1335 nm from the top, the first what the
         # rules ask between the supply's tap and the loads, the others wider
-        # by the rooms of the end pads (decisions/authored_routing.md, "The
+        # by the rooms of the end pads (decisions/routing.md, "The
         # lowering keeps the room of the end pad ...": 1185, 1325, 1105 and
         # 1185 nm before them). Pinned as near
         # as the rules let them, alone or but for the loads and the quad
