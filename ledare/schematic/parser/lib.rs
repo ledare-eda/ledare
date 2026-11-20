@@ -378,7 +378,15 @@ impl Grid {
             let bracketed = c == b'[';
             let name_start = if bracketed { i + 1 } else { i };
             let mut name_end = name_start;
-            while name_end < self.width && is_lowercase(self.cell(name_end, y)) {
+            // A pin's label is lower-case letters; a bracketed pin's, also
+            // its net's name, a lower-case letter then lower-case letters
+            // and digits, as a net's name takes them, `[b0]`.
+            while name_end < self.width
+                && (is_lowercase(self.cell(name_end, y))
+                    || (bracketed
+                        && name_end > name_start
+                        && self.cell(name_end, y).is_ascii_digit()))
+            {
                 name_end += 1;
             }
             let mut end = name_end;

@@ -900,11 +900,11 @@ what it computes itself.** A figure's unit is stated where the figure is
 computed, the bench's code, which knows it, rather than where the spec holds it
 to a limit, where nothing checked it against the bench and every spec that read
 the figure restated it. A bench's measurement returns a `Quantity`, or a message
-whose figures are quantities, of its block's proto, as the CDAC's `Weights`: a
-list a repeated field, a dict a map, and arrays that it computes with stay
-numbers, a message's repeated doubles, their unit in the field's comment.
-`@measurement` takes the result's type, `result=`, which it requires: a message
-class, `result=Weights`, or `result=dimension("V")`, a `Quantity` of the
+whose figures are quantities, of its block's proto, as the double tail's
+`Cycles`: a list a repeated field, a dict a map, and arrays that it computes
+with stay numbers, a message's repeated doubles, their unit in the field's
+comment. `@measurement` takes the result's type, `result=`, which it requires: a
+message class, `result=Cycles`, or `result=dimension("V")`, a `Quantity` of the
 dimension that a proto's field would state (`(ledare.dimension)`), in any unit
 of it, so that `dimension("V/V")` takes a gain in dB. `MeasurementCall.read`,
 through which `Catalog.read` gives a test its results and a bench's own tests

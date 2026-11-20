@@ -380,42 +380,51 @@ configuration fixes. The framework executes the instructions before a spec's
 tests receive their results:
 
 ```python
-class CdacBench(Bench):
-    def testbench(self, plates: tuple[str, ...]) -> Block:
+class DoubleTailBench(Bench):
+    def testbench(self, differences: Sequence[float], common_mode: float) -> Block:
+        ...
         netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
-        nets = {pin: GROUND if pin == "vss" else pin for pin in self.dut.pins}
-        netlist.place("DUT", self.dut, nets)
-        netlist.add("VTOP", parts.vsource(0, ac=1), p="top", n=GROUND)
-        for net in plates:
-            netlist.add(f"V{net.upper()}", parts.vsource(0), p=net, n=GROUND)
+        netlist.add("DUT", self.dut, inp="inp", inn="inn", ..., vss=GROUND)
+        netlist.add("VDD", parts.vsource(vdd), p="vdd", n=GROUND)
+        ...
         return netlist.build("testbench", [ground(GROUND)])
 
-    def _prepare_weights(self, plates: tuple[str, ...]) -> Simulation:
-        return Simulation(
-            bench=self.testbench(plates),
-            condition=self.condition,
-            analyses=[Ac(_FREQUENCY_HZ, _FREQUENCY_HZ, 1)],
+    def _prepare_cycles(
+        self,
+        differences: Sequence[float],
+        common_mode: float,
+        period: float,
+        supply: float,
+    ) -> Simulation:
+        return self._simulation(differences, common_mode)
+
+    @measurement(prepare=_prepare_cycles, result=Cycles)
+    def _cycles(
+        self: object,
+        data: MeasurementData,
+        differences: Sequence[float],
+        common_mode: float,
+        period: float,
+        supply: float,
+    ) -> Cycles:
+        return _read_cycles(data, differences, period, supply)
+
+    def cycles(
+        self, differences: Sequence[float], common_mode: float
+    ) -> MeasurementCall[DoubleTailBench, Cycles]:
+        return DoubleTailBench._cycles.call(
+            differences, common_mode, period=self.period, supply=self.condition.vdd
         )
-
-    @measurement(prepare=_prepare_weights, result=Weights)
-    def _weights(
-        self: object, data: MeasurementData, plates: tuple[str, ...]
-    ) -> Weights:
-        (result,) = data.sessions[0]
-        ...
-
-    def weights(self) -> MeasurementCall[CdacBench, Weights]:
-        plates = tuple(pin for pin in self.dut.pins if pin not in ("top", "vss"))
-        return CdacBench._weights.call(plates=plates)
 ```
 
 What a reader needs beside its results is a parameter of its measurement, which
-its preparation takes, and ignores where only the reader reads it. The bottom
-plates are the bench's DUT's pins, the array's ports but `top` and `vss`, so the
-measurement is private and its builder, `weights`, binds them, and the spec
-declares `bench.weights()`, never stating them; a value that the spec chooses,
-as the double tail's inputs, its call passes,
-`bench.cycles(sequence, common_mode)`.
+its preparation takes, and ignores where only the reader reads it. The clock's
+period and the supply are the bench's configuration, its constructor's and its
+condition's, so the measurement is private and its builder, `cycles`, binds
+them, and the spec declares `bench.cycles(sequence, common_mode)`, never stating
+them; the inputs and their common mode, which the spec chooses, its call passes.
+Its preparations each return `_simulation`, the fixture at the inputs and its
+transient.
 
 `result` declares what the reader returns, `dimension("s")` for a `Quantity` of
 a time, or a message class of the block's proto, which each reading of the

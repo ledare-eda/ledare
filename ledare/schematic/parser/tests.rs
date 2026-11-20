@@ -1129,6 +1129,18 @@ CP"
     }
 
     #[test]
+    fn a_pin_beside_a_name_is_lower_case_letters() {
+        // A digit after a pin's label beside an element's name, which a
+        // pin list's bracketed label takes, is part of the element's name.
+        assert_error(
+            r"
+          MPd1
+        ",
+            "element name 'MPd1' contains lower case letters",
+        );
+    }
+
+    #[test]
     fn element_names_must_not_contain_lower_case() {
         assert_error(
             r"
@@ -1674,6 +1686,7 @@ mod net_labels_in_pin_lists {
         pin_names(&[
             ("X1", &["a", "y", "vdd", "vss"]),
             ("X2", &["a", "y", "vdd", "vss"]),
+            ("X3", &["top", "b0", "b1", "bd"]),
         ])
     }
 
@@ -2049,8 +2062,26 @@ X1([vdd])
     }
 
     #[test]
-    fn digit_in_name() {
-        assert_error_at("X1([vdd1])", "unexpected character '1' in pin list", 1, 8);
+    fn digits_after_the_first_letter() {
+        // A bracketed pin's label is its net's name, which takes digits
+        // after its first letter, as a port's name does.
+        let circuit = build_with("X3([top] [b0] [b1] [bd])", &names());
+        assert_eq!(
+            nets(&circuit, "X3"),
+            vec![net("top"), net("b0"), net("b1"), net("bd")]
+        );
+        assert_eq!(circuit.labeled_nets, ["b0", "b1", "bd", "top"]);
+    }
+
+    #[test]
+    fn digit_first_in_name() {
+        assert_error_at("X3([0b])", "unexpected character '0' in pin list", 1, 5);
+    }
+
+    #[test]
+    fn digit_in_an_unbracketed_name() {
+        // A pin's label alone, which names no net, is lower-case letters.
+        assert_error_at("X3(top b0)", "unexpected character '0' in pin list", 1, 9);
     }
 
     #[test]

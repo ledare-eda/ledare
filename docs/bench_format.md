@@ -12,9 +12,9 @@ for each variant as its check does
 in `ledare_block`'s `spec`, `spec_of_data(...)` (below). The OTA's, the voltage
 divider's, the current mirror's, the RC low-pass's, the power switch's, the
 folded cascode's, the preamplifiers', the Miller OTA's, the inverter's, the
-buffer's, the buck stage's and the current DAC's are data, and every other
-block's bench and spec are Python ([simulations.md](simulations.md)) until its
-port, which checks its spec of data beside its Python spec until its switch
+buffer's, the buck stage's, the current DAC's and the CDAC's are data, and every
+other block's bench and spec are Python ([simulations.md](simulations.md)) until
+its port, which checks its spec of data beside its Python spec until its switch
 ([A port, until its switch](#a-port-until-its-switch)). The OTA's are the
 example, with the divider's
 ([voltage_divider.bench](../blocks/voltage_divider/voltage_divider.bench),
@@ -51,14 +51,18 @@ stage, `driver(dut("X1"))`, the buck stage's
 ([buck_stage.bench](../blocks/buck_stage/buck_stage.bench),
 [buck_stage.spec](../blocks/buck_stage/buck_stage.spec)), whose formulas time
 its gates' pulses from its requirements and which measures the converter around
-it with a type of its own, ConverterPeriod, and the current DAC's
+it with a type of its own, ConverterPeriod, the current DAC's
 ([current_dac.bench](../blocks/current_dac/current_dac.bench),
 [current_dac.spec](../blocks/current_dac/current_dac.spec)), which chooses its
 outputs' levels by a table of cases,
 `{0: lowest, ...}[condition()["output_case"]]`, and reads its codes' figures
 across their collections, `every(curve.current_budget)`,
-`each(3 * sigma(curves.linearity))`: [ota.bench](../blocks/ota/ota.bench),
-[ota.spec](../blocks/ota/ota.spec) and
+`each(3 * sigma(curves.linearity))`, and the CDAC's
+([cdac.bench](../blocks/cdac/cdac.bench),
+[cdac.spec](../blocks/cdac/cdac.spec)), whose fixture draws a DUT whose ports
+are numbered, `DUT([top] [b0] ... [bd] [vss])`, and which holds every step's DNL
+by the code that it reaches, `every(weights.dnl_magnitude[1:])`:
+[ota.bench](../blocks/ota/ota.bench), [ota.spec](../blocks/ota/ota.spec) and
 [ota_low_offset.spec](../blocks/ota/ota_low_offset.spec). The decisions are
 [decisions/specs.md, The format of benches and specs](decisions/specs.md#the-format-of-benches-and-specs).
 

@@ -1,7 +1,10 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ledare:ledare.bzl", "ledare_block")
+load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
 load(":requirements/sar_adc.bzl", "SAR_ADC")
 
 package(default_visibility = ["//blocks:users"])
@@ -160,12 +163,76 @@ py_proto_library(
     deps = [":cdac_proto"],
 )
 
+# The array's own measurement type (proposals/measurements.md, "Custom
+# types"): its bits' weights, by reciprocity, from one AC analysis of a
+# fixture that drives its top plate and holds each bottom plate, and the
+# DNL, INL and gain that they make (capacitor_weights.py).
+proto_library(
+    name = "capacitor_weights_proto",
+    srcs = ["capacitor_weights.proto"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/spec/measurements:roles_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "capacitor_weights",
+    src = "capacitor_weights.py",
+    parameters = ":capacitor_weights_proto",
+    result = ":capacitor_weights_proto",
+    deps = [
+        "//ledare/quantity",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "@pypi//numpy",
+    ],
+)
+
+# The type's arithmetic, its plan and its refusals, and the type run as
+# its program on an ideal array of its own simulated with gf180mcuD's
+# models: two program runs and a simulation. Small: in under a second.
+py_test(
+    name = "capacitor_weights_test",
+    size = "small",
+    srcs = ["capacitor_weights_test.py"],
+    data = [":capacitor_weights_program"],
+    deps = [
+        ":capacitor_weights_library",
+        ":capacitor_weights_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:harness_library",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/spec/measurements:roles_py_pb2",
+        "@pypi//numpy",
+    ],
+)
+
+# The array's bench and spec as data (docs/bench_format.md), which the
+# runner checks it against (ledare/spec/runner): its own CapacitorWeights
+# of the array whose top plate a source drives and whose bottom plates each
+# a source of its own holds, without mismatch and over Monte Carlo samples.
+_SPEC_OF_DATA = spec_of_data(
+    bench = "cdac.bench",
+    descriptors = ":cdac_format_descriptors",
+    parameters_type = "blocks.cdac.CdacParameters",
+    requirements_type = "blocks.cdac.CdacRequirements",
+    spec = "cdac.spec",
+    types = [":capacitor_weights"],
+)
+
 ledare_block(
     name = "cdac",
-    srcs = [
-        "cdac_bench.py",
-        "cdac_spec.py",
-    ],
+    srcs = [],
     guideline_declines = {
         pdk: {
             "matching": {_GROUP + ": non-minimum size": {"why": _SIZES[pdk]}},
@@ -202,7 +269,7 @@ ledare_block(
         "sky130A": "requirements/sky130A.txtpb",
     },
     schematic = "cdac.star",
-    spec = "cdac_spec:CdacSpec",
+    spec = _SPEC_OF_DATA,
     # Its spec declares no DC state, and no activity of its own: its plates
     # switch when its parent drives them, so its use states no lifetime.
     unchecked = {
@@ -210,9 +277,48 @@ ledare_block(
         "electromigration": "capacitors only; the DAC comparator, its only parent, has no spec yet, so its switching current is unchecked",
         "voltages": "capacitors only, with no DC state and no activity of its own; the DAC comparator, its only parent, has no spec yet, so nothing states the supplies that drive its plates",
     },
+    deps = [":cdac_py_pb2"],
+)
+
+# The descriptors of the array's messages and the condition's.
+descriptor_set(
+    name = "cdac_format_descriptors",
+    visibility = ["//visibility:private"],
     deps = [
-        ":cdac_py_pb2",
-        "//ledare/quantity",
+        ":cdac_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# Its bench and spec read and checked against those descriptors, its
+# type's description and the ports of its schematic, each its canonical
+# text, and what the port holds refused where it would fail.
+rust_test(
+    name = "cdac_format_test",
+    size = "small",
+    srcs = ["cdac_format_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "cdac.bench",
+        "cdac.spec",
+        ":capacitor_weights_description",
+        ":cdac_format_descriptors",
+        ":cdac_gf180mcuD_schematic_circuit.binpb",
+    ],
+    env = {
+        "BENCH": "$(rlocationpath cdac.bench)",
+        "CAPACITOR_WEIGHTS": "$(rlocationpath :capacitor_weights_description)",
+        "CIRCUIT": "$(rlocationpath :cdac_gf180mcuD_schematic_circuit.binpb)",
+        "DESCRIPTORS": "$(rlocationpath :cdac_format_descriptors)",
+        "SPEC": "$(rlocationpath cdac.spec)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
     ],
 )
 

@@ -111,8 +111,8 @@ share its simulation, as the pool runs each request once.
 When measurement arguments depend on the condition, the parameters or the
 requirements (a load), or a bench's method gives the call (a call builder,
 below), use a factory returning `BenchUse` of one call instead of evaluating
-them in the decorator, as the double tail's common mode and inputs, and the
-CDAC's bottom plates, which its bench's builder binds from its DUT's pins:
+them in the decorator, as the double tail's common mode and inputs, whose
+bench's builder binds the clock's period and the supply:
 
 ```python
 # DoubleTailSpec's:
@@ -125,13 +125,6 @@ def _late_clkb_bench(self, condition: Condition) -> BenchUse[DoubleTailBench]:
     sequence = self._inputs(1, -1, 1, -1)
     bench = self._bench(condition, delay)
     return use(bench, bench.cycles(sequence, common_mode))
-
-# CdacSpec's:
-def _weighed(self, condition: Condition) -> BenchUse[CdacBench]:
-    """The bits' weights, of the DUT's bottom plates, which the bench
-    binds."""
-    bench = self._bench(condition)
-    return use(bench, bench.weights())
 ```
 
 The results are read before the test runs, so a reader that raises fails the
@@ -151,63 +144,90 @@ and reads them and its measurement's parameters alone: its `self` is an
 `object`, which ty refuses to read anything of:
 
 ```python
-class CdacBench(Bench):
-    def testbench(self, plates: tuple[str, ...]) -> Block:
-        """The array whose bottom plates are `plates`, its top plate driven
-        by a source of 0 V and 1 V of AC, each bottom plate held at AC
-        ground by a source of its own, of 0 V."""
+class DoubleTailBench(Bench):
+    def testbench(self, differences: Sequence[float], common_mode: float) -> Block:
+        """The bench's fixture: the comparator clocked without pause at the
+        bench's period, clkb as late as the bench makes it, its inputs the
+        top plates of the DAC's capacitors, whose bottom plates are at
+        `common_mode` apart by each of `differences` in turn, a cycle each,
+        changed while clk is low, its outputs loaded."""
+        ...
         netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
-        nets = {pin: GROUND if pin == "vss" else pin for pin in self.dut.pins}
-        netlist.place("DUT", self.dut, nets)
-        netlist.add("VTOP", parts.vsource(0, ac=1), p="top", n=GROUND)
-        for net in plates:
-            netlist.add(f"V{net.upper()}", parts.vsource(0), p=net, n=GROUND)
+        netlist.add(
+            "DUT",
+            self.dut,
+            inp="inp",
+            inn="inn",
+            clk="clk",
+            clkb="clkb",
+            outp="outp",
+            outn="outn",
+            vdd="vdd",
+            vss=GROUND,
+        )
+        netlist.add("VDD", parts.vsource(vdd), p="vdd", n=GROUND)
+        ...
+        netlist.add("CLP", parts.capacitor(self.load), a="outp", b=GROUND)
+        netlist.add("CLN", parts.capacitor(self.load), a="outn", b=GROUND)
         return netlist.build("testbench", [ground(GROUND)])
 
-    def _prepare_weights(self, plates: tuple[str, ...]) -> Simulation:
+    def _simulation(
+        self, differences: Sequence[float], common_mode: float
+    ) -> Simulation:
         return Simulation(
-            bench=self.testbench(plates),
+            bench=self.testbench(differences, common_mode),
             condition=self.condition,
-            analyses=[Ac(_FREQUENCY_HZ, _FREQUENCY_HZ, 1)],
+            analyses=(self.transient(len(differences)),),
+            probes=["DUT.fn", "DUT.fp"],
         )
 
-    @measurement(prepare=_prepare_weights, result=Weights)
-    def _weights(
-        self: object, data: MeasurementData, plates: tuple[str, ...]
-    ) -> Weights:
-        (result,) = data.sessions[0]
-        omega = 2 * np.pi * _FREQUENCY_HZ
-        top = -complex(np.asarray(result.i("VTOP"))[0])
-        into = {
-            net: complex(np.asarray(result.i(f"V{net.upper()}"))[0]) for net in plates
-        }
-        ...
-        return Weights(
-            bits=bit_weights,
-            dummy=dummy,
-            array=Quantity(value=array, unit="F"),
-            parasitic=Quantity(value=parasitic, unit="F"),
-            gain=Quantity(value=sum(bit_weights) + dummy, unit="V/V"),
-            ...
-        )
+    def _prepare_cycles(
+        self,
+        differences: Sequence[float],
+        common_mode: float,
+        period: float,
+        supply: float,
+    ) -> Simulation:
+        """A cycle each at `differences` about `common_mode`; `period` and
+        `supply` are the reader's alone."""
+        return self._simulation(differences, common_mode)
+
+    @measurement(prepare=_prepare_cycles, result=Cycles)
+    def _cycles(
+        self: object,
+        data: MeasurementData,
+        differences: Sequence[float],
+        common_mode: float,
+        period: float,
+        supply: float,
+    ) -> Cycles:
+        """Decisions for a sequence of input differences, one per cycle,
+        of a clock of `period` seconds, read against a supply of `supply`
+        volts."""
+        return _read_cycles(data, differences, period, supply)
 ```
 
 What a reader needs beside its results is a parameter of its measurement, which
 its preparation takes, and ignores where only the reader reads it; what the
 simulation holds, as a sweep's x values, it reads of its data. A parameter that
 the spec chooses, as the double tail's inputs, its call passes. One that the
-bench's configuration fixes, as the CDAC's bottom plates above, its DUT's pins,
-the bench binds: the measurement is private, and a method of the bench of its
-name, a call builder, returns its call with the value bound from the
-configuration, which the spec declares and never states:
+bench's configuration fixes, as the double tail's clock period and its
+condition's supply above, by which `_read_cycles` finds each cycle's edges and
+reads its decision, the bench binds: the measurement is private, and a method of
+the bench of its name, a call builder, returns its call with the value bound
+from the configuration, which the spec declares and never states:
 
 ```python
-class CdacBench(Bench):
-    def weights(self) -> MeasurementCall[CdacBench, Weights]:
-        """`_weights` of the DUT's bottom plates, which the bench binds from
-        its pins: the call that a spec declares."""
-        plates = tuple(pin for pin in self.dut.pins if pin not in ("top", "vss"))
-        return CdacBench._weights.call(plates=plates)
+class DoubleTailBench(Bench):
+    def cycles(
+        self, differences: Sequence[float], common_mode: float
+    ) -> MeasurementCall[DoubleTailBench, Cycles]:
+        """`_cycles` at `differences` about `common_mode`, which the spec
+        chooses, at the clock's period and the condition's supply, which
+        it binds: the call that a spec declares."""
+        return DoubleTailBench._cycles.call(
+            differences, common_mode, period=self.period, supply=self.condition.vdd
+        )
 ```
 
 A test gives `expect` each figure as a quantity (`ledare.Quantity`), without a
@@ -217,24 +237,24 @@ made into one, `Quantity(value=0.95 * condition.vdd, unit="V")`, and a statistic
 of quantities has their unit ([decisions/specs.md](decisions/specs.md), "A
 measurement's figures reach `expect` as quantities, ..."). A measurement returns
 its figures as quantities, or as a message of its block's proto whose figures
-are, as the CDAC's `_weights` returns its `Weights`, capacitances, a gain and
-nonlinearities in LSB among them, each a `Quantity` field that states its
+are, as the double tail's `_cycles` returns its `Cycles`, each cycle's decision
+time, kickback and energy among them, each a `Quantity` field that states its
 dimension. The bench states each figure's unit where it computes it, as
-`_weights` above does in F and V/V; the spec passes it straight to `expect`, as
-the CDAC's `test_linearity` passes its `weights.gain`. `result` declares what
-the reader returns: a message class, `result=Weights`, or `dimension("V")`, a
-`Quantity` of that dimension in any of its units, as a proto's field states one,
-so that `dimension("V/V")` takes a gain in dB too. Each reading of a result
-checks it against its declaration, a message's every quantity against its
-field's dimension; a result that isn't what its measurement declares fails the
-test at that condition, naming the bench, the measurement and the field, as a
-reader that raises does, and ty holds the reader's return type to it
-([decisions/specs.md](decisions/specs.md), "A measurement gives its figures as
-quantities, ..."). A list is a repeated field of the message, a dict a map,
-which a test reads sorted by its keys or in an order that the block states, and
-the arrays that the bench computes with stay numbers, repeated doubles. A helper
-that several measurements read is a function that they call on their data. A
-statistic of samples takes quantities,
+`_read_cycles` does in s, V and J; the spec passes it straight to `expect`, as
+the double tail's kickback test passes each cycle's `kickback`. `result`
+declares what the reader returns: a message class, `result=Cycles`, or
+`dimension("V")`, a `Quantity` of that dimension in any of its units, as a
+proto's field states one, so that `dimension("V/V")` takes a gain in dB too.
+Each reading of a result checks it against its declaration, a message's every
+quantity against its field's dimension; a result that isn't what its measurement
+declares fails the test at that condition, naming the bench, the measurement and
+the field, as a reader that raises does, and ty holds the reader's return type
+to it ([decisions/specs.md](decisions/specs.md), "A measurement gives its
+figures as quantities, ..."). A list is a repeated field of the message, a dict
+a map, which a test reads sorted by its keys or in an order that the block
+states, and the arrays that the bench computes with stay numbers, repeated
+doubles. A helper that several measurements read is a function that they call on
+their data. A statistic of samples takes quantities,
 `expect(3 * sigma(offsets), "offset_3sigma")`, and `expect` refuses a number, a
 unit string beside the value and a message that isn't a quantity.
 

@@ -73,7 +73,10 @@ Pins are identified by lower-case labels:
 A pin list label in brackets is also a net label: `X1(a y [vdd] [vss])` puts pin
 `vdd` on net `vdd` and pin `vss` on net `vss`, with no wires. This only works
 where the pin and the net have the same name, as supplies and ports passed down
-usually do; other connections are drawn. A two-inverter buffer:
+usually do; other connections are drawn. As a net's name does, a bracketed label
+takes digits after its first letter, `X1([top] [b0] [b1])`, where a pin's label
+alone, beside a name or in a pin list, is lower-case letters. A two-inverter
+buffer:
 
 ```text
 X1([a] y [vdd] [vss])     X2(a [y] [vdd] [vss])

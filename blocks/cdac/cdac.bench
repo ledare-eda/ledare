@@ -1,0 +1,45 @@
+weighed = fixture(
+    drawing = r"""
+  [top]        [b0]         [b1]         [b2]         [b3]         [b4]         [bd]
+    |            |            |            |            |            |            |
+    p            p            p            p            p            p            p
+  VTOP          VB0          VB1          VB2          VB3          VB4          VBD
+    n            n            n            n            n            n            n
+    |            |            |            |            |            |            |
+  [vss]        [vss]        [vss]        [vss]        [vss]        [vss]        [vss]
+
+      DUT([top] [b0] [b1] [b2] [b3] [b4] [bd] [vss])
+""",
+    ground = "vss",
+    elements = {
+        "DUT": dut(),
+        "VTOP": vsource(q("0 V"), ac = q("1 V"), doc = "The top plate, driven by 1 V of AC."),
+        "VB0": vsource(q("0 V")),
+        "VB1": vsource(q("0 V")),
+        "VB2": vsource(q("0 V")),
+        "VB3": vsource(q("0 V")),
+        "VB4": vsource(q("0 V")),
+        "VBD": vsource(q("0 V")),
+    },
+    doc = """
+        The array, its top plate driven by a source of 0 V and 1 V of AC, each bottom plate held at
+        AC ground by a source of its own, of 0 V: each bit's, LSB first, then the dummy LSB's, the
+        array's ports but top and vss, in their order (cdac.star), of its five bits.
+    """,
+)
+
+bench(
+    measurements = {
+        "weights": capacitor_weights(
+            weighed,
+            top = "VTOP",
+            plates = ["VB0", "VB1", "VB2", "VB3", "VB4", "VBD"],
+            frequency = q("1e6 Hz"),
+            doc = """
+                The bits' weights, each bottom plate's current over the top plate's at 1 MHz, far
+                below where the plates' series resistance matters, and the DNL, INL and gain that
+                they make.
+            """,
+        ),
+    },
+)

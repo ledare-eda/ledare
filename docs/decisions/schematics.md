@@ -663,6 +663,22 @@ another net (`a=[mid]`), which would allow writing a whole cell as a connection
 list; connecting pins named like a supply implicitly, as global nets do, which
 hides connections that are easy to get wrong.
 
+**A bracketed pin's label is a lower-case letter, then lower-case letters and
+digits, as its net's name may have digits; a pin's label alone, beside an
+element's name or in a pin list, is lower-case letters.** A bracketed pin is its
+net's name ("A bracketed pin in a pin list is on the net of the same name"), so
+it takes digits, as a net's name does, and a block's port named with one, the
+CDAC's bottom plates `b0` to `b4`, is connected as
+`DUT([top] [b0] ... [bd] [vss])`, as the CDAC's bench as data draws it. It
+starts with a lower-case letter, as every pin's label does. A pin's label beside
+a name stays letters, as `gMPb` reads: a digit after it, `MPd1`, is part of the
+element's name, which the parser refuses for its lower-case letter. *Rejected:*
+digits in every pin list label (an unbracketed one names a pin alone, which no
+port needs to number yet); renaming the CDAC's ports with letters alone (its
+interface, its layout and its parent's, for no electrical reason); connecting a
+fixture's `dut()` by its ports' order without a drawing (a form of its own, and
+a drawing that hides the plates' sources' connections).
+
 **A manufacturable module's net that is no port is on two pins at least, and a
 port on one; a pin left open on purpose is `no_connect()` in its net's place,
 and a port that no pin is on states `no_connect=True`.** A mistyped net's name

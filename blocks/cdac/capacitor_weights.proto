@@ -1,0 +1,58 @@
+// The schemas of the CDAC's own measurement type CapacitorWeights
+// (capacitor_weights.py).
+
+edition = "2023";
+
+package blocks.cdac;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/spec/measurements/roles.proto";
+
+// Of a capacitor array whose top plate a source drives and whose bottom
+// plates each a source of its own holds at AC ground, so that by
+// reciprocity a bit's weight, the fraction of a step on its bottom plate
+// that reaches the floating top plate, is its bottom plate's current over
+// the top plate's.
+message CapacitorWeightsParameters {
+  // The voltage source that drives the top plate, of AC magnitude and
+  // phase 0, whose current is the top plate's.
+  ledare.Source top = 1;
+  // The voltage sources that hold the bottom plates at AC ground, of no AC
+  // magnitude: each bit's, LSB first, then the dummy LSB's.
+  repeated ledare.Source plates = 2;
+  // The frequency of the one-point AC analysis, far below where the
+  // plates' series resistance matters.
+  ledare.Quantity frequency = 3 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "Hz"
+  ];
+}
+
+// What CapacitorWeights gives: the weights of the array's bits, and what
+// they make of it as a DAC.
+message CapacitorWeightsResult {
+  // Each bit's weight, LSB first, and the dummy LSB's: the fraction of a
+  // step on its bottom plate that reaches the top plate, in V/V.
+  repeated double bits = 1;
+  double dummy = 2;
+  // The top plate's capacitance to the bottom plates, and to everything
+  // else (ground), per volt of the top plate's drive.
+  ledare.Quantity array = 3 [(ledare.dimension) = "F"];
+  ledare.Quantity parasitic = 4 [(ledare.dimension) = "F"];
+  // The fraction of a step on every bottom plate that reaches the top
+  // plate: 1 without parasitic capacitance.
+  ledare.Quantity gain = 5 [(ledare.dimension) = "V/V"];
+  // The total load on the top plate, the array's with its parasitic.
+  ledare.Quantity capacitance = 6 [(ledare.dimension) = "F"];
+  // Each code's differential nonlinearity, by the code, from code 0: the
+  // difference of the step that reaches it from the average step, code
+  // 0's 0, as no step reaches it, so that `dnl[1:]` is every step's, each
+  // by the code that it reaches. Signed, and its magnitude.
+  repeated ledare.Quantity dnl = 7 [(ledare.dimension) = "LSB"];
+  repeated ledare.Quantity dnl_magnitude = 8 [(ledare.dimension) = "LSB"];
+  // Each code's integral nonlinearity, by the code, from code 0: its
+  // level's difference from the line through the first and last codes'
+  // levels, theirs 0 by its construction. Signed, and its magnitude.
+  repeated ledare.Quantity inl = 9 [(ledare.dimension) = "LSB"];
+  repeated ledare.Quantity inl_magnitude = 10 [(ledare.dimension) = "LSB"];
+}
