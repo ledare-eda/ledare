@@ -1715,27 +1715,33 @@ too. `spacing` sizes each rectangle by its own width, as before, for its other
 callers. None of the cells' shapes is among the rows' (`Rows.shapes`) or owned
 by the row: they are the instances', which the drawing step places from the
 row's placements (`PlacedRow.placements`, cell.proto's `Placement`, where the
-rows stand). Not placed yet, each refused where a row states it: a row with an
-axis, whose halves would be mirror images; a row of cells in frames side by
-side, whose facing reads the rows' shapes; a row of cells or a passive row
-between a guard ring's tap rows, an outer ring's of a ring around a ring among
-them, after the row's own source (rows.md, under "What a ring surrounds"); and
-in `Layout`, which doesn't draw the cells yet (proposals/stick_hierarchy.md,
-steps 2 and 5); cells edge to edge where both abut there, a lone cell's own
-axis, `meet` and the pairs' check of a row of cells are step 2's to come.
-*Rejected:* the placements in placed.proto's `Row` (the lowering never looks
-inside a cell, and its input holds nothing that only the placement's caller
-reads: proposals/done/rows_in_rust.md, "Not chosen"); the cells' shapes among
-the rows', as a passive row's are (a cell is drawn once, in its own cell, which
-the parent places; the drawing step would draw them again in the parent's); a
-bound that stands for every layer, as an object of no layers does (a parent's
-wire couldn't pass over a block on a layer that it leaves open, as the buffer's
-joins pass over the inverters' `m3` and `m4`), and a bound of no layers as empty
-`layers` (every layer to the lowering, a keep-out of the whole row) or as no
-bound (an order that names the row would name nothing); a cut open only where a
-cell names it (`leave_open` names the layers that a block fills, and a cut
-between two that it leaves open would be in neither its bound nor its objects);
-a box of each net's metal on the open layers, as a passive row's
+rows stand), each found among the layout's children by its module's name
+(layout_library.md, "A placed block's cell is the one that its own layout drew,
+..."), and moved with the rows that a lowering places again. The lowering's own
+rows hold them all the same (`routing.lowered.rows_of`, from the snapshot's
+`cell_shapes`), each among their shapes and owned by its row, so that a pass
+that moves the rows, the single-cut pass's or the decision's, moves a cell's
+metal with its pins, which a native access on a pin, whose window is that metal,
+needs. Not placed yet, each refused where a row states it: a row with an axis,
+whose halves would be mirror images; a row of cells in frames side by side,
+whose facing reads the rows' shapes; a row of cells or a passive row between a
+guard ring's tap rows, an outer ring's of a ring around a ring among them, after
+the row's own source (rows.md, under "What a ring surrounds";
+proposals/stick_hierarchy.md, step 2); cells edge to edge where both abut there,
+a lone cell's own axis, `meet` and the pairs' check of a row of cells are step
+2's to come. *Rejected:* the placements in placed.proto's `Row` (the lowering
+never looks inside a cell, and its input holds nothing that only the placement's
+caller reads: proposals/done/rows_in_rust.md, "Not chosen"); the cells' shapes
+among the rows', as a passive row's are (a cell is drawn once, in its own cell,
+which the parent places; the drawing step would draw them again in the
+parent's); a bound that stands for every layer, as an object of no layers does
+(a parent's wire couldn't pass over a block on a layer that it leaves open, as
+the buffer's joins pass over the inverters' `m3` and `m4`), and a bound of no
+layers as empty `layers` (every layer to the lowering, a keep-out of the whole
+row) or as no bound (an order that names the row would name nothing); a cut open
+only where a cell names it (`leave_open` names the layers that a block fills,
+and a cut between two that it leaves open would be in neither its bound nor its
+objects); a box of each net's metal on the open layers, as a passive row's
 `metal.<row>.<net>` (an L-shaped wire's box would keep the routing off where
 nothing is drawn); only the arrays' space between two cells' cuts (a cluster at
 the ordinary space within the reach of another cell's array joins it, and its

@@ -156,6 +156,7 @@ mod rows_of_cells {
             children: Children {
                 instances: &instances,
                 cells: &libraries,
+                differing: &BTreeSet::new(),
                 modules: &modules,
             },
             matched: &BTreeSet::new(),

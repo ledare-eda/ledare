@@ -3,7 +3,8 @@ to it as data, as the build reads them from the children's layout actions
 (`read`) and as a tool draws them in its process (`drawn`), by the layouts
 of the children that the parent's target declares (`child_layouts`), and
 what placing them refuses: cells of another PDK, of another module, or at
-other parameters."""
+other parameters; and a cell found by its module's name, as a row of cells
+finds it, whether given with what drew it or by its module alone."""
 
 from __future__ import annotations
 
@@ -179,6 +180,61 @@ class ChildCellsTest(unittest.TestCase):
             ChildCells([_given(units.um(2), self.pdk), other])
         # The same cells twice are one child's.
         self.assertEqual(len(ChildCells([_given(units.um(2), self.pdk)] * 2)), 1)
+
+    def test_a_row_of_cells_finds_a_cell_by_its_module(self) -> None:
+        """A row of cells finds an instance's cells by its module's name,
+        their Library's top, whether they were given with what drew them
+        or by their module alone, as a diagram parent's are; the one cell
+        made of them is the one that `cell` places."""
+        block = chain(units.um(2), self.pdk)
+        module = block.instance("X2").name
+        given = _given(units.um(2), self.pdk)
+        alone = ChildCell.of_library(given.library, "//test:inverter's cells")
+        self.assertIsNone(alone.key)
+        for cells in ([given], [alone], [given, alone]):
+            with self.subTest(cells=[c.source for c in cells]):
+                children = ChildCells([_given(units.um(1), self.pdk), *cells])
+                found = children.of_module("X2", module, self.pdk)
+                self.assertEqual(found.library, given.library)
+                self.assertIs(children.cell_of(found), children.cell_of(found))
+        children = ChildCells([given])
+        self.assertIs(
+            children.cell_of(children.of_module("X2", module, self.pdk)),
+            children.cell("X2", block.instance("X2"), self.pdk),
+        )
+        # Given by their module alone, `Layout.instance` doesn't find them:
+        # it finds a block's cells by what made it.
+        with self.assertRaisesRegex(LayoutError, "no cells of it are given"):
+            ChildCells([alone]).cell("X2", block.instance("X2"), self.pdk)
+        self.assertEqual(len(ChildCells([alone, alone])), 1)
+
+    def test_what_finding_a_cell_by_its_module_refuses(self) -> None:
+        block = chain(units.um(2), self.pdk)
+        module = block.instance("X2").name
+        other = inverter_layout(units.um(3), self.pdk).library(self.pdk.name)
+        other.top = module
+        sky130 = pdk_lib.load("sky130A")
+        elsewhere = inverter_layout(units.um(2), sky130).library(sky130.name)
+        elsewhere.top = module
+        cases = {
+            f"X2: no cells of its module, {module}, are given": ChildCells(
+                [_given(units.um(3), self.pdk)]
+            ),
+            "X2: the cells given of its module, .*, differ, from //test:inverter's "
+            "layout and from elsewhere, and a layout holds one cell of a name: two "
+            f"different cells are named {module}": ChildCells(
+                [
+                    _given(units.um(2), self.pdk),
+                    ChildCell.of_library(other, "elsewhere"),
+                ]
+            ),
+            "drawn on sky130A, not on gf180mcuD": ChildCells(
+                [ChildCell.of_library(elsewhere, "sky130A's")]
+            ),
+        }
+        for message, given in cases.items():
+            with self.subTest(message), self.assertRaisesRegex(LayoutError, message):
+                given.of_module("X2", module, self.pdk)
 
     def test_drawn_draws_every_level(self) -> None:
         """A tool draws a block of blocks of blocks with its children's

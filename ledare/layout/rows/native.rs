@@ -323,7 +323,7 @@ impl TapDistance {
     }
 }
 
-/// A cell that a row of cells places, as the drawing step is to place it
+/// A cell that a row of cells places, as the drawing step places it
 /// in the layout's cell (native.py's `NativePlacement`): its instance, its
 /// cell, its module's name, and its placement there.
 ///

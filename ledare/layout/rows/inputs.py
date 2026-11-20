@@ -11,6 +11,10 @@ declarations.proto's, as Python's API writes them (`native.declared`).
 layout's statements and the rules: the devices whose cuts the rows enclose
 as matched, the matched groups that ask for one current direction, the
 nets that keep single cuts, and the rows' figures kept at the PDK's least.
+Rows of cells are placed of the children's cells and modules, which
+`place` adds to the request as given (`PlaceRequest.cells`), and
+`modules` derives from the schematic's package, as the crate does for
+`place_rows`, so that the two placements are of one request.
 `least_rows` and `matched` give two of those to `Layout`'s other callers:
 the rules that `Layout.state` and `Snapshot.state` keep (`least_rows`,
 which `with_least_rows` puts in the rules), and the resistors that
@@ -28,7 +32,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 
 from ledare.circuit import circuit_pb2, symmetry
-from ledare.layout import statements_messages, statements_pb2
+from ledare.layout import cell_pb2, statements_messages, statements_pb2
 from ledare.layout.rows import _placement, native, placement_pb2
 from ledare.layout.rows.native import (
     Align,
@@ -80,6 +84,21 @@ def matched(module: circuit_pb2.Module, stated: Sequence[Stated]) -> frozenset[s
     )
 
 
+def modules(
+    package: circuit_pb2.Package, module: circuit_pb2.Module
+) -> tuple[circuit_pb2.Module, ...]:
+    """The modules of `package` that `module`'s instances name, and those
+    that theirs name in turn, each once, sorted by name: what a request
+    carries of the blocks that rows of cells place
+    (`rows_inputs::modules`, `PlaceRequest.modules`)."""
+    return tuple(
+        circuit_pb2.Module.FromString(m)
+        for m in _placement.modules(
+            package.SerializeToString(), module.SerializeToString()
+        )
+    )
+
+
 def place(
     tech: Tech,
     module: circuit_pb2.Module,
@@ -92,6 +111,8 @@ def place(
     rail_widths: Mapping[str, int] | None = None,
     at: Sequence[Sequence[int]] | None = None,
     apart: Sequence[int] | None = None,
+    cells: Sequence[cell_pb2.Library] = (),
+    children: Sequence[circuit_pb2.Module] = (),
 ) -> NativeRows:
     """The rows that `place_rows` places, ``rows`` with ``gaps`` between
     them, or else ``frames`` side by side as `place_frames` places them,
@@ -99,7 +120,10 @@ def place(
     rules, of ``module``'s devices, with the layout's statements
     ``stated``, through the request that the rows' inputs' crate derives
     of them (`rows_inputs::request`); placed again at the gaps that a
-    lowering found where ``at`` and ``apart`` give them."""
+    lowering found where ``at`` and ``apart`` give them. Rows of cells
+    place ``module``'s instances as ``cells``, the Libraries that their
+    blocks' own layouts drew, of ``children``, the modules below
+    ``module`` (`modules`), which the request carries as given."""
     declared = native.declared(
         rows=rows,
         frames=frames,
@@ -117,6 +141,8 @@ def place(
             _statements(stated),
         )
     )
+    found.cells.extend(cells)
+    found.modules.extend(children)
     return native.placed(
         found,
         rows=rows,

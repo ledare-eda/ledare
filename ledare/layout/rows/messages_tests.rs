@@ -670,10 +670,10 @@ mod rows_of_cells {
     }
 
     #[test]
-    fn two_different_cells_of_one_name_are_refused() {
+    fn two_different_cells_of_a_module_that_a_row_places_are_refused() {
         let mut other = unit("gf180mcuD");
         other.pdk = "sky130A".into();
-        let found = place(&request(&["X1"], vec![unit("gf180mcuD"), other]));
+        let found = place(&request(&["X1", "X2"], vec![unit("gf180mcuD"), other]));
         let Some(message::place_result::Result::Problems(problems)) = found.result else {
             panic!("two different cells of one name are refused");
         };
@@ -686,6 +686,33 @@ mod rows_of_cells {
             "{}",
             failure.words
         );
+    }
+
+    #[test]
+    fn different_cells_of_a_module_that_no_row_places_are_never_checked() {
+        // double's cells twice, different, and wide's, beside the unit's
+        // that X1 and X2 need: only the modules that the rows place are looked up,
+        // as `Layout` looks them up, so the row is placed as with unit's
+        // alone, byte for byte.
+        let mut other = cells("gf180mcuD");
+        other.pdk = "sky130A".into();
+        let alone = place(&request(&["X1", "X2"], vec![unit("gf180mcuD")]));
+        let found = place(&request(
+            &["X1", "X2"],
+            vec![
+                cells("gf180mcuD"),
+                unit("gf180mcuD"),
+                other,
+                crate::fixtures::alone("gf180mcuD", "wide"),
+            ],
+        ));
+        let Some(message::place_result::Result::Placed(placed)) = &found.result else {
+            panic!("the row of cells is placed: {found:?}");
+        };
+        let Some(message::place_result::Result::Placed(expected)) = &alone.result else {
+            panic!("the row of cells is placed: {alone:?}");
+        };
+        assert_eq!(placed.encode_to_vec(), expected.encode_to_vec());
     }
 
     #[test]

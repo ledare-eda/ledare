@@ -2013,7 +2013,8 @@ class HierarchyTest(unittest.TestCase):
         with self.assertRaisesRegex(LayoutError, "X1 is placed more than once"):
             partial.instance("X1")
         with self.assertRaisesRegex(
-            LayoutError, r"instance X2 is not placed \(with Layout.instance\)"
+            LayoutError,
+            r"instance X2 is not placed \(with Layout.instance, or in a row of cells\)",
         ):
             partial.finish()
 

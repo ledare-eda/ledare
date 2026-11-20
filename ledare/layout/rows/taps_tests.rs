@@ -45,6 +45,7 @@ fn placement(tech: &Tech, rows: &[CellRow], devices: &Devices, gaps: &[i64]) -> 
         children: crate::instances::Children {
             instances: &BTreeMap::new(),
             cells: &BTreeMap::new(),
+            differing: &BTreeSet::new(),
             modules: &BTreeMap::new(),
         },
         matched: &BTreeSet::new(),

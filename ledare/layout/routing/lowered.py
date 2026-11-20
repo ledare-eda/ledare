@@ -48,7 +48,7 @@ from __future__ import annotations
 import functools
 import signal
 import subprocess
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from functools import partial
@@ -377,7 +377,7 @@ def request_of(
             frozen=snapshot.frozen,
             native_rows=None
             if snapshot.native_rows is None
-            else rows_of(snapshot.native_rows),
+            else rows_of(snapshot.native_rows, snapshot.cell_shapes()),
         ),
         graph=graph,
         pins=MappingProxyType(dict(pins)),
@@ -396,18 +396,26 @@ def _drawing_of(request: Request, decision: Decision, placed: Snapshot) -> Drawi
     return Drawing(
         request,
         decision,
-        rows_of(placed.native_rows),
+        rows_of(placed.native_rows, placed.cell_shapes()),
         tuple(placed.shapes),
         placed.extent,
     )
 
 
-def rows_of(native: NativeRows) -> Rows:
+def rows_of(native: NativeRows, cells: Sequence[tuple[Shape, str]] = ()) -> Rows:
     """The lowering's own rows (`Rows`) from the rows' placement's
     ``native``: each field that the lowering reads, as values that hold
     nothing of ``native``'s, its mappings read-only copies, its sequences
     tuples of frozen values (the placement's plans and declarations, which
-    the caller may change, stay behind)."""
+    the caller may change, stay behind). ``cells`` are the shapes of the
+    cells that its rows of cells placed, each with its row
+    (`Snapshot.cell_shapes`), which the placement leaves out of its own:
+    they join the rows' shapes, each owned by its row, so that the
+    lowering moves a cell's metal with its pins wherever a pass moves the
+    rows."""
+    owners = dict(native.owners)
+    for shape, row in cells:
+        owners.setdefault(shape, row)
 
     def contact(c: NativeContact) -> Contact:
         return Contact(c.name, c.shape, c.region, c.kind, c.up, c.matched, c.upright)
@@ -434,7 +442,7 @@ def rows_of(native: NativeRows) -> Rows:
         pins=MappingProxyType(dict(native.pins)),
         objects=MappingProxyType(objects_of(native)),
         anchors=MappingProxyType(dict(native.anchors)),
-        owners=MappingProxyType(dict(native.owners)),
+        owners=MappingProxyType(owners),
         edges=MappingProxyType(dict(native.edges)),
         reaches=tuple(native.reaches),
         stepped=tuple(native.stepped),
@@ -442,7 +450,7 @@ def rows_of(native: NativeRows) -> Rows:
         stated=tuple(native.stated),
         frame_gaps=tuple(native.frame_gaps),
         align=native.align,
-        shapes=tuple(native.shapes),
+        shapes=(*native.shapes, *(s for s, _ in cells)),
     )
 
 

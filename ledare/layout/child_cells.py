@@ -7,7 +7,12 @@ own layout drew, given to the parent as data, ..."). The cells come as a
 `Library` each, its top cell the child's, with what drew them: the child's
 schematic generator and the parameters that its layout was drawn from, by
 which `Layout.instance` finds the cell of an instance from the generator
-and the parameters that made the instance's block (`Block.origin`).
+and the parameters that made the instance's block (`Block.origin`). A row
+of cells that the rows' placement places (`Layout.place_rows`'s
+`instances`) finds each instance's cell by its module's name instead, the
+Library's `top`, which needs no origin: a stick diagram's parent, whose
+schematic the draw step reads from its circuit, is given its children's
+Libraries alone (`ChildCell.of_library`).
 
 The build gives a parent's layout action the cells that its children's own
 layout actions drew (ledare/layout/generate.py, `--child-cells`); a tool or
@@ -45,16 +50,28 @@ class ChildCell:
     """The cells that a child's layout drew: `library`, whose top cell is
     the child's, drawn from `parameters` by the layout of the block that
     `generator`, its schematic generator, makes; and `source`, what drew
-    them, which errors name ("//blocks/inverter:inverter's layout")."""
+    them, which errors name ("//blocks/inverter:inverter's layout"). Cells
+    given by their module alone (`of_library`) have no generator and no
+    parameters, and only a row of cells finds them."""
 
-    generator: Generator[Any]
-    parameters: Message
+    generator: Generator[Any] | None
+    parameters: Message | None
     library: cell_pb2.Library
     source: str
 
+    @staticmethod
+    def of_library(library: cell_pb2.Library, source: str) -> ChildCell:
+        """The cells of `library`, from `source`, found by the module that
+        they lay out alone (`Library.top`), as a row of cells finds them:
+        what a diagram parent's draw step is given of each child."""
+        return ChildCell(None, None, library, source)
+
     @property
-    def key(self) -> tuple[int, bytes]:
-        """What finds the cell (`_key`)."""
+    def key(self) -> tuple[int, bytes] | None:
+        """What finds the cell by the block's origin (`_key`), None for
+        cells given by their module alone."""
+        if self.generator is None or self.parameters is None:
+            return None
         return _key(self.generator, self.parameters)
 
 
@@ -66,29 +83,47 @@ def _key(generator: Generator[Any], parameters: Message) -> tuple[int, bytes]:
 
 
 class ChildCells:
-    """The cells of the blocks that a layout places, each a `ChildCell`,
-    found by the generator and the parameters that made an instance's
-    block. Each library is made into a `Cell` once, when first placed, so
-    that the instances of one child share it."""
+    """The cells of the blocks that a layout places, each a `ChildCell`:
+    found by the generator and the parameters that made an instance's block
+    (`cell`, for `Layout.instance`), or by the module that the instance
+    names (`of_module`, for a row of cells). Each library is made into a
+    `Cell` once, when first placed, so that the instances of one child
+    share it, however they found it."""
 
     def __init__(self, cells: Iterable[ChildCell] = ()) -> None:
         self._cells: dict[tuple[int, bytes], ChildCell] = {}
+        # Those given by their module alone, each once.
+        self._modular: list[ChildCell] = []
         for child in cells:
-            known = self._cells.get(child.key)
+            key = child.key
+            if key is None:
+                if child not in self._modular:
+                    self._modular.append(child)
+                continue
+            known = self._cells.get(key)
             if known is not None and known.library != child.library:
+                assert child.generator is not None
                 raise LayoutError(
                     f"the cells of {child.generator.name} at one set of parameters "
                     f"come twice, different: from {known.source} and from "
                     f"{child.source}"
                 )
-            self._cells.setdefault(child.key, child)
-        self._made: dict[tuple[int, bytes], Cell] = {}
+            self._cells.setdefault(key, child)
+        self._made: dict[int, Cell] = {}
 
     def __iter__(self) -> Iterator[ChildCell]:
-        return iter(self._cells.values())
+        return iter([*self._cells.values(), *self._modular])
 
     def __len__(self) -> int:
-        return len(self._cells)
+        return len(self._cells) + len(self._modular)
+
+    def _made_of(self, child: ChildCell) -> Cell:
+        """`child`'s library made into a `Cell`, once."""
+        made = self._made.get(id(child))
+        if made is None:
+            made = from_library(child.library)
+            self._made[id(child)] = made
+        return made
 
     def cell(self, name: str, block: Block, pdk: Pdk) -> Cell:
         """The cell of instance `name`, `block`, made by a generator from
@@ -97,8 +132,7 @@ class ChildCells:
         cells given are another module's or another PDK's."""
         origin = block.origin
         assert origin is not None
-        key = _key(origin.generator, origin.parameters)
-        child = self._cells.get(key)
+        child = self._cells.get(_key(origin.generator, origin.parameters))
         if child is None:
             raise LayoutError(self._missing(name, block, origin))
         if child.library.pdk != pdk.name:
@@ -113,11 +147,49 @@ class ChildCells:
                 f"parameters, from {child.source}, are of {child.library.top}, "
                 f"not of {block.name}, the module that the schematic made"
             )
-        made = self._made.get(key)
-        if made is None:
-            made = from_library(child.library)
-            self._made[key] = made
-        return made
+        return self._made_of(child)
+
+    def of_module(self, name: str, module: str, pdk: Pdk) -> ChildCell:
+        """The cells given of instance `name`'s module, `module`, on `pdk`,
+        found by the module's name, their Library's `top`, as a row of
+        cells finds them (decisions/layout_library.md, "A placed block's
+        cell is the one that its own layout drew, ..."), however they were
+        given: a LayoutError, naming the instance, the module and the fix,
+        where none are, where two given are different, as a layout holds
+        one cell of a name, or where they are drawn on another PDK."""
+        found: list[ChildCell] = []
+        for child in self:
+            if child.library.top == module and child.library not in (
+                f.library for f in found
+            ):
+                found.append(child)
+        if not found:
+            raise LayoutError(
+                f"{name}: no cells of its module, {module}, are given. A layout "
+                "places a block as the cell that the block's own layout drew, "
+                "given to it as data, found by its module's name in a row of "
+                "cells: name the block's target in the parent's `children` "
+                "(ledare_block), whose layout's cells the build then gives the "
+                "parent's layout"
+            )
+        if len(found) > 1:
+            raise LayoutError(
+                f"{name}: the cells given of its module, {module}, differ, from "
+                f"{' and from '.join(f.source for f in found)}, and a layout holds "
+                f"one cell of a name: two different cells are named {module}"
+            )
+        (child,) = found
+        if child.library.pdk != pdk.name:
+            raise LayoutError(
+                f"{name} ({module}): the cells given of it, from {child.source}, "
+                f"are drawn on {child.library.pdk}, not on {pdk.name}"
+            )
+        return child
+
+    def cell_of(self, child: ChildCell) -> Cell:
+        """The `Cell` of `child`, one of these cells (`of_module`), made
+        once, as `cell` makes it."""
+        return self._made_of(child)
 
     def _missing(self, name: str, block: Block, origin: Origin) -> str:
         others = sorted(

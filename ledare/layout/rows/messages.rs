@@ -60,7 +60,7 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
             .collect(),
         _ => BTreeMap::new(),
     };
-    let cells = cells_of(&request.cells)?;
+    let (cells, differing) = cells_of(&request.cells);
     let modules: BTreeMap<String, Module> = request
         .modules
         .iter()
@@ -85,6 +85,7 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
         children: Children {
             instances: &instances,
             cells: &cells,
+            differing: &differing,
             modules: &modules,
         },
         matched: &matched,
@@ -150,19 +151,17 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
 }
 
 /// The children's cells of a request, `libraries`, by the module that each
-/// lays out (`Library.top`): two of one top that differ refused, as a GDS
-/// holds one cell of a name, and two alike one.
-fn cells_of(libraries: &[Library]) -> Result<BTreeMap<String, Library>, Failure> {
+/// lays out (`Library.top`), the first of each, two alike one; and the
+/// modules of which two differ, which only a row of cells that places one
+/// refuses (`instances::Children`), as `Layout`'s lookup of a child's cell
+/// does, so that a Library of a module that no row places is never checked.
+fn cells_of(libraries: &[Library]) -> (BTreeMap<String, Library>, BTreeSet<String>) {
     let mut found: BTreeMap<String, Library> = BTreeMap::new();
+    let mut differing = BTreeSet::new();
     for library in libraries {
         match found.get(&library.top) {
             Some(known) if known != library => {
-                return Err(Failure::Error(Error::Rows(format!(
-                    "the request's cells hold two different Libraries of {}, and a layout holds \
-                     one cell of a name: two different cells are named {}",
-                    python_format::repr(&library.top),
-                    library.top
-                ))));
+                differing.insert(library.top.clone());
             }
             Some(_) => {}
             None => {
@@ -170,7 +169,7 @@ fn cells_of(libraries: &[Library]) -> Result<BTreeMap<String, Library>, Failure>
             }
         }
     }
-    Ok(found)
+    (found, differing)
 }
 
 /// A digest of what the rows are placed of but their gaps: `request`, its

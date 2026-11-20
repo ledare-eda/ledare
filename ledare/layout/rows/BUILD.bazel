@@ -54,6 +54,7 @@ py_library(
         ":placement_py_pb2",
         "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:statements",
         "//ledare/layout:statements_py_pb2",
@@ -310,6 +311,7 @@ py_test(
         "testdata/cells_circuit.txtpb",
     ],
     deps = [
+        ":inputs",
         ":placement",
         ":placement_py_pb2",
         ":testing",

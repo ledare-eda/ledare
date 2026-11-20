@@ -618,29 +618,51 @@ doesn't leave open, or for none where every cell leaves every layer open
 (`native.no_layers`); its cells' shapes on the layers that they leave open are
 objects of their layer and net (`metal.stages.X1.0`), a metal's with the space
 that other shapes keep from it as its own (`native.object_spaces`, more from a
-piece of wide metal); and its `placements` are what a drawing step places. Where
-the PDK holds an array's cuts further apart (GF180MCU's V\*.2b), two cells' cuts
-stand more than the arrays' reach apart where, nearer, they would join into an
-array, each cut layer checked again wherever that moves a cell, and a cluster
-taken for an array by its count and span alone, which spaces some that the decks
-wouldn't read as one: more than they ask, never less. Each pair of shapes across
-a seam keeps the largest space that any rule asks between their layers, whatever
-their widths, nets or merging (`rows/seams.rs`: the descriptor's figures and a
-table of what the decks ask beyond them, `licon.9`'s poly contact to p+ implant
-among them), and a marker keeps the other cell's shapes that it could mark at
-the marked rule's space, so that it marks none of them; a parent draws no marker
-over its cells. What no seam can promise, other checks catch: the block's DRC of
-the composed cell, a dummy row needed beside a large resistor marker
-(gf180mcuD's DCF.8b) and notches that the parent's wires make between two cells;
-Ledare's own flat tap-distance check (`tap_distance`), the latch-up tap
-distances that another cell's well can shorten (gf180mcuD's LU.3, LU.4); and the
-whole die's verification, gf180mcuD's density, which the block's DRC leaves out.
-No shape of its cells is among `native.shapes`. A row with an axis, a row of
-cells in frames side by side or in a guard ring, aren't placed, and
-`Layout.place_rows` refuses a row of cells, as it doesn't place the cells in its
-own yet
+piece of wide metal); and its `placements` are where the layout places them.
+Where the PDK holds an array's cuts further apart (GF180MCU's V\*.2b), two
+cells' cuts stand more than the arrays' reach apart where, nearer, they would
+join into an array, each cut layer checked again wherever that moves a cell, and
+a cluster taken for an array by its count and span alone, which spaces some that
+the decks wouldn't read as one: more than they ask, never less. Each pair of
+shapes across a seam keeps the largest space that any rule asks between their
+layers, whatever their widths, nets or merging (`rows/seams.rs`: the
+descriptor's figures and a table of what the decks ask beyond them, `licon.9`'s
+poly contact to p+ implant among them), and a marker keeps the other cell's
+shapes that it could mark at the marked rule's space, so that it marks none of
+them; a parent draws no marker over its cells. What no seam can promise, other
+checks catch: the block's DRC of the composed cell, a dummy row needed beside a
+large resistor marker (gf180mcuD's DCF.8b) and notches that the parent's wires
+make between two cells; Ledare's own flat tap-distance check (`tap_distance`),
+the latch-up tap distances that another cell's well can shorten (gf180mcuD's
+LU.3, LU.4); and the whole die's verification, gf180mcuD's density, which the
+block's DRC leaves out. No shape of its cells is among `native.shapes`. A row
+with an axis, a row of cells in frames side by side or in a guard ring, aren't
+placed
 ([decisions/routing.md, Native rows and frames](decisions/routing.md#native-rows-and-frames),
 "A row of cells places the schematic's instances ...").
+
+`Layout.place_rows` places each cell of a row of cells as an instance of the
+layout's cell, as `Layout.instance` places a block, at its placement
+(`layout.cell.instances`, each `transform` the row's), so that `instance`
+refuses to place it again; `place_frames` refuses a row of cells, as the rows'
+placement doesn't place one in a frame beside others yet. It finds each cell
+among the cells that the layout is given (`Layout.children`) by its module's
+name, the Library's `top`, not by the generator and the parameters that made its
+block as `instance` does: a diagram parent's children are given by their module
+alone (`ChildCell.of_library`). Only the modules that the rows place are looked
+up and checked: where none is given of one, two different ones are, or they are
+another PDK's, the layout refuses the row before placing it, after the row's
+source, naming the instance and the module; Libraries of other modules are never
+read
+([decisions/layout_library.md, Hierarchy and pins](decisions/layout_library.md#hierarchy-and-pins),
+"A placed block's cell is the one that its own layout drew, ..."). A lowering
+that widens the gaps moves the cells with their row, in the layout and in its
+snapshot, whose shapes are theirs where they then stand; as with every row,
+nothing else may be drawn before the routing that widens a gap. `finish` checks
+them as it checks the blocks that `instance` placed: each instance placed, a pin
+on its net's own metal (a cell's pin is the instance's, so a parent draws its
+own metal to pin a port there), and a parent's shapes kept off the layers that a
+cell fills.
 
 ### Tap rails
 
