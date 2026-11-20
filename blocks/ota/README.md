@@ -424,7 +424,7 @@ buffer's offset is a gain error of the ADC. Its requirement files
   the pair's area, so a search for a lower offset pays for it.
 - Gradients across the die: the offset per unit of a linear gradient, of
   threshold and of current factor, worst over its direction, NMOS and PMOS each
-  with a gradient of its own (`Gradients`; see
+  with a gradient of its own (`gradients`; see
   [concepts.md](../../docs/concepts.md#specs)), which Monte Carlo mismatch
   doesn't model and the quads are drawn to cancel. Neither PDK publishes a
   gradient, so the spec assumes the gradients that every block's spec does

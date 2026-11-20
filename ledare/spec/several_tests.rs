@@ -1,7 +1,7 @@
 //! Several values in one statement as spec.py stated them: their keys,
 //! their checks in spec.py's order and their words, which reports record as
 //! a test's error, a limit by key, and a functional check's conditions.
-//! spec_test.py checks the same through `every`, `each` and `expect_true`.
+//! spec_test.py checked the same through `every`, `each` and `expect_true`.
 
 use buffa::Enumeration;
 use expectations_rust_proto::ledare::Statistic;

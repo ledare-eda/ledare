@@ -2,7 +2,7 @@
 //! a label's worst measurement with its counts, and the one check of a
 //! label's units that every summary passes through (decisions/specs.md, "A
 //! margin is the signed distance from the value to the bound that applies,
-//! ..." and "A measurement's figures reach `expect` as quantities, ..."), as
+//! ..." and "A measurement's figures reach the core as quantities, ..."), as
 //! reports.py made them: labels in the order of Python's dicts, sorted as
 //! its tuples of strs sort, by code point, as Rust's strs sort by their
 //! UTF-8 bytes, and its errors' words.

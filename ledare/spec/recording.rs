@@ -5,7 +5,7 @@
 //! its values are converted (`Made`); and the measurement that it records,
 //! of the value nearest failing, all but its test and condition, which the
 //! recording gives (decisions/specs.md, "A measurement's figures reach
-//! `expect` as quantities, ..."). As spec.py's `Expectation` and
+//! the core as quantities, ..."). As spec.py's `Expectation` and
 //! `_recorded` did, in their order and their words: of a statement's faults
 //! that the crate checks, the first that spec.py checked gives its error.
 //! What isn't a quantity, its caller refuses before (spec.py, naming its
@@ -247,7 +247,7 @@ impl Expectation {
 
 /// An expectation with its limit, its values in the limit's unit, waiting
 /// to be recorded: all of a statement's limits are made, and their values
-/// converted, before any is recorded (spec.py's `Expectations`).
+/// converted, before any is recorded (as spec.py's `Expectations` did).
 #[derive(Clone, PartialEq, Debug)]
 pub struct Made {
     label: String,

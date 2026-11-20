@@ -2,7 +2,7 @@
 //! a quantity, or a statistic of Monte Carlo samples of quantities
 //! (`Statistic`, expectations.proto); and that value converted into its
 //! limit's unit, where the limit compares it and the measurement records it
-//! (decisions/specs.md, "A measurement's figures reach `expect` as
+//! (decisions/specs.md, "A measurement's figures reach the core as
 //! quantities, ..." and "A statistic is of quantities, ..."), as spec.py's
 //! `_converted` converted it. Every conversion and every answer about a
 //! unit is the crate `quantity`'s, whose errors these give as they are.
@@ -79,7 +79,7 @@ impl Value {
     /// Whether it is a difference of levels, a statistic that is a
     /// difference in a level's unit, as a spread in dB is, which a limit
     /// holds in its own unit alone, never converted as a level (spec.py's
-    /// `Estimate._kind`, "difference"). An error of a unit that the
+    /// `Estimate.difference`). An error of a unit that the
     /// registry doesn't read.
     pub fn is_difference_of_levels(&self) -> Result<bool, quantity::Error> {
         match self {

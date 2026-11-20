@@ -1,63 +1,49 @@
-"""Specifications: what a block must achieve, written like unit tests.
+"""The hooks that a block's spec declares, which the checks of its layout
+read, and the statistics of Monte Carlo samples that those checks compute.
 
-A spec is a class deriving from `Spec`. Its tests are methods decorated with
-`@spec(conditions, name=declaration, ...)`, which the framework runs once per
-condition, passing each declared measurement's result by its name. Tests
-state expectations on those results with `expect`. An expectation records its
-value, limit and margin instead of aborting, so every expectation is evaluated
-at every condition; a test fails if any of its expectations fails.
+A block's bench and spec are data, of which data_spec.py makes a class that
+derives from `Spec` (decisions/specs.md, "A block's bench and spec are data,
+..."). The class says whether its block has DC states, `@operating_point()`
+on each method that builds a testbench of the block at a DC state, one of
+them `@operating_point(typical=True)`, or `no_operating_point="why"` in its
+class statement, as the inverter, CMOS logic, has none; and whether it
+switches, `@activity` on each method that builds a period of its activity,
+as the inverter's input cycling at its use's rate, or `no_activity="why"`,
+as a current mirror, biased at DC, has none. The checks of its layout read
+them (the symmetry check's drops, the electromigration check's currents),
+and so do those checks' own tests, whose fixtures declare them in Python:
 
     class MySpec(
         Spec[MyParameters, MyRequirements],
         no_operating_point="CMOS logic: no current at rest but leakage",
     ):
-        def _bench(self, condition: Condition) -> MyBench:
-            return MyBench(self.dut, condition)
+        @activity
+        def cycling(self, condition: Condition) -> Activity: ...
 
-        # Its activity, `@activity` on a method (see `activity`).
+A class that answers either question neither way fails when it is defined
+(decisions/specs.md, "The hooks that a check reads are declared, ..."). A
+block whose schematic has a differential pair at its inputs also says which
+of its states and activities hold an input above its mirror image
+(`steered="inp"`), or why its use doesn't (`no_steering="why"`), which the
+electromigration check checks (decisions/specs.md, "A block with a
+differential pair at its inputs declares its steered states, ...").
 
-        @spec(corners() * supplies(0.9, 1.1),
-              vtc=(_bench, MyBench.transfer_curve.call()))
-        def test_output_levels(self, condition: Condition, vtc: TransferCurve) -> None:
-            expect(Quantity(value=vtc.high, unit="V"), "vout_high").at_least(
-                Quantity(value=0.95 * condition.vdd, unit="V"))
-
-A spec also bounds what the block costs, which is all that keeps a search
-from buying performance with it: its power, from a bench's measurement of
-the supply current, and its layout's area (`Spec.layout_size`). What a use
-requires, its conditions (a load) and its limits (a delay, an area), are
-the spec's `requirements`, a message that the block's requirement files
-give on each process.
-
-A spec also says whether its block has DC states and whether it
-switches, which checks of its layout read (the symmetry test's drops, the
-electromigration test's currents): `@operating_point()` on each method
-that builds a testbench of the block at a DC state, one of them
-`@operating_point(typical=True)`, or `no_operating_point="why"` in its
-class statement, as the inverter, CMOS logic, has none; and `@activity`
-on each method that builds a period of its activity, as the inverter's
-input cycling at its use's rate, or `no_activity="why"`, as a current
-mirror, biased at DC, has none. A spec that answers either question
-neither way fails when its class is defined (decisions/specs.md, "The
-hooks that a check reads are declared, ..."). A block whose schematic has
-a differential pair at its inputs also says which of its states and
-activities hold an input above its mirror image (`steered="inp"`), or why
-its use doesn't (`no_steering="why"`), which the electromigration test
-checks (decisions/specs.md, "A block with a differential pair at its
-inputs declares its steered states, ...").
+The statistics, `sigma` and `mean` of quantities, each an `Estimate` with
+its bounds at `CONFIDENCE`, are the expectation core's (ledare/spec/
+statistics.rs), which the runner computes a spec's with; the symmetry check
+calibrates its limits with them. `THRESHOLD_GRADIENT` and
+`CURRENT_FACTOR_GRADIENT` are the gradients at which a spec's
+`gradients(...)` population measures.
 """
 
 from __future__ import annotations
 
-import contextvars
-import inspect
 import struct
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, fields, replace
+from dataclasses import dataclass, fields
 from typing import (
     Any,
     Generic,
-    Never,
     TypeVar,
     cast,
     get_args,
@@ -69,37 +55,16 @@ import numpy as np
 from google.protobuf.message import Message
 
 from ledare import parameters as parameters_lib
-from ledare.circuit import external_spice, symmetry
-from ledare.layout import names, parasitics
 from ledare.parameters_pb2 import NoRequirements
 from ledare.pdk.pdk import Pdk
-from ledare.quantity.quantity import Quantity, QuantityError, value_in
+from ledare.quantity.quantity import Quantity, QuantityError
 from ledare.schematic.schematic import Block
-from ledare.sim.gradient import Gradient, Parameter, Polarity
 from ledare.sim.simulator import Tran
-from ledare.spec import _expectations, expectations_pb2, holds_pb2, measurement_pb2
-from ledare.spec._gradient_cases import GRADIENT_CASES as _GRADIENT_CASES
-from ledare.spec.bench import BenchUse, MeasurementCall, use
-from ledare.spec.conditions import Condition, Conditions, nominal
+from ledare.spec import _expectations
+from ledare.spec.conditions import Condition
 
 P = TypeVar("P", bound=Message)
 R = TypeVar("R", bound=Message)
-
-
-@dataclass(frozen=True)
-class LayoutSize:
-    """The cell's bounding box over every shape, pin and placed block.
-    Width and height are quantities in m, and area in m^2, for `expect`."""
-
-    width: Quantity
-    height: Quantity
-
-    @property
-    def area(self) -> Quantity:
-        """In square meters: 4.3e-10 is 430 um^2."""
-        return Quantity(
-            value=value_in(self.width, "m") * value_in(self.height, "m"), unit="m^2"
-        )
 
 
 class Spec(Generic[P, R]):
@@ -112,7 +77,7 @@ class Spec(Generic[P, R]):
         ): ...
 
     A spec derives from `Spec` directly, never from another spec, so that
-    it states every test that it checks, and says whether its block has DC
+    it states every hook that it declares, and says whether its block has DC
     states, with `@operating_point` on the methods that build them, one of
     them `typical=True`, or `no_operating_point="why"` in its class
     statement, and whether it switches, with `@activity` on the methods
@@ -130,9 +95,6 @@ class Spec(Generic[P, R]):
     declares `NoRequirements`, `Spec[NoParameters, NoRequirements]`.
     Without `requirements`, a spec gets its message with nothing set, which
     fails if the message has required fields.
-    `layout_size` measures the layout that the block's layout generator
-    draws from `parameters`, if it has one; the framework passes it in, and
-    tests call `self.layout_size()`.
     """
 
     def __init_subclass__(
@@ -161,7 +123,6 @@ class Spec(Generic[P, R]):
         dut: Block,
         pdk: Pdk,
         parameters: P,
-        layout_size: Callable[[], LayoutSize] | None = None,
         *,
         requirements: R | None = None,
     ) -> None:
@@ -173,63 +134,6 @@ class Spec(Generic[P, R]):
             if requirements is not None
             else cast(R, unset_requirements(type(self)))
         )
-        self._layout_size = layout_size
-
-    def layout_size(self) -> LayoutSize:
-        """The size of the block's layout, which its layout generator draws
-        from `parameters` for `pdk`; the same before and after layout:
-
-            area = self.layout_size().area
-            expect(area, "area").at_most(required.max_area)
-
-        Raises if the block has no layout generator, or, in a sweep, which
-        draws its variants' layouts in process, if the layout can't be
-        drawn (a `LayoutError`); a spec check reads the cells that the
-        block's layout action drew, which fails to build without them."""
-        if self._layout_size is None:
-            raise RuntimeError(
-                f"{self.dut.name} has no layout generator, so its spec can't "
-                "measure its layout"
-            )
-        return self._layout_size()
-
-    def coupling(self, net: str, *, difference: bool = True) -> dict[str, float]:
-        """Extracted wiring coupling into a sensitive signal, in farads by aggressor.
-
-        A mirrored victim measures C(aggressor, net) - C(aggressor, image),
-        what moves the pair apart; with ``difference=False``, C(aggressor,
-        net) alone, as a single-ended victim does, what moves the net
-        whether or not it moves its image alike, such as a clock's charge
-        into a latch's outputs. The victim and its image are excluded as
-        aggressors. Before layout, every contribution is zero. Intrinsic
-        device capacitances are excluded. Classification supplies no limit or
-        swing: the Spec owns those.
-        """
-        source = self.dut.schematic or self.dut
-        if not source.module.HasField("netlist"):
-            raise ValueError("coupling needs the extracted block's source schematic")
-        if net not in source.sensitive:
-            raise ValueError(f"{source.name}: {net!r} is not a sensitive net")
-        modules = {m.name: m for m in source.package.modules}
-        image = symmetry.partial(modules, source.name).get(net, net)
-        aggressors = sorted(source.aggressors - {net, image})
-        if self.dut.module.HasField("netlist"):
-            return dict.fromkeys(aggressors, 0.0)
-        spice = external_spice.parse(
-            self.dut.module.name,
-            self.dut.module.external_spice.spice,
-            external_spice.vocabulary(self.pdk.descriptor),
-        )
-        capacitances = parasitics.capacitances(spice, names.flat_nets(source.package))
-        return {
-            aggressor: capacitances.get(frozenset((aggressor, net)), 0.0)
-            - (
-                capacitances.get(frozenset((aggressor, image)), 0.0)
-                if image != net and difference
-                else 0.0
-            )
-            for aggressor in aggressors
-        }
 
 
 def _declared(spec_class: type, index: int) -> type[Message] | None:
@@ -267,162 +171,6 @@ def unset_requirements(spec_class: type) -> Message:
         requirements_type(spec_class),
         f"{spec_class.__name__}, given no requirements",
     )
-
-
-@dataclass(frozen=True)
-class MonteCarlo:
-    """A measurement's population, sampled with explicit variation flags.
-
-    ``@spec(offsets=MonteCarlo((_bench, Bench.offset.call()), 100))``
-    passes ``offsets``, a ``Samples`` of the measurement's results, which
-    a test reduces with `sigma` and `mean` for a statistic.
-    Sample k has seed k, and each device's mismatch in it is dealt by the
-    device's identity (ledare/sim/mismatch.py); scheduling does not
-    change the population or the PDK's complete simulator sessions.
-    """
-
-    bench: object
-    samples: int
-    mismatch: bool = True
-    process: bool = False
-
-    def __post_init__(self) -> None:
-        if type(self.samples) is not int or self.samples < 1:
-            raise ValueError("MonteCarlo.samples must be a positive integer")
-
-    def conditions(self, condition: Condition) -> list[Condition]:
-        return [
-            self.condition(condition, sample) for sample in range(1, self.samples + 1)
-        ]
-
-    def condition(self, condition: Condition, sample: int) -> Condition:
-        """One sample without materializing the other actions' work."""
-        return replace(
-            condition, sample=sample, mismatch=self.mismatch, process=self.process
-        )
-
-
-@dataclass(frozen=True)
-class Gradients:
-    """A measurement at the framework's sixteen signed gradient cases.
-
-    ``@spec(offsets=Gradients((_bench, Bench.offset.call())))`` passes
-    ``offsets``, a ``Samples`` of the measurement's results in stable case
-    order, which a test reduces with `gradient_sensitivity` (values) or
-    `gradient_sensitivities` (mappings of values).
-    """
-
-    bench: object
-
-    @property
-    def samples(self) -> int:
-        """Number of measurements; their IDs do not change Monte Carlo seeds."""
-        return len(_GRADIENT_CASES)
-
-    def conditions(self, condition: Condition) -> list[Condition]:
-        return gradient_conditions(condition)
-
-    def condition(self, condition: Condition, sample: int) -> Condition:
-        return _gradient_condition(condition, _GRADIENT_CASES[sample - 1])
-
-
-F = TypeVar("F", bound=Callable[..., None])
-
-_CONDITIONS_ATTRIBUTE = "_ledare_conditions"
-_MEASUREMENTS_ATTRIBUTE = "_ledare_measurements"
-
-_DECLARATION = (
-    "(bench_factory, Bench.method.call(...)), a method that returns "
-    "use(bench, Bench.method.call(...)), or either in MonteCarlo or Gradients"
-)
-
-
-def spec(
-    conditions: Conditions = nominal, /, **measurements: object
-) -> Callable[[F], F]:
-    """Marks a method of a Spec as a test, run at each of `conditions`,
-    which receives each of `measurements`' results by its name, as a spec
-    whose `_frequency_response_bench` returns
-    `use(bench, MyBench.open_loop.call(output_level))` does:
-
-        @spec(pvt, measured=_frequency_response_bench)
-        def test_frequency_response(
-            self, condition: Condition, measured: OpenLoop
-        ) -> None:
-            expect(measured.phase_margin, "phase_margin").at_least(
-                self.requirements.min_phase_margin
-            )
-
-    A name declares one measurement: `(factory, Bench.method.call(...))`,
-    a method of the spec that returns `use(bench, Bench.method.call(...))`
-    where the call's arguments depend on the condition or the spec, or
-    either of them in `MonteCarlo` or `Gradients`, whose result is the
-    population's `Samples`. Raises TypeError, as the class is defined, for
-    a tuple of another form or a declaration that is neither, or where the
-    test's parameters after `condition` are not the declared names, each
-    passed by keyword; a factory that returns other than one call is
-    refused where the spec's measurements are resolved (`declared_use`)
-    (decisions/specs.md, "A test receives each measurement's result by the
-    name that declares it")."""
-    for name, declaration in measurements.items():
-        own = (
-            declaration.bench
-            if isinstance(declaration, (MonteCarlo, Gradients))
-            else declaration
-        )
-        if isinstance(own, tuple):
-            if (
-                len(own) != 2
-                or not callable(own[0])
-                or not isinstance(own[1], MeasurementCall)
-            ):
-                raise TypeError(
-                    f"{name}= declares one measurement, (bench_factory, "
-                    "Bench.method.call(...)); declare each call by a name of its own"
-                )
-        elif not callable(own):
-            raise TypeError(f"{name}= expects {_DECLARATION}")
-
-    def decorator(method: F) -> F:
-        test = getattr(method, "__qualname__", method)
-        found = list(inspect.signature(method).parameters.values())[2:]
-        parameters = [parameter.name for parameter in found]
-        missing = [name for name in measurements if name not in parameters]
-        undeclared = [name for name in parameters if name not in measurements]
-        if missing or undeclared:
-            raise TypeError(
-                f"{test}: the parameters after condition are the names of its "
-                "@spec's measurements"
-                + (f"; no parameter {', '.join(missing)}" if missing else "")
-                + (f"; nothing declares {', '.join(undeclared)}" if undeclared else "")
-            )
-        if positional := [
-            parameter.name
-            for parameter in found
-            if parameter.kind is inspect.Parameter.POSITIONAL_ONLY
-        ]:
-            raise TypeError(
-                f"{test}: a test receives its measurements by keyword, so "
-                f"{', '.join(positional)} can't be positional only"
-            )
-        setattr(method, _CONDITIONS_ATTRIBUTE, conditions)
-        setattr(method, _MEASUREMENTS_ATTRIBUTE, dict(measurements))
-        return method
-
-    return decorator
-
-
-def conditions_of(method: object) -> Conditions | None:
-    """The conditions a test method was declared with, or None if it is not a
-    test."""
-    value = getattr(method, _CONDITIONS_ATTRIBUTE, None)
-    return value if isinstance(value, Conditions) else None
-
-
-def measurements_of(method: object) -> Mapping[str, object]:
-    """The measurement declarations of a test, by the names that its
-    parameters receive their results by, in their order."""
-    return getattr(method, _MEASUREMENTS_ATTRIBUTE, {})
 
 
 # The hooks that checks read are declared, a method by a decorator and a
@@ -931,68 +679,6 @@ def no_steering_reason(spec_class: type[Spec[Any, Any]]) -> str | None:
     return _answered(spec_class)[_NO_STEERING_ATTRIBUTE]
 
 
-V = TypeVar("V")
-
-
-@dataclass(frozen=True)
-class Samples(Sequence[V]):
-    """A population's results, a measurement's in each of its samples, in
-    the framework's stable order: Monte Carlo sample k at index k - 1, and
-    the gradients' cases in `GRADIENT_CASES`' order."""
-
-    values: tuple[V, ...]
-
-    def __len__(self) -> int:
-        return len(self.values)
-
-    @overload
-    def __getitem__(self, index: int) -> V: ...
-
-    @overload
-    def __getitem__(self, index: slice) -> tuple[V, ...]: ...
-
-    def __getitem__(self, index: int | slice) -> V | tuple[V, ...]:
-        return self.values[index]
-
-
-def declared_use(declaration: object, instance: Spec, condition: Condition) -> BenchUse:
-    """The bench and the call of a test's measurement declaration, a tuple
-    or a factory (see `spec`), at `condition`, without running any
-    measurement reader."""
-    if isinstance(declaration, tuple):
-        factory, call = declaration
-        return use(factory(instance, condition), call)
-    if not callable(declaration):
-        raise TypeError(f"expected {_DECLARATION}")
-    result = declaration(instance, condition)
-    if not isinstance(result, BenchUse):
-        raise TypeError("a measurement's factory must return use(bench, call)")
-    if len(result.calls) != 1:
-        raise TypeError(
-            "a measurement's factory returns use(bench, call) of one call; "
-            "declare each call by a name of its own"
-        )
-    return result
-
-
-@dataclass
-class _Recording:
-    test: str
-    condition: Condition
-    measurements: list[measurement_pb2.Measurement]
-
-
-_current: contextvars.ContextVar[_Recording] = contextvars.ContextVar("ledare_spec")
-
-
-def record(test: str, condition: Condition) -> _Recording:
-    """Starts recording the expectations of one test at one condition, in the
-    current context. For the runner."""
-    recording = _Recording(test, condition, [])
-    _current.set(recording)
-    return recording
-
-
 # The confidence at which a statistic of Monte Carlo samples meets its
 # limit: the one-sided bound of every `Estimate` (decisions/specs.md,
 # "A statistic of Monte Carlo samples is checked by its confidence bound"),
@@ -1006,12 +692,13 @@ class Estimate:
     """A statistic of a population that `samples` Monte Carlo samples
     estimate, such as the standard deviation of an offset: its point
     estimate, and the one-sided bounds below and above it at `confidence`.
-    `expect` checks the bound towards the limit, so that a margin that the
-    samples can't support fails rather than passing by their luck:
+    A limit holds the bound towards it, as the runner holds a spec's
+    statistic, so that a margin that the samples can't support fails
+    rather than passing by their luck:
 
         offsets = [result.offset for result in samples]  # Quantities, in V
-        expect(3 * sigma(offsets), "offset_3sigma").at_most(limit)
-        expect(abs(mean(offsets)), "offset_mean").at_most(limit)
+        spread = 3 * sigma(offsets)  # at most a limit: its upper bound
+        middle = abs(mean(offsets))
 
     `unit` is the unit of its figures, its samples being quantities
     (decisions/specs.md, "Monte Carlo statistics"): their normative unit,
@@ -1021,7 +708,7 @@ class Estimate:
     value as the statistic does, its bounds with it, keeping its unit;
     divided by a quantity, as by a target, it is an estimate of a number,
     of no unit, "", which the spec states where it computes it (`stated`)
-    before `expect` takes it, and which shifts by a number until then.
+    before a limit holds it, and which shifts by a number until then.
     What each means depends on its kind, never on a spelling
     (decisions/specs.md, "A statistic of quantities is of their values in
     one unit, ..."): it shifts by a difference of its unit, keeping its
@@ -1035,7 +722,7 @@ class Estimate:
     `spread` says whether it is a spread of the samples, a standard
     deviation (`sigma`), scaled or its absolute value, which a shift, as a
     mean's is, makes it no longer: only a spread may hold a guideline on
-    resistors' size (`expect`'s `holds=RESISTOR_SIZE`). `negated` says
+    resistors' size (a limit's `holds = "RESISTOR_SIZE"`). `negated` says
     whether a spread was scaled by a negative number, as by a negative
     target, an odd number of times, which its absolute value undoes: a
     spread is not negative by construction, so its sign is structural,
@@ -1182,34 +869,6 @@ def _kept(own: Any, made: Any) -> Any:
     return own if own == made else made
 
 
-def _refusal(value: object) -> str | None:
-    """Why `expect` can't hold `value`, which isn't a condition, to a
-    limit, naming what to write instead, in words that follow the value's
-    name; None where it can: a quantity, or a statistic of quantities,
-    which it holds to a quantity, converting it into its unit. A number has
-    no unit that anything states, so it is made a quantity where it's
-    computed; a statistic divided by a quantity, a number, states its unit
-    (`Estimate.stated`)."""
-    if isinstance(value, Quantity):
-        return None
-    if isinstance(value, Estimate):
-        if value.unit:
-            return None
-        return (
-            "an estimate of a number, as a statistic divided by a quantity is, "
-            'has no unit: state it where the spec computes it, .stated("1")'
-        )
-    if isinstance(value, (int, float, np.number)):
-        return (
-            "the value is a quantity, not a number: make one in the unit that "
-            'it is in, as Quantity(value=..., unit="V"), a fraction\'s in "1"'
-        )
-    return (
-        "the value is a quantity (ledare.Quantity), not "
-        f'{_what(value)}: make one, as Quantity(value=..., unit="V")'
-    )
-
-
 def _what(value: object) -> str:
     """What `value` is, as a refusal names it: "a number", "a Voltage"."""
     if isinstance(value, (int, float, np.number, np.bool_)):
@@ -1280,657 +939,17 @@ def mean(values: Iterable[Quantity], unit: str | None = None) -> Estimate:
     return _estimate_of(held)
 
 
-# What a limit holds beside its use's requirement, as `expect`'s `holds`
-# states it: a guideline of the PDK's that only a limit of the block's
-# spec can hold, which the sign-off table finds by it (holds.proto;
-# decisions/verification.md, "A guideline of the PDK's that only a limit
-# of the block's spec can hold ..."). A limit on a spread of Monte Carlo
-# samples that the block's resistors' mismatch gives what its use
-# requires holds one on resistors' size; a limit on a drop of a supply or
-# ground at the current that its use draws, after layout, one on a
-# supply's or ground's wiring.
-RESISTOR_SIZE = holds_pb2.RESISTOR_SIZE
-SUPPLY_WIRING = holds_pb2.SUPPLY_WIRING
-
-
-def _read(
-    values: Mapping[Any, V] | Iterable[V],
-) -> tuple[list[str] | None, list[V]]:
-    """`values` as `every` and `each` read them: a mapping's values and
-    their keys, each named by `str`, or other values in their order, with
-    no names, as the expectation core names them by their positions."""
-    if isinstance(values, Mapping):
-        items = list(values.items())
-        return [str(key) for key, _ in items], [value for _, value in items]
-    return None, list(values)
-
-
-def _offered(value: object) -> tuple[str, object]:
-    """`value` as it crosses to the expectation core: a condition, numpy's
-    bools among them, as `("condition", bool)`; a quantity or a statistic
-    of them as `_given` gives it; and anything else as `("refused",
-    words)`, why `expect` can't hold it to a limit, naming its Python type
-    (`_refusal`), which the core raises where its statement refuses it."""
-    if isinstance(value, (bool, np.bool_)):
-        return ("condition", bool(value))
-    refusal = _refusal(value)
-    if refusal is not None:
-        return ("refused", refusal)
-    return _given(cast(Quantity | Estimate, value))
-
-
-def _held(value: object) -> _expectations.Every | tuple[str, object]:
-    """What a statement holds, one value or several (`every`), as it
-    crosses to the expectation core: several as the core's own value, and
-    one as `_offered` gives it."""
-    return value._every if isinstance(value, Every) else _offered(value)
-
-
-class Every:
-    """Several values, every one of which an expectation holds to its
-    limit, each by its key (`every`): quantities or statistics of them,
-    or conditions, which `expect_true` takes. The expectation core holds
-    them, as they were when `every` was called (ledare/spec/several.rs,
-    `Every`)."""
-
-    def __init__(self, every: _expectations.Every) -> None:
-        self._every = every
-
-
-def every(
-    values: Mapping[Any, Estimate | Quantity | bool]
-    | Iterable[Estimate | Quantity | bool],
-    *,
-    start: int = 0,
-) -> Every:
-    """Several values, every one of which `expect` holds to its limit, as a
-    requirement that every cycle decides in time, or that every code's
-    spread is within its budget, states it. The expectation records the
-    one nearest failing, which its limit picks, and which of them it is
-    (`Measurement.every`):
-
-        expect(every(c.decision_time for c in cycles), "decision_time").at_most(
-            limit)
-        energies = every([c.energy for c in cycles[1:]], start=1)
-        expect(energies, "energy").at_least(floor)
-        expect(energies, "energy_budget").at_most(budget)
-
-    The one nearest failing has the least margin: under `at_most` the
-    largest, under `at_least` the smallest, under a range the nearest one
-    of its ends, the first of those that tie, and a value that isn't a
-    number before any, so that it fails the check. A mapping's keys name
-    its values, each by `str`; other values are named by their positions,
-    counted from `start` as `enumerate` counts, so that the cycles after
-    the first are named from 1. The values are quantities, each converted
-    into the limit's unit, or statistics of Monte Carlo samples of
-    quantities (`sigma`, `mean`), each checked by its bound towards the
-    limit, but not both; or conditions, which `expect_true` takes. A
-    number raises, as nothing would state its unit. Samples that don't
-    spread are refused only in the statistic that the expectation records,
-    as the CDAC's spread at its end codes is 0 by the line through them;
-    `expect`'s `holds` is checked on every value. The expectation core
-    names and checks them (ledare/spec/several.rs, `Every`)."""
-    names, read = _read(values)
-    offered = [_offered(value) for value in read]
-    return Every(_expectations.every(names, start, offered))
-
-
-class Each:
-    """Values that expectations hold to their limits one by one, each a
-    measurement of its own, by its key (`each`). The expectation core
-    holds them, as they were when `each` was called
-    (ledare/spec/several.rs, `Each`)."""
-
-    def __init__(self, each: _expectations.Each) -> None:
-        self._each = each
-
-
-def each(
-    values: Mapping[Any, Estimate | Quantity | Every]
-    | Iterable[Estimate | Quantity | Every],
-    *,
-    start: int = 0,
-) -> Each:
-    """Values that `expect` holds to their limits one by one, each a
-    measurement of its own, as requirements on every output's ratio, or on
-    each code's current, state them. The label names each by its key in
-    `{}`, and a limit is a quantity, the same for every key, or a mapping
-    of one to each key, its own:
-
-        ratios = {net: Quantity(value=r, unit="1") for net, r in found.items()}
-        expect(each(ratios), "ratio_{}").within_relative(weights, tolerance)
-        currents = {code: Quantity(value=i, unit="A") for code, i in found.items()}
-        expect(each(currents), "current_code{}").at_most(limit)
-
-    A mapping's keys name its values, and other values' positions do,
-    counted from `start` as `enumerate` counts; a key is named by `str`,
-    and a limit's mapping has the same keys, by their names, a mapping's
-    own or the positions, as numbers. A value may be several (`every`),
-    which its measurement holds to the limit every one of:
-
-        expect(each({"dnl": every(dnl_spreads), "inl": every(inl_spreads)}),
-               "{}_3sigma").at_most(limit)
-
-    One measurement holds values that one requirement covers alike
-    (`every`); `each` gives values that the report should name apart a
-    measurement each. A value that isn't a quantity, a statistic of them or
-    `every` of them raises here, as `expect` would. The expectation core
-    names and checks them (ledare/spec/several.rs, `Each`)."""
-    names, read = _read(values)
-    held = [_held(value) for value in read]
-    return Each(_expectations.each(names, start, held))
-
-
 def _a(name: str) -> str:
     """`name` with its indefinite article: "a Voltage", "an Angle"."""
     return f"{'an' if name[0] in 'AEIOU' else 'a'} {name}"
 
 
-def _given(value: Quantity | Estimate) -> tuple[str, bytes]:
-    """`value` as it crosses to the expectation core: a quantity as
-    `ledare.Quantity`'s bytes, a statistic of Monte Carlo samples as
-    `ledare.Statistic`'s (expectations.proto)."""
-    if isinstance(value, Quantity):
-        return ("quantity", value.SerializeToString())
-    statistic = expectations_pb2.Statistic(
-        estimate=value.estimate,
-        lower=value.lower,
-        upper=value.upper,
-        samples=value.samples,
-        confidence=value.confidence,
-        spread=value.spread,
-        negated=value.negated,
-        unit=value.unit,
-        difference=value.difference,
-    )
-    return ("statistic", statistic.SerializeToString())
-
-
-def _holds(holds: holds_pb2.Holds | None) -> int:
-    """`holds` as it crosses to the expectation core, a `ledare.Holds`
-    number."""
-    return holds_pb2.HOLDS_UNSPECIFIED if holds is None else holds
-
-
-def _limit_refusal(limit: object) -> str | None:
-    """Why `limit`, a bound of a quantity's limit, isn't one, in words that
-    follow its expectation's label; None of a quantity. A number, 0 too, or
-    another message is refused, as 0 degC isn't no temperature."""
-    if isinstance(limit, Quantity):
-        return None
-    return (
-        f"a limit is a quantity, not {_what(limit)}: make one, as "
-        "Quantity(value=..., unit=...), in the unit that the spec states it in"
-    )
-
-
-class Expectation:
-    """A measured value, or several (`every`), waiting for its limit. The
-    expectation core holds them (ledare/spec/recording.rs, `Expectation`):
-    it checks each quantity whole, and each value against what `holds` says
-    that it holds, makes its limit of quantities, converts the values into
-    the limit's unit and records the measurement of the one nearest failing,
-    raising `QuantityError` for a quantity that isn't whole or doesn't
-    convert, and a TypeError for a condition, which `expect_true` takes,
-    and for what isn't a quantity, naming its Python type (`_offered`)."""
-
-    def __init__(
-        self,
-        value: Estimate | Every | Quantity,
-        label: str,
-        holds: holds_pb2.Holds | None = None,
-    ) -> None:
-        self._label = label
-        self._expectation = _expectations.expectation(
-            label, _held(value), _holds(holds), QuantityError
-        )
-
-    def _stated(self, limit: object) -> bytes:
-        """`limit`, a bound of a quantity's limit, which is a quantity, as
-        `ledare.Quantity`'s bytes; anything else raises
-        (`_limit_refusal`)."""
-        refusal = _limit_refusal(limit)
-        if refusal is not None:
-            raise TypeError(f"{self._label}: {refusal}")
-        return cast(Quantity, limit).SerializeToString()
-
-    def at_least(self, limit: Quantity) -> bool:
-        return _recorded(self._expectation.at_least(self._stated(limit)))
-
-    def at_most(self, limit: Quantity) -> bool:
-        return _recorded(self._expectation.at_most(self._stated(limit)))
-
-    def between(self, low: Quantity, high: Quantity) -> bool:
-        return _recorded(
-            self._expectation.between(self._stated(low), self._stated(high))
-        )
-
-    def within(self, target: Quantity, tolerance: Quantity) -> bool:
-        """Within `tolerance` of `target`, in absolute terms: a tolerance
-        in the unit of the target's differences, dB about a level, K about
-        degC, the target's own else."""
-        return _recorded(
-            self._expectation.within(self._stated(target), self._stated(tolerance))
-        )
-
-    def within_relative(self, target: Quantity, fraction: float) -> bool:
-        """Within `fraction` of `target`, e.g. 0.05 for ±5 %; refused about
-        a quantity whose 0 is no quantity, a level or degC."""
-        return _recorded(
-            self._expectation.within_relative(self._stated(target), fraction)
-        )
-
-
-def _recorded(made: _expectations.Made) -> bool:
-    """Records the measurement that `made` gives, of the value nearest
-    failing its limit (ledare/spec/recording.rs, `Made::record`), in the
-    spec test's recording, which gives its test and condition, and whether
-    it passed."""
-    recording = _current.get(None)
-    if recording is None:
-        raise RuntimeError("expect() was called outside of a spec test")
-    measurement = measurement_pb2.Measurement(
-        test=recording.test, condition=recording.condition.proto()
-    )
-    measurement.MergeFromString(made.record())
-    recording.measurements.append(measurement)
-    return measurement.passed
-
-
-# A limit of expectations of values by their keys (`each`): a quantity, the
-# same for every key, or a mapping of one to each key.
-_PerKey = Quantity | Mapping[Any, Quantity]
-
-
-def _by_key(limit: object, bound: Callable[[object], object]) -> tuple[str, object]:
-    """A limit of `each`'s values as it crosses to the expectation core: a
-    mapping of one to each key as `("own", [(name, bound), ...])`, each key
-    named by `str`, or else one for every key, `("same", bound)`, each
-    bound as `bound` gives it."""
-    if isinstance(limit, Mapping):
-        return ("own", [(str(key), bound(one)) for key, one in limit.items()])
-    return ("same", bound(limit))
-
-
-def _bound(limit: object) -> tuple[str, object]:
-    """A bound of a limit as it crosses to the expectation core: a quantity
-    as `("quantity", bytes)`, `ledare.Quantity`'s, and anything else as
-    `("refused", words)`, why it isn't one (`_limit_refusal`), which the
-    core raises where its key's limit is made."""
-    refusal = _limit_refusal(limit)
-    if refusal is not None:
-        return ("refused", refusal)
-    return ("quantity", cast(Quantity, limit).SerializeToString())
-
-
-def _fraction(fraction: object) -> object:
-    """A fraction of a target as it crosses to the expectation core: as it
-    is, which the extension reads as a float, refusing one that isn't a
-    number where its key's limit is made."""
-    return fraction
-
-
-def _all_recorded(made: list[_expectations.Made]) -> bool:
-    """Records every key's measurement that `made` gives, in order, and
-    whether they all passed."""
-    passed = [_recorded(one) for one in made]
-    return all(passed)
-
-
-class Expectations:
-    """Values' expectations, one a key, waiting for their limits (`each`),
-    each recorded as a measurement of its own, by its label with its key
-    in `{}`. The expectation core holds them (ledare/spec/several.rs,
-    `Expectations`): it refuses a label without its `{}`, or two keys that
-    name one measurement, and makes every key's limit, a quantity or a
-    mapping's own by its keys' names, and converts its values into the
-    limit's unit before any is recorded, so that one that can't be, as an
-    empty range or one of another unit, refuses the statement whole."""
-
-    def __init__(self, values: Each, label: str, holds: holds_pb2.Holds | None) -> None:
-        self._expectations = _expectations.Expectations(
-            values._each, label, _holds(holds), QuantityError
-        )
-
-    def at_least(self, limit: _PerKey) -> bool:
-        return _all_recorded(self._expectations.at_least(_by_key(limit, _bound)))
-
-    def at_most(self, limit: _PerKey) -> bool:
-        return _all_recorded(self._expectations.at_most(_by_key(limit, _bound)))
-
-    def between(self, low: _PerKey, high: _PerKey) -> bool:
-        return _all_recorded(
-            self._expectations.between(_by_key(low, _bound), _by_key(high, _bound))
-        )
-
-    def within(self, target: _PerKey, tolerance: _PerKey) -> bool:
-        """Within `tolerance` of `target`, in absolute terms."""
-        return _all_recorded(
-            self._expectations.within(
-                _by_key(target, _bound), _by_key(tolerance, _bound)
-            )
-        )
-
-    def within_relative(
-        self, target: _PerKey, fraction: float | Mapping[Any, float]
-    ) -> bool:
-        """Within `fraction` of `target`, e.g. 0.05 for ±5 %."""
-        return _all_recorded(
-            self._expectations.within_relative(
-                _by_key(target, _bound), _by_key(fraction, _fraction)
-            )
-        )
-
-
-def _no_unit(label: str, unit: tuple[object, ...]) -> None:
-    """Raises where `expect` is given a unit, `unit`, beside its value: a
-    quantity states its own, and a number with a unit string, which
-    nothing checks, is no longer taken."""
-    if unit:
-        stated = unit[0] if isinstance(unit[0], str) else "V"
-        raise TypeError(
-            f"{label}: expect takes no unit, as its value is a quantity, which "
-            f"states its own: Quantity(value=..., unit={stated!r})"
-        )
-
-
-@overload
-def expect(
-    value: Each,
-    label: str,
-    *unit: Never,
-    holds: holds_pb2.Holds | None = None,
-) -> Expectations: ...
-
-
-@overload
-def expect(
-    value: Estimate | Every | Quantity,
-    label: str,
-    *unit: Never,
-    holds: holds_pb2.Holds | None = None,
-) -> Expectation: ...
-
-
-def expect(
-    value: Estimate | Every | Each | Quantity,
-    label: str,
-    *unit: Never,
-    holds: holds_pb2.Holds | None = None,
-) -> Expectation | Expectations:
-    """Starts an expectation on a measured value. Complete it with a limit:
-
-        gain = Quantity(value=loop.dc_gain, unit="V/V")
-        expect(gain, "dc_gain").at_least(required.min_dc_gain)  # 40 dB
-
-    `label` identifies the expectation in reports; keep it stable over time.
-    The value is a quantity (`ledare.Quantity`), held to a limit that is a
-    quantity, in the unit that the spec states (decisions/specs.md, "A
-    measurement's figures reach `expect` as quantities, ..."): the value is
-    converted into the limit's unit, compared there and recorded in it, so
-    the gain above is recorded in dB. A value of another dimension than its
-    limit raises. So does a value or a limit that is a number, which a
-    figure computed from numbers makes into a quantity by hand where it's
-    computed, `Quantity(value=0.95 * condition.vdd, unit="V")`, 0 too, a
-    fraction in `1`; a unit beside the value, as a number's unit string
-    was; and a message that isn't a quantity. A range's bounds are in one
-    unit; `within`'s tolerance is in the unit of its target's differences
-    (`difference_unit`: dB about a level, K about degC, the target's own
-    else); `within_relative` is refused about a level or degC, whose 0 is
-    no quantity. The margin is the signed distance from the value to the
-    bound that applies, positive on a pass, in the limit's unit, a
-    difference, in dB of a level; a relative margin is recorded only where
-    the limit's unit has a true zero (`has_true_zero`), and a measurement
-    that records none says so (`Measurement.no_relative_margin`). A
-    label's measurements are in one unit at every condition, which the
-    spec test checks.
-
-    A statistic of Monte Carlo samples (`sigma`, `mean`), which are
-    quantities, is checked by its confidence bound towards the limit,
-    which the report records as the value, with the estimate
-    (`Measurement.sampled`); one whose samples don't spread raises, as they
-    measure no mismatch. It has its samples' unit (`Estimate.unit`), and is
-    held as a quantity is; divided by a quantity, it states its unit first
-    (`Estimate.stated`). Of several values (`every`), it holds every one to
-    the limit and records the one nearest failing, and which it is
-    (`Measurement.every`):
-
-        expect(every(c.decision_time for c in cycles), "decision_time").at_most(
-            limit)
-
-    Of values that the report names apart (`each`), it starts an
-    expectation of each, its label naming it by its key in `{}`, which
-    its limit holds by a quantity, or by a mapping of one to each key:
-
-        expect(each(ratios), "ratio_{}").within_relative(weights, tolerance)
-
-    `holds` says what the limit holds beside the use's requirement, a
-    guideline of the PDK's that only a limit of the block's spec can hold,
-    by which the sign-off table finds it, whatever its label:
-
-        expect((3 * sigma(ratios) / target).stated("1"), "ratio_3sigma",
-               holds=RESISTOR_SIZE).at_most(limit)
-
-    `RESISTOR_SIZE` on a spread of Monte Carlo samples that the block's
-    resistors' mismatch gives what its use requires, and `SUPPLY_WIRING`
-    on a drop of a supply or ground, of a voltage's dimension, after
-    layout, stated positive from the supply's side, its port above the
-    load's. A value that can't hold it raises: for `RESISTOR_SIZE`, one
-    that isn't a spread's (`Estimate.spread`), and for `SUPPLY_WIRING`, one
-    of another dimension, a sanity check of its unit alone; a spread
-    negated by a negative factor, as by a negative target
-    (`Estimate.negated`; take `abs`), and a drop below zero by more than
-    twice ngspice's vntol, 2 uV, its noise in a difference of two nodes;
-    and so does a limit without an upper bound (`at_least`). The guideline
-    is held by the limit's upper bound; a lower one, as `between` and
-    `within` give, is the spec's own.
-    """
-    _no_unit(label, unit)
-    if isinstance(value, Each):
-        return Expectations(value, label, holds)
-    return Expectation(value, label, holds)
-
-
-T = TypeVar("T")
-
-
-# The gradients at which `Gradients` measures, the expectation core's
-# (ledare/spec/gradients.rs), by which it divides a measurement's parts odd
-# in them: 10 uV/um (10 mV/mm) of threshold and 1 %/mm of current factor,
-# per metre. Small enough that what they change is linear in them (a common
-# centroid's third order along a 170 um row shows at 100 uV/um), and large
-# enough that ngspice's convergence doesn't show (see
-# docs/proposals/done/gradient.md).
+# The gradients at which a spec's `gradients(...)` population measures, the
+# expectation core's (ledare/spec/gradients.rs), by which the runner divides
+# a measurement's parts odd in them: 10 uV/um (10 mV/mm) of threshold and
+# 1 %/mm of current factor, per metre. Small enough that what they change is
+# linear in them (a common centroid's third order along a 170 um row shows
+# at 100 uV/um), and large enough that ngspice's convergence doesn't show
+# (see docs/proposals/done/gradient.md).
 THRESHOLD_GRADIENT: float = _expectations.THRESHOLD_GRADIENT
 CURRENT_FACTOR_GRADIENT: float = _expectations.CURRENT_FACTOR_GRADIENT
-# A current factor's gradient of 1 %/mm, as a fraction per metre: the unit
-# of `GradientSensitivity.current_factor`.
-PERCENT_PER_MM: float = _expectations.PERCENT_PER_MM
-# The units of the gradients that a sensitivity is per, by parameter: its
-# unit is its values' over these (`quotient`).
-GRADIENT_UNITS: Mapping[Parameter, str] = {
-    "threshold": _expectations.THRESHOLD_UNIT,
-    "current_factor": _expectations.CURRENT_FACTOR_UNIT,
-}
-
-
-@dataclass(frozen=True)
-class Sensitivity:
-    """How much a measurement changes per unit of a linear gradient of one
-    parameter, for each polarity's fingers along x and along y, with the
-    other polarity's as they are. It is linear in the direction: along a
-    unit vector (ux, uy) it is x ux + y uy, so the worst direction gives
-    the length of (x, y). Its figures are quantities in one unit: the unit
-    of the measurement's differences over the gradient's
-    (`gradient_sensitivity`).
-
-    Its worsts are the expectation core's (ledare/spec/gradients.rs), the
-    lengths as CPython's `math.hypot` computes them: each makes the core's
-    value of its figures' values, and is in the unit of the first figure
-    that it reads."""
-
-    nmos_x: Quantity
-    nmos_y: Quantity
-    pmos_x: Quantity
-    pmos_y: Quantity
-
-    def _held(self) -> _expectations.Sensitivity:
-        """The expectation core's value of its figures' values."""
-        return _expectations.Sensitivity(
-            self.nmos_x.value, self.nmos_y.value, self.pmos_x.value, self.pmos_y.value
-        )
-
-    @property
-    def nmos(self) -> Quantity:
-        """The NMOS fingers' worst, over the direction."""
-        return Quantity(value=self._held().nmos, unit=self.nmos_x.unit)
-
-    @property
-    def pmos(self) -> Quantity:
-        """The PMOS fingers' worst, over the direction."""
-        return Quantity(value=self._held().pmos, unit=self.pmos_x.unit)
-
-    @property
-    def worst(self) -> Quantity:
-        """The most that a gradient of each polarity, each of size one in a
-        direction of its own, changes the measurement by: the sum of the
-        two polarities' worsts. The polarities' dopings, wells and
-        responses to stress differ, so their gradients needn't be alike,
-        and one gradient for both would let their parts cancel by the sign
-        convention's accident."""
-        return Quantity(value=self._held().worst, unit=self.nmos_x.unit)
-
-
-@dataclass(frozen=True)
-class GradientSensitivity:
-    """A measurement's change per unit of a linear gradient across the
-    block (`Gradients`): of threshold, per V/m (a measurement in volts
-    gives a length, 1e-6 m being 1 uV of it per mV/mm), and of current
-    factor, per %/mm."""
-
-    threshold: Sensitivity
-    current_factor: Sensitivity
-
-
-K = TypeVar("K")
-
-
-_GradientCase = tuple[Parameter, Polarity, str, float]
-
-
-def _gradient_condition(condition: Condition, case: _GradientCase) -> Condition:
-    parameter, polarity, axis, sign = case
-    size = THRESHOLD_GRADIENT if parameter == "threshold" else CURRENT_FACTOR_GRADIENT
-    return replace(
-        condition,
-        gradient=Gradient(
-            parameter,
-            polarity,
-            1.0 if axis == "x" else 0.0,
-            1.0 if axis == "y" else 0.0,
-            sign * size,
-        ),
-    )
-
-
-def gradient_conditions(condition: Condition) -> list[Condition]:
-    """The shared, stable case order of in-process and Bazel gradient runs."""
-    return [_gradient_condition(condition, case) for case in _GRADIENT_CASES]
-
-
-def gradient_sensitivity(
-    values: Sequence[Quantity], unit: str | None = None
-) -> GradientSensitivity:
-    """Combine all sixteen measurements, quantities, into the original
-    sensitivity, in the unit of their values' differences over each
-    gradient's, as `gradient_sensitivities` gives it: an offset in V gives
-    V/(V/m), a length, and V/(%/mm)."""
-    return gradient_sensitivities([{"": value} for value in values], unit)[""]
-
-
-def gradient_sensitivities(
-    measured_values: Sequence[Mapping[K, Quantity]], unit: str | None = None
-) -> dict[K, GradientSensitivity]:
-    """Finite differences of complete, ordered keyed gradient measurements,
-    quantities.
-
-    Each key's sixteen are differenced in one unit, their normative unit,
-    or `unit` where the spec names one, as a statistic's samples are
-    (`sigma`), and the sensitivity is in the unit of its differences
-    (`difference_unit`) over the gradient's (`GRADIENT_UNITS`), combined
-    as expressions (`quotient`): a gain's in V/V is per (V/V)/(%/mm), and
-    with `unit="dB"`, the change of its level, in dB/(%/mm). A measurement
-    that is a number raises, as nothing would state its unit. The
-    expectation core differences them and states their units
-    (ledare/spec/gradients.rs), its values in the cases' order, which its
-    table and this module's share (gradient_cases.bzl)."""
-    cases = _GRADIENT_CASES
-    if len(measured_values) != len(cases):
-        raise ValueError(
-            f"a gradient needs {len(cases)} measurements, got {len(measured_values)}"
-        )
-    values = dict(zip(cases, measured_values))
-    keys = list(values[cases[0]])
-    for case, measured in values.items():
-        if set(measured) != set(keys):
-            raise ValueError(
-                f"the measurement's keys under a gradient differ: {sorted(map(str, keys))} "
-                f"and {sorted(map(str, measured))} ({case})"
-            )
-    # Each key's sixteen values as numbers, in their one unit, in the
-    # cases' order, all before any's sensitivities, as each may raise.
-    numbers = {
-        key: _samples(
-            [values[case][key] for case in cases], unit, "gradient_sensitivities"
-        )
-        for key in keys
-    }
-    return {key: _gradient_sensitivity(*numbers[key]) for key in keys}
-
-
-def _gradient_sensitivity(numbers: list[float], stated: str) -> GradientSensitivity:
-    """The sensitivities of a measurement whose values at the cases, in
-    their order, are `numbers`, in their one unit, `stated`: the expectation
-    core's (ledare/spec/gradients.rs), each part odd in a gradient over
-    twice its size, in the unit of the values' differences over the
-    gradient's, which raises QuantityError where that is no unit."""
-    threshold, current_factor = _expectations.gradient_sensitivity(
-        numbers, stated, QuantityError
-    )
-    return GradientSensitivity(
-        threshold=_sensitivity(*threshold),
-        current_factor=_sensitivity(*current_factor),
-    )
-
-
-def _sensitivity(unit: str, figures: tuple[float, float, float, float]) -> Sensitivity:
-    """The sensitivity of `figures`, NMOS's along x and y, then PMOS's, as
-    quantities in `unit`."""
-    return Sensitivity(*(Quantity(value=figure, unit=unit) for figure in figures))
-
-
-def expect_true(condition: bool | Every, label: str) -> bool:
-    """A functional check, recorded as 1 (true) or 0 (false), at least 1;
-    of several conditions (`every`), each, and the record names the first
-    that is false, or the first of all where none is:
-
-        expect_true(
-            every(c.decision == (1 if c.input_difference > 0 else -1)
-                  for c in cycles),
-            "correct_decisions",
-        )
-
-    The expectation core checks them (ledare/spec/several.rs,
-    `functional`), refusing `every` of what isn't a condition and `each`;
-    one condition is any value, true or false as Python's `bool` reads
-    it, numpy's bools too."""
-    checked = (
-        condition._every
-        if isinstance(condition, Every)
-        else condition._each
-        if isinstance(condition, Each)
-        else bool(condition)
-    )
-    # A functional check records a number, 1 or 0, of no unit, held to at
-    # least 1: the one expectation that isn't of quantities.
-    return _recorded(_expectations.functional(label, checked))

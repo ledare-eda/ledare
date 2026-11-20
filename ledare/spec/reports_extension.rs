@@ -2,7 +2,7 @@
 //! check's report holds beside its measurements, of the crate `reports`
 //! (proposals/done/measurements.md, step 3), an extension of its own, which
 //! reports.py imports, so that spec.py's, `ledare.spec._expectations`, which
-//! block code carries, holds none of the report's types, and apart from
+//! the checks carry, holds none of the report's types, and apart from
 //! `ledare.spec._reading`, which the runner doesn't carry. A report crosses
 //! as `ledare.SpecReport`'s bytes, both ways, and its text as a str, and a
 //! label's problem as its test, its label and why. An error is a

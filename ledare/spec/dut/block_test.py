@@ -108,7 +108,7 @@ class LayoutTest(unittest.TestCase):
         self.assertEqual(
             sizes,
             [
-                block.spec_lib.LayoutSize(
+                block.LayoutSize(
                     Quantity(value=box.width / 1e9, unit="m"),
                     Quantity(value=box.height / 1e9, unit="m"),
                 )

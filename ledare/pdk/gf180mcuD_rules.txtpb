@@ -1294,7 +1294,7 @@ rules {
     intent { answer: "Has: `Sensitive` and `Aggressor` (intents.md)" }
     technique { answer: "Has: pictures\' spacing and shields" }
     check {
-      answer: "Has in part: `Spec.coupling`\'s limits, from extraction, where a block declares them, which hold the coupling that the rule is for. A run\'s length: No, by decision: the layout draws two nets\' metal at Ledare\'s relaxed space, which leaves a run at the least only where a block states `least_spaces` or a via\'s second cut fits only there, which the sign-off rates Not OK, and the coupling, not the length, is what the rule is for"
+      answer: "Has in part: a spec\'s `layout().coupling` limits, from extraction, where a block declares them, which hold the coupling that the rule is for. A run\'s length: No, by decision: the layout draws two nets\' metal at Ledare\'s relaxed space, which leaves a run at the least only where a block states `least_spaces` or a via\'s second cut fits only there, which the sign-off rates Not OK, and the coupling, not the length, is what the rule is for"
     }
     outcome { answer: "Has: the extracted coupling, in the spec after layout" }
   }
@@ -10899,7 +10899,7 @@ rules {
     key: "drm_05_3.rst:16:prose"
     name: "unchecked_geometry"
     whole {
-      unchecked: "No, by decision: Ledare checks no run\'s length; the layout draws two nets\' metal at its relaxed space, which leaves a run at the least only where a block states `least_spaces` or a via\'s second cut fits only there, which the sign-off rates Not OK, and `Spec.coupling` holds the coupling that the rule is for"
+      unchecked: "No, by decision: Ledare checks no run\'s length; the layout draws two nets\' metal at its relaxed space, which leaves a run at the least only where a block states `least_spaces` or a via\'s second cut fits only there, which the sign-off rates Not OK, and a spec\'s `layout().coupling` holds the coupling that the rule is for"
     }
   }
 }
@@ -13963,7 +13963,7 @@ rules {
     intent { answer: "Has: `Sensitive` and `Aggressor` (intents.md)" }
     technique { answer: "Has: pictures\' spacing and shields" }
     check {
-      answer: "Has in part: `Spec.coupling`\'s limits, from extraction, where a block declares them, which hold the coupling that the rule is for. A run\'s length: No, by decision: the layout draws two nets\' metal at Ledare\'s relaxed space, which leaves a run at the least only where a block states `least_spaces` or a via\'s second cut fits only there, which the sign-off rates Not OK, and the coupling, not the length, is what the rule is for"
+      answer: "Has in part: a spec\'s `layout().coupling` limits, from extraction, where a block declares them, which hold the coupling that the rule is for. A run\'s length: No, by decision: the layout draws two nets\' metal at Ledare\'s relaxed space, which leaves a run at the least only where a block states `least_spaces` or a via\'s second cut fits only there, which the sign-off rates Not OK, and the coupling, not the length, is what the rule is for"
     }
     outcome { answer: "Has: the extracted coupling, in the spec after layout" }
   }

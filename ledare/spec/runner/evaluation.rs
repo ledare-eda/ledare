@@ -1,5 +1,5 @@
 //! A spec's tests evaluated at their conditions, as a Python spec's test
-//! methods state their expectations (spec.py's `expect`), natively, through
+//! methods stated their expectations (spec.py's `expect`), natively, through
 //! the expectation core (decisions/specs.md, "The expectation core is the
 //! crate `expectations`, ..."): each value and limit an expression of the
 //! format, typed again in the units of its names' values and evaluated by
@@ -7,12 +7,12 @@
 //! from its calls' extractions, by their ids (`figures`); a population's
 //! statistics, Monte Carlo samples' standard deviation and mean with their
 //! confidence bounds, and the gradients' cases' sensitivities, from its
-//! figures, as spec.py's `sigma`, `mean` and `gradient_sensitivity` compute
+//! figures, as spec.py's `sigma`, `mean` and `gradient_sensitivity` computed
 //! them, each of what its argument reads of each sample or case, a figure
-//! or an expression of figures, as a Python spec's comprehension reads its
+//! or an expression of figures, as a Python spec's comprehension read its
 //! samples; and each expectation recorded as the measurement of its value
 //! nearest failing its limit, with its test, its condition and what its
-//! limit holds, as `_recorded` records it.
+//! limit holds, as spec.py's `_recorded` recorded it.
 //!
 //! A test at a condition records its measurements in its expectations'
 //! order. A call of it that has no extraction fails it before any; and an
@@ -45,7 +45,7 @@ use crate::conditions::{Condition, gradients};
 use crate::figures::Extracted;
 use crate::scope::{Crossing, Messages, Scope, placed, value_in};
 
-/// A value of an expression: a number, as a Python spec reads a float, a
+/// A value of an expression: a number, as a Python spec read a float, a
 /// quantity, or a statistic of a Monte Carlo population (`Estimate`);
 /// spec_format's `estimates` says which an operand is. An expectation holds
 /// a number as a quantity in `1`.
@@ -173,7 +173,7 @@ impl Evaluation<'_> {
 }
 
 /// Why an expectation stopped, and the measurements that it recorded
-/// before, which its report keeps: as a Python test's recording keeps what
+/// before, which its report keeps: as a Python test's recording kept what
 /// `expect` recorded before it raised, as of `each`'s keys before the one
 /// whose record raised (spec.py, `_all_recorded`).
 struct Stopped {
@@ -228,7 +228,7 @@ impl Reading<'_> {
         let at = |why: String| self.at(stated, &why);
         let expectation = if stated.every {
             // Every figure across the collection, one expectation of the
-            // one nearest failing, as spec.py's `every` holds them.
+            // one nearest failing, as spec.py's `every` held them.
             let (keys, values) = self.crossed(stated)?;
             let holds = self.holds(stated)?;
             let every = Every::new(Some(keys), 0, values).map_err(|fault| at(fault.to_string()))?;
@@ -286,7 +286,7 @@ impl Reading<'_> {
     /// that its value, a path of a measure's result to a bool, reads, or of
     /// `every(...)` every element's of the collection that it reads across,
     /// keyed by its positions or its keys, held true as spec.py's
-    /// `expect_true` holds them (`several::functional`), 1 or 0 at least 1,
+    /// `expect_true` held them (`several::functional`), 1 or 0 at least 1,
     /// naming the first that is false.
     fn condition(&self, stated: &Expectation) -> Result<Vec<Measurement>, Stopped> {
         let at = |why: String| self.at(stated, &why);
@@ -349,7 +349,7 @@ impl Reading<'_> {
     /// The measurements that `stated`, whose value is several figures,
     /// `each(...)`, records: each key's figure held to the limit as a
     /// measurement of its own, labelled by its key in the label's `{}`, in
-    /// the keys' order, as spec.py's `each` records a mapping
+    /// the keys' order, as spec.py's `each` recorded a mapping
     /// (`several::Expectations`): of a dict written in the file, its
     /// entries' order, as a Python dict keeps the order that a spec builds
     /// it in; of a map of a measure's figures, its keys sorted, as a Python
@@ -439,8 +439,8 @@ impl Reading<'_> {
         }
         .map_err(fault)?;
         // Each key's measurement recorded in turn, those before a record
-        // that raises kept, as spec.py's `_all_recorded` appends each before
-        // it records the next.
+        // that raises kept, as spec.py's `_all_recorded` appended each before
+        // it recorded the next.
         let mut recorded = Vec::new();
         for made in &made {
             match made.record() {
@@ -462,7 +462,7 @@ impl Reading<'_> {
     /// checker held it to: each element's key, in the collection's order,
     /// and the expression's figure with the path read at that element, in
     /// its statistics too, of each sample's or case's, whose keys are
-    /// alike, as a Python spec's comprehension over the keys computes each.
+    /// alike, as a Python spec's comprehension over the keys computed each.
     fn crossed(&self, stated: &Expectation) -> Result<(Vec<String>, Vec<Offered>), String> {
         let (keys, figures) = self.crossing_figures(stated, &stated.value)?;
         Ok((
@@ -792,11 +792,11 @@ impl Reading<'_> {
     /// sample or case of its population, in their order: a figure, as it is,
     /// or an expression of the sample's figures and of the names that the
     /// test reads, typed in their units and evaluated by the quantity crate,
-    /// a quantity, as spec.py's statistics take quantities, as a Python
-    /// spec's comprehension computes each sample's: a Monte Carlo statistic,
+    /// a quantity, as spec.py's statistics took quantities, as a Python
+    /// spec's comprehension computed each sample's: a Monte Carlo statistic,
     /// an estimate; a sensitivity to a gradient, the worst over its
     /// direction, a quantity in the unit of the figures' differences over
-    /// the gradient's, as spec.py's `Sensitivity.worst` gives it.
+    /// the gradient's, as spec.py's `Sensitivity.worst` gave it.
     fn statistic(&self, read: &Read) -> Result<Figure, String> {
         let file = self.file();
         let fail = |why: String| match &read.at {

@@ -88,8 +88,7 @@ message BlockUnderTest {
   // The capacitance that the extracted block's wiring couples into each
   // sensitive net of its source schematic, by the net, each of it by
   // aggressor, which a spec's expressions read as
-  // `layout().coupling["ibias"]`, as a Python spec reads
-  // `self.coupling("ibias")` (`Spec.coupling` of ledare/spec/spec.py): of
+  // `layout().coupling["ibias"]` (`coupling` of ledare/spec/dut/dut.py): of
   // a mirrored net, less what couples into its image; of a block that
   // isn't extracted, 0 of each aggressor. A check's carries every
   // sensitive net's; a sweep's variant's none where its tests read none

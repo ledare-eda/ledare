@@ -1,6 +1,6 @@
 //! The cases' order, the parts odd in each gradient and their units, a
 //! sensitivity's worsts, and CPython's `math.hypot`, to its bits, which
-//! hypot_test holds to the interpreter's own on random coordinates.
+//! hypot_cpython_test holds to CPython's on random vectors, written once.
 
 use super::*;
 

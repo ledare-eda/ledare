@@ -142,7 +142,7 @@ tail is for:
   30 samples each), it is 26.9 mV at tt and 26.2 mV at ss on sky130A, and 19.5
   and 17.8 mV on gf180mcuD: about what it is at the nominal condition.
 - The offset per unit of a linear gradient across the die, of threshold and of
-  current factor, worst over its direction, each polarity's own (`Gradients`),
+  current factor, worst over its direction, each polarity's own (`gradients`),
   at the nominal condition and a common mode of 0.6 of the supply, which a
   cross-coupled quad of the input pair would cancel and Monte Carlo mismatch
   doesn't model: at the gradients that every spec assumes

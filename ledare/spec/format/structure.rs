@@ -576,7 +576,7 @@ pub fn spec(spec: &Spec) -> Vec<Diagnostic> {
         Some(Key::Name),
         spec.activities.iter().map(|a| (a.name.as_str(), &*a.place)),
     );
-    // A spec's hooks are one namespace, as a Python spec's methods are, of
+    // A spec's hooks are one namespace, as a Python class's methods are, of
     // which its class is made (ledare/spec/data_spec.py).
     for activity in &spec.activities {
         if spec

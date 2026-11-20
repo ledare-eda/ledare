@@ -1,5 +1,5 @@
 //! The words of reports, each as reading.py wrote it: the cases that
-//! spec_test.py, chosen_test.py and stress_evidence_test.py check through
+//! reports_test.py, chosen_test.py and datasheet_test.py check through
 //! reading.py, and the turns that they don't reach, Python's formats of
 //! signed zeros, NaNs and infinities, its groups of tuples of floats, and
 //! where it raised.

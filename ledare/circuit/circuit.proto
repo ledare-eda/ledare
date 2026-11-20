@@ -360,7 +360,8 @@ message DummySwitch {
 }
 
 // A net whose signal is sensitive to capacitive injection. Classification
-// selects Spec.coupling measurements; the Spec supplies a limit, if needed.
+// selects the wiring's coupling that a spec reads, `layout().coupling`, and
+// holds to a limit, if needed.
 message Sensitive {
   string net = 1;
 }

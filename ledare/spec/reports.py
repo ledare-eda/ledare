@@ -55,7 +55,7 @@ def unit_problems(report: spec_report_pb2.SpecReport) -> dict[tuple[str, str], s
     in one unit at every condition, the unit of the limit that the spec
     states, and all quantities or none, so that its worst and the tables
     compare them alike (decisions/specs.md, "A measurement's figures reach
-    `expect` as quantities, ..."). Units are compared as recorded, "" and
+    the core as quantities, ..."). Units are compared as recorded, "" and
     any other apart, as the expectation core finds them
     (ledare/spec/summaries.rs)."""
     return {

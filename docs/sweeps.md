@@ -163,7 +163,7 @@ current; the other checks took 0.1 to 0.2 s a variant of the inverter, of about
 sign-off checks' findings, each device's quantities at their worst with the
 nodes that put them there, each resistor's current and each well's net.
 
-A spec that measures its offset under gradients across the die (`Gradients`, as
+A spec that measures its offset under gradients across the die (`gradients`, as
 the StrongARM's and the other specs of the blocks that
 proposals/done/gradient.md's step 5 lists do) gives what a picture buys in the
 spec's own terms, the offset per unit of gradient, as columns of the table like

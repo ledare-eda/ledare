@@ -153,7 +153,7 @@ sensitive nets to be closed under their structural mirror map; aggressors need
 not be. These are classifications, with no implied equality, numerical noise
 limit, routing rule or mandatory Spec-coverage requirement.
 
-`Spec.coupling` uses the shared SI-unit wiring-capacitance query. It returns
+dut.py's `coupling` uses the shared SI-unit wiring-capacitance query. It gives
 each classified aggressor's absolute coupling to a single-ended victim or signed
 difference to a mirrored victim and its image, excluding that pair as
 aggressors; asked with `difference=False`, a mirrored victim's absolute coupling

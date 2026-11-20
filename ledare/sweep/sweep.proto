@@ -39,7 +39,7 @@ message Sweep {
   // the well bias, the device sizes, the MOS capacitors' gate area, the
   // speed-critical fanout and the checks that read the electromigration
   // check's pool but the high-voltage wells, which read the drawn marker.
-  // A spec that measures the layout (Spec.layout_size) still draws it.
+  // A spec that reads the layout (`layout()`) still draws it.
   bool schematic_only = 5;
 
   // Ledare's estimates of what the PDK doesn't publish that the variants

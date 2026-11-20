@@ -601,7 +601,7 @@ pub fn named_elements<'p>(
 
 /// What a path of fields reads: a quantity's unit, its dimension's; the
 /// map field and key that the path's last part read, where it read one;
-/// whether it is a number's field, not a quantity's, as a Python spec reads
+/// whether it is a number's field, not a quantity's, as Python reads
 /// a float; and the collection that it reads across, where it reads one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reading {

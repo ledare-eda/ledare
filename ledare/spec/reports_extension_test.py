@@ -3,9 +3,9 @@ its measurements, in Rust, ledare.spec._reports (reports_extension.rs),
 imported as reports.py imports it: reports cross as `ledare.SpecReport`'s
 bytes both ways, every field and every signed zero kept, and a label's
 problem as its test, its label and why; its errors are ValueErrors; and it
-is a library of its own, apart from spec.py's extension, which block code
+is a library of its own, apart from spec.py's extension, which the checks
 carries, and from reading.py's, which the runner doesn't. reports_rust_test
-tests what the crate computes, and spec_test and reports_test the Python
+tests what the crate computes, and reports_test the Python
 API over it."""
 
 import math

@@ -10,7 +10,7 @@ load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
-load(":gradient_cases.bzl", "gradient_cases_python", "gradient_cases_rust")
+load(":gradient_cases.bzl", "gradient_cases_rust")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -20,47 +20,34 @@ exports_files([
     "simulation.bzl",
 ])
 
-# The gradients' cases in their one order, from which spec.py plans a
+# The gradients' cases in their one order, by which the runner plans a
 # population and the expectation core reduces it (gradients.rs).
-gradient_cases_python(name = "_gradient_cases")
-
 gradient_cases_rust(
     name = "_gradient_cases_table",
     visibility = ["//visibility:private"],
 )
 
-# Specs, benches and conditions. The quantiles that bound a Monte Carlo
-# statistic are scipy's, which the expectation core compiles in
-# (quantiles.rs), so that no program of a spec's carries scipy.
+# The hooks that a block's spec declares and the statistics that the checks
+# compute (spec.py), and the sign-off checks' own measurements (bench.py).
+# The quantiles that bound a Monte Carlo statistic are scipy's, which the
+# expectation core compiles in (quantiles.rs), so that no check's program
+# carries scipy.
 py_library(
     name = "spec",
     srcs = [
         "bench.py",
         "spec.py",
-        ":_gradient_cases",
     ],
     deps = [
         ":conditions",
         ":expectations_extension",
-        "//ledare:parallel",
         "//ledare:parameters",
         "//ledare:parameters_py_pb2",
-        "//ledare/circuit",
-        "//ledare/circuit:external_spice",
-        "//ledare/layout:names",
-        "//ledare/layout:parasitics",
         "//ledare/pdk",
-        "//ledare/pdk:pdk_py_pb2",
         "//ledare/quantity",
         "//ledare/schematic",
-        "//ledare/sim:gradient",
-        "//ledare/sim:mismatch",
         "//ledare/sim:session_py_pb2",
         "//ledare/sim:simulator",
-        "//ledare/spec:expectations_py_pb2",
-        "//ledare/spec:holds_py_pb2",
-        "//ledare/spec:measurement_py_pb2",
-        "//ledare/spec:prefixes",
         "//tools/python:protobuf",
         "@pypi//numpy",
     ],
@@ -194,21 +181,6 @@ py_test(
     ],
 )
 
-# The expectation core's gradient sensitivities against what spec.py computed
-# in Python before the crate did: its `hypot` against the interpreter's
-# `math.hypot`, bit for bit, on random coordinates, and its cases against
-# spec.py's table, both gradient_cases.bzl's.
-py_test(
-    name = "gradients_python_test",
-    size = "small",
-    srcs = ["gradients_python_test.py"],
-    deps = [
-        ":expectations_extension",
-        ":spec",
-        "//ledare/quantity",
-    ],
-)
-
 # What a spec check's report holds beside its measurements and errors,
 # which the runner fills in. It is all that the runner imports of reports,
 # so that a change to how they are read reruns no planning.
@@ -302,39 +274,34 @@ py_test(
     ],
 )
 
+# The conditions that tests run at: products of corners, temperatures and
+# supplies, sweeps of quantities, and a supply that the PDK's voltage
+# figures cap.
 py_test(
-    name = "spec_test",
+    name = "conditions_test",
     size = "small",
-    srcs = ["spec_test.py"],
+    srcs = ["conditions_test.py"],
     deps = [
+        ":conditions",
         ":measurement_py_pb2",
-        ":preparation",
-        ":preparation_py_pb2",
         ":reading",
-        ":reports",
-        "//ledare/spec/dut:block",
-        ":spec",
-        "//ledare:parameters_py_pb2",
-        "//ledare:requirements",
-        "//ledare:requirements_test_py_pb2",
-        "//ledare:units",
-        "//ledare/layout",
-        "//ledare/layout:inverter_case",
-        "//ledare/signoff:verification_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
-        # The estimates that a run on gf180mcuD loads, which the test of a
-        # block's decline and scale of the stress's runs with.
-        "//ledare/pdk:gf180mcuD_estimated_diffusion_stress",
-        "//ledare/pdk:gf180mcuD_estimated_resistor_mismatch",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:sky130A",
         "//ledare/quantity",
-        "//ledare/schematic",
-        "//ledare/sim:tolerances",
-        "//ledare/spec:spec_report_py_pb2",
-        "//tools/python:protobuf",
-        "@pypi//numpy",
+    ],
+)
+
+# spec.py's statistics of Monte Carlo samples: their bounds, the arithmetic
+# that carries them, and their units.
+py_test(
+    name = "statistics_test",
+    size = "small",
+    srcs = ["statistics_test.py"],
+    deps = [
+        ":spec",
+        "//ledare/quantity",
     ],
 )
 
@@ -351,36 +318,6 @@ py_test(
     ],
 )
 
-py_test(
-    name = "gradient_test",
-    size = "small",
-    srcs = ["gradient_test.py"],
-    deps = [
-        ":spec",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/quantity",
-        "//ledare/sim:gradient",
-    ],
-)
-
-py_test(
-    name = "coupling_test",
-    size = "small",
-    srcs = ["coupling_test.py"],
-    deps = [
-        ":spec",
-        "//ledare:parameters_py_pb2",
-        "//ledare/layout:extracted",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/quantity",
-        "//ledare/schematic",
-        "//ledare/signoff:verification_py_pb2",
-        "//ledare/spec/dut",
-    ],
-)
-
 parallel_py_test(
     name = "monte_carlo_test",
     # Simulates on SKY130, whose models take seconds to load.
@@ -389,6 +326,7 @@ parallel_py_test(
     workers = 4,
     deps = [
         ":spec",
+        "//ledare:parallel",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
@@ -636,9 +574,29 @@ rust_test(
     crate = ":expectations_rust",
 )
 
+# The core's `hypot` and a sensitivity's worsts against CPython's
+# `math.hypot`, to the bit, on the random vectors that
+# testdata/hypot_cpython.py wrote once with the repository's interpreter, so
+# that no test needs Python to compare them.
+rust_test(
+    name = "hypot_cpython_test",
+    size = "small",
+    srcs = ["hypot_cpython_test.rs"],
+    args = ["--test-threads=1"],
+    compile_data = ["testdata/hypot_cpython.txt"],
+    deps = [":expectations_rust"],
+)
+
+# Writes testdata/hypot_cpython.txt again, as its docstring says how.
+py_binary(
+    name = "hypot_cpython",
+    srcs = ["testdata/hypot_cpython.py"],
+    main = "testdata/hypot_cpython.py",
+)
+
 # ledare.spec._expectations, an extension of its own, which spec.py
-# imports, so that block code carries neither the layout's _core nor the
-# report's types (decisions/pdks_and_tools.md, "Ledare's Rust
+# imports, so that a check that computes statistics carries neither the
+# layout's _core nor the report's types (decisions/pdks_and_tools.md, "Ledare's Rust
 # reaches Python through PyO3 extensions, ...").
 pyo3_module(
     name = "expectations_extension",
@@ -648,7 +606,6 @@ pyo3_module(
     deps = [
         ":expectations_rust",
         ":expectations_rust_proto",
-        ":measurement_rust_proto",
         "//ledare/quantity:quantity_rust_proto",
         "@crates//:buffa",
     ],
@@ -660,11 +617,7 @@ py_test(
     srcs = ["expectations_extension_test.py"],
     deps = [
         ":expectations_extension",
-        ":expectations_py_pb2",
-        ":holds_py_pb2",
-        ":measurement_py_pb2",
         "//ledare/quantity:quantity_py_pb2",
-        "//ledare/sim:tolerances",
     ],
 )
 

@@ -2,7 +2,7 @@
 //! (`extracted.binpb`, rounds.rs's `collected`): a message of its type's
 //! result type, decoded by the types' descriptors, or why the call has none,
 //! a type's error or the runner's refusal; and the figures that a spec's
-//! expressions read of it, as a Python spec's test reads its measurement's
+//! expressions read of it, as a Python spec's test read its measurement's
 //! result (`scope::read`).
 
 use std::collections::BTreeMap;

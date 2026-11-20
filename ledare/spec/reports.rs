@@ -7,7 +7,7 @@
 //! reaches through `ledare.spec._reports`, for the runner, which writes
 //! reports, and their readers, and the runner of specs as data is to use as
 //! it is. It is a crate of its own beside `expectations`, whose order of
-//! measurements it ranks by, as spec.py, block code's spec library, links
+//! measurements it ranks by, as spec.py, the checks' statistics, links
 //! `expectations` through its extension and may not carry the report's
 //! types (decisions/verification.md, "A report is in a file that only its
 //! readers load"), and apart from `reading`, which merges reports, so that a
