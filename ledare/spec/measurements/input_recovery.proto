@@ -1,0 +1,50 @@
+// The schemas of the measurement type InputRecovery (input_recovery.py).
+
+syntax = "proto3";
+
+package ledare.measurements;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/spec/measurements/roles.proto";
+
+// Of a fixture of a differential amplifier whose inputs a pair of sources
+// drives, each at a DC level, the common mode, which the type steps apart
+// in a transient, and whose outputs rise apart as the positive input rises
+// above the negative.
+message InputRecoveryParameters {
+  // The voltage sources at the inputs, which the transient drives at their
+  // DC values plus half the inputs' difference and less it, each keeping
+  // its AC value.
+  ledare.Source positive_source = 1;
+  ledare.Source negative_source = 2;
+  // The outputs, `positive_output` less `negative_output` the outputs'
+  // difference.
+  ledare.Net positive_output = 3;
+  ledare.Net negative_output = 4;
+  // The clock period, at whose start the inputs' difference steps, as a
+  // SAR's DAC steps them, and half a period after which it is read, as a
+  // comparator decides.
+  ledare.Quantity period = 5 [(ledare.dimension) = "s"];
+  // The large input, and the small one of the other sign that follows it.
+  ledare.Quantity large = 6 [(ledare.dimension) = "V"];
+  ledare.Quantity small = 7 [(ledare.dimension) = "V"];
+  // How long each step takes, from the last difference to the next.
+  ledare.Quantity edge = 8 [(ledare.dimension) = "s"];
+  // The nets whose least and greatest voltages over the transient it reads.
+  repeated ledare.Net nodes = 9;
+  // The nets inside the block under test whose least and greatest voltages
+  // over the transient it reads, which it saves as probes, in this order.
+  repeated ledare.Probe probes = 10;
+}
+
+message InputRecoveryResult {
+  // The smaller of how far the outputs differ in the direction of the
+  // small input half a period into its first period and into its last, of
+  // the steps that the type gives (input_recovery.py).
+  ledare.Quantity recovery = 1 [(ledare.dimension) = "V"];
+  // Each node's least and greatest voltage over the transient, by its name,
+  // a probe's by its path inside its instance, `tail` of `DUT.tail`: no two
+  // of one name.
+  map<string, ledare.Quantity> least = 2 [(ledare.dimension) = "V"];
+  map<string, ledare.Quantity> greatest = 3 [(ledare.dimension) = "V"];
+}

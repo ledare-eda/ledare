@@ -721,17 +721,34 @@ class InverterSpec(
   apart, as a SAR holds them while its residue is large; the comparators'
   activities run a large input of each sign; the switched-capacitor stage's
   amplifiers' activity slews up and down in turn, as their use does, marking
-  both inputs; a follower whose use states no rate refuses:
+  both inputs; a follower whose use states no rate refuses. A spec of data marks
+  its hook in its declaration, `dc_state(..., steered = "inp")` or
+  `activity(..., steered = ...)` ([bench_format.md](bench_format.md#a-spec)), as
+  the preamplifier's ([preamp.spec](../blocks/preamp/preamp.spec)) holds inp
+  half the supply above inn, the whole tail through outn's load:
 
   ```python
-  @operating_point(steered="inp")
-  def steered_outn(self, condition: Condition) -> Block:
-      # inp half the supply above inn: the whole tail through outn's load.
-      large = self.requirements.large_input_per_supply * condition.vdd
-      return self._bench(condition).testbench(held=large)
+  large = r().large_input_per_supply * condition().vdd
 
-  @activity(steered=("inp", "inn"))
-  def slewing(self, condition: Condition) -> Activity: ...
+  spec(
+      dc_states = {
+          "steered_outn": dc_state(
+              testbench(bench().inputs, held = large),
+              steered = "inp",
+              doc = "...",
+          ),
+          ...
+      },
+      ...
+  )
+  ```
+
+  and a Python spec on its hook's decorator, as the double tail's activity of a
+  large positive input:
+
+  ```python
+  @activity(steered="inp")
+  def large_positive_at_0_8_of_supply(self, condition: Condition) -> Activity: ...
   ```
 
   The electromigration test fails, whatever its check measured, where an input

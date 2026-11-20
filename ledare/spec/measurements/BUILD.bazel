@@ -95,12 +95,15 @@ no_dependency_test(
     forbidden_targets = ["//ledare/spec"],
     programs = [
         ":amplifier_offset_program",
+        ":differential_low_pass_response_program",
         ":energy_per_cycle_program",
+        ":input_recovery_program",
         ":loop_gain_program",
         ":low_pass_response_program",
         ":measurements",
         ":open_loop_response_program",
         ":operating_point_program",
+        ":swept_offset_program",
         ":switched_capacitor_step_program",
     ],
     why = "a measurement type reads conditions (//ledare/spec:conditions), not the spec library, so that an edit of spec.py reruns no type's description or calls",
@@ -188,6 +191,7 @@ py_library(
     srcs = ["gain.py"],
     deps = [
         ":gain_py_pb2",
+        ":low_pass_response_py_pb2",
         ":measurements",
         ":roles_py_pb2",
         "//ledare:analysis",
@@ -306,18 +310,110 @@ ledare_measurement(
     ],
 )
 
+proto_library(
+    name = "differential_low_pass_response_proto",
+    srcs = ["differential_low_pass_response.proto"],
+    deps = [
+        ":roles_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+# LowPassResponse's figures of a fixture driven and read differentially,
+# whose result it shares.
+ledare_measurement(
+    name = "differential_low_pass_response",
+    src = "differential_low_pass_response.py",
+    parameters = ":differential_low_pass_response_proto",
+    result = ":low_pass_response_proto",
+    deps = [
+        ":gain",
+        "//ledare/spec:conditions",
+        "@pypi//numpy",
+    ],
+)
+
+proto_library(
+    name = "swept_offset_proto",
+    srcs = ["swept_offset.proto"],
+    deps = [
+        ":roles_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "swept_offset",
+    src = "swept_offset.py",
+    parameters = ":swept_offset_proto",
+    result = ":swept_offset_proto",
+    deps = [
+        "//ledare:analysis",
+        "//ledare/quantity",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "@pypi//numpy",
+    ],
+)
+
+proto_library(
+    name = "input_recovery_proto",
+    srcs = ["input_recovery.proto"],
+    deps = [
+        ":roles_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "input_recovery",
+    src = "input_recovery.py",
+    parameters = ":input_recovery_proto",
+    result = ":input_recovery_proto",
+    deps = [
+        "//ledare:analysis",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/quantity",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "@pypi//numpy",
+    ],
+)
+
+# A library type's instance planned by its program, simulated and
+# extracted, and a divider of a PDK's resistors, for the library's tests.
+py_library(
+    name = "measured",
+    testonly = True,
+    srcs = ["measured.py"],
+    deps = [
+        ":harness_library",
+        ":measurements",
+        ":protocol_py_pb2",
+        "//ledare:units",
+        "//ledare/pdk",
+        "//ledare/schematic",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+    ],
+)
+
 py_test(
     name = "measurement_type_test",
     size = "small",
     srcs = ["measurement_type_test.py"],
     deps = [
         ":amplifier_offset_py_pb2",
+        ":differential_low_pass_response_py_pb2",
+        ":input_recovery_py_pb2",
         ":loop_gain_py_pb2",
         ":low_pass_response_py_pb2",
         ":measurements",
         ":open_loop_response_py_pb2",
         ":operating_point_py_pb2",
         ":roles_py_pb2",
+        ":swept_offset_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/schematic",
     ],
@@ -377,11 +473,12 @@ py_test(
 )
 
 # Each library type's program, planning and extracting, on an ideal
-# amplifier or RC low-pass simulated with gf180mcuD's models, whose
-# sections each deck includes: seven instances, two program runs and a
-# simulation each; the energy of a cycle, of a pulse into a capacitor and
-# of a supply, four instances in two program runs, three simulated; and a
-# switched-capacitor stage's step, two instances in two program runs, one
+# amplifier or RC low-pass, single-ended or differential, or a divider of
+# gf180mcuD's resistors, simulated with its models, whose sections each
+# deck includes: ten instances, two program runs and a simulation each, and
+# four plans refused; the energy of a cycle, of a pulse into a capacitor
+# and of a supply, four instances in two program runs, three simulated; and
+# a switched-capacitor stage's step, two instances in two program runs, one
 # simulated.
 py_test(
     name = "library_test",
@@ -389,6 +486,7 @@ py_test(
     srcs = ["library_test.py"],
     data = [
         ":amplifier_offset_program",
+        ":differential_low_pass_response_program",
         ":energy_per_cycle_program",
         ":loop_gain_program",
         ":low_pass_response_program",
@@ -398,11 +496,13 @@ py_test(
     ],
     deps = [
         ":amplifier_offset_py_pb2",
+        ":differential_low_pass_response_py_pb2",
         ":energy_per_cycle_py_pb2",
         ":gain_py_pb2",
         ":harness_library",
         ":loop_gain_py_pb2",
         ":low_pass_response_py_pb2",
+        ":measured",
         ":measurements",
         ":open_loop_response_py_pb2",
         ":operating_point_py_pb2",
@@ -419,6 +519,49 @@ py_test(
         "//ledare/sim:simulator",
         "//ledare/spec:conditions",
         "//tools/python:protobuf",
+    ],
+)
+
+# SweptOffset run as its program on an amplifier of two ideal
+# transconductances whose inputs a source sets apart, simulated with
+# gf180mcuD's models: two instances, two program runs and a simulation
+# each.
+py_test(
+    name = "swept_offset_test",
+    size = "small",
+    srcs = ["swept_offset_test.py"],
+    data = [":swept_offset_program"],
+    deps = [
+        ":measured",
+        ":protocol_py_pb2",
+        ":roles_py_pb2",
+        ":swept_offset_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/quantity",
+        "//ledare/schematic",
+    ],
+)
+
+# InputRecovery run as its program on a resistive fixture beside a
+# divider of gf180mcuD's resistors, whose middle a probe reads, simulated
+# with its models: one instance, two program runs and a transient.
+py_test(
+    name = "input_recovery_test",
+    size = "small",
+    srcs = ["input_recovery_test.py"],
+    data = [":input_recovery_program"],
+    deps = [
+        ":input_recovery_py_pb2",
+        ":measured",
+        ":protocol_py_pb2",
+        ":roles_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/quantity",
+        "//ledare/schematic",
     ],
 )
 

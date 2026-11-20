@@ -22,6 +22,7 @@ from google.protobuf import symbol_database
 from google.protobuf.message import Message
 
 from ledare.circuit import canonical, circuit_pb2
+from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
@@ -274,12 +275,14 @@ def _package(package: circuit_pb2.Package, top: str) -> circuit_pb2.Package:
     )
 
 
-def fixture_of(message: protocol_pb2.Fixture) -> Fixture:
-    """The fixture that `message` holds: its testbench as a block, every
-    block placed in it carrying what its module's annotation says, as the
-    block that `fixture_proto` was given carried it, so that a simulation
-    lowers as that one's does. Its package is a copy of the message's,
-    which nothing that changes the block changes."""
+def fixture_of(
+    message: protocol_pb2.Fixture, pdk: pdk_pb2.Pdk | None = None
+) -> Fixture:
+    """The fixture that `message` holds, on `pdk`: its testbench as a
+    block, every block placed in it carrying what its module's annotation
+    says, as the block that `fixture_proto` was given carried it, so that a
+    simulation lowers as that one's does. Its package is a copy of the
+    message's, which nothing that changes the block changes."""
     package = circuit_pb2.Package()
     package.CopyFrom(message.testbench)
     if not package.top:
@@ -314,7 +317,7 @@ def fixture_of(message: protocol_pb2.Fixture) -> Fixture:
         built[name] = made
         return made
 
-    return Fixture(block(package.top, package))
+    return Fixture(block(package.top, package), pdk)
 
 
 def _places(annotated: protocol_pb2.Annotated) -> Places | None:
@@ -402,7 +405,8 @@ def driven(fixture: Fixture, drives: Sequence[Drive]) -> Fixture:
             places=testbench.places,
             units=testbench.units,
             stress_scale=testbench.stress_scale,
-        )
+        ),
+        fixture.pdk,
     )
 
 

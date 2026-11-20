@@ -1,8 +1,10 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
-load("//ledare:ledare.bzl", "ledare_block", "picture_explain")
+load("//ledare:ledare.bzl", "ledare_block", "picture_explain", "spec_of_data")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
 package(default_visibility = ["//blocks:users"])
 
@@ -47,12 +49,30 @@ py_proto_library(
     deps = [":resistor_preamp_proto"],
 )
 
+# The resistor-load preamplifier's bench and spec as data
+# (docs/bench_format.md), which the runner checks it against
+# (ledare/spec/runner): the preamplifier's instances, an OperatingPoint, a
+# DifferentialLowPassResponse, a SweptOffset and an InputRecovery, its bias
+# nodes ibias, tail and ref bounded over its recovery, and an
+# OperatingPoint of those nodes, the replica's probes.
+_SPEC_OF_DATA = spec_of_data(
+    bench = "resistor_preamp.bench",
+    descriptors = ":resistor_preamp_format_descriptors",
+    parameters_type = "blocks.resistor_preamp.ResistorPreampParameters",
+    process = "//blocks:process",
+    requirements_type = "blocks.resistor_preamp.ResistorPreampRequirements",
+    spec = "resistor_preamp.spec",
+    types = [
+        "//ledare/spec/measurements:differential_low_pass_response",
+        "//ledare/spec/measurements:input_recovery",
+        "//ledare/spec/measurements:operating_point",
+        "//ledare/spec/measurements:swept_offset",
+    ],
+)
+
 ledare_block(
     name = "resistor_preamp",
-    srcs = [
-        "resistor_preamp_bench.py",
-        "resistor_preamp_spec.py",
-    ],
+    srcs = [],
     # The loads over the current that SKY130 prefers, a guideline, each at
     # 3.85 of it.
     guideline_declines = {"sky130A": {
@@ -117,11 +137,9 @@ ledare_block(
     },
     requirements_files = {"sky130A": "requirements/sky130A.txtpb"},
     schematic = "resistor_preamp.schi",
-    spec = "resistor_preamp_spec:ResistorPreampSpec",
+    spec = _SPEC_OF_DATA,
     deps = [
         ":resistor_preamp_py_pb2",
-        "//blocks:process",
-        "//blocks/preamp:preamp_py_pb2",
         "//blocks/preamp:preamp_schematic",
         "//ledare/quantity",
     ],
@@ -177,5 +195,53 @@ py_test(
         "//ledare:units",
         "//ledare/pdk",
         "//ledare/pdk:sky130A_descriptor",
+    ],
+)
+
+# The descriptors of the resistor-load preamplifier's messages and the condition's.
+descriptor_set(
+    name = "resistor_preamp_format_descriptors",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":resistor_preamp_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# Its bench and spec read and checked against those descriptors, its
+# types' descriptions and the ports of its schematic, each its canonical
+# text, and what the port holds refused where it would fail.
+rust_test(
+    name = "resistor_preamp_format_test",
+    size = "small",
+    srcs = ["resistor_preamp_format_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "resistor_preamp.bench",
+        "resistor_preamp.spec",
+        ":resistor_preamp_format_descriptors",
+        ":resistor_preamp_sky130A_schematic_circuit.binpb",
+        "//ledare/spec/measurements:differential_low_pass_response_description",
+        "//ledare/spec/measurements:input_recovery_description",
+        "//ledare/spec/measurements:operating_point_description",
+        "//ledare/spec/measurements:swept_offset_description",
+    ],
+    env = {
+        "BENCH": "$(rlocationpath resistor_preamp.bench)",
+        "CIRCUIT": "$(rlocationpath :resistor_preamp_sky130A_schematic_circuit.binpb)",
+        "DESCRIPTORS": "$(rlocationpath :resistor_preamp_format_descriptors)",
+        "DIFFERENTIAL_LOW_PASS_RESPONSE": "$(rlocationpath //ledare/spec/measurements:differential_low_pass_response_description)",
+        "INPUT_RECOVERY": "$(rlocationpath //ledare/spec/measurements:input_recovery_description)",
+        "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements:operating_point_description)",
+        "SPEC": "$(rlocationpath resistor_preamp.spec)",
+        "SWEPT_OFFSET": "$(rlocationpath //ledare/spec/measurements:swept_offset_description)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
     ],
 )

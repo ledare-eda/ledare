@@ -6,8 +6,9 @@ only Python of a bench in data (docs/measurement_types.md). It gives
 interface, and inherits nothing: what types share is a function that they
 call (decisions/specs.md, "`MeasurementType` is an interface, ..."). Its
 roles, what an instance binds of its fixture, are fields of its parameters
-message whose types are `ledare.Net` and `ledare.Source` (roles.proto),
-which `roles` lists, and which it reads through its `Fixture`.
+message whose types are `ledare.Net`, `ledare.Source` and `ledare.Probe`
+(roles.proto), which `roles` lists, and which it reads through its
+`Fixture`.
 
 `ledare_measurement` (measurement.bzl) builds a type into a program of its
 own, which program.py serves: it plans an instance's simulations at a
@@ -25,9 +26,10 @@ from google.protobuf.descriptor import FieldDescriptor
 from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
+from ledare.pdk import pdk_pb2
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block
-from ledare.sim.simulator import Analysis, Result
+from ledare.sim.simulator import Analysis, Result, SimulationError, probed
 from ledare.spec.conditions import Condition
 from ledare.spec.measurements import roles_pb2
 
@@ -45,6 +47,7 @@ class Role(Enum):
 
     NET = "ledare.Net"
     SOURCE = "ledare.Source"
+    PROBE = "ledare.Probe"
 
 
 def roles(parameters: type[Message]) -> dict[str, tuple[Role, bool]]:
@@ -65,17 +68,41 @@ def roles(parameters: type[Message]) -> dict[str, tuple[Role, bool]]:
 
 
 @dataclass(frozen=True)
+class ProbedNet:
+    """A net inside the block under test that a `ledare.Probe` role binds
+    (`Fixture.probe`): the instances that hold it, outermost first, and its
+    name inside the innermost, by which a result reads it
+    (`Result.v(net, inside=inside)`)."""
+
+    inside: tuple[str, ...]
+    net: str
+
+    @property
+    def name(self) -> str:
+        """The name by which a type gives its figure, beside the fixture's
+        nets': its path inside its outermost instance, `tail` of
+        `DUT.tail`, `R1.b` of `DUT.R1.b`, a net whose name holds a dot, and
+        `X1.mid` of `DUT.X1.mid`, the same before layout and after it,
+        which the checker of benches reads of the path alone
+        (ledare/spec/format/check.rs)."""
+        return ".".join((*self.inside[1:], self.net))
+
+
+@dataclass(frozen=True)
 class Fixture:
     """A fixture as built, on which an instance measures: its testbench,
     whose own module's elements and nets are the fixture's and whose
-    instances place the DUT. A type reads it through its roles, `net` and
-    `source`, which refuse a role that names what the testbench doesn't
-    have of the role's kind. A simulation that drives a source otherwise
-    says so (`Drive`): the program gives each call a fixture of its own and
-    lowers its simulations from another, which no type sees, so that what a
-    type does to its fixture reaches no request."""
+    instances place the DUT, and the PDK of its condition, whose cells a
+    module of SPICE text, an extracted block's, places (`pdk`; none
+    without one). A type reads it through its roles, `net`, `source` and
+    `probe`, which refuse a role that names what the testbench doesn't have
+    of the role's kind. A simulation that drives a source otherwise says so
+    (`Drive`): the program gives each call a fixture of its own and lowers
+    its simulations from another, which no type sees, so that what a type
+    does to its fixture reaches no request."""
 
     testbench: Block
+    pdk: pdk_pb2.Pdk | None = None
 
     def net(self, role: roles_pb2.Net) -> str:
         """The name of the net that `role` binds, a net of the testbench's
@@ -107,6 +134,28 @@ class Fixture:
         found = circuit_pb2.Device()
         found.CopyFrom(device)
         return found
+
+    def probe(self, role: roles_pb2.Probe) -> ProbedNet:
+        """The net inside an instance of the testbench that `role` names by
+        its path, `DUT.tail`, as the simulator walks the testbench to save
+        it (`Simulation.probes`; `ledare.sim.simulator.probed`): a module's
+        net of the name before its instance's, so that `DUT.R1.b` is DUT's
+        net `R1.b`, and in SPICE text, an extracted block's, a net of its
+        netlist, on the fixture's PDK. Raises RoleError where the path
+        names no instance of the testbench's own module and a net inside
+        it. The net itself the simulation saves, which an extracted block
+        holds by its schematic's name (decisions/verification.md, "The
+        extracted netlist retains schematic net names ...")."""
+        if "." not in role.name:
+            raise RoleError(
+                f"the probe {role.name!r} isn't a path of an instance and a net "
+                "inside it, as DUT.tail"
+            )
+        try:
+            found = probed(self.testbench, role.name, self.pdk)
+        except SimulationError as error:
+            raise RoleError(f"the fixture's {error}") from error
+        return ProbedNet(found.inside, found.net)
 
 
 @dataclass(frozen=True, init=False)
@@ -241,7 +290,8 @@ class Search(MeasurementType[P, R], Protocol):
 
 def bound_roles(parameters: Message, fixture: Fixture) -> Mapping[str, tuple[str, ...]]:
     """The names that `parameters`' roles bind, each checked against
-    `fixture` (`Fixture.net`, `Fixture.source`), by role; raises RoleError
+    `fixture` (`Fixture.net`, `Fixture.source`, `Fixture.probe`), by role;
+    raises RoleError
     for a role that is unbound, a singular one that is unset, or one that
     names what the fixture doesn't have of its kind."""
     bound: dict[str, tuple[str, ...]] = {}
@@ -261,6 +311,9 @@ def bound_roles(parameters: Message, fixture: Fixture) -> Mapping[str, tuple[str
                         names.append(fixture.net(value))
                     case Role.SOURCE:
                         fixture.source(value)
+                        names.append(value.name)
+                    case Role.PROBE:
+                        fixture.probe(value)
                         names.append(value.name)
             except RoleError as error:
                 raise RoleError(f"the role {name}: {error}") from None

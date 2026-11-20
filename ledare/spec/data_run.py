@@ -74,8 +74,9 @@ def measurement_types(found: data_spec_pb2.DataSpec) -> dict[str, Made]:
 
 @dataclass(frozen=True)
 class LayoutReads:
-    """What a spec's tests read of a block's layout: its area, an
-    expectation's `layout().area`; its fingers' places, which a population
+    """What a spec's tests read of a block's layout: its size, an
+    expectation's `layout().area` or `layout().width`; its fingers' places,
+    which a population
     of the gradients' cases shifts; and an extracted block's units, by which
     a Monte Carlo sample deals its mismatch, which `places.attach` finds
     with its places."""

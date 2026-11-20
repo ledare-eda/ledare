@@ -41,6 +41,7 @@ from ledare.sim.simulator import (
     Dc,
     IntegrationMethod,
     Op,
+    Probed,
     SimulationError,
     Tran,
     _ngspice,
@@ -48,6 +49,7 @@ from ledare.sim.simulator import (
     pdk_diodes,
     pdk_passives,
     probe_vector,
+    probed,
 )
 from ledare.sim.tolerances import STATIC_RELTOL, TRANSIENT_RELTOL, VNTOL, reltol
 
@@ -731,6 +733,10 @@ class ProbeTest(unittest.TestCase):
     def test_nets_named_with_dots(self) -> None:
         bench = _divider(_halves())
         self.assertEqual(probe_vector(bench, "DUT.R1.b"), "v(xDUT.R1.b)")
+        # A module's net of the name comes before its instance's.
+        self.assertEqual(
+            probed(bench, "DUT.R1.b"), Probed(("DUT",), "R1.b", "v(xDUT.R1.b)")
+        )
         result = _Simulator(None).op(bench, probes=["DUT.R1.b"])
         self.assertAlmostEqual(result.scalar_v("R1.b", inside=["DUT"]), 2 / 3)
 
@@ -743,6 +749,15 @@ class ProbeTest(unittest.TestCase):
         extracted = _divider(_extracted_halves())
         self.assertEqual(probe_vector(schematic, "DUT.X1.R1.b"), "v(xDUT.xX1.R1.b)")
         self.assertEqual(probe_vector(extracted, "DUT.X1.mid"), "v(xDUT.XX1.mid)")
+        # Its net is read inside the instances that the schematic places.
+        self.assertEqual(
+            probed(schematic, "DUT.X1.R1.b"),
+            Probed(("DUT", "X1"), "R1.b", "v(xDUT.xX1.R1.b)"),
+        )
+        self.assertEqual(
+            probed(extracted, "DUT.X1.mid"),
+            Probed(("DUT", "X1"), "mid", "v(xDUT.XX1.mid)"),
+        )
         result = _Simulator(None).op(extracted, probes=["DUT.X1.mid"])
         self.assertAlmostEqual(result.scalar_v("mid", inside=["DUT", "X1"]), 2 / 3)
 

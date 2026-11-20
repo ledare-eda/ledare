@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 use buffa::{EnumValue, Message, MessageField};
 use buffa_descriptor::DescriptorPool;
+use buffa_descriptor::reflect::{MapKey, MapValue, Value as Field};
 use expectations::estimates::Estimate;
 use expectations::gradients::sensitivity;
 use expectations::recording::Expectation;
@@ -90,9 +91,40 @@ pub(crate) fn gains() -> BTreeMap<String, f64> {
 fn result(pool: &Arc<DescriptorPool>, id: &str, gain: Option<f64>) -> protocol::Response {
     let fields = gain
         .map(|gain| {
+            // Inserted out of their keys' order, which the map sorts.
+            let levels = |of: &[(&str, f64)]| {
+                Field::Map(MapValue::from_entries(
+                    of.iter()
+                        .map(|(key, volts)| {
+                            (MapKey::String(key.to_string()), quantity(pool, *volts, "V"))
+                        })
+                        .collect(),
+                ))
+            };
+            let group = |name: &str, scale: f64| {
+                Field::Message(message(
+                    pool,
+                    "ledare.runner_test.ProbeGroup",
+                    vec![
+                        ("name", Field::String(name.to_string())),
+                        (
+                            "voltages",
+                            levels(&[("tail", gain * scale), ("ref", gain * scale / 4.0)]),
+                        ),
+                    ],
+                ))
+            };
             vec![
                 ("gain", quantity(pool, gain, "V/V")),
                 ("fraction", quantity(pool, gain / 10.0, "1")),
+                (
+                    "levels",
+                    levels(&[("tail", gain), ("ibias", gain / 2.0), ("ref", gain / 4.0)]),
+                ),
+                (
+                    "groups",
+                    Field::List(vec![group("load", 2.0), group("bias", 0.5)]),
+                ),
             ]
         })
         .unwrap_or_default();
@@ -123,11 +155,12 @@ pub(crate) fn extracted(
     }
 }
 
-/// The tests' block, with its layout's area and the records of its
-/// report that its Python wrote.
+/// The tests' block, with its layout's area and width and the records of
+/// its report that its Python wrote.
 fn reported() -> BlockUnderTest {
     BlockUnderTest {
         area: MessageField::some(q(0.25e-12, "m^2")),
+        width: MessageField::some(q(0.5e-6, "m")),
         report: MessageField::some(SpecReport {
             block: "//test:block".to_string(),
             pdk: "test".to_string(),
@@ -269,6 +302,17 @@ fn a_report_records_each_tests_measurements_at_its_conditions_in_its_names_order
         found.measurements[5].value,
         quantity::convert(0.25e-12, "m^2", "um^2").expect("converts")
     );
+    // And its width, which a test reads as it reads the area.
+    let widths = simple_report(
+        &TESTS.replace(
+            r#"at_most(layout().area, q("1 um^2"), label = "area")"#,
+            r#"at_most(layout().width, q("1 um"), label = "area")"#,
+        ),
+        &extracted(&pool, &gains()),
+    );
+    assert_eq!(widths.errors, Vec::new());
+    assert_eq!(widths.measurements[5].unit, "um");
+    assert_eq!(widths.measurements[5].value, 0.5);
     // Each label summarized, sorted by test and label.
     let summaries: Vec<(&str, &str, i32)> = found
         .expectations
@@ -287,6 +331,70 @@ fn a_report_records_each_tests_measurements_at_its_conditions_in_its_names_order
         ]
     );
     assert_eq!(found.block, "//test:block");
+}
+
+#[test]
+fn each_records_a_maps_figures_apart_in_its_keys_order() {
+    // As spec.py's `each` records a mapping that a Python spec sorted:
+    // each key's figure a measurement of its own, labelled by its key.
+    let pool = pool();
+    let found = simple_report(
+        &TESTS.replace(
+            r#"at_least(gain.gain, q("2 V/V"), label = "gain"),"#,
+            r#"at_most(each(gain.levels), q("10 V"), label = "{}_level"),"#,
+        ),
+        &extracted(&pool, &gains()),
+    );
+    assert_eq!(found.errors, Vec::new());
+    let first: Vec<(&str, f64, &str)> = found
+        .measurements
+        .iter()
+        .filter(|m| m.test == "test_response")
+        .take(4)
+        .map(|m| (m.label.as_str(), m.value, m.unit.as_str()))
+        .collect();
+    // The first condition's gain is 3, its levels' 3, 1.5 and 0.75 V.
+    assert_eq!(
+        first,
+        [
+            ("area", 0.25, "um^2"),
+            ("ibias_level", 1.5, "V"),
+            ("ref_level", 0.75, "V"),
+            ("tail_level", 3.0, "V"),
+        ]
+    );
+}
+
+#[test]
+fn each_reads_a_map_through_named_elements_as_any_figure_is_read() {
+    // Its path walked as an expression's: through a list of named
+    // messages, by an element's name, as `bias_voltages` of
+    // `groups["bias"]`, not the first element's.
+    let pool = pool();
+    let found = simple_report(
+        &TESTS.replace(
+            r#"at_least(gain.gain, q("2 V/V"), label = "gain"),"#,
+            r#"at_most(each(gain.groups["bias"].voltages), q("10 V"), label = "{}_voltage"),"#,
+        ),
+        &extracted(&pool, &gains()),
+    );
+    assert_eq!(found.errors, Vec::new());
+    let first: Vec<(&str, f64)> = found
+        .measurements
+        .iter()
+        .filter(|m| m.test == "test_response")
+        .take(3)
+        .map(|m| (m.label.as_str(), m.value))
+        .collect();
+    // The first condition's gain is 3, the bias group's tail half of it.
+    assert_eq!(
+        first,
+        [
+            ("area", 0.25),
+            ("ref_voltage", 0.375),
+            ("tail_voltage", 1.5)
+        ]
+    );
 }
 
 fn recorded_at_least_gain(gain: f64) -> Measurement {

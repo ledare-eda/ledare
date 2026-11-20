@@ -1118,6 +1118,7 @@ fn source_keywords(source: &Source) -> Keywords {
     });
     Keywords::new()
         .some("ac", source.ac.as_option().map(expression))
+        .some("ac_phase", source.ac_phase.as_option().map(expression))
         .some("transient", transient)
 }
 
@@ -1339,7 +1340,12 @@ fn expectation(expectation: &Expectation) -> P {
         ),
         None => return P::Text("None".to_string()),
     };
-    let mut args = vec![expression(&expectation.value)];
+    let value = expression(&expectation.value);
+    let mut args = vec![if expectation.each {
+        call("each", vec![value], Vec::new())
+    } else {
+        value
+    }];
     args.extend(limits);
     call(
         word,

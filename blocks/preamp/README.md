@@ -13,25 +13,34 @@ kickback off the capacitor DAC, which the spec doesn't measure (see below).
   ([schematic_format.md](../../docs/schematic_format.md)), with (M1, M2) and
   (M3, M4) as symmetric pairs, and its matched groups (see
   [Matching](#matching)).
-- `preamp_bench.py`: in one simulation, with the inputs at a common mode and a
-  capacitor on each output: the operating point (the outputs' common mode and
-  the supply current), the differential AC response (the gain at low frequency
-  and the -3 dB bandwidth), and a DC sweep of the input difference, whose point
-  of equal outputs is the input-referred offset. Monte Carlo samples run only
-  the sweep. In a transient simulation, the input difference changes once per
-  clock period, as a SAR's DAC steps it, and the outputs are read half a period
-  after each change. Its fixtures, the testbench and the recovery's, its
-  preparations and its readers stand apart, as `docs/decisions/specs.md` ("A
-  bench holds its fixtures, its preparations and its readers apart, ...") asks.
+- `preamp.bench` and `preamp.spec`: the bench and spec, as data
+  ([bench_format.md](../../docs/bench_format.md)), which the runner checks the
+  preamplifier against. The bench's fixture, `inputs`, biases it by its bias
+  current, holds its inputs `held` apart about half the supply (the common mode
+  of a capacitor DAC's top plates), or equal, drives them by a differential AC
+  input of 1 V, VINN's half at `ac_phase = q("180 deg")`, and loads each output
+  with the StrongARM's input capacitance. Its instances are each a simulation of
+  its own: an OperatingPoint of the outputs and the supply's current, a
+  DifferentialLowPassResponse, the gain at low frequency and the -3 dB bandwidth
+  of the outputs per volt of the inputs' difference, a SweptOffset of inp about
+  inn, whose point of equal outputs is the input-referred offset and which Monte
+  Carlo samples run alone, and an InputRecovery, which steps the inputs'
+  difference once per clock period, as a SAR's DAC steps it, and reads the
+  outputs half a period after each step. The spec holds, over corners,
+  temperatures (-40, 27 and 125 °C) and supplies (0.9, 1 and 1.1 of the nominal
+  one), the gain, the bandwidth, the outputs' common mode, the supply current,
+  the offset without mismatch, and how the outputs recover from a large input;
+  the 3-sigma offset from mismatch over 50 Monte Carlo samples at each corner
+  and temperature; the offset per unit of a gradient across the die; and the
+  cell's width and area. Its steered DC states hold the inputs apart by the
+  large input, `held = large` and `-large`. Before the switch, its Python bench
+  measured the operating point, the response and the offset in one simulation,
+  and then in one each, as the types plan them, which moved the operating
+  point's and the response's figures in their last digits; the runner's check on
+  gf180mcuD, before layout and after it, was then the Python check's, record by
+  record ([proposals/measurements.md](../../docs/proposals/measurements.md),
+  step 6).
 - `preamp_layout.py`: the layout (see below).
-- `preamp_spec.py`: with the bias current of the parameters, the inputs at half
-  the supply (the common mode of a capacitor DAC's top plates) and the
-  StrongARM's input capacitance on each output, over corners, temperatures (-40,
-  27 and 125 °C) and supplies (0.9, 1 and 1.1 of the nominal one): gain,
-  bandwidth, the outputs' common mode, the supply current, the offset without
-  mismatch, and how the outputs recover from a large input; the 3-sigma offset
-  from mismatch over 50 Monte Carlo samples at each corner and temperature; the
-  offset per unit of a gradient across the die; and the cell's width and area.
 
 The block has parameters for gf180mcuD only: on sky130A, its loads can't meet
 the spec (see below). The separate
@@ -359,7 +368,7 @@ direction instead.
 
 After layout, the symmetry test (`:preamp_gf180mcuD_symmetry`) compares the
 pair's and the loads' members by the parasitic rules of their levels, at the
-typical DC state that the spec declares (`inputs_equal` in `preamp_spec.py`: the
+typical DC state that the spec declares (`inputs_equal` in `preamp.spec`: the
 inputs equal, at half the supply, as `test_operating_point` simulates the
 preamplifier). Their drops are alike to well within a microvolt, the pair's
 sources on the tail (limit 235 µV) and the loads' on `vdd` (947 µV). The pair's
@@ -416,9 +425,10 @@ decisions/specs.md, "A block with a differential pair at its inputs declares its
 steered states, ..."): held apart, the whole tail runs through one load and its
 output, 100.0 % of the pair's 0.146 mA through one side at its most even, which
 doubles the outputs' figures. The steered states are the typical state's
-testbench with its inputs' DC values moved (`PreampBench.testbench(held=...)`),
-so they share its simulator sessions: 10 for the three states. The worst of
-each, of its limit, at ff and 1.1 of the supply:
+testbench with its inputs' DC values moved
+(`testbench(bench().inputs, held = ...)`), so they share its simulator sessions:
+10 for the three states. The worst of each, of its limit, at ff and 1.1 of the
+supply:
 
 |  | Inputs equal | Steered |
 | -- | -: | -: |

@@ -117,23 +117,3 @@ message PreampRequirements {
   // process whose descriptor gives electromigration limits.
   ledare.Lifetime lifetime = 15;
 }
-
-// What PreampBench's `measure` gives (preamp_bench.py): the preamplifier at
-// one input common-mode level, from one simulation of its operating point
-// with the inputs equal, its differential frequency response and a sweep
-// of its input difference.
-message Measurements {
-  // The differential gain, (outp - outn) / (inp - inn), at the lowest
-  // frequency: its magnitude, a ratio of voltages, which the specs hold to
-  // their requirement in dB.
-  ledare.Quantity gain = 1 [(ledare.dimension) = "V/V"];
-  // Where the differential gain has fallen 3 dB below that.
-  ledare.Quantity bandwidth = 2 [(ledare.dimension) = "Hz"];
-  // The mean of the outputs with the inputs equal.
-  ledare.Quantity output_common_mode = 3 [(ledare.dimension) = "V"];
-  // From the supply, including the bias current.
-  ledare.Quantity supply_current = 4 [(ledare.dimension) = "A"];
-  // The input-referred offset: the input difference (inp - inn) at which
-  // the outputs are equal.
-  ledare.Quantity offset = 5 [(ledare.dimension) = "V"];
-}

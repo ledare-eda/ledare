@@ -77,8 +77,10 @@ use crate::transient;
 pub const FRAMEWORK: &[(&str, &str, bool)] = &[
     // The condition's supply over the nominal one, which `supplies` sets.
     ("condition().supply_scale", "1", false),
-    // The area of the cell that the block's layout generator draws.
+    // The area of the cell that the block's layout generator draws, and its
+    // width.
     ("layout().area", "m^2", true),
+    ("layout().width", "m", true),
     // The linear gradients across the die that every spec assumes, of
     // threshold and of current factor, at the condition's PDK
     // (blocks/process.py).
@@ -731,6 +733,71 @@ impl Checker<'_> {
                 None
             }
             Ok(_) => Some((unit, typed.sigma)),
+        }
+    }
+
+    /// The unit of each figure of the map that an expectation's value
+    /// written `each(...)`, `expression`, reads in `scope`, a test's: a map
+    /// of quantities of a measure's result by its path, read whole, of a
+    /// measure that is no population; else none, each error a diagnostic.
+    fn each_value(&mut self, file: File, expression: &Expression, scope: &Scope) -> Option<String> {
+        const WHAT: &str =
+            "each(...) reads a map of a measure's figures by its path, as each(headroom.voltages)";
+        let converted = match expression::tree(expression, true) {
+            Ok(converted) => converted,
+            Err(errors) => {
+                for (at, message) in errors {
+                    self.error(file, at, message);
+                }
+                return None;
+            }
+        };
+        let place = expression::at(expression, &converted.tree.at);
+        let (Node::Name(path), Scope::Test(measures), true) =
+            (&converted.tree.node, scope, converted.statistics.is_empty())
+        else {
+            self.error(file, place, WHAT);
+            return None;
+        };
+        let [root, rest @ ..] = path.as_slice() else {
+            self.error(file, place, WHAT);
+            return None;
+        };
+        let Some(measure) = measures.get(root) else {
+            self.error(
+                file,
+                place,
+                format!(
+                    "{WHAT}: the test measures no {root}, and its measures are {}",
+                    listed(&measures.keys().collect::<Vec<_>>())
+                ),
+            );
+            return None;
+        };
+        if measure.population.is_some() {
+            self.error(
+                file,
+                place,
+                format!("{root} is a population, which each(...) doesn't read: {WHAT}"),
+            );
+            return None;
+        }
+        let measurement = measure.instance?.measurement.as_ref()?;
+        let mut keyed = rest.to_vec();
+        keyed.push("[]".to_string());
+        match read_path(&self.schema.pool, &measurement.result, root, &keyed) {
+            Ok(reading) if reading.keyed.is_some() && !rest.is_empty() => Some(reading.unit),
+            _ => {
+                self.error(
+                    file,
+                    place,
+                    format!(
+                        "{} is no map of quantities, which {WHAT}",
+                        expression.text.trim()
+                    ),
+                );
+                None
+            }
         }
     }
 
@@ -1468,6 +1535,18 @@ impl Checker<'_> {
                         &format!("{name}'s AC magnitude, of {what},"),
                     );
                 }
+                if let Some(phase) = source.ac_phase.as_option() {
+                    self.of_dimension(file, phase, &scope, "rad", &format!("{name}'s AC phase"));
+                    if !source.ac.is_set() {
+                        self.error(
+                            file,
+                            at(&phase.place),
+                            format!(
+                                "{name} has an AC phase and no AC magnitude: give ac = ..., the drive whose phase it is"
+                            ),
+                        );
+                    }
+                }
                 match &source.transient {
                     Some(source::Transient::Pulse(pulse)) => {
                         let levels = transient::pulse_levels(pulse);
@@ -1860,6 +1939,34 @@ impl Checker<'_> {
                 );
             }
         }
+        // A type gives a probe's figure by its path inside its instance,
+        // `R1.b` of `DUT.R1.b`, beside the nets' (`ledare.Probe`,
+        // roles.proto; measurement_type.py, `ProbedNet.name`), so a map
+        // keyed by a role of nets holds the probes' too, as OperatingPoint's
+        // voltages do.
+        let mut nets = Vec::new();
+        let mut probed = Vec::new();
+        for field in parameters.fields() {
+            if let FieldType::Role { role, .. } = field_type(pool, field) {
+                match role.binds {
+                    Binds::Net => nets.push(field.name().to_string()),
+                    Binds::Probe => probed.extend(
+                        bindings
+                            .get(field.name())
+                            .into_iter()
+                            .flatten()
+                            .filter_map(|path| path.split_once('.'))
+                            .map(|(_, inside)| inside.to_string()),
+                    ),
+                    Binds::Element(_) => {}
+                }
+            }
+        }
+        for field in &nets {
+            if let Some(bound) = bindings.get_mut(field) {
+                bound.extend(probed.iter().cloned());
+            }
+        }
         axes.extend(self.take_reads());
         InstanceFacts {
             measurement: Some(measurement),
@@ -1981,6 +2088,31 @@ impl Checker<'_> {
                         if of_kind.len() == 1 { "is one" } else { "are" }
                     ),
                 );
+            }
+            // The net inside the block the checker doesn't know, which the
+            // type's program finds in the testbench, and the simulation
+            // saves.
+            Binds::Probe => {
+                let duts: Vec<&String> = fixture
+                    .elements
+                    .iter()
+                    .filter(|(_, k)| **k == ElementKind::Dut)
+                    .map(|(name, _)| name)
+                    .collect();
+                let found = name.split_once('.').filter(|(dut, net)| {
+                    !net.is_empty() && duts.iter().any(|name| name.as_str() == *dut)
+                });
+                if found.is_none() {
+                    self.error(
+                        File::Bench,
+                        place,
+                        format!(
+                            "{name} isn't a net inside {fixture_name}'s block under test, where {field} binds {}: its block under test is {}",
+                            role.what(),
+                            listed(&duts)
+                        ),
+                    );
+                }
             }
         }
     }
@@ -2390,7 +2522,21 @@ impl Checker<'_> {
         for expectation in &test.expectations {
             let label = &expectation.label;
             self.reads.clear();
-            let valued = self.value(file, &expectation.value, &scope);
+            let valued = if expectation.each {
+                if label.matches("{}").count() != 1 {
+                    self.error(
+                        file,
+                        at(&expectation.place),
+                        format!(
+                            "{label}: each(...)'s expectations are each labelled by its key in the label's {{}}, once, as \"{{}}_voltage\""
+                        ),
+                    );
+                }
+                self.each_value(file, &expectation.value, &scope)
+                    .map(|unit| (unit, false))
+            } else {
+                self.value(file, &expectation.value, &scope)
+            };
             if let Some(holds) = expectation.holds.as_option() {
                 self.holds(label, holds, valued.as_ref());
             }

@@ -712,7 +712,11 @@ class DescriptionTest(unittest.TestCase):
             found = description_pb2.Description.FromString(written.read_bytes())
         self.assertEqual(
             [(r.field, r.type, r.repeated) for r in found.roles],
-            [("voltages", "ledare.Net", True), ("currents", "ledare.Source", True)],
+            [
+                ("voltages", "ledare.Net", True),
+                ("currents", "ledare.Source", True),
+                ("probes", "ledare.Probe", True),
+            ],
         )
 
 

@@ -7,6 +7,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use buffa::{Message, MessageField};
+use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::{
     CombinedSession, Preparation, PreparedSession, StressedSession, WorkflowState,
 };
@@ -34,8 +35,16 @@ fn types() -> Vec<MeasurementType> {
     vec![kind("probe", false), kind("scan", true)]
 }
 
+/// The PDK of the first round's calls, by its name alone.
+fn pdk() -> Pdk {
+    Pdk {
+        name: "test".to_string(),
+        ..Default::default()
+    }
+}
+
 /// The first round's calls: two of `probe` and one of `scan`, each on its
-/// fixture at its condition.
+/// fixture at its condition, on `pdk()`.
 fn first() -> First {
     let call = |id: &str, corner: &str| protocol::Request {
         id: id.to_string(),
@@ -56,6 +65,7 @@ fn first() -> First {
     };
     let requests = |calls: Vec<protocol::Request>| {
         let mut found = protocol::Requests {
+            pdk: MessageField::some(pdk()),
             requests: calls,
             ..Default::default()
         };
@@ -325,6 +335,9 @@ fn each_call_is_extracted_or_refused_with_why() {
     let (calls, refused) =
         extractions(&missing, &first, &mut found, &BTreeMap::new()).expect("extractions");
     assert_eq!(calls["probe"].requests.len(), 1);
+    // On the PDK, on which a fixture's SPICE text is read, where a probe
+    // finds its net.
+    assert_eq!(calls["probe"].pdk.as_option(), Some(&pdk()));
     let Some(Call::Extract(extract)) = &calls["scan"].requests[0].call else {
         panic!("no extraction");
     };

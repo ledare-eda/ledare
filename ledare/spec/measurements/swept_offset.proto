@@ -1,0 +1,31 @@
+// The schemas of the measurement type SweptOffset (swept_offset.py).
+
+syntax = "proto3";
+
+package ledare.measurements;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/spec/measurements/roles.proto";
+
+// Of a fixture of a differential amplifier whose one input `source` drives,
+// at a DC level, the common mode, at which the fixture holds the other
+// input, and whose outputs rise apart as that input rises: `positive_output`
+// above `negative_output`.
+message SweptOffsetParameters {
+  // The voltage source at one input, which a DC sweep moves from `span`
+  // below its DC value in the fixture to `span` above, in steps of `step`.
+  ledare.Source source = 1;
+  // The outputs, whose difference the offset nulls.
+  ledare.Net positive_output = 2;
+  ledare.Net negative_output = 3;
+  ledare.Quantity span = 4 [(ledare.dimension) = "V"];
+  ledare.Quantity step = 5 [(ledare.dimension) = "V"];
+}
+
+message SweptOffsetResult {
+  // The swept input's distance from its DC value, the inputs' difference,
+  // where the outputs' difference crosses 0 rising, interpolated linearly
+  // between the sweep's points either side; unset where it doesn't cross
+  // within the sweep.
+  ledare.Quantity offset = 1 [(ledare.dimension) = "V"];
+}

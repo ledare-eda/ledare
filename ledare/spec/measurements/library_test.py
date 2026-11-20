@@ -1,11 +1,13 @@
 """Ledare's library of types, each run as its program on a fixture of
 Ledare's own: an ideal amplifier of one pole, a transconductance `_GM`
 into `_R` and `_C`, whose figures its circuit gives; an ideal RC low-pass,
-`_R_FILTER` into `_C`, unloaded; and, for the energy of a cycle, a pulse
-that charges a capacitor through a resistor and a supply that drives a
-resistor; and, for a switched-capacitor stage's step, a plate's source
-into `_R_STEP` and `_C_STEP`, whose node an ideal inverter of gain 1 makes
-the output.
+`_R_FILTER` into `_C`, unloaded, and a differential one, of such a low-pass
+from each input to its output; a divider of two equal resistors of the
+PDK's, a block under test whose middle a probe reads; and, for the energy
+of a cycle, a pulse that charges a capacitor through a resistor and a
+supply that drives a resistor; and, for a switched-capacitor stage's step,
+a plate's source into `_R_STEP` and `_C_STEP`, whose node an ideal
+inverter of gain 1 makes the output.
 
 The amplifier's gain is A = gm R / (1 + s R C): 1000 at DC, falling to 1 at
 sqrt((gm R)^2 - 1) / (2 pi R C), about 159 MHz, where its phase is
@@ -17,7 +19,8 @@ T / (1 - T), its loop gain, is A again.
 The low-pass's response is H = 1 / (1 + j f / fc), fc = 1 / (2 pi R C),
 about 159 MHz, whose magnitude in decibels is -10 log10(1 + (f / fc)^2):
 3 dB below its value at a frequency f0 where 1 + (f / fc)^2 is
-10^0.3 (1 + (f0 / fc)^2).
+10^0.3 (1 + (f0 / fc)^2). The differential one's, the outputs' difference
+per volt of the inputs', is the same.
 
 The pulse rises from 0 to `_PULSED` at 1 ns and falls at 5 ns, each edge
 0.1 ns, into `_CP` through `_RP`, 0.1 ns, so that it has charged the
@@ -48,7 +51,7 @@ from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
-from ledare.schematic.schematic import Block, Netlist, ground
+from ledare.schematic.schematic import Block, Netlist, ground, inp, out
 from ledare.sim import kernel
 from ledare.sim.simulator import _ngspice
 from ledare.spec.conditions import nominal
@@ -56,6 +59,9 @@ from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.amplifier_offset_pb2 import (
     AmplifierOffsetParameters,
     AmplifierOffsetResult,
+)
+from ledare.spec.measurements.differential_low_pass_response_pb2 import (
+    DifferentialLowPassResponseParameters,
 )
 from ledare.spec.measurements.energy_per_cycle_pb2 import (
     EnergyPerCycleParameters,
@@ -68,6 +74,7 @@ from ledare.spec.measurements.low_pass_response_pb2 import (
     LowPassResponseParameters,
     LowPassResponseResult,
 )
+from ledare.spec.measurements.measured import divider, planned
 from ledare.spec.measurements.measurement_type import Fixture, Simulation
 from ledare.spec.measurements.open_loop_response_pb2 import (
     OpenLoopResponseParameters,
@@ -83,7 +90,7 @@ from ledare.spec.measurements.protocol import (
     simulation_result,
     unpack,
 )
-from ledare.spec.measurements.roles_pb2 import Net, Source
+from ledare.spec.measurements.roles_pb2 import Net, Probe, Source
 from ledare.spec.measurements.switched_capacitor_step import SwitchedCapacitorStep
 from ledare.spec.measurements.switched_capacitor_step_pb2 import (
     SwitchedCapacitorStepParameters,
@@ -185,13 +192,112 @@ def _low_pass() -> Block:
     return netlist.build("low_pass", [ground("gnd")])
 
 
+def _differential_low_pass(negative_phase: float = 180.0) -> Block:
+    """The differential RC low-pass, its outputs unloaded: VINP of 0.5 V of
+    AC at phase 0, and VINN of 0.5 V at `negative_phase`."""
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("VINP", parts.vsource(0.0, ac=0.5), p="inp", n="gnd")
+    netlist.add(
+        "VINN",
+        parts.vsource(0.0, ac=0.5, ac_phase_degrees=negative_phase),
+        p="inn",
+        n="gnd",
+    )
+    for side in ("p", "n"):
+        netlist.add(
+            f"R{side}", parts.resistor(_R_FILTER), a=f"in{side}", b=f"out{side}"
+        )
+        netlist.add(f"C{side}", parts.capacitor(_C), a=f"out{side}", b="gnd")
+    return netlist.build("differential_low_pass", [ground("gnd")])
+
+
+def _divided(*, mid: bool = False) -> Block:
+    """The divider between inp, which VIN holds at `_LEVEL`, and ground;
+    and, where `mid` is, a net of the testbench's own of the name of the
+    divider's middle."""
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("VIN", parts.vsource(_LEVEL), p="inp", n="gnd")
+    netlist.add("DUT", divider(_PDK), top="inp", bottom="gnd")
+    if mid:
+        netlist.add("RM", parts.resistor(1e3), a="inp", b="mid")
+        netlist.add("RG", parts.resistor(1e3), a="mid", b="gnd")
+    return netlist.build("divided", [ground("gnd")])
+
+
+def _dotted() -> Block:
+    """A testbench whose block under test, from inp, which VIN holds at
+    `_LEVEL`, to ground, has a net of its own named `R1.b`, at half of it,
+    as has its instance X1, two equal resistors from inp to that net, at
+    three quarters; each of ideal resistors, as a testbench's elements."""
+    halves = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    halves.add("R1", parts.resistor(1e3), a="top", b="R1.b")
+    halves.add("R2", parts.resistor(1e3), a="R1.b", b="bottom")
+    dut = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    dut.add(
+        "X1",
+        halves.build("halves", [inp("top"), out("bottom")]),
+        top="top",
+        bottom="R1.b",
+    )
+    dut.add("R1", parts.resistor(2e3), a="R1.b", b="bottom")
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("VIN", parts.vsource(_LEVEL), p="inp", n="gnd")
+    netlist.add(
+        "DUT",
+        dut.build("dotted", [inp("top"), ground("bottom")]),
+        top="inp",
+        bottom="gnd",
+    )
+    return netlist.build("probed", [ground("gnd")])
+
+
+def _extracted() -> Block:
+    """The divider between inp, which VIN holds at `_LEVEL`, and ground, as
+    SPICE text of gf180mcuD's cells, as an extraction writes a block that
+    places it as X1: its middle `XX1.mid`."""
+    module = circuit_pb2.Module(
+        name="divider_extracted",
+        kind=circuit_pb2.Module.MANUFACTURABLE,
+        ports=[
+            circuit_pb2.Port(name=pin, direction=circuit_pb2.Port.INOUT)
+            for pin in ("top", "bottom")
+        ],
+        external_spice=circuit_pb2.ExternalSpice(
+            subckt="divider_extracted",
+            spice=(
+                ".subckt divider_extracted top bottom\n"
+                "X0 top XX1.mid bottom ppolyf_u_1k r_width=1u r_length=10u\n"
+                "X1 XX1.mid bottom bottom ppolyf_u_1k r_width=1u r_length=10u\n"
+                ".ends\n"
+            ),
+        ),
+    )
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("VIN", parts.vsource(_LEVEL), p="inp", n="gnd")
+    netlist.add(
+        "DUT",
+        Block(circuit_pb2.Package(top=module.name, modules=[module])),
+        top="inp",
+        bottom="gnd",
+    )
+    return netlist.build("extracted", [ground("gnd")])
+
+
+def _refused(kind: str, parameters: Message, testbench: Block) -> str:
+    """Why type `kind`'s program refuses to plan an instance."""
+    response = planned(kind, parameters, testbench, _PDK)
+    assert response.WhichOneof("outcome") == "error", response
+    return response.error
+
+
 def _answered(
     kind: str, instances: Mapping[str, Message], testbench: Block
 ) -> dict[str, protocol_pb2.Response]:
     """Each instance of type `kind`, by its id, on `testbench`: its
     program planning their simulations in one run, the solver simulating
-    them and its program extracting their results in another; a plan that
-    fails is its response, which no extraction follows."""
+    them and its program extracting their results in another, each run's
+    requests on the PDK, as the runner gives them; a plan that fails is its
+    response, which no extraction follows."""
     (condition,) = nominal.resolve(_PDK)
     fixture = fixture_proto(testbench)
     path = program(f"_main/ledare/spec/measurements/{kind}_program")
@@ -241,7 +347,11 @@ def _answered(
     if extractions:
         extracted = run(
             path,
-            protocol_pb2.Requests(fixtures={"fixture": fixture}, requests=extractions),
+            protocol_pb2.Requests(
+                pdk=_PDK.descriptor,
+                fixtures={"fixture": fixture},
+                requests=extractions,
+            ),
         ).responses
         answered.update({response.id: response for response in extracted})
     return answered
@@ -281,6 +391,18 @@ def _low_pass_response(*, start_hz: float, stop_hz: float) -> LowPassResponsePar
         output=Net(name="out"),
         source=Source(name="VIN"),
         start=Quantity(value=start_hz, unit="Hz"),
+        stop=Quantity(value=stop_hz, unit="Hz"),
+        per_decade=50,
+    )
+
+
+def _differential_response(*, stop_hz: float) -> DifferentialLowPassResponseParameters:
+    return DifferentialLowPassResponseParameters(
+        positive_output=Net(name="outp"),
+        negative_output=Net(name="outn"),
+        positive_source=Source(name="VINP"),
+        negative_source=Source(name="VINN"),
+        start=Quantity(value=1e6, unit="Hz"),
         stop=Quantity(value=stop_hz, unit="Hz"),
         per_decade=50,
     )
@@ -519,6 +641,130 @@ class LibraryTest(unittest.TestCase):
         )
         self.assertTrue(found.HasField("gain"))
         self.assertFalse(found.HasField("bandwidth"))
+
+    def test_differential_low_pass_response(self) -> None:
+        """Of the differential RC from 1 MHz to 10 GHz: two sources of 0.5 V
+        180 degrees apart are 1 V between the inputs, so the gain is the
+        single-ended low-pass's, and so is its bandwidth."""
+        found = unpack(
+            _measured(
+                "differential_low_pass_response",
+                _differential_response(stop_hz=10e9),
+                _differential_low_pass(),
+            ),
+            LowPassResponseResult,
+        )
+        start = (1e6 / _CUTOFF_HZ) ** 2
+        self.assertAlmostEqual(
+            value_in(found.gain, "V/V"), 1 / math.sqrt(1 + start), places=9
+        )
+        bandwidth_hz = _CUTOFF_HZ * math.sqrt(10**0.3 * (1 + start) - 1)
+        self.assertAlmostEqual(
+            value_in(found.bandwidth, "Hz") / bandwidth_hz, 1.0, delta=3e-4
+        )
+        found = unpack(
+            _measured(
+                "differential_low_pass_response",
+                _differential_response(stop_hz=10e6),
+                _differential_low_pass(),
+            ),
+            LowPassResponseResult,
+        )
+        self.assertTrue(found.HasField("gain"))
+        self.assertFalse(found.HasField("bandwidth"))
+
+    def test_a_differential_response_s_sources_are_180_degrees_apart(self) -> None:
+        self.assertIn(
+            "VINN drives no AC analysis of phase 180 degrees",
+            _refused(
+                "differential_low_pass_response",
+                _differential_response(stop_hz=10e9),
+                _differential_low_pass(negative_phase=0.0),
+            ),
+        )
+
+    def test_an_operating_point_reads_a_probe_by_its_net_s_name(self) -> None:
+        found = unpack(
+            _measured(
+                "operating_point",
+                OperatingPointParameters(
+                    voltages=[Net(name="inp")], probes=[Probe(name="DUT.mid")]
+                ),
+                _divided(),
+            ),
+            OperatingPointResult,
+        )
+        self.assertEqual(sorted(found.voltages), ["inp", "mid"])
+        self.assertAlmostEqual(
+            value_in(found.voltages["mid"], "V") / (_LEVEL / 2), 1, delta=0.01
+        )
+
+    def test_an_operating_point_s_two_nets_of_one_name_are_refused(self) -> None:
+        self.assertIn(
+            "two nets of the name 'mid'",
+            _refused(
+                "operating_point",
+                OperatingPointParameters(
+                    voltages=[Net(name="mid")], probes=[Probe(name="DUT.mid")]
+                ),
+                _divided(mid=True),
+            ),
+        )
+
+    def test_a_probe_s_net_is_found_as_the_simulator_walks_to_it(self) -> None:
+        # A module's net of the name before its instance's: DUT's net R1.b,
+        # and X1's inside DUT, each given by its path inside DUT.
+        found = unpack(
+            _measured(
+                "operating_point",
+                OperatingPointParameters(
+                    probes=[Probe(name="DUT.R1.b"), Probe(name="DUT.X1.R1.b")]
+                ),
+                _dotted(),
+            ),
+            OperatingPointResult,
+        )
+        self.assertEqual(sorted(found.voltages), ["R1.b", "X1.R1.b"])
+        self.assertAlmostEqual(
+            value_in(found.voltages["R1.b"], "V") / (_LEVEL / 2), 1, delta=1e-9
+        )
+        self.assertAlmostEqual(
+            value_in(found.voltages["X1.R1.b"], "V") / (_LEVEL * 3 / 4), 1, delta=1e-9
+        )
+
+    def test_a_probe_finds_its_net_in_an_extracted_block_s_text(self) -> None:
+        # Of the PDK's cells, which the program reads on the requests' PDK,
+        # in its plan and in its extraction alike: X1's net mid, `XX1.mid`
+        # in the text, given by its path inside DUT as before layout.
+        found = unpack(
+            _measured(
+                "operating_point",
+                OperatingPointParameters(probes=[Probe(name="DUT.X1.mid")]),
+                _extracted(),
+            ),
+            OperatingPointResult,
+        )
+        self.assertEqual(sorted(found.voltages), ["X1.mid"])
+        self.assertAlmostEqual(
+            value_in(found.voltages["X1.mid"], "V") / (_LEVEL / 2), 1, delta=0.01
+        )
+
+    def test_a_probe_names_an_instance_and_a_net_inside_it(self) -> None:
+        for name, why in (
+            ("mid", "isn't a path of an instance and a net inside it"),
+            ("X1.mid", "has no instance 'X1' or net 'X1.mid'"),
+            ("DUT.nope", "has no instance 'nope' or net 'nope'"),
+            ("DUT.top", "'top' is a port of divider"),
+        ):
+            with self.subTest(name=name):
+                self.assertIn(
+                    why,
+                    _refused(
+                        "operating_point",
+                        OperatingPointParameters(probes=[Probe(name=name)]),
+                        _divided(),
+                    ),
+                )
 
 
 if __name__ == "__main__":

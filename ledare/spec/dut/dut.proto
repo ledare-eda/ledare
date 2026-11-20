@@ -56,10 +56,11 @@ message BlockUnderTest {
   // (`record_chosen`), but its device class and its tests, which the runner
   // finds from the PDK's descriptor and its plan.
   repeated ledare.ChosenMismatch mismatches = 8;
-  // The area of the cell that the block's layout action drew, which a
-  // spec's expressions read as `layout().area` (`layout_size`); unset for a
-  // block without a layout.
+  // The area of the cell that the block's layout action drew, and its
+  // width, which a spec's expressions read as `layout().area` and
+  // `layout().width` (`layout_size`); unset for a block without a layout.
   ledare.Quantity area = 9 [(ledare.dimension) = "m^2"];
+  ledare.Quantity width = 13 [(ledare.dimension) = "m"];
   // The gradients across the die that every spec assumes on the PDK
   // (blocks/process.py), which a spec's expressions read as
   // `process().threshold_gradient` and `process().current_factor_gradient`;

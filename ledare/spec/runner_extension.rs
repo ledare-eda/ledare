@@ -96,7 +96,8 @@ mod _runner {
 
     /// What the tests of the spec `text`, of the file `path`, that `tests`
     /// names, `test_<name>`, or all, read of the block's layout: whether an
-    /// expectation reads its area, `layout().area`; whether a measure is a
+    /// expectation reads its size, `layout().area` or `layout().width`;
+    /// whether a measure is a
     /// population of the gradients' cases, which a finger's place shifts;
     /// and whether one is of Monte Carlo samples, which deal an extracted
     /// block's mismatch by its units. Of each, the block under test carries
