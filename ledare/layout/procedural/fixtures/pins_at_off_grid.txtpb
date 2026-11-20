@@ -1,6 +1,6 @@
 # proto-file: ledare/layout/procedural/procedural_layout_test.proto
 # proto-message: ledare.procedural_layout_test.LayoutTestParameters
-# The parameters of pins_at_off_grid.star: the place of outp's pin, off
+# The parameters of pins_at_off_grid.stk.star: the place of outp's pin, off
 # gf180mcuD's 5 nm grid.
 pins {
   port: "outp"

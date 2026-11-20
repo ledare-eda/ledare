@@ -1,7 +1,7 @@
 """Intent queries select partners without choosing physical construction:
 `MatchedNets`, which the inspection reads. A script's query is the
 procedural layouts' host's `matched_nets`
-(ledare/layout/procedural/fixtures/matched_nets*.star)."""
+(ledare/layout/procedural/fixtures/matched_nets*.stk.star)."""
 
 import unittest
 from copy import deepcopy

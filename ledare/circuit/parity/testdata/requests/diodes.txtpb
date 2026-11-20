@@ -6,7 +6,7 @@
 # class, several of its checks broken at once.
 
 module: "diodes"
-script: "ledare/circuit/parity/diodes.star"
+script: "ledare/circuit/parity/diodes.schi.star"
 parts {
   name: "D_n"
   device {

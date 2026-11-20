@@ -6666,48 +6666,59 @@ field of `Expanded` (rows.md, "Taps are rows. ...", gives why).
 
 ## Procedural layouts
 
-A procedural layout, `<block>_layout.star`, is a Starlark script that declares a
+A procedural layout, `<block>.stk.star`, is a Starlark script that declares a
 leaf block's rows with Stick's words, places them once, reads the placed rows
 and the PDK's rules, and states its routing as the IR, which a Rust host, the
 crate `procedural_layout` and its program `script_layout`
 (`ledare/layout/procedural/`), evaluates in each variant of the block, and the
 same drawing step as a stick diagram's lowers. A leaf block's BUILD names it as
-its layout (`layout = "<block>_layout.star"`; blocks.md, "A block's layout is
-its stick diagram, its procedural layout or Python, one of them: ..."). Its
-guide is [procedural_layouts.md](../procedural_layouts.md), and how it was built
-and what remains is
+its layout (`layout = "<block>.stk.star"`; blocks.md, "A block's layout is its
+stick diagram, its procedural layout or Python, one of them: ..."). Its guide is
+[procedural_layouts.md](../procedural_layouts.md), and how it was built and what
+remains is
 [proposals/procedural_layouts.md](../proposals/procedural_layouts.md). A change
 to the format, its host or the actions that draw a script reads this section.
 
-**A layout in code is a procedural layout: a Starlark script, which a Rust host
-evaluates in a build action, data in and data out, writing the rows'
-declarations and Stick's `Expanded` for the drawing step to lower; the script
-never lowers or reads a lowered result.** It is the second of a layout's three
-levels: a stick diagram states a leaf block's rows and routing as data, a
-procedural layout builds the same IR by a program, as routes that the sizes
-choose between, and raw geometry, children, passives and shapes drawn directly,
-is a third, which stays Python's (`layout_py`) until it gets a name of its own
-(proposals/procedural_layouts.md, "Why", the user's decisions 1 and 6). Stick is
-to say most blocks and not grow without bound to say the rest, some layouts can
-be said only by a program, and the user's direction is to keep Python only as a
-block API surface where it is needed. A construction needs of a language its
-loops, conditionals, functions and integer arithmetic on the PDK's figures and
-the placed windows, which Starlark has; the host gives a script no file, clock
-or environment, so it is pure by construction, with the schematic scripts'
-dialect and bounds (schematics.md, "A schematic in code is a script, ..."). The
-lowering, a CP-SAT solve, runs in the drawing's action, after the script (the
-user's decision 3). The host shares with the schematic's host what every host is
-(`procedural_host`, ledare/procedural/), and with Stick the IR, the rows' crate
-and the `Expanded`'s message and its text's writer, never the front end's or the
-expansion's code ("Stick's expansion depends on its front end, never the
-reverse, ..."). *Rejected:* `Design` kept as a front end beside scripts (two
-front ends of one IR to keep alike, the user's decision 5); two scripts, or one
-of two entry points, the rows apart (the user's decision 2, and the placement
-costs milliseconds); the script calling the lowering or reading its result (the
-user's decision 3); a message of the script's own for its output (the drawing
-step reads an `Expanded` already, the user's decision 13); a generated Python
-module, as a schematic script's (no Python imports a layout's construction: a
-tool draws a script from its reference, as a diagram).
+**A layout in code is a procedural layout: a Starlark script,
+`<block>.stk.star`, which a Rust host evaluates in a build action, data in and
+data out, writing the rows' declarations and Stick's `Expanded` for the drawing
+step to lower; the script never lowers or reads a lowered result.** A stick
+diagram states a leaf block's rows and routing as data, and a procedural layout
+builds the same IR by a program, as routes that the sizes choose between. What
+neither states is drawn by Python's direct drawing on `Layout` (`layout_py`):
+children placed and wired by `Layout.instance` and `connect`, passives drawn by
+`Layout.resistors` and `Layout.capacitor`, and a layer left open by
+`leave_open`; no Starlark dialect is planned for it
+(proposals/procedural_layouts.md, the user's decisions 1 and 6). Stick is to say
+most blocks and not grow without bound to say the rest, some layouts can be said
+only by a program, and the user's direction is to keep Python only as a block
+API surface where it is needed. A construction needs of a language its loops,
+conditionals, functions and integer arithmetic on the PDK's figures and the
+placed windows, which Starlark has; the host gives a script no file, clock or
+environment, so it is pure by construction, with the schematic scripts' dialect
+and bounds (schematics.md, "A schematic in code is a script, ..."). Its name
+says its dialect, as a schematic script's, `<block>.schi.star`, says its own:
+the two dialects' words don't mix, so a reader, an editor or an agent tells from
+the name which host runs a file, and the build refuses a bare `.star` with that
+reason; the double extension pairs it with `.stk` by what it writes, the layout
+IR that a diagram's expansion writes, though the script is no diagram, and keeps
+`.star` last, which editors, GitLab and Buildifier know (the user's decision of
+2026-11-20). The lowering, a CP-SAT solve, runs in the drawing's action, after
+the script (the user's decision 3). The host shares with the schematic's host
+what every host is (`procedural_host`, ledare/procedural/), and with Stick the
+IR, the rows' crate and the `Expanded`'s message and its text's writer, never
+the front end's or the expansion's code ("Stick's expansion depends on its front
+end, never the reverse, ..."). *Rejected:* `Design` kept as a front end beside
+scripts (two front ends of one IR to keep alike, the user's decision 5); two
+scripts, or one of two entry points, the rows apart (the user's decision 2, and
+the placement costs milliseconds); the script calling the lowering or reading
+its result (the user's decision 3); a message of the script's own for its output
+(the drawing step reads an `Expanded` already, the user's decision 13); a
+generated Python module, as a schematic script's (no Python imports a layout's
+construction: a tool draws a script from its reference, as a diagram);
+`<block>_layout.star`, the first name, the dialect told by the BUILD's word
+alone (a file read alone doesn't say which host runs it); a single extension of
+its own, `.pstk` (editors, GitLab and Buildifier don't know it).
 
 **Where a script and a stick diagram say the same thing they share words and
 write the same IR; where they don't, a script's words are the IR's things,

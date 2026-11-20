@@ -17,22 +17,27 @@ fn inputs_refuse_a_name_that_names_no_module() {
     };
     assert_eq!(
         refused("blocks/cdac/cdac.py"),
-        "blocks/cdac/cdac.py: a script's name ends in `.star`"
+        "blocks/cdac/cdac.py: a script's name ends in `.schi.star`"
     );
     assert_eq!(
-        refused("blocks/x/_cdac.star"),
-        "blocks/x/_cdac.star: `_cdac` is no module's name: a letter, then letters, digits and `_`"
+        refused("blocks/x/_cdac.schi.star"),
+        "blocks/x/_cdac.schi.star: `_cdac` is no module's name: a letter, then letters, digits and `_`"
     );
-    assert_eq!(refused("blocks/cdac/cdac.star"), "");
+    assert_eq!(refused("blocks/cdac/cdac.schi.star"), "");
 }
 
 #[test]
 fn inputs_refuse_a_child_without_its_top_module() {
     let mut children = testing::children();
     children.get_mut("left").unwrap().top = "elsewhere".to_string();
-    let refused = Inputs::new("x.star", String::new(), testing::parameters(), &children)
-        .err()
-        .unwrap_or_default();
+    let refused = Inputs::new(
+        "x.schi.star",
+        String::new(),
+        testing::parameters(),
+        &children,
+    )
+    .err()
+    .unwrap_or_default();
     assert_eq!(
         refused,
         "the child `left`'s package has no module \"elsewhere\", its top"
@@ -42,7 +47,7 @@ fn inputs_refuse_a_child_without_its_top_module() {
 #[test]
 fn the_declarations_name_the_module_and_the_script() {
     let inputs = Inputs::new(
-        "blocks/cdac/cdac.star",
+        "blocks/cdac/cdac.schi.star",
         "ports([])\n".to_string(),
         testing::parameters(),
         &testing::children(),
@@ -50,7 +55,7 @@ fn the_declarations_name_the_module_and_the_script() {
     .unwrap();
     let declarations = declare(&inputs).unwrap();
     assert_eq!(declarations.module, "cdac");
-    assert_eq!(declarations.script, "blocks/cdac/cdac.star");
+    assert_eq!(declarations.script, "blocks/cdac/cdac.schi.star");
 }
 
 #[test]
@@ -61,9 +66,9 @@ fn a_run_that_fails_reports_no_value_that_nothing_took() {
     assert_eq!(
         outcome(script)
             .lines()
-            .filter(|line| line.starts_with("test.star"))
+            .filter(|line| line.starts_with("test.schi.star"))
             .collect::<Vec<_>>(),
-        ["test.star:2:1: fail: stopped"]
+        ["test.schi.star:2:1: fail: stopped"]
     );
 }
 
@@ -80,7 +85,7 @@ fn fixture(variable: &str) -> String {
 
 #[test]
 fn the_step_fixtures_pass_the_bound_where_they_say() {
-    // steps_at_end.star passes the bound by fewer than 1,000 steps, which the
+    // steps_at_end.schi.star passes the bound by fewer than 1,000 steps, which the
     // check every 1,000 ticks doesn't reach: its run reaches its `fail`,
     // whose error the check at the run's end replaces.
     let (outcome, steps) = evaluate(&inputs(&fixture("STEPS_AT_END")), MAX_STEPS);
@@ -93,7 +98,7 @@ fn the_step_fixtures_pass_the_bound_where_they_say() {
             .is_some_and(|error| error.message == "fail: the run reached its end"),
         "the fixture's run doesn't reach its end"
     );
-    // steps_in_loop.star is stopped in its loop.
+    // steps_in_loop.schi.star is stopped in its loop.
     let (outcome, steps) = evaluate(&inputs(&fixture("STEPS_IN_LOOP")), MAX_STEPS);
     assert_eq!(outcome.err(), Some(steps_error()));
     assert_eq!(steps, MAX_STEPS + 1000);

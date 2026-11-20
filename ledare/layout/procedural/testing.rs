@@ -14,7 +14,7 @@ use pdk_rust_proto::ledare::Pdk;
 use crate::{Inputs, describe, run};
 
 /// The name that the tests' scripts are given.
-pub(crate) const NAME: &str = "test.star";
+pub(crate) const NAME: &str = "test.stk.star";
 
 /// The bytes of the runfile that the environment variable `variable` names.
 fn runfile(variable: &str) -> Vec<u8> {

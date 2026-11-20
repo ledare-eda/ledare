@@ -71,6 +71,6 @@ fn a_run_that_completes_fails_with_every_check_in_the_order_of_the_text() {
 fn a_word_stops_the_run_at_its_call() {
     assert_eq!(
         error("pdk(x = 1)\n"),
-        "test.star:1:1: `pdk` takes no `x`: it takes no keywords"
+        "test.stk.star:1:1: `pdk` takes no `x`: it takes no keywords"
     );
 }

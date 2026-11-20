@@ -1,4 +1,4 @@
-// The declarations of a schematic script, `<block>.star`, as its host
+// The declarations of a schematic script, `<block>.schi.star`, as its host
 // writes them in one variant of its block: what the script's calls
 // stated, each with its place
 // (proposals/done/procedural_schematics.md, "The host"). They hold what the
@@ -14,10 +14,10 @@ package ledare.procedural;
 import "ledare/circuit/circuit.proto";
 
 message Declarations {
-  // The module's base name, the script's file's name without `.star`,
+  // The module's base name, the script's file's name without `.schi.star`,
   // which the finish names the module by, its content's hash after it.
   string module = 1;
-  // The script's path, which the places are in: "blocks/cdac/cdac.star".
+  // The script's path, which the places are in: "blocks/cdac/cdac.schi.star".
   string script = 2;
   // The ports in their stated order, the module's SPICE pins.
   repeated DeclaredPort ports = 3;

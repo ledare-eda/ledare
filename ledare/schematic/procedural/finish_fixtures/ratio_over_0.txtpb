@@ -5,7 +5,7 @@
 # refuses: its caller's error.
 
 module: "ratio_over_0"
-script: "ratio_over_0.star"
+script: "ratio_over_0.schi.star"
 ports { port { name: "a" direction: INOUT role: SIGNAL } }
 ports { port { name: "b" direction: INOUT role: SIGNAL } }
 parts {

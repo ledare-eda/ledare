@@ -38,7 +38,7 @@ ledare_block(
         "unit": "A",
         "value": 1e-3,
     }}},
-    schematic = "held.star",
+    schematic = "held.schi.star",
     spec = "held_spec:HeldSpec",
     deps = [
         ":held_py_pb2",

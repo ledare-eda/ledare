@@ -1,11 +1,11 @@
 # proto-file: ledare/schematic/procedural/declarations.proto
 # proto-message: ledare.procedural.Declarations
 #
-# The declarations that modules_named_alike.star states, of the children
+# The declarations that modules_named_alike.schi.star states, of the children
 # `left` and `twin`, whose modules of one name differ.
 
 module: "modules_named_alike"
-script: "modules_named_alike.star"
+script: "modules_named_alike.schi.star"
 ports { port { name: "a" direction: INPUT role: SIGNAL } }
 ports { port { name: "b" direction: OUTPUT role: SIGNAL } }
 ports { port { name: "vss" direction: INOUT role: GROUND } }

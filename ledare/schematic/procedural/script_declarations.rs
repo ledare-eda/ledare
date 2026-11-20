@@ -8,15 +8,15 @@
 //! Usage:
 //!
 //! ```text
-//! script_declarations --script=<script.star> --name=<the path that places name>
+//! script_declarations --script=<script.schi.star> --name=<the path that places name>
 //!     --descriptors=<descriptor set> --message=<parameters message's full name>
 //!     --parameters=<parameters.binpb>
 //!     [--child=<field>=<schematic_circuit.binpb> ...]
 //!     --output=<declarations.binpb>
 //! ```
 //!
-//! `--name`, `blocks/cdac/cdac.star`, is the path that the script's places
-//! and errors give, whose file's name without `.star` names the module.
+//! `--name`, `blocks/cdac/cdac.schi.star`, is the path that the script's places
+//! and errors give, whose file's name without `.schi.star` names the module.
 //! `--descriptors` and `--message` are the descriptor set of the block's
 //! protos and the full name of its parameters message, by which
 //! `--parameters` decodes. `--child` comes once for each field that the

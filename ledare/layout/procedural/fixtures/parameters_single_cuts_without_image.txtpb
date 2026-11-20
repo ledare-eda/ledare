@@ -1,6 +1,6 @@
 # proto-file: ledare/layout/procedural/procedural_layout_test.proto
 # proto-message: ledare.procedural_layout_test.LayoutTestParameters
-# The parameters of parameters_single_cuts_without_image.star: single cuts
+# The parameters of parameters_single_cuts_without_image.stk.star: single cuts
 # of outp alone, whose image under the schematic's symmetry, outn, keeps
 # two.
 single_cuts { nets: "outp" why: "outp's track has room for one cut" }

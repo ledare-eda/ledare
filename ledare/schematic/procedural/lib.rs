@@ -1,5 +1,5 @@
 //! The host of procedural schematics (proposals/done/procedural_schematics.md,
-//! "Step 2 in detail"): evaluates a schematic script, `<block>.star`, in one
+//! "Step 2 in detail"): evaluates a schematic script, `<block>.schi.star`, in one
 //! variant of its block with the `starlark` crate, and gives the
 //! declarations that its calls made, each with its place, or its errors at
 //! their places. It knows no PDK: the finish makes the circuit from the

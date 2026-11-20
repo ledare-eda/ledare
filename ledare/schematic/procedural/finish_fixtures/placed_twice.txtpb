@@ -1,12 +1,12 @@
 # proto-file: ledare/schematic/procedural/declarations.proto
 # proto-message: ledare.procedural.Declarations
 #
-# The declarations that placed_twice.star would state, which the host
+# The declarations that placed_twice.schi.star would state, which the host
 # refuses: a part placed twice, which `Netlist.place` refuses at its second
 # place.
 
 module: "placed_twice"
-script: "placed_twice.star"
+script: "placed_twice.schi.star"
 ports { port { name: "a" direction: INOUT role: SIGNAL } }
 ports { port { name: "b" direction: INOUT role: SIGNAL } }
 ports { port { name: "vss" direction: INOUT role: GROUND } }

@@ -40,7 +40,7 @@ pub struct Script {
 
 impl Script {
     /// The script `text`, which `path` names, the path that its places and
-    /// errors give (`blocks/cdac/cdac.star`), with `parameters`, the
+    /// errors give (`blocks/cdac/cdac.schi.star`), with `parameters`, the
     /// variant's parameters, decoded by the descriptor set of the block's
     /// protos.
     pub fn new(path: &str, text: String, parameters: DynamicMessage) -> Script {

@@ -1,5 +1,5 @@
 """voltage_divider_procedural's procedural layout
-(voltage_divider_procedural_layout.star), drawn in the test's process
+(voltage_divider_procedural.stk.star), drawn in the test's process
 from its script as a tool draws it (`ScriptLayout`), at the sizes of its
 targets: voltage_divider_procedural's, the parameter files' chain of
 three units, and voltage_divider_units2_2_procedural's, an even chain,
@@ -244,7 +244,7 @@ class DividerProceduralLayoutTest(unittest.TestCase):
                         setattr(p, leg, 0)
                         with self.assertRaisesRegex(
                             ScriptError,
-                            r"voltage_divider_procedural_layout\.star:\d+:\d+: .*"
+                            r"voltage_divider_procedural\.stk\.star:\d+:\d+: .*"
                             "the divider needs at least one unit in each leg",
                         ):
                             script_layout().draw(p, pdk)

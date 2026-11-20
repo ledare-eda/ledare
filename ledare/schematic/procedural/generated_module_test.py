@@ -47,7 +47,7 @@ def _descriptors() -> bytes:
 
 def _module(**given: Any) -> str:
     arguments: dict[str, Any] = {
-        "script": "blocks/cdac/cdac.star",
+        "script": "blocks/cdac/cdac.schi.star",
         "text": _TEXT,
         "parameters": ("blocks.cdac.cdac_pb2", "CdacParameters"),
         "children": {},
@@ -100,10 +100,10 @@ class PythonClassTest(unittest.TestCase):
 class ModuleTextTest(unittest.TestCase):
     def test_a_leafs_module(self) -> None:
         self.assertEqual(
-            '"""The schematic blocks/cdac/cdac.star, a script, as a generator, for the\n'
-            "Python that imports one: the layout, bench and tests of each block that\n"
-            "names it. ledare/schematic/procedural/generated_module.py writes it in the\n"
-            'build: edit the script."""\n'
+            '"""The schematic blocks/cdac/cdac.schi.star, a script, as a generator, for\n'
+            "the Python that imports one: the layout, bench and tests of each block\n"
+            "that names it. ledare/schematic/procedural/generated_module.py writes it\n"
+            'in the build: edit the script."""\n'
             "\n"
             "from blocks.cdac.cdac_pb2 import CdacParameters\n"
             "from ledare.schematic.procedural.script import ScriptGenerator\n"
@@ -112,7 +112,7 @@ class ModuleTextTest(unittest.TestCase):
             '    "cdac",\n'
             "    CdacParameters,\n"
             '    module="blocks.cdac.cdac",\n'
-            '    script="blocks/cdac/cdac.star",\n'
+            '    script="blocks/cdac/cdac.schi.star",\n'
             f"    text={_TEXT!r},\n"
             "    children={},\n"
             f'    host="{_HOST}",\n'
@@ -160,7 +160,7 @@ class ModuleTextTest(unittest.TestCase):
 
     def test_a_parents_module_imports_its_childrens_generators(self) -> None:
         text = _module(
-            script="blocks/dac_comparator/dac_comparator.star",
+            script="blocks/dac_comparator/dac_comparator.schi.star",
             parameters=(
                 "blocks.dac_comparator.dac_comparator_pb2",
                 "DacComparatorParameters",
@@ -190,11 +190,15 @@ class ModuleTextTest(unittest.TestCase):
 
     def test_a_script_whose_name_is_no_modules_is_refused(self) -> None:
         for script in (
-            "blocks/x/3a.star",
-            "blocks/x/c-dac.star",
+            "blocks/x/3a.schi.star",
+            "blocks/x/c-dac.schi.star",
             "blocks/x/3a.schi",
             "blocks/x/x.py",
             "blocks/x/x.stk",
+            # A script's name says its dialect: a bare `.star`, or a
+            # procedural layout's.
+            "blocks/x/x.star",
+            "blocks/x/x.stk.star",
         ):
             with (
                 self.subTest(script=script),
@@ -210,12 +214,12 @@ class ModuleTextTest(unittest.TestCase):
                 self.subTest(stem=stem),
                 self.assertRaisesRegex(ModuleError, f"{stem} is a keyword of Python's"),
             ):
-                _module(script=f"blocks/x/{stem}.star")
+                _module(script=f"blocks/x/{stem}.schi.star")
 
     def test_a_soft_keyword_names_a_module(self) -> None:
         for stem in ("match", "case", "type"):
             with self.subTest(stem=stem):
-                text = _module(script=f"blocks/x/{stem}.star")
+                text = _module(script=f"blocks/x/{stem}.schi.star")
                 compile(text, f"{stem}.py", "exec")
                 compile(f"from blocks.x.{stem} import {stem}", "importer.py", "exec")
 
@@ -227,7 +231,7 @@ class ModuleTextTest(unittest.TestCase):
                     ModuleError, f"{stem} is a name that the module imports"
                 ),
             ):
-                _module(script=f"blocks/cdac/{stem}.star")
+                _module(script=f"blocks/cdac/{stem}.schi.star")
 
     def test_the_builds_keywords_are_pythons(self) -> None:
         """script.bzl refuses a script named as a keyword when the BUILD
@@ -246,7 +250,7 @@ class MainTest(unittest.TestCase):
     def test_it_writes_the_module(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
-            script = directory / "procedural.star"
+            script = directory / "procedural.schi.star"
             script.write_text(_TEXT, encoding="utf-8")
             descriptors = directory / "descriptors.binpb"
             descriptors.write_bytes(_descriptors())
@@ -254,7 +258,7 @@ class MainTest(unittest.TestCase):
             code = generated_module.main(
                 [
                     f"--script={script}",
-                    "--name=ledare/schematic/procedural/procedural.star",
+                    "--name=ledare/schematic/procedural/procedural.schi.star",
                     f"--descriptors={descriptors}",
                     "--message=ledare.procedural_test.ProceduralTestParameters",
                     "--child=right=x.right:right",
@@ -267,7 +271,7 @@ class MainTest(unittest.TestCase):
             self.assertEqual(0, code)
             self.assertEqual(
                 module_text(
-                    script="ledare/schematic/procedural/procedural.star",
+                    script="ledare/schematic/procedural/procedural.schi.star",
                     text=_TEXT,
                     parameters=(
                         "ledare.schematic.procedural.procedural_test_pb2",
@@ -283,7 +287,7 @@ class MainTest(unittest.TestCase):
     def test_it_fails_on_a_message_that_the_set_lacks(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
-            script = directory / "procedural.star"
+            script = directory / "procedural.schi.star"
             script.write_text(_TEXT, encoding="utf-8")
             descriptors = directory / "descriptors.binpb"
             descriptors.write_bytes(_descriptors())
@@ -291,7 +295,7 @@ class MainTest(unittest.TestCase):
             code = generated_module.main(
                 [
                     f"--script={script}",
-                    "--name=ledare/schematic/procedural/procedural.star",
+                    "--name=ledare/schematic/procedural/procedural.schi.star",
                     f"--descriptors={descriptors}",
                     "--message=ledare.procedural_test.Missing",
                     f"--host={_HOST}",

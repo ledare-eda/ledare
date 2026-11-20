@@ -1,12 +1,12 @@
 # proto-file: ledare/schematic/procedural/declarations.proto
 # proto-message: ledare.procedural.Declarations
 #
-# The declarations that pin_not_connected.star would state, which the
+# The declarations that pin_not_connected.schi.star would state, which the
 # host refuses: a pin on no net, and one left out, which `Netlist.place`
 # names in the part's order.
 
 module: "pin_not_connected"
-script: "pin_not_connected.star"
+script: "pin_not_connected.schi.star"
 ports { port { name: "a" direction: INOUT role: SIGNAL } }
 ports { port { name: "b" direction: INOUT role: SIGNAL } }
 ports { port { name: "vss" direction: INOUT role: GROUND } }

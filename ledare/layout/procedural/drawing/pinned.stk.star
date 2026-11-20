@@ -1,4 +1,4 @@
-"""transistor.star, its drain's and gate's pins placed along their edges
+"""transistor.stk.star, its drain's and gate's pins placed along their edges
 where the parameters state them (`pins_at`)."""
 
 place_rows([

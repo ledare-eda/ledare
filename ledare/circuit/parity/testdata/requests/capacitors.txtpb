@@ -7,7 +7,7 @@
 # gf180mcuD's none.
 
 module: "capacitors"
-script: "ledare/circuit/parity/capacitors.star"
+script: "ledare/circuit/parity/capacitors.schi.star"
 # Its multiplier left unset.
 parts {
   name: "C_square"

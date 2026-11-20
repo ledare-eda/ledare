@@ -5,7 +5,7 @@
 # no_connect, which the host refuses.
 
 module: "port_on_no_pin"
-script: "port_on_no_pin.star"
+script: "port_on_no_pin.schi.star"
 ports { port { name: "a" direction: INOUT role: SIGNAL } }
 ports { port { name: "b" direction: INOUT role: SIGNAL } }
 ports { port { name: "vss" direction: INOUT role: GROUND } }

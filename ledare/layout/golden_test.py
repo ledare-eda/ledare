@@ -364,13 +364,13 @@ class CanonicalFormTest(unittest.TestCase):
     def test_a_scripts_error_keeps_its_calls_without_their_places(self) -> None:
         # A script's `fail` of two paragraphs and its call, as its host
         # renders them, and the same at other lines and columns.
-        before = _error(_SCRIPT, "fail_paragraphs.star")
-        after = _error(_SCRIPT, "fail_paragraphs_moved.star")
+        before = _error(_SCRIPT, "fail_paragraphs.schi.star")
+        after = _error(_SCRIPT, "fail_paragraphs_moved.schi.star")
         self.assertEqual(
             before,
-            "ValueError: fail_paragraphs.star: fail: the reference current is "
+            "ValueError: fail_paragraphs.schi.star: fail: the reference current is "
             "-0.99999 A, and no current is.\n\nA bias needs one.\n"
-            "fail_paragraphs.star: called here",
+            "fail_paragraphs.schi.star: called here",
         )
         self.assertEqual(after.replace("_moved", ""), before)
         # A place that no line and carets follow keeps its file alone.
@@ -388,7 +388,7 @@ class CanonicalFormTest(unittest.TestCase):
                 golden.failed(
                     "x",
                     ValueError(
-                        f"blocks/x/x_layout.star:{line}:{column}: x_layout.star:{line}:"
+                        f"blocks/x/x.stk.star:{line}:{column}: x.stk.star:{line}:"
                         ' row("M1 | M2", sd="up", name="pair"): M1 has 3 fingers\n'
                         f'    row("pair", "M1 | M2", sd = "up"),\n'
                         f"    {'^' * 34}"
@@ -398,7 +398,7 @@ class CanonicalFormTest(unittest.TestCase):
 
         self.assertEqual(
             recorded(12, 5),
-            "ValueError: blocks/x/x_layout.star: x_layout.star:"
+            "ValueError: blocks/x/x.stk.star: x.stk.star:"
             ' row("M1 | M2", sd="up", name="pair"): M1 has 3 fingers',
         )
         self.assertEqual(recorded(14, 5), recorded(12, 5))

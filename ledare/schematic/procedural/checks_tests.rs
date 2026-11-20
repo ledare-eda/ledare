@@ -30,7 +30,7 @@ fn two_failures_at_one_place_keep_the_pins_order() {
                   resistor(\"R2\", \"poly_high\", a = \"a\", b = \"xx\", body = \"xx\", l = 1)\n";
     let lines: Vec<String> = outcome(script)
         .lines()
-        .filter(|line| line.starts_with("test.star"))
+        .filter(|line| line.starts_with("test.schi.star"))
         .map(String::from)
         .collect();
     assert_eq!(lines.len(), 2, "{lines:?}");

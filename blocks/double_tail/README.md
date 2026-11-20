@@ -40,7 +40,7 @@ as they turn off (see [Dummy switches](#dummy-switches)).
   (`place_double_tail`), are routed from three
   [routing pictures](../../docs/pictures.md), and with the dummy switches from
   three of their own (see [Layout](#layout)).
-- `double_tail_procedural_layout.star`: the construction that the pictures were
+- `double_tail_procedural.stk.star`: the construction that the pictures were
   drawn from, of the same routing on the same rows, at the gaps that it needs,
   as a procedural layout, the example of routes that depend on the parameters:
   the layout of a block of its own, `double_tail_procedural`, beside the double
@@ -595,7 +595,7 @@ the layout derives, by 16.3 aF (0.67).
 
 ### The procedural layout
 
-`double_tail_procedural_layout.star`, the layout of the block
+`double_tail_procedural.stk.star`, the layout of the block
 `double_tail_procedural`, routes the same rows, at the gaps that its own routing
 needs (above), as a procedural layout (docs/procedural_layouts.md): a Starlark
 script, which the framework's actions draw with no Python of the block's, with

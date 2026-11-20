@@ -402,7 +402,7 @@ ledare_block(
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
     },
-    schematic = "current_dac.star",
+    schematic = "current_dac.schi.star",
     spec = _SPEC_OF_DATA,
     deps = [":current_dac_py_pb2"],
 )

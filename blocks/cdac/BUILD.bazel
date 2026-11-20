@@ -268,7 +268,7 @@ ledare_block(
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
     },
-    schematic = "cdac.star",
+    schematic = "cdac.schi.star",
     spec = _SPEC_OF_DATA,
     # Its spec declares no DC state, and no activity of its own: its plates
     # switch when its parent drives them, so its use states no lifetime.

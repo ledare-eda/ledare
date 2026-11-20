@@ -6,7 +6,7 @@ build actions, ..." and "A tool that draws a diagram block at parameters
 that no target declares runs the same steps in its process, ...").
 
 A leaf block's BUILD names its procedural layout, a Starlark script
-(`ledare_block(layout = "<block>_layout.star")`), and the build draws each
+(`ledare_block(layout = "<block>.stk.star")`), and the build draws each
 declared variant on each of its PDKs in two actions (ledare/layout/
 layout.bzl, `_script_actions`): the host's, `script_layout`, a program of
 Rust's, which evaluates the script in the variant and writes the rows'
@@ -116,7 +116,7 @@ class Drawn:
 def name_of(script: diagram.Diagram) -> str:
     """The path that the host names `script` by in its errors, as the
     build's action names it, the script's in the source tree: its block's
-    package and its file's name, `blocks/x/x_layout.star`, wherever a tool
+    package and its file's name, `blocks/x/x.stk.star`, wherever a tool
     finds it."""
     package = script.block.partition("//")[2].partition(":")[0]
     return f"{package}/{script.name}" if package else script.name

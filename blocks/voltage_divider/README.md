@@ -5,7 +5,7 @@ ratio does not depend on the sheet resistance. Its schematic is a script, as the
 chains follow from the parameters
 ([schematic_scripts.md](../../docs/schematic_scripts.md)).
 
-- `voltage_divider.star`: the schematic, a Starlark script that the build
+- `voltage_divider.schi.star`: the schematic, a Starlark script that the build
   evaluates, with no Python of the block's. The unit resistors are a matched
   group at the moderate level, as resistors that set a ratio are (see "Matching
   helpers and overrides" in `docs/intents.md` and "Blocks declare their groups
@@ -33,7 +33,7 @@ chains follow from the parameters
   chains, the parameter files' two units above the output and one below and
   `voltage_divider_units2_2`'s two and two. The ports' pins are m3, which a
   parent's `connect` joins. See [Layout](#layout).
-- `voltage_divider_procedural_layout.star`: the layout of a block of its own,
+- `voltage_divider_procedural.stk.star`: the layout of a block of its own,
   `voltage_divider_procedural`, over this block's schematic, spec and
   parameters' message, whose files its BUILD names rather than copies, with its
   variant `voltage_divider_units2_2_procedural`, whose whole suites check it at
@@ -281,8 +281,8 @@ in `BUILD.bazel`.
 ## Matching
 
 The unit resistors R0 to R2 are a matched group at the moderate level
-(`voltage_divider.star`), as resistors that set a ratio are: the spec holds the
-ratio within 0.1 %. The matching test (`:voltage_divider_<pdk>_matching`)
+(`voltage_divider.schi.star`), as resistors that set a ratio are: the spec holds
+the ratio within 0.1 %. The matching test (`:voltage_divider_<pdk>_matching`)
 measures the group by its strips (see "Checks" in
 [layout.md](../../docs/layout.md#checks)), and the symmetry test compares its
 units' drops at the typical DC state, across the supply: the share of each

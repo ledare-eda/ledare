@@ -10,7 +10,7 @@
 # expansion doesn't read.
 
 module: "presets"
-script: "ledare/circuit/parity/presets.star"
+script: "ledare/circuit/parity/presets.schi.star"
 
 # minimal_match: `electrical` unset, empty, of each one and of both.
 intents { minimal_match { members: "M1" members: "M2" } }

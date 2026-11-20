@@ -100,7 +100,7 @@ class ScriptGenerator(Generator[P]):
         finish: str,
     ) -> None:
         super().__init__(name, parameters_type, self._build_script, module)
-        # The path that the file's places name, "blocks/cdac/cdac.star".
+        # The path that the file's places name, "blocks/cdac/cdac.schi.star".
         self.script = script
         self.text = text
         self.children: Mapping[str, Generator[Any]] = dict(children)

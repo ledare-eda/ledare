@@ -63,7 +63,7 @@ py_proto_library(
     deps = [":drawn_proto"],
 )
 
-# A block drawn from its procedural layout, drawn_layout.star, which its
+# A block drawn from its procedural layout, drawn.stk.star, which its
 # BUILD names (`layout`): Ledare's own fixture of the framework's actions
 # that draw a block from its script (ledare/layout/procedural/
 # script_layout.py), whose layout, checks, golden, spec and sweep read and
@@ -76,7 +76,7 @@ ledare_block(
     ],
     generator = "drawn:drawn",
     guideline_declines = {"gf180mcuD": _UNBUTTED},
-    layout = "drawn_layout.star",
+    layout = "drawn.stk.star",
     parameters_files = {
         "gf180mcuD": "parameters/gf180mcuD.txtpb",
         "sky130A": "parameters/sky130A.txtpb",
@@ -131,8 +131,8 @@ ledare_variant(
         name = name + "_block_info_test",
         block = "//ledare/tests/script_layout_test:" + name,
         generator = "ledare.tests.script_layout_test.drawn:drawn",
-        layout = "ledare/tests/script_layout_test/drawn_layout.star",
-        layout_script = "ledare/tests/script_layout_test/drawn_layout.star",
+        layout = "ledare/tests/script_layout_test/drawn.stk.star",
+        layout_script = "ledare/tests/script_layout_test/drawn.stk.star",
         parameters_files = {
             pdk: "ledare/tests/script_layout_test/%s_%s_parameters.txtpb" % (name, pdk)
             for pdk in ("gf180mcuD", "sky130A")
@@ -163,7 +163,7 @@ ledare_variant(
 # descriptors, which only Stick's front end reads.
 layout_action_test(
     name = "drawn_script_action_test",
-    arguments = ["--name=ledare/tests/script_layout_test/drawn_layout.star"],
+    arguments = ["--name=ledare/tests/script_layout_test/drawn.stk.star"],
     block = "//ledare/tests/script_layout_test:drawn",
     environment = {},
     executable = "ledare/layout/procedural/script_layout",
@@ -173,7 +173,7 @@ layout_action_test(
         "--parameters": "ledare/tests/script_layout_test/drawn_gf180mcuD_parameters.binpb",
         "--parameters-text": "ledare/tests/script_layout_test/drawn_gf180mcuD_parameters.txtpb",
         "--pdk-descriptor": "ledare/pdk/gf180mcuD.binpb",
-        "--script": "ledare/tests/script_layout_test/drawn_layout.star",
+        "--script": "ledare/tests/script_layout_test/drawn.stk.star",
     },
     mnemonic = "LedareScriptLayout",
     outputs = {
@@ -209,7 +209,7 @@ layout_action_test(
         "--declarations": "ledare/tests/script_layout_test/drawn_gf180mcuD_layout_script_declarations.binpb",
         "--expanded": "ledare/tests/script_layout_test/drawn_gf180mcuD_layout_script_expanded.binpb",
         "--rows": "ledare/tests/script_layout_test/drawn_gf180mcuD_layout_script_rows.binpb",
-        "--script": "ledare/tests/script_layout_test/drawn_layout.star",
+        "--script": "ledare/tests/script_layout_test/drawn.stk.star",
         "--statements": "ledare/tests/script_layout_test/drawn_gf180mcuD_layout_script_rows_statements.binpb",
     },
     mnemonic = "LedareLayout",
@@ -237,7 +237,7 @@ rules_for_tests.block(
     block = "//ledare/tests/script_layout_test:both",
     diagram_descriptors = ":drawn_parameters_descriptors",
     layout = "ledare.tests.script_layout_test.drawn:drawn",
-    layout_script = "drawn_layout.star",
+    layout_script = "drawn.stk.star",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
     processes = ["gf180mcuD"],
     tags = ["manual"],
@@ -246,7 +246,7 @@ rules_for_tests.block(
 
 fails_to_build_test(
     name = "both_test",
-    message = "//ledare/tests/script_layout_test:both: its layout is both a procedural layout, `layout = \"drawn_layout.star\"`, and Python, `layout_py = \"ledare.tests.script_layout_test.drawn:drawn\"`, but a block's layout is one or the other: keep `layout` and remove `layout_py` and `layout_py_srcs`",
+    message = "//ledare/tests/script_layout_test:both: its layout is both a procedural layout, `layout = \"drawn.stk.star\"`, and Python, `layout_py = \"ledare.tests.script_layout_test.drawn:drawn\"`, but a block's layout is one or the other: keep `layout` and remove `layout_py` and `layout_py_srcs`",
     target_under_test = ":both",
 )
 
@@ -264,7 +264,7 @@ rules_for_tests.block(
     block = "//ledare/tests/script_layout_test:script_and_diagram",
     diagram = ":script_and_diagram.stk",
     diagram_descriptors = ":drawn_parameters_descriptors",
-    layout_script = "drawn_layout.star",
+    layout_script = "drawn.stk.star",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
     processes = ["gf180mcuD"],
     tags = ["manual"],
@@ -273,7 +273,7 @@ rules_for_tests.block(
 
 fails_to_build_test(
     name = "script_and_diagram_test",
-    message = "//ledare/tests/script_layout_test:script_and_diagram: its layout is both a stick diagram, `script_and_diagram.stk`, and a procedural layout, `drawn_layout.star`, but a block's layout is one of them",
+    message = "//ledare/tests/script_layout_test:script_and_diagram: its layout is both a stick diagram, `script_and_diagram.stk`, and a procedural layout, `drawn.stk.star`, but a block's layout is one of them",
     target_under_test = ":script_and_diagram",
 )
 
@@ -282,7 +282,7 @@ rules_for_tests.block(
     block = "//ledare/tests/script_layout_test:parent_drawn",
     children = {"drawn": ":drawn"},
     diagram_descriptors = ":drawn_parameters_descriptors",
-    layout_script = "drawn_layout.star",
+    layout_script = "drawn.stk.star",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
     processes = ["gf180mcuD"],
     tags = ["manual"],
@@ -291,7 +291,7 @@ rules_for_tests.block(
 
 fails_to_build_test(
     name = "parent_drawn_test",
-    message = "//ledare/tests/script_layout_test:parent_drawn: it places other blocks (`children`), but its layout is a procedural layout, `layout = \"drawn_layout.star\"`, which draws a leaf block alone: draw it in Python with `layout_py` and `layout_py_srcs`",
+    message = "//ledare/tests/script_layout_test:parent_drawn: it places other blocks (`children`), but its layout is a procedural layout, `layout = \"drawn.stk.star\"`, which draws a leaf block alone: draw it in Python with `layout_py` and `layout_py_srcs`",
     target_under_test = ":parent_drawn",
 )
 
@@ -362,7 +362,7 @@ layout_action_test(
     mnemonic = "LedareMatchingReport",
     outputs = {"--report": "ledare/tests/script_layout_test/placing_gf180mcuD_matching_report.binpb"},
     target_under_test = ":placing_gf180mcuD_matching_report",
-    unread = ["ledare/tests/script_layout_test/drawn_layout.star"],
+    unread = ["ledare/tests/script_layout_test/drawn.stk.star"],
 )
 
 # A golden test of the parent drawn in the test's process, as a sweep draws

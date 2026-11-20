@@ -8,13 +8,13 @@ scripts of drawing/:
   parameters' single cuts, which a script's block states, are stated, not
   refused as a diagram's block's are;
 - a script that the host refuses fails at its places, its error shown with
-  the call of the script's function that made it (drawing/refused.star);
+  the call of the script's function that made it (drawing/refused.stk.star);
 - a conflict of the lowering's names each of the script's things with its
   place, and shows each place's line and its callers, `called here`, the
   orders' among them, made by a function of the script's
-  (drawing/conflict.star);
+  (drawing/conflict.stk.star);
 - the pins' places that the parameters state are held to the script's
-  `pins_at` (drawing/pinned.star), and a script that places none where the
+  `pins_at` (drawing/pinned.stk.star), and a script that places none where the
   parameters state some is refused in a script's words;
 - a schematic that places blocks is refused, as a script draws a leaf;
 - what the host writes is read alone, without the drawing (`written`), and
@@ -111,7 +111,7 @@ def placing(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
 def _layout(
     name: str, schematic: Generator[Any] = stated
 ) -> script_layout.ScriptLayout:
-    """The script drawing/`name`.star as the block's procedural layout,
+    """The script drawing/`name`.stk.star as the block's procedural layout,
     laying out `schematic`, its parameters read by layout_test.proto's
     descriptors."""
     return script_layout.ScriptLayout(
@@ -156,12 +156,12 @@ class DrawTest(unittest.TestCase):
             str(raised.exception),
             "//ledare/layout/procedural:transistor: its procedural layout fails in "
             "the variant:\n"
-            "ledare/layout/procedural/refused.star:12:12: `width` is -1: a "
+            "ledare/layout/procedural/refused.stk.star:12:12: `width` is -1: a "
             "segment's width is a whole number of nm from 0, 0 for its layer's "
             "least\n"
             "    return segment(\n"
             "           ^^^^^^^^\n"
-            "ledare/layout/procedural/refused.star:23:1: called here\n"
+            "ledare/layout/procedural/refused.stk.star:23:1: called here\n"
             '_column("d_column", drain.landing, -1)\n'
             "^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
         )
@@ -177,8 +177,8 @@ class DrawTest(unittest.TestCase):
             _layout("conflict").draw(Stated(), _gf180())
         said = str(raised.exception)
         self.assertIn(
-            "order there: d_column (conflict.star:15:12) left of g_column "
-            "(conflict.star:15:12) on m3",
+            "order there: d_column (conflict.stk.star:15:12) left of g_column "
+            "(conflict.stk.star:15:12) on m3",
             said,
         )
         column = 'segment(name, start, edge, layer = "m3", direction = direction)'
@@ -187,14 +187,14 @@ class DrawTest(unittest.TestCase):
 
         self.assertIn(
             "Where the script writes them:\n"
-            "conflict.star:15:12: d_column: the segment `d_column` on m3, from "
+            "conflict.stk.star:15:12: d_column: the segment `d_column` on m3, from "
             "`d_reach.via` up to `d_column_edge`\n"
             f"    return {column}\n"
             f"           {'^' * len(column)}\n"
-            "conflict.star:26:12: called here\n"
+            "conflict.stk.star:26:12: called here\n"
             f"d_column = {d_call}\n"
             f"           {'^' * len(d_call)}\n"
-            "conflict.star:15:12: g_column: the segment `g_column` on m3, from "
+            "conflict.stk.star:15:12: g_column: the segment `g_column` on m3, from "
             "`g_reach.via` down to `g_column_edge`\n",
             said,
         )
@@ -204,13 +204,13 @@ class DrawTest(unittest.TestCase):
         ):
             with self.subTest(order=name):
                 self.assertIn(
-                    f"conflict.star:{line}:5: {name}: the order `{name}` of ",
+                    f"conflict.stk.star:{line}:5: {name}: the order `{name}` of ",
                     said,
                 )
                 self.assertIn(
                     f"    {call}\n"
                     f"    {'^' * len(call)}\n"
-                    "conflict.star:35:1: called here\n"
+                    "conflict.stk.star:35:1: called here\n"
                     f"{both}\n"
                     f"{'^' * len(both)}",
                     said,
@@ -229,7 +229,7 @@ class DrawTest(unittest.TestCase):
         with self.assertRaisesRegex(
             LayoutError,
             r"//ledare/layout/procedural:transistor: the parameters state where "
-            r"its pins stand, but its procedural layout, transistor.star, doesn't "
+            r"its pins stand, but its procedural layout, transistor.stk.star, doesn't "
             r"place them there \(`pins_at`\): give the parameters' pins to the "
             r"script's `pins_at`",
         ):
@@ -284,7 +284,7 @@ class ReferenceTest(unittest.TestCase):
     def test_a_reference_reads_as_the_build_writes_it(self) -> None:
         reference = (
             "script:generator=ledare.tests.script_layout_test.drawn:drawn;"
-            "block=//blocks/x:x;script=x_layout.star;descriptors=p.binpb;"
+            "block=//blocks/x:x;script=x.stk.star;descriptors=p.binpb;"
             "pdks=gf180mcuD,sky130A;host=script_layout"
         )
         found = script_layout.ScriptLayout.of(reference, lambda p: Path("/r") / p)
@@ -292,7 +292,7 @@ class ReferenceTest(unittest.TestCase):
         self.assertEqual(
             found.script,
             diagram.Diagram(
-                Path("/r/x_layout.star"),
+                Path("/r/x.stk.star"),
                 Path("/r/p.binpb"),
                 ("gf180mcuD", "sky130A"),
                 "//blocks/x:x",
@@ -300,7 +300,7 @@ class ReferenceTest(unittest.TestCase):
             ),
         )
         self.assertEqual(found.host, Path("/r/script_layout"))
-        self.assertEqual(found.name, "//blocks/x:x's x_layout.star")
+        self.assertEqual(found.name, "//blocks/x:x's x.stk.star")
 
     def test_a_reference_that_lacks_a_field_fails(self) -> None:
         with self.assertRaisesRegex(ValueError, "lacks descriptors, pdks"):
@@ -317,11 +317,11 @@ class ReferenceTest(unittest.TestCase):
         """The host names the script as the build's action names it, its
         block's package and its file's name, wherever a tool finds it."""
         for block, name in (
-            ("//blocks/x:x", "blocks/x/x_layout.star"),
-            ("@other//a/b:x", "a/b/x_layout.star"),
+            ("//blocks/x:x", "blocks/x/x.stk.star"),
+            ("@other//a/b:x", "a/b/x.stk.star"),
         ):
             script = diagram.Diagram(
-                Path("/runfiles/_main/x_layout.star"), Path("d"), (), block, script=True
+                Path("/runfiles/_main/x.stk.star"), Path("d"), (), block, script=True
             )
             self.assertEqual(script_layout.name_of(script), name)
 
@@ -334,7 +334,9 @@ def main() -> None:
     args, rest = parser.parse_known_args()
     _Files.host = _runfile(args.host)
     _Files.descriptors = _runfile(args.descriptors)
-    _Files.scripts = {Path(f).stem: _runfile(f) for f in args.script}
+    _Files.scripts = {
+        Path(f).name.removesuffix(".stk.star"): _runfile(f) for f in args.script
+    }
     unittest.main(argv=[sys.argv[0], *rest])
 
 

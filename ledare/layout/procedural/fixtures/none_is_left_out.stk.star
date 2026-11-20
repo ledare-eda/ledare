@@ -1,6 +1,6 @@
 """Each keyword that may be left out given None, written or computed, as
 if left out, its default holding, as a stick diagram reads it: the
-outputs are those of `defaults.star` and the bias divider's and the
+outputs are those of `defaults.stk.star` and the bias divider's and the
 capacitor's rows with every keyword left out."""
 
 nothing = None if p().units > 0 else 1

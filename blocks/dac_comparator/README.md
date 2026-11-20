@@ -15,7 +15,7 @@ takes the comparator's outputs and drives its clock from above
   (`:dac_comparator_<pdk>_parameters`), so that the cells placed are the ones
   that the blocks' own tests check. `:dac_comparator_<pdk>_children` tests that
   the schematic places them so.
-- `dac_comparator.star`: the schematic, a script
+- `dac_comparator.schi.star`: the schematic, a script
   ([schematic_scripts.md](../../docs/schematic_scripts.md)), which places the
   array twice and reads its bottom plates, for its own ports, from the array's
   ports (`child("dac").ports`) but `top` and `vss`, in their order. It declares

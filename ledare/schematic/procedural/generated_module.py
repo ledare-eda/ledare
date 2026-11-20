@@ -1,5 +1,5 @@
 """Writes the Python module of a schematic file's generator, a script's,
-`<name>.star`, or a drawn schematic's, `<name>.schi`, for the Python that
+`<name>.schi.star`, or a drawn schematic's, `<name>.schi`, for the Python that
 imports one: the layout, bench and tests of each block that names the file
 (proposals/done/procedural_schematics.md, "The generated module";
 proposals/done/schematic_format.md, "The build").
@@ -14,7 +14,7 @@ needs no path of a block's, and finds nothing by a place of its own.
 
 Usage (see `generated_module` in script.bzl):
 
-    generated_module --script=<cdac.star> --name=<blocks/cdac/cdac.star>
+    generated_module --script=<cdac.schi.star> --name=<blocks/cdac/cdac.schi.star>
         --descriptors=<name_parameters_descriptors.binpb>
         --message=<the parameters message's full name>
         [--child=<field>=<module:function> ...]
@@ -45,7 +45,7 @@ _NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]*\Z")
 # `SCHEMATIC_KINDS`).
 _KINDS = {
     ".schi": ("a drawn schematic", "file"),
-    ".star": ("a script", "script"),
+    ".schi.star": ("a script", "script"),
 }
 
 
@@ -107,14 +107,17 @@ def module_text(
     runfiles of its front end's program, `host`, and the finish's,
     `finish`."""
     path = PurePosixPath(script)
-    stem = path.name.removesuffix(path.suffix)
-    if path.suffix not in _KINDS or not _NAME.match(stem):
+    # The kind by the whole of its extension: Path.suffix sees `.star`
+    # alone of `cdac.schi.star`.
+    extension = next((e for e in _KINDS if path.name.endswith(e)), "")
+    stem = path.name.removesuffix(extension)
+    if not extension or not _NAME.match(stem):
         raise ModuleError(
             f"{script} is no schematic file whose name names a module: "
-            "<name>.star or <name>.schi, the name a letter, then letters, "
+            "<name>.schi.star or <name>.schi, the name a letter, then letters, "
             "digits and _"
         )
-    what, edited = _KINDS[path.suffix]
+    what, edited = _KINDS[extension]
     parameters_module, parameters_class = parameters
     # The name names the module and the generator in it, which a keyword
     # can't, and which would hide what the module imports. A soft keyword,
@@ -129,7 +132,7 @@ def module_text(
             f"{script} is no schematic file whose name names a module: {stem} "
             "is a name that the module imports, which the generator would hide"
         )
-    module = str(path.with_suffix("")).replace("/", ".")
+    module = str(path.parent / stem).replace("/", ".")
     docstring = textwrap.fill(
         f'"""The schematic {script}, {what}, as a generator, for the Python '
         "that imports one: the layout, bench and tests of each block that "

@@ -5,7 +5,7 @@
 //! rendered at its place, or at none; or the words of its caller's error.
 //! A fixture's outcome is written once for the PDKs on which it is the same.
 //!
-//! A fixture is a script, `<case>.star`, which the host declares, with
+//! A fixture is a script, `<case>.schi.star`, which the host declares, with
 //! procedural_test.proto's parameters, fixtures/parameters.txtpb, and the
 //! host's children `left` and `right` (fixtures/children/); or
 //! declarations written by hand, `<case>.txtpb`, which protoc encodes,
@@ -230,7 +230,7 @@ fn main() -> ExitCode {
             None => (fixture.as_str(), None),
         };
         let name = file_name(path);
-        let (case, declarations, text) = if let Some(stem) = name.strip_suffix(".star") {
+        let (case, declarations, text) = if let Some(stem) = name.strip_suffix(".schi.star") {
             let text = String::from_utf8(read(path)).expect("a fixture in UTF-8");
             let inputs = Inputs::new(name, text.clone(), parameters(), &hosts)
                 .unwrap_or_else(|error| panic!("{name}'s inputs: {error}"));
@@ -241,9 +241,11 @@ fn main() -> ExitCode {
                     .collect();
                 panic!("the host refuses {name}, which it is to declare:\n{rendered}")
             });
-            (format!("{stem}.star"), declarations, text)
+            (format!("{stem}.schi.star"), declarations, text)
         } else {
-            let stem = name.strip_suffix(".binpb").expect("a .star or a .binpb");
+            let stem = name
+                .strip_suffix(".binpb")
+                .expect("a .schi.star or a .binpb");
             let declarations =
                 Declarations::decode_from_slice(&read(path)).expect("a fixture's declarations");
             let text = script.map_or_else(String::new, |script| {

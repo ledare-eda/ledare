@@ -7,7 +7,7 @@
 # its caller's error.
 
 module: "child_uncanonical"
-script: "child_uncanonical.star"
+script: "child_uncanonical.schi.star"
 ports { port { name: "a" direction: INOUT role: SIGNAL } }
 parts {
   name: "XK"

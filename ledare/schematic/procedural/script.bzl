@@ -1,7 +1,7 @@
-"""The build of a block whose schematic is a file: a script, `<block>.star`,
-or a drawn schematic, `<block>.schi`.
+"""The build of a block whose schematic is a file: a script,
+`<block>.schi.star`, or a drawn schematic, `<block>.schi`.
 
-`ledare_block(schematic = "<block>.star", parameters_type = ...)`, or
+`ledare_block(schematic = "<block>.schi.star", parameters_type = ...)`, or
 `"<block>.schi"`, states it (ledare/ledare.bzl), the file's kind told by its
 extension (`SCHEMATIC_KINDS`). This file holds what is the file's own: the
 checks of the attributes that its BUILD file fails to load with
@@ -33,7 +33,7 @@ SCHEMATIC_KINDS = {
         mnemonic = "LedareSchiDeclarations",
         progress_message = "Reading the drawn schematic of %{label}",
     ),
-    ".star": struct(
+    ".schi.star": struct(
         noun = "script",
         what = "a script",
         front_end = "//ledare/schematic/procedural:script_declarations",
@@ -52,12 +52,35 @@ def schematic_kind(schematic):
       schematic: The file's name.
 
     Returns:
-      Its extension that `SCHEMATIC_KINDS` knows, `.star` or `.schi`, or
-      None.
+      Its extension that `SCHEMATIC_KINDS` knows, `.schi.star` or `.schi`,
+      or None.
     """
     for extension in SCHEMATIC_KINDS:
         if schematic.endswith(extension):
             return extension
+    return None
+
+def _misnamed(name, schematic):
+    """Why a Starlark file's name of no kind of ours is no schematic.
+
+    A script names its dialect, so that a reader, an editor or an agent
+    knows which host runs it (decisions/schematics.md, "A schematic in code
+    is a script, ..."): a bare `.star` says none, and `.stk.star` a
+    procedural layout's.
+
+    Args:
+      name: The block's name.
+      schematic: Its `schematic`, a file's name of no kind of
+        `SCHEMATIC_KINDS`.
+
+    Returns:
+      The problem, a sentence that names the attribute, or None for a name
+      of no Starlark file.
+    """
+    if schematic.endswith(".stk.star"):
+        return "schematic: %s's schematic is %r, a procedural layout by its name, `.stk.star`, which is a block's `layout`; a schematic script is `<name>.schi.star`, as `schematic = \"%s.schi.star\"`" % (name, schematic, name)
+    if schematic.endswith(".star"):
+        return "schematic: %s's schematic is %r, but a script names its dialect, so that a reader knows which host runs it: a schematic script is `<name>.schi.star`, as `schematic = \"%s\"`" % (name, schematic, schematic.removesuffix(".star") + ".schi.star")
     return None
 
 def schematic_stem(schematic):
@@ -130,7 +153,7 @@ def schematic_problems(name, generator, schematic, parameters_type, srcs, layout
 
     A block's schematic is a file in its package with its parameters
     message's full name, `parameters_type`: a drawn schematic,
-    `schematic = "<name>.schi"`, or a script, `schematic = "<name>.star"`;
+    `schematic = "<name>.schi"`, or a script, `schematic = "<name>.schi.star"`;
     or Python's, `generator = "<module>:<function>"`, whose decorator names
     its class; never both. The build writes the Python module of a file's
     generator, `<name>.py`, in the package, which holds the generator as
@@ -151,7 +174,7 @@ def schematic_problems(name, generator, schematic, parameters_type, srcs, layout
       attributes are well formed.
     """
     if bool(generator) == bool(schematic):
-        return ["generator and schematic: %s names %s; its schematic is a file, a drawn schematic, `schematic = \"%s.schi\"`, or a script, `schematic = \"%s.star\"`; or Python's, `generator = \"%s:%s\"`" % (
+        return ["generator and schematic: %s names %s; its schematic is a file, a drawn schematic, `schematic = \"%s.schi\"`, or a script, `schematic = \"%s.schi.star\"`; or Python's, `generator = \"%s:%s\"`" % (
             name,
             "both" if generator else "neither",
             name,
@@ -163,8 +186,11 @@ def schematic_problems(name, generator, schematic, parameters_type, srcs, layout
         if parameters_type:
             return ["parameters_type: %s's schematic is Python's, `generator = %r`, whose decorator names its parameters' class; parameters_type is a schematic file's alone" % (name, generator)]
         return []
+    misnamed = _misnamed(name, schematic) if type(schematic) == "string" and not schematic_kind(schematic) and ":" not in schematic and "/" not in schematic else None
+    if misnamed:
+        return [misnamed]
     if type(schematic) != "string" or not schematic_kind(schematic) or ":" in schematic or "/" in schematic:
-        return ["schematic: %s's schematic is %r, but a schematic of a file is a drawn schematic, `<name>.schi`, or a script, `<name>.star`, in the block's package, as `schematic = \"%s.schi\"`" % (name, schematic, name)]
+        return ["schematic: %s's schematic is %r, but a schematic of a file is a drawn schematic, `<name>.schi`, or a script, `<name>.schi.star`, in the block's package, as `schematic = \"%s.schi\"`" % (name, schematic, name)]
     problems = []
     extension = schematic_kind(schematic)
     kind = SCHEMATIC_KINDS[extension]
@@ -287,7 +313,7 @@ def script_circuit_actions(ctx, info, pdk, parameters, pdk_descriptor, front_end
       The File of the declarations.
     """
     script = info.script
-    extension = "." + script.file.extension
+    extension = schematic_kind(script.file.basename)
     kind = SCHEMATIC_KINDS[extension]
     declarations = ctx.actions.declare_file(ctx.label.name.removesuffix("_schematic_circuit") + "_declarations.binpb")
     children = []
@@ -338,7 +364,7 @@ def _rlocationpath(ctx, file):
 
 def _generated_module_impl(ctx):
     script = ctx.file.script
-    out = ctx.actions.declare_file(script.basename.removesuffix("." + script.extension) + ".py")
+    out = ctx.actions.declare_file(schematic_stem(script.basename) + ".py")
     args = ctx.actions.args()
     args.add("--script=" + script.path)
     args.add("--name=" + script.short_path)

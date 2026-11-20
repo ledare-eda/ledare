@@ -5,7 +5,7 @@
 # its caller's error, where the Python finish rendered it at its place.
 
 module: "intent_of_no_word"
-script: "intent_of_no_word.star"
+script: "intent_of_no_word.schi.star"
 ports { port { name: "a" direction: INOUT role: SIGNAL } }
 ports { port { name: "b" direction: INOUT role: SIGNAL } }
 parts {

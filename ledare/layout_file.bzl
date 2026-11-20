@@ -1,0 +1,35 @@
+"""The check of a block's `layout`: its stick diagram, `<name>.stk`, or its
+procedural layout, `<name>.stk.star`, a file of its package, told apart by
+the extension (decisions/blocks.md, "A block's layout is its stick diagram,
+its procedural layout or Python, one of them: ..."). A script names its
+dialect, so that a reader, an editor or an agent knows which host runs it
+(decisions/authored_routing.md, "A layout in code is a procedural layout:
+..."): a bare `.star` says none, and a `.schi.star` is a schematic script,
+which is a block's `schematic`. `ledare_block` fails with the problem when
+its BUILD file loads (ledare/ledare.bzl), and layout_file_bzl_test.bzl
+calls it, as a BUILD file that fails to load can't be a test's target.
+"""
+
+visibility(["//ledare/..."])
+
+def layout_problem(name, layout):
+    """What is wrong with a block's `layout`.
+
+    Args:
+      name: The block's name.
+      layout: Its `layout`, or None.
+
+    Returns:
+      The problem, a sentence that names the attribute, or None where the
+      layout is a `.stk` or a `.stk.star` file of the package, or none.
+    """
+    if not layout:
+        return None
+    in_package = type(layout) == "string" and ":" not in layout and "/" not in layout
+    if in_package and layout.endswith(".schi.star"):
+        return "layout: %s's layout is %r, a schematic script by its name, `.schi.star`, which is a block's `schematic`; its procedural layout is `<name>.stk.star`, as `layout = \"%s.stk.star\"`" % (name, layout, name)
+    if in_package and layout.endswith(".star") and not layout.endswith(".stk.star"):
+        return "layout: %s's layout is %r, but a script names its dialect, so that a reader knows which host runs it: a procedural layout is `<name>.stk.star`, as `layout = \"%s\"`" % (name, layout, layout.removesuffix(".star") + ".stk.star")
+    if not in_package or not (layout.endswith(".stk") or layout.endswith(".stk.star")):
+        return "layout: %s's layout is its stick diagram, a `.stk` file in its package, as `layout = \"%s.stk\"`, or its procedural layout, a `.stk.star` file in its package, as `layout = \"%s.stk.star\"`, not %r; a layout generator of Python's is `layout_py`" % (name, name, name, layout)
+    return None

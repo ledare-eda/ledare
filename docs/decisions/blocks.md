@@ -21,16 +21,16 @@ target patterns. *Rejected:* framework algorithms in an example block package,
 or a reusable tool that assumes all blocks live under `blocks`.
 
 **A block is its schematic, bench and spec, and its layout once drawn.** Its
-schematic is a file, a drawing, `<block>.schi`, or a script, `<block>.star`,
-whose `<block>.py` the build writes ("A block's schematic is a file or Python's,
-never both, ..."); its bench and spec are `<block>.bench` and `<spec>.spec`,
-data (specs.md, "A bench file is `<block>.bench` and a spec file `<spec>.spec`,
-..."), or, until its port, `<block>_bench.py` and `<block>_spec.py`; and its
-layout is `<block>_layout.py`, `<block>.stk`, its stick diagram, or
-`<block>_layout.star`, its procedural layout; with their tests, beside the proto
-of its parameters and requirements and their files (`parameters/`,
-`requirements/`). Ledare accepts a block with only a schematic, a bench and a
-spec (`ledare_block` without `layout_py`, and its variants with
+schematic is a file, a drawing, `<block>.schi`, or a script,
+`<block>.schi.star`, whose `<block>.py` the build writes ("A block's schematic
+is a file or Python's, never both, ..."); its bench and spec are `<block>.bench`
+and `<spec>.spec`, data (specs.md, "A bench file is `<block>.bench` and a spec
+file `<spec>.spec`, ..."), or, until its port, `<block>_bench.py` and
+`<block>_spec.py`; and its layout is `<block>_layout.py`, `<block>.stk`, its
+stick diagram, or `<block>.stk.star`, its procedural layout; with their tests,
+beside the proto of its parameters and requirements and their files
+(`parameters/`, `requirements/`). Ledare accepts a block with only a schematic,
+a bench and a spec (`ledare_block` without `layout_py`, and its variants with
 `has_layout = False`), which is useful work, though not silicon-ready: it has
 the checks before layout, its sweep stops before layout, and its spec bounds its
 power, and its area once it has a layout (specs.md); the blocks in blocks have
@@ -377,7 +377,7 @@ carried the routing, scipy and HiGHS, and an edit of its block's layout code
 reran every planning action of the block).
 
 **A block's layout is its stick diagram, its procedural layout or Python, one of
-them: `layout = "<block>.stk"` or `layout = "<block>_layout.star"`, which the
+them: `layout = "<block>.stk"` or `layout = "<block>.stk.star"`, which the
 framework's build actions draw with no Python of the block's, or `layout_py`
 with `layout_py_srcs`; a diagram or a script draws a leaf block alone, and
 nothing of the block's Python stays beside it (proposals/stick_blocks.md, step
@@ -441,9 +441,9 @@ in other packages, and each variant's files were made in the tool's process from
 its parameters library).
 
 **A block's schematic is a file or Python's, never both:
-`schematic = "<block>.schi"`, a drawn schematic, or `"<block>.star"`, a script,
-with `parameters_type`, or `generator`; a file's circuit is written by two
-actions of its own, and its generator by a module that the build writes, the
+`schematic = "<block>.schi"`, a drawn schematic, or `"<block>.schi.star"`, a
+script, with `parameters_type`, or `generator`; a file's circuit is written by
+two actions of its own, and its generator by a module that the build writes, the
 file's, which two blocks of a package that name the file share
 (proposals/done/procedural_schematics.md, step 4;
 proposals/done/schematic_format.md, "The build").** Every block's is a file
@@ -848,8 +848,8 @@ and measurement types are Python. Layout generators were first written with
 glayout, the only primitive library covering both SKY130 and GF180MCU, which is
 Python; Ledare now draws layouts itself (layout_library.md, "Ledare draws
 layouts itself, and layouts are data"), still in Python. A schematic in code is
-a script, `<block>.star`, Starlark that a Rust host evaluates in a build action
-(schematics.md, "A schematic in code is a script, ..."): it is pure by
+a script, `<block>.schi.star`, Starlark that a Rust host evaluates in a build
+action (schematics.md, "A schematic in code is a script, ..."): it is pure by
 construction, needs neither the numerics, which are the measurement types', nor
 the layout library, and lets Ledare's programs build a block's circuit without
 its Python. A second language gives a block with a script two mental models,
@@ -893,7 +893,7 @@ pool, and much of each bench written twice, proposals/measurements.md, "Why");
 drawn schematics in Python until the format with geometry (thirteen blocks would
 keep their Python until its editor, and all of a `.schi` file but its drawing is
 what that format states too, proposals/done/schematic_format.md, "Not chosen").
-A layout in code is a script too, a procedural layout, `<block>_layout.star`,
+A layout in code is a script too, a procedural layout, `<block>.stk.star`,
 Starlark that a Rust host evaluates in a build action, data in and data out,
 which writes the layout's IR, as a diagram's expansion does, for the drawing
 step to lower (authored_routing.md, "A layout in code is a procedural layout,
@@ -951,15 +951,15 @@ keep their own formats, and so does a block's stick diagram, `<block>.stk`,
 which people and agents read and write and Stick's front end types and checks
 (authored_routing.md, "A stick diagram is a stored text of a block's rows and
 routing, ..."), whose model is the front end's types, not a proto, and so does a
-block's schematic script, `<block>.star`, Starlark that people and agents write
-and its host evaluates (schematics.md, "Scripts"), whose declarations are a
-proto, and so does a block's drawn schematic, `<block>.schi`, in Python's syntax
-with a drawing and formulas, which people and agents read and write and its
-front end types (schematics.md, "Drawn schematics' files"), whose declarations
-are the same proto, and so does a block's procedural layout,
-`<block>_layout.star`, Starlark that people and agents write and its host
-evaluates (authored_routing.md, "Procedural layouts"), whose outputs are protos,
-the rows' declarations and Stick's `Expanded`. The extensions are protobuf's
+block's schematic script, `<block>.schi.star`, Starlark that people and agents
+write and its host evaluates (schematics.md, "Scripts"), whose declarations are
+a proto, and so does a block's drawn schematic, `<block>.schi`, in Python's
+syntax with a drawing and formulas, which people and agents read and write and
+its front end types (schematics.md, "Drawn schematics' files"), whose
+declarations are the same proto, and so does a block's procedural layout,
+`<block>.stk.star`, Starlark that people and agents write and its host evaluates
+(authored_routing.md, "Procedural layouts"), whose outputs are protos, the rows'
+declarations and Stick's `Expanded`. The extensions are protobuf's
 recommendation: "`.txtpb` is the canonical text format file extension and should
 be preferred to the alternatives", for its brevity and its consistency with the
 wire format's `.binpb`
@@ -1665,7 +1665,7 @@ layout must meet rather than choose).
 `double_tail_procedural`, the example of routes that depend on the parameters,
 and Ledare's tests check those routes beyond its sizes (proposals/
 procedural_layouts.md, step 6b).** Its layout is a script,
-`double_tail_procedural_layout.star`, which the framework's actions draw with no
+`double_tail_procedural.stk.star`, which the framework's actions draw with no
 Python of the block's (authored_routing.md, "Procedural layouts"): the
 construction that the double tail's pictures were drawn from, on the pictures'
 rows, which it declares as `place_double_tail` does, with routes that it chooses
@@ -3031,8 +3031,8 @@ with the same shortfalls of the matching check and the same electromigration
 ratios, every connection two cuts, and passes DRC, LVS and the unchanged spec
 after layout on both PDKs; its MR gives the tables. The pictures, with their
 layout module and `picture_explain`, are gone.
-`voltage_divider_procedural_layout.star` places the units in the pictures' row
-of resistors (`place_rows`, as `place_divider` does), joins them on the row's
+`voltage_divider_procedural.stk.star` places the units in the pictures' row of
+resistors (`place_rows`, as `place_divider` does), joins them on the row's
 terminals (`chain.R0.a`, `chain.rail`), and writes the routing IR, which the
 framework's drawing step lowers on the row's pins and objects, with no Python of
 the block's (proposals/procedural_layouts.md, step 5b); it draws a chain of any

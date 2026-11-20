@@ -13,7 +13,7 @@ use circuit_rust_proto::ledare::Package;
 use crate::{Inputs, declare, describe};
 
 /// The name that the tests' scripts are given.
-pub(crate) const NAME: &str = "test.star";
+pub(crate) const NAME: &str = "test.schi.star";
 
 /// The bytes of the runfile that the environment variable `variable` names.
 fn runfile(variable: &str) -> Vec<u8> {

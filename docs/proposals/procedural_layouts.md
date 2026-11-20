@@ -14,9 +14,9 @@ text's writer; and the host, the crate `procedural_layout` and its program
 and `place_rows` ([As built (3b)](#as-built-3b)), and the routing's words,
 `image`, the orders, the statements and their checks, the checks after the run
 and the provenance with its callers ([As built (3c)](#as-built-3c)); a block's
-layout a script in the build, `ledare_block(layout = "<block>_layout.star")`,
-drawn by the host's action and the drawing step's script mode, `ScriptLayout`
-and the reference `script:`, the fixture block
+layout a script in the build, `ledare_block(layout = "<block>.stk.star")`, drawn
+by the host's action and the drawing step's script mode, `ScriptLayout` and the
+reference `script:`, the fixture block
 `//ledare/tests/script_layout_test:drawn`, the decisions' section "Procedural
 layouts" and the guide, docs/procedural_layouts.md
 ([As built (4)](#as-built-4)); the voltage divider's authored construction on a
@@ -26,25 +26,29 @@ block of its own, `voltage_divider_procedural`, drawn from the script
 authored construction prepared for its port, its orders from the top down and
 its outputs' gates a bundle of each net's (6a), and its port, the block
 `double_tail_procedural`, whose layout is the script
-`double_tail_procedural_layout.star`, its cells the variant's byte for byte, the
+`double_tail_procedural.stk.star`, its cells the variant's byte for byte, the
 `routing` parameter gone ([As built (6b)](#as-built-6b)); and Ledare's tests off
 `Design` ([Ledare's tests](#ledares-tests), As built (7)); and `Design` deleted,
 what the pictures' expansion uses of it their package's private builder,
 `pictures/_design.py`, and the ports' Python and parity tests gone
-([As built (8)](#as-built-8)). The user settled every question that the proposal
-left open on 2026-11-19, as [The user's decisions](#the-users-decisions)
-records, each with its reason.
+([As built (8)](#as-built-8)). What a layout draws directly stays Python's; the
+user's direction is that passives and composition go into the IR, through
+Stick's leaf rows and a hierarchy discussed elsewhere, with a block's layout as
+a `.gds` file a possible last resort, none of which this proposal designs. The
+user settled every question that the proposal left open on 2026-11-19, as
+[The user's decisions](#the-users-decisions) records, each with its reason.
 
 ## Why
 
-- **A block's layout has three levels, each an escape hatch for the one above
-  it.** A stick diagram states a leaf block's rows and routing as data, which
-  [stick_blocks.md](stick_blocks.md) moves every block that draws a picture
-  onto. A procedural layout builds the layout IR, the rows' declarations, the
-  routing graph and the layout's statements, by a program, which the lowering
-  then sizes and places: what a diagram can't state, as routes that a size
-  chooses between. Raw geometry, children placed, passives drawn and shapes
-  drawn directly, is the third. This proposal is the second level.
+- **A leaf block's layout has two levels over one IR, the second an escape hatch
+  for the first.** A stick diagram states a leaf block's rows and routing as
+  data, which [stick_blocks.md](stick_blocks.md) moves every block that draws a
+  picture onto. A procedural layout builds the layout IR, the rows'
+  declarations, the routing graph and the layout's statements, by a program,
+  which the lowering then sizes and places: what a diagram can't state, as
+  routes that a size chooses between. This proposal is the second level.
+  Children placed, passives drawn and shapes drawn directly, which neither
+  states, are Python's direct drawing on `Layout` (`layout_py`).
 - **The second level is Python today,** "authored routing": `Design` and its
   helpers in `ledare/layout/routing/` (authoring.py alone is 1,052 lines), which
   two blocks' layouts call, the double tail's (`double_tail_authored_layout.py`,
@@ -76,19 +80,18 @@ records, each with its reason.
   feature that some block may need: Stick is to say about 95 % of blocks, and
   not to grow without bound to say the rest. Some layouts have no chance of
   being said in Stick, as some schematics can only be procedural. And the level
-  belongs to an account of the system that its reader needs: Stick, procedural
-  layouts and, later, raw geometry are three levels over one IR and one
-  lowering.
+  belongs to an account of the system that its reader needs: Stick and
+  procedural layouts are two levels over one IR and one lowering.
 
 ## The aim
 
 A block whose layout needs a program writes it as a Starlark file,
-`<block>_layout.star`, which a Rust host evaluates in a build action, data in
-and data out, with no Python of the block's: the script declares its rows,
-places them once, reads the placed rows and the PDK's rules, and states its
-routing as the IR, which the framework's drawing step lowers, as it lowers a
-stick diagram's. Where the script and a stick diagram say the same thing they
-use the same words and write the same IR. `Design` goes.
+`<block>.stk.star`, which a Rust host evaluates in a build action, data in and
+data out, with no Python of the block's: the script declares its rows, places
+them once, reads the placed rows and the PDK's rules, and states its routing as
+the IR, which the framework's drawing step lowers, as it lowers a stick
+diagram's. Where the script and a stick diagram say the same thing they use the
+same words and write the same IR. `Design` goes.
 
 ## Scope
 
@@ -100,20 +103,21 @@ use the same words and write the same IR. `Design` goes.
   then runs without Python too. And `Layout.state`'s check of a statement
   against the layout in Rust, so that the host refuses at a statement's call
   what the drawing would.
-- **The build:** `ledare_block(layout = "<block>_layout.star")` and its action,
+- **The build:** `ledare_block(layout = "<block>.stk.star")` and its action,
   ahead of the drawing step that Stick's chain already has.
 - **The two ports,** each a block of its own (stick_blocks.md, Decided, 8).
 - **`Design` gone:** Ledare's tests off it, then the authoring Python deleted.
 - **The rename** of "authored routing" to "procedural layout", and the decisions
   and guides.
 
-Out of scope: raw geometry, the third level: children, passives drawn directly
-(`Layout.resistors`, `Layout.capacitor`), and shapes drawn directly, which
-sign-off handles today only as the lowering draws them; it comes later, under a
-name of its own. The drawing step's Python (`Layout`, routing/lowered.py,
-`finish`), which a script's block shares with a diagram's and which stays Python
-here. Frames side by side, which neither port places: a script places one frame
-until a script needs more. What a view shows of a script.
+Out of scope: what a layout draws directly, children placed (`Layout.instance`,
+`connect`), passives drawn (`Layout.resistors`, `Layout.capacitor`) and shapes
+drawn directly (`leave_open`), which stay Python's direct drawing (`layout_py`),
+with no Starlark successor planned. The drawing step's Python (`Layout`,
+routing/lowered.py, `finish`), which a script's block shares with a diagram's
+and which stays Python here. Frames side by side, which neither port places: a
+script places one frame until a script needs more. What a view shows of a
+script.
 
 ## The format
 
@@ -122,7 +126,7 @@ them, and state the routing on them, as a schematic script declares its module.
 The voltage divider's, its units on one row of resistors:
 
 ```python
-# blocks/voltage_divider/voltage_divider_procedural_layout.star
+# blocks/voltage_divider/voltage_divider_procedural.stk.star
 """The voltage divider's procedural layout: its unit resistors in one row of
 resistors, `chain`, in the order of the chain, each turned over or not so
 that it meets the next at the end they share, where a straight wire joins
@@ -543,7 +547,7 @@ IR item that they write is graph.proto's, as `Design` writes it today:
 the bottom up in the Python (`"bottom_to_top"`) run from the top down here
 (`above`, its items reversed), which step 6a makes of the Python first
 ([The ports in detail](#the-ports-in-detail)). The double tail's procedural
-layout, `blocks/double_tail/double_tail_procedural_layout.star`, the block
+layout, `blocks/double_tail/double_tail_procedural.stk.star`, the block
 `double_tail_procedural`'s since step 6b, has these excerpts as they stand here,
 and the rest of the construction between them, which its parity test held to the
 Python's graph, byte for byte, at the block's sizes on each PDK with the dummy
@@ -623,7 +627,7 @@ holds a value. Then:
   writes a variant's rows' declarations as Python's API writes them, ..."). The
   host makes each declaration by the rows' crate's own parsers and checks, as
   Stick's expansion does, with its source, the script's file and the line of its
-  word's call (`double_tail_procedural_layout.star:12`), places the rows by
+  word's call (`double_tail_procedural.stk.star:12`), places the rows by
   `rows::messages::place` on the request that it derives
   ([The placement](#the-placement)), checks their pairs against the schematic's,
   and gives the placed rows.
@@ -1010,7 +1014,7 @@ whose start costs more than the placement.
 
 ## The build
 
-- **`ledare_block(layout = "<block>_layout.star")`,** the attribute that names a
+- **`ledare_block(layout = "<block>.stk.star")`,** the attribute that names a
   diagram today, told apart by its extension, as a later format of schematic is
   `schematic`'s. A script, as a diagram, draws a leaf block: the macro fails at
   analysis beside `layout_py` or `children`, saying why. stick_blocks.md's
@@ -1077,12 +1081,12 @@ host's outputs, as `name_<pdk>_stick` shows Stick's steps'.
   of no neighbours.
 - **The lowering's conflicts,** in the drawing step, each name of the script's
   in a conflict followed by its place,
-  `fn_input.collect.via2 (double_tail_procedural_layout.star:28:17)`, and after
-  the notes each place's line, what it is, and its callers, as `located` does
-  for a diagram (decisions/authored_routing.md, "What fails in a diagram is
-  reported at the diagram's places, ..."). The lowering's other failures,
-  unproven, unanchored or at a work limit, keep its own words, as for a diagram,
-  and `finish`'s are of nets and shapes.
+  `fn_input.collect.via2 (double_tail_procedural.stk.star:28:17)`, and after the
+  notes each place's line, what it is, and its callers, as `located` does for a
+  diagram (decisions/authored_routing.md, "What fails in a diagram is reported
+  at the diagram's places, ..."). The lowering's other failures, unproven,
+  unanchored or at a work limit, keep its own words, as for a diagram, and
+  `finish`'s are of nets and shapes.
 - **A difference between the host's rows and the drawing step's,** which share
   one implementation after step 2, is a fault of Ledare's, and the drawing step
   says so: "the rows that the host placed differ from those placed again".
@@ -1187,10 +1191,17 @@ host's outputs, as `name_<pdk>_stick` shows Stick's steps'.
     double tail's host run in a test's process against its actions' outputs,
     stays, in the block's layout test ([As built (8)](#as-built-8)).
 
-09. **The rename:** "authored routing" becomes "procedural layout" where it
-    names this kind, and the files that it names ([The rename](#the-rename)).
-    Done when `//tools/lint:markdown_links` and `//...` pass, and no doc names
-    `Design` or `docs/routing.md`.
+09. **The scripts' extensions, then the rename,** two MRs, so that the rename of
+    the routing's decisions waits for the Stick thread's MRs that edit them. 9a:
+    each script's name says its dialect, a schematic script `<block>.schi.star`
+    and a procedural layout `<block>.stk.star`, the blocks', the fixture blocks'
+    and the hosts' fixtures renamed, and the build refusing a bare `.star` (the
+    user's decision 17; [As built (9a)](#as-built-9a)). Done when every circuit,
+    cell and the lowering's program are the same bytes, and `//...` passes. 9b:
+    "authored routing" becomes "procedural layout" where it names this kind, and
+    the files that it names ([The rename](#the-rename)). Done when
+    `//tools/lint:markdown_links` and `//...` pass, and no doc names `Design` or
+    `docs/routing.md`.
 
 10. **The decisions and guides left:** concepts.md's "Layout", decisions.md's
     entries, writing_a_block.md's "Layout generator", layout.md, and each entry
@@ -1384,7 +1395,7 @@ writes them, with each name's place in the script's text, which the fixtures'
 golden holds; and the program:
 
 ```text
-script_layout --script=<layout.star> --name=<the path that places name>
+script_layout --script=<layout.stk.star> --name=<the path that places name>
     --descriptors=<descriptor set> --parameters-text=<parameters.txtpb>
     --parameters=<parameters.binpb> --circuit=<schematic_circuit.binpb>
     --pdk-descriptor=<pdk descriptor.binpb>
@@ -1444,17 +1455,17 @@ steps with its loops.
 
 ### The fixtures
 
-As the schematic host's: `fixtures/*.star`, each named for its case, left out of
-`//:format` by `.gitattributes`; a parameters message of the fixtures' own with
-a field of each kind that the words read, its single cuts and matched devices'
-least enclosures among them; a circuit of a few rows' transistors with a matched
-pair and of a row's resistors, written by hand, and each PDK's descriptor; and
-`fixtures_golden.txt`, each fixture's `describe` or its errors. The cases: every
-word with its keywords and defaults, `cuts` on each word that takes it and an
-image's copy of a via with it, `image` of each kind with its copies' names and
-order, an image of an image, every check, the placement's refusals, a passive
-row's among them at its line (a row of resistors of two sizes), a statement that
-passes alone and fails against the circuit
+As the schematic host's: `fixtures/*.stk.star`, each named for its case, left
+out of `//:format` by `.gitattributes`; a parameters message of the fixtures'
+own with a field of each kind that the words read, its single cuts and matched
+devices' least enclosures among them; a circuit of a few rows' transistors with
+a matched pair and of a row's resistors, written by hand, and each PDK's
+descriptor; and `fixtures_golden.txt`, each fixture's `describe` or its errors.
+The cases: every word with its keywords and defaults, `cuts` on each word that
+takes it and an image's copy of a via with it, `image` of each kind with its
+copies' names and order, an image of an image, every check, the placement's
+refusals, a passive row's among them at its line (a row of resistors of two
+sizes), a statement that passes alone and fails against the circuit
 (`spacing(["typo"], ["vss"], times = 2)`), the rows (`least_spaces` of `"poly"`
 after `place_rows`) or another statement (a net shielded twice; a net's
 relaxation without its image's, failing after the run), a parameters' statement
@@ -1612,10 +1623,10 @@ outputs hold no reading but the rows' declarations.
 
 ## Step 4 in detail
 
-- **`ledare_block`** takes `layout = "<name>.star"`; `_block` fails at analysis
-  where it names `layout_py` or `children` too, or is no `.star` or `.stk` file
-  of the package. A `ledare_variant` of the block draws with its block's script
-  at its own parameters.
+- **`ledare_block`** takes `layout = "<name>.stk.star"`; `_block` fails at
+  analysis where it names `layout_py` or `children` too, or is no `.stk.star` or
+  `.stk` file of the package. A `ledare_variant` of the block draws with its
+  block's script at its own parameters.
 - **`block_layout`** makes `_script_actions` where `info.layout_script` is set,
   as it makes `_stick_actions` for a diagram, and the drawing step's action with
   `--script=` in place of `--diagram=`; stick_layout.py's `draw` takes either,
@@ -1673,8 +1684,8 @@ outputs hold no reading but the rows' declarations.
   parameters besides, and refuses no single cuts; `drawn_on` holds the rows to
   the host's and draws by diagram.py's `draw`. diagram.py gains only what words
   and places read: `Diagram.script`, whose `kind` and `writer` word the errors,
-  "its procedural layout, drawn_layout.star", "Where the script writes them",
-  and `Place.callers`, which `shown` renders after a place, `called here`.
+  "its procedural layout, drawn.stk.star", "Where the script writes them", and
+  `Place.callers`, which `shown` renders after a place, `called here`.
 - **`name_<pdk>_layout_script` holds the host's outputs and their text as the
   host writes it, `describe` of them all**
   (`<block>_<pdk>_layout_script_outputs.txt`), the program's `--text` of step 3,
@@ -1716,11 +1727,11 @@ outputs hold no reading but the rows' declarations.
 - **5a, in Python.** `route_authored` places the units with
   `layout.place_rows(resistors(" ".join(names), name="chain", flipped=...))`, as
   `place_divider` places them for the pictures, in place of `Layout.resistors`,
-  whose drawing is level 3's, a passive drawn directly (stick_blocks.md,
-  Decided, 7, which keeps passives on `layout_py`; its step 1 left these
-  variants out of its comparison for it). Its pins' sources become the rows'
-  names, `chain.R0.a` and `chain.rail`; `lower` takes `native.pins` and
-  `objects_of(native)`. It is a drawing change of its own: the row stands
+  whose drawing is Python's direct drawing, a passive drawn directly
+  (stick_blocks.md, Decided, 7, which keeps passives on `layout_py`; its step 1
+  left these variants out of its comparison for it). Its pins' sources become
+  the rows' names, `chain.R0.a` and `chain.rail`; `lower` takes `native.pins`
+  and `objects_of(native)`. It is a drawing change of its own: the row stands
   centred on the axis, where `Layout.resistors` drew at the origin, the native
   rows' records and objects come with it, and its terminals are the row's, which
   hold a via's pad either way (decisions/authored_routing.md, "A row of
@@ -1735,10 +1746,10 @@ outputs hold no reading but the rows' declarations.
   order.
 - **5b, the port.** `voltage_divider_procedural`, a block of its own over the
   divider's schematic, spec and parameters' message, its schematic the divider's
-  file, `voltage_divider.star`, whose generated module the two blocks share, as
-  the low-offset OTA names the OTA's `ota.schi`, and its variant
+  file, `voltage_divider.schi.star`, whose generated module the two blocks
+  share, as the low-offset OTA names the OTA's `ota.schi`, and its variant
   `voltage_divider_units2_2_procedural`; their layout is
-  `voltage_divider_procedural_layout.star`; `routing` goes from the parameters'
+  `voltage_divider_procedural.stk.star`; `routing` goes from the parameters'
   message, with `draw_authored`. `voltage_divider_authored_layout.py` moves to
   the block's test code (`testonly`), where its parity test holds the script's
   graph to it until step 8. Where stick_blocks.md's port of the divider came
@@ -1793,7 +1804,7 @@ As built (5b):
   positions, every field but the nodes the same, which may move a tie of the
   solve; its MR says whether a golden moved, and why, before the port.
 - **6b, the port.** `double_tail_procedural`, a block of its own whose layout is
-  `double_tail_procedural_layout.star`, with the double tail's generator, as the
+  `double_tail_procedural.stk.star`, with the double tail's generator, as the
   low-offset OTA has the OTA's; `routing` goes, with `draw_authored`. The Python
   moves to the block's test code, where the parity test holds the script's graph
   to it until step 8. As for the divider, a split that stick_blocks.md's port
@@ -1896,15 +1907,15 @@ byte. The two tests take the names of the new block at 6b.
   failures name the script's places:** the 12 conflicts in the same words, each
   thing's name followed by its place and the script's lines after them; the 4
   rows' errors in the same words at the row's word,
-  `double_tail_procedural_layout.star`, where the Python's named
+  `double_tail_procedural.stk.star`, where the Python's named
   `double_tail_layout.py`; and the 4 of the precharge's clk gates, which the
   Python refused as "clk_precharge: expected one contact", refused by the
   script's `fail` in its words, with the count that the rows place ("... but the
   rows place 2"). golden.py's `failed` keeps a script's row's source,
-  `x_layout.star:35`, which has no column, without its line, as it keeps a place
-  of a line and a column, so that a comment above the rows changes no golden;
-  every layout action, whose program it is, reran once, drawing the same, and no
-  other golden changed.
+  `x.stk.star:35`, which has no column, without its line, as it keeps a place of
+  a line and a column, so that a comment above the rows changes no golden; every
+  layout action, whose program it is, reran once, drawing the same, and no other
+  golden changed.
 - **The inspection's `--layout=procedural`** draws the block's script through
   `ScriptLayout.drawn`, at the block's parameters, given the script, the
   descriptor set and the host by its BUILD.
@@ -2031,6 +2042,32 @@ the pictures.
   for this step name a script's words. The rest of routing.md's account of
   `Design`, and the name "authored routing", are step 9's.
 
+### As built (9a)
+
+- **The names:** the five blocks' schematic scripts, `cdac.schi.star` and the
+  others, the two procedural layouts, `double_tail_procedural.stk.star` and
+  `voltage_divider_procedural.stk.star`, the fixture blocks' scripts
+  (`ledare/tests/`; `drawn_layout.star` became `drawn.stk.star`, its block's
+  name), and the hosts' fixtures, `fixtures/*.schi.star` and
+  `fixtures/*.stk.star`, and Stick's comparisons' scripts, moved with `git mv`.
+  The tests' own names of a script that no file holds follow their host,
+  `test.schi.star` and `test.stk.star`, but for the shared host's,
+  `procedural_host`'s, which runs either dialect and keeps `test.star`.
+- **The build:** script.bzl's kinds are `.schi` and `.schi.star`, and
+  `ledare_block`'s `layout` takes `.stk` or `.stk.star`; each refuses a bare
+  `.star`, saying that a script names its dialect, and the other dialect's
+  extension, saying which attribute takes it.
+- **The names that a file's name gives:** the module's, which the schematic host
+  takes of the file's name without `.schi.star` (host.rs), the generated
+  module's file and its module, `blocks.cdac.cdac` (script.bzl,
+  generated_module.py; `Path.suffix` sees `.star` alone), so every circuit, net
+  image and cell is the same bytes, as `cmp` of the five blocks' circuits and
+  the two procedural blocks' layouts before and after held, and the lowering's
+  program too, whose sources the MR doesn't touch. What names the file changed
+  with it alone: the rows' sources in the host's declarations, the generated
+  modules' docstrings, the hosts' fixtures' goldens, and the double tail's size
+  variants' golden, whose failures' words name the script.
+
 ## The rename
 
 - **What it names.** "Authored routing" names two things today: the principle,
@@ -2120,9 +2157,9 @@ the pictures.
   goes only at that step (the user's decision 10).
 - **A block's schematic shared.** The split blocks name their sibling's
   schematic. Settled at 5b: the divider's procedural block names the divider's
-  file, `schematic = "voltage_divider.star"`, as two blocks of one package may
-  (schematic_format.md, "The BUILD"), and the low-offset OTA does, so no check
-  refused it.
+  file, `schematic = "voltage_divider.schi.star"`, as two blocks of one package
+  may (schematic_format.md, "The BUILD"), and the low-offset OTA does, so no
+  check refused it.
 - **The rename's reach,** above.
 
 ## What it changes of the decisions
@@ -2261,7 +2298,7 @@ decisions").
   the row word's span: the rows' refusals of a passive row carry no path today,
   and a source on the declaration serves Python's and Stick's errors too.
 - **The divider kept on `Layout.resistors`,** through a passive word: that is
-  level 3's (the user's decision 11).
+  Python's direct drawing (the user's decision 11).
 - **A message of the script's own** for the IR: the drawing step reads an
   `Expanded`, which holds what a script writes.
 - **The host on Stick's expansion crate,** for its text: it would carry the
@@ -2273,15 +2310,17 @@ decisions").
 
 ## The user's decisions
 
-Of 2026-11-19, but the sixteenth, of 2026-11-20. The first seven set the
-proposal's scope and form before it was written; the eight after them settle the
-questions that it left open, each as it recommended, after the independent
-review of !803; the sixteenth settles what the independent review of !834, step
-2b, found.
+Of 2026-11-19, but the sixteenth and the seventeenth, of 2026-11-20. The first
+seven set the proposal's scope and form before it was written; the eight after
+them settle the questions that it left open, each as it recommended, after the
+independent review of !803; the sixteenth settles what the independent review of
+!834, step 2b, found; the seventeenth names the scripts' files, step 9a.
 
-01. **Level 2 only:** procedural layouts that write the layout IR. Raw geometry,
-    children, passives drawn directly and direct drawing such as `leave_open`,
-    comes later, as sign-off handles today only what the lowering can draw.
+01. **Level 2 only:** procedural layouts that write the layout IR. Children,
+    passives drawn directly and direct drawing such as `leave_open` stay
+    Python's direct drawing (`layout_py`), as sign-off handles today only what
+    the lowering can draw, and no Starlark dialect is planned for them (the
+    user's direction of 2026-11-20).
 02. **One script, one file.** It declares its rows, calls the rows' placement in
     the middle, reads the placed rows, and states its routes; two entry points,
     or two files, were judged heavy-handed. The placement is the Rust library's
@@ -2301,8 +2340,7 @@ review of !803; the sixteenth settles what the independent review of !834, step
 05. **`Design` goes:** the two layouts become scripts, Ledare's tests that use
     it move to scripts or to graphs as textproto, and the authoring Python is
     deleted, not kept as a second copy.
-06. **"Procedural layout"** names this kind, in place of "authored routing"; raw
-    geometry gets a name of its own later.
+06. **"Procedural layout"** names this kind, in place of "authored routing".
 07. **Starlark,** with the schematic scripts' conventions: `p()` read through
     the shared front end's code, errors at their places, the bounds, no `load`,
     no PDK object beyond what the host gives, and Buildifier's formatting.
@@ -2354,3 +2392,10 @@ review of !803; the sixteenth settles what the independent review of !834, step
     statements' classes are used as they are, with no subclassing, and names are
     plain `str`; a statement of another class, or with a str of a subclass of
     `str`, is refused.
+17. **Each script's name says its dialect:** a schematic script is
+    `<block>.schi.star`, a procedural layout `<block>.stk.star`, so that a
+    reader, an editor or an agent can tell which host runs a file. The double
+    extension pairs each by role and keeps `.star` last for every tool: a
+    `.schi.star` gives a block what a `.schi` gives it, its circuit and its
+    intents, as a netlist with no drawing; a `.stk.star` writes what a diagram's
+    expansion writes, the layout IR, and is no diagram.

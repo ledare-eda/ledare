@@ -6,7 +6,7 @@
 # refusal of a class, several of its checks broken at once.
 
 module: "resistors"
-script: "ledare/circuit/parity/resistors.star"
+script: "ledare/circuit/parity/resistors.schi.star"
 # Its width and multiplier left unset: of the class's fixed width on
 # sky130A and of its least on gf180mcuD.
 parts {

@@ -5,6 +5,6 @@
 # error.
 
 module: "part_of_no_kind"
-script: "part_of_no_kind.star"
+script: "part_of_no_kind.schi.star"
 ports { port { name: "a" direction: INOUT role: SIGNAL } }
 parts { name: "X1" }

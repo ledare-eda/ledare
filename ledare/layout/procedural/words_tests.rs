@@ -99,10 +99,10 @@ fn the_reading_words_refuse_their_arguments_in_their_words() {
 fn an_int_is_one_within_64_bits() {
     assert_eq!(
         error("rules().snap_up(\"7\")\n"),
-        "test.star:1:1: `nm` is a str: a length, an int of nm"
+        "test.stk.star:1:1: `nm` is a str: a length, an int of nm"
     );
     assert_eq!(
         error("rules().snap_up(1180591620717411303424)\n"),
-        "test.star:1:1: `nm` is 1180591620717411303424, beyond the 64 bits that the host holds"
+        "test.stk.star:1:1: `nm` is 1180591620717411303424, beyond the 64 bits that the host holds"
     );
 }

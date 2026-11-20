@@ -5,7 +5,7 @@
 # error.
 
 module: "device_of_no_kind"
-script: "device_of_no_kind.star"
+script: "device_of_no_kind.schi.star"
 ports { port { name: "a" direction: INOUT role: SIGNAL } }
 ports { port { name: "b" direction: INOUT role: SIGNAL } }
 parts {

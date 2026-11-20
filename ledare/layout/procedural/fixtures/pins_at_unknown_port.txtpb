@@ -1,6 +1,6 @@
 # proto-file: ledare/layout/procedural/procedural_layout_test.proto
 # proto-message: ledare.procedural_layout_test.LayoutTestParameters
-# The parameters of pins_at_unknown_port.star: the place of the pin of
+# The parameters of pins_at_unknown_port.stk.star: the place of the pin of
 # outq, which is no port of the module's.
 pins {
   port: "outq"

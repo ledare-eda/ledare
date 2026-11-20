@@ -1,12 +1,12 @@
 # proto-file: ledare/schematic/procedural/declarations.proto
 # proto-message: ledare.procedural.Declarations
 #
-# The declarations that group_of_no_kind.star would state, of a group of
+# The declarations that group_of_no_kind.schi.star would state, of a group of
 # a property that the finish doesn't know, which no word of the host's
 # states.
 
 module: "group_of_no_kind"
-script: "group_of_no_kind.star"
+script: "group_of_no_kind.schi.star"
 ports { port { name: "a" direction: INOUT role: SIGNAL } }
 ports { port { name: "b" direction: INOUT role: SIGNAL } }
 parts {

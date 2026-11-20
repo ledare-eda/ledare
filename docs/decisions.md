@@ -29,11 +29,11 @@ group, which enforces that direction. [Details](decisions/blocks.md#all-blocks).
 **Python for block code, but a schematic or a layout in code is a Starlark
 script, and a drawn schematic, a bench and a spec are data.** Layouts of
 Python's and measurement types share one language; tools that work only on
-protos may use another. A schematic in code is a script, `<block>.star`, which a
-Rust host evaluates in a build action, and a drawn schematic a file,
+protos may use another. A schematic in code is a script, `<block>.schi.star`,
+which a Rust host evaluates in a build action, and a drawn schematic a file,
 `<block>.schi`, which a Rust front end reads in one; a layout in code is a
-procedural layout, a script, `<block>_layout.star`, which a Rust host evaluates
-in a build action, writing the layout's IR, which the drawing step lowers as it
+procedural layout, a script, `<block>.stk.star`, which a Rust host evaluates in
+a build action, writing the layout's IR, which the drawing step lowers as it
 lowers a stick diagram's; Python that imports either file's generator imports a
 module that the build writes; a block's code makes no generator in Python, which
 the guides teach and no check enforces. A block's bench and spec are files in
@@ -74,9 +74,9 @@ binary, private to their package, and a block's parameters and requirements
 merged, so that an edit that changes no value, as a comment's, reruns that
 action alone. A block's stick diagram, `<block>.stk`, isn't protobuf: people and
 agents read and write it, as a text in Python's expression syntax; nor is a
-schematic script, `<block>.star`, or a procedural layout, `<block>_layout.star`,
-Starlark that its host evaluates, nor a drawn schematic's file, `<block>.schi`,
-in Python's syntax, which its front end reads.
+schematic script, `<block>.schi.star`, or a procedural layout,
+`<block>.stk.star`, Starlark that its host evaluates, nor a drawn schematic's
+file, `<block>.schi`, in Python's syntax, which its front end reads.
 [Details](decisions/blocks.md#all-blocks), "Ledare's own data formats are
 protobuf, ..." and "Block parameters and requirements use protobuf editions,
 ..."; [compiled](decisions/pdks_and_tools.md#pdks);

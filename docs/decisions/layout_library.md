@@ -1632,19 +1632,19 @@ message, with the numbers that some messages print with `%g` (such as how far
 the nearest tap row is): a port has to give the same errors, and a change that
 rewords one shows it as another error, both texts in the golden file's diff for
 its reviewer to read. But not its places in source files, which an edit above
-them moves: a Python file's line, and a schematic file's (`.schi`, `.star`) line
-and column, with the file's line and the carets that its front end prints under
-them, are dropped, the file's name, the messages and their values kept, so that
-a refused variant's `require` stays one entry however its `.schi` file's lines
-move (golden.py, `failed`); the front ends' own fixtures pin the rendering with
-its places. *Rejected:* the places pinned too (an edit of a `.schi` file that
-moved its lines changed the golden of a block's size variants). A failing test
-names each entry that changed and how (which facts did, or that the drawing, or
-only the description or the orders that `draw` completed, differ, or how the
-error changed, on one line with its line breaks as `\n`, from where the errors
-first differ if that is past the 160 characters shown), and writes the golden
-file it would write into its outputs, with every error in full. The summary,
-also when updating, names the entries that drew before and now fail, so
+them moves: a Python file's line, and a schematic file's (`.schi`, `.schi.star`)
+line and column, with the file's line and the carets that its front end prints
+under them, are dropped, the file's name, the messages and their values kept, so
+that a refused variant's `require` stays one entry however its `.schi` file's
+lines move (golden.py, `failed`); the front ends' own fixtures pin the rendering
+with its places. *Rejected:* the places pinned too (an edit of a `.schi` file
+that moved its lines changed the golden of a block's size variants). A failing
+test names each entry that changed and how (which facts did, or that the
+drawing, or only the description or the orders that `draw` completed, differ, or
+how the error changed, on one line with its line breaks as `\n`, from where the
+errors first differ if that is past the 160 characters shown), and writes the
+golden file it would write into its outputs, with every error in full. The
+summary, also when updating, names the entries that drew before and now fail, so
 accepting new errors doesn't hide lost coverage; `--dump` writes each entry's
 Drawing with a shape, pin or placement per line, and an order that `draw`
 completed per line, so that a diff of two runs shows each one that changed

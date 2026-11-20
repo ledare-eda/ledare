@@ -39,7 +39,7 @@ fn dialect() -> Dialect {
 
 /// Evaluates `script`, returning the calls of `part` that it made.
 fn evaluate(script: &str) -> starlark::Result<Vec<(String, i32)>> {
-    let ast = AstModule::parse("script.star", script.to_owned(), &dialect())?;
+    let ast = AstModule::parse("script.schi.star", script.to_owned(), &dialect())?;
     let globals: Globals = GlobalsBuilder::standard().with(builtins).build();
     let calls = Calls::default();
     Module::with_temp_heap(|module| {

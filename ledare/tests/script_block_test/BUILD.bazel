@@ -40,7 +40,7 @@ ledare_block(
         for pdk in _PDKS
     },
     parameters_type = "ledare.tests.script_block_test.ScriptedParameters",
-    schematic = "scripted.star",
+    schematic = "scripted.schi.star",
     spec = "scripted_spec:ScriptedSpec",
     deps = [
         ":script_block_py_pb2",
@@ -63,7 +63,7 @@ ledare_block(
     children = {"scripted": ":scripted"},
     parameters = {pdk: {"copies": 2} for pdk in _PDKS},
     parameters_type = "ledare.tests.script_block_test.PlacingParameters",
-    schematic = "placing.star",
+    schematic = "placing.schi.star",
     spec = "placing_spec:PlacingSpec",
     deps = [
         ":script_block_py_pb2",
@@ -95,7 +95,7 @@ block_info_test(
     parameters_type = "ledare.tests.script_block_test.ScriptedParameters",
     processes = _PDKS,
     requirements_files = {pdk: "ledare/tests/script_block_test/scripted_%s_requirements.txtpb" % pdk for pdk in _PDKS},
-    script = "ledare/tests/script_block_test/scripted.star",
+    script = "ledare/tests/script_block_test/scripted.schi.star",
     simulations = json.encode(simulation_schedule()),
     sources = [
         "ledare/tests/script_block_test/scripted.py",
@@ -116,7 +116,7 @@ block_info_test(
     parameters_type = "ledare.tests.script_block_test.PlacingParameters",
     processes = _PDKS,
     requirements_files = {pdk: "ledare/tests/script_block_test/placing_%s_requirements.txtpb" % pdk for pdk in _PDKS},
-    script = "ledare/tests/script_block_test/placing.star",
+    script = "ledare/tests/script_block_test/placing.schi.star",
     simulations = json.encode(simulation_schedule()),
     sources = [
         "ledare/tests/script_block_test/placing.py",
@@ -138,7 +138,7 @@ block_info_test(
     parameters_type = "ledare.tests.script_block_test.PlacingParameters",
     processes = _PDKS,
     requirements_files = {pdk: "ledare/tests/script_block_test/placing_three_%s_requirements.txtpb" % pdk for pdk in _PDKS},
-    script = "ledare/tests/script_block_test/placing.star",
+    script = "ledare/tests/script_block_test/placing.schi.star",
     simulations = json.encode(simulation_schedule()),
     sources = [
         "ledare/tests/script_block_test/placing.py",

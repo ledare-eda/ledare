@@ -13,7 +13,7 @@ the edges of the channels keep the bottom plates' tracks from coupling to
 the top plates' wiring beside them.
 
 The bottom plates and their capacitors are the schematic's, read from its
-circuit (cdac.star): the plates are the array's ports but `top` and `vss`,
+circuit (cdac.schi.star): the plates are the array's ports but `top` and `vss`,
 in their order, LSB first, then the dummy's, and each plate's capacitor is
 the one whose `b` is on it.
 """

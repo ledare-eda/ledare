@@ -5,7 +5,7 @@
 # lacks its top: its caller's error.
 
 module: "child_without_top"
-script: "child_without_top.star"
+script: "child_without_top.schi.star"
 ports { port { name: "a" direction: INOUT role: SIGNAL } }
 parts {
   name: "XH"

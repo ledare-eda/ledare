@@ -1,8 +1,8 @@
-"""A block drawn from its procedural layout, drawn_layout.star, for testing
+"""A block drawn from its procedural layout, drawn.stk.star, for testing
 the framework's actions that draw a block's layout from its script
 (ledare/layout/procedural/script_layout.py, the drawing step's script mode
 and `ScriptLayout`) as a block's BUILD reaches them
-(`ledare_block(layout = "drawn_layout.star")`): a matched pair of
+(`ledare_block(layout = "drawn.stk.star")`): a matched pair of
 transistors of the size that its parameters give, M1 and M2, symmetric,
 each its own gate and drain, their sources tied to the bulk. It has no
 layout code of its own."""

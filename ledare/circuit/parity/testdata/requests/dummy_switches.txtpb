@@ -9,7 +9,7 @@
 # reduced; and over 0, which the host never writes.
 
 module: "dummy_switches"
-script: "ledare/circuit/parity/dummy_switches.star"
+script: "ledare/circuit/parity/dummy_switches.schi.star"
 
 # In lowest terms, and whole.
 intents {

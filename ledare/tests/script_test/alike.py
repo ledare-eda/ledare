@@ -1,4 +1,4 @@
-"""The circuit of alike.star as a `@generator`, `alike`, and the child that
+"""The circuit of alike.schi.star as a `@generator`, `alike`, and the child that
 both place, `leg`: so that alike_test.py holds the package that the script
 builds through its generator byte for byte to this one's, whose module has
 the same name, `alike`, its content's hash after it."""

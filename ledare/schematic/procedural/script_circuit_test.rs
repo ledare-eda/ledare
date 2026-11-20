@@ -41,7 +41,7 @@ fn declare(runfiles: &runfiles::Runfiles, flag: &str, output: &Path) {
         &file("--script_declarations"),
         &[
             format!("--script={}", file(flag)),
-            "--name=blocks/fixture/fixture.star".to_string(),
+            "--name=blocks/fixture/fixture.schi.star".to_string(),
             format!("--descriptors={}", file("--descriptors")),
             "--message=ledare.procedural_test.ProceduralTestParameters".to_string(),
             format!("--parameters={}", file("--parameters")),
@@ -162,7 +162,7 @@ fn main() {
     assert_eq!(refused.status.code(), Some(1), "{out}");
     assert_eq!(
         out,
-        "blocks/fixture/fixture.star:5:1: sky130A has no capacitor class 'mimm' (mim)\n\
+        "blocks/fixture/fixture.schi.star:5:1: sky130A has no capacitor class 'mimm' (mim)\n\
          capacitor(\"C1\", \"mimm\", a = \"a\", b = \"b\", w = 6000, l = 6000)\n\
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
     );
@@ -179,7 +179,7 @@ fn main() {
     std::fs::write(&truncated, [0x0a, 0x05, 0x01]).expect("a file written");
     let gridless = temporary.join("gridless.binpb");
     std::fs::write(&gridless, [0x0a, 0x01, b'x']).expect("a file written");
-    let latin1 = temporary.join("latin1.star");
+    let latin1 = temporary.join("latin1.schi.star");
     std::fs::write(&latin1, [b'#', 0xb5, b'\n']).expect("a file written");
     for (declarations, skip, extra, says) in [
         (
@@ -230,7 +230,7 @@ fn main() {
             &reads,
             vec!["--script"],
             vec![format!("--script={}", latin1.display())],
-            "latin1.star: ",
+            "latin1.schi.star: ",
         ),
     ] {
         let wrong = run(

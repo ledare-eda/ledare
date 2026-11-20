@@ -5,7 +5,7 @@
 # its caller's error.
 
 module: "child_not_given"
-script: "child_not_given.star"
+script: "child_not_given.schi.star"
 ports { port { name: "a" direction: INOUT role: SIGNAL } }
 ports { port { name: "b" direction: INOUT role: SIGNAL } }
 parts {

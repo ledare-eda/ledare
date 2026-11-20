@@ -98,7 +98,7 @@ ledare_block(
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.voltage_divider.VoltageDividerParameters",
     requirements_files = _REQUIREMENTS_FILES,
-    schematic = "voltage_divider.star",
+    schematic = "voltage_divider.schi.star",
     spec = _SPEC_OF_DATA,
     deps = [
         ":voltage_divider_py_pb2",
@@ -227,7 +227,7 @@ py_test(
     ],
 )
 
-# The divider's procedural layout (voltage_divider_procedural_layout.star),
+# The divider's procedural layout (voltage_divider_procedural.stk.star),
 # a block of its own over the divider's schematic, spec and parameters'
 # message, their files named here, not copied, as the low-offset OTA names
 # the OTA's (proposals/procedural_layouts.md, step 5b): its units in the
@@ -245,7 +245,7 @@ ledare_block(
     name = "voltage_divider_procedural",
     guideline_declines = _SIZES["R0/R1/R2"],
     known_violations = _MATCHING["voltage_divider_procedural"],
-    layout = "voltage_divider_procedural_layout.star",
+    layout = "voltage_divider_procedural.stk.star",
     # Its routes keep no single cuts on either PDK, and the divider's
     # parameter files state none, as its diagram states its own.
     parameters_files = _PARAMETERS_FILES,
@@ -253,7 +253,7 @@ ledare_block(
     requirements_files = _REQUIREMENTS_FILES,
     # The divider's schematic, whose module the divider's targets make, and
     # this block shares (docs/schematic_format.md, "The BUILD").
-    schematic = "voltage_divider.star",
+    schematic = "voltage_divider.schi.star",
     spec = _SPEC_OF_DATA,
     deps = [
         ":voltage_divider_py_pb2",
@@ -284,13 +284,13 @@ ledare_variant(
 # ledare/layout/procedural/script_layout.py): the script, the descriptor
 # set by which the host reads its parameters, and the host.
 _SCRIPT_ARGUMENTS = [
-    "--script=$(rlocationpath voltage_divider_procedural_layout.star)",
+    "--script=$(rlocationpath voltage_divider_procedural.stk.star)",
     "--descriptors=$(rlocationpath :voltage_divider_procedural_parameters_descriptors)",
     "--host=$(rlocationpath //ledare/layout/procedural:script_layout)",
 ]
 
 _SCRIPT_DATA = [
-    "voltage_divider_procedural_layout.star",
+    "voltage_divider_procedural.stk.star",
     ":voltage_divider_procedural_parameters_descriptors",
     "//ledare/layout/procedural:script_layout",
 ]

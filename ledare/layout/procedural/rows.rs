@@ -8,7 +8,7 @@
 //! Each row's declaration is made by the rows' crate's own parsers and
 //! checked by its own checks (rows/declarations.rs), as Stick's expansion
 //! makes a diagram's (stick_expansion's `declarations`), with its source,
-//! the script's file and the line of its word's call (`x_layout.star:12`),
+//! the script's file and the line of its word's call (`x.stk.star:12`),
 //! and what the crate refuses of it stands at its word, after the code of
 //! the call that it stands for, as a diagram's does. What needs the rows
 //! as a list, a ring, which a bottom rail's `ring` names by its top rail,
@@ -97,7 +97,7 @@ fn new_row_name(call: &Call, value: Value) -> starlark::Result<String> {
 }
 
 /// Where the call stands as a row's source: the script's file and the line
-/// of the call, `x_layout.star:12`.
+/// of the call, `x.stk.star:12`.
 fn source(call: &Call) -> String {
     format!(
         "{}:{}",

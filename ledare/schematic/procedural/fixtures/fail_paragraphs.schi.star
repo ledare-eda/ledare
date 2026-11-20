@@ -1,5 +1,5 @@
 """`fail` with a message of two paragraphs, which golden_test reads beside
-fail_paragraphs_moved.star's, the same at other places."""
+fail_paragraphs_moved.schi.star's, the same at other places."""
 
 def check(current):
     if current <= 0:

@@ -1,4 +1,4 @@
-"""The circuit of alike.star, built through its `ScriptGenerator`, is the
+"""The circuit of alike.schi.star, built through its `ScriptGenerator`, is the
 one that alike.py's `@generator` builds, byte for byte, at two sizes on
 both PDKs (proposals/done/procedural_schematics.md, "The fixture")."""
 
@@ -16,7 +16,7 @@ from ledare.schematic.procedural.script import ScriptGenerator
 from ledare.tests.script_test import alike
 from ledare.tests.script_test.alike_pb2 import AlikeParameters, ChildParameters
 
-_SCRIPT = "ledare/tests/script_test/alike.star"
+_SCRIPT = "ledare/tests/script_test/alike.schi.star"
 _HOST = "_main/ledare/schematic/procedural/script_declarations"
 _FINISH = "_main/ledare/schematic/procedural/script_circuit"
 

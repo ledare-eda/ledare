@@ -433,7 +433,7 @@ implemented.
 [dc-states]: decisions/specs.md#hooks-dc-states-and-activities
 [direction]: concepts.md#where-layout-is-going-techniques-stated-not-drawn
 [divider]: ../blocks/voltage_divider/voltage_divider.stk
-[divider-procedural]: ../blocks/voltage_divider/voltage_divider_procedural_layout.star
+[divider-procedural]: ../blocks/voltage_divider/voltage_divider_procedural.stk.star
 [double-tail]: ../blocks/double_tail/double_tail_layout.py
 [double-tail-parameters]: ../blocks/double_tail/double_tail.proto
 [drc-decisions]: decisions/verification.md#drc-and-lvs

@@ -605,9 +605,9 @@ keep the structure and type the devices.
 **ASCII drawings for hand-designed cells, code for generated structure.** Both
 produce the same circuit representation. Drawings are readable for humans in a
 way connection lists are not; generated structure (arrays, binary weighting) is
-clearer as code, which is a script, `<block>.star` ("A schematic in code is a
-script, ...", below), and a block's schematic is one of the two ("A block's code
-makes no generator in code, ...", below). A block's drawing is its drawn
+clearer as code, which is a script, `<block>.schi.star` ("A schematic in code is
+a script, ...", below), and a block's schematic is one of the two ("A block's
+code makes no generator in code, ...", below). A block's drawing is its drawn
 schematic's file, `<block>.schi` ("A drawn schematic is a file, `<block>.schi`,
 ...", below). *Rejected:* code only (hard for humans to follow even for small
 cells).
@@ -1089,60 +1089,69 @@ imports its generator ([../schematic_scripts.md](../schematic_scripts.md);
 [../proposals/done/procedural_schematics.md](../proposals/done/procedural_schematics.md)).
 A change to a script reads this section.
 
-**A schematic in code is a script, `<block>.star`, that a Rust host evaluates in
-a build action.** Its file is Starlark that the `starlark` crate (0.14.2)
-evaluates, statements at the top level, with no `load`, no type annotations, no
-f-strings, and of the crate's library Starlark's specified functions alone, no
-`print`, `struct`, `json` or `debug`. The host gives it no PDK, clock,
-randomness, file or environment, so a script is a function of its inputs and
-pure by construction, where a Python generator's purity is a lint's word, which
-"catches mistakes, not determined circumvention" (blocks.md, "Strict scope,
-enforced by the build"); and none of Ledare's programs need import a block's
-Python to build its circuit. A schematic needs little of a language: none of the
-five that blocks wrote with `@generator` imported numpy, used `while` or defined
-a class. A drawing stays the form of a schematic that a person designs ("ASCII
-drawings for hand-designed cells, code for generated structure", above); a
-script is for parts that follow from the parameters, and for wiring that only
-connects pins to named nets. A script states one module, the block's, by
-declarations at its top level, as a BUILD file declares its package's targets:
-`ports([...])` once, each `inp`, `out`, `inout`, `supply`, `ground`, `bias` or
-`clock`; each device by its kind's word, `nmos("M1", "core", d = ..., ...)`,
-with the PDK's class by the name that its descriptor gives it as its second
-argument, always written; `instance(name, child("dac"), **pins)`; and
-`intents([...])` once at most, in the order of the declarations, which the
-module holds canonical ("Schematic intents compose through the schematic's one
-list of them, `intents`", above), of the words of every declaration of
-ledare/schematic/intents.py, each its class's name in snake case taking what the
-class takes, `symmetric("XP", "XN")`, a group property alone over its members,
-`common_centroid(["C0", "C1"])`, and the three presets by their helpers' names;
-so a script states whatever a drawn schematic's `intents` can, and the finish
-makes each class from its word's declaration. A group property's word is the
-name that a preset's `without` and `electrical` give it, and the finish reads
-both from one table. A dummy switch's `ratio` is an int or a pair of ints,
-`(1, 2)`, its numerator and its denominator, which the declarations hold as
-given and the finish's `Fraction` reduces: Starlark has no fraction, and
-Python's `DummySwitch` takes an exact `Fraction` or an int and refuses a float.
-Its size is a word, `dummy_switch_size(size, ratio)` at its `size`, from its
-switch's `ledare.MosfetSize` and a ratio written alike, of the shared vocabulary
-(below, "The words of a schematic are one crate's, ..."), whose tests pin its
-results and its refusals' words: its rule, more fingers where that is a whole
-number and narrower ones otherwise, is a conditional over an exact fraction,
-which each script and each drawn schematic would state again (the user's
-decisions 04 and 11 of proposals/done/schematic_format.md). A MOSFET's `size`
-takes `copies = n` beside it, that many of the size in parallel, its multiplier
-the size's times `n`, so that a size scaled by a ratio, a mirror's output, is
-said in one; a part that takes its four sizes by keyword says it with
-`multiplier`. Ports and intents are each one list of the values that their words
-give, and devices and instances bare calls: a reader finds a module's intents in
-one place, in the shape of a drawn schematic's `intents = [...]`. No intent
-needs to be a statement of its own: the five scripts state their seven intents
-at the top level, after the parts, none in a `for` or an `if`, and the five
-generators that they replaced each called `add_intents` once or twice, at the
-end. *Rejected:* intents as statements under `intent.`,
-`intent.symmetric("XP", "XN")` (it bought an intent in a `for` or an `if`, which
-no script, generator or drawing uses, and gave scripts a second shape beside
-drawings'; a comprehension or a function of the script's builds the list where
-intents follow from the parameters); a word for each of intents.py's
+**A schematic in code is a script, `<block>.schi.star`, that a Rust host
+evaluates in a build action.** Its file is Starlark that the `starlark` crate
+(0.14.2) evaluates, statements at the top level, with no `load`, no type
+annotations, no f-strings, and of the crate's library Starlark's specified
+functions alone, no `print`, `struct`, `json` or `debug`. The host gives it no
+PDK, clock, randomness, file or environment, so a script is a function of its
+inputs and pure by construction, where a Python generator's purity is a lint's
+word, which "catches mistakes, not determined circumvention" (blocks.md, "Strict
+scope, enforced by the build"); and none of Ledare's programs need import a
+block's Python to build its circuit. A schematic needs little of a language:
+none of the five that blocks wrote with `@generator` imported numpy, used
+`while` or defined a class. Its name says its dialect: Ledare has two Starlark
+dialects whose words don't mix, a schematic script's and a procedural layout's,
+`<block>.stk.star` (authored_routing.md, "A layout in code is a procedural
+layout, ..."), so a reader, an editor or an agent tells from the file's name
+which host runs it, and the build refuses a bare `.star` with that reason (the
+user's decision of 2026-11-20). The double extension pairs it with `.schi` by
+role, as both fill a block's `schematic`: a `.schi` is a drawn schematic, a
+drawing and its intents, and a `.schi.star` gives a block what a `.schi` gives
+it, its circuit and its intents, but as a netlist that the script states, with
+no drawing. `.star` stays last, which editors, GitLab and Buildifier know. A
+drawing stays the form of a schematic that a person designs ("ASCII drawings for
+hand-designed cells, code for generated structure", above); a script is for
+parts that follow from the parameters, and for wiring that only connects pins to
+named nets. A script states one module, the block's, by declarations at its top
+level, as a BUILD file declares its package's targets: `ports([...])` once, each
+`inp`, `out`, `inout`, `supply`, `ground`, `bias` or `clock`; each device by its
+kind's word, `nmos("M1", "core", d = ..., ...)`, with the PDK's class by the
+name that its descriptor gives it as its second argument, always written;
+`instance(name, child("dac"), **pins)`; and `intents([...])` once at most, in
+the order of the declarations, which the module holds canonical ("Schematic
+intents compose through the schematic's one list of them, `intents`", above), of
+the words of every declaration of ledare/schematic/intents.py, each its class's
+name in snake case taking what the class takes, `symmetric("XP", "XN")`, a group
+property alone over its members, `common_centroid(["C0", "C1"])`, and the three
+presets by their helpers' names; so a script states whatever a drawn schematic's
+`intents` can, and the finish makes each class from its word's declaration. A
+group property's word is the name that a preset's `without` and `electrical`
+give it, and the finish reads both from one table. A dummy switch's `ratio` is
+an int or a pair of ints, `(1, 2)`, its numerator and its denominator, which the
+declarations hold as given and the finish's `Fraction` reduces: Starlark has no
+fraction, and Python's `DummySwitch` takes an exact `Fraction` or an int and
+refuses a float. Its size is a word, `dummy_switch_size(size, ratio)` at its
+`size`, from its switch's `ledare.MosfetSize` and a ratio written alike, of the
+shared vocabulary (below, "The words of a schematic are one crate's, ..."),
+whose tests pin its results and its refusals' words: its rule, more fingers
+where that is a whole number and narrower ones otherwise, is a conditional over
+an exact fraction, which each script and each drawn schematic would state again
+(the user's decisions 04 and 11 of proposals/done/schematic_format.md). A
+MOSFET's `size` takes `copies = n` beside it, that many of the size in parallel,
+its multiplier the size's times `n`, so that a size scaled by a ratio, a
+mirror's output, is said in one; a part that takes its four sizes by keyword
+says it with `multiplier`. Ports and intents are each one list of the values
+that their words give, and devices and instances bare calls: a reader finds a
+module's intents in one place, in the shape of a drawn schematic's
+`intents = [...]`. No intent needs to be a statement of its own: the five
+scripts state their seven intents at the top level, after the parts, none in a
+`for` or an `if`, and the five generators that they replaced each called
+`add_intents` once or twice, at the end. *Rejected:* intents as statements under
+`intent.`, `intent.symmetric("XP", "XN")` (it bought an intent in a `for` or an
+`if`, which no script, generator or drawing uses, and gave scripts a second
+shape beside drawings'; a comprehension or a function of the script's builds the
+list where intents follow from the parameters); a word for each of intents.py's
 declarations as a block needs it (a block in code couldn't state the others
 until then, once scripts are the only schematics in code); one word for every
 group property, `group(members, "common_centroid")` (a name in a string where
@@ -1154,10 +1163,13 @@ CPython in a WASM sandbox with an allowlist (Python's whole language and
 Ledare's Python closure in the sandbox, and a WASI build of CPython and
 protobuf, for generators that use a small part of it); a script that exports a
 function returning the module (the file isn't the module, and a duplicate name
-in a dict is lost without an error); a suffix of the format's own, `.psci` or
-`cdac.schematic.star` (`.star` is what editors, GitLab and Buildifier know, and
-a word that loads a script can say what it loads); `load`, for a function that
-two scripts share (no script needs one, and it wants a loader and its files
+in a dict is lost without an error); a bare `.star`, the dialect told by the
+BUILD's word alone (it served while there was one dialect; with two, a file read
+alone doesn't say which host runs it, nor which words it may use); a single
+extension of the format's own, `.psci`, `.pschi` or `.pstk` (editors, GitLab and
+Buildifier know none of them); `cdac.schematic.star` (a word of its own, where
+`.schi` already names what fills a block's `schematic`); `load`, for a function
+that two scripts share (no script needs one, and it wants a loader and its files
 among each action's inputs); the crate's type checking before a script runs
 (every declared variant evaluates its whole script in the build, and the host
 checks each call's arguments); f-strings (a bare name alone, and a second way to
@@ -1353,20 +1365,22 @@ the circuit, which would change the hashes of the modules that hold one).
 
 **Python imports the generator of a schematic file from a module that the build
 writes, the file's.** The layouts, benches and tests that import a block's
-generator are Python, which are going. So the build writes `<stem>.py` in the
-package of a script or a drawn schematic's file, a `ScriptGenerator` named as
-the file, of its text, its parameters' class, which the descriptor set names the
-module of, its children's generators and the paths in the runfiles of its front
-end's program, the scripts' host or `schi_declarations`, which take one form of
-flags, and the finish's, which builds a block by running both from its process,
-as the build's actions run them (ledare/schematic/procedural/script.py). The
-module is the file's, not a block's: its target is `<stem>_schematic_module`,
-its docstring names the file, and two blocks of a package that name one file, as
-the OTA's `ota` and `ota_low_offset`, share it, the first making it and the
-later depending on it, with the first's parameters' class and children
-(blocks.md, "A block's schematic is a file or Python's, never both, ..."). It
-asks the finish for the intents' sources, which the build's action doesn't, so
-that its block carries them and describes its intents as a drawing's does,
+generator are Python, which are going. So the build writes `<stem>.py`, the
+file's name without its whole extension, `.schi.star` or `.schi` (`cdac` of
+`cdac.schi.star`, as the host names the module), in the package of a script or a
+drawn schematic's file, a `ScriptGenerator` named as the file, of its text, its
+parameters' class, which the descriptor set names the module of, its children's
+generators and the paths in the runfiles of its front end's program, the
+scripts' host or `schi_declarations`, which take one form of flags, and the
+finish's, which builds a block by running both from its process, as the build's
+actions run them (ledare/schematic/procedural/script.py). The module is the
+file's, not a block's: its target is `<stem>_schematic_module`, its docstring
+names the file, and two blocks of a package that name one file, as the OTA's
+`ota` and `ota_low_offset`, share it, the first making it and the later
+depending on it, with the first's parameters' class and children (blocks.md, "A
+block's schematic is a file or Python's, never both, ..."). It asks the finish
+for the intents' sources, which the build's action doesn't, so that its block
+carries them and describes its intents as a drawing's does,
 `(from precise_match)`, and each instance's child is the block that the child's
 generator built. LedareBlockInfo's `generator` is that module's,
 `blocks.cdac.cdac:cdac`, so the programs that take a generator change nothing,

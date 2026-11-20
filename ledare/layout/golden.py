@@ -93,7 +93,7 @@ def drawn(name: str, drawing: golden_pb2.Drawing) -> Entry:
 _SOURCE_LINE = re.compile(r"(\b[\w.-]+\.py):\d+\b")
 
 # A diagnostic of a schematic's front end, a drawn schematic's (`.schi`) or
-# a script's (`.star`), as `file_format::render` writes it: the file's path,
+# a script's (`.schi.star`), as `file_format::render` writes it: the file's path,
 # line and column, the message, which may hold lines of its own (a `why` of
 # paragraphs, a `fail` of several lines), then the line of the file and
 # carets under what it names. Each `called here` of a script's function is
@@ -106,7 +106,7 @@ _RENDERED = re.compile(
 )
 # A place in such a file that no line and carets follow, its line and
 # column, or its line alone, as a script's row's source
-# (`x_layout.star:35`), which the rows' errors name.
+# (`x.stk.star:35`), which the rows' errors name.
 _PLACE = re.compile(r"(\b[\w.-]+\.(?:schi|star)):\d+(?::\d+)?\b")
 
 

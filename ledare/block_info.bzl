@@ -133,7 +133,7 @@ draws the layout from a parameter file on a process
 configuration, which `block_layout` runs (ledare/layout/layout.bzl), or
 None for a block without a layout of Python's.""",
         "layout_script": """For a block whose layout is its procedural
-layout (`ledare_block`'s `layout`, a `.star` file), a struct of what draws
+layout (`ledare_block`'s `layout`, a `.stk.star` file), a struct of what draws
 it: `file`, the script; `descriptors`, the descriptor set of the protos of
 the block's code, by which its parameters are read
 (`name_parameters_descriptors`); `pdks`, the block's processes, as a
@@ -186,7 +186,7 @@ block's requirements there, checked against the spec's requirements
 message (`name_<pdk>_requirements`). Keyed in the order of `processes`;
 empty for a block without a spec, which has no requirements.""",
         "script": """For a block whose schematic is a file
-(`ledare_block`'s `schematic`, a script, `.star`, or a drawn schematic,
+(`ledare_block`'s `schematic`, a script, `.schi.star`, or a drawn schematic,
 `.schi`), a struct of `file`, the file; `descriptors`, the descriptor set
 of the protos of the block's `deps` and children, by which its parameters
 are read (`name_parameters_descriptors`); and `parameters_type`, the full
