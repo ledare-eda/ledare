@@ -1719,47 +1719,45 @@ variant's where its parameters choose another technique of the layout (the
 StrongARM's four tracks); of a block drawn from its stick diagram or its
 procedural layout, the rule writes the reference to it, `stick:` or `script:`,
 which the test draws it by (references.py), as the double tail's procedural
-layout's. Each test, a
-py_test of ledare/layout/block_golden.py, gets `@<its path in the runfiles>`, as
-the checks of a layout do, and `bazel run` adds `--update` after it. What is
-chosen when BUILD files load stays there: the test's name, size, shards and tag,
-the golden file, which a glob finds, and the processes, whose PDKs' descriptors
-a test that draws depends on, and which must be the block's. A block's own
-golden test has a macro of its own (`_block_golden_test`, which `ledare_block`
-and `ledare_variant` call), and `layout_golden_test` makes the others, as they
-read different things: the block's own the files of layout actions that only the
-macros that make them name, and needs neither the block's code nor a PDK; the
-others the target's layout generator and parameters, with the code and the PDKs
-that draw them. One rule, `_golden_arguments`, writes both's arguments, in two
-modes, so that a test's arguments are still written in one place. *Rejected:* a
-block's own golden test drawing the layout again, as it did (half a minute for
-the folded cascode, after its layout action had drawn it); one macro for every
-golden test, as there was while every golden test drew (a block's own would take
-its layouts' targets, which a package's other goldens have none of, and depend
-on what it doesn't read); the arguments in the test's `args`, which the macro
-formats from what the block's BUILD file states, as they were (a variant's
-golden would have to name its block's layout generator and files, which only the
-block's BUILD file states); the processes from the provider alone (a test's
-dependencies are chosen when BUILD files load); a golden test given another
-layout generator or a library's parameters than its target's, for a layout that
-a block kept beside its own, as there was (such a layout is a variant's now,
-with every check).
+layout's. Each test, a py_test of ledare/layout/block_golden.py, gets
+`@<its path in the runfiles>`, as the checks of a layout do, and `bazel run`
+adds `--update` after it. What is chosen when BUILD files load stays there: the
+test's name, size, shards and tag, the golden file, which a glob finds, and the
+processes, whose PDKs' descriptors a test that draws depends on, and which must
+be the block's. A block's own golden test has a macro of its own
+(`_block_golden_test`, which `ledare_block` and `ledare_variant` call), and
+`layout_golden_test` makes the others, as they read different things: the
+block's own the files of layout actions that only the macros that make them
+name, and needs neither the block's code nor a PDK; the others the target's
+layout generator and parameters, with the code and the PDKs that draw them. One
+rule, `_golden_arguments`, writes both's arguments, in two modes, so that a
+test's arguments are still written in one place. *Rejected:* a block's own
+golden test drawing the layout again, as it did (half a minute for the folded
+cascode, after its layout action had drawn it); one macro for every golden test,
+as there was while every golden test drew (a block's own would take its layouts'
+targets, which a package's other goldens have none of, and depend on what it
+doesn't read); the arguments in the test's `args`, which the macro formats from
+what the block's BUILD file states, as they were (a variant's golden would have
+to name its block's layout generator and files, which only the block's BUILD
+file states); the processes from the provider alone (a test's dependencies are
+chosen when BUILD files load); a golden test given another layout generator or a
+library's parameters than its target's, for a layout that a block kept beside
+its own, as there was (such a layout is a variant's now, with every check).
 
 **The picture layouts' size variants are Ledare's tests, of three changes.**
 What a layout draws at sizes that no block declares is a cheap check that a
 change to Ledare draws what it drew, at many sizes, and a map of how far a
 picture draws beyond its block's sizes. So `framework_tests` pins, as hashes,
 the variants of the picture layouts and of the double tail's procedural layout
-(`<layout>_size_variants_golden`, `layout_golden_test`'s
-`changes`). A variant changes one `MosfetSize` field (in nested messages and
-repeated fields too, not in maps), named in the entry, in one of three ways. One
-more finger, as wide as the others, grows the device by a finger and changes its
-count's parity. Twice the fingers, each half as wide, halves the fingers' width,
-which lowers the row, and doubles the device's contacts at the same total width.
-Twice the length doubles the gates' pitch, which moves every contact: the other
-two vary the fingers only, so without it every variant would keep the pitch, and
-a picture whose columns line up with its contacts only at one pitch would go
-unseen.
+(`<layout>_size_variants_golden`, `layout_golden_test`'s `changes`). A variant
+changes one `MosfetSize` field (in nested messages and repeated fields too, not
+in maps), named in the entry, in one of three ways. One more finger, as wide as
+the others, grows the device by a finger and changes its count's parity. Twice
+the fingers, each half as wide, halves the fingers' width, which lowers the row,
+and doubles the device's contacts at the same total width. Twice the length
+doubles the gates' pitch, which moves every contact: the other two vary the
+fingers only, so without it every variant would keep the pitch, and a picture
+whose columns line up with its contacts only at one pitch would go unseen.
 
 They are the three of the six changes that the blocks' goldens used to vary that
 together caught everything that differed there. Of the seven layouts' 372
@@ -1793,25 +1791,26 @@ mirror bank's, the preamplifier's, the StrongARM's picture and its four tracks,
 the double tail's picture and its procedural layout, the block
 `double_tail_procedural`'s, at its sizes, and the current DAC's; the procedural
 layout's DRC and LVS at the variants that take its routes' other sides are
-framework tests too. The mirror bank refuses both changes of the fingers, and twice the length
-draws it, its shield included; so does the current DAC, of its units and its
-switches. The current mirror and the inverter are sized by `Length`s and
-numbers, so the changes have nothing to vary, and a test of size variants of
-parameters without `MosfetSize` fields fails, as it would pin nothing; the
-mirror's declared variants pin its other sizes. The voltage divider's pictures,
-and its authored construction, are of resistors only, sized by a `Length` and
-numbers too. The folded cascode's picture has none: it refuses other finger
-counts than its parameter file's (proposals/routing_pictures.md, gap 20), which
-leaves twice the length, and of that, a probe found the input pair's, the sinks'
-and the mirror's contacts moved past the picture's orders, and the tail's bias
-devices' drawn, in about 10 s, as each draw of it takes (gap 21). *Rejected:*
-all six changes (twice the entries, for nothing more that the goldens showed);
-two changes, one more finger and twice the fingers (eight of the nine, every
-variant at the gates' pitch) or one more finger and widths 2/3 as wide (six);
-varying `Length` and number fields too (a width, a spacing, a resistor's length
-and a ratio look alike to a test that doesn't know the block); combinations of
-changes (their number grows as a power of the changes', and each does what its
-parts do); random sizes (an entry's name wouldn't say what was changed).
+framework tests too. The mirror bank refuses both changes of the fingers, and
+twice the length draws it, its shield included; so does the current DAC, of its
+units and its switches. The current mirror and the inverter are sized by
+`Length`s and numbers, so the changes have nothing to vary, and a test of size
+variants of parameters without `MosfetSize` fields fails, as it would pin
+nothing; the mirror's declared variants pin its other sizes. The voltage
+divider's pictures, and its authored construction, are of resistors only, sized
+by a `Length` and numbers too. The folded cascode's picture has none: it refuses
+other finger counts than its parameter file's (proposals/routing_pictures.md,
+gap 20), which leaves twice the length, and of that, a probe found the input
+pair's, the sinks' and the mirror's contacts moved past the picture's orders,
+and the tail's bias devices' drawn, in about 10 s, as each draw of it takes (gap
+21). *Rejected:* all six changes (twice the entries, for nothing more that the
+goldens showed); two changes, one more finger and twice the fingers (eight of
+the nine, every variant at the gates' pitch) or one more finger and widths 2/3
+as wide (six); varying `Length` and number fields too (a width, a spacing, a
+resistor's length and a ratio look alike to a test that doesn't know the block);
+combinations of changes (their number grows as a power of the changes', and each
+does what its parts do); random sizes (an entry's name wouldn't say what was
+changed).
 
 **Picture fixtures pin their finished drawings through the shared golden
 format.** The capacitor, crossing, dummy, frame, landing, resistor and width

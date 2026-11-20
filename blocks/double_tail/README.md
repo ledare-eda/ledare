@@ -47,8 +47,8 @@ as they turn off (see [Dummy switches](#dummy-switches)).
   tail (see [The procedural layout](#the-procedural-layout)).
 - `double_tail_authored_layout.py`: the same construction in Python, with the
   authored routing API, which the script was ported from: test code, which no
-  layout draws, to which the script's parity test, `double_tail_procedural_test`,
-  holds its graph until `Design` goes.
+  layout draws, to which the script's parity test,
+  `double_tail_procedural_test`, holds its graph until `Design` goes.
 - `double_tail_spec.py`: the requirements (see below).
 - `double_tail_inspection.py`: reports of either layout's route pairs, the
   pictures' or the procedural layout's (`--layout=procedural`), each against its
@@ -607,22 +607,22 @@ collectors, accesses, images and orders. It was the authored construction,
 `route_authored` in `double_tail_authored_layout.py`, with the authored routing
 API (`ledare.layout.routing`: `Design`), which the double tail's layout drew
 where its parameters chose it (`routing: AUTHORED`), as the variant
-`double_tail_authored` did, until its port made it a block of its own, its
-cells the same, byte for byte, and `routing` went from the parameters
+`double_tail_authored` did, until its port made it a block of its own, its cells
+the same, byte for byte, and `routing` went from the parameters
 (proposals/procedural_layouts.md, step 6b; decisions/blocks.md, "The double
 tail's procedural layout is a block of its own, ..."). Its Python is test code
-now, to which the script's parity test, `double_tail_procedural_test`, holds
-the script's graph, rows' declarations and statements, byte for byte but for
-the rows' sources, at its sizes and every size variant whose rows place. The
+now, to which the script's parity test, `double_tail_procedural_test`, holds the
+script's graph, rows' declarations and statements, byte for byte but for the
+rows' sources, at its sizes and every size variant whose rows place. The
 pictures were drawn from it, and draw the same construction, but for the
 crossing's turns and ends (above), `clkb`'s jogs to the dummy switches (below)
-and where the lowering puts some tracks, tens of nanometres apart; its
-cell is 0.40 µm wider and 1.36 µm taller on gf180mcuD, and 0.63 µm narrower and
-0.075 µm taller on sky130A. The lowering completes the orders that it leaves
-open, as it completes a picture's: on sky130A, two of them, the precharge row's
-`vdd` metal and supply below `clk_hub` on `m1`, take 0.19 µm of its height. It
-is kept as the example of routes that depend on the parameters, which it
-chooses from the placed rows and the PDK's figures:
+and where the lowering puts some tracks, tens of nanometres apart; its cell is
+0.40 µm wider and 1.36 µm taller on gf180mcuD, and 0.63 µm narrower and 0.075 µm
+taller on sky130A. The lowering completes the orders that it leaves open, as it
+completes a picture's: on sky130A, two of them, the precharge row's `vdd` metal
+and supply below `clk_hub` on `m1`, take 0.19 µm of its height. It is kept as
+the example of routes that depend on the parameters, which it chooses from the
+placed rows and the PDK's figures:
 
 - a supply's landing beside the rail's outer strap where the rail leaves room
   for it, else beyond the rail, on an `m1` extension of the rail;
@@ -648,17 +648,17 @@ pictures draw those too. Of the 42 size variants of each that Ledare's tests pin
 (`//framework_tests`, each size field with one more finger, twice the fingers,
 each half as wide, or twice the length, on both PDKs), the pictures draw 21 and
 the procedural layout 22, ten and twelve fewer than before the input pair's
-keep-off refused a clock column over its gates (MP.10). Neither draws eight: an odd number of a tail's
-fingers can't be split between its two places, and with the dummy switches
-neither draws the precharge switches in two fingers, as M3 then has `fn` at both
-ends, so that its gates and M4's no longer meet on the axis, where `clk` lands.
-The pictures don't draw the NMOS latch's one more finger on gf180mcuD, where
-M11's `clkb` gate, which K rises from, and `outn`'s gate access then stand at
-one x, which the picture draws side by side. The pictures draw the feedback at
-every size where the authored construction takes its branches to the axis side,
-as their spine may stand over a gate's access, the pads of the vias that one run
-joins overlapping, and they draw the ground joints wherever the authored
-construction does, as straps at one x join.
+keep-off refused a clock column over its gates (MP.10). Neither draws eight: an
+odd number of a tail's fingers can't be split between its two places, and with
+the dummy switches neither draws the precharge switches in two fingers, as M3
+then has `fn` at both ends, so that its gates and M4's no longer meet on the
+axis, where `clk` lands. The pictures don't draw the NMOS latch's one more
+finger on gf180mcuD, where M11's `clkb` gate, which K rises from, and `outn`'s
+gate access then stand at one x, which the picture draws side by side. The
+pictures draw the feedback at every size where the authored construction takes
+its branches to the axis side, as their spine may stand over a gate's access,
+the pads of the vias that one run joins overlapping, and they draw the ground
+joints wherever the authored construction does, as straps at one x join.
 
 Its sizes are the double tail's: `double_tail_procedural` is a block over the
 double tail's schematic, spec, parameters' message, parameter files and
@@ -669,11 +669,11 @@ it unfinished: it routes the double tail's rows at the double tail's sizes,
 whose offsets the double tail's own tests measure. Its tests,
 `double_tail_procedural_layout_test`, read its rows from the cells that its
 actions drew, against the pictures', and check its mirror images, of the graph
-that its host's action wrote, drawn through `ScriptLayout`. It passes its spec's nominal tests
-after layout, DRC, LVS, the sign-off checks, the symmetry, matching and
-electromigration tests, with the shortfalls of the pictures' rows, and its
-golden pins what it draws. On sky130A its worst decision takes 496.7 ps and
-1.322 pJ, 0.7 % and 0.6 % inside the limits, and the nearest pair to the
+that its host's action wrote, drawn through `ScriptLayout`. It passes its spec's
+nominal tests after layout, DRC, LVS, the sign-off checks, the symmetry,
+matching and electromigration tests, with the shortfalls of the pictures' rows,
+and its golden pins what it draws. On sky130A its worst decision takes 496.7 ps
+and 1.322 pJ, 0.7 % and 0.6 % inside the limits, and the nearest pair to the
 symmetry test's tolerance (0.01 fF and 1 % of the larger) is its outputs'
 capacitances to `vss`, 0.70 of it (0.74 on gf180mcuD, to `tail2`). Before the
 dummy switches its sizes on sky130A were the switches in one 3 µm finger, at
@@ -684,15 +684,14 @@ routes above, Ledare's tests run DRC and LVS on the size variants that take
 their other sides, and check that each takes them
 (`//framework_tests:double_tail_procedural_variants_check_test_<pdk>`), each
 drawn through `ScriptLayout` and its branches read from the host's graph. With
-the
-dummy switches, MD11's `tail2` contacts end the PMOS row, and the rail always
-has room for `vdd_top`'s landing, so the variants that take the `m1` extension
-clear them: on gf180mcuD the PMOS latch's doubled fingers without the dummy
-switches (the extension and the axis-side branches) and with them (the axis-side
-branches), the tail's doubled fingers without them (the extension, with the
-branches between the gates) and the input tail's doubled multiplier (ground
-joints off the axis), and on sky130A the tail's widths times 3/2 without them
-(the extension). No variant of one change takes the axis-side branches on
+the dummy switches, MD11's `tail2` contacts end the PMOS row, and the rail
+always has room for `vdd_top`'s landing, so the variants that take the `m1`
+extension clear them: on gf180mcuD the PMOS latch's doubled fingers without the
+dummy switches (the extension and the axis-side branches) and with them (the
+axis-side branches), the tail's doubled fingers without them (the extension,
+with the branches between the gates) and the input tail's doubled multiplier
+(ground joints off the axis), and on sky130A the tail's widths times 3/2 without
+them (the extension). No variant of one change takes the axis-side branches on
 sky130A, as the PMOS latch's doubled length did at the one-finger switches
 before; gf180mcuD's take them. As the double tail's layout, it passed the
 unchanged spec after layout on both PDKs, before the dummy switches (the
@@ -750,8 +749,9 @@ before the dummy switches, 248.7 and 167.7 µm² at the PDKs' least spaces, and
 253.8 µm² on gf180mcuD at G13's relaxed ones (`double_tail_layout_test`). The
 procedural layout's block states its own single cuts (`_PROCEDURAL_SINGLE_CUTS`
 in BUILD.bazel), and a variant of it that clears the field draws without them
-too (`double_tail_procedural_layout_test`). A ratio that the rows can't draw is refused: `tail2: 1/4` on gf180mcuD can't split
-MD11's one finger between its two places.
+too (`double_tail_procedural_layout_test`). A ratio that the rows can't draw is
+refused: `tail2: 1/4` on gf180mcuD can't split MD11's one finger between its two
+places.
 
 The rows put each beside its switch, sharing its node's diffusion with it:
 `MD3 ~ M3 | M4 ~ MD4`, MD3 one 0.5 µm finger at the precharge row's end, stepped

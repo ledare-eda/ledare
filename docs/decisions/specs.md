@@ -83,8 +83,8 @@ StrongARM's four tracks and the double tail's procedural layout,
 bench and spec, ..." and "The double tail's procedural layout is a block of its
 own, ..."): their Monte Carlo and gradients' tests take about a third of the
 solver actions of each of the StrongARM's and the double tail's spec checks, as
-their BUILD files count. A sweep chooses its tests
-itself (`tests` in its file), as before. *Rejected:*
+their BUILD files count. A sweep chooses its tests itself (`tests` in its file),
+as before. *Rejected:*
 
 - such a target usable by other blocks (its nominal requirements are checked
   before and after layout, and a parent's own Monte Carlo and gradients simulate

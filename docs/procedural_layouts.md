@@ -276,14 +276,13 @@ variant's at the variant's own parameters, in two build actions
 or a parent's tool that draws the block at parameters that no target declares
 runs the same two steps in its process (ledare/layout/procedural/
 script_layout.py, `ScriptLayout`), given the block's reference, `script:`; a
-test draws a script of its own so too, as script_test.py in that package does.
-A test or a tool that reads what the host writes takes it from `ScriptLayout`:
+test draws a script of its own so too, as script_test.py in that package does. A
+test or a tool that reads what the host writes takes it from `ScriptLayout`:
 `written`, the host's run alone, its declarations, statements, rows and
 `Expanded` read, and `drawn`, the drawing with the `Expanded` and what the
 lowering drew of each thing, as the double tail's parity test, layout test and
-inspection read them.
-To try a piece of a script outside its block, run the host as the block's action
-does:
+inspection read them. To try a piece of a script outside its block, run the host
+as the block's action does:
 `bazel aquery 'mnemonic(LedareScriptLayout, //blocks/<block>:<block>_<pdk>_layout)'`
 prints its command line, which takes a script in `scratch/` in place of the
 block's.
