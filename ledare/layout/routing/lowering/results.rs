@@ -10,7 +10,8 @@
 //! the room between native rows that a failed request's constraints need
 //! (`Room`, `RowGap`, `FrameGap`, `Undetermined`); and what a request drew
 //! (`Drawn`), with an access's bound (`AccessBound`), the statements that
-//! it kept (`Kept`), its objective's levels (`Objective`), the CP-SAT
+//! it kept (`Kept`), its objective's levels (`Objective`) and its decide
+//! pass's two at that pass's point (`DecidedLevels`), the CP-SAT
 //! work of its passes (`Work`, `PassWork`, of the crate `work`'s `Spent`),
 //! each pass by its kind (`work::Pass`), as what a pass's discovery found
 //! names it, and each open choice's value as it drew it (`Choices`,
@@ -375,8 +376,9 @@ impl Discovery {
 /// single-cut pass's choices of vias' cuts, the vias whose cut a connection
 /// has alone, with those cuts (`targets`), and those that statements of
 /// single cuts name (`stated`); what the two passes' discovery problems
-/// found; and the CP-SAT work of the two passes, which the drawing request
-/// reports before its own.
+/// found; the CP-SAT work of the two passes, which the drawing request
+/// reports before its own; and the decide pass's levels of the objective
+/// at its point, which the drawing request reports beside its own.
 #[derive(Clone, Debug)]
 pub struct Decision {
     pub chosen: Ordered<String, i64>,
@@ -392,6 +394,7 @@ pub struct Decision {
     pub stated: BTreeSet<String>,
     pub discovery: Discovery,
     pub work: Work,
+    pub levels: DecidedLevels,
 }
 
 /// A lowering solved with every via one cut, before it draws (`FirstPass`,
@@ -552,6 +555,17 @@ pub struct Objective {
     pub choices_not_preferred: i64,
 }
 
+/// A decide pass's levels of the objective at its own point
+/// (`DecidedLevels`), each as `Objective` defines it: the wire length and
+/// the reach of the cell's bounded edges, in nm. The draw pass is to draw
+/// what the decide pass decided, so a drawing's two are meant to be these
+/// (docs/proposals/lowering_objective.md, "Step 1 in detail").
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DecidedLevels {
+    pub wire_length: i64,
+    pub bounded_edges: i64,
+}
+
 /// What narrowed a choice of vias' rooms before the solve (`RoomMode`), by
 /// how many of the three ways its options take (`RoomMode::of`): none,
 /// every way, the default (`cut_choices("auto")`); the heuristic mode, two
@@ -709,9 +723,11 @@ impl Choices {
 /// the vias that statements of single or of two cuts name that its graph
 /// held, with the cuts that the single ones drew; the statements of orders
 /// whose two objects it held; what its discovery problem found; its
-/// objective's levels at what it drew; the CP-SAT work of the passes that
-/// drew it; and each open choice's value as it drew it, the way of each
-/// via's cuts and the orders that it took among them.
+/// objective's levels at what it drew, and its decide pass's two at that
+/// pass's point, None where nothing was open and the decide pass drew; the
+/// CP-SAT work of the passes that drew it; and each open choice's value as
+/// it drew it, the way of each via's cuts and the orders that it took
+/// among them.
 #[derive(Clone, Debug)]
 pub struct Drawn {
     pub points: Vec<(String, i64, i64)>,
@@ -734,6 +750,7 @@ pub struct Drawn {
     pub end_rooms: Vec<(String, Shape)>,
     pub discovery: Discovery,
     pub objective: Objective,
+    pub decided: Option<DecidedLevels>,
     pub work: Work,
     pub choices: Choices,
 }

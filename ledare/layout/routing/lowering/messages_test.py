@@ -50,6 +50,7 @@ from ledare.layout.routing.lowering.results import (
     Candidates,
     Clusters,
     CutChoice,
+    DecidedLevels,
     Discovery,
     Found,
     Work,
@@ -173,6 +174,12 @@ class MessagesTest(unittest.TestCase):
         )
         self.assertEqual(decision.work.units, 2.875)
         self.assertEqual(decision, dataclasses.replace(decision, work=Work()))
+        # The decide pass's levels as written, each its own value, and
+        # within the decision's equality.
+        self.assertEqual(decision.levels, DecidedLevels(12345, -678))
+        self.assertNotEqual(
+            decision, dataclasses.replace(decision, levels=DecidedLevels())
+        )
 
     def test_every_picture_fixtures_first_request_goes_both_ways(self) -> None:
         # Each fixture's first request as its lowering asks it, on both

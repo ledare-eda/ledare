@@ -6,7 +6,8 @@ arrays' rule's selection (`Clusters`), the shapes that cross a matched band
 (`Crossing`, `Band`) and what its discovery problem found (`Discovery`,
 `Found`, each by the pass that found it, `Candidates`), the pairs whose every
 relation the differences rule out among them (`RuledOut`, `Ruled`); a
-drawing's objective's levels (`Objective`), the CP-SAT work of a
+drawing's objective's levels (`Objective`) and its decide pass's two at
+that pass's point (`DecidedLevels`), the CP-SAT work of a
 request's passes (`Work`, `PassWork`, of failures.py's `Pass` and `Spent`)
 and each open choice's value as a request drew it (`Choices`, `RoomTaken`,
 `RoomVia`, `OrderTaken`, `SideTaken`, `GapTaken`, `FrameGapTaken`, which
@@ -114,6 +115,19 @@ class Objective:
     wire_length: int = 0
     bounded_edges: int = 0
     choices_not_preferred: int = 0
+
+
+@dataclass(frozen=True)
+class DecidedLevels:
+    """A decide pass's levels of the objective at its own point, each as
+    `Objective` defines it, evaluated at that point as a drawing's are: the
+    wire length and the reach of the cell's bounded edges, in nm. The draw
+    pass is to draw what the decide pass decided, so a drawing's two are
+    meant to be these (docs/proposals/lowering_objective.md, "Step 1 in
+    detail")."""
+
+    wire_length: int = 0
+    bounded_edges: int = 0
 
 
 @dataclass(frozen=True)
@@ -323,16 +337,19 @@ class Drawn:
     (decisions/routing.md, "The lowering keeps the room of the end
     pad ..."); and what its discovery problem found
     (`Discovery`); its objective's levels at what it drew (`Objective`);
-    the CP-SAT work of the passes that drew it, a drawing request's
-    first request's before its own (`Work`); and each open choice's value
-    as it drew it (`Choices`). And the limits that the request
+    its decide pass's two at that pass's point (`DecidedLevels`), None
+    where nothing was open and the decide pass drew; the CP-SAT work of
+    the passes that drew it, a drawing request's first request's before
+    its own (`Work`); and each open choice's value as it drew it
+    (`Choices`). And the limits that the request
     was solved at, which the program's result names beside the drawing
     (`Result.limits`), and which the caller's side sets
     (``lowered.drawing``): None where no result gave the record, as one
-    decoded from a drawing's message alone, which holds none. The work and
-    the limits are of the solve, not of what it drew, so two drawings alike
-    compare equal whatever their work and their limits, as a lowering with
-    its choices stated spends otherwise and draws the same."""
+    decoded from a drawing's message alone, which holds none. The decide
+    pass's levels, the work and the limits are of the solve, not of what it
+    drew, so two drawings alike compare equal whatever they are, as a
+    lowering with its choices stated spends otherwise, and with every
+    choice stated decides nothing, and draws the same."""
 
     points: tuple[tuple[str, int, int], ...]
     shapes: tuple[tuple[str, Shape], ...]
@@ -351,6 +368,7 @@ class Drawn:
     end_rooms: tuple[tuple[str, Shape], ...] = ()
     discovery: Discovery = field(default_factory=Discovery)
     objective: Objective = field(default_factory=Objective)
+    decided: DecidedLevels | None = field(default=None, compare=False)
     work: Work = field(default_factory=Work, compare=False)
     limits: Limits | None = field(default=None, compare=False)
     choices: Choices = field(default_factory=Choices)
@@ -493,8 +511,10 @@ class Decision:
     discovery problems found, which the drawing reports (``discovery``),
     and their CP-SAT work, which the drawing reports before its own
     (``work``), of the solve, not of what it decided, so that two decisions
-    alike compare equal whatever their work. Its mappings are read-only
-    copies, its sequences tuples."""
+    alike compare equal whatever their work. And the decide pass's levels
+    of the objective at its point, which the drawing reports beside its own
+    (``levels``, `Drawn.decided`). Its mappings are read-only copies, its
+    sequences tuples."""
 
     chosen: Mapping[str, int]
     row_offsets: Mapping[str, int]
@@ -509,3 +529,4 @@ class Decision:
     stated: frozenset[str]
     discovery: Discovery = field(default_factory=Discovery)
     work: Work = field(default_factory=Work, compare=False)
+    levels: DecidedLevels = field(default_factory=DecidedLevels)

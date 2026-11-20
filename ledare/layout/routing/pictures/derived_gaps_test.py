@@ -12,7 +12,10 @@ vias that the lowerings find, the same with the gaps pinned and with each
 stated at least its value (`at_least`), and on the widths fixtures, whose
 arrays the rule holds; and every family's fixtures with the rooms of
 their cuts stated alone, the gaps and the orders left to the lowering,
-which takes the orders that it took.
+which takes the orders that it took. And each lowering of every family's
+fixtures, as first drawn, draws at the wire length and the bounded edges'
+reach that its decide pass reached at its own point, but for the fixtures
+that `LEVELS_UNLIKE` lists, which it holds to the list both ways.
 framework_tests/derived_gaps_test.py holds the blocks' layouts to the
 same, and the two complement each other (derived_gaps.py says how)."""
 
@@ -27,6 +30,8 @@ from ledare.layout.routing.pictures.derived_gaps import (
     chosen,
     compared,
     discovered,
+    levels_unlike,
+    lowerings,
     orders_taken,
     pinned_gaps,
     stated,
@@ -41,17 +46,50 @@ class DerivedGapsTest(unittest.TestCase):
 
     family: str
     baselines: dict[tuple[str, str], tuple[Layout, list[tuple[str, object]]]]
+    # Each baseline's drawings' levels that differ from their decide
+    # passes' (`levels_unlike`), and how many of its lowerings' decide
+    # passes solved.
+    levels: dict[tuple[str, str], tuple[tuple[tuple[int, int], ...], int]]
 
     @classmethod
     def setUpClass(cls) -> None:
         # Only the unchanged baseline is shared. Draws under stated() must
         # run afresh, even for the same fixture and PDK.
         cls.baselines = {}
+        cls.levels = {}
         for fixture in fixture_goldens.fixtures(cls.family):
             for pdk in fixture_goldens.PDKS:
-                with discovered() as found:
+                with discovered() as found, lowerings() as drawn:
                     derived = fixture.drawn(pdk)
                 cls.baselines[fixture.name, pdk] = derived, found
+                cls.levels[fixture.name, pdk] = (
+                    levels_unlike(drawn),
+                    sum(d.decided is not None for d in drawn),
+                )
+
+    def test_each_drawing_reaches_its_decide_passs_levels(self) -> None:
+        # Each lowering's wire length and bounded edges' reach at what it
+        # drew are its decide pass's at that pass's point, but for the
+        # fixtures that `LEVELS_UNLIKE` lists, each with its differences:
+        # a listed fixture that agrees fails, as an unlisted one that
+        # differs does, so that the list neither grows nor goes stale
+        # unseen.
+        solved = 0
+        for fixture in fixture_goldens.fixtures(self.family):
+            for pdk in fixture_goldens.PDKS:
+                with self.subTest(fixture=fixture.name, pdk=pdk):
+                    unlike, decided = self.levels[fixture.name, pdk]
+                    solved += decided
+                    expected = LEVELS_UNLIKE.get((self.family, fixture.name, pdk), ())
+                    self.assertEqual(
+                        unlike,
+                        expected,
+                        f"{fixture.name} on {pdk}: its drawings' wire length and "
+                        "bounded edges less its decide passes', where they "
+                        "differ: update LEVELS_UNLIKE",
+                    )
+        # Each family has fixtures whose decide pass solves.
+        self.assertGreater(solved, 0)
 
     def test_fixtures_draw_the_cells_that_their_gaps_draw_stated(self) -> None:
         if self.family not in FAMILIES:
@@ -156,6 +194,38 @@ FAMILIES = (
     "landings",
     "resistors",
 )
+
+# The fixtures whose drawings stand at another wire length or bounded
+# edges' reach than their decide passes reached at their own points, by
+# family, fixture and PDK, each lowering's two differences in nm, the drawing's
+# less the decide pass's, in the order lowered (`levels_unlike`). The draw
+# pass assembles its constraints again on the rows as placed, and reads
+# some of them otherwise than the decide pass did
+# (docs/proposals/lowering_objective.md, "What the passes disagree on"),
+# which step 2 of that proposal mends, emptying the list.
+LEVELS_UNLIKE: dict[tuple[str, str, str], tuple[tuple[int, int], ...]] = {
+    ("capacitors", "among", "gf180mcuD"): ((-185, 0),),
+    ("frames", "top gaps=auto", "gf180mcuD"): ((-185, 0),),
+    ("frames", "bottom gaps=at_least_2500_1000", "gf180mcuD"): ((-185, 0),),
+    ("frames", "wide gaps=auto", "gf180mcuD"): ((-185, 0),),
+    ("frames", "level gaps=auto", "gf180mcuD"): ((-185, 0),),
+    ("frames", "top gaps=2000_2500", "gf180mcuD"): ((-185, 0),),
+    ("frames", "bottom gaps=2000_2500", "gf180mcuD"): ((-185, 0),),
+}
+
+
+class LevelsUnlikeTest(unittest.TestCase):
+    def test_each_listed_fixture_is_one(self) -> None:
+        # So that an entry of a fixture renamed or gone shows, as no
+        # family's test reads it.
+        fixtures = {
+            (family, f.name, pdk)
+            for family in fixture_goldens.FAMILIES
+            for f in fixture_goldens.fixtures(family)
+            for pdk in fixture_goldens.PDKS
+        }
+        self.assertLessEqual(set(LEVELS_UNLIKE), fixtures)
+
 
 for _family in fixture_goldens.FAMILIES:
     _name = "DerivedGaps_" + _family

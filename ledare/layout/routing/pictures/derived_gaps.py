@@ -13,8 +13,10 @@ whole choice together or alone: a group's room, an order or a gap
 (`stated`'s ``only``); what the two drawings differ in (`compared`), and
 the ways and the orders that each took (`ways_taken`, `orders_taken`);
 and what the lowerings found in their discovery problems (`discovered`),
-which no statement of a gap changes. So the tests that use it test the
-lowering's report itself (`Layout.lowered_choices`).
+which no statement of a gap changes; and what each lowering drew
+(`lowerings`), of which each drawing's two levels of the objective that
+differ from its decide pass's (`levels_unlike`). So the tests that use it
+test the lowering's report itself (`Layout.lowered_choices`).
 
 derived_gaps_test.py here holds Ledare's picture fixtures to it, and
 framework_tests/derived_gaps_test.py the blocks' layouts, which
@@ -27,7 +29,7 @@ fixture's did.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from itertools import accumulate
@@ -36,6 +38,7 @@ from unittest import mock
 
 from ledare.layout import cell_pb2
 from ledare.layout.layout import Layout, Stated
+from ledare.layout.routing import lowered
 from ledare.layout.routing.lowered import DrawnGraph
 from ledare.layout.routing.lowering import Discovery
 from ledare.layout.routing.lowering.rows import Rows
@@ -164,6 +167,51 @@ def _discoveries() -> Iterator[list[Discovery]]:
 
     with mock.patch.object(expansion, "lower", lowering):
         yield found
+
+
+@contextmanager
+def lowerings() -> Iterator[list[DrawnGraph]]:
+    """What each lowering drawn within it drew, in the order drawn: a
+    picture's (`expansion.lower`), and a stick diagram's or a procedural
+    layout's (`lowered.apply_lowering`, which calls `lowered.lower`)."""
+    found: list[DrawnGraph] = []
+
+    def recording(lower: Callable[..., DrawnGraph]) -> Callable[..., DrawnGraph]:
+        # Each name's lowering as it stands, so that another context's
+        # recording within or around this one, `discovered`'s, records too.
+        def lowering(*args: Any, **kwargs: Any) -> DrawnGraph:
+            drawn = lower(*args, **kwargs)
+            found.append(drawn)
+            return drawn
+
+        return lowering
+
+    with (
+        mock.patch.object(expansion, "lower", recording(expansion.lower)),
+        mock.patch.object(lowered, "lower", recording(lowered.lower)),
+    ):
+        yield found
+
+
+def levels_unlike(drawn: Sequence[DrawnGraph]) -> tuple[tuple[int, int], ...]:
+    """Of each of ``drawn`` whose decide pass solved, in their order, its
+    wire length and its bounded edges' reach, in nm, less its decide pass's
+    at that pass's point (`DrawnGraph.decided`), where either differs. The
+    draw pass is to draw what the decide pass decided, so each is a place
+    where the two passes' models differ (docs/proposals/lowering_objective.md,
+    "What the passes disagree on")."""
+    return tuple(
+        (
+            d.objective.wire_length - d.decided.wire_length,
+            d.objective.bounded_edges - d.decided.bounded_edges,
+        )
+        for d in drawn
+        if d.decided is not None
+        and (
+            d.objective.wire_length != d.decided.wire_length
+            or d.objective.bounded_edges != d.decided.bounded_edges
+        )
+    )
 
 
 @contextmanager

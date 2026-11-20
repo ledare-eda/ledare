@@ -68,9 +68,10 @@ use placed_rust_proto::ledare::rows as view;
 use python_format::repr;
 use request::{Circuit, Drawing, Edge, Placed, Request, RoomRequest, Rule};
 use results::{
-    Band, Before, Candidates, Choices, Clusters, Crossing, CutChoice, Decision, Discovery, Drawn,
-    Found, FrameGap, FrameGapTaken, GapTaken, Kept, Objective, OrderTaken, PassWork, Room,
-    RoomMode, RoomTaken, RoomVia, RowGap, Ruled, RuledOut, SideTaken, Undetermined, Way, Work, way,
+    Band, Before, Candidates, Choices, Clusters, Crossing, CutChoice, DecidedLevels, Decision,
+    Discovery, Drawn, Found, FrameGap, FrameGapTaken, GapTaken, Kept, Objective, OrderTaken,
+    PassWork, Room, RoomMode, RoomTaken, RoomVia, RowGap, Ruled, RuledOut, SideTaken, Undetermined,
+    Way, Work, way,
 };
 use shapes::{NamedCut, Shape};
 use statements::Stated;
@@ -324,6 +325,7 @@ fn decision_of(message: &lowering::Decision, field: &str) -> Result<Decision, St
     let clusters = required(message.clusters.as_option(), "clusters", field)?;
     let discovery = required(message.discovery.as_option(), "discovery", field)?;
     let work = required(message.work.as_option(), "work", field)?;
+    let levels = required(message.levels.as_option(), "levels", field)?;
     let choices = message
         .choices
         .iter()
@@ -391,6 +393,7 @@ fn decision_of(message: &lowering::Decision, field: &str) -> Result<Decision, St
         stated: stated.into_iter().collect(),
         discovery,
         work,
+        levels: levels_of(levels),
     })
 }
 
@@ -464,6 +467,14 @@ fn objective_of(message: &lowering::Objective) -> Objective {
         wire_length: message.wire_length,
         bounded_edges: message.bounded_edges,
         choices_not_preferred: message.choices_not_preferred,
+    }
+}
+
+/// A decide pass's levels of the objective (`_levels_of`).
+fn levels_of(message: &lowering::DecidedLevels) -> DecidedLevels {
+    DecidedLevels {
+        wire_length: message.wire_length,
+        bounded_edges: message.bounded_edges,
     }
 }
 
@@ -1193,6 +1204,7 @@ fn drawn_of(message: &lowering::Drawn, field: &str) -> Result<Drawn, String> {
         end_rooms,
         discovery,
         objective: objective_of(objective),
+        decided: message.decided.as_option().map(levels_of),
         work,
         choices,
     })

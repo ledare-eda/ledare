@@ -1746,6 +1746,14 @@ fn the_objectives_terms_at_a_point_are_exact_and_refused_past_64_bits() {
             ))
         );
     }
+    // The decision holds its decide pass's levels alike, in its own words.
+    assert_eq!(held_in("decision", "wire length", Some(most)), Ok(i64::MAX));
+    assert_eq!(
+        held_in("decision", "wire length", Some(most + 1)),
+        Err(Error::Layout(
+            "the decision's wire length passes the 64 bits in which its message holds it".into()
+        ))
+    );
 }
 
 #[test]

@@ -1227,6 +1227,7 @@ pub fn drawn_graph(given: &Drawing<'_>) -> Result<Drawn, Error> {
         // (assembly's `realized`), the passes' work and the other choices'
         // values, the orders' and the gaps' (the crate `passes`).
         objective: Objective::default(),
+        decided: None,
         work: Work::default(),
         choices: Choices {
             rooms: rooms_taken(given, option),

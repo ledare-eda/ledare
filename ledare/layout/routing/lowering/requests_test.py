@@ -380,6 +380,7 @@ def _rebuilt(decision: Decision) -> Decision:
             ),
         ),
         work=copy.deepcopy(decision.work),
+        levels=copy.deepcopy(decision.levels),
     )
 
 

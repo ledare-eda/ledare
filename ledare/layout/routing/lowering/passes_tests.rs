@@ -300,6 +300,7 @@ fn drawn_where_they_stand(m: lowering::Request) -> Result<Lowered, Stopped> {
             clusters: buffa::MessageField::some(lowering::Clusters::default()),
             discovery: buffa::MessageField::some(lowering::Discovery::default()),
             work: buffa::MessageField::some(lowering::Work::default()),
+            levels: buffa::MessageField::some(lowering::DecidedLevels::default()),
             ..Default::default()
         }),
         first: buffa::MessageField::some(m),
@@ -887,6 +888,7 @@ fn a_failure_or_a_decision_that_its_message_cant_hold_is_refused() {
         gaps: Some(Vec::new()),
         orders: Vec::new(),
         apart: Vec::new(),
+        levels: results::DecidedLevels::default(),
         clusters: Clusters::default(),
         crossings,
         found: Found::of(Pass::Decide),
@@ -1216,6 +1218,22 @@ mod rooms {
             (decision, Ok(Lowered::Drawn(drawn))) => (decision, *drawn),
             (_, found) => panic!("a drawing: {found:?}"),
         }
+    }
+
+    #[test]
+    fn a_decision_carries_its_decide_passs_levels_and_its_drawing_reports_them() {
+        // The gap free, the first request decides; its decision carries
+        // the decide pass's wire length and bounded edges' reach at its
+        // point, and the drawing request reports them beside its own
+        // (`Drawn.decided`). Here the two passes agree, so they are the
+        // drawing's own levels too.
+        let (decision, drawn) = decided_and_drawn(&stacked_request(600));
+        assert_eq!(drawn.decided, Some(decision.levels));
+        assert!(decision.levels.wire_length > 0, "{:?}", decision.levels);
+        assert_eq!(
+            (decision.levels.wire_length, decision.levels.bounded_edges),
+            (drawn.objective.wire_length, drawn.objective.bounded_edges)
+        );
     }
 
     #[test]
@@ -2169,6 +2187,7 @@ fn a_drawings_single_cuts_are_held_to_the_single_cut_pass() {
         end_rooms: Vec::new(),
         discovery: Discovery::default(),
         objective: Default::default(),
+        decided: None,
         work: Default::default(),
         choices: Default::default(),
     };
@@ -2611,6 +2630,38 @@ mod program_wiring {
     }
 
     #[test]
+    fn a_first_request_reports_its_decide_passs_levels_where_that_pass_solved() {
+        // The vias' cuts open and no row: the decide pass solves, leaves
+        // every row where it stands, and the first request's draw pass
+        // draws, reporting the decide pass's levels at its point beside its
+        // own, which they equal here, where the two passes agree.
+        let Ok(Lowered::Drawn(d)) = first_of(&wire()) else {
+            panic!("a drawing: {:?}", first_of(&wire()));
+        };
+        let decided = d.decided.expect("the decide pass's levels");
+        assert!(decided.wire_length > 0, "{decided:?}");
+        assert_eq!(
+            (decided.wire_length, decided.bounded_edges),
+            (d.objective.wire_length, d.objective.bounded_edges)
+        );
+        // Nothing open, the pins on m2 and no via: the decide pass draws,
+        // and reports no levels of its own.
+        let mut m = wire();
+        let g = graph(&mut m);
+        g.nodes.truncate(2);
+        g.segments[0].start = "p".into();
+        g.segments[0].end = "q".into();
+        for p in &mut m.pins {
+            p.shape.get_or_insert_default().layer = "m2".into();
+        }
+        let Ok(Lowered::Drawn(d)) = first_of(&m) else {
+            panic!("a drawing: {:?}", first_of(&m));
+        };
+        assert_eq!(d.decided, None);
+        assert!(d.objective.wire_length > 0, "{:?}", d.objective);
+    }
+
+    #[test]
     fn two_pins_and_one_via_draw_pads_and_a_run_from_the_rules() {
         let mut m = wire();
         graph(&mut m).nodes.pop();
@@ -2822,6 +2873,7 @@ mod program_wiring {
                     .collect(),
                 discovery: buffa::MessageField::some(lowering::Discovery::default()),
                 work: buffa::MessageField::some(lowering::Work::default()),
+                levels: buffa::MessageField::some(lowering::DecidedLevels::default()),
                 ..Default::default()
             }),
             first: buffa::MessageField::some(m),
@@ -8791,6 +8843,7 @@ mod ruled_out {
                     ..Default::default()
                 }),
                 work: buffa::MessageField::some(lowering::Work::default()),
+                levels: buffa::MessageField::some(lowering::DecidedLevels::default()),
                 ..Default::default()
             }),
             first: buffa::MessageField::some(m),

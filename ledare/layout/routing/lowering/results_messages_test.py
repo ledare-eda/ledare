@@ -84,6 +84,7 @@ from ledare.layout.routing.lowering.results import (
     Candidates,
     Choices,
     Crossing,
+    DecidedLevels,
     Discovery,
     Drawn,
     Found,
@@ -215,13 +216,15 @@ class ResultsMessagesTest(unittest.TestCase):
         # them: the wires at the cell's edge, the cuts kept, the vias that
         # statements name and the cuts that they drew, the discovery's
         # groups, the rows' spans of the objective, each level another value,
-        # work of each kind of call and pass, and the choices' values: a room
+        # the decide pass's levels, each another value again, work of each
+        # kind of call and pass, and the choices' values: a room
         # of each way and each mode, one of two vias, one of cuts on two
         # layers and one of another group; an order open and one stated; and
         # gaps between rows and between frames, each pinned and at least a
-        # value. The work isn't of the record's
-        # equality, so its message holds it only where the message made
-        # again from the record read back is the same (`assert_both_ways`).
+        # value. The decide pass's levels and the work aren't of the
+        # record's equality, so its message holds them only where the
+        # message made again from the record read back is the same
+        # (`assert_both_ways`).
         m2 = Shape("m2", Rect(0, 0, 100, 100), "x", cell_pb2.Shape.GENERATED)
         cut = Shape("via1", Rect(10, 10, 60, 60), "x")
         drawn = Drawn(
@@ -249,6 +252,7 @@ class ResultsMessagesTest(unittest.TestCase):
                 (("u", "v"),), (Found(candidates=Candidates(), pass_="single_cut"),)
             ),
             objective=Objective(1, 2, 3000, 4000, 5000, -600, 7),
+            decided=DecidedLevels(5060, -610),
             work=Work(
                 (
                     PassWork(
@@ -325,9 +329,13 @@ class ResultsMessagesTest(unittest.TestCase):
             list(messages.message_of(drawn).choices.rooms[0].vias[0].cuts),
             ["via1", "via2"],
         )
-        # The work outside the drawing's equality, the levels and the
-        # choices within it.
+        # The written drawing's decide pass's levels are these, as the
+        # program reads them too (messages_tests.rs).
+        self.assertEqual(messages.drawn_of_message(written).decided, drawn.decided)
+        # The decide pass's levels and the work outside the drawing's
+        # equality, the levels and the choices within it.
         self.assertEqual(drawn, replace(drawn, work=Work()))
+        self.assertEqual(drawn, replace(drawn, decided=None))
         self.assertNotEqual(drawn, replace(drawn, objective=Objective()))
         self.assertNotEqual(drawn, replace(drawn, choices=Choices()))
         # A span left None is left unset, apart from one of 0.
@@ -340,6 +348,13 @@ class ResultsMessagesTest(unittest.TestCase):
             (held.HasField("rows_span_height"), held.HasField("rows_span_width")),
             (True, False),
         )
+        # The decide pass's levels read back as written, and None, of a
+        # drawing whose decide pass drew, left unset, apart from levels of 0.
+        for decided in (DecidedLevels(5060, -610), DecidedLevels(), None):
+            given = replace(drawn, decided=decided)
+            message = messages.message_of(given)
+            self.assertEqual(message.HasField("decided"), decided is not None)
+            self.assertEqual(messages.drawn_of_message(message).decided, decided)
         message = messages.message_of(drawn)
         self.assertEqual(list(message.vias_found), ["u", "v"])
         self.assertEqual(message.shapes[0].shape.source, cell_pb2.Shape.GENERATED)

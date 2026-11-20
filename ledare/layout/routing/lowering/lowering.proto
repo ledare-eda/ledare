@@ -3,7 +3,8 @@
 // `Conflict` and `Room`, and the failures): what its first request reads, the
 // decision that it returns where its solve moves the native rows, the drawing
 // request that draws by that decision, what a request drew, with its
-// objective's levels (`Objective`), its passes' CP-SAT work (`Work`) and its
+// objective's levels (`Objective`), its decide pass's two at that pass's
+// point (`DecidedLevels`), its passes' CP-SAT work (`Work`) and its
 // open choices' values (`Choices`), what a failed request raised
 // (`Failure`), the room's request of a failed lowering and the room that it
 // finds (docs/proposals/lowering.md, "The messages and the
@@ -160,6 +161,9 @@ message Decision {
   // The CP-SAT work of the first request's passes, which the drawing
   // request reports before its own.
   Work work = 14;
+  // The decide pass's levels of the objective at its point, which the
+  // drawing request reports beside its own.
+  DecidedLevels levels = 15;
 }
 
 message Chosen {
@@ -527,6 +531,11 @@ message Drawn {
   // draws none of (decisions/routing.md, "The lowering keeps the
   // room of the end pad ...").
   repeated Owned end_rooms = 21;
+  // Its decide pass's levels of the objective at that pass's point: a
+  // drawing request's, from its decision, and a first request's that draws
+  // after its decide pass; unset where nothing was open and the decide pass
+  // drew.
+  DecidedLevels decided = 22;
 }
 
 message DrawnPoint {
@@ -586,6 +595,17 @@ message Objective {
   int64 wire_length = 5;
   int64 bounded_edges = 6;
   int64 choices_not_preferred = 7;
+}
+
+// A decide pass's levels of the objective at its own point, each as
+// `Objective` defines it, evaluated at that point as a drawing's are: the
+// wire length and the reach of the cell's bounded edges, in nm. The draw
+// pass is to draw what the decide pass decided, so a drawing's two are
+// meant to be these (docs/proposals/lowering_objective.md, "Step 1 in
+// detail").
+message DecidedLevels {
+  int64 wire_length = 1;
+  int64 bounded_edges = 2;
 }
 
 // The value of each open choice that a request drew, keyed by the graph's

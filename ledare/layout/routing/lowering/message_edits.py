@@ -532,6 +532,15 @@ def refused(first: str, decision: str) -> list[tuple[Edit, str]]:
             f"{decision}.discovery.passes[0].pass: unknown value 9",
         ),
         (
+            lambda m: m.decision.ClearField("levels"),
+            f"{decision}.levels: unset",
+        ),
+        (
+            # Its work's presence before its levels'.
+            lambda m: (m.decision.ClearField("levels"), m.decision.ClearField("work")),
+            f"{decision}.work: unset",
+        ),
+        (
             lambda m: m.shapes[0].ClearField("rect"),
             "drawing.shapes[0].rect: unset",
         ),

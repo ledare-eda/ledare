@@ -17,8 +17,8 @@ use lowered_rows::{Edges, Kind, Role};
 use lowering::cut_choice::Way as W;
 use placed::{Gap, Reach};
 use results::{
-    AccessBound, BoundSide, Choices, FrameGapTaken, GapTaken, OrderTaken, RoomMode, RoomTaken,
-    RoomVia, SideTaken,
+    AccessBound, BoundSide, Choices, DecidedLevels, FrameGapTaken, GapTaken, OrderTaken, RoomMode,
+    RoomTaken, RoomVia, SideTaken,
 };
 
 use super::*;
@@ -900,6 +900,18 @@ fn the_drawing_request_refuses_what_its_decision_cant_hold() {
                 decision(m).work.get_or_insert_default().passes[0].r#pass = EnumValue::from(0);
             }),
             "drawing.decision.discovery.passes[0].pass: unknown value 9",
+        ),
+        (
+            Box::new(|m| drop(decision(m).levels.take())),
+            "drawing.decision.levels: unset",
+        ),
+        (
+            // Its work's presence before its levels'.
+            Box::new(|m| {
+                drop(decision(m).levels.take());
+                drop(decision(m).work.take());
+            }),
+            "drawing.decision.work: unset",
         ),
     ];
     assert_refused(&written(), drawing_of_message, cases);
@@ -1790,6 +1802,14 @@ fn the_written_drawing_request_gives_its_every_value() {
             units: 2.875,
         }
     );
+    // The decide pass's levels, each its own value.
+    assert_eq!(
+        c.levels,
+        DecidedLevels {
+            wire_length: 12345,
+            bounded_edges: -678,
+        }
+    );
     assert_eq!(d.native_rows.rows[0].offset, 1520);
     assert_eq!(d.shapes.len(), 1);
     assert_eq!(
@@ -2652,6 +2672,19 @@ fn what_a_drawing_drew_gives_its_every_value() {
             choices_not_preferred: 7,
         }
     );
+    // Its decide pass's levels, each its own value, and none where the
+    // message leaves them unset, as a drawing whose decide pass drew.
+    assert_eq!(
+        d.decided,
+        Some(DecidedLevels {
+            wire_length: 5060,
+            bounded_edges: -610,
+        })
+    );
+    let mut undecided = written_drawn();
+    drop(undecided.decided.take());
+    let taken = drawn_of_message(&undecided).expect("a drawing whose decide pass drew");
+    assert_eq!(taken.decided, None);
     assert_eq!(
         d.work,
         Work {

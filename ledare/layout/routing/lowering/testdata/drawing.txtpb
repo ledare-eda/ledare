@@ -260,6 +260,7 @@ decision {
     }
     units: 2.875
   }
+  levels { wire_length: 12345 bounded_edges: -678 }
 }
 native_rows {
   rows {

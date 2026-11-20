@@ -82,6 +82,7 @@ from ledare.layout.routing.lowering.request import (
 )
 from ledare.layout.routing.lowering.results import (
     Choices,
+    DecidedLevels,
     Decision,
     Discovery,
     Drawn,
@@ -186,6 +187,14 @@ class DrawnGraph:
     # lexicographic: ..."); none counted where no lowering made it, as a
     # test's own.
     objective: Objective = field(default_factory=Objective, kw_only=True)
+    # Its decide pass's levels of the objective at that pass's point, the
+    # wire length and the bounded edges' reach (`DecidedLevels`), which its
+    # own are meant to be; None where nothing was open and the decide pass
+    # drew, or where no lowering made it, as a test's own. Of the solve, not
+    # of what it drew, so two drawings alike compare equal whatever they
+    # are, as a lowering with every choice stated decides nothing and draws
+    # the same.
+    decided: DecidedLevels | None = field(default=None, kw_only=True, compare=False)
     # The CP-SAT work of the passes that drew it, the first request's
     # before the drawing request's (`Work`): of the solve, not of what it
     # drew, so two drawings alike compare equal whatever their work, as a
@@ -491,9 +500,9 @@ def _drawn_graph(drawn: Drawn, snapshot: Snapshot) -> DrawnGraph:
     """What a request ``drawn`` drew on the rows of the caller's ``snapshot``,
     in the caller's own types: the drawing with the rows that it drew on
     (``DrawnGraph.native``), at the limits that its result named, with its
-    objective's levels, its passes' work and its choices' values, and what
-    the caller applies to the layout with the snapshot (``Routed``,
-    `Layout.apply`), its choices' values among it."""
+    objective's levels and its decide pass's, its passes' work and its
+    choices' values, and what the caller applies to the layout with the
+    snapshot (``Routed``, `Layout.apply`), its choices' values among it."""
     return DrawnGraph(
         drawn.points,
         drawn.shapes,
@@ -519,6 +528,7 @@ def _drawn_graph(drawn: Drawn, snapshot: Snapshot) -> DrawnGraph:
         ),
         limits=drawn.limits,
         objective=drawn.objective,
+        decided=drawn.decided,
         work=drawn.work,
         choices=drawn.choices,
         end_rooms=drawn.end_rooms,

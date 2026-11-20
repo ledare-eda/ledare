@@ -320,21 +320,23 @@ about 9,700 lines, stays the caller's: where the decide pass decides gaps, the
 lowering returns its decision with what its passes found that the drawing reads,
 so that nothing is solved twice (each choice's options and the one taken, the
 gaps, the orders, the arrays' selection, the crossings, the vias that may keep
-one cut and those that statements name); the caller places the rows at those
-gaps, as `Layout` does, and asks for the drawing, a second request that holds
-the first whole, the decision and the rows as placed, and solves the draw pass
-alone. Where the decide pass leaves every row where it stands, the first request
-draws. The draw pass is the lowering with every choice stated on the rows
-pinned, so pinned equals derived holds across the two requests as across the
-passes ("The lowering's input, the IR and the statements, ..."). The transaction
-is the caller's: it keeps the snapshot that it built the requests from
-(`Layout.snapshot`), places the rows again on it, not in the layout, and applies
-the drawing, the rows and the statements that it staged only once both requests
-succeed, refused where the layout has changed since (`Layout.apply`); a drawing
-that fails leaves the layout as it was, and a trial's result is discarded, with
-nothing to undo. Names are the clients' keys: the lowering reports in its result
-each open choice's value, by the graph's names of what it is about, its
-objective's levels at what it drew and the CP-SAT work of its passes, and reads
+one cut and those that statements name), and the decide pass's wire length and
+bounded edges' reach at its point, which the drawing reports beside its own; the
+caller places the rows at those gaps, as `Layout` does, and asks for the
+drawing, a second request that holds the first whole, the decision and the rows
+as placed, and solves the draw pass alone. Where the decide pass leaves every
+row where it stands, the first request draws. The draw pass is the lowering with
+every choice stated on the rows pinned, so pinned equals derived holds across
+the two requests as across the passes ("The lowering's input, the IR and the
+statements, ..."). The transaction is the caller's: it keeps the snapshot that
+it built the requests from (`Layout.snapshot`), places the rows again on it, not
+in the layout, and applies the drawing, the rows and the statements that it
+staged only once both requests succeed, refused where the layout has changed
+since (`Layout.apply`); a drawing that fails leaves the layout as it was, and a
+trial's result is discarded, with nothing to undo. Names are the clients' keys:
+the lowering reports in its result each open choice's value, by the graph's
+names of what it is about, its objective's levels at what it drew, two of them
+at its decide pass's point too, and the CP-SAT work of its passes, and reads
 nothing from a name's spelling; and it states none of them back into a layout
 file: the lowering reports, its clients state, each pinning a choice by the
 statement that lowering.md gives for its kind, in its own form, a block's author

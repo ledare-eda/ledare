@@ -153,6 +153,7 @@ from ledare.layout.routing.lowering.results import (
     Clusters,
     Crossing,
     CutChoice,
+    DecidedLevels,
     Decision,
     Discovery,
     Drawn,
@@ -847,11 +848,12 @@ def _decision_message(decision: Decision) -> lowering_pb2.Decision:
     present(message.clusters, _clusters_message(decision.clusters))
     present(message.discovery, _discovery_message(decision.discovery))
     present(message.work, _work_message(decision.work))
+    present(message.levels, _levels_message(decision.levels))
     return message
 
 
 def _decision_of(message: lowering_pb2.Decision, field: str) -> Decision:
-    for name in ("clusters", "discovery", "work"):
+    for name in ("clusters", "discovery", "work", "levels"):
         required(message, name, field)
     choices = tuple(
         _choice_of(c, f"{field}.choices[{i}]") for i, c in enumerate(message.choices)
@@ -889,6 +891,19 @@ def _decision_of(message: lowering_pb2.Decision, field: str) -> Decision:
         stated=members(f"{field}.stated", message.stated),
         discovery=_discovery_of(message.discovery, f"{field}.discovery"),
         work=_work_of(message.work, f"{field}.work"),
+        levels=_levels_of(message.levels),
+    )
+
+
+def _levels_message(levels: DecidedLevels) -> lowering_pb2.DecidedLevels:
+    return lowering_pb2.DecidedLevels(
+        wire_length=levels.wire_length, bounded_edges=levels.bounded_edges
+    )
+
+
+def _levels_of(message: lowering_pb2.DecidedLevels) -> DecidedLevels:
+    return DecidedLevels(
+        wire_length=message.wire_length, bounded_edges=message.bounded_edges
     )
 
 
@@ -1696,6 +1711,8 @@ def _drawn_message(drawn: Drawn) -> lowering_pb2.Drawn:
     )
     present(message.discovery, _discovery_message(drawn.discovery))
     present(message.objective, _objective_message(drawn.objective))
+    if drawn.decided is not None:
+        present(message.decided, _levels_message(drawn.decided))
     present(message.work, _work_message(drawn.work))
     present(message.choices, _choices_message(drawn.choices))
     return message
@@ -1787,6 +1804,7 @@ def _drawn_of(message: lowering_pb2.Drawn, field: str) -> Drawn:
         ),
         discovery=_discovery_of(message.discovery, f"{field}.discovery"),
         objective=_objective_of(message.objective),
+        decided=(_levels_of(message.decided) if message.HasField("decided") else None),
         work=_work_of(message.work, f"{field}.work"),
         choices=_choices_of(message.choices, f"{field}.choices"),
     )
