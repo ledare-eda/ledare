@@ -2437,7 +2437,7 @@ def ledare_block(
         which a generator's decorator names of Python's; only with
         `schematic`.
       spec: The spec class, as "module:Class", e.g.
-        "inverter_spec:InverterSpec"; or the block's bench and spec as
+        "my_spec:MySpec"; or the block's bench and spec as
         data, `spec_of_data(...)` (docs/bench_format.md), whose checks the
         runner plans and reports (ledare/spec/runner), and which every
         program that reads the spec imports as a spec's class

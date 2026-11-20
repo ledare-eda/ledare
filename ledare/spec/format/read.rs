@@ -14,6 +14,7 @@
 //! reason are prose, a `"..."` string or a `"""` block read as its words
 //! (prose.rs); any other string is a `"..."` string.
 
+use buffa::MessageField;
 use ruff_python_ast::token::TokenKind;
 use ruff_python_ast::{
     Expr as Py, ExprCall, ModModule, Number, PySourceType, Stmt, StmtAssign, StringFlags, UnaryOp,
@@ -26,10 +27,10 @@ use crate::expression;
 use crate::formulas::AXES;
 use crate::model::{
     Activity, Argument, Axis, Bench, Binding, ConditionOverride, Conditions, DcState, Drawing,
-    Element, Expectation, Expression, Fixture, FixtureParameter, FixtureUse, Flag, Formula,
-    Gradients, Instance, Measure, MonteCarlo, Names, Numbers, Passive, Place, Pulse, Range, Reason,
-    Reference, References, Source, Spec, Sweep, Test, Tolerance, argument, axis, element,
-    expectation, formula, measure, source,
+    Driver, Dut, Element, Expectation, Expression, Fixture, FixtureParameter, FixtureUse, Flag,
+    Formula, Gradients, Instance, Measure, MonteCarlo, Names, Numbers, Passive, Place, Pulse,
+    Range, Reason, Reference, References, Source, Spec, Sweep, Test, Tolerance, argument, axis,
+    element, expectation, formula, measure, source,
 };
 use crate::names::{self, Key};
 use crate::print;
@@ -896,10 +897,12 @@ impl<'t> Reader<'t> {
                 &[("ac", false), ("ac_phase", false), ("transient", false)],
             );
             const PASSIVE: Signature = entry(1, 1, &[]);
+            const DRIVER: Signature = entry(1, 1, &[]);
             let signature = match kind {
                 ElementKind::Dut => &DUT,
                 ElementKind::VoltageSource | ElementKind::CurrentSource => &SOURCE,
                 ElementKind::Resistor | ElementKind::Capacitor | ElementKind::Inductor => &PASSIVE,
+                ElementKind::Driver => &DRIVER,
             };
             let Some(bound) = self.bind(call, signature) else {
                 ok = false;
@@ -922,6 +925,9 @@ impl<'t> Reader<'t> {
                         _ => element::Kind::Inductor(Box::new(passive)),
                     })
                 }
+                ElementKind::Driver => self
+                    .gate(bound.positional[0], &name)
+                    .map(|driver| element::Kind::Driver(Box::new(driver))),
             };
             match read {
                 Some(kind) => elements.push(Element {
@@ -935,6 +941,18 @@ impl<'t> Reader<'t> {
             }
         }
         ok.then_some(elements)
+    }
+
+    /// A driver's gate, `dut()`, the block under test, whose copies drive
+    /// the element `name`'s output.
+    fn gate(&mut self, expr: &Py, name: &str) -> Option<Driver> {
+        const GATE: Signature = signature(0, 0, &[]);
+        let (call, _) = self.call_of(expr, &["dut"], &format!("{name}'s gate"))?;
+        self.bind(call, &GATE)?;
+        Some(Driver {
+            gate: MessageField::some(Dut::default()),
+            ..Default::default()
+        })
     }
 
     fn source(&mut self, bound: &Bound) -> Option<Source> {

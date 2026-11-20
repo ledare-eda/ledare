@@ -1,0 +1,36 @@
+// The schemas of the measurement type PropagationDelay
+// (propagation_delay.py).
+
+syntax = "proto3";
+
+package ledare.measurements;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/spec/measurements/roles.proto";
+
+// Of a fixture of a logic gate whose input its sources drive through a
+// rising and a falling edge in a transient, as a pulse does.
+message PropagationDelayParameters {
+  // The gate's input and output.
+  ledare.Net input = 1;
+  ledare.Net output = 2;
+  // The level at which each edge is timed, half the supply.
+  ledare.Quantity level = 3 [(ledare.dimension) = "V"];
+  // Whether the output falls as the input rises, an inverter's; else it
+  // rises, a buffer's.
+  bool inverting = 4;
+  // The transient that it simulates, from 0 to `stop`, as the framework's
+  // `Tran` states one: its time step, its stop, and the most step that
+  // the solver takes.
+  ledare.Quantity step = 5 [(ledare.dimension) = "s"];
+  ledare.Quantity stop = 6 [(ledare.dimension) = "s"];
+  ledare.Quantity max_step = 7 [(ledare.dimension) = "s"];
+}
+
+message PropagationDelayResult {
+  // From the input's edge that drives it to the output's first rising
+  // edge, and to its first falling edge, each where it crosses `level`,
+  // interpolated linearly between the transient's points either side.
+  ledare.Quantity rising = 1 [(ledare.dimension) = "s"];
+  ledare.Quantity falling = 2 [(ledare.dimension) = "s"];
+}

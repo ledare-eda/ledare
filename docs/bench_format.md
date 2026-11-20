@@ -11,9 +11,10 @@ for each variant as its check does
 ([sweeps.md, A spec of data](sweeps.md#a-spec-of-data)). A block names its files
 in `ledare_block`'s `spec`, `spec_of_data(...)` (below). The OTA's, the voltage
 divider's, the current mirror's, the RC low-pass's, the power switch's, the
-folded cascode's, the preamplifiers' and the Miller OTA's are data, and every
-other block's bench and spec are Python ([simulations.md](simulations.md)) until
-its port, which checks its spec of data beside its Python spec until its switch
+folded cascode's, the preamplifiers', the Miller OTA's and the inverter's are
+data, and every other block's bench and spec are Python
+([simulations.md](simulations.md)) until its port, which checks its spec of data
+beside its Python spec until its switch
 ([A port, until its switch](#a-port-until-its-switch)). The OTA's are the
 example, with the divider's
 ([voltage_divider.bench](../blocks/voltage_divider/voltage_divider.bench),
@@ -36,12 +37,15 @@ resistor-load preamplifier's
 [resistor_preamp.spec](../blocks/resistor_preamp/resistor_preamp.spec)), whose
 inputs two sources drive 180° apart, `ac_phase`, and which bounds the nets
 inside its instance that a probe reads, each key of a map,
-`each(recovery.least)`, and the Miller OTA's
+`each(recovery.least)`, the Miller OTA's
 ([miller_ota.bench](../blocks/miller_ota/miller_ota.bench),
 [miller_ota.spec](../blocks/miller_ota/miller_ota.spec)), which holds its gain
 and its phase margin at its output's ends apart, a dict written in the file,
-`each({"low": low.dc_gain, "high": high.dc_gain})`:
-[ota.bench](../blocks/ota/ota.bench), [ota.spec](../blocks/ota/ota.spec) and
+`each({"low": low.dc_gain, "high": high.dc_gain})`, and the inverter's
+([inverter.bench](../blocks/inverter/inverter.bench),
+[inverter.spec](../blocks/inverter/inverter.spec)), whose activity's input
+copies of itself drive, `driver(dut())`: [ota.bench](../blocks/ota/ota.bench),
+[ota.spec](../blocks/ota/ota.spec) and
 [ota_low_offset.spec](../blocks/ota/ota_low_offset.spec). The decisions are
 [decisions/specs.md, The format of benches and specs](decisions/specs.md#the-format-of-benches-and-specs).
 
@@ -211,7 +215,12 @@ follower = fixture(
   pins `p` and `n`, in V and A, the AC drive's phase an angle, `q("180 deg")`,
   beside its magnitude alone, and a waveform in a transient their fixture's
   ([below](#a-sources-waveform)); `resistor`, `capacitor` and `inductor`, pins
-  `a` and `b`, in ohm, F and H. The entries' order is the netlist's.
+  `a` and `b`, in ohm, F and H; and `driver(dut())`, the chain of four copies of
+  the block under test, a logic gate, that drives a logic block's input in its
+  activity, pins `a`, `y`, `vdd` and `vss`, a module of its own that the runner
+  builds, whose pins a drawing connects to other nets by wires from its pin
+  list, as `XDRIVER(a y [vdd] [vss])` with wires from `a` to `[insource]` and
+  from `y` to `[in]`. The entries' order is the netlist's.
 - `ground` is a labelled net of the drawing, the circuit's ground.
 - Values read the condition (`condition().vdd`, `condition().temperature`,
   `condition().supply_scale`) and its axes of the block's own
@@ -474,9 +483,9 @@ its entry, and a printer writes. A note about the file as a whole goes in the
 block's README.
 
 - An entry takes a `doc`: in a bench, `fixture(...)`, each element's word
-  (`dut`, `vsource`, `isource`, `resistor`, `capacitor`, `inductor`) and each
-  measurement, after its parameters and `at`; in a spec, `test(...)`, each
-  expectation, after its `label`, `dc_state(...)` and `activity(...)`.
+  (`dut`, `vsource`, `isource`, `resistor`, `capacitor`, `inductor`, `driver`)
+  and each measurement, after its parameters and `at`; in a spec, `test(...)`,
+  each expectation, after its `label`, `dc_state(...)` and `activity(...)`.
 - A `doc` is optional, always the last keyword, one literal string, and neither
   empty nor blank. A formula takes none. It has no meaning: it describes its
   entry, with its reasons where they matter, as a docstring does.

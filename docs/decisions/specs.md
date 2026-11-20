@@ -1212,7 +1212,7 @@ there):
   a parameter of its measurement: a value that the spec chooses, as a span, a
   step or a load, which the spec's call passes; or one that the bench's
   configuration fixes, which the bench binds (below): the supply at which the
-  inverter's delays are timed and its energy drawn, the voltage that the divider
+  buffer's delays are timed and its energy drawn, the voltage that the divider
   divides, the common mode about which the OTA's curve sweeps, the supply scale
   by which its drift scales the nominal offset. Where a fixture takes the value
   too, the preparation gives it the measurement's parameter, so that one value
@@ -1220,7 +1220,7 @@ there):
   `_transfer_curve` gives its common mode to the open loop. What the simulation
   holds, a sweep's or a transient's x values, a source's current, the reader
   reads of its data. A reading that several readers share is a function of their
-  data and their parameters (the inverter's `_cycle`), never a method, and no
+  data and their parameters (the buffer's `_cycle`), never a method, and no
   reader calls another measurement's.
 - *A call builder:* a measurement whose reader takes a parameter that the
   configuration fixes is private, `_<name>`, and the bench's method
@@ -1235,8 +1235,8 @@ there):
   names the private measurement. A builder reads the configuration as fixtures
   and preparations do, and nothing else. A measurement whose parameters are all
   the spec's own stays public, and the spec calls it as before,
-  `InverterBench.transfer_curve.call()` (the user's decision of 2026-11-19, on
-  review).
+  `(_bench, Bench.transfer_curve.call())`, as the inverter's Python spec did
+  before its port (the user's decision of 2026-11-19, on review).
 - *A search of several stages:* its preparation gives the first `Step`, as a
   preparation gives simulations; `advance(self, data, *parameters)` reads its
   results as a reader does, through functions of its data, its state and its
@@ -1459,6 +1459,47 @@ or as roles of a new kind (a role for a figure that a parameter gives); the slew
 rates as a type of their own (one simulation of one step, which both users
 read); the fractions as parameters (both users' alike, which a later user that
 steps otherwise adds).
+
+**LogicTransfer is a logic gate's transfer curve: the type sweeps the source at
+its input, its role `source`, from ground to `supply` in `points` steps, and
+reads at `output` the levels at the sweep's ends, the threshold where the output
+first crosses, in its direction, `level` or, without one, the input itself,
+unset where it doesn't cross, and the steepest slope in its direction;
+`inverting` says which way the output goes.** Its users are the inverter and the
+buffer, whose Python benches swept 200 and 400 points and read alike: the
+inverter's threshold where its output equals its input, the buffer's where its
+output crosses half the supply, and its gain the steepest slope by numpy's
+`gradient`, the inverter's of its magnitude, its slope negative, and the
+buffer's of its value, its slope positive, both the steepest in the output's
+direction, so that one type gives both blocks' figures. The sweep's value is the
+input's voltage, so the input needs no role: the proposal's table named one,
+which the type would read only to find it the sweep's. The supply and the level
+are parameters, as EnergyPerCycle's supply is, which a bench gives as
+`condition().vdd` and `condition().vdd / 2`, so that the extraction reads no
+condition. A threshold that the output doesn't cross is unset, as a type leaves
+a figure that it can't find ("`MeasurementType` is an interface: ..."), so that
+a spec that reads only the levels gets them. *Rejected:* a type for each
+threshold (one sweep, read alike but for what the output crosses); the call's
+error where the output doesn't cross (it would discard the levels and the gain);
+a word for the threshold's kind (the format sets no enumeration, and the level's
+presence says it plainly); the input's net as a role (above); the levels as the
+output's extremes (a gate whose output goes the wrong way would read as one that
+goes the right way).
+
+**PropagationDelay is a logic gate's delays: from each edge of its input, its
+role `input`, to the edge of `output` that it drives, each timed where it first
+crosses `level`, half the supply, so that `inverting` pairs the output's rise
+with the input's fall; it plans the transient that its parameters state, `step`,
+`stop` and `max_step`, as EnergyPerCycle does, so that the two on one fixture's
+cycle plan one request.** Its users are the inverter, whose spec holds the mean
+of its two delays, `(cycle.rising + cycle.falling) / 2`, which its Python bench
+gave as its one delay, and the buffer, whose spec holds each. Its fixture drives
+the edges, as a pulse does ("A source's waveform in a transient that its bench
+fixes is its fixture's, ..."), and a delay whose edge doesn't cross the level is
+the call's error, as its Python benches raised. *Rejected:* the mean as the
+result (the buffer holds each delay); the edges the type's drive (the cycle is
+the fixture's, which EnergyPerCycle reads too); a delay left unset where an edge
+doesn't cross (a gate or a fixture that fails, whose error names it).
 
 **A type's roles are the fields of its parameters message whose types are
 `ledare.Net`, a net of its fixture's testbench's own module, and
@@ -2558,6 +2599,43 @@ with its DC and AC values, as SourceValue does); the times by position, as SPICE
 writes them (seven figures that read only by their order); times defaulting to 0
 (above).
 
+**A logic block's driver is an element of its fixture, `driver(dut())`, a chain
+of `COPIES` copies of the block under test, the logic gate whose pins it has,
+`a`, `y`, `vdd` and `vss`, the first copy's input and the last one's output; the
+runner builds the chain as a module of its own, `logic_driver_<hash>`, as
+`Netlist.build` builds one, which the fixture places once; and the count is the
+framework's, four.** The inverter's and the buffer's activities drive their
+input from copies of the gate that it drives ("A logic block's activity drives
+its input from gates, ..."), which their Python benches placed as one module,
+`XDRIVER`, so that the testbench places the block's module once, as the
+electromigration and voltage checks require. That chain is the framework's
+already, by that decision, so the format states it in a word of its own, built
+at the inverter's port: the runner's testbench builder makes the chain
+(ledare/spec/runner, `testbench`), a spec of data's hooks place the block at
+each copy, as at the block under test (`data_spec._placed`), and an activity of
+a driven inverter is the testbench that `Netlist.build` draws to the byte
+(`//ledare/spec:data_spec_test`). The checker refuses a driver of a block whose
+ports aren't a logic gate's interface, `a` an input, `y` an output, `vdd` a
+supply and `vss` a ground, by their directions and roles, which the runner's
+schema carries of the block's circuit (`Schema::with_port_kinds`), as a gate of
+those names whose `a` is its output would chain backwards; and the runner's
+builder refuses the same. The buffer's driver chains its child `X1`, its first
+stage, which `dut("X1")` is to name, inside `driver(...)` alone and refused
+where the block has no such child, at the buffer's port. A drawing connects the
+driver's pins to other nets by wires from its pin list, and its labels are
+letters and digits, so the bench's source drives the chain's input on the net
+`insource`, which the Python benches named `in_source` until the inverter's
+port. *Rejected:* a bench's own module,
+`block(drawing = ..., ports = ..., elements = {...})`, its copies drawn (more
+general, but larger: ports and their roles, its own checks, naming and nesting,
+which no block needs before fixtures that a program generates, the proposal's
+later form of the user's decision 1); several `dut()`s at a fixture's top (the
+checks refuse a testbench that places the block's module more than once, `dut()`
+can't name a child, and the requests would not be the Python's); the count a
+keyword (four is the decision's rule, not each fixture's choice); leaving the
+logic blocks in Python until fixtures that a program generates (no other reason
+keeps them there).
+
 **A source states its AC drive's phase as `ac_phase`, an angle, beside its
 magnitude, `ac`, which the runner gives circuit.proto's `ac_phase_degrees` in
 degrees, and which stands only beside an `ac`.** The preamplifiers drive their
@@ -3046,13 +3124,13 @@ check belongs in the block's spec, where every use gets it, and the limit in the
 requirements, as data).
 
 **A test receives each measurement's result by the name that declares it.**
-`@spec(..., curve=(_bench, InverterBench.transfer_curve.call()))` passes what
-`InverterBench.transfer_curve` returns to the test's parameter `curve`, and
-`MonteCarlo` or `Gradients` around a declaration passes the population's
-`Samples`, one result a sample; a spec of data's test names its bench's
-instances so, `measures = {"offset": bench().offset}`, and reads each by its
-name (bench_format.md). A name declares one call: a tuple of a bench factory and
-the call, or a method that returns `use(bench, call)` where the call's arguments
+`@spec(..., curve=(_bench, Bench.transfer_curve.call()))` passes what
+`Bench.transfer_curve` returns to the test's parameter `curve`, and `MonteCarlo`
+or `Gradients` around a declaration passes the population's `Samples`, one
+result a sample; a spec of data's test names its bench's instances so,
+`measures = {"offset": bench().offset}`, and reads each by its name
+(bench_format.md). A name declares one call: a tuple of a bench factory and the
+call, or a method that returns `use(bench, call)` where the call's arguments
 depend on the condition or the spec. As the class is defined, `@spec` refuses a
 tuple of another form, a declaration that is neither, and a test whose
 parameters after `condition` aren't the declared names, each passed by keyword;
@@ -4120,29 +4198,31 @@ gate's output is kicked past them through the overlap of its own transistors'
 gates, and the gate that it drives kicks it back; and its edge is one that the
 bench picks. A use drives a logic input from a gate, but none states which. So
 the inverter's and the buffer's activities place a chain of `COPIES` copies of
-the inverter that their input drives (blocks/drivers.py's `drive`: the inverter
-itself, the buffer's first stage), the first taking the bench's 20 ps edges and
-the last driving the input, so that the block sees the edge of a gate that gates
-drive (proposals/done/signoff.md, step 7). A copy is a fanout of one, the
-sharpest edge that a gate like the input's gives; the chain is the block's own
-code, or its child's, so that it adds no dependency. Four copies, the fewest
-after which one more moves what the block sees by less than the transient's
-tolerance, and an even number, so that the input rises when the source does: the
-inverter's README measures one to six ("Electromigration"), every length with as
-many items over their figures. The tests keep their ideal edges, as their limits
-are stated from them ("the delay from a 20 ps input edge"), and the comparators'
-clocks keep theirs, 2 % of a period: no use states what drives them, their use's
-SAR logic is no block, and the buffer, the one block here that cycles at their
-clock's rate, would make each comparator's parameters hold a buffer's, as a
-child that only its activities' testbenches place, and every one of its actions
-depend on the buffer's code. *Rejected:* a rise time for the ideal source (a
-figure that the bench picks by hand, and an ideal ramp holds its node at the
-rails still); fewer copies (the result moves with their number, two the
-furthest); the use's own driver, which only inverter_x3's use names, the
-buffer's first stage, and which its spec, the inverter's, can't place (a variant
-names no children of its own); the tests' benches driven alike (their limits and
-the qualification tables would move with a stimulus that their requirements
-don't state); the comparators' clocks driven by the buffer, as a child (above).
+the inverter that their input drives (a Python bench's blocks/drivers.py's
+`drive`, a spec of data's `driver(dut())`, "A logic block's driver is an element
+of its fixture, ...": the inverter itself, the buffer's first stage), the first
+taking the bench's 20 ps edges and the last driving the input, so that the block
+sees the edge of a gate that gates drive (proposals/done/signoff.md, step 7). A
+copy is a fanout of one, the sharpest edge that a gate like the input's gives;
+the chain is the block's own code, or its child's, so that it adds no
+dependency. Four copies, the fewest after which one more moves what the block
+sees by less than the transient's tolerance, and an even number, so that the
+input rises when the source does: the inverter's README measures one to six
+("Electromigration"), every length with as many items over their figures. The
+tests keep their ideal edges, as their limits are stated from them ("the delay
+from a 20 ps input edge"), and the comparators' clocks keep theirs, 2 % of a
+period: no use states what drives them, their use's SAR logic is no block, and
+the buffer, the one block here that cycles at their clock's rate, would make
+each comparator's parameters hold a buffer's, as a child that only its
+activities' testbenches place, and every one of its actions depend on the
+buffer's code. *Rejected:* a rise time for the ideal source (a figure that the
+bench picks by hand, and an ideal ramp holds its node at the rails still); fewer
+copies (the result moves with their number, two the furthest); the use's own
+driver, which only inverter_x3's use names, the buffer's first stage, and which
+its spec, the inverter's, can't place (a variant names no children of its own);
+the tests' benches driven alike (their limits and the qualification tables would
+move with a stimulus that their requirements don't state); the comparators'
+clocks driven by the buffer, as a child (above).
 
 **A block with a differential pair at its inputs declares its steered states,
 the hooks that hold each input above the other, or says why its use holds

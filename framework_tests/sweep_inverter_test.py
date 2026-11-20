@@ -61,6 +61,19 @@ def _loose_requirements() -> Path:
     return path
 
 
+def _spec() -> str:
+    """The inverter's spec of data, `ledare.spec.data_spec:<file>`, as
+    ledare.bzl gives it to the inverter's sweep, in the file of arguments
+    that its target writes (`--spec`)."""
+    arguments = _runfile("_main/blocks/inverter/inverter_sweep_arguments.args")
+    (spec,) = (
+        line.removeprefix("--spec=")
+        for line in arguments.read_text().splitlines()
+        if line.startswith("--spec=")
+    )
+    return spec
+
+
 def _pool_checks() -> tuple[sweep.PoolCheck, ...]:
     """The checks that read the electromigration check's pool beside it, as
     ledare.bzl gives them to the inverter's sweep, in the file of arguments
@@ -86,7 +99,7 @@ class SweepInverterTest(unittest.TestCase):
         block = sweep.Block(
             label="//blocks/inverter:inverter",
             generator="blocks.inverter.inverter:inverter",
-            spec="blocks.inverter.inverter_spec:InverterSpec",
+            spec=_spec(),
             layout="blocks.inverter.inverter_layout:inverter_layout",
             parameters_files={
                 "gf180mcuD": inverter_parameters.parameters_file("gf180mcuD")
@@ -210,7 +223,7 @@ class SweepInverterTest(unittest.TestCase):
         block = sweep.Block(
             label="//blocks/inverter:inverter",
             generator="blocks.inverter.inverter:inverter",
-            spec="blocks.inverter.inverter_spec:InverterSpec",
+            spec=_spec(),
             layout="blocks.inverter.inverter_layout:inverter_layout",
             parameters_files={
                 "gf180mcuD": inverter_parameters.parameters_file("gf180mcuD")
@@ -243,7 +256,7 @@ class SweepInverterTest(unittest.TestCase):
         block = sweep.Block(
             label="//blocks/inverter:inverter",
             generator="blocks.inverter.inverter:inverter",
-            spec="blocks.inverter.inverter_spec:InverterSpec",
+            spec=_spec(),
             layout=None,
             parameters_files={
                 "gf180mcuD": inverter_parameters.parameters_file("gf180mcuD")
@@ -271,7 +284,7 @@ class SweepInverterTest(unittest.TestCase):
         block = sweep.Block(
             label="//blocks/inverter:inverter",
             generator="blocks.inverter.inverter:inverter",
-            spec="blocks.inverter.inverter_spec:InverterSpec",
+            spec=_spec(),
             layout=None,
             parameters_files={
                 "gf180mcuD": inverter_parameters.parameters_file("gf180mcuD")

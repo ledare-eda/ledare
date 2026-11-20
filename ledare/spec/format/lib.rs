@@ -71,7 +71,7 @@ pub use expression::{
 pub use formulas::{Formulas, MOST_AXES, Values, placed};
 pub use print::{WIDTH, format, print_bench, print_spec};
 pub use read::{MOST_LENGTH, MOST_NESTING, MOST_OPERATORS, read_bench, read_spec};
-pub use roles::{Binds, ElementKind, ROLES, Role, role};
+pub use roles::{Binds, DRIVER_INTERFACE, DRIVER_PINS, ElementKind, ROLES, Role, port_words, role};
 pub use schema::{
     ELEMENT_NAME, FieldType, Integer, LENGTH, MeasurementType, NANOMETRES, Schema, TypeRole,
     field_type, is_nanometres, named_elements,

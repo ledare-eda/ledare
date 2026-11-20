@@ -1,0 +1,46 @@
+// The schemas of the measurement type LogicTransfer (logic_transfer.py).
+
+syntax = "proto3";
+
+package ledare.measurements;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/spec/measurements/roles.proto";
+
+// Of a fixture of a logic gate whose input a voltage source drives, which
+// the type sweeps from ground to the supply, and whose output it reads.
+message LogicTransferParameters {
+  // The voltage source at the gate's input, whose value the sweep sets:
+  // the input's voltage.
+  ledare.Source source = 1;
+  // The gate's output.
+  ledare.Net output = 2;
+  // The supply, the sweep's top.
+  ledare.Quantity supply = 3 [(ledare.dimension) = "V"];
+  // How many steps the sweep takes from ground to the supply, each the
+  // supply over them.
+  int32 points = 4;
+  // Whether the output falls as the input rises, an inverter's; else it
+  // rises, a buffer's.
+  bool inverting = 5;
+  // The level at which the output's crossing is the threshold, half the
+  // supply; where it is unset, the threshold is where the output equals
+  // the input.
+  ledare.Quantity level = 6 [(ledare.dimension) = "V"];
+}
+
+message LogicTransferResult {
+  // The output at the end of the sweep where it is high, and at the end
+  // where it is low: the input at ground and at the supply, or the other
+  // way round.
+  ledare.Quantity high = 1 [(ledare.dimension) = "V"];
+  ledare.Quantity low = 2 [(ledare.dimension) = "V"];
+  // The input at the output's first crossing, in its direction, of
+  // `level`, or of the input itself, interpolated linearly between the
+  // sweep's points either side; unset where the output doesn't cross
+  // within the sweep.
+  ledare.Quantity threshold = 3 [(ledare.dimension) = "V"];
+  // The steepest slope of the output in its direction, by numpy's
+  // `gradient` over the sweep's points.
+  ledare.Quantity gain = 4 [(ledare.dimension) = "V/V"];
+}

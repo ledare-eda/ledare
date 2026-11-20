@@ -9,7 +9,7 @@ use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::{DynamicMessage, ReflectMessage, Value as Field};
 use circuit_rust_proto::ledare::{
     Connection, Device, IdealResistor, Instance, Module, Netlist, Package, Port, Pulse,
-    SourceValue, device, module, source_value,
+    SourceValue, device, module, port, source_value,
 };
 use pdk_rust_proto::ledare::{
     DescriptorSignoff, DeviceClass, MosfetVoltages, Pdk, TerminalVoltages, VoltageFigure,
@@ -105,6 +105,48 @@ pub(crate) fn descriptors() -> FileDescriptorSet {
 
 pub(crate) fn pool() -> Arc<DescriptorPool> {
     POOL.with(Arc::clone)
+}
+
+#[test]
+fn a_driver_chains_copies_of_a_gate_as_its_interface_states() {
+    // Its input a, its output y, its supply and its ground, each by its
+    // direction and role: a gate of those names whose a is an output and y
+    // an input would chain backwards, and is refused.
+    let port = |name: &str, direction: port::Direction, role: port::Role| Port {
+        name: name.to_string(),
+        direction: buffa::EnumValue::from(direction),
+        role: buffa::EnumValue::from(role),
+        ..Default::default()
+    };
+    let gate = |a: port::Direction, y: port::Direction| Package {
+        top: "gate".to_string(),
+        modules: vec![Module {
+            name: "gate".to_string(),
+            kind: buffa::EnumValue::from(module::Kind::MANUFACTURABLE),
+            ports: vec![
+                port("a", a, port::Role::SIGNAL),
+                port("y", y, port::Role::SIGNAL),
+                port("vdd", port::Direction::INOUT, port::Role::SUPPLY),
+                port("vss", port::Direction::INOUT, port::Role::GROUND),
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let chain = crate::testbench::driver(
+        &gate(port::Direction::INPUT, port::Direction::OUTPUT),
+        "gate",
+    )
+    .expect("a chain");
+    assert!(chain.name.starts_with("logic_driver_"));
+    assert_eq!(
+        crate::testbench::driver(&gate(port::Direction::OUTPUT, port::Direction::INPUT), "gate")
+            .err(),
+        Some(
+            "a driver chains copies of gate as a logic gate, a an input, y an output, vdd a supply and vss a ground, and its a is an output and its y is an input"
+                .to_string()
+        )
+    );
 }
 
 /// The block under test: a module of ports inp, out, vdd and vss.

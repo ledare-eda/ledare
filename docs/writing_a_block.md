@@ -13,8 +13,9 @@ blocks/inverter/
   inverter_layout.py      layout generator
   inverter_layout_golden.txtpb
                           hashes of what the layout generator draws
-  inverter_bench.py       measurements
-  inverter_spec.py        what it must do, as tests
+  inverter.bench          measurements, as data
+  inverter.spec           what it must do, as tests, as data
+  inverter_format_test.rs holds the bench and the spec to their format
   parameters/sky130A.txtpb
   parameters/gf180mcuD.txtpb
   requirements/sky130A.txtpb
@@ -379,40 +380,36 @@ configuration fixes. The framework executes the instructions before a spec's
 tests receive their results:
 
 ```python
-class InverterBench(Bench):
-    def cycle_testbench(self, load_farads: float) -> Block:
-        vin = parts.vsource(0, transient=parts.pulse(0, self.condition.vdd, ...))
-        return self._testbench(vin, load_farads)
+class BuckStageBench(Bench):
+    def conducting_testbench(self, high_side: bool) -> Block:
+        gate = 0.0 if high_side else self.condition.vdd
+        netlist = self._netlist(parts.vsource(gate), parts.vsource(gate))
+        netlist.add("LOAD", parts.isource(self.converter.load_current_a), p="lx", n=GROUND)
+        return netlist.build("testbench", [ground(GROUND)])
 
-    def _prepare_cycle(self, load_farads: float, supply: float) -> Simulation:
+    def _prepare_drop(self, high_side: bool, supply: float) -> Simulation:
         return Simulation(
-            bench=self.cycle_testbench(load_farads),
+            bench=self.conducting_testbench(high_side),
             condition=self.condition,
-            analyses=(Tran(1e-12, _CYCLE_S, max_step_s=5e-12),),
+            analyses=(Op(),),
         )
 
-    @measurement(prepare=_prepare_cycle, result=dimension("s"))
-    def _propagation_delay(
-        self: object, data: MeasurementData, load_farads: float, supply: float
+    @measurement(prepare=_prepare_drop, result=dimension("V"))
+    def _drop(
+        self: object, data: MeasurementData, high_side: bool, supply: float
     ) -> Quantity:
-        result = data.sessions[0][0]
-        # The mean of the rising and falling delays at half the supply.
-        ...
-        return Quantity(value=delay, unit="s")
+        lx = data.sessions[0][0].scalar_v("lx")
+        return Quantity(value=supply - lx if high_side else -lx, unit="V")
 
-    def propagation_delay(
-        self, load_farads: float
-    ) -> MeasurementCall[InverterBench, Quantity]:
-        return InverterBench._propagation_delay.call(
-            load_farads, supply=self.condition.vdd
-        )
+    def drop(self, high_side: bool) -> MeasurementCall[BuckStageBench, Quantity]:
+        return BuckStageBench._drop.call(high_side=high_side, supply=self.condition.vdd)
 ```
 
 What a reader needs beside its results is a parameter of its measurement, which
-its preparation takes, and ignores where only the reader reads it. The load is
-the spec's choice, which it passes; the supply is the bench's condition's, so
-the measurement is private and its builder, `propagation_delay`, binds it, and
-the spec declares `bench.propagation_delay(load)`, never stating the supply.
+its preparation takes, and ignores where only the reader reads it. Which switch
+conducts is the spec's choice, which it passes; the supply is the bench's
+condition's, so the measurement is private and its builder, `drop`, binds it,
+and the spec declares `bench.drop(high_side=True)`, never stating the supply.
 
 `result` declares what the reader returns, `dimension("s")` for a `Quantity` of
 a time, or a message class of the block's proto, which each reading of the
@@ -486,30 +483,25 @@ describes: what the block must do, as test methods run at each of their
 conditions, with the requirements' conditions and limits:
 
 ```python
-class InverterSpec(
-    Spec[InverterParameters, InverterRequirements],
-    no_operating_point="CMOS logic: no current at rest but leakage",
+class BuckStageSpec(
+    Spec[BuckStageParameters, BuckStageRequirements],
+    no_operating_point="a converter's stage switches without pause: ...",
 ):
-    def _bench(self, condition: Condition) -> InverterBench:
-        return InverterBench(self.dut, condition)
+    def _bench(self, condition: Condition) -> BuckStageBench:
+        return BuckStageBench(self.dut, condition, converter_of(self.requirements))
 
-    # Its activity, `@activity` on `cycling` (below).
+    # Its activity, `@activity` on `switching` (below).
 
-    def _delay_bench(self, condition: Condition) -> BenchUse[InverterBench]:
+    def _high_side_drop(self, condition: Condition) -> BenchUse[BuckStageBench]:
         bench = self._bench(condition)
-        return use(
-            bench, bench.propagation_delay(value_in(self.requirements.load, "F"))
-        )
+        return use(bench, bench.drop(high_side=True))
 
-    @spec(pvt, curve=(_bench, InverterBench.transfer_curve.call()))
-    def test_static_levels(self, condition: Condition, curve: TransferCurve) -> None:
-        expect(curve.high, "output_high").at_least(
-            Quantity(value=0.95 * condition.vdd, unit="V")
+    @spec(pvt, drop=_high_side_drop)
+    def test_high_side_drop(self, condition: Condition, drop: Quantity) -> None:
+        expect(drop, "drop").at_least(Quantity(value=0, unit="V"))
+        expect(drop, "drop_budget", holds=SUPPLY_WIRING).at_most(
+            self._drop_budget(condition)
         )
-
-    @spec(corners(), delay=_delay_bench)
-    def test_delay(self, condition: Condition, delay: Quantity) -> None:
-        expect(delay, "delay").at_most(self.requirements.max_delay)
 ```
 
 - Conditions combine with `*`: `corners()` (the MOSFETs'), `passive_corners()`
@@ -578,7 +570,7 @@ class InverterSpec(
   PDK, from its requirement file, and `self.layout_size()` the size of its
   layout (see [What the block costs](#what-the-block-costs)). The spec's class
   names the types of the parameters and the requirements,
-  `Spec[InverterParameters, InverterRequirements]`, so ty checks every field
+  `Spec[BuckStageParameters, BuckStageRequirements]`, so ty checks every field
   that the spec reads.
 
 - Limits, and conditions of the use such as a load, go in the requirements, not
@@ -589,13 +581,15 @@ class InverterSpec(
   requirements, and other tests are a spec of their own
   ([decisions/specs.md](decisions/specs.md#a-specs-class)).
 
-- A test names each measurement that it reads,
-  `curve=(_bench, InverterBench.transfer_curve.call())`, and receives its result
-  as the parameter of that name, which `@spec` checks. The declaration runs when
-  the class is defined, before there is a `self`, so a measurement that takes a
-  value of the requirements, such as the load, or whose call a bench's builder
-  gives, is declared by a bench factory that returns `use(bench, call)`, as
-  `_delay_bench` does (see [simulations.md](simulations.md#ordinary-specs)).
+- A test names each measurement that it reads, `drop=_high_side_drop`, and
+  receives its result as the parameter of that name, which `@spec` checks. The
+  declaration runs when the class is defined, before there is a `self`, so a
+  measurement that takes a value of the requirements, such as a load, or whose
+  call a bench's builder gives, is declared by a bench factory that returns
+  `use(bench, call)`, as `_high_side_drop` does, and one whose call takes
+  neither by a tuple of the factory and the call,
+  `curve=(_bench, Bench.transfer_curve.call())` (see
+  [simulations.md](simulations.md#ordinary-specs)).
 
 - For statistics, wrap a measurement's declaration in
   `MonteCarlo(declaration, samples=n)` or `Gradients(declaration)`. The test
@@ -682,19 +676,19 @@ class InverterSpec(
   its activity, an `Activity` of a testbench of one of its benches driven as its
   use drives it without pause, the transient that simulates it and its period,
   the transient's last, or `no_activity="why"` in its class statement, as a
-  block biased at DC does. The inverter cycles its input at its use's rate, two
-  periods, the first from the initial operating point:
+  block biased at DC does; a spec of data declares `activities` alike,
+  `activity(fixture, stop = ..., step = ..., period = ...)`
+  ([bench_format.md](bench_format.md#a-spec)). The inverter cycles its input at
+  its use's rate, two periods, the first from the initial operating point:
 
   ```python
-  @activity
-  def cycling(self, condition: Condition) -> Activity:
-      period = 1 / value_in(self.requirements.rate, "Hz")
-      bench = self._bench(condition)
-      return Activity(
-          bench.cycling(period, value_in(self.requirements.load, "F")),
-          bench.cycling_transient(period, 2),
-          period,
-      )
+  "cycling": activity(
+      testbench(bench().cycling, period = period),
+      stop = 2 * period,
+      step = q("1e-12 s"),
+      max_step = q("5e-12 s"),
+      period = period,
+  ),
   ```
 
   Declare the activities that carry the most current that the use sustains, each
@@ -705,9 +699,11 @@ class InverterSpec(
   the children test checks the blocks that every activity's testbench places. A
   logic input, which a use drives from a gate, is driven in the activity by
   gates, `COPIES` copies of the gate that it drives, between the bench's ideal
-  source and the input: `drive(netlist, "VIN", source, "in", gate, "vdd")` of
-  blocks/drivers.py, as the inverter's and the buffer's `cycling` place it; the
-  tests' benches keep their ideal edges, from which their limits are stated
+  source and the input: in a fixture of data `driver(dut())`, as the inverter's
+  `cycling` places it, and in a Python bench
+  `drive(netlist, "VIN", source, "in", gate, "vdd")` of blocks/drivers.py, as
+  the buffer's `cycling` places it; the tests' benches keep their ideal edges,
+  from which their limits are stated
   ([decisions/specs.md](decisions/specs.md#hooks-dc-states-and-activities), "A
   logic block's activity drives its input from gates, ...").
 
@@ -937,7 +933,7 @@ block's limits and where they come from.
   that nothing else checks, bound it from below too, by what physics gives: a
   gate's cycle takes at least its load's C V², as the supply charges the load
   once, and a comparator's decision more than its output's load's
-  (`inverter_spec.py`, `strongarm_spec.py`).
+  (`inverter.spec`, `strongarm_spec.py`).
 
 Label them `area`, and `width` where a floorplan gives the room;
 `supply_current_budget` and `energy_budget`; for a block without a supply,
@@ -1148,18 +1144,28 @@ child layouts and finish checks, with no simulation or physical verification.
 ## BUILD
 
 ```python
+_SPEC_OF_DATA = spec_of_data(
+    bench = "inverter.bench",
+    descriptors = ":inverter_format_descriptors",
+    parameters_type = "blocks.inverter.InverterParameters",
+    requirements_type = "blocks.inverter.InverterRequirements",
+    spec = "inverter.spec",
+    types = [
+        "//ledare/spec/measurements:energy_per_cycle",
+        "//ledare/spec/measurements:logic_transfer",
+        "//ledare/spec/measurements:propagation_delay",
+    ],
+)
+
 ledare_block(
     name = "inverter",
-    srcs = [
-        "inverter_bench.py",
-        "inverter_spec.py",
-    ],
+    srcs = [],
     layout_deps = ["//ledare/layout/routing/pictures"],
     layout_py = "inverter_layout:inverter_layout",
     layout_py_srcs = ["inverter_layout.py"],
     schematic = "inverter.schi",
     parameters_type = "blocks.inverter.InverterParameters",
-    spec = "inverter_spec:InverterSpec",
+    spec = _SPEC_OF_DATA,
     parameters_files = {
         "gf180mcuD": "parameters/gf180mcuD.txtpb",
         "sky130A": "parameters/sky130A.txtpb",
@@ -1171,6 +1177,12 @@ ledare_block(
     deps = [":inverter_py_pb2"],
 )
 ```
+
+`spec` names its spec of data, its bench's and its spec's files, the types that
+its bench instantiates and the descriptors of its messages, `spec_of_data(...)`
+([bench_format.md](bench_format.md)); `srcs` are the block's other Python, none
+for the inverter. A block not yet ported names its Python spec's class instead,
+`spec = "<block>_spec:<Block>Spec"`, its bench and its spec among `srcs`.
 
 The layout's code is apart from the rest: `layout_py_srcs` are its files, the
 layout generator's module and any that only it imports, and `layout_deps` what

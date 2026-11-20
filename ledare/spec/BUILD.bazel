@@ -1301,6 +1301,7 @@ py_library(
         ":data_spec_py_pb2",
         ":hooks_extension",
         ":spec",
+        "//ledare/circuit:circuit_py_pb2",
         "//ledare/schematic",
         "//ledare/sim:simulator",
         "//ledare/spec/measurements",

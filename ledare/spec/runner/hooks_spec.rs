@@ -181,7 +181,7 @@ fn hooks(bench: &Bench, spec: &Spec) -> (Bench, Spec) {
                 | Some(element::Kind::Inductor(passive)) => {
                     passive.value.as_option().into_iter().collect()
                 }
-                Some(element::Kind::Dut(_)) | None => Vec::new(),
+                Some(element::Kind::Dut(_)) | Some(element::Kind::Driver(_)) | None => Vec::new(),
             };
             read.extend(read_in(values));
         }

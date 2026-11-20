@@ -57,9 +57,9 @@ decision of 2026-11-19, 10;
 [decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs), "A
 bench or a spec binds formulas at its top, ..."). Step 6 is under way: the
 voltage divider's, the current mirror's, the RC low-pass's, the power switch's,
-the folded cascode's, the preamplifiers' and the Miller OTA's benches and specs
-are data, each port's checks compared with its Python's check by check
-(`spec_comparison`) before its switch.
+the folded cascode's, the preamplifiers', the Miller OTA's and the inverter's
+benches and specs are data, each port's checks compared with its Python's check
+by check (`spec_comparison`) before its switch.
 
 ## Why
 
@@ -649,9 +649,9 @@ subclass. Its roles are what an instance binds of its fixture.
 | LoopGain | start, stop, points a decade; of a fixture in unity feedback, whose response T makes the gain T / (1 − T) | output; the AC source | `GainFigures`, as OpenLoopResponse's | ota: one user, split from OpenLoopResponse, of which it was a flag (the user's decision of 2026-11-19) |
 | LowPassResponse | start, stop, points a decade | output; the AC source. A differential pair is DifferentialLowPassResponse's, a type beside it that shares its result and figures (step 6) | `gain` V/V at the start, `bandwidth` Hz at −3 dB | rc_lowpass (2); preamp and resistor_preamp through DifferentialLowPassResponse |
 | SweptOffset | span, step | the swept source; the differential output | `offset` V | preamp, resistor_preamp |
-| LogicTransfer | points; inverting; the threshold, where the output equals the input or crosses half the supply | in, out; the swept source | `high`, `low`, `threshold` V, `gain` V/V | inverter, buffer |
+| LogicTransfer | the supply; points; inverting; the level whose crossing is the threshold, half the supply, or none, where the output equals the input | the swept source, whose value is the input's; out | `high`, `low`, `threshold` V, `gain` V/V | inverter, buffer |
 | EnergyPerCycle | the window, `start` and `end`; the supply's voltage; the transient's `step`, `stop` and `max_step` | the source whose charge it integrates | `energy` J | inverter, buffer, power_switch |
-| PropagationDelay | inverting; the level, half the supply | in, out | `rising`, `falling` s | inverter, buffer |
+| PropagationDelay | inverting; the level, half the supply; the transient's step, stop and most step | in, out | `rising`, `falling` s | inverter, buffer |
 | ComparatorCycles | the differences, the common mode, the clock's period and edges; the reset level as the higher or lower output; where the input is read | inp, inn, clk, clkb, outp, outn, the supply; internal probes | repeated `Cycle`: input_difference V, decision, decision_time s, reset_level V, energy J, and where the fixture gives them input_at_edge, precharge_level, kickback, residual V | double_tail, strongarm |
 | ComparatorOffset | the common mode, span, steps; the input as set or as read at the edge | as ComparatorCycles | `offset` V | double_tail, strongarm |
 | RegenerationOffset | the common mode, the first span, the step, the centring tolerance and count, the fraction of the supply read; several stages | as ComparatorCycles | `offset` V | double_tail, strongarm |
@@ -1682,10 +1682,10 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    which needs a list of pairs of expressions, of which the format has no form
    yet, and validate.py's check of its times; and a fixture that drives its
    input through copies of its block's first stage, as the logic blocks'
-   activities do (`blocks/drivers.py`). EnergyPerCycle, the energy that a window
-   of a transient takes from a supply, its source's charge into the circuit
-   times the supply's voltage, plans the transient that its parameters state,
-   its window within it
+   activities do, `driver(...)`, built at the inverter's port (below).
+   EnergyPerCycle, the energy that a window of a transient takes from a supply,
+   its source's charge into the circuit times the supply's voltage, plans the
+   transient that its parameters state, its window within it
    ([decisions/specs.md](../decisions/specs.md#measurement-types),
    "EnergyPerCycle is the energy that a window of a fixture's transient takes
    from a supply, ..."). It serves the inverter and the buffer as built, of
@@ -1807,6 +1807,44 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    `each(...)`, ..."). At the switch its reports and tables were the same bytes,
    and no solver action reran; the switched-capacitor stage's stepping in Python
    (blocks/switched_capacitor.py), which no bench builds since, went with it.
+
+   Ported: the inverter, its bench and spec as data, compared check by check
+   with its Python's before the switch, all 8 checks, the inverter's and its
+   variant inverter_x3's, of the buffer's package, on both PDKs before layout
+   and after it, every record the Python's, none moved, each check's requests
+   the Python check's. Its transfer curve is a LogicTransfer, its delays and its
+   cycle's energy a PropagationDelay and an EnergyPerCycle on one fixture of one
+   transient, which plan one request, as its Python bench's delay and energy
+   read one simulation; its spec holds the mean of the two delays,
+   `(delay.rising + delay.falling) / 2`, its Python's one figure, and its energy
+   above the load's C V², `to(r().load * condition().vdd ** 2, "J")`. Its
+   activity drives its input from copies of itself, `driver(dut())`. The
+   Python's choice first: the driver's source net, `in_source`, which a drawing
+   can't label, became `insource`, which reran the inverter's and the buffer's
+   activities' simulations and moved no figure, every report of both main's. At
+   the switch its reports and tables were the same bytes, and no solver action
+   reran.
+
+   Built at the inverter's port: LogicTransfer, a logic gate's DC sweep from
+   ground to `supply` in `points` steps, its levels at the sweep's ends, its
+   threshold where its output crosses `level` or, without one, its input, and
+   its steepest slope, each in its output's direction, `inverting` or not, whose
+   swept source is its input's role, as the sweep's value is the input's
+   voltage; and PropagationDelay, a logic gate's delays from each edge of its
+   input to the output's edge that it drives, timed at `level`, of the transient
+   that its parameters state, as EnergyPerCycle states its own
+   ([decisions/specs.md](../decisions/specs.md#measurement-types),
+   "LogicTransfer is a logic gate's transfer curve: ..." and "PropagationDelay
+   is a logic gate's delays: ..."). And what the format lacked for them: a logic
+   block's driver, `driver(dut())`, an element of a fixture, a chain of four
+   copies of the block, which the runner builds as `Netlist.build` builds
+   blocks/drivers.py's, the user's choice over a bench's own module and several
+   `dut()`s
+   ([decisions/specs.md](../decisions/specs.md#the-format-of-benches-and-specs),
+   "A logic block's driver is an element of its fixture, ..."). What it leaves
+   to the buffer's port: the buffer's driver chains its first stage, its child
+   `X1`, `driver(dut("X1"))`, and its delays are each held, as PropagationDelay
+   gives them.
 
    A port is two MRs, the data files and then the switch, each keeping every
    report's figures or naming each that it moves:

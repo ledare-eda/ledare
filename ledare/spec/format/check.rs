@@ -63,7 +63,7 @@ use crate::model::{
     Reference, Spec, Test, argument, axis, element, expectation, formula, measure, source,
 };
 use crate::names::RENAMED;
-use crate::roles::{Binds, ElementKind, Role};
+use crate::roles::{Binds, DRIVER_INTERFACE, DRIVER_PINS, ElementKind, Role, port_words};
 use crate::schema::{
     FieldType, Integer, Schema, Typed, field_names, field_type, is_required, read_path,
 };
@@ -1640,6 +1640,53 @@ impl Checker<'_> {
                     &format!("{name}'s inductance"),
                 );
             }
+            // Its copies of the block under test are chained by a logic
+            // gate's ports, which the block's are to be, and as its
+            // interface, each by its direction and role, where the schema
+            // carries them.
+            Some(element::Kind::Driver(_)) => {
+                let mut ports: Vec<&str> = self.schema.ports.iter().map(String::as_str).collect();
+                ports.sort_unstable();
+                let mut gate = DRIVER_PINS;
+                gate.sort_unstable();
+                if ports != gate {
+                    self.error(
+                        file,
+                        at(&element.place),
+                        format!(
+                            "{name} chains copies of the block under test by a logic gate's ports, {}, and the block's are {}",
+                            listed(&DRIVER_PINS),
+                            listed(&self.schema.ports)
+                        ),
+                    );
+                    return;
+                }
+                let otherwise: Vec<String> = DRIVER_INTERFACE
+                    .iter()
+                    .filter_map(|(pin, direction, role)| {
+                        let (is, as_) = self.schema.port_kinds.get(*pin)?;
+                        (is != direction || as_ != role)
+                            .then(|| format!("its {pin} is {}", port_words(is, as_)))
+                    })
+                    .collect();
+                if !otherwise.is_empty() {
+                    let interface: Vec<String> = DRIVER_INTERFACE
+                        .iter()
+                        .map(|(pin, direction, role)| {
+                            format!("{pin} {}", port_words(direction, role))
+                        })
+                        .collect();
+                    self.error(
+                        file,
+                        at(&element.place),
+                        format!(
+                            "{name} chains copies of the block under test as a logic gate, {}, and {}",
+                            listed(&interface),
+                            listed(&otherwise)
+                        ),
+                    );
+                }
+            }
             Some(element::Kind::Dut(_)) | None => {}
         }
     }
@@ -2913,6 +2960,7 @@ fn kind(element: &Element) -> Option<ElementKind> {
         element::Kind::Resistor(_) => ElementKind::Resistor,
         element::Kind::Capacitor(_) => ElementKind::Capacitor,
         element::Kind::Inductor(_) => ElementKind::Inductor,
+        element::Kind::Driver(_) => ElementKind::Driver,
     })
 }
 

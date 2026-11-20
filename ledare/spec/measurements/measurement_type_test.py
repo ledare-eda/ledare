@@ -13,6 +13,7 @@ from ledare.spec.measurements.differential_low_pass_response_pb2 import (
     DifferentialLowPassResponseParameters,
 )
 from ledare.spec.measurements.input_recovery_pb2 import InputRecoveryParameters
+from ledare.spec.measurements.logic_transfer_pb2 import LogicTransferParameters
 from ledare.spec.measurements.loop_gain_pb2 import LoopGainParameters
 from ledare.spec.measurements.low_pass_response_pb2 import LowPassResponseParameters
 from ledare.spec.measurements.measurement_type import (
@@ -26,6 +27,9 @@ from ledare.spec.measurements.open_loop_response_pb2 import (
     OpenLoopResponseParameters,
 )
 from ledare.spec.measurements.operating_point_pb2 import OperatingPointParameters
+from ledare.spec.measurements.propagation_delay_pb2 import (
+    PropagationDelayParameters,
+)
 from ledare.spec.measurements.roles_pb2 import Net, Probe, Source
 from ledare.spec.measurements.swept_offset_pb2 import SweptOffsetParameters
 
@@ -75,6 +79,14 @@ class RolesTest(unittest.TestCase):
         )
         self.assertEqual(
             roles(SweptOffsetParameters), {"source": (Role.SOURCE, False)} | pair
+        )
+        self.assertEqual(
+            roles(LogicTransferParameters),
+            {"source": (Role.SOURCE, False), "output": (Role.NET, False)},
+        )
+        self.assertEqual(
+            roles(PropagationDelayParameters),
+            {"input": (Role.NET, False), "output": (Role.NET, False)},
         )
         self.assertEqual(
             roles(InputRecoveryParameters),

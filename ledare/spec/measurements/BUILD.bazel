@@ -98,11 +98,13 @@ no_dependency_test(
         ":differential_low_pass_response_program",
         ":energy_per_cycle_program",
         ":input_recovery_program",
+        ":logic_transfer_program",
         ":loop_gain_program",
         ":low_pass_response_program",
         ":measurements",
         ":open_loop_response_program",
         ":operating_point_program",
+        ":propagation_delay_program",
         ":swept_offset_program",
         ":switched_capacitor_step_program",
     ],
@@ -357,6 +359,51 @@ ledare_measurement(
 )
 
 proto_library(
+    name = "logic_transfer_proto",
+    srcs = ["logic_transfer.proto"],
+    deps = [
+        ":roles_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "logic_transfer",
+    src = "logic_transfer.py",
+    parameters = ":logic_transfer_proto",
+    result = ":logic_transfer_proto",
+    deps = [
+        "//ledare:analysis",
+        "//ledare/quantity",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "@pypi//numpy",
+    ],
+)
+
+proto_library(
+    name = "propagation_delay_proto",
+    srcs = ["propagation_delay.proto"],
+    deps = [
+        ":roles_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "propagation_delay",
+    src = "propagation_delay.py",
+    parameters = ":propagation_delay_proto",
+    result = ":propagation_delay_proto",
+    deps = [
+        "//ledare:analysis",
+        "//ledare/quantity",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+    ],
+)
+
+proto_library(
     name = "input_recovery_proto",
     srcs = ["input_recovery.proto"],
     deps = [
@@ -407,11 +454,13 @@ py_test(
         ":amplifier_offset_py_pb2",
         ":differential_low_pass_response_py_pb2",
         ":input_recovery_py_pb2",
+        ":logic_transfer_py_pb2",
         ":loop_gain_py_pb2",
         ":low_pass_response_py_pb2",
         ":measurements",
         ":open_loop_response_py_pb2",
         ":operating_point_py_pb2",
+        ":propagation_delay_py_pb2",
         ":roles_py_pb2",
         ":swept_offset_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
@@ -519,6 +568,48 @@ py_test(
         "//ledare/sim:simulator",
         "//ledare/spec:conditions",
         "//tools/python:protobuf",
+    ],
+)
+
+# LogicTransfer run as its program on two ideal gates whose transfer
+# curves are lines, simulated with gf180mcuD's models: three instances,
+# two program runs and a DC sweep each, and a plan refused.
+py_test(
+    name = "logic_transfer_test",
+    size = "small",
+    srcs = ["logic_transfer_test.py"],
+    data = [":logic_transfer_program"],
+    deps = [
+        ":logic_transfer_py_pb2",
+        ":measured",
+        ":protocol_py_pb2",
+        ":roles_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/quantity",
+        "//ledare/schematic",
+    ],
+)
+
+# PropagationDelay run as its program on two ideal gates of an RC delay,
+# one behind an ideal inverter, simulated with gf180mcuD's models: two
+# instances, two program runs and a transient each.
+py_test(
+    name = "propagation_delay_test",
+    size = "small",
+    srcs = ["propagation_delay_test.py"],
+    data = [":propagation_delay_program"],
+    deps = [
+        ":measured",
+        ":propagation_delay_py_pb2",
+        ":protocol_py_pb2",
+        ":roles_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/quantity",
+        "//ledare/schematic",
     ],
 )
 

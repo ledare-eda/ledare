@@ -164,6 +164,9 @@ pub struct Schema {
     pub(crate) condition: String,
     pub(crate) types: BTreeMap<String, Typed>,
     pub(crate) ports: Vec<String>,
+    /// Each port's direction and role, by its name, where the schema's
+    /// maker gives them (`with_port_kinds`).
+    pub(crate) port_kinds: BTreeMap<String, (String, String)>,
 }
 
 const QUANTITY: &str = "ledare.Quantity";
@@ -229,7 +232,23 @@ impl Schema {
             condition: condition.to_string(),
             types: by_name,
             ports: ports.to_vec(),
+            port_kinds: BTreeMap::new(),
         })
+    }
+
+    /// This schema with each port's direction and role, by its name, as
+    /// the block's circuit states them, by circuit.proto's names, `INPUT`
+    /// and `SIGNAL`, to which the checker holds a driver's gate's ports
+    /// (`DRIVER_INTERFACE`); without them it holds their names alone.
+    pub fn with_port_kinds(
+        mut self,
+        kinds: impl IntoIterator<Item = (String, String, String)>,
+    ) -> Schema {
+        self.port_kinds = kinds
+            .into_iter()
+            .map(|(name, direction, role)| (name, (direction, role)))
+            .collect();
+        self
     }
 
     pub(crate) fn message(&self, full_name: &str) -> &MessageDescriptor {

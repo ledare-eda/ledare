@@ -57,8 +57,10 @@ def drive(
     netlist: Netlist, name: str, source: IdealPart, net: str, gate: Block, vdd: str
 ) -> None:
     """Places `source`, the bench's ideal source `name`, on a net of its
-    own, `<net>_source`, against ground, and `logic_driver(gate)` from it to
-    `net`, the block's input, on the supply `vdd`."""
-    driven = netlist.net(f"{net}_source")
+    own, `<net>source`, against ground, and `logic_driver(gate)` from it to
+    `net`, the block's input, on the supply `vdd`: a name of letters, as a
+    drawing labels a net, so that a spec of data's fixture draws the same
+    testbench (ledare/spec/runner builds the same chain, `driver(dut())`)."""
+    driven = netlist.net(f"{net}source")
     netlist.add(name, source, p=driven, n=GROUND)
     netlist.add("XDRIVER", logic_driver(gate), a=driven, y=net, vdd=vdd, vss=GROUND)
