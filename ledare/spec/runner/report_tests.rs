@@ -89,12 +89,23 @@ pub(crate) fn gains() -> BTreeMap<String, f64> {
 /// A call's result, of the tests' type, its gain `gain` in V/V and its
 /// fraction a tenth of it, in 1; or neither set.
 fn result(pool: &Arc<DescriptorPool>, id: &str, gain: Option<f64>) -> protocol::Response {
+    result_without(pool, id, gain, None)
+}
+
+/// As `result`, its levels without the key `dropped`, where it names one.
+fn result_without(
+    pool: &Arc<DescriptorPool>,
+    id: &str,
+    gain: Option<f64>,
+    dropped: Option<&str>,
+) -> protocol::Response {
     let fields = gain
         .map(|gain| {
             // Inserted out of their keys' order, which the map sorts.
             let levels = |of: &[(&str, f64)]| {
                 Field::Map(MapValue::from_entries(
                     of.iter()
+                        .filter(|(key, _)| Some(*key) != dropped)
                         .map(|(key, volts)| {
                             (MapKey::String(key.to_string()), quantity(pool, *volts, "V"))
                         })
@@ -124,6 +135,45 @@ fn result(pool: &Arc<DescriptorPool>, id: &str, gain: Option<f64>) -> protocol::
                 (
                     "groups",
                     Field::List(vec![group("load", 2.0), group("bias", 0.5)]),
+                ),
+                // A list of quantities, a map of messages, by its keys,
+                // inserted out of their order, and a list of messages.
+                (
+                    "errors",
+                    Field::List(
+                        [1.0, 2.0, 3.0]
+                            .iter()
+                            .map(|n| quantity(pool, n * gain, "V"))
+                            .collect(),
+                    ),
+                ),
+                (
+                    "tracks",
+                    Field::Map(MapValue::from_entries(vec![
+                        (MapKey::String("b".to_string()), group("b", 3.0)),
+                        (MapKey::String("a".to_string()), group("a", 1.0)),
+                    ])),
+                ),
+                (
+                    "steps",
+                    Field::List(
+                        [1.0, 2.0]
+                            .iter()
+                            .map(|n| {
+                                Field::Message(message(
+                                    pool,
+                                    "ledare.runner_test.ProbeStep",
+                                    vec![(
+                                        "settling",
+                                        Field::List(vec![
+                                            quantity(pool, n * gain * 1e-9, "s"),
+                                            quantity(pool, n * gain * 2e-9, "s"),
+                                        ]),
+                                    )],
+                                ))
+                            })
+                            .collect(),
+                    ),
                 ),
             ]
         })
@@ -477,6 +527,187 @@ fn each_keeps_the_figures_recorded_before_one_whose_record_raises() {
     assert_eq!(errors.len(), 1, "{errors:?}");
     assert!(
         errors[0].contains("bad_gain: its 3 samples don't spread"),
+        "{errors:?}"
+    );
+}
+
+/// The measurements of `test_response` at its first condition, whose gain
+/// is 3, by label, value and unit, of the tests with `expectation` in
+/// place of its gain's; and the report's errors.
+fn first_condition(expectation: &str) -> (Vec<(String, f64, String)>, Vec<String>) {
+    let pool = pool();
+    let found = simple_report(
+        &TESTS.replace(
+            r#"at_least(gain.gain, q("2 V/V"), label = "gain"),"#,
+            expectation,
+        ),
+        &extracted(&pool, &gains()),
+    );
+    let condition = found.measurements.first().map(|m| m.condition.clone());
+    let measured = found
+        .measurements
+        .iter()
+        .filter(|m| m.test == "test_response" && Some(&m.condition) == condition.as_ref())
+        .filter(|m| m.label != "area")
+        .map(|m| (m.label.clone(), m.value, m.unit.clone()))
+        .collect();
+    let errors = found.errors.iter().map(|e| e.message.clone()).collect();
+    (measured, errors)
+}
+
+/// `(label, value, unit)` as `first_condition` gives them.
+fn measured(found: &[(&str, f64, &str)]) -> Vec<(String, f64, String)> {
+    found
+        .iter()
+        .map(|(label, value, unit)| (label.to_string(), *value, unit.to_string()))
+        .collect()
+}
+
+#[test]
+fn each_and_every_read_across_a_collection_by_its_keys_in_its_order() {
+    // A list by its positions, from 0; a slice by its positions in the
+    // whole list, as Python keeps them for `start`; a map of messages by
+    // its keys, sorted; named elements by their names, in their list's
+    // order; and through each element to its figure, a position too.
+    for (expectation, expected) in [
+        (
+            r#"at_most(each(gain.errors), q("10 V"), label = "{}_error"),"#,
+            vec![
+                ("0_error", 3.0, "V"),
+                ("1_error", 6.0, "V"),
+                ("2_error", 9.0, "V"),
+            ],
+        ),
+        (
+            r#"at_most(each(gain.errors[1:]), q("10 V"), label = "{}_error"),"#,
+            vec![("1_error", 6.0, "V"), ("2_error", 9.0, "V")],
+        ),
+        (
+            r#"at_most(each(gain.errors[-1:]), q("10 V"), label = "{}_error"),"#,
+            vec![("2_error", 9.0, "V")],
+        ),
+        (
+            r#"at_most(each(gain.tracks.voltages["tail"]), q("10 V"), label = "{}_tail"),"#,
+            vec![("a_tail", 3.0, "V"), ("b_tail", 9.0, "V")],
+        ),
+        (
+            r#"at_most(each(gain.groups.voltages["tail"]), q("10 V"), label = "{}_tail"),"#,
+            vec![("load_tail", 6.0, "V"), ("bias_tail", 1.5, "V")],
+        ),
+        (
+            r#"at_most(each(gain.steps.settling[1] / 2), q("1 s"), label = "{}_settling"),"#,
+            // Each step's second settling, n * gain * 2 ns, halved.
+            vec![
+                ("0_settling", 1.0 * 3.0 * 2e-9 / 2.0, "s"),
+                ("1_settling", 2.0 * 3.0 * 2e-9 / 2.0, "s"),
+            ],
+        ),
+    ] {
+        let (found, errors) = first_condition(expectation);
+        assert_eq!(errors, Vec::<String>::new(), "{expectation}");
+        assert_eq!(found, measured(&expected), "{expectation}");
+    }
+    // every records the one nearest failing, the largest under at_most,
+    // with its key and how many it held.
+    let pool = pool();
+    let found = simple_report(
+        &TESTS.replace(
+            r#"at_least(gain.gain, q("2 V/V"), label = "gain"),"#,
+            r#"at_most(every(gain.errors[1:]), q("10 V"), label = "error"),"#,
+        ),
+        &extracted(&pool, &gains()),
+    );
+    let error = found
+        .measurements
+        .iter()
+        .find(|m| m.label == "error")
+        .expect("the measurement");
+    assert_eq!((error.value, error.unit.as_str()), (9.0, "V"));
+    assert_eq!((error.every.key.as_str(), error.every.count), ("2", 2));
+}
+
+#[test]
+fn each_reads_across_a_populations_figures_key_by_key() {
+    // Each key's statistic of the samples' figures at it, as the
+    // expectation core computes it of that key's samples, in the map's
+    // keys' order.
+    let pool = pool();
+    let gains = gains();
+    let found = simple_report(
+        &TESTS.replace(
+            r#"at_most(3 * sigma(gains.gain), q("1 V/V"), label = "spread"),"#,
+            r#"at_most(each(3 * sigma(gains.levels)), q("1 V"), label = "{}_3sigma"),"#,
+        ),
+        &extracted(&pool, &gains),
+    );
+    assert_eq!(found.errors, Vec::new());
+    let recorded: Vec<Measurement> = found
+        .measurements
+        .iter()
+        .filter(|m| m.test == "test_mismatch" && m.label.ends_with("_3sigma"))
+        .map(|m| {
+            let mut m = m.clone();
+            m.test.clear();
+            m.condition = MessageField::none();
+            m
+        })
+        .collect();
+    let expected: Vec<Measurement> = [("ibias", 0.5), ("ref", 0.25), ("tail", 1.0)]
+        .iter()
+        .map(|(key, scale)| {
+            let samples: Vec<Quantity> = (0..3)
+                .map(|sample| q(gains[&format!("mismatch/0/gains/{sample}")] * scale, "V"))
+                .collect();
+            let spread = sigma(&samples, None).expect("a sigma");
+            recorded_at_most(
+                &format!("{key}_3sigma"),
+                Given::Statistic(spread.scaled(3.0).expect("scaled").0),
+                q(1.0, "V"),
+            )
+        })
+        .collect();
+    assert_eq!(recorded, expected);
+}
+
+#[test]
+fn a_crossing_is_refused_where_its_elements_differ_or_lack_one() {
+    // A sample whose map lacks a key that the first has: the samples
+    // differ in their keys, which a key's statistic would read alike.
+    let pool = pool();
+    let responses = protocol::Responses {
+        responses: gains()
+            .iter()
+            .map(|(id, gain)| {
+                let dropped = (id == "mismatch/0/gains/1").then_some("ref");
+                result_without(&pool, id, Some(*gain), dropped)
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let found = simple_report(
+        &TESTS.replace(
+            r#"at_most(3 * sigma(gains.gain), q("1 V/V"), label = "spread"),"#,
+            r#"at_most(each(3 * sigma(gains.levels)), q("1 V"), label = "{}_3sigma"),"#,
+        ),
+        &responses,
+    );
+    let errors: Vec<&str> = found
+        .errors
+        .iter()
+        .filter(|e| e.test == "test_mismatch")
+        .map(|e| e.message.as_str())
+        .collect();
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(
+        errors[0].contains(
+            "gains.levels: gains's samples or cases read across it differ in their keys, ibias, ref, tail in the first and ibias, tail in mismatch/0/gains/1"
+        ),
+        "{errors:?}"
+    );
+    // A position past a list's end.
+    let (_, errors) = first_condition(r#"at_most(gain.errors[5], q("10 V"), label = "error"),"#);
+    assert!(
+        errors[0].contains("gain.errors has no element [5]: it has 3"),
         "{errors:?}"
     );
 }

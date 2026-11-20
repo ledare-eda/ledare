@@ -294,3 +294,15 @@ port (proposals/measurements.md, step 5), or the port's MR says which moved and
 why. A port holds every check of its spec of data to its Python spec's, record
 by record, with `spec_comparison` until its switch
 ([bench_format.md, A port, until its switch](bench_format.md#a-port-until-its-switch)).
+
+A test or a script that measures a block's bench beyond its spec, at a finer
+step or with its edges skewed, runs the bench's instances as the spec's tests
+call them: `data_run.calls(found, block, ["test_<name>"])` gives each type's
+requests of the test, each instance at each of its conditions with the fixtures
+that place the block, of which it picks one by its condition and changes its
+parameters if it will, and `data_run.answered_alone(made, requests, pdk)` plans,
+simulates and extracts each alone through the type's class, as the current DAC's
+bench tests and its characterization do (blocks/current_dac/bench_calls.py;
+[decisions/specs.md](decisions/specs.md#the-runner), "A block's test or script
+that measures beyond its spec runs its bench's instances as its spec's tests
+call them, ...").

@@ -86,3 +86,30 @@ message AtParameters {
 message DocParameters {
   string doc = 1;
 }
+
+// A type whose result an expectation of several reads across: a list of
+// quantities, a map of quantities and one of messages, a list of messages
+// and a list of named ones; with a repeated quantity among its parameters.
+message SettlingParameters {
+  ledare.Source source = 1;
+  repeated ledare.Quantity samples = 2 [(ledare.dimension) = "s"];
+}
+
+message SettlingResult {
+  repeated ledare.Quantity errors = 1 [(ledare.dimension) = "1"];
+  map<string, ledare.Quantity> levels = 2 [(ledare.dimension) = "V"];
+  map<string, Track> outputs = 3;
+  repeated Track steps = 4;
+  repeated Group groups = 5;
+  ledare.Quantity kick = 6 [(ledare.dimension) = "V"];
+}
+
+message Track {
+  repeated ledare.Quantity settling = 1 [(ledare.dimension) = "s"];
+  ledare.Quantity error = 2 [(ledare.dimension) = "1"];
+}
+
+message Group {
+  string name = 1;
+  ledare.Quantity level = 2 [(ledare.dimension) = "V"];
+}

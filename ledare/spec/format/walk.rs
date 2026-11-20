@@ -81,6 +81,14 @@ impl Walk<'_> {
             match &mut bound.value {
                 Some(formula::Value::Expression(value)) => self.expression(value),
                 Some(formula::Value::Conditions(conditions)) => self.axes(&mut conditions.axes),
+                Some(formula::Value::Table(table)) => {
+                    unplace(&mut table.place);
+                    self.field(&mut table.key);
+                    for case in &mut table.cases {
+                        unplace(&mut case.place);
+                        self.field(&mut case.value);
+                    }
+                }
                 None => {}
             }
         }
@@ -145,6 +153,12 @@ impl Walk<'_> {
                         }
                     }
                     Some(argument::Value::Flag(flag)) => unplace(&mut flag.place),
+                    Some(argument::Value::Expressions(values)) => {
+                        unplace(&mut values.place);
+                        for value in &mut values.values {
+                            self.expression(value);
+                        }
+                    }
                     None => {}
                 }
             }

@@ -67,7 +67,28 @@ message Formula {
   oneof value {
     Expression expression = 3;
     Conditions conditions = 4;
+    Table table = 5;
   }
+}
+
+// A table of cases chosen by an axis of the block's own, as Stick's
+// formulas choose by a key (docs/stick_format.md, "Tables"):
+// `{0: lowest, 1: middle}[condition()["output_case"]]`, the value of the
+// case whose key is the axis's value in `1` at the condition. Its keys are
+// exactly the values that each test that reads it sweeps the axis to, each
+// once, and it has no default.
+message Table {
+  // The axis, `condition()["output_case"]`.
+  Expression key = 1;
+  repeated Case cases = 2;
+  Place place = 3;
+}
+
+// A table's case: its key, a number as its file writes it, and its value.
+message Case {
+  double key = 1;
+  Place place = 2;
+  Expression value = 3;
 }
 
 // A product of axes of conditions, as a formula binds it.
@@ -236,7 +257,15 @@ message Argument {
     References references = 5;
     // A field of a bool.
     Flag flag = 6;
+    // A repeated quantity: a list of expressions, as
+    // `samples = [r().max_settling_time]`.
+    Expressions expressions = 7;
   }
+}
+
+message Expressions {
+  repeated Expression values = 1;
+  Place place = 2;
 }
 
 message References {
@@ -416,6 +445,11 @@ message Expectation {
   // their code points; else the figures are `entries`, and `value` is
   // unset.
   bool each = 11;
+  // Whether the value is several figures, every one held to the limit, as
+  // one measurement of the one nearest failing, which records its key
+  // (`ledare.Every`): `every(curve.current_budget)`, a path of a measure's
+  // result across a collection's elements. `each` isn't set beside it.
+  bool every = 13;
   // The figures of `each` written as a dict in the file,
   // `each({"low": low.dc_gain, "high": high.dc_gain})`, each key a name and
   // its value an expression as an expectation's value is, by their keys in

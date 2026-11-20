@@ -965,10 +965,13 @@ another order at every run. So a test gives `each` and `every` the map sorted by
 key, `dict(sorted(m.items()))`, or, where the block already lists the keys in an
 order of its own, as the mirror bank's outputs, which its bench reads from its
 circuit, in that list's order. A spec of data states the order by its form, one
-rule of both of `each`'s: `each(headroom.voltages)`, a result's map, which has
-no order of its own, reads in its keys' order, sorted by their code points as
-Python sorts strs, which is the order of the Python specs that it replaces (the
-resistor-load preamplifier's, proposals/measurements.md, step 6); and
+rule of `each`'s and `every`'s forms: a path across a result's map,
+`each(headroom.voltages)`, which has no order of its own, reads in its keys'
+order, sorted by their code points as Python sorts strs, which is the order of
+the Python specs that it replaces (the resistor-load preamplifier's,
+proposals/measurements.md, step 6); a path across a list, or a range of it,
+`each(curve.current_budget)`, `every(cycles.cycles[1:].decision_time)`, in the
+list's own order, by its positions in the whole list; and
 `each({"low": low.dc_gain, "high": high.dc_gain})`, a dict written in the file,
 in its written order, which its canonical text keeps, as it keeps every dict's,
 and in which a Python dict kept the figures that its spec built (the Miller
@@ -1501,6 +1504,34 @@ the call's error, as its Python benches raised. *Rejected:* the mean as the
 result (the buffer holds each delay); the edges the type's drive (the cycle is
 the fixture's, which EnergyPerCycle reads too); a delay left unset where an edge
 doesn't cross (a gate or a fixture that fails, whose error names it).
+
+**CurrentSettling is no library type: a current-steering DAC's update and a
+mirror bank's output step are two custom types, the current DAC's CodeTransition
+and the mirror bank's OutputStep, each its block's.** The proposal flagged
+CurrentSettling as weak, its two users differing in fixtures, references and
+arithmetic, and the current DAC's port decided each difference: the stimulus
+(the DAC's six complementary controls stepping from code to code, the mirror
+bank's one output's voltage ramping), the reference (a second simulation, the
+final code's operating point, against each output's own current before the
+step), the scale (LSB of twice the reference current, against a fraction of each
+output's current), what is read (one differential of two ammeters, against each
+other output by name), and what the DAC alone reads (its drivers' energy and its
+residual charge). None is unified without moving figures, and each made a
+parameter would give a type of two drives, two references and two scales whose
+every parameter's meaning depends on another's, a union of two types, which "A
+measurement type measures one thing of one kind of fixture; ..." rejects at the
+`loop_gain` split (the user's decision of 2026-11-19). Their shared arithmetic,
+a value at a time, a settling time and an integral, is `ledare.analysis`'s
+already. CodeTransition drives the controls from each code's levels to the
+next's, its ramp, observation, skew, longest step and integration its
+parameters, and reads the final code's operating point of the same fixture, its
+error and residual charge at its `samples`, its settling into its `band` and its
+drivers' energy, as the DAC's Python bench's `transition` did; its fixture is
+CodeTransfer's, whose code transfer, a testbench a code, is custom too
+(proposals/measurements.md, "Custom types"). *Rejected:* CurrentSettling of a
+drive by code or by a source's ramp, a reference of a final point or of the
+initial currents, a scale of LSB or of a fraction (a union type); one of the two
+as the library's, the other its variant (each user is one block's).
 
 **A type's roles are the fields of its parameters message whose types are
 `ledare.Net`, a net of its fixture's testbench's own module, and
@@ -2246,6 +2277,23 @@ the field (a second statement of what the message's type says); the roles taken
 from the description alone (the field's message says it too, and a description
 that disagreed would go unseen).
 
+**A type's repeated quantity parameter is a list of expressions,
+`samples = [r().max_settling_time]`, each typed in the field's dimension, as a
+repeated role is a list of names, `currents = ["VDD"]`, and a type's singular
+quantity one expression.** The current DAC's CodeTransition reads its error at
+the times that its parameters list, one in its spec and three in its
+characterization (blocks/current_dac/characterize.py), and the mirror bank's
+step reads its settling in two bands. A list of strings is a role's, a list of
+other expressions a repeated quantity's, and a list of both is refused, as a
+list's elements are of one kind; an empty list reads as a role's of none, which
+a repeated quantity takes as none. The model holds it as an argument's
+`Expressions` (format.proto), which the printer writes as a list; the structure
+refuses one of no expressions, which would print as `[]` and read back as
+`References` of no names, the empty list's one form, so that a model reads back
+as itself. *Rejected:* a parameter for each time (a type's parameters would be
+its uses' counts); a list of quantities written in one string (an expression is
+a value of its own, which reads the requirements, `r().max_settling_time`).
+
 **The checker checks a bench and a spec that reads it against the descriptors of
 the block's parameters and requirements and of `ledare.Condition`, against each
 type's description, as `ledare_measurement` makes it (`MeasurementType`: its
@@ -2377,53 +2425,94 @@ user's choice: a length as a quantity, which its dimension types); `.nm` read as
 its whole nanometres (a path of the message's own field that would mean more
 than the field).
 
-**An expectation's value of several figures that the report names apart is
-`each(...)`, of a map of quantities of a measure's result read whole by its
-path, `each(headroom.voltages)`, in its keys' order, sorted, or of a dict
-written in the file, `each({"low": low.dc_gain, "high": high.dc_gain})`, each
-key a name and its value an expression as an expectation's value is, in its
-written order: each key's figure held to the limit as a measurement of its own,
-labelled by its key in the label's `{}`, once, `label = "{}_voltage"`; it is the
-whole value, and the limit is one for every key.** It is Python's `each` of a
-mapping, a map that a spec sorted or a dict that it built ("Values that the
-report names apart are expectations of `each`, ...", and "A spec reads a
-result's map in an order that it states, ...", which states both orders as one
-rule). The map's form was built at the resistor-load preamplifier's port, the
-first spec of data that needs it (the proposal's user's decision 11), for its
-bias nodes' voltages and their ranges over the recovery: the model holds the
-map's path as the expectation's value and `each` as a flag (format.proto), which
-the printer writes as the call; the checker types it by the map's values'
-dimension, refusing a path that reads no map of quantities, a population's, or a
-label without one `{}`; and the runner reads the map (`scope::entries`), its
-path walked as any figure's is, through maps' values and named elements,
-`groups["bias"].voltages` (`scope::walk`), so that the checker and the runner
-take the same paths, and records each key's measurement through the expectation
-core's `Each` and `Expectations`, as spec.py's `each` does. The dict's form was
-built at the Miller OTA's port, for its gain and phase margin at its output's
-ends, which its Python spec held as
-`each({end: loop.dc_gain for end, loop in ends.items()})`: the model holds its
-entries, each a key and its expression (`entries`, `Binding`s), beside the flag
-and in place of the value, which the printer writes as a dict in their order;
-the reader and the structure refuse a key that is no name, as a measure's, a key
-twice and a dict of none, and a model's entries without the flag or beside a
-value; the checker types each figure as an expectation's value, a statistic of a
-population too, and refuses figures of two dimensions, which one limit can't
-hold; and the runner evaluates each and records them through the same `Each` and
-`Expectations`. Of either form, the runner records each key's measurement in
-turn, and keeps those before one whose record raises, as of samples that spread
-by none, beside the test's error, as spec.py's `_all_recorded` appends each
-before it records the next, so that the report holds the Python's measurements
-and summaries. A limit of each key's own, `every` of a figure over its cases, a
-field read across a repeated message and `each` of an expression of a map's
-figures, `each(levels.voltages / 2)`, are the ports' that first need them (step
-6: the comparators', the current DAC's, the mirror bank's). *Rejected:* a loop
-of expectations (as "Values that the report names apart ..." rejects); `each` of
-a list of expressions, keyed by position (the figures' names are the keys, which
-the labels read); the map's order unstated (a protobuf map has none); a written
-dict's keys free text (a key names a measurement in its label, as a measure's
-name does, and a dict of the file takes names as its keys, as its other dicts
-do); an expectation for each figure in its place (the Python spec's one
-requirement of its range's ends would be written twice, its limit too).
+**An expectation's value of several figures is `each(...)`, each figure held to
+the limit as a measurement of its own, labelled by its key in the label's `{}`,
+once, `label = "{}_voltage"`, or `every(...)`, every figure held to it as one
+measurement of the one nearest failing, which records its key and their count
+(`ledare.Every`), its label without `{}`; the figures are an expression with one
+path of a measure's result across a collection, every element's figure, or, of
+`each`, a dict written in the file; it is the whole value, and the limit is one
+for every key.** A path reads across a collection where it names a map, a list,
+or a list of named messages, without reading one element of it: across a map of
+quantities, `each(curve.linearity)`, each key's figure; across a list,
+`each(curve.current_budget)`, each position's; across a range of a list's
+positions, `every(cycles.cycles[1:].decision_time)`; and through the elements to
+each one's field, `each(step.outputs.settling[0])`, each output's first
+settling, and to their elements by a key or a position. Its keys are a map's,
+sorted by their code points ("A spec reads a result's map in an order that it
+states, ..."), a list's positions from 0 in its own order, a slice's positions
+in the whole list, as Python's slice keeps them where a Python spec wrote
+`start` (the user's decision 12), so `cycles[1:]` is keyed from 1, and named
+elements' names in their list's order; a dict written in the file keeps its
+written order. An index is an integer literal, from the end where it is
+negative, as Python's, `outputs.absolute_error[0]`, `steps[-1]`; a slice is a
+range of integer literals or nothing, without a step, `[1:]`, `[:3]`; a map is
+read by its key alone. In a statistic the path crosses each sample's or case's
+figure, `each(3 * sigma(curves.linearity))`, each key's statistic of the
+samples' figures at that key, whose keys are the same in every sample; the
+expression's other operands are figures as any expectation's are, so that
+`each(levels.voltages / 2)` is each key's half. A value reads one path across a
+collection, written whole, its slices and the fields after the crossing
+included, which the checker and the runner each compare whole: the same path
+twice is one, `each(step.errors + step.errors)`, and two paths are refused, of
+one collection or of two, `each(curve.outp - curve.outn)` or
+`each(errors[1:] + errors[:1])`. It is Python's `each` and `every` of a mapping
+or a list that a spec built, as
+`each({name: g.threshold.worst for name, g in gradients.items()})`, the
+comprehension's one name the collection's element, written as the path that
+reads it, which the user's decision 13 asks for, a field read across a repeated
+message and a map, its meaning stated. Built in three steps: the map's end,
+`each(headroom.voltages)`, at the resistor-load preamplifier's port, for its
+bias nodes' voltages and their ranges; the dict, at the Miller OTA's, for its
+gain and phase margin at its output's ends, its Python's
+`each({end: loop.dc_gain for end, loop in ends.items()})`; and the crossing of a
+map, a list or a range anywhere in a path, indexes and slices, `every`, and
+statistics per key, at the current DAC's, for its every code's current,
+`every(curve.current_budget)`, its linearity's spread and gradients by code,
+`each(3 * sigma(curves.linearity))`; at the mirror bank's port its outputs' step
+errors and settling, `each(step.outputs.absolute_error[0])`, and spans,
+`each(curve.outputs.low)`, read the same way, and at the comparators' their
+cycles after the first, `every(cycles.cycles[1:].reset_level)`. The model holds
+the value's expression and the `each` or `every` flag, or a dict's entries,
+`Binding`s, beside `each` and in place of the value (format.proto), which the
+printer writes as the call, a dict in its order; a path's parts hold a key as
+`[key]`, a position as `#n` and a range as `#a:b`, which no file writes
+(`index_part`, `slice_part`). The checker types the crossed path's element's
+figure (`schema::read_path`, `Crossed`) and the expression as an expectation's
+value of it, refusing: a path across a collection outside `each(...)` and
+`every(...)`, or of what no measure's result is, the block's parameters, its
+requirements, the condition and the PDK's descriptor; a path across two
+collections, and two paths across a collection in one value, each written whole;
+a slice of a map, a slice's step, a position of what is no list, a key of a
+list, a position that is no integer, a named list's element by its position; a
+value that reads across nothing; `every` of a dict, and `{}` in its label; a
+dict's key that is no name, twice, a dict of none, and figures of two
+dimensions; and a model's entries without the flag or beside a value, or both
+flags. The runner finds the crossed collection of each sample's or case's result
+(`scope::crossing`), refusing samples whose keys differ and a position past a
+list's end, and evaluates the expression once a key, the path read at that key's
+element, in its statistics too, recording each key's measurement, or every key's
+one, through the expectation core's `Each`, `Every` and `Expectations`, as
+spec.py's `each` and `every` do, and keeps those recorded before one whose
+record raises, as of samples that spread by none, beside the test's error, as
+spec.py's `_all_recorded` appends each before it records the next, so that the
+report holds the Python's measurements and summaries. A limit of each key's own
+is the port's that first needs it (the mirror bank's ratios). *Rejected:* a loop
+of expectations (as "Values that the report names apart ..." rejects); an `each`
+of an expression of two paths across collections,
+`each(curve.outp - curve.outn)` read as each code's difference, or
+`each(errors[1:] + errors[:1])` (each path's keys would have to be aligned with
+the other's, a map's with a list's positions or a slice's with another slice's,
+which the expression doesn't say); a comprehension,
+`each({k: v.worst for k, v in m.items()})` (names bound inside an expression,
+which the format's names don't have, as "A statistic reads one figure of its
+population, ..." rejects); a `start` keyword (decision 12: the slice says which
+positions, and keeps them); `each` of a list of expressions written in the file,
+keyed by position (the figures' names are the keys, which the labels read); the
+map's order unstated (a protobuf map has none); a written dict's keys free text
+(a key names a measurement in its label, as a measure's name does); an
+expectation for each figure in its place (the Python spec's one requirement of
+many figures would be written once a figure, its limit too).
 
 **A statistic reads one figure of its population, `sigma(offsets.offset)`, or an
 expression of its figures, `sigma(dividers.voltages["out"] / condition().vdd)`:
@@ -2546,6 +2635,51 @@ typed in its concrete unit, `W/W` of `dB` and `W/W` (the runner reads `dB` at
 that unit's conditions, where a read that `W/W` types, as one times `W`, means
 nothing); a level of a ratio alone read in `dB` (as `to(..., "V/V")` and
 `to(..., "W/W")` would both read, its dimension would be each read's choice).
+
+**A table of cases chosen by an axis of the block's own is a formula,
+`outp_level = {0: lowest, 1: middle, 2: highest}[condition()["output_case"]]`,
+Stick's table (docs/stick_format.md, "Tables"), at the top of a bench or a spec:
+its key an axis swept in `1`, read alone; its keys number literals, read by the
+axis's value in `1` at the condition, exactly the values to which each test that
+reads it sweeps the axis, each once, with no default; its values expressions all
+numbers or all quantities, each two of one dimension and one kind.** The current
+DAC's tests sweep an index in `1`, `output_case` and `transition`, that chooses
+among cases its Python spec listed,
+`_OUTPUT_CASES[int(value_in(condition["output_case"], "1"))]`, the receiver's
+levels of each output, and a transition's codes. Stick's table chooses by a key
+with fixed values, `pdk()` or an enum's, and refuses an `Int` key, which has no
+list of values to cover; an axis's values are listed, in each test's sweep, so
+the checker holds a table's keys to them where a test reads it, through a
+formula, a bench's instance that the test measures, or an expectation, refusing
+a swept value that it has no case of and a case of a value that it isn't swept
+to, as Stick refuses a table that leaves a value out or names one that the key
+can't take. The key is a number, not a quantity, `{0: ...}`, not
+`{q("0 1"): ...}`: an axis in `1` reads its value as one, as
+`condition()["output_case"]`, a quantity in `1`, gives the value of its sweep's
+`q("0 1")`; and whole numbers print without a point, `0`, as the file writes
+them. An axis's value is read as a whole number nowhere else: the format has no
+`int(...)`, and a table's key is its only index. The model holds a table as a
+formula's `Table`, its key's expression and its cases, each a key and its
+value's expression (format.proto); the structure refuses a table of no case and
+a key twice in a model, as the reader does in a file; the checker types it by
+its first case's unit, refusing a key that isn't an axis swept in `1` read
+alone, a number beside a quantity, and each two cases of two dimensions or of
+one dimension and two kinds, a level beside a linear value, as an axis's units
+are refused (`unlike`), so that a use typed in the table's unit means what it
+does at every case: `dB`, of the dimension of both `V/V` and `W/W`, which aren't
+of one, is of their dimension and not their kind, and so beside `dB` alone; and
+the runner evaluates the key, then the case that it chooses, and no other, at
+each condition, refusing a value that it has no case of (formulas.rs, `Values`).
+*Rejected:* a table of tuples, as Python's `_OUTPUT_CASES` of three values a
+case (a formula is one value, so each of its values is a table of its own over
+one axis); a table of fixtures or instances, a measure chosen by the condition
+(a larger form, a measure planned per condition, which the current DAC needs
+none of once its Python split the case that its receiver's resistance changes
+into a test of its own); an `int(...)` of an axis (an index is a table's key,
+and an axis's value stays a quantity elsewhere); a default case (Stick has none,
+so that a value added to a sweep is refused at each table over it until the
+table gives it its case); a quantity key, `q("0 1")` (a key is matched to the
+axis's value in `1`, which a number states).
 
 **A source's waveform in a transient that its bench fixes is its fixture's,
 `vsource(dc, ac = ..., transient = pulse(initial, pulsed, delay = ..., rise = ..., fall = ..., width = ..., period = ...))`,
@@ -3137,6 +3271,36 @@ does); the steps in `_hooks`, which the checks' programs import (every edit of
 the runner would rerun every check that reads a spec's hooks); the cases
 recorded (a sweep's Python spec's report has none, and a sweep checks a
 variant's parameters, not its block's code).
+
+**A block's test or script that measures beyond its spec runs its bench's
+instances as its spec's tests call them, `data_run.calls`, at the conditions
+that it picks and with the parameters that it changes, each call answered alone
+by its type, `data_run.answered_alone`: no testbench of its own.** `calls` gives
+each type's requests of a test's first round, as the runner makes them, on the
+block under test that `dut.block_under_test` builds, its schematic, its
+extracted netlist or a copy of either that a diagnostic changes: each instance's
+parameters resolved at each condition, and the fixtures that place the block.
+`answered_alone` plans each with a fresh instance of the type's class, simulates
+each of its simulations alone through the run's session cache, with the models
+that its session takes, holds each session to what ngspice read back of Ledare's
+estimate of each finger's stress, by the PDK's coefficients, as the pool holds
+it before a measurement reads it, through the pool's own check
+(`preparation.check_read_back`), and extracts its result with another, or gives
+the error that the type gives; a search's first stage is refused, as its
+advances are the runner's (`run`). So a block's bench tests and its scripts
+measure the fixtures that its spec checks, at a finer step or with another
+integration, as the current DAC's bench tests and its characterization do
+(blocks/current_dac), rather than a description of the testbench in Python that
+could drift from the bench's. *Rejected:* a testbench built in Python beside the
+bench's (a Python bench's, which a port removes, and a second description of
+each fixture); a bench and spec of the script's own (each fixture's drawing
+copied); instances of the bench's own that only a script reads (a bench holds
+what its spec checks); the type's program run through the harness on the calls
+(`measurements/harness.py`, which runs a type on a fixture of its own, a process
+for each file of calls, where the class answers in process as a sweep answers
+it); the calls merged and simulated as a round (a script varies one call, which
+shares no session with another, and a test reads one call's result without the
+spec's expectations).
 
 ## A spec's class
 

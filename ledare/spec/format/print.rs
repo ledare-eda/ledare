@@ -85,6 +85,19 @@ fn formula_part(bound: &Formula, close: bool) -> Part {
             Some(x) => P::Expression(x, (*bound.place).clone()),
             None => P::Text("None".to_string()),
         },
+        // Its cases as a dict, keyed by numbers as its file writes them,
+        // whole ones without a point, then its key in brackets.
+        Some(formula::Value::Table(table)) => P::Indexed(
+            Box::new(dict(
+                table
+                    .cases
+                    .iter()
+                    .map(|case| (key_number(case.key), expression(&case.value)))
+                    .collect(),
+                false,
+            )),
+            Box::new(expression(&table.key)),
+        ),
         None => P::Text("None".to_string()),
     };
     let value = match value {
@@ -268,6 +281,10 @@ fn charges(p: &P, charged: usize, found: &mut Vec<(Place, String)>) {
                 charges(value, charged + 1, found);
             }
         }
+        P::Indexed(value, index) => {
+            charges(value, charged, found);
+            charges(index, charged + 1, found);
+        }
         P::Expression(x, place) => {
             if let Some((_, message)) =
                 read::bounded(&flat_x(x), Mode::ParenthesizedExpression, charged, None)
@@ -394,6 +411,16 @@ pub(crate) fn quote(value: &str) -> String {
 /// back to it, in positional notation from 1e-4 to below 1e16, else in
 /// scientific notation, `1e-05`, `1.5e+16`. An infinity is `1e999`, which
 /// reads as one, as a float literal past the largest double does.
+/// A table's key as its file writes it: a whole number without a point,
+/// `0`, else as `float` writes a number.
+fn key_number(value: f64) -> String {
+    if value.fract() == 0.0 && value.abs() < 1e15 && !(value == 0.0 && value.is_sign_negative()) {
+        format!("{}", value as i64)
+    } else {
+        float(value)
+    }
+}
+
 pub(crate) fn float(value: f64) -> String {
     if value.is_nan() {
         return "nan".to_string();
@@ -469,6 +496,8 @@ enum P {
         entries: Vec<(String, P)>,
         force: bool,
     },
+    /// `value[index]`, a table's dict and its key.
+    Indexed(Box<P>, Box<P>),
     /// An expression, and where its model stands.
     Expression(X, Place),
     /// A name or a literal, which is never broken; a drawing's lines too.
@@ -522,6 +551,7 @@ fn forced(p: &P) -> bool {
         P::Dict { entries, force } => {
             (*force && !entries.is_empty()) || entries.iter().any(|(_, value)| forced(value))
         }
+        P::Indexed(value, index) => forced(value) || forced(index),
         P::Prose(value) => {
             #[cfg(test)]
             if AS_WRITTEN.get() {
@@ -580,6 +610,9 @@ fn fmt(p: &P, indent: &str, prefix: &str, suffix: &str) -> Vec<String> {
             lines.push(format!("{indent}}}{suffix}"));
             lines
         }
+        P::Indexed(value, index) => {
+            fmt(value, indent, prefix, &format!("[{}]{suffix}", flat(index)))
+        }
         P::Expression(x, _) => lay_out(x, indent, prefix, suffix),
         // A prose string that doesn't fit on its line or holds a paragraph
         // break, where its block reads back as it.
@@ -617,6 +650,7 @@ fn flat(p: &P) -> String {
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
+        P::Indexed(value, index) => format!("{}[{}]", flat(value), flat(index)),
         P::Expression(x, _) => flat_x(x),
         P::Text(text) => text.clone(),
         P::Prose(value) => quote(value),
@@ -913,7 +947,18 @@ fn path(expr: &Py) -> Result<String, Refusal> {
                 base = &attribute.value;
             }
             Py::Subscript(subscript) => {
-                parts.push(format!("[{}]", flat_x(&x(&subscript.slice)?)));
+                let inner = match &*subscript.slice {
+                    // A range of a list's positions, `[1:]`, without a step.
+                    Py::Slice(range) if range.step.is_none() => {
+                        let bound = |bound: &Option<Box<Py>>| match bound {
+                            None => Ok(String::new()),
+                            Some(expr) => x(expr).map(|x| flat_x(&x)),
+                        };
+                        format!("{}:{}", bound(&range.lower)?, bound(&range.upper)?)
+                    }
+                    other => flat_x(&x(other)?),
+                };
+                parts.push(format!("[{inner}]"));
                 base = &subscript.value;
             }
             Py::Name(_) | Py::Call(_) => break,
@@ -1150,6 +1195,9 @@ fn instance(instance: &Instance) -> P {
             Some(argument::Value::References(names)) => {
                 P::List(names.names.iter().map(|name| string(&name.name)).collect())
             }
+            Some(argument::Value::Expressions(values)) => {
+                P::List(values.values.iter().map(expression).collect())
+            }
             Some(argument::Value::Flag(flag)) => {
                 P::Text(if flag.value { "True" } else { "False" }.to_string())
             }
@@ -1368,6 +1416,8 @@ fn expectation(expectation: &Expectation) -> P {
         call("each", vec![dict(entries, false)], Vec::new())
     } else if expectation.each {
         call("each", vec![expression(&expectation.value)], Vec::new())
+    } else if expectation.every {
+        call("every", vec![expression(&expectation.value)], Vec::new())
     } else {
         expression(&expectation.value)
     };

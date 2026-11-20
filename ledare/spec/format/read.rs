@@ -26,11 +26,11 @@ use crate::diagnostic::{At, Diagnostic, File, Lines, listed, to_u32};
 use crate::expression;
 use crate::formulas::AXES;
 use crate::model::{
-    Activity, Argument, Axis, Bench, Binding, ConditionOverride, Conditions, DcState, Drawing,
-    Driver, Dut, Element, Expectation, Expression, Fixture, FixtureParameter, FixtureUse, Flag,
-    Formula, Gradients, Instance, Measure, MonteCarlo, Names, Numbers, Passive, Place, Pulse,
-    Range, Reason, Reference, References, Source, Spec, Sweep, Test, Tolerance, argument, axis,
-    element, expectation, formula, measure, source,
+    Activity, Argument, Axis, Bench, Binding, Case, ConditionOverride, Conditions, DcState,
+    Drawing, Driver, Dut, Element, Expectation, Expression, Expressions, Fixture, FixtureParameter,
+    FixtureUse, Flag, Formula, Gradients, Instance, Measure, MonteCarlo, Names, Numbers, Passive,
+    Place, Pulse, Range, Reason, Reference, References, Source, Spec, Sweep, Table, Test,
+    Tolerance, argument, axis, element, expectation, formula, measure, source,
 };
 use crate::names::{self, Key};
 use crate::print;
@@ -451,6 +451,14 @@ impl<'t> Reader<'t> {
                 axes: self.conditions(value)?,
                 ..Default::default()
             }))
+        } else if let Py::Subscript(subscript) = value
+            && let Py::Dict(_) = &*subscript.value
+        {
+            formula::Value::Table(Box::new(self.table(
+                &subscript.value,
+                &subscript.slice,
+                value,
+            )?))
         } else {
             formula::Value::Expression(Box::new(self.expression(value, false)?))
         };
@@ -458,6 +466,55 @@ impl<'t> Reader<'t> {
             name,
             place: self.place(range).into(),
             value: Some(bound),
+            ..Default::default()
+        })
+    }
+
+    /// A table of cases, `{0: lowest, 1: middle}[condition()["output_case"]]`,
+    /// `dict` subscripted by `key`, the whole `whole`: each key a number
+    /// literal, once, each value an expression, and at least one.
+    fn table(&mut self, dict: &Py, key: &Py, whole: &Py) -> Option<Table> {
+        let Py::Dict(dict) = dict else {
+            return self.fail(dict.range(), names::TABLE_IS);
+        };
+        if dict.items.is_empty() {
+            return self.fail(dict.range, names::TABLE_EMPTY);
+        }
+        let mut cases: Vec<Case> = Vec::new();
+        let mut ok = true;
+        for item in &dict.items {
+            let Some(written) = &item.key else {
+                self.error(item.value.range(), "`**` in a table: write each case");
+                ok = false;
+                continue;
+            };
+            let Some(number) = self.number(written, "a table's key") else {
+                ok = false;
+                continue;
+            };
+            if cases.iter().any(|case| case.key == number) {
+                self.error(written.range(), names::table_twice(number));
+                ok = false;
+                continue;
+            }
+            match self.expression(&item.value, false) {
+                Some(value) => cases.push(Case {
+                    key: number,
+                    place: self.place(written.range()).into(),
+                    value: value.into(),
+                    ..Default::default()
+                }),
+                None => ok = false,
+            }
+        }
+        let key = self.expression(key, false);
+        if !ok {
+            return None;
+        }
+        Some(Table {
+            key: key?.into(),
+            cases,
+            place: self.place(whole.range()).into(),
             ..Default::default()
         })
     }
@@ -1217,12 +1274,49 @@ impl<'t> Reader<'t> {
         }
     }
 
-    /// A type's parameter: a string, a list of strings, a bool or an
-    /// expression.
+    /// A type's parameter: a string, a list of strings, a bool, an
+    /// expression or a list of expressions, a repeated quantity's.
     fn argument(&mut self, name: &str, range: TextRange, expr: &Py) -> Option<Argument> {
         let value = match expr {
             Py::StringLiteral(_) => {
                 argument::Value::Reference(Box::new(self.reference(expr, name)?))
+            }
+            Py::List(list)
+                if !list.elts.is_empty()
+                    && list
+                        .elts
+                        .iter()
+                        .all(|item| !matches!(item, Py::StringLiteral(_))) =>
+            {
+                let mut values = Vec::new();
+                let mut ok = true;
+                for item in &list.elts {
+                    match self.expression(item, false) {
+                        Some(value) => values.push(value),
+                        None => ok = false,
+                    }
+                }
+                if !ok {
+                    return None;
+                }
+                argument::Value::Expressions(Box::new(Expressions {
+                    values,
+                    place: self.place(list.range).into(),
+                    ..Default::default()
+                }))
+            }
+            Py::List(list)
+                if list
+                    .elts
+                    .iter()
+                    .any(|item| !matches!(item, Py::StringLiteral(_))) =>
+            {
+                return self.fail(
+                    list.range,
+                    format!(
+                        "{name} is a list of names, strings, as [\"VDD\"], or of expressions, as [q(\"1 ns\")], not of both"
+                    ),
+                );
             }
             Py::List(list) => {
                 let mut names = Vec::new();
@@ -1799,9 +1893,11 @@ impl<'t> Reader<'t> {
             );
         }
         // A value written `each(...)`, several figures, each held to the
-        // limit apart: a map of a measure's figures, read whole, or a dict
-        // written here, its entries in their order; and the flag.
+        // limit apart: a path of a measure's result across a collection, or
+        // a dict written here, its entries in their order; or `every(...)`
+        // of such a path, every figure held to it; and the flag.
         let mut each = false;
+        let mut every = false;
         let mut entries = Some(Vec::new());
         let mut operands = Vec::new();
         for (index, arg) in bound.positional.iter().enumerate() {
@@ -1820,6 +1916,17 @@ impl<'t> Reader<'t> {
                         continue;
                     }
                     map
+                }
+                Py::Call(call) if index == 0 && word_of(call) == Some(EVERY) => {
+                    let read = &call.arguments;
+                    let ([path], []) = (read.args.as_ref(), read.keywords.as_ref()) else {
+                        return self.fail(call.range(), EVERY_READS);
+                    };
+                    if let Py::Dict(_) = path {
+                        return self.fail(call.range(), EVERY_READS);
+                    }
+                    every = true;
+                    path
                 }
                 other => other,
             };
@@ -1863,6 +1970,7 @@ impl<'t> Reader<'t> {
             doc: bound.doc,
             holds: holds.into(),
             each,
+            every,
             entries,
             ..Default::default()
         })
@@ -1898,8 +2006,16 @@ impl<'t> Reader<'t> {
 /// dict written in the file, `each({"low": low.dc_gain, ...})`.
 pub(crate) const EACH: &str = "each";
 
+/// The word of an expectation's value of several, every one held to the
+/// limit, one measurement of the one nearest failing:
+/// `every(curve.current_budget)`.
+pub(crate) const EVERY: &str = "every";
+
+/// What `every(...)` reads, as its refusals say.
+const EVERY_READS: &str = "every(...) reads one path of a measure's result across a collection's elements, as every(curve.current_budget) or every(cycles.cycles[1:].decision_time)";
+
 /// What `each(...)` reads, as its refusals say.
-const EACH_READS: &str = "each(...) reads one map of a measure's figures, as each(headroom.voltages), or one dict of figures, as each({\"low\": low.dc_gain, \"high\": high.dc_gain})";
+const EACH_READS: &str = "each(...) reads one path of a measure's result across a collection's elements, as each(headroom.voltages) or each(curve.current_budget), or one dict of figures, as each({\"low\": low.dc_gain, \"high\": high.dc_gain})";
 
 /// Why a file of `length` bytes, as written or as the format writes it,
 /// is too long.

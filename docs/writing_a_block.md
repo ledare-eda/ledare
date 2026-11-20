@@ -442,9 +442,11 @@ Gear; the default is `"trapezoidal"`, selected explicitly for each transient so
 that one analysis cannot change a later analysis's integration method. Both
 options are part of the declared `Simulation` request.
 
-For switching and multi-code measurements, the
-[current-steering DAC bench](../blocks/current_dac/current_dac_bench.py) and its
-[tests](../blocks/current_dac/current_dac_bench_test.py) give reusable examples:
+For switching and multi-code measurements, the current-steering DAC's
+measurement types, [CodeTransfer](../blocks/current_dac/code_transfer.py) and
+[CodeTransition](../blocks/current_dac/code_transition.py), and its
+[bench tests](../blocks/current_dac/current_dac_bench_test.py), which simulate
+its bench's instances through them, give reusable examples:
 
 - State the receiver and driver impedances, edge times and current signs from
   the declared physical interface. The DAC's finite 100 Ω receiver and drivers

@@ -305,6 +305,41 @@ fn a_literal_formula_reads_as_its_literal_inside_a_statistic() {
 }
 
 #[test]
+fn a_table_reads_the_case_of_its_axis_value_at_each_condition() {
+    // The case whose key is the axis's value in 1 at the condition; and at
+    // a value that it has no case of, which the checker refuses of every
+    // test's sweep, refused here too, naming its keys.
+    let tests = r#""t": test(
+        conditions = sweep("case", q("0 1"), q("1 1")),
+        expect = [at_most(limit, q("10 V"), label = "x")],
+    ),"#;
+    let spec = format!(
+        "limit = {{0: q(\"1 V\"), 1: condition().vdd * 2}}[condition()[\"case\"]]\n{}",
+        spec_text(tests)
+    );
+    let at = |case: f64| Condition {
+        values: vec![("case".to_string(), case, "1".to_string())],
+        ..Condition::default()
+    };
+    let found = recorded(&spec, &[at(0.0), at(1.0)]).expect("the spec checks");
+    let values: Vec<(f64, &str)> = found
+        .iter()
+        .map(|recorded| {
+            let measurement = &recorded.measurements[0];
+            (measurement.value, measurement.unit.as_str())
+        })
+        .collect();
+    let vdd = at(1.0).vdd(&pdk()).expect("a supply");
+    assert_eq!(values, [(1.0, "V"), (vdd * 2.0, "V")]);
+    let refused = recorded(&spec, &[at(2.0)]).expect("the spec checks");
+    let error = refused[0].error.as_deref().expect("an error");
+    assert!(
+        error.contains("limit has no case of 2, its key's value here: its keys are 0, 1"),
+        "{error}"
+    );
+}
+
+#[test]
 fn the_scope_reads_a_formula_as_an_expectation_does() {
     // The scope's evaluation, through which a bench's expressions and a
     // spec's hooks read, gives a formula's use what its expression in place

@@ -357,6 +357,20 @@ fn parameters(
                     (false, _) => Field::U64(number as u64),
                 }
             }
+            (FieldType::QuantityList(_), Some(argument::Value::Expressions(expressions))) => {
+                let mut quantities = Vec::new();
+                for expression in &expressions.values {
+                    let found = evaluated(expression, scope, file)?;
+                    quantities.push(Field::Message(quantity(pool, &found)?));
+                }
+                Field::List(quantities)
+            }
+            // An empty list, which reads as one of names, of none.
+            (FieldType::QuantityList(_), Some(argument::Value::References(none)))
+                if none.names.is_empty() =>
+            {
+                Field::List(Vec::new())
+            }
             (FieldType::Bool, Some(argument::Value::Flag(flag))) => Field::Bool(flag.value),
             (FieldType::String, Some(argument::Value::Reference(text))) => {
                 Field::String(text.name.clone())

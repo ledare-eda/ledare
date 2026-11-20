@@ -18,7 +18,7 @@ use buffa_descriptor::{
 use quantity_rust_proto::ledare::DIMENSION;
 
 use crate::diagnostic::listed;
-use crate::expression::key_of;
+use crate::expression::{index_of, key_of, slice_of};
 use crate::roles::{ROLES, Role, role};
 
 /// A measurement type of the library, as its description gives it
@@ -378,6 +378,14 @@ pub enum FieldType {
     Message(String),
     /// A map from strings to quantities of the dimension that it states.
     QuantityMap(Option<String>),
+    /// A repeated `ledare.Quantity` of the dimension that it states, if it
+    /// does.
+    QuantityList(Option<String>),
+    /// A map from strings to messages that aren't quantities, by the
+    /// values' full name.
+    MessageMap(String),
+    /// A repeated message that is no role, by its elements' full name.
+    MessageList(String),
     /// Anything else: what it is.
     Other(String),
 }
@@ -484,10 +492,14 @@ pub fn field_type(pool: &DescriptorPool, field: &FieldDescriptor) -> FieldType {
                 }
             }
         },
-        FieldKind::List(kind) => match message(&kind).as_deref().and_then(role) {
-            Some(role) => FieldType::Role {
-                role,
-                repeated: true,
+        FieldKind::List(kind) => match message(&kind) {
+            Some(name) => match role(&name) {
+                Some(role) => FieldType::Role {
+                    role,
+                    repeated: true,
+                },
+                None if name == QUANTITY => FieldType::QuantityList(dimension()),
+                None => FieldType::MessageList(name),
             },
             None => FieldType::Other("a repeated field".to_string()),
         },
@@ -495,6 +507,7 @@ pub fn field_type(pool: &DescriptorPool, field: &FieldDescriptor) -> FieldType {
             let string_key = key == ScalarType::String;
             match message(&value) {
                 Some(name) if string_key && name == QUANTITY => FieldType::QuantityMap(dimension()),
+                Some(name) if string_key => FieldType::MessageMap(name),
                 _ => FieldType::Other("a map".to_string()),
             }
         }
@@ -571,33 +584,106 @@ pub fn named_elements<'p>(
 }
 
 /// What a path of fields reads: a quantity's unit, its dimension's; the
-/// map field and key that the path's last part read, where it read one; and
+/// map field and key that the path's last part read, where it read one;
 /// whether it is a number's field, not a quantity's, as a Python spec reads
-/// a float.
+/// a float; and the collection that it reads across, where it reads one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reading {
     pub unit: String,
     pub keyed: Option<(String, String)>,
     pub number: bool,
+    pub crossed: Option<Crossed>,
+}
+
+/// The collection that a path reads across, every element's figure, which
+/// `each(...)` and `every(...)` take: the index in the path of the part that
+/// names its field, and the path to it as an expression writes it,
+/// `curves.linearity`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Crossed {
+    pub at: usize,
+    pub named: String,
+}
+
+/// Whether a path may read across a collection, every element's figure
+/// (`read_path`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Across {
+    /// It reads one figure: of the block's parameters, its requirements,
+    /// the condition or the PDK's descriptor.
+    Never,
+    /// It reads one figure of a measure's result, whose collections an
+    /// expectation's value of several could read across.
+    Outside,
+    /// It is a measure's result's, in the value of `each(...)` or
+    /// `every(...)`.
+    Allowed,
+}
+
+/// What a collection that a path doesn't cross is read by, and, where
+/// `across` says, that `each(...)` or `every(...)` reads every one of, as
+/// a refusal says.
+fn read_one(named: &str, what: &str, example: &str, across: Across) -> String {
+    let every = if across == Across::Never {
+        String::new()
+    } else {
+        format!(", or, as an expectation's value, every one, each({named}) or every({named})")
+    };
+    format!("{named} is {what}, of which an expression reads one, as {named}{example}{every}")
+}
+
+/// Across the collection `named`, whose field's part is at `at` of its
+/// path, of `what` kind, each element's figure from here on, recorded in
+/// `crossed`: where `cross` and no other is crossed; else why not, with
+/// how one element is read, `example`.
+fn crossing(
+    cross: Across,
+    crossed: &mut Option<Crossed>,
+    at: usize,
+    named: &str,
+    what: &str,
+    example: &str,
+) -> Result<(), String> {
+    if cross != Across::Allowed {
+        return Err(read_one(named, what, example, cross));
+    }
+    if let Some(other) = crossed {
+        return Err(format!(
+            "{named} is {what}, and the path reads across {} already: a path reads across one collection, every element's figure, as each(curve.linearity) or each(step.outputs.settling[0])",
+            other.named
+        ));
+    }
+    *crossed = Some(Crossed {
+        at,
+        named: named.to_string(),
+    });
+    Ok(())
 }
 
 /// The unit of the figure that `path` reads of `message`, which `of` names,
 /// a quantity in its field's dimension, an exact length (`LENGTH`) in `m`'s,
 /// as an integer of the PDK's descriptor named `*_nm` (`is_nanometres`), and
 /// a number in `1`; through its messages' fields, its maps' figures by
-/// their keys and its repeated named messages' elements by their names
+/// their keys, its lists' by their positions, `error[0]`, from the end
+/// where negative, and its repeated named messages' elements by their names
 /// (`named_elements`); or why it reads none, and what it may read instead.
+/// Where `cross` allows it, it may read across one collection, a map or a
+/// list, every element's figure (`Crossed`): a map, or a list or a range of
+/// its positions, `cycles[1:]`, where it names no element; and through it
+/// to each element's field, `outputs.settling[0]`.
 pub fn read_path(
     pool: &DescriptorPool,
     message: &str,
     of: &str,
     path: &[String],
+    cross: Across,
 ) -> Result<Reading, String> {
     let mut descriptor = pool
         .message_by_name(message)
         .expect("a schema's messages are its pool's");
     let mut named = of.to_string();
     let mut rest = path;
+    let mut crossed: Option<Crossed> = None;
     loop {
         let Some((first, after)) = rest.split_first() else {
             return Err(format!(
@@ -605,24 +691,43 @@ pub fn read_path(
                 listed(&field_names(descriptor))
             ));
         };
-        if let Some(key) = key_of(first) {
+        let at = path.len() - rest.len();
+        if key_of(first).is_some() || index_of(first).is_some() || slice_of(first).is_some() {
             return Err(format!(
-                "{named} is a message, whose fields an expression reads by name, not by a key, {key:?}: its fields are {}",
+                "{named} is a message, whose fields an expression reads by name, not by a key or a position: its fields are {}",
                 listed(&field_names(descriptor))
             ));
         }
         let found = field(descriptor, first, &named)?;
         named = format!("{named}.{first}");
+        let mut across = |what: &str, example: &str, named: &str| {
+            crossing(cross, &mut crossed, at, named, what, example)
+        };
+        let next = after.first();
+        let key = next.and_then(|part| key_of(part));
+        let index = next.and_then(|part| index_of(part));
+        let slice = next.and_then(|part| slice_of(part));
         if let Some(element) = named_elements(pool, found) {
-            let key = after.first().and_then(|part| key_of(part));
-            let Some(key) = key else {
+            if let Some(key) = key {
+                named = format!("{named}[{key:?}]");
+                descriptor = element;
+                rest = &after[1..];
+                continue;
+            }
+            if index.is_some() || slice.is_some() {
                 return Err(format!(
-                    "{named} is a list of messages, of which an expression reads one by its {ELEMENT_NAME}, as {named}[\"...\"]"
+                    "{named} is a list of messages each named by its {ELEMENT_NAME}, of which an expression reads one by its name, as {named}[\"...\"], not by its position"
                 ));
-            };
-            named = format!("{named}[{key:?}]");
+            }
+            across("a list of named messages", "[\"...\"]", &named)?;
+            if after.is_empty() {
+                return Err(format!(
+                    "{named} is a list of messages, whose fields an expression reads, as {named}.{}",
+                    field_names(element).first().cloned().unwrap_or_default()
+                ));
+            }
             descriptor = element;
-            rest = &after[1..];
+            rest = after;
             continue;
         }
         let quantity = |dimension: Option<String>, named: &str| match dimension.as_deref() {
@@ -634,52 +739,131 @@ pub fn read_path(
             )),
             Some(dimension) => Ok(dimension.to_string()),
         };
-        let figure = |unit: Result<String, String>, keyed: Option<(String, String)>| {
+        let figure = |unit: Result<String, String>,
+                      keyed: Option<(String, String)>,
+                      crossed: Option<Crossed>| {
             unit.map(|unit| Reading {
                 unit,
                 keyed,
                 number: false,
+                crossed,
             })
+        };
+        // What a part after a figure is refused as.
+        let ends = |named: &str, what: &str, parts: &[String]| -> Result<(), String> {
+            match parts.first() {
+                None => Ok(()),
+                Some(part)
+                    if key_of(part).is_some()
+                        || index_of(part).is_some()
+                        || slice_of(part).is_some() =>
+                {
+                    Err(format!(
+                        "{named} is {what}, no map or list, of which no element is read"
+                    ))
+                }
+                Some(_) => Err(format!("{named} is {what}, which has no fields")),
+            }
         };
         match field_type(pool, found) {
             FieldType::Quantity(dimension) => {
-                if !after.is_empty() {
-                    return Err(format!("{named} is a quantity, which has no fields"));
-                }
-                return figure(quantity(dimension, &named), None);
+                ends(&named, "a quantity", after)?;
+                return figure(quantity(dimension, &named), None, crossed);
             }
             FieldType::Integer(_) if is_nanometres(of, first) => {
-                if !after.is_empty() {
-                    return Err(format!("{named} is a length, which has no fields"));
-                }
-                return figure(Ok("m".to_string()), None);
+                ends(&named, "a length", after)?;
+                return figure(Ok("m".to_string()), None, crossed);
             }
             FieldType::Real | FieldType::Integer(_) => {
-                if !after.is_empty() {
-                    return Err(format!("{named} is a number, which has no fields"));
-                }
+                ends(&named, "a number", after)?;
                 return Ok(Reading {
                     unit: "1".to_string(),
                     keyed: None,
                     number: true,
+                    crossed,
                 });
             }
             FieldType::QuantityMap(dimension) => {
-                let key = match after {
-                    [one] => key_of(one),
-                    _ => None,
-                };
-                let Some(key) = key else {
-                    let example = match after.first() {
-                        Some(part) => key_of(part).unwrap_or(part).to_string(),
-                        None => "VDD".to_string(),
-                    };
+                if index.is_some() || slice.is_some() {
                     return Err(format!(
-                        "{named} is a map of quantities, of which an expression reads one by its key, as {named}[{example:?}]"
+                        "{named} is a map, which is read by its key, a string, as {named}[\"VDD\"], and has no order of its own to read a position or a range of"
                     ));
+                }
+                if let Some(key) = key {
+                    let keyed = format!("{named}[{key:?}]");
+                    ends(&keyed, "a quantity", &after[1..])?;
+                    let unit = quantity(dimension, &named);
+                    return figure(unit, Some((first.clone(), key.to_string())), crossed);
+                }
+                let example = match next {
+                    Some(part) => part.clone(),
+                    None => "VDD".to_string(),
                 };
-                let unit = quantity(dimension, &named);
-                return figure(unit, Some((first.clone(), key.to_string())));
+                across("a map of quantities", &format!("[{example:?}]"), &named)?;
+                ends(
+                    &named,
+                    "a map of quantities, each element a quantity",
+                    after,
+                )?;
+                return figure(quantity(dimension, &named), None, crossed);
+            }
+            FieldType::QuantityList(dimension) => {
+                if key.is_some() {
+                    return Err(format!(
+                        "{named} is a list, which is read by its position, an integer, as {named}[0], not by a key"
+                    ));
+                }
+                let remaining = if index.is_some() {
+                    &after[1..]
+                } else {
+                    if slice.is_some() || after.is_empty() {
+                        across("a list of quantities", "[0]", &named)?;
+                    }
+                    if slice.is_some() { &after[1..] } else { after }
+                };
+                ends(
+                    &named,
+                    "a list of quantities, each element a quantity",
+                    remaining,
+                )?;
+                return figure(quantity(dimension, &named), None, crossed);
+            }
+            FieldType::MessageMap(value) => {
+                if index.is_some() || slice.is_some() {
+                    return Err(format!(
+                        "{named} is a map, which is read by its key, a string, as {named}[\"...\"], and has no order of its own to read a position or a range of"
+                    ));
+                }
+                descriptor = pool
+                    .message_by_name(&value)
+                    .expect("a map's values' message is its pool's");
+                match key {
+                    Some(key) => {
+                        named = format!("{named}[{key:?}]");
+                        rest = &after[1..];
+                    }
+                    None => {
+                        across("a map of messages", "[\"...\"].field", &named)?;
+                        rest = after;
+                    }
+                }
+            }
+            FieldType::MessageList(element) => {
+                if key.is_some() {
+                    return Err(format!(
+                        "{named} is a list, which is read by its position, an integer, as {named}[0], not by a key"
+                    ));
+                }
+                descriptor = pool
+                    .message_by_name(&element)
+                    .expect("a list's elements' message is its pool's");
+                if let Some(index) = index {
+                    named = format!("{named}[{index}]");
+                    rest = &after[1..];
+                } else {
+                    across("a list of messages", "[0].field", &named)?;
+                    rest = if slice.is_some() { &after[1..] } else { after };
+                }
             }
             FieldType::Message(name) if name == LENGTH => {
                 if !after.is_empty() {
@@ -687,7 +871,7 @@ pub fn read_path(
                         "{named} is a length, which an expression reads whole, as a quantity of length"
                     ));
                 }
-                return figure(Ok("m".to_string()), None);
+                return figure(Ok("m".to_string()), None, crossed);
             }
             FieldType::Message(name) => {
                 descriptor = pool

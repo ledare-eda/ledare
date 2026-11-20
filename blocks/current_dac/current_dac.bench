@@ -1,0 +1,243 @@
+lowest = r().lowest_output_per_supply * condition().vdd
+middle = (r().lowest_output_per_supply + r().highest_output_per_supply) / 2 * condition().vdd
+highest = r().highest_output_per_supply * condition().vdd
+outp_case = {0: lowest, 1: middle, 2: highest, 3: lowest, 4: highest}[condition()["output_case"]]
+outn_case = {0: lowest, 1: middle, 2: highest, 3: highest, 4: lowest}[condition()["output_case"]]
+before = {0: 0, 1: 7, 2: 3, 3: 4}[condition()["transition"]]
+after = {0: 7, 1: 0, 2: 4, 3: 3}[condition()["transition"]]
+
+clamped = fixture(
+    parameters = {"a": "V", "b": "V", "c": "V", "outp_level": "V", "outn_level": "V"},
+    drawing = r"""
+  [vss]     [drivevdd]   [drivevdd]      [vp]         [vn]
+    |            |            |            |            |
+    p            p            a            p            p
+  IBIAS         VDD       RDRIVEVDD      VOUTP        VOUTN
+    n            n            b            n            n
+    |            |            |            |            |
+ [ibias]       [vss]        [vdd]        [vss]        [vss]
+
+  [vp]         [vn]
+    |            |
+    p            p
+   AP           AN
+    n            n
+    |            |
+ [outp]       [outn]
+
+[drivea]     [drivean]    [driveb]     [drivebn]    [drivec]     [drivecn]
+    |            |            |            |            |            |
+    a            a            a            a            a            a
+ RDRIVEA     RDRIVEAN      RDRIVEB     RDRIVEBN      RDRIVEC     RDRIVECN
+    b            b            b            b            b            b
+    |            |            |            |            |            |
+   [a]         [an]          [b]         [bn]          [c]         [cn]
+
+[drivea]     [drivean]    [driveb]     [drivebn]    [drivec]     [drivecn]
+    |            |            |            |            |            |
+    p            p            p            p            p            p
+   VA           VAN          VB           VBN          VC           VCN
+    n            n            n            n            n            n
+    |            |            |            |            |            |
+  [vss]        [vss]        [vss]        [vss]        [vss]        [vss]
+
+      DUT([ibias] [vdd] [vss] [outp] [outn] [a] [an] [b] [bn] [c] [cn])
+""",
+    ground = "vss",
+    elements = {
+        "DUT": dut(),
+        "IBIAS": isource(p().reference_current, doc = "The reference current, into ibias."),
+        "VDD": vsource(
+            condition().vdd,
+            doc = "The drivers' supply, through its own driver to vdd.",
+        ),
+        "RDRIVEVDD": resistor(q("100 ohm")),
+        "RDRIVEA": resistor(q("100 ohm")),
+        "RDRIVEAN": resistor(q("100 ohm")),
+        "RDRIVEB": resistor(q("100 ohm")),
+        "RDRIVEBN": resistor(q("100 ohm")),
+        "RDRIVEC": resistor(q("100 ohm")),
+        "RDRIVECN": resistor(q("100 ohm")),
+        "VOUTP": vsource(outp_level),
+        "VOUTN": vsource(outn_level),
+        "AP": vsource(q("0 V")),
+        "AN": vsource(q("0 V")),
+        "VA": vsource(a),
+        "VAN": vsource(condition().vdd - a),
+        "VB": vsource(b),
+        "VBN": vsource(condition().vdd - b),
+        "VC": vsource(c),
+        "VCN": vsource(condition().vdd - c),
+    },
+    doc = """
+        The DAC with its reference current, each control a source of its level behind a driver of
+        100 ohm, vdd's gate too, and each output clamped at its level by an ideal source through an
+        ammeter, AP and AN, whose currents flow into the block: a, b and c the true controls'
+        levels, each complement the supply less its own.
+    """,
+)
+
+loaded = fixture(
+    parameters = {"a": "V", "b": "V", "c": "V", "outp_level": "V", "outn_level": "V"},
+    drawing = r"""
+  [vss]     [drivevdd]   [drivevdd]      [vp]         [vn]
+    |            |            |            |            |
+    p            p            a            p            p
+  IBIAS         VDD       RDRIVEVDD      VOUTP        VOUTN
+    n            n            b            n            n
+    |            |            |            |            |
+ [ibias]       [vss]        [vdd]        [vss]        [vss]
+
+  [vp]       [outprx]       [vn]       [outnrx]
+    |            |            |            |
+    p            a            p            a
+   AP           RAP          AN           RAN
+    n            b            n            b
+    |            |            |            |
+[outprx]      [outp]      [outnrx]      [outn]
+
+[drivea]     [drivean]    [driveb]     [drivebn]    [drivec]     [drivecn]
+    |            |            |            |            |            |
+    a            a            a            a            a            a
+ RDRIVEA     RDRIVEAN      RDRIVEB     RDRIVEBN      RDRIVEC     RDRIVECN
+    b            b            b            b            b            b
+    |            |            |            |            |            |
+   [a]         [an]          [b]         [bn]          [c]         [cn]
+
+[drivea]     [drivean]    [driveb]     [drivebn]    [drivec]     [drivecn]
+    |            |            |            |            |            |
+    p            p            p            p            p            p
+   VA           VAN          VB           VBN          VC           VCN
+    n            n            n            n            n            n
+    |            |            |            |            |            |
+  [vss]        [vss]        [vss]        [vss]        [vss]        [vss]
+
+      DUT([ibias] [vdd] [vss] [outp] [outn] [a] [an] [b] [bn] [c] [cn])
+""",
+    ground = "vss",
+    elements = {
+        "DUT": dut(),
+        "IBIAS": isource(p().reference_current, doc = "The reference current, into ibias."),
+        "VDD": vsource(
+            condition().vdd,
+            doc = "The drivers' supply, through its own driver to vdd.",
+        ),
+        "RDRIVEVDD": resistor(q("100 ohm")),
+        "RDRIVEA": resistor(q("100 ohm")),
+        "RDRIVEAN": resistor(q("100 ohm")),
+        "RDRIVEB": resistor(q("100 ohm")),
+        "RDRIVEBN": resistor(q("100 ohm")),
+        "RDRIVEC": resistor(q("100 ohm")),
+        "RDRIVECN": resistor(q("100 ohm")),
+        "VOUTP": vsource(outp_level),
+        "VOUTN": vsource(outn_level),
+        "AP": vsource(q("0 V")),
+        "RAP": resistor(r().receiver_resistance),
+        "AN": vsource(q("0 V")),
+        "RAN": resistor(r().receiver_resistance),
+        "VA": vsource(a),
+        "VAN": vsource(condition().vdd - a),
+        "VB": vsource(b),
+        "VBN": vsource(condition().vdd - b),
+        "VC": vsource(c),
+        "VCN": vsource(condition().vdd - c),
+    },
+    doc = """
+        The clamped fixture with the receiver's resistance between each output and its ammeter,
+        whose drop moves the output as the DAC sinks current: the code updates' receiver, and the
+        static test's that its resistance holds.
+    """,
+)
+
+bench(
+    measurements = {
+        "transfer": code_transfer(
+            testbench(
+                clamped,
+                a = q("0 V"),
+                b = q("0 V"),
+                c = q("0 V"),
+                outp_level = outp_case,
+                outn_level = outn_case,
+            ),
+            controls = ["VA", "VAN", "VB", "VBN", "VC", "VCN"],
+            supply = "VDD",
+            outp = "AP",
+            outn = "AN",
+            input = "ibias",
+            reference = p().reference_current,
+            doc = """
+                The eight codes' transfer with the outputs clamped where the output case holds them,
+                the type driving the controls at each code.
+            """,
+        ),
+        "receiver_transfer": code_transfer(
+            testbench(
+                loaded,
+                a = q("0 V"),
+                b = q("0 V"),
+                c = q("0 V"),
+                outp_level = middle,
+                outn_level = middle,
+            ),
+            controls = ["VA", "VAN", "VB", "VBN", "VC", "VCN"],
+            supply = "VDD",
+            outp = "AP",
+            outn = "AN",
+            input = "ibias",
+            reference = p().reference_current,
+            doc = """
+                The transfer into the receiver's resistance, both outputs at the middle of its
+                range.
+            """,
+        ),
+        "middle_transfer": code_transfer(
+            testbench(
+                clamped,
+                a = q("0 V"),
+                b = q("0 V"),
+                c = q("0 V"),
+                outp_level = middle,
+                outn_level = middle,
+            ),
+            controls = ["VA", "VAN", "VB", "VBN", "VC", "VCN"],
+            supply = "VDD",
+            outp = "AP",
+            outn = "AN",
+            input = "ibias",
+            reference = p().reference_current,
+            doc = """
+                The transfer with both outputs clamped at the middle of the receiver's range, which
+                the mismatch's samples and the gradients' cases measure.
+            """,
+        ),
+        "transition": code_transition(
+            testbench(
+                loaded,
+                a = q("0 V"),
+                b = q("0 V"),
+                c = q("0 V"),
+                outp_level = middle,
+                outn_level = middle,
+            ),
+            controls = ["VA", "VAN", "VB", "VBN", "VC", "VCN"],
+            supply = "VDD",
+            outp = "AP",
+            outn = "AN",
+            input = "ibias",
+            before = before,
+            after = after,
+            rise = q("1e-9 s"),
+            observe = 1.2 * r().max_settling_time,
+            samples = [r().max_settling_time],
+            band = r().max_sampled_error,
+            reference = p().reference_current,
+            doc = """
+                An update from the transition's code before to its code after into the receiver's
+                resistance, both outputs at the middle of its range, each control ramping in 1 ns
+                with no skew, observed for a fifth longer than the settling time: its error at the
+                settling time, its settling into the sampled error's band and its drivers' energy.
+            """,
+        ),
+    },
+)

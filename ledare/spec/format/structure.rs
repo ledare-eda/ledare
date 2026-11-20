@@ -16,7 +16,8 @@ use quantity::evaluator::{Binary, Node};
 use crate::diagnostic::{At, Diagnostic, File};
 use crate::expression;
 use crate::model::{
-    Axis, Bench, Expectation, FixtureUse, Formula, Place, Reason, Spec, axis, formula, measure,
+    Axis, Bench, Expectation, FixtureUse, Formula, Place, Reason, Spec, argument, axis, formula,
+    measure,
 };
 use crate::names::{self, Key, LEAST_SAMPLES};
 use crate::print;
@@ -90,8 +91,20 @@ impl Structure {
     fn each(&mut self, expectation: &Expectation) {
         let place = &expectation.place;
         let valued = expectation.value.as_option().is_some();
+        if expectation.each && expectation.every {
+            self.error(
+                place,
+                "an expectation's value is each(...)'s figures or every(...)'s, not both: unset each or every",
+            );
+        }
+        if expectation.every && !expectation.entries.is_empty() {
+            self.error(
+                place,
+                "every(...) reads a path across a collection, its value, and no entries: unset the entries",
+            );
+        }
         match (expectation.each, expectation.entries.is_empty(), valued) {
-            (false, false, _) => self.error(
+            (false, false, _) if !expectation.every => self.error(
                 place,
                 "an expectation's entries are each({...})'s figures, which each marks: set each, or state the value",
             ),
@@ -195,6 +208,20 @@ impl Structure {
                             }
                             _ => {}
                         }
+                    }
+                }
+                Some(formula::Value::Table(table)) => {
+                    if table.cases.is_empty() {
+                        self.error(&bound.place, names::TABLE_EMPTY);
+                    }
+                    let mut seen: Vec<f64> = Vec::new();
+                    for case in &table.cases {
+                        if let Some(why) = names::number_refusal(case.key, "a table's key") {
+                            self.error(&case.place, why);
+                        } else if seen.contains(&case.key) {
+                            self.error(&case.place, names::table_twice(case.key));
+                        }
+                        seen.push(case.key);
                     }
                 }
                 Some(formula::Value::Conditions(_)) if !conditions => self.error(
@@ -402,8 +429,25 @@ pub fn bench(bench: &Bench) -> Vec<Diagnostic> {
                 .map(|a| (a.name.as_str(), &*a.place)),
         );
         for argument in &instance.arguments {
-            if argument.value.is_none() {
-                structure.error(&argument.place, format!("{} has no value", argument.name));
+            match &argument.value {
+                None => {
+                    structure.error(&argument.place, format!("{} has no value", argument.name));
+                }
+                // A file writes a list of none as [], which reads as a list
+                // of names, so that a model of no expressions wouldn't print
+                // as itself.
+                Some(argument::Value::Expressions(expressions))
+                    if expressions.values.is_empty() =>
+                {
+                    structure.error(
+                        &expressions.place,
+                        format!(
+                            "{} is a list of no expressions, which a file writes as [], a list of no names: hold an empty list as References of no names",
+                            argument.name
+                        ),
+                    );
+                }
+                Some(_) => {}
             }
         }
         structure.fixture_use(&instance.fixture);

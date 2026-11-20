@@ -77,6 +77,7 @@ bench(
             step = q("1 mV"),
             at = pvt(corner = "tt", temperature = 27, supply = 1.0),
         ),
+        "settling": settling(buffer, source = "VIN", samples = [q("1 ns"), q("2 ns")]),
     },
 )
 "#;
@@ -122,6 +123,14 @@ pub(crate) const SPEC: &str = r#"spec(
                 at_most(layout().area, r().max_area, label = "area"),
             ],
         ),
+        "settled": test(
+            measures = {
+                "step": bench().settling,
+                "steps": monte_carlo(bench().settling, samples = 30),
+                "shifts": gradients(bench().settling),
+            },
+            expect = [at_most(step.kick, r().max_offset, label = "kick")],
+        ),
     },
 )
 "#;
@@ -155,7 +164,8 @@ fn described(name: &str, variable: &str) -> MeasurementType {
 }
 
 /// The types: the library's three, by their descriptions, and the tests'
-/// own swing, whose span and step are required.
+/// own: the swing, whose span and step are required, and the settling,
+/// whose result an expectation of several reads across.
 fn types() -> Vec<MeasurementType> {
     vec![
         described("amplifier_offset", "AMPLIFIER_OFFSET"),
@@ -170,6 +180,15 @@ fn types() -> Vec<MeasurementType> {
                 role("source", "Source", false),
                 role("output", "Net", false),
             ],
+            search: false,
+            max_stages: 1,
+        },
+        MeasurementType {
+            name: "settling".to_string(),
+            parameters: "ledare.format_test.SettlingParameters".to_string(),
+            result: "ledare.format_test.SettlingResult".to_string(),
+            descriptors: descriptors(),
+            roles: vec![role("source", "Source", false)],
             search: false,
             max_stages: 1,
         },
@@ -364,7 +383,7 @@ fn a_bench_binds_its_fixtures_and_then_calls_bench() {
             ),
             SPEC
         ),
-        ["bench:67:1: a fixture is bound at the top of the file, above bench(...)"]
+        ["bench:68:1: a fixture is bound at the top of the file, above bench(...)"]
     );
     let one = "a fixture is bound to one name, as follower = fixture(...)";
     assert_eq!(
@@ -400,7 +419,7 @@ fn a_bench_binds_its_fixtures_and_then_calls_bench() {
     );
     assert_eq!(
         diagnostics(BENCH, &format!("{SPEC}{SPEC}")),
-        ["spec:44:1: a spec file has one spec(...)"]
+        ["spec:52:1: a spec file has one spec(...)"]
     );
     assert_eq!(
         diagnostics(BENCH, &format!("x += 1\n{SPEC}")),
@@ -1056,7 +1075,9 @@ fn every_name_exists_and_reads_a_figure() {
     );
     assert_eq!(
         bench_with("r().load", "p().steps"),
-        ["bench:18:25: p().steps is a repeated field, which an expression can't read"]
+        [
+            "bench:18:25: p().steps is a list of quantities, of which an expression reads one, as p().steps[0]"
+        ]
     );
     assert_eq!(
         bench_with("vsource(condition().vdd)", "vsource(condition().corner)"),
@@ -1203,7 +1224,7 @@ fn every_name_that_a_spec_reads_exists_in_its_bench() {
     assert_eq!(
         spec_with("bench().response,", "bench().responses,"),
         [
-            "spec:8:45: the bench has no measurement responses: its measurements are levels, offset, response and swing"
+            "spec:8:45: the bench has no measurement responses: its measurements are levels, offset, response, settling and swing"
         ]
     );
     assert_eq!(
@@ -1219,7 +1240,7 @@ fn every_name_that_a_spec_reads_exists_in_its_bench() {
     assert_eq!(
         spec_with("levels.voltages[\"out\"]", "levels.voltages.out"),
         [
-            "spec:23:24: levels.voltages is a map of quantities, of which an expression reads one by its key, as levels.voltages[\"out\"]"
+            "spec:23:24: levels.voltages is a map of quantities, of which an expression reads one, as levels.voltages[\"out\"], or, as an expectation's value, every one, each(levels.voltages) or every(levels.voltages)"
         ]
     );
     assert_eq!(
@@ -1868,7 +1889,7 @@ fn each_reads_a_map_of_a_measures_figures_apart() {
     assert_eq!(
         with("at_most(each(levels.voltages[\"out\"]), condition().vdd, label = \"{}_voltage\")"),
         [
-            "spec:23:30: levels.voltages[\"out\"] is no map of quantities, which each(...) reads a map of a measure's figures by its path, as each(headroom.voltages)"
+            "spec:23:30: each(...) holds several figures: a path of a measure's result across a map's or a list's elements, as each(curve.linearity), each(curve.current_budget) or each(cycles.cycles[1:].decision_time), each element's figure, or a dict of figures, as each({\"low\": low.dc_gain, \"high\": high.dc_gain})"
         ]
     );
     assert_eq!(
@@ -1953,7 +1974,7 @@ fn each_holds_a_written_dicts_figures_apart_in_its_written_order() {
             "at_most(each({\"out\": levels.voltages[\"out\"]}, {}), q(\"1 V\"), label = \"{}_voltage\")"
         ),
         [
-            "spec:23:25: each(...) reads one map of a measure's figures, as each(headroom.voltages), or one dict of figures, as each({\"low\": low.dc_gain, \"high\": high.dc_gain})"
+            "spec:23:25: each(...) reads one path of a measure's result across a collection's elements, as each(headroom.voltages) or each(curve.current_budget), or one dict of figures, as each({\"low\": low.dc_gain, \"high\": high.dc_gain})"
         ]
     );
     // It prints as it is written, its keys in their order, and reads back.
@@ -2008,6 +2029,181 @@ fn each_holds_a_written_dicts_figures_apart_in_its_written_order() {
             "each({...}) holds at least one figure, each under its key, as each({\"low\": low.dc_gain, \"high\": high.dc_gain}): it is empty"
         ]
     );
+}
+
+#[test]
+fn a_path_reads_across_one_collection_as_each_or_every() {
+    // A path of a measure's result across a map or a list, or a range of a
+    // list's positions, every element's figure, each a measurement of its
+    // own (each) or one of the one nearest failing (every), in its
+    // statistics too.
+    let kick = "at_most(step.kick, r().max_offset, label = \"kick\")";
+    let with = |expectation: &str| spec_with(kick, expectation);
+    for taken in [
+        "at_most(each(step.errors), q(\"0.1 1\"), label = \"{}_error\")",
+        "at_most(each(step.errors[1:]), q(\"0.1 1\"), label = \"{}_error\")",
+        "at_most(each(step.errors[-1:]), q(\"0.1 1\"), label = \"{}_error\")",
+        "at_most(every(step.errors), q(\"0.1 1\"), label = \"error\")",
+        "at_most(each(step.levels), r().max_offset, label = \"{}_level\")",
+        "at_most(each(step.outputs.error), q(\"0.1 1\"), label = \"{}_error\")",
+        "at_most(each(step.outputs[\"a\"].settling), q(\"1 ns\"), label = \"{}_settling\")",
+        "at_most(each(step.steps.settling[0]), q(\"1 ns\"), label = \"{}_settling\")",
+        "at_most(each(step.steps[-1].settling[:2]), q(\"1 ns\"), label = \"{}_settling\")",
+        "at_most(each(step.groups.level), r().max_offset, label = \"{}_level\")",
+        "at_most(each(step.levels / 2), r().max_offset, label = \"{}_half\")",
+        // One path twice is one.
+        "at_most(each(step.errors + step.errors), q(\"0.1 1\"), label = \"{}_error\")",
+        "at_most(each(3 * sigma(steps.levels)), r().max_offset, label = \"{}_3sigma\")",
+        "at_most(every(3 * sigma(steps.errors[1:])), q(\"0.1 1\"), label = \"spread\")",
+        "at_most(each(threshold_sensitivity(shifts.levels)), r().max_offset / process().threshold_gradient, label = \"{}_threshold\")",
+    ] {
+        assert_eq!(with(taken), Vec::<String>::new(), "{taken}");
+    }
+    let refused = [
+        // Across a collection outside an expectation of several.
+        (
+            "at_most(step.errors, q(\"0.1 1\"), label = \"error\")",
+            "spec:48:31: step.errors is a list of quantities, of which an expression reads one, as step.errors[0], or, as an expectation's value, every one, each(step.errors) or every(step.errors)",
+        ),
+        (
+            "at_most(each({\"a\": step.errors}), q(\"0.1 1\"), label = \"{}_error\")",
+            "spec:48:42: step.errors is a list of quantities, of which an expression reads one, as step.errors[0], or, as an expectation's value, every one, each(step.errors) or every(step.errors)",
+        ),
+        // Two collections in a path, and two paths across one each.
+        (
+            "at_most(each(step.outputs.settling), q(\"1 ns\"), label = \"{}_settling\")",
+            "spec:48:36: step.outputs.settling is a list of quantities, and the path reads across step.outputs already: a path reads across one collection, every element's figure, as each(curve.linearity) or each(step.outputs.settling[0])",
+        ),
+        (
+            "at_most(each(step.errors * step.outputs.error), q(\"0.1 1\"), label = \"{}_error\")",
+            "spec:48:36: each(...) reads one path across one collection, and this reads step.errors and step.outputs.error: each element's figure is named by its key, which two paths would each give",
+        ),
+        // Two paths across one collection, by their slices or by what they
+        // read of each element, each written whole, as the runner reads
+        // one path at each key.
+        (
+            "at_most(each(step.errors[1:] + step.errors[:1]), q(\"0.1 1\"), label = \"{}_error\")",
+            "spec:48:36: each(...) reads one path across one collection, and this reads step.errors[1:] and step.errors[:1]: each element's figure is named by its key, which two paths would each give",
+        ),
+        (
+            "at_most(each(step.steps.settling[0] - step.steps.settling[1]), q(\"1 ns\"), label = \"{}_settling\")",
+            "spec:48:36: each(...) reads one path across one collection, and this reads step.steps.settling[0] and step.steps.settling[1]: each element's figure is named by its key, which two paths would each give",
+        ),
+        // A map has no order to slice; a slice, no step.
+        (
+            "at_most(each(step.levels[1:]), r().max_offset, label = \"{}_level\")",
+            "spec:48:36: step.levels is a map, which is read by its key, a string, as step.levels[\"VDD\"], and has no order of its own to read a position or a range of",
+        ),
+        (
+            "at_most(each(step.errors[::2]), q(\"0.1 1\"), label = \"{}_error\")",
+            "spec:48:50: a slice takes a range of a list's positions, as cycles[1:], without a step",
+        ),
+        // A position of what is no list, a key of a list, a position
+        // that is no integer, and a named list's element by its position.
+        (
+            "at_most(step.kick[0], r().max_offset, label = \"kick\")",
+            "spec:48:31: step.kick is a quantity, no map or list, of which no element is read",
+        ),
+        (
+            "at_most(step.errors[\"a\"], q(\"0.1 1\"), label = \"error\")",
+            "spec:48:31: step.errors is a list, which is read by its position, an integer, as step.errors[0], not by a key",
+        ),
+        (
+            "at_most(step.errors[1.5], q(\"0.1 1\"), label = \"error\")",
+            "spec:48:43: a map is read by its key, a string, as currents[\"VDD\"], and a list by its position, an integer, as error[0], or by a range of them, as cycles[1:]",
+        ),
+        (
+            "at_most(step.groups[0].level, r().max_offset, label = \"level\")",
+            "spec:48:31: step.groups is a list of messages each named by its name, of which an expression reads one by its name, as step.groups[\"...\"], not by its position",
+        ),
+        // every's one measurement names no key in its label.
+        (
+            "at_most(every(step.errors), q(\"0.1 1\"), label = \"{}_error\")",
+            "spec:48:71: {}_error: every(...)'s expectation is one measurement, which records the key of the figure nearest failing beside its label: a label without {}, as \"current_budget\"",
+        ),
+        // A value of several that reads across nothing, every of a dict,
+        // and across what isn't a measure's result.
+        (
+            "at_most(each(step.kick), r().max_offset, label = \"{}_kick\")",
+            "spec:48:36: each(...) holds several figures: a path of a measure's result across a map's or a list's elements, as each(curve.linearity), each(curve.current_budget) or each(cycles.cycles[1:].decision_time), each element's figure, or a dict of figures, as each({\"low\": low.dc_gain, \"high\": high.dc_gain})",
+        ),
+        (
+            "at_most(every({\"a\": step.kick}), r().max_offset, label = \"kick\")",
+            "spec:48:31: every(...) reads one path of a measure's result across a collection's elements, as every(curve.current_budget) or every(cycles.cycles[1:].decision_time)",
+        ),
+        (
+            "at_most(each(p().steps), q(\"1 V\"), label = \"{}_step\")",
+            "spec:48:36: p().steps is a list of quantities, of which an expression reads one, as p().steps[0]",
+        ),
+        // A population is read through a statistic, across it too; and
+        // the limit is of the elements' dimension.
+        (
+            "at_most(each(steps.levels), r().max_offset, label = \"{}_level\")",
+            "spec:48:36: steps is a population of Monte Carlo samples: an expression reads a statistic of its figures, as sigma(steps.levels)",
+        ),
+        (
+            "at_most(each(step.levels), q(\"1 A\"), label = \"{}_level\")",
+            "spec:48:50: {}_level's value is in V and its limit in A, two dimensions: hold a figure to a limit of its own dimension",
+        ),
+    ];
+    for (expectation, why) in refused {
+        assert_eq!(with(expectation), [why], "{expectation}");
+    }
+    // It prints as it is written, and reads back with its flag.
+    let written = "at_most(every(step.steps[-1].settling[1:]), q(\"1 ns\"), label = \"settling\")";
+    let formatted = crate::format(&replaced(SPEC, kick, written), File::Spec).expect("formats");
+    assert!(formatted.contains(written), "{formatted}");
+    let read = read_spec(&formatted).expect("reads");
+    let found = &read.tests[2].expectations[0];
+    assert!(found.every && !found.each);
+    assert_eq!(found.value.text, "step.steps[-1].settling[1:]");
+    // A model, as a GUI edits the proto, is one form, not both.
+    let mut both = read.clone();
+    both.tests[2].expectations[0].each = true;
+    let messages: Vec<String> = crate::structure::spec(&both)
+        .iter()
+        .map(|d| d.message.clone())
+        .collect();
+    assert_eq!(
+        messages,
+        [
+            "an expectation's value is each(...)'s figures or every(...)'s, not both: unset each or every"
+        ]
+    );
+}
+
+#[test]
+fn a_repeated_quantity_is_a_list_of_expressions() {
+    let samples = "samples = [q(\"1 ns\"), q(\"2 ns\")]";
+    let with = |new: &str| bench_with(samples, new);
+    assert_eq!(with("samples = []"), Vec::<String>::new());
+    for (written, why) in [
+        (
+            "samples = [q(\"1 V\")]",
+            "bench:64:65: samples is of dimension s, and this is in V",
+        ),
+        (
+            "samples = q(\"1 ns\")",
+            "bench:64:64: samples is a list of quantities of dimension s: write it as a list of expressions, as samples = [q(\"1 s\")]",
+        ),
+        (
+            "samples = [\"VIN\", q(\"1 ns\")]",
+            "bench:64:64: samples is a list of names, strings, as [\"VDD\"], or of expressions, as [q(\"1 ns\")], not of both",
+        ),
+    ] {
+        assert_eq!(with(written), [why], "{written}");
+    }
+    let read = read_bench(BENCH).expect("reads");
+    let settling = &read.measurements[4];
+    let Some(argument::Value::Expressions(samples)) = &settling.arguments[1].value else {
+        panic!("samples is a list of expressions");
+    };
+    let texts: Vec<&str> = samples
+        .values
+        .iter()
+        .map(|value| value.text.as_str())
+        .collect();
+    assert_eq!(texts, ["q(\"1 ns\")", "q(\"2 ns\")"]);
 }
 
 #[test]
@@ -2299,7 +2495,8 @@ fn a_doc_stands_last_on_each_entry_and_its_model_keeps_it() {
             "Its offset, from its operating point.",
             "",
             "",
-            "Its swing, at the nominal condition."
+            "Its swing, at the nominal condition.",
+            ""
         ]
     );
     let read = read_spec(&spec).expect("the spec reads");
@@ -2323,6 +2520,7 @@ fn a_doc_stands_last_on_each_entry_and_its_model_keeps_it() {
             "its bias, and its tail's",
             "its output",
             "its offset's spread",
+            "",
             "",
             ""
         ]
@@ -3013,7 +3211,7 @@ fn a_spec_reads_the_pdks_descriptor() {
                 at_least(pdk().resistor_classes.min_width_nm, q("1 nm"), label = "width")"#
         ),
         [
-            "spec:33:26: pdk().resistor_classes is a list of messages, of which an expression reads one by its name, as pdk().resistor_classes[\"...\"]"
+            "spec:33:26: pdk().resistor_classes is a list of named messages, of which an expression reads one, as pdk().resistor_classes[\"...\"]"
         ]
     );
     assert_eq!(

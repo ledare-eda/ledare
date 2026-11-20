@@ -79,6 +79,14 @@ enum Held {
         tree: Option<Expr<Location>>,
         reads: Vec<usize>,
     },
+    /// A table of cases: its key's tree, each case's key and its value's
+    /// tree, each where it converts, and the formulas that they read, as a
+    /// value's.
+    Table {
+        key: Option<Expr<Location>>,
+        cases: Vec<(f64, Option<Expr<Location>>)>,
+        reads: Vec<usize>,
+    },
     /// A product of conditions, its axes expanded where they expand.
     Conditions(Option<Vec<Axis>>),
     /// Nothing, as a model may leave a formula, which its structure refuses.
@@ -127,32 +135,57 @@ impl Formulas {
         let index = |name: &str| bound.iter().position(|found| *found == name);
         for (at, formula) in formulas.iter().enumerate() {
             let mut literal = None;
-            let held = match &formula.value {
-                Some(formula::Value::Expression(expression)) => {
-                    let mut tree = expression::tree(expression, false).ok().map(|c| c.tree);
-                    let mut reads = Vec::new();
-                    if let Some(tree) = &mut tree {
-                        // The literals above it in their places, which
-                        // makes an alias of one a literal too.
-                        found.in_place(tree, &|_| true);
-                        if matches!(tree.node, Node::Number(_) | Node::Quantity { .. }) {
-                            literal = Some(tree.clone());
-                        }
-                        for (path, location) in names(tree) {
-                            let Some(read) = index(&path[0]) else {
-                                continue;
-                            };
-                            if read >= at {
-                                faults.push((
-                                    expression::at(expression, location),
-                                    below(&path[0], &formula.name),
-                                ));
-                            } else if !reads.contains(&read) {
-                                reads.push(read);
-                            }
+            // An expression of the formula's, its tree, each literal above
+            // it in its place, which makes an alias of one a literal too;
+            // the formulas that it reads, each above it.
+            let convert = |expression: &Expression,
+                           reads: &mut Vec<usize>,
+                           faults: &mut Vec<(Option<At>, String)>,
+                           found: &Formulas| {
+                let mut tree = expression::tree(expression, false).ok().map(|c| c.tree);
+                if let Some(tree) = &mut tree {
+                    found.in_place(tree, &|_| true);
+                    for (path, location) in names(tree) {
+                        let Some(read) = index(&path[0]) else {
+                            continue;
+                        };
+                        if read >= at {
+                            faults.push((
+                                expression::at(expression, location),
+                                below(&path[0], &formula.name),
+                            ));
+                        } else if !reads.contains(&read) {
+                            reads.push(read);
                         }
                     }
+                }
+                tree
+            };
+            let held = match &formula.value {
+                Some(formula::Value::Expression(expression)) => {
+                    let mut reads = Vec::new();
+                    let tree = convert(expression, &mut reads, &mut faults, &found);
+                    if let Some(tree) = &tree
+                        && matches!(tree.node, Node::Number(_) | Node::Quantity { .. })
+                    {
+                        literal = Some(tree.clone());
+                    }
                     Held::Value { tree, reads }
+                }
+                Some(formula::Value::Table(table)) => {
+                    let mut reads = Vec::new();
+                    let key = convert(&table.key, &mut reads, &mut faults, &found);
+                    let cases = table
+                        .cases
+                        .iter()
+                        .map(|case| {
+                            (
+                                case.key,
+                                convert(&case.value, &mut reads, &mut faults, &found),
+                            )
+                        })
+                        .collect();
+                    Held::Table { key, cases, reads }
                 }
                 Some(formula::Value::Conditions(conditions)) => {
                     let expanded = found.expand(&conditions.axes, &formula.name, &index);
@@ -185,11 +218,21 @@ impl Formulas {
     /// expand.
     pub fn of(formulas: &[Formula], file: &str) -> Result<Formulas, String> {
         let (found, faults) = Formulas::new(formulas);
-        for (entry, formula) in found.entries.iter().zip(formulas) {
-            if let (Held::Value { tree: None, .. }, Some(formula::Value::Expression(e))) =
-                (&entry.held, &formula.value)
+        for formula in formulas {
+            // Each expression of it that doesn't convert, the first's
+            // errors.
+            let expressions: Vec<&Expression> = match &formula.value {
+                Some(formula::Value::Expression(e)) => vec![e],
+                Some(formula::Value::Table(table)) => std::iter::once(&*table.key)
+                    .chain(table.cases.iter().map(|case| &*case.value))
+                    .collect(),
+                _ => Vec::new(),
+            };
+            if let Some(Err(errors)) = expressions
+                .iter()
+                .map(|e| expression::tree(e, false))
+                .find(Result::is_err)
             {
-                let errors = expression::tree(e, false).err().unwrap_or_default();
                 let why: Vec<String> = errors
                     .into_iter()
                     .map(|(at, message)| match at {
@@ -326,7 +369,7 @@ impl Formulas {
                     }
                 }
                 Held::Conditions(None) | Held::Unset => return Err(None),
-                Held::Value { .. } => {
+                Held::Value { .. } | Held::Table { .. } => {
                     return Err(Some((
                         at,
                         format!(
@@ -342,7 +385,7 @@ impl Formulas {
     /// The formulas that the formula of index `at` reads, each above it.
     fn reads(&self, at: usize) -> &[usize] {
         match &self.entries[at].held {
-            Held::Value { reads, .. } => reads,
+            Held::Value { reads, .. } | Held::Table { reads, .. } => reads,
             _ => &[],
         }
     }
@@ -431,7 +474,48 @@ impl<'f> Values<'f> {
             Held::Value {
                 tree: Some(tree), ..
             } => tree,
-            Held::Value { .. } | Held::Unset => {
+            // The case whose key is the key's value at the condition, in 1.
+            Held::Table {
+                key: Some(key),
+                cases,
+                ..
+            } => {
+                let (value, _) = self.value_of(at, key, named)?;
+                let Ok(chosen) = quantity::convert(value.value, &value.unit, "1") else {
+                    return Err(placed(
+                        file,
+                        &key.at,
+                        &format!(
+                            "{}'s key is in {}, and a table's key is an axis in 1",
+                            entry.name, value.unit
+                        ),
+                    ));
+                };
+                match cases.iter().find(|(case, _)| *case == chosen) {
+                    Some((_, Some(tree))) => tree,
+                    Some((_, None)) => {
+                        return Err(placed(
+                            file,
+                            &place,
+                            &format!("{} doesn't convert", entry.name),
+                        ));
+                    }
+                    None => {
+                        let keys: Vec<String> =
+                            cases.iter().map(|(case, _)| case.to_string()).collect();
+                        return Err(placed(
+                            file,
+                            &key.at,
+                            &format!(
+                                "{} has no case of {chosen}, its key's value here: its keys are {}",
+                                entry.name,
+                                keys.join(", ")
+                            ),
+                        ));
+                    }
+                }
+            }
+            Held::Value { .. } | Held::Table { .. } | Held::Unset => {
                 return Err(placed(
                     file,
                     &place,
@@ -449,6 +533,19 @@ impl<'f> Values<'f> {
                 ));
             }
         };
+        self.value_of(at, tree, named)
+    }
+
+    /// The value of `tree`, an expression of the formula of index `at`,
+    /// each formula that it reads already evaluated.
+    fn value_of(
+        &self,
+        at: usize,
+        tree: &Expr<Location>,
+        named: &dyn Fn(&[String]) -> Found,
+    ) -> Found {
+        let file = self.file;
+        let entry = &self.formulas.entries[at];
         let mut values: BTreeMap<String, Value> = BTreeMap::new();
         let mut numbers = BTreeSet::new();
         for (path, location) in names(tree) {

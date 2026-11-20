@@ -122,11 +122,11 @@ fn the_top_binds_formulas_then_fixtures_then_one_call() {
     );
     assert_eq!(
         diagnostics(&format!("{BENCH}\nlate = 1\n"), SPEC),
-        ["bench:67:1: a formula is bound at the top of the file, above bench(...)"]
+        ["bench:68:1: a formula is bound at the top of the file, above bench(...)"]
     );
     assert_eq!(
         diagnostics(BENCH, &format!("{SPEC}\nlate = 1\n")),
-        ["spec:45:1: a formula is bound at the top of the file, above spec(...)"]
+        ["spec:53:1: a formula is bound at the top of the file, above spec(...)"]
     );
     // A spec binds no fixture, and a bench no conditions.
     assert_eq!(
@@ -890,5 +890,191 @@ fn a_formula_that_fails_fails_at_its_place() {
         Some(Err(
             "test.spec:3:9: can't divide by V (at 3:20), which is 0".to_string()
         ))
+    );
+}
+
+/// The tests' spec with `table` bound as `limit`, the `level`
+/// expectation's tolerance, and the `response` test's conditions sweeping
+/// `case` to `values`.
+fn tabled(table: &str, values: &str) -> String {
+    spec_of(
+        &format!("limit = {table}\n\n"),
+        &[
+            (
+                "supplies(0.9, 1.1) * passive_corners(),",
+                &format!("supplies(0.9, 1.1) * passive_corners() * sweep(\"case\", {values}),"),
+            ),
+            (
+                "condition().vdd / 2, r().max_offset",
+                "condition().vdd / 2, limit",
+            ),
+        ],
+    )
+}
+
+#[test]
+fn a_table_chooses_its_case_by_an_axis_of_the_blocks_own() {
+    let table = "{0: r().max_offset, 1: r().max_offset / 2}[condition()[\"case\"]]";
+    let both = "q(\"0 1\"), q(\"1 1\")";
+    assert_eq!(
+        diagnostics(BENCH, &tabled(table, both)),
+        Vec::<String>::new()
+    );
+    for (table, values, why) in [
+        // Its keys are exactly the swept values, with no default.
+        (
+            table,
+            "q(\"0 1\"), q(\"1 1\"), q(\"2 1\")",
+            "spec:25:69: limit, a table of case, has no case of 2, to which test response's conditions sweep it: a table has a case of each value of its axis, and no default",
+        ),
+        (
+            table,
+            "q(\"0 1\")",
+            "spec:25:69: limit, a table of case, has cases of 1, to which test response's conditions don't sweep it: a table's keys are exactly its axis's values, 0",
+        ),
+        // Its key is an axis of the block's own, in 1, that a test sweeps.
+        (
+            "{0: r().max_offset, 1: r().max_offset / 2}[p().tail_ratio]",
+            both,
+            "spec:1:52: a table's key is an axis of the block's own swept in 1, read alone, as condition()[\"output_case\"] of sweep(\"output_case\", q(\"0 1\"), q(\"1 1\"))",
+        ),
+        (
+            table,
+            "q(\"0 V\"), q(\"1 V\")",
+            "spec:1:52: a table's key is an axis of the block's own swept in 1, read alone, as condition()[\"output_case\"] of sweep(\"output_case\", q(\"0 1\"), q(\"1 1\")), and case is swept in V",
+        ),
+        (
+            "{0: r().max_offset, 1: r().max_offset / 2}[condition()[\"other\"]]",
+            both,
+            "spec:1:52: condition()[\"other\"] reads an axis of the block's own, which no test of the spec sweeps: they sweep case; sweep it in the conditions of the tests that read it, as sweep(\"other\", q(\"5 uA\"), q(\"20 uA\"))",
+        ),
+        // Its cases are of one dimension, each key a number, once.
+        (
+            "{0: r().max_offset, 1: q(\"1 A\")}[condition()[\"case\"]]",
+            both,
+            "spec:1:32: limit's cases are of one dimension, as each use reads one: its case 0 is in V and its case 1 in A",
+        ),
+        // All numbers or all quantities, as each use reads one kind, which
+        // a case of the other would be refused at.
+        (
+            "{0: 1, 1: q(\"1 1\")}[condition()[\"case\"]]",
+            both,
+            "spec:1:19: limit's cases are all numbers or all quantities, as each use reads one: its case 0 is a number and its case 1 a quantity in 1",
+        ),
+        (
+            "{0: r().max_offset, 0: r().max_offset / 2}[condition()[\"case\"]]",
+            both,
+            "spec:1:29: a table has one case of each key, and this has 0 twice",
+        ),
+        (
+            "{}[condition()[\"case\"]]",
+            both,
+            "spec:1:9: a table has a case for each value of its axis, at least one, as {0: lowest, 1: middle}[condition()[\"output_case\"]]: it is empty",
+        ),
+        (
+            "{\"a\": r().max_offset}[condition()[\"case\"]]",
+            both,
+            "spec:1:10: a table's key is a number, as 27 or 0.9",
+        ),
+    ] {
+        assert_eq!(
+            diagnostics(BENCH, &tabled(table, values)),
+            [why],
+            "{table}, {values}"
+        );
+    }
+    // Each two cases of one dimension and one kind, as an axis's units, not
+    // each against the first: dB is of the dimension of V/V and of W/W,
+    // which aren't of one, and a level's arithmetic isn't a linear value's.
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &tabled(
+                "{0: q(\"1 dB\"), 1: q(\"2 V/V\"), 2: q(\"2 W/W\")}[condition()[\"case\"]]",
+                "q(\"0 1\"), q(\"1 1\"), q(\"2 1\")"
+            )
+        ),
+        [
+            "spec:1:27: limit's cases are of one kind, as each use is typed in one unit: its case 0 is in dB, a level, and its case 1 in V/V, linear, of one dimension, whose arithmetic differs: state every case in dB, or every one in V/V",
+            "spec:1:42: limit's cases are of one dimension, as each use reads one: its case 1 is in V/V and its case 2 in W/W",
+        ]
+    );
+    // A bench's table, which an instance reads, held to each test that
+    // measures the instance, at the measure.
+    let bench = bench_of(
+        "held = {0: condition().vdd / 4, 1: condition().vdd / 2}[condition()[\"case\"]]\n\n",
+        &[(
+            "biased, level = condition().vdd / 2",
+            "biased, level = held",
+        )],
+    );
+    let measured = |values: &str| {
+        spec_of(
+            "",
+            &[
+                (
+                    "supplies(0.9, 1.1) * passive_corners(),",
+                    &format!("supplies(0.9, 1.1) * passive_corners() * sweep(\"case\", {values}),"),
+                ),
+                (
+                    "\"levels\": bench().levels}",
+                    "\"levels\": bench().levels, \"swing\": bench().swing}",
+                ),
+            ],
+        )
+    };
+    assert_eq!(diagnostics(&bench, &measured(both)), Vec::<String>::new());
+    assert_eq!(
+        diagnostics(&bench, &measured("q(\"1 1\")")),
+        [
+            "spec:8:98: held, a table of case, has cases of 0, to which test response's conditions don't sweep it: a table's keys are exactly its axis's values, 1"
+        ]
+    );
+    // It prints as its file writes it, whole keys without a point, broken
+    // where it doesn't fit, and reads back.
+    let long = "{0: r().max_offset, 1: r().max_offset / 2, 2: r().max_offset / 3, 3: r().max_offset / 4}[condition()[\"case\"]]";
+    let formatted = crate::format(
+        &tabled(long, "q(\"0 1\"), q(\"1 1\"), q(\"2 1\"), q(\"3 1\")"),
+        crate::File::Spec,
+    )
+    .expect("formats");
+    assert!(
+        formatted.starts_with(
+            "limit = {\n    0: r().max_offset,\n    1: r().max_offset / 2,\n    2: r().max_offset / 3,\n    3: r().max_offset / 4,\n}[condition()[\"case\"]]\n"
+        ),
+        "{formatted}"
+    );
+    let read = read_spec(&formatted).expect("reads");
+    let Some(formula::Value::Table(read_table)) = &read.formulas[0].value else {
+        panic!("limit is a table");
+    };
+    let keys: Vec<f64> = read_table.cases.iter().map(|case| case.key).collect();
+    assert_eq!(keys, [0.0, 1.0, 2.0, 3.0]);
+    // A model, as a GUI edits the proto: its keys once, and at least one.
+    let mut twice = read.clone();
+    let Some(formula::Value::Table(edited)) = &mut twice.formulas[0].value else {
+        panic!("limit is a table");
+    };
+    edited.cases[1].key = 0.0;
+    let mut none = read.clone();
+    let Some(formula::Value::Table(emptied)) = &mut none.formulas[0].value else {
+        panic!("limit is a table");
+    };
+    emptied.cases.clear();
+    let messages = |spec: &crate::model::Spec| -> Vec<String> {
+        crate::structure::spec(spec)
+            .iter()
+            .map(|d| d.message.clone())
+            .collect()
+    };
+    assert_eq!(
+        messages(&twice),
+        ["a table has one case of each key, and this has 0 twice"]
+    );
+    assert_eq!(
+        messages(&none),
+        [
+            "a table has a case for each value of its axis, at least one, as {0: lowest, 1: middle}[condition()[\"output_case\"]]: it is empty"
+        ]
     );
 }
