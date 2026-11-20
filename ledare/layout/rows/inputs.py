@@ -33,7 +33,7 @@ from collections.abc import Mapping, Sequence
 
 from ledare.circuit import circuit_pb2, symmetry
 from ledare.layout import cell_pb2, statements_messages, statements_pb2
-from ledare.layout.rows import _placement, native, placement_pb2
+from ledare.layout.rows import _placement, declarations_pb2, native, placement_pb2
 from ledare.layout.rows.native import (
     Align,
     Frame,
@@ -113,6 +113,7 @@ def place(
     apart: Sequence[int] | None = None,
     cells: Sequence[cell_pb2.Library] = (),
     children: Sequence[circuit_pb2.Module] = (),
+    meets: Sequence[declarations_pb2.Meet] = (),
 ) -> NativeRows:
     """The rows that `place_rows` places, ``rows`` with ``gaps`` between
     them, or else ``frames`` side by side as `place_frames` places them,
@@ -123,7 +124,9 @@ def place(
     lowering found where ``at`` and ``apart`` give them. Rows of cells
     place ``module``'s instances as ``cells``, the Libraries that their
     blocks' own layouts drew, of ``children``, the modules below
-    ``module`` (`modules`), which the request carries as given."""
+    ``module`` (`modules`), which the request carries as given, and the
+    meets between them, ``meets``, which only a stick diagram states, in
+    the request's declarations (`Declarations.meets`)."""
     declared = native.declared(
         rows=rows,
         frames=frames,
@@ -143,6 +146,7 @@ def place(
     )
     found.cells.extend(cells)
     found.modules.extend(children)
+    found.declarations.meets.extend(meets)
     return native.placed(
         found,
         rows=rows,

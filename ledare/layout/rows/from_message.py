@@ -3,9 +3,10 @@
 `Layout.place_declarations` places as `place_rows` or `place_frames`
 places those that a layout writes: a row of transistors and of taps, a
 ring's taps, a row of resistors, of a capacitor or of cells, a frame, the
-gaps and the alignment, but no meet between rows of cells, which
-Python's declarations don't hold yet. A stick diagram's declarations are
-such a message, which
+gaps and the alignment; and the meets between rows of cells, which
+Python's declarations don't hold, as their messages, which
+`Layout.place_declarations` puts in the placement's request beside the
+rows. A stick diagram's declarations are such a message, which
 Stick's expansion writes (`stick_declarations`), and which the rows'
 placement reads in place of a layout's Python
 (proposals/stick_blocks.md, step 1).
@@ -30,7 +31,6 @@ from ledare.layout.rows.declarations import (
     Sd,
     Taps,
     Transistors,
-    located,
 )
 from ledare.layout.rows.native import (
     Capacitors,
@@ -49,30 +49,25 @@ class Declared:
     """The rows of a message as `place_rows` takes them, ``rows`` with
     ``gaps`` between them, where it holds one frame of no name; or else
     ``frames`` as `place_frames` takes them, with ``gaps`` between them and
-    aligned as ``align`` says."""
+    aligned as ``align`` says; and the message's ``meets`` between rows of
+    cells, as given, which only the rows' placement reads."""
 
     rows: tuple[Native, ...] | None
     frames: tuple[Frame, ...] | None
     gaps: tuple[Gap, ...]
     align: Align | None
+    meets: tuple[declarations_pb2.Meet, ...] = ()
 
 
 def declared(message: declarations_pb2.Declarations) -> Declared:
     """The rows that ``message`` declares, as Python's API makes them: one
     frame of no name is `place_rows`'s, every other frame
-    `place_frames`'s, with its name. A `RowsError` for what Python's
-    declarations can't hold: among it, a meet between rows of cells, which
-    only the rows' placement places, and which Python's declarations, and
-    so a layout's, don't hold yet (proposals/stick_hierarchy.md, step 5)."""
-    if message.meets:
-        meet = message.meets[0]
-        raise RowsError(
-            located(
-                meet.source if meet.HasField("source") else None,
-                f"a meet of rows {meet.a.row!r} and {meet.b.row!r}: a layout's "
-                "declarations hold no meet yet, so it places none between them",
-            )
-        )
+    `place_frames`'s, with its name. Its meets between rows of cells are
+    given as they are, each a copy, so that what changes the message after
+    changes none of them: only the rows' placement places a meet, and
+    checks it, after its source, as `place_rows` does. A `RowsError` for what
+    Python's declarations can't hold."""
+    meets = tuple(_copied(m) for m in message.meets)
     frames = list(message.frames)
     gaps = tuple(_gap(g, "the frames' gaps") for g in message.gaps)
     if len(frames) == 1 and not frames[0].name and not frames[0].other:
@@ -81,13 +76,19 @@ def declared(message: declarations_pb2.Declarations) -> Declared:
                 "the rows of one frame of no name, place_rows's, have no gaps "
                 "between frames and no alignment"
             )
-        return Declared(_rows(frames[0]), None, _frame_gaps(frames[0]), None)
+        return Declared(_rows(frames[0]), None, _frame_gaps(frames[0]), None, meets)
     placed = []
     for i, frame in enumerate(frames):
         if frame.other:
             raise RowsError(f"frames[{i}] is no frame")
         placed.append(Frame(frame.name, _rows(frame), _frame_gaps(frame)))
-    return Declared(None, tuple(placed), gaps, _align(message))
+    return Declared(None, tuple(placed), gaps, _align(message), meets)
+
+
+def _copied(meet: declarations_pb2.Meet) -> declarations_pb2.Meet:
+    found = declarations_pb2.Meet()
+    found.CopyFrom(meet)
+    return found
 
 
 def _frame_gaps(frame: declarations_pb2.DeclaredFrame) -> tuple[Gap, ...]:

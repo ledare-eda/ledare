@@ -772,7 +772,9 @@ class _Again:
     the schematic's instances, the Libraries of their cells (``cells``) and
     the modules below the schematic's (``children``), which the request
     carries, and the cells as placed (``row_cells``), whose shapes a
-    snapshot moves with the rows."""
+    snapshot moves with the rows; and the meets between rows of cells
+    (``meets``), which a stick diagram's declarations state and the
+    request carries, so that the rows placed again meet as they did."""
 
     name: str
     tech: Tech
@@ -784,6 +786,7 @@ class _Again:
     cells: tuple[cell_pb2.Library, ...] = ()
     children: tuple[circuit_pb2.Module, ...] = ()
     row_cells: tuple[_RowCell, ...] = ()
+    meets: tuple[rows_declarations_pb2.Meet, ...] = ()
 
     def placed_at(
         self,
@@ -813,6 +816,7 @@ class _Again:
             apart=apart,
             cells=self.cells,
             children=self.children,
+            meets=self.meets,
         )
 
     def place(
@@ -1194,6 +1198,13 @@ class Layout:
         # cell, and as a snapshot moves them (_RowCell).
         self._row_libraries: tuple[cell_pb2.Library, ...] = ()
         self._row_modules: tuple[circuit_pb2.Module, ...] = ()
+        # The meets between rows of cells that the rows are placed with,
+        # which only a stick diagram's declarations state
+        # (`place_declarations`).
+        self._row_meets: tuple[rows_declarations_pb2.Meet, ...] = ()
+        # Those of the call of `place_declarations` that is placing its
+        # rows, which its `place_rows` or `place_frames` places with.
+        self._candidate_meets: tuple[rows_declarations_pb2.Meet, ...] = ()
         self._row_instances: dict[str, Instance] = {}
         self._row_cells: tuple[_RowCell, ...] = ()
         # The dummy transistors that the rows drew (`Transistors.dummies`),
@@ -1402,16 +1413,33 @@ class Layout:
         as the rows move; the cells that a row of cells placed move with
         it.
         """
+        return self._placed_rows(rows, gaps, rail_widths, self._candidate_meets)
+
+    def _placed_rows(
+        self,
+        rows: Sequence[Native],
+        gaps: Sequence[Gap],
+        rail_widths: Mapping[str, int] | None,
+        meets: tuple[rows_declarations_pb2.Meet, ...],
+    ) -> NativeRows:
+        """`place_rows` of ``rows``, with ``meets`` between its rows of
+        cells in the placement's request, which only a stick diagram's
+        declarations state (`place_declarations`, none for a layout's own
+        call): the layout keeps them for
+        placing the rows again only once they are drawn, so that a refused
+        call leaves the rows drawn before, and their meets, as they were."""
         self._check_unplaced(rows)
         found = self._row_children(rows)
         try:
-            drawn = self._again().placed_at(
+            drawn = replace(self._again(), meets=meets).placed_at(
                 rows=rows, gaps=gaps, rail_widths=rail_widths or {}
             )
             rows_inputs.check_pairs(self.schematic.package, self.schematic.module, rows)
         except RowsError as error:
             raise LayoutError(f"{self.schematic.name}: {error}") from error
-        return self._draw_native(drawn, found)
+        native = self._draw_native(drawn, found)
+        self._row_meets = meets
+        return native
 
     def place_frames(
         self,
@@ -1452,17 +1480,33 @@ class Layout:
         pairs are checked as `place_rows` checks them, each frame's rows
         mirrored about its own axis. No routing is generated and no pins
         exported."""
+        return self._placed_frames(
+            frames, gaps, align, rail_widths, self._candidate_meets
+        )
+
+    def _placed_frames(
+        self,
+        frames: Sequence[Frame],
+        gaps: Sequence[Gap],
+        align: Align,
+        rail_widths: Mapping[str, int] | None,
+        meets: tuple[rows_declarations_pb2.Meet, ...],
+    ) -> NativeRows:
+        """`place_frames` of ``frames``, with ``meets`` as `_placed_rows`
+        takes them."""
         rows = [r for f in frames if isinstance(f, Frame) for r in f.rows]
         self._check_unplaced(rows)
         found = self._row_children(rows)
         try:
-            drawn = self._again().placed_at(
+            drawn = replace(self._again(), meets=meets).placed_at(
                 frames=frames, gaps=gaps, align=align, rail_widths=rail_widths or {}
             )
             rows_inputs.check_pairs(self.schematic.package, self.schematic.module, rows)
         except RowsError as error:
             raise LayoutError(f"{self.schematic.name}: {error}") from error
-        return self._draw_native(drawn, found)
+        native = self._draw_native(drawn, found)
+        self._row_meets = meets
+        return native
 
     def place_declarations(
         self, declarations: rows_declarations_pb2.Declarations
@@ -1477,17 +1521,27 @@ class Layout:
         layout drawn from a diagram are what the diagram declares, written
         nowhere else (proposals/stick_blocks.md, "The harness"). The rows
         are then as `place_rows` or `place_frames` placed them: a lowering
-        widens their gaps and places them again alike. What Python's
+        widens their gaps and places them again alike. The message's meets
+        between rows of cells, which only a diagram states and Python's
+        declarations don't hold, go to the placement's request beside the
+        rows, as `place_rows`, the build's step, sends them, so that the two
+        place them alike, and again with the rows that a lowering moves. What Python's
         declarations can't hold, as an item that is no declaration, is a
         LayoutError, and the rest is refused as those calls refuse it."""
         try:
             found = rows_from_message.declared(declarations)
         except RowsError as error:
             raise LayoutError(f"{self.schematic.name}: {error}") from error
-        if found.rows is not None:
-            return self.place_rows(*found.rows, gaps=found.gaps)
-        assert found.frames is not None and found.align is not None
-        return self.place_frames(*found.frames, gaps=found.gaps, align=found.align)
+        # The call places with them, through `place_rows` or `place_frames`
+        # as a layout calls them, and the layout keeps them once it has.
+        self._candidate_meets = found.meets
+        try:
+            if found.rows is not None:
+                return self.place_rows(*found.rows, gaps=found.gaps)
+            assert found.frames is not None and found.align is not None
+            return self.place_frames(*found.frames, gaps=found.gaps, align=found.align)
+        finally:
+            self._candidate_meets = ()
 
     def _check_unplaced(self, rows: Sequence[Native]) -> None:
         """That no rows are drawn yet in this cell, none of the passive
@@ -1661,6 +1715,7 @@ class Layout:
             self._row_libraries,
             self._row_modules,
             self._row_cells,
+            self._row_meets,
         )
 
     def _place_again(self, moved: NativeRows) -> None:

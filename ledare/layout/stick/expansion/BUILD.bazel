@@ -480,6 +480,52 @@ _LOWERED = [
     "width",
 ]
 
+# A diagram's meets, testdata/meets.stk, placed by the build's rows step,
+# place_rows, and again in a Layout as the drawing step places them, byte
+# for byte alike, on the rows' fixture's DAC and its children's cells
+# (meets_test.py). Small: one variant's steps, as processes, and one
+# placement in Python.
+py_test(
+    name = "meets_test",
+    size = "small",
+    srcs = ["meets_test.py"],
+    args = [
+        "--stick_declarations=$(rlocationpath :stick_declarations)",
+        "--place_rows=$(rlocationpath //ledare/layout/rows:place_rows)",
+        "--descriptors=$(rlocationpath :expansion_test_descriptors)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "--pdk=$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+        "--diagram=$(rlocationpath testdata/meets.stk)",
+        "--circuit=$(rlocationpath //ledare/layout/rows:testdata/cells_circuit.txtpb)",
+        "--latch=$(rlocationpath //ledare/layout/rows:testdata/latch.txtpb)",
+        "--half=$(rlocationpath //ledare/layout/rows:testdata/half.txtpb)",
+    ],
+    data = [
+        "testdata/meets.stk",
+        ":expansion_test_descriptors",
+        ":stick_declarations",
+        "//ledare/layout/rows:place_rows",
+        "//ledare/layout/rows:testdata/cells_circuit.txtpb",
+        "//ledare/layout/rows:testdata/half.txtpb",
+        "//ledare/layout/rows:testdata/latch.txtpb",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:statements_py_pb2",
+        "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 py_test(
     name = "lowered_test",
     size = "small",

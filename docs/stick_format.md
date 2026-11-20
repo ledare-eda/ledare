@@ -883,15 +883,11 @@ exclude_fill(*rows: Ref<Cells>, why: Text) -> Statement
 | `pass_through(comparator, arrays)` | Every port that the diagram doesn't pin takes its pins in those rows' cells. |
 | `exclude_fill(arrays, why = "...")` | The arrays' areas, merged over the gap between them, kept from the fill. |
 
-Not placed yet: the rows' placement refuses a row of cells with an axis until it
-places the halves as mirror images, so `"XP | XN"` is read and checked but not
-yet drawn; the rows' declarations take no `meet` yet, so a diagram with one is
-checked and refused where it is declared; and the expansion takes no row of
-cells' pins yet, so a diagram with a row of cells is checked and declared, and
-the expansion refuses it at its place, and with it the pins that a
-`pass_through` passes and the cells that an `exclude_fill` names
-([proposals/stick_hierarchy.md](proposals/stick_hierarchy.md), "Steps", steps 2
-and 4).
+Not placed yet: the expansion takes no row of cells' pins yet, so a diagram with
+a row of cells is checked and declared, and the expansion refuses it at its
+place, and with it the pins that a `pass_through` passes and the cells that an
+`exclude_fill` names
+([proposals/stick_hierarchy.md](proposals/stick_hierarchy.md), "Steps", step 4).
 
 #### Rails
 
@@ -1847,11 +1843,13 @@ today, as below.
 - **`meet(a, b)`.** Reading: whole sets. `resolve`: each set of a row of cells
   or a half of one, and each exists; `b` a half of a row with an axis; one net;
   a layout of one frame; the rows neighbours in it, `a`'s above, their gap
-  pinned at 0 by an `exact_gap`; each set in one meet. The rows' declarations:
-  refused until the rows' placement takes meets. The rows' placement, to come:
-  `b`'s cells moved so that its pins stand under `a`'s, or refused where they
-  can't. The drawing step, to come: the pins' metal touching, on one net, in the
-  drawn cell.
+  pinned at 0 by an `exact_gap`; each set in one meet. The rows' declarations: a
+  `Meet` of the layout's (`Declarations.meets`), its sets its rows' labels,
+  halves and nets, and its source its line. The rows' placement, `place_rows`
+  and the drawing step's placement in a `Layout` alike: `b`'s cells moved so
+  that its pins stand under `a`'s, or refused, after the meet's source, where
+  they can't. The drawing step, to come: the pins' metal touching, on one net,
+  in the drawn cell.
 - **`pass_through(row, ...)`.** Reading: a row at least, each a row of cells.
   `resolve`: each row passed through once, and the ports that it passes, a port
   at least. The expansion, to come: the pins of those ports' nets of the rows'

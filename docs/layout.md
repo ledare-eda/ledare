@@ -617,11 +617,12 @@ where XN turns by 90), each pair as near the axis as the rules between a cell
 and its image allow. A stick diagram's `meet` moves a row, or a mirrored row's
 half with its image, across so that its pins on a net stand at a neighbouring
 row's, which the rows' placement refuses where it can't (`Declarations.meets`;
-Python has no meet, and `Layout` refuses a message that holds one). The row
-stacks among the others by the rules between its cells' shapes and theirs where
-they face, a meet's pins' metal keeping no space, and is outside wells, as a
-passive row is; a frame of rows of cells may hold tap rows and no transistors,
-each a substrate tie spanning the cells. Its contacts are its cells' pins,
+Python has no meet of its own, and `Layout.place_declarations` sends a diagram's
+meets to the placement with its rows, as `place_rows` does). The row stacks
+among the others by the rules between its cells' shapes and theirs where they
+face, a meet's pins' metal keeping no space, and is outside wells, as a passive
+row is; a frame of rows of cells may hold tap rows and no transistors, each a
+substrate tie spanning the cells. Its contacts are its cells' pins,
 `stages.X1.y`, on the layout's nets, each a `rail` where it spans its cell edge
 to edge and else a `terminal`, several pins of one port `stages.X1.a.0`,
 `stages.X1.a.1`, in the cell's order. A cell leaves open the layers that it
