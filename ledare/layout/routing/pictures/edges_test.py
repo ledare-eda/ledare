@@ -8,6 +8,7 @@ import re
 import unittest
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
+from unittest import mock
 
 from ledare import units
 from ledare.layout import connectivity, pinning
@@ -17,6 +18,7 @@ from ledare.layout.layout import Layout, LayoutError, NativeRows, no_end_pads, r
 from ledare.layout.routing import lowered
 from ledare.layout.routing.lowered import apply_lowering, objects_of
 from ledare.layout.routing.lowering import Object
+from ledare.layout.routing.lowering.metric import Unanchored, name_limits
 from ledare.layout.routing.lowering.results import Limits
 from ledare.layout.routing.orders import SpatialOrder
 from ledare.layout.routing.pictures import (
@@ -550,39 +552,82 @@ class LoweringTest(unittest.TestCase):
                     str(e.exception),
                 )
 
-    def test_a_run_that_ends_at_a_port_alone_needs_something_to_place_it(
+    def _within_pad(
+        self, layout: Layout, drawn: Drawn, net: str, owner: str, layer: str
+    ) -> None:
+        """`net`'s pin stands within the pad on `layer` of the via that
+        `owner` names, which the lowering drew."""
+        pin = _pin(layout, net).rect
+        (pad,) = [
+            s.rect for o, s in drawn.lowered.shapes if o == owner and s.layer == layer
+        ]
+        self.assertTrue(
+            pad.x0 <= pin.x0
+            and pin.x1 <= pad.x1
+            and pad.y0 <= pin.y0
+            and pin.y1 <= pad.y1,
+            f"{net}'s pin {pin} within {owner}'s {pad}",
+        )
+
+    def test_a_run_that_ends_at_a_port_alone_is_placed_by_its_shortening(
         self,
     ) -> None:
         """Without its arrow, ina's run ends at its port, which holds
-        nothing in place, and nothing that is placed stands left of it: draw
-        names the end where the picture draws it, where the lowering named
-        only a free variable. inb's end lies right of its via, which places
-        it."""
+        nothing in place, and nothing that is placed stands left of it: the
+        wire's length, which the lowering's solve makes least, places it, as
+        near its via as the wire can be, as it places inb's end right of its
+        via (decisions/routing.md, "A run may end at a port alone ..."). So
+        each pin stands on its gate's via, on the run's m2."""
         alone = SIDES.replace("←━@ina", "  @ina").replace("@inb━→", "@inb  ")
         for name in _PDKS:
             with self.subTest(pdk=name):
-                with self.assertRaisesRegex(
-                    PictureError,
-                    re.escape(
-                        "line 1, column 14: nothing places the run's end at @ina "
-                        "(end.C14.L1) left to right: a port holds nothing in place"
-                    ),
-                ) as raised:
-                    _drawn(name, alone)
-                self.assertNotIn("@inb", str(raised.exception))
-                self.assertIn("arrow at the cell's edge", str(raised.exception))
-                # Raised in place of the lowering's Unanchored, it names the
-                # limits that the lowering met it at, a build's.
-                self.assertEqual(
-                    lowered.limits_of(raised.exception), Limits(10.0, 100_000, 110.0)
-                )
+                layout, drawn = _drawn(name, alone)
+                for net in ("ina", "inb"):
+                    self._within_pad(
+                        layout, drawn, net, f"pair.{net}.gate.access.via", "m2"
+                    )
 
-    def test_a_column_that_ends_at_a_port_alone_needs_something_to_place_it(
+    def test_an_end_that_the_lowering_leaves_free_is_named_where_the_picture_draws_it(
+        self,
+    ) -> None:
+        """Where the lowering leaves a run's free end unplaced, `draw` names
+        the end at its picture's cell, with its port and what would place
+        it, in place of the lowering's Unanchored, naming its limits. No
+        picture's run reaches it since the lowering places what the wire
+        length places: each free end's segment is in the wire length, and a
+        run that only the cell's edge holds joins no terminal, which the
+        lowering refuses first. So the lowering's failure for ina's end at
+        its port, without its arrow, stands in for it here."""
+        alone = SIDES.replace("←━@ina", "  @ina").replace("@inb━→", "@inb  ")
+        layout, native, expansion = _expanded("gf180mcuD", alone)
+        self.assertEqual(expansion.free_ends.get("end.C14.L1"), "@ina")
+        error = Unanchored(["end.C14.L1.x"])
+        name_limits(error, Limits(10.0, 100_000, 110.0))
+        with (
+            mock.patch(
+                "ledare.layout.routing.pictures.expansion.lower", side_effect=error
+            ),
+            self.assertRaisesRegex(
+                PictureError,
+                re.escape(
+                    "line 1, column 14: nothing places the run's end at @ina "
+                    "(end.C14.L1) left to right: a port holds nothing in place"
+                ),
+            ) as raised,
+        ):
+            draw(layout, expansion, native)
+        self.assertIn("arrow at the cell's edge", str(raised.exception))
+        self.assertEqual(
+            lowered.limits_of(raised.exception), Limits(10.0, 100_000, 110.0)
+        )
+
+    def test_a_column_that_ends_at_a_port_alone_is_placed_by_its_shortening(
         self,
     ) -> None:
         """BOTH without its arrows: the outputs' columns end below the
         ground's rail at their ports, which nothing placed lies below, and
-        the inputs' above their gates' vias, which place them."""
+        the wire's least length raises each to its drain's via, where its pin
+        stands, on the column's m3, and no longer crosses the rail."""
         alone = (
             BOTH.replace("top               ↑               ↑\n", "")
             .replace(
@@ -599,22 +644,10 @@ class LoweringTest(unittest.TestCase):
         )
         for name in _PDKS:
             with self.subTest(pdk=name):
-                with self.assertRaises(PictureError) as raised:
-                    _drawn(name, alone)
-                lines = str(raised.exception).splitlines()
-                self.assertEqual(len(lines), 2)
-                for line, (column, net) in zip(lines, ((19, "outa"), (35, "outb"))):
-                    self.assertTrue(
-                        line.startswith(
-                            f"line 8, column {column}: nothing places the run's "
-                            f"end at @{net} (end."
-                        ),
-                        line,
-                    )
-                    self.assertIn(
-                        ") bottom to top: a port holds nothing in place, and no "
-                        "order puts the end above anything that is placed",
-                        line,
+                layout, drawn = _drawn(name, alone)
+                for net in ("outa", "outb"):
+                    self._within_pad(
+                        layout, drawn, net, f"pair.{net}.sd.access.via", "m3"
                     )
 
     def test_a_run_to_the_edge_through_a_via_lowers_alone(self) -> None:

@@ -1,0 +1,30 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                mid_left := column("mid", pin = True),
+                left_end(upper, lower),
+                right_end(upper, lower),
+                mid_right := column("mid"),
+            ],
+            rows = [
+                upper := cells(
+                    "X1",
+                    above = [
+                        t_up := track(
+                            wire("mid", mid_left, contacts(upper, "mid"), mid_right, layer = "m4"),
+                        ),
+                    ],
+                ),
+                lower := cells(
+                    "X2",
+                    below = [
+                        t_low := track(
+                            wire("mid", mid_left, contacts(lower, "mid"), mid_right, layer = "m4"),
+                        ),
+                    ],
+                ),
+            ],
+        ),
+    ],
+)

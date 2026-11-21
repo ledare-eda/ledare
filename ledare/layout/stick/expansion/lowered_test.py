@@ -114,7 +114,10 @@ converted by graph_messages.py and lowered by routing/lowered.py, as
   reserved metal, so that the lowering refuses it, naming the order;
 - cells_over_terminal.stk: a track on a layer that its child fills, landed
   on the child's pin there by the via of a column over it, which holds it
-  there, so that it takes no order against its row.
+  there, so that it takes no order against its row;
+- cells_outside_ends.stk: columns before the left end and after the right
+  end of two rows of cells, at their heights, in a diagram of no wire to
+  an edge, which a solve of differences alone stands beyond the rows.
 
 A column over an even set of a transistor's contacts that an m1 strap
 takes (over_strap_even.stk) expands but doesn't lower here: the strap
@@ -305,6 +308,7 @@ _CELLS = (
     "cells_through",
     "cells_reserved",
     "cells_over_terminal",
+    "cells_outside_ends",
 )
 
 
@@ -1502,6 +1506,34 @@ class LoweredTest(unittest.TestCase):
         x0, y0, x1, y1 = self.box("up@t_vss", "via1")
         self.assertTrue(r.x0 <= x0 and x1 <= r.x1 and r.y0 <= y0 and y1 <= r.y1)
 
+    def test_columns_beyond_the_ends_of_rows_of_cells_lower_beyond_them(
+        self,
+    ) -> None:
+        # Two columns of mid on m3, one written before the rows' left end
+        # and one after their right end, each run from the track over X1's
+        # row to the one over X2's, at both rows' heights, and no wire to an
+        # edge, so that the lowering's solve is of differences alone. The left
+        # column's order against each row, and its wires to the pins, bound
+        # it from the right alone; the wires' least length stands it against
+        # the rows' bounds, left of both, as the right one's orders stand it
+        # right of them.
+        self.lowered("cells_outside_ends", "gf180mcuD")
+        for column, left in (("mid_left", True), ("mid_right", False)):
+            run = [
+                s.rect
+                for o, s in self.drawn.shapes
+                if o.startswith(f"{column}/") and s.layer == "m3"
+            ]
+            self.assertTrue(run, f"{column} draws nothing on m3")
+            for row in ("upper", "lower"):
+                with self.subTest(column=column, row=row):
+                    bound = self.rows.objects[f"row.{row}"]
+                    for r in run:
+                        if left:
+                            self.assertLess(r.x1, bound.x0)
+                        else:
+                            self.assertGreater(r.x0, bound.x1)
+
     def test_a_track_over_metal_that_a_child_fills_is_kept_off_it(self) -> None:
         # X5 fills m3 and has two pins of bias on m2 deep inside it: the
         # track of bias on m3 between them would stand over its reserved m3,
@@ -1600,6 +1632,7 @@ def main() -> None:
         "--cells_through",
         "--cells_reserved",
         "--cells_over_terminal",
+        "--cells_outside_ends",
         "--library",
     ]
     for flag in flags:

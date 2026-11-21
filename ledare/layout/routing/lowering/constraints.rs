@@ -1266,14 +1266,17 @@ impl<S: Solver + Clone> Constraints<S> {
     /// Coordinates that meet every relation, the objective the least that
     /// it can be, then the extent, then the ties in turn (`solve`), each
     /// exact: the metric solve's where sums or an extent need it; else, of
-    /// differences alone, where they anchor every variable, a path of them
-    /// leading to it from the origin, the least point of those at the
-    /// objective's least (`least_optimum`), which is the point that the
-    /// metric's ties, each as low as it can be in turn, would give, found
-    /// without its box. A variable that the differences don't anchor is
-    /// `Unanchored` whatever the objective, as a run's end at a port alone
-    /// that nothing places (decisions/routing.md, "A run may end
-    /// at a port alone where the picture places its end").
+    /// differences alone, the least point of those at the objective's
+    /// least (`least_optimum`), which is the point that the metric's ties,
+    /// each as low as it can be in turn, would give, found without its box.
+    /// A variable is anchored there where a path leads to it from the
+    /// origin along the differences and the reverses of those that the
+    /// least holds tight: where the objective alone holds it, as a wire's
+    /// length holds a column left of a row against its order, it stands
+    /// where the metric's solve would stand it. One that no such path
+    /// reaches is `Unanchored`, as the metric's solve leaves it at its
+    /// box's edge (decisions/routing.md, "The lowering's objective is
+    /// lexicographic: ...").
     pub fn solve(&mut self) -> Result<Vec<(String, i128)>, Error> {
         self.check_differences()?;
         if !self.sums.is_empty() || !self.extent.is_empty() {
@@ -1284,7 +1287,7 @@ impl<S: Solver + Clone> Constraints<S> {
             let solved = metric.solve(&objective, Some(&extent), &ties, true, true, &[], None)?;
             return Ok(self.scaled(solved));
         }
-        let values = self.from_variable("$zero")?;
+        let values = self.least_optimum()?;
         let missing: Vec<String> = self
             .variables
             .iter()
@@ -1294,7 +1297,6 @@ impl<S: Solver + Clone> Constraints<S> {
         if !missing.is_empty() {
             return Err(Error::Unanchored(missing));
         }
-        let values = self.least_optimum()?;
         Ok(values.iter().map(|(n, v)| (n.clone(), *v)).collect())
     }
 
@@ -1388,22 +1390,22 @@ impl<S: Solver + Clone> Constraints<S> {
         }
     }
 
-    /// Of the points that meet the differences, which anchor every
-    /// variable, with the objective at its least, the least, each variable
-    /// as low as it can be at once, by the longest paths from the origin
-    /// along the differences and the reverses of those that every such
-    /// point holds tight (`least_optimum`, `differences::optimum` and
-    /// `least_holding`), exact; without an objective, the longest paths
-    /// from the origin (`from_variable`). The least point is the same in
-    /// whatever order a tie-break minimizes the variables, the graph's
-    /// (decisions/routing.md, "The metric solve breaks its ties in
-    /// the graph's order") among them, as the points at the least are a
-    /// system of differences. An objective that has no least, its
-    /// variables bounded below as they are, is a fault of the lowering's:
-    /// each of its terms of differences alone is a wire's length, `after -
-    /// before`, whose own difference, `after >= before + grid`, bounds it,
-    /// so that a flow of one unit along each wire's difference is its
-    /// dual's (graph_footprints.rs, `segment_footprints`).
+    /// Of the points that meet the differences with the objective at its
+    /// least, the least, each variable as low as it can be at once, by the
+    /// longest paths from the origin along the differences and the
+    /// reverses of those that every such point holds tight
+    /// (`least_optimum`, `differences::optimum` and `least_holding`),
+    /// exact; without an objective, the longest paths from the origin
+    /// (`from_variable`). A variable that no such path reaches has no value
+    /// here. The least point is the same in whatever order a tie-break
+    /// minimizes the variables, the graph's (decisions/routing.md, "The
+    /// metric solve breaks its ties in the graph's order") among them, as
+    /// the points at the least are a system of differences. An objective
+    /// that has no least is a fault of the lowering's: each of its terms of
+    /// differences alone is a wire's length, `after - before`, whose own
+    /// difference, `after >= before + grid`, bounds it, so that a flow of
+    /// one unit along each wire's difference is its dual's
+    /// (graph_footprints.rs, `segment_footprints`).
     fn least_optimum(&mut self) -> Result<Ordered<String, i128>, Error> {
         let costs: Vec<(&String, i64)> = self
             .objective

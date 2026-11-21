@@ -796,12 +796,15 @@ fn of_several_optima_the_solve_takes_the_least_as_the_metrics_ties_do() {
 }
 
 #[test]
-fn a_coordinate_that_no_difference_anchors_is_unanchored_whatever_the_objective() {
-    // a = 0 and f at most 10 below it, a wire from f to a: the objective,
-    // a - f, would raise f to -10, but no path of differences leads to f
-    // from the origin, so f has no lower anchor, as a run's end at a port
-    // alone that nothing places; g, at most a too, with it. Anchored at
-    // -50 at least, f stands at -10, where the wire is least, not at -50.
+fn a_coordinate_that_only_the_objective_anchors_stands_at_its_least() {
+    // a = 0 and f at most 10 below it, a wire from f to a: no path of
+    // differences leads to f from the origin, but the objective, a - f,
+    // raises f to -10, where the wire is least, as a column left of a row
+    // stands against its order (decisions/routing.md, "The lowering's
+    // objective is lexicographic: ..."); the metric's solve, with a sum,
+    // stands it there too. Anchored at -50 at least, f stands at -10 as
+    // well. g, at most a too but of no wire, is free at the least, so
+    // Unanchored, f with it no longer.
     for anchored in [false, true] {
         let mut c = Constraints::new(5, &[], NoSolver);
         add(&mut c, "$zero", "a", 0, "a at the origin");
@@ -811,13 +814,61 @@ fn a_coordinate_that_no_difference_anchors_is_unanchored_whatever_the_objective(
         c.objective.insert(s("f"), -1);
         if anchored {
             add(&mut c, "$zero", "f", -50, "f's window");
-            let point = c.solve().expect("a point");
-            assert_eq!(at(&point, &["a", "f"]), [0, -10]);
-        } else {
-            assert_eq!(c.solve(), Err(Error::Unanchored(names(&["f"]))));
-            add(&mut c, "g", "a", 0, "g at most a");
-            assert_eq!(c.solve(), Err(Error::Unanchored(names(&["f", "g"]))));
         }
+        let point = c.solve().expect("a point");
+        assert_eq!(at(&point, &["a", "f"]), [0, -10], "{anchored}");
+        if !anchored {
+            let mut metric = constraints(5, &[]);
+            add(&mut metric, "$zero", "a", 0, "a at the origin");
+            add(&mut metric, "a", "$zero", 0, "a at the origin");
+            add(&mut metric, "f", "a", 10, "the wire's positive length");
+            metric.objective.insert(s("a"), 1);
+            metric.objective.insert(s("f"), -1);
+            metric
+                .summed(&terms(&[("a", 1)]), 0, "a at the origin", &[])
+                .expect("stated");
+            let solved = metric.solve().expect("a point");
+            assert_eq!(at(&solved, &["a", "f"]), [0, -10]);
+            add(&mut c, "g", "a", 0, "g at most a");
+            assert_eq!(c.solve(), Err(Error::Unanchored(names(&["g"]))));
+        }
+    }
+}
+
+/// q from 0 to 50 and p at most q - 5, a wire from p to q, tied in the
+/// order of `ties`.
+fn interval<S: Solver + Clone>(c: &mut Constraints<S>, ties: &[&str]) {
+    add(c, "$zero", "q", 0, "q at least 0");
+    add(c, "q", "$zero", -50, "q at most 50");
+    add(c, "p", "q", 5, "the wire's positive length");
+    c.objective.insert(s("q"), 1);
+    c.objective.insert(s("p"), -1);
+    c.ties = names(ties);
+}
+
+#[test]
+fn where_every_coordinate_ties_both_solves_take_the_least_of_the_optima() {
+    // On a grid of 5 (`interval`), q from 0 to 50 and p at most q - 5, a
+    // wire from p to q: no difference leads to p from the origin, and the
+    // wire is least, 5 long, wherever p = q - 5, from (-5, 0) to (45, 50).
+    // Where every coordinate ties, each as low as it can be in turn, in
+    // either order, both solves take the least of those, (-5, 0): the
+    // differences' exact solve, and the metric's, the inert w = 0 making
+    // the solve its. A decide pass, whose ties are first its choices',
+    // orders' and rows', may keep another of them (decisions/routing.md,
+    // "The lowering's objective is lexicographic: ...").
+    for ties in [["p", "q"], ["q", "p"]] {
+        let mut exact = Constraints::new(5, &[], NoSolver);
+        interval(&mut exact, &ties);
+        let point = exact.solve().expect("a point");
+        assert_eq!(at(&point, &["p", "q"]), [-5, 0], "{ties:?}");
+        let mut metric = constraints(5, &[]);
+        interval(&mut metric, &ties);
+        metric
+            .summed(&terms(&[("w", 1)]), 0, "w at the origin", &[])
+            .expect("stated");
+        let solved = metric.solve().expect("a point");
+        assert_eq!(at(&solved, &["p", "q"]), [-5, 0], "{ties:?}");
     }
 }
 
