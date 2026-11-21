@@ -677,7 +677,10 @@ or proves, and wait for it to land.
    *Acceptance:* check and expansion fixtures; every golden byte for byte.
 5. **The resistor preamp:** two `most_gap`s for its four `left_of`s.
    *Acceptance:* its layout golden byte for byte, as the probe drew every track
-   and column in its place.
+   and column in its place. No longer needed: the diagram dropped the four
+   `left_of`s at step 7 of [lowering_objective.md](lowering_objective.md), whose
+   lengths draw the steps by the axis unstated, at K = 100; a change of K past
+   about 180 would need this step again.
 6. **A pin piece a pad long.** *Acceptance:* a fixture whose pin piece the rule
    lengthens, and a parent that lands on it; the goldens that move are the three
    gf180mcuD cells' input stubs, or the MR explains each other; Hierarchical

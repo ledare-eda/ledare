@@ -154,10 +154,6 @@ layout(
         ),
     ],
     statements = [
-        left_of(outer(inner(contact_set(left(quad1), "tail"), 2)), outp_step),
-        left_of(outn_step, outer(inner(contact_set(right(quad1), "tail"), 2))),
-        left_of(outer(inner(contact_set(left(quad1), "tail"), 2)), inp_step),
-        left_of(inn_step, outer(inner(contact_set(right(quad1), "tail"), 2))),
         clear(quad1, quad2),
         width(["vdd"], p().vdd_width),
         width(["outn", "outp"], {"sky130A": 200}[pdk()], layers = ["m2"]),

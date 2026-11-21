@@ -777,26 +777,26 @@ against their blocks.
      with it 0.72, where the picture's two runs carried 0.55
      (decisions/blocks.md, "The resistor-load preamplifier's loads are left on
      `m2` by one landing of two cuts on each terminal, ..." and "The
-     resistor-load preamplifier's stick diagram holds each crossing's steps
-     ..."). Its cell is 12.6 % smaller (772.99 µm²); its checks and its spec
-     pass with the same shortfalls and ratings, the bandwidth after layout 1.2 %
-     lower, 730.1 MHz, the worst of electromigration 0.72 where it was 0.62; its
-     MR gives the tables. Of its size variants it draws one of six where its
-     picture drew two: bias devices twice as long widen the reference's row past
-     the replica's, which the diagram writes the tail's columns within and
-     beside the reference, the follow-up that the Miller OTA's port left
-     (done/stick.md, "Open questions", "A column between two bands' ends, whose
-     order the rows' placement decides"). No block places it.
-     `resistor_preamp_stick_test` holds the counterparts of its picture's test
-     (its rows, the gaps that its one lowering derives, `clear` refused at its
-     place by the front end and in the drawn cell by `finish`, each crossing's
-     outer tracks mirrored by the axis, labels renamed drawing the same cell),
-     its layout test its pins, its landings and widths, a parent's connections
-     and the parameters that it refuses, `stick_diagrams_test` its unpaired
-     points, none, as its picture's `Expansion.asymmetric` had none, and
-     `derived_gaps_test` and its proof's soundness test draw it from its
-     diagram. With the last picture went the comparisons of the diagrams with
-     the pictures (step 7, below).
+     resistor-load preamplifier's crossings' steps stand within the quad's tail
+     contacts second from its axis, ..."). Its cell is 12.6 % smaller (772.99
+     µm²); its checks and its spec pass with the same shortfalls and ratings,
+     the bandwidth after layout 1.2 % lower, 730.1 MHz, the worst of
+     electromigration 0.72 where it was 0.62; its MR gives the tables. Of its
+     size variants it draws one of six where its picture drew two: bias devices
+     twice as long widen the reference's row past the replica's, which the
+     diagram writes the tail's columns within and beside the reference, the
+     follow-up that the Miller OTA's port left (done/stick.md, "Open questions",
+     "A column between two bands' ends, whose order the rows' placement
+     decides"). No block places it. `resistor_preamp_stick_test` holds the
+     counterparts of its picture's test (its rows, the gaps that its one
+     lowering derives, `clear` refused at its place by the front end and in the
+     drawn cell by `finish`, each crossing's outer tracks mirrored by the axis,
+     labels renamed drawing the same cell), its layout test its pins, its
+     landings and widths, a parent's connections and the parameters that it
+     refuses, `stick_diagrams_test` its unpaired points, none, as its picture's
+     `Expansion.asymmetric` had none, and `derived_gaps_test` and its proof's
+     soundness test draw it from its diagram. With the last picture went the
+     comparisons of the diagrams with the pictures (step 7, below).
 
 6. **Reports in the diagram's names,** after lowering.md's step 6: each open
    choice's value, and the conflicts, by the diagram's labels and places.
