@@ -3327,7 +3327,7 @@ class Layout:
         if unplaced:
             problems.append(
                 f"instance {', '.join(unplaced)} is not placed (with "
-                "Layout.instance, or in a row of cells)"
+                "Cell.place or Layout.instance, or in a row of cells)"
             )
         for device in netlist.devices:
             expected = _fingers(device)

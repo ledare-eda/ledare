@@ -30,7 +30,7 @@ draw, of which a Python layout mixes `Layout`'s:
 | A stick diagram, which the block's BUILD names, `layout = "<block>.stk"` | The rows and routing of a block, its children placed as cells in rows among them, in a text that people and agents read and write, with no Python of the block's | The diagram ([stick_format.md](stick_format.md)) declares the rows and the routing; the framework's build actions place, expand, lower and finish it ([Drawing a block from its stick diagram](#drawing-a-block-from-its-stick-diagram)). Ledare's fixture, the mirror bank, the buck stage, the current DAC, the power switch, the current mirror, the preamplifier, the OTA, the inverter, the Miller OTA, the voltage divider, the StrongARM, the double tail, the low-offset OTA, the folded cascode and the resistor-load preamplifier draw so: every block that drew a picture draws from its diagram since the last port, and the pictures go ([proposals/stick_blocks.md](proposals/stick_blocks.md), steps 5 and 7) |
 | `layout.place_rows` or `place_frames`, then a picture's `parse`, `expand` and `draw` | Transistors: amplifiers, comparators, mirrors, logic-like cells; and resistors and capacitors among them, or alone | Rows placed from named declarations ([Rows](#rows)), with explicit orientations, and gaps normally `auto`, which the lowering widens to the room that the routing needs ([Gaps between rows](#gaps-between-rows)); rows of resistors and of a capacitor among them (`resistors("R1 \| R2", name="loads")`, `capacitors("CC", name="cc", contacts="left")`); frames of such rows side by side, aligned at their top or bottom rows or at named rows' rails, the gaps between them `auto` too unless stated (`frame`, [Frames side by side](#frames-side-by-side)); the picture states the routing, which the lowering sizes and places ([pictures.md](pictures.md)) |
 | A procedural layout, which the block's BUILD names, `layout = "<block>.stk.star"` | The rows and routing of a leaf block that a diagram can't state, as routes that the sizes choose between, with no Python of the block's | A Starlark script ([procedural_layouts.md](procedural_layouts.md)) declares the rows with Stick's words, places them, reads them and the PDK's rules, and states the routing IR; the framework's build actions evaluate it and draw it as they draw a diagram's. Ledare's fixture (`//ledare/tests/script_layout_test:drawn`) draws so |
-| `layout.instance`, `side_by_side`, `connect` | Blocks made of blocks | Place the blocks' cells, join their pins by net |
+| `layout.cell.place`, given a child's cell (`layout.children.cell`) | A child's drawn cell placed in Python, as Ledare's tests place one; a block made of blocks places them in its diagram's row of cells (above) | Places the cell at the origin, to be moved with `move`, `place` and `orient`; the parent's own wires, vias and pins join it ([Blocks of blocks](#blocks-of-blocks)) |
 | `layout.resistors`, `layout.capacitor` | PDK resistors and MIM capacitors that no row of `place_rows` draws | Drawn at their sizes; placed and wired by the generator |
 | `layout.add`, `via`, `wire`, `column`, `route`, `pin` | Anything else: arrays, special wiring | Rectangles on named layers, in nm |
 
@@ -1055,39 +1055,51 @@ pins to the lowering though its base's files state them.
 
 ## Blocks of blocks
 
-A parent places its children in a row of cells of its stick diagram, as the
-buffer does ([stick_format.md, Rows of cells](stick_format.md#rows-of-cells)),
-or in Python, as the DAC comparator does until its port
-([proposals/stick_hierarchy.md](proposals/stick_hierarchy.md), steps 8 and 9).
-In Python, the buffer's layout, before its diagram, was:
+A block's layout places its children in a row of cells of its stick diagram, as
+the buffer does
+([stick_format.md, Rows of cells](stick_format.md#rows-of-cells)). A layout in
+Python that places a child's cell, as Ledare's tests and fixtures do, places the
+cell that the child's own layout drew with `Cell.place`, and joins it with
+wires, vias and pins of its own (`wire`, `via`, `pin`), as the known-failure
+fixture's parent does (ledare/tests/known_failure_test/mismatched_parent.py):
 
 ```python
-@layout(schematic=buffer)
-def buffer_layout(p: BufferParameters, layout: Layout) -> None:
-    layout.side_by_side(layout.instance("X1"), layout.instance("X2"))
-    for net in ("vss", "a", "mid", "y", "vdd"):
-        layout.connect(net)
+x1 = layout.cell.place(
+    "X1", layout.children.cell("X1", layout.schematic.instance("X1"), layout.pdk)
+)
+x1.move(0, 2000)
 ```
 
-- `instance(name)` places schematic instance `name` as the cell that the block's
-  own layout drew from the parameters the schematic gave it. Move it with
-  `move`, `place` and `orient`. The layout draws no child and imports no child's
-  layout module: it is given its children's cells as data (`layout.children`).
-  The build gives a parent's layout action the cells that its children's own
-  layout actions drew, from the targets that it names in `children`; a tool or a
-  test that draws a parent in its process, at sizes that no target declares,
-  draws the children first with their own layout generators and gives their
-  cells to it, as `child_cells.draw(buffer, p, pdk, [inverter])` does, `buffer`
-  and `inverter` their diagrams' layouts (`DiagramLayout`), which a diagram
-  parent is given as a Python parent is; a sweep and a golden test that draws in
-  its process draw them so with the layouts of the children that the block's
-  target declares, and theirs (`--child-layout`). The matching check draws none:
-  it reads the cells that the children's layout actions drew. An instance whose
+- `layout.children.cell(name, block, pdk)` is the cell that schematic instance
+  `name`'s own layout drew from the parameters the schematic gave it, and
+  `layout.cell.place` places it at the origin, to be moved with `move`, `place`
+  and `orient`. The layout draws no child and imports no child's layout module:
+  it is given its children's cells as data (`layout.children`). The build gives
+  a parent's layout action the cells that its children's own layout actions
+  drew, from the targets that it names in `children`; a tool or a test that
+  draws a parent in its process, at sizes that no target declares, draws the
+  children first with their own layout generators and gives their cells to it,
+  as `child_cells.draw(buffer, p, pdk, [inverter])` does, `buffer` and
+  `inverter` their diagrams' layouts (`DiagramLayout`), which a diagram parent
+  is given as a Python parent is; a sweep and a golden test that draws in its
+  process draw them so with the layouts of the children that the block's target
+  declares, and theirs (`--child-layout`). The matching check draws none: it
+  reads the cells that the children's layout actions drew. An instance whose
   cells aren't given fails, naming the instance and the fix. A layout drawn on
   trial, to see what fits, is given the same:
   `Layout(layout.schematic, layout.pdk, layout.children)`.
+
+`Layout` also places and joins blocks with three methods of its own
+(proposals/stick_hierarchy.md, step 9, which decides what becomes of them):
+
+- `instance(name)` places schematic instance `name` as `Cell.place` does the
+  cell above, checking that each instance is placed once and that its block was
+  made by a schematic generator. The DAC comparator's Python layout places its
+  three children so until its port, and joins them by abutment and by metal and
+  vias of its own.
 - `side_by_side(*instances)` places them left to right, bottoms level, as close
-  as the rules between their shapes allow (e.g. their wells' space).
+  as the rules between their shapes allow (e.g. their wells' space), as some of
+  Ledare's tests place their fixtures' blocks.
 - `connect(net)` joins the instances' pins on `net` with a horizontal `m4` wire
   across them, as low as it keeps clear of everything drawn so far (by the
   rules' spaces, from shapes of its own net too unless it joins them), with vias
@@ -1101,22 +1113,23 @@ def buffer_layout(p: BufferParameters, layout: Layout) -> None:
   joining a net of the run again, whose two wires may join, fixes the wires
   drawn so far where they stand. Where no heights fit, or the search for them
   stops at its bound, `connect` names the heights at which each pin holds the
-  wire and the wires that stand there.
+  wire and the wires that stand there. Some of Ledare's tests join their
+  fixtures' blocks so.
 
-The contract between levels: `connect` uses `m4` over the cells that it joins,
-at a height that every pin it joins reaches, so their pins are on the metals
-below it, vertical, over their cell's height or reaching the edge where the
-schematic says that a parent joins them. A pin shorter than the pad of the via
-that `connect` lands on it, such as an `m1` run of the least width, holds
-`connect`'s via at no height: `connect` refuses it, naming the pin, its height
-and the pad's. A cell placed in another is drawn once however often it is used,
-and LVS compares each cell with its own subcircuit. A block may offer parameters
-that change only its layout. Independent hierarchies may choose different
-layouts of the same circuit; `finish` checks that every module has one layout
-within the hierarchy it finishes, including nested blocks. Equal cells share one
-library entry; different cells of one name fail before the connections are
-checked. A block whose pins are `connect`'s `m4` wires can't be joined by
-`connect` one level up yet.
+Where `connect` joins blocks, it uses `m4` over the cells that it joins, at a
+height that every pin it joins reaches, so their pins are on the metals below
+it, vertical, over their cell's height or reaching the edge where the schematic
+says that a parent joins them. A pin shorter than the pad of the via that
+`connect` lands on it, such as an `m1` run of the least width, holds `connect`'s
+via at no height: `connect` refuses it, naming the pin, its height and the
+pad's. A cell placed in another is drawn once however often it is used, and LVS
+compares each cell with its own subcircuit. A block may offer parameters that
+change only its layout. Independent hierarchies may choose different layouts of
+the same circuit; `finish` checks that every module has one layout within the
+hierarchy it finishes, including nested blocks. Equal cells share one library
+entry; different cells of one name fail before the connections are checked. A
+block whose pins are `connect`'s `m4` wires can't be joined by `connect` one
+level up yet.
 
 ### Cells that abut their neighbours
 

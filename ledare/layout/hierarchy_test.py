@@ -263,8 +263,13 @@ def strips_layout(p: units_pb2.Length, layout: Layout) -> None:
     """The strips' wires `p` apart, their boxes overlapping, the second's
     2 um higher, so that the wires run side by side for 1 um, and the
     parent's pins on wires of its own over the strips' far ends."""
-    first = layout.instance("X1")
-    second = layout.instance("X2")
+    first, second = (
+        layout.cell.place(
+            name,
+            layout.children.cell(name, layout.schematic.instance(name), layout.pdk),
+        )
+        for name in ("X1", "X2")
+    )
     second.place(
         left=first.bbox.x0 + 400 + units.length_nm(p), bottom=first.bbox.y0 + 2000
     )

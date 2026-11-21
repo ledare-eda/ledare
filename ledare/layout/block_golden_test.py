@@ -411,7 +411,9 @@ def staged(p: Parameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=staged)
 def staged_layout(p: Parameters, layout: Layout) -> None:
-    x1 = layout.instance("X1")
+    x1 = layout.cell.place(
+        "X1", layout.children.cell("X1", layout.schematic.instance("X1"), layout.pdk)
+    )
     for net in ("a", "y", "vdd", "vss"):
         for pin in x1.pins(net):
             layout.add(pin.layer, pin.rect, net)

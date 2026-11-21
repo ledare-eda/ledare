@@ -773,7 +773,10 @@ class FinishTest(unittest.TestCase):
         layout = Layout(
             block, self.pdk, child_cells.drawn(block, self.pdk, [stubbed_layout])
         )
-        x1 = layout.instance("X1")
+        x1 = layout.cell.place(
+            "X1",
+            layout.children.cell("X1", layout.schematic.instance("X1"), layout.pdk),
+        )
         for pin in x1.pins():
             if pin.net != "p":
                 layout.add(pin.layer, pin.rect, pin.net)
@@ -832,8 +835,14 @@ class FinishTest(unittest.TestCase):
 
     def test_blocks_are_placed_on_the_grid(self) -> None:
         layout = _two(units.um(2), self.pdk)
-        x1 = layout.instance("X1")
-        x2 = layout.instance("X2")
+        x1 = layout.cell.place(
+            "X1",
+            layout.children.cell("X1", layout.schematic.instance("X1"), layout.pdk),
+        )
+        x2 = layout.cell.place(
+            "X2",
+            layout.children.cell("X2", layout.schematic.instance("X2"), layout.pdk),
+        )
         x2.place(left=x1.bbox.x1 + 2003, bottom=x1.bbox.y0)
         with self.assertRaisesRegex(
             LayoutError, rf"off the 5 nm grid: X2 at \({x2.transform.x / 1000:g}, "
@@ -1950,8 +1959,9 @@ class HierarchyTest(unittest.TestCase):
                     ]
                 )
                 parent = Layout(nested(p, pdk), pdk, given)
-                parent.instance("X1")
-                parent.instance("X2")
+                for name in ("X1", "X2"):
+                    block = parent.schematic.instance(name)
+                    parent.cell.place(name, parent.children.cell(name, block, pdk))
                 with self.assertRaisesRegex(
                     LayoutError, "two different cells are named inverter_"
                 ):
@@ -1975,7 +1985,10 @@ class HierarchyTest(unittest.TestCase):
         named."""
 
         def placing_layout(p: units_pb2.Length, layout: Layout) -> None:
-            layout.instance("X2")
+            layout.cell.place(
+                "X2",
+                layout.children.cell("X2", layout.schematic.instance("X2"), layout.pdk),
+            )
 
         placing = layout(schematic=two)(placing_layout)
         with self.assertRaisesRegex(
@@ -1998,7 +2011,8 @@ class HierarchyTest(unittest.TestCase):
             partial.instance("X1")
         with self.assertRaisesRegex(
             LayoutError,
-            r"instance X2 is not placed \(with Layout.instance, or in a row of cells\)",
+            r"instance X2 is not placed \(with Cell.place or Layout.instance, or in a "
+            r"row of cells\)",
         ):
             partial.finish()
 
@@ -2069,7 +2083,10 @@ class GeneratorTest(unittest.TestCase):
 
     def test_errors_of_cells_name_the_generator(self) -> None:
         def missing_pin_layout(p: units_pb2.Length, layout: Layout) -> None:
-            layout.instance("X1").pin("z")
+            layout.cell.place(
+                "X1",
+                layout.children.cell("X1", layout.schematic.instance("X1"), layout.pdk),
+            ).pin("z")
 
         with self.assertRaisesRegex(
             LayoutError, r"missing_pin_layout: X1 \(inverter_\w+\) has 0 pins of 'z'"
@@ -2235,7 +2252,10 @@ class NativeRowsTest(unittest.TestCase):
         with self.assertRaisesRegex(LayoutError, "changed since the snapshot"):
             layout.apply(Routed(snapshot, ()))
         layout = _two(units.um(1), self.pdk)
-        x1 = layout.instance("X1")
+        x1 = layout.cell.place(
+            "X1",
+            layout.children.cell("X1", layout.schematic.instance("X1"), layout.pdk),
+        )
         snapshot = layout.snapshot()
         x1.move(0, 2000)
         with self.assertRaisesRegex(LayoutError, "changed since the snapshot"):

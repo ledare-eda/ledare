@@ -69,7 +69,9 @@ def chains(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=chains)
 def chains_layout(p: units_pb2.Length, layout: Layout) -> None:
-    x1 = layout.instance("X1")
+    x1 = layout.cell.place(
+        "X1", layout.children.cell("X1", layout.schematic.instance("X1"), layout.pdk)
+    )
     for net in ("a", "y", "vdd", "vss"):
         for pin in x1.pins(net):
             layout.add(pin.layer, pin.rect, net)
@@ -227,8 +229,9 @@ class ChildCellsTest(unittest.TestCase):
             children.cell_of(children.of_module("X2", module, self.pdk)),
             children.cell("X2", block.instance("X2"), self.pdk),
         )
-        # Given by their module alone, `Layout.instance` doesn't find them:
-        # it finds a block's cells by what made it.
+        # Given by their module alone, `cell`, by which a Python layout
+        # places a child, doesn't find them: it finds a block's cells by what
+        # made it.
         with self.assertRaisesRegex(LayoutError, "no cells of it are given"):
             ChildCells([alone]).cell("X2", block.instance("X2"), self.pdk)
         self.assertEqual(len(ChildCells([alone, alone])), 1)

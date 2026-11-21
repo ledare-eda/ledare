@@ -298,7 +298,7 @@ rules_for_tests.block(
 
 fails_to_build_test(
     name = "parent_drawn_test",
-    message = "//ledare/tests/script_layout_test:parent_drawn: it places other blocks (`children`), but its layout is a procedural layout, `layout = \"drawn.stk.star\"`, which draws a leaf block alone: draw it in Python with `layout_py` and `layout_py_srcs`",
+    message = "//ledare/tests/script_layout_test:parent_drawn: it places other blocks (`children`), but its layout is a procedural layout, `layout = \"drawn.stk.star\"`, which draws a leaf block alone: draw it from a stick diagram, whose row of cells (`cells(...)`) places its children, or in Python with `layout_py` and `layout_py_srcs`, placing each child's cell with `Cell.place`",
     target_under_test = ":parent_drawn",
 )
 

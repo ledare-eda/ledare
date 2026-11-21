@@ -257,7 +257,10 @@ def two_pairs_block_layout(p: units_pb2.Length, layout: Layout) -> None:
     rails = []
     x = 0
     for name, nets in _TWO_PAIRS.items():
-        placed = layout.instance(name)
+        placed = layout.cell.place(
+            name,
+            layout.children.cell(name, layout.schematic.instance(name), layout.pdk),
+        )
         placed.move(x - placed.cell.bbox.x0, 0)
         x += placed.cell.bbox.width + 2000
         for pin in placed.cell.pins:
@@ -286,7 +289,9 @@ def parent_block_layout(p: units_pb2.Length, layout: Layout) -> None:
     """X1 at the origin, its pins the parent's, on metal of the parent's
     over them, and a via1 on X1's d1 drawn in the parent, its pads the
     layers' own."""
-    x1 = layout.instance("X1")
+    x1 = layout.cell.place(
+        "X1", layout.children.cell("X1", layout.schematic.instance("X1"), layout.pdk)
+    )
     for pin in x1.cell.pins:
         rect = x1.transform.rect(pin.rect)
         layout.add(pin.layer, rect, pin.net)

@@ -370,7 +370,9 @@ def beside_layout(p: units_pb2.Length, layout: Layout) -> None:
     the inverter beside them, unrouted between them."""
     place(layout, "vss", outer="vdd")
     graph_texts.drawn(layout, _DOUBLE)
-    child = layout.instance("X2")
+    child = layout.cell.place(
+        "X2", layout.children.cell("X2", layout.schematic.instance("X2"), layout.pdk)
+    )
     right = max(s.rect.x1 for s in layout.cell.shapes)
     child.move(right + 2000, 0)
 

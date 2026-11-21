@@ -164,9 +164,13 @@ def _placed(
     `child`, their pins their parent's, and stated together."""
     block = placed(units.um(6), GF)
     layout = Layout(block, GF, child_cells.drawn(block, GF, [child]))
-    x1 = layout.instance("X1")
+    x1 = layout.cell.place(
+        "X1", layout.children.cell("X1", layout.schematic.instance("X1"), layout.pdk)
+    )
     x1.orient(rotation=rotation, mirror=mirror).move(7000, 3000)
-    x2 = layout.instance("X2")
+    x2 = layout.cell.place(
+        "X2", layout.children.cell("X2", layout.schematic.instance("X2"), layout.pdk)
+    )
     x2.orient(rotation=rotation, mirror=mirror)
     x2.move(x1.bbox.x1 + 1000 - x2.bbox.x0, x1.bbox.y0 + rise - x2.bbox.y0)
     for x, suffix in ((x1, ""), (x2, "2")):

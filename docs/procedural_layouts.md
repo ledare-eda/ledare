@@ -22,8 +22,10 @@ text that writes every thing out, as an image of one side made from the other. A
 block that places other blocks is drawn from a diagram, which places them in a
 row of cells, as the buffer is; where no diagram does yet, and for a block that
 draws passives or shapes directly, it is drawn in Python (`layout_py`), by
-`Layout`'s direct drawing: `instance` and `connect` place and wire its children,
-and `resistors` and `capacitor` draw its passives.
+`Layout`'s direct drawing: `Cell.place` places a child's cell, which the layout
+joins with wires, vias and pins of its own
+([layout.md, Blocks of blocks](layout.md#blocks-of-blocks)), and `resistors` and
+`capacitor` draw its passives.
 
 ## The file and its BUILD
 
