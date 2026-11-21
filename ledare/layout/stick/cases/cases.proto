@@ -16,4 +16,10 @@ message CaseParameters {
   // the row `MD1 ~ M1` shares a region with (dummy_switches.py), rather
   // than of two, the row `MD1 M1`.
   bool stepped = 3;
+  // The widths' wires' width in nm (`width(...)`), and their rail's where
+  // the case sizes it, which their case's PDK's figures give
+  // (widths.py's `Case.tuned`).
+  int32 width = 4;
+  // The widths' switch's fingers.
+  int32 fingers = 5;
 }

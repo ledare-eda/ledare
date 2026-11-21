@@ -1,0 +1,26 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(sw, taps),
+                vss_pin := column("vss", to = "top", pin = True),
+                g_pin := column("g", to = "top", pin = True),
+                out_pin := column("out", to = "top", pin = True),
+                right_end(sw, taps),
+            ],
+            rows = [
+                sw := row(
+                    "M0",
+                    above = [t_g := track(wire("g", g_pin, gate(sw, "g")))],
+                    sd = "down",
+                ),
+                t_out := track(wire("out", contacts(sw, "out"), out_pin)),
+                taps := rail("vss", contacts(sw, "vss"), vss_pin, width = p().width),
+            ],
+        ),
+    ],
+    statements = [
+        width(["out", "vss"], p().width, layers = ["m3"]),
+        exact_gap(sw, taps, p().width + 1000),
+    ],
+)
