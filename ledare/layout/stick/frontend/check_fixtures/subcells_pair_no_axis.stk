@@ -1,0 +1,51 @@
+"""
+    A subcell that draws the pair M1 and M2 in a row without an axis, `"M1 M2"`: a subcell that
+    draws a pair has a real one, through a row whose pattern has a `|`.
+"""
+
+
+def pair():
+    """The pair, side by side, and M0 under them, so that tail is its own."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(row_m, row_t, bottom),
+                    outn_col := column("outn", to = "top", pin = "top"),
+                    outp_col := column("outp", to = "top", pin = "top"),
+                    inp_col := column("inp", to = "bottom", pin = "bottom"),
+                    inn_col := column("inn", to = "bottom", pin = "bottom"),
+                    bias_col := column("bias", to = "bottom", pin = "bottom"),
+                    right_end(row_m, row_t, bottom),
+                ],
+                rows = [
+                    t_outn := track(wire("outn", [contacts(row_m, "outn"), outn_col])),
+                    t_outp := track(wire("outp", [contacts(row_m, "outp"), outp_col])),
+                    row_m := row("M1 M2", sd = "up"),
+                    t_inp := track(wire("inp", [gate(row_m, "inp"), inp_col])),
+                    t_inn := track(wire("inn", [gate(row_m, "inn"), inn_col])),
+                    t_tail := track(
+                        wire("tail", [contacts(row_m, "tail"), contacts(row_t, "tail")]),
+                    ),
+                    row_t := row("M0", sd = "up"),
+                    t_bias := track(wire("bias", [gate(row_t, "bias"), bias_col])),
+                    bottom := rail("vss", contacts(row_t, "vss"), pin = True),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pairs),
+                right_end(pairs),
+            ],
+            rows = [
+                pairs := cells(pair()),
+            ],
+        ),
+    ],
+)

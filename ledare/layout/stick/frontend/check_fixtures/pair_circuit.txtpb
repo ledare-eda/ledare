@@ -1,0 +1,81 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+# The block of the check fixtures with subcells that draw circuit.txtpb's pair
+# M1 and M2, a symmetric pair and a matched group that asks for no unrelated
+# conductors, on its tail M0.
+top: "pair"
+modules {
+  name: "pair"
+  kind: MANUFACTURABLE
+  ports { name: "inp" direction: INPUT role: SIGNAL edge: BOTTOM }
+  ports { name: "inn" direction: INPUT role: SIGNAL edge: BOTTOM }
+  ports { name: "outp" direction: OUTPUT role: SIGNAL edge: TOP }
+  ports { name: "outn" direction: OUTPUT role: SIGNAL edge: TOP }
+  ports { name: "bias" direction: INPUT role: BIAS }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: [ "bias", "inn", "inp", "outn", "outp", "tail", "vss" ]
+
+    devices {
+      name: "M0"
+      mosfet {
+        d: "tail"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+
+    devices {
+      name: "M1"
+      mosfet {
+        d: "outn"
+        g: "inp"
+        s: "tail"
+        b: "vss"
+        cell: "nfet"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+
+    devices {
+      name: "M2"
+      mosfet {
+        d: "outp"
+        g: "inn"
+        s: "tail"
+        b: "vss"
+        cell: "nfet"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    intents {
+      match {
+        members: [ "M1", "M2" ]
+        geometry: [
+          UNIT_DEVICES,
+          EQUAL_METAL_COVERAGE,
+          NO_UNRELATED_CONDUCTORS
+        ]
+      }
+    }
+    intents { symmetry { a: "M1" b: "M2" } }
+  }
+}

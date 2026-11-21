@@ -8,6 +8,13 @@
 //! takes contacts, which exits 1, prints the diagnostics at their places
 //! and writes nothing; and with an argument that doesn't read, which exits
 //! 2, as an argument that it no longer takes, `--leave-out`, does.
+//!
+//! And on a subcell's derived source, as the file's front end finds its part
+//! and prints it apart (stick_format.md, "Subcells"), on the rows that its
+//! declarations place: given its part (`--part`), it expands as the library
+//! expands the derived source; given a part that isn't the one that its
+//! derived source draws, it exits 1, at a line of the subcell's own, named
+//! after it; and given both `--part` and `--subcells`, it exits 2.
 
 use std::path::PathBuf;
 use std::process::{Command, Output};
@@ -19,8 +26,8 @@ use circuit_rust_proto::ledare::Package;
 use expansion_rust_proto::ledare::stick::Expanded;
 use pdk_rust_proto::ledare::Pdk as PdkDescriptor;
 use stick_frontend::{
-    DescriptorPool, DynamicMessage, Facts, Pdk, PdkLayers, Schema, evaluate, read, resolve,
-    switches,
+    DescriptorPool, DynamicMessage, Facts, Pdk, PdkLayers, Schema, Scope, derived, evaluate, read,
+    read_resolved, resolve, switches,
 };
 
 const PARAMETERS: &str = "ledare.stick_expansion_test.ExpansionTestParameters";
@@ -190,6 +197,166 @@ fn main() {
     let err = String::from_utf8_lossy(&wrong.stderr);
     assert_eq!(wrong.status.code(), Some(2), "{err}");
     assert!(err.contains("absent.binpb"), "{err}");
+
+    subcell(&runfiles, &tmp);
+}
+
+/// A diagram of one subcell, `tail_source`, M0, which pins what crosses its
+/// cut, and a block that draws M1, M2 and their loads, M3 and M4, and joins
+/// the pair's tail to its pin: fixtures/ota_circuit.txtpb whole.
+const SUBCELL: &str = "\
+\"\"\"The note of the file, which no derived source holds.\"\"\"
+
+
+def tail_source():
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(row_t, bottom),
+                    tail_col := column(\"tail\", to = \"top\", pin = \"top\"),
+                    bias_col := column(\"bias\", to = \"bottom\", pin = \"bottom\"),
+                    right_end(row_t, bottom),
+                ],
+                rows = [
+                    t_tail := track(wire(\"tail\", [contacts(row_t, \"tail\"), tail_col])),
+                    row_t := row(\"M0\", sd = \"up\"),
+                    t_bias := track(wire(\"bias\", [gate(row_t, \"bias\"), bias_col])),
+                    bottom := rail(\"vss\", contacts(row_t, \"vss\"), pin = True),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(loads, sources, pair),
+                right_end(loads, sources, pair),
+            ],
+            rows = [
+                loads := row(\"M3 | M4\", sd = \"down\"),
+                sources := cells(tail_source()),
+                t_tail := track(wire(\"tail\", [contacts(sources, \"tail\"), contacts(pair, \"tail\")])),
+                pair := row(\"M1 | M2\", sd = \"up\"),
+            ],
+        ),
+    ],
+)
+";
+
+/// `stick_expand` on the diagram `diagram`, of fixtures/ota_circuit.txtpb in
+/// the contacts fixture's parameters, with `flags` after its own.
+fn run_on(runfiles: &runfiles::Runfiles, diagram: &str, flags: &[String]) -> Output {
+    let file = |flag: &str| runfile(runfiles, flag);
+    Command::new(file("--stick_expand"))
+        .arg(format!("--diagram={diagram}"))
+        .arg(format!("--descriptors={}", file("--descriptors")))
+        .arg(format!("--message={PARAMETERS}"))
+        .arg("--pdks=gf180mcuD")
+        .arg(format!("--pdk-descriptors={}", file("--pdk-descriptors")))
+        .arg(format!(
+            "--variant=fixture:gf180mcuD:{}:{}:{}:{}",
+            file("--contacts_parameters"),
+            file("--ota_circuit"),
+            file("--images"),
+            file("--pdk")
+        ))
+        .args(flags)
+        .output()
+        .expect("stick_expand runs")
+}
+
+/// `stick_expand` on `SUBCELL`'s subcell's derived source, as its chain
+/// would run it.
+fn subcell(runfiles: &runfiles::Runfiles, tmp: &std::path::Path) {
+    let path = |name: &str| tmp.join(name).to_string_lossy().into_owned();
+    let pool = Arc::new(DescriptorPool::decode(&bytes(runfiles, "--descriptors")).unwrap());
+    let pdk_pool = Arc::new(DescriptorPool::decode(&bytes(runfiles, "--pdk-descriptors")).unwrap());
+    let layers = PdkLayers::decode(&pdk_pool, &bytes(runfiles, "--pdk")).unwrap();
+    let circuit = bytes(runfiles, "--ota_circuit");
+    let facts = Facts::decode(&circuit, &bytes(runfiles, "--images"), layers).unwrap();
+    let pdk = Pdk::new("gf180mcuD");
+    let schema = Schema::new(&pool, PARAMETERS, std::slice::from_ref(&pdk)).unwrap();
+    let mut parameters = DynamicMessage::new_by_name(pool.clone(), PARAMETERS).unwrap();
+    parameters
+        .merge(&bytes(runfiles, "--contacts_parameters"))
+        .unwrap();
+    // The file's front end: its subcell's part, and its derived source.
+    let document = read(SUBCELL, &schema).unwrap();
+    let values = evaluate(&document, &parameters, pdk.clone()).unwrap();
+    let switched = switches(&document, &parameters, pdk.clone());
+    let whole = resolve(&document, &switched, &values, &facts).unwrap();
+    let part = whole.subcells[0].part.clone();
+    let text = derived(&document, Some("tail_source")).unwrap();
+    let variant = read_resolved(
+        &text,
+        &schema,
+        &parameters,
+        pdk.clone(),
+        &facts,
+        Some(Scope::Subcell(&part)),
+    )
+    .unwrap();
+    let declarations = stick_expansion::declarations(&variant, "tail_source", &text).unwrap();
+    let rows = stick_expansion_testing::placed(
+        declarations,
+        &Package::decode_from_slice(&circuit).unwrap(),
+        &PdkDescriptor::decode_from_slice(&bytes(runfiles, "--pdk")).unwrap(),
+        &Library::decode_from_slice(&bytes(runfiles, "--cells")).unwrap(),
+    )
+    .unwrap();
+    std::fs::write(path("source.stk"), &text).unwrap();
+    std::fs::write(path("subcell_rows.binpb"), rows.encode_to_vec()).unwrap();
+    std::fs::write(path("part.binpb"), part.message().encode_to_vec()).unwrap();
+    let common = [
+        format!("--rows={}", path("subcell_rows.binpb")),
+        format!("--output={}", path("subcell.binpb")),
+    ];
+    let given = |extra: &[String]| -> Vec<String> { common.iter().chain(extra).cloned().collect() };
+    let expands = run_on(
+        runfiles,
+        &path("source.stk"),
+        &given(&[format!("--part={}", path("part.binpb"))]),
+    );
+    let out = String::from_utf8_lossy(&expands.stdout);
+    let err = String::from_utf8_lossy(&expands.stderr);
+    assert_eq!(expands.status.code(), Some(0), "{out}{err}");
+    let written = Expanded::decode_from_slice(&std::fs::read(path("subcell.binpb")).unwrap())
+        .expect("an Expanded");
+    assert_eq!(
+        written,
+        stick_expansion::expand(&variant, &rows, &facts).unwrap()
+    );
+    // Another part: refused at a line of the derived source, after the
+    // subcell's name.
+    let mut other = part.clone();
+    other.ports.retain(|net| net != "bias");
+    std::fs::write(path("other_part.binpb"), other.message().encode_to_vec()).unwrap();
+    std::fs::remove_file(path("subcell.binpb")).unwrap();
+    let refused = run_on(
+        runfiles,
+        &path("source.stk"),
+        &given(&[format!("--part={}", path("other_part.binpb"))]),
+    );
+    let out = String::from_utf8_lossy(&refused.stdout);
+    assert_eq!(refused.status.code(), Some(1), "{out}");
+    assert!(out.starts_with("tail_source:1:1: "), "{out}");
+    assert!(!tmp.join("subcell.binpb").exists());
+    // A derived source is a subcell's or the block's own layout's.
+    let both = run_on(
+        runfiles,
+        &path("source.stk"),
+        &given(&[
+            format!("--part={}", path("part.binpb")),
+            format!("--subcells={}", path("subcells")),
+        ]),
+    );
+    let err = String::from_utf8_lossy(&both.stderr);
+    assert_eq!(both.status.code(), Some(2), "{err}");
+    assert!(err.contains("--part and --subcells"), "{err}");
 }
 
 /// The placed rows of their bytes.

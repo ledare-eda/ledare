@@ -1,0 +1,42 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+# The block of the check fixtures with subcells that draw circuit.txtpb's chain
+# of two resistors, R1 and R2, from outp to vss through mid.
+top: "divider"
+modules {
+  name: "divider"
+  kind: MANUFACTURABLE
+  ports { name: "outp" direction: OUTPUT role: SIGNAL edge: TOP }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: [ "mid", "outp", "vss" ]
+
+    devices {
+      name: "R1"
+      pdk_resistor {
+        a: "outp"
+        b: "mid"
+        body: "vss"
+        cell: "res"
+        device_class: "poly"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+
+    devices {
+      name: "R2"
+      pdk_resistor {
+        a: "mid"
+        b: "vss"
+        body: "vss"
+        cell: "res"
+        device_class: "poly"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+  }
+}

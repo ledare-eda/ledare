@@ -5,6 +5,7 @@ place_rows.rs), which runs no Python:
 
     stick_layout declarations COMMON --stick-declarations=<program>
         --output=<declarations.binpb> --statements=<statements.binpb>
+        [--subcell-depth=<the block's subcell_depth, 1 by default>]
     stick_layout expand COMMON --stick-expand=<program> --rows=<rows.binpb>
         --output=<expanded.binpb> --text=<expanded.txt>
     stick_layout draw COMMON --declarations=... --statements=...
@@ -108,6 +109,9 @@ def _parser() -> argparse.ArgumentParser:
     # A child's cells, "<target>|<path>", for each child of a parent: what
     # `draw` of a diagram's rows of cells places.
     parser.add_argument("--child-cells", action="append", default=[])
+    # The block's `subcell_depth`, which the front end reads: the levels of
+    # subcells that its diagram may nest, 1 where a subcell calls none.
+    parser.add_argument("--subcell-depth", type=int, default=1)
     return parser
 
 
@@ -263,6 +267,7 @@ def run(args: argparse.Namespace) -> None:
             variant,
             Path(output),
             Path(statements),
+            args.subcell_depth,
         )
     elif args.step == "expand":
         program, rows, output, text = _required(

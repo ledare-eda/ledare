@@ -1,0 +1,3 @@
+# proto-file: ledare/circuit/net_images.proto
+# proto-message: ledare.NetImages
+# The images of the nets of a check fixtures' block that has no pairs: none.

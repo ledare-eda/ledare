@@ -5,17 +5,18 @@
 
 
 def load():
-    """The load, which pins outn and outp."""
+    """The load, which pins outn, outp and vdd, the nets that cross its cut."""
     return layout(
         frames = [
             frame(
                 columns = [
-                    left_end(row_m),
+                    left_end(top, row_m),
                     outn_col := column("outn", to = "top", pin = "top"),
                     outp_col := column("outp", to = "top", pin = "top"),
-                    right_end(row_m),
+                    right_end(top, row_m),
                 ],
                 rows = [
+                    top := rail("vdd", contacts(row_m, "vdd"), pin = True),
                     row_m := row("M3 | M4", sd = "down"),
                     t := track(
                         wire("outn", [contacts(row_m, "outn"), outn_col]),

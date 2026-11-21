@@ -300,6 +300,7 @@ fn scope(document: &Document, subcell: Option<&str>) -> Result<Document, Vec<Dia
         formulas,
         subcells: Vec::new(),
         layout: found.layout.clone(),
+        globals: found.globals.clone(),
     })
 }
 
@@ -718,7 +719,8 @@ fn carried(
 }
 
 /// A merge's checks in a variant (see [`edit`]), on `document`'s scope
-/// `subcell`, or its own layout, built there.
+/// `subcell`, or its own layout, built there: none of a subcell whose call
+/// a `when` drops in the variant, which isn't drawn there.
 fn judge_merge(
     whole: &Document,
     subcell: Option<&str>,
@@ -734,6 +736,14 @@ fn judge_merge(
     let index = subcell
         .map(|name| read::name(name).unwrap_or_else(|| name.to_string()))
         .and_then(|name| whole.subcells.iter().position(|s| s.name.value == name));
+    // A subcell whose call a `when` drops in the variant isn't drawn there,
+    // so nothing of it is judged there, as nothing of it is checked there.
+    if let Some(index) = index
+        && !crate::parts::active(whole, switches.block())
+            .contains(&whole.subcells[index].name.value)
+    {
+        return Vec::new();
+    }
     let (Ok(document), scoped) = (
         scope(whole, subcell),
         match index {
@@ -885,9 +895,15 @@ pub fn bound_names(document: &Document) -> BTreeSet<String> {
         .collect()
 }
 
-/// Every labelled definition of `document`: its label, its kind and its
-/// range.
+/// Every labelled definition of `document`'s own layout: its label, its
+/// kind and its range.
 fn definitions(document: &Document) -> Vec<(String, Kind, Span)> {
+    definitions_in(&document.layout)
+}
+
+/// Every labelled definition of `layout`, one scope's: its label, its kind
+/// and its range.
+pub(crate) fn definitions_in(layout: &Layout) -> Vec<(String, Kind, Span)> {
     fn add(
         found: &mut Vec<(String, Kind, Span)>,
         l: &Option<Spanned<String>>,
@@ -936,7 +952,7 @@ fn definitions(document: &Document) -> Vec<(String, Kind, Span)> {
         }
     }
     let mut found = Vec::new();
-    for frame in &document.layout.frames {
+    for frame in &layout.frames {
         add(&mut found, &frame.label, Kind::Frame, frame.range);
         for entry in &frame.thing.columns {
             if let ColumnsEntry::Column(column) = entry {
@@ -968,7 +984,7 @@ fn definitions(document: &Document) -> Vec<(String, Kind, Span)> {
         }
         straps(&mut found, &frame.thing.straps);
     }
-    straps(&mut found, &document.layout.straps);
+    straps(&mut found, &layout.straps);
     found
 }
 

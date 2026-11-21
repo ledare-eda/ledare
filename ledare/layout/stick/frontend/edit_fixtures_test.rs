@@ -11,7 +11,9 @@
 //! Each case is an argument `diagram:parameters:edit;edit;...`, each edit in
 //! the words that `stick_edit` takes; `diagram:parameters:--subcell=DEF
 //! edit;...` makes them in the subcell `DEF`'s scope, as `stick_edit`'s
-//! `--subcell` does.
+//! `--subcell` does. A fixture of another block names it after its
+//! parameters, `diagram:parameters:circuit:images:edit;...`, as a fixture
+//! with subcells does, which draws a block of its own whole.
 //!
 //! `bazel run //ledare/layout/stick/frontend:edit_fixtures_test -- --update`
 //! writes the golden file into the source tree.
@@ -133,10 +135,20 @@ fn main() -> ExitCode {
             && let Some((flag, value)) = arg.split_once('=')
         {
             flags.insert(flag.to_string(), value.to_string());
+        } else if let [diagram, parameters, circuit, images, edits] =
+            arg.split(':').collect::<Vec<_>>()[..]
+        {
+            cases.push((
+                diagram.to_string(),
+                parameters.to_string(),
+                Some((circuit.to_string(), images.to_string())),
+                edits.to_string(),
+            ));
         } else if let [diagram, parameters, edits] = arg.splitn(3, ':').collect::<Vec<_>>()[..] {
             cases.push((
                 diagram.to_string(),
                 parameters.to_string(),
+                None,
                 edits.to_string(),
             ));
         } else {
@@ -165,14 +177,14 @@ fn main() -> ExitCode {
     let pdk_pool =
         Arc::new(DescriptorPool::decode(&bytes("--pdk-descriptors")).expect("a descriptor set"));
     let layers = PdkLayers::decode(&pdk_pool, &bytes("--pdk")).expect("the fixtures' PDK");
-    let facts = Facts::decode(&bytes("--circuit"), &bytes("--images"), layers)
+    let facts = Facts::decode(&bytes("--circuit"), &bytes("--images"), layers.clone())
         .expect("the fixtures' block");
     let pdks: Vec<Pdk> = PDKS.iter().map(|pdk| Pdk::new(*pdk)).collect();
     let schema = Schema::new(&pool, PARAMETERS, &pdks).expect("the fixtures' schema");
     let mut actual = String::from(
         "# What each case of edit_fixtures/ edits to, as edit_fixtures_test writes it.\n",
     );
-    for (fixture, parameters, written) in &cases {
+    for (fixture, parameters, block, written) in &cases {
         let name = Path::new(fixture)
             .file_name()
             .and_then(|name| name.to_str())
@@ -204,11 +216,16 @@ fn main() -> ExitCode {
         let mut parameters =
             DynamicMessage::new_by_name(pool.clone(), PARAMETERS).expect("the parameters message");
         parameters.merge(&bytes).expect("the fixture's parameters");
+        let other = block.as_ref().map(|(circuit, images)| {
+            let read = |path: &str| std::fs::read(runfile(&runfiles, path)).expect(path);
+            Facts::decode(&read(circuit), &read(images), layers.clone()).expect("a fixture's block")
+        });
+        let facts = other.as_ref().unwrap_or(&facts);
         let _ = write!(
             actual,
             "\n== {name}: {}\n{}",
             shown.join("; "),
-            outcome(name, &text, subcell, &edits, &schema, &parameters, &facts)
+            outcome(name, &text, subcell, &edits, &schema, &parameters, facts)
         );
     }
     let golden = &flags["--golden"];

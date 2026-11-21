@@ -230,6 +230,7 @@ descriptor_set(
         ("circuit", "ledare.Package", "ledare/circuit/circuit.proto"),
         ("net_images", "ledare.NetImages", "ledare/circuit/net_images.proto"),
         ("library", "ledare.Library", "ledare/layout/cell.proto"),
+        ("ota_circuit", "ledare.Package", "ledare/circuit/circuit.proto"),
     ]
 ]
 
@@ -357,13 +358,17 @@ rust_binary(
     deps = [
         ":stick_expansion",
         "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/rows:placement_rust_proto",
         "//ledare/layout/stick/frontend:stick_frontend",
         "@crates//:buffa",
     ],
 )
 
-# stick_declarations on a diagram with a subcell, which it refuses at the
-# subcell's `def`: subcells aren't drawn yet (stick_declarations_test.rs).
+# stick_declarations on diagrams with subcells: refused at each `def`
+# without a directory for them, as today's build gives none; with one, each
+# subcell's outputs and the block's from their derived sources, an edit of
+# one subcell or of the notes leaving the others' bytes alone
+# (stick_declarations_test.rs).
 rust_test(
     name = "stick_declarations_test",
     size = "small",
@@ -372,14 +377,19 @@ rust_test(
         "--stick_declarations=$(rlocationpath :stick_declarations)",
         "--descriptors=$(rlocationpath :expansion_test_descriptors)",
         "--parameters=$(rlocationpath fixtures/contacts.binpb)",
+        "--ota_circuit=$(rlocationpath fixtures/ota_circuit.binpb)",
     ] + _BLOCK_ARGS,
     data = [
         "fixtures/contacts.binpb",
+        "fixtures/ota_circuit.binpb",
         ":expansion_test_descriptors",
         ":stick_declarations",
     ] + _BLOCK,
     use_libtest_harness = False,
-    deps = ["@rules_rust//rust/runfiles"],
+    deps = [
+        "//ledare/layout/stick/frontend:stick_frontend",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 # Expands a diagram in one variant of its block on its placed rows, a
@@ -414,6 +424,7 @@ rust_test(
         "--on_m1_parameters=$(rlocationpath fixtures/on_m1.binpb)",
         "--cuts=$(rlocationpath fixtures/cuts.stk)",
         "--cuts_parameters=$(rlocationpath fixtures/cuts.binpb)",
+        "--ota_circuit=$(rlocationpath fixtures/ota_circuit.binpb)",
     ] + _BLOCK_ARGS,
     data = [
         "fixtures/contacts.binpb",
@@ -422,6 +433,7 @@ rust_test(
         "fixtures/cuts.stk",
         "fixtures/on_m1.binpb",
         "fixtures/on_m1.stk",
+        "fixtures/ota_circuit.binpb",
         ":expansion_test_descriptors",
         ":stick_expand",
     ] + _BLOCK,

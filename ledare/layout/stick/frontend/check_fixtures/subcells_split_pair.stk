@@ -1,0 +1,49 @@
+"""
+    A subcell that draws M1, whose pair, M2, the block's own layout draws: the pair is split between
+    two diagrams. The subcell's waiver of the matched group of M1 and M2 is refused too: a group
+    that two diagrams draw is the block's to waive.
+"""
+
+
+def half():
+    """M1, the pair's one half."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(row_m, bottom),
+                    outn_col := column("outn", to = "top", pin = "top"),
+                    inp_col := column("inp", to = "bottom", pin = "bottom"),
+                    tail_col := column("tail", to = "bottom", pin = "bottom"),
+                    right_end(row_m, bottom),
+                ],
+                rows = [
+                    t_outn := track(wire("outn", [contacts(row_m, "outn"), outn_col])),
+                    row_m := row("M1", sd = "up"),
+                    t_inp := track(wire("inp", [gate(row_m, "inp"), inp_col])),
+                    t_tail := track(wire("tail", [contacts(row_m, "tail"), tail_col])),
+                    bottom := rail("vss", pin = True),
+                ],
+            ),
+        ],
+        statements = [
+            allow_unrelated_conductors(["M1", "M2"], why = "a group that the block draws too"),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(halves, other, tail),
+                right_end(halves, other, tail),
+            ],
+            rows = [
+                halves := cells(half()),
+                other := row("M2", sd = "up"),
+                tail := row("M0", sd = "up"),
+            ],
+        ),
+    ],
+)

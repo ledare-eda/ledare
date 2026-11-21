@@ -198,6 +198,15 @@ cells_statements_refused.stk:43:9: `arrays` is excluded from the fill twice: nam
         exclude_fill(arrays, arrays, why = "the arrays keep the fill out"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== cells_subcell_named_instance.stk
+passes on: 
+cells_subcell_named_instance.stk:7:5: the subcell `X1` is named after an instance of a block in the block's circuit, `X1`: the row that calls it places it as an instance of its name, which the placement, the drawing and the flatten would take for the circuit's, so name the subcell otherwise (in gf180mcuD, sky130A)
+def X1():
+    ^^
+
+== cells_subcell_pass_internal.stk
+passes on: gf180mcuD, sky130A
+
 == cells_subcell_pass_through.stk
 passes on: gf180mcuD, sky130A
 
@@ -1287,8 +1296,50 @@ subcells_contacts_refused.stk:48:52: `loads` has no contact of "bias" (in gf180m
                 t_load_bias := track(wire("bias", [contacts(loads, "bias"), bias_col])),
                                                    ^^^^^^^^^^^^^^^^^^^^^^^
 
+== subcells_drawn_never.stk
+passes on: 
+subcells_drawn_never.stk:29:1: "M2" is drawn by no diagram: a diagram with subcells draws each device and places each instance of its block's circuit exactly once, in the block's own layout or in a subcell that it calls (in gf180mcuD, sky130A)
+layout(
+^^^^^^^
+
+== subcells_drawn_twice.stk
+passes on: 
+subcells_drawn_twice.stk:17:21: "M0" is drawn by the block's own layout too: the block's layout and its subcells draw each device and place each instance once between them, and the subcell `tail_source` draws it here (in gf180mcuD, sky130A)
+                    row_t := row("M0", sd = "up"),
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_inactive.stk
+passes on: gf180mcuD, sky130A
+
+== subcells_metal_crossing.stk
+passes on: gf180mcuD, sky130A
+
 == subcells_mirror_x.stk
 passes on: gf180mcuD, sky130A
+
+== subcells_pair_no_axis.stk
+passes on: 
+subcells_pair_no_axis.stk:7:5: the subcell `pair` draws the pair "M1" and "M2", but has no axis: a subcell that draws a pair has a real one, at its x = 0, in its one frame, through a row whose pattern has a `|`, as the rows check its pairs about it (in gf180mcuD, sky130A)
+def pair():
+    ^^^^
+
+== subcells_pin_internal.stk
+passes on: gf180mcuD, sky130A
+
+== subcells_pin_not_crossing.stk
+passes on: 
+subcells_pin_not_crossing.stk:15:21: this pin is of "mid", which crosses no cut of the subcell `divider`: nothing on the other side joins "mid", no device that it doesn't own, no metal of the rest of the block's drawing and no port of the block, so no parent would join the pin (in gf180mcuD, sky130A)
+                    mid_col := column("mid", to = "top", pin = "top"),
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_pin_not_crossing.stk:23:21: this pin is of "mid", which crosses no cut of the subcell `divider`: nothing on the other side joins "mid", no device that it doesn't own, no metal of the rest of the block's drawing and no port of the block, so no parent would join the pin (in gf180mcuD, sky130A)
+                    strap("mid", contacts(chain, "mid"), mid_col, pin = True),
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_pins_at.stk
+passes on: 
+subcells_pins_at.stk:24:13: `pins_at` in the subcell `tail_source`: a subcell's pins are its placer's to join, at no edge of the block's, and the block's own layout places the block's pins (in gf180mcuD, sky130A)
+            pins_at(p().pins),
+            ^^^^^^^^^^^^^^^^^
 
 == subcells_refused.stk
 passes on: 
@@ -1302,8 +1353,35 @@ subcells_refused.stk:25:71: "M0" isn't the subcell that this row of cells places
                 loads := cells(load(), mirrored = ["other"], turned = ["load", "M0"]),
                                                                       ^^^^^^^^^^^^^^
 
+== subcells_shadowed.stk
+passes on: 
+subcells_shadowed.stk:12:5: `w` is the subcell `tail_source`'s own, and a top-level formula that its top-level formulas read: printed apart, as its derived source, the subcell would bind `w` twice, so rename its own (in gf180mcuD, sky130A)
+    w = 3
+    ^
+
+== subcells_split_pair.stk
+passes on: 
+subcells_split_pair.stk:22:21: the pair "M1" and "M2" is split between the block's own layout and the subcell `half`: a pair stands in one diagram, about its axis, as no statement holds a point of one solve against one of another (in gf180mcuD, sky130A)
+                    row_m := row("M1", sd = "up"),
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_split_pair.stk:30:13: `allow_unrelated_conductors` in the subcell `half` waives a matched group whose "M2" the block's own layout draws: a group that several diagrams draw is waived by the block's own layout alone, as matching measures it on the block's cell, and a subcell's waiver covers its own drawing (in gf180mcuD, sky130A)
+            allow_unrelated_conductors(["M1", "M2"], why = "a group that the block draws too"),
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == subcells_switches.stk
 passes on: gf180mcuD, sky130A
+
+== subcells_turned.stk
+passes on: 
+subcells_turned.stk:34:17: the subcell `tail_source` is turned 90: a subcell is turned 180, or not at all, as its quarter turns aren't built yet (in gf180mcuD, sky130A)
+                sources := cells(tail_source(), turned = {"tail_source": 90}),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_unpinned.stk
+passes on: 
+subcells_unpinned.stk:7:5: "bias" crosses the cut of the subcell `tail_source`, as it is a port of the block: the subcell pins it, or passes it through (`pass_through`), and it does neither (in gf180mcuD, sky130A)
+def tail_source():
+    ^^^^^^^^^^^
 
 == substrate_tie.stk
 passes on: gf180mcuD, sky130A

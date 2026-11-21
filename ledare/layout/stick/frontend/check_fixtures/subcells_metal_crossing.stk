@@ -1,0 +1,56 @@
+"""
+    A subcell whose own devices alone join tail, its pair and their tail M0: the block's tap rail of
+    tail carries it too, so tail crosses the cut, and the subcell pins it for the block to join.
+"""
+
+
+def core():
+    """The pair over M0, which pins what crosses its cut."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(row_m, row_t, bottom),
+                    inp_col := column("inp", to = "bottom", pin = "bottom"),
+                    outn_col := column("outn", to = "top", pin = "top"),
+                    tail_col := column("tail", to = "bottom", pin = "bottom"),
+                    bias_col := column("bias", to = "bottom", pin = "bottom"),
+                    outp_col := column("outp", to = "top", pin = "top"),
+                    inn_col := column("inn", to = "bottom", pin = "bottom"),
+                    right_end(row_m, row_t, bottom),
+                ],
+                rows = [
+                    t_outn := track(wire("outn", [contacts(row_m, "outn"), outn_col])),
+                    t_outp := track(wire("outp", [contacts(row_m, "outp"), outp_col])),
+                    row_m := row("M1 | M2", sd = "up"),
+                    t_inp := track(wire("inp", inp_col, gate(left(row_m), "inp"))),
+                    t_inn := track(wire("inn", gate(right(row_m), "inn"), inn_col)),
+                    t_tail := track(
+                        wire("tail", [contacts(row_m, "tail"), contacts(row_t, "tail"), tail_col]),
+                    ),
+                    row_t := row("M0", sd = "up"),
+                    t_bias := track(wire("bias", [gate(row_t, "bias"), bias_col])),
+                    bottom := rail("vss", contacts(row_t, "vss"), pin = True),
+                ],
+            ),
+        ],
+        statements = [
+            above(t_outp, t_inn),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(cores, taps),
+                right_end(cores, taps),
+            ],
+            rows = [
+                cores := cells(core()),
+                taps := rail("tail"),
+            ],
+        ),
+    ],
+)

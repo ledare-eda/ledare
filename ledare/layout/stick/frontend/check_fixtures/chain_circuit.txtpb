@@ -1,0 +1,33 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+# The block of the check fixtures of rows of cells with subcells that place
+# cells_circuit.txtpb's chain of inverters, X1 and X2, joined by mid.
+top: "chain"
+modules {
+  name: "chain"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: INPUT role: SIGNAL edge: BOTTOM }
+  ports { name: "y" direction: OUTPUT role: SIGNAL edge: BOTTOM }
+  ports { name: "vdd" direction: INOUT role: SUPPLY }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: [ "a", "mid", "vdd", "vss", "y" ]
+    instances {
+      name: "X1"
+      module: "inverter"
+      connections { port: "a" net: "a" }
+      connections { port: "vdd" net: "vdd" }
+      connections { port: "vss" net: "vss" }
+      connections { port: "y" net: "mid" }
+    }
+
+    instances {
+      name: "X2"
+      module: "inverter"
+      connections { port: "a" net: "mid" }
+      connections { port: "vdd" net: "vdd" }
+      connections { port: "vss" net: "vss" }
+      connections { port: "y" net: "y" }
+    }
+  }
+}

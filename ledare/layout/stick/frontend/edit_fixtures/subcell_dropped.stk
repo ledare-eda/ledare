@@ -1,0 +1,45 @@
+"""
+    A subcell whose call a `when` drops in the fixtures' variant, where the block's own layout draws
+    its loads in its place: a merge of its tracks is judged in no variant, as it is drawn in none.
+"""
+
+apart = p().count > 99
+
+
+def spare():
+    """Its two tracks' wires run 1 to 3 and 2 to 4, which, merged, would pass each other."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(row_m),
+                    a := column("vss"),
+                    b := column("vss"),
+                    c := column("vss"),
+                    d := column("vss"),
+                    right_end(row_m),
+                ],
+                rows = [
+                    row_m := row("M3 | M4", sd = "down"),
+                    t1 := track(wire("vss", a, c)),
+                    t2 := track(wire("vss", b, d)),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(spares, own),
+                right_end(spares, own),
+            ],
+            rows = [
+                spares := cells(spare(), when = apart),
+                own := row("M3 | M4", sd = "down", when = not apart),
+            ],
+        ),
+    ],
+)

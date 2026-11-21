@@ -1,0 +1,42 @@
+"""
+    A subcell that passes X1's pins through, mid among them, a net inside the block that X2, which
+    it doesn't own, joins: mid crosses its cut, so it is one of its pins, which the block's `t_mid`
+    joins to X2's.
+"""
+
+
+def first():
+    """X1, whose pins `pass_through` passes as the subcell's."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(one),
+                    right_end(one),
+                ],
+                rows = [
+                    one := cells("X1"),
+                ],
+            ),
+        ],
+        statements = [
+            pass_through(one),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(f, second),
+                right_end(f, second),
+            ],
+            rows = [
+                f := cells(first()),
+                t_mid := track(wire("mid", [contacts(f, "mid"), contacts(second, "mid")])),
+                second := cells("X2"),
+            ],
+        ),
+    ],
+)

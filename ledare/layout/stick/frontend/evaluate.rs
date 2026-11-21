@@ -108,7 +108,8 @@ fn scoped_switches<'a>(document: &'a Document, evaluator: &mut Evaluator<'a>) ->
 
 /// Every formula's value in the variant of `parameters` on `pdk`: each named
 /// formula's of the file's top, and each formula's of the entries that exist
-/// there, the block's own layout's and each subcell's, in its own scope. Or every
+/// there, the block's own layout's and each subcell's that it calls there, in
+/// its own scope. Or every
 /// formula that fails in it, each a diagnostic at its place: a `require`
 /// that doesn't hold, with its `why` and the values of the parameters that
 /// it reads; `//` or `%` by zero; a result beyond 64-bit integers; a length
@@ -139,10 +140,17 @@ pub fn evaluate(
         switches: &block,
     }
     .layout(&document.layout);
-    // Each subcell in one entry of its own scope, whose formulas shadow the
-    // file's: its switches, its formulas and its layout's, so that each of
-    // its formulas is evaluated, and fails, once.
+    // Each subcell that the block's layout calls in the variant, in one
+    // entry of its own scope, whose formulas shadow the file's: its
+    // switches, its formulas and its layout's, so that each of its formulas
+    // is evaluated, and fails, once. A subcell whose call a `when` drops
+    // isn't drawn in the variant, so nothing of it is evaluated there, its
+    // `require`s among it (stick_format.md, "Subcells").
+    let active = crate::parts::active(document, &block);
     for subcell in &document.subcells {
+        if !active.contains(&subcell.name.value) {
+            continue;
+        }
         evaluator.enter(&subcell.formulas);
         let switches = formulas::Switches::evaluate(&mut evaluator, names(&subcell.layout));
         for binding in &subcell.formulas {

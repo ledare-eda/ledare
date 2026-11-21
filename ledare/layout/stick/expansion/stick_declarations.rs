@@ -6,14 +6,36 @@
 //! (rows/declarations.proto), and beside them the statements that the rows
 //! draw by, which the caller states before it places them, a binary
 //! `ledare.Statements` (statements.proto;
-//! `stick_expansion::statements::rows_statements`). Where the diagram fails in the variant, or
-//! the rows' crate refuses its declarations, prints each diagnostic at its
-//! place and exits 1, writing nothing; exits 2 where its inputs don't read.
+//! `stick_expansion::statements::rows_statements`). Where the diagram fails
+//! in the variant, or the rows' crate refuses its declarations, prints each
+//! diagnostic at its place and exits 1, writing nothing; exits 2 where its
+//! inputs don't read.
 //!
 //! A diagram with subcells, `def name():` (stick_format.md, "Subcells"), is
-//! refused at each `def`: subcells aren't drawn yet, so their build stops
-//! here, at its first action. `stick_check` and the other tools read and
-//! check such a diagram whole.
+//! checked whole, its call tree among it, at the file's places. Then, with
+//! `--subcells=<dir>` and `--source=<file>`, it writes what the build's
+//! chain of each subcell and of the block reads (decisions/routing.md, "A
+//! subcell's part is a cut of its block's circuit, ..."), each scope from
+//! its derived source, the scope printed apart (`stick_frontend::derived`),
+//! read again and resolved there, so that its bytes are the scope's alone:
+//! a line inserted elsewhere in the file, or a note's edit, changes none.
+//! For each subcell that the block's layout calls in the variant, in
+//! `<dir>/level_1/<def>/`:
+//!
+//! - `source.stk`, its derived source;
+//! - `declarations.binpb` and `rows_statements.binpb`, its rows'
+//!   declarations and statements, whose sources name the subcell and a
+//!   line of its derived source, "compensation:4";
+//! - `part.binpb`, its part, a binary `ledare.stick.Part`
+//!   (frontend/part.proto);
+//! - an empty `call.<callee>` for each subcell that it calls, none at a
+//!   depth of 1, which the build reads its inputs by.
+//!
+//! A level that no subcell reaches has no directory. The block's own
+//! declarations and statements, `--output` and `--statements`, are then its
+//! derived source's, written to `--source`, whose name its sources give.
+//! Without `--subcells`, a diagram with subcells is refused at each `def`:
+//! the build doesn't draw subcells yet, and gives none.
 //!
 //! Usage:
 //!
@@ -23,20 +45,25 @@
 //!     --pdk-descriptors=<pdk.proto's descriptor set>
 //!     --variant=<name>:<pdk>:<parameters.binpb>:<circuit.binpb>:<images.binpb>:<pdk.binpb>
 //!     --output=<declarations.binpb> --statements=<statements.binpb>
+//!     [--subcell-depth=1] [--subcells=<directory> --source=<derived source>]
 //! ```
 //!
 //! The variant's files are what its block's targets write, as
-//! `stick_check` reads them.
+//! `stick_check` reads them. `--subcell-depth` is the block's
+//! `subcell_depth`, 1 where it is left out, as a subcell inside a subcell
+//! isn't built yet.
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
 use buffa::Message;
+use placement_rust_proto::ledare::rows::Declarations;
 use statements_rust_proto::ledare::Statements;
 use stick_frontend::{
-    DescriptorPool, Diagnostic, Document, DynamicMessage, Facts, Pdk, PdkLayers, Schema, evaluate,
-    read, resolve, switches,
+    DescriptorPool, Diagnostic, Document, DynamicMessage, Facts, Part, Pdk, PdkLayers, Schema,
+    Scope, Variant, derived, evaluate, read, read_resolved, resolve, switches,
 };
 
 struct Args {
@@ -48,6 +75,8 @@ struct Args {
     variant: [String; 6],
     output: String,
     statements: String,
+    subcells: Option<PathBuf>,
+    source: Option<PathBuf>,
 }
 
 fn args() -> Result<Args, String> {
@@ -57,6 +86,20 @@ fn args() -> Result<Args, String> {
             return Err(format!("{arg}: not --flag=value"));
         };
         flags.insert(flag.to_string(), value.to_string());
+    }
+    match flags.remove("--subcell-depth").as_deref() {
+        None | Some("1") => {}
+        Some(depth) => {
+            return Err(format!(
+                "--subcell-depth={depth}: a subcell inside a subcell isn't built yet, so a \
+                 block's `subcell_depth` is 1"
+            ));
+        }
+    }
+    let subcells = flags.remove("--subcells").map(PathBuf::from);
+    let source = flags.remove("--source").map(PathBuf::from);
+    if subcells.is_some() != source.is_some() {
+        return Err("--subcells and --source are given together".to_string());
     }
     let mut take = |flag: &str| {
         flags
@@ -79,11 +122,17 @@ fn args() -> Result<Args, String> {
         variant,
         output: take("--output")?,
         statements: take("--statements")?,
+        subcells,
+        source,
     })
 }
 
 fn read_file(path: &str) -> Result<Vec<u8>, String> {
     std::fs::read(path).map_err(|e| format!("{path}: {e}"))
+}
+
+fn write_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    std::fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 fn main() -> ExitCode {
@@ -96,6 +145,24 @@ fn main() -> ExitCode {
         }
     }
 }
+
+/// A scope's declarations and statements, and the derived source that they
+/// are of, where they are of one.
+struct Declared {
+    declarations: Declarations,
+    statements: Statements,
+    source: Option<String>,
+}
+
+/// What a subcell's chain reads: its part, and its declarations,
+/// statements and derived source.
+struct Subcell {
+    part: Part,
+    declared: Declared,
+}
+
+/// A diagnostic, with the name and the text that it is at.
+type At = (Diagnostic, String, String);
 
 fn run() -> Result<bool, String> {
     let args = args()?;
@@ -128,40 +195,173 @@ fn run() -> Result<bool, String> {
     let facts = Facts::decode(&read_file(circuit)?, &read_file(images)?, layers)
         .map_err(|e| format!("{circuit}: {e}"))?;
     let label = format!("{variant} on {pdk}");
-    let found = read(&text, &schema).and_then(|document| {
-        if !document.subcells.is_empty() {
-            return Err(not_drawn(&document));
-        }
-        let pdk = Pdk::new(pdk);
-        let evaluated = evaluate(&document, &values, pdk.clone())?;
-        let switches = switches(&document, &values, pdk);
-        let resolved = resolve(&document, &switches, &evaluated, &facts)?;
-        let declarations = stick_expansion::declarations(&resolved, name, &text)?;
-        let statements = Statements {
-            statements: stick_expansion::statements::rows_statements(&resolved),
-            ..Default::default()
-        };
-        Ok((declarations, statements))
+    let given = Given {
+        schema: &schema,
+        values: &values,
+        pdk: Pdk::new(pdk),
+        facts: &facts,
+    };
+    let source_name = args.source.as_ref().map(|path| {
+        path.file_name()
+            .map_or(path.display().to_string(), |n| n.to_string_lossy().into())
     });
-    match found {
-        Ok((declarations, statements)) => {
-            std::fs::write(&args.output, declarations.encode_to_vec())
-                .map_err(|e| format!("{}: {e}", args.output))?;
-            std::fs::write(&args.statements, statements.encode_to_vec())
-                .map_err(|e| format!("{}: {e}", args.statements))?;
+    match given.found(name, &text, args.subcells.is_some(), source_name.as_deref()) {
+        Ok((declared, subcells)) => {
+            write_file(
+                Path::new(&args.output),
+                &declared.declarations.encode_to_vec(),
+            )?;
+            write_file(
+                Path::new(&args.statements),
+                &declared.statements.encode_to_vec(),
+            )?;
+            if let (Some(path), Some(text)) = (&args.source, &declared.source) {
+                write_file(path, text.as_bytes())?;
+            }
+            if let Some(directory) = &args.subcells {
+                write_subcells(directory, &subcells)?;
+            }
             Ok(true)
         }
         Err(diagnostics) => {
-            for diagnostic in diagnostics {
+            for (diagnostic, name, text) in diagnostics {
                 let diagnostic: Diagnostic = diagnostic.in_variant(&label);
-                print!("{}", diagnostic.render(name, &text));
+                print!("{}", diagnostic.render(&name, &text));
             }
             Ok(false)
         }
     }
 }
 
-/// Why a diagram with subcells isn't drawn: a diagnostic at each `def`.
+/// What every scope of the diagram is read and resolved in: its schema,
+/// the variant's parameters and PDK, and the block's facts there.
+struct Given<'a> {
+    schema: &'a Schema,
+    values: &'a DynamicMessage,
+    pdk: Pdk,
+    facts: &'a Facts,
+}
+
+impl Given<'_> {
+    /// The diagram `text`, the file `name`, in the variant: the block's
+    /// declarations and statements, of the file itself where `source` is
+    /// `None`, else of its own layout's derived source, named `source`, and
+    /// each subcell's that the block's layout calls; where `subcells`, the
+    /// build's directory of them, isn't given, a diagram with subcells is
+    /// refused. Or each diagnostic of why it fails, at its place.
+    fn found(
+        &self,
+        name: &str,
+        text: &str,
+        subcells: bool,
+        source: Option<&str>,
+    ) -> Result<(Declared, Vec<Subcell>), Vec<At>> {
+        let at_file = |diagnostics: Vec<Diagnostic>| at(diagnostics, name, text);
+        let document = read(text, self.schema).map_err(at_file)?;
+        if !document.subcells.is_empty() && !subcells {
+            return Err(at_file(not_drawn(&document)));
+        }
+        let evaluated = evaluate(&document, self.values, self.pdk.clone()).map_err(at_file)?;
+        let switches = switches(&document, self.values, self.pdk.clone());
+        let resolved = resolve(&document, &switches, &evaluated, self.facts).map_err(at_file)?;
+        let Some(source) = source else {
+            // Today's build: the block's declarations of the file itself.
+            let declared = declared(&resolved, name, text, None).map_err(at_file)?;
+            return Ok((declared, Vec::new()));
+        };
+        let mut found = Vec::new();
+        for subcell in &resolved.subcells {
+            let text = derived(&document, Some(&subcell.name)).expect("a subcell of the file");
+            let declared =
+                self.derived_declared(&text, &subcell.name, Scope::Subcell(&subcell.part))?;
+            found.push(Subcell {
+                part: subcell.part.clone(),
+                declared,
+            });
+        }
+        let parts: Vec<Part> = resolved.subcells.iter().map(|s| s.part.clone()).collect();
+        let text = derived(&document, None).expect("the block's own layout");
+        let declared = self.derived_declared(&text, source, Scope::Block(&parts))?;
+        Ok((declared, found))
+    }
+
+    /// The declarations and statements of the derived source `text` of the
+    /// scope `scope`, named `name`, read again and resolved in the variant;
+    /// or why it fails, at its places in `text`.
+    fn derived_declared(&self, text: &str, name: &str, scope: Scope) -> Result<Declared, Vec<At>> {
+        let at_text = |diagnostics: Vec<Diagnostic>| at(diagnostics, name, text);
+        let variant = read_resolved(
+            text,
+            self.schema,
+            self.values,
+            self.pdk.clone(),
+            self.facts,
+            Some(scope),
+        )
+        .map_err(at_text)?;
+        declared(&variant, name, text, Some(text.to_string())).map_err(at_text)
+    }
+}
+
+/// `diagnostics`, each at `name`'s text `text`.
+fn at(diagnostics: Vec<Diagnostic>, name: &str, text: &str) -> Vec<At> {
+    diagnostics
+        .into_iter()
+        .map(|d| (d, name.to_string(), text.to_string()))
+        .collect()
+}
+
+/// The declarations and statements of `variant`, a scope resolved from
+/// `text`, named `name` in their sources, of the derived source `source`
+/// where it is one; or what the rows' crate refuses of them.
+fn declared(
+    variant: &Variant,
+    name: &str,
+    text: &str,
+    source: Option<String>,
+) -> Result<Declared, Vec<Diagnostic>> {
+    Ok(Declared {
+        declarations: stick_expansion::declarations(variant, name, text)?,
+        statements: Statements {
+            statements: stick_expansion::statements::rows_statements(variant),
+            ..Default::default()
+        },
+        source,
+    })
+}
+
+/// Writes each subcell's directory under `directory`'s `level_1`, which a
+/// variant whose layout calls no subcell has none of.
+fn write_subcells(directory: &Path, subcells: &[Subcell]) -> Result<(), String> {
+    std::fs::create_dir_all(directory).map_err(|e| format!("{}: {e}", directory.display()))?;
+    for subcell in subcells {
+        let at = directory.join("level_1").join(&subcell.part.name);
+        std::fs::create_dir_all(&at).map_err(|e| format!("{}: {e}", at.display()))?;
+        let declared = &subcell.declared;
+        if let Some(text) = &declared.source {
+            write_file(&at.join("source.stk"), text.as_bytes())?;
+        }
+        write_file(
+            &at.join("declarations.binpb"),
+            &declared.declarations.encode_to_vec(),
+        )?;
+        write_file(
+            &at.join("rows_statements.binpb"),
+            &declared.statements.encode_to_vec(),
+        )?;
+        write_file(
+            &at.join("part.binpb"),
+            &subcell.part.message().encode_to_vec(),
+        )?;
+        for callee in &subcell.part.subcells {
+            write_file(&at.join(format!("call.{callee}")), b"")?;
+        }
+    }
+    Ok(())
+}
+
+/// Why a diagram with subcells isn't drawn by today's build, which gives no
+/// directory for them: a diagnostic at each `def`.
 fn not_drawn(document: &Document) -> Vec<Diagnostic> {
     document
         .subcells

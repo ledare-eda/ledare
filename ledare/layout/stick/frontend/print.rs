@@ -74,6 +74,41 @@ pub fn print(document: &Document) -> String {
     text
 }
 
+/// The derived source of `document`'s scope `subcell`, or of its own layout
+/// where `None`: the scope printed alone as a whole diagram, without notes
+/// and without subcells, the top-level formulas that it reads first,
+/// transitively and in the order of the file (its `globals`), then its own
+/// formulas, then its layout, which keeps its calls of the subcells that
+/// it places (stick_format.md, "Subcells"). Its text depends on the scope
+/// and those formulas alone, so an edit elsewhere in the file, a note's
+/// among them, leaves it as it is. A subcell's own name that is one of its
+/// globals would print as one name twice, which the front end refuses
+/// (`parts::check_tree`). `None` where `document` has no such subcell.
+pub fn derived(document: &Document, subcell: Option<&str>) -> Option<String> {
+    let (globals, own, layout) = match subcell {
+        Some(name) => {
+            let found = document.subcell(name)?;
+            (&found.globals, &found.formulas[..], &found.layout)
+        }
+        None => (&document.globals, &[][..], &document.layout),
+    };
+    let formulas = document
+        .formulas
+        .iter()
+        .filter(|b| globals.contains(&b.name.value))
+        .chain(own)
+        .cloned()
+        .collect();
+    Some(print(&Document {
+        schema: document.schema.clone(),
+        note: None,
+        formulas,
+        subcells: Vec::new(),
+        layout: layout.clone(),
+        globals: Vec::new(),
+    }))
+}
+
 /// A note's lines, a docstring's, at `indent`: `"""..."""` on one line
 /// where it fits and reads back as itself, else a block of prose as a
 /// `why`'s, else, where no block reads back as it, `"..."`.

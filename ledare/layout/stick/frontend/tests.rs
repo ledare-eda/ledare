@@ -346,6 +346,7 @@ layout(
         )]
         .into(),
         groups: Vec::new(),
+        pairs: Vec::new(),
         images: Default::default(),
         pdk: PdkLayers {
             layers: ["m1", "m2", "m3"].map(String::from).into(),
@@ -420,6 +421,7 @@ fn the_variant_carries_the_pairs_that_the_written_order_binds() {
         )]
         .into(),
         groups: Vec::new(),
+        pairs: Vec::new(),
         images: Default::default(),
         pdk: PdkLayers {
             layers: ["m1", "m2", "m3"].map(String::from).into(),
@@ -518,6 +520,7 @@ fn the_variant_binds_no_pair_of_a_column_and_a_band_that_it_is_unordered_against
         )]
         .into(),
         groups: Vec::new(),
+        pairs: Vec::new(),
         images: Default::default(),
         pdk: PdkLayers {
             layers: ["m1", "m2", "m3"].map(String::from).into(),
@@ -626,6 +629,7 @@ fn pair_facts() -> Facts {
         )]
         .into(),
         groups: Vec::new(),
+        pairs: Vec::new(),
         images: Default::default(),
         pdk: PdkLayers {
             layers: ["m1", "m2", "m3"].map(String::from).into(),
@@ -1318,6 +1322,7 @@ fn a_landing_on_a_cells_pins_holds_only_the_routes_layer() {
         devices: devices.into(),
         ports: Default::default(),
         groups: Vec::new(),
+        pairs: Vec::new(),
         images: Default::default(),
         pdk: PdkLayers::default(),
     };
@@ -1542,6 +1547,7 @@ fn strap_rows_images(
             .into(),
         ports: Default::default(),
         groups: Vec::new(),
+        pairs: Vec::new(),
         images: [("n", "p"), ("p", "n")]
             .map(|(a, b)| (a.to_string(), b.to_string()))
             .into(),
@@ -1703,6 +1709,7 @@ fn cells_facts() -> Facts {
         devices: devices.into(),
         ports: ports.into(),
         groups: Vec::new(),
+        pairs: Vec::new(),
         images: images.into(),
         pdk: PdkLayers::default(),
     };
@@ -2052,12 +2059,18 @@ def stage():
         frames = [
             frame(
                 columns = [
-                    left_end(narrow_row, wide_row),
-                    right_end(narrow_row, wide_row),
+                    left_end(narrow_row, wide_row, low),
+                    right_end(narrow_row, wide_row, low),
                 ],
                 rows = [
                     narrow_row := row(\"M1\", sd = \"up\", when = not wide),
-                    wide_row := row(\"M2\", sd = \"up\", when = wide),
+                    wide_row := row(
+                        \"M2\",
+                        below = [t := track(wire(\"tail\", contacts(wide_row, \"tail\"), to = \"left\", pin = True))],
+                        sd = \"up\",
+                        when = wide,
+                    ),
+                    low := rail(\"vss\", pin = True),
                 ],
             ),
         ],
@@ -2097,7 +2110,7 @@ layout(
         panic!("one subcell");
     };
     assert_eq!(stage.name, "stage");
-    assert_eq!(rows(&stage.variant), ["wide_row"]);
+    assert_eq!(rows(&stage.variant), ["wide_row", "low"]);
 }
 
 /// A subcell `name` whose one row of cells calls `callee`, or a rail where
@@ -2258,6 +2271,7 @@ def comparator():
                 ],
             ),
         ],
+        statements = [pass_through(cmp)],
     )
 
 
@@ -2278,7 +2292,27 @@ layout(
     ],
 )
 ";
-    let variant = cells_resolved(text).unwrap();
+    // A diagram with subcells draws its block whole: the comparator alone,
+    // its inputs, which it pins, the block's ports.
+    let mut facts = cells_facts();
+    facts.devices.retain(|name, _| name == "XC");
+    for port in ["topp", "topn"] {
+        facts.ports.insert(
+            port.to_string(),
+            crate::facts::Port {
+                role: crate::facts::Role::Signal,
+                edge: None,
+            },
+        );
+    }
+    let messages = |d: Vec<Diagnostic>| d.into_iter().map(|d| d.message).collect::<Vec<_>>();
+    let document = read(text, &schema()).unwrap();
+    let pdk = Pdk::new("sky130A");
+    let values = evaluate(&document, &unset(), pdk.clone()).unwrap();
+    let switches = switches(&document, &unset(), pdk);
+    let variant = resolve(&document, &switches, &values, &facts)
+        .map_err(messages)
+        .unwrap();
     let variant::Def::Frame(frame) = &variant.thing(variant.frames[0]).def else {
         panic!("a frame");
     };
@@ -2339,5 +2373,308 @@ layout(
     assert_eq!(
         passed,
         [&["outn", "outp", "vdd", "vss"].map(String::from).to_vec()]
+    );
+}
+
+/// `text` resolved on gf180mcuD against `facts`, or its diagnostics'
+/// messages.
+fn resolved_with(text: &str, facts: &Facts) -> Result<Variant, Vec<String>> {
+    let messages = |d: Vec<Diagnostic>| d.into_iter().map(|d| d.message).collect::<Vec<_>>();
+    let document = read(text, &schema()).map_err(messages)?;
+    let pdk = Pdk::new("gf180mcuD");
+    let values = evaluate(&document, &unset(), pdk.clone()).map_err(messages)?;
+    let switches = switches(&document, &unset(), pdk);
+    resolve(&document, &switches, &values, facts).map_err(messages)
+}
+
+/// A diagram whose subcell `half` has `rows` in `frames` frames, the
+/// first's rows those, any other's a tap row of vss alone, and whose block
+/// draws `outside` in a row of its own.
+fn half_of(rows: &str, frames: usize, outside: &str) -> String {
+    let others: String = (1..frames)
+        .map(|k| {
+            format!(
+                "            frame(
+                columns = [
+                    left_end(low{k}),
+                    right_end(low{k}),
+                ],
+                rows = [
+                    low{k} := rail(\"vss\", pin = True),
+                ],
+            ),
+"
+            )
+        })
+        .collect();
+    format!(
+        "def half():
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(row_m, low),
+                    right_end(row_m, low),
+                ],
+                rows = [
+                    row_m := row(
+                        {rows},
+                        below = [t := track(wire(\"tail\", contacts(row_m, \"tail\"), to = \"left\", pin = True))],
+                        sd = \"up\",
+                    ),
+                    low := rail(\"vss\", pin = True),
+                ],
+            ),
+{others}        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(s, other),
+                right_end(s, other),
+            ],
+            rows = [
+                s := cells(half()),
+                other := row({outside}, sd = \"up\"),
+            ],
+        ),
+    ],
+)
+"
+    )
+}
+
+#[test]
+fn a_parts_ports_are_the_nets_that_cross_its_cut() {
+    // `half` draws M2, of outp, inn, tail and vss, and a rail of outn, which
+    // M2 doesn't join; the block draws M1, of outn, inp, tail and vss. tail
+    // crosses the cut, as M1 joins it; vss, a port of the block; and outn,
+    // which only the part's own metal carries on its side, as M1 joins it;
+    // outp and inn, which M2 alone joins, and which are no ports, don't.
+    // One frame, with no row whose pattern has a `|`: no axis.
+    let text = |block_taps: &str, outp_pin: &str| {
+        format!(
+            "def half():
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(row_m, low, own),
+                    right_end(row_m, low, own),
+                ],
+                rows = [
+                    row_m := row(
+                        \"M2\",
+                        below = [
+                            t := track(wire(\"tail\", contacts(row_m, \"tail\"), to = \"left\", pin = True)),
+{outp_pin}                        ],
+                        sd = \"up\",
+                    ),
+                    low := rail(\"vss\", pin = True),
+                    own := rail(\"outn\", pin = True),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(s, other{block_taps}),
+                right_end(s, other{block_taps}),
+            ],
+            rows = [
+                s := cells(half()),
+                other := row(\"M1\", sd = \"up\"),
+{rows}            ],
+        ),
+    ],
+)
+",
+            rows = if block_taps.is_empty() {
+                String::new()
+            } else {
+                "                taps := rail(\"outp\"),\n".to_string()
+            },
+        )
+    };
+    let part = |text: &str| -> Part {
+        let variant = resolved_with(text, &pair_facts()).unwrap();
+        let [half] = &variant.subcells[..] else {
+            panic!("one subcell");
+        };
+        half.part.clone()
+    };
+    let strings = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+    let found = part(&text("", ""));
+    assert_eq!(
+        found,
+        Part {
+            name: "half".into(),
+            devices: strings(&["M2"]),
+            instances: Vec::new(),
+            subcells: Vec::new(),
+            ports: strings(&["outn", "tail", "vss"]),
+            axis: false,
+        }
+    );
+    // Its message reads back as itself.
+    use buffa::Message;
+    assert_eq!(
+        Part::decode(&found.message().encode_to_vec()),
+        Ok(found.clone())
+    );
+    // A tap rail of outp in the block's own layout carries outp on the other
+    // side: outp crosses the cut, and `half` pins it, for the block to join.
+    let outp_pin = "                            u := track(wire(\"outp\", contacts(row_m, \"outp\"), to = \"right\", pin = True)),\n";
+    assert_eq!(
+        part(&text(", taps", outp_pin)).ports,
+        strings(&["outn", "outp", "tail", "vss"])
+    );
+    // Without the rail, `half`'s pin of outp is of a net that crosses no cut.
+    let refused = resolved_with(&text("", outp_pin), &pair_facts()).unwrap_err();
+    assert!(
+        refused
+            .iter()
+            .any(|m| m.starts_with("this pin is of \"outp\", which crosses no cut")),
+        "{refused:?}"
+    );
+}
+
+#[test]
+fn a_part_has_an_axis_where_its_one_frame_has_a_row_with_a_bar() {
+    // Both of the pair in the subcell's one row with a `|`: tail is its
+    // own now, so only vss crosses, and its axis is real. The same row
+    // beside a second frame has no one axis, and a subcell that draws a
+    // pair without one is refused, as is one whose row has no `|`.
+    let mut facts = pair_facts();
+    facts.pairs = vec![("M1".into(), "M2".into())];
+    // The block draws nothing of its own, and the subcell pins no tail,
+    // which is its own.
+    let one = |rows: &str, frames: usize| {
+        let text = half_of(rows, frames, "\"M1\"")
+            .replace("                other := row(\"M1\", sd = \"up\"),\n", "")
+            .replace("left_end(s, other)", "left_end(s)")
+            .replace("right_end(s, other)", "right_end(s)")
+            .replace(
+                "                        below = [t := track(wire(\"tail\", contacts(row_m, \"tail\"), \
+                 to = \"left\", pin = True))],\n",
+                "",
+            );
+        resolved_with(&text, &facts)
+    };
+    let variant = one("\"M1 | M2\"", 1).unwrap();
+    let part = &variant.subcells[0].part;
+    assert_eq!(
+        (part.ports.clone(), part.axis),
+        (vec!["vss".to_string()], true)
+    );
+    for (rows, frames) in [("\"M1 | M2\"", 2), ("\"M1 M2\"", 1)] {
+        let refused = one(rows, frames).unwrap_err();
+        assert!(
+            refused.iter().any(|m| m.starts_with(
+                "the subcell `half` draws the pair \"M1\" and \"M2\", but has no axis"
+            )),
+            "{rows} in {frames} frames: {refused:?}"
+        );
+    }
+}
+
+#[test]
+fn a_derived_source_is_its_scope_printed_apart_and_reads_as_one() {
+    // `half` reads `b`, which reads `a`, and its own `d`; the block's
+    // layout reads `c`. Each scope's derived source holds the top-level
+    // formulas that it reads, in the file's order, then its own, then its
+    // layout, without the notes; the block's keeps its call, which
+    // `read_derived` reads as a subcell defined apart, where `read` refuses
+    // it.
+    let text = "\
+\"\"\"The file's note.\"\"\"
+
+a = 2
+b = a * 3
+c = 5
+
+
+def half():
+    \"\"\"The subcell's note.\"\"\"
+    d = b + 1
+
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(low),
+                    right_end(low),
+                ],
+                rows = [
+                    low := rail(\"vss\", pin = True),
+                ],
+            ),
+        ],
+        statements = [
+            require(d > 0, why = \"d is positive\"),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(s),
+                right_end(s),
+            ],
+            rows = [
+                s := cells(half()),
+            ],
+        ),
+    ],
+    statements = [
+        require(c > 0, why = \"c is positive\"),
+    ],
+)
+";
+    let document = read(text, &schema()).unwrap();
+    let half = derived(&document, Some("half")).unwrap();
+    assert!(
+        half.starts_with("a = 2\nb = a * 3\nd = b + 1\n\nlayout(\n"),
+        "{half}"
+    );
+    assert!(!half.contains("note") && !half.contains("c = 5"), "{half}");
+    let block = derived(&document, None).unwrap();
+    assert!(block.starts_with("c = 5\n\nlayout(\n"), "{block}");
+    assert!(block.contains("s := cells(half()),"), "{block}");
+    assert_eq!(derived(&document, Some("nowhere")), None);
+    // Each reads as a derived source, and the block's alone as no file.
+    let schema = schema();
+    read_derived(&half, &schema).unwrap();
+    read_derived(&block, &schema).unwrap();
+    let refused: Vec<String> = read(&block, &schema)
+        .unwrap_err()
+        .into_iter()
+        .map(|d| d.message)
+        .collect();
+    assert!(
+        refused
+            .iter()
+            .any(|m| m.starts_with("`half()` calls no subcell of the file")),
+        "{refused:?}"
+    );
+    let refused: Vec<String> = read_derived(text, &schema)
+        .unwrap_err()
+        .into_iter()
+        .map(|d| d.message)
+        .collect();
+    assert!(
+        refused
+            .iter()
+            .any(|m| m.starts_with("a `def` in a derived source")),
+        "{refused:?}"
     );
 }

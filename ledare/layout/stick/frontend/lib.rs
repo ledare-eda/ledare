@@ -55,7 +55,11 @@
 //! A diagram's subcells, `def name():` (stick_format.md, "Subcells"), are
 //! scopes of their own: [`read`] resolves each name by its binding in its
 //! scope, [`evaluate`] and [`switches`] evaluate each scope's formulas and
-//! `when`s, and [`resolve`] checks each subcell's layout as the block's own.
+//! `when`s, and [`resolve`] checks each subcell that the block's layout
+//! calls in the variant against its [`Part`], a cut of the block's circuit,
+//! and the call tree whole. [`derived`] prints a scope alone, its derived
+//! source, which [`read_derived`] reads and [`resolve_derived`] resolves,
+//! as the build's actions on one subcell do.
 
 #![deny(missing_docs)]
 
@@ -65,6 +69,7 @@ mod edit;
 mod evaluate;
 mod facts;
 mod order;
+mod parts;
 mod print;
 mod read;
 mod report;
@@ -86,11 +91,38 @@ pub use edit::{
 pub use evaluate::{Switches, evaluate, switches};
 pub use facts::{Device, DeviceKind, Facts, MatchGroup, PdkLayers, Port, Role};
 pub use formulas::{Diagnostic, EdgePin, Evaluated, Pdk, Schema, Source, Value, Values};
-pub use print::{WIDTH, print};
-pub use read::read;
-pub use report::{Report, VariantFacts, check_variants};
-pub use resolve::resolve;
+pub use parts::Part;
+pub use print::{WIDTH, derived, print};
+pub use read::{read, read_derived};
+pub use report::{Report, VariantFacts, check_derived, check_variants};
+pub use resolve::{Scope, resolve, resolve_derived};
 pub use variant::{Id, Unpaired, Variant};
+
+/// `text`, a stick diagram, read and resolved in the variant of
+/// `parameters` on `pdk`, of the block whose schematic and PDK `facts`
+/// hold: the whole file where `scope` is `None`, as [`read`] and
+/// [`resolve`] do; else a derived source of the scope `scope`, as
+/// [`read_derived`] and [`resolve_derived`] do. Or every diagnostic of why
+/// it fails there, at its place in `text`.
+pub fn read_resolved(
+    text: &str,
+    schema: &Schema,
+    parameters: &DynamicMessage,
+    pdk: Pdk,
+    facts: &Facts,
+    scope: Option<Scope>,
+) -> Result<Variant, Vec<Diagnostic>> {
+    let document = match scope {
+        None => read(text, schema)?,
+        Some(_) => read_derived(text, schema)?,
+    };
+    let values = evaluate(&document, parameters, pdk.clone())?;
+    let switches = switches(&document, parameters, pdk);
+    match scope {
+        None => resolve(&document, &switches, &values, facts),
+        Some(scope) => resolve_derived(&document, &switches, &values, facts, scope),
+    }
+}
 
 /// The canonical text of `text`, read for its shape alone: its words,
 /// keywords, positions, literals and labels, with no name resolved and no

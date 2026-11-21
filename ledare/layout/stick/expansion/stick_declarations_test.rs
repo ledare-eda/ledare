@@ -1,28 +1,78 @@
-//! Runs `stick_declarations` on a diagram with a subcell (stick_format.md,
-//! "Subcells"), as a block's diagram in its variant on gf180mcuD: it exits
-//! 1 at the subcell's `def`, as subcells aren't drawn yet, and writes
-//! nothing, where `stick_check` reads and checks such a diagram whole.
+//! Runs `stick_declarations` on diagrams with subcells (stick_format.md,
+//! "Subcells"), as a block's diagram in its variant on gf180mcuD:
+//!
+//! - without a directory for its subcells, as today's build gives none, it
+//!   exits 1 at each `def`, as subcells aren't drawn yet, and writes nothing;
+//! - with one, `--subcells` and `--source`, it writes each called subcell's
+//!   `level_1/<def>/`, its derived source, declarations, statements and
+//!   part, and the block's own declarations from its derived source;
+//! - an edit of one subcell, which inserts lines above every scope, leaves
+//!   the other subcell's outputs and the block's byte for byte as they were,
+//!   and an edit of the notes alone leaves every output so;
+//! - a subcell whose call a `when` drops has no directory, and a
+//!   `--subcell-depth` above 1 is refused.
 
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+
+use stick_frontend::Part;
 
 const PARAMETERS: &str = "ledare.stick_expansion_test.ExpansionTestParameters";
 
-/// A diagram of one subcell, which the block's layout calls.
-const DIAGRAM: &str = "\
-def stage():
+/// A diagram of two subcells, of fixtures/ota_circuit.txtpb, which it draws
+/// whole: `tail_source`, M0, which pins tail, bias and vss, and `load`, M3
+/// and M4, which pins outn, outp and vdd; the block's layout draws M1 and M2
+/// and joins its tail to `tail_source`'s pin. `top` stands at the file's top,
+/// `load_extra` among `load`'s statements, and `call` is the row of cells
+/// that calls `load`, and any rows of the block's after it, `loads` and
+/// those labelled `own` in its frame's ends.
+fn diagram(top: &str, load_extra: &str, load_note: &str, call: &str) -> String {
+    let ends = if call.contains("own :=") { "own, " } else { "" };
+    format!(
+        "{top}def tail_source():
+    \"\"\"M0, whose drain, tail, crosses the cut to the pair.\"\"\"
     return layout(
         frames = [
             frame(
                 columns = [
-                    left_end(top),
-                    vss := column(\"vss\"),
-                    right_end(top),
+                    left_end(row_t, bottom),
+                    tail_col := column(\"tail\", to = \"top\", pin = \"top\"),
+                    bias_col := column(\"bias\", to = \"bottom\", pin = \"bottom\"),
+                    right_end(row_t, bottom),
                 ],
                 rows = [
-                    top := rail(\"vss\", vss),
+                    t_tail := track(wire(\"tail\", [contacts(row_t, \"tail\"), tail_col])),
+                    row_t := row(\"M0\", sd = \"up\"),
+                    t_bias := track(wire(\"bias\", [gate(row_t, \"bias\"), bias_col])),
+                    bottom := rail(\"vss\", contacts(row_t, \"vss\"), pin = True),
                 ],
             ),
         ],
+    )
+
+
+def load():
+    \"\"\"{load_note}\"\"\"
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(top, row_m),
+                    outn_col := column(\"outn\", to = \"top\", pin = \"top\"),
+                    outp_col := column(\"outp\", to = \"top\", pin = \"top\"),
+                    right_end(top, row_m),
+                ],
+                rows = [
+                    top := rail(\"vdd\", contacts(row_m, \"vdd\"), pin = True),
+                    row_m := row(\"M3 | M4\", sd = \"down\"),
+                    t := track(
+                        wire(\"outn\", [contacts(row_m, \"outn\"), outn_col]),
+                        wire(\"outp\", [contacts(row_m, \"outp\"), outp_col]),
+                    ),
+                ],
+            ),
+        ],{load_extra}
     )
 
 
@@ -30,16 +80,120 @@ layout(
     frames = [
         frame(
             columns = [
-                left_end(s),
-                right_end(s),
+                left_end(loads, {ends}sources, pair),
+                right_end(loads, {ends}sources, pair),
             ],
             rows = [
-                s := cells(stage()),
+                {call},
+                sources := cells(tail_source()),
+                t_tail := track(wire(\"tail\", [contacts(sources, \"tail\"), contacts(pair, \"tail\")])),
+                pair := row(\"M1 | M2\", sd = \"up\"),
             ],
         ),
     ],
 )
-";
+"
+    )
+}
+
+const LOAD_NOTE: &str = "The load, which pins what crosses its cut.";
+const CALL: &str = "loads := cells(load())";
+
+/// The test's inputs.
+struct Inputs {
+    program: String,
+    descriptors: String,
+    pdk_descriptors: String,
+    variant: String,
+    work: PathBuf,
+}
+
+/// What a run gives: its exit code, what it printed, and each file that it
+/// wrote under its directory, by its path there.
+struct Ran {
+    code: Option<i32>,
+    printed: String,
+    files: BTreeMap<String, Vec<u8>>,
+}
+
+impl Inputs {
+    /// `stick_declarations` on `text`, in a directory of its own named
+    /// `name`, with `flags` after the common ones.
+    fn run(&self, name: &str, text: &str, flags: &[String]) -> Ran {
+        let dir = self.work.join(name);
+        std::fs::create_dir_all(&dir).expect("the run's directory");
+        let diagram = dir.join("block.stk");
+        std::fs::write(&diagram, text).expect("the diagram");
+        let out = Command::new(&self.program)
+            .arg(format!("--diagram={}", diagram.display()))
+            .arg(format!("--descriptors={}", self.descriptors))
+            .arg(format!("--message={PARAMETERS}"))
+            .arg("--pdks=gf180mcuD")
+            .arg(format!("--pdk-descriptors={}", self.pdk_descriptors))
+            .arg(&self.variant)
+            .arg(format!(
+                "--output={}",
+                dir.join("declarations.binpb").display()
+            ))
+            .arg(format!(
+                "--statements={}",
+                dir.join("statements.binpb").display()
+            ))
+            .args(
+                flags
+                    .iter()
+                    .map(|f| f.replace("{dir}", &dir.display().to_string())),
+            )
+            .output()
+            .expect("stick_declarations runs");
+        let mut files = BTreeMap::new();
+        collect(&dir, &dir, &mut files);
+        files.remove("block.stk");
+        Ran {
+            code: out.status.code(),
+            printed: format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+            files,
+        }
+    }
+}
+
+/// Each file under `at`, by its path from `root`, and its bytes.
+fn collect(root: &Path, at: &Path, files: &mut BTreeMap<String, Vec<u8>>) {
+    for entry in std::fs::read_dir(at).expect("a directory") {
+        let path = entry.expect("an entry").path();
+        if path.is_dir() {
+            collect(root, &path, files);
+        } else {
+            let name = path.strip_prefix(root).unwrap().display().to_string();
+            files.insert(name, std::fs::read(&path).expect("a file"));
+        }
+    }
+}
+
+/// The flags that give a directory for the subcells and the block's
+/// derived source.
+fn subcells() -> Vec<String> {
+    vec![
+        "--subcells={dir}/subcells".to_string(),
+        "--source={dir}/block_source.stk".to_string(),
+    ]
+}
+
+/// What a run wrote of the subcell `name`, or of the block where `None`.
+fn of(ran: &Ran, name: Option<&str>) -> BTreeMap<String, Vec<u8>> {
+    ran.files
+        .iter()
+        .filter(|(path, _)| match name {
+            Some(name) => path.starts_with(&format!("subcells/level_1/{name}/")),
+            None => !path.starts_with("subcells/"),
+        })
+        .map(|(path, bytes)| (path.clone(), bytes.clone()))
+        .collect()
+}
 
 fn main() {
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
@@ -53,39 +207,166 @@ fn main() {
             .to_string_lossy()
             .into_owned()
     };
-    let work = std::path::PathBuf::from(std::env::var("TEST_TMPDIR").expect("TEST_TMPDIR"));
-    let diagram = work.join("subcell.stk");
-    std::fs::write(&diagram, DIAGRAM).expect("the diagram");
-    let output = work.join("declarations.binpb");
-    let statements = work.join("statements.binpb");
-    let out = Command::new(file("--stick_declarations"))
-        .arg(format!("--diagram={}", diagram.display()))
-        .arg(format!("--descriptors={}", file("--descriptors")))
-        .arg(format!("--message={PARAMETERS}"))
-        .arg("--pdks=gf180mcuD")
-        .arg(format!("--pdk-descriptors={}", file("--pdk-descriptors")))
-        .arg(format!(
+    let inputs = Inputs {
+        program: file("--stick_declarations"),
+        descriptors: file("--descriptors"),
+        pdk_descriptors: file("--pdk-descriptors"),
+        variant: format!(
             "--variant=fixture:gf180mcuD:{}:{}:{}:{}",
             file("--parameters"),
-            file("--circuit"),
+            file("--ota_circuit"),
             file("--images"),
             file("--pdk")
-        ))
-        .arg(format!("--output={}", output.display()))
-        .arg(format!("--statements={}", statements.display()))
-        .output()
-        .expect("stick_declarations runs");
-    let printed = String::from_utf8_lossy(&out.stdout);
-    assert_eq!(out.status.code(), Some(1), "{out:?}");
-    assert!(
-        printed.contains(
-            "subcell.stk:1:5: the subcell `stage`: subcells aren't drawn yet, so a block's build \
-             stops at a diagram that has one; `stick_check` reads and checks it"
         ),
-        "{printed}"
-    );
+        work: PathBuf::from(std::env::var("TEST_TMPDIR").expect("TEST_TMPDIR")),
+    };
+    let base = diagram("", "", LOAD_NOTE, CALL);
+
+    // Without a directory for its subcells, as today's build: refused at
+    // each `def`, and nothing written.
+    let refused = inputs.run("refused", &base, &[]);
+    assert_eq!(refused.code, Some(1), "{}", refused.printed);
     assert!(
-        !output.exists() && !statements.exists(),
-        "it writes nothing"
+        refused.printed.contains(
+            "block.stk:1:5: the subcell `tail_source`: subcells aren't drawn yet, so a block's \
+             build stops at a diagram that has one; `stick_check` reads and checks it"
+        ),
+        "{}",
+        refused.printed
+    );
+    assert!(refused.files.is_empty(), "it writes nothing");
+
+    // With one: each called subcell's directory, and the block's own.
+    let ran = inputs.run("base", &base, &subcells());
+    assert_eq!(ran.code, Some(0), "{}", ran.printed);
+    let names: Vec<&str> = ran.files.keys().map(String::as_str).collect();
+    assert_eq!(
+        names,
+        [
+            "block_source.stk",
+            "declarations.binpb",
+            "statements.binpb",
+            "subcells/level_1/load/declarations.binpb",
+            "subcells/level_1/load/part.binpb",
+            "subcells/level_1/load/rows_statements.binpb",
+            "subcells/level_1/load/source.stk",
+            "subcells/level_1/tail_source/declarations.binpb",
+            "subcells/level_1/tail_source/part.binpb",
+            "subcells/level_1/tail_source/rows_statements.binpb",
+            "subcells/level_1/tail_source/source.stk",
+        ]
+    );
+    // Each part, a cut of the block's circuit: tail crosses the cut of
+    // `tail_source`, as M1 and M2 join it; outn and outp cross `load`'s,
+    // as M1, M2 and others that it doesn't own join them; and vdd, bias
+    // and vss, ports of the block. `load`'s one frame has a row with a `|`.
+    let part = |name: &str| {
+        Part::decode(&ran.files[&format!("subcells/level_1/{name}/part.binpb")]).unwrap()
+    };
+    let strings = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+    assert_eq!(
+        part("tail_source"),
+        Part {
+            name: "tail_source".into(),
+            devices: strings(&["M0"]),
+            instances: Vec::new(),
+            subcells: Vec::new(),
+            ports: strings(&["bias", "tail", "vss"]),
+            axis: false,
+        }
+    );
+    assert_eq!(
+        part("load"),
+        Part {
+            name: "load".into(),
+            devices: strings(&["M3", "M4"]),
+            instances: Vec::new(),
+            subcells: Vec::new(),
+            ports: strings(&["outn", "outp", "vdd"]),
+            axis: true,
+        }
+    );
+    // A derived source is its scope printed apart, without notes, whose
+    // lines its declarations' sources name, after the subcell.
+    let source = |name: &str| {
+        String::from_utf8(ran.files[&format!("subcells/level_1/{name}/source.stk")].clone())
+            .unwrap()
+    };
+    assert!(
+        source("load").starts_with("layout(\n"),
+        "{}",
+        source("load")
+    );
+    assert!(!source("load").contains("\"\"\""), "{}", source("load"));
+    let declarations =
+        String::from_utf8_lossy(&ran.files["subcells/level_1/load/declarations.binpb"])
+            .into_owned();
+    assert!(declarations.contains("load:12"), "{declarations:?}");
+    let block = String::from_utf8(ran.files["block_source.stk"].clone()).unwrap();
+    assert!(block.contains("loads := cells(load()),"), "{block}");
+    assert!(!block.contains("def "), "{block}");
+
+    // An edit of `load` alone, a top-level formula that it reads and a
+    // statement that reads it, lines above every scope: `tail_source`'s
+    // outputs and the block's are as they were, and `load`'s source isn't.
+    let edited = inputs.run(
+        "edited",
+        &diagram(
+            "spare = 1\n\n\n",
+            "\n        statements = [\n            require(spare > 0, why = \"a spare\"),\n        ],",
+            LOAD_NOTE,
+            CALL,
+        ),
+        &subcells(),
+    );
+    assert_eq!(edited.code, Some(0), "{}", edited.printed);
+    for name in [Some("tail_source"), None] {
+        assert!(
+            of(&edited, name) == of(&ran, name),
+            "{name:?} changed with load's edit"
+        );
+    }
+    assert_ne!(of(&edited, Some("load")), of(&ran, Some("load")));
+
+    // An edit of the notes alone, the file's and `load`'s: every output is
+    // as it was.
+    let noted = inputs.run(
+        "noted",
+        &diagram(
+            "\"\"\"A note of the file's, which no derived source holds.\"\"\"\n\n",
+            "",
+            "Another note of the load's.",
+            CALL,
+        ),
+        &subcells(),
+    );
+    assert_eq!(noted.code, Some(0), "{}", noted.printed);
+    assert!(noted.files == ran.files, "a note's edit changed an output");
+
+    // A call that a `when` drops: no directory for its subcell, and the
+    // block's layout keeps its call in its derived source, as it draws M3
+    // and M4 itself.
+    let dropped = inputs.run(
+        "dropped",
+        &diagram(
+            "apart = p().count > 99\n\n\n",
+            "",
+            LOAD_NOTE,
+            "loads := cells(load(), when = apart),\n                own := row(\"M3 | M4\", sd = \"down\", when = not apart)",
+        ),
+        &subcells(),
+    );
+    assert_eq!(dropped.code, Some(0), "{}", dropped.printed);
+    assert!(of(&dropped, Some("load")).is_empty(), "load isn't drawn");
+    assert!(!of(&dropped, Some("tail_source")).is_empty());
+
+    // A depth that nesting would need, which isn't built.
+    let deep = inputs.run("deep", &base, &["--subcell-depth=2".to_string()]);
+    assert_eq!(deep.code, Some(2), "{}", deep.printed);
+    assert!(
+        deep.printed
+            .contains("--subcell-depth=2: a subcell inside a subcell isn't built yet"),
+        "{}",
+        deep.printed
     );
 }

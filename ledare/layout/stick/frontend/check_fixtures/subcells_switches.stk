@@ -13,11 +13,18 @@ def load():
         frames = [
             frame(
                 columns = [
-                    left_end(loads, missing),
-                    right_end(loads, missing),
+                    left_end(top, loads, missing),
+                    outn_col := column("outn", to = "top", pin = "top"),
+                    outp_col := column("outp", to = "top", pin = "top"),
+                    right_end(top, loads, missing),
                 ],
                 rows = [
+                    top := rail("vdd", contacts(loads, "vdd"), pin = True),
                     loads := row("M3 | M4", sd = "down", when = wide),
+                    t := track(
+                        wire("outn", [contacts(loads, "outn"), outn_col]),
+                        wire("outp", [contacts(loads, "outp"), outp_col]),
+                    ),
                     missing := row("M9", sd = "down", when = not wide),
                 ],
             ),
@@ -29,11 +36,12 @@ layout(
     frames = [
         frame(
             columns = [
-                left_end(cells_row, tail, missing),
-                right_end(cells_row, tail, missing),
+                left_end(cells_row, pair, tail, missing),
+                right_end(cells_row, pair, tail, missing),
             ],
             rows = [
                 cells_row := cells(load()),
+                pair := row("M1 | M2", sd = "up"),
                 tail := row("M0", sd = "up", when = not wide),
                 missing := row("M8", sd = "up", when = wide),
             ],
