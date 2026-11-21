@@ -1,0 +1,70 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair1, ground),
+                inp_pin := column("inp", to = "top", pin = "top"),
+                outn1_pin := column("outn1", to = "bottom", pin = "bottom"),
+                outp1_pin := column("outp1", to = "bottom", pin = "bottom"),
+                inn_pin := column("inn", to = "top", pin = "top"),
+                right_end(pair1, ground),
+            ],
+            rows = [
+                ti := track(wire("inp", inp_pin, inp_ti := via(inp_right))),
+                tn := track(wire("inn", inn_pin, inn_tn := via(inn_right))),
+                t_gates := track(
+                    wire("inp", [gate(pair1, "inp"), inp_pin]),
+                    wire("inn", [gate(pair1, "inn"), inn_pin]),
+                ),
+                pair1 := row("MN1 | MN2", sd = "down"),
+                t_drains := track(
+                    wire("outn1", [contacts(pair1, "outn1"), outn1_pin]),
+                    wire("outp1", [contacts(pair1, "outp1"), outp1_pin]),
+                ),
+                ground := rail("vss", contacts(pair1, "vss")),
+            ],
+            symmetry = [
+                mirror_x(
+                    nets = {"inp": "inn", "outn1": "outp1"},
+                    columns = {inp_pin: inn_pin, outn1_pin: outp1_pin},
+                ),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(pair2, ground2),
+                inp_right := column("inp"),
+                outn2_pin := column("outn2", to = "bottom", pin = "bottom"),
+                outp2_pin := column("outp2", to = "bottom", pin = "bottom"),
+                inn_right := column("inn"),
+                right_end(pair2, ground2),
+            ],
+            rows = [
+                t_gates2 := track(
+                    wire("inp", [gate(pair2, "inp"), inp_g2 := via(inp_right)]),
+                    wire("inn", [gate(pair2, "inn"), inn_g2 := via(inn_right)]),
+                ),
+                pair2 := row("MN3 | MN4", sd = "down"),
+                t_drains2 := track(
+                    wire("outn2", [contacts(pair2, "outn2"), outn2_pin]),
+                    wire("outp2", [contacts(pair2, "outp2"), outp2_pin]),
+                ),
+                ground2 := rail("vss", contacts(pair2, "vss"), pin = True),
+            ],
+            symmetry = [
+                mirror_x(
+                    nets = {"inp": "inn", "outn2": "outp2"},
+                    columns = {inp_right: inn_right, outn2_pin: outp2_pin},
+                ),
+            ],
+        ),
+    ],
+    align = "bottom",
+    straps = [
+        strap("vss", ground, ground2, layer = "m2"),
+    ],
+    statements = [
+        above(inp_ti, inp_g2),
+        above(inn_tn, inn_g2),
+    ],
+)

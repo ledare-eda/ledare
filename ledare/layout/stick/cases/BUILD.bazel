@@ -108,6 +108,18 @@ py_library(
     ],
 )
 
+# The frames' schematics, moved from the pictures' frame_cases.py.
+py_library(
+    name = "frames",
+    srcs = ["frames.py"],
+    deps = [
+        ":cases_py_pb2",
+        "//ledare:units",
+        "//ledare/pdk",
+        "//ledare/schematic",
+    ],
+)
+
 # The landings' schematics, moved from the pictures' landing_cases.py.
 py_library(
     name = "landings",
@@ -170,6 +182,7 @@ py_library(
         ":crossings",
         ":dummies",
         ":dummy_switches",
+        ":frames",
         ":landings",
         ":resistors",
         ":rings",
@@ -211,7 +224,9 @@ py_test(
 # medium, in eight shards, an entry each: the longest, two_quads on
 # gf180mcuD, took 31 s beside the others at a load of 20, by the decision's
 # rule up to 62 s in a run of many, four times which, 248 s, medium's 300 s
-# holds. The widths' is
+# holds; the frames' medium, in seven shards, an entry each but one: the
+# longest took 13 s beside the others at a load of 39, up to 26 s, 104 s at
+# four times. The widths' is
 # medium, as the pictures' is: alone, its 18 draws took 12.5 s at a load of
 # 53, by the decision's rule up to 25 s in a run of many, four times which,
 # 100 s, is past small's 60 s. The rings', which the pictures have none of,
@@ -219,7 +234,7 @@ py_test(
 [
     py_test(
         name = family + "_golden_test",
-        size = "medium" if family in ("crossings", "widths") else "small",
+        size = "medium" if family in ("crossings", "frames", "widths") else "small",
         srcs = ["fixture_golden_test.py"],
         args = [
             "--family=" + family,
@@ -229,7 +244,10 @@ py_test(
         ] + _STICK_ARGS,
         data = [family + "_golden.txtpb"] + _STICK_DATA,
         main = "fixture_golden_test.py",
-        shard_count = 8 if family == "crossings" else 1,
+        shard_count = {
+            "crossings": 8,
+            "frames": 7,
+        }.get(family, 1),
         tags = ["layout_golden"],
         deps = [
             ":fixture_goldens",
@@ -243,6 +261,7 @@ py_test(
         "crossings",
         "dummies",
         "dummy_switches",
+        "frames",
         "landings",
         "resistors",
         "rings",
@@ -290,19 +309,15 @@ py_test(
     ]
 ]
 
-# The cases whose rows leave a gap to the lowering drawn, then again at
-# their derived gaps stated, pinned and at least, a class a family; and
-# every case's first draw at its decide passes' wire length and bounded
-# edges, and its nodes at their points, as the pictures'
-# derived_gaps_test holds the pictures' fixtures. Large, in eleven shards, a
-# family's class each but the crossings', whose cases are a class each
-# (`BY_CASE`): the longest, the crossings' two_quads, its two baselines and
-# their cuts stated alone, took 102.3 s beside the other shards at a
-# 1-minute load of 24 on 32 cores (2026-11-21), which didn't fall below 12; by
-# the decision's rule for a run alone or beside a few, up to 205 s in a run
-# of many, four times which, 819 s, is past medium's 300 s and within large's
-# 900 s; the next, the crossings' quad, took 31.2 s and the widths' 28.1 s. A
-# family that its MR adds adds a shard. See
+# derived_gaps_test holds the pictures' fixtures. Large, in 29 shards, a
+# family's class each but the crossings' and the frames', whose cases are a
+# class a case and a PDK (`BY_CASE`): the longest, the crossings' two_quads
+# on gf180mcuD, its baseline and its cuts stated alone, took 72.2 s beside
+# the other shards at a 1-minute load of 28 on 32 cores (2026-11-21), which
+# didn't fall below 12; by the decision's rule for a run alone or beside a
+# few, up to 144 s in a run of many, four times which, 578 s, is past
+# medium's 300 s and within large's 900 s; the next, two_quads on sky130A,
+# took 38.6 s. A family that its MR adds adds a shard. See
 # decisions/netlists_and_simulation.md, "A test's size is the least whose
 # timeout ...".
 py_test(
@@ -311,7 +326,7 @@ py_test(
     srcs = ["derived_gaps_test.py"],
     args = _STICK_ARGS,
     data = _STICK_DATA,
-    shard_count = 11,
+    shard_count = 29,
     deps = [
         ":fixture_goldens",
         "//ledare/layout",
@@ -325,20 +340,21 @@ py_test(
 # The cases whose solve leaves rooms, orders and gaps open, drawn, then again
 # with two distances that the first drawing meets added to each graph that
 # they lower, each the same cell, choices, gaps and points; a class a case,
-# dealt to the shards. Small: the longer shard took 6.5 s at a load average of
-# 34 (2026-11-21), and with the crossings' latch 7.0 s alone at a load of 26,
-# by the decision's rule up to 14 s in a run of many, four times which small's
-# 60 s holds; with the farther pair held 5 nm nearer than the drawing
+# dealt to the shards. Medium: with the crossings' latch and the frames' top
+# and level, its longest of four shards took 11.7 s alone at a 1-minute load
+# of 20 on 32 cores (2026-11-21), which didn't fall below 12; by the
+# decision's rule up to 23 s in a run of many, four times which, 94 s, is
+# past small's 60 s; with the farther pair held 5 nm nearer than the drawing
 # stands it, every case drew otherwise or failed on both PDKs. See
 # decisions/netlists_and_simulation.md, "A test's size is the least whose
 # timeout ...".
 py_test(
     name = "distances_met_test",
-    size = "small",
+    size = "medium",
     srcs = ["distances_met_test.py"],
     args = _STICK_ARGS,
     data = _STICK_DATA,
-    shard_count = 2,
+    shard_count = 4,
     deps = [
         ":fixture_goldens",
         "//ledare/layout/routing",
@@ -554,24 +570,10 @@ py_test(
     ]
 ]
 
-# Some cases drawn, then again with each whole choice stated alone, as the
-# pictures' choices_alone_test holds their fixtures: the capacitors' over
-# and among on both PDKs, each of their 10 gaps pinned alone, and the
-# crossings' latch on both PDKs, each of its 296 rooms and open orders
-# stated alone. Medium, in twelve shards, dealt a test each, each shard
-# drawing its classes' baselines: the longest took 35.2 s beside the others
-# at a 1-minute load of 26 on 32 cores (2026-11-21), which didn't fall below
-# 12; by the decision's rule for a run alone or beside a few, up to 70 s in a
-# run of many, four times which, 281 s, medium's 300 s holds, where four
-# shards' longest, 98.6 s, would need large. Its sharding test moves here
-# with the frames (choices_alone_test.py).
-py_test(
-    name = "choices_alone_test",
-    size = "medium",
+# choices_alone_test as a library, for its sharding test.
+py_library(
+    name = "choices_alone_cases",
     srcs = ["choices_alone_test.py"],
-    args = _STICK_ARGS,
-    data = _STICK_DATA,
-    shard_count = 12,
     deps = [
         ":fixture_goldens",
         "//ledare/layout",
@@ -580,6 +582,66 @@ py_test(
         "//ledare/layout/routing/pictures:derived_gaps",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
+        "//tools/python:sharded_unittest",
+    ],
+)
+
+# Some cases drawn, then again with each whole choice stated alone, as the
+# pictures' choices_alone_test holds their fixtures: its 15 cases, the
+# crossings' latch, the frames' and the capacitors', 873 choices. A target a
+# family, and for the frames a case, its own shards, each shard drawing the
+# baselines of its target's classes alone, as one target dealt every
+# class's tests to each shard, which drew all 15 baselines (its longest
+# shard 185 s of 48). Each target's size by the decision's rule for a run
+# alone or beside a few, at a 1-minute load of 15 to 47 on 32 cores
+# (2026-11-21), which didn't fall below 12, from its longest shard alone:
+# the capacitors' 1 s, small; the crossings' 27 s, the frames' mirrored
+# 12 s, level 23 s and wide 32 s, medium, up to 256 s at four times; the
+# frames' top 54 s and bottom 97 s, large, 432 s and 776 s at four times.
+[
+    py_test(
+        name = "choices_alone_test_" + target,
+        size = size,
+        srcs = ["choices_alone_test.py"],
+        args = ["--family=" + family] + (["--case=" + case] if case else []) + _STICK_ARGS,
+        data = _STICK_DATA,
+        main = "choices_alone_test.py",
+        shard_count = shards,
+        deps = [
+            ":fixture_goldens",
+            "//ledare/layout",
+            "//ledare/layout:techniques",
+            "//ledare/layout/routing:pins",
+            "//ledare/layout/routing/pictures:derived_gaps",
+            "//ledare/pdk:gf180mcuD",
+            "//ledare/pdk:sky130A",
+            "//tools/python:sharded_unittest",
+        ],
+    )
+    for target, family, case, shards, size in [
+        ("capacitors", "capacitors", "", 2, "small"),
+        ("crossings", "crossings", "", 16, "medium"),
+        ("frames_bottom", "frames", "bottom", 24, "large"),
+        ("frames_level", "frames", "level", 2, "medium"),
+        ("frames_mirrored", "frames", "mirrored", 8, "medium"),
+        ("frames_top", "frames", "top", 16, "large"),
+        ("frames_wide", "frames", "wide", 4, "medium"),
+    ]
+]
+
+# That the buckets deal every choice of choices_alone_test's cases to one
+# shard, its 15 classes' and their 873 choices, with synthetic choices and no
+# draw, as the pictures' choices_alone_sharding_test holds theirs. Small: it
+# draws nothing.
+py_test(
+    name = "choices_alone_sharding_test",
+    size = "small",
+    srcs = ["choices_alone_sharding_test.py"],
+    deps = [
+        ":choices_alone_cases",
+        ":fixture_goldens",
+        "//ledare/layout",
+        "//ledare/layout/routing:pins",
         "//tools/python:sharded_unittest",
     ],
 )
@@ -727,17 +789,18 @@ py_test(
 # Some cases drawn with the shapes drawn before the routing in reverse, and
 # at the gaps that they derive pinned, as the pictures' shapes_before_test
 # holds their fixtures: the crossings' latch_below_resets on both PDKs and
-# quad on sky130A. A class a case, dealt to the shards. Medium: the longest
-# shard took 14.2 s alone at a 1-minute load of 27 on 32 cores (2026-11-21),
-# which didn't fall below 12; by the decision's rule for a run alone, up to
-# 28 s in a run of many, four times which, 113 s, is past small's 60 s.
+# quad on sky130A, and the frames' top on gf180mcuD and bottom on sky130A. A
+# class a case, dealt to the shards. Medium: the longest shard took 13.4 s
+# alone at a 1-minute load of 21 on 32 cores (2026-11-21), which didn't fall
+# below 12; by the decision's rule for a run alone, up to 27 s in a run of
+# many, four times which, 107 s, is past small's 60 s.
 py_test(
     name = "shapes_before_test",
     size = "medium",
     srcs = ["shapes_before_test.py"],
     args = _STICK_ARGS,
     data = _STICK_DATA,
-    shard_count = 3,
+    shard_count = 5,
     deps = [
         ":fixture_goldens",
         "//ledare/layout",
@@ -748,3 +811,47 @@ py_test(
         "//tools/python:sharded_unittest",
     ],
 )
+
+# DRC and LVS of the frames' cases on each PDK, at the gaps between them that
+# the lowering derives and at stated ones, the symmetry statements' points
+# but mirrored's each with its image, and their names reversed, a test a case
+# and a check, as the pictures' frames_check_test holds the pictures.
+# Medium, in fifteen shards: the longest, gf180mcuD's, took 21 s beside the
+# others at a 1-minute load of 36 on 32 cores (2026-11-21), which didn't fall
+# below 12, and sky130A's 15 s; by the decision's rule for a run alone or
+# beside a few, up to 42 s in a run of many, four times which, 168 s,
+# medium's 300 s holds. The two PDKs' tests share the slower's size.
+[
+    py_test(
+        name = "frames_check_test_" + pdk,
+        size = "medium",
+        srcs = ["frames_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath //tools/netgen)",
+        ] + _STICK_ARGS,
+        data = [
+            "//tools/magic",
+            "//tools/netgen",
+        ] + _STICK_DATA,
+        main = "frames_check_test.py",
+        shard_count = 15,
+        deps = [
+            ":fixture_goldens",
+            "//ledare/layout",
+            "//ledare/layout:dummies",
+            "//ledare/layout:gds",
+            "//ledare/layout/routing:renaming",
+            "//ledare/pdk:" + pdk + "_verification",
+            "//ledare/signoff/drc:drc_check",
+            "//ledare/signoff/lvs:lvs_check",
+            "//tools/python:sharded_unittest",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]

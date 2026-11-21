@@ -15,7 +15,7 @@ one, so its key moves with its row; the order, which breaks the ties,
 doesn't.
 
 Its cases are those of the pictures' list whose families are on Stick so
-far; the frames' MR adds theirs. It imports derived_gaps.py from the
+far, which are all of its families now. It imports derived_gaps.py from the
 pictures' package, where it is until 7f moves it, and its arguments give
 the diagrams and Stick's programs (fixture_goldens.configured)."""
 
@@ -48,6 +48,8 @@ CASES = (
     ("crossings", "latch_below_resets", "gf180mcuD"),
     ("crossings", "latch_below_resets", "sky130A"),
     ("crossings", "quad", "sky130A"),
+    ("frames", "top gaps=auto", "gf180mcuD"),
+    ("frames", "bottom gaps=at_least_2500_1000", "sky130A"),
 )
 
 

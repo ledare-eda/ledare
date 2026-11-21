@@ -61,6 +61,9 @@ class DerivedGapsTest(unittest.TestCase):
     # is dealt to the shards a case a class (`BY_CASE`); every case where
     # None.
     case: str | None = None
+    # And its PDK, where it draws on one alone; every one of the case's
+    # where None.
+    pdk: str | None = None
     baselines: dict[tuple[str, str], tuple[Layout, list[tuple[str, object]]]]
     # Each baseline's drawings' levels that differ from their decide
     # passes' (`levels_unlike`), and how many of its lowerings' decide
@@ -77,7 +80,7 @@ class DerivedGapsTest(unittest.TestCase):
         cls.baselines = {}
         cls.levels = {}
         cls.points = {}
-        for fixture, pdk in _drawn(cls.family, cls.case):
+        for fixture, pdk in _drawn(cls.family, cls.case, cls.pdk):
             with discovered() as found, lowerings() as drawn:
                 derived = fixture.drawn(pdk)
             cls.baselines[fixture.name, pdk] = derived, found
@@ -98,7 +101,7 @@ class DerivedGapsTest(unittest.TestCase):
         # differs does, so that the list neither grows nor goes stale
         # unseen.
         solved = 0
-        for fixture, pdk in _drawn(self.family, self.case):
+        for fixture, pdk in _drawn(self.family, self.case, self.pdk):
             with self.subTest(fixture=fixture.name, pdk=pdk):
                 unlike, decided = self.levels[fixture.name, pdk]
                 solved += decided
@@ -119,7 +122,7 @@ class DerivedGapsTest(unittest.TestCase):
         # no list of exceptions: the drawing request checks that point and
         # draws it, solving nothing.
         decided = 0
-        for fixture, pdk in _drawn(self.family, self.case):
+        for fixture, pdk in _drawn(self.family, self.case, self.pdk):
             with self.subTest(fixture=fixture.name, pdk=pdk):
                 unlike, placed = self.points[fixture.name, pdk]
                 decided += placed
@@ -138,7 +141,7 @@ class DerivedGapsTest(unittest.TestCase):
         checked = 0
         # The orders' candidates in the discoveries that it compares.
         listed = 0
-        for fixture, pdk in _drawn(self.family, self.case):
+        for fixture, pdk in _drawn(self.family, self.case, self.pdk):
             derived, found = self.baselines[fixture.name, pdk]
             native = derived.native_rows
             if native is None or not native.any_free:
@@ -171,7 +174,10 @@ class DerivedGapsTest(unittest.TestCase):
                 self.assertEqual(ways_taken(fixed), ways_taken(derived))
         # Each family has fixtures whose rows leave a gap to the lowering,
         # and what it compares of their discoveries is not empty, so that a
-        # recording that lists nothing fails.
+        # recording that lists nothing fails: of a family dealt a case a
+        # class (`BY_CASE`), each case, as every frames case leaves its
+        # rows' gaps free, even where the gaps between its frames are
+        # pinned. A case that lost its free gaps fails here, not skips.
         self.assertGreater(checked, 0)
         self.assertGreater(listed, 0)
 
@@ -185,7 +191,7 @@ class DerivedGapsTest(unittest.TestCase):
         if self.family != "widths":
             self.skipTest("the widths fixtures are the ones whose arrays it holds")
         held = 0
-        for fixture, pdk in _drawn(self.family, self.case):
+        for fixture, pdk in _drawn(self.family, self.case, self.pdk):
             with self.subTest(fixture=fixture.name, pdk=pdk):
                 derived, found = self.baselines[fixture.name, pdk]
                 native = derived.native_rows
@@ -206,7 +212,7 @@ class DerivedGapsTest(unittest.TestCase):
         # orders that it took with the rooms open
         # (decisions/routing.md, "The lowering's input, the IR and
         # the statements, ...").
-        for fixture, pdk in _drawn(self.family, self.case):
+        for fixture, pdk in _drawn(self.family, self.case, self.pdk):
             derived, _ = self.baselines[fixture.name, pdk]
             native = derived.native_rows
             pins = chosen(derived)
@@ -224,15 +230,15 @@ class DerivedGapsTest(unittest.TestCase):
 
 
 def _drawn(
-    family: str, case: str | None = None
+    family: str, case: str | None = None, pdk_name: str | None = None
 ) -> Iterator[tuple[fixture_goldens.Fixture, str]]:
     """Each case of ``family``, or its case ``case`` alone, with each PDK
-    that it draws on."""
+    that it draws on, or ``pdk_name`` alone."""
     for fixture in fixture_goldens.fixtures(family):
         if case is not None and fixture.name != case:
             continue
         for pdk in fixture_goldens.PDKS:
-            if pdk in fixture.pdks:
+            if pdk in fixture.pdks and pdk_name in (None, pdk):
                 yield fixture, pdk
 
 
@@ -243,6 +249,7 @@ FAMILIES = (
     "capacitors",
     "dummies",
     "dummy_switches",
+    "frames",
     "landings",
     "resistors",
     "rings",
@@ -268,20 +275,26 @@ class LevelsUnlikeTest(unittest.TestCase):
         self.assertLessEqual(set(LEVELS_UNLIKE), fixtures)
 
 
-# The families whose cases are dealt to the shards a case a class, rather
-# than the family a class, as one class of their cases would hold a shard
+# The families whose cases are dealt to the shards a case and a PDK a class,
+# rather than the family a class, as one class of their cases would hold a shard
 # past its size: the crossings', whose two_quads alone draws for most of a
-# minute. Their checks of a family's cases hold of each case alone, as none
-# of them leaves a gap to the lowering (`FAMILIES`).
-BY_CASE = ("crossings",)
+# minute, and the frames', whose 14 drawings are three frames each. Their
+# checks of a family's cases hold of each case alone: the crossings leave no
+# gap to the lowering, and each frames case leaves one, which it is held to,
+# each compared discovery not empty.
+BY_CASE = ("crossings", "frames")
 
 for _family in fixture_goldens.FAMILIES:
     if _family in BY_CASE:
         for _fixture in fixture_goldens.fixtures(_family):
-            _name = f"DerivedGaps_{_family}_{_fixture.name}"
-            globals()[_name] = type(
-                _name, (DerivedGapsTest,), {"family": _family, "case": _fixture.name}
-            )
+            _case = "".join(c if c.isalnum() else "_" for c in _fixture.name)
+            for _pdk in _fixture.pdks:
+                _name = f"DerivedGaps_{_family}_{_case}_{_pdk}"
+                globals()[_name] = type(
+                    _name,
+                    (DerivedGapsTest,),
+                    {"family": _family, "case": _fixture.name, "pdk": _pdk},
+                )
         continue
     _name = "DerivedGaps_" + _family
     globals()[_name] = type(_name, (DerivedGapsTest,), {"family": _family})

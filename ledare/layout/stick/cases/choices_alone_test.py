@@ -15,20 +15,13 @@ which a statement of single cuts splits into a choice of one via each
 (`one_cut`), on frames with gaps between their rows and between them and
 orders, and on stacks of rows with gaps that the lowering may widen.
 
-Its cases are those of the pictures' list whose families are on Stick so
-far, each with its inventory measured anew on the case; each family's MR of
-step 7d adds its own (proposals/stick_blocks.md). It imports
+Its cases are the pictures' list's, each with its inventory measured anew
+on the case (proposals/stick_blocks.md, 7d); choices_alone_sharding_test.py
+holds that the buckets deal every choice to one shard. It imports
 derived_gaps.py from the pictures' package, where it is until 7f moves it,
 and its arguments give the diagrams and Stick's programs
 (fixture_goldens.configured).
-
-Its sharding test, the pictures' choices_alone_sharding_test.py, which
-checks that the buckets deal every choice to one shard, is tied to the
-pictures' 15 cases' inventories (the frames' (27, 31, 9) among them, 459
-choices in all), and moves here with the frames and the crossings: their
-MRs add its counterpart on these cases before the pictures' tests go
-(7h). Until then the pictures' copy holds the buckets, which this test
-shares line for line."""
+"""
 
 from __future__ import annotations
 
@@ -71,6 +64,22 @@ CHOICE_BUCKETS = 24
 CASES = (
     ("crossings", "latch", "gf180mcuD", True, EVERY, (14, 134, 0)),
     ("crossings", "latch", "sky130A", True, EVERY, (14, 134, 0)),
+    ("frames", "mirrored gaps=auto", "gf180mcuD", False, EVERY, (14, 28, 3)),
+    ("frames", "mirrored gaps=auto", "sky130A", False, EVERY, (14, 33, 3)),
+    ("frames", "bottom gaps=at_least_2500_1000", "sky130A", False, EVERY, (27, 242, 9)),
+    (
+        "frames",
+        "top gaps=auto",
+        "sky130A",
+        False,
+        frozenset({"orders", "gaps"}),
+        (0, 140, 9),
+    ),
+    ("frames", "top gaps=auto", "gf180mcuD", False, frozenset({"gaps"}), (0, 0, 9)),
+    ("frames", "wide gaps=auto", "gf180mcuD", False, frozenset({"gaps"}), (0, 0, 9)),
+    ("frames", "wide gaps=auto", "sky130A", False, frozenset({"gaps"}), (0, 0, 9)),
+    ("frames", "level gaps=auto", "gf180mcuD", False, frozenset({"gaps"}), (0, 0, 9)),
+    ("frames", "level gaps=auto", "sky130A", False, frozenset({"gaps"}), (0, 0, 9)),
     ("capacitors", "over", "gf180mcuD", False, frozenset({"gaps"}), (0, 0, 1)),
     ("capacitors", "over", "sky130A", False, frozenset({"gaps"}), (0, 0, 1)),
     ("capacitors", "among", "gf180mcuD", False, frozenset({"gaps"}), (0, 0, 4)),
@@ -237,4 +246,22 @@ del ChoicesAloneTest
 
 if __name__ == "__main__":
     rest = fixture_goldens.configured(sys.argv[1:])
+    # A target a family (`--family=...`), so that each shard draws the
+    # baselines of its family's classes alone, as a shard that deals the
+    # tests of every class draws every class's: the module's other classes
+    # dropped before the tests are found.
+    # And a target a case where a family's draws are many (`--case=...`, the
+    # case's name's first word, as the gaps that a frames case's name gives
+    # follow a space).
+    families = [a.removeprefix("--family=") for a in rest if a.startswith("--family=")]
+    names = [a.removeprefix("--case=") for a in rest if a.startswith("--case=")]
+    rest = [a for a in rest if not a.startswith(("--family=", "--case="))]
+    for _name in [n for n in globals() if n.startswith("ChoicesAlone_")]:
+        found = globals()[_name]
+        if (families and found.family not in families) or (
+            names and found.name.split()[0] not in names
+        ):
+            del globals()[_name]
+    # The loop's last class would be found as a test of the module's too.
+    del found
     sharded_unittest.main(by_test=True, argv=[sys.argv[0], *rest])

@@ -5,8 +5,12 @@ every block draws from its stick diagram, the resistor preamp the last. Step 6's
 reports in the diagram's names and step 7 remain. Of step 7 the first piece is
 built, the comparisons of the diagrams with the pictures, which went with the
 last picture; the rest is detailed below into eight kinds of MR, 7a to 7h
-([Step 7 in detail](#step-7-in-detail)), revised after !932's review, none of
-them built. Step 2 is done, the harness's list empty since a frame's tracks keep
+([Step 7 in detail](#step-7-in-detail)), revised after !932's review: 7a to 7c
+are built, and 7d, Ledare's cases on Stick, every family of the pictures'
+fixtures in `ledare/layout/stick/cases/` with the invariants' tests on them, its
+replay's acceptance amended after !977's review (two of its three faults
+retired, [The replay of 7d's faults](#the-replay-of-7ds-faults)); 7e to 7h
+remain. Step 2 is done, the harness's list empty since a frame's tracks keep
 their written order strictly (2f, below), step 3 built the framework's build
 actions that draw a leaf block from its diagram, and step 4 ported the first
 block, the mirror bank, which draws from its own. Step 2 is detailed below into
@@ -2258,13 +2262,16 @@ invariants read, and may start now; 7d to 7h wait for the lowering's steps 3 and
   nothing fails; and the MR gives, for each case, its rooms, open orders, free
   gaps and discovered candidates and clusters beside its picture's. Where a case
   has none of a kind that a test reads on its picture, the MR adds one that has.
-  *Acceptance, the last:* the faults that these tests caught, replayed on both
-  sets in a scratch worktree and never committed, each failing at least the
-  tests on the cases that it fails on the pictures: the sides' first repair
-  (lowering_objective.md, step 3, "the fixtures' six tests that the first repair
-  broke"), a tie broken by the order in which the layout drew its shapes, and a
-  derivation that reads a stated gap. The MR gives the two lists of failing
-  tests for each.
+  *Acceptance, the last,* as amended after !977's review: of the three faults
+  that these tests caught, each is replayed on both sets in a scratch worktree
+  and never committed, failing at least the tests on the cases that it fails on
+  the pictures, or retired with its reason
+  ([The replay of 7d's faults](#the-replay-of-7ds-faults)). The sides' first
+  repair (lowering_objective.md, step 3, "the fixtures' six tests that the first
+  repair broke") is retired, as its premise is gone; a tie broken by the order
+  in which the layout drew its shapes is retired, as a test of the cases states
+  the property directly; and a derivation that reads a stated gap is replayed,
+  the MR giving the two lists of failing tests, which that section keeps.
 
 - **7e. The counterparts,** three MRs by subject: the statements (`statements`,
   `same_metal`, `unrelated_conductors`, `widths`, with the 12 cases of the
@@ -2283,10 +2290,14 @@ invariants read, and may start now; 7d to 7h wait for the lowering's steps 3 and
   `expansion.lower`, and `//framework_tests:derived_gaps_test` and the cases'
   tests import it there; the recorder records the lowering's package and the
   cases'; `tool_limits_visible` drops the pictures' package from the libraries
-  that it asks of. *Acceptance:* the pictures' package is reached only from
+  that it asks of. A case meets a tie that the order of the shapes drawn before
+  the routing would break, so that `shapes_before_test`'s reversed drawing
+  exercises the property that [the replay](#the-replay-of-7ds-faults)'s second
+  fault retired to it. *Acceptance:* the pictures' package is reached only from
   itself,
   `bazel query 'rdeps(//..., //ledare/layout/routing/pictures/...) except //ledare/layout/routing/pictures/...'`
-  empty; `//ledare/...` and `//framework_tests/...` pass.
+  empty; that case fails `shapes_before_test` under the replay's mutation 2a or
+  2b; `//ledare/...` and `//framework_tests/...` pass.
 
 - **7g. The decisions that outlive the pictures, moved.** Docs only
   ([The docs](#the-docs)): the entries that still hold move out of "Routing
@@ -2307,6 +2318,54 @@ invariants read, and may start now; 7d to 7h wait for the lowering's steps 3 and
   are in merged MRs; `git grep -n 'routing\.pictures\|routing/pictures'` finds
   history alone; `bazel test //...` and the lint pass on the merge result. The
   MR says how many lines it removes.
+
+### The replay of 7d's faults
+
+7d's last MR (!977) replayed the faults that the invariants' tests caught, on
+the pictures' fixtures and on the cases, so that 7h may delete the pictures'
+tests knowing that the cases' catch them too.
+
+1. **The sides' first repair: retired.** It carried the decide pass's sides into
+   a draw pass that solved again, and chose them anew there. Since
+   lowering_objective.md's step 4 (!946, "The decision is the point"), the
+   drawing request checks and draws the decide pass's point, minimises nothing
+   and breaks no tie ("The drawing request draws the decided point"): no pass
+   after the decide pass chooses a side, so the fault has nothing left to break.
+   `derived_gaps_test`'s `test_each_drawing_draws_its_decide_passs_point` holds
+   that on every case. Its branch, `t3/lowering-sides-reproduce`, is gone.
+
+2. **A tie broken by the order in which the layout drew its shapes: retired,**
+   as a test of the cases states the property directly:
+   `ledare/layout/stick/cases/shapes_before_test.py`'s
+   `test_the_shapes_in_reverse_draw_the_same_cell` draws each of its five cases
+   again with the shapes drawn before the routing in reverse as the lowering
+   reads them (`Layout.snapshot`), which turns every pair's order, and, where
+   the rows leave a gap free, again in reverse at the derived gaps pinned, where
+   the rows and so the shapes stand elsewhere; each draws the same cell. The
+   fault's fix predates the tree's move to the root and can't be replayed as it
+   was; rebuilt twice on today's lowering in `Places::shape`
+   (ledare/layout/routing/lowering/graph_order.rs), every shape drawn before the
+   routing given one key (2a), or keyed where it stands in the layout's frame
+   (2b), neither fails a test on either set: on today's lowering no case, nor
+   any picture, meets a tie that those keys break. The test holds the property
+   for the tie that a case comes to meet, and 7f adds a case that meets one.
+
+3. **A derivation that reads a stated gap: replayed.** The mutation, in
+   ledare/layout/layout.py: `Layout.place_rows` and `Layout.place_frames` each
+   read every gap given as a number, the frames' own and those between them, 5
+   nm wider than written (`g + 5` for an `int` that isn't a `bool`; `auto` and
+   `at_least` as written), so that pinning a derived gap moves the rows. It
+   fails, on the pictures (`//ledare/layout/routing/pictures`) and on the cases
+   (`//ledare/layout/stick/cases`):
+
+   | Test | Pictures: failing | Cases: failing |
+   | -- | -- | -- |
+   | `derived_gaps_test`'s `test_fixtures_draw_the_cells_that_their_gaps_draw_stated` | `DerivedGaps_` capacitors, dummies, dummy_switches, frames, landings, resistors | the same five families' classes; the frames' 14, `DerivedGaps_frames_<case>_<pdk>` for `top gaps=auto`, `top gaps=2000_2500`, `bottom gaps=2000_2500`, `bottom gaps=at_least_2500_1000`, `wide gaps=auto`, `level gaps=auto` and `mirrored gaps=auto` on both PDKs; and `DerivedGaps_rings` |
+   | `choices_alone_test`'s `test_each_gaps_bucket_<n>` | 13 cases: `ChoicesAlone_capacitors_among` and `_over`, and `ChoicesAlone_frames_` `top`, `wide`, `level` and `mirrored gaps=auto`, on both PDKs each, and `bottom gaps=at_least_2500_1000` on sky130A | the same 13 (targets `choices_alone_test_capacitors` and `_frames_*`) |
+   | `shapes_before_test`'s `test_the_shapes_in_reverse_draw_the_same_cell` | `ShapesBefore_frames_top_gaps_auto_gf180mcuD`, `ShapesBefore_frames_bottom_gaps_at_least_2500_1000_sky130A` | the same two |
+
+   The crossings and the widths, which pin every gap, fail on neither set; the
+   rings fail on the cases alone, as the pictures' derived gaps have no rings.
 
 ### Against the lowering's steps 3 and 4
 

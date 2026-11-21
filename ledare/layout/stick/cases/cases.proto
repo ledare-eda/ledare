@@ -28,4 +28,7 @@ message CaseParameters {
   // Whether the rings' transistor is in a second ring of the other
   // region's taps, its drain on that ring's net, and so marked too.
   bool second_ring = 7;
+  // Whether the frames' gaps between them are pinned, at those that
+  // composition.md's step 5 pinned, 2000 and 2500 nm, rather than derived.
+  bool pinned = 8;
 }
