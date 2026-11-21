@@ -1,0 +1,258 @@
+sky130 = pdk() == "sky130A"
+gap_vdd = {"gf180mcuD": 840, "sky130A": 600}[pdk()]
+gap_load = {"gf180mcuD": 2670, "sky130A": 2600}[pdk()]
+gap_quads = {"gf180mcuD": 3280, "sky130A": 3100}[pdk()]
+gap_mid = {"gf180mcuD": 840, "sky130A": 600}[pdk()]
+gap_lower = {"gf180mcuD": 1450, "sky130A": 1100}[pdk()]
+gap_quads_lower = {"gf180mcuD": 3280, "sky130A": 3100}[pdk()]
+gap_tail = {"gf180mcuD": 2340, "sky130A": 1760}[pdk()]
+gap_vss = {"gf180mcuD": 840, "sky130A": 600}[pdk()]
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                t_left := column("t"),
+                vss_left := column("vss", to = ["top", "bottom"], pin = "top"),
+                vdd_left := column("vdd", to = ["top", "bottom"], pin = "top"),
+                bias_left := column("bias", to = ["top", "bottom"], pin = "top"),
+                o2_left := column("o2"),
+                o1_pin := column("o1", to = ["top", "bottom"], pin = "top"),
+                j2_left := column("j2"),
+                j1_pin := column("j1", to = ["top", "bottom"], pin = "top"),
+                left_end(vdd, qa, qb, mid, qc, qd, vss),
+                i2_left := column("i2"),
+                i1_pin := column("i1", to = ["top", "bottom"], pin = "top"),
+                left_end(load, tail),
+                o1_step := column("o1", layer = "m2"),
+                j1_step := column("j1", layer = "m2"),
+                i1_step := column("i1", layer = "m2"),
+                b_pin := column("b", to = ["top", "bottom"], pin = "top"),
+                o2_step := column("o2", layer = "m2"),
+                j2_step := column("j2", layer = "m2"),
+                i2_step := column("i2", layer = "m2"),
+                right_end(load, tail),
+                i2_pin := column("i2", to = ["top", "bottom"], pin = "top"),
+                i1_right := column("i1"),
+                right_end(vdd, qa, qb, mid, qc, qd, vss),
+                j2_pin := column("j2", to = ["top", "bottom"], pin = "top"),
+                j1_right := column("j1"),
+                o2_pin := column("o2", to = ["top", "bottom"], pin = "top"),
+                o1_right := column("o1"),
+                bias_right := column("bias", to = ["top", "bottom"], pin = "top"),
+                vdd_right := column("vdd", to = ["top", "bottom"], pin = "top"),
+                vss_right := column("vss", to = ["top", "bottom"], pin = "top"),
+                t_right := column("t"),
+            ],
+            rows = [
+                ohi := track(wire("o1", o1_pin, end()), wire("o2", o2_step, o2_pin)),
+                t_o2 := track(wire("o2", o2_left, o2_step), wire("o1", end(), o1_right)),
+                t_o1 := track(wire("o2", o2_left, end()), wire("o1", o1_step, o1_right)),
+                olo := track(wire("o1", o1_pin, o1_step), wire("o2", end(), o2_pin)),
+                jhi := track(wire("j1", j1_pin, end()), wire("j2", j2_step, j2_pin)),
+                t_j2 := track(wire("j2", j2_left, j2_step), wire("j1", end(), j1_right)),
+                t_j1 := track(wire("j2", j2_left, end()), wire("j1", j1_step, j1_right)),
+                jlo := track(wire("j1", j1_pin, j1_step), wire("j2", end(), j2_pin)),
+                ihi := track(wire("i1", i1_pin, end()), wire("i2", i2_step, i2_pin)),
+                t_i2 := track(wire("i2", i2_left, i2_step), wire("i1", end(), i1_right)),
+                t_i1 := track(wire("i2", i2_left, end()), wire("i1", i1_step, i1_right)),
+                ilo := track(wire("i1", i1_pin, i1_step), wire("i2", end(), i2_pin)),
+                vdd := rail("vdd"),
+                t_b := track(wire("b", [gate(load, "b"), b_pin])),
+                load := row("M3 | M4", sd = "down"),
+                t_qa_outer := track(
+                    wire("o1", o1_pin, contacts(load, "o1"), contacts(left(qa), "o1")),
+                    wire("o2", contacts(load, "o2"), contacts(right(qa), "o2"), o2_pin),
+                ),
+                t_qa_inner := track(
+                    wire("o2", o2_left, contacts(left(qa), "o2")),
+                    wire("o1", contacts(right(qa), "o1"), o1_right),
+                ),
+                t_vdd := track(wire("vdd", vdd_left, contacts(load, "vdd"), vdd_right)),
+                t_ta := track(wire("t", t_left, contacts(qa, "t"), t_right)),
+                qa := row("M1 M2 | M1 M2", sd = "up"),
+                t_qa_inner_gates := track(
+                    wire("i2", i2_left, gate(left(qa), "i2")),
+                    wire("i1", gate(right(qa), "i1"), i1_right),
+                ),
+                t_qa_outer_gates := track(
+                    wire("i1", gate(left(qa), "i1"), i1_pin),
+                    wire("i2", i2_pin, gate(right(qa), "i2")),
+                ),
+                t_qb_inner := track(
+                    wire("o1", o1_pin, contacts(left(qb), "o1")),
+                    wire("o2", contacts(right(qb), "o2"), o2_pin),
+                ),
+                t_qb_outer := track(
+                    wire("o2", o2_left, contacts(left(qb), "o2")),
+                    wire("o1", contacts(right(qb), "o1"), o1_right),
+                ),
+                t_tb := track(wire("t", t_left, contacts(qb, "t"), t_right)),
+                qb := row("M2 M1 | M2 M1", sd = "up"),
+                t_qb_gates := track(
+                    wire("i2", i2_left, gate(left(qb), "i2")),
+                    wire("i1", i1_pin, gate(left(qb), "i1")),
+                    wire("i2", gate(right(qb), "i2"), i2_pin),
+                    wire("i1", gate(right(qb), "i1"), i1_right),
+                ),
+                mid := rail("vss"),
+                t_qc_outer_gates := track(
+                    wire("j1", j1_pin, gate(left(qc), "j1")),
+                    wire("j2", gate(right(qc), "j2"), j2_pin),
+                ),
+                t_qc_inner_gates := track(
+                    wire("j2", j2_left, gate(left(qc), "j2")),
+                    wire("j1", gate(right(qc), "j1"), j1_right),
+                ),
+                qc := row("M5 M6 | M5 M6", sd = "down"),
+                t_qc_outer := track(
+                    wire("o1", o1_pin, contacts(left(qc), "o1")),
+                    wire("o2", contacts(right(qc), "o2"), o2_pin),
+                ),
+                t_qc_inner := track(
+                    wire("o2", o2_left, contacts(left(qc), "o2")),
+                    wire("o1", contacts(right(qc), "o1"), o1_right),
+                ),
+                t_qd_outer_gates := track(
+                    wire("j2", j2_left, gate(left(qd), "j2")),
+                    wire("j1", gate(right(qd), "j1"), j1_right),
+                ),
+                t_qd_inner_gates := track(
+                    wire("j1", j1_pin, gate(left(qd), "j1")),
+                    wire("j2", gate(right(qd), "j2"), j2_pin),
+                ),
+                t_tc := track(wire("t", t_left, contacts(qc, "t"), t_right)),
+                qd := row("M6 M5 | M6 M5", sd = "down"),
+                t_qd_inner := track(
+                    wire("o1", o1_pin, contacts(left(qd), "o1")),
+                    wire("o2", contacts(right(qd), "o2"), o2_pin),
+                ),
+                t_qd_outer := track(
+                    wire("o2", o2_left, contacts(left(qd), "o2")),
+                    wire("o1", contacts(right(qd), "o1"), o1_right),
+                ),
+                t_td := track(wire("t", t_left, contacts(qd, "t"), contacts(tail, "t"), t_right)),
+                t_vss := track(wire("vss", vss_left, contacts(tail, "vss"), vss_right)),
+                tail := row("M0 | M0", sd = "up"),
+                t_bias := track(wire("bias", bias_left, gate(tail, "bias"), bias_right)),
+                vss := rail("vss"),
+            ],
+            straps = [
+                strap("vdd", vdd_left, vdd, layer = "m2"),
+                strap("vdd", vdd, vdd_right, layer = "m2"),
+                strap("vss", vss_left, mid, layer = "m2"),
+                strap("vss", mid, vss_right, layer = "m2"),
+                strap("vss", vss_left, vss, layer = "m2"),
+                strap("vss", vss, vss_right, layer = "m2"),
+            ],
+            symmetry = [
+                mirror_x(
+                    nets = {"i1": "i2", "j1": "j2", "o1": "o2"},
+                    columns = {
+                        t_left: t_right,
+                        vss_left: vss_right,
+                        vdd_left: vdd_right,
+                        bias_left: bias_right,
+                        o2_left: o1_right,
+                        o1_pin: o2_pin,
+                        j2_left: j1_right,
+                        j1_pin: j2_pin,
+                        i2_left: i1_right,
+                        i1_pin: i2_pin,
+                        o1_step: o2_step,
+                        j1_step: j2_step,
+                        i1_step: i2_step,
+                        b_pin: b_pin,
+                    },
+                ),
+                mirror_x(
+                    nets = {"o1": "o2"},
+                    columns = {o1_pin: o2_pin},
+                    within = [ohi, ohi],
+                    why = """
+                        the end track's free end at the mirror place of the other net's step, its
+                        image, which the frame's mirror_x, pairing the steps, gives it none of
+                    """,
+                ),
+                mirror_x(
+                    nets = {"o1": "o2"},
+                    columns = {o1_pin: o2_pin},
+                    within = [olo, olo],
+                    why = """
+                        the end track's free end at the mirror place of the other net's step, its
+                        image, which the frame's mirror_x, pairing the steps, gives it none of
+                    """,
+                ),
+                mirror_x(
+                    nets = {"j1": "j2"},
+                    columns = {j1_pin: j2_pin},
+                    within = [jhi, jhi],
+                    why = """
+                        the end track's free end at the mirror place of the other net's step, its
+                        image, which the frame's mirror_x, pairing the steps, gives it none of
+                    """,
+                ),
+                mirror_x(
+                    nets = {"j1": "j2"},
+                    columns = {j1_pin: j2_pin},
+                    within = [jlo, jlo],
+                    why = """
+                        the end track's free end at the mirror place of the other net's step, its
+                        image, which the frame's mirror_x, pairing the steps, gives it none of
+                    """,
+                ),
+                mirror_x(
+                    nets = {"i1": "i2"},
+                    columns = {i1_pin: i2_pin},
+                    within = [ihi, ihi],
+                    why = """
+                        the end track's free end at the mirror place of the other net's step, its
+                        image, which the frame's mirror_x, pairing the steps, gives it none of
+                    """,
+                ),
+                mirror_x(
+                    nets = {"i1": "i2"},
+                    columns = {i1_pin: i2_pin},
+                    within = [ilo, ilo],
+                    why = """
+                        the end track's free end at the mirror place of the other net's step, its
+                        image, which the frame's mirror_x, pairing the steps, gives it none of
+                    """,
+                ),
+                half_turn(
+                    nets = {"o1": "o2"},
+                    columns = {o1_pin: o2_pin, o2_left: o1_right, o1_step: o2_step},
+                    within = [ohi, olo],
+                ),
+                half_turn(
+                    nets = {"j1": "j2"},
+                    columns = {j1_pin: j2_pin, j2_left: j1_right, j1_step: j2_step},
+                    within = [jhi, jlo],
+                ),
+                half_turn(
+                    nets = {"i1": "i2"},
+                    columns = {i1_pin: i2_pin, i2_left: i1_right, i1_step: i2_step},
+                    within = [ihi, ilo],
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(vdd, load, gap_vdd),
+        exact_gap(load, qa, gap_load),
+        exact_gap(qa, qb, gap_quads),
+        exact_gap(qb, mid, gap_mid),
+        exact_gap(mid, qc, gap_lower),
+        exact_gap(qc, qd, gap_quads_lower),
+        exact_gap(qd, tail, gap_tail),
+        exact_gap(tail, vss, gap_vss),
+        single_cuts(
+            ["bias", "o1", "o2"],
+            why = """
+                bias's column on m3 runs the cell's height to the tail's gate, which two cuts there
+                and at the outputs' vias make taller, past the antenna ratio
+            """,
+            when = sky130,
+        ),
+    ],
+)

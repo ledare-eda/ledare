@@ -46,9 +46,11 @@ from ledare.layout.stick.cases import fixture_goldens
 from tools.python import sharded_unittest
 
 # The cases, by family and name, whose solve leaves choices open: rooms of
-# their vias' cuts, open orders and, but the landings' track, a free gap
-# between their rows.
+# their vias' cuts, open orders and, but the landings' track and the
+# crossings' latch, a free gap between their rows; the latch's rooms
+# include a group of several vias at one cut's room.
 CASES = (
+    ("crossings", "latch"),
     ("landings", "between"),
     ("landings", "beyond"),
     ("landings", "track"),
