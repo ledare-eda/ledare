@@ -10,7 +10,7 @@ import datetime
 import math
 import re
 from collections import defaultdict
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -20,6 +20,7 @@ from ledare.circuit import circuit_pb2, external_spice
 from ledare.circuit import devices as circuit_devices
 from ledare.circuit.external_spice import Card, Spice
 from ledare.layout import eda, extracted_marks, floating, names
+from ledare.layout import turned as turned_lib
 from ledare.layout.fill import fill_cells
 from ledare.pdk.pdk import Pdk
 from ledare.quantity import quantity
@@ -752,6 +753,109 @@ def _diffusions(
     return out
 
 
+def _plate_points(
+    spice: Spice, ext: str, res_ext: str, um_per_unit: float, pdk: Pdk
+) -> dict[str, tuple[int, int]]:
+    """The MIM capacitors of `spice`, the netlist that Magic extracted with
+    resistance, parsed, before its nets are named, each by its name with a
+    point of its top plate, its lower left corner, in nm. Magic gives each
+    device that corner, in its units (`um_per_unit`), which stands for the
+    device in both of the cell's files: the .res.ext file's `device` line
+    gives with it the nodes of the nets' networks that its terminals are
+    on, and the .ext file's the width and the length that Magic read, which
+    the netlist's card writes. A card of the netlist is the device of its
+    cell on its nodes and of its width and length; devices that share all
+    of these write cards that differ in nothing but their names, and are
+    paired in the order of their names and points. A card that no device
+    is is left out."""
+    geometry = {
+        name: c.spice
+        for c in pdk.descriptor.capacitor_classes
+        for name in (c.cell, c.extracted_cell)
+        if name
+    }
+    unit = pdk.descriptor.simulation.length_unit_m
+
+    def devices(text: str) -> Iterator[tuple[list[str], str, tuple[int, int]]]:
+        """Each capacitor's `device` line of `text`: its words, its cell and
+        its corner, in nm."""
+        for line in text.splitlines():
+            words = line.split()
+            if len(words) < 7 or words[0] != "device" or words[2] not in geometry:
+                continue
+            nm = (
+                round(float(words[3]) * um_per_unit * 1000),
+                round(float(words[4]) * um_per_unit * 1000),
+            )
+            yield words, words[2], nm
+
+    read: dict[tuple[str, tuple[int, int]], tuple[int, int]] = {}
+    for words, cell, corner in devices(ext):
+        given = {k: v for k, _, v in (w.partition("=") for w in words) if v}
+        if "w" in given and "l" in given:
+            read[(cell, corner)] = (
+                round(float(given["w"]) * um_per_unit * 1000),
+                round(float(given["l"]) * um_per_unit * 1000),
+            )
+    by_device: dict[tuple[object, ...], list[tuple[int, int]]] = defaultdict(list)
+    for words, cell, corner in devices(res_ext):
+        # The substrate, then the terminals, each in quotes.
+        terminals = [
+            node.rstrip("#") for node in re.findall(r'"([^"]*)"', " ".join(words))
+        ]
+        size = read.get((cell, corner))
+        if size is not None:
+            by_device[(cell, tuple(terminals[1:]), size)].append(corner)
+    by_card: dict[tuple[object, ...], list[str]] = defaultdict(list)
+    for card in spice.cards:
+        if card.cell not in geometry:
+            continue
+        given = card.parameters
+        try:
+            size = tuple(
+                round(external_spice.number(given[name]) * unit * 1e9)
+                for name in (geometry[card.cell].width, geometry[card.cell].length)
+            )
+        except (KeyError, external_spice.SpiceError):
+            continue
+        nodes = tuple(n.rstrip("#") for n in card.nodes)
+        by_card[(card.cell, nodes, size)].append(card.name)
+    found: dict[str, tuple[int, int]] = {}
+    for key, names_ in by_card.items():
+        for name, corner in zip(sorted(names_), sorted(by_device.get(key, []))):
+            found[name] = corner
+    return found
+
+
+def _check_plates(
+    spice: Spice,
+    points: Mapping[str, tuple[int, int]],
+    turned: Collection[turned_lib.Box],
+    pdk: Pdk,
+) -> None:
+    """Refuses, where a capacitor's plate stands turned (`turned`), a MIM
+    capacitor of `spice` that `_plate_points` found no plate of, as which
+    of them stands turned can't then be told."""
+    if not turned:
+        return
+    cells = {
+        name
+        for c in pdk.descriptor.capacitor_classes
+        for name in (c.cell, c.extracted_cell)
+        if name
+    }
+    lost = sorted(
+        c.name for c in spice.cards if c.cell in cells and c.name not in points
+    )
+    if lost:
+        raise eda.ToolError(
+            f"the extraction can't tell the top plates of MIM capacitors "
+            f"{', '.join(lost)}, so not which of them stands turned a quarter: "
+            "Magic's .ext and .res.ext files give no device on their nodes of "
+            "their width and length"
+        )
+
+
 def _with_diffusions(
     spice: Spice, diffusions: Mapping[str, _Diffusion], pdk: Pdk
 ) -> Spice:
@@ -793,6 +897,7 @@ def extract_parasitics(
     workdir: Path,
     schematic: circuit_pb2.Package | None = None,
     dummies: Mapping[str, Sequence[circuit_pb2.Device]] | None = None,
+    turned: Collection[turned_lib.Box] = (),
 ) -> Path:
     """Extracts the top cell of `gds` with its parasitic capacitances, for
     simulation. Returns the netlist: one subcircuit, named after the cell,
@@ -823,6 +928,17 @@ def extract_parasitics(
     is of, the netlist must name its nets as it does (`names.check`), its
     devices being the schematic's and the `dummies` that its cells report (by
     module, see `dummies.by_module`).
+
+    Magic reads a MIM capacitor's width along x, so a capacitor that
+    stands turned a quarter in the top cell's frame, as its own cell and
+    the placements above it turn it (`turned`, its units' top plates there,
+    as `turned.standing` gives them), has its width and length swapped back
+    to the schematic's (`turned.intended`): each extracted capacitor found
+    by its plate, the device of its nodes and of the width and length that
+    Magic read at that plate (`_plate_points`), so that of two on the same
+    nets the one that stands turned is swapped, as a model may read the two
+    apart, as sky130A's MIM model's series resistance does; where one
+    stands turned, a capacitor of no plate is a ToolError.
 
     If the nets can't be named, the netlist has Magic's names and says why
     (`extracted_marks.naming_error`), rather than this failing: a layout that
@@ -904,6 +1020,10 @@ puts "{eda.MARK} SCALE [cif scale out]"
             f"{error}"
         ) from None
     found = _points(spice, res_ext.read_text(), scale)
+    plates = _plate_points(
+        spice, (workdir / f"{cell}.ext").read_text(), res_ext.read_text(), scale, pdk
+    )
+    _check_plates(spice, plates, turned, pdk)
     points = "".join(
         f"{extracted_marks.DEVICE}{name} at {x} {y}\n" for name, x, y in found
     )
@@ -949,6 +1069,7 @@ puts "{eda.MARK} SCALE [cif scale out]"
         problem = "".join(
             f"{extracted_marks.UNNAMED}{line}\n" for line in str(error).splitlines()
         )
+    spice = turned_lib.intended(spice, pdk.descriptor, plates, turned)
     shapes = _shapes(workdir / "flat.gds", _diffusion_layers(pdk))
     diffusions = _diffusions(shapes, found)
     spice = _with_diffusions(spice, diffusions, pdk)

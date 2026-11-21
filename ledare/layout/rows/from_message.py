@@ -134,6 +134,7 @@ def _row(row: declarations_pb2.DeclaredRow, frame: str, index: int) -> Native:
             tuple(resistors.right.names) if resistors.HasField("right") else None,
             _str(resistors.name, f"{where}'s name"),
             _names(resistors.flipped, f"{where}'s flipped"),
+            tuple((t.instance, t.degrees) for t in resistors.turned),
             source=resistors.source if resistors.HasField("source") else None,
         )
     if kind == "capacitors":
@@ -142,6 +143,7 @@ def _row(row: declarations_pb2.DeclaredRow, frame: str, index: int) -> Native:
             tuple(capacitors.names),
             _str(capacitors.name, f"{where}'s name"),
             _side(capacitors.contacts, where),
+            tuple((t.instance, t.degrees) for t in capacitors.turned),
             source=capacitors.source if capacitors.HasField("source") else None,
         )
     if kind == "instances":

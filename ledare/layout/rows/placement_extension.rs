@@ -234,6 +234,7 @@ mod _placement {
             name: attribute(obj, "name")?,
             flipped: value(&flipped)?,
             flipped_names,
+            turned: obj.getattr("turned")?.extract()?,
             source: source(obj)?,
         })
     }
@@ -244,6 +245,7 @@ mod _placement {
             names: strs(obj, "names")?,
             name: attribute(obj, "name")?,
             contacts: attribute(obj, "contacts")?,
+            turned: obj.getattr("turned")?.extract()?,
             source: source(obj)?,
         })
     }

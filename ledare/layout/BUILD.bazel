@@ -1103,7 +1103,10 @@ py_test(
     deps = [
         ":cell_py_pb2",
         ":cells",
+        ":turned",
         "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
     ],
 )
 
@@ -1348,6 +1351,7 @@ py_library(
         ":gds",
         ":golden",
         ":layout",
+        ":turned",
         "//ledare:parameters",
         "//ledare/pdk",
         "//tools/python:protobuf",
@@ -1521,6 +1525,7 @@ py_library(
         ":extracted_marks",
         ":floating",
         ":names",
+        ":turned",
         "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/circuit:external_spice",
@@ -1575,6 +1580,37 @@ py_library(
     ],
 )
 
+# The MIM capacitors and resistors that a layout turns a quarter, which a
+# cell records: LVS's reference and the extraction for simulation read them.
+# Without the cells' code, as the extraction's program reads them from the
+# binary Library.
+py_library(
+    name = "turned",
+    srcs = ["turned.py"],
+    deps = [
+        ":cell_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/circuit:external_spice",
+        "//ledare/pdk:pdk_py_pb2",
+    ],
+)
+
+py_test(
+    name = "turned_test",
+    size = "small",
+    srcs = ["turned_test.py"],
+    deps = [
+        ":cell_py_pb2",
+        ":turned",
+        "//ledare:units",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/circuit:external_spice",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/schematic",
+    ],
+)
+
 # The dummy transistors that layouts report, and the circuit that LVS
 # compares a layout with.
 py_library(
@@ -1582,6 +1618,7 @@ py_library(
     srcs = ["dummies.py"],
     deps = [
         ":cells",
+        ":turned",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/sim:netlister",
@@ -1673,6 +1710,7 @@ py_binary(
         ":eda",
         ":extraction",
         ":reported_dummies",
+        ":turned",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_verification",
@@ -1890,9 +1928,11 @@ py_library(
     name = "verified",
     srcs = ["verified.py"],
     deps = [
+        ":cell_py_pb2",
         ":dummies",
         ":extracted",
         ":extraction",
+        ":turned",
         "//ledare:parallel",
         "//ledare/pdk",
         "//ledare/schematic",
@@ -2212,6 +2252,45 @@ py_test(
         "//ledare/schematic:parts",
     ],
 )
+
+# What Magic and netgen make of passives turned, on each PDK
+# (turned_passives_test.py): each class of resistor turned a quarter and a
+# half, and a MIM capacitor turned a quarter, through LVS and the
+# extraction with parasitics. Small: each PDK's cases took 6 s.
+[
+    py_test(
+        name = "turned_passives_test_" + pdk,
+        size = "small",
+        srcs = ["turned_passives_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath //tools/netgen)",
+        ],
+        data = [
+            "//tools/magic",
+            "//tools/netgen",
+        ],
+        main = "turned_passives_test.py",
+        deps = [
+            ":dummies",
+            ":extraction",
+            ":gds",
+            ":layout",
+            ":turned",
+            "//ledare:units",
+            "//ledare/circuit:external_spice",
+            "//ledare/pdk",
+            "//ledare/pdk:" + pdk + "_verification",
+            "//ledare/schematic",
+            "//ledare/signoff/drc:drc_check",
+            "//ledare/signoff/lvs:lvs_check",
+            "//ledare/signoff/lvs:lvs_report_py_pb2",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in ("gf180mcuD", "sky130A")
+]
 
 # Places rows of transistors of many kinds and sizes, unrouted, and checks
 # each with DRC, on each PDK. Wires between blocks and via stacks are

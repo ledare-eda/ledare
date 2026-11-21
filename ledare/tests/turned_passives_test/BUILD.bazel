@@ -1,0 +1,108 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+
+package(default_testonly = True)
+
+# Ledare's own fixture of passives turned in their rows (decisions/routing.md,
+# "`turned` turns a row's units counterclockwise ..."): resistors laid
+# across and a MIM capacitor turned a quarter, through DRC, LVS, sign-off
+# and post-layout simulation on both PDKs, apart from any block.
+
+proto_library(
+    name = "turned_rc_proto",
+    srcs = ["turned_rc.proto"],
+    deps = ["//ledare:units_proto"],
+)
+
+py_proto_library(
+    name = "turned_rc_py_pb2",
+    # For ledare's proto_names_test, which holds every Ledare proto in
+    # one descriptor pool.
+    visibility = ["//ledare:__pkg__"],
+    deps = [":turned_rc_proto"],
+)
+
+# The descriptors of turned_rc's messages and the condition's, which its
+# spec of data is checked against (docs/bench_format.md).
+descriptor_set(
+    name = "turned_rc_descriptors",
+    deps = [
+        ":turned_rc_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# A low-pass filter of two resistors 4 um long, a mirrored pair laid across
+# in one row, turned 90 and 270, and a MIM capacitor 5 um wide and 8 um
+# long, so that a reference with the two swapped is told apart, turned 90
+# in its row above them (turned_rc.py).
+ledare_block(
+    name = "turned_rc",
+    srcs = [
+        "turned_rc.py",
+    ],
+    generator = "turned_rc:turned_rc",
+    layout_py = "turned_rc:turned_rc_layout",
+    parameters = {pdk: {
+        "c_length": {"um": 8},
+        "c_width": {"um": 5},
+        "r_length": {"um": 4},
+    } for pdk in ("gf180mcuD", "sky130A")},
+    spec = spec_of_data(
+        bench = "turned_rc.bench",
+        descriptors = ":turned_rc_descriptors",
+        parameters_type = "ledare.tests.turned_passives_test.TurnedRcParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "turned_rc.spec",
+        types = ["//ledare/spec/measurements:low_pass_response"],
+    ),
+    # Its spec declares no DC state and no activity: resistors into an
+    # unloaded capacitor, whose current is its driver's signal.
+    unchecked = {
+        "electromigration": "a fixture of turned passives, with no DC current, which no block places",
+        "narrow_poly": "a fixture of turned passives, with no DC state, which no block places",
+        "poly_currents": "a fixture of turned passives, with no DC state, which no block places",
+        "preferred_resistor_currents": "a fixture of turned passives, with no DC current, which no block places",
+        "resistor_currents": "a fixture of turned passives, with no DC current, which no block places",
+        "voltages": "a fixture of turned passives, with no DC state, which no block places",
+    },
+    deps = [":turned_rc_py_pb2"],
+)
+
+# What LVS and the extraction make of turned_rc's turned passives, on both
+# PDKs (turned_rc_test.py): its cell records the turns, LVS's reference
+# states the capacitor swapped and matches, and the extraction that
+# post-layout simulation reads keeps its width and its length.
+py_test(
+    name = "turned_rc_test",
+    size = "small",
+    srcs = ["turned_rc_test.py"],
+    args = [
+        "|".join([pdk] + ["$(rlocationpath :%s)" % f for f in (
+            "turned_rc_%s_cells.binpb" % pdk,
+            "turned_rc_%s.spice" % pdk,
+            "turned_rc_%s_lvs_report.binpb" % pdk,
+            "turned_rc_%s_extracted.spice" % pdk,
+        )])
+        for pdk in ("gf180mcuD", "sky130A")
+    ],
+    data = [
+        ":turned_rc_%s%s" % (pdk, output)
+        for pdk in ("gf180mcuD", "sky130A")
+        for output in (
+            "_cells.binpb",
+            ".spice",
+            "_lvs_report.binpb",
+            "_extracted.spice",
+        )
+    ],
+    deps = [
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/signoff/lvs:lvs_report_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)

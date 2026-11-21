@@ -140,6 +140,30 @@ message Geometry {
   // reads them here, and may place a neighbour edge to edge with it there.
   // Edges are the cell's own, before a parent turns it.
   repeated Port.Edge abutting = 21;
+  // The devices of the cell's module whose drawing the cell turns a
+  // quarter, each once, in the cell's own frame (`Devices.orient`, a
+  // passive row's `turned`): a MIM capacitor or a resistor, by its name,
+  // with its drawing's turn and mirror. Magic reads a MIM capacitor's
+  // width along x, so LVS, which compares the cell in this frame, takes
+  // the device's width and length swapped (dummies.py's `drawn`); and the
+  // flat extraction composes the turn with the placements above the cell,
+  // keeping each device's own orientation for simulation (`turned.py`).
+  repeated TurnedDevice turned = 22;
+}
+
+// A device whose drawing a cell turns a quarter (`Geometry.turned`): its
+// name in the cell's module, and the turn of its drawing about its
+// drawing's origin, counterclockwise, 90 or 270, after it is mirrored
+// about the x axis if `mirror`, as a placement turns a cell; and, of a MIM
+// capacitor, the top plates of its units that the cell turns, in the cell's
+// frame, sorted, which the flat extraction finds its extracted devices by
+// (`turned.standing`): a capacitor's units may stand turned unalike where
+// it is square.
+message TurnedDevice {
+  string device = 1;
+  int32 rotation = 2;
+  bool mirror = 3;
+  repeated Rect plates = 4;
 }
 
 // A statement that gaps between native rows are held equal, as a cell

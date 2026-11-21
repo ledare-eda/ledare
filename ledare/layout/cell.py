@@ -182,6 +182,20 @@ class TransistorRowRecord:
 
 
 @dataclass(frozen=True)
+class TurnedDeviceRecord:
+    """A device whose drawing the cell turns a quarter, as a cell records it
+    (cell.proto's `TurnedDevice`): its name in the cell's module, its
+    drawing's turn, 90 or 270, after a mirror about x where `mirror`, and,
+    of a MIM capacitor, the top plates of its units that the cell turns, in
+    the cell's frame, sorted."""
+
+    device: str
+    rotation: int
+    mirror: bool = False
+    plates: tuple[Rect, ...] = ()
+
+
+@dataclass(frozen=True)
 class RelaxationStatement:
     """A block's scoped reason for keeping a G13 minimum: by nets and
     layers, and, for a `no_end_pads` that names the routing's vias, by
@@ -344,6 +358,9 @@ class Cell:
         # The dummy transistors that the shapes draw, which the module's
         # netlist doesn't have: MOSFETs of its nets (see cell.proto).
         self.dummies: list[circuit_pb2.Device] = []
+        # The devices of the module whose drawing the cell turns a quarter,
+        # in its own frame (see cell.proto).
+        self.turned: list[TurnedDeviceRecord] = []
         # The nets whose connections the block states keep single cuts,
         # each statement with its reason, and the cuts of the vias that
         # they name (see cell.proto).
@@ -515,6 +532,13 @@ class Cell:
             )
         geometry.pins.extend(pins)
         geometry.dummies.extend(self.dummies)
+        for turned in self.turned:
+            geometry.turned.add(
+                device=turned.device,
+                rotation=turned.rotation,
+                mirror=turned.mirror,
+                plates=[plate.proto() for plate in turned.plates],
+            )
         for stated in self.single_cuts:
             geometry.single_cuts.add(nets=stated.nets, why=stated.why, at=stated.at)
         for declined in self.no_matched_enclosures:
@@ -689,11 +713,11 @@ class Cell:
     def fingerprint(self) -> str:
         """A hash of the cell's contents and of the contents of every cell
         below it, independent of the order its shapes were added in: its
-        shapes, placements, pins and dummies, and what a parent that places
-        it reads of it, the edges where it abuts and its fill's settings
-        (the layers that it leaves open, without the reasons, and whether
-        it is drawn top to bottom, which fill.py reads of every placed
-        cell), so that two
+        shapes, placements, pins, dummies and turned devices, which LVS's
+        reference reads, and what a parent that places it reads of it, the
+        edges where it abuts and its fill's settings (the layers that it
+        leaves open, without the reasons, and whether it is drawn top to
+        bottom, which fill.py reads of every placed cell), so that two
         cells of one name that differ in those are different cells
         (`cells`), rather than one standing for both."""
         cell = self.proto()
@@ -711,6 +735,7 @@ class Cell:
             placements = sorted(geometry.placements, key=key)
             pins = sorted(geometry.pins, key=key)
             dummies = sorted(geometry.dummies, key=key)
+            turned = sorted(geometry.turned, key=key)
             abutting = list(geometry.abutting)
             # The layers that fill reads, not the statements' reasons.
             open_layers = sorted(
@@ -722,6 +747,7 @@ class Cell:
             geometry.placements.extend(placements)
             geometry.pins.extend(pins)
             geometry.dummies.extend(dummies)
+            geometry.turned.extend(turned)
             geometry.abutting.extend(abutting)
             if open_layers:
                 geometry.open_layers.add(layers=open_layers)
@@ -823,6 +849,15 @@ def from_library(library: cell_pb2.Library) -> Cell:
                 )
             for device in proto.geometry.dummies:
                 cell.dummy(device)
+            cell.turned = [
+                TurnedDeviceRecord(
+                    t.device,
+                    t.rotation,
+                    t.mirror,
+                    tuple(Rect.of(plate) for plate in t.plates),
+                )
+                for t in proto.geometry.turned
+            ]
             cell.single_cuts = [
                 SingleCutsStatement(tuple(stated.nets), stated.why, tuple(stated.at))
                 for stated in proto.geometry.single_cuts

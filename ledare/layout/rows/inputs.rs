@@ -468,7 +468,10 @@ pub fn check_pairs(
 /// How mirrored rows of resistors turn a pair that `module`, among
 /// `modules`, declares symmetric or mirrored other than as mirror images
 /// (`_turned`): its two resistors' terminals at mirrored places, each at
-/// the top or the bottom as `flipped` turns it, must be on nets that are
+/// the top or the bottom as `flipped` turns it, or, a pair that lies across
+/// (`turned` a quarter), one's left end and the other's right, as its turn
+/// puts them (90 stands a at the left, 270 at the right), must be on nets
+/// that are
 /// each other's mirror images where they have one (`symmetry::partial`:
 /// every net, for a symmetric circuit; with mirrored pairs, those that its
 /// pairs map), as a resistor's ends are either way round in the circuit's
@@ -507,15 +510,22 @@ fn turned(
     };
     let mut problems = Vec::new();
     for row in passive {
-        // The nets at the top and the bottom of resistor `name`.
+        // Resistor `name`'s quarter turn, where it lies across.
+        let quarter = |name: &str| row.turned.iter().find(|(n, _)| n == name).map(|(_, a)| *a);
+        // The nets at the top and the bottom of resistor `name`, or at its
+        // left end and its right where it lies across.
         let ends = |name: &str| -> Result<(String, String), Failure> {
             let r = resistors
                 .get(name)
                 .ok_or_else(|| Failure::Circuit(symmetry::Failure::Missing(Missing(repr(name)))))?;
-            Ok(if row.flipped_names.iter().any(|f| f == name) {
-                (r.b.clone(), r.a.clone())
-            } else {
+            let a_first = match quarter(name) {
+                Some(angle) => angle == 90,
+                None => !row.flipped_names.iter().any(|f| f == name),
+            };
+            Ok(if a_first {
                 (r.a.clone(), r.b.clone())
+            } else {
+                (r.b.clone(), r.a.clone())
             })
         };
         let mut pairs = resistor_images(row);
@@ -525,23 +535,41 @@ fn turned(
                 continue;
             }
             let (here, there) = (ends(a)?, ends(b)?);
-            let mut wrong = [("top", &here.0, &there.0), ("bottom", &here.1, &there.1)]
+            // Lying across, the left end faces the right end of the image.
+            let across = quarter(a).is_some();
+            let places = if across {
+                [
+                    ("left end", &here.0, &there.1),
+                    ("right end", &here.1, &there.0),
+                ]
+            } else {
+                [("top", &here.0, &there.0), ("bottom", &here.1, &there.1)]
+            };
+            let mut wrong = places
                 .into_iter()
                 .filter(|(_, net, other)| image(net, other) != **other);
             let Some((place, net, other)) = wrong.next() else {
                 continue;
             };
-            let crossed =
-                image(&here.0, &there.1) == there.1 && image(&here.1, &there.0) == there.0;
-            let fix = if crossed {
-                let named = if row.flipped_names.iter().any(|f| f == b) {
-                    "leave it out of"
-                } else {
-                    "name it in"
-                };
-                format!(": turn {b} over ({named} flipped), or {a}")
+            let swapped = if across {
+                image(&here.0, &there.0) == there.0 && image(&here.1, &there.1) == there.1
             } else {
-                String::new()
+                image(&here.0, &there.1) == there.1 && image(&here.1, &there.0) == there.0
+            };
+            let fix = match (swapped, quarter(b)) {
+                (false, _) => String::new(),
+                (true, Some(angle)) => format!(
+                    ": turn {b} the other way ({} in turned), or {a}",
+                    if angle == 90 { 270 } else { 90 }
+                ),
+                (true, None) => {
+                    let named = if row.flipped_names.iter().any(|f| f == b) {
+                        "leave it out of"
+                    } else {
+                        "name it in"
+                    };
+                    format!(": turn {b} over ({named} flipped), or {a}")
+                }
             };
             problems.push(located(
                 &row.source,

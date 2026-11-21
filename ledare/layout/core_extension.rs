@@ -1441,9 +1441,15 @@ mod _core {
             })
             .collect::<PyResult<Vec<_>>>()?;
         let (flipped, matched) = (strs(flipped)?, strs(matched)?);
-        let found =
-            devices::passives::resistors(&tech.get().tech, least, &devices, &flipped, &matched)
-                .map_err(|e| drawn(tech, Some(mos_error), Some(passives_error), e))?;
+        let found = devices::passives::resistors(
+            &tech.get().tech,
+            least,
+            &devices,
+            &flipped,
+            &[],
+            &matched,
+        )
+        .map_err(|e| drawn(tech, Some(mos_error), Some(passives_error), e))?;
         Ok(drawing_out(found))
     }
 

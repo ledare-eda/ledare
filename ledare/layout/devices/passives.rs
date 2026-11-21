@@ -114,6 +114,7 @@ pub fn resistors(
     least: LeastRows,
     devices: &[(String, Resistor)],
     flipped: &[String],
+    turned: &[(String, i64)],
     matched: &[String],
 ) -> Result<Drawing> {
     let Some((first_name, first)) = devices.first() else {
@@ -145,7 +146,20 @@ pub fn resistors(
             first.cell
         )));
     };
-    draw_resistors(tech, least, rules, devices, flipped, matched)
+    for (name, angle) in turned {
+        if *angle != 90 && *angle != 270 {
+            return Err(Error::Passives(format!(
+                "turns {name} {angle} degrees; a unit lies across turned 90 or 270, and stands \
+                 upside down by `flipped`"
+            )));
+        }
+        if flipped.contains(name) {
+            return Err(Error::Passives(format!(
+                "turns {name} a quarter and flips it; name it in one"
+            )));
+        }
+    }
+    draw_resistors(tech, least, rules, devices, flipped, turned, matched)
         .map_err(|error| as_own(error, passives_error))
 }
 
@@ -155,6 +169,7 @@ fn draw_resistors(
     rules: &ResistorLayout,
     devices: &[(String, Resistor)],
     flipped: &[String],
+    turned: &[(String, i64)],
     matched: &[String],
 ) -> Result<Drawing> {
     let first = &devices[0].1;
@@ -165,6 +180,16 @@ fn draw_resistors(
     let mut shapes: Vec<Shape> = Vec::new();
     let mut terminals: Vec<Terminal> = Vec::new();
     let mut markers: Vec<(String, Vec<Rect>)> = Vec::new();
+    // The markers placed so far, each by its layer, and whether its unit is
+    // turned a quarter.
+    let mut placed_markers: Vec<(String, Rect, bool)> = Vec::new();
+    // Each unit, a device's strips, side by side from x = 0: drawn upright
+    // in its own frame from x = 0, its markers merged there as a row's are
+    // ([`merged_markers`]), then turned where `turned` turns it a quarter,
+    // about the origin, and moved so that its box of strips and heads
+    // starts at `x`, or further right where a turned unit's markers would
+    // stand nearer its neighbour's than their layer's space, its bottom
+    // where an upright unit's heads end.
     let mut x = 0;
     for (name, device) in devices {
         let (top, bottom) = if flipped.contains(name) {
@@ -173,60 +198,139 @@ fn draw_resistors(
             ("a", "b")
         };
         let held_here = held && matched.contains(name);
+        let mut unit: Vec<Shape> = Vec::new();
+        let mut unit_markers: Vec<(String, Rect)> = Vec::new();
         let mut pads: Vec<(String, Vec<Rect>)> = Vec::new();
+        let mut at = 0;
         for _ in 0..device.multiplier {
-            shapes.push(Shape::new(
+            unit.push(Shape::new(
                 &rules.body,
-                Rect::checked(x, 0, x + width, length)?,
+                Rect::checked(at, 0, at + width, length)?,
                 "",
             ));
             let ends = [
                 (
                     top,
-                    Rect::checked(x, length, x + width, length + head)?,
+                    Rect::checked(at, length, at + width, length + head)?,
                     length,
                     1,
                 ),
-                (bottom, Rect::checked(x, -head, x + width, 0)?, 0, -1),
+                (bottom, Rect::checked(at, -head, at + width, 0)?, 0, -1),
             ];
             for (terminal, rect, start, sign) in ends {
                 let net = device.net(terminal);
-                shapes.push(Shape::new(&rules.head, rect, net));
+                unit.push(Shape::new(&rules.head, rect, net));
                 let (a, b) = (
                     start + sign * rules.contact_start_nm,
                     start + sign * rules.contact_end_nm,
                 );
                 let (y0, y1) = (a.min(b), a.max(b));
                 let contacts =
-                    head_contacts(tech, rules, &Rect::checked(x, y0, x + width, y1)?, net)?;
+                    head_contacts(tech, rules, &Rect::checked(at, y0, at + width, y1)?, net)?;
                 let (stack, pad) = up_to_m1(tech, &contacts, net, held_here)?;
-                shapes.extend(contacts);
-                shapes.extend(stack);
+                unit.extend(contacts);
+                unit.extend(stack);
                 match pads.iter_mut().find(|(t, _)| t == terminal) {
                     Some((_, rects)) => rects.push(pad),
                     None => pads.push((terminal.to_string(), vec![pad])),
                 }
             }
             for marker in &rules.markers {
-                let strip = Rect::checked(x, -head, x + width, length + head)?;
+                let strip = Rect::checked(at, -head, at + width, length + head)?;
                 for rect in marker_rects(marker, &strip, length)? {
-                    let grown = at_least_marker(tech, &marker.layer, &rect)?;
-                    match markers.iter_mut().find(|(l, _)| *l == marker.layer) {
-                        Some((_, rects)) => rects.push(grown),
-                        None => markers.push((marker.layer.clone(), vec![grown])),
-                    }
+                    unit_markers.push((
+                        marker.layer.clone(),
+                        at_least_marker(tech, &marker.layer, &rect)?,
+                    ));
                 }
             }
-            x += width + rules.space_nm;
+            at += width + rules.space_nm;
+        }
+        // Turned a quarter, counterclockwise about the origin, then moved to
+        // its place: its box of strips and heads from `x`, its bottom at
+        // -head, where an upright unit's is.
+        let angle = turned
+            .iter()
+            .find(|(n, _)| n == name)
+            .map_or(0, |(_, a)| *a);
+        let turn = |r: &Rect| -> Result<Rect> {
+            Ok(match angle {
+                90 => Rect::checked(-r.y1, r.x0, -r.y0, r.x1)?,
+                270 => Rect::checked(r.y0, -r.x1, r.y1, -r.x0)?,
+                _ => *r,
+            })
+        };
+        let own = bounding(
+            unit.iter()
+                .filter(|s| s.layer == rules.body || s.layer == rules.head)
+                .map(|s| turn(&s.rect))
+                .collect::<Result<Vec<_>>>()?,
+        )?;
+        // The unit's markers, merged in its own frame, where its strips
+        // stand side by side, before it turns: turned, they stand one above
+        // the other, which the row's merge, of rectangles of one height,
+        // doesn't join.
+        let mut own_markers: Vec<(String, Rect)> = Vec::new();
+        for marker in &rules.markers {
+            let rects: Vec<Rect> = unit_markers
+                .iter()
+                .filter(|(l, _)| *l == marker.layer)
+                .map(|(_, r)| *r)
+                .collect();
+            if own_markers.iter().any(|(l, _)| *l == marker.layer) {
+                continue;
+            }
+            for rect in merged_markers(tech, &marker.layer, &rects)? {
+                own_markers.push((marker.layer.clone(), turn(&rect)?));
+            }
+        }
+        let across = angle != 0;
+        let dy = -head - own.y0;
+        let mut dx = x - own.x0;
+        // Where this unit or a neighbour is turned, its markers keep their
+        // layer's space from the neighbour's of another height, which the
+        // row's merge joins only where they are of one height.
+        let mut shift = 0;
+        for (layer, rect) in &own_markers {
+            let space = tech.layer(layer)?.min_space_nm;
+            let rect = rect.moved(dx, dy);
+            for (other, before, turned_before) in &placed_markers {
+                if other != layer
+                    || !(across || *turned_before)
+                    || (before.y0, before.y1) == (rect.y0, rect.y1)
+                    || rect.y0 >= before.y1 + space
+                    || before.y0 >= rect.y1 + space
+                {
+                    continue;
+                }
+                shift = shift.max(space - (rect.x0 - before.x1));
+            }
+        }
+        if shift > 0 {
+            dx += tech.snap_up(shift)?;
+        }
+        let placed = |r: &Rect| -> Result<Rect> { Ok(turn(r)?.moved(dx, dy)) };
+        for s in &unit {
+            shapes.push(Shape::new(&s.layer, placed(&s.rect)?, &s.net));
+        }
+        for (layer, rect) in &own_markers {
+            let rect = rect.moved(dx, dy);
+            placed_markers.push((layer.clone(), rect, across));
+            match markers.iter_mut().find(|(l, _)| l == layer) {
+                Some((_, rects)) => rects.push(rect),
+                None => markers.push((layer.clone(), vec![rect])),
+            }
         }
         // Parallel strips are joined at their ends.
         for (terminal, rects) in &pads {
+            let rects = rects.iter().map(placed).collect::<Result<Vec<_>>>()?;
             let pad = Shape::new("m1", bounding(rects.iter().copied())?, device.net(terminal));
             if rects.len() > 1 {
                 shapes.push(pad.clone());
             }
             terminals.push(Terminal::new(name, terminal, pad, held_here));
         }
+        x = own.x1 + dx + rules.space_nm;
     }
     let mut merged: Vec<(String, Vec<Rect>)> = Vec::new();
     for (layer, rects) in &markers {

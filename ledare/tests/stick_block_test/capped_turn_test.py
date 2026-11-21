@@ -7,12 +7,14 @@ um long, as its schematic states it. `capped` places `mim` turned a
 quarter. Its LVS matches, properties too, as netgen compares the child's
 cell on its own, as it was drawn, and then the parent's instance of it,
 which the proposal expects (proposals/stick_hierarchy.md, "Mirrored and
-turned cells"); and the gf180mcuD and sky130A setups take the MIM
-capacitor for a black box besides, whose sizes they don't compare. But the
-flat extraction, which post-layout simulation reads, has the capacitor 8 um
-wide and 5 um long, its width along the parent's x: the two figures
-swapped, as the proposal says of a subcell turned a quarter. Its area and
-perimeter, and so its capacitance, are the same.
+turned cells"); the gf180mcuD and sky130A setups take the MIM capacitor
+for a black box, whose sizes netgen doesn't compare, so Ledare's own
+comparison of them in that frame (signoff/lvs/mim_sizes.py) finds none
+unlike. Magic reads the flat extraction, which post-layout simulation
+reads, with the capacitor 8 um wide and 5 um long, its width along the
+parent's x; the extraction gives it back its own 5 by 8, as the placements
+compose its turn (layout/turned.py), so that a model that reads the two
+apart, as sky130A's series resistance does, reads the schematic's.
 
     capped_turn_test <pdk>|<lvs report>|<parent's extracted>|<child's extracted> ...
 """
@@ -57,7 +59,7 @@ def _capacitor(pdk: str, spice: str) -> tuple[float, float]:
 
 
 class CappedTurnTest(unittest.TestCase):
-    def test_lvs_matches_and_the_flat_extraction_swaps_the_figures(self) -> None:
+    def test_lvs_matches_and_the_flat_extraction_keeps_the_figures(self) -> None:
         seen = []
         for argument in sys.argv[1:]:
             pdk, report, parent, child = argument.split("|")
@@ -66,10 +68,11 @@ class CappedTurnTest(unittest.TestCase):
                 lvs = lvs_report_pb2.LvsReport.FromString(_runfile(report).read_bytes())
                 self.assertTrue(lvs.netlists_match)
                 self.assertTrue(lvs.properties_match)
+                self.assertEqual(list(lvs.unlike_sizes), [])
                 own = _capacitor(pdk, _runfile(child).read_text())
                 turned = _capacitor(pdk, _runfile(parent).read_text())
                 self.assertEqual(own, (5.0, 8.0))
-                self.assertEqual(turned, (8.0, 5.0))
+                self.assertEqual(turned, (5.0, 8.0))
         self.assertEqual(sorted(seen), ["gf180mcuD", "sky130A"])
 
 

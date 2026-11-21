@@ -809,16 +809,85 @@ a body that isn't the block's ground port (rows' taps, and those of blocks
 placed together, short the substrate just the same, so the check is the cell's,
 on its flattened shapes).
 
-**MIM capacitors keep their width along x.** Magic extracts a MIM capacitor's
-width as its extent along x, so turning one by a quarter swaps its width and
-length, which netgen reports as a property error unless it is square;
-`Devices.orient` refuses it. The bottom plate's cuts are beside the top plate,
-on the left or right, and both terminals are on the metal above the bottom plate
-(`m4` on SKY130, `m5` on GF180MCU), as in the PDKs' generators. GF180MCU's
-CAP_MK covers the top plate only: Magic drops the Via4s inside CAP_MK over
-Metal4, which would leave the bottom plate unconnected (the PDK's KLayout
-generator draws it over the whole bottom plate). A multiplier's top plates share
-one bottom plate.
+**A cell records each MIM capacitor and resistor that it turns a quarter; LVS's
+reference swaps a turned MIM capacitor's width and length, as Magic reads them,
+LVS compares the MIM capacitors' sizes itself, and the extraction that
+post-layout simulation reads gives each its own back.** Magic extracts a MIM
+capacitor's width as its extent along x, so a capacitor turned a quarter, by
+`Devices.orient` or a row's `turned`, extracts with its width and its length
+swapped; its area and perimeter, and so its capacitance, are the same, but a
+model may read the two apart, as sky130A's MIM model's series resistance reads
+its length over its width. Magic reads a resistor's width and length along its
+strip, whatever its turn: every class of both PDKs, turned a quarter and a half,
+extracts at its own and matches LVS's properties (turned_passives_test.py). The
+layout records the devices that it turns a quarter in its own frame, each by its
+name, its angle and its mirror, and of a capacitor the top plates of its units
+that it turns, in the cell (`Cell.turned`, cell.proto's `Geometry.turned`),
+which its fingerprint holds, resistors too, for the subcells that compose the
+record (proposals/stick_hierarchy.md). A capacitor that isn't square whose units
+are turned unalike is a `LayoutError`, as LVS compares one width and length for
+all of them; a square one's units, and a resistor's, extract alike whatever
+their turn. So:
+
+- LVS compares each cell in its own frame, a placed cell on its own, so the
+  reference that it compares a cell with (dummies.py's `netlist`) swaps the
+  width and the length of each MIM capacitor that the cell itself turns a
+  quarter (turned.py's `swap`, by `by_module`), whatever the placements above it
+  turn it. No simulation reads that netlist.
+- netgen's setups take the MIM cells for black boxes, on both PDKs ("... are
+  black boxes" in its report), so its verdict says nothing of their sizes. LVS
+  compares them itself (signoff/lvs/mim_sizes.py), capacitor by capacitor: in
+  each subcircuit of the reference, the MIM capacitors by class, the nets of
+  their terminals a and b, and their width and length, counted by their `m`, as
+  the reference states them and as Magic extracted the cell of its name, whose
+  nets the cell's labels name as the schematic's (gds.py). A difference fails
+  the properties and is listed (`LvsReport.unlike_sizes`), and so is a
+  subcircuit with MIM capacitors whose cell Magic didn't extract, which the
+  comparison can't account for.
+- The extraction that post-layout simulation reads is flat, in the top cell's
+  frame, where a capacitor's unit stands turned a quarter if its own cell's turn
+  and the placements above it, composed, turn it an odd number of quarters (a
+  mirror swaps nothing): turned.py's `standing` gives each such unit's top plate
+  there, from each cell's plates and its record's. The extraction finds each
+  extracted capacitor's plate by the device that Magic wrote its card for:
+  Magic's netlist names a card by no identity of the device's, and numbers its
+  cards in no order that follows them, but each device stands at a corner of its
+  plate in both of the cell's files, the .res.ext file giving there the nodes
+  that its card is on and the .ext file the width and length that Magic read,
+  which its card writes (extraction.py's `_plate_points`). A card is the device
+  on its nodes of its width and length; two that share both are cards that
+  differ in nothing but their names, either of which stands for either plate.
+  The extraction swaps the width and length of those on a plate that stands
+  turned back to the schematic's (`intended`), so that the model reads each
+  capacitor as its schematic states it, and refuses a capacitor that it finds no
+  plate of where one stands turned, as it then can't tell which.
+
+*Rejected:* refusing a quarter turn of a capacitor that isn't square, as
+`Devices.orient` did (a row of capacitors turned a quarter, and a cell holding
+one turned, are drawings that blocks ask for); trusting netgen's verdict (it
+compares no MIM capacitor's size: it matched `capped`, in
+ledare/tests/stick_block_test, whose child's capacitor the flat extraction read
+8 by 5 against the schematic's 5 by 8); swapping the schematic's capacitor for
+simulation too (pre-layout simulation would then simulate another capacitor than
+the schematic states); keeping the swap in the flat extraction (sky130A's series
+resistance would read another capacitor); recording only `Layout`'s own turns (a
+cell read back from its library, as the sweep and the checks read it, would lose
+them); finding a turned capacitor in the flat extraction by its nets and the
+size that Magic read (a turned 5 by 8 capacitor and an upright 8 by 5 one on the
+same nets both read 8 by 5, and both would be swapped); pairing the cards on the
+same nodes with their devices by their order (Magic orders neither by the other,
+so a turned 5 by 8 capacitor and an upright 6 by 9 one could take each other's
+plates); comparing a subcircuit's sizes as a whole (two capacitors on other nets
+that exchange their sizes would match); refusing a square capacitor's units
+turned unalike (they extract alike, and a square array may turn some).
+
+MIM capacitors are drawn with their width along x. The bottom plate's cuts are
+beside the top plate, on the left or right, and both terminals are on the metal
+above the bottom plate (`m4` on SKY130, `m5` on GF180MCU), as in the PDKs'
+generators. GF180MCU's CAP_MK covers the top plate only: Magic drops the Via4s
+inside CAP_MK over Metal4, which would leave the bottom plate unconnected (the
+PDK's KLayout generator draws it over the whole bottom plate). A multiplier's
+top plates share one bottom plate.
 
 **A MIM capacitor's top plate carries the PDK's length marker, where it has one:
 GF180MCU's MIM_L_MK, a strip 0.1 µm deep inside the plate along its edge at the

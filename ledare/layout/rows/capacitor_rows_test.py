@@ -15,7 +15,7 @@ from typing import Any, cast
 from ledare import units
 from ledare.circuit import circuit_pb2
 from ledare.layout.devices import passives
-from ledare.layout.geometry import Rect
+from ledare.layout.geometry import Rect, Transform
 from ledare.layout.rows import native, testing
 from ledare.layout.rows.declarations import DeclarationError, RowsError, row, tap
 from ledare.layout.tech import Tech
@@ -110,6 +110,20 @@ class RowStringTest(unittest.TestCase):
                 with self.assertRaisesRegex(RowsError, message):
                     native.capacitors(names, name="c", contacts=cast(Any, contacts))
 
+    def test_a_row_turns_its_capacitor(self) -> None:
+        cc = native.capacitors("CC", name="cc", contacts="left", turned={"CC": 90})
+        self.assertEqual(cc.turned, (("CC", 90),))
+        self.assertEqual(
+            repr(cc), "capacitors('CC', name='cc', contacts='left', turned={'CC': 90})"
+        )
+        for turned, message in (
+            ({"C2": 90}, "turns C2, which it doesn't name"),
+            ({"CC": 45}, "turns CC 45 degrees; a turn is counterclockwise"),
+        ):
+            with self.subTest(message=message):
+                with self.assertRaisesRegex(RowsError, message):
+                    native.capacitors("CC", name="cc", contacts="left", turned=turned)
+
 
 class PlacementTest(unittest.TestCase):
     def test_a_capacitor_alone(self) -> None:
@@ -178,6 +192,60 @@ class PlacementTest(unittest.TestCase):
                                 **{layer: 0 for layer in rules.no_straddle},
                             }
                         },
+                    )
+                    self.assertEqual(set(result.owners), set(result.shapes))
+
+    def test_a_capacitor_turned(self) -> None:
+        """A turned capacitor is its drawing turned counterclockwise about
+        its origin, its top plates centred on the axis, the side of its
+        bottom plate's cuts, terminal b, turning with it: contacts on the
+        left stand below its top plates turned 90, at their right turned
+        180, and above them turned 270."""
+        side = {
+            90: lambda a, b: b.cy < a.cy,
+            180: lambda a, b: b.cx > a.cx,
+            270: lambda a, b: b.cy > a.cy,
+        }
+        for pdk in testing.PDKS:
+            for angle, holds in side.items():
+                with self.subTest(pdk=pdk, angle=angle):
+                    tech = testing.tech(pdk)
+                    (rules,) = tech.rules.capacitors
+                    cc = native.capacitors(
+                        "CC", name="cc", contacts="left", turned={"CC": angle}
+                    )
+                    result = _place(tech, (cc,))
+                    placed = result.row(cc)
+                    _, _, capacitors = _block(tech.pdk)
+                    drawing = passives.capacitor(tech, "CC", capacitors["CC"], "left")
+                    turn = Transform(0, 0, angle, False)
+                    turned = [
+                        (s.layer, turn.rect(s.rect), s.net) for s in drawing.shapes
+                    ]
+                    plates = [s.rect for s in result.shapes if s.layer == rules.plate]
+                    box = Rect.bounding(plates)
+                    self.assertLess(abs(box.x0 + box.x1), 2 * tech.grid)
+                    first = turned[0][1]
+                    found = next(
+                        s.rect for s in result.shapes if s.layer == turned[0][0]
+                    )
+                    dx, dy = found.x0 - first.x0, found.y0 - first.y0
+                    self.assertEqual(
+                        sorted((s.layer, s.rect, s.net) for s in result.shapes),
+                        sorted(
+                            (layer, r.moved(dx, dy), net) for layer, r, net in turned
+                        ),
+                    )
+                    a, b = placed.terminal("CC", "a"), placed.terminal("CC", "b")
+                    assert a is not None and b is not None
+                    self.assertTrue(holds(a.shape.rect, b.shape.rect))
+                    for c, net in ((a, "y"), (b, "a")):
+                        self.assertEqual(
+                            (c.shape.layer, c.shape.net), (_above(tech), net)
+                        )
+                        self.assertEqual(result.pins[c.name], c.shape)
+                    self.assertEqual(
+                        placed.envelope, Rect.bounding(s.rect for s in result.shapes)
                     )
                     self.assertEqual(set(result.owners), set(result.shapes))
 

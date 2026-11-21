@@ -10,7 +10,7 @@ import unittest
 from ledare import units
 from ledare.circuit import circuit_pb2
 from ledare.layout import connectivity
-from ledare.layout.cell import Shape
+from ledare.layout.cell import Shape, TurnedDeviceRecord
 from ledare.layout.devices import passives
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout, LayoutError
@@ -380,11 +380,26 @@ class LayoutTest(unittest.TestCase):
         with self.assertRaisesRegex(LayoutError, "not a pdk resistor"):
             self.layout.resistors("C")
 
-    def test_a_capacitor_that_isnt_square_isnt_turned(self) -> None:
+    def test_a_capacitor_turned_a_quarter_is_recorded(self) -> None:
+        """A MIM capacitor that isn't square may be turned a quarter: the
+        layout records it, with its top plates where they stand, for the
+        cell (`Cell.turned`), which LVS's reference reads to swap its width
+        and length, and the extraction to find it by its plates; a half
+        turn, mirrored or not, swaps neither and isn't recorded."""
         c = self.layout.capacitor("C")
         c.orient(180, mirror=True)
-        with self.assertRaisesRegex(LayoutError, "swap its width and length"):
-            c.orient(90)
+        self.assertEqual(self.layout._turned_devices(), [])
+        c.orient(90, mirror=True)
+        plate = self.layout.tech.rules.capacitors[0].plate
+        plates = tuple(
+            sorted(
+                c.transform.rect(s.rect) for s in c.drawing.shapes if s.layer == plate
+            )
+        )
+        self.assertTrue(plates)
+        self.assertEqual(
+            self.layout._turned_devices(), [TurnedDeviceRecord("C", 90, True, plates)]
+        )
 
     def test_a_turned_or_mirrored_capacitor_marks_its_length(self) -> None:
         """The length marker turns with its top plate, onto the edge where

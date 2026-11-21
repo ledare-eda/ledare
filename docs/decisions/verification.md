@@ -715,7 +715,10 @@ have to pass too).
 netlists differ, so the report's final result decides, and a property error
 (e.g. a different width) fails LVS too. Tests check that DRC and LVS catch a
 narrow wire, a different device size, a different connection and a different
-pin.
+pin. netgen's setups take the MIM capacitors for black boxes, so LVS compares
+their sizes itself, and a difference fails its properties too
+(layout_library.md, "A cell records each MIM capacitor and resistor that it
+turns a quarter, ...").
 
 **The devices that Ledare draws are held to each PDK's rules of device
 recognition by fixtures of Ledare's own, which the PDK's own KLayout LVS deck
@@ -1065,16 +1068,19 @@ so they are left out; the nets inside the subcells keep their names with the
 path of their instances (see below). A test checks a hierarchical layout
 extracted flat against Magic's flat extraction without resistance of the same
 flattened GDS, each two nets' capacitance within 0.1 % (`check_test`'s
-`test_hierarchical_layout_is_extracted_flat`, on Ledare's chain fixture).
-*Rejected:* extracting with resistance hierarchically, cell by cell (not needed
-at these sizes, and not tested; see Deferred, below); the hierarchical
-extraction without resistance as the reference, as the test took it until the
-chain fixture had a net inside a block: it counts such a net's capacitance to
-the substrate twice where the children meet, as both the child's and the
-parent's (4 to 13 % more: the chain's stages' x, and the DAC comparator's
-XXC.M1.d), where a port's is corrected through its `merge` lines, and it misses
-some of the parent's (the DAC comparator's vdd to vss, 17 % less on sky130A and
-48 % less on gf180mcuD).
+`test_hierarchical_layout_is_extracted_flat`, on Ledare's chain fixture). A MIM
+capacitor that stands turned a quarter in the top cell's frame, as its cell's
+turn and the placements above it compose, has its width and length swapped back
+to the schematic's (layout_library.md, "A cell records each MIM capacitor and
+resistor that it turns a quarter, ..."). *Rejected:* extracting with resistance
+hierarchically, cell by cell (not needed at these sizes, and not tested; see
+Deferred, below); the hierarchical extraction without resistance as the
+reference, as the test took it until the chain fixture had a net inside a block:
+it counts such a net's capacitance to the substrate twice where the children
+meet, as both the child's and the parent's (4 to 13 % more: the chain's stages'
+x, and the DAC comparator's XXC.M1.d), where a port's is corrected through its
+`merge` lines, and it misses some of the parent's (the DAC comparator's vdd to
+vss, 17 % less on sky130A and 48 % less on gf180mcuD).
 
 **Extraction disables approximate resistor pruning and keeps small resistors.**
 Magic 8.3.703 defaults `extresist prune` to 1 %, removing weak alternate paths

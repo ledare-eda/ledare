@@ -97,8 +97,11 @@ class Resistors(_Statement):
     transistors' is, which its refusals stand after): ``left``, the whole
     row or the left half of a mirrored one, and ``right``, a mirrored
     row's right half, as many as ``left`` (None if the row isn't
-    mirrored), each resistor named once; and ``flipped``, the resistors
-    drawn with terminal b at the top rather than a. They are drawn as
+    mirrored), each resistor named once; ``flipped``, the resistors
+    drawn with terminal b at the top rather than a; and ``turned``, those
+    turned a quarter, each by name and its turn, 90 or 270, counterclockwise
+    about its strips, so that it lies across, its ends at its left and its
+    right, a mirrored row's pair both or neither. They are drawn as
     matched resistors are (`passives.resistors`): of one size, side by
     side at the descriptor's strip space, upright, each multiplier a
     strip, merging each marker where its layer's minimum space requires
@@ -112,6 +115,7 @@ class Resistors(_Statement):
     right: tuple[str, ...] | None
     name: str
     flipped: tuple[str, ...] = ()
+    turned: tuple[tuple[str, int], ...] = ()
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -130,15 +134,24 @@ class Resistors(_Statement):
         return crate.resistors_code(self)
 
 
-def resistors(names: str, *, name: str, flipped: Collection[str] = ()) -> Resistors:
+def resistors(
+    names: str,
+    *,
+    name: str,
+    flipped: Collection[str] = (),
+    turned: Mapping[str, int] | None = None,
+) -> Resistors:
     """A row of the schematic's resistors for `Layout.place_rows`, as an
     item among its rows: ``names``, left to right, separated by spaces,
     with ``|``, the axis, between the halves of a mirrored row, which name
     as many each, the resistors at mirrored places mirror images; each
     resistor named once. ``flipped`` names those drawn with terminal b at
-    the top: resistors("R1 | R2", name="loads"), resistors("R0 R1 R2",
-    name="chain", flipped=("R1",)). A row string that isn't one, a name
-    twice, and a flipped name that isn't the row's, are a RowsError, after
+    the top, and ``turned`` those turned a quarter, by name, 90 or 270,
+    lying across: resistors("R1 | R2", name="loads"), resistors("R0 R1 R2",
+    name="chain", flipped=("R1",)), resistors("R1 R2", name="across",
+    turned={"R1": 90, "R2": 270}). A row string that isn't one, a name
+    twice, a flipped or turned name that isn't the row's, a turn other than
+    a quarter, and a mirrored pair turned unalike, are a RowsError, after
     this call's line."""
     source = _caller()
     left, right = crate.resistors(names, name, flipped, source)
@@ -147,6 +160,7 @@ def resistors(names: str, *, name: str, flipped: Collection[str] = ()) -> Resist
         None if right is None else tuple(right),
         name,
         tuple(flipped),
+        tuple((turned or {}).items()),
         source=source,
     )
 
@@ -155,9 +169,12 @@ def resistors(names: str, *, name: str, flipped: Collection[str] = ()) -> Resist
 class Capacitors(_Statement):
     """A row of one of the schematic's MIM capacitors, as the item
     `capacitors` writes it, and where it was written (`source`):
-    ``names``, the capacitor, one; and ``contacts``, the side ("left" or
+    ``names``, the capacitor, one; ``contacts``, the side ("left" or
     "right") of its top plates on which its bottom plate's cuts stand,
-    terminal b. It is drawn as `Layout.capacitor` draws one
+    terminal b, as drawn before it is turned; and ``turned``, the
+    capacitor's turn, by name, 90, 180 or 270, counterclockwise, its
+    drawing turned, the side of its cuts with it. It is drawn as
+    `Layout.capacitor` draws one
     (`passives.capacitor`): each multiplier a top plate, side by side, on
     one bottom plate, both terminals on the metal above the bottom plate,
     a over the top plates and b over the cuts. A row that isn't one is a RowsError."""
@@ -165,6 +182,7 @@ class Capacitors(_Statement):
     names: tuple[str, ...]
     name: str
     contacts: Literal["left", "right"]
+    turned: tuple[tuple[str, int], ...] = ()
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -179,19 +197,31 @@ class Capacitors(_Statement):
 
 
 def capacitors(
-    names: str, *, name: str, contacts: Literal["left", "right"]
+    names: str,
+    *,
+    name: str,
+    contacts: Literal["left", "right"],
+    turned: Mapping[str, int] | None = None,
 ) -> Capacitors:
     """A row of one of the schematic's MIM capacitors for
     `Layout.place_rows`, as an item among its rows: ``names``, the
     capacitor; ``contacts``, the side of its top plates on which its bottom
     plate's cuts, terminal b, stand, "left" or "right", which a row states
-    as a row of transistors states ``sd``: capacitors("CC", name="cc",
-    contacts="left"). A row of no capacitor or of several, an axis, and
-    contacts that are neither side, are a RowsError, after this call's
-    line."""
+    as a row of transistors states ``sd``; ``turned``, its turn by name,
+    the cuts' side turning with it: capacitors("CC", name="cc",
+    contacts="left"), capacitors("CC", name="cc", contacts="left",
+    turned={"CC": 90}). A row of no capacitor or of several, an axis,
+    contacts that are neither side, and a turn of another capacitor or of
+    none of 90, 180 and 270, are a RowsError, after this call's line."""
     source = _caller()
     words = crate.capacitors(names, name, contacts, source)
-    return Capacitors(tuple(words), name, contacts, source=source)
+    return Capacitors(
+        tuple(words),
+        name,
+        contacts,
+        tuple((turned or {}).items()),
+        source=source,
+    )
 
 
 @dataclass(frozen=True, repr=False)

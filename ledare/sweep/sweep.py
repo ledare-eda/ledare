@@ -793,6 +793,7 @@ def _check_variant(
             schematic,
             directory,
             dummies.by_module(cell),
+            cell.library(pdk.name),
         )
     except extracted.UnverifiedError as error:
         report.lvs.CopyFrom(error.lvs)

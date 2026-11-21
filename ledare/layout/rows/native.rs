@@ -1049,6 +1049,7 @@ fn resistor_row(given: &Given<'_>, declaration: &Resistors) -> Placing<Drawing> 
         given.least,
         &devices,
         &declaration.flipped_names,
+        &declaration.turned,
         &matched,
     )
     .map_err(|e| match e {
@@ -1151,9 +1152,11 @@ fn check_mirrored(
     Ok(())
 }
 
-/// A row's capacitor as `Layout.capacitor` draws one, centred on the axis
-/// by its top plates, and its bottom plate's layer (native.py's
-/// `_capacitor_row`).
+/// A row's capacitor as `Layout.capacitor` draws one, turned where the row
+/// turns it, counterclockwise about its origin, the side of its bottom
+/// plate's cuts with it, its top plates' bottom then at y = 0 as they are
+/// unturned, centred on the axis by its top plates, and its bottom plate's
+/// layer (native.py's `_capacitor_row`).
 fn capacitor_row(given: &Given<'_>, declaration: &Capacitors) -> Placing<(Drawing, String)> {
     let tech = given.tech;
     let code = located(&declaration.source, &capacitors_repr(declaration));
@@ -1181,25 +1184,39 @@ fn capacitor_row(given: &Given<'_>, declaration: &Capacitors) -> Placing<(Drawin
         .iter()
         .find(|c| c.cell == found.cell)
         .ok_or_else(|| Failure::Raised("StopIteration", String::new()))?;
+    let angle = declaration.turned.first().map_or(0, |(_, a)| *a);
+    let turn = |s: &Shape| -> Placing<Shape> {
+        let r = s.rect;
+        let rect = match angle {
+            90 => Rect::checked(-r.y1, r.x0, -r.y0, r.x1)?,
+            180 => Rect::checked(-r.x1, -r.y1, -r.x0, -r.y0)?,
+            270 => Rect::checked(r.y0, -r.x1, r.y1, -r.x0)?,
+            _ => r,
+        };
+        Ok(Shape { rect, ..s.clone() })
+    };
+    let shapes: Vec<Shape> = drawing.shapes.iter().map(turn).collect::<Placing<_>>()?;
     let plates = devices::bounding(
-        drawing
-            .shapes
+        shapes
             .iter()
             .filter(|s| s.layer == rules.plate)
             .map(|s| s.rect),
     )?;
     let dx = -tech.snap_down(devices::floor(plates.x0 + plates.x1, 2)?)?;
+    let dy = -plates.y0;
     let drawn = Drawing {
-        shapes: drawing.shapes.iter().map(|s| moved(s, dx, 0)).collect(),
+        shapes: shapes.iter().map(|s| moved(s, dx, dy)).collect(),
         terminals: drawing
             .terminals
             .iter()
-            .map(|t| passives::Terminal {
-                shape: moved(&t.shape, dx, 0),
-                matched: false,
-                ..t.clone()
+            .map(|t| {
+                Ok(passives::Terminal {
+                    shape: moved(&turn(&t.shape)?, dx, dy),
+                    matched: false,
+                    ..t.clone()
+                })
             })
-            .collect(),
+            .collect::<Placing<_>>()?,
         turnable: drawing.turnable,
         clearance: drawing.clearance,
     };

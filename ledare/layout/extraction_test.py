@@ -187,6 +187,51 @@ class DevicePointsTest(unittest.TestCase):
         )
 
 
+# Two MIM capacitors on a's and b's same nodes, as Magic extracts them on
+# gf180mcuD: at (0, 0) a turned 5 by 8 one, read 8 by 5, and at (75, 0) um
+# an upright 6 by 9 one; Magic names the 6 by 9 card first, so that pairing
+# cards and devices by their order alone would put the 6 by 9 on the turned
+# plate. X2 is on nodes that no device is on.
+_CAP = "cap_mim_2f0_m4m5_noshield"
+_MIM_SPICE = f"""\
+.subckt cell a b
+X0 a.t0 b.t0 {_CAP} c_width=6u c_length=9u
+X1 a.t0 b.t0 {_CAP} c_width=8u c_length=5u
+X2 a.t1 b.t0 {_CAP} c_width=8u c_length=5u
+.ends
+"""
+_MIM_EXT = f"""\
+scale 1000 1 0.5
+device csubckt {_CAP} 0 0 1 1 l=1000 w=1600 "None" "a" 3056 0 "b" 5200 0,0
+device csubckt {_CAP} 15000 0 15001 1 l=1800 w=1200 "None" "a" 3056 0 "b" 5200 0,0
+"""
+_MIM_RES_EXT = f"""\
+device csubckt {_CAP} 15000 0 15001 1  "None" "a.t0" 9664 0 "b.t0" -3928 0,0
+device csubckt {_CAP} 0 0 1 1  "None" "a.t0" 9664 0 "b.t0" -3928 0,0
+"""
+
+
+class PlatePointsTest(unittest.TestCase):
+    def test_capacitors_are_found_by_nodes_and_the_size_magic_read(self) -> None:
+        pdk = pdk_lib.load("gf180mcuD")
+        points = extraction._plate_points(
+            _magic(_MIM_SPICE), _MIM_EXT, _MIM_RES_EXT, 0.005, pdk
+        )
+        self.assertEqual(points, {"X0": (75_000, 0), "X1": (0, 0)})
+
+    def test_a_capacitor_of_no_plate_is_refused_where_one_stands_turned(
+        self,
+    ) -> None:
+        pdk = pdk_lib.load("gf180mcuD")
+        spice = _magic(_MIM_SPICE)
+        points = extraction._plate_points(spice, _MIM_EXT, _MIM_RES_EXT, 0.005, pdk)
+        extraction._check_plates(spice, points, [], pdk)
+        with self.assertRaisesRegex(
+            extraction.eda.ToolError, "MIM capacitors X2, so not which"
+        ):
+            extraction._check_plates(spice, points, [(0, 0, 8000, 5000)], pdk)
+
+
 def _column(
     x0: int, contacts: int, pitch: int = 340
 ) -> list[tuple[int, int, int, int]]:

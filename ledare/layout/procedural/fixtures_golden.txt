@@ -54,7 +54,7 @@ capacitors("cap", "C0")
 ^^^^^^^^^^^^^^^^^^^^^^^
 
 == capacitors_turned.stk.star
-capacitors_turned.stk.star:3:1: `capacitors` takes no `turned`: a row of capacitors chooses the side of its bottom plate's cuts by `contacts`, and doesn't turn its units yet
+capacitors_turned.stk.star:3:1: `capacitors` takes no `turned`: a row of capacitors chooses the side of its bottom plate's cuts by `contacts`, and a diagram doesn't turn its unit yet
 capacitors("cap", "C0", contacts = "left", turned = ["C0"])
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -2193,7 +2193,7 @@ resistors("divider", "R0 R1", turned = {"R0": "half"})
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == resistors_turned_quarter.stk.star
-resistors_turned_quarter.stk.star:3:1: `resistors`' `turned` turns R1 90 degrees, a quarter turn; a row of resistors' unit stands upright, its ends at its top and its bottom, so it turns only a half, 180, which stands it upside down, and a unit lying across is not drawn yet
+resistors_turned_quarter.stk.star:3:1: `resistors`' `turned` turns R1 90 degrees, a quarter turn; a row of resistors' unit stands upright, its ends at its top and its bottom, so it turns only a half, 180, which stands it upside down, and a diagram doesn't lay a unit across yet
 resistors("divider", "R0 R1", turned = {"R0": 180, "R1": 90})
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

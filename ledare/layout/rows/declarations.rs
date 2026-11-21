@@ -163,6 +163,10 @@ pub struct Resistors {
     pub flipped: Value,
     /// The names of `flipped`, where it is no str.
     pub flipped_names: Vec<String>,
+    /// The resistors turned a quarter, counterclockwise, each by its name
+    /// and its turn, 90 or 270, in the order given: each lies across, its
+    /// ends at its left and its right ([`check_turned_resistors`]).
+    pub turned: Vec<(String, i64)>,
     /// Where it was written, which its refusals stand after, as a row of
     /// transistors' do.
     pub source: Source,
@@ -186,6 +190,11 @@ pub struct Capacitors {
     pub names: Vec<String>,
     pub name: Value,
     pub contacts: Value,
+    /// Its capacitor turned counterclockwise, by its name and its turn, 90,
+    /// 180 or 270, once at most: its drawing turned about its origin, the
+    /// side of its bottom plate's cuts that `contacts` states turning with
+    /// it ([`check_turned_capacitors`]).
+    pub turned: Vec<(String, i64)>,
     /// Where it was written, which its refusals stand after.
     pub source: Source,
 }
@@ -585,19 +594,34 @@ pub fn resistors_repr(row: &Resistors) -> String {
         String::new()
     };
     format!(
-        "resistors({}, name={}{flipped})",
+        "resistors({}, name={}{flipped}{})",
         repr(&text),
-        row.name.repr()
+        row.name.repr(),
+        turns_repr(&row.turned)
     )
+}
+
+/// A row's turns as its code writes them, `, turned={'R1': 90}`, or
+/// nothing where it turns none.
+fn turns_repr(turned: &[(String, i64)]) -> String {
+    if turned.is_empty() {
+        return String::new();
+    }
+    let items: Vec<String> = turned
+        .iter()
+        .map(|(n, d)| format!("{}: {d}", repr(n)))
+        .collect();
+    format!(", turned={{{}}}", items.join(", "))
 }
 
 /// A row of a capacitor as the code that makes it, `capacitors(...)`.
 pub fn capacitors_repr(row: &Capacitors) -> String {
     format!(
-        "capacitors({}, name={}, contacts={})",
+        "capacitors({}, name={}, contacts={}{})",
         repr(&row.names.join(" ")),
         row.name.repr(),
-        row.contacts.repr()
+        row.contacts.repr(),
+        turns_repr(&row.turned)
     )
 }
 
@@ -881,7 +905,48 @@ pub fn check_resistors(row: &Resistors) -> Result<(), Wrong> {
         return Err(flipped_str(text));
     }
     resistor_sides(&row.left, row.right.as_deref())?;
-    resistors_flipped(&row.names(), &row.flipped_names)
+    resistors_flipped(&row.names(), &row.flipped_names)?;
+    check_turned_resistors(row)
+}
+
+/// What is wrong with a row of resistors' quarter turns: a name that isn't
+/// the row's or is turned twice, a turn other than 90 and 270, which lay a
+/// unit across (a half turn is `flipped`), a resistor both turned and
+/// flipped, and, in a mirrored row, a resistor turned a quarter whose mirror
+/// image isn't, as the two are drawn as mirror images.
+pub fn check_turned_resistors(row: &Resistors) -> Result<(), Wrong> {
+    let names = row.names();
+    let mut seen: Vec<&str> = Vec::new();
+    for (name, angle) in &row.turned {
+        if !names.contains(name) {
+            return wrong(format!("turns {name}, which it doesn't name"));
+        }
+        if seen.contains(&name.as_str()) {
+            return wrong(format!("turns {name} twice; name each resistor once"));
+        }
+        seen.push(name);
+        check_turn(name, *angle)?;
+        if *angle == 180 {
+            return wrong(format!(
+                "turns {name} 180 degrees; a resistor stands upside down by `flipped`, and \
+                 `turned` lays it across, 90 or 270"
+            ));
+        }
+        if row.flipped_names.contains(name) {
+            return wrong(format!(
+                "turns {name} a quarter and flips it; name it in one of the two"
+            ));
+        }
+    }
+    for (a, b) in resistor_images(row) {
+        let quarter = |n: &str| row.turned.iter().any(|(t, _)| t == n);
+        if quarter(&a) && !quarter(&b) {
+            return wrong(format!(
+                "turns {a} a quarter, but not {b}, its mirror image; turn both of a pair alike"
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// What is wrong with a row of resistors' sides: no names, halves of
@@ -946,17 +1011,19 @@ pub fn check_turn(name: &str, angle: i64) -> Result<(), Wrong> {
     ))
 }
 
-/// Why a row of capacitors takes no `turned`, in any form: a diagram's
-/// `capacitors` and a procedural script's say it alike.
+/// Why a diagram's row of capacitors takes no `turned`, in any form, as
+/// the rows' own `Capacitors` does: a diagram's `capacitors` and a
+/// procedural script's say it alike, until their front ends read it.
 pub const CAPACITORS_TURNED: &str = "`capacitors` takes no `turned`: a row of capacitors \
-     chooses the side of its bottom plate's cuts by `contacts`, and doesn't turn its units yet";
+     chooses the side of its bottom plate's cuts by `contacts`, and a diagram doesn't turn its \
+     unit yet";
 
 /// A row of resistors' `turned`, each name and its turn in the order
 /// written, as its `flipped` names: the units that a half turn stands
 /// upside down, which for a resistor's strip is its flip top to bottom, as
 /// a strip is symmetric left to right. A name written twice is wrong, as
-/// is a turn other than [`TURNS`]' and a quarter turn: a row of resistors'
-/// unit stands upright, its ends at its top and its bottom.
+/// is a turn other than [`TURNS`]' and a quarter turn, which lays a unit
+/// across, as the rows' own `Resistors` does, and a diagram doesn't yet.
 pub fn resistors_turned(turned: &[(String, i64)]) -> Result<Vec<String>, Wrong> {
     let mut flipped: Vec<String> = Vec::new();
     for (name, angle) in turned {
@@ -968,7 +1035,7 @@ pub fn resistors_turned(turned: &[(String, i64)]) -> Result<Vec<String>, Wrong> 
             return wrong(format!(
                 "turns {name} {angle} degrees, a quarter turn; a row of resistors' unit stands \
                  upright, its ends at its top and its bottom, so it turns only a half, 180, \
-                 which stands it upside down, and a unit lying across is not drawn yet"
+                 which stands it upside down, and a diagram doesn't lay a unit across yet"
             ));
         }
         flipped.push(name.clone());
@@ -1172,7 +1239,23 @@ pub fn capacitor_words(names: &str) -> Result<Vec<String>, Wrong> {
 /// ([`contacts`]).
 pub fn check_capacitors(row: &Capacitors) -> Result<(), Wrong> {
     one_capacitor(&row.names)?;
-    contacts(&row.contacts)
+    contacts(&row.contacts)?;
+    check_turned_capacitors(row)
+}
+
+/// What is wrong with a row of a capacitor's turn: a name that isn't its
+/// capacitor's, more than one turn, and a turn other than 90, 180 and 270.
+pub fn check_turned_capacitors(row: &Capacitors) -> Result<(), Wrong> {
+    if row.turned.len() > 1 {
+        return wrong("turns its capacitor more than once; give it one turn");
+    }
+    for (name, angle) in &row.turned {
+        if !row.names.contains(name) {
+            return wrong(format!("turns {name}, which it doesn't name"));
+        }
+        check_turn(name, *angle)?;
+    }
+    Ok(())
 }
 
 /// What is wrong with a row of a capacitor's `names` that aren't one.

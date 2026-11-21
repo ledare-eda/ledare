@@ -65,8 +65,9 @@ class Drawing:
 
     shapes: list[Shape]
     terminals: list[Terminal]
-    # Whether it may be turned by a quarter: not a capacitor that isn't
-    # square, whose width Magic measures along x.
+    # Whether a quarter turn leaves what Magic reads of it as it is: not a
+    # MIM capacitor that isn't square, whose width Magic measures along x,
+    # which a cell that turns it records (`Cell.turned`).
     turnable: bool
     # How far other devices' shapes must stay from the bounding box: the
     # largest space the rules ask between the devices' outer layers and

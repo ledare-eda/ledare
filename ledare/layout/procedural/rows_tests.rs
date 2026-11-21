@@ -87,7 +87,7 @@ fn the_rows_words_refuse_their_arguments_in_their_words() {
             "resistors(\"divider\", \"R0\", turned = {\"R0\": 270})",
             "`resistors`' `turned` turns R0 270 degrees, a quarter turn; a row of resistors' unit \
              stands upright, its ends at its top and its bottom, so it turns only a half, 180, \
-             which stands it upside down, and a unit lying across is not drawn yet",
+             which stands it upside down, and a diagram doesn't lay a unit across yet",
         ),
         (
             "capacitors(\"cap\", \"C0\", contacts = 1)",
@@ -102,7 +102,7 @@ fn the_rows_words_refuse_their_arguments_in_their_words() {
         (
             "capacitors(\"cap\", \"C0\", contacts = \"left\", turned = None)",
             "`capacitors` takes no `turned`: a row of capacitors chooses the side of its bottom \
-             plate's cuts by `contacts`, and doesn't turn its units yet",
+             plate's cuts by `contacts`, and a diagram doesn't turn its unit yet",
         ),
         // A keyword given None is as if left out, as a diagram reads it.
         (

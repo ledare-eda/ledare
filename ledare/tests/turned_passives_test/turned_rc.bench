@@ -1,0 +1,38 @@
+unloaded = fixture(
+    drawing = r"""
+   [in]
+     |
+     p
+    VIN
+     n
+     |
+   [vss]
+
+      DUT([in] [out] [vss])
+""",
+    ground = "vss",
+    elements = {
+        "DUT": dut(),
+        "VIN": vsource(q("0 V"), ac = q("1 V")),
+    },
+    doc = """
+        The filter's input, in, driven by a source of 0 V and 1 V of AC, its output, out, unloaded.
+    """,
+)
+
+bench(
+    measurements = {
+        "response": low_pass_response(
+            unloaded,
+            output = "out",
+            source = "VIN",
+            start = q("1 MHz"),
+            stop = q("100 GHz"),
+            per_decade = 20,
+            doc = """
+                The response from in to out, from 1 MHz, far below the cutoff of two resistors of a
+                few kiloohms into some tens of femtofarads, to 100 GHz, 20 points a decade.
+            """,
+        ),
+    },
+)

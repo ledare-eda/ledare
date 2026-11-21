@@ -1118,7 +1118,7 @@ passes on: gf180mcuD, sky130A
 
 == turned_refused.stk
 passes on: 
-turned_refused.stk:9:82: `resistors`' `turned` turns R1 90 degrees, a quarter turn; a row of resistors' unit stands upright, its ends at its top and its bottom, so it turns only a half, 180, which stands it upside down, and a unit lying across is not drawn yet (in gf180mcuD, sky130A)
+turned_refused.stk:9:82: `resistors`' `turned` turns R1 90 degrees, a quarter turn; a row of resistors' unit stands upright, its ends at its top and its bottom, so it turns only a half, 180, which stands it upside down, and a diagram doesn't lay a unit across yet (in gf180mcuD, sky130A)
                 quarter := resistors("R1", body1 := rail("vss"), turned = {"R1": 90}),
                                                                                  ^^
 turned_refused.stk:13:37: `resistors`' `turned` turns R2 360 degrees; a turn is counterclockwise, 90, 180 or 270 (in gf180mcuD, sky130A)
@@ -1127,7 +1127,7 @@ turned_refused.stk:13:37: `resistors`' `turned` turns R2 360 degrees; a turn is 
 turned_refused.stk:13:65: "R9" is no device of the schematic (in gf180mcuD, sky130A)
                     turned = {"R2": 45 if p().doubled else 360, "R9": 270},
                                                                 ^^^^
-turned_refused.stk:13:71: `resistors`' `turned` turns R9 270 degrees, a quarter turn; a row of resistors' unit stands upright, its ends at its top and its bottom, so it turns only a half, 180, which stands it upside down, and a unit lying across is not drawn yet (in gf180mcuD, sky130A)
+turned_refused.stk:13:71: `resistors`' `turned` turns R9 270 degrees, a quarter turn; a row of resistors' unit stands upright, its ends at its top and its bottom, so it turns only a half, 180, which stands it upside down, and a diagram doesn't lay a unit across yet (in gf180mcuD, sky130A)
                     turned = {"R2": 45 if p().doubled else 360, "R9": 270},
                                                                       ^^^
 

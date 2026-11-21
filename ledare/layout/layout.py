@@ -119,6 +119,7 @@ from ledare.layout.cell import (
     SingleCutsStatement,
     TapRowRecord,
     TransistorRowRecord,
+    TurnedDeviceRecord,
 )
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.choices import Choices
@@ -2062,8 +2063,9 @@ class Layout:
         side by side, on one bottom plate, which reaches past them on the
         `contacts` side ("left" or "right"). Terminal a is over the top
         plates and b over the bottom plate's cuts, on the metal above the
-        bottom plate. Its width is along x, as Magic extracts it, so unless
-        it is square it can't be turned by a quarter. Returns it at the
+        bottom plate. Its width is along x, as Magic extracts it; turned a
+        quarter (`orient`), the cell records it so (`Cell.turned`), and LVS
+        compares it with its width and length swapped. Returns it at the
         origin; move it with the result's `move`, `orient` or `place`.
         """
         device = self._device(name, "pdk_capacitor")
@@ -2134,6 +2136,84 @@ class Layout:
                     raise LayoutError(f"{name} is drawn more than once")
                 return device
         raise LayoutError(f"{self.schematic.name} has no device {name}")
+
+    def _turned_devices(self) -> list[TurnedDeviceRecord]:
+        """The MIM capacitors and resistors whose drawing the layout turns a
+        quarter (`Devices.orient`, a passive row's `turned`), each once, in
+        the order drawn, the rows' after, with the top plates of a
+        capacitor's units that are turned: the cell's record of them
+        (`Cell.turned`). A capacitor that isn't square whose units are
+        turned unalike, some a quarter and some not, is a LayoutError, as
+        LVS compares one width and length for all of them; a square one's
+        units extract alike, whatever their turn, and a resistor's along
+        its strip."""
+        devices_by_name = {d.name: d for d in self.schematic.module.netlist.devices}
+        plate_layers = {c.plate for c in self.tech.rules.capacitors}
+        turns: dict[str, tuple[int, bool]] = {}
+        plates: dict[str, list[Rect]] = {}
+        upright: set[str] = set()
+
+        def turn(name: str, rotation: int, mirror: bool, own: Iterable[Rect]) -> None:
+            turns.setdefault(name, (rotation, mirror))
+            plates.setdefault(name, []).extend(own)
+
+        for devices in self._devices:
+            t = devices.transform
+            names = dict.fromkeys(
+                term.device
+                for term in devices.drawing.terminals
+                if term.device in devices_by_name
+                and devices_by_name[term.device].WhichOneof("kind")
+                in ("pdk_capacitor", "pdk_resistor")
+            )
+            own = [
+                t.rect(s.rect)
+                for s in devices.drawing.shapes
+                if s.layer in plate_layers
+            ]
+            for name in names:
+                if t.rotation % 180:
+                    turn(name, t.rotation, t.mirror, own)
+                else:
+                    upright.add(name)
+        rows = self._native_rows
+        for placed in rows.rows if rows else ():
+            declaration = placed.declaration
+            if isinstance(declaration, native_rows.Resistors | native_rows.Capacitors):
+                for name, angle in declaration.turned:
+                    if angle % 180:
+                        assert rows is not None
+                        turn(
+                            name,
+                            angle,
+                            False,
+                            (
+                                shape.rect
+                                for shape, owner in rows.owners.items()
+                                if owner == declaration.name
+                                and shape.layer in plate_layers
+                            )
+                            if isinstance(declaration, native_rows.Capacitors)
+                            else (),
+                        )
+        unalike = sorted(
+            name
+            for name in set(turns) & upright
+            if devices_by_name[name].WhichOneof("kind") == "pdk_capacitor"
+            and devices_by_name[name].pdk_capacitor.width_nm
+            != devices_by_name[name].pdk_capacitor.length_nm
+        )
+        if unalike:
+            raise LayoutError(
+                f"{self.schematic.name}: {', '.join(unalike)} has units turned a "
+                "quarter and units that aren't, but LVS compares one width and "
+                "length for all of a device's units, which Magic reads swapped "
+                "in a unit turned a quarter where the capacitor isn't square"
+            )
+        return [
+            TurnedDeviceRecord(name, rotation, mirror, tuple(sorted(set(plates[name]))))
+            for name, (rotation, mirror) in turns.items()
+        ]
 
     def _add_devices(
         self, drawing: passives.Drawing, devices: list[circuit_pb2.Device]
@@ -3564,6 +3644,7 @@ class Layout:
             )
         for device in self._named_dummies():
             self.cell.dummy(device)
+        self.cell.turned = self._turned_devices()
         # What the block states keeps single cuts, and the cuts of the vias
         # that it names, which the redundant cuts' check reads in the cell.
         self.cell.single_cuts = [
@@ -4207,13 +4288,10 @@ class Devices:
     def orient(self, rotation: int = 0, mirror: bool = False) -> Devices:
         """Turns the devices about their drawing's origin: mirrored about the
         x axis if `mirror`, then rotated by `rotation` degrees, keeping their
-        position."""
+        position. A MIM capacitor or a resistor turned a quarter is recorded
+        so in the finished cell (`Cell.turned`), as Magic reads a MIM
+        capacitor's width along x, which LVS's reference then swaps."""
         self._check_open()
-        if rotation % 180 and not self.drawing.turnable:
-            raise LayoutError(
-                "turning a capacitor that isn't square by a quarter would swap "
-                "its width and length, as Magic extracts them"
-            )
         t = self.transform
         self.transform = Transform(t.x, t.y, rotation, mirror)
         return self

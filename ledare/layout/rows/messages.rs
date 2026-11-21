@@ -505,12 +505,14 @@ pub fn native_of(row: &message::DeclaredRow) -> Native {
             name: value_of(r.name.as_option()),
             flipped: value_of(r.flipped.as_option()),
             flipped_names: r.flipped_names.clone(),
+            turned: turns_of(&r.turned),
             source: r.source.clone(),
         }),
         Some(R::Capacitors(c)) => Native::Capacitors(Capacitors {
             names: c.names.clone(),
             name: value_of(c.name.as_option()),
             contacts: value_of(c.contacts.as_option()),
+            turned: turns_of(&c.turned),
             source: c.source.clone(),
         }),
         Some(R::Instances(i)) => Native::Instances(Instances {
@@ -518,11 +520,7 @@ pub fn native_of(row: &message::DeclaredRow) -> Native {
             right: names_of(&i.right),
             name: value_of(i.name.as_option()),
             mirrored: i.mirrored.clone(),
-            turned: i
-                .turned
-                .iter()
-                .map(|t| (t.instance.clone(), t.degrees))
-                .collect(),
+            turned: turns_of(&i.turned),
             source: i.source.clone(),
         }),
         Some(R::Other(name)) => Native::Other(value_of(Some(name))),
@@ -566,6 +564,7 @@ pub fn row_message(row: &Native) -> message::DeclaredRow {
                 name: value(&r.name),
                 flipped: value(&r.flipped),
                 flipped_names: r.flipped_names.clone(),
+                turned: turns_message(&r.turned),
                 source: r.source.clone(),
                 ..Default::default()
             })),
@@ -573,6 +572,7 @@ pub fn row_message(row: &Native) -> message::DeclaredRow {
                 names: c.names.clone(),
                 name: value(&c.name),
                 contacts: value(&c.contacts),
+                turned: turns_message(&c.turned),
                 source: c.source.clone(),
                 ..Default::default()
             })),
@@ -581,15 +581,7 @@ pub fn row_message(row: &Native) -> message::DeclaredRow {
                 right: names_message(&i.right),
                 name: value(&i.name),
                 mirrored: i.mirrored.clone(),
-                turned: i
-                    .turned
-                    .iter()
-                    .map(|(instance, degrees)| message::Turn {
-                        instance: instance.clone(),
-                        degrees: *degrees,
-                        ..Default::default()
-                    })
-                    .collect(),
+                turned: turns_message(&i.turned),
                 source: i.source.clone(),
                 ..Default::default()
             })),
@@ -1257,3 +1249,23 @@ fn row_index(path: &str) -> Option<usize> {
 #[cfg(test)]
 #[path = "messages_tests.rs"]
 mod tests;
+
+/// A row's turns from their messages, each name and its turn, in order.
+fn turns_of(turns: &[message::Turn]) -> Vec<(String, i64)> {
+    turns
+        .iter()
+        .map(|t| (t.instance.clone(), t.degrees))
+        .collect()
+}
+
+/// A row's turns as their messages, in order.
+fn turns_message(turns: &[(String, i64)]) -> Vec<message::Turn> {
+    turns
+        .iter()
+        .map(|(instance, degrees)| message::Turn {
+            instance: instance.clone(),
+            degrees: *degrees,
+            ..Default::default()
+        })
+        .collect()
+}
