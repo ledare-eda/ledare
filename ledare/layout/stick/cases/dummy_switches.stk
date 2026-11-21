@@ -1,0 +1,29 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(sw, taps),
+                clkb_pin := column("clkb", to = "top", pin = True),
+                clk_pin := column("clk", to = "top", pin = True),
+                right_end(sw, taps),
+                a_pin := column("a", to = "top", pin = True),
+                y_pin := column("y", to = "top", pin = True),
+            ],
+            rows = [
+                sw := row(
+                    "MD1 ~ M1" if p().stepped else "MD1 M1",
+                    above = [
+                        t_clk := track(
+                            wire("clkb", clkb_pin, gate(sw, "clkb")),
+                            wire("clk", gate(sw, "clk"), clk_pin),
+                        ),
+                    ],
+                    sd = "down",
+                ),
+                t_a := track(wire("a", contacts(sw, "a"), a_pin)),
+                t_y := track(wire("y", contacts(sw, "y"), y_pin)),
+                taps := rail("vss", pin = True),
+            ],
+        ),
+    ],
+)
