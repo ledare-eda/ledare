@@ -531,8 +531,8 @@ py_binary(
     ],
 )
 
-# Names reversed, for the tests that the lowering draws a picture's graph the
-# same whatever its objects are called.
+# Names reversed, for the tests that the lowering draws a graph the same
+# whatever its objects are called.
 py_library(
     name = "renaming",
     testonly = True,
@@ -540,20 +540,21 @@ py_library(
     deps = [
         ":routing",
         "//ledare/layout",
-        "//ledare/layout/routing/pictures",
     ],
 )
 
+# On segment_cases' specimens, the mirrored pads' graph kept in textproto.
 py_test(
     name = "renaming_test",
     size = "small",
     srcs = ["renaming_test.py"],
+    data = ["testdata/mirrored_pads.txtpb"],
     deps = [
+        ":graph_texts",
         ":renaming",
         ":routing",
+        ":segment_cases",
         "//ledare/layout",
-        "//ledare/layout/routing/pictures",
-        "//ledare/layout/routing/pictures:landing_cases",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
     ],

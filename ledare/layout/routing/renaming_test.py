@@ -1,14 +1,15 @@
-"""The renamings that the blocks' tests of names use reverse every name's
-order, and rename every reference to a name with it: a graph's, and a
-picture's columns and lines."""
+"""The renamings that the tests of names use reverse every name's order,
+and rename every reference to a name with it: a graph's, and the vias that
+a layout's statements name."""
 
 import unittest
 from itertools import combinations
+from pathlib import Path
 from unittest import mock
 
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout, NativeRows, single_cuts, spacing
-from ledare.layout.routing import renaming
+from ledare.layout.routing import graph_texts, renaming, segment_cases
 from ledare.layout.routing.graph import (
     Graph,
     NativeAccess,
@@ -22,30 +23,12 @@ from ledare.layout.routing.graph import (
 )
 from ledare.layout.routing.lowering import Object
 from ledare.layout.routing.orders import SpatialOrder
-from ledare.layout.routing.pictures import expand, landing_cases, mirror_x, parse
 from ledare.layout.routing.renaming import (
-    drawn,
     fingerprints,
-    relabelled,
-    relabelled_name,
-    relabelled_statements,
-    relabelled_symmetry,
-    relabelling,
     renamed_statements,
     reversing,
 )
 from ledare.pdk import pdk as pdks
-
-# Columns A, X, O and B and lines high and low are named, the last in
-# front of a comment that names columns too.
-PICTURE = """
-        A  X  O  B
-high    *--*--*--*--->
-        |  |  |  |
-low  <--*--*--*--*  # a comment, with A B
-        |
-        v
-"""
 
 
 class ReversingTest(unittest.TestCase):
@@ -123,125 +106,52 @@ class ReversingTest(unittest.TestCase):
         self.assertNotEqual((spaced.name, wide.name), ("spacing(x)", "width(x)"))
 
 
-class RelabellingTest(unittest.TestCase):
-    def test_columns_and_lines_sort_the_other_way_round(self) -> None:
-        names = relabelling(PICTURE)
-        # The letters among themselves, and the lines' names, each as long
-        # as before.
-        self.assertEqual(
-            {k: names[k] for k in "ABOX"}, {"A": "X", "B": "O", "O": "B", "X": "A"}
-        )
-        self.assertGreater(names["high"], names["low"])
-        self.assertEqual([len(names[n]) for n in ("high", "low")], [4, 3])
-        picture = parse(relabelled(PICTURE, names))
-        self.assertEqual(
-            sorted(picture.header.items()),
-            sorted((col, names[ch]) for col, ch in parse(PICTURE).header.items()),
-        )
-        self.assertEqual(
-            sorted(picture.line_names.values()), sorted((names["high"], names["low"]))
-        )
-        # The comment is the author's, not a name.
-        self.assertIn("# a comment, with A B", relabelled(PICTURE, names))
-        symmetry = relabelled_symmetry(mirror_x(a="b", A="B", X="O"), names)
-        self.assertEqual(symmetry.pairs, {"a": "b", "X": "O", "A": "B"})
-
-    def test_more_lines_than_letters(self) -> None:
-        # 30 named lines, more than the 26 letters that the second of a new
-        # name's two counts down.
-        ladder = "\n     |  |\n".join(f"l{k:02d}  *--*" for k in range(30))
-        names = relabelling(f"\n     A  B\n{ladder}\n")
-        lines = [f"l{k:02d}" for k in range(30)]
-        renamed = [names[line] for line in lines]
-        self.assertEqual(renamed, sorted(renamed, reverse=True))
-        self.assertEqual(len(set(renamed)), 30)
-        self.assertEqual({len(name) for name in renamed}, {3})
-
-    def test_as_many_lines_as_two_letters_name(self) -> None:
-        def ladder(n: int) -> str:
-            rungs = "\n      |  |\n".join(f"l{k:03d}  *--*" for k in range(n))
-            return f"\n      A  B\n{rungs}\n"
-
-        names = relabelling(ladder(442))
-        self.assertEqual((names["l000"], names["l441"]), ("qzxx", "aaxx"))
-        with self.assertRaisesRegex(ValueError, "at most 442 lines, not 443"):
-            relabelling(ladder(443))
-
-
 class StatementsTest(unittest.TestCase):
     """A block's statements of the vias that keep one cut name them as the
     graph does, so a renaming renames them too."""
 
-    def test_a_cell_s_names_follow_its_column_and_line(self) -> None:
-        names = relabelling(PICTURE)
-        a, x, high, low = names["A"], names["X"], names["high"], names["low"]
-        for name, renamed in (
-            ("via.A.high", f"via.{a}.{high}"),
-            ("via.X+3.low+1", f"via.{x}+3.{low}+1"),
-            ("landing.A.low", f"landing.{a}.{low}"),
-            ("bend.X.high.2", f"bend.{x}.{high}.2"),
-            # Rows, bundles and numbers keep theirs.
-            ("pmos.y.sd.access.2.via", "pmos.y.sd.access.2.via"),
-            ("via.C29.L3", "via.C29.L3"),
-            ("vss.landing", "vss.landing"),
-        ):
-            with self.subTest(name):
-                self.assertEqual(relabelled_name(name, names), renamed)
-
     def test_the_vias_that_keep_one_cut_are_renamed(self) -> None:
-        names = relabelling(PICTURE)
         whole = single_cuts("b", why="w")
         apart = spacing("a", "b", times=2)
-        stated = single_cuts("a", at=("via.A.high", "pmos.a.gate.access.via"), why="w")
-        self.assertEqual(
-            relabelled_statements((whole, stated, apart), names),
-            (
-                whole,
-                single_cuts(
-                    "a",
-                    at=(f"via.{names['A']}.{names['high']}", "pmos.a.gate.access.via"),
-                    why="w",
-                ),
-                apart,
-            ),
-        )
+        stated = single_cuts("a", at=("vp", "vq"), why="w")
         self.assertEqual(
             renamed_statements(
-                (stated,), lambda via: {"via.A.high": "n1"}.get(via, via)
+                (whole, stated, apart), lambda via: {"vq": "n1"}.get(via, via)
             ),
-            (single_cuts("a", at=("n1", "pmos.a.gate.access.via"), why="w"),),
+            (whole, single_cuts("a", at=("n1", "vp"), why="w"), apart),
         )
 
     def test_fingerprints_rename_the_vias_that_keep_one_cut(self) -> None:
         """`fingerprints` renames a layout's statement of vias with the
-        graph, on a picture's native rows (landing_cases' "over", whose vss
-        vias stand on the axis, their own images): the two lowerings find
-        the same vias of it, renamed, and draw the same; with the statement
-        left as it was, the renamed lowering finds none of them, which
-        `fingerprints` refuses, as the vias may draw the same either way."""
+        graph, on `segment_cases.three_vias`' mirrored pads, whose graph
+        is kept as text (testdata/mirrored_pads.txtpb) and whose pads'
+        vias, each the other's image, a second cut's pad fits neither way:
+        the two lowerings find the same vias of it, renamed, and draw the
+        same; with the statement left as it was, the renamed lowering finds
+        none of them, which `fingerprints` refuses, as the vias draw the
+        same either way."""
         pdk = pdks.load("gf180mcuD")
-        case = landing_cases.CASES["over"]
-        layout = Layout(case.block(pdk), pdk)
-        native = case.place(layout)
-        expansion = expand(case.routing(), native, name="over")
-        vias = tuple(
-            n.name
-            for n in expansion.graph.nodes
-            if isinstance(n, Via) and "vss" in n.name
+        graph = graph_texts.read(
+            Path(__file__).parent / "testdata" / "mirrored_pads.txtpb"
         )
-        self.assertTrue(vias)
+        vias = ("image.vp", "vp")
+        layouts: list[Layout] = []
 
         def placed() -> tuple[Layout, NativeRows]:
-            layout = Layout(case.block(pdk), pdk)
-            layout.state(single_cuts("vss", at=vias, why="the test's subject"))
-            return layout, case.place(layout)
+            prepared, _ = segment_cases.three_vias(pdk, mirrored=True)
+            layout = prepared.layout
+            layout.state(single_cuts("link", at=vias, why="the test's subject"))
+            objects = {name: o.rect for name, o in prepared.objects.items()}
+            layouts.append(layout)
+            return layout, NativeRows((), (), {}, (), prepared.pins, objects, "", {})
 
-        layout, native = placed()
-        expansion = expand(case.routing(), native, name="over")
-        graph = drawn(layout, expansion, native)
-        self.assertEqual(layout._vias_found, set(vias))
         first, renamed = fingerprints(placed, graph)
         self.assertEqual(renamed, first)
+        # The first lowering found both vias by their names, and the
+        # renamed one the same two by their new names.
+        self.assertEqual(layouts[0]._vias_found, set(vias))
+        self.assertEqual(len(layouts[1]._vias_found), 2)
+        self.assertNotEqual(layouts[1]._vias_found, set(vias))
         with (
             mock.patch.object(renaming, "_restated", lambda layout, names: None),
             self.assertRaisesRegex(

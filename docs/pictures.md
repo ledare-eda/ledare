@@ -1575,18 +1575,18 @@ StrongARM names its channel lines (`top`, `above`, `upper`, `mid`, `lower` and
 Names decide no geometry. The lowering breaks ties in its objective in the order
 in which the expansion makes its objects, kind by kind and each in reading
 order, not in the order of their names, so renaming a column or a line moves
-nothing: the StrongARM's picture test relabels its columns and lines (G as Q,
-and each so that their names sort the other way round) and draws the same layout
-(`test_relabelled_columns_and_lines_draw_the_same`), which fails if the ties or
-the graph's order follow names, and the other picture blocks' tests relabel
-theirs too, with the vias that the block's parameters name (`single_cuts`'s
-`at`), which `relabelled_fingerprints` gives the test's draw the relabelling for
-(`relabelled_statements`), and `fingerprints` renames as it renames the graph. A
-via that can't take a second cut draws the same whether it is named or not, so
-`fingerprints` fails where the renamed lowering finds other named vias than the
-first, and a test's draw checks that the lowering found each, as the folded
-cascode's does. Redrawing a picture, as an edit does, can still move what the
-objective leaves free.
+nothing: the check tests of the landings, the crossings, the frames, the
+resistors and the capacitors lower each case's graph again with every name's
+order reversed and draw the same cell (`fingerprints`, routing/renaming.py),
+which fails if the lowering's ties follow names, the vias that the layout's
+statements name (`single_cuts`'s `at`) renamed with the graph
+(`renamed_statements`). It renames an expanded graph and keeps its objects'
+order, so it holds the lowering's invariance for a fixed graph order, not the
+expansion's order itself. A via that can't take a second cut draws the same
+whether it is named or not, so `fingerprints` fails where the renamed lowering
+finds other named vias than the first, and a test's draw checks that the
+lowering found each, as the folded cascode's does. Redrawing a picture, as an
+edit does, can still move what the objective leaves free.
 
 Messages give a name's position beside it, for finding it
 (`its pin, wire.A.top-top+3 (L1C19), ends at no ↓`), and explain lists the

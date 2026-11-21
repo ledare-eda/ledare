@@ -20,7 +20,8 @@ from ledare.layout import dummies, extracted_marks, extraction, gds
 from ledare.layout.layout import Layout, NativeRows
 from ledare.layout.routing.pictures import draw, expand, parse
 from ledare.layout.routing.pictures.crossing_cases import CASES, Case
-from ledare.layout.routing.renaming import drawn, fingerprints
+from ledare.layout.routing.pictures.drawn import drawn
+from ledare.layout.routing.renaming import fingerprints
 from ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks

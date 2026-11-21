@@ -235,6 +235,21 @@ py_library(
     ],
 )
 
+# The graph that a picture's draw lowers, with the gaps of the rows that it
+# placed again, for the check tests that draw it again with its names
+# reversed (//ledare/layout/routing:renaming's `fingerprints`).
+py_library(
+    name = "drawn",
+    testonly = True,
+    srcs = ["drawn.py"],
+    deps = [
+        ":pictures",
+        "//ledare/layout",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:renaming",
+    ],
+)
+
 # The picture fixtures whose rows leave a gap to the lowering, each drawn,
 # then again at its derived gaps stated, pinned and at least, a class a
 # family, dealt to the shards; and every fixture's first draw at its decide
@@ -392,6 +407,7 @@ py_library(
         main = "crossings_check_test.py",
         deps = [
             ":crossing_cases",
+            ":drawn",
             ":pictures",
             "//ledare/layout",
             "//ledare/layout:dummies",
@@ -485,6 +501,7 @@ py_test(
         ],
         main = "resistors_check_test.py",
         deps = [
+            ":drawn",
             ":pictures",
             ":resistor_cases",
             "//ledare/layout",
@@ -569,6 +586,7 @@ py_test(
         main = "capacitors_check_test.py",
         deps = [
             ":capacitor_cases",
+            ":drawn",
             ":pictures",
             "//ledare:units",
             "//ledare:units_py_pb2",
@@ -658,6 +676,7 @@ py_test(
         ],
         main = "frames_check_test.py",
         deps = [
+            ":drawn",
             ":frame_cases",
             ":pictures",
             "//ledare/layout",
@@ -935,6 +954,7 @@ py_test(
         ],
         main = "landings_check_test.py",
         deps = [
+            ":drawn",
             ":landing_cases",
             ":pictures",
             "//ledare/layout",
@@ -1315,6 +1335,7 @@ py_library(
         ":capacitor_cases",
         ":crossing_cases",
         ":derived_gaps",
+        ":drawn",
         ":dummy_cases",
         ":dummy_switch_cases",
         ":edit",
