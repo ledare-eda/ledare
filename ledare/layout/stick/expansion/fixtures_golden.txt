@@ -336,8 +336,6 @@ segments:
   t_vss.vss/stages.X1.vss-stages.X6.vss on m2: t_vss.vss/stages.X1.vss.via right to stages.X6.vss, continues
   t_vss.vss/stages.X6.vss-stages.X2.vss on m2: stages.X6.vss right to t_vss.vss/stages.X2.vss.via
 accesses:
-orders:
-  above(top, t_vss)/row.top/t_vss.vss/top.X4.vss.right_end-stages.X1.vss: row.top above t_vss.vss/top.X4.vss.right_end-stages.X1.vss, own, labelled above(top, t_vss)
 widths:
   width(["vss"], 400, layers = ["m2"]): [vss] 400 nm on m2, labelled width(["vss"], 400, layers = ["m2"])
 withins:
@@ -357,11 +355,9 @@ provenance:
   t_vss.vss/top.X4.vss.right_end-stages.X1.vss: cells_landing_straddle_wide.stk:15:29: a piece of the wire of "vss" on `t_vss`, which continues one of `top`'s pins of "vss" rightward
   t_vss.vss/stages.X1.vss-stages.X6.vss: cells_landing_straddle_wide.stk:15:29: a piece of the wire of "vss" on `t_vss`, which continues one of `top`'s pins of "vss" rightward
   t_vss.vss/stages.X6.vss-stages.X2.vss: cells_landing_straddle_wide.stk:15:29: a piece of the wire of "vss" on `t_vss`
-  above(top, t_vss)/row.top/t_vss.vss/top.X4.vss.right_end-stages.X1.vss: cells_landing_straddle_wide.stk:14:25: the order of `t_vss` below `top`, the nearest band above its row `stages`
   width(["vss"], 400, layers = ["m2"]): cells_landing_straddle_wide.stk:23:9: the statement width(["vss"], 400, layers = ["m2"])
   left_end(stages), lift, right_end(stages)/lift/bottom-t_vss: cells_landing_straddle_wide.stk:6:17: the hold of `lift` within the width of `stages`, as `columns` writes it between the band's ends
   row.stages: cells_landing_straddle_wide.stk:11:17: the bound of `stages`, as the rows place it
-  row.top: cells_landing_straddle_wide.stk:10:17: the bound of `top`, as the rows place it
 
 == cells_lowered.stk
 nodes:
