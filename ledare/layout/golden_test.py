@@ -1205,6 +1205,14 @@ class RunTest(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertIn(f"Wrote {SOURCE}: 2 of 3 entries new or changed\n", out)
 
+    def test_update_appends_the_path_it_wrote_to_the_written_file(self) -> None:
+        os.environ["BUILD_WORKSPACE_DIRECTORY"] = str(self.directory)
+        written = self.directory / "written"
+        written.write_text("other.txtpb\n")
+        status, _ = self._run(_entries(), "--update", f"--written={written}")
+        self.assertEqual(status, 0)
+        self.assertEqual(written.read_text(), f"other.txtpb\n{SOURCE}\n")
+
     def test_update_writes_a_golden_file_it_cant_parse_anew(self) -> None:
         os.environ["BUILD_WORKSPACE_DIRECTORY"] = str(self.directory)
         (self.directory / SOURCE).parent.mkdir(parents=True)

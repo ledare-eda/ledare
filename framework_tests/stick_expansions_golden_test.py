@@ -10,7 +10,9 @@ seconds where the check tests' lowerings cost minutes
 (stick_layouts_check_test.py).
 
 With `--update`, run by `bazel run`, it writes the files into the source
-tree, and removes those of no variant;
+tree, and removes those of no variant, and with `--written=<file>` too
+appends the path in the workspace of each file it wrote to that file, a
+line each, as golden.py's runners do;
 `bazel run //ledare/layout:golden_update` finds it by its tag,
 `layout_golden`, as it finds the other goldens. Its arguments are
 `--stick_expand` and `--pdk-descriptors`, a `--diagram=` for each block
@@ -24,7 +26,7 @@ import argparse
 import difflib
 import os
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from python.runfiles import runfiles
@@ -44,6 +46,28 @@ def _runfile(rlocation: str) -> str:
     return found
 
 
+def update(
+    workspace: Path, old: Mapping[str, str], new: Mapping[str, str], written: str
+) -> None:
+    """Writes the files `new` into `workspace`'s golden directory, removes
+    those of `old` that aren't in it, says which changed, and appends the
+    path of each file written to the file `written` names, if any."""
+    directory = workspace / SOURCE
+    directory.mkdir(parents=True, exist_ok=True)
+    for name in sorted(set(old) - set(new)):
+        (directory / name).unlink()
+    for name, text in new.items():
+        (directory / name).write_text(text)
+    if written:
+        with Path(written).open("a") as paths:
+            paths.writelines(f"{SOURCE}/{name}\n" for name in new)
+    changed = sorted(n for n in new if old.get(n) != new[n])
+    gone = sorted(set(old) - set(new))
+    print(f"Wrote {len(new)} files in {SOURCE}: {len(changed)} changed")
+    for name in changed + gone:
+        print(f"  {name}{' (removed)' if name in gone else ''}")
+
+
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--stick_expand", required=True)
@@ -52,6 +76,7 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--variant", action="append", default=[])
     parser.add_argument("--file", action="append", default=[])
     parser.add_argument("--update", action="store_true")
+    parser.add_argument("--written", default="")
     args = parser.parse_args(argv)
     programs = stick_layouts.Programs(
         _runfile(args.stick_expand), _runfile(args.pdk_descriptors)
@@ -76,17 +101,7 @@ def main(argv: Sequence[str]) -> int:
         if not workspace:
             print("--update writes into the source tree: run it with bazel run")
             return 2
-        directory = Path(workspace, SOURCE)
-        directory.mkdir(parents=True, exist_ok=True)
-        for name in sorted(set(old) - set(new)):
-            (directory / name).unlink()
-        for name, text in new.items():
-            (directory / name).write_text(text)
-        changed = sorted(n for n in new if old.get(n) != new[n])
-        gone = sorted(set(old) - set(new))
-        print(f"Wrote {len(new)} files in {SOURCE}: {len(changed)} changed")
-        for name in changed + gone:
-            print(f"  {name}{' (removed)' if name in gone else ''}")
+        update(Path(workspace), old, new, args.written)
         return 0
     wrong = 0
     for name in sorted(set(old) | set(new)):

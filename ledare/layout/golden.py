@@ -14,9 +14,11 @@ golden file it would have written into the test's outputs; or, run with
 tree. See "Changing what layout code draws" in docs/layout.md.
 
     <test> --golden=<rlocation> --source=<path in the workspace>
-           --target=<label> [--update] [--dump=<dir>]
+           --target=<label> [--update [--written=<file>]] [--dump=<dir>]
 
-`--golden` is missing if the file doesn't exist yet; `--dump` writes each
+`--golden` is missing if the file doesn't exist yet; `--written` appends
+the path in the workspace of the golden file that `--update` wrote, a line,
+to a file (golden_update's, which formats those files); `--dump` writes each
 drawn entry's Drawing as a textproto into a directory, with a shape per
 line, to diff two of them.
 """
@@ -549,6 +551,11 @@ def parser() -> argparse.ArgumentParser:
         action="store_true",
         help="write the golden file into the source tree (with bazel run)",
     )
+    p.add_argument(
+        "--written",
+        default="",
+        help="a file to append the path of the golden file --update wrote to",
+    )
     p.add_argument("--dump", default="", help="a directory for the Drawings")
     return p
 
@@ -670,6 +677,9 @@ def run(
         destination = Path(workspace, args.source)
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(content)
+        if args.written:
+            with Path(args.written).open("a") as written:
+                written.write(f"{args.source}\n")
         if unreadable:
             print(unreadable)
             print(f"Wrote {args.source} anew: {_entries(len(new))}")

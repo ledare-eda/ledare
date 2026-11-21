@@ -2418,6 +2418,23 @@ py_test(
     ] + depset([d for deps in _STICK_BLOCK_DEPS.values() for d in deps]).to_list(),
 )
 
+# That stick_expansions_golden's --update records every file it writes
+# with --written, for golden_update to format. Small: it writes files in a
+# temporary directory, and draws nothing.
+py_test(
+    name = "stick_expansions_golden_update_test",
+    size = "small",
+    srcs = [
+        "stick_expansions_golden_test.py",
+        "stick_expansions_golden_update_test.py",
+    ],
+    main = "stick_expansions_golden_update_test.py",
+    deps = [
+        ":stick_layouts",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # The descriptor set of the protos of the buffer's code, which its diagram
 # and the inverter's are typed by, as its block gets it, for
 # mismatch_units_test, which draws it: the buffer, a parent, isn't among

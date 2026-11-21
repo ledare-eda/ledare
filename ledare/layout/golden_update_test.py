@@ -2,7 +2,11 @@
 commands, finds two golden tests (none if $EMPTY is set), fails the
 command that names $FAIL, and builds both tests but the one that $BROKEN
 names, whose layout action fails, printing $STDERR's file, which the
-build's events (--build_event_json_file) say."""
+build's events (--build_event_json_file) say. An update appends its
+test's golden file to the file that --written names, as a golden test
+does, but $WRITES_NOTHING's, which records nothing, and $REFUSES's,
+which refuses --written as an argument parser that doesn't know it
+does."""
 
 from __future__ import annotations
 
@@ -36,10 +40,28 @@ if [ "$1" = build ]; then
   done
   [ -n "$BROKEN" ] && exit 1
 fi
+if [ "$1" = run ]; then
+  case "$*" in *"$REFUSES "*)
+    [ -n "$REFUSES" ] && echo "error: unrecognized arguments: --written" >&2 && exit 2 ;;
+  esac
+  for argument in "$@"; do
+    case "$argument" in
+      //blocks/*) test="$argument" ;;
+      --written=*) written="${argument#*=}" ;;
+    esac
+  done
+  if [ -n "$written" ] && [ "$test" != "$WRITES_NOTHING" ]; then
+    package="${test#//}"
+    printf '%s/%s.txtpb\n' "${package%%:*}" "${test#*:}" >> "$written"
+  fi
+fi
 exit 0
 """
 
 TESTS = ["//blocks/a:a_layout_golden", "//blocks/b:b_layout_golden"]
+
+# The golden files that the stand-in's updates of TESTS write.
+WRITTEN = ["blocks/a/a_layout_golden.txtpb", "blocks/b/b_layout_golden.txtpb"]
 
 # Sharded tests run unsharded, as `bazel run` refuses them.
 UNSHARDED = "--test_sharding_strategy=disabled"
@@ -47,6 +69,10 @@ UNSHARDED = "--test_sharding_strategy=disabled"
 # The build goes on past a test that fails to build, and writes its events
 # into a file of the tool's, whose path the log shows as <events>.
 BUILD = f"build --keep_going --build_event_json_file=<events> {UNSHARDED}"
+
+# Each update appends the path it wrote to a file of the tool's, which the
+# log shows as <written>.
+UPDATE = "-- --update --written=<written>"
 
 
 class GoldenUpdateTest(unittest.TestCase):
@@ -67,6 +93,8 @@ class GoldenUpdateTest(unittest.TestCase):
                     "EMPTY": "",
                     "BROKEN": "",
                     "STDERR": "",
+                    "WRITES_NOTHING": "",
+                    "REFUSES": "",
                 },
             )
         )
@@ -79,11 +107,12 @@ class GoldenUpdateTest(unittest.TestCase):
 
     def _log(self) -> list[str]:
         """The commands run, with the file of the build's events as
-        <events>."""
+        <events> and that of the paths written as <written>."""
         text = self.log.read_text()
-        return re.sub(
+        text = re.sub(
             r"--build_event_json_file=\S+", "--build_event_json_file=<events>", text
-        ).splitlines()
+        )
+        return re.sub(r"--written=\S+", "--written=<written>", text).splitlines()
 
     def test_builds_and_updates_every_golden_test(self) -> None:
         status, out = self._main("--local_resources=cpu=4")
@@ -93,11 +122,46 @@ class GoldenUpdateTest(unittest.TestCase):
             [
                 'query attr(tags, "\\blayout_golden\\b", tests(//...))',
                 f"{BUILD} --local_resources=cpu=4 {' '.join(TESTS)}",
-                f"run {UNSHARDED} --local_resources=cpu=4 {TESTS[0]} -- --update",
-                f"run {UNSHARDED} --local_resources=cpu=4 {TESTS[1]} -- --update",
+                f"run {UNSHARDED} --local_resources=cpu=4 {TESTS[0]} {UPDATE}",
+                f"run {UNSHARDED} --local_resources=cpu=4 {TESTS[1]} {UPDATE}",
+                f"run {UNSHARDED} --local_resources=cpu=4 //:format -- "
+                + " ".join(WRITTEN),
             ],
         )
         self.assertIn("Updated the golden files of 2 tests:", out)
+
+    def test_stops_at_an_update_that_records_nothing(self) -> None:
+        """A runner that doesn't record what it wrote stops the tool, naming
+        its test, rather than leaving its file unformatted; those written
+        before it are formatted."""
+        os.environ["WRITES_NOTHING"] = TESTS[1]
+        status, out = self._main()
+        self.assertEqual(status, 1)
+        self.assertEqual(
+            self._log()[2:],
+            [
+                f"run {UNSHARDED} {TESTS[0]} {UPDATE}",
+                f"run {UNSHARDED} {TESTS[1]} {UPDATE}",
+                f"run {UNSHARDED} //:format -- {WRITTEN[0]}",
+            ],
+        )
+        self.assertIn(f"{TESTS[1]} recorded no file it wrote in --written:\n", out)
+        self.assertIn("golden.parser()", out)
+        self.assertIn(f"Formatted 1 file:\n  {WRITTEN[0]}\n", out)
+        self.assertNotIn("Updated", out)
+
+    def test_names_a_test_whose_runner_refuses_written(self) -> None:
+        os.environ["REFUSES"] = TESTS[0]
+        status, out = self._main()
+        self.assertEqual(status, 2)
+        self.assertEqual(self._log()[2:], [f"run {UNSHARDED} {TESTS[0]} {UPDATE}"])
+        self.assertIn(
+            f"{TESTS[0]} failed to update. If it refused --written "
+            "(unrecognized arguments):\n",
+            out,
+        )
+        self.assertIn("golden.parser()", out)
+        self.assertNotIn("Formatted", out)
 
     def test_updates_the_golden_tests_under_the_patterns(self) -> None:
         # Words that start with `-` are options, the others patterns.
@@ -166,12 +230,15 @@ class GoldenUpdateTest(unittest.TestCase):
             self._log()[1:],
             [
                 f"{BUILD} {' '.join(TESTS)}",
-                f"run {UNSHARDED} {TESTS[0]} -- --update",
+                f"run {UNSHARDED} {TESTS[0]} {UPDATE}",
+                f"run {UNSHARDED} //:format -- {WRITTEN[0]}",
             ],
         )
         self.assertEqual(
             out.splitlines(),
             [
+                "Formatted 1 file:",
+                f"  {WRITTEN[0]}",
                 "Updated the golden files of 1 test:",
                 f"  {TESTS[0]}",
                 "Didn't update the golden files of 1 test, which failed to build:",
@@ -185,11 +252,31 @@ class GoldenUpdateTest(unittest.TestCase):
         os.environ["FAIL"] = f"run {UNSHARDED} {TESTS[0]}"
         status, out = self._main()
         self.assertEqual(status, 3)
-        self.assertIn(f"run {UNSHARDED} {TESTS[0]} -- --update failed", out)
+        self.assertRegex(
+            out, rf"run {UNSHARDED} {TESTS[0]} -- --update --written=\S+ failed"
+        )
         self.assertNotIn("Updated", out)
+        self.assertNotIn("Formatted", out)
         self.assertEqual(
             self._log()[2:],
-            [f"run {UNSHARDED} {TESTS[0]} -- --update"],
+            [f"run {UNSHARDED} {TESTS[0]} {UPDATE}"],
+        )
+
+    def test_formats_those_written_before_an_update_that_fails(self) -> None:
+        os.environ["FAIL"] = f"run {UNSHARDED} {TESTS[1]}"
+        status, out = self._main()
+        self.assertEqual(status, 3)
+        self.assertEqual(
+            self._log()[2:],
+            [
+                f"run {UNSHARDED} {TESTS[0]} {UPDATE}",
+                f"run {UNSHARDED} {TESTS[1]} {UPDATE}",
+                f"run {UNSHARDED} //:format -- {WRITTEN[0]}",
+            ],
+        )
+        self.assertIn(f"Formatted 1 file:\n  {WRITTEN[0]}\n", out)
+        self.assertRegex(
+            out, rf"run {UNSHARDED} {TESTS[1]} -- --update --written=\S+ failed"
         )
 
     def test_needs_bazel_run(self) -> None:
