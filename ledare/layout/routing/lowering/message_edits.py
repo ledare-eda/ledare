@@ -565,6 +565,35 @@ def refused(first: str, decision: str) -> list[tuple[Edit, str]]:
             f"{decision}.bounds.rooms[0].shape: unset",
         ),
         (
+            lambda m: m.decision.sides[0].ClearField("side"),
+            f"{decision}.sides[0].side: unset",
+        ),
+        (
+            lambda m: setattr(m.decision.sides[1].side, "relation", 0),
+            f"{decision}.sides[1].side.relation: unspecified",
+        ),
+        (
+            lambda m: setattr(m.decision.sides[0].side, "relation", 9),
+            f"{decision}.sides[0].side.relation: unknown value 9",
+        ),
+        (
+            # Its key twice, whatever its relation and whether it is open.
+            lambda m: (
+                m.decision.sides[1].CopyFrom(m.decision.sides[0]),
+                setattr(m.decision.sides[1].side, "relation", 1),
+                setattr(m.decision.sides[1], "open", False),
+            ),
+            f"{decision}.sides: ('u', 'm2', 'row.upper', 0) comes twice",
+        ),
+        (
+            # Its bounds before its sides.
+            lambda m: (
+                m.decision.sides[0].ClearField("side"),
+                m.decision.bounds.rooms[0].ClearField("shape"),
+            ),
+            f"{decision}.bounds.rooms[0].shape: unset",
+        ),
+        (
             lambda m: m.shapes[0].ClearField("rect"),
             "drawing.shapes[0].rect: unset",
         ),

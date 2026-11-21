@@ -132,18 +132,17 @@ pub enum Added {
 /// What a choice of `one_of`, or of rows of the solve's own
 /// (`row_choices`), chooses, which its caller names, so that a failure at a
 /// limit on the metric's work counts what its pass left open by kind
-/// (failures.rs's `OpenChoices`): a pad's side of a shape that its room
-/// brings it near (`sides::side_choice`); a frame clearance, the sides on
-/// which two frames' shapes stand apart, or a pinned gap between frames'
-/// choice of the stated gap or the rules', whichever is larger
-/// (`row_places`' frames); a step of a latch-up distance, which the rows
-/// whose steps need the same spaces share (`row_places`' steps); or a
-/// shape's place by a matched group's gates, a side of a gate that it is
-/// kept off, under the same metal or the keep-off, or a place over the
-/// gates under equal coverage (`keep_off`).
+/// (failures.rs's `OpenChoices`): a frame clearance, the sides on which
+/// two frames' shapes stand apart, or a pinned gap between frames' choice
+/// of the stated gap or the rules', whichever is larger (`row_places`'
+/// frames); a step of a latch-up distance, which the rows whose steps need
+/// the same spaces share (`row_places`' steps); or a shape's place by a
+/// matched group's gates, a side of a gate that it is kept off, under the
+/// same metal or the keep-off, or a place over the gates under equal
+/// coverage (`keep_off`). A pad's side is a choice of the vias' cuts' rows
+/// (via_rows' `choose_cuts`), which counts its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Chooses {
-    PadSide,
     FrameSide,
     LatchUpStep,
     SameMetal,

@@ -291,6 +291,11 @@ decision {
       }
     }
   }
+  sides {
+    side { via: "u" layer: "m2" other: "row.upper" relation: ABOVE shape: 0 }
+    open: true
+  }
+  sides { side { via: "v" layer: "m2" other: "w" relation: LEFT_OF } }
 }
 native_rows {
   rows {

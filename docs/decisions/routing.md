@@ -326,38 +326,41 @@ bounded edges' reach at its point, which the drawing reports beside its own, and
 the bounds that the decide pass read before its solve, at the options that it
 took, which the drawing holds as read (`DecidedBounds`): each access's landing's
 by native metal in its lane, with the offsets of the row and the frame that its
-obstacle moves with there, and each via's rooms of its end pads; the caller
-places the rows at those gaps, as `Layout` does, and asks for the drawing, a
-second request that holds the first whole, the decision and the rows as placed,
-and solves the draw pass alone. Where the decide pass leaves every row where it
-stands, the first request draws, holding the same bounds. The draw pass is the
-lowering with every choice stated on the rows pinned, which holds those bounds
-as the decide pass read them, each landing's moved by as much as its obstacle's
-row and frame moved, rather than reading them again, so pinned equals derived
-holds across the two requests as across the passes ("The lowering's input, the
-IR and the statements, ..."). The transaction is the caller's: it keeps the
-snapshot that it built the requests from (`Layout.snapshot`), places the rows
-again on it, not in the layout, and applies the drawing, the rows and the
-statements that it staged only once both requests succeed, refused where the
-layout has changed since (`Layout.apply`); a drawing that fails leaves the
-layout as it was, and a trial's result is discarded, with nothing to undo. Names
-are the clients' keys: the lowering reports in its result each open choice's
-value, by the graph's names of what it is about, its objective's levels at what
-it drew, two of them at its decide pass's point too, and the CP-SAT work of its
-passes, and reads nothing from a name's spelling; and it states none of them
-back into a layout file: the lowering reports, its clients state, each pinning a
-choice by the statement that lowering.md gives for its kind, in its own form, a
-block's author in Python, Stick's search in a diagram's text, a lockfile's
-search should proposals/lowering.md's step 7 come (its step 6). Protobuf
-messages are the boundary (the proposal's step 11). The program reads the PDK's
-descriptor, the schematic's module and the graph as their messages, and decodes
-the rest into records of its own, refusing what they can't hold (the crate
-`messages`), so that its code reads typed values, not the wire's form; the
-caller's side keeps frozen dataclasses (request.py, results.py), as a message's
-class isn't hashable and the code tells the IR's kinds apart by their types; an
-order that the solve's tie-breaks read, the graph's or the netlist's, a message
-keeps in a repeated field. The program on the messages (`lower`, lower.rs) is
-the lowering's interface for every caller, the layout's own process among them,
+obstacle moves with there, and each via's rooms of its end pads; and the sides
+that its solve took of the pads that their rooms bring near other shapes, which
+the drawing holds as statements of them would, choosing none (`SideDecided`);
+the caller places the rows at those gaps, as `Layout` does, and asks for the
+drawing, a second request that holds the first whole, the decision and the rows
+as placed, and solves the draw pass alone. Where the decide pass leaves every
+row where it stands, the first request draws, holding the same bounds and sides.
+The draw pass is the lowering with every choice stated on the rows pinned, its
+sides among them, which holds those bounds as the decide pass read them, each
+landing's moved by as much as its obstacle's row and frame moved, rather than
+reading them again, so pinned equals derived holds across the two requests as
+across the passes ("The lowering's input, the IR and the statements, ..."). The
+transaction is the caller's: it keeps the snapshot that it built the requests
+from (`Layout.snapshot`), places the rows again on it, not in the layout, and
+applies the drawing, the rows and the statements that it staged only once both
+requests succeed, refused where the layout has changed since (`Layout.apply`); a
+drawing that fails leaves the layout as it was, and a trial's result is
+discarded, with nothing to undo. Names are the clients' keys: the lowering
+reports in its result each open choice's value, by the graph's names of what it
+is about, its objective's levels at what it drew, two of them at its decide
+pass's point too, and the CP-SAT work of its passes, and reads nothing from a
+name's spelling; and it states none of them back into a layout file: the
+lowering reports, its clients state, each pinning a choice by the statement that
+lowering.md gives for its kind, in its own form, a block's author in Python,
+Stick's search in a diagram's text, a lockfile's search should
+proposals/lowering.md's step 7 come (its step 6). Protobuf messages are the
+boundary (the proposal's step 11). The program reads the PDK's descriptor, the
+schematic's module and the graph as their messages, and decodes the rest into
+records of its own, refusing what they can't hold (the crate `messages`), so
+that its code reads typed values, not the wire's form; the caller's side keeps
+frozen dataclasses (request.py, results.py), as a message's class isn't hashable
+and the code tells the IR's kinds apart by their types; an order that the
+solve's tie-breaks read, the graph's or the netlist's, a message keeps in a
+repeated field. The program on the messages (`lower`, lower.rs) is the
+lowering's interface for every caller, the layout's own process among them,
 which runs it as a process of its own on each request, the request on its stdin
 and the result on its stdout (`routing/lowered.py`'s `result_of`): a layout runs
 the very program that users run, no extension carries the lowering, so that a
@@ -1032,100 +1035,105 @@ one option each, as statements of their rooms would, and its proofs read the
 rows pinned with the decided orders stated, so that it would read some looser;
 it holds the decide pass's, at the options that it took ("The lowering is a pure
 function ..."), so that a drawing frees nothing that its decision held, as
-pinning a room frees no order. A first form of the one solve bounded a stated
-room's pads by that room alone: the folded cascode then drew 3748.5 rather than
-3752.8 µm² with its rooms stated as its solve chose them, without 50 of the 94
-orders that its solve took; one that bounded the pads by all rooms but read a
-run's least length from the stated room took fewer orders at five of Ledare's
-frames fixtures. Where several choices' pads meet, a bound reads the pads that
-their options draw, never one option's or a baseline's, as no way's pads need
-hold another's, where minimum area pads one cut's (gf180mcuD's unlanded m2 pad
-is 520 by 280 nm at one cut, 380 by 800 at two along y): a cell's edge or a
-pin's window, a max or a min of the pads, by each choice's pads alone under each
-of its options, a row each that holds where it is taken; a run's two ends, whose
-least length the pads at both set together, an access's envelope, whose lane is
-the union of its pads', and a rail's pin that centres the vias that land on it,
-by each combination of the options of the choices that meet there, a joint
-option whose rows hold where each takes its option (`site_picks`, `joint_rows`).
-Before the solve, a cell's edge, a pin's window and a run's length hold as far
-as the least that any way reaches, read by the groups that the vias form without
-statements, each group's vias at one way alike (`free_groups`): an edge or a
-window, a max or a min of the pads, by each group alone, the groups being
-independent; a run's ends and a rail's pin, which couple them, by each
-combination of the groups' ways (`free_picks`). So a group that `single_cuts`
-names whole, a choice a via in the solve, reads as it does open: what the
-lowering reads before the solve doesn't depend on statements, which bar options
-in the solve alone. An envelope reads the ways that statements keep: its
-unstated vias are one group whichever of them a statement names, the group rule
-joining them over a stated one (`coupled_groups`), and each stated one keeps one
-way, so that other choices meet there only through the vias at the access's pin.
-Under today's construction an access reads at most 27 combinations and a run's
-ends 81; past 81 the lowering refuses the site, naming each choice's vias, or
-before the solve each group's, and the ways that it reads, with the remedy:
-statements of rooms where they keep fewer ways, else fewer vias' pads there. A
-form that read the other choices at their one cut bounded a cell's edge 260 nm
-past two such pads at y where they reach 190, and one that read a run between a
-group's vias, stated at one cut, from their first option held it 5 nm long where
-minimum area needs 140; one that read every combination at every site grew as 3
-to the power of the choices, twelve vias of an envelope stated at one cut
-531,441 at each access, and one that read an edge's least by each combination of
-the groups' ways refused five groups at a node, whose least is each group's. The
-coordinates are the solve's to derive under the objective, bounded by statements
-(`spacing`, `width`, `least_spaces`, `at_least`, `same_metal`, ...) and never
-stated as values: where a shape stands beside a matched group's gates under a
-statement of the same metal is such a coordinate, which the statement and the
-keep-off bound. A gap between rows is a relative dimension of the placement, not
-a coordinate, so a pinned gap states a dimension as `width(nets, nm)` states a
-wire's; a lockfile holds no dimension, either (proposals/lowering.md, "Not
-chosen"). Four rules restrict the set, written down so, which no statement
-changes: the vias of a group choose alike; between frames side by side, an
-implant's edge that meets its neighbour's halfway between two rows stands, for
-the rule between the frames' shapes, at the farther row's place ("Frames side by
-side are placed in the one solve, ..."); and where cuts of different vias can
-form a cluster that the PDK's decks would read as an array with a space under
-the array's, which the cluster rule selects in the discovery problem, so that no
-statement changes which vias it holds, two of its vias that each keep the
-array's space among their own cuts stand at least that space apart, one array at
-its space, which the decks accept, and any other two a grid step past the reach,
-which the decks read apart, as the lowering never repacks separate vias' cuts
-into one array ("Where the lowering's cuts make a cluster ..."); and a
-transistor row's latch-up distance is read at the rows placed with every gap at
-its least, the tap rows that hold it at each step of its limit those that hold
-it there, so that no statement changes them, though a pinned gap may stand such
-a tap row further from the row than the other, and each step's space from an
-n-well asked of every piece of n-type diffusion within the rule's reach there,
-more than the rules ask where the rows stand further apart (decisions/rows.md,
-"As a lowering spreads the rows, ..."). An intent that the block states is input
-too, which the lowering honours: a matched group that asks for no unrelated
-conductors has other nets' routing kept off its members' gates. Where a change
-to the lowering's choices hurts a block, the block states the choice that it
-needs, and the block is edited; the lowering doesn't change for one block, and a
-change to the contract is a decision here, which lists the blocks whose layouts
-it moves. The objective is a proxy for what a block cares about, as a choice
-that barely moves the area can matter electrically (proposals/lowering.md, "Open
-choices"), so any change in how the lowering chooses hurts some block, and the
-refactor of proposals/lowering.md began because it was unclear which side owned
-that: in its step 3, the StrongARM's matched gates on gf180mcuD, the mirror
-bank's coupling on sky130A, the buffer's join at a second stage 4.3 times the
-first and the power switch's least-width cuts regressed, each through a choice
-that ignored what the block needed, and its probe mended each with a statement
-of the block's or with the intent that the block states. Today's code follows
-the contract but for the realization's cuts beyond a room of two, which it draws
-none of ("The lowering's objective is lexicographic: ..." says why), the orders'
-completion's statements until step 10's later MRs of proposals/lowering.md: no
-client states a pair's relations or the one that it prefers, as the entries that
-state them say ("A picture's layout completes its orders in the lowering's
-solve, ..."). The decision's orders, and so a drawing's (`Routed.choices`'
-orders), report every statement that the decide pass holds on its own, one of a
-pair whose every relation the differences rule out among them. A lowering that
-drew where the decide pass left such a statement out still draws: its drawing
-held the statement at its decision, so that the drawing's point solves the
-decide pass's problem with the statement held, and its cell moves only where
-holding the statement moves the solve's optimum. None of the 59 block layouts
-moved, their orders among them; two vias on gf180mcuD stated p below q on m2 and
-p left of q on m3, whose pins' squares leave the pair's relations on every layer
-no room, draw, each statement holding on its layer and their drawing's orders
-reporting the two (passes_tests'
+pinning a room frees no order. The pads that a room brings near another shape,
+with the sides that each may take, are found in the discovery problem too, with
+every via's pads at all its rooms, whatever statements give them, before the
+bounds that statements give, which bar a side in the solve alone; the decide
+pass breaks their ties after the gaps', and the draw pass holds the sides that
+it took, choosing none ("A pad's side is stated by `side`, ..."). A first form
+of the one solve bounded a stated room's pads by that room alone: the folded
+cascode then drew 3748.5 rather than 3752.8 µm² with its rooms stated as its
+solve chose them, without 50 of the 94 orders that its solve took; one that
+bounded the pads by all rooms but read a run's least length from the stated room
+took fewer orders at five of Ledare's frames fixtures. Where several choices'
+pads meet, a bound reads the pads that their options draw, never one option's or
+a baseline's, as no way's pads need hold another's, where minimum area pads one
+cut's (gf180mcuD's unlanded m2 pad is 520 by 280 nm at one cut, 380 by 800 at
+two along y): a cell's edge or a pin's window, a max or a min of the pads, by
+each choice's pads alone under each of its options, a row each that holds where
+it is taken; a run's two ends, whose least length the pads at both set together,
+an access's envelope, whose lane is the union of its pads', and a rail's pin
+that centres the vias that land on it, by each combination of the options of the
+choices that meet there, a joint option whose rows hold where each takes its
+option (`site_picks`, `joint_rows`). Before the solve, a cell's edge, a pin's
+window and a run's length hold as far as the least that any way reaches, read by
+the groups that the vias form without statements, each group's vias at one way
+alike (`free_groups`): an edge or a window, a max or a min of the pads, by each
+group alone, the groups being independent; a run's ends and a rail's pin, which
+couple them, by each combination of the groups' ways (`free_picks`). So a group
+that `single_cuts` names whole, a choice a via in the solve, reads as it does
+open: what the lowering reads before the solve doesn't depend on statements,
+which bar options in the solve alone. An envelope reads the ways that statements
+keep: its unstated vias are one group whichever of them a statement names, the
+group rule joining them over a stated one (`coupled_groups`), and each stated
+one keeps one way, so that other choices meet there only through the vias at the
+access's pin. Under today's construction an access reads at most 27 combinations
+and a run's ends 81; past 81 the lowering refuses the site, naming each choice's
+vias, or before the solve each group's, and the ways that it reads, with the
+remedy: statements of rooms where they keep fewer ways, else fewer vias' pads
+there. A form that read the other choices at their one cut bounded a cell's edge
+260 nm past two such pads at y where they reach 190, and one that read a run
+between a group's vias, stated at one cut, from their first option held it 5 nm
+long where minimum area needs 140; one that read every combination at every site
+grew as 3 to the power of the choices, twelve vias of an envelope stated at one
+cut 531,441 at each access, and one that read an edge's least by each
+combination of the groups' ways refused five groups at a node, whose least is
+each group's. The coordinates are the solve's to derive under the objective,
+bounded by statements (`spacing`, `width`, `least_spaces`, `at_least`,
+`same_metal`, ...) and never stated as values: where a shape stands beside a
+matched group's gates under a statement of the same metal is such a coordinate,
+which the statement and the keep-off bound. A gap between rows is a relative
+dimension of the placement, not a coordinate, so a pinned gap states a dimension
+as `width(nets, nm)` states a wire's; a lockfile holds no dimension, either
+(proposals/lowering.md, "Not chosen"). Four rules restrict the set, written down
+so, which no statement changes: the vias of a group choose alike; between frames
+side by side, an implant's edge that meets its neighbour's halfway between two
+rows stands, for the rule between the frames' shapes, at the farther row's place
+("Frames side by side are placed in the one solve, ..."); and where cuts of
+different vias can form a cluster that the PDK's decks would read as an array
+with a space under the array's, which the cluster rule selects in the discovery
+problem, so that no statement changes which vias it holds, two of its vias that
+each keep the array's space among their own cuts stand at least that space
+apart, one array at its space, which the decks accept, and any other two a grid
+step past the reach, which the decks read apart, as the lowering never repacks
+separate vias' cuts into one array ("Where the lowering's cuts make a cluster
+..."); and a transistor row's latch-up distance is read at the rows placed with
+every gap at its least, the tap rows that hold it at each step of its limit
+those that hold it there, so that no statement changes them, though a pinned gap
+may stand such a tap row further from the row than the other, and each step's
+space from an n-well asked of every piece of n-type diffusion within the rule's
+reach there, more than the rules ask where the rows stand further apart
+(decisions/rows.md, "As a lowering spreads the rows, ..."). An intent that the
+block states is input too, which the lowering honours: a matched group that asks
+for no unrelated conductors has other nets' routing kept off its members' gates.
+Where a change to the lowering's choices hurts a block, the block states the
+choice that it needs, and the block is edited; the lowering doesn't change for
+one block, and a change to the contract is a decision here, which lists the
+blocks whose layouts it moves. The objective is a proxy for what a block cares
+about, as a choice that barely moves the area can matter electrically
+(proposals/lowering.md, "Open choices"), so any change in how the lowering
+chooses hurts some block, and the refactor of proposals/lowering.md began
+because it was unclear which side owned that: in its step 3, the StrongARM's
+matched gates on gf180mcuD, the mirror bank's coupling on sky130A, the buffer's
+join at a second stage 4.3 times the first and the power switch's least-width
+cuts regressed, each through a choice that ignored what the block needed, and
+its probe mended each with a statement of the block's or with the intent that
+the block states. Today's code follows the contract but for the realization's
+cuts beyond a room of two, which it draws none of ("The lowering's objective is
+lexicographic: ..." says why), the orders' completion's statements until step
+10's later MRs of proposals/lowering.md: no client states a pair's relations or
+the one that it prefers, as the entries that state them say ("A picture's layout
+completes its orders in the lowering's solve, ..."). The decision's orders, and
+so a drawing's (`Routed.choices`' orders), report every statement that the
+decide pass holds on its own, one of a pair whose every relation the differences
+rule out among them. A lowering that drew where the decide pass left such a
+statement out still draws: its drawing held the statement at its decision, so
+that the drawing's point solves the decide pass's problem with the statement
+held, and its cell moves only where holding the statement moves the solve's
+optimum. None of the 59 block layouts moved, their orders among them; two vias
+on gf180mcuD stated p below q on m2 and p left of q on m3, whose pins' squares
+leave the pair's relations on every layer no room, draw, each statement holding
+on its layer and their drawing's orders reporting the two (passes_tests'
 `a_statement_on_fewer_layers_than_a_pairs_ruled_out_...`). *Rejected:* a
 lowering that models specs (coupling, matching and joins aren't linear geometry,
 and each term would move every block that it doesn't help); an objective that
@@ -1290,35 +1298,40 @@ defined here, not by the code that computes it:
   no net after every net's. A shape that no such object holds comes after every
   held one, by its layer, its rectangle in the layout's frame and its net's
   place. Two shapes alike in all of these are one shape, keyed once. First the
-  open choices, by kind (a via's room, a pad's side, an order; a later kind
-  after these, as its decision states), then by members: a group's vias by
-  place; a pad's via, its pad's layer, then the shape that it keeps apart from;
-  an order's two items by place, a native object among them by its key. Each
-  takes the first option of its kind's list that the terms before allow: a via's
-  room, two cuts along x, along y, one cut; a pad's side, left, right, below,
-  above; an order, the relation that its client prefers where it states one,
-  then by line before left to right, by line the earlier of the two items in the
-  graph's order above the later first, left to right the earlier left of the
-  later first. A pad's side breaks a tie only in the draw pass, before the
-  coordinates, with the rooms, the orders and the gaps as decided
-  (`side_choice`); the decide pass decides no side and breaks no side's tie: a
-  stated room or a pinned gap can state or prove a side that the derived
-  layout's solve left open, and that side's tie, broken before the orders' and
-  the gaps', would leave the solve another set of points to break them over, so
-  that the rooms, the orders and the gaps that a layout derived, stated, could
-  draw another layout ("A gap between native rows is pinned, ..."). The sides'
-  ties after the orders' and the gaps' in the decide pass would be as sound, but
-  solves of ties whose outcome it doesn't keep. Then the gaps: with frames side
-  by side, those between the frames from left to right, then each frame's rows'
-  gaps, frame by frame from the left, each frame's from the bottom up; without
-  frames, the rows' gaps from the bottom up. Then the cell's bounded edges,
+  open choices, by kind (a via's room, an order; a later kind after these, as
+  its decision states), then by members: a group's vias by place; an order's two
+  items by place, a native object among them by its key. Each takes the first
+  option of its kind's list that the terms before allow: a via's room, two cuts
+  along x, along y, one cut; an order, the relation that its client prefers
+  where it states one, then by line before left to right, by line the earlier of
+  the two items in the graph's order above the later first, left to right the
+  earlier left of the later first. Then the gaps: with frames side by side,
+  those between the frames from left to right, then each frame's rows' gaps,
+  frame by frame from the left, each frame's from the bottom up; without frames,
+  the rows' gaps from the bottom up. Then the pads' sides, by members, a pad's
+  via, its pad's layer, then the shape that it keeps apart from, each taking the
+  first of left, right, below and above that the terms and the ties before allow
+  of the sides that the decide pass's discovery problem leaves it ("A pad's side
+  is stated by `side`, ..."): the decide pass breaks them, and its decision
+  carries them, which the draw pass holds, breaking none. After the orders' and
+  the gaps', a side's tie leaves them the points that they were broken over, so
+  that the rooms, the orders and the gaps that a layout derived, stated, take
+  the same sides again, and a side stated as the solve took it changes none of
+  them; before them, a stated room or a pinned gap could state or prove a side
+  that the derived layout's solve left open, and that side's tie would leave the
+  solve another set of points to break the orders' and the gaps' over, so that
+  the rooms, the orders and the gaps that a layout derived, stated, could draw
+  another layout ("A gap between native rows is pinned, ...";
+  proposals/lowering_objective.md, Decided, 3). Then the cell's bounded edges,
   bottom, left, right, top; then the reaching ends' pulls, by their
   correspondence's place in the graph and their pair's place in it; then each
   node's x and then its y, by place ("The metric solve breaks its ties in the
-  graph's order"). A variable that the others fix, as a pad's edge that its
-  via's point and room fix, isn't broken; the binaries that place a coordinate
-  among the regions that a statement allows, as the same metal's, and those of
-  the choices of sides between frames' shapes, break no tie, the coordinates
+  graph's order"), which the draw pass breaks, on the decided rooms, orders,
+  gaps and sides, until step 4 of proposals/lowering_objective.md makes them the
+  decide pass's. A variable that the others fix, as a pad's edge that its via's
+  point and room fix, isn't broken; the binaries that place a coordinate among
+  the regions that a statement allows, as the same metal's, and those of the
+  choices of sides between frames' shapes, break no tie, the coordinates
   deciding them.
 
 A drawing reports each level as this defines it, evaluated at what it drew
@@ -1363,11 +1376,11 @@ two solves of one problem agree where its coordinates tie completely, each in
 turn as low as it can be: both give the least, coordinate by coordinate, of the
 wire length's optima (constraints_tests'
 `where_every_coordinate_ties_both_solves_take_the_least_of_the_optima`). A
-decide pass's solve breaks its choices', orders' and rows' ties first, and may
-keep another point at the same cost: on a 5 nm grid, with q from 0 to 50 and p
-at most q - 5, the least q - p holds from (-5, 0) to (45, 50), and the drawing
-takes (-5, 0). The drawing reaches the decide pass's levels at such a point
-(passes_tests'
+decide pass's solve breaks the ties of its rooms, orders, gaps and sides first,
+and may keep another point at the same cost: on a 5 nm grid, with q from 0 to 50
+and p at most q - 5, the least q - p holds from (-5, 0) to (45, 50), and the
+drawing takes (-5, 0). The drawing reaches the decide pass's levels at such a
+point (passes_tests'
 `a_point_that_only_the_wire_length_places_draws_at_the_decide_passs_levels`);
 that the decide pass's point is the drawing's is for step 4 of
 [lowering_objective.md](../proposals/lowering_objective.md#steps) to hold. Such
@@ -4050,19 +4063,40 @@ released 114, its DMF.5 findings rising from 110 to 174).
 from a shape of an item's, on its side, by the space that the solve's choice of
 that side keeps, in place of the choice; it names an item's shape drawn before
 the routing by its place among the item's, row by row and then by their
-rectangles, and holds a routed item's every shape; a drawing reports only the
-sides that its solve chose, each by its via, its layer, its item and that
-place.** A room of two cuts makes a via's pad larger, and where it brings the
-pad near a shape that no relation proves it apart from, the draw pass's solve
-chooses the side of the shape that the pad stands on (sides.rs's `NearPair`,
-`side_choice`), a discrete choice that the contract lets a block state ("The
-lowering's input, the IR and the statements, ...").
-`side(via, other, relation, layer=..., shape=...)` names the via, the pads'
-layer, the item that owns the shape, a node or a segment of the graph's, a
+rectangles, and holds a routed item's every shape; the decide pass's solve
+chooses the side, of those that its discovery problem leaves the pad, its tie
+after the gaps', its decision carries it and the draw pass holds it, choosing
+none; a drawing reports only the sides that the solve chose among two or more,
+each by its via, its layer, its item and that place.** A room of two cuts makes
+a via's pad larger, and where it brings the pad near a shape that no relation
+proves it apart from, the decide pass's solve chooses the side of the shape that
+the pad stands on (sides.rs's `NearPair`), with the rooms, the orders and the
+gaps, its tie after theirs ("The lowering's objective is lexicographic: ...",
+the graph's order), and its decision carries it (`SideDecided`), which the draw
+pass holds as it holds a statement of the side: a discrete choice that the
+contract lets a block state ("The lowering's input, the IR and the statements,
+..."). `side(via, other, relation, layer=..., shape=...)` names the via, the
+pads' layer, the item that owns the shape, a node or a segment of the graph's, a
 straight run of several segments by its first, which owns the run's one
 footprint, a native object for the shapes drawn before the routing that it
 holds, or "existing geometry" for those that none holds, the shape, and the
 side, the via `relation` the item.
+
+The pads near are found in the decide pass's discovery problem, as the orders'
+candidates are, with every via's pads at all its rooms, whatever statements give
+them, before the bounds that statements give, of gaps and of sides, and before
+the choices' rows, a stated room's among them, each with the sides that the
+differences there leave it, a binary each (`sides::opened`); a statement bars
+options in the solve alone: a stated room its room's other ways, its via keeping
+its pads' choices of sides, and a stated side the binaries of the pairs of its
+key, which it holds in place of the choice. So the solve has the same choices of
+sides whatever is stated, and a choice stated as it took it changes no side. The
+draw pass finds its pads near again, on the rows as placed and with every stated
+and decided side held, only to refuse, as a fault of the lowering's model, one
+that its chosen way brings near a shape that no side holds it apart from: the
+decide pass's discovery problem holds every row of the draw pass's model but
+what placing the rows again draws, as a guard ring's pieces, which no layout
+meets (proposals/lowering_objective.md, "The rows placed again").
 
 The choice is a shape's, not an item's: an object, or the existing geometry, can
 hold several shapes on a layer, and a pad between two of them stands above one
@@ -4122,67 +4156,91 @@ reason. A block states it before the lowering that draws the via, as it states
 the via's room, and `Layout.finish` refuses one whose via no lowering's graph
 held.
 
-A drawing reports a side (`SideTaken`) only where its draw pass's solve chose it
-among two sides or more, each key once, the via, the layer, the item and, of
-several shapes drawn before the routing that the item holds there, the shape's
-place, with the first side of the four that every pad of the via on the layer
-stands on of the key's shapes, so that the statement holds what the solve drew.
-A key's several pads are a via's two cuts on a cut layer, where the draw pass
-holds its room at one way, and a routed item's several shapes another via's
-cuts, or its shapes on the layers that the rules keep a space from the pads':
-two cuts stand a cut's space apart, less than a shape's width and two spaces, so
-that no shape stands between them, and two cuts in a line stand on one side of
-one shape, and of two cuts in a line, in common; where an item's shapes on
-several layers would leave no side in common, the report gives the side that the
-solve held of the key's first pad and shape. Stated back with the rooms, the
-orders and the gaps, every reported side by `side` draws the same cell on each
-of the 70 cases of Ledare's picture fixtures, two PDKs each, and on each of the
-59 block layouts, 121 sides in 20 of the cases and 14 in 4 of the layouts, and
-no side is reported again; the reported keys are those of every case's open
-sides, none left out, nor two of one key at odds.
+A drawing reports a side (`SideTaken`) only where the decide pass's solve chose
+it among two sides or more that the discovery problem left a pad of its key,
+each key once, the via, the layer, the item and, of several shapes drawn before
+the routing that the item holds there, the shape's place, with the first side of
+the four that every pad of the via on the layer stands on of the key's shapes at
+the decide pass's point, so that the statement holds what the solve decided,
+which the drawing holds. A key's several pads are a via's two cuts on a cut
+layer, where a pass holds its room at one way, and a routed item's several
+shapes another via's cuts, or its shapes on the layers that the rules keep a
+space from the pads': two cuts stand a cut's space apart, less than a shape's
+width and two spaces, so that no shape stands between them, and two cuts in a
+line stand on one side of one shape, and of two cuts in a line, in common; where
+an item's shapes on several layers would leave no side in common, the report
+gives the side that the solve held of the key's first pad and shape. Stated back
+with the rooms, the orders and the gaps, every reported side by `side` draws the
+same cell on each of the 70 cases of Ledare's picture fixtures, two PDKs each,
+and on each block layout that framework_tests' derived_gaps_test draws, and no
+side is reported again; the reported keys are those of every case's open sides,
+none left out, nor two of one key at odds. The decide pass's discovery problem,
+its rows free and its orders open, leaves more pads two sides or more than the
+draw pass's model, on the rows as placed with the decided orders stated, did:
+the fixtures report 1,831 sides in 48 of the cases where the draw pass reported
+62 in 16, and the 45 block layouts that lower 1,531 in 25 where it reported 77
+in 9, each a choice of the decide pass's solve, at the same levels of the
+objective in every case and layout.
 
-A side that the draw pass chooses may not reproduce when pinned: the decide pass
-chooses one too, with the gaps, the rooms and the orders, and doesn't keep it,
-and a stated side holds in both passes, but only the draw pass's choice is
-reported, so that pinning it can change the decide pass's decision. No layout
-shows it since the draw pass holds the bounds that the decide pass read ("The
-lowering is a pure function ..."): the folded cascode's six `above` sides of
-`ibias`'s diode vias over the `fc3` track, which drew another cell pinned, each
-alone, were the draw pass's own, on a model looser than the decide pass's. With
-that held alone, its drawing stood those pads where the decide pass's point did,
-beside the track's wires' ends, and reported the six pairs' sides `left of` and
-`right of`, which reproduced stated back with the rest; there the pads faced the
-crossing's inner track, past the symmetry test's tolerance, and the block now
-holds them above the track's wires by two orders (decisions/blocks.md, "The
-folded cascode draws from its stick diagram, ..."), which hold those pairs, so
-that its drawing reports its four `below` sides alone, which reproduce.
-framework_tests' derived_gaps_test holds every reported side to reproduce, its
-list of those that don't (`UNREPRODUCED_SIDES`) empty, until step 3 of
-proposals/lowering_objective.md decides the sides once; carrying the decide
-pass's sides into the draw pass broke the picture fixtures' invariants.
+Pinned equals derived for the sides since step 3 of
+proposals/lowering_objective.md. Before it, the decide pass chose a side with
+the rooms, the orders and the gaps and didn't keep it, the draw pass chose again
+and reported its own, and a stated side held in both, so that pinning the draw
+pass's could change the decide pass's decision: the folded cascode's six `above`
+sides of `ibias`'s diode vias over the `fc3` track drew another cell pinned,
+each alone, which framework_tests' derived_gaps_test excepted
+(`UNREPRODUCED_SIDES`) until the draw pass held the bounds that the decide pass
+read ("The lowering is a pure function ..."), and the block held those pads
+above the track's wires by two orders (decisions/blocks.md, "The folded cascode
+draws from its stick diagram, ..."). A first repair carried the decide pass's
+sides into a draw pass that still chose the rest, and broke six of the picture
+fixtures' tests, the derived gaps', the choices stated alone' and the shapes
+listed in reverse': the draw pass optimised a model looser than the decide
+pass's, which step 2 of the proposal mended, and the decide pass found its pads
+near after the statements' bounds, a stated room's options among them, so that a
+via whose room was stated had no side to choose there and its draw pass chose
+freely, where the same via open was held to the decide pass's side. With the
+pads near found in the discovery problem, and the ties after the gaps', the
+fixtures move among equal optima alone: 19 cases of the frames', the landings'
+and the widths' fixtures, as the first repair moved them, each at the levels of
+the objective that it had.
 
-*Rejected:* a side keyed by its via, layer and item alone (a pad between two
-shapes of one item, above one and below the other, has no side of the item to
-report, and the choice could not be stated); a shape named by its rectangle (an
-edit of the placement, a gap or a device's size, moves it, and the statement
-then names no shape, where a place survives every edit that keeps the shapes'
-order); a row's shapes ordered by their top edges too (a guard ring's piece,
-which the placement draws again from its row's bottom to the next row's,
-stretches past another of its row's that shares its left, bottom and right
-edges); the item's shapes ordered by their rectangles alone, in each pass (a
-row's shape passes one that no row draws as the rows move apart: of two shapes
-of the existing geometry at x = 3000, the upper row's from y = 1500 and one that
-no row draws from 2200, vp's pads stated below the first and above the second,
-the first request moved the row up 1410 nm, the first shape with it to 2910, and
-the drawing request read the two places swapped and contradicted); the request's
-order of its shapes alone (the caller's, which nothing holds as the rows are
-placed again: a guard ring's columns draw more contacts further apart, which
-would move every later shape's place); the first request's rectangles, carried
-to the drawing request (a layout that states the side back with its gaps pinned
-places its first request's rows where the drawing stood them, so that the same
-shape would take another place there); a place among a routed item's shapes (the
-solve places them, so no order before it names them, and a node's or a run's is
-one footprint, a via's cuts on one side of a shape in common); stating a side by
+*Rejected:* the side chosen in the draw pass alone, its tie before the
+coordinates' (the decide pass chose one too, which it didn't keep, so that a
+stated side could change its decision, above); the decide pass's sides carried
+into a draw pass that chooses the others (two models, one held to the other's
+optimum: the first repair); the pads near found after the statements' bounds, in
+either pass (a stated room or a pinned gap proves a side, so that pinning a
+choice leaves a pad no side to choose that it had open); the sides' ties before
+the orders' and the gaps' (a stated room or a pinned gap could prove a side that
+the open solve left open, and the side's tie leave the solve other points to
+break theirs over: "The lowering's objective is lexicographic: ..."); a stated
+side held in the draw pass alone (a weaker statement, which the decide pass, and
+so the rows' gaps, wouldn't hold); a side reported where the draw pass's model
+leaves a pad two sides or more, as it was (a second derivation of which pads
+choose, the draw pass's own proofs, where the decision is the decide pass's); a
+side keyed by its via, layer and item alone (a pad between two shapes of one
+item, above one and below the other, has no side of the item to report, and the
+choice could not be stated); a shape named by its rectangle (an edit of the
+placement, a gap or a device's size, moves it, and the statement then names no
+shape, where a place survives every edit that keeps the shapes' order); a row's
+shapes ordered by their top edges too (a guard ring's piece, which the placement
+draws again from its row's bottom to the next row's, stretches past another of
+its row's that shares its left, bottom and right edges); the item's shapes
+ordered by their rectangles alone, in each pass (a row's shape passes one that
+no row draws as the rows move apart: of two shapes of the existing geometry at x
+= 3000, the upper row's from y = 1500 and one that no row draws from 2200, vp's
+pads stated below the first and above the second, the first request moved the
+row up 1410 nm, the first shape with it to 2910, and the drawing request read
+the two places swapped and contradicted); the request's order of its shapes
+alone (the caller's, which nothing holds as the rows are placed again: a guard
+ring's columns draw more contacts further apart, which would move every later
+shape's place); the first request's rectangles, carried to the drawing request
+(a layout that states the side back with its gaps pinned places its first
+request's rows where the drawing stood them, so that the same shape would take
+another place there); a place among a routed item's shapes (the solve places
+them, so no order before it names them, and a node's or a run's is one
+footprint, a via's cuts on one side of a shape in common); stating a side by
 `order(via, other, relation, layers=[layer])` (an order holds all of the two
 objects' shapes on its layers, a segment's end pins among them, by its own
 distance: of the 31 fixture cases and the 25 layouts whose drawings take sides,

@@ -172,6 +172,7 @@ from ledare.layout.routing.lowering.results import (
     RoomVia,
     Ruled,
     RuledOut,
+    SideDecided,
     SideTaken,
     Unproven,
     Work,
@@ -846,6 +847,10 @@ def _decision_message(decision: Decision) -> lowering_pb2.Decision:
             for v, cuts in decision.targets.items()
         ],
         stated=sorted(decision.stated),
+        sides=[
+            lowering_pb2.SideDecided(side=_side_message(d.side), open=d.open)
+            for d in decision.sides
+        ],
     )
     present(message.clusters, _clusters_message(decision.clusters))
     present(message.discovery, _discovery_message(decision.discovery))
@@ -896,7 +901,46 @@ def _decision_of(message: lowering_pb2.Decision, field: str) -> Decision:
         work=_work_of(message.work, f"{field}.work"),
         levels=_levels_of(message.levels),
         bounds=_bounds_of(message.bounds, f"{field}.bounds"),
+        sides=_sides_decided_of(message.sides, f"{field}.sides"),
     )
+
+
+def _side_message(side: SideTaken) -> lowering_pb2.SideTaken:
+    """A side as a drawing reports it and a decision carries it, its
+    relation as an order's statement numbers it."""
+    return lowering_pb2.SideTaken(
+        via=side.via,
+        layer=side.layer,
+        other=side.other,
+        relation=number_of(_RELATIONS, side.relation, "relation"),
+        shape=side.shape,
+    )
+
+
+def _side_of(t: lowering_pb2.SideTaken, at: str) -> tuple[_SideKey, SideTaken]:
+    """A side as a drawing reports it and a decision carries it, with its
+    key: refused where its relation is UNSPECIFIED or unknown."""
+    relation = value_of(_RELATIONS, t.relation, f"{at}.relation")
+    shape = t.shape if t.HasField("shape") else None
+    return (t.via, t.layer, t.other, shape), SideTaken(
+        t.via, t.layer, t.other, relation, shape
+    )
+
+
+def _sides_decided_of(
+    message: Iterable[lowering_pb2.SideDecided], field: str
+) -> tuple[SideDecided, ...]:
+    """The sides that a decision's decide pass took (messages.rs's
+    `sides_decided_of`), each read in its fields' order: refused where its
+    side is unset, as a drawing's side is read, or its key comes twice."""
+
+    def decided(d: lowering_pb2.SideDecided, at: str) -> tuple[_SideKey, SideDecided]:
+        required(d, "side", at)
+        key, side = _side_of(d.side, f"{at}.side")
+        return key, SideDecided(side, d.open)
+
+    found = unique(field, (decided(d, f"{field}[{i}]") for i, d in enumerate(message)))
+    return tuple(found.values())
 
 
 def _bounds_message(bounds: DecidedBounds) -> lowering_pb2.DecidedBounds:
@@ -1045,16 +1089,7 @@ def _choices_message(choices: Choices) -> lowering_pb2.Choices:
             )
             for o in choices.orders
         ],
-        sides=[
-            lowering_pb2.SideTaken(
-                via=t.via,
-                layer=t.layer,
-                other=t.other,
-                relation=number_of(_RELATIONS, t.relation, "relation"),
-                shape=t.shape,
-            )
-            for t in choices.sides
-        ],
+        sides=[_side_message(t) for t in choices.sides],
         gaps=[
             lowering_pb2.GapTaken(
                 upper=g.upper,
@@ -1118,13 +1153,6 @@ def _choices_of(message: lowering_pb2.Choices, field: str) -> Choices:
         required(g, "stated", at)
         return nested(f"{at}.stated", rows_messages.gap_of_message, g.stated)
 
-    def side(t: lowering_pb2.SideTaken, at: str) -> tuple[_SideKey, SideTaken]:
-        relation = value_of(_RELATIONS, t.relation, f"{at}.relation")
-        shape = t.shape if t.HasField("shape") else None
-        return (t.via, t.layer, t.other, shape), SideTaken(
-            t.via, t.layer, t.other, relation, shape
-        )
-
     rooms = unique(
         f"{field}.rooms",
         (room(r, f"{field}.rooms[{i}]") for i, r in enumerate(message.rooms)),
@@ -1134,7 +1162,7 @@ def _choices_of(message: lowering_pb2.Choices, field: str) -> Choices:
     )
     sides = unique(
         f"{field}.sides",
-        (side(t, f"{field}.sides[{i}]") for i, t in enumerate(message.sides)),
+        (_side_of(t, f"{field}.sides[{i}]") for i, t in enumerate(message.sides)),
     )
     return Choices(
         rooms=tuple(rooms.values()),

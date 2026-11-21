@@ -894,6 +894,7 @@ fn a_failure_or_a_decision_that_its_message_cant_hold_is_refused() {
         clusters: Clusters::default(),
         crossings,
         found: Found::of(Pass::Decide),
+        sides: Vec::new(),
     };
     let found = Choices {
         nodes: Ordered::new(),
@@ -1340,6 +1341,83 @@ mod rooms {
             Some(refused(
                 "decided bound of access 'gone': the graph has no such access".into()
             ))
+        );
+    }
+
+    #[test]
+    fn a_pad_that_the_rows_placed_again_bring_near_metal_is_a_fault_not_a_side() {
+        // `roomed_request`, its pins' windows 400 nm wider each way and p's
+        // room stated, two cuts along x, its other statements left out, so
+        // that p's m2 pad is wider than its one cut's; its decision drawn
+        // by a drawing request whose shapes hold an m2 shape of q's net
+        // that the first request lacks, as placing the rows again might
+        // draw one: 50 nm right of p's m2 pad where the drawing without it
+        // stands the pad, and as tall. The decide pass, which never saw the
+        // shape, took no side of it, and the draw pass chooses none
+        // (docs/proposals/lowering_objective.md, step 3): it finds p's
+        // pad, wider at the room that the decision holds, near the shape,
+        // which no side that the decision or a statement holds keeps it
+        // apart from, and fails, a fault of the lowering's model that names
+        // the pair, rather than drawing the pad on a side of its own.
+        let mut given = roomed_request(600);
+        for pin in &mut given.pins {
+            let r = pin
+                .shape
+                .get_or_insert_default()
+                .rect
+                .get_or_insert_default();
+            r.x0 -= 400;
+            r.x1 += 400;
+        }
+        given.stated = vec![Statement {
+            kind: Some(statement::Kind::TwoCuts(Box::new(
+                statements_rust_proto::ledare::TwoCuts {
+                    at: vec!["p".into()],
+                    along: statements_rust_proto::ledare::two_cuts::Axis::X.into(),
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        }];
+        let (decision, drawn) = decided_and_drawn(&given);
+        let pad = geometry::Rect::bounding(
+            drawn
+                .shapes
+                .iter()
+                .filter(|(o, s)| o == "p" && s.layer == "m2")
+                .map(|(_, s)| s.rect),
+        )
+        .expect("p's m2 pad");
+        let mut again = given.clone();
+        move_upper(&mut again, decision.gaps[0] - 400);
+        let placed = request(&again).placed;
+        let mut shapes = placed.shapes;
+        shapes.push(Shape::new(
+            "m2",
+            geometry::Rect::new(pad.x1 + 50, pad.y0, pad.x1 + 250, pad.y1),
+            "y",
+        ));
+        let asked = Drawing {
+            first: request(&given),
+            decision,
+            native_rows: placed.native_rows.expect("the rows"),
+            shapes,
+            extent: placed.extent,
+        };
+        let found = drawing(&asked, Limits::DEFAULT, &mut traces::Untraced);
+        let Err(Stopped::Failed(failure)) = found else {
+            panic!("a fault: {found:?}");
+        };
+        let Failure::Refused { kind, text } = *failure else {
+            panic!("a fault: {failure:?}");
+        };
+        assert_eq!(kind, RefusedKind::Fault);
+        assert_eq!(
+            text,
+            "p: its pads two cuts apart from existing geometry (m2, y) on one side, on the \
+             rows as placed, where no side that the decision or a statement holds keeps it \
+             apart: the draw pass chooses no side, and the decide pass took none of it, a \
+             fault of the lowering's model, not of the request"
         );
     }
 

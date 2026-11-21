@@ -382,6 +382,7 @@ def _rebuilt(decision: Decision) -> Decision:
         work=copy.deepcopy(decision.work),
         levels=copy.deepcopy(decision.levels),
         bounds=copy.deepcopy(decision.bounds),
+        sides=copy.deepcopy(decision.sides),
     )
 
 
@@ -1058,71 +1059,66 @@ class StatedBackTest(unittest.TestCase):
     ) -> None:
         # The dummy switches fixture STEPPED on sky130A: the collecting via
         # row.y.sd.collect.via1's pads and the access via
-        # row.a.sd.access.via's come near each other on m2, a choice of the
-        # draw pass's solve between two sides or more, reported once from
-        # each via, the collecting via's below the access via's and so the
-        # access via's above it; the drawn pads stand so, m2's space apart
-        # at least. Stated back with the rest of the report, the cell is the
-        # same, and no side is left open (`assert_stated_back`). Stated the
-        # other way, the collecting via above, the statement holds whatever
-        # the solve would choose: the drawn pads stand so, or, where they
-        # can't, the request fails on a conflict that names it. A lowering
-        # that read the statement nowhere would draw the pads as before.
+        # row.a.sd.access.via's come near each other on m1 and on via1, a
+        # choice of the decide pass's solve between two sides or more on
+        # each, which the drawing holds, reported once from each via on
+        # each layer, the collecting via's left of the access via's and so
+        # the access via's right of it; the drawn m1 pads stand so, m1's
+        # space apart at least. Stated back with the rest of the report, the
+        # cell is the same, and no side is left open (`assert_stated_back`).
+        # Stated the other way on m1, the collecting via right of, the
+        # statement holds whatever the solve would choose: the drawn pads
+        # stand so, or, where they can't, the request fails on a conflict
+        # that names it. A lowering that read the statement nowhere would
+        # draw the pads as before.
         given = _picture("dummy_switches", "stepped", "sky130A")
         derived, _ = self.assert_stated_back(given)
         collect, access = "row.y.sd.collect.via1", "row.a.sd.access.via"
         self.assertEqual(
-            derived.choices.sides,
-            (
-                SideTaken(collect, "m2", access, "below"),
-                SideTaken(access, "m2", collect, "above"),
-            ),
+            [s for s in derived.choices.sides if {s.via, s.other} == {collect, access}],
+            [
+                SideTaken(collect, "m1", access, "left of"),
+                SideTaken(collect, "via1", access, "left of"),
+                SideTaken(access, "m1", collect, "right of"),
+                SideTaken(access, "via1", collect, "right of"),
+            ],
         )
-        space = given.snapshot.tech.space("m2")
+        space = given.snapshot.tech.space("m1")
 
         def pads(drawn: DrawnGraph, via: str) -> list[Rect]:
-            return [s.rect for o, s in drawn.shapes if o == via and s.layer == "m2"]
+            return [s.rect for o, s in drawn.shapes if o == via and s.layer == "m1"]
 
-        def apart(drawn: DrawnGraph, lower: str, upper: str) -> bool:
+        def apart(drawn: DrawnGraph, left: str, right: str) -> bool:
             return all(
-                u.y0 - d.y1 >= space
-                for d in pads(drawn, lower)
-                for u in pads(drawn, upper)
+                r.x0 - left_pad.x1 >= space
+                for left_pad in pads(drawn, left)
+                for r in pads(drawn, right)
             )
 
         self.assertTrue(apart(derived, collect, access))
-        above = side(collect, access, "above", layer="m2")
-        again = dataclasses.replace(given, snapshot=given.snapshot.state(above))
+        right = side(collect, access, "right of", layer="m1")
+        again = dataclasses.replace(given, snapshot=given.snapshot.state(right))
         try:
             moved = lowered.lower(
                 again.snapshot, again.graph, again.pins, again.objects
             )
         except ConstraintError as error:
-            self.assertIn(str(above), str(error))
+            self.assertIn(str(right), str(error))
         else:
             self.assertTrue(apart(moved, access, collect))
 
     def test_a_key_of_two_open_pairs_is_reported_once(self) -> None:
-        # The crossings fixture QUAD on gf180mcuD: the via1 pads of the gate
-        # access quad1.i1.gate.access.2.via come near two of the access
-        # quad2.o2.sd.access.via's, one key of two pairs, each a choice of
-        # the solve's: the report gives the key once, with the side that
-        # all its pads stand on of all the item's shapes, which the way
-        # back requires of a key; stated back, the cell is the same
-        # (`assert_stated_back`). The rooms of the end pads, which orders
-        # keep apart, would keep the pads apart too, which leaves no side
-        # to choose: the test states them released, as its subject is the
-        # sides (decisions/routing.md, "The lowering keeps the
-        # room of the end pad ...").
-        given = _picture("crossings", "quad", "gf180mcuD")
-        released = no_end_pads(why="the test's subject is the pads' sides")
-        given = dataclasses.replace(given, snapshot=given.snapshot.state(released))
-        derived, _ = self.assert_stated_back(given)
+        # The widths fixture SQUARE on gf180mcuD: the via2 pad of the
+        # collecting via switch.out.sd.collect.via15 comes near two of the
+        # landing vss.landing.2's shapes, one key of two pairs, each a
+        # choice of the decide pass's solve among two sides or more: the
+        # report gives the key once, with the side that all its pads stand
+        # on of all the item's shapes, which the way back requires of a key;
+        # stated back, the cell is the same (`assert_stated_back`).
+        derived, _ = self.assert_stated_back(_picture("widths", "square", "gf180mcuD"))
         keys = [(s.via, s.layer, s.other) for s in derived.choices.sides]
         self.assertEqual(len(keys), len(set(keys)))
-        self.assertIn(
-            ("quad1.i1.gate.access.2.via", "via1", "quad2.o2.sd.access.via"), keys
-        )
+        self.assertIn(("switch.out.sd.collect.via15", "via2", "vss.landing.2"), keys)
 
     def test_a_one_cut_rooms_group_stated_back_is_split_and_its_cuts_accepted(
         self,

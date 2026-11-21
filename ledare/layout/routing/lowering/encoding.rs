@@ -34,7 +34,7 @@ use num_bigint::{BigInt, BigUint};
 use placed::Gap;
 use results::{
     AccessBound, BoundSide, Choices, Clusters, Crossing, CutChoice, DecidedBounds, DecidedLevels,
-    Decision, Discovery, Drawn, Kept, Objective, Room, RoomMode, RuledOut, Way, Work,
+    Decision, Discovery, Drawn, Kept, Objective, Room, RoomMode, RuledOut, SideTaken, Way, Work,
 };
 use shapes::{Edge, Shape};
 use statements_rust_proto::ledare as statement_messages;
@@ -52,6 +52,19 @@ pub fn limits_message(work: f64, conflicts: i64, budget: f64) -> lowering::Limit
         work,
         conflicts,
         budget,
+        ..Default::default()
+    }
+}
+
+/// `side`, as a drawing reports it and a decision carries it, as its
+/// message (`_side_message`).
+fn side_message(side: &SideTaken) -> lowering::SideTaken {
+    lowering::SideTaken {
+        via: side.via.clone(),
+        layer: side.layer.clone(),
+        other: side.other.clone(),
+        relation: relation_number(side.relation),
+        shape: side.shape,
         ..Default::default()
     }
 }
@@ -106,6 +119,15 @@ pub fn decision_message(decision: &Decision) -> lowering::Decision {
         work: MessageField::some(work_message(&decision.work)),
         levels: MessageField::some(levels_message(&decision.levels)),
         bounds: MessageField::some(bounds_message(&decision.bounds)),
+        sides: decision
+            .sides
+            .iter()
+            .map(|d| lowering::SideDecided {
+                side: MessageField::some(side_message(&d.side)),
+                open: d.open,
+                ..Default::default()
+            })
+            .collect(),
         ..Default::default()
     }
 }
@@ -463,18 +485,7 @@ fn choices_message(choices: &Choices) -> lowering::Choices {
                 ..Default::default()
             })
             .collect(),
-        sides: choices
-            .sides
-            .iter()
-            .map(|s| lowering::SideTaken {
-                via: s.via.clone(),
-                layer: s.layer.clone(),
-                other: s.other.clone(),
-                relation: relation_number(s.relation),
-                shape: s.shape,
-                ..Default::default()
-            })
-            .collect(),
+        sides: choices.sides.iter().map(side_message).collect(),
         gaps: choices
             .gaps
             .iter()

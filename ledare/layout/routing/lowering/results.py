@@ -7,9 +7,9 @@ arrays' rule's selection (`Clusters`), the shapes that cross a matched band
 `Found`, each by the pass that found it, `Candidates`), the pairs whose every
 relation the differences rule out among them (`RuledOut`, `Ruled`); a
 drawing's objective's levels (`Objective`) and its decide pass's two at
-that pass's point (`DecidedLevels`), the bounds that a decide pass read,
-which its decision carries (`DecidedBounds`, `LandingBound`), the CP-SAT
-work of a
+that pass's point (`DecidedLevels`), the bounds that a decide pass read
+and the sides that it took, which its decision carries (`DecidedBounds`,
+`LandingBound`, `SideDecided`), the CP-SAT work of a
 request's passes (`Work`, `PassWork`, of failures.py's `Pass` and `Spent`)
 and each open choice's value as a request drew it (`Choices`, `RoomTaken`,
 `RoomVia`, `OrderTaken`, `SideTaken`, `GapTaken`, `FrameGapTaken`, which
@@ -528,6 +528,20 @@ def band_unheld(crossings: Iterable[Crossing]) -> str:
 
 
 @dataclass(frozen=True)
+class SideDecided:
+    """A side that the decide pass's solve took of the pads that a via's
+    room brings near a shape (results.rs's `SideDecided`), keyed and stated
+    as a drawing reports one (``side``), which the drawing request holds as
+    it holds a statement of the side, so that the side is chosen once, and
+    the draw pass chooses none; and whether the solve chose it among two
+    sides or more (``open``), which the drawing reports, rather than the
+    differences leaving it one."""
+
+    side: SideTaken
+    open: bool
+
+
+@dataclass(frozen=True)
 class Decision:
     """What a lowering's first request decided where its solve put the
     native rows elsewhere than they stand (passes.rs's `first`), as values:
@@ -551,8 +565,10 @@ class Decision:
     (``work``), of the solve, not of what it decided, so that two decisions
     alike compare equal whatever their work. And the decide pass's levels
     of the objective at its point, which the drawing reports beside its own
-    (``levels``, `Drawn.decided`), and the bounds that it read before its
-    solve, which the drawing holds as it read them (``bounds``). Its
+    (``levels``, `Drawn.decided`), the bounds that it read before its
+    solve, which the drawing holds as it read them (``bounds``), and the
+    sides that its solve took, each key once, in the graph's order, which
+    the drawing holds, choosing none (``sides``, `SideDecided`). Its
     mappings are read-only copies, its sequences tuples."""
 
     chosen: Mapping[str, int]
@@ -570,3 +586,4 @@ class Decision:
     work: Work = field(default_factory=Work, compare=False)
     levels: DecidedLevels = field(default_factory=DecidedLevels)
     bounds: DecidedBounds = field(default_factory=DecidedBounds)
+    sides: tuple[SideDecided, ...] = ()

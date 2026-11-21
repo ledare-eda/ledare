@@ -71,7 +71,7 @@ use results::{
     Band, Before, Candidates, Choices, Clusters, Crossing, CutChoice, DecidedBounds, DecidedLevels,
     Decision, Discovery, Drawn, Found, FrameGap, FrameGapTaken, GapTaken, Kept, LandingBound,
     Objective, OrderTaken, PassWork, Room, RoomMode, RoomTaken, RoomVia, RowGap, Ruled, RuledOut,
-    SideTaken, Undetermined, Way, Work, way,
+    SideDecided, SideTaken, Undetermined, Way, Work, way,
 };
 use shapes::{NamedCut, Shape};
 use statements::Stated;
@@ -381,6 +381,7 @@ fn decision_of(message: &lowering::Decision, field: &str) -> Result<Decision, St
     let discovery = discovery_of(discovery, &format!("{field}.discovery"))?;
     let work = work_of(work, &format!("{field}.work"))?;
     let bounds = bounds_of(bounds, &format!("{field}.bounds"))?;
+    let sides = sides_decided_of(&message.sides, &format!("{field}.sides"))?;
     Ok(Decision {
         chosen,
         row_offsets,
@@ -397,7 +398,60 @@ fn decision_of(message: &lowering::Decision, field: &str) -> Result<Decision, St
         work,
         levels: levels_of(levels),
         bounds,
+        sides,
     })
+}
+
+/// A reported side's key: its via, its pads' layer, its item and the
+/// item's shape, None where the item holds one there.
+type SideKey = (String, String, String, Option<i64>);
+
+/// A side as a drawing reports it and a decision carries it, keyed
+/// (`_side_of`): refused where its relation is UNSPECIFIED or unknown.
+fn side_taken_of(s: &lowering::SideTaken, at: &str) -> Result<(SideKey, SideTaken), String> {
+    use statements_rust_proto::ledare::ordered::Relation as R;
+    let relation = match word(&s.relation, &format!("{at}.relation"))? {
+        R::LEFT_OF => statements::Relation::LeftOf,
+        R::RIGHT_OF => statements::Relation::RightOf,
+        R::BELOW => statements::Relation::Below,
+        _ => statements::Relation::Above,
+    };
+    Ok((
+        (s.via.clone(), s.layer.clone(), s.other.clone(), s.shape),
+        SideTaken {
+            via: s.via.clone(),
+            layer: s.layer.clone(),
+            other: s.other.clone(),
+            relation,
+            shape: s.shape,
+        },
+    ))
+}
+
+/// A side's key as Python's repr writes the tuple (`_SideKey`).
+fn side_key_repr((via, layer, other, shape): &SideKey) -> String {
+    let shape = shape.map_or("None".to_string(), |k| k.to_string());
+    format!("({}, {}, {}, {shape})", repr(via), repr(layer), repr(other))
+}
+
+/// The sides that a decision's decide pass took (`_sides_decided_of`), each
+/// read in its fields' order: refused where its side is unset, as a
+/// drawing's side is read, or its key comes twice.
+fn sides_decided_of(
+    message: &[lowering::SideDecided],
+    field: &str,
+) -> Result<Vec<SideDecided>, String> {
+    let found = unique(
+        field,
+        message.iter().enumerate().map(|(i, d)| {
+            let at = format!("{field}[{i}]");
+            let side = required(d.side.as_option(), "side", &at)?;
+            let (key, side) = side_taken_of(side, &format!("{at}.side"))?;
+            Ok((key, SideDecided { side, open: d.open }))
+        }),
+        side_key_repr,
+    )?;
+    Ok(found.iter().map(|(_, d)| d.clone()).collect())
 }
 
 /// The bounds that a decide pass read, which its decision carries
@@ -1331,29 +1385,12 @@ fn choices_of(message: &lowering::Choices, field: &str) -> Result<Choices, Strin
         .collect::<Result<Vec<OrderTaken>, String>>()?;
     let sides = unique(
         &format!("{field}.sides"),
-        message.sides.iter().enumerate().map(|(i, s)| {
-            use statements_rust_proto::ledare::ordered::Relation as R;
-            let relation = match word(&s.relation, &format!("{field}.sides[{i}].relation"))? {
-                R::LEFT_OF => statements::Relation::LeftOf,
-                R::RIGHT_OF => statements::Relation::RightOf,
-                R::BELOW => statements::Relation::Below,
-                _ => statements::Relation::Above,
-            };
-            Ok((
-                (s.via.clone(), s.layer.clone(), s.other.clone(), s.shape),
-                SideTaken {
-                    via: s.via.clone(),
-                    layer: s.layer.clone(),
-                    other: s.other.clone(),
-                    relation,
-                    shape: s.shape,
-                },
-            ))
-        }),
-        |(via, layer, other, shape)| {
-            let shape = shape.map_or("None".to_string(), |k| k.to_string());
-            format!("({}, {}, {}, {shape})", repr(via), repr(layer), repr(other))
-        },
+        message
+            .sides
+            .iter()
+            .enumerate()
+            .map(|(i, s)| side_taken_of(s, &format!("{field}.sides[{i}]"))),
+        side_key_repr,
     )?;
     let stated = |gap: Option<&view::Gap>, at: &str| -> Result<placed::Gap, String> {
         let gap = required(gap, "stated", at)?;

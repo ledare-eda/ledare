@@ -465,22 +465,23 @@ class LoweredSideTest(unittest.TestCase):
     def test_a_reported_place_names_the_shape_in_the_first_request_too(
         self,
     ) -> None:
-        # vp alone, its m1 window in the upper row from y = 1300 to 1620,
+        # vp alone, its m1 window in the upper row from y = 1300 to 1700,
         # with two shapes of the existing geometry from x = -560 to -260:
         # shape 0, the upper row's, from y = 1100 to 1200, beside the
         # window's lower right corner, and shape 1, which no row draws, from
         # 2000 to 2500; vp's pads stated above shape 1, which moves the
-        # upper row up past it. The drawing request draws vp's pad near
-        # shape 0, left of it, a side that the solve chose (it could stand
-        # above it), and reports it by shape 0's place, which shape 0 holds
-        # in the first request too, though there it stands below shape 1
-        # and in the drawing request above. Stated back, the first request
-        # decides the same and the drawing request draws the same, no side
-        # left to report.
+        # upper row up past it. vp's pad comes near shape 0, and may stand
+        # left of it or, the window's top 80 nm higher than its point needs
+        # for it, above it: the decide pass takes left of, the first of the
+        # two, which the drawing request holds and reports by shape 0's
+        # place, which shape 0 holds in the first request too, though there
+        # it stands below shape 1 and in the drawing request above. Stated
+        # back, the first request decides the same and the drawing request
+        # draws the same, no side left to report.
         space = Tech(pdks.load("sky130A")).drawn_space("m2")
         moving = Shape("m2", Rect(-560, 1100, -260, 1200), "y")
         staying = Shape("m2", Rect(-560, 2000, -260, 2500), "y")
-        pins = {"p": Shape("m1", Rect(-1400, 1300, -600, 1620), "x")}
+        pins = {"p": Shape("m1", Rect(-1400, 1300, -600, 1700), "x")}
         request = _two_on_rows(
             dataclasses.replace(
                 _wire(),

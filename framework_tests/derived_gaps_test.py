@@ -22,9 +22,8 @@ lowerings reported that they stood the rows, and again with the rooms of
 its vias' cuts and its open orders stated too as its lowerings reported
 them pinned (`chosen`, routing/pins.py's `pinning`: `two_cuts`, and
 `single_cuts` at the vias that the solve took one cut at, but at those
-that the block states itself, `order`, and `side`, but the sides that
-`UNREPRODUCED_SIDES` lists, which it leaves out and holds to the list),
-and with those rooms alone stated, the gaps and the orders left to the
+that the block states itself, `order`, and `side`), and with those rooms
+alone stated, the gaps and the orders left to the
 lowering, and compares the cells,
 byte for byte as the action writes them, the gaps where each placed the
 rows, and the orders that `draw` completed. And it holds each lowering of
@@ -189,29 +188,6 @@ LAYOUTS: dict[str, list[Target]] = {
 # derived ones, each with why and how its cells differ, which the test
 # holds them to, so that an entry goes once its layout draws the same.
 UNLIKE: dict[tuple[str, str], tuple[str, str]] = {}
-
-# The sides that a layout's lowering reports chosen but that don't draw its
-# cell again pinned, by layout and PDK, each (via, other, relation, layer)
-# as `Sided` holds them, which the test leaves out of the pins that it
-# states and holds to this list, each of them reported and left out, so
-# that the list neither grows nor goes stale unseen. The lowering chooses a
-# pad's side twice: its decide pass with the gaps, the rooms and the
-# orders, which doesn't keep it, and its draw pass, on the rows placed
-# again, whose choice `sides_taken` reports; a stated side holds in both,
-# so pinning the draw pass's changes the decide pass's decision. None is
-# listed: the folded cascode's six `above` sides of ibias's diode vias over
-# fc3's f1 and f2 wires and the f2 step, which drew another cell pinned
-# alone, were its draw pass's own, on a model looser than its decide
-# pass's: with the draw pass holding the bounds that the decide pass read,
-# and nothing more, its drawing stood those pads where the decide pass's
-# point did, beside the wires' ends, and reported the six pairs `left of`
-# and `right of`, which reproduced; the block's diagram now holds the pads
-# above fc3's wires by two orders, which hold those pairs, and its drawing
-# reports its four `below` sides alone, which reproduce
-# (decisions/routing.md, the sides' entry). Step 3 of
-# docs/proposals/lowering_objective.md, which decides the sides once,
-# deletes the list.
-UNREPRODUCED_SIDES: dict[tuple[str, str], frozenset[tuple[str, str, str, str]]] = {}
 
 
 # The layouts whose drawings stand at another wire length or bounded edges'
@@ -384,24 +360,10 @@ class DerivedGapsTest(unittest.TestCase):
         # too, each group's whole, and the open orders and sides that it
         # took, as reported (`chosen`): every open choice of the lowering's
         # as full auto chose it, which draws the same cell
-        # (proposals/lowering.md, "The lockfile", the invariant), but the
-        # sides that `UNREPRODUCED_SIDES` lists, which are left out, each of
-        # them reported.
-        unreproduced = UNREPRODUCED_SIDES.get((target.name, target.pdk), frozenset())
-        sides = {d: (d.via, d.other, d.relation, d.layer) for d in pins.sides}
-        left_out = {key for key in sides.values() if key in unreproduced}
-        self.assertEqual(
-            left_out,
-            unreproduced,
-            f"{target.name}'s sides that UNREPRODUCED_SIDES lists aren't all "
-            "reported: update the list",
-        )
-        statements = (
-            *pins.rooms,
-            *pins.orders,
-            *(d for d, key in sides.items() if key not in unreproduced),
-        )
-        with stated(derived_gaps, statements) as changed:
+        # (proposals/lowering.md, "The lockfile", the invariant), the sides
+        # among them, which the decide pass decides once
+        # (docs/proposals/lowering_objective.md, step 3).
+        with stated(derived_gaps, pins.statements) as changed:
             fixed = generator.draw(params, pdk)
         self.assertEqual(len(changed), 1, changed)
         result = compared(derived, fixed, pdk.name)

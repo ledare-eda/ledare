@@ -717,7 +717,9 @@ fn node_name(node: &graph_rust_proto::ledare::routing::Node) -> &str {
 /// one row, an option without it relaxed by `big`, and the joint options'
 /// rows; the pads' edges (`edges`, by via) fixed once the via's point and
 /// binaries are; and for each pad of `near` whose taken way brings it near
-/// another shape, a side of the shape that it stands on. A choice of one
+/// another shape, a side of the shape that it stands on, of those that the
+/// discovery problem left it, but where a statement holds the side
+/// (`near_stated`). A choice of one
 /// option states its differences. The fewest single cuts first, then the
 /// pads' line ends, then, after the extent, the fewest rooms other than two
 /// cuts along the axis that a group's wires all run along; then, in the
@@ -769,7 +771,7 @@ pub fn choose_cuts<S: Solver + Clone>(
         let c = group_of
             .get(pair.via.as_str())
             .expect("a near pair's choice");
-        near_stated(constraints, i, pair, c, units_big, &mut st)?;
+        near_stated(i, pair, c, units_big, grid, &mut st)?;
     }
     let ids = if st.rows.is_empty() {
         Vec::new()
@@ -907,18 +909,24 @@ fn choice_stated<S: Solver + Clone>(
 
 /// `pair`, the `i`th pad that its way brings near another shape, of a via
 /// of `c`, as rows of the solve: a side of the shape that it stands on, a
-/// binary each but for those that the differences rule out, one exactly
-/// where a way that brings it near is taken; nothing where the differences
-/// already hold it on a side.
-fn near_stated<S: Solver + Clone>(
-    constraints: &mut Constraints<S>,
+/// binary each of those that the differences where it was found leave it
+/// (`NearPair::open`, `sides::opened`), one exactly where a way that brings
+/// it near is taken; nothing where a statement of a side holds its key
+/// (`NearPair::stated`), which holds it in place of the choice. Each side's
+/// row is relaxed by as little as those differences allow, so that no bound
+/// that joins the solve later, as a statement's, changes which sides the
+/// pad may take or the rows that it takes them by.
+fn near_stated(
     i: usize,
     pair: &NearPair,
     c: &CutChoice,
     units_big: i128,
+    grid: i128,
     st: &mut Choosing,
 ) -> Result<(), Error> {
-    let grid = i128::from(constraints.grid);
+    if pair.stated {
+        return Ok(());
+    }
     // `choose_cuts` states every choice first, so `c` is stated.
     let options = st.out.get(c.name.as_str()).expect("a stated choice");
     let single = options.len() == 1;
@@ -932,32 +940,22 @@ fn near_stated<S: Solver + Clone>(
     }
     let mut sides: Vec<(usize, String)> = Vec::new();
     let mut side_rows: Vec<Row> = Vec::new();
-    for (j, d) in pair.sides.iter().enumerate() {
-        let (a, b, units) = constraints.unpinned(&d.before, &d.after, d.distance);
-        if a == b {
-            if units > 0 {
-                continue; // the differences rule this side out
-            }
-            return Ok(());
-        }
-        let back = constraints.distance(&b, &a)?;
-        if back.is_some_and(|back| back + units * grid > 0) {
-            continue; // the differences rule this side out
-        }
-        let low = constraints.distance(&a, &b)?;
-        let slack = match low {
+    for open in &pair.open {
+        // `sides::opened` keeps no side that holds wherever the rows let it.
+        let slack = match open.least {
             None => units_big,
-            Some(low) => units_big.min(units - floor_div_wide(low, grid)),
+            Some(low) => units_big.min(open.units - floor_div_wide(low, grid)),
         };
-        if slack <= 0 {
-            // It stands on this side wherever the rows let it.
-            return Ok(());
-        }
-        let side = format!("$binary.side.{i}.{j}");
-        sides.push((j, side.clone()));
+        let d = &pair.sides[open.side];
+        let side = format!("$binary.side.{i}.{}", open.side);
+        sides.push((open.side, side.clone()));
         side_rows.push(row(
-            vec![(b, 1), (a, -1), (side, -slack)],
-            units - slack,
+            vec![
+                (open.after.clone(), 1),
+                (open.before.clone(), -1),
+                (side, -slack),
+            ],
+            open.units - slack,
             None,
             &d.reason,
             &d.names,
@@ -979,7 +977,8 @@ fn near_stated<S: Solver + Clone>(
         std::slice::from_ref(&pair.via),
     )?);
     if !sides.is_empty() {
-        // No tie: the draw pass takes the side (`sides::side_choice`).
+        // Their ties are broken after the gaps' (`assembly::decide`), and
+        // the decision carries the side taken (`assembly::sides_decided`).
         st.binaries.extend(sides.iter().map(|(_, s)| s.clone()));
         st.side_binaries.push((i, sides));
     }

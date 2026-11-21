@@ -944,6 +944,40 @@ fn the_drawing_request_refuses_what_its_decision_cant_hold() {
             Box::new(|m| drop(bounds(m).rooms[0].shape.take())),
             "drawing.decision.bounds.rooms[0].shape: unset",
         ),
+        (
+            Box::new(|m| drop(decision(m).sides[0].side.take())),
+            "drawing.decision.sides[0].side: unset",
+        ),
+        (
+            Box::new(|m| {
+                decision(m).sides[1].side.get_or_insert_default().relation = EnumValue::from(0)
+            }),
+            "drawing.decision.sides[1].side.relation: unspecified",
+        ),
+        (
+            Box::new(|m| {
+                decision(m).sides[0].side.get_or_insert_default().relation = EnumValue::from(9)
+            }),
+            "drawing.decision.sides[0].side.relation: unknown value 9",
+        ),
+        (
+            // Its key twice, whatever its relation and whether it is open.
+            Box::new(|m| {
+                let mut again = decision(m).sides[0].clone();
+                again.side.get_or_insert_default().relation = EnumValue::from(1);
+                again.open = false;
+                decision(m).sides[1] = again;
+            }),
+            "drawing.decision.sides: ('u', 'm2', 'row.upper', 0) comes twice",
+        ),
+        (
+            // Its bounds before its sides.
+            Box::new(|m| {
+                drop(decision(m).sides[0].side.take());
+                drop(bounds(m).rooms[0].shape.take());
+            }),
+            "drawing.decision.bounds.rooms[0].shape: unset",
+        ),
     ];
     assert_refused(&written(), drawing_of_message, cases);
 }

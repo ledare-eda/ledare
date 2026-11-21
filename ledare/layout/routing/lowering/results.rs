@@ -380,9 +380,11 @@ impl Discovery {
 /// single cuts name (`stated`); what the two passes' discovery problems
 /// found; the CP-SAT work of the two passes, which the drawing request
 /// reports before its own; the decide pass's levels of the objective at its
-/// point, which the drawing request reports beside its own; and the bounds
+/// point, which the drawing request reports beside its own; the bounds
 /// that the decide pass read before its solve, which the drawing request
-/// holds as it read them (`DecidedBounds`).
+/// holds as it read them (`DecidedBounds`); and the sides that the decide
+/// pass's solve took of the pads that their rooms bring near other shapes,
+/// which the drawing request holds (`SideDecided`).
 #[derive(Clone, Debug)]
 pub struct Decision {
     pub chosen: Ordered<String, i64>,
@@ -400,6 +402,7 @@ pub struct Decision {
     pub work: Work,
     pub levels: DecidedLevels,
     pub bounds: DecidedBounds,
+    pub sides: Vec<SideDecided>,
 }
 
 /// The bounds that a decide pass read before its solve, at the options
@@ -675,16 +678,16 @@ pub struct OrderTaken {
 }
 
 /// The side of an item's shapes that a via's pads on a layer stand on,
-/// which the draw pass's solve chose among two sides or more, where the
-/// via's room brings a pad near a shape of the item (`SideTaken`, sides.rs's
-/// `NearPair`), keyed by the via, the pads' layer and the item: a node or a
-/// segment of the graph's, a straight run of several segments by its
-/// first, or, for shapes drawn before the routing, the native object that
-/// holds them, `graph_order::UNHELD` for those that none holds, and,
-/// where that holds several shapes there, the shape by its place among
-/// them (`shape`, as `statements::Sided` names it); and the side, as `side`
-/// states it, the via `relation` the item's shape, the one that the
-/// solve's choice holds, which a statement of the side pins.
+/// which the decide pass's solve chose among two sides or more, where the
+/// via's room brings a pad near a shape of the item (`SideTaken`,
+/// `SideDecided`, sides.rs's `NearPair`), keyed by the via, the pads' layer
+/// and the item: a node or a segment of the graph's, a straight run of
+/// several segments by its first, or, for shapes drawn before the routing,
+/// the native object that holds them, `graph_order::UNHELD` for those that
+/// none holds, and, where that holds several shapes there, the shape by
+/// its place among them (`shape`, as `statements::Sided` names it); and the
+/// side, as `side` states it, the via `relation` the item's shape, the one
+/// that the solve's choice holds, which a statement of the side pins.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SideTaken {
     pub via: String,
@@ -692,6 +695,21 @@ pub struct SideTaken {
     pub other: String,
     pub relation: Relation,
     pub shape: Option<i64>,
+}
+
+/// A side that the decide pass's solve took of the pads that a via's room
+/// brings near a shape (`SideDecided`, `assembly::sides_decided`), keyed
+/// and stated as a drawing reports one (`side`), which the draw pass holds
+/// as it holds a statement of the side, so that the side is chosen once,
+/// with the rooms, the orders and the gaps, and the draw pass chooses none
+/// (docs/proposals/lowering_objective.md, step 3); and whether the solve
+/// chose it among two sides or more (`open`), which the drawing reports,
+/// rather than the differences leaving it one, which no statement need
+/// pin, as a decide pass is left that one again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SideDecided {
+    pub side: SideTaken,
+    pub open: bool,
 }
 
 /// The gap between two neighbouring native rows as a drawing stands them
