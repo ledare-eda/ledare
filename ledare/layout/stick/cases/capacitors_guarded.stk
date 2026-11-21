@@ -1,0 +1,23 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                inp_col := column("inp"),
+                left_end(cc, ground, nmos),
+                right_end(cc, ground, nmos),
+                out_pin := column("out", pin = True),
+            ],
+            rows = [
+                cc := capacitors("CC", contacts = "left"),
+                ground := rail("vss", contacts(nmos, "vss"), pin = True),
+                t_out := track(wire("out", contacts(nmos, "out"), out_pin)),
+                nmos := row("MN", sd = "up"),
+                t_inp := track(wire("inp", inp_col, gate(nmos, "inp"), to = "left", pin = True)),
+            ],
+            straps = [
+                strap("inp", inp_col, contacts(cc, "inp"), layer = "m5"),
+                strap("out", contacts(cc, "out"), out_pin, layer = "m5"),
+            ],
+        ),
+    ],
+)

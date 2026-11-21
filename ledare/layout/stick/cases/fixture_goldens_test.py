@@ -8,6 +8,7 @@ from unittest.mock import patch
 from ledare.layout import golden
 from ledare.layout.stick.cases.fixture_goldens import (
     FAMILIES,
+    GUARDED,
     PDKS,
     Fixture,
     entries,
@@ -16,6 +17,13 @@ from ledare.layout.stick.cases.fixture_goldens import (
 
 
 class FixtureGoldensTest(unittest.TestCase):
+    def test_the_capacitors_are_their_pictures_cases(self) -> None:
+        self.assertEqual(
+            [(f.name, f.pdks) for f in fixtures("capacitors")],
+            [("over", PDKS), ("among", PDKS)],
+        )
+        self.assertEqual(GUARDED.pdks, ("gf180mcuD",))
+
     def test_the_dummies_are_their_pictures_cases(self) -> None:
         self.assertEqual(
             [(f.name, f.pdks) for f in fixtures("dummies")],

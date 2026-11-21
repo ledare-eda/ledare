@@ -1,0 +1,29 @@
+top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                inp_col := column("inp"),
+                left_end(power, pmos, cc, nmos, ground),
+                right_end(power, pmos, cc, nmos, ground),
+                out_pin := column("out", pin = True),
+            ],
+            rows = [
+                power := rail("vdd", contacts(pmos, "vdd"), pin = True),
+                t_out_p := track(wire("out", contacts(pmos, "out"), out_pin)),
+                pmos := row("MP", sd = "up"),
+                t_bias := track(wire("bias", gate(pmos, "bias"), to = "left", pin = True)),
+                cc := capacitors("CC", contacts = "left"),
+                t_inp := track(wire("inp", inp_col, gate(nmos, "inp"), to = "left", pin = True)),
+                nmos := row("MN", sd = "down"),
+                t_out_n := track(wire("out", contacts(nmos, "out"), out_pin)),
+                ground := rail("vss", contacts(nmos, "vss"), pin = True),
+            ],
+            straps = [
+                strap("inp", inp_col, contacts(cc, "inp"), layer = top),
+                strap("out", contacts(cc, "out"), out_pin, layer = top),
+            ],
+        ),
+    ],
+)
