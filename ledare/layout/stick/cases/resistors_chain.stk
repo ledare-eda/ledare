@@ -1,0 +1,27 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(chain, body),
+                vin_pin := column("vin", over = contact_set(chain, "vin"), to = "top", pin = True),
+                out_pin := column("out", over = contact_set(chain, "out"), to = "top", pin = True),
+                right_end(chain, body),
+                vss_col := column("vss", layer = "m2"),
+            ],
+            rows = [
+                chain := resistors(
+                    "R0 R1 R2 R3",
+                    body := rail("vss", vss_col, pin = True),
+                    turned = ["R1", "R3"],
+                ),
+            ],
+            straps = [
+                strap("vin", [contacts(chain, "vin"), vin_pin]),
+                strap("top1", contacts(chain, "top1")),
+                strap("out", [contacts(chain, "out"), out_pin]),
+                strap("bottom1", contacts(chain, "bottom1")),
+                strap("vss", contacts(chain, "vss"), vss_col),
+            ],
+        ),
+    ],
+)

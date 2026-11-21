@@ -38,8 +38,8 @@ filegroup(
 
 # What a test that draws a case is given, by its arguments, as
 # //framework_tests:derived_gaps_test is given a block's diagram: each
-# diagram, the cases' descriptor set and Stick's programs, each by its
-# rlocation path (fixture_goldens.configured).
+# diagram, the cases' descriptor set and Stick's programs, the front end's
+# check among them, each by its rlocation path (fixture_goldens.configured).
 _STICK_ARGS = [
     "--diagram=$(rlocationpath %s)" % f
     for f in glob(["*.stk"])
@@ -47,6 +47,7 @@ _STICK_ARGS = [
     "--descriptors=$(rlocationpath :cases_descriptors)",
     "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
     "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+    "--stick-check=$(rlocationpath //ledare/layout/stick/frontend:stick_check)",
     "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
 ]
 
@@ -55,6 +56,7 @@ _STICK_DATA = glob(["*.stk"]) + [
     "//ledare/layout/stick:stick_declarations",
     "//ledare/layout/stick:stick_expand",
     "//ledare/layout/stick/frontend:pdk_descriptors",
+    "//ledare/layout/stick/frontend:stick_check",
 ]
 
 # The dummies' schematics, moved from the pictures' dummy_cases.py.
@@ -81,6 +83,18 @@ py_library(
     ],
 )
 
+# The resistors' schematics, moved from the pictures' resistor_cases.py.
+py_library(
+    name = "resistors",
+    srcs = ["resistors.py"],
+    deps = [
+        ":cases_py_pb2",
+        "//ledare:units",
+        "//ledare/pdk",
+        "//ledare/schematic",
+    ],
+)
+
 # The cases, with the pictures' fixture_goldens.py's interface, and their
 # finished drawings through the shared golden format.
 py_library(
@@ -90,6 +104,7 @@ py_library(
         ":cases_py_pb2",
         ":dummies",
         ":dummy_switches",
+        ":resistors",
         "//ledare/layout",
         "//ledare/layout:abutment",
         "//ledare/layout:golden",
@@ -120,8 +135,9 @@ py_test(
 )
 
 # Each family's cases' finished drawings, on their PDKs. Small: the
-# dummies' six draws, each a row and a lowering, took 3 s, and the dummy
-# switches' four 3 s at a load near 40 (2026-11-21).
+# dummies' six draws, each a row and a lowering, took 3 s, the dummy
+# switches' four 3 s at a load near 40 and the resistors' six 3 s at a load
+# near 30 (2026-11-21).
 [
     py_test(
         name = family + "_golden_test",
@@ -146,6 +162,7 @@ py_test(
     for family in [
         "dummies",
         "dummy_switches",
+        "resistors",
     ]
 ]
 
@@ -190,13 +207,16 @@ py_test(
 # their derived gaps stated, pinned and at least, a class a family; and
 # every case's first draw at its decide passes' wire length and bounded
 # edges, and its nodes at their points, as the pictures'
-# derived_gaps_test holds the pictures' fixtures. Small: the dummies' 30
-# draws took 7 s (2026-11-21), and with the dummy switches' 20, 13 s at a
-# load near 40 on 32 cores (2026-11-21); each family that its MR adds says
-# what its draws take.
+# derived_gaps_test holds the pictures' fixtures. Medium: alone, the
+# dummies', the dummy switches' and the resistors' 74 draws took 10.4 s at a
+# 1-minute load of 18 on 32 cores (2026-11-21), which didn't fall below 12;
+# by the decision's rule that a run alone takes a half to two thirds of a
+# test's time in a run of many, that is up to 21 s there, four times which,
+# 83 s, is past small's 60 s. See decisions/netlists_and_simulation.md, "A
+# test's size is the least whose timeout ...".
 py_test(
     name = "derived_gaps_test",
-    size = "small",
+    size = "medium",
     srcs = ["derived_gaps_test.py"],
     args = _STICK_ARGS,
     data = _STICK_DATA,
@@ -268,6 +288,44 @@ py_test(
             "//ledare/signoff/drc:drc_check",
             "//ledare/signoff/lvs:lvs_check",
             "@pypi//gdstk",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
+
+# DRC and LVS of the resistors' cases, on each PDK, their symmetry
+# statements' points each with its image, and their names reversed, as the
+# pictures' resistors_check_test holds the pictures. Small: the three
+# cases' DRC, LVS, check and lowerings took 9 s on gf180mcuD and 6 s on
+# sky130A at a load near 30 on 32 cores (2026-11-21).
+[
+    py_test(
+        name = "resistors_check_test_" + pdk,
+        size = "small",
+        srcs = ["resistors_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath //tools/netgen)",
+        ] + _STICK_ARGS,
+        data = [
+            "//tools/magic",
+            "//tools/netgen",
+        ] + _STICK_DATA,
+        main = "resistors_check_test.py",
+        deps = [
+            ":fixture_goldens",
+            "//ledare/layout",
+            "//ledare/layout:dummies",
+            "//ledare/layout:gds",
+            "//ledare/layout/routing:renaming",
+            "//ledare/pdk:" + pdk + "_verification",
+            "//ledare/signoff/drc:drc_check",
+            "//ledare/signoff/lvs:lvs_check",
             "@rules_python//python/runfiles",
         ],
     )

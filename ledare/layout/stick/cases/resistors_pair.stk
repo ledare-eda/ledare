@@ -1,0 +1,39 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                outn_pin := column("outn", to = "top", pin = True),
+                left_end(loads, body, pair, ground),
+                vdd_pin := column("vdd", over = contact_set(loads, "vdd"), to = "top", pin = True),
+                vss_col := column("vss"),
+                right_end(loads, body, pair, ground),
+                outp_pin := column("outp", to = "top", pin = True),
+            ],
+            rows = [
+                loads := resistors("R1 | R2", body := rail("vss", vss_col)),
+                t_out := track(
+                    wire("outn", outn_pin, contacts(pair, "outn")),
+                    wire("outp", contacts(pair, "outp"), outp_pin),
+                ),
+                t_tail := track(wire("tail", contacts(pair, "tail"), pin = True)),
+                pair := row("M1 | M2", sd = "up"),
+                t_in := track(
+                    wire("inp", gate(pair, "inp"), to = "left", pin = True),
+                    wire("inn", gate(pair, "inn"), to = "right", pin = True),
+                ),
+                ground := rail("vss", vss_col, pin = True),
+            ],
+            straps = [
+                strap("vdd", [contacts(loads, "vdd"), vdd_pin]),
+                strap("outn", outn_pin, contacts(loads, "outn")),
+                strap("outp", contacts(loads, "outp"), outp_pin),
+            ],
+            symmetry = [
+                mirror_x(
+                    nets = {"inp": "inn", "outn": "outp"},
+                    columns = {outn_pin: outp_pin, vdd_pin: vdd_pin, vss_col: vss_col},
+                ),
+            ],
+        ),
+    ],
+)

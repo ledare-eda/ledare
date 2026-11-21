@@ -230,7 +230,7 @@ def _drawn(family: str) -> Iterator[tuple[fixture_goldens.Fixture, str]]:
 # The families with cases whose rows leave a gap to the lowering, which the
 # gaps' check reads, as the pictures' list them: every case of crossings and
 # widths pins its gaps. The cuts' check reads every family.
-FAMILIES = ("dummies", "dummy_switches")
+FAMILIES = ("dummies", "dummy_switches", "resistors")
 
 # The cases whose drawings stand at another wire length or bounded
 # edges' reach than their decide passes reached at their own points, by

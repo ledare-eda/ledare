@@ -9,7 +9,7 @@ test doesn't hold.
 Usage: dummies_check_test.py <pdk> <magic rlocation> <netgen rlocation>
     --diagram=<rlocation> ... --descriptors=<rlocation>
     --stick-declarations=<rlocation> --stick-expand=<rlocation>
-    --pdk-descriptors=<rlocation>
+    --stick-check=<rlocation> --pdk-descriptors=<rlocation>
 """
 
 from __future__ import annotations

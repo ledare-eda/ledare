@@ -1,0 +1,53 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                x1_col := column("x1"),
+                y1_col := column("y1"),
+                left_end(power, pmos, loads, body, nmos, ground),
+                bias_pin := column("bias", to = "top", pin = True),
+                vss_col := column("vss"),
+                right_end(power, pmos, loads, body, nmos, ground),
+                y2_col := column("y2"),
+                x2_col := column("x2"),
+            ],
+            rows = [
+                power := rail("vdd", contacts(pmos, "vdd"), pin = True),
+                t_x := track(
+                    wire("x1", x1_col, contacts(pmos, "x1"), pin = True),
+                    wire("x2", contacts(pmos, "x2"), x2_col, pin = True),
+                ),
+                pmos := row("MP1 | MP2", sd = "up"),
+                t_bias := track(wire("bias", [gate(pmos, "bias"), bias_pin])),
+                loads := resistors("R1 | R2", body := rail("vss", vss_col), turned = ["R1", "R2"]),
+                t_in := track(
+                    wire("inp", gate(nmos, "inp"), to = "left", pin = True),
+                    wire("inn", gate(nmos, "inn"), to = "right", pin = True),
+                ),
+                nmos := row("MN1 | MN2", sd = "down"),
+                t_y := track(
+                    wire("y1", y1_col, contacts(nmos, "y1")),
+                    wire("y2", contacts(nmos, "y2"), y2_col),
+                ),
+                ground := rail("vss", contacts(nmos, "vss"), vss_col, pin = True),
+            ],
+            straps = [
+                strap("x1", x1_col, contacts(loads, "x1")),
+                strap("x2", contacts(loads, "x2"), x2_col),
+                strap("y1", y1_col, contacts(loads, "y1")),
+                strap("y2", contacts(loads, "y2"), y2_col),
+            ],
+            symmetry = [
+                mirror_x(
+                    nets = {"inp": "inn", "x1": "x2", "y1": "y2"},
+                    columns = {
+                        x1_col: x2_col,
+                        y1_col: y2_col,
+                        bias_pin: bias_pin,
+                        vss_col: vss_col,
+                    },
+                ),
+            ],
+        ),
+    ],
+)
