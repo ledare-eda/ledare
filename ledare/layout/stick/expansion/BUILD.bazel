@@ -28,6 +28,7 @@ package_group(
         "-//ledare/layout/stick/frontend/...",
         "//framework_tests/...",
         "//ledare/layout/stick",
+        "//ledare/layout/stick/cases",
         "//ledare/layout/stick/expansion/...",
         "//scratch/...",
     ],
