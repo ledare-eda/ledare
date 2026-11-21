@@ -1,0 +1,32 @@
+layout(
+    frames = [
+        first := frame(
+            columns = [
+                left_end(power, a, ground),
+                right_end(power, a, ground),
+            ],
+            rows = [
+                power := rail("vss"),
+                a := row("MA", sd = "up"),
+                ground := rail("vss"),
+            ],
+        ),
+        second := frame(
+            columns = [
+                left_end(power2, b, ground2),
+                right_end(power2, b, ground2),
+            ],
+            rows = [
+                power2 := rail("vss"),
+                b := row("MB", sd = "up"),
+                ground2 := rail("vss"),
+            ],
+        ),
+    ],
+    align = "bottom",
+    statements = [
+        exact_gap(power, a, 600),
+        exact_gap(power2, b, 600),
+        exact_gap(first, second, 2000),
+    ],
+)

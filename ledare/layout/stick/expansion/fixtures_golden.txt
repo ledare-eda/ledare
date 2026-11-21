@@ -1477,6 +1477,32 @@ segments:
 accesses:
 provenance:
 
+== centroids_frames_below.stk
+refused: centroids_frames_below.stk:10:17: MA/MB stand in rows `a` to `b` in unequal shares, and the lowering derives the gaps a to ground, b to ground2, which could move the members' centroids apart, as no symmetry statement pairs each with an image that moves them back: state those gaps (`exact_gap`), or place each member alike in each row and its image and state `mirror_y` (or `half_turn`) within [a, b] over points drawn alike, which keeps the gaps that it derives each other's images
+                a := row("MA", sd = "up"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== centroids_frames_derived.stk
+refused: centroids_frames_derived.stk:10:17: MA/MB stand on both sides of the gap between frames power and power2 in unequal shares, and the lowering derives that gap, which could move the members' centroids apart: state as numbers the gaps that move it (frames power to power2), or place each member's share of its places on each side of it alike
+                a := row("MA", sd = "up"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== centroids_frames_pinned.stk
+nodes:
+segments:
+accesses:
+provenance:
+
+== centroids_frames_rules.stk
+refused: centroids_frames_rules.stk:10:17: MA/MB stand on both sides of the gap between frames first and second in unequal shares, and the rules between the frames set that pinned gap again at the heights where the lowering places them, which could move the members' centroids apart: state as numbers the gaps that move it (power to a, power2 to b), or place each member's share of its places on each side of it alike
+                a := row("MA", sd = "up"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== centroids_frames_top.stk
+refused: centroids_frames_top.stk:10:17: MA/MB stand in rows `a` to `b` in unequal shares, and the lowering derives the gaps power to a, power2 to b, which could move the members' centroids apart, as no symmetry statement pairs each with an image that moves them back: state those gaps (`exact_gap`), or place each member alike in each row and its image and state `mirror_y` (or `half_turn`) within [a, b] over points drawn alike, which keeps the gaps that it derives each other's images
+                a := row("MA", sd = "up"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == centroids_held.stk
 nodes:
   pin upper.outp.sd.1 source upper.outp.sd.1 native_area auto
