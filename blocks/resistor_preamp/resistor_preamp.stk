@@ -1,0 +1,188 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                vdd_left := column("vdd", to = ["top", "bottom"], pin = True),
+                outp_left := column("outp"),
+                inp_left := column("inp"),
+                outn_left := column("outn", to = "top", pin = "top"),
+                inn_left := column("inn", to = "bottom", pin = "bottom"),
+                left_end(upper, quad1, mid, quad2, lower, bias, tail1, tails, tail2, base),
+                vss_left := column("vss", to = ["top", "bottom"], pin = True),
+                left_end(replica),
+                tail_left := column("tail"),
+                left_end(loads, body, reference),
+                outp_step := column("outp", layer = "m2"),
+                inp_step := column("inp", layer = "m2"),
+                ibias := column(
+                    "ibias",
+                    over = contact_set(replica, "ibias"),
+                    to = "bottom",
+                    pin = "bottom",
+                ),
+                outn_step := column("outn", layer = "m2"),
+                inn_step := column("inn", layer = "m2"),
+                right_end(loads, body, reference),
+                tail_right := column("tail"),
+                right_end(replica),
+                vss_right := column("vss", to = ["top", "bottom"], pin = True),
+                right_end(upper, quad1, mid, quad2, lower, bias, tail1, tails, tail2, base),
+                inp_right := column("inp", to = "bottom", pin = "bottom"),
+                outp_right := column("outp", to = "top", pin = "top"),
+                inn_right := column("inn"),
+                outn_right := column("outn"),
+                vdd_right := column("vdd", to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                loads := resistors("R1 | R2", body := rail("vss")),
+                o3 := track(wire("outp", outp_left, end()), wire("outn", outn_step, outn_right)),
+                o2 := track(wire("outn", outn_left, outn_step), wire("outp", end(), outp_right)),
+                o1 := track(wire("outn", outn_left, end()), wire("outp", outp_step, outp_right)),
+                o0 := track(wire("outp", outp_left, outp_step), wire("outn", end(), outn_right)),
+                i3 := track(wire("inp", inp_left, end()), wire("inn", inn_step, inn_right)),
+                i2 := track(wire("inn", inn_left, inn_step), wire("inp", end(), inp_right)),
+                i1 := track(wire("inn", inn_left, end()), wire("inp", inp_step, inp_right)),
+                i0 := track(wire("inp", inp_left, inp_step), wire("inn", end(), inn_right)),
+                upper := rail("vss", vss_left, vss_right),
+                t_quad1_inner := track(
+                    wire("outp", outp_left, contacts(left(quad1), "outp")),
+                    wire("outn", contacts(right(quad1), "outn"), outn_right),
+                ),
+                t_quad1_tail := track(
+                    wire("tail", [contacts(quad1, "tail"), tail_left, tail_right]),
+                ),
+                t_quad1_outer := track(
+                    wire("outn", outn_left, contacts(left(quad1), "outn")),
+                    wire("outp", contacts(right(quad1), "outp"), outp_right),
+                ),
+                quad1 := row("M1 M2 | M1 M2", sd = "up", dummies = 1),
+                t_quad1_outer_gates := track(
+                    wire("inp", inp_left, gate(left(quad1), "inp")),
+                    wire("inn", gate(right(quad1), "inn"), inn_right),
+                ),
+                t_quad1_inner_gates := track(
+                    wire("inn", inn_left, gate(left(quad1), "inn")),
+                    wire("inp", gate(right(quad1), "inp"), inp_right),
+                ),
+                mid := rail("vss", gate(quad1, "vss"), vss_left, vss_right),
+                t_quad2_inner := track(
+                    wire("outn", outn_left, contacts(left(quad2), "outn")),
+                    wire("outp", contacts(right(quad2), "outp"), outp_right),
+                ),
+                t_quad2_tail := track(
+                    wire("tail", [contacts(quad2, "tail"), tail_left, tail_right]),
+                ),
+                t_quad2_outer := track(
+                    wire("outp", outp_left, contacts(left(quad2), "outp")),
+                    wire("outn", contacts(right(quad2), "outn"), outn_right),
+                ),
+                quad2 := row("M2 M1 | M2 M1", sd = "up", dummies = 1),
+                t_quad2_outer_gates := track(
+                    wire("inn", inn_left, gate(left(quad2), "inn")),
+                    wire("inp", gate(right(quad2), "inp"), inp_right),
+                ),
+                t_quad2_inner_gates := track(
+                    wire("inp", inp_left, gate(left(quad2), "inp")),
+                    wire("inn", gate(right(quad2), "inn"), inn_right),
+                ),
+                lower := rail("vss", gate(quad2, "vss"), gate(replica, "vss"), vss_left, vss_right),
+                t_replica_gates := track(
+                    wire("inp", inp_left, gate(replica, "inp")),
+                    wire("inn", gate(replica, "inn"), inn_right),
+                ),
+                replica := row("M6 | M7", sd = "down", dummies = 1),
+                t_drains := track(wire("ibias", [contacts(replica, "ibias"), ibias])),
+                t_ref := track(wire("ref", contacts(replica, "ref"), contacts(reference, "ref"))),
+                t_ref_vss := track(wire("vss", vss_left, contacts(reference, "vss"), vss_right)),
+                reference := row("M5 | M5", sd = "up", dummies = 1),
+                t_reference_gate := track(wire("ibias", [gate(reference, "ibias"), ibias])),
+                bias := rail("vss", contacts(tail1, "vss"), vss_left, vss_right),
+                t_tail1 := track(wire("tail", [contacts(tail1, "tail"), tail_left, tail_right])),
+                tail1 := row("M0 | M0", sd = "up", dummies = 1),
+                t_tail1_gate := track(wire("ibias", [gate(tail1, "ibias"), ibias])),
+                tails := rail("vss", vss_left, vss_right),
+                t_tail2_gate := track(wire("ibias", [gate(tail2, "ibias"), ibias])),
+                tail2 := row("M0 | M0", sd = "down", dummies = 1),
+                t_tail2 := track(wire("tail", [contacts(tail2, "tail"), tail_left, tail_right])),
+                base := rail("vss", contacts(tail2, "vss"), vss_left, vss_right),
+            ],
+            straps = [
+                strap("vdd", vdd_left, contacts(loads, "vdd"), vdd_right, layer = "m2"),
+                strap("outn", outn_left, contacts(loads, "outn"), layer = "m2"),
+                strap("outp", contacts(loads, "outp"), outp_right, layer = "m2"),
+                strap("vss", vss_left, body, layer = "m2"),
+                strap("vss", body, vss_right, layer = "m2"),
+            ],
+            symmetry = [
+                mirror_x(
+                    nets = {"inn": "inp", "outn": "outp"},
+                    columns = {
+                        vdd_left: vdd_right,
+                        outp_left: outn_right,
+                        inp_left: inn_right,
+                        outn_left: outp_right,
+                        inn_left: inp_right,
+                        vss_left: vss_right,
+                        tail_left: tail_right,
+                        outp_step: outn_step,
+                        inp_step: inn_step,
+                        ibias: ibias,
+                    },
+                ),
+                mirror_x(
+                    nets = {"outn": "outp"},
+                    columns = {outp_left: outn_right},
+                    within = [o3, o3],
+                ),
+                mirror_x(
+                    nets = {"inn": "inp", "outn": "outp"},
+                    columns = {outp_left: outn_right, inp_left: inn_right},
+                    within = [o0, i3],
+                ),
+                mirror_x(nets = {"inn": "inp"}, columns = {inp_left: inn_right}, within = [i0, i0]),
+                half_turn(
+                    nets = {"outn": "outp"},
+                    columns = {outp_left: outn_right, outn_left: outp_right, outn_step: outp_step},
+                    within = [o3, o0],
+                ),
+                half_turn(
+                    nets = {"inn": "inp"},
+                    columns = {inp_left: inn_right, inn_left: inp_right, inn_step: inp_step},
+                    within = [i3, i0],
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        left_of(outer(inner(contact_set(left(quad1), "tail"), 2)), outp_step),
+        left_of(outn_step, outer(inner(contact_set(right(quad1), "tail"), 2))),
+        left_of(outer(inner(contact_set(left(quad1), "tail"), 2)), inp_step),
+        left_of(inn_step, outer(inner(contact_set(right(quad1), "tail"), 2))),
+        clear(quad1, quad2),
+        width(["vdd"], p().vdd_width),
+        width(["outn", "outp"], {"sky130A": 200}[pdk()], layers = ["m2"]),
+        single_cuts(["vss"]),
+        require(
+            (
+                p().tail_ratio == 8
+                and p().input.fingers * p().input.multiplier == 16
+                and p().bias.fingers * p().bias.multiplier == 2
+            ),
+            why = """
+                the diagram is written for the parameter file's tail ratio, eight, and finger
+                counts, sixteen of each input transistor and two of the reference: it stands the
+                tail's columns within the replica's row's ends and beside the reference's, and the
+                supplies' straps within the tail rows' ends and beside the replica's, which other
+                counts order otherwise
+            """,
+        ),
+        require(
+            p().vdd_width != None and p().vdd_width > 0,
+            why = """
+                the parameters give vdd_width, the width of vdd's wires from m2 up, which carry the
+                loads' current from a strap: each layer's least width is too narrow for it
+                (README.md, "Electromigration")
+            """,
+        ),
+    ],
+)

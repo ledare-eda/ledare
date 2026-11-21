@@ -16,18 +16,19 @@ message ResistorPreampParameters {
   // Equal parallel strips in each physical load.
   int32 load_multiplier = 9 [default = 1];
   // How wide the layout draws vdd's wires from m2 up, which carry the
-  // loads' current from vdd's straps to their upper terminals (width(...)
-  // in its picture): the run over the loads, its joints over their
-  // terminals and the straps. The layout refuses parameters without it,
-  // as each layer's least width is too narrow for the current, and the
-  // lowering a width under m3's least, the straps' (0.3 um on sky130A), or
-  // of an odd number of grid steps.
+  // loads' current from vdd's straps to their upper terminals (`width` in
+  // its stick diagram): the strap over the loads, through their upper
+  // terminals' landings, and the straps at the cell's edges. The diagram
+  // refuses parameters without it (`require`), as each layer's least width
+  // is too narrow for the current, and the lowering a width under m3's
+  // least, the straps' (0.3 um on sky130A), or of an odd number of grid
+  // steps.
   ledare.Length vdd_width = 10;
 
-  // The nets whose connections keep one cut where the layout would draw
-  // two, with why, which the layout generator states before it draws
-  // (ledare.SingleCuts): each variant states what it needs.
-  repeated ledare.SingleCuts single_cuts = 11 [(ledare.variant) = true];
+  // Once the nets whose connections keep one cut, which its stick diagram
+  // states since it draws from it (`single_cuts`, resistor_preamp.stk), as
+  // a diagram's block's parameters state none.
+  reserved 11;
 }
 
 // What a use requires of the preamplifier: what the SAR ADC states about

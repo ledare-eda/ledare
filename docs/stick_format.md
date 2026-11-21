@@ -23,10 +23,10 @@ diagram as its layout, `layout = "<block>.stk"`, and the framework's build
 actions draw it
 ([layout.md, Drawing a block from its stick diagram](layout.md#drawing-a-block-from-its-stick-diagram)),
 as they draw Ledare's fixture, the mirror bank, the first block ported from its
-picture, the current DAC, the power switch, the current mirror, the
-preamplifier, the OTA, the inverter, the Miller OTA, the voltage divider, the
-StrongARM, the double tail, the low-offset OTA and the folded cascode. The
-decisions behind it are in
+picture, the buck stage, the current DAC, the power switch, the current mirror,
+the preamplifier, the OTA, the inverter, the Miller OTA, the voltage divider,
+the StrongARM, the double tail, the low-offset OTA, the folded cascode and the
+resistor-load preamplifier, the last. The decisions behind it are in
 [decisions/routing.md, Stick diagrams](decisions/routing.md#stick-diagrams), and
 how the front end was built in
 [proposals/done/stick.md](proposals/done/stick.md).
@@ -2250,13 +2250,13 @@ every declared variant of its block, from the files that the block's targets
 write for each (its parameters, its circuit and its nets' images in binary, and
 the PDK's descriptor), and prints each diagnostic at its place with the variants
 that it holds in, then the points that the symmetry statements give no image.
-`//framework_tests:stick_diagrams_test` checks the example diagrams so, those in
-`framework_tests/stick/` and the mirror bank's, the buck stage's, the current
-DAC's, the power switch's, the current mirror's, the preamplifier's, the OTA's,
-the inverter's, the Miller OTA's, the voltage divider's, the StrongARM's, the
-double tail's and the low-offset OTA's in their packages, which they draw from,
-and pins their unpaired points in `framework_tests/stick/`, in
-`<block>_unpaired.txt` each.
+`//framework_tests:stick_diagrams_test` checks the blocks' diagrams so, the
+mirror bank's, the buck stage's, the current DAC's, the power switch's, the
+current mirror's, the preamplifier's, the OTA's, the inverter's, the Miller
+OTA's, the voltage divider's, the StrongARM's, the double tail's, the low-offset
+OTA's, the folded cascode's and the resistor-load preamplifier's, each in its
+package, which draws from it, and pins their unpaired points in
+`framework_tests/stick/`, in `<block>_unpaired.txt` each.
 
 ## Formatting
 

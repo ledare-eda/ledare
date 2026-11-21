@@ -1,0 +1,28 @@
+# proto-file: ledare/layout/golden.proto
+# proto-message: ledare.GoldenFile
+#
+# Golden hashes of what layout code draws, an entry per line: the
+# SHA-256 of the whole drawing and its pins, shapes and other data,
+# facts about it,
+# and the SHA-256 of its rows' description; or why it can't be
+# drawn. Written by
+#   //framework_tests:stick_resistor_preamp_check_test_sky130A
+# After a change to what layout code draws, update every golden
+# file with
+#   bazel run //ledare/layout:golden_update
+# See "Changing what layout code draws" in docs/layout.md.
+
+entries {
+  name: "resistor_preamp sky130A"
+  drawn {
+    sha256: "b795679e23964d3e1597e2eda8b1a49f7f58139da32f177d6b4fc5707aed8053"
+    shapes: 3086
+    pins: 9
+    cells: 1
+    bbox { x0: -8.89 y0: -0.125 x1: 8.89 y1: 43.35 }
+    description_sha256: "fe33b101be89f36ed1397e4ebb29aa34269c0f23439df63a863a421bfe207e40"
+    pins_sha256: "0f330a1217c4d5f528b68925fedff4822a956992f40d1603c98f56954126d3fe"
+    shapes_sha256: "d8dbdab73faad5687df4d7d0f10b2ef50d5d68b5658657888c585b3b9b12b100"
+    other_sha256: "067429474770c431d64c3ba38483bae8ebc6b8125e78c4a8f6504f3575388df5"
+  }
+}

@@ -21,7 +21,9 @@ and takes what the lowering reads no more of, each edit message_edits.py's;
 and the way out refuses a word that its enum doesn't hold. requests_test
 sends the decisions that its solves return, each field filled between them,
 and their drawing requests through the messages too. The blocks' first
-requests are framework_tests/lowering_messages_test.py's."""
+requests were framework_tests/lowering_messages_test.py's while layouts of
+Python's lowered, until the last picture's port (proposals/stick_blocks.md,
+step 7)."""
 
 from __future__ import annotations
 

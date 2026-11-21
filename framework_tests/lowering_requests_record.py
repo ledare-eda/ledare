@@ -4,14 +4,15 @@ nothing runs it in `//...`:
 
     bazel run //framework_tests:lowering_requests_record -- --output=<dir>
 
-The output's path is relative to where `bazel run` was invoked. Each
-block's and variant's layout that lowers (lowering_requests.LAYOUTS),
-drawn on each of its PDKs, is an entry `<dir>/<generator>.<parameters>_<pdk>.binpb`;
-and each test of the lowering's and the pictures' packages, run in this
-process, an entry of each that lowers, `<dir>/tests/<test's id>.binpb`,
-failing ones included. Each request is the one that the caller's side hands
-the program (routing/lowered.py's `result_of`), whole, so that it can be
-given to `lower` as it is. It makes `<dir>`, and refuses one that exists."""
+The output's path is relative to where `bazel run` was invoked. Each test
+of the lowering's and the pictures' packages, run in this process, is an
+entry of each that lowers, `<dir>/tests/<test's id>.binpb`, failing ones
+included. No block's layout of Python's lowers since the resistor-load
+preamplifier, the last, draws from its stick diagram
+(proposals/stick_blocks.md, step 5): a block's lowerings are its layout
+actions'. Each request is the one that the caller's side hands the program
+(routing/lowered.py's `result_of`), whole, so that it can be given to
+`lower` as it is. It makes `<dir>`, and refuses one that exists."""
 
 from __future__ import annotations
 
@@ -24,7 +25,6 @@ import unittest
 from collections.abc import Sequence
 from pathlib import Path
 
-from framework_tests import lowering_requests
 from ledare.layout.routing.lowering import (
     lowering_corpus_pb2,
     lowering_pb2,
@@ -79,16 +79,6 @@ def full(output: Path) -> int:
         print(f"{output} exists; give a new directory", file=sys.stderr)
         return 2
     (output / "tests").mkdir(parents=True)
-    for target in lowering_requests.LAYOUTS:
-        for pdk in target.pdks:
-            name = f"{target.generator.partition(':')[2]}.{target.parameters}_{pdk}"
-            with recording.recording() as kept:
-                try:
-                    lowering_requests.draw(target, pdk)
-                except Exception as error:  # noqa: BLE001 - recorded all the same.
-                    print(f"{name}: {type(error).__name__}: {error}", file=sys.stderr)
-            (output / f"{name}.binpb").write_bytes(_entry(name, kept))
-            print(f"{name}: {len(kept)} requests")
     for package in (_LOWERING, _PICTURES):
         for test in _tests(package):
             requests, _ = _ran(test)

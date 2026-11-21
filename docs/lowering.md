@@ -1289,11 +1289,12 @@ its first request again, so that each can be given to `lower` as it is.
 bazel run //framework_tests:lowering_requests_record -- --output=<dir>
 ```
 
-draws each block's and variant's layout that lowers on each of its PDKs, and
 runs each test of the lowering's and the pictures' packages, writing an entry of
 each, whole, into `<dir>`, a new directory outside the source tree. It records
 each request where the caller's side hands it to the program
-(routing/lowered.py's `result_of`).
+(routing/lowered.py's `result_of`). It draws no block: no block's layout of
+Python's lowers since the last picture's port, and a block's lowerings are its
+layout actions'.
 
 ## Blocks that show it
 

@@ -9,33 +9,27 @@ in framework_tests" in [decisions/blocks.md](../docs/decisions/blocks.md).
 
 What belongs here, for any block:
 
-- the test of what a block's picture layouts explain on every PDK
-  (`picture_explain_test`, beside the block's own `<block>_picture_explain`
-  binary);
-- that every edit that the edit tools accept on a block's pictures keeps their
-  routing (`assert_edits_keep_routing`);
 - what the lowering completes, or `finish` reports, on a block's layout: the
   orders that `draw` completes, a shield checked in the drawn cell, a replay of
   the routing, the symmetry check's report, an error that Ledare raises for the
   block's parameters;
-- that a block's layout draws the same whatever its objects or its picture's
-  columns are called;
-- variants of a block's picture that the block doesn't draw, over its schematic
+- that a block's layout draws the same whatever its objects or its diagram's
+  labels are called;
+- variants of a block's diagram that the block doesn't draw, over its schematic
   and placement, as `current_mirror_case.py`'s m3 collector is, with their DRC,
   LVS and golden;
 - a block's layout at sizes that no block or variant declares: the size variants
-  of the picture layouts, of the stick diagrams' and of the double tail's
-  procedural layout, each drawn from its target's parameters, a variant's where
-  its parameters choose the diagram's crossing (`strongarm_four_tracks`), and
-  the procedural layout's through its block's reference, `script:`
-  (`double_tail_procedural`) (`<layout>_size_variants_golden`, made by
-  `layout_golden_test` with `changes`, its golden file in `golden/`), each
-  `ledare.MosfetSize` field with one more finger, twice the fingers, each half
-  as wide, or twice the length; and the procedural layout's DRC and LVS at the
-  variants that take its routes' other sides, and at the block's switches on
-  sky130A, each drawn through `ScriptLayout`
-  (`double_tail_procedural_variants_check_test_<pdk>`); and that the lowering
-  draws its host's graph the same whatever its objects are called
+  of the stick diagrams' and of the double tail's procedural layout, each drawn
+  from its target's parameters, a variant's where its parameters choose the
+  diagram's crossing (`strongarm_four_tracks`), and the procedural layout's
+  through its block's reference, `script:` (`double_tail_procedural`)
+  (`<layout>_size_variants_golden`, made by `layout_golden_test` with `changes`,
+  its golden file in `golden/`), each `ledare.MosfetSize` field with one more
+  finger, twice the fingers, each half as wide, or twice the length; and the
+  procedural layout's DRC and LVS at the variants that take its routes' other
+  sides, and at the block's switches on sky130A, each drawn through
+  `ScriptLayout` (`double_tail_procedural_variants_check_test_<pdk>`); and that
+  the lowering draws its host's graph the same whatever its objects are called
   (`double_tail_procedural_test`). A block's own golden pins its parameters
   only. See "The picture layouts' size variants are Ledare's tests, of three
   changes" in
@@ -46,37 +40,26 @@ What belongs here, for any block:
 - what a check's reader makes of a real block's report that no fixture of
   Ledare's is like, as `buck_stage_forward_bias_test` holds the voltage check's
   statements of forward-biased junctions on the buck stage's;
-- the stick diagrams of real blocks, in `stick/`, or in its block's package for
-  a block that draws from its own diagram, the mirror bank's and the buck
-  stage's (`_STICK_FILES`), each read with its block's parameters descriptor and
+- the stick diagrams of real blocks, each in its block's package, which draws
+  from it (`_STICK_FILES`), each read with its block's parameters descriptor and
   PDKs, which print back to themselves and pass every check in each declared
   variant of their blocks, against each variant's circuit from its schematic,
   and the points that their symmetry statements leave without an image, which
   `stick/<block>_unpaired.txt` pins (`stick_diagrams_test`;
-  docs/proposals/done/stick.md, "Steps"); and the rows' declarations that
-  Stick's expansion writes of each in those variants, which are what each
-  block's Python declares but for the differences that the test pins with their
-  reasons (`stick_declarations_test`; docs/proposals/stick_blocks.md, step 1),
-  of the blocks whose layout is still Python's; and each drawn from its diagram
-  in those variants by the harness (stick_layouts.py): its rows placed from
-  those declarations after the statements that they draw by, its graph expanded,
-  its statements stated, the graph lowered and the cell finished, and its cell
-  checked by DRC and LVS (`stick_<block>_check_test_<pdk>`), each variant
-  passing or failing as the list pins it (stick_layouts_failures.py) and each
-  cell that it lowers held to the test's golden; their expansions pinned as
-  text, without lowering (`stick_expansions_golden`); the same expansions, and
-  the same declarations, written by the build's actions that draw a block from
-  its diagram, run as the actions run them (`stick_chain_test`; stick_blocks.md,
-  step 3); what each says, held to what its block's picture says, but for the
-  differences that the test pins with their reasons, by variant, and its golden
-  file line for line: its statements, abutting edges and pins' places, and its
-  routing's connectivity, each via and export placed by the rows' terminals
-  nearest it, of the lowering's first request of each, before any solve
-  (`stick_pictures_test`, its normal form tested on its own by
-  `stick_pictures_normal_form_test`; stick_blocks.md, "A port, steps 4 and 5"),
-  until its block draws from it; and compared with the block's picture layouts
-  by `stick_layouts_compare`, until then too, which `bazel run` runs
-  (stick_blocks.md, step 2c, "The harness"). A change that is meant to change
+  docs/proposals/done/stick.md, "Steps"); and each drawn from its diagram in
+  those variants by the harness (stick_layouts.py): its rows placed from the
+  declarations that Stick's expansion writes of it after the statements that
+  they draw by, its graph expanded, its statements stated, the graph lowered and
+  the cell finished, and its cell checked by DRC and LVS
+  (`stick_<block>_check_test_<pdk>`), each variant passing or failing as the
+  list pins it (stick_layouts_failures.py) and each cell that it lowers held to
+  the test's golden; their expansions pinned as text, without lowering
+  (`stick_expansions_golden`); the same expansions, and the same declarations,
+  written by the build's actions that draw a block from its diagram, run as the
+  actions run them (`stick_chain_test`; stick_blocks.md, step 3). Until its
+  block drew from it, each diagram written from its block's picture was held to
+  it here, its declarations and what it asked of the lowering, which went with
+  the last picture (stick_blocks.md, step 7). A change that is meant to change
   what a variant draws follows the steps in stick_layouts_check_test.py's
   docstring: run the block's check tests, edit the variant's entry in the list
   by hand to what they print, and write the golden files with
@@ -94,9 +77,12 @@ What belongs here, for any block:
   `miller_ota_stick_test` the Miller OTA's frames per PDK, its rows kept clear
   and that names don't move what it draws, `ota_low_offset_stick_test` the
   low-offset OTA's rows and pins, its quads kept clear and that names don't move
-  what it draws, and `folded_cascode_stick_test` the folded cascode's rows, the
-  gaps that its one lowering derives, its crossings' outer tracks mirrored and
-  that names don't move what it draws;
+  what it draws, `folded_cascode_stick_test` the folded cascode's rows, the gaps
+  that its one lowering derives, its crossings' outer tracks mirrored and that
+  names don't move what it draws, and `resistor_preamp_stick_test` the
+  resistor-load preamplifier's rows, the gaps that its one lowering derives, its
+  quad kept clear, its crossings' outer tracks mirrored by the axis and that
+  names don't move what it draws;
 - what a check's rule writes of a real block that no fixture of Ledare's is
   like: `buffer_children_arguments_test`, the children test's arguments of a
   parent whose children state lifetimes, which its `cooler` reads.
@@ -132,8 +118,8 @@ What doesn't: a block's own tests stay in its package (the targets that
 construction that its layout draws), and a test of Ledare that a fixture of
 Ledare's own can serve, one that copies no block, stays in `ledare`.
 
-A change to a block's picture, or to Ledare, can fail a test here that pins what
-the picture means or draws; the change updates the pinned values, saying why,
+A change to a block's diagram, or to Ledare, can fail a test here that pins what
+the diagram means or draws; the change updates the pinned values, saying why,
 and `bazel run //ledare/layout:golden_update` writes the golden files here as it
 does the blocks'. `//ledare/...` doesn't run these tests: after a change to
-Ledare or to a block's picture, run `bazel test //framework_tests/...` too.
+Ledare or to a block's diagram, run `bazel test //framework_tests/...` too.

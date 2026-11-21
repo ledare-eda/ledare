@@ -33,12 +33,3 @@ load_multiplier: 3
 # one cut at 0.88 of its limit, which holds one cut below 0.78 um, at
 # which the cell is 0.86 um wider (README.md, "Electromigration").
 vdd_width { um: 0.3 }
-
-# The nets whose connections keep one cut, each with what a second cut
-# would cost on this layout, measured (lowering.md, "Single cuts";
-# decisions/blocks.md, "A block's parameters state the nets whose
-# connections keep single cuts, ...").
-single_cuts {
-  nets: [ "vss" ]
-  why: "two cuts on its vias make M1/M2's compactness 5.26 against 5"
-}
