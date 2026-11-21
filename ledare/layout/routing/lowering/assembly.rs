@@ -2204,7 +2204,8 @@ fn realized<S: Solver + Clone>(
     }
     let tech = read.tech;
     // A via's first cut is as many cuts as fit within the shapes of its net
-    // that it lands on, now that they are where they are drawn.
+    // that it lands on, now that they are where they are drawn, and within
+    // its pin where the pin's metal holds it.
     let footprints = cuts::contact_cuts(
         tech,
         &read.graph,
@@ -2215,6 +2216,7 @@ fn realized<S: Solver + Clone>(
         &assembled.around,
         Some(&read.spaced),
         &shields_of(&read.request.stated),
+        &cuts::pin_windows(read.request, &read.graph, &moved.terminals),
     )?;
     clusters_checked(tech, &footprints, &moved.base_shapes, &coordinates)?;
     let constraints = &assembled.constraints;

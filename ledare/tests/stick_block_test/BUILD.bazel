@@ -536,34 +536,79 @@ py_proto_library(
     deps = [":placing_proto"],
 )
 
-# A block of Python's that places the block drawn from its diagram, whose
-# layout action places the cells that the child's own actions drew, given
-# to it as data (ledare/layout/child_cells.py).
+# `drawn_railed`'s single cuts: its block's, and on s's via2 a second, where
+# its rail pin, a wire on m2, lands on its s column, as its diagram states
+# s's cuts single.
+_RAILED_DECLINES = {
+    pdk: declines | {"redundant_cuts": {
+        item: entry | ({
+            "at_most": 2,
+            "why": _NARROW + ", and its rail pin lands on its s column by one cut",
+        } if item == "s: via2" else {})
+        for item, entry in declines["redundant_cuts"].items()
+    }}
+    for pdk, declines in _GUIDELINE_DECLINES.items()
+}
+
+# The block at its own size leaving m4 and m5 open, as `drawn_opened`
+# does, s's pin a wire on m2 from the cell's left edge to its right, under
+# its rail (`rail`), a rail as a parent's rows read it: `placing`'s child,
+# whose rail pins its wires continue on m2 and whose other pins its tracks
+# over it on m4 land on.
+ledare_variant(
+    name = "drawn_railed",
+    block = ":drawn",
+    guideline_declines = _RAILED_DECLINES,
+    parameters = {pdk: {
+        "open": True,
+        "rail": True,
+    } for pdk in ("gf180mcuD", "sky130A")},
+    unchecked = _UNCHECKED,
+)
+
+# `placing`'s own single cuts, which its diagram states, its tracks landing
+# on its children's pins, within each of which no second cut fits, and on
+# its columns by one via3 each, six of d's and six of g's; and its four
+# children's, which their cells state, each of theirs four times.
+_PLACING_DECLINES = {
+    pdk: {"redundant_cuts": {
+        "%s: via3" % net: {
+            "at_most": 6,
+            "why": "its tracks land on its children's pins, which hold one cut, and on its columns by one cut each, as the fixture draws them",
+        }
+        for net in ("d", "g")
+    } | {
+        item: entry | {"at_most": 4 * entry["at_most"]}
+        for item, entry in _RAILED_DECLINES[pdk]["redundant_cuts"].items()
+    }}
+    for pdk in ("gf180mcuD", "sky130A")
+}
+
+# A block drawn from its stick diagram that places the block drawn from its
+# own diagram, `drawn_railed`, four times, mirrored and turned, placing.stk:
+# two rows of cells, each a mirrored pair about the axis, the upper flipped
+# top to bottom (one of its cells mirrored and turned a half, the other
+# turned a half) and the lower as its pair's halves stand (one mirrored,
+# the other as its target drew it). Its tracks over the rows land on the
+# cells' pins on m4, its wires continue the cells' rail pins on m2, and a track
+# of its own on m2 between the rows, which the cells fill, makes its
+# lowering widen the gap between them (placing_widened_test.py). Its
+# layout's checks, DRC, LVS and the matching test among them, and golden
+# read it as any block's.
 ledare_block(
     name = "placing",
     srcs = [
         "placing.py",
     ],
-    children = {"drawn": ":drawn"},
+    children = {"drawn": ":drawn_railed"},
     generator = "placing:placing",
-    # Its own single cuts, and its child's, which its cells state.
-    guideline_declines = {"gf180mcuD": {"redundant_cuts": {
-        "%s: via3" % net: {
-            "at_most": 1,
-            "why": "connect joins the ports by one cut, as the fixture draws it",
-        }
-        for net in ("d", "g", "s")
-    } | {
-        "%s: %s" % (net, layer): {
-            "at_most": 1,
-            "why": _NARROW,
-        }
-        for net in ("d", "s")
-        for layer in ("contact", "via1", "via2")
-    }}},
-    layout_py = "placing:placing_layout",
+    guideline_declines = _PLACING_DECLINES,
+    layout = "placing.stk",
     # None of its own: its child's are all its parameters.
-    parameters = {"gf180mcuD": {}},
+    parameters = {
+        "gf180mcuD": {},
+        "sky130A": {},
+    },
     spec = spec_of_data(
         bench = "placing.bench",
         descriptors = ":placing_descriptors",
@@ -574,6 +619,36 @@ ledare_block(
     ),
     unchecked = _UNCHECKED,
     deps = [":placing_py_pb2"],
+)
+
+# A lowering that widens the gap between two rows of cells, on `placing`'s
+# rows as `place_rows` placed them and its cell as its layout action drew
+# it, on both PDKs (placing_widened_test.py): the gap wider, each cell
+# moved with its row, and the routes on the pins where they moved.
+py_test(
+    name = "placing_widened_test",
+    size = "small",
+    srcs = ["placing_widened_test.py"],
+    # The rows placed are among what the diagram's actions wrote
+    # (`placing_<pdk>_stick`), which has no label of its own.
+    args = [
+        "%s|_main/ledare/tests/stick_block_test/placing_%s_stick_rows.binpb|$(rlocationpath :placing_%s_cells.binpb)" % (pdk, pdk, pdk)
+        for pdk in ("gf180mcuD", "sky130A")
+    ],
+    data = [
+        ":placing_%s_%s" % (pdk, output)
+        for pdk in ("gf180mcuD", "sky130A")
+        for output in ("cells.binpb", "stick")
+    ],
+    deps = [
+        "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout/rows:placed_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 # The parent's matching action reads the cells that the child's own
@@ -588,12 +663,11 @@ layout_action_test(
     ],
     arguments = [
         "report",
-        "--layout=ledare.tests.stick_block_test.placing:placing_layout",
         "--pdk=gf180mcuD",
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/tests/stick_block_test/placing_gf180mcuD_matching_tool",
-    files = ["--tested=ledare/tests/stick_block_test/drawn_gf180mcuD_cells.binpb"],
+    files = ["--tested=ledare/tests/stick_block_test/drawn_railed_gf180mcuD_cells.binpb"],
     inputs = {
         "--cells": "ledare/tests/stick_block_test/placing_gf180mcuD_cells.binpb",
         "--parameters-file": "ledare/tests/stick_block_test/placing_gf180mcuD_parameters.txtpb",
@@ -602,17 +676,6 @@ layout_action_test(
     outputs = {"--report": "ledare/tests/stick_block_test/placing_gf180mcuD_matching_report.binpb"},
     target_under_test = ":placing_gf180mcuD_matching_report",
     unread = ["ledare/tests/stick_block_test/drawn.stk"],
-)
-
-# A golden test of the parent drawn in the test's process, as a sweep draws
-# it: the child drawn first, from its diagram, by the framework's steps run
-# in the process (`--child-layout`, ledare/layout/references.py), and its
-# cells given to the parent's layout. Its entry is the parent's own
-# golden's, as its layout action drew it.
-layout_golden_test(
-    name = "placing_drawn_golden",
-    block = ":placing",
-    processes = ["gf180mcuD"],
 )
 
 # A golden test of the block drawn in the test's process, as a sweep draws
@@ -645,6 +708,18 @@ layout_golden_test(
 layout_golden_test(
     name = "grandparent_drawn_drawn_golden",
     block = ":grandparent_drawn",
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+)
+
+# `placing`'s four children mirrored and turned, and the gap between its
+# rows widened by the lowering's solve, drawn in the test's process as its
+# build drew them.
+layout_golden_test(
+    name = "placing_drawn_golden",
+    block = ":placing",
     processes = [
         "gf180mcuD",
         "sky130A",

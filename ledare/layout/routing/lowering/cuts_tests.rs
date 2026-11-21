@@ -356,6 +356,7 @@ fn contact_input(lines: &[Vec<String>]) -> ContactInput {
         around,
         spaced,
         shields,
+        windows: Ordered::new(),
     }
 }
 
@@ -370,6 +371,7 @@ struct ContactInput {
     around: Ordered<String, Around>,
     spaced: Option<Asked>,
     shields: Vec<Shielded>,
+    windows: Ordered<String, Shape>,
 }
 
 impl ContactInput {
@@ -384,6 +386,7 @@ impl ContactInput {
             &self.around,
             self.spaced.as_ref(),
             &self.shields,
+            &self.windows,
         )
     }
 
@@ -1148,4 +1151,191 @@ fn shared_conductors_partition_cut_centres_at_the_midpoint_on_both_pdks() {
             }
         }
     }
+}
+
+/// A parent's via3 landing on a child's g pin, as `placing` lands on
+/// gf180mcuD: the pin a column at m3's least width, 280 nm, beside which
+/// the child's own m3 of the net, the pad of its via2, runs 900 nm wide,
+/// and the parent's m4 track running on past the pin both ways.
+fn landing_on_a_childs_pin(pin: Rect) -> ContactInput {
+    let mut c = input("pdk gf180mcuD\nvia v m3 m4 g");
+    c.footprints = vec![
+        fixed("v", "via3", "g", Rect::new(-130, -130, 130, 130)),
+        fixed("v", "m3", "g", Rect::new(-140, -190, 140, 190)),
+        fixed("v", "m4", "g", Rect::new(-190, -140, 190, 140)),
+        fixed("track", "m4", "g", Rect::new(-2000, -140, 2000, 140)),
+    ];
+    c.base = vec![
+        Shape::new("m3", pin, "g"),
+        Shape::new("m3", Rect::new(-450, -300, 450, 320), "g"),
+    ];
+    c
+}
+
+#[test]
+fn a_via_at_a_childs_pin_fills_its_cuts_within_the_pin_alone() {
+    let pin = Rect::new(-140, -590, 140, 0);
+    let one = Rect::new(-130, -130, 130, 130);
+    // Without the pin's window the child's pad beside the pin holds two
+    // cuts, neither over the pin, as the fill drew them before.
+    let mut c = landing_on_a_childs_pin(pin);
+    let out = c.draw().expect("the cuts");
+    let cuts = c.cuts(&out, "v", "via3");
+    assert_eq!(cuts.len(), 2, "{cuts:?}");
+    assert!(cuts.iter().all(|cut| !pin.contains(cut)), "{cuts:?}");
+    // Within the pin's window, which holds no second cut, the solved one
+    // stays.
+    c.windows
+        .insert("v".to_string(), Shape::new("m3", pin, "g"));
+    let out = c.draw().expect("the cut");
+    assert_eq!(c.cuts(&out, "v", "via3"), [one]);
+}
+
+#[test]
+fn a_via_at_a_wide_pin_fills_cuts_and_their_enclosure_within_it() {
+    // A pin wide enough for two cuts across: they stand within it, each
+    // with m3's enclosure of via3 on every side.
+    let window = Rect::new(-450, -590, 450, 400);
+    let mut c = landing_on_a_childs_pin(window);
+    c.windows
+        .insert("v".to_string(), Shape::new("m3", window, "g"));
+    let out = c.draw().expect("the cuts");
+    let cuts = c.cuts(&out, "v", "via3");
+    assert_eq!(cuts.len(), 2, "{cuts:?}");
+    let (sides, ends) = sides_and_ends(&c.tech, "m3", "via3").expect("the rule");
+    let enclosure = sides.max(ends);
+    for cut in &cuts {
+        let enclosed = cut.grown(enclosure, enclosure).expect("a rectangle");
+        assert!(window.contains(&enclosed), "{enclosed:?} beyond {window:?}");
+    }
+}
+
+#[test]
+fn a_stacked_via_fills_its_first_cut_whatever_its_pins_window_above() {
+    // An m1 to m3 via landing on an m3 terminal from below, as a procedural
+    // layout's may: its first cut is via1, between m1 and m2, which the
+    // pin's window on m3 doesn't hold, so it fills the m1 bar and the m2
+    // pad as a via at no pin does.
+    let mut c = input("pdk gf180mcuD\nvia v m1 m3 n");
+    c.footprints = vec![
+        fixed("v", "via1", "n", Rect::new(-130, -130, 130, 130)),
+        fixed("v", "m1", "n", PAD),
+        fixed("v", "m2", "n", BAR),
+    ];
+    c.base = vec![Shape::new("m1", BAR, "n")];
+    let free = c.draw().expect("the cuts");
+    let filled = c.cuts(&free, "v", "via1");
+    assert!(filled.len() >= 2, "{filled:?}");
+    c.windows.insert(
+        "v".to_string(),
+        Shape::new("m3", Rect::new(-140, -140, 140, 140), "n"),
+    );
+    let out = c.draw().expect("the cuts");
+    assert_eq!(c.cuts(&out, "v", "via1"), filled);
+}
+
+#[test]
+fn a_via_under_a_pin_fills_its_cuts_within_the_pin_above() {
+    // A pin right above the cut, the via's top, on sky130A, where m3
+    // encloses via2 by more than m2 does: the window holds two cuts side by
+    // side by m2's enclosure but not by m3's, which the pin's metal, above,
+    // must give them, so one cut stays; the metal above it, a child's wide
+    // pad beside the pin, would hold two.
+    let mut c = input("pdk sky130A\nvia v m2 m3 g");
+    let cut = c
+        .tech
+        .pdk()
+        .layout
+        .cuts
+        .iter()
+        .find(|k| k.name == "via2")
+        .expect("via2");
+    let (size, space) = (cut.size_nm, cut.space_nm);
+    let (low_sides, low_ends) = sides_and_ends(&c.tech, "m2", "via2").expect("m2's");
+    let (high_sides, high_ends) = sides_and_ends(&c.tech, "m3", "via2").expect("m3's");
+    let least = |a: i64, b: i64| a.min(b);
+    assert!(least(low_sides, low_ends) < least(high_sides, high_ends));
+    // Two cuts across with m2's least enclosure each side, but not m3's;
+    // as tall as a cut and the most of either's enclosure both ways.
+    let width = 2 * size + space + 2 * least(low_sides, low_ends);
+    let height = size + 2 * low_sides.max(low_ends).max(high_sides).max(high_ends);
+    let pin = Rect::new(
+        -width / 2,
+        -height / 2,
+        width - width / 2,
+        height - height / 2,
+    );
+    let one = Rect::new(-size / 2, -size / 2, size - size / 2, size - size / 2);
+    c.footprints = vec![
+        fixed("v", "via2", "g", one),
+        fixed("track", "m2", "g", Rect::new(-2000, -height, 2000, height)),
+    ];
+    c.base = vec![
+        Shape::new("m3", pin, "g"),
+        Shape::new("m3", Rect::new(-1000, -height, 1000, height), "g"),
+    ];
+    let free = c.draw().expect("the cuts");
+    assert!(c.cuts(&free, "v", "via2").len() >= 2);
+    c.windows
+        .insert("v".to_string(), Shape::new("m3", pin, "g"));
+    let out = c.draw().expect("the cut");
+    assert_eq!(c.cuts(&out, "v", "via2"), [one]);
+}
+
+#[test]
+fn two_landings_on_one_rail_pin_share_it_halfway_after_its_window() {
+    // Two vias of one net land on a rail pin, an m2 window 4000 nm long:
+    // the rail's metal overhangs its left end, and so does a shorter shape
+    // under v1 alone, which sorted after the rail by their left edges and,
+    // cut to one edge, sorts before it. Sorted again, v2 finds the rail
+    // among v1's shapes, the two share it, and each fills its own side of
+    // the line halfway between them, where without the partition v2's cuts
+    // would reach v1's, which clash, and both would keep one.
+    let window = Rect::new(-2000, -140, 2000, 140);
+    let mut c = input("pdk gf180mcuD\nvia v1 m2 m3 s\nvia v2 m2 m3 s");
+    c.footprints = vec![
+        fixed("v1", "via2", "s", Rect::new(-1130, -130, -870, 130)),
+        fixed("v2", "via2", "s", Rect::new(870, -130, 1130, 130)),
+        fixed("track", "m3", "s", Rect::new(-2000, -300, 2000, 300)),
+    ];
+    c.base = vec![
+        Shape::new("m2", Rect::new(-3000, -140, 2000, 140), "s"),
+        Shape::new("m2", Rect::new(-2500, -140, -500, 140), "s"),
+    ];
+    for v in ["v1", "v2"] {
+        c.windows
+            .insert(v.to_string(), Shape::new("m2", window, "s"));
+    }
+    let out = c.draw().expect("the cuts");
+    let (left, right) = (c.cuts(&out, "v1", "via2"), c.cuts(&out, "v2", "via2"));
+    assert!(left.len() >= 2 && right.len() >= 2, "{left:?} {right:?}");
+    assert!(left.iter().all(|r| r.x1 <= 0), "{left:?}");
+    assert!(right.iter().all(|r| r.x0 >= 0), "{right:?}");
+}
+
+#[test]
+fn a_stacked_via_fills_its_first_cut_within_a_pin_on_its_middle_layer() {
+    // An m2 to m4 via at an m3 pin, the metal right above its first cut,
+    // via2, though not the via's top: the child's wide m3 pad beside the
+    // narrow pin would hold a second cut, which the pin's window, on m3,
+    // doesn't, so one cut stays.
+    let pin = Rect::new(-140, -300, 140, 300);
+    let one = Rect::new(-130, -130, 130, 130);
+    let mut c = input("pdk gf180mcuD\nvia v m2 m4 g");
+    c.footprints = vec![
+        fixed("v", "via2", "g", one),
+        fixed("v", "m2", "g", Rect::new(-190, -140, 190, 140)),
+        fixed("v", "m3", "g", Rect::new(-140, -190, 140, 190)),
+        fixed("track", "m2", "g", Rect::new(-2000, -140, 2000, 140)),
+    ];
+    c.base = vec![
+        Shape::new("m3", pin, "g"),
+        Shape::new("m3", Rect::new(-450, -300, 450, 320), "g"),
+    ];
+    let free = c.draw().expect("the cuts");
+    assert!(c.cuts(&free, "v", "via2").len() >= 2);
+    c.windows
+        .insert("v".to_string(), Shape::new("m3", pin, "g"));
+    let out = c.draw().expect("the cut");
+    assert_eq!(c.cuts(&out, "v", "via2"), [one]);
 }

@@ -1,8 +1,8 @@
 // The parameters of the block drawn from its stick diagram: its
 // transistor's width and fingers, which its diagram doesn't read, and which
 // a variant and a sweep vary, so that the diagram draws at sizes that its
-// block doesn't declare; and whether it leaves m4 and m5 open, which its
-// diagram reads.
+// block doesn't declare; and whether it leaves m4 and m5 open and whether
+// its source's pin spans it as a rail, which its diagram reads.
 
 edition = "2023";
 
@@ -18,4 +18,9 @@ message DrawnParameters {
   // Whether it leaves m4 and m5 open for what places it, as its variant
   // `drawn_open` does: its diagram's `leave_open` exists only then.
   bool open = 2;
+  // Whether s has a wire on m2 from the cell's left edge to its right, under
+  // its rail, as its pin, a rail as a parent's rows read it, which the
+  // parent continues, as `placing` does, its s column then no pin: as its
+  // variant `drawn_railed` does.
+  bool rail = 4;
 }

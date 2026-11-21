@@ -180,6 +180,20 @@ impl Rows {
         })
     }
 
+    /// The contacts among the rows' whose metal a via at one of their pins
+    /// stands within, its cuts and their enclosure below, whatever cuts it
+    /// draws (`within`): a passive row's or a cell's terminal, and a row of
+    /// cells' rail pin, a child's metal, past which a cut on its net's other
+    /// metal would stand on the child beside its pin.
+    pub fn within(&self) -> BTreeSet<String> {
+        self.rows
+            .iter()
+            .flat_map(|r| &r.contacts)
+            .filter(|c| matches!(c.kind, Kind::Terminal | Kind::Rail))
+            .map(|c| c.name.clone())
+            .collect()
+    }
+
     /// The pins whose metal is a matched device's (`matched`).
     pub fn matched(&self) -> BTreeSet<String> {
         self.rows

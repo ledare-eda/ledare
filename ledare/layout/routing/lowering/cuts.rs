@@ -326,9 +326,18 @@ type Metal = BTreeMap<usize, Vec<Shape>>;
 /// land on it, and the wires and the via's pad; above, the segment that it
 /// joins and the via's pad. Each keeps the layer's space from every cut
 /// drawn before the lowering (`base_shapes`) and every one cut that the
-/// lowering drew. Where fewer than two fit, or a landing's cut lands on no
-/// native metal, its one cut stays where it was. The vias whose cuts the
-/// solve chose two are drawn two cuts already, which this leaves.
+/// lowering drew. A via at a pin whose metal holds it, a passive row's or a
+/// cell's terminal or a row of cells' rail pin (`windows`, [`pin_windows`]),
+/// fills only within that pin's window as the rows moved it, every cut and
+/// its enclosure by the pin's layer, where that layer is one of its first
+/// cut's two conductors, the via's bottom or the metal right above the cut:
+/// a child's metal of the pin's net beside the pin is the child's, not a
+/// landing's, and the lowering held the via's pad within the pin
+/// (stick_format.md, "Rows of cells"). A stacked via whose pin is above its
+/// first cut's conductors fills that cut as any other. Where fewer than two fit, or a
+/// landing's cut lands on no native metal, its one cut stays where it was.
+/// The vias whose cuts the solve chose two are drawn two cuts already, which
+/// this leaves.
 ///
 /// The first via above a matched device's metal (`around`) holds every cut
 /// that it fills to the PDK's figure on every side, by each conductor, as
@@ -366,6 +375,7 @@ pub fn contact_cuts(
     around: &Ordered<String, Around>,
     spaced: Option<&Asked>,
     shields: &[Shielded],
+    windows: &Ordered<String, Shape>,
 ) -> Result<Vec<Footprint>, Error> {
     let mut base: HashMap<&str, Vec<&Shape>> = HashMap::new();
     for shape in base_shapes {
@@ -388,7 +398,7 @@ pub fn contact_cuts(
         let Some(Kind::Via(via)) = &node.kind else {
             continue;
         };
-        if let Some(contact) = contact(&given, via, nets, around, &landings)? {
+        if let Some(contact) = contact(&given, via, nets, around, &landings, windows)? {
             contacts.push(contact);
         }
     }
@@ -504,18 +514,60 @@ impl Given<'_> {
     }
 }
 
+/// The window of each via at a pin whose metal holds it, by the via's
+/// name (`pin_windows`): of a passive row's or a cell's terminal, or a row
+/// of cells' rail pin (`Rows::within`), the pin's metal, its layer and its
+/// rectangle, where `terminals` puts it, as the rows that a lowering moves
+/// stand, within which [`contact_cuts`] fills the via's cuts on that layer.
+pub fn pin_windows(
+    request: &Request,
+    graph: &Graph,
+    terminals: &Ordered<String, Shape>,
+) -> Ordered<String, Shape> {
+    let mut found = Ordered::new();
+    let Some(native) = request.placed.native_rows.as_ref() else {
+        return found;
+    };
+    let within = native.within();
+    if within.is_empty() {
+        return found;
+    }
+    let mut sources: HashMap<&str, &str> = HashMap::new();
+    for node in &graph.nodes {
+        if let Some(Kind::Pin(pin)) = &node.kind {
+            sources.insert(pin.name.as_str(), pin.source.as_str());
+        }
+    }
+    for node in &graph.nodes {
+        let Some(Kind::Via(via)) = &node.kind else {
+            continue;
+        };
+        let Some(at) = via.at.as_deref() else {
+            continue;
+        };
+        if sources.get(at).is_some_and(|s| within.contains(*s))
+            && let Some(terminal) = terminals.get(at)
+        {
+            found.insert(via.name.clone(), terminal.clone());
+        }
+    }
+    found
+}
+
 /// `via`'s first cut as `contact_cuts` fills it: its one cut, the shapes of
 /// its net that it lands on below and above, each on its one cut's line
 /// where a matched via's figure holds it (`on_line`), and how far each must
 /// enclose its cuts, by the PDK and by a matched device's figure of
-/// `around`; None where it has no one cut of its own, or an access's
-/// landing (`landings`) lands on no native metal of its net.
+/// `around`, the shapes on its pin's layer, below or above, cut to the
+/// pin's window where `windows` gives one; None where it has no one cut of its own, or an access's landing
+/// (`landings`) lands on no native metal of its net.
 fn contact<'t>(
     given: &Given<'t>,
     via: &Via,
     nets: &Ordered<String, String>,
     around: &Ordered<String, Around>,
     landings: &BTreeSet<&str>,
+    windows: &Ordered<String, Shape>,
 ) -> Result<Option<Contact<'t>>, Error> {
     let tech = given.tech;
     // A via's stack holds a cut: the reading refuses a via whose layers
@@ -579,6 +631,16 @@ fn contact<'t>(
     let mut below = sides_and_ends(tech, &via.bottom, &cut.name)?;
     let mut above = sides_and_ends(tech, &cut.above, &cut.name)?;
     let (mut lows, mut highs) = (landed(&via.bottom)?, landed(&cut.above)?);
+    // At a pin that holds the via, the metal on the pin's layer within the
+    // pin's window alone, below the cut or above it, so that every cut and
+    // its enclosure there stands within the pin.
+    if let Some(window) = windows.get(via.name.as_str()) {
+        if window.layer == via.bottom {
+            lows = within(&lows, &window.rect);
+        } else if window.layer == cut.above {
+            highs = within(&highs, &window.rect);
+        }
+    }
     if least.0 != 0 {
         below = (below.0.max(least.0), below.1.max(least.0));
         lows = on_line(&lows, &r, least.0);
@@ -604,6 +666,25 @@ fn contact<'t>(
 fn sides_and_ends(tech: &Tech, layer: &str, cut: &str) -> Result<(i64, i64), Error> {
     let enclosure = tech.enclosure(layer, cut)?;
     Ok((enclosure.sides, enclosure.ends))
+}
+
+/// `shapes` cut to `window`, those outside it gone, sorted and each once,
+/// as [`share`] searches them: a cut can bring two to one edge in another
+/// order, or make two one.
+fn within(shapes: &[Rect], window: &Rect) -> Vec<Rect> {
+    let found: BTreeSet<Rect> = shapes
+        .iter()
+        .filter_map(|shape| {
+            Rect::checked(
+                shape.x0.max(window.x0),
+                shape.y0.max(window.y0),
+                shape.x1.min(window.x1),
+                shape.y1.min(window.y1),
+            )
+            .ok()
+        })
+        .collect();
+    found.into_iter().collect()
 }
 
 /// Whether `a` and `b`, each sorted, share a rectangle.
