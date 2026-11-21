@@ -1172,9 +1172,16 @@ what it draws (`DrawnGraph.limits`) and on a failure that it raises
   of the rows and the frames that the solve placed, each by its row's or its
   frame's name (`row_offsets`, `frame_offsets`), which the drawing request holds
   the rows placed again to, the work of its two passes, which the drawing
-  reports before its own, and the decide pass's wire length and bounded edges'
-  reach at its point (`levels`), which the drawing reports beside its own
-  (`decided`);
+  reports before its own, the decide pass's wire length and bounded edges' reach
+  at its point (`levels`), which the drawing reports beside its own (`decided`),
+  and the bounds that the decide pass read before its solve, at the options that
+  it took (`bounds`, `DecidedBounds`): each access's landing's by native metal
+  in its lane, where it read it, with the row and the frame that its obstacle
+  moves with and their offsets there (`LandingBound`), and each via's rooms of
+  its end pads, which the drawing holds as read, each landing's moved by as much
+  as its row and frame moved, rather than reading them again on the rows as
+  placed (decisions/routing.md, "The lowering is a pure function from data to
+  data, ...");
 - `room`, or `no_room` where the rows aren't native or no room answers the
   conflict, as where a conflict stops the room's builds;
 - `failure` (`Failure`): a conflict, an unanchored coordinate, values that the
@@ -1189,14 +1196,17 @@ Its exit status is numbered as the solver's kernel numbers its own:
   recognises (`Fault`) too. A request refusal includes a width that names a
   layer when the descriptor has no metals, a drawing request's chosen order of
   other than two items, where the draw pass holds it, as its report states each
-  order that it took by two items (`OrderTaken`), a row's coefficient whose
-  final sum for a variable passes 64 bits, a drawing's objective's level or a
-  gap that it reports past the 64 bits in which its message holds it, the gap
-  where the first request stands its rows too where it states none, which it
-  reports pinned there, a drawing request's gap between two rows that its first
-  request doesn't stand neighbours in a frame, and native rows that the solve
-  can't hold where it moves them, which placement never gives: two rows or two
-  frames of one name, as
+  order that it took by two items (`OrderTaken`), a drawing request's decided
+  bound of an access that its graph lacks or of a row's or a frame's offset that
+  its rows lack, where the draw pass holds it, or moved past the 64 bits in
+  which its message holds it, and a decided room of a via that its graph lacks,
+  a row's coefficient whose final sum for a variable passes 64 bits, a drawing's
+  objective's level or a gap that it reports past the 64 bits in which its
+  message holds it, the gap where the first request stands its rows too where it
+  states none, which it reports pinned there, a drawing request's gap between
+  two rows that its first request doesn't stand neighbours in a frame, and
+  native rows that the solve can't hold where it moves them, which placement
+  never gives: two rows or two frames of one name, as
   `row same comes twice, where the solve moves each row by its name`, or a frame
   whose rows don't stand together, as
   `frame left's rows left and low stand apart, row right of frame right between them, ...`;

@@ -541,6 +541,30 @@ def refused(first: str, decision: str) -> list[tuple[Edit, str]]:
             f"{decision}.work: unset",
         ),
         (
+            lambda m: m.decision.ClearField("bounds"),
+            f"{decision}.bounds: unset",
+        ),
+        (
+            # Its levels' presence before its bounds'.
+            lambda m: (
+                m.decision.ClearField("bounds"),
+                m.decision.ClearField("levels"),
+            ),
+            f"{decision}.levels: unset",
+        ),
+        (
+            lambda m: m.decision.bounds.landings[0].ClearField("bound"),
+            f"{decision}.bounds.landings[0].bound: unset",
+        ),
+        (
+            lambda m: setattr(m.decision.bounds.landings[0].bound, "side", 0),
+            f"{decision}.bounds.landings[0].bound: access bound side: unspecified",
+        ),
+        (
+            lambda m: m.decision.bounds.rooms[0].ClearField("shape"),
+            f"{decision}.bounds.rooms[0].shape: unset",
+        ),
+        (
             lambda m: m.shapes[0].ClearField("rect"),
             "drawing.shapes[0].rect: unset",
         ),

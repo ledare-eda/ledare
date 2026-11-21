@@ -153,6 +153,7 @@ from ledare.layout.routing.lowering.results import (
     Clusters,
     Crossing,
     CutChoice,
+    DecidedBounds,
     DecidedLevels,
     Decision,
     Discovery,
@@ -161,6 +162,7 @@ from ledare.layout.routing.lowering.results import (
     FrameGapTaken,
     GapTaken,
     Lack,
+    LandingBound,
     Limits,
     Objective,
     OrderTaken,
@@ -849,11 +851,12 @@ def _decision_message(decision: Decision) -> lowering_pb2.Decision:
     present(message.discovery, _discovery_message(decision.discovery))
     present(message.work, _work_message(decision.work))
     present(message.levels, _levels_message(decision.levels))
+    present(message.bounds, _bounds_message(decision.bounds))
     return message
 
 
 def _decision_of(message: lowering_pb2.Decision, field: str) -> Decision:
-    for name in ("clusters", "discovery", "work", "levels"):
+    for name in ("clusters", "discovery", "work", "levels", "bounds"):
         required(message, name, field)
     choices = tuple(
         _choice_of(c, f"{field}.choices[{i}]") for i, c in enumerate(message.choices)
@@ -892,7 +895,53 @@ def _decision_of(message: lowering_pb2.Decision, field: str) -> Decision:
         discovery=_discovery_of(message.discovery, f"{field}.discovery"),
         work=_work_of(message.work, f"{field}.work"),
         levels=_levels_of(message.levels),
+        bounds=_bounds_of(message.bounds, f"{field}.bounds"),
     )
+
+
+def _bounds_message(bounds: DecidedBounds) -> lowering_pb2.DecidedBounds:
+    return lowering_pb2.DecidedBounds(
+        landings=[
+            lowering_pb2.LandingBound(
+                bound=graph_messages.access_bound_message(b.bound),
+                row=b.row,
+                row_offset=b.row_offset,
+                frame=b.frame,
+                frame_offset=b.frame_offset,
+            )
+            for b in bounds.landings
+        ],
+        rooms=[
+            lowering_pb2.Owned(owner=o, shape=rows_messages.shape_message(s))
+            for o, s in bounds.rooms
+        ],
+    )
+
+
+def _bounds_of(message: lowering_pb2.DecidedBounds, field: str) -> DecidedBounds:
+    """The bounds that a decide pass read (messages.rs's `bounds_of`): each
+    landing's bound as a drawing's is read, its variables as they are, which
+    the drawing request checks against what it draws, and each room's
+    shape."""
+    landings = []
+    for i, b in enumerate(message.landings):
+        at = f"{field}.landings[{i}]"
+        required(b, "bound", at)
+        landings.append(
+            LandingBound(
+                nested(f"{at}.bound", graph_messages.access_bound_of_message, b.bound),
+                b.row,
+                b.row_offset,
+                b.frame,
+                b.frame_offset,
+            )
+        )
+    rooms = []
+    for i, o in enumerate(message.rooms):
+        at = f"{field}.rooms[{i}]"
+        required(o, "shape", at)
+        rooms.append((o.owner, shape_of(o.shape, f"{at}.shape")))
+    return DecidedBounds(tuple(landings), tuple(rooms))
 
 
 def _levels_message(levels: DecidedLevels) -> lowering_pb2.DecidedLevels:

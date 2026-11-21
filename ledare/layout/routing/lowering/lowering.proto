@@ -4,7 +4,8 @@
 // decision that it returns where its solve moves the native rows, the drawing
 // request that draws by that decision, what a request drew, with its
 // objective's levels (`Objective`), its decide pass's two at that pass's
-// point (`DecidedLevels`), its passes' CP-SAT work (`Work`) and its
+// point (`DecidedLevels`) and the bounds that its decision carries
+// (`DecidedBounds`), its passes' CP-SAT work (`Work`) and its
 // open choices' values (`Choices`), what a failed request raised
 // (`Failure`), the room's request of a failed lowering and the room that it
 // finds (docs/proposals/lowering.md, "The messages and the
@@ -164,6 +165,9 @@ message Decision {
   // The decide pass's levels of the objective at its point, which the
   // drawing request reports beside its own.
   DecidedLevels levels = 15;
+  // The bounds that the decide pass read before its solve, at the options
+  // that it took, which the drawing request holds as it read them.
+  DecidedBounds bounds = 16;
 }
 
 message Chosen {
@@ -606,6 +610,40 @@ message Objective {
 message DecidedLevels {
   int64 wire_length = 1;
   int64 bounded_edges = 2;
+}
+
+// The bounds that a decide pass read before its solve, at the options that
+// it took (`DecidedBounds`), which the draw pass holds as the decide pass
+// read them, rather than reading them again on the rows as placed, where
+// its proofs and its choices' one option would read them otherwise
+// (docs/proposals/lowering_objective.md, "One derivation").
+message DecidedBounds {
+  // Each bound of an access's landing by native metal in its lane, in the
+  // order read.
+  repeated LandingBound landings = 1;
+  // Each via's rooms of its end pads about its point, by the via's name,
+  // in the graph's order, read with the routing that its wires lead to at
+  // every option of its cuts.
+  repeated Owned rooms = 2;
+}
+
+// A bound of an access's landing by native metal in its lane as a decide
+// pass read it (`LandingBound`), which the draw pass holds moved by as much
+// as the variables that its obstacle moves with move on the rows as placed
+// again.
+message LandingBound {
+  // The bound where the decide pass read it, on the rows as its request
+  // placed them.
+  ledare.routing.AccessBound bound = 1;
+  // The variable that its obstacle moves with in y, a row's offset, $zero
+  // where none, and its value where the decide pass read the bound, 0 of
+  // $zero.
+  string row = 2;
+  int64 row_offset = 3;
+  // The variable that it moves with in x, a frame's offset, $zero where
+  // none, and its value there, 0 of $zero.
+  string frame = 4;
+  int64 frame_offset = 5;
 }
 
 // The value of each open choice that a request drew, keyed by the graph's

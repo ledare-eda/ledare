@@ -301,6 +301,7 @@ fn drawn_where_they_stand(m: lowering::Request) -> Result<Lowered, Stopped> {
             discovery: buffa::MessageField::some(lowering::Discovery::default()),
             work: buffa::MessageField::some(lowering::Work::default()),
             levels: buffa::MessageField::some(lowering::DecidedLevels::default()),
+            bounds: buffa::MessageField::some(lowering::DecidedBounds::default()),
             ..Default::default()
         }),
         first: buffa::MessageField::some(m),
@@ -889,6 +890,7 @@ fn a_failure_or_a_decision_that_its_message_cant_hold_is_refused() {
         orders: Vec::new(),
         apart: Vec::new(),
         levels: results::DecidedLevels::default(),
+        bounds: results::DecidedBounds::default(),
         clusters: Clusters::default(),
         crossings,
         found: Found::of(Pass::Decide),
@@ -1192,11 +1194,21 @@ mod rooms {
     /// gives on the rows placed at its gap, the upper row moved up from its
     /// 400 nm gap as the caller places it again.
     fn decided_and_drawing(m: &lowering::Request) -> (Decision, Result<Lowered, Stopped>) {
+        drawing_edited(m, |_| {})
+    }
+
+    /// `decided_and_drawing`'s, the decision edited by `edit` before the
+    /// drawing request holds it.
+    fn drawing_edited(
+        m: &lowering::Request,
+        edit: impl FnOnce(&mut Decision),
+    ) -> (Decision, Result<Lowered, Stopped>) {
         let req = request(m);
-        let decision = match first(&req, Limits::DEFAULT, &mut traces::Untraced) {
+        let mut decision = match first(&req, Limits::DEFAULT, &mut traces::Untraced) {
             Ok(Lowered::Decision(decision)) => *decision,
             found => panic!("a decision: {found:?}"),
         };
+        edit(&mut decision);
         let mut again = m.clone();
         move_upper(&mut again, decision.gaps[0] - 400);
         let placed = request(&again).placed;
@@ -1233,6 +1245,101 @@ mod rooms {
         assert_eq!(
             (decision.levels.wire_length, decision.levels.bounded_edges),
             (drawn.objective.wire_length, drawn.objective.bounded_edges)
+        );
+    }
+
+    /// `drawn`'s rooms of its vias' end pads, each about its via's point.
+    fn rooms_about(drawn: &Drawn) -> Vec<(String, Shape)> {
+        drawn
+            .end_rooms
+            .iter()
+            .map(|(via, room)| {
+                let (_, x, y) = drawn
+                    .points
+                    .iter()
+                    .find(|(n, _, _)| n == via)
+                    .expect("a via's point");
+                (
+                    via.clone(),
+                    Shape {
+                        rect: room.rect.moved(-x, -y),
+                        ..room.clone()
+                    },
+                )
+            })
+            .collect()
+    }
+
+    /// `stacked_request`'s at `right`, without its statement of single cuts:
+    /// p's and q's cuts the solve's to choose, two cuts each where it takes
+    /// them, the far cut of two along a pad that no wire leaves an end that
+    /// G13 pads on m2, so that each keeps a room of its end pads there.
+    fn roomed_request(right: i64) -> lowering::Request {
+        let mut m = stacked_request(right);
+        m.stated
+            .retain(|s| !matches!(s.kind, Some(statement::Kind::SingleCuts(_))));
+        m
+    }
+
+    #[test]
+    fn a_decision_carries_the_rooms_that_its_decide_pass_read_which_its_drawing_holds() {
+        // The decision carries each via's rooms of its end pads as the
+        // decide pass read them, at the option that it took, about the via's
+        // point (`DecidedBounds.rooms`), and the drawing request holds them
+        // rather than reading them again: each room that it draws stands at
+        // its via's point as the decision's does, and a room narrowed in the
+        // decision by a grid step on each side is drawn narrowed.
+        let given = roomed_request(600);
+        let (decision, drawn) = decided_and_drawn(&given);
+        assert!(!decision.bounds.rooms.is_empty(), "the vias' rooms");
+        assert_eq!(rooms_about(&drawn), decision.bounds.rooms);
+        let (narrowed, found) = drawing_edited(&given, |d| {
+            let room = &mut d.bounds.rooms[0].1;
+            let r = room.rect;
+            room.rect = geometry::Rect::new(r.x0 + 5, r.y0 + 5, r.x1 - 5, r.y1 - 5);
+        });
+        let Ok(Lowered::Drawn(again)) = found else {
+            panic!("a drawing: {found:?}")
+        };
+        assert_ne!(narrowed.bounds.rooms, decision.bounds.rooms);
+        assert_eq!(rooms_about(&again), narrowed.bounds.rooms);
+    }
+
+    #[test]
+    fn a_drawing_request_refuses_a_decided_room_or_bound_of_what_its_graph_lacks() {
+        // The draw pass reads a room by its via's name and a landing's
+        // bound by its access's, so a decision's of a via or an access that
+        // the graph lacks, which no first request of the graph decides, is
+        // the request's refusal, not a room or a bound passed over.
+        let given = roomed_request(600);
+        let name = request(&given).circuit.name.clone();
+        let (_, found) = drawing_edited(&given, |d| d.bounds.rooms[0].0 = "nowhere".into());
+        assert_eq!(
+            found.err(),
+            Some(refused(format!(
+                "{name}: the decision's bounds hold a room of 'nowhere', which names no via of \
+                 the graph"
+            )))
+        );
+        let (_, found) = drawing_edited(&given, |d| {
+            d.bounds.landings.push(results::LandingBound {
+                bound: results::AccessBound {
+                    access: "gone".into(),
+                    obstacle: Shape::new("m1", geometry::Rect::new(0, 0, 100, 100), "x"),
+                    side: results::BoundSide::Above,
+                    limit: 0,
+                },
+                row: "$zero".into(),
+                row_offset: 0,
+                frame: "$zero".into(),
+                frame_offset: 0,
+            })
+        });
+        assert_eq!(
+            found.err(),
+            Some(refused(
+                "decided bound of access 'gone': the graph has no such access".into()
+            ))
         );
     }
 
@@ -2874,6 +2981,7 @@ mod program_wiring {
                 discovery: buffa::MessageField::some(lowering::Discovery::default()),
                 work: buffa::MessageField::some(lowering::Work::default()),
                 levels: buffa::MessageField::some(lowering::DecidedLevels::default()),
+                bounds: buffa::MessageField::some(lowering::DecidedBounds::default()),
                 ..Default::default()
             }),
             first: buffa::MessageField::some(m),
@@ -8844,6 +8952,7 @@ mod ruled_out {
                 }),
                 work: buffa::MessageField::some(lowering::Work::default()),
                 levels: buffa::MessageField::some(lowering::DecidedLevels::default()),
+                bounds: buffa::MessageField::some(lowering::DecidedBounds::default()),
                 ..Default::default()
             }),
             first: buffa::MessageField::some(m),

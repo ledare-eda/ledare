@@ -7,7 +7,9 @@ arrays' rule's selection (`Clusters`), the shapes that cross a matched band
 `Found`, each by the pass that found it, `Candidates`), the pairs whose every
 relation the differences rule out among them (`RuledOut`, `Ruled`); a
 drawing's objective's levels (`Objective`) and its decide pass's two at
-that pass's point (`DecidedLevels`), the CP-SAT work of a
+that pass's point (`DecidedLevels`), the bounds that a decide pass read,
+which its decision carries (`DecidedBounds`, `LandingBound`), the CP-SAT
+work of a
 request's passes (`Work`, `PassWork`, of failures.py's `Pass` and `Spent`)
 and each open choice's value as a request drew it (`Choices`, `RoomTaken`,
 `RoomVia`, `OrderTaken`, `SideTaken`, `GapTaken`, `FrameGapTaken`, which
@@ -128,6 +130,42 @@ class DecidedLevels:
 
     wire_length: int = 0
     bounded_edges: int = 0
+
+
+@dataclass(frozen=True)
+class LandingBound:
+    """A bound of an access's landing by native metal in its lane as a
+    decide pass read it: the bound (``bound``), where the decide pass read
+    it, on the rows as its request placed them; the variable that its
+    obstacle moves with in y, a row's offset (``row``), and in x, a frame's
+    offset (``frame``), each ``$zero`` where none, as a band's are
+    (`Band`); and their values where it read it (``row_offset``,
+    ``frame_offset``), 0 of ``$zero``, so that the draw pass holds it moved
+    by as much as those offsets move on the rows as placed again."""
+
+    bound: AccessBound
+    row: str = "$zero"
+    row_offset: int = 0
+    frame: str = "$zero"
+    frame_offset: int = 0
+
+
+@dataclass(frozen=True)
+class DecidedBounds:
+    """The bounds that a decide pass read before its solve, at the options
+    that it took, which the draw pass holds as the decide pass read them,
+    rather than reading them again on the rows as placed, where its proofs
+    and its choices' one option would read them otherwise
+    (docs/proposals/lowering_objective.md, "One derivation"): each bound of
+    an access's landing by native metal in its lane (``landings``), in the
+    order read, and each via's rooms of its end pads about its point, by the
+    via's name (``rooms``), in the graph's order, each read with the routing
+    that the via's wires lead to at every option of its cuts
+    (decisions/routing.md, "The lowering keeps the room of the end pad
+    ...")."""
+
+    landings: tuple[LandingBound, ...] = ()
+    rooms: tuple[tuple[str, Shape], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -513,8 +551,9 @@ class Decision:
     (``work``), of the solve, not of what it decided, so that two decisions
     alike compare equal whatever their work. And the decide pass's levels
     of the objective at its point, which the drawing reports beside its own
-    (``levels``, `Drawn.decided`). Its mappings are read-only copies, its
-    sequences tuples."""
+    (``levels``, `Drawn.decided`), and the bounds that it read before its
+    solve, which the drawing holds as it read them (``bounds``). Its
+    mappings are read-only copies, its sequences tuples."""
 
     chosen: Mapping[str, int]
     row_offsets: Mapping[str, int]
@@ -530,3 +569,4 @@ class Decision:
     discovery: Discovery = field(default_factory=Discovery)
     work: Work = field(default_factory=Work, compare=False)
     levels: DecidedLevels = field(default_factory=DecidedLevels)
+    bounds: DecidedBounds = field(default_factory=DecidedBounds)

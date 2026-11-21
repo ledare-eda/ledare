@@ -204,22 +204,20 @@ UNLIKE: dict[tuple[str, str], tuple[str, str]] = {}
 # pad's side twice: its decide pass with the gaps, the rooms and the
 # orders, which doesn't keep it, and its draw pass, on the rows placed
 # again, whose choice `sides_taken` reports; a stated side holds in both,
-# so pinning the draw pass's changes the decide pass's decision. The
-# folded cascode's six `above` sides of ibias's diode vias over fc3's f1
-# and f2 wires and the f2 step each draw another cell pinned alone, where
-# its four `below` ones reproduce (decisions/routing.md, the sides'
-# entry), pending the lowering's design study of its staged solves.
-UNREPRODUCED_SIDES: dict[tuple[str, str], frozenset[tuple[str, str, str, str]]] = {
-    ("folded_cascode", "gf180mcuD"): frozenset(
-        (via, other, "above", "m2")
-        for via in ("ibias_left@diode", "ibias_right@diode")
-        for other in (
-            "f2_step/t_f2_f1-fc3",
-            "fc3.f1/f1_left-right",
-            "fc3.f2/f2_step-f2_right",
-        )
-    ),
-}
+# so pinning the draw pass's changes the decide pass's decision. None is
+# listed: the folded cascode's six `above` sides of ibias's diode vias over
+# fc3's f1 and f2 wires and the f2 step, which drew another cell pinned
+# alone, were its draw pass's own, on a model looser than its decide
+# pass's: with the draw pass holding the bounds that the decide pass read,
+# and nothing more, its drawing stood those pads where the decide pass's
+# point did, beside the wires' ends, and reported the six pairs `left of`
+# and `right of`, which reproduced; the block's diagram now holds the pads
+# above fc3's wires by two orders, which hold those pairs, and its drawing
+# reports its four `below` sides alone, which reproduce
+# (decisions/routing.md, the sides' entry). Step 3 of
+# docs/proposals/lowering_objective.md, which decides the sides once,
+# deletes the list.
+UNREPRODUCED_SIDES: dict[tuple[str, str], frozenset[tuple[str, str, str, str]]] = {}
 
 
 # The layouts whose drawings stand at another wire length or bounded edges'
@@ -227,21 +225,16 @@ UNREPRODUCED_SIDES: dict[tuple[str, str], frozenset[tuple[str, str, str, str]]] 
 # PDK, each lowering's two differences in nm, the drawing's less the decide
 # pass's, in the order lowered (`levels_unlike`), which the test holds them
 # to both ways: an entry goes once its layout's passes agree, and a layout
-# whose passes come to differ is listed. The draw pass assembles its
-# constraints again on the rows as placed, and reads some of them otherwise
-# than the decide pass did: the inverter_x3's and the current DAC's a
-# landing's bound by native metal, 75 and 15 nm looser, and the folded
-# cascode's a completed order's distance, 280 nm looser
-# (docs/proposals/lowering_objective.md, "What the passes disagree on"),
-# which step 2 of that proposal mends, emptying the list. The study measured
-# the first three; it left out the procedural double tail's two layouts, of
-# which the one on sky130A differs too, by a cause that it didn't find.
-LEVELS_UNLIKE: dict[tuple[str, str], tuple[tuple[int, int], ...]] = {
-    ("current_dac", "gf180mcuD"): ((-60, 0),),
-    ("inverter_x3", "sky130A"): ((-75, 0),),
-    ("folded_cascode", "gf180mcuD"): ((-13145, 0),),
-    ("double_tail_procedural", "sky130A"): ((-150, 0),),
-}
+# whose passes come to differ is listed. None is: the draw pass holds the
+# bounds that the decide pass read before its solve, a landing's by native
+# metal and a via's rooms of its end pads, where reading them again on the
+# rows as placed drew shorter wires than the decide passes proved least:
+# the landings' bounds in the current DAC on gf180mcuD and inverter_x3 and
+# the procedural double tail on sky130A, by 60, 75 and 150 nm, and the
+# rooms in the folded cascode, by 13,145 nm
+# (docs/proposals/lowering_objective.md, "What the passes disagree on",
+# step 2).
+LEVELS_UNLIKE: dict[tuple[str, str], tuple[tuple[int, int], ...]] = {}
 
 
 def _runfile(rlocation: str) -> Path:

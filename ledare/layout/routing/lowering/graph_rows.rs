@@ -45,7 +45,7 @@ use metric::{Held, Solver};
 use placing::{Expr, Footprint, Region, Wide, at, moving, static_width};
 use proofs::{direction, separated, um};
 use request::Request;
-use results::{AccessBound, BoundSide, Clusters, CutChoice};
+use results::{AccessBound, BoundSide, Clusters, CutChoice, LandingBound};
 use routing_ir::{horizontal, same_order, transformed_side};
 use shapes::Shape;
 use spacings::Asked;
@@ -785,59 +785,160 @@ fn lane_bounds(
 ) -> Result<(), Error> {
     let space = i128::from(lanes.default_space);
     let landing_y = format!("{}.y", access.landing);
-    // From the offset of the row that the obstacle is of.
-    let row_of = |obstacle: &Shape| -> (String, i128) {
-        let row = lanes
-            .shape_rows
-            .get(obstacle)
-            .map_or("$zero", String::as_str)
-            .to_string();
-        let at = i128::from(lanes.rows_at.get(row.as_str()).copied().unwrap_or(0));
-        (row, at)
+    let mut bounded = |obstacle: &Shape, side: BoundSide, limit: i128| -> Result<(), Error> {
+        let word = match side {
+            BoundSide::Above => "above",
+            BoundSide::Below => "below",
+        };
+        let bound = AccessBound {
+            access: access.name.clone(),
+            obstacle: obstacle.clone(),
+            side,
+            limit: limit_of(access, obstacle, word, limit)?,
+        };
+        let (row, at) = moves_with(lanes.shape_rows, lanes.rows_at, obstacle);
+        edges.push(bound_edge(&bound, &landing_y, &row, i128::from(at)));
+        bounds.push(bound);
+        Ok(())
     };
     if !below.is_empty() {
         let obstacle = first_max(below, |s| (s.rect.y1, s.net.clone(), s.rect.x0, s.rect.x1));
         let limit = i128::from(obstacle.rect.y1) + space - i128::from(landing.y0);
-        let (row, at) = row_of(obstacle);
-        edges.push(Wide::new(
-            &row,
-            &landing_y,
-            limit - at,
-            &format!(
-                "{}: access above native {} ({}) {}",
-                access.name, obstacle.layer, obstacle.net, obstacle.rect
-            ),
-            &[&access.name],
-        ));
-        bounds.push(AccessBound {
-            access: access.name.clone(),
-            obstacle: obstacle.clone(),
-            side: BoundSide::Above,
-            limit: limit_of(access, obstacle, "above", limit)?,
-        });
+        bounded(obstacle, BoundSide::Above, limit)?;
     }
     if !above.is_empty() {
         let obstacle = first_min(above, |s| (s.rect.y0, s.net.clone(), s.rect.x0, s.rect.x1));
         let limit = i128::from(obstacle.rect.y0) - space - i128::from(landing.y1);
-        let (row, at) = row_of(obstacle);
-        edges.push(Wide::new(
-            &landing_y,
-            &row,
-            at - limit,
-            &format!(
-                "{}: access below native {} ({}) {}",
-                access.name, obstacle.layer, obstacle.net, obstacle.rect
-            ),
-            &[&access.name],
-        ));
-        bounds.push(AccessBound {
-            access: access.name.clone(),
-            obstacle: obstacle.clone(),
-            side: BoundSide::Below,
-            limit: limit_of(access, obstacle, "below", limit)?,
-        });
+        bounded(obstacle, BoundSide::Below, limit)?;
     }
     Ok(())
+}
+
+/// The variable that `shape` moves with by `of`, a row's or a frame's
+/// offset, `$zero` where none, and its value among `offsets`, 0 of
+/// `$zero` (`moves_with`).
+fn moves_with(
+    of: &Ordered<Shape, String>,
+    offsets: &Ordered<String, i64>,
+    shape: &Shape,
+) -> (String, i64) {
+    let variable = of.get(shape).map_or("$zero", String::as_str).to_string();
+    let at = offsets.get(variable.as_str()).copied().unwrap_or(0);
+    (variable, at)
+}
+
+/// The difference that holds the landing of `bound`'s access, the variable
+/// `landing_y` its point's y, on its side of its obstacle, from the
+/// variable `row` that the obstacle moves with, `at` where the bound
+/// stands (`bound_edge`), with the reason that names the bound.
+fn bound_edge(bound: &AccessBound, landing_y: &str, row: &str, at: i128) -> Wide {
+    let limit = i128::from(bound.limit);
+    let o = &bound.obstacle;
+    let (word, before, after, distance) = match bound.side {
+        BoundSide::Above => ("above", row, landing_y, limit - at),
+        BoundSide::Below => ("below", landing_y, row, at - limit),
+    };
+    Wide::new(
+        before,
+        after,
+        distance,
+        &format!(
+            "{}: access {word} native {} ({}) {}",
+            bound.access, o.layer, o.net, o.rect
+        ),
+        &[&bound.access],
+    )
+}
+
+/// `bounds`, of `lanes`' accesses as `access_bounds` read them, each with
+/// the variables that its obstacle moves with and their values there
+/// (`landing_bounds`), which a decision carries for the draw pass to hold
+/// (`held_bounds`).
+pub fn landing_bounds(lanes: &Lanes, bounds: &[AccessBound]) -> Vec<LandingBound> {
+    bounds
+        .iter()
+        .map(|bound| {
+            let (row, row_offset) = moves_with(lanes.shape_rows, lanes.rows_at, &bound.obstacle);
+            let (frame, frame_offset) =
+                moves_with(lanes.shape_frames, lanes.rows_at, &bound.obstacle);
+            LandingBound {
+                bound: bound.clone(),
+                row,
+                row_offset,
+                frame,
+                frame_offset,
+            }
+        })
+        .collect()
+}
+
+/// The bounds `held` that a decide pass read (`landing_bounds`), where
+/// `lanes`' rows and frames stand (`held_bounds`): each moved by as much as
+/// the offsets that its obstacle moves with moved since it was read, with
+/// the difference that holds its access's landing there, from the row's
+/// offset, which is the one that the decide pass held; the bounds in their
+/// order. A LayoutError where a bound names an access that `lanes`' graph
+/// lacks, or a variable that its rows and frames lack, and where a moved
+/// bound passes the 64 bits in which its message holds it.
+pub fn held_bounds(
+    lanes: &Lanes,
+    held: &[LandingBound],
+) -> Result<(Vec<Wide>, Vec<AccessBound>), Error> {
+    let (mut edges, mut bounds) = (Vec::new(), Vec::new());
+    for h in held {
+        let name = &h.bound.access;
+        let Some(access) = lanes.graph.accesses.iter().find(|a| a.name == *name) else {
+            return Err(Error::Layout(format!(
+                "decided bound of access {}: the graph has no such access",
+                python_format::repr(name)
+            )));
+        };
+        let offset = |variable: &str| -> Result<i128, Error> {
+            if variable == "$zero" {
+                return Ok(0);
+            }
+            match lanes.rows_at.get(variable) {
+                Some(&at) => Ok(i128::from(at)),
+                None => Err(Error::Layout(format!(
+                    "decided bound of access {}: {} names no row's or frame's offset",
+                    python_format::repr(name),
+                    python_format::repr(variable)
+                ))),
+            }
+        };
+        let (row_at, frame_at) = (offset(&h.row)?, offset(&h.frame)?);
+        let (dx, dy) = (
+            frame_at - i128::from(h.frame_offset),
+            row_at - i128::from(h.row_offset),
+        );
+        let r = h.bound.obstacle.rect;
+        let moved = [(r.x0, dx), (r.y0, dy), (r.x1, dx), (r.y1, dy)]
+            .map(|(edge, by)| i64::try_from(i128::from(edge) + by).ok());
+        let limit = i64::try_from(i128::from(h.bound.limit) + dy).ok();
+        let (Some(limit), [Some(x0), Some(y0), Some(x1), Some(y1)]) = (limit, moved) else {
+            return Err(Error::Layout(format!(
+                "decided bound of access {}: moved with its obstacle's row by {dy} nm and its \
+                 frame by {dx} nm, past the 64 bits in which its message holds it",
+                python_format::repr(name)
+            )));
+        };
+        let bound = AccessBound {
+            obstacle: Shape {
+                rect: Rect::new(x0, y0, x1, y1),
+                ..h.bound.obstacle.clone()
+            },
+            limit,
+            ..h.bound.clone()
+        };
+        edges.push(bound_edge(
+            &bound,
+            &format!("{}.y", access.landing),
+            &h.row,
+            row_at,
+        ));
+        bounds.push(bound);
+    }
+    Ok((edges, bounds))
 }
 
 /// `access`'s landing's bound `side` the native `obstacle`, `limit`,

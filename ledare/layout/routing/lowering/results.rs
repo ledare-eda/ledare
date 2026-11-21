@@ -9,7 +9,9 @@
 //! lowering solved with every via one cut, before it draws (`FirstPass`);
 //! the room between native rows that a failed request's constraints need
 //! (`Room`, `RowGap`, `FrameGap`, `Undetermined`); and what a request drew
-//! (`Drawn`), with an access's bound (`AccessBound`), the statements that
+//! (`Drawn`), with an access's bound (`AccessBound`), which a decision
+//! carries as the decide pass read it with the rooms of the end pads
+//! (`DecidedBounds`, `LandingBound`), the statements that
 //! it kept (`Kept`), its objective's levels (`Objective`) and its decide
 //! pass's two at that pass's point (`DecidedLevels`), the CP-SAT
 //! work of its passes (`Work`, `PassWork`, of the crate `work`'s `Spent`),
@@ -377,8 +379,10 @@ impl Discovery {
 /// has alone, with those cuts (`targets`), and those that statements of
 /// single cuts name (`stated`); what the two passes' discovery problems
 /// found; the CP-SAT work of the two passes, which the drawing request
-/// reports before its own; and the decide pass's levels of the objective
-/// at its point, which the drawing request reports beside its own.
+/// reports before its own; the decide pass's levels of the objective at its
+/// point, which the drawing request reports beside its own; and the bounds
+/// that the decide pass read before its solve, which the drawing request
+/// holds as it read them (`DecidedBounds`).
 #[derive(Clone, Debug)]
 pub struct Decision {
     pub chosen: Ordered<String, i64>,
@@ -395,6 +399,41 @@ pub struct Decision {
     pub discovery: Discovery,
     pub work: Work,
     pub levels: DecidedLevels,
+    pub bounds: DecidedBounds,
+}
+
+/// The bounds that a decide pass read before its solve, at the options
+/// that it took, which the draw pass holds as the decide pass read them,
+/// rather than reading them again on the rows as placed, where its proofs
+/// and its choices' one option would read them otherwise
+/// (`DecidedBounds`; docs/proposals/lowering_objective.md, "One
+/// derivation"): each bound of an access's landing by native metal in its
+/// lane (`landings`, `LandingBound`), in the order read, and each via's
+/// rooms of its end pads about its point, by the via's name (`rooms`), in
+/// the graph's order, each read with the routing that the via's wires lead
+/// to at every option of its cuts (decisions/routing.md, "The lowering
+/// keeps the room of the end pad ...").
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DecidedBounds {
+    pub landings: Vec<LandingBound>,
+    pub rooms: Vec<(String, Shape)>,
+}
+
+/// A bound of an access's landing by native metal in its lane as a decide
+/// pass read it (`LandingBound`): the bound (`AccessBound`), where the
+/// decide pass read it, on the rows as its request placed them; the
+/// variable that its obstacle moves with in y, a row's offset (`row`), and
+/// in x, a frame's offset (`frame`), each `$zero` where none, as a band's
+/// are (`Band`); and their values where it read it (`row_offset`,
+/// `frame_offset`), 0 of `$zero`, so that the draw pass holds it moved by
+/// as much as those offsets move on the rows as placed again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LandingBound {
+    pub bound: AccessBound,
+    pub row: String,
+    pub row_offset: i64,
+    pub frame: String,
+    pub frame_offset: i64,
 }
 
 /// A lowering solved with every via one cut, before it draws (`FirstPass`,

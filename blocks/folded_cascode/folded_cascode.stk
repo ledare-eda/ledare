@@ -199,8 +199,20 @@ layout(
                     wire("f1", f1_right, contacts(right(sink2), "f1")),
                 ),
                 sink2s := track(wire("vss", [contacts(sink2, "vss"), vss_left, vss_right])),
-                diode := track(wire("ibias", [contacts(sink2, "ibias"), ibias_left, ibias_right])),
-                fc3 := track(wire("f1", f1_left, end()), wire("f2", f2_step, f2_right)),
+                diode := track(
+                    wire(
+                        "ibias",
+                        [
+                            contacts(sink2, "ibias"),
+                            ibias_left_diode := via(ibias_left),
+                            ibias_right_diode := via(ibias_right),
+                        ],
+                    ),
+                ),
+                fc3 := track(
+                    fc3_f1 := wire("f1", f1_left, end()),
+                    fc3_f2 := wire("f2", f2_step, f2_right),
+                ),
                 t_f2_f1 := track(wire("f2", f2_left, f2_step), wire("f1", end(), f1_right)),
                 t_f2_f1_2 := track(wire("f2", f2_left, end()), wire("f1", f1_step, f1_right)),
                 fc0 := track(wire("f1", f1_left, f1_step), wire("f2", end(), f2_right)),
@@ -320,6 +332,8 @@ layout(
         ),
     ],
     statements = [
+        above(ibias_left_diode, fc3_f1, layers = ["m2"]),
+        above(ibias_right_diode, fc3_f2, layers = ["m2"]),
         width(["vdd", "vss"], p().supply_width),
         single_cuts(["nb", "vss"]),
         same_metal(

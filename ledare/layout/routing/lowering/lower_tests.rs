@@ -341,6 +341,7 @@ fn two_rows_drawn(names: [&str; 2], frames: [&str; 2], least: &[i64]) -> Vec<u8>
         discovery: buffa::MessageField::some(lowering::Discovery::default()),
         work: buffa::MessageField::some(lowering::Work::default()),
         levels: buffa::MessageField::some(lowering::DecidedLevels::default()),
+        bounds: buffa::MessageField::some(lowering::DecidedBounds::default()),
         ..Default::default()
     };
     lowering::LoweringRequest {

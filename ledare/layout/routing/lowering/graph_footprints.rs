@@ -1252,36 +1252,65 @@ fn rooms_at(
 /// way, its pads' box there where that way's have none, as footprints
 /// whose edges are the solve's where the options differ
 /// (`via_rows::choice_footprints`), each option's rows held where it takes
-/// that option and the least of them in every pass, as its pads' are.
+/// that option and the least of them in every pass, as its pads' are. In
+/// the draw pass, the rooms that the decide pass read at the option that it
+/// took (`held`, by via, none where it read none), which read the routing
+/// that the via's wires lead to at every option of its cuts, where the draw
+/// pass's choices have one each (`reached`), so that its rooms are the
+/// decide pass's (docs/proposals/lowering_objective.md, "One derivation").
+#[allow(clippy::too_many_arguments)]
 fn end_rooms<S: Solver + Clone>(
     read: &Read,
     pad_sets: &mut Pads,
     n: &Via,
     pads: &[Shape],
     choice: Option<&CutChoice>,
+    held: Option<&Ordered<String, Vec<Shape>>>,
     constraints: &mut Constraints<S>,
     option_rows: &mut OptionRows,
 ) -> Result<(), Error> {
     let tech = read.tech;
+    let alias = of(&read.alias, &n.name).clone();
+    let net = of(&read.nets, &n.name).clone();
+    let joins = BTreeSet::from([alias.clone()]);
+    let fixed = |pad_sets: &mut Pads, shapes: Vec<Shape>| {
+        if !shapes.is_empty() {
+            let fps = shapes
+                .iter()
+                .map(|s| placing::at(&n.name, &n.name, s, joins.clone()))
+                .collect();
+            pad_sets.end_rooms.insert(n.name.clone(), fps);
+            pad_sets.room_shapes.insert(n.name.clone(), shapes);
+            rooms_stand(pad_sets, n);
+        }
+    };
+    if let Some(held) = held {
+        let shapes = held.get(n.name.as_str()).cloned().unwrap_or_default();
+        match choice {
+            None => fixed(pad_sets, shapes),
+            Some(choice) if !shapes.is_empty() => {
+                let by_option = vec![shapes; choice.options.len()];
+                chosen_rooms(
+                    read,
+                    pad_sets,
+                    n,
+                    choice,
+                    by_option,
+                    constraints,
+                    option_rows,
+                )?;
+            }
+            Some(_) => {}
+        }
+        return Ok(());
+    }
     let ends = leaving(read, pad_sets, n)?;
     if ends.is_empty() {
         return Ok(());
     }
-    let alias = of(&read.alias, &n.name).clone();
-    let net = of(&read.nets, &n.name).clone();
-    let joins = BTreeSet::from([alias.clone()]);
     let Some(choice) = choice else {
         let rooms = rooms_at(tech, n, pads, &ends)?;
-        if !rooms.is_empty() {
-            let fps = rooms
-                .iter()
-                .map(|(_, s)| placing::at(&n.name, &n.name, s, joins.clone()))
-                .collect();
-            pad_sets.end_rooms.insert(n.name.clone(), fps);
-            let shapes = rooms.iter().map(|(_, s)| s.clone()).collect();
-            pad_sets.room_shapes.insert(n.name.clone(), shapes);
-            rooms_stand(pad_sets, n);
-        }
+        fixed(pad_sets, rooms.iter().map(|(_, s)| s.clone()).collect());
         return Ok(());
     };
     let ways = of(&pad_sets.kind_pads, &n.name).clone();
@@ -1322,8 +1351,36 @@ fn end_rooms<S: Solver + Clone>(
         .iter()
         .map(|o| of_way(&room_ways, way(o)).clone())
         .collect();
+    pad_sets.room_ways.insert(n.name.clone(), room_ways);
+    chosen_rooms(
+        read,
+        pad_sets,
+        n,
+        choice,
+        by_option,
+        constraints,
+        option_rows,
+    )
+}
+
+/// The rooms of the end pads of via `n`, whose cuts the solve chooses by
+/// `choice`, by its options (`by_option`, each its rooms about its point)
+/// (`chosen_rooms`): footprints whose edges are the solve's where the
+/// options differ (`via_rows::choice_footprints`), each option's rows held
+/// where it takes that option and the least of them in every pass.
+fn chosen_rooms<S: Solver + Clone>(
+    read: &Read,
+    pad_sets: &mut Pads,
+    n: &Via,
+    choice: &CutChoice,
+    by_option: Vec<Vec<Shape>>,
+    constraints: &mut Constraints<S>,
+    option_rows: &mut OptionRows,
+) -> Result<(), Error> {
+    let alias = of(&read.alias, &n.name).clone();
+    let net = of(&read.nets, &n.name).clone();
     let (fps, _, rows) =
-        via_rows::choice_footprints(&n.name, &net, &by_option, &alias, tech.grid(), "room");
+        via_rows::choice_footprints(&n.name, &net, &by_option, &alias, read.tech.grid(), "room");
     let by = option_rows
         .by
         .get_mut(choice.name.as_str())
@@ -1335,7 +1392,6 @@ fn end_rooms<S: Solver + Clone>(
         add(constraints, &difference)?;
     }
     pad_sets.end_rooms.insert(n.name.clone(), fps);
-    pad_sets.room_ways.insert(n.name.clone(), room_ways);
     pad_sets.room_options.insert(n.name.clone(), by_option);
     rooms_stand(pad_sets, n);
     Ok(())
@@ -2520,8 +2576,10 @@ pub fn pinned(held_rows: &RowsHeld) -> Vec<(String, i64)> {
 /// (`widened_by`), and the landings' pads that meet their pins' native area
 /// (`native_area`), before what it gives borrows `read`. In the single-cut
 /// pass (`dry`), which draws every via at one cut before it knows which
-/// take two, a within holds a via by its point (`withins`). Its Constraints
-/// solve by `solver`.
+/// take two, a within holds a via by its point (`withins`). In the draw
+/// pass, the vias' rooms of their end pads are those that the decide pass
+/// read (`held_rooms`, each via's about its point, by the via's name), not
+/// read again (`end_rooms`). Its Constraints solve by `solver`.
 #[allow(clippy::too_many_arguments)]
 pub fn assembled<'a, 'r, S: Solver + Clone>(
     read: &'a mut Read<'r>,
@@ -2531,6 +2589,7 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
     clustered: Option<&Clusters>,
     completing: bool,
     dry: bool,
+    held_rooms: Option<&[(String, Shape)]>,
     solver: S,
 ) -> Result<Assembled<'a, 'r, S>, Error> {
     let tech = read.tech;
@@ -2574,6 +2633,13 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
     }
     // The rooms of the end pads, once every via's pads are known, as a
     // wire's room reads the pads of the vias that it leads to.
+    let held_rooms = held_rooms.map(|rooms| {
+        let mut by: Ordered<String, Vec<Shape>> = Ordered::new();
+        for (via, shape) in rooms {
+            by.setdefault(via.clone(), Vec::new).push(shape.clone());
+        }
+        by
+    });
     for n in &vias {
         let pads = of(&pad_sets.own, &n.name).clone();
         let chosen = pad_sets.chosen_of.get(n.name.as_str()).cloned();
@@ -2583,6 +2649,7 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
             n,
             &pads,
             chosen.as_ref().map(|(c, _)| c),
+            held_rooms.as_ref(),
             &mut constraints,
             &mut option_rows,
         )?;

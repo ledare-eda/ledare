@@ -40,8 +40,8 @@ use placing::{Coordinates, Footprint, Wide};
 use reading::{Read, RowsHeld};
 use request::Request;
 use results::{
-    AccessBound, Clusters, Crossing, CutChoice, DecidedLevels, Drawn, FirstPass, Found, Objective,
-    RuledOut, SideTaken, ruled_pair, way,
+    AccessBound, Clusters, Crossing, CutChoice, DecidedBounds, DecidedLevels, Drawn, FirstPass,
+    Found, LandingBound, Objective, RuledOut, SideTaken, ruled_pair, way,
 };
 use row_places::InSolve;
 use shapes::Shape;
@@ -49,7 +49,7 @@ use sides::NearPair;
 use statements::{Mode, Shielded, Sided, Stated, cut_mode};
 use tech::Tech;
 use trace_rust_proto::ledare::routing as trace;
-use via_rows::{choose_cuts, site_picks};
+use via_rows::{Pick, choose_cuts, site_picks};
 use work::Pass;
 
 /// Why a lowering gave nothing: a refusal of the request (a LayoutError) in
@@ -264,7 +264,9 @@ impl From<proofs::Failed> for Error {
 /// as a pass that completes reads its own; and the vias that statements of
 /// single cuts name, which the objective's count of connections by one cut
 /// that a drawing reports leaves out (`single_cuts`, `objective_at`), none
-/// where it names none.
+/// where it names none; and in the draw pass, the bounds that the decide
+/// pass read before its solve, which it holds as read rather than reading
+/// them again (`bounds`, `held`).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct How<'a> {
     pub build_only: bool,
@@ -279,6 +281,7 @@ pub struct How<'a> {
     pub drawing: bool,
     pub ruled_out: Option<&'a [RuledOut]>,
     pub single_cuts: Option<&'a BTreeSet<String>>,
+    pub bounds: Option<&'a DecidedBounds>,
 }
 
 impl How<'_> {
@@ -539,18 +542,33 @@ fn orders_opened<S: Solver + Clone>(
     })
 }
 
+/// The accesses' bounds as a pass read them (`bounds_by_option`): of each
+/// access whose cuts the solve doesn't choose (`fixed`), and of each whose
+/// cuts it chooses, by each combination of the options of the choices at
+/// its landing (`by_pick`), each with the variables that its obstacle moves
+/// with (`graph_rows::landing_bounds`), which a decide pass's decision
+/// carries at the options that it took (`decided_bounds`).
+struct ReadBounds {
+    fixed: Vec<LandingBound>,
+    by_pick: Vec<(Pick, Vec<LandingBound>)>,
+}
+
 /// The accesses' bounds, stated, and of each access whose cuts the solve
 /// chooses, by option, as rows of the option, an option that native metal
 /// in its lane obstructs ruled out; the bounds that the drawing carries, of
-/// each access's first option.
+/// each access's first option; and the bounds as read (`ReadBounds`).
 fn bounds_by_option<S: Solver + Clone>(
     assembled: &mut Assembled<'_, '_, S>,
-) -> Result<Vec<AccessBound>, Error> {
+) -> Result<(Vec<AccessBound>, ReadBounds), Error> {
     let (edges, mut access_bounds) =
         graph_rows::access_bounds(&assembled.lanes, &mut assembled.constraints, None, None)?;
     for e in &edges {
         add(&mut assembled.constraints, e)?;
     }
+    let mut read = ReadBounds {
+        fixed: graph_rows::landing_bounds(&assembled.lanes, &access_bounds),
+        by_pick: Vec::new(),
+    };
     let access_choice = assembled.access_choice.clone();
     for (name, found) in access_choice.iter() {
         for (i, pick) in site_picks(found, name, true)?.into_iter().enumerate() {
@@ -572,12 +590,68 @@ fn bounds_by_option<S: Solver + Clone>(
                 Err(error) => return Err(error.into()),
             };
             assembled.option_rows.of(&pick).extend(edges_k);
+            read.by_pick.push((
+                pick,
+                graph_rows::landing_bounds(&assembled.lanes, &bounds_k),
+            ));
             if i == 0 {
                 access_bounds.extend(bounds_k);
             }
         }
     }
-    Ok(access_bounds)
+    Ok((access_bounds, read))
+}
+
+/// The draw pass's accesses' bounds: those that the decide pass read,
+/// `held`, where the rows as placed stand them (`graph_rows::held_bounds`),
+/// stated, each the bound that the decide pass held at the options that it
+/// took, so that the draw pass reads none of its own, where its proofs,
+/// with the decided orders stated, would prove more native metal clear;
+/// the bounds that the drawing carries.
+fn held_bounds<S: Solver + Clone>(
+    assembled: &mut Assembled<'_, '_, S>,
+    held: &[LandingBound],
+) -> Result<Vec<AccessBound>, Error> {
+    let (edges, bounds) = graph_rows::held_bounds(&assembled.lanes, held)?;
+    for e in &edges {
+        add(&mut assembled.constraints, e)?;
+    }
+    Ok(bounds)
+}
+
+/// The bounds that a decide pass read before its solve, at the options
+/// that it `chosen` (`decided_bounds`), which its decision carries for the
+/// draw pass to hold: each access's landing's bounds as it read them
+/// (`read`), of an access whose cuts the solve chooses those of the
+/// combination of options that it took; and each via's rooms of its end
+/// pads (`pads`), at the option that it took where the solve chooses the
+/// via's cuts, in the vias' order.
+fn decided_bounds(
+    read: &ReadBounds,
+    chosen: &Ordered<String, usize>,
+    pads: &graph_footprints::Pads,
+) -> DecidedBounds {
+    let mut landings = read.fixed.clone();
+    for (pick, found) in &read.by_pick {
+        if pick
+            .iter()
+            .all(|(name, k)| chosen.get(name.as_str()) == Some(k))
+        {
+            landings.extend(found.iter().cloned());
+        }
+    }
+    let mut rooms = Vec::new();
+    for (via, _) in pads.end_rooms.iter() {
+        let shapes = match pads.room_options.get(via.as_str()) {
+            Some(options) => {
+                let choice = &pads.chosen_of.get(via.as_str()).expect("a via's choice").0;
+                &options[*chosen.get(choice.name.as_str()).expect("a chosen option")]
+            }
+            None => pads.room_shapes.get(via.as_str()).expect("a via's rooms"),
+        };
+        rooms.extend(shapes.iter().map(|s| (via.clone(), s.clone())));
+    }
+    DecidedBounds { landings, rooms }
 }
 
 /// `difference` stated (`Constraints::add`).
@@ -1022,10 +1096,12 @@ enum Chosen {
 /// bottom, and between frames side by side, left to right, or None where it
 /// put every row and frame where it stands; the orders that it took of
 /// those that the picture leaves open; its levels of the objective at its
-/// point, the wire length and the reach of the cell's bounded edges; and
-/// what it found in the discovery problem: the vias that the arrays' rule
-/// holds apart, its selection, the shapes that cross a matched band, and
-/// what `lower` gives it.
+/// point, the wire length and the reach of the cell's bounded edges; the
+/// bounds that it read before its solve, at the options that it took,
+/// which the draw pass holds (`decided_bounds`); and what it found in the
+/// discovery problem: the vias that the arrays' rule holds apart, its
+/// selection, the shapes that cross a matched band, and what `lower` gives
+/// it.
 pub struct Decided {
     pub chosen: Ordered<String, usize>,
     pub row_offsets: Ordered<String, i128>,
@@ -1034,6 +1110,7 @@ pub struct Decided {
     pub orders: Vec<SpatialOrder>,
     pub apart: Vec<i64>,
     pub levels: DecidedLevels,
+    pub bounds: DecidedBounds,
     pub clusters: Clusters,
     pub crossings: BTreeSet<Crossing>,
     pub found: Found,
@@ -1095,6 +1172,7 @@ fn decided_pass(
         orders: opened.chosen(decided),
         apart,
         levels,
+        bounds: DecidedBounds::default(),
         clusters: discovered.0.clone(),
         crossings: discovered.1.clone(),
         found: Found::of(Pass::Decide),
@@ -1102,7 +1180,8 @@ fn decided_pass(
 }
 
 /// The one solve: what joins it after the discovery (`row_places::later`),
-/// the accesses' bounds (`bounds_by_option`), the choices as rows of the
+/// the accesses' bounds (`bounds_by_option`), in the draw pass those that
+/// the decide pass read (`held_bounds`), the choices as rows of the
 /// solve (`choose_cuts`), and the solve under the objective (`decide`),
 /// then the coordinates, settled; with the pads that a room brings near
 /// other shapes (`near_pairs`), which the choices state but in the draw
@@ -1110,7 +1189,7 @@ fn decided_pass(
 /// order takes first, reported where the solve chose it (`sides_taken`);
 /// before them, in the decide and the draw passes, the sides that the
 /// layout states (`held_sides`). A decide pass ends at its solve, with what
-/// it decided. A work limit or the budget that `decide` or the solve meets
+/// it decided and the bounds that it read (`decided_bounds`). A work limit or the budget that `decide` or the solve meets
 /// names what the pass left it (`limited`, `open_choices`), and so will the
 /// proof's, which `Solved` carries for it.
 fn solved<S: Solver + Clone>(
@@ -1132,7 +1211,15 @@ fn solved<S: Solver + Clone>(
         discovery.big,
         how.dry,
     )?;
-    let access_bounds = bounds_by_option(assembled)?;
+    // The draw pass holds the bounds that the decide pass read; any other
+    // pass reads its own.
+    let (access_bounds, read_bounds) = match how.bounds {
+        Some(held) => (held_bounds(assembled, &held.landings)?, None),
+        None => {
+            let (bounds, read) = bounds_by_option(assembled)?;
+            (bounds, Some(read))
+        }
+    };
     // The sides that the layout states, in the passes that choose the
     // vias' rooms, before the pads that a room brings near other shapes
     // are found, so that a stated side leaves its pairs no side to choose;
@@ -1188,7 +1275,12 @@ fn solved<S: Solver + Clone>(
     .map_err(|error| limited(error, || open(&assembled.constraints)))?
     {
         Chosen::Options(chosen) => chosen,
-        Chosen::Decided(decided) => return Ok(Err(decided)),
+        Chosen::Decided(mut decided) => {
+            if let Some(read) = &read_bounds {
+                decided.bounds = decided_bounds(read, &decided.chosen, &assembled.pad_sets);
+            }
+            return Ok(Err(decided));
+        }
     };
     // The pads whose sides the draw pass takes, each with whether its
     // solve chooses the side, among two or more.
@@ -2127,6 +2219,7 @@ pub fn lower<S: Solver + Clone>(
         how.clustered,
         how.completing,
         how.dry,
+        how.bounds.map(|b| b.rooms.as_slice()),
         solver,
     )?;
     events(traces::assembled(

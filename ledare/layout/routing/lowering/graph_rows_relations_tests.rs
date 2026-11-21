@@ -3460,3 +3460,225 @@ fn a_within_by_its_points_holds_each_point_between_the_edges() {
     let points = cs.solve().unwrap();
     assert!(points.contains(&("a.x".to_string(), 1005)), "{points:?}");
 }
+
+/// The lanes of `an_accesss_bounds_above_and_below_are_held_in_64_bits`'
+/// access, its landing's pad about its point, with native metal of
+/// another net below its window, `obstacle`, which moves with the row and
+/// the frame whose offsets `rows_at` gives (`shape_rows`, `shape_frames`).
+#[allow(clippy::too_many_arguments)]
+fn held_lanes<'a>(
+    tech: &'a Tech,
+    graph: &'a Graph,
+    nodes: &'a Ordered<String, Node>,
+    placed: &'a [Shape],
+    obstacle: &Shape,
+    shape_rows: &'a Ordered<Shape, String>,
+    shape_frames: &'a Ordered<Shape, String>,
+    rows_at: &'a Ordered<String, i64>,
+    spaced: &'a Asked,
+) -> Lanes<'a> {
+    Lanes {
+        tech,
+        graph,
+        nodes,
+        caps: ordered(vec![
+            (
+                "pa".to_string(),
+                vec![shape("m1", (-200, -70, 200, 70), "x")],
+            ),
+            (
+                "L".to_string(),
+                vec![shape("m1", (-100, -100, 100, 100), "x")],
+            ),
+        ]),
+        access_choice: Ordered::new(),
+        placed_shapes: placed,
+        placed_terminals: ordered(vec![(
+            "pa".to_string(),
+            shape("m1", (-1200, -800, -800, 1200), "x"),
+        )]),
+        drawn_by_layer: ordered(vec![("m1".to_string(), vec![obstacle.clone()])]),
+        default_space: 280,
+        spaced,
+        shape_rows,
+        shape_frames,
+        rows_at,
+    }
+}
+
+#[test]
+fn a_landings_bound_as_read_is_held_moved_with_its_obstacles_row_and_frame() {
+    // The decide pass reads the access's bound above the native metal below
+    // its window, which moves with the row r and the frame f, with their
+    // offsets there (`landing_bounds`); where the rows stand 600 nm higher
+    // and the frame 400 nm right, the draw pass holds it moved as much,
+    // from the row's offset by the same distance (`held_bounds`): the
+    // bound and the difference that reading it again there gives, where no
+    // proof sets the metal clear.
+    let tech = tech("sky130A");
+    let graph = Graph {
+        nodes: vec![pin("pa", "pa"), via_node("L", "m1", "m2")],
+        segments: vec![seg("e", "m1", "pa", "L", UP, 0)],
+        accesses: vec![NativeAccess {
+            name: "acc".into(),
+            pin: "pa".into(),
+            landing: "L".into(),
+            side: EnumValue::from(AccessSide::UP),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let nodes = nodes_of_graph(&graph);
+    let spaced = Asked::default();
+    let placed = vec![shape("m1", (-1300, -900, -700, 1300), "x")];
+    let read_at = |obstacle: &Shape, row: i64, frame: i64| {
+        let rows = ordered(vec![(obstacle.clone(), "$row.r".to_string())]);
+        let frames = ordered(vec![(obstacle.clone(), "$frame.f".to_string())]);
+        let at = ordered(vec![
+            ("$row.r".to_string(), row),
+            ("$frame.f".to_string(), frame),
+        ]);
+        (rows, frames, at)
+    };
+    let obstacle = shape("m1", (-1150, -2000, -950, -1500), "q");
+    let (rows, frames, at) = read_at(&obstacle, 1000, 300);
+    let lanes = held_lanes(
+        &tech, &graph, &nodes, &placed, &obstacle, &rows, &frames, &at, &spaced,
+    );
+    let pinned = [("$row.r", 1000), ("$frame.f", 300)];
+    let (edges, bounds) =
+        access_bounds(&lanes, &mut constraints(&pinned), None, None).expect("a bound");
+    let read = landing_bounds(&lanes, &bounds);
+    assert_eq!(
+        read,
+        [LandingBound {
+            bound: AccessBound {
+                access: "acc".into(),
+                obstacle: obstacle.clone(),
+                side: BoundSide::Above,
+                limit: -1500 + 280 + 100,
+            },
+            row: "$row.r".into(),
+            row_offset: 1000,
+            frame: "$frame.f".into(),
+            frame_offset: 300,
+        }]
+    );
+    // The rows and the frame placed again: the metal moved with them.
+    let moved = shape("m1", (-750, -1400, -550, -900), "q");
+    let (rows, frames, at) = read_at(&moved, 1600, 700);
+    let again = held_lanes(
+        &tech, &graph, &nodes, &placed, &moved, &rows, &frames, &at, &spaced,
+    );
+    let (held_edges, held) = held_bounds(&again, &read).expect("the bound held");
+    assert_eq!(
+        held,
+        [AccessBound {
+            access: "acc".into(),
+            obstacle: moved.clone(),
+            side: BoundSide::Above,
+            limit: -900 + 280 + 100,
+        }]
+    );
+    assert_eq!(
+        (
+            &held_edges[0].before,
+            &held_edges[0].after,
+            held_edges[0].distance
+        ),
+        (&edges[0].before, &edges[0].after, edges[0].distance)
+    );
+    assert_eq!(
+        held_edges[0].reason,
+        format!("acc: access above native m1 (q) {}", moved.rect)
+    );
+    // Read again there, where no proof sets the metal clear: the same bound
+    // and the same difference.
+    let pinned = [("$row.r", 1600), ("$frame.f", 700)];
+    let (again_edges, again_bounds) =
+        access_bounds(&again, &mut constraints(&pinned), None, None).expect("a bound");
+    assert_eq!(again_bounds, held);
+    let words = |e: &Wide| {
+        (
+            e.before.clone(),
+            e.after.clone(),
+            e.distance,
+            e.reason.clone(),
+        )
+    };
+    assert_eq!(words(&again_edges[0]), words(&held_edges[0]));
+}
+
+#[test]
+fn a_held_landings_bound_of_what_the_request_lacks_is_refused() {
+    // A decision's bound of an access that the graph lacks, of a variable
+    // that the rows lack, or moved past 64 bits, each a LayoutError.
+    let tech = tech("sky130A");
+    let graph = Graph {
+        nodes: vec![pin("pa", "pa"), via_node("L", "m1", "m2")],
+        segments: vec![seg("e", "m1", "pa", "L", UP, 0)],
+        accesses: vec![NativeAccess {
+            name: "acc".into(),
+            pin: "pa".into(),
+            landing: "L".into(),
+            side: EnumValue::from(AccessSide::UP),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let nodes = nodes_of_graph(&graph);
+    let spaced = Asked::default();
+    let placed = vec![shape("m1", (-1300, -900, -700, 1300), "x")];
+    let obstacle = shape("m1", (-1150, -2000, -950, -1500), "q");
+    let none: Ordered<Shape, String> = Ordered::new();
+    let at = ordered(vec![("$row.r".to_string(), i64::MAX)]);
+    let lanes = held_lanes(
+        &tech, &graph, &nodes, &placed, &obstacle, &none, &none, &at, &spaced,
+    );
+    let bound = LandingBound {
+        bound: AccessBound {
+            access: "acc".into(),
+            obstacle: obstacle.clone(),
+            side: BoundSide::Above,
+            limit: -1120,
+        },
+        row: "$row.r".into(),
+        row_offset: i64::MIN,
+        frame: "$zero".into(),
+        frame_offset: 0,
+    };
+    for (edited, words) in [
+        (
+            LandingBound {
+                bound: AccessBound {
+                    access: "gone".into(),
+                    ..bound.bound.clone()
+                },
+                ..bound.clone()
+            },
+            "decided bound of access 'gone': the graph has no such access".to_string(),
+        ),
+        (
+            LandingBound {
+                frame: "$frame.f".into(),
+                ..bound.clone()
+            },
+            "decided bound of access 'acc': '$frame.f' names no row's or frame's offset"
+                .to_string(),
+        ),
+        (
+            bound.clone(),
+            format!(
+                "decided bound of access 'acc': moved with its obstacle's row by {} nm and its \
+                 frame by 0 nm, past the 64 bits in which its message holds it",
+                i128::from(i64::MAX) - i128::from(i64::MIN)
+            ),
+        ),
+    ] {
+        assert_eq!(
+            held_bounds(&lanes, &[edited]),
+            Err(Error::Layout(words.clone())),
+            "{words}"
+        );
+    }
+}

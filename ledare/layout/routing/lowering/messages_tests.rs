@@ -17,8 +17,8 @@ use lowered_rows::{Edges, Kind, Role};
 use lowering::cut_choice::Way as W;
 use placed::{Gap, Reach};
 use results::{
-    AccessBound, BoundSide, Choices, DecidedLevels, FrameGapTaken, GapTaken, OrderTaken, RoomMode,
-    RoomTaken, RoomVia, SideTaken,
+    AccessBound, BoundSide, Choices, DecidedBounds, DecidedLevels, FrameGapTaken, GapTaken,
+    LandingBound, OrderTaken, RoomMode, RoomTaken, RoomVia, SideTaken,
 };
 
 use super::*;
@@ -128,6 +128,11 @@ fn both_rows(m: &mut lowering::Drawing) -> [&mut view::Rows; 2] {
 
 fn decision(m: &mut lowering::Drawing) -> &mut lowering::Decision {
     m.decision.get_or_insert_default()
+}
+
+/// The written decision's bounds that its decide pass read.
+fn bounds(m: &mut lowering::Drawing) -> &mut lowering::DecidedBounds {
+    decision(m).bounds.get_or_insert_default()
 }
 
 /// The written decision's first pass's relation ruled out.
@@ -912,6 +917,32 @@ fn the_drawing_request_refuses_what_its_decision_cant_hold() {
                 drop(decision(m).work.take());
             }),
             "drawing.decision.work: unset",
+        ),
+        (
+            Box::new(|m| drop(decision(m).bounds.take())),
+            "drawing.decision.bounds: unset",
+        ),
+        (
+            // Its levels' presence before its bounds'.
+            Box::new(|m| {
+                drop(decision(m).bounds.take());
+                drop(decision(m).levels.take());
+            }),
+            "drawing.decision.levels: unset",
+        ),
+        (
+            Box::new(|m| drop(bounds(m).landings[0].bound.take())),
+            "drawing.decision.bounds.landings[0].bound: unset",
+        ),
+        (
+            Box::new(|m| {
+                bounds(m).landings[0].bound.get_or_insert_default().side = EnumValue::from(0)
+            }),
+            "drawing.decision.bounds.landings[0].bound: access bound side: unspecified",
+        ),
+        (
+            Box::new(|m| drop(bounds(m).rooms[0].shape.take())),
+            "drawing.decision.bounds.rooms[0].shape: unset",
         ),
     ];
     assert_refused(&written(), drawing_of_message, cases);
@@ -1808,6 +1839,32 @@ fn the_written_drawing_request_gives_its_every_value() {
         DecidedLevels {
             wire_length: 12345,
             bounded_edges: -678,
+        }
+    );
+    // The bounds that it read, each its own value.
+    let generated = |layer: &str, rect: Rect, net: &str| Shape {
+        source: 1,
+        ..Shape::new(layer, rect, net)
+    };
+    assert_eq!(
+        c.bounds,
+        DecidedBounds {
+            landings: vec![LandingBound {
+                bound: AccessBound {
+                    access: "pa.access".into(),
+                    obstacle: generated("m1", Rect::new(-100, 900, 100, 1000), "vss"),
+                    side: BoundSide::Below,
+                    limit: 640,
+                },
+                row: "$row.upper".into(),
+                row_offset: 1500,
+                frame: "$frame.left".into(),
+                frame_offset: -250,
+            }],
+            rooms: vec![(
+                "v".into(),
+                generated("m2", Rect::new(-200, -150, 400, 150), "a")
+            )],
         }
     );
     assert_eq!(d.native_rows.rows[0].offset, 1520);

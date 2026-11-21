@@ -33,8 +33,8 @@ use lowering_rust_proto::ledare::lowering;
 use num_bigint::{BigInt, BigUint};
 use placed::Gap;
 use results::{
-    AccessBound, BoundSide, Choices, Clusters, Crossing, CutChoice, DecidedLevels, Decision,
-    Discovery, Drawn, Kept, Objective, Room, RoomMode, RuledOut, Way, Work,
+    AccessBound, BoundSide, Choices, Clusters, Crossing, CutChoice, DecidedBounds, DecidedLevels,
+    Decision, Discovery, Drawn, Kept, Objective, Room, RoomMode, RuledOut, Way, Work,
 };
 use shapes::{Edge, Shape};
 use statements_rust_proto::ledare as statement_messages;
@@ -105,6 +105,36 @@ pub fn decision_message(decision: &Decision) -> lowering::Decision {
         discovery: MessageField::some(discovery_message(&decision.discovery)),
         work: MessageField::some(work_message(&decision.work)),
         levels: MessageField::some(levels_message(&decision.levels)),
+        bounds: MessageField::some(bounds_message(&decision.bounds)),
+        ..Default::default()
+    }
+}
+
+/// The bounds that a decide pass read, which its decision carries, as their
+/// message (`_bounds_message`).
+fn bounds_message(bounds: &DecidedBounds) -> lowering::DecidedBounds {
+    lowering::DecidedBounds {
+        landings: bounds
+            .landings
+            .iter()
+            .map(|b| lowering::LandingBound {
+                bound: MessageField::some(access_bound_message(&b.bound)),
+                row: b.row.clone(),
+                row_offset: b.row_offset,
+                frame: b.frame.clone(),
+                frame_offset: b.frame_offset,
+                ..Default::default()
+            })
+            .collect(),
+        rooms: bounds
+            .rooms
+            .iter()
+            .map(|(owner, s)| lowering::Owned {
+                owner: owner.clone(),
+                shape: MessageField::some(shape_message(s)),
+                ..Default::default()
+            })
+            .collect(),
         ..Default::default()
     }
 }

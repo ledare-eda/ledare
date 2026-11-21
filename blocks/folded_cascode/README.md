@@ -374,8 +374,8 @@ sizes were tried for that range.
 
 The block draws from `folded_cascode.stk` (proposals/stick_blocks.md, step 5),
 which writes the rows and the routing that its picture drew, the constructions
-that the sections below describe. Its cell is **40.74 × 93.715 µm (3818 µm²)**,
-4.2 % smaller than the picture's 40.74 × 97.81 µm (3985 µm²): the lowering,
+that the sections below describe. Its cell is **40.74 × 93.975 µm (3829 µm²)**,
+3.9 % smaller than the picture's 40.74 × 97.81 µm (3985 µm²): the lowering,
 which derives the rows' gaps in its one solve, packs them nearer. Before layout
 the spec's figures are unchanged but for the gradients' (within 0.3 %), which
 read the fingers' places, and after layout each is within 0.2 % of the
@@ -399,6 +399,19 @@ nearest point is 44 % of its tolerance, where the picture's was 61 %.
   `ibias`, whose diode track stands above `fc3`, came 86.2 % of the symmetry
   test's tolerance apart; with them 24.5 % (the picture's 12.4 %), and `p1`'s
   and `p2`'s to `vdd` 14.8 % rather than 24.1 %.
+- **`ibias`'s diode vias above `fc3`'s wires.** A crossing's outer tracks shield
+  the two that cross, their runs ending apart by `m2`'s spacing at the axis
+  (decisions/routing.md, "Nets that cross the axis cross on four `m2` tracks,
+  ..."). Once the lowering's draw pass held the bounds that its decide pass read
+  (proposals/lowering_objective.md, step 2), the folding nodes' crossing stood
+  0.19 µm higher, `fc3` 0.14 µm below `ibias`'s diode vias' pads, too near to
+  pass under them: its ends stepped out from under the pads, to 0.78 µm either
+  side of the axis, and the pads then faced `f2`'s crossing run on the track
+  below, so that `f1`'s and `f2`'s capacitances to `ibias` came 107 % of the
+  symmetry test's tolerance apart, and to `tail`, below the crossing, 51 %. So
+  the diagram holds the pads above `fc3`'s wires, by two orders,
+  `above(ibias_left_diode, fc3_f1, layers = ["m2"])` and its mirror image: 23.0
+  % and 17.0 %, for 11 µm² more area.
 - **Its finger counts required.** Its `require`s refuse the finger counts that
   it isn't drawn for, as the picture's layout did (`drawable`): it accesses the
   quads' and the mirror's drains place by place and states its single cuts at
@@ -592,7 +605,7 @@ engine drew 8), and routes them so:
 ### Critique
 
 The picture's layout was 40.74 × 97.81 µm on gf180mcuD (3985 µm²) when the stick
-diagram replaced it, whose cell is 40.74 × 93.715 µm (3818 µm²; The stick
+diagram replaced it, whose cell is 40.74 × 93.975 µm (3829 µm²; The stick
 diagram, above), and the figures of this section are the picture's where they
 don't say otherwise (3740 µm² at an earlier count, and 3376 µm² when the picture
 replaced the rows engine's 40.74 × 85.16 µm, 3469 µm², before two cuts by
