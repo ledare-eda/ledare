@@ -532,11 +532,16 @@ Still open:
   them, and one `left_end` naming both doesn't. A column written between them,
   `left_end(a), x, left_end(b)`, stands inside `a` and outside `b`, which holds
   only where `a` is the wider. In a variant where `b` is, no lowering can draw
-  it, and nothing says so. A refusal at the column's place, once the rows are
-  placed, would: the lowering's, as `resolve`'s facts hold no widths. It waits
-  for a block that writes such a column. It first showed in the current DAC,
-  whose picture draws its three switch rows' brackets nested, which the diagram
-  can't say and doesn't need to: no column stands between those ends.
+  it, and nothing says so. It first showed in the current DAC, whose picture
+  draws its three switch rows' brackets nested, which the diagram can't say and
+  doesn't need to: no column stands between those ends. Closed in two parts: the
+  expansion refuses such a column at its place, on the placed rows
+  (decisions/routing.md, "The expansion takes the front end's judgements of the
+  text from the `Variant`, ..."), and a column whose side of a band the design
+  doesn't need is written `unordered` against it, which `columns` then orders it
+  on neither side of (proposals/stick_column_places.md, step 1;
+  decisions/routing.md, "A column's `unordered` names the bands that `columns`
+  orders it on neither side of, ...").
 
 ## Not chosen
 

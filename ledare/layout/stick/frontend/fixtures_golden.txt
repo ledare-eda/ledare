@@ -1067,6 +1067,23 @@ unlabelled_thing.stk:14:17: a track is always labelled: `name := track(...)`
                 track(wire("a")),
                 ^^^^^^^^^^^^^^^^
 
+== unordered_refused.stk
+unordered_refused.stk:6:48: `column`'s `unordered` is a list of bands' labels, `[a, b]`
+                a := column("inp", unordered = pair),
+                                               ^^^^
+unordered_refused.stk:7:48: `column`'s `unordered` names no band: leave it out, and `columns` orders the column against every band whose height it reaches
+                b := column("inp", unordered = []),
+                                               ^^
+unordered_refused.stk:8:55: `column`'s `unordered` names `pair` twice, where it names a band once
+                c := column("inp", unordered = [pair, pair]),
+                                                      ^^^^
+unordered_refused.stk:9:49: `t` is a track, and this position takes a Band
+                d := column("inp", unordered = [t]),
+                                                ^
+unordered_refused.stk:10:49: `column`'s `unordered` is a reference, a name: a thing is defined where it stands, and named everywhere else
+                e := column("inp", unordered = [left(pair)]),
+                                                ^^^^^^^^^^
+
 == unused_formula.stk
 unused_formula.stk:2:1: the formula `unused` is used nowhere
 unused = p().count

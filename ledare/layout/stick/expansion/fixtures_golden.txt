@@ -487,6 +487,18 @@ refused: cells_flush_two.stk:13:56: `up` is on m3, the layer of the strap strap.
                 strap("vss", [contacts(strips, "vss"), up], layer = "m3"),
                                                        ^^
 
+== cells_flush_unordered.stk
+nodes:
+  boundary up.top on m3 side TOP
+  pin up@strap.vss.strips-up source strips.XV.s native_area off
+segments:
+  up/strips-top on m3: up@strap.vss.strips-up up to up.top
+accesses:
+provenance:
+  up.top: cells_flush_unordered.stk:5:17: the end of `up` at the cell's top edge
+  up@strap.vss.strips-up: cells_flush_unordered.stk:18:31: the pin of `up` on one of `strips`'s pins of "vss", which it stands on on its own metal, m3
+  up/strips-top: cells_flush_unordered.stk:5:17: a piece of `up`
+
 == cells_flush_wide.stk
 nodes:
   boundary up.top on m3 side TOP
@@ -522,6 +534,53 @@ provenance:
 refused: cells_half_turn_layers.stk:14:28: `c_up` and `c_down` are images under this half_turn, whose centre its `about` gives, but the contacts that their `over` names don't stand at each other's mirror places as the rows place them
                     over = inner(contact_set(right(pair), "inp")),
                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_half_turn_unordered.stk
+nodes:
+  boundary b.top on m4 side TOP
+  boundary a.bottom on m4 side BOTTOM
+  pin upper.XV.h source upper.XV.h native_area off
+  via a@t_up m3 to m4 at upper.XV.h
+  pin lower.XW.h source lower.XW.h native_area off
+  via b@t_low m3 to m4 at lower.XW.h
+segments:
+  b/t_low-top on m4: b@t_low up to b.top
+  a/bottom-t_up on m4: a.bottom up to a@t_up
+accesses:
+orders:
+  left_of(b, a)/b/t_low-top/a/bottom-t_up: b/t_low-top left of a/bottom-t_up on m4, own, labelled left_of(b, a)
+  above(t_up, t_low)/a@t_up/b@t_low: a@t_up above b@t_low on m4, own, labelled above(t_up, t_low)
+  above(t_up, lower)/a@t_up/row.lower: a@t_up above row.lower, own, labelled above(t_up, lower)
+  above(upper, t_low)/row.upper/b@t_low: row.upper above b@t_low, own, labelled above(upper, t_low)
+correspondences:
+  half_turn(columns = {a: b}): half_turn about upper.XV.h, lower.XW.h
+    a@t_up ~ b@t_low
+withins:
+  left_end(upper), b, right_end(upper)/b/t_low-top: b/t_low-top within row.upper, by its points, labelled left_end(upper), b, right_end(upper)
+  left_end(lower), a, right_end(lower)/a/bottom-t_up: a/bottom-t_up within row.lower, by its points, labelled left_end(lower), a, right_end(lower)
+provenance:
+  b.top: cells_half_turn_unordered.stk:6:17: the end of `b` at the cell's top edge
+  a.bottom: cells_half_turn_unordered.stk:7:17: the end of `a` at the cell's bottom edge
+  upper.XV.h: cells_half_turn_unordered.stk:13:57: one of `upper`'s pins of "mid"
+  a@t_up: cells_half_turn_unordered.stk:13:57: the via of the wire of "mid" on `t_up` on the middle one of `upper`'s pins of "mid", which `a` rises from
+  lower.XW.h: cells_half_turn_unordered.stk:19:53: one of `lower`'s pins of "mid"
+  b@t_low: cells_half_turn_unordered.stk:19:53: the via of the wire of "mid" on `t_low` on the middle one of `lower`'s pins of "mid", which `b` rises from
+  b/t_low-top: cells_half_turn_unordered.stk:6:17: a piece of `b`
+  a/bottom-t_up: cells_half_turn_unordered.stk:7:17: a piece of `a`
+  left_of(b, a)/b/t_low-top/a/bottom-t_up: cells_half_turn_unordered.stk:7:17: the order of `b` left of `a`, as `columns` writes them and their metal on m4 overlaps in height
+  above(t_up, t_low)/a@t_up/b@t_low: cells_half_turn_unordered.stk:19:25: the order of `t_up` above `t_low`, as the frame's lines write them and both have wires on m4
+  above(t_up, lower)/a@t_up/row.lower: cells_half_turn_unordered.stk:13:30: the order of `t_up` above `lower`, the nearest band below its row `upper`
+  above(upper, t_low)/row.upper/b@t_low: cells_half_turn_unordered.stk:19:25: the order of `t_low` below `upper`, the nearest band above its row `lower`
+  half_turn(columns = {a: b}): cells_half_turn_unordered.stk:24:17: the correspondence of a half_turn
+  left_end(upper), b, right_end(upper)/b/t_low-top: cells_half_turn_unordered.stk:6:17: the hold of `b` within the width of `upper`, as `columns` writes it between the band's ends
+  left_end(lower), a, right_end(lower)/a/bottom-t_up: cells_half_turn_unordered.stk:7:17: the hold of `a` within the width of `lower`, as `columns` writes it between the band's ends
+  row.upper: cells_half_turn_unordered.stk:11:17: the bound of `upper`, as the rows place it
+  row.lower: cells_half_turn_unordered.stk:15:17: the bound of `lower`, as the rows place it
+
+== cells_half_turn_unordered_refused.stk
+doesn't resolve: cells_half_turn_unordered_refused.stk:7:17: `a` is unordered against `upper`, but under half_turn `b` isn't unordered against `lower`, the band's image: a column and its image are unordered against each other's bands' images, as the correspondence carries one's order to the other
+                a := column("mid", layer = "m4", unordered = [upper], to = "bottom"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_landing_split.stk
 refused: cells_landing_split.stk:12:83: `lift` lands on the wire of "vss" on `t_vss` among the sets in its brackets, between t_vss.vss/stages.X1.vss.via and t_vss.vss/stages.X2.vss.via, but no straight run of it holds both, as the lowering finds them: a cell's rail pin that it continues parts it between them, or its continuation of one ends between them, where the run goes on at its own width: bracket the column with sets that one run holds
@@ -1259,6 +1318,41 @@ provenance:
 refused: cells_turned_centre.stk:24:17: this mirror_x pairs points but has no centre, which two contacts that stand at each other's mirror places give, of sets that are each other's images, where the graph takes both: its points hold none, nor its frame's rows' halves
                 mirror_x(nets = {"inp": "inn"}, columns = {cl: cr}),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_unordered_filled.stk
+refused: cells_unordered_filled.stk:5:17: `c` is unordered against `wide`, a row of cells, on m3, which a cell of the row fills: nothing keeps a column off a child's reserved metal but its written side of the row, so write it, before the row's `left_end` or after its `right_end`, or stand the column on one of the row's pins on its own metal
+                c := column("vss", unordered = [wide], to = ["top", "bottom"]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_unordered_open.stk
+nodes:
+  boundary vss_left.bottom on m3 side BOTTOM
+  pin plugs.X3.vss source plugs.X3.vss native_area off
+  via t_vss.vss/plugs.X3.vss.via m1 to m4 at plugs.X3.vss
+  via vss_left@t_vss m3 to m4
+segments:
+  vss_left/bottom-t_vss on m3: vss_left.bottom up to vss_left@t_vss
+  t_vss.vss/vss_left-plugs.X3.vss on m4: vss_left@t_vss right to t_vss.vss/plugs.X3.vss.via
+accesses:
+exports:
+  vss at vss_left/bottom-t_vss, its whole straight run
+provenance:
+  vss_left.bottom: cells_unordered_open.stk:5:17: the end of `vss_left` at the cell's bottom edge
+  plugs.X3.vss: cells_unordered_open.stk:13:62: one of `plugs`'s pins of "vss"
+  t_vss.vss/plugs.X3.vss.via: cells_unordered_open.stk:13:62: the via of the wire of "vss" on `t_vss` on one of `plugs`'s pins of "vss"
+  vss_left@t_vss: cells_unordered_open.stk:13:52: the via where `vss_left` joins the wire of "vss" on `t_vss`
+  vss_left/bottom-t_vss: cells_unordered_open.stk:5:17: a piece of `vss_left`
+  t_vss.vss/vss_left-plugs.X3.vss: cells_unordered_open.stk:13:40: a piece of the wire of "vss" on `t_vss`
+
+== cells_unordered_over.stk
+refused: cells_unordered_over.stk:6:17: `c` is unordered against `wide`, a row of cells, on m3, which a cell of the row fills: nothing keeps a column off a child's reserved metal but its written side of the row, so write it, before the row's `left_end` or after its `right_end`, or stand the column on one of the row's pins on its own metal
+                c := column(
+                ^^^^^^^^^^^^
+
+== cells_unordered_short.stk
+refused: cells_unordered_short.stk:6:17: `up` stands on one of `strips`'s pins of "mid", strips.XV.h, on its own metal, m3, which a cell of `strips` fills, and goes on from it up to its top edge, where the pin doesn't reach: over a cell, a parent's metal on a layer that the cell fills stands on the cell's own metal alone, as `finish` checks, so stand it on a pin that reaches the row's edge where the column goes on, or land on the pin from a layer that the cells leave open
+                up := column(
+                ^^^^^^^^^^^^^
 
 == cells_vertical.stk
 nodes:
@@ -2088,6 +2182,25 @@ provenance:
 refused: ends_reversed.stk:6:17: `c` is written after `tail`'s left end and before `pair`'s left end, but the rows place `tail`'s left end at or right of `pair`'s left end, as their widths order them, so that no place lies between them
                 c := column("vss", to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== ends_reversed_unordered.stk
+nodes:
+  boundary c.top on m3 side TOP
+  boundary c.bottom on m3 side BOTTOM
+segments:
+  c/bottom-top on m3: c.bottom up to c.top
+accesses:
+withins:
+  left_end(tail), c, right_end(tail)/c/bottom-top: c/bottom-top within row.tail, by its points, labelled left_end(tail), c, right_end(tail)
+  left_end(ground), c, right_end(ground)/c/bottom-top: c/bottom-top within row.ground, by its points, labelled left_end(ground), c, right_end(ground)
+provenance:
+  c.top: ends_reversed_unordered.stk:6:17: the end of `c` at the cell's top edge
+  c.bottom: ends_reversed_unordered.stk:6:17: the end of `c` at the cell's bottom edge
+  c/bottom-top: ends_reversed_unordered.stk:6:17: a piece of `c`
+  left_end(tail), c, right_end(tail)/c/bottom-top: ends_reversed_unordered.stk:6:17: the hold of `c` within the width of `tail`, as `columns` writes it between the band's ends
+  left_end(ground), c, right_end(ground)/c/bottom-top: ends_reversed_unordered.stk:6:17: the hold of `c` within the width of `ground`, as `columns` writes it between the band's ends
+  row.tail: ends_reversed_unordered.stk:12:17: the bound of `tail`, as the rows place it
+  row.ground: ends_reversed_unordered.stk:13:17: the bound of `ground`, as the rows place it
 
 == frames_ordered.stk
 nodes:
@@ -7077,6 +7190,33 @@ refused: unfaced.stk:14:31: pair.tail.sd.4 of `pair`'s contacts of "tail" faces 
 refused: unfaced.stk:14:31: pair.tail.sd.6 of `pair`'s contacts of "tail" faces none of `tail`'s contacts of "tail" as the rows are placed, where a strap between rows joins each to the one that faces it
                 strap("tail", contacts(pair, "tail"), contacts(tail, "tail")),
                               ^^^^^^^^^^^^^^^^^^^^^^
+
+== unordered.stk
+nodes:
+  boundary inp_col.bottom on m3 side BOTTOM
+  pin pair.inp.gate.2 source pair.inp.gate.2 native_area auto
+  via t_inp.inp/pair.inp.gate.2.via m1 to m2
+  via inp_col@t_inp m2 to m3 on t_inp.inp/pair.inp.gate.2.via t_inp.inp/pair.inp.gate.2.via
+segments:
+  inp_col/bottom-t_inp on m3: inp_col.bottom up to inp_col@t_inp, 3200 nm wide
+  t_inp.inp/pair.inp.gate.2.escape on m1: pair.inp.gate.2 down to t_inp.inp/pair.inp.gate.2.via
+accesses:
+  t_inp.inp/pair.inp.gate.2 of pair.inp.gate.2 at t_inp.inp/pair.inp.gate.2.via down, envelope []
+orders:
+  above(pair, t_inp)/row.pair/t_inp.inp/pair.inp.gate.2.via: row.pair above t_inp.inp/pair.inp.gate.2.via, own, labelled above(pair, t_inp)
+  above(t_inp, tail)/t_inp.inp/pair.inp.gate.2.via/row.tail: t_inp.inp/pair.inp.gate.2.via above row.tail, own, labelled above(t_inp, tail)
+provenance:
+  inp_col.bottom: unordered.stk:6:17: the end of `inp_col` at the cell's bottom edge
+  pair.inp.gate.2: unordered.stk:11:45: one of `pair`'s gate straps of "inp"
+  t_inp.inp/pair.inp.gate.2.via: unordered.stk:11:45: the via of the wire of "inp" on `t_inp` over one of `pair`'s gate straps of "inp"
+  inp_col@t_inp: unordered.stk:11:64: the landing of `inp_col` on the wire of "inp" on `t_inp` among the sets in its brackets
+  inp_col/bottom-t_inp: unordered.stk:6:17: a piece of `inp_col`
+  t_inp.inp/pair.inp.gate.2.escape: unordered.stk:11:45: the escape from one of `pair`'s gate straps of "inp" to the wire of "inp" on `t_inp`
+  t_inp.inp/pair.inp.gate.2: unordered.stk:11:45: the access from the wire of "inp" on `t_inp` to one of `pair`'s gate straps of "inp"
+  above(pair, t_inp)/row.pair/t_inp.inp/pair.inp.gate.2.via: unordered.stk:11:17: the order of `t_inp` below `pair`, the nearest band above it in `rows`
+  above(t_inp, tail)/t_inp.inp/pair.inp.gate.2.via/row.tail: unordered.stk:11:17: the order of `t_inp` above `tail`, the nearest band below it in `rows`
+  row.pair: unordered.stk:10:17: the bound of `pair`, as the rows place it
+  row.tail: unordered.stk:12:17: the bound of `tail`, as the rows place it
 
 == via_cuts.stk
 nodes:

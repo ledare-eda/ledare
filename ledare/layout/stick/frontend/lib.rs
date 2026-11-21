@@ -64,6 +64,7 @@ mod document;
 mod edit;
 mod evaluate;
 mod facts;
+mod order;
 mod print;
 mod read;
 mod report;

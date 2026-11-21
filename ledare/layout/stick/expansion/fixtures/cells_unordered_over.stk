@@ -1,0 +1,22 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground, wide),
+                c := column(
+                    "tail",
+                    over = contact_set(pair, "tail"),
+                    unordered = [wide],
+                    to = "bottom",
+                ),
+                right_end(pair, ground, wide),
+            ],
+            rows = [
+                pair := row("M1 M2", sd = "down"),
+                t_tail := track(wire("tail", [contacts(pair, "tail"), c])),
+                ground := rail("vss"),
+                wide := cells("X5"),
+            ],
+        ),
+    ],
+)

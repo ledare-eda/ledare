@@ -428,6 +428,11 @@ fn column(column: &Column) -> P {
             .p("over", column.over.as_ref().map(contact_set))
             .formula("layer", &column.layer)
             .formula("width", &column.width)
+            .entries(
+                "unordered",
+                column.unordered.iter().map(name).collect(),
+                false,
+            )
             .formula("to", &column.to)
             .p("pin", self::pin(&column.pin))
             .entry(&column.entry),

@@ -1,0 +1,25 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                a := column("vdd", to = ["top", "bottom"]),
+                left_end(upper, lower),
+                l := column("vss", unordered = [upper], to = ["top", "bottom"]),
+                t_col := column("tail", to = ["top", "bottom"]),
+                right_end(upper, lower),
+            ],
+            rows = [
+                upper := row("M1 M2", sd = "down"),
+                t_a := track(wire("vdd", a, end())),
+                t_b := track(wire("tail", t_col, end())),
+                lower := row("M0", sd = "up"),
+            ],
+            symmetry = [
+                half_turn(nets = {"vdd": "tail"}, within = [t_a, t_b]),
+            ],
+        ),
+    ],
+    statements = [
+        clear(upper, lower),
+    ],
+)

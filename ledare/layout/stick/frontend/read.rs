@@ -1506,6 +1506,7 @@ impl<'t> Reader<'t> {
                 ("over", false),
                 ("layer", false),
                 ("width", false),
+                ("unordered", false),
                 ("to", false),
                 ("pin", false),
             ],
@@ -1519,6 +1520,10 @@ impl<'t> Reader<'t> {
         };
         let layer = self.optional(&args, "layer");
         let width = self.optional(&args, "width");
+        let unordered = match args.keyword("unordered") {
+            Some(bands) => self.unordered(bands)?,
+            None => Vec::new(),
+        };
         let to = self.optional(&args, "to");
         let pin = match args.keyword("pin") {
             Some(pin) => Some(self.pin(pin, "column")?),
@@ -1530,11 +1535,49 @@ impl<'t> Reader<'t> {
             over,
             layer,
             width,
+            unordered,
             to,
             pin,
             entry,
             range: args.range,
         })
+    }
+
+    /// A column's `unordered`: a literal list of bands' labels, at least
+    /// one, each once (stick_format.md, "Row ends").
+    fn unordered(&mut self, bands: &Py) -> Option<Vec<Ref<kinds::Band>>> {
+        let what = "`column`'s `unordered`";
+        let Py::List(list) = bands else {
+            return self.fail(
+                span(bands.range()),
+                format!("{what} is a list of bands' labels, `[a, b]`"),
+            );
+        };
+        if list.elts.is_empty() {
+            return self.fail(
+                span(list.range),
+                format!(
+                    "{what} names no band: leave it out, and `columns` orders the column against \
+                     every band whose height it reaches"
+                ),
+            );
+        }
+        let mut found: Vec<Ref<kinds::Band>> = Vec::new();
+        for elt in &list.elts {
+            let band = self.reference(elt, what)?;
+            if found.iter().any(|b| b.name == band.name) {
+                self.error(
+                    band.range,
+                    format!(
+                        "{what} names `{}` twice, where it names a band once",
+                        band.name
+                    ),
+                );
+                continue;
+            }
+            found.push(band);
+        }
+        Some(found)
     }
 
     /// `pin = ...`: two names, or a formula.

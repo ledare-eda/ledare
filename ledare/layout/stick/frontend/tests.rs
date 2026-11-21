@@ -482,6 +482,86 @@ fn the_variant_carries_the_pairs_that_the_written_order_binds() {
 }
 
 #[test]
+fn the_variant_binds_no_pair_of_a_column_and_a_band_that_it_is_unordered_against() {
+    // `a` and `b` both reach `top`, `mid` and `bottom` and stand within
+    // their ends; `a` is unordered against `mid`, so the variant binds `a`
+    // against `top` and `bottom` alone, and `b` against all three. The two
+    // columns' order against each other stays.
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, mid, bottom),
+                a := column(\"x\", unordered = [mid], to = [\"top\", \"bottom\"]),
+                b := column(\"y\", to = [\"top\", \"bottom\"]),
+                right_end(top, mid, bottom),
+            ],
+            rows = [
+                top := rail(\"vss\"),
+                mid := rail(\"vss\"),
+                bottom := rail(\"vss\"),
+            ],
+        ),
+    ],
+)
+";
+    let document = read(text, &schema()).unwrap();
+    let facts = Facts {
+        nets: ["x", "y", "vss"].map(String::from).into(),
+        devices: Default::default(),
+        ports: [(
+            "vss".to_string(),
+            Port {
+                role: Role::Ground,
+                edge: None,
+            },
+        )]
+        .into(),
+        groups: Vec::new(),
+        images: Default::default(),
+        pdk: PdkLayers {
+            layers: ["m1", "m2", "m3"].map(String::from).into(),
+            metals: ["m1", "m2", "m3"].map(String::from).to_vec(),
+            ..Default::default()
+        },
+    };
+    let pdk = Pdk::new("gf180mcuD");
+    let values = evaluate(&document, &unset(), pdk.clone()).unwrap();
+    let switches = switches(&document, &unset(), pdk);
+    let variant = resolve(&document, &switches, &values, &facts).unwrap();
+    let id = |label: &str| {
+        let at = variant
+            .things
+            .iter()
+            .position(|t| t.label.as_deref() == Some(label))
+            .unwrap_or_else(|| panic!("{label}"));
+        variant::Id(at as u32)
+    };
+    use variant::{Against, Bound};
+    let end = |column: &str, band: &str| Bound::End {
+        column: id(column),
+        band: id(band),
+        against: Against::Within,
+    };
+    assert_eq!(variant.column(id("a")).unordered, [id("mid")]);
+    assert_eq!(
+        variant.bound,
+        vec![
+            Bound::Columns {
+                left: id("a"),
+                right: id("b"),
+                layers: vec!["m3".to_string()],
+            },
+            end("a", "top"),
+            end("a", "bottom"),
+            end("b", "top"),
+            end("b", "mid"),
+            end("b", "bottom"),
+        ]
+    );
+}
+
+#[test]
 fn a_groups_facts_say_whether_it_asks_for_its_centroids_together() {
     use buffa::EnumValue;
     use circuit_rust_proto::ledare::{

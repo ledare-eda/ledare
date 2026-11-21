@@ -1,0 +1,26 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                a := column("bias", to = ["top", "bottom"]),
+                left_end(pair),
+                l := column("vss", unordered = [pair], to = ["top", "bottom"]),
+                right_end(pair),
+                t_col := column("tail", to = ["top", "bottom"]),
+            ],
+            rows = [
+                pair := row(
+                    "M1 | M2",
+                    below = [t := track(wire("bias", a, end()), wire("tail", t_col, end()))],
+                    sd = "up",
+                ),
+            ],
+            symmetry = [
+                mirror_x(nets = {"bias": "tail"}),
+            ],
+        ),
+    ],
+    statements = [
+        clear(pair),
+    ],
+)

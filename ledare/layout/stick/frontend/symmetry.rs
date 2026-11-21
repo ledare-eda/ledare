@@ -1281,6 +1281,65 @@ fn widths_alike(v: &Variant, facts: &Facts, s: &Symmetry, a: Id, b: Id) -> Optio
     })
 }
 
+/// Of two columns that `s`, a `mirror_x` or a `half_turn`, makes each
+/// other's images, or a column that is its own, whose lines' images are
+/// `lines`, a diagnostic where one is
+/// unordered against a band of the statement's lines whose image the other
+/// isn't unordered against (stick_format.md, "Symmetry"): the
+/// correspondence carries the bound one's order against the band's image
+/// to its image, so the text would say less than the lowering holds. Under
+/// a statement that turns about the frame's axis alone, `mirror_x`, each
+/// band is its own image, a row of cells that spans the axis too; under a
+/// `half_turn` the bands pair off in reverse order, a row of cells with its
+/// image row of cells, or with itself where it is the middle one. A band
+/// outside the statement's lines has no image, and isn't compared. A
+/// `mirror_y` isn't asked: its correspondence holds a column's points and
+/// its image's at one x, and leaves the bands' widths apart, so a column may
+/// stand within a wide band and beside its narrow image, ordered against
+/// one and unordered against the other.
+fn unordered_alike(
+    v: &Variant,
+    s: &Symmetry,
+    lines: &BTreeMap<Line, Option<Line>>,
+    a: Id,
+    b: Id,
+) -> Option<Diagnostic> {
+    for (x, y) in [(a, b), (b, a)] {
+        let theirs = &v.column(y).unordered;
+        for &band in &v.column(x).unordered {
+            let Some(Some(Line::Line(image))) = lines.get(&Line::Line(band)) else {
+                continue;
+            };
+            if theirs.contains(image) {
+                continue;
+            }
+            let target = if *image == band {
+                v.name(band)
+            } else {
+                format!("{}, the band's image", v.name(*image))
+            };
+            let image_of = if x == y {
+                "it, its own image".to_string()
+            } else {
+                v.name(y)
+            };
+            return Some(Diagnostic::new(
+                v.thing(x).range,
+                format!(
+                    "{} is unordered against {}, but under {} {image_of} isn't unordered \
+                     against {target}: a column and its image are unordered against each \
+                     other's bands' images, as the correspondence carries one's order to the \
+                     other",
+                    v.name(x),
+                    v.name(band),
+                    s.kind.word()
+                ),
+            ));
+        }
+    }
+    None
+}
+
 fn check_points(ix: &Index, facts: &Facts) -> Checked {
     let v = ix.variant;
     let p = points(ix, facts);
@@ -1296,6 +1355,9 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
         let mut frame_judged = Vec::new();
         for s in &v.frame(frame).symmetry {
             let images = line_images(ix, f, s);
+            // The pairs of columns whose `unordered` have been compared
+            // under this statement, the lesser first.
+            let mut unordered_compared: BTreeSet<(Id, Id)> = BTreeSet::new();
             // Each two points that are images once, the first the lesser,
             // and each point that is its own image with itself: an image
             // is found from either side, and a pin piece's end has as image
@@ -1328,6 +1390,12 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
                         && widths_compared.insert((*a.min(b), *a.max(b)))
                     {
                         diagnostics.extend(widths_alike(v, facts, s, *a, *b));
+                    }
+                    if let (Place::Column(a), Place::Column(b)) = (&key.1, &image_key.1)
+                        && s.kind.swaps_x()
+                        && unordered_compared.insert((*a.min(b), *a.max(b)))
+                    {
+                        diagnostics.extend(unordered_alike(v, s, &images, *a, *b));
                     }
                     if let (Some(mine), Some(theirs)) = (point.cuts, other.cuts)
                         && mine.is_some()

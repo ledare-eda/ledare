@@ -27,7 +27,10 @@
 //!   ends"; decisions/routing.md, "A column
 //!   written within a band's ends is held there by the IR's own relation,
 //!   ..."). Nor has a column that the band's rail is taken on to beyond its
-//!   end, against that band, as the rail's own metal joins it there.
+//!   end, against that band, as the rail's own metal joins it there. A
+//!   column unordered against a band takes neither an order nor a within
+//!   against it, as the `Variant` binds no such pair (stick_format.md, "Row
+//!   ends").
 //! - **A track** against the nearest band above it and below it, whose
 //!   order the rows' placement keeps, so that these imply the others: a
 //!   track in `rows` against its neighbours there, and a track of a row's
@@ -99,7 +102,8 @@
 //! The expansion refuses, besides, a column written between two bands' ends
 //! that the rows place the other way: `left_end(a), c, left_end(b)` where
 //! `b`'s left end stands at or left of `a`'s, as their widths order them
-//! (proposals/done/stick.md, "Open questions").
+//! (proposals/done/stick.md, "Open questions"). It reads the bound pairs,
+//! so the ends of a band that the column is unordered against take no part.
 
 use std::collections::{BTreeMap, BTreeSet};
 

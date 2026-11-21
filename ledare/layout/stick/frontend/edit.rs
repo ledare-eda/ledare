@@ -27,6 +27,7 @@ use crate::checks::Index;
 use crate::document::kinds::Kind;
 use crate::document::*;
 use crate::evaluate::{evaluate, switches};
+use crate::order;
 use crate::print::print;
 use crate::read::{self, read, read_shape};
 use crate::report::VariantFacts;
@@ -807,8 +808,8 @@ fn judge_merge(
             if wa == wb {
                 continue;
             }
-            if let (Some((a0, _)), Some((_, b1))) = (ix.run(a), ix.run(b))
-                && b1 < a0
+            if let (Some(ea), Some(eb)) = (ix.extent(a), ix.extent(b))
+                && order::wholly_left_of(&ix.order, &eb, &ea)
             {
                 let track = |w: Which| match w {
                     Which::Upper => upper,

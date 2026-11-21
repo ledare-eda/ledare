@@ -568,6 +568,11 @@ pub struct Column {
     pub layer: String,
     /// Its width in nm; the layer's least where `None`.
     pub width: Option<i64>,
+    /// The bands of its frame, each of which exists, that `columns` orders
+    /// it on neither side of, in the order written (stick_format.md, "Row
+    /// ends"): [`Variant::bound`] holds no pair of the column and one of
+    /// them.
+    pub unordered: Vec<Id>,
     /// The edges that it runs on to.
     pub to: Vec<Edge>,
     /// The piece of it that is a pin.
@@ -840,7 +845,8 @@ pub struct Statement {
 
 /// A pair that the written order binds (stick_format.md, "What the order
 /// binds"): left to right, two columns whose metal overlaps in height and a
-/// column against the ends of a band whose height it reaches; top to
+/// column against the ends of a band whose height it reaches, but one that
+/// its `unordered` names ([`Column::unordered`]); top to
 /// bottom, two tracks of a frame, a row's own among them, on each layer
 /// where both have wires. A track against the bands is the order of the
 /// frame's lines itself, which no pair here repeats.

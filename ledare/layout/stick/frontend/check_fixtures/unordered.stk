@@ -1,0 +1,55 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, tail, bottom),
+                inp_col := column("inp", unordered = [tail, bottom], to = "bottom"),
+                inn_col := column("inn", unordered = [tail, bottom], to = "bottom"),
+                right_end(pair, tail, bottom),
+            ],
+            rows = [
+                pair := row("M1 | M2", sd = "down"),
+                t := track(
+                    wire("inp", [gate(left(pair), "inp"), inp_col]),
+                    wire("inn", [gate(right(pair), "inn"), inn_col]),
+                ),
+                tail := row("M0", sd = "up"),
+                bottom := rail("vss"),
+            ],
+            symmetry = [
+                mirror_x(nets = {"inp": "inn", "outn": "outp"}, columns = {inp_col: inn_col}),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(load),
+                right_end(load),
+                w := column("vdd", unordered = [load], to = ["top", "bottom"]),
+            ],
+            rows = [
+                load := row(
+                    "M3 M4",
+                    above = [t_vdd := track(wire("vdd", w, contacts(load, "vdd")))],
+                    sd = "up",
+                ),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(upper, lower),
+                m := column("vdd", unordered = [upper], to = ["top", "bottom"]),
+                right_end(upper, lower),
+            ],
+            rows = [
+                upper := rail("vss"),
+                lower := rail("vss"),
+            ],
+            symmetry = [
+                mirror_y(),
+            ],
+        ),
+    ],
+    statements = [
+        clear(pair),
+    ],
+)

@@ -19,7 +19,7 @@ layout(
                 ),
                 tail_left := column("tail", layer = layer, when = four),
                 tail_mid := column("tail", pin = [t_tail, bottom], why = "the tail's pin"),
-                inn := column("inn", to = "bottom", pin = "bottom"),
+                inn := column("inn", unordered = [tail], to = "bottom", pin = "bottom"),
                 right_end(top, pair, tail, bottom),
                 vss_right := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
             ],

@@ -1,0 +1,19 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                vss_left := column("vss", unordered = [plugs], to = "bottom", pin = True),
+                left_end(plugs),
+                right_end(plugs),
+            ],
+            rows = [
+                plugs := cells(
+                    "X3",
+                    above = [
+                        t_vss := track(wire("vss", vss_left, contacts(plugs, "vss"), layer = "m4")),
+                    ],
+                ),
+            ],
+        ),
+    ],
+)
