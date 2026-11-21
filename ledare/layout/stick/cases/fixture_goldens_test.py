@@ -28,6 +28,12 @@ class FixtureGoldensTest(unittest.TestCase):
             [(name, PDKS) for name in ("switch", "stepped")],
         )
 
+    def test_the_resistors_are_their_pictures_cases(self) -> None:
+        self.assertEqual(
+            [(f.name, f.pdks) for f in fixtures("resistors")],
+            [(name, PDKS) for name in ("pair", "chain", "between")],
+        )
+
     def test_every_family_has_distinct_entries_on_its_cases_pdks(self) -> None:
         for family in FAMILIES:
             with self.subTest(family=family):

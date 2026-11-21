@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import subprocess
 import tempfile
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
@@ -41,7 +42,7 @@ from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.statements_messages import statement_of_message
 from ledare.layout.statements_pb2 import Statements
 from ledare.layout.stick import diagram
-from ledare.layout.stick.cases import dummies, dummy_switches
+from ledare.layout.stick.cases import dummies, dummy_switches, resistors
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.taps.tap_distance_testing import fixture_pdk
@@ -50,7 +51,7 @@ from ledare.schematic.schematic import Block, Generator
 
 # The families that have cases on Stick so far, in the pictures' order;
 # each MR of step 7d adds one.
-FAMILIES = ("dummies", "dummy_switches")
+FAMILIES = ("dummies", "dummy_switches", "resistors")
 PDKS = ("gf180mcuD", "sky130A")
 
 # The package, which the cases' labels name.
@@ -60,11 +61,14 @@ PACKAGE = "//ledare/layout/stick/cases"
 @dataclass
 class _Files:
     """What a test's arguments give: each diagram by its file's name, the
-    descriptor set of cases.proto, and Stick's programs."""
+    descriptor set of cases.proto, and Stick's programs, the drawing
+    steps' and the front end's check of a diagram's variants
+    (`stick_check`)."""
 
     diagrams: dict[str, Path] = field(default_factory=dict)
     descriptors: Path | None = None
     programs: diagram.Programs | None = None
+    check: Path | None = None
 
 
 _FILES = _Files()
@@ -75,6 +79,7 @@ ARGUMENTS = (
     "--descriptors",
     "--stick-declarations",
     "--stick-expand",
+    "--stick-check",
     "--pdk-descriptors",
 )
 
@@ -105,7 +110,13 @@ def configured(argv: Sequence[str]) -> list[str]:
         _runfile(args.stick_expand),
         _runfile(args.pdk_descriptors),
     )
+    _FILES.check = _runfile(args.stick_check)
     return rest
+
+
+# What `stick_check` prints before the points that the symmetry statements
+# give no image, which a line of the variants that pass follows.
+_UNPAIRED = "The points that no symmetry statement gives an image:\n"
 
 
 @dataclass(frozen=True)
@@ -213,6 +224,43 @@ class Fixture:
             expanded = expansion_pb2.Expanded.FromString(output.read_bytes())
         return dataclasses.replace(found, expanded=expanded)
 
+    def unpaired(self, pdk_name: str) -> str:
+        """The points that the case's symmetry statements give no image on
+        ``pdk_name``, as `stick_check` lists them, each at its place in
+        the diagram, which it lists and doesn't refuse
+        (stick_format.md, "The symmetry statements and their listed
+        points"): empty where there are none, as a picture's
+        `Expansion.asymmetric` is. A RuntimeError where the check fails."""
+        pdk = self.pdk(pdk_name)
+        programs, check = _FILES.programs, _FILES.check
+        assert programs is not None and check is not None, (
+            "fixture_goldens.configured first"
+        )
+        stick = self.stick()
+        block = self.schematic(self.parameters, pdk)
+        with tempfile.TemporaryDirectory() as directory:
+            variant = diagram.variant_files(
+                block, pdk, self.parameters, Path(directory), self.schematic.name
+            )
+            ran = subprocess.run(
+                [
+                    str(check),
+                    f"--diagram={stick.path}",
+                    f"--descriptors={stick.descriptors}",
+                    f"--message={variant.message}",
+                    f"--pdks={','.join(stick.pdks)}",
+                    f"--pdk-descriptors={programs.pdk_descriptors}",
+                    variant.flag,
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        if ran.returncode:
+            raise RuntimeError(f"stick_check on {stick.name}: {ran.stdout}{ran.stderr}")
+        _, listed, rest = ran.stdout.partition(_UNPAIRED)
+        return rest.rsplit("\n", 2)[0] if listed else ""
+
     def _placed(self, layout: Layout, steps: Steps) -> NativeRows:
         """``steps``' rows placed on ``layout``, as the drawing step places
         them (`diagram.place`)."""
@@ -293,6 +341,13 @@ def fixtures(family: str) -> Iterator[Fixture]:
             dummy_switches.dummy_switch,
             CaseParameters(stepped=True),
         )
+    elif family == "resistors":
+        for name, schematic in (
+            ("pair", resistors.resistor_pair),
+            ("chain", resistors.resistor_chain),
+            ("between", resistors.resistors_between),
+        ):
+            yield Fixture(name, f"resistors_{name}.stk", schematic, CaseParameters())
     else:
         raise ValueError(f"unknown stick case family: {family}")
 
