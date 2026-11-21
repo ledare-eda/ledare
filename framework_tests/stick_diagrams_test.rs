@@ -196,8 +196,9 @@ fn check(inputs: &Inputs, arg: &str) -> (String, bool) {
     // The unpaired points, merged across the variants, against the golden
     // file.
     let actual: String = std::iter::once(format!(
-        "# The points that {name}'s symmetry statements leave without an image, in the \
-         variants that pass, as stick_diagrams_test writes them.\n"
+        "# What {name}'s symmetry statements list, the points that none gives an image, \
+         the free ends that none places and the statements that pair none, in the variants \
+         that pass, as stick_diagrams_test writes them.\n"
     ))
     .chain(
         Diagnostic::merge(unpaired)

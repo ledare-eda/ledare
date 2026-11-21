@@ -13,7 +13,34 @@ from ledare.layout.stick.cases.fixture_goldens import (
     Fixture,
     entries,
     fixtures,
+    listed_points,
 )
+
+# What `stick_check` prints of a diagram that passes and lists a point
+# without an image, a free end that no statement places and a statement
+# that pairs none.
+_HEADING = (
+    "What the symmetry statements list: the points that none gives an image, "
+    "the free ends that none places, and the statements that pair none:\n"
+)
+_NO_IMAGE = (
+    'case.stk:14:17: `pair`\'s contacts of "outn" in its left half has no image '
+    "under the symmetry statement at line 22 that compares it (in fixture on "
+    'gf180mcuD)\n                pair := row("M1 | M2", sd = "up"),\n'
+    "                ^^^^^^^^^\n"
+)
+_UNPLACED = (
+    'case.stk:12:52: the free end of a wire on "inp" on `t_in` is placed by no '
+    "symmetry statement: the statement at line 22 pairs it with free ends alone "
+    "(in fixture on gf180mcuD)\n                t_in := track(...),\n"
+    "                                                   ^^^^^\n"
+)
+_PAIRS_NONE = (
+    "case.stk:23:17: this half_turn pairs none of the 4 points that it compares, "
+    "so it holds nothing (in fixture on gf180mcuD)\n                half_turn(...),\n"
+    "                ^^^^^^^^^\n"
+)
+_PASSED = "case.stk: 1 of 1 variants pass\n"
 
 
 class FixtureGoldensTest(unittest.TestCase):
@@ -114,6 +141,27 @@ class FixtureGoldensTest(unittest.TestCase):
     def test_a_typo_in_the_family_is_refused(self) -> None:
         with self.assertRaisesRegex(ValueError, "unknown stick case family"):
             list(fixtures("dummy"))
+
+
+class ListedPointsTest(unittest.TestCase):
+    def test_a_missing_image_stays_beside_the_listed_entries(self) -> None:
+        # The unplaced free end, which has an image, is left out; the point
+        # without one, and the statement that pairs none, stay.
+        printed = _HEADING + _UNPLACED + _NO_IMAGE + _PAIRS_NONE + _PASSED
+        # As the listing reads, without the newline before the line of the
+        # variants that pass.
+        self.assertEqual(listed_points(printed), (_NO_IMAGE + _PAIRS_NONE)[:-1])
+
+    def test_nothing_listed_is_empty(self) -> None:
+        self.assertEqual(listed_points(_PASSED), "")
+        self.assertEqual(listed_points(_HEADING + _UNPLACED + _PASSED), "")
+
+    def test_entries_under_another_heading_are_refused(self) -> None:
+        # A heading that this doesn't read, as where stick_check's changes,
+        # never reads a missing image as none.
+        printed = "The points that no statement gives an image:\n" + _NO_IMAGE + _PASSED
+        with self.assertRaisesRegex(RuntimeError, "under no listing that this reads"):
+            listed_points(printed)
 
 
 if __name__ == "__main__":

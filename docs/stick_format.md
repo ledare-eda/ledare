@@ -1799,7 +1799,15 @@ itself.
 `end()` as a wire's first or last join means the wire stops there, short of
 anything. A free end has no place of its own: a symmetry statement must give it
 an image, and a free end that has none is refused. It stands on its track
-between the wire's other joins and the next wire of the track.
+between the wire's other joins and the next wire of the track. A statement
+places it where its image is a join with a column that the statement doesn't
+pair: the free end stands at that column's mirror place. An `end()` whose images
+are only other `end()`s, under every statement that pairs it, is placed by none,
+whichever way the two point: each gives the other no place, so it stands as near
+its wire's last join as the rules allow, a stub, and it is listed (see
+[The symmetry statements and their listed points](#the-symmetry-statements-and-their-listed-points)).
+One statement that places it is enough, as a crossing's `mirror_x` of the free
+end's track alone places what the frame's `mirror_x` pairs end to end.
 
 ### Symmetry
 
@@ -1948,7 +1956,10 @@ along the line:
      where it isn't, the lowering can't hold the pair.
 
   Two `end()` that are each other's image stand where the lowering puts them, at
-  mirror places.
+  mirror places, and give each other no place: neither is placed, so each stands
+  as near its wire's last join as the rules allow, whichever way the two point,
+  and, unless another statement places it, each is listed (see
+  [Free ends](#free-ends)).
 
 - `about` on a `half_turn` that turns about a point not on the middle of the
   rows names two sets of contacts, or parts of them; the centre is midway
@@ -2410,16 +2421,30 @@ today, as below.
 
 `resolve` pairs each point that a statement gives an image with that image,
 which the lowering holds at its mirror place, refuses a free end without one,
-and lists the points that no statement gives one, by their places in the text
-and the statement, in the `Variant`, as `Expansion.asymmetric` lists a picture's
-today. `stick_check` prints the list, the routing view shows it
+and lists, in the `Variant`, as `Expansion.asymmetric` lists a picture's today:
+
+- the points that no statement gives an image, by their places in the text and
+  the statements that compare them;
+- the free ends that the statements pair only with free ends, which places
+  neither (see [Free ends](#free-ends)), by their places and the statements that
+  pair them;
+- the statements that compare points but pair none, so that they hold nothing,
+  by their places, with why: none of their points has an image, as where a
+  `half_turn` over a lone track below a row, whose joins all reach up to the row
+  and whose column runs down from it, would need images reaching down and up. A
+  statement that compares no point, as a variant's `when` may leave it, isn't
+  listed.
+
+`stick_check` prints the list, the routing view shows it
 ([proposals/routing_view.md](proposals/routing_view.md)), and a block's test in
 `framework_tests` pins it, as `<block>_picture_test` pins a picture's, so that a
 new asymmetry is a test's failure. A listed point isn't refused, as a point
-without an image is the construction's, not an intent's shortfall. A row of
-cells' pin that a statement gives no image as the rows place it, which the front
-end can't see, is listed so by the expansion, by the pin and the statement, at
-the join or `pass_through` that takes it (`Expanded.unpaired`).
+without an image is the construction's, not an intent's shortfall; nor is a
+listed free end, nor, yet, a listed statement (decisions/routing.md, "Everything
+in a stick diagram is written out, ..."). A row of cells' pin that a statement
+gives no image as the rows place it, which the front end can't see, is listed so
+by the expansion, by the pin and the statement, at the join or `pass_through`
+that takes it (`Expanded.unpaired`).
 
 The two lists are seen in different places, as the front end places no rows:
 

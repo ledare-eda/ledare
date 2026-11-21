@@ -1,1 +1,1 @@
-# The points that inverter.stk's symmetry statements leave without an image, in the variants that pass, as stick_diagrams_test writes them.
+# What inverter.stk's symmetry statements list, the points that none gives an image, the free ends that none places and the statements that pair none, in the variants that pass, as stick_diagrams_test writes them.

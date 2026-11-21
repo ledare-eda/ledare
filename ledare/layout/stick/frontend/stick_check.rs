@@ -198,7 +198,9 @@ fn run() -> Result<bool, String> {
         print!("{}", diagnostic.render(name, &text));
     }
     if !report.unpaired.is_empty() {
-        println!("The points that no symmetry statement gives an image:");
+        println!(
+            "What the symmetry statements list: the points that none gives an image, the free ends that none places, and the statements that pair none:"
+        );
         for point in &report.unpaired {
             print!("{}", point.render(name, &text));
         }

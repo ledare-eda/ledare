@@ -1,0 +1,26 @@
+"""
+    own_image_set.stk's pair and tail track under a `half_turn` over the tail track alone:
+    tail_col's join reaches down to the cell's edge and the contacts' joins up to the row, and a
+    half turn turns up into down, so no point has an image, and the statement, which holds nothing,
+    is listed; `mirror_x`, own_image_set.stk's, keeps up and down and holds tail_col on the axis.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                tail_col := column("tail", to = "bottom"),
+                right_end(pair, ground),
+            ],
+            rows = [
+                pair := row("M1 | M2", sd = "down"),
+                t_tail := track(wire("tail", [contacts(pair, "tail"), tail_col])),
+                ground := rail("vss"),
+            ],
+            symmetry = [
+                half_turn(columns = {tail_col: tail_col}, within = [t_tail, t_tail]),
+            ],
+        ),
+    ],
+)

@@ -1,4 +1,4 @@
-# The points that ota_low_offset.stk's symmetry statements leave without an image, in the variants that pass, as stick_diagrams_test writes them.
+# What ota_low_offset.stk's symmetry statements list, the points that none gives an image, the free ends that none places and the statements that pair none, in the variants that pass, as stick_diagrams_test writes them.
 ota_low_offset.stk:41:47: "out" at `load1`'s contacts of "out" on `out_top` has no image under the symmetry statements at lines 140, 144 that compare it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
                 out_top := track(wire("out", [contacts(load1, "out"), out_top_end := via(O)])),
                                               ^^^^^^^^^^^^^^^^^^^^^^
@@ -32,6 +32,18 @@ ota_low_offset.stk:46:71: "out" at `O` on `out_low` has no image under the symme
 ota_low_offset.stk:47:43: "x" at `load2`'s contacts of "x" on `x_low` has no image under the symmetry statements at lines 140, 145 that compare it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
                 x_low := track(wire("x", [contacts(load2, "x"), X])),
                                           ^^^^^^^^^^^^^^^^^^^^
+ota_low_offset.stk:60:44: the free end of a wire on "inn" on `i3` is placed by no symmetry statement: the statement at line 146 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
+                i3 := track(wire("inn", G, end()), wire("inp", inp_step, P)),
+                                           ^^^^^
+ota_low_offset.stk:61:67: the free end of a wire on "inn" on `i2` is placed by no symmetry statement: the statement at line 146 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
+                i2 := track(wire("inp", E, inp_step), wire("inn", end(), U)),
+                                                                  ^^^^^
+ota_low_offset.stk:62:44: the free end of a wire on "inp" on `i1` is placed by no symmetry statement: the statement at line 146 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
+                i1 := track(wire("inp", E, end()), wire("inn", inn_step, U)),
+                                           ^^^^^
+ota_low_offset.stk:63:67: the free end of a wire on "inp" on `i0` is placed by no symmetry statement: the statement at line 146 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
+                i0 := track(wire("inn", G, inn_step), wire("inp", end(), P)),
+                                                                  ^^^^^
 ota_low_offset.stk:72:43: "x" at `pair1`'s contacts of "x" on `x1` has no image under the symmetry statements at lines 140, 151 that compare it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
                     wire("x", [x1_ends := contacts(pair1, "x"), via(X, cuts = pair1_cuts)]),
                                           ^^^^^^^^^^^^^^^^^^^^
@@ -53,3 +65,15 @@ ota_low_offset.stk:101:40: "x" at `pair2`'s contacts of "x" on `x2` has no image
 ota_low_offset.stk:101:62: "x" at `X` on `x2` has no image under the symmetry statements at lines 140, 152 that compare it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
                 x2 := track(wire("x", [contacts(pair2, "x"), x2_end := via(X)])),
                                                              ^^^^^^^^^^^^^^^^
+ota_low_offset.stk:109:33: the free end of a wire on "ibias" on `t_ibias` is placed by no symmetry statement: the statement at line 140 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
+                                end(),
+                                ^^^^^
+ota_low_offset.stk:111:33: the free end of a wire on "ibias" on `t_ibias` is placed by no symmetry statement: the statement at line 140 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
+                                end(),
+                                ^^^^^
+ota_low_offset.stk:144:17: this half_turn pairs none of the 4 points that it compares, so it holds nothing: none has an image, a point of the partner net at its mirror place, on the same layers, with metal leaving it in the mirrored directions (a half_turn turns up into down: metal that leaves a point downward leaves its image upward) (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
+                half_turn(nets = {"x": "out"}, columns = {X: O}, within = [out_top, x_top]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ota_low_offset.stk:152:17: this half_turn pairs none of the 4 points that it compares, so it holds nothing: none has an image, a point of the partner net at its mirror place, on the same layers, with metal leaving it in the mirrored directions (a half_turn turns up into down: metal that leaves a point downward leaves its image upward) (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
+                half_turn(nets = {"x": "out"}, columns = {X: O}, within = [out2, x2]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

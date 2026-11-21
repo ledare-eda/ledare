@@ -86,22 +86,22 @@ cells_meet_gap_refused.stk:18:9: this `meet`'s rows, `comparator` and `arrays`, 
 
 == cells_passes.stk
 passes on: gf180mcuD, sky130A
-unpaired: cells_passes.stk:6:17: `a_col`'s end at the bottom edge has no image under the symmetry statement at line 56 that compares it (in gf180mcuD, sky130A)
+listed: cells_passes.stk:6:17: `a_col`'s end at the bottom edge has no image under the symmetry statement at line 56 that compares it (in gf180mcuD, sky130A)
                 a_col := column("a", to = "bottom", pin = "bottom"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-unpaired: cells_passes.stk:9:17: `y_col`'s end at the bottom edge has no image under the symmetry statement at line 56 that compares it (in gf180mcuD, sky130A)
+listed: cells_passes.stk:9:17: `y_col`'s end at the bottom edge has no image under the symmetry statement at line 56 that compares it (in gf180mcuD, sky130A)
                 y_col := column("y", to = "bottom", pin = "bottom"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-unpaired: cells_passes.stk:29:39: "a" at `a_col` on `t_a` has no image under the symmetry statement at line 56 that compares it (in gf180mcuD, sky130A)
+listed: cells_passes.stk:29:39: "a" at `a_col` on `t_a` has no image under the symmetry statement at line 56 that compares it (in gf180mcuD, sky130A)
                             wire("a", a_col, contacts(stages, "a"), layer = "m4"),
                                       ^^^^^
-unpaired: cells_passes.stk:29:46: "a" at `stages`'s contacts of "a" on `t_a` has no image under the symmetry statement at line 56 that compares it (in gf180mcuD, sky130A)
+listed: cells_passes.stk:29:46: "a" at `stages`'s contacts of "a" on `t_a` has no image under the symmetry statement at line 56 that compares it (in gf180mcuD, sky130A)
                             wire("a", a_col, contacts(stages, "a"), layer = "m4"),
                                              ^^^^^^^^^^^^^^^^^^^^^
-unpaired: cells_passes.stk:30:39: "y" at `stages`'s contacts of "y" on `t_a` has no image under the symmetry statement at line 56 that compares it (in gf180mcuD, sky130A)
+listed: cells_passes.stk:30:39: "y" at `stages`'s contacts of "y" on `t_a` has no image under the symmetry statement at line 56 that compares it (in gf180mcuD, sky130A)
                             wire("y", contacts(stages, "y"), y_col, layer = "m4"),
                                       ^^^^^^^^^^^^^^^^^^^^^
-unpaired: cells_passes.stk:30:62: "y" at `y_col` on `t_a` has no image under the symmetry statement at line 56 that compares it (in gf180mcuD, sky130A)
+listed: cells_passes.stk:30:62: "y" at `y_col` on `t_a` has no image under the symmetry statement at line 56 that compares it (in gf180mcuD, sky130A)
                             wire("y", contacts(stages, "y"), y_col, layer = "m4"),
                                                              ^^^^^
 
@@ -260,40 +260,40 @@ clear_free_end_off_axis.stk:15:41: this wire on "bias" has its joins proven clea
 
 == clear_free_end_proven.stk
 passes on: gf180mcuD, sky130A
-unpaired: clear_free_end_proven.stk:5:17: `a`'s end at the bottom edge has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
+listed: clear_free_end_proven.stk:5:17: `a`'s end at the bottom edge has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
                 a := column("bias", to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-unpaired: clear_free_end_proven.stk:5:17: `a`'s end at the top edge has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
+listed: clear_free_end_proven.stk:5:17: `a`'s end at the top edge has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
                 a := column("bias", to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-unpaired: clear_free_end_proven.stk:7:17: `l`'s end at the bottom edge has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
+listed: clear_free_end_proven.stk:7:17: `l`'s end at the bottom edge has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
                 l := column("vss", unordered = [pair], to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-unpaired: clear_free_end_proven.stk:7:17: `l`'s end at the top edge has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
+listed: clear_free_end_proven.stk:7:17: `l`'s end at the top edge has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
                 l := column("vss", unordered = [pair], to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-unpaired: clear_free_end_proven.stk:9:17: `t_col`'s end at the bottom edge has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
+listed: clear_free_end_proven.stk:9:17: `t_col`'s end at the bottom edge has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
                 t_col := column("tail", to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-unpaired: clear_free_end_proven.stk:9:17: `t_col`'s end at the top edge has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
+listed: clear_free_end_proven.stk:9:17: `t_col`'s end at the top edge has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
                 t_col := column("tail", to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-unpaired: clear_free_end_proven.stk:12:17: `pair`'s contacts of "outn" in its left half has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
+listed: clear_free_end_proven.stk:12:17: `pair`'s contacts of "outn" in its left half has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
                 pair := row(
                 ^^^^^^^^^^^^
-unpaired: clear_free_end_proven.stk:12:17: `pair`'s contacts of "outp" in its right half has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
+listed: clear_free_end_proven.stk:12:17: `pair`'s contacts of "outp" in its right half has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
                 pair := row(
                 ^^^^^^^^^^^^
-unpaired: clear_free_end_proven.stk:12:17: `pair`'s contacts of "tail" in its left half has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
+listed: clear_free_end_proven.stk:12:17: `pair`'s contacts of "tail" in its left half has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
                 pair := row(
                 ^^^^^^^^^^^^
-unpaired: clear_free_end_proven.stk:12:17: `pair`'s contacts of "tail" in its right half has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
+listed: clear_free_end_proven.stk:12:17: `pair`'s contacts of "tail" in its right half has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
                 pair := row(
                 ^^^^^^^^^^^^
-unpaired: clear_free_end_proven.stk:12:17: `pair`'s gate straps of "inn" in its right half has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
+listed: clear_free_end_proven.stk:12:17: `pair`'s gate straps of "inn" in its right half has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
                 pair := row(
                 ^^^^^^^^^^^^
-unpaired: clear_free_end_proven.stk:12:17: `pair`'s gate straps of "inp" in its left half has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
+listed: clear_free_end_proven.stk:12:17: `pair`'s gate straps of "inp" in its left half has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
                 pair := row(
                 ^^^^^^^^^^^^
 
@@ -311,46 +311,46 @@ clear_free_end_to_free_end.stk:14:41: this wire on "bias" has its joins proven c
 
 == clear_free_end_two_images.stk
 passes on: gf180mcuD, sky130A
-unpaired: clear_free_end_two_images.stk:5:17: `a`'s end at the bottom edge has no image under the symmetry statements at lines 21, 22 that compare it (in gf180mcuD, sky130A)
+listed: clear_free_end_two_images.stk:5:17: `a`'s end at the bottom edge has no image under the symmetry statements at lines 21, 22 that compare it (in gf180mcuD, sky130A)
                 a := column("bias", to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-unpaired: clear_free_end_two_images.stk:5:17: `a`'s end at the top edge has no image under the symmetry statements at lines 21, 22 that compare it (in gf180mcuD, sky130A)
+listed: clear_free_end_two_images.stk:5:17: `a`'s end at the top edge has no image under the symmetry statements at lines 21, 22 that compare it (in gf180mcuD, sky130A)
                 a := column("bias", to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-unpaired: clear_free_end_two_images.stk:7:17: `l`'s end at the bottom edge has no image under the symmetry statements at lines 21, 22 that compare it (in gf180mcuD, sky130A)
+listed: clear_free_end_two_images.stk:7:17: `l`'s end at the bottom edge has no image under the symmetry statements at lines 21, 22 that compare it (in gf180mcuD, sky130A)
                 l := column("vss", unordered = [pair], to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-unpaired: clear_free_end_two_images.stk:7:17: `l`'s end at the top edge has no image under the symmetry statements at lines 21, 22 that compare it (in gf180mcuD, sky130A)
+listed: clear_free_end_two_images.stk:7:17: `l`'s end at the top edge has no image under the symmetry statements at lines 21, 22 that compare it (in gf180mcuD, sky130A)
                 l := column("vss", unordered = [pair], to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-unpaired: clear_free_end_two_images.stk:9:17: `t_col`'s end at the bottom edge has no image under the symmetry statements at lines 21, 22 that compare it (in gf180mcuD, sky130A)
+listed: clear_free_end_two_images.stk:9:17: `t_col`'s end at the bottom edge has no image under the symmetry statements at lines 21, 22 that compare it (in gf180mcuD, sky130A)
                 t_col := column("tail", to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-unpaired: clear_free_end_two_images.stk:9:17: `t_col`'s end at the top edge has no image under the symmetry statements at lines 21, 22 that compare it (in gf180mcuD, sky130A)
+listed: clear_free_end_two_images.stk:9:17: `t_col`'s end at the top edge has no image under the symmetry statements at lines 21, 22 that compare it (in gf180mcuD, sky130A)
                 t_col := column("tail", to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-unpaired: clear_free_end_two_images.stk:10:17: `c2`'s end at the bottom edge has no image under the symmetry statements at lines 21, 22 that compare it (in gf180mcuD, sky130A)
+listed: clear_free_end_two_images.stk:10:17: `c2`'s end at the bottom edge has no image under the symmetry statements at lines 21, 22 that compare it (in gf180mcuD, sky130A)
                 c2 := column("tail", to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-unpaired: clear_free_end_two_images.stk:10:17: `c2`'s end at the top edge has no image under the symmetry statements at lines 21, 22 that compare it (in gf180mcuD, sky130A)
+listed: clear_free_end_two_images.stk:10:17: `c2`'s end at the top edge has no image under the symmetry statements at lines 21, 22 that compare it (in gf180mcuD, sky130A)
                 c2 := column("tail", to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-unpaired: clear_free_end_two_images.stk:13:17: `pair`'s contacts of "outn" in its left half has no image under the symmetry statements at lines 21, 22 that compare it (in gf180mcuD, sky130A)
+listed: clear_free_end_two_images.stk:13:17: `pair`'s contacts of "outn" in its left half has no image under the symmetry statements at lines 21, 22 that compare it (in gf180mcuD, sky130A)
                 pair := row(
                 ^^^^^^^^^^^^
-unpaired: clear_free_end_two_images.stk:13:17: `pair`'s contacts of "outp" in its right half has no image under the symmetry statements at lines 21, 22 that compare it (in gf180mcuD, sky130A)
+listed: clear_free_end_two_images.stk:13:17: `pair`'s contacts of "outp" in its right half has no image under the symmetry statements at lines 21, 22 that compare it (in gf180mcuD, sky130A)
                 pair := row(
                 ^^^^^^^^^^^^
-unpaired: clear_free_end_two_images.stk:13:17: `pair`'s contacts of "tail" in its left half has no image under the symmetry statements at lines 21, 22 that compare it (in gf180mcuD, sky130A)
+listed: clear_free_end_two_images.stk:13:17: `pair`'s contacts of "tail" in its left half has no image under the symmetry statements at lines 21, 22 that compare it (in gf180mcuD, sky130A)
                 pair := row(
                 ^^^^^^^^^^^^
-unpaired: clear_free_end_two_images.stk:13:17: `pair`'s contacts of "tail" in its right half has no image under the symmetry statements at lines 21, 22 that compare it (in gf180mcuD, sky130A)
+listed: clear_free_end_two_images.stk:13:17: `pair`'s contacts of "tail" in its right half has no image under the symmetry statements at lines 21, 22 that compare it (in gf180mcuD, sky130A)
                 pair := row(
                 ^^^^^^^^^^^^
-unpaired: clear_free_end_two_images.stk:13:17: `pair`'s gate straps of "inn" in its right half has no image under the symmetry statements at lines 21, 22 that compare it (in gf180mcuD, sky130A)
+listed: clear_free_end_two_images.stk:13:17: `pair`'s gate straps of "inn" in its right half has no image under the symmetry statements at lines 21, 22 that compare it (in gf180mcuD, sky130A)
                 pair := row(
                 ^^^^^^^^^^^^
-unpaired: clear_free_end_two_images.stk:13:17: `pair`'s gate straps of "inp" in its left half has no image under the symmetry statements at lines 21, 22 that compare it (in gf180mcuD, sky130A)
+listed: clear_free_end_two_images.stk:13:17: `pair`'s gate straps of "inp" in its left half has no image under the symmetry statements at lines 21, 22 that compare it (in gf180mcuD, sky130A)
                 pair := row(
                 ^^^^^^^^^^^^
 
@@ -608,12 +608,27 @@ drawable_straps.stk:24:17: a strap on m1 lands on a rail's metal, m1, by a via u
 
 == empty_frames.stk
 passes on: gf180mcuD, sky130A
-unpaired: empty_frames.stk:7:17: `a`'s end at the bottom edge has no image under the symmetry statement at line 13 that compares it (in gf180mcuD, sky130A)
+listed: empty_frames.stk:7:17: `a`'s end at the bottom edge has no image under the symmetry statement at line 13 that compares it (in gf180mcuD, sky130A)
                 a := column("vss", to = ["top", "bottom"], pin = True),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-unpaired: empty_frames.stk:7:17: `a`'s end at the top edge has no image under the symmetry statement at line 13 that compares it (in gf180mcuD, sky130A)
+listed: empty_frames.stk:7:17: `a`'s end at the top edge has no image under the symmetry statement at line 13 that compares it (in gf180mcuD, sky130A)
                 a := column("vss", to = ["top", "bottom"], pin = True),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== ends_unplaced.stk
+passes on: gf180mcuD, sky130A
+listed: ends_unplaced.stk:16:52: the free end of a wire on "inp" on `t_in` is placed by no symmetry statement: the statement at line 25 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in gf180mcuD, sky130A)
+                t_in := track(wire("inp", inp_col, end()), wire("inn", end(), inn_col)),
+                                                   ^^^^^
+listed: ends_unplaced.stk:16:72: the free end of a wire on "inn" on `t_in` is placed by no symmetry statement: the statement at line 25 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in gf180mcuD, sky130A)
+                t_in := track(wire("inp", inp_col, end()), wire("inn", end(), inn_col)),
+                                                                       ^^^^^
+listed: ends_unplaced.stk:17:17: `pair`'s contacts of "outn" in its left half has no image under the symmetry statement at line 25 that compares it (in gf180mcuD, sky130A)
+                pair := row("M1 | M2", sd = "up"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: ends_unplaced.stk:17:17: `pair`'s contacts of "outp" in its right half has no image under the symmetry statement at line 25 that compares it (in gf180mcuD, sky130A)
+                pair := row("M1 | M2", sd = "up"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == ends_when.stk
 passes on: gf180mcuD, sky130A
@@ -759,6 +774,60 @@ groups.stk:32:9: "inp"'s image under the schematic's pairs, "inn", needs the sam
         least_spaces(nets = ["inp"], layers = ["m4"], why = "inp's, but not inn's"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== half_turn_row_track.stk
+passes on: gf180mcuD, sky130A
+listed: half_turn_row_track.stk:16:17: `pair`'s contacts of "outn" in its left half has no image under the symmetry statement at line 21 that compares it (in gf180mcuD, sky130A)
+                pair := row("M1 | M2", sd = "down"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: half_turn_row_track.stk:16:17: `pair`'s contacts of "outp" in its right half has no image under the symmetry statement at line 21 that compares it (in gf180mcuD, sky130A)
+                pair := row("M1 | M2", sd = "down"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: half_turn_row_track.stk:16:17: `pair`'s contacts of "tail" in its left half has no image under the symmetry statement at line 21 that compares it (in gf180mcuD, sky130A)
+                pair := row("M1 | M2", sd = "down"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: half_turn_row_track.stk:16:17: `pair`'s contacts of "tail" in its right half has no image under the symmetry statement at line 21 that compares it (in gf180mcuD, sky130A)
+                pair := row("M1 | M2", sd = "down"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: half_turn_row_track.stk:16:17: `pair`'s gate straps of "inn" in its right half has no image under the symmetry statement at line 21 that compares it (in gf180mcuD, sky130A)
+                pair := row("M1 | M2", sd = "down"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: half_turn_row_track.stk:16:17: `pair`'s gate straps of "inp" in its left half has no image under the symmetry statement at line 21 that compares it (in gf180mcuD, sky130A)
+                pair := row("M1 | M2", sd = "down"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: half_turn_row_track.stk:17:47: "tail" at `pair`'s contacts of "tail" on `t_tail` has no image under the symmetry statement at line 21 that compares it (in gf180mcuD, sky130A)
+                t_tail := track(wire("tail", [contacts(pair, "tail"), tail_col])),
+                                              ^^^^^^^^^^^^^^^^^^^^^^
+listed: half_turn_row_track.stk:17:71: "tail" at `tail_col` on `t_tail` has no image under the symmetry statement at line 21 that compares it (in gf180mcuD, sky130A)
+                t_tail := track(wire("tail", [contacts(pair, "tail"), tail_col])),
+                                                                      ^^^^^^^^
+listed: half_turn_row_track.stk:21:17: this half_turn pairs none of the 8 points that it compares, so it holds nothing: none has an image, a point of the partner net at its mirror place, on the same layers, with metal leaving it in the mirrored directions (a half_turn turns up into down: metal that leaves a point downward leaves its image upward) (in gf180mcuD, sky130A)
+                half_turn(columns = {tail_col: tail_col}, within = [pair, t_tail]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== half_turn_track.stk
+passes on: gf180mcuD, sky130A
+listed: half_turn_track.stk:18:47: "tail" at `pair`'s contacts of "tail" on `t_tail` has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
+                t_tail := track(wire("tail", [contacts(pair, "tail"), tail_col])),
+                                              ^^^^^^^^^^^^^^^^^^^^^^
+listed: half_turn_track.stk:18:71: "tail" at `tail_col` on `t_tail` has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
+                t_tail := track(wire("tail", [contacts(pair, "tail"), tail_col])),
+                                                                      ^^^^^^^^
+listed: half_turn_track.stk:22:17: this half_turn pairs none of the 2 points that it compares, so it holds nothing: none has an image, a point of the partner net at its mirror place, on the same layers, with metal leaving it in the mirrored directions (a half_turn turns up into down: metal that leaves a point downward leaves its image upward) (in gf180mcuD, sky130A)
+                half_turn(columns = {tail_col: tail_col}, within = [t_tail, t_tail]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== half_turn_track_nets.stk
+passes on: gf180mcuD, sky130A
+listed: half_turn_track_nets.stk:16:47: "tail" at `pair`'s contacts of "tail" on `t_tail` has no image under the symmetry statement at line 20 that compares it (in gf180mcuD, sky130A)
+                t_tail := track(wire("tail", [contacts(pair, "tail"), tail_col])),
+                                              ^^^^^^^^^^^^^^^^^^^^^^
+listed: half_turn_track_nets.stk:16:71: "tail" at `tail_col` on `t_tail` has no image under the symmetry statement at line 20 that compares it (in gf180mcuD, sky130A)
+                t_tail := track(wire("tail", [contacts(pair, "tail"), tail_col])),
+                                                                      ^^^^^^^^
+listed: half_turn_track_nets.stk:20:17: this half_turn pairs none of the 2 points that it compares, so it holds nothing: none has an image, a point of the partner net at its mirror place, on the same layers, with metal leaving it in the mirrored directions (a half_turn turns up into down: metal that leaves a point downward leaves its image upward) (in gf180mcuD, sky130A)
+                half_turn(
+                ^^^^^^^^^^
+
 == landing_cuts.stk
 passes on: 
 landing_cuts.stk:18:17: this join states cuts = "one", where its image under mirror_x, "vss" at `ground`'s right end, states no `cuts`: a via and its image say the same (in gf180mcuD, sky130A)
@@ -785,10 +854,10 @@ passes on: gf180mcuD, sky130A
 
 == layer_sets.stk
 passes on: gf180mcuD, sky130A
-unpaired: layer_sets.stk:16:17: `pair`'s gate straps of "inn" in its right half has no image under the symmetry statement at line 20 that compares it (in gf180mcuD, sky130A)
+listed: layer_sets.stk:16:17: `pair`'s gate straps of "inn" in its right half has no image under the symmetry statement at line 20 that compares it (in gf180mcuD, sky130A)
                 pair := row("M1 | M2", sd = "up"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-unpaired: layer_sets.stk:16:17: `pair`'s gate straps of "inp" in its left half has no image under the symmetry statement at line 20 that compares it (in gf180mcuD, sky130A)
+listed: layer_sets.stk:16:17: `pair`'s gate straps of "inp" in its left half has no image under the symmetry statement at line 20 that compares it (in gf180mcuD, sky130A)
                 pair := row("M1 | M2", sd = "up"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -809,36 +878,54 @@ leave_open.stk:20:9: "m4" is left open twice: name each layer once, in one `leav
 
 == listed.stk
 passes on: gf180mcuD, sky130A
-unpaired: listed.stk:14:44: "outn" at `outn_left` on `high` has no image under the symmetry statement at line 24 that compares it (in gf180mcuD, sky130A)
+listed: listed.stk:14:44: "outn" at `outn_left` on `high` has no image under the symmetry statement at line 24 that compares it (in gf180mcuD, sky130A)
                 high := track(wire("outn", outn_left, outn_step), wire("outp", outp_right)),
                                            ^^^^^^^^^
-unpaired: listed.stk:14:55: "outn" at `outn_step` on `high` has no image under the symmetry statement at line 24 that compares it (in gf180mcuD, sky130A)
+listed: listed.stk:14:55: "outn" at `outn_step` on `high` has no image under the symmetry statement at line 24 that compares it (in gf180mcuD, sky130A)
                 high := track(wire("outn", outn_left, outn_step), wire("outp", outp_right)),
                                                       ^^^^^^^^^
-unpaired: listed.stk:14:80: "outp" at `outp_right` on `high` has no image under the symmetry statement at line 24 that compares it (in gf180mcuD, sky130A)
+listed: listed.stk:14:80: "outp" at `outp_right` on `high` has no image under the symmetry statement at line 24 that compares it (in gf180mcuD, sky130A)
                 high := track(wire("outn", outn_left, outn_step), wire("outp", outp_right)),
                                                                                ^^^^^^^^^^
-unpaired: listed.stk:16:45: "outn" at `outn_step` on `middle` has no image under the symmetry statement at line 24 that compares it (in gf180mcuD, sky130A)
+listed: listed.stk:16:45: "outn" at `outn_step` on `middle` has no image under the symmetry statement at line 24 that compares it (in gf180mcuD, sky130A)
                     wire("outn", outn_left, outn_step),
                                             ^^^^^^^^^
-unpaired: listed.stk:17:34: "outp" at `outp_step` on `middle` has no image under the symmetry statement at line 24 that compares it (in gf180mcuD, sky130A)
+listed: listed.stk:17:34: "outp" at `outp_step` on `middle` has no image under the symmetry statement at line 24 that compares it (in gf180mcuD, sky130A)
                     wire("outp", outp_step, outp_right),
                                  ^^^^^^^^^
-unpaired: listed.stk:19:43: "outn" at `outn_left` on `low` has no image under the symmetry statement at line 24 that compares it (in gf180mcuD, sky130A)
+listed: listed.stk:19:43: "outn" at `outn_left` on `low` has no image under the symmetry statement at line 24 that compares it (in gf180mcuD, sky130A)
                 low := track(wire("outn", outn_left), wire("outp", outp_step, outp_right)),
                                           ^^^^^^^^^
-unpaired: listed.stk:19:68: "outp" at `outp_step` on `low` has no image under the symmetry statement at line 24 that compares it (in gf180mcuD, sky130A)
+listed: listed.stk:19:68: "outp" at `outp_step` on `low` has no image under the symmetry statement at line 24 that compares it (in gf180mcuD, sky130A)
                 low := track(wire("outn", outn_left), wire("outp", outp_step, outp_right)),
                                                                    ^^^^^^^^^
-unpaired: listed.stk:19:79: "outp" at `outp_right` on `low` has no image under the symmetry statement at line 24 that compares it (in gf180mcuD, sky130A)
+listed: listed.stk:19:79: "outp" at `outp_right` on `low` has no image under the symmetry statement at line 24 that compares it (in gf180mcuD, sky130A)
                 low := track(wire("outn", outn_left), wire("outp", outp_step, outp_right)),
                                                                               ^^^^^^^^^^
-unpaired: listed.stk:20:17: `pair`'s gate straps of "inn" in its right half has no image under the symmetry statement at line 24 that compares it (in gf180mcuD, sky130A)
+listed: listed.stk:20:17: `pair`'s gate straps of "inn" in its right half has no image under the symmetry statement at line 24 that compares it (in gf180mcuD, sky130A)
                 pair := row("M1 | M2", sd = "up"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-unpaired: listed.stk:20:17: `pair`'s gate straps of "inp" in its left half has no image under the symmetry statement at line 24 that compares it (in gf180mcuD, sky130A)
+listed: listed.stk:20:17: `pair`'s gate straps of "inp" in its left half has no image under the symmetry statement at line 24 that compares it (in gf180mcuD, sky130A)
                 pair := row("M1 | M2", sd = "up"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== listed_kinds.stk
+passes on: gf180mcuD, sky130A
+listed: listed_kinds.stk:12:52: the free end of a wire on "inp" on `t_in` is placed by no symmetry statement: the statement at line 22 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in gf180mcuD, sky130A)
+                t_in := track(wire("inp", inp_col, end()), wire("inn", end(), inn_col)),
+                                                   ^^^^^
+listed: listed_kinds.stk:12:72: the free end of a wire on "inn" on `t_in` is placed by no symmetry statement: the statement at line 22 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in gf180mcuD, sky130A)
+                t_in := track(wire("inp", inp_col, end()), wire("inn", end(), inn_col)),
+                                                                       ^^^^^
+listed: listed_kinds.stk:14:17: `pair`'s contacts of "outn" in its left half has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
+                pair := row("M1 | M2", sd = "up"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: listed_kinds.stk:14:17: `pair`'s contacts of "outp" in its right half has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
+                pair := row("M1 | M2", sd = "up"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: listed_kinds.stk:23:17: this half_turn pairs none of the 4 points that it compares, so it holds nothing: none has an image, a point of the partner net at its mirror place, on the same layers, with metal leaving it in the mirrored directions (a half_turn turns up into down: metal that leaves a point downward leaves its image upward) (in gf180mcuD, sky130A)
+                half_turn(
+                ^^^^^^^^^^
 
 == mirror_y_ends.stk
 passes on: gf180mcuD, sky130A
@@ -1022,34 +1109,34 @@ parts_zero.stk:18:20: `outer` takes nothing with `n` 0: it takes the `n` nearest
 
 == passes.stk
 passes on: gf180mcuD, sky130A
-unpaired: passes.stk:16:52: "outn" at `load`'s gate straps of "outn" on `t_load_gate` has no image under the symmetry statement at line 35 that compares it (in gf180mcuD, sky130A)
+listed: passes.stk:16:52: "outn" at `load`'s gate straps of "outn" on `t_load_gate` has no image under the symmetry statement at line 35 that compares it (in gf180mcuD, sky130A)
                 t_load_gate := track(wire("outn", [gate(load, "outn"), outn_col])),
                                                    ^^^^^^^^^^^^^^^^^^
-unpaired: passes.stk:16:72: "outn" at `outn_col` on `t_load_gate` has no image under the symmetry statement at line 35 that compares it (in gf180mcuD, sky130A)
+listed: passes.stk:16:72: "outn" at `outn_col` on `t_load_gate` has no image under the symmetry statement at line 35 that compares it (in gf180mcuD, sky130A)
                 t_load_gate := track(wire("outn", [gate(load, "outn"), outn_col])),
                                                                        ^^^^^^^^
-unpaired: passes.stk:17:17: `load`'s gate straps of "outn" in its left half has no image under the symmetry statement at line 35 that compares it (in gf180mcuD, sky130A)
+listed: passes.stk:17:17: `load`'s gate straps of "outn" in its left half has no image under the symmetry statement at line 35 that compares it (in gf180mcuD, sky130A)
                 load := row("M3 | M4", sd = "down"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-unpaired: passes.stk:17:17: `load`'s gate straps of "outn" in its right half has no image under the symmetry statement at line 35 that compares it (in gf180mcuD, sky130A)
+listed: passes.stk:17:17: `load`'s gate straps of "outn" in its right half has no image under the symmetry statement at line 35 that compares it (in gf180mcuD, sky130A)
                 load := row("M3 | M4", sd = "down"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-unpaired: passes.stk:20:83: "outp" at `outp_col` on `t_out` has no image under the symmetry statement at line 35 that compares it (in gf180mcuD, sky130A)
+listed: passes.stk:20:83: "outp" at `outp_col` on `t_out` has no image under the symmetry statement at line 35 that compares it (in gf180mcuD, sky130A)
                     wire("outp", [contacts(load, "outp"), contacts(pair, "outp"), outp_col]),
                                                                                   ^^^^^^^^
 
 == pin_ends.stk
 passes on: gf180mcuD, sky130A
-unpaired: pin_ends.stk:6:17: `a`'s end at the top edge has no image under the symmetry statement at line 21 that compares it (in gf180mcuD, sky130A)
+listed: pin_ends.stk:6:17: `a`'s end at the top edge has no image under the symmetry statement at line 21 that compares it (in gf180mcuD, sky130A)
                 a := column("outn", to = "top", pin = True),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-unpaired: pin_ends.stk:16:17: `pair`'s gate straps of "inn" in its right half has no image under the symmetry statement at line 21 that compares it (in gf180mcuD, sky130A)
+listed: pin_ends.stk:16:17: `pair`'s gate straps of "inn" in its right half has no image under the symmetry statement at line 21 that compares it (in gf180mcuD, sky130A)
                 pair := row("M1 | M2", sd = "up"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-unpaired: pin_ends.stk:16:17: `pair`'s gate straps of "inp" in its left half has no image under the symmetry statement at line 21 that compares it (in gf180mcuD, sky130A)
+listed: pin_ends.stk:16:17: `pair`'s gate straps of "inp" in its left half has no image under the symmetry statement at line 21 that compares it (in gf180mcuD, sky130A)
                 pair := row("M1 | M2", sd = "up"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-unpaired: pin_ends.stk:17:42: "outn" at `a` on `t2` has no image under the symmetry statement at line 21 that compares it (in gf180mcuD, sky130A)
+listed: pin_ends.stk:17:42: "outn" at `a` on `t2` has no image under the symmetry statement at line 21 that compares it (in gf180mcuD, sky130A)
                 t2 := track(wire("outn", a), wire("outp", b)),
                                          ^
 
@@ -1307,10 +1394,10 @@ passes on: gf180mcuD, sky130A
 
 == strap_pins_halves_unpaired.stk
 passes on: gf180mcuD, sky130A
-unpaired: strap_pins_halves_unpaired.stk:12:17: `pair`'s contacts of "tail" in its left half has no image under the symmetry statement at line 20 that compares it (in gf180mcuD, sky130A)
+listed: strap_pins_halves_unpaired.stk:12:17: `pair`'s contacts of "tail" in its left half has no image under the symmetry statement at line 20 that compares it (in gf180mcuD, sky130A)
                 pair := row("M1 | M2", sd = "up"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-unpaired: strap_pins_halves_unpaired.stk:16:55: "tail" at `tail_r` on `pair` has no image under the symmetry statement at line 20 that compares it (in gf180mcuD, sky130A)
+listed: strap_pins_halves_unpaired.stk:16:55: "tail" at `tail_r` on `pair` has no image under the symmetry statement at line 20 that compares it (in gf180mcuD, sky130A)
                 strap("tail", contacts(pair, "tail"), tail_r, pin = True),
                                                       ^^^^^^
 
@@ -1334,10 +1421,10 @@ strap_pins_refused.stk:17:17: this strap's pin of "outp" reaches no edge, as a s
 
 == strap_pins_unpaired.stk
 passes on: gf180mcuD, sky130A
-unpaired: strap_pins_unpaired.stk:16:30: "vss" at `a` on `ground` has no image under the symmetry statement at line 20 that compares it (in gf180mcuD, sky130A)
+listed: strap_pins_unpaired.stk:16:30: "vss" at `a` on `ground` has no image under the symmetry statement at line 20 that compares it (in gf180mcuD, sky130A)
                 strap("vss", a, b, ground, layer = "m2", pin = [a, b]),
                              ^
-unpaired: strap_pins_unpaired.stk:16:33: "vss" at `b` on `ground` has no image under the symmetry statement at line 20 that compares it (in gf180mcuD, sky130A)
+listed: strap_pins_unpaired.stk:16:33: "vss" at `b` on `ground` has no image under the symmetry statement at line 20 that compares it (in gf180mcuD, sky130A)
                 strap("vss", a, b, ground, layer = "m2", pin = [a, b]),
                                 ^
 

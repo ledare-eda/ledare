@@ -218,6 +218,11 @@ left_of.stk:21:9: this statement orders `t1` and `w`, of `t1` and `t2`, which a 
         left_of(t1, w),
         ^^^^^^^^^^^^^^
 
+== listed_before.stk: move t_tail --above=t_in
+edits:
+- 12                 t_in := track(wire("inp", inp_col, end()), wire("inn", end(), inn_col)),
++ 13                 t_in := track(wire("inp", inp_col, end()), wire("inn", end(), inn_col)),
+
 == mirror.stk: move t1 --below=t2
 refused, in the edited text that the refusing check read:
 mirror.stk:14:41: the edit leaves "vss" at `c` on `t2` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)

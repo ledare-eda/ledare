@@ -1,4 +1,4 @@
-# The points that current_dac.stk's symmetry statements leave without an image, in the variants that pass, as stick_diagrams_test writes them.
+# What current_dac.stk's symmetry statements list, the points that none gives an image, the free ends that none places and the statements that pair none, in the variants that pass, as stick_diagrams_test writes them.
 current_dac.stk:51:71: "ibias" at `ibias` on `t_ibias_r5` has no image under the symmetry statement at line 146 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
                 t_ibias_r5 := track(wire("ibias", [gate(r5, "ibias"), ibias])),
                                                                       ^^^^^
