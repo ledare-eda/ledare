@@ -918,19 +918,18 @@ it, `Layout` and its finish, stays Ledare's Python, shared with a diagram.
 no side effects (AGENTS.md, "Conventions"), so that the framework can cache and
 parallelize its generators and simulations. Each block's purity test
 (`ledare/lint/purity.py`) admits imports from an allowlist, whose only layout
-modules are `layout.layout` and the public routing pictures' package,
-`ledare.layout.routing.pictures`, and refuses calls such as `open` and `eval`
-and the simulator's immediate API; code that reads files is testonly, which
-block code can't depend on; the spec's determinism test builds the circuit
-twice; and ty checks it, warnings as errors. The checks catch mistakes, not
-determined circumvention. The rule is block code's, which the purity test reads:
-Ledare's own code that a block calls may run a program that is a deterministic
-function of its input, run hermetically from the runfiles, as the layout's
-lowering of its routing runs the lowering's program on each request (routing.md,
-"The lowering is a pure function from data to data, ..."), which is no breach of
-it, as the action that draws the layout stays a function of its inputs, which
-Bazel caches. A schematic script's purity is its host's: it can call only what
-the host gives it, no file, clock or environment (schematics.md, "A schematic in
+module is `layout.layout`, and refuses calls such as `open` and `eval` and the
+simulator's immediate API; code that reads files is testonly, which block code
+can't depend on; the spec's determinism test builds the circuit twice; and ty
+checks it, warnings as errors. The checks catch mistakes, not determined
+circumvention. The rule is block code's, which the purity test reads: Ledare's
+own code that a block calls may run a program that is a deterministic function
+of its input, run hermetically from the runfiles, as the layout's lowering of
+its routing runs the lowering's program on each request (routing.md, "The
+lowering is a pure function from data to data, ..."), which is no breach of it,
+as the action that draws the layout stays a function of its inputs, which Bazel
+caches. A schematic script's purity is its host's: it can call only what the
+host gives it, no file, clock or environment (schematics.md, "A schematic in
 code is a script, ..."), so it has no purity test, which reads Python, and the
 host and the finish are Ledare's programs, deterministic functions of their
 inputs. A drawn schematic's file has none either: it states its module and

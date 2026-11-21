@@ -146,11 +146,6 @@ FORBIDDEN_ATTRIBUTES = {
 }
 
 
-# Public packages whose internals stay private: a block imports the package.
-# The routing package's Python is no block's (a procedural layout is a
-# script), so only the pictures' is, until they go.
-PUBLIC_PACKAGES = ("ledare.layout.routing.pictures",)
-
 # The package of Ledare's measurement types, whose schemas' modules
 # (`<type>_pb2`) a type's module imports.
 MEASUREMENTS = "ledare.spec.measurements"
@@ -166,7 +161,7 @@ ENTRY_POINT = "serve"
 def _allowed(module: str) -> bool:
     if module.startswith(MEASUREMENTS + ".") and module.endswith("_pb2"):
         return True
-    return module in PUBLIC_PACKAGES or any(
+    return any(
         module == name or module.startswith(name + ".") for name in ALLOWED_MODULES
     )
 

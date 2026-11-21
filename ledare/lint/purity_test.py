@@ -22,28 +22,17 @@ class PurityTest(unittest.TestCase):
         self.assertEqual(check_source(source, "block.py"), [])
 
     def test_the_routing_package_is_refused(self) -> None:
-        # Its Python is no block's: a procedural layout is a script.
+        # Its Python is no block's: a procedural layout is a script, and a
+        # diagram is data. The pictures' package with it.
         for source in (
             "from ledare.layout.routing import lower\n",
             "import ledare.layout.routing\n",
             "from ledare.layout.routing.lowering import os\n",
+            "from ledare.layout.routing.pictures import expand, parse\n",
         ):
             with self.subTest(source=source):
                 self.assertTrue(check_source(source, "layout.py"))
         self.assertTrue(check_source("from pathlib import Path\n", "layout.py"))
-
-    def test_the_pictures_package_is_allowed_but_not_paths_below_it(self) -> None:
-        # A dotted path into a module is refused, its private builder
-        # among them; the lint does not resolve names imported from the
-        # package itself.
-        source = "from ledare.layout.routing.pictures import expand, parse\n"
-        self.assertEqual(check_source(source, "layout.py"), [])
-        for below in (
-            "from ledare.layout.routing.pictures.picture import re\n",
-            "from ledare.layout.routing.pictures._design import Routing\n",
-        ):
-            with self.subTest(source=below):
-                self.assertTrue(check_source(below, "layout.py"))
 
     def test_parameters_libraries(self) -> None:
         # A block's parameters library reads files, and would let a parent

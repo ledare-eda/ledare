@@ -2745,7 +2745,7 @@ def ledare_block(
         `name_schematic` (see `name_schematic`), and the build's type
         checking holds that `srcs` import none of them, nor `layout_deps`.
       layout_deps: What only the files of `layout_py_srcs` import, e.g.
-        //ledare/layout/routing/pictures.
+        the proto library of a message that only the layout reads.
       size: Size of the layout's golden test (default small), which reads
         the layout that its layout action drew rather than drawing it. The
         block's other tests, such as its children and purity tests, stay

@@ -84,7 +84,7 @@ ledare_block(
     ],
     generator = "sized:sized",
     guideline_declines = _SINGLE_CUT_DECLINES["sized"],
-    layout_py = "sized:sized_layout",
+    layout = "sized.stk",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
     requirements_files = {"gf180mcuD": "requirements/gf180mcuD.txtpb"},
     # Not Ledare's defaults, which a variant that states no schedule takes
@@ -108,7 +108,6 @@ ledare_block(
     visibility = ["//ledare/tests/variant_test:__subpackages__"],
     deps = [
         ":sized_py_pb2",
-        "//ledare/layout/routing/pictures",
         "//ledare/quantity",
     ],
 )
@@ -132,20 +131,22 @@ ledare_variant(
     visibility = ["//ledare/tests/variant_test:__subpackages__"],
 )
 
-# What its `name` returns: the block's code, entry points and binaries, and
-# the variant's own label, files and schedule.
+# What its `name` returns: the block's code, entry points, binaries and
+# stick diagram, and no layout generator, and the variant's own label,
+# files and schedule. A variant's layout generator of Python's is its
+# block's too (known_failure_test's mismatched_parent_kept_block_info_test).
 block_info_test(
     name = "sized_long_block_info_test",
     binaries = {
         "circuit_writer": "ledare/tests/variant_test/sized_circuit_writer",
-        "layout_generator": "ledare/tests/variant_test/sized_layout_generator",
         "parameters_encoder": "ledare/tests/variant_test/sized_parameters_encoder",
         "parameters_merger": "ledare/tests/variant_test/sized_merged_parameters",
         "requirements_checker": "ledare/tests/variant_test/sized_requirements_check",
     },
     block = "//ledare/tests/variant_test:sized_long",
+    diagram = "ledare/tests/variant_test/sized.stk",
     generator = "ledare.tests.variant_test.sized:sized",
-    layout = "ledare.tests.variant_test.sized:sized_layout",
+    layout = "ledare/tests/variant_test/sized.stk",
     parameters_files = {"gf180mcuD": "ledare/tests/variant_test/sized_long_gf180mcuD_parameters.txtpb"},
     processes = ["gf180mcuD"],
     requirements_files = {"gf180mcuD": "ledare/tests/variant_test/sized_long_gf180mcuD_requirements.txtpb"},
