@@ -1,6 +1,7 @@
 //! Where a variant's things stand, as the expansion reads them: each line's
-//! frame and place among its frame's lines, top to bottom; each column's
-//! place in its frame's `columns`; and each band's ends there.
+//! frame and place among its frame's lines, top to bottom, a row's and a
+//! row of cells' own tracks around it; each column's place in its frame's
+//! `columns`; and each band's ends there.
 //!
 //! The place of a line orders a column's joins within a frame. Between the
 //! lines of two frames, which stand side by side, nothing here orders them:
@@ -17,8 +18,8 @@ pub type X = (usize, usize);
 /// Where a variant's lines and columns stand.
 pub struct Lines {
     /// Each line, a band or a track, by its frame and its place among its
-    /// frame's lines, top to bottom, a row's own tracks around it; a row of
-    /// resistors' body at its row's.
+    /// frame's lines, top to bottom, a row's own tracks around it, and a row
+    /// of cells'; a row of resistors' body at its row's.
     pub at: BTreeMap<Id, (usize, usize)>,
     /// Each column's place.
     pub column: BTreeMap<Id, X>,
@@ -43,6 +44,11 @@ impl Lines {
             for &id in &frame.rows {
                 match &variant.thing(id).def {
                     Def::Row(row) => {
+                        list.extend(&row.above);
+                        list.push(id);
+                        list.extend(&row.below);
+                    }
+                    Def::Cells(row) => {
                         list.extend(&row.above);
                         list.push(id);
                         list.extend(&row.below);

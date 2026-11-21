@@ -1,0 +1,26 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stages),
+                up := column("vss", over = contact_set(stages, "vss"), layer = "m2", to = "bottom"),
+                right_end(stages),
+            ],
+            rows = [
+                stages := cells(
+                    "X3",
+                    below = [
+                        t_vss := track(
+                            wire(
+                                "vss",
+                                [contacts(stages, "vss"), up],
+                                layer = "m1",
+                                to = ["right"],
+                            ),
+                        ),
+                    ],
+                ),
+            ],
+        ),
+    ],
+)

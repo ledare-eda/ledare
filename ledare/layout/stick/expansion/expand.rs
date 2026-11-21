@@ -10,8 +10,13 @@
 //!   the contact's pin, a via up to the wire's layer and the escape to it,
 //!   on the side of the row that the track stands on; of each gate strap
 //!   that a `gate` join takes, the same, as `Design.access` makes it; of
-//!   each terminal of a passive row of a neighbouring frame, its pin, on the
-//!   run where the wire is on the terminal's metal, else under a via; of
+//!   each terminal of a passive row of a neighbouring frame, and each pin of
+//!   a row of cells, its pin, on the run where the wire is on its metal,
+//!   else under a via up from it, never down; of a cell's rail pin on the
+//!   wire's own metal, the rail continued from its ends (`continues`), each
+//!   piece of the run on either side of it continuing it, as far as the
+//!   run's end, the next rail pin or a pin on the run's metal that it
+//!   doesn't continue; of
 //!   each column that it lists, the via or junction where the column joins
 //!   it; of an `end()`, a junction that reaches toward its images; and of
 //!   each edge in its `to`, a boundary. Its run is a segment between each
@@ -75,7 +80,8 @@
 //! | A diode's joint, beside a contact | the strap, `/`, the contact, `.joint` | `strap.x.load-load.gate/load.x.sd.2.joint` |
 //! | A free end, an edge, a rail's end | the wire, column or rail, `.`, its side or edge; a rail's end with `_end` | `outn.top`, `t_in.inn.right`, `ground.left_end` |
 //! | A via or pin where a strap lands on a rail | the strap, `/`, the rail; its pin with `.pin` | `strap.vss.tap3-vss/tap3.pin` |
-//! | A piece | its wire, column, rail or strap, `/`, the parts of its two nodes, `-` between them, in its direction: a contact by its rows' name, a column's join by the column on a run and by the line on a column, an end by its side | `t_tail.tail/pair.tail.sd.1-tail_col`, `tail_col/t_tail-top` |
+//! | A pin at an end of a cell's rail pin that a wire or a strap continues | the wire or strap, `/`, the rows' name of the contact, `.left_end` or `.right_end` | `t_vss.vss/stages.X1.vss.left_end` |
+//! | A piece | its wire, column, rail or strap, `/`, the parts of its two nodes, `-` between them, in its direction: a contact by its rows' name, a continued rail pin's end by its rows' name and `.left_end` or `.right_end`, a column's join by the column on a run and by the line on a column, an end by its side | `t_tail.tail/pair.tail.sd.1-tail_col`, `tail_col/t_tail-top`, `t_vss.vss/stages.X1.vss.left_end-left` |
 //! | A within, of a strap's landing at its rail's end | its label, the end in the diagram's words, `/`, and its via | `right_end(ground)/strap.vss.ground-ground2/ground` |
 //! | A within, of a column written within a band's ends | its label, the band's ends and the column as `columns` writes them, `/`, and its run's piece, or its join, a via or a junction, where it has none | `left_end(tail), tail_col, right_end(tail)/tail_col/t_tail-top` |
 //! | An order | its label, the statement that states it or would, as `print` writes it, `/`, and its two items | `left_of(a, b)/a/t-top/b/t-top`, `above(pair, t_tail)/row.pair/t_tail.tail/...` |
@@ -103,7 +109,7 @@ use graph_rust_proto::ledare::routing::{
 use placed_rust_proto::ledare::rows::{Contact, Row, Rows, contact::Kind, object::Role};
 use stick_frontend::variant::{
     ColumnsEntry, ContactSet, Def, Edge, Half, Id, Item, Join, Landing, Of, Part, Point, Side,
-    Strap, StrapJoin, Variant,
+    StatementKind, Strap, StrapJoin, Variant,
 };
 use stick_frontend::{Diagnostic, Facts, Span};
 
@@ -206,23 +212,33 @@ pub fn expand_freeing(
             return Err(unknown);
         }
     }
-    // A row of cells is declared and placed, but its pins aren't taken
-    // yet (proposals/stick_hierarchy.md, step 4): refused at its place,
-    // rather than expanded without them.
-    let cells: Vec<Diagnostic> = variant
-        .things
+    // A row of cells' `pass_through` and `exclude_fill`, which the front end
+    // reads and checks: refused at their places until the expansion writes
+    // the pins that one passes and the cells that the other names
+    // (proposals/stick_hierarchy.md, step 4), rather than dropped, which
+    // would draw a cell with none of the ports passed and fill over the
+    // cells.
+    let unwritten: Vec<Diagnostic> = variant
+        .statements
         .iter()
-        .filter(|t| matches!(t.def, Def::Cells(_)))
-        .map(|t| {
-            Diagnostic::new(
-                t.range,
-                "a row of cells is declared and placed, but the expansion doesn't take its pins \
-                 and its tracks yet (proposals/stick_hierarchy.md, step 4)",
-            )
+        .filter_map(|statement| {
+            let (word, what) = match statement.kind {
+                StatementKind::PassThrough { .. } => ("pass_through", "the pins that it passes"),
+                StatementKind::ExcludeFill { .. } => ("exclude_fill", "the cells that it names"),
+                _ => return None,
+            };
+            Some(Diagnostic::new(
+                statement.range,
+                format!(
+                    "`{word}` is read and checked, but not yet drawn: the expansion doesn't \
+                     write {what} yet (proposals/stick_hierarchy.md, step 4), so it is refused \
+                     rather than dropped"
+                ),
+            ))
         })
         .collect();
-    if !cells.is_empty() {
-        return Err(cells);
+    if !unwritten.is_empty() {
+        return Err(unwritten);
     }
     let placed = Placed::new(rows);
     let lines = Lines::new(variant);
@@ -361,7 +377,7 @@ struct Taken<'a> {
     contact: &'a Contact,
     /// Of a wire's transistor contact or gate strap, the side of its row
     /// that the wire's track stands on, which it escapes up or down to;
-    /// `None` for a terminal, and for what a strap takes.
+    /// `None` for a terminal, a cell's pin, and what a strap takes.
     side: Option<Side>,
     /// Whether it is a transistor's, whose pin's native area is `auto`.
     transistor: bool,
@@ -473,12 +489,14 @@ impl Expander<'_> {
                 for &id in &frame.rows {
                     match &variant.thing(id).def {
                         Def::Row(row) => lines.extend(row.above.iter().chain(&row.below)),
+                        Def::Cells(row) => lines.extend(row.above.iter().chain(&row.below)),
                         Def::Track(_) => lines.push(id),
                         _ => {}
                     }
                 }
-                // A row's `above` before it and its `below` after it: the
-                // row itself is no track, so the two lists stand together.
+                // A row's `above` before it and its `below` after it, a
+                // row of cells' too: the row itself is no track, so the two
+                // lists stand together.
                 let tracks = lines
                     .into_iter()
                     .map(|t| TrackIndex {
@@ -548,6 +566,25 @@ fn origin(name: &str, range: Span, what: String) -> Origin {
         end: range.end,
         what,
         ..Default::default()
+    }
+}
+
+/// What a join on a band's contacts, or a `contact_set` of them, takes of
+/// the placed row (`band`, the band's definition): the contacts' kinds and
+/// their words in a diagnostic. A row of transistors' source and drain
+/// contacts, or where `gate` its gate straps; a passive row's terminals;
+/// and a row of cells' pins, which the rows place as terminals and, where
+/// a pin spans its cell edge to edge, as rails (decisions/routing.md, "A
+/// row of cells places the schematic's instances ..."), both of them, as a
+/// diagram names a pin by its net whatever its kind (stick_format.md,
+/// "Rows of cells"). `resolve` refuses `gate` on a passive row or a row of
+/// cells.
+pub(crate) fn kinds(band: &Def, gate: bool) -> (&'static [Kind], &'static str) {
+    match (band, gate) {
+        (Def::Resistors(_) | Def::Capacitors(_), _) => (&[Kind::TERMINAL], "terminals"),
+        (Def::Cells(_), _) => (&[Kind::TERMINAL, Kind::RAIL], "pins"),
+        (_, false) => (&[Kind::SD], "contacts"),
+        (_, true) => (&[Kind::GATE], "gate straps"),
     }
 }
 
@@ -753,11 +790,14 @@ impl<'a> Expander<'a> {
 
     /// What a `contacts` or `gate` join of a run or a strap takes, left to
     /// right as placed, of a part of a half's set (`parts`) those that the
-    /// part takes; refused where it takes nothing as placed, and at a part's
+    /// part takes ([`kinds`]: a row of cells' pins, terminals and rails
+    /// alike); refused where it takes nothing as placed, and at a part's
     /// place where it takes more than it is given, as only the placed rows
     /// know how many a half holds (stick_format.md, "Halves"). Where
     /// `track` is a wire's, a transistor's contacts and gate straps escape
-    /// to it, on the side of their row that it stands on.
+    /// to it, on the side of their row that it stands on; a passive row's
+    /// terminals and a cell's pins escape to nothing, the run landing on
+    /// each where it stands.
     #[allow(clippy::too_many_arguments)]
     fn take(
         &mut self,
@@ -771,18 +811,12 @@ impl<'a> Expander<'a> {
         part: usize,
     ) -> Vec<Taken<'a>> {
         let variant = self.variant;
-        let passive = matches!(
-            variant.thing(of.band).def,
-            Def::Resistors(_) | Def::Capacitors(_)
-        );
-        let (kind, what) = match (passive, gate) {
-            (true, _) => (Kind::TERMINAL, "terminals"),
-            (false, false) => (Kind::SD, "contacts"),
-            (false, true) => (Kind::GATE, "gate straps"),
-        };
+        let def = &variant.thing(of.band).def;
+        let transistor = matches!(def, Def::Row(_));
+        let (kinds, what) = kinds(def, gate);
         let set = self.set_words(of, what, net);
         let side = match track {
-            Some(track) if !passive => {
+            Some(track) if transistor => {
                 let at = |id: Id| self.lines.at.get(&id).copied();
                 match (at(track), at(of.band)) {
                     (Some((tf, t)), Some((bf, b))) if tf == bf => {
@@ -806,7 +840,7 @@ impl<'a> Expander<'a> {
         let Some(row) = self.row(of.band, range) else {
             return Vec::new();
         };
-        let mut contacts = self.placed.select(row, kind, net, of.half);
+        let mut contacts = self.placed.select(row, kinds, net, of.half);
         if contacts.is_empty() {
             self.fail(range, format!("{set} are none as the rows are placed"));
             return Vec::new();
@@ -833,8 +867,8 @@ impl<'a> Expander<'a> {
             .map(|contact| Taken {
                 contact,
                 side,
-                transistor: !passive,
-                sd: kind == Kind::SD,
+                transistor,
+                sd: transistor && !gate,
                 band: of.band,
                 item,
                 part,
@@ -850,9 +884,10 @@ impl<'a> Expander<'a> {
 
     /// The contacts that `set` names, a `contact_set` or a part of one,
     /// left to right as the rows place them, the terminals of a passive
-    /// row's; refused at the set's place where the rows place none, and at
-    /// a part's where it takes more than it is given, as only the placed
-    /// rows know how many a half holds (stick_format.md, "Halves").
+    /// row's, the pins of a row of cells' ([`kinds`]); refused at the set's
+    /// place where the rows place none, and at a part's where it takes more
+    /// than it is given, as only the placed rows know how many a half holds
+    /// (stick_format.md, "Halves").
     fn contact_set(&mut self, set: &ContactSet) -> Option<Vec<&'a Contact>> {
         match self.set_contacts(set) {
             Ok(taken) => Some(taken),
@@ -883,18 +918,10 @@ impl<'a> Expander<'a> {
     /// them, or why it takes none, with no diagnostic but that of a row
     /// that isn't placed.
     fn set_contacts(&mut self, set: &ContactSet) -> Result<Vec<&'a Contact>, Untaken> {
-        let passive = matches!(
-            self.variant.thing(set.of.band).def,
-            Def::Resistors(_) | Def::Capacitors(_)
-        );
-        let (kind, what) = if passive {
-            (Kind::TERMINAL, "terminals")
-        } else {
-            (Kind::SD, "contacts")
-        };
+        let (kinds, what) = kinds(&self.variant.thing(set.of.band).def, false);
         let words = self.set_words(&set.of, what, &set.net);
         let row = self.row(set.of.band, set.range).ok_or(Untaken::Unplaced)?;
-        let members = self.placed.select(row, kind, &set.net, set.of.half);
+        let members = self.placed.select(row, kinds, &set.net, set.of.half);
         if members.is_empty() {
             return Err(Untaken::None(words));
         }

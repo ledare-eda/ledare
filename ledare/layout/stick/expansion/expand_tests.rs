@@ -1,11 +1,13 @@
 //! Tests of the expansion on small diagrams of the fixtures' block
 //! (fixtures/circuit.txtpb), each read, evaluated and resolved on
 //! gf180mcuD against expansion_test.proto's parameters, unset, its rows
-//! placed by the rows' crate from step 1's declarations.
+//! placed by the rows' crate from step 1's declarations, a row of cells'
+//! cells the fixtures' child's (fixtures/library.txtpb).
 
 use std::sync::Arc;
 
 use buffa::Message;
+use cell_rust_proto::ledare::Library;
 use circuit_rust_proto::ledare::Package;
 use expansion_rust_proto::ledare::stick::Expanded;
 use graph_rust_proto::ledare::routing::{native_access, node};
@@ -65,6 +67,7 @@ fn expanded_freeing(
         declarations,
         &Package::decode_from_slice(&circuit).unwrap(),
         &PdkDescriptor::decode_from_slice(&runfile("GF180MCUD")).unwrap(),
+        &Library::decode_from_slice(&runfile("FIXTURE_CELLS")).unwrap(),
     )
     .map_err(|problems| vec![problems])?;
     super::expand_freeing(&variant, &rows, &facts, free).map_err(messages)
@@ -661,57 +664,430 @@ fn a_whole_frames_mirror_y_marks_the_drawing_its_own_image_top_to_bottom() {
     assert!(!two.top_to_bottom);
 }
 
-/// Until the expansion takes a row of cells' pins and its own tracks
-/// (proposals/stick_hierarchy.md, step 4), it refuses the row at its
-/// definition, before it reads the placed rows, rather than expand the rest
-/// without them.
-#[test]
-fn a_row_of_cells_is_refused_at_its_definition_until_its_pins_are_taken() {
-    let pool = Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
-    let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
-    let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
-    let mut facts = Facts::decode(
-        &runfile("FIXTURE_CIRCUIT"),
-        &runfile("FIXTURE_IMAGES"),
-        layers,
+/// The pins, vias and segments of a graph, by name: each pin with its
+/// source, each via with its bottom, its top and its pin, each segment with
+/// its layer, its ends, its direction and whether it continues a rail.
+struct Made {
+    pins: Vec<(String, String)>,
+    vias: Vec<(String, String, String, Option<String>)>,
+    segments: Vec<(String, String, String, String, String, bool)>,
+}
+
+fn made(expanded: &Expanded) -> Made {
+    use graph_rust_proto::ledare::routing::segment::Direction;
+    let graph = expanded.graph.as_option().unwrap();
+    let mut found = Made {
+        pins: Vec::new(),
+        vias: Vec::new(),
+        segments: Vec::new(),
+    };
+    for n in &graph.nodes {
+        match &n.kind {
+            Some(node::Kind::Pin(p)) => found.pins.push((p.name.clone(), p.source.clone())),
+            Some(node::Kind::Via(v)) => found.vias.push((
+                v.name.clone(),
+                v.bottom.clone(),
+                v.top.clone(),
+                v.at.clone(),
+            )),
+            _ => {}
+        }
+    }
+    for s in &graph.segments {
+        let direction = match s.direction.as_known() {
+            Some(Direction::LEFT) => "left",
+            Some(Direction::RIGHT) => "right",
+            Some(Direction::UP) => "up",
+            Some(Direction::DOWN) => "down",
+            _ => "?",
+        };
+        found.segments.push((
+            s.name.clone(),
+            s.layer.clone(),
+            s.start.clone(),
+            s.end.clone(),
+            direction.to_string(),
+            s.continues,
+        ));
+    }
+    found
+}
+
+/// A layout of one frame whose one row is the row of cells `stages`, of
+/// the fixtures' block's instances X1 and X2 (fixtures/library.txtpb's
+/// stage, its vss and vdd rails on m1 along its bottom and its top, its a
+/// pin and its y port's two pins on m3, which it leaves open with m4, and
+/// m1 and m2 filled), with `options` after its pattern.
+fn stages(options: &str) -> String {
+    format!(
+        "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stages),
+                right_end(stages),
+            ],
+            rows = [
+                stages := cells(
+                    \"X1 X2\",
+{options}                ),
+            ],
+        ),
+    ],
+)
+"
     )
+}
+
+#[test]
+fn a_track_over_a_row_of_cells_lands_on_its_pins_by_vias_up_from_them() {
+    // `mid` is X1's y port's two pins and X2's a pin, all on m3: a via up
+    // to the wire's m4 at each, at its pin, and the run between them, with
+    // no escape or access, as a passive row's terminals take none.
+    let found = expanded(&stages(
+        "                    above = [t := track(wire(\"mid\", contacts(stages, \"mid\"), layer = \"m4\"))],\n"
+    ))
     .unwrap();
-    // The fixtures' block has no instance: one of a child block, on its
-    // nets.
-    facts.devices.insert(
-        "X1".to_string(),
-        stick_frontend::Device {
-            kind: stick_frontend::DeviceKind::Instance,
-            terminals: [("a", "inp"), ("y", "outp"), ("vss", "vss")]
-                .map(|(port, net)| (port.to_string(), net.to_string()))
-                .into(),
-        },
+    closed(&found);
+    let graph = found.graph.as_option().unwrap();
+    assert!(graph.accesses.is_empty(), "{:?}", graph.accesses);
+    let found = made(&found);
+    let pin = |name: &str| (name.to_string(), name.to_string());
+    assert_eq!(
+        found.pins,
+        [
+            pin("stages.X1.y.0"),
+            pin("stages.X1.y.1"),
+            pin("stages.X2.a")
+        ]
     );
+    let via = |pin: &str| {
+        (
+            format!("t.mid/{pin}.via"),
+            "m3".to_string(),
+            "m4".to_string(),
+            Some(pin.to_string()),
+        )
+    };
+    assert_eq!(
+        found.vias,
+        [
+            via("stages.X1.y.0"),
+            via("stages.X1.y.1"),
+            via("stages.X2.a")
+        ]
+    );
+    let piece = |a: &str, b: &str| {
+        (
+            format!("t.mid/{a}-{b}"),
+            "m4".to_string(),
+            format!("t.mid/{a}.via"),
+            format!("t.mid/{b}.via"),
+            "right".to_string(),
+            false,
+        )
+    };
+    assert_eq!(
+        found.segments,
+        [
+            piece("stages.X1.y.0", "stages.X1.y.1"),
+            piece("stages.X1.y.1", "stages.X2.a"),
+        ]
+    );
+}
+
+#[test]
+fn a_track_of_a_row_of_cells_is_ordered_against_the_bands_beyond_it_alone() {
+    // Its track lies over the row on m4, which every cell of it leaves
+    // open: no order against the row's own bound there, but one against
+    // the row above it and the rail below.
     let text = layout(
-        "stages",
-        "                stages := cells(
-                    \"X1\",
-                    above = [t := track(wire(\"outp\", contacts(stages, \"outp\"), layer = \"m3\"))],
+        "pair, stages, ground",
+        "                pair := row(\"M1 M2\", sd = \"down\"),
+                stages := cells(
+                    \"X1 X2\",
+                    above = [t := track(wire(\"mid\", contacts(stages, \"mid\"), layer = \"m4\"))],
                 ),
+                ground := rail(\"vss\"),
 ",
     );
-    let pdk = Pdk::new("gf180mcuD");
-    let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).unwrap();
-    let document = read(&text, &schema).unwrap();
-    let parameters = DynamicMessage::new_by_name(pool.clone(), MESSAGE).unwrap();
-    let values = evaluate(&document, &parameters, pdk.clone()).unwrap();
-    let switches = switches(&document, &parameters, pdk);
-    let variant = resolve(&document, &switches, &values, &facts).unwrap();
-    let rows = placed_rust_proto::ledare::rows::Rows::default();
-    let found = super::expand(&variant, &rows, &facts).unwrap_err();
-    assert_eq!(found.len(), 1, "{found:?}");
-    let range = found[0].range;
-    let at = &text[range.start as usize..range.end as usize];
-    assert!(at.starts_with("stages := cells("), "{at:?}");
-    assert!(at.ends_with(')'), "{at:?}");
-    assert!(
-        found[0].message.contains("a row of cells"),
-        "{}",
-        found[0].message
+    let found = expanded(&text).unwrap();
+    closed(&found);
+    let labels = order_labels(&found);
+    assert_eq!(labels, ["above(pair, t)", "above(t, ground)"]);
+    let graph = found.graph.as_option().unwrap();
+    for order in &graph.orders {
+        assert!(
+            !order.items.contains(&"row.stages".to_string()),
+            "{order:?}"
+        );
+    }
+    // The track is the frame's, in its index, among the row's lines.
+    assert_eq!(
+        found.frames[0]
+            .tracks
+            .iter()
+            .map(|t| t.label.as_str())
+            .collect::<Vec<_>>(),
+        ["t"]
+    );
+}
+
+#[test]
+fn a_wire_on_a_cells_rail_pins_own_metal_continues_it_from_its_ends() {
+    // X1's and X2's vss rails, on m1 along their bottoms, taken by a wire
+    // on m1 from a column left of the row to the cell's right edge: X1's
+    // rail continued leftward from its left end to the column, and
+    // rightward from its right end to X2's, and X2's on from its right end
+    // to the edge, each piece as wide as the rail, from pins at the rails'
+    // ends whose source is the rail; no pin of the rail's own.
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                vss_col := column(\"vss\", layer = \"m2\", to = \"bottom\"),
+                left_end(stages),
+                right_end(stages),
+            ],
+            rows = [
+                stages := cells(
+                    \"X1 X2\",
+                    below = [
+                        t := track(
+                            wire(
+                                \"vss\",
+                                vss_col,
+                                contacts(stages, \"vss\"),
+                                layer = \"m1\",
+                                to = [\"right\"],
+                                pin = True,
+                            ),
+                        ),
+                    ],
+                ),
+            ],
+        ),
+    ],
+)
+";
+    let found = expanded(text).unwrap();
+    closed(&found);
+    let exports: Vec<(String, bool)> = found
+        .graph
+        .as_option()
+        .unwrap()
+        .exports
+        .iter()
+        .map(|e| (e.segment.clone(), e.run))
+        .collect();
+    let found = made(&found);
+    let pin = |name: &str, rail: &str| (name.to_string(), rail.to_string());
+    assert_eq!(
+        found.pins,
+        [
+            pin("t.vss/stages.X1.vss.left_end", "stages.X1.vss"),
+            pin("t.vss/stages.X1.vss.right_end", "stages.X1.vss"),
+            pin("t.vss/stages.X2.vss.left_end", "stages.X2.vss"),
+            pin("t.vss/stages.X2.vss.right_end", "stages.X2.vss"),
+        ]
+    );
+    let piece = |name: &str, start: &str, end: &str, direction: &str| {
+        (
+            name.to_string(),
+            "m1".to_string(),
+            start.to_string(),
+            end.to_string(),
+            direction.to_string(),
+            true,
+        )
+    };
+    let column: Vec<_> = found
+        .segments
+        .iter()
+        .filter(|s| s.0.starts_with("t.vss/"))
+        .cloned()
+        .collect();
+    assert_eq!(
+        column,
+        [
+            piece(
+                "t.vss/stages.X1.vss.left_end-vss_col",
+                "t.vss/stages.X1.vss.left_end",
+                "vss_col@t",
+                "left"
+            ),
+            piece(
+                "t.vss/stages.X1.vss.right_end-stages.X2.vss.left_end",
+                "t.vss/stages.X1.vss.right_end",
+                "t.vss/stages.X2.vss.left_end",
+                "right"
+            ),
+            piece(
+                "t.vss/stages.X2.vss.right_end-right",
+                "t.vss/stages.X2.vss.right_end",
+                "t.vss.right",
+                "right"
+            ),
+        ]
+    );
+    // `pin = True`: each straight run whole, which the rails part.
+    assert_eq!(
+        exports,
+        [
+            ("t.vss/stages.X1.vss.left_end-vss_col".to_string(), true),
+            (
+                "t.vss/stages.X1.vss.right_end-stages.X2.vss.left_end".to_string(),
+                true
+            ),
+            ("t.vss/stages.X2.vss.right_end-right".to_string(), true),
+        ]
+    );
+}
+
+#[test]
+fn a_wire_that_takes_a_cells_rail_pin_alone_on_its_metal_is_refused() {
+    // X1's vss rail pin alone, in a row of X1 alone, with nothing beyond
+    // it to continue it to.
+    let found = expanded(
+        &stages(
+            "                    below = [t := track(wire(\"vss\", contacts(stages, \"vss\"), layer = \"m1\"))],\n"
+        )
+        .replace("\"X1 X2\"", "\"X1\""),
+    )
+    .unwrap_err();
+    assert_eq!(
+        found,
+        [
+            "the wire of \"vss\" on `t` takes one of `stages`'s pins of \"vss\", a cell's rail \
+             pin, alone, on its own metal, m1, so it continues the rail nowhere: a wire that \
+             continues a rail runs on from it to a column or to an edge in its `to`"
+        ]
+    );
+}
+
+#[test]
+fn a_cells_pin_above_its_wires_layer_is_refused_as_landings_rise() {
+    // X1's y pin is on m3, above a wire on m2: a landing rises from a pin,
+    // never falls to it.
+    let found = expanded(&stages(
+        "                    above = [t := track(wire(\"mid\", contacts(stages, \"mid\")))],\n",
+    ))
+    .unwrap_err();
+    assert_eq!(
+        found,
+        [
+            "`stages`'s pins of \"mid\" are on m3, above the layer of the wire of \"mid\" on `t`, \
+             m2, which a via from their metal up to it can't reach"
+        ]
+    );
+}
+
+#[test]
+fn a_track_of_a_row_of_cells_on_a_layer_that_its_cells_fill_keeps_off_the_row() {
+    // A track of `vdd` on m2, which the stages fill, landed on their m1
+    // rails by vias up: ordered above the row's own bound on m2, as the
+    // lowering is to keep it off the metal that the children reserve; and
+    // one on m1 that continues their vss rails, which lands on the row's
+    // pins on its own layer, none, as the pins hold it there.
+    let found = expanded(&stages(
+        "                    above = [t_vdd := track(wire(\"vdd\", contacts(stages, \"vdd\"), layer = \"m2\", to = [\"left\"]))],
+                    below = [t_vss := track(wire(\"vss\", contacts(stages, \"vss\"), layer = \"m1\", to = [\"right\"]))],
+",
+    ))
+    .unwrap();
+    closed(&found);
+    let graph = found.graph.as_option().unwrap();
+    let own: Vec<(&str, &[String], &[String])> = graph
+        .orders
+        .iter()
+        .filter(|o| o.items.contains(&"row.stages".to_string()))
+        .map(|o| (o.label.as_str(), &o.items[..], &o.layers[..]))
+        .collect();
+    assert_eq!(
+        own,
+        [(
+            "above(t_vdd, stages)",
+            &[
+                "t_vdd.vdd/left-stages.X1.vdd".to_string(),
+                "row.stages".to_string()
+            ][..],
+            &["m2".to_string()][..],
+        )]
+    );
+}
+
+#[test]
+fn a_continuation_stops_at_a_pin_that_it_doesnt_continue() {
+    // X2 turned a quarter, its vss rail pin standing upright, which the
+    // wire on m1 crosses: X1's rail is continued up to it, and the piece
+    // from it on to the edge is no continuation, as the lowering would take
+    // X2's pin at its start for the rail that it continues and refuse its
+    // way across it (fixtures/cells_through.stk holds the same of a
+    // terminal).
+    let found = expanded(
+        &stages(
+            "                    turned = {\"X2\": 90},
+                    below = [t := track(wire(\"vss\", contacts(stages, \"vss\"), layer = \"m1\", to = [\"right\"]))],
+",
+        ),
+    )
+    .unwrap();
+    closed(&found);
+    let found = made(&found);
+    let pieces: Vec<(&str, &str, &str, bool)> = found
+        .segments
+        .iter()
+        .map(|s| (s.0.as_str(), s.2.as_str(), s.4.as_str(), s.5))
+        .collect();
+    assert_eq!(
+        pieces,
+        [
+            (
+                "t.vss/stages.X1.vss.right_end-stages.X2.vss",
+                "t.vss/stages.X1.vss.right_end",
+                "right",
+                true
+            ),
+            ("t.vss/stages.X2.vss-right", "stages.X2.vss", "right", false),
+        ]
+    );
+}
+
+/// The diagram of a row of the stages with `statement` among its layout's
+/// statements, expanded: the messages of what it refuses.
+fn refused_with(statement: &str) -> Vec<String> {
+    let text = stages("").replace(
+        "    ],\n)",
+        &format!("    ],\n    statements = [{statement}],\n)"),
+    );
+    expanded(&text).unwrap_err()
+}
+
+#[test]
+fn a_pass_through_is_refused_at_its_place_until_the_expansion_writes_its_pins() {
+    // The front end reads and checks it; the expansion, which doesn't
+    // write the pins passed yet, refuses it rather than drop the ports'
+    // pins.
+    assert_eq!(
+        refused_with("pass_through(stages)"),
+        [
+            "`pass_through` is read and checked, but not yet drawn: the expansion doesn't \
+             write the pins that it passes yet (proposals/stick_hierarchy.md, step 4), so it \
+             is refused rather than dropped"
+        ]
+    );
+}
+
+#[test]
+fn an_exclude_fill_is_refused_at_its_place_until_the_expansion_writes_it() {
+    // The front end reads and checks it; the expansion, which doesn't
+    // write the cells excluded yet, refuses it rather than fill over them.
+    assert_eq!(
+        refused_with("exclude_fill(stages, why = \"the test's\")"),
+        [
+            "`exclude_fill` is read and checked, but not yet drawn: the expansion doesn't \
+             write the cells that it names yet (proposals/stick_hierarchy.md, step 4), so it \
+             is refused rather than dropped"
+        ]
     );
 }

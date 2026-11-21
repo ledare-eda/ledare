@@ -5,6 +5,11 @@
 //! (its crate `graph_rows`), and the pictures' expansion through `_core`,
 //! by routing/runs.py's `straight_runs`.
 //!
+//! A run chains segments of one width, so a segment's width bears on its
+//! runs: a net's `width` statement sizes its segments before their runs
+//! are found ([`stated_width`]), which the lowering's crate `widths` and
+//! Stick's expansion apply alike.
+//!
 //! A perpendicular branch or via may use an interior point. Ambiguous
 //! forks along the same direction stop a run. Endpoint spelling doesn't
 //! determine physical direction: a segment that runs left or down is
@@ -15,8 +20,8 @@
 use std::collections::{HashMap, HashSet};
 
 use buffa::EnumValue;
-use graph_rust_proto::ledare::routing::Segment;
 use graph_rust_proto::ledare::routing::segment::Direction;
+use graph_rust_proto::ledare::routing::{Segment, Width};
 
 /// Why the graph's segments make no runs.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -29,6 +34,19 @@ pub enum Error {
     /// routing/runs.py raises as a KeyError: the first in the order that the
     /// ends are read, each segment's start and then each one's end.
     Unaliased(String),
+}
+
+/// The width that `width`, a graph's `width` statement of a segment's net,
+/// gives the segment on `layer`: its own, where `layer` is a metal from m2
+/// up of `metals`, the PDK's bottom up, and among the statement's layers
+/// where it names some; `None` where it sizes nothing there. The lowering
+/// sizes the graph's segments so before it finds their runs (the crate
+/// `widths`), and Stick's expansion finds a run's runs on its pieces sized
+/// alike, so that the two find the same runs.
+pub fn stated_width(width: &Width, layer: &str, metals: &[String]) -> Option<i64> {
+    let upper = metals.iter().skip(1).any(|m| m == layer);
+    let named = width.layers.is_empty() || width.layers.iter().any(|l| l == layer);
+    (upper && named).then_some(width.nm)
 }
 
 /// The direction that `segment` runs once turned to run right or up, where

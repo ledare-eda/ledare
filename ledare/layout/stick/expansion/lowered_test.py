@@ -96,7 +96,21 @@ converted by graph_messages.py and lowered by routing/lowered.py, as
   its point;
 - order_landings.stk: two columns whose runs meet at one line alone, both
   landed among the contacts in a wire's brackets there, which no piece
-  orders, so that their order is stated.
+  orders, so that their order is stated;
+- cells_lowered.stk: a row of cells, two instances of a child block placed
+  as the cell that the child drew (fixtures/library.txtpb), given to the
+  layout by its module, a track over the row landed on their pins by via3,
+  both pins of one port among them, each cut within its pin, and their
+  rails continued at their own width, out to the cell's edges and from one
+  cell's to the other's;
+- cells_through.stk: a cell's rail continued on its metal to another
+  cell's terminal there, and no further, the piece beyond no continuation;
+- cells_reserved.stk: a track on m3 between two pins deep inside a child
+  that fills m3, which its order above the row keeps off the child's
+  reserved metal, so that the lowering refuses it, naming the order;
+- cells_over_terminal.stk: a track on a layer that its child fills, landed
+  on the child's pin there by the via of a column over it, which holds it
+  there, so that it takes no order against its row.
 
 A column over an even set of a transistor's contacts that an m1 strap
 takes (over_strap_even.stk) expands but doesn't lower here: the strap
@@ -151,7 +165,8 @@ with the abutting edges before the graph is lowered:
 Each case's rows are the diagram's declarations, which
 `stick_declarations` writes in the variant, placed by
 `Layout.place_declarations`, so that they are what the diagram declares,
-written nowhere else.
+written nowhere else; a row of cells' cells are its children's, which the
+layout is given by their modules, as a diagram parent's draw step is.
 
 Nothing is finished: the fixtures route a few nets of their blocks, so
 `finish` would find the others open. That the lowering draws them is what
@@ -168,11 +183,13 @@ import unittest
 from collections.abc import Sequence
 from pathlib import Path
 
+from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ledare import units
-from ledare.layout import abutment, statements_pb2
+from ledare.layout import abutment, cell_pb2, statements_pb2
 from ledare.layout.cell import Edge, Shape
+from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.layout import Layout, NativeRows
 from ledare.layout.routing.graph import Graph, Pin, Via
 from ledare.layout.routing.graph_messages import graph_of_message
@@ -271,6 +288,75 @@ def block(
             ground("vss"),
         ],
     )
+
+
+# The fixtures whose rows of cells place the child block `stage`, of
+# `cells_block`'s layout.
+_CELLS = ("cells_lowered", "cells_through", "cells_reserved", "cells_over_terminal")
+
+
+def cells_block(pdk: pdk_lib.Pdk) -> tuple[Block, dict[str, str]]:
+    """The block of the fixtures' rows of cells (fixtures/circuit.txtpb's
+    instances) and the names of its children's modules, which their blocks'
+    digests name, by their names in fixtures/library.txtpb: `stage`, an
+    inverter of ports a, y, vdd and vss, placed as X1 from bias to mid and
+    as X2 from mid to tail; `plug`, `bar` and `tab`, of a port vss, placed
+    as X3, X4 and X6; and `big`, of a port p, placed as X5 on bias. Each
+    child's devices are its own business: the parent's rows place its
+    cell."""
+    core = pdk.device_class("core")
+    nmos = core.nmos(w=units.um(1), l=units.nm(500))
+    stage = Netlist()
+    stage.add(
+        "MP", core.pmos(w=units.um(2), l=units.nm(500)), d="y", g="a", s="vdd", b="vdd"
+    )
+    stage.add("MN", nmos, d="y", g="a", s="vss", b="vss")
+    blocks = {
+        "stage": stage.build(
+            "stage", [inp("a"), out("y"), supply("vdd"), ground("vss")]
+        )
+    }
+    for name, port in (
+        ("plug", ground("vss")),
+        ("bar", ground("vss")),
+        ("tab", ground("vss")),
+        ("big", out("p")),
+    ):
+        one = Netlist()
+        net = port.name
+        one.add("MN", nmos, d=net, g=net, s=net, b=net)
+        blocks[name] = one.build(name, [port])
+    netlist = Netlist()
+    netlist.add("X1", blocks["stage"], a="bias", y="mid", vdd="vdd", vss="vss")
+    netlist.add("X2", blocks["stage"], a="mid", y="tail", vdd="vdd", vss="vss")
+    netlist.add("X3", blocks["plug"], vss="vss")
+    netlist.add("X4", blocks["bar"], vss="vss")
+    netlist.add("X5", blocks["big"], p="bias")
+    netlist.add("X6", blocks["tab"], vss="vss")
+    parent = netlist.build(
+        "stick_lowered_cells",
+        [bias("bias"), out("mid"), out("tail"), supply("vdd"), ground("vss")],
+    )
+    return parent, {name: b.name for name, b in blocks.items()}
+
+
+def children(modules: dict[str, str]) -> ChildCells:
+    """The children's cells, fixtures/library.txtpb's, drawn on gf180mcuD,
+    each as a Library of its own of its module of `modules`, by its name
+    there, given by its module alone, as a diagram parent's draw step is
+    given it."""
+    library = cell_pb2.Library()
+    with open(_file("--library")) as f:
+        text_format.Parse(f.read(), library)
+    found = []
+    for cell in library.cells:
+        alone = cell_pb2.Library(pdk=library.pdk, top=modules[cell.name])
+        alone.cells.add().CopyFrom(cell)
+        alone.cells[0].name = modules[cell.name]
+        found.append(
+            ChildCell.of_library(alone, f"fixtures/library.txtpb's {cell.name}")
+        )
+    return ChildCells(found)
 
 
 def _edges(words: Sequence[str]) -> tuple[Edge, ...]:
@@ -376,9 +462,13 @@ class LoweredTest(unittest.TestCase):
         in a layout of the test's block, its pair mirrored where
         `mirrored`."""
         pdk = pdk_lib.load(pdk_name)
-        layout = Layout(
-            block(pdk, mirrored=mirrored, pairs=_PAIRS.get(fixture, ())), pdk
-        )
+        if fixture in _CELLS:
+            parent, modules = cells_block(pdk)
+            layout = Layout(parent, pdk, children(modules))
+        else:
+            layout = Layout(
+                block(pdk, mirrored=mirrored, pairs=_PAIRS.get(fixture, ())), pdk
+            )
         with tempfile.TemporaryDirectory() as work:
             declarations, self.drawn_by = declared(
                 fixture, pdk_name, layout, Path(work)
@@ -1182,6 +1272,133 @@ class LoweredTest(unittest.TestCase):
                 # The single cut is the outer contact's, left of the other.
                 self.assertLess(cuts(single)[0].rect.x0, cuts(other)[0].rect.x0)
 
+    def box(self, owner: str, layer: str) -> tuple[int, int, int, int]:
+        """The box of the first shape on `layer` of `owner` that the last
+        lowering drew."""
+        found = [
+            s.rect for o, s in self.drawn.shapes if o == owner and s.layer == layer
+        ]
+        self.assertTrue(found, f"{owner} draws nothing on {layer}")
+        r = found[0]
+        return (r.x0, r.y0, r.x1, r.y1)
+
+    def test_a_row_of_cells_lowers_with_a_track_over_it_and_its_rails_continued(
+        self,
+    ) -> None:
+        # X1 and X2 side by side, their cells the child's, placed in the
+        # layout's cell; their vss and vdd rails, on m1 along their bottoms
+        # and tops, each continued as wide as it is across and on its middle
+        # line: from X1's left end past the row's left edge, from its right
+        # end on to X2's rail, and from X2's right end past the right edge;
+        # and the track of mid on m4 over the row, landed on both of X1's y
+        # pins and on X2's a pin, each by via3, each of its cuts within the
+        # pin's metal, two of them where the pins hold two.
+        graph, layout, _ = self.lowered("cells_lowered", "gf180mcuD")
+        self.assertEqual(sorted(i.name for i in layout.cell.instances), ["X1", "X2"])
+        pins = self.rows.pins
+        bound = self.rows.objects["row.stages"]
+        for net in ("vss", "vdd"):
+            with self.subTest(net=net):
+                wire = f"t_{net}.{net}"
+                first, second = (
+                    pins[f"stages.X1.{net}"].rect,
+                    pins[f"stages.X2.{net}"].rect,
+                )
+                across = first.y1 - first.y0
+                x0, y0, x1, y1 = self.box(f"{wire}/stages.X1.{net}.left_end-left", "m1")
+                self.assertEqual((y0, y1, x1), (first.y0, first.y1, first.x0 + across))
+                self.assertLessEqual(x0, bound.x0)
+                x0, y0, x1, y1 = self.box(
+                    f"{wire}/stages.X1.{net}.right_end-stages.X2.{net}.left_end", "m1"
+                )
+                self.assertEqual((y0, y1, x0), (first.y0, first.y1, first.x1 - across))
+                self.assertGreater(x1, second.x0)
+                x0, y0, x1, y1 = self.box(
+                    f"{wire}/stages.X2.{net}.right_end-right", "m1"
+                )
+                self.assertEqual(
+                    (y0, y1, x0), (second.y0, second.y1, second.x1 - across)
+                )
+                self.assertGreaterEqual(x1, bound.x1)
+        counts = []
+        for pin in ("stages.X1.y.0", "stages.X1.y.1", "stages.X2.a"):
+            with self.subTest(pin=pin):
+                cuts = [
+                    s.rect
+                    for o, s in self.drawn.shapes
+                    if o == f"t_mid.mid/{pin}.via" and s.layer == "via3"
+                ]
+                self.assertTrue(cuts, pin)
+                r = pins[pin].rect
+                for cut in cuts:
+                    self.assertTrue(
+                        r.x0 <= cut.x0
+                        and cut.x1 <= r.x1
+                        and r.y0 <= cut.y0
+                        and cut.y1 <= r.y1,
+                        f"{pin}'s cut {cut} within {r}",
+                    )
+                counts.append(len(cuts))
+        # The pins hold two cuts one above the other, which the lowering
+        # takes where they fit: each cut is checked, not only the first.
+        self.assertIn(2, counts)
+        self.assertTrue(any(s.continues for s in graph.segments))
+
+    def test_a_rails_continuation_stops_at_a_terminal_on_its_metal(self) -> None:
+        # X1's vss rail continued on m1 to X3's vss pin, a terminal on the
+        # same metal, as wide as the rail; the piece from the terminal on to
+        # the edge no continuation, the lowering's least width there, as the
+        # lowering would take the terminal at a continued piece's start for
+        # the rail that it continues.
+        graph, _, _ = self.lowered("cells_through", "gf180mcuD")
+        pins = self.rows.pins
+        rail, terminal = pins["stages.X1.vss"].rect, pins["stages.X3.vss"].rect
+        continued = {s.name: s.continues for s in graph.segments}
+        self.assertEqual(
+            continued,
+            {
+                "t_vss.vss/stages.X1.vss.left_end-left": True,
+                "t_vss.vss/stages.X1.vss.right_end-stages.X3.vss": True,
+                "t_vss.vss/stages.X3.vss-right": False,
+            },
+        )
+        x0, y0, x1, y1 = self.box(
+            "t_vss.vss/stages.X1.vss.right_end-stages.X3.vss", "m1"
+        )
+        self.assertEqual((y0, y1), (rail.y0, rail.y1))
+        self.assertGreater(x1, terminal.x0)
+        x0, y0, x1, y1 = self.box("t_vss.vss/stages.X3.vss-right", "m1")
+        self.assertLess(y1 - y0, rail.y1 - rail.y0)
+        # Its pin is each of its straight runs as the lowering finds them,
+        # the continuation's to the terminal and the plain piece beyond it
+        # two, as their widths differ: each run of the wire is exported.
+        exported = {e.segment for e in graph.exports if e.run}
+        runs = [set(r) for _, r in self.drawn.runs if any(n in continued for n in r)]
+        self.assertIn({"t_vss.vss/stages.X3.vss-right"}, runs)
+        for run in runs:
+            self.assertTrue(run & exported, f"{sorted(run)} is no pin")
+
+    def test_a_track_landed_on_its_rows_pin_by_a_via_on_its_layer_lowers_over_it(
+        self,
+    ) -> None:
+        # X3's vss terminal, on m1, which X3 fills, taken by an m1 track
+        # with an m2 column over it, which rises from a via at the pin: the
+        # via holds the track to the pin, so the track takes no order
+        # against its own row on m1, and the lowering draws it from the pin.
+        graph, _, _ = self.lowered("cells_over_terminal", "gf180mcuD")
+        self.assertFalse([o for o in graph.orders if "row.stages" in o.items])
+        r = self.rows.pins["stages.X3.vss"].rect
+        x0, y0, x1, y1 = self.box("up@t_vss", "via1")
+        self.assertTrue(r.x0 <= x0 and x1 <= r.x1 and r.y0 <= y0 and y1 <= r.y1)
+
+    def test_a_track_over_metal_that_a_child_fills_is_kept_off_it(self) -> None:
+        # X5 fills m3 and has two pins of bias on m2 deep inside it: the
+        # track of bias on m3 between them would stand over its reserved m3,
+        # which `finish` refuses; its order above the row on m3 keeps it
+        # off, and the lowering finds no place for it, naming the order.
+        with self.assertRaisesRegex(Exception, r"above\(t_bias, wide\)"):
+            self.lowered("cells_reserved", "gf180mcuD")
+
     def test_a_wire_that_takes_one_terminal_alone_on_its_metal_is_refused(
         self,
     ) -> None:
@@ -1267,6 +1484,11 @@ def main() -> None:
         "--no_end_pads_at",
         "--single_cuts",
         "--abut",
+        "--cells_lowered",
+        "--cells_through",
+        "--cells_reserved",
+        "--cells_over_terminal",
+        "--library",
     ]
     for flag in flags:
         parser.add_argument(flag, required=True)

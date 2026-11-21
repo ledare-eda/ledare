@@ -48,7 +48,7 @@ use graph_rust_proto::ledare::routing::{
     Correspondence, Pair,
     correspondence::{Axis, Transform},
 };
-use placed_rust_proto::ledare::rows::{Contact, Rows, contact::Kind, gap};
+use placed_rust_proto::ledare::rows::{Contact, Rows, gap};
 use statements_rust_proto::ledare::{Alike, AlikeGap, Statement, statement};
 use stick_frontend::Facts;
 use stick_frontend::Span;
@@ -484,18 +484,10 @@ impl Expander<'_> {
     fn contacts_of(&self, set: &Set) -> Vec<&Contact> {
         let variant = self.variant;
         let band = self.lines.band(set.of.band);
-        let passive = matches!(
-            variant.thing(band).def,
-            Def::Resistors(_) | Def::Capacitors(_)
-        );
-        let kind = match (passive, set.gate) {
-            (true, _) => Kind::TERMINAL,
-            (false, false) => Kind::SD,
-            (false, true) => Kind::GATE,
-        };
+        let (kinds, _) = super::kinds(&variant.thing(band).def, set.gate);
         let name = variant.thing(band).label.clone().unwrap_or_default();
         match self.placed.row(&name) {
-            Some(row) => self.placed.select(row, kind, &set.net, set.of.half),
+            Some(row) => self.placed.select(row, kinds, &set.net, set.of.half),
             None => Vec::new(),
         }
     }

@@ -1,16 +1,19 @@
 //! The placed rows as the expansion reads them (proposals/stick_blocks.md,
 //! "Contacts"): each row by its name, which is its band's label, as step 1's
-//! declarations name it, of a row its contacts of a kind and a net, in a
-//! half or all of them, left to right, and of a half the part that
+//! declarations name it, of a row its contacts of some kinds and a net, in
+//! a half or all of them, left to right, and of a half the part that
 //! `inner` and `outer` take, and its objects by their role, its bound and
 //! its rail, and each contact's support, which orders name.
 //!
-//! It selects by row, kind, net and order, and never reads a name's
-//! spelling, as the lowering reads none (proposals/lowering.md, "Names are
-//! the clients' keys"): the rows' crate names a contact
-//! `{row}.{net}.{gate|sd}.{i}` and a passive device's terminal
-//! `{row}.{device}.{a|b}` (rows/native.rs), neither of which is taken apart
-//! here.
+//! It selects by row, kind, net and order, and never takes a name apart, as
+//! the lowering takes none apart (proposals/lowering.md, "Names are the
+//! clients' keys"): the rows' crate names a contact
+//! `{row}.{net}.{gate|sd}.{i}`, a passive device's terminal
+//! `{row}.{device}.{a|b}` and a cell's pin `{row}.{instance}.{port}[.{k}]`
+//! (rows/native.rs), none of which is read here. The one name that it
+//! spells is a contact's support's, `native.{contact}`, which the rows'
+//! crate writes and the lowering reads by that spelling (`Contact::obstacle`
+//! in rows/native.rs and in routing/lowering/lowered_rows.rs).
 
 use std::collections::BTreeMap;
 
@@ -25,8 +28,8 @@ pub struct Placed<'a> {
     axes: BTreeMap<&'a str, i64>,
     objects: BTreeMap<(&'a str, i32), &'a Object>,
     /// Each row's contacts' supports (`Role::SUPPORT`), of which a row has
-    /// one for each contact.
-    supports: Vec<&'a Object>,
+    /// one for each contact, by name.
+    supports: BTreeMap<&'a str, &'a Object>,
 }
 
 impl<'a> Placed<'a> {
@@ -52,23 +55,26 @@ impl<'a> Placed<'a> {
                 .objects
                 .iter()
                 .filter(|o| o.role.as_known() == Some(Role::SUPPORT))
+                .map(|o| (o.name.as_str(), o))
                 .collect(),
         }
     }
 
     /// The support of `contact`, a contact of the row named `row`: the
     /// object that stands for what holds it up, on every layer, which an
-    /// order keeps other metal from, selected by its row, its role
-    /// (`Role::SUPPORT`), its net and its rectangle, the contact's region
-    /// (`Contact.region`), never by its name's spelling; `None` where the
-    /// rows place no such object, or more than one.
+    /// order keeps other metal from, the one of its row and its role
+    /// (`Role::SUPPORT`) that is named after it, `native.{contact}`, as
+    /// the rows' crate names it and the lowering reads it; `None` where the
+    /// rows place no such object. By its name, not its rectangle: two pins
+    /// of one port of a cell may stand at one place on two metals, on one
+    /// net (`{row}.{instance}.{port}.0` and `.1`), and their supports then
+    /// differ in their names alone.
     pub fn support(&self, row: &str, contact: &Contact) -> Option<&'a Object> {
-        let region = contact.region.as_option()?;
-        let mut found = self.supports.iter().filter(|o| {
-            o.row == row && o.net == net_of(contact) && o.rect.as_option() == Some(region)
-        });
-        let first = found.next().copied();
-        found.next().is_none().then_some(first)?
+        let name = format!("native.{}", contact.name);
+        self.supports
+            .get(name.as_str())
+            .copied()
+            .filter(|o| o.row == row)
     }
 
     /// The object of `role` of the row named `row`: its bound, which stands
@@ -91,13 +97,15 @@ impl<'a> Placed<'a> {
         self.axes.get(row.frame.as_str()).copied().unwrap_or(0)
     }
 
-    /// `row`'s contacts of `kind` on `net`, left to right, in `half` or all
-    /// of them. A half holds the contacts whose window lies on its side of
-    /// the frame's axis, and both halves hold one whose window meets it.
+    /// `row`'s contacts of any of `kinds` on `net`, left to right, in
+    /// `half` or all of them: a row of cells' pins are its terminals and its
+    /// rails together. A half holds the contacts whose window lies on its
+    /// side of the frame's axis, and both halves hold one whose window
+    /// meets it.
     pub fn select(
         &self,
         row: &'a Row,
-        kind: Kind,
+        kinds: &[Kind],
         net: &str,
         half: Option<Half>,
     ) -> Vec<&'a Contact> {
@@ -105,7 +113,7 @@ impl<'a> Placed<'a> {
         let mut found: Vec<&Contact> = row
             .contacts
             .iter()
-            .filter(|c| c.kind.as_known() == Some(kind) && net_of(c) == net)
+            .filter(|c| c.kind.as_known().is_some_and(|k| kinds.contains(&k)) && net_of(c) == net)
             .filter(|c| {
                 let w = window(c);
                 match half {
@@ -153,13 +161,13 @@ pub fn net_of(contact: &Contact) -> &str {
 }
 
 /// A contact's layer: "m1" for a transistor's contacts, a terminal's metal
-/// for a passive device's.
+/// for a passive device's, a pin's metal for a cell's.
 pub fn layer_of(contact: &Contact) -> &str {
     contact.shape.as_option().map_or("", |s| s.layer.as_str())
 }
 
 /// A contact's window: a transistor contact's fixed-x window, a passive
-/// device's terminal's metal.
+/// device's terminal's metal, a cell's pin's metal.
 pub fn window(contact: &Contact) -> Rect {
     contact
         .shape

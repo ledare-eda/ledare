@@ -3449,7 +3449,9 @@ the placement says.** A segment marked `continues` starts at a pin of a rail
 kind `RAIL`, a cell's pin that spans its cell edge to edge in the cell's own
 coordinates ("A row of cells places the schematic's instances ..."), as the DAC
 comparator takes its comparator's rail on to its own edges on m1
-(proposals/stick_hierarchy.md, "A child's rail goes on at its own width"), or
+(proposals/stick_hierarchy.md, "A child's rail goes on at its own width"), which
+a stick diagram writes as a wire on the rail pin's own layer ("A wire or a strap
+on a cell's rail pin's own layer continues the rail from its ends, ..."), or
 where a wire that continues one ends. A tap row's rail lies across, left to
 right; a cell's rail pin stands upright, bottom to top, where its contact says
 so (`Contact.upright`), which the placement sets where it turns the cell a
@@ -6015,27 +6017,29 @@ a meet only where that gap is pinned at 0, and refuses one whose gap isn't
 before it looks at the pins. The rows' declarations write each meet as the
 layout's `Meet` (declarations.proto's `Declarations.meets`), its sets their
 rows' labels, halves and nets, its source the line where it starts, which the
-rows' placement places. A `pass_through` passes each port that no wire's,
-column's or rail's `pin` pins and that a cell of its rows joins, which `resolve`
-lists in the `Variant` for the expansion; a port that the diagram pins keeps its
-own pin, as the DAC comparator's `vdd` and `vss` do while the statement passes
-everything else of its comparator and arrays, the bottom plates whatever their
-number. A `pass_through` that passes no port is refused, and a row is passed
-through, and excluded from the fill, once. *Rejected:* parts of a set in a meet
-(two sets meet whole; a part's count is the placement's, which a meet moves); a
-meet of either order (the placement moves `b`'s cells under `a`'s, and the
-statement reads as it acts); a meet that implies its rows' gap, or one left to
-the placement's refusal (the gap would be said by a statement that doesn't name
-it, and a missing gap would surface only at the placement, after the front end
-has passed the diagram); a whole mirrored row as `b` (the placement moves only a
-half with its image); a meet within one of several frames (the placement refuses
-it, so the front end would pass what can't be placed); refusing a port that is
-pinned and passed through (the DAC's rows join `vdd` and `vss`, which its wires
-pin, and a diagram can't list the ports that it passes where their number
-follows a parameter); the expansion finding the ports passed (the front end
-reads the pins and the schematic's ports already, and refuses a statement that
-passes none); naming a fill exclusion's instances (a diagram names rows, and an
-instance stands in one row of cells).
+rows' placement places. Until the expansion writes the pins that a
+`pass_through` passes and the cells that an `exclude_fill` names, it refuses
+each at its place, rather than draw a cell without them. A `pass_through` passes
+each port that no wire's, column's or rail's `pin` pins and that a cell of its
+rows joins, which `resolve` lists in the `Variant` for the expansion; a port
+that the diagram pins keeps its own pin, as the DAC comparator's `vdd` and `vss`
+do while the statement passes everything else of its comparator and arrays, the
+bottom plates whatever their number. A `pass_through` that passes no port is
+refused, and a row is passed through, and excluded from the fill, once.
+*Rejected:* parts of a set in a meet (two sets meet whole; a part's count is the
+placement's, which a meet moves); a meet of either order (the placement moves
+`b`'s cells under `a`'s, and the statement reads as it acts); a meet that
+implies its rows' gap, or one left to the placement's refusal (the gap would be
+said by a statement that doesn't name it, and a missing gap would surface only
+at the placement, after the front end has passed the diagram); a whole mirrored
+row as `b` (the placement moves only a half with its image); a meet within one
+of several frames (the placement refuses it, so the front end would pass what
+can't be placed); refusing a port that is pinned and passed through (the DAC's
+rows join `vdd` and `vss`, which its wires pin, and a diagram can't list the
+ports that it passes where their number follows a parameter); the expansion
+finding the ports passed (the front end reads the pins and the schematic's ports
+already, and refuses a statement that passes none); naming a fill exclusion's
+instances (a diagram names rows, and an instance stands in one row of cells).
 
 **A symmetry statement's `nets = schematic()` pairs the nets that the
 schematic's pairs make each other's images, of the statement's frame; it is
@@ -6056,6 +6060,105 @@ nets are the frame's (a net whose image stands in another frame would be its own
 partner, and its points would pair with themselves rather than be listed); every
 pair of the schematic (a statement speaks of its frame); a dict and
 `schematic()` together (one keyword takes one value).
+
+**A wire or a strap lands on a row of cells' pins as on a passive row's
+terminals, a via up from each pin's metal at the pin or the route on the pin's
+own layer, never a via down, with no escape; and a row of cells' own track is
+ordered against the bands beyond the row and against the row itself on each
+layer that a cell of it fills, but where the track lands on one of the row's
+pins on that layer.** A join on a row of cells takes every pin of its net that
+the rows place, terminals and rails alike (`Contact.kind` `TERMINAL` and
+`RAIL`), as a diagram names a pin by its net whatever its kind; each is a pin of
+the graph's on the rows' contact, and the route lands on it by a via up to its
+layer whose `at` is the pin, which the lowering holds within the pin's metal,
+or, on the pin's own layer, stops on it, as on a passive row's terminal
+(stick_format.md, "Rows of cells"). A pin above the route's layer is refused at
+the join, which keeps the front end's reading of a landing, the route's layer
+for certain and those below it maybe, true ("A row of cells is a word of its
+own, ..."). A track in a row of cells' `above` or `below` is ordered against the
+nearest band beyond the row on each side, as a row of transistors' own track is;
+and against the row's bound, above it from `above` and below it from `below`, on
+the track's layer where the bound stands for it, a layer that a cell of the row
+fills ("A row of cells places the schematic's instances ..."), so that the
+lowering keeps the track off the metal that a child reserves, over which
+`finish` refuses a parent's metal (fill_exclusion.py's `over_reserved`). On a
+layer that every cell leaves open it takes none, as it passes over the row there
+and the cells' shapes there are objects of their own, and a straight run of it
+that lands on a pin of the row's on its own layer takes none, on the pin itself
+or by a via at it whose bottom is its layer (`Via.at`), as the pin, the child's
+own metal, holds it there, as a continued rail's end does on m1 in a comparator
+that fills m1. That exemption is of a whole run: a run that lands on a pin at a
+cell's edge on a filled layer and goes on over the cell's inside isn't kept off
+it, as an order against the whole row can't spare the pin's part of it alone,
+which would need each child's geometry, and `finish` refuses it, so the author
+lands on such a pin from a layer that the cell leaves open (stick_format.md,
+"Rows of cells"). Each order is of each straight run of the track's wires, as
+the lowering finds them ("A wire or a strap on a cell's rail pin's own layer
+continues the rail from its ends, ..."), as each run stands where its rail does;
+so are the orders between two tracks and those against the straps on a band's
+line. *Rejected:* a via down to a pin above the route (a net's and its partner's
+widths would have metal on the pins' layers, which no stage after the front end
+checks); an escape and an access, as a transistor's contact takes (a cell's pin
+is metal that holds the via, as a terminal is, and has no fixed window); a
+join's pins of one kind, its terminals alone (a rail pin is a pin of the net,
+and a diagram names pins by net); no order against the row's own bound, as a row
+of transistors' own track takes none (on a layer that a child fills, nothing
+would keep a track off its reserved metal: the lowering completes orders from
+the shapes drawn alone, and a child's shapes are the instance's, so a track on
+m3 between two pins deep inside a child that fills m3 was drawn there and
+refused by `finish` after the lowering); the order on a run that lands on a pin
+of the row's on its own layer (it would keep the run off the pin that holds it,
+as a rail continued on a layer that its cell fills); the first piece of a wire
+alone in its orders (a continued rail parts a wire into runs, each where its
+rail stands, and the others would be ordered by nothing).
+
+**A wire or a strap on a cell's rail pin's own layer continues the rail from its
+ends, each piece on either side of it marked `continues`, as far as the route's
+end, the next rail pin that it takes, or a pin on its own layer that it doesn't
+continue; a rail pin that stands upright is crossed.** A pin that spans its cell
+edge to edge, a contact of kind `RAIL`, lying across (`Contact.upright` unset),
+that a route takes on its own layer with no column rising from it, is the rail
+that the lowering continues ("A wire that continues a rail continues a tap row's
+rail or a row of cells' rail pin, ..."): the expansion makes a pin at each end
+of it that a piece needs, its source the rail's contact,
+`<route>/<contact>.left_end` and `.right_end`, and no pin of its own, which
+nothing would meet; each piece left of the rail runs leftward from its left end,
+or from the end of the piece before that continues it, each right of it
+rightward from its right end, through the columns and the vias between, as a tap
+row's rail is taken on to the columns beyond its ends (`joins.rs`), and a piece
+between two rail pins continues the left one up to a pin at the right one's left
+end, as two stages side by side join their rails on m1. A pin on the route's own
+layer that it doesn't continue, a terminal's or an upright rail pin's, ends a
+continuation: the lowering takes a pin at the start of a piece that continues a
+rail for that rail, so the pieces beyond it, up to the next rail pin, are plain,
+at the route's own width. The expansion finds the route's straight runs by the
+lowering's own rule, the crate `straight_runs`'s, on its pieces as the lowering
+sizes them, a continued piece as wide as its rail is across: so the rail parts
+the route into two runs, and a continuation's end at a pin that it doesn't
+continue parts it again, where the route goes on at its own width. `pin = True`
+exports each run whole, as a rail's pieces to its edges are each exported, the
+orders take each, and a column landed in brackets among the route's sets between
+two nodes that two runs hold is refused at the column, as the lowering finds a
+landing's run by its two nodes (`Via.on`). A route that takes a rail pin alone,
+with nothing beyond it, is refused, as one that takes a terminal alone is. A
+rail pin that a quarter turn stands upright is crossed by a wire on a track,
+which joins it at a pin where it passes, and continued by nothing, as the
+lowering continues an upright rail up or down alone and no column takes a pin.
+*Rejected:* a keyword that asks for the continuation (a route on a rail pin's
+own layer means nothing else, and a plain piece from the pin is the unmarked
+wire that the lowering's entry rejects); a piece through the rail, across the
+cell (the rail is the cell's metal, which the parent doesn't draw again, and the
+lowering continues a rail from its ends); a piece between two rail pins
+continuing each from its own end to a point between (two continuations would
+meet at a point that neither rail holds, its place the lowering's choice for
+nothing); refusing two rail pins on one route (two stages side by side join
+their rails so); a continuation through a terminal on its layer, its pieces
+marked beyond it (the lowering refuses a continued piece that starts at a pin of
+no rail, and one across an upright rail); a landing narrowed to one of the runs
+that a rail parts (which one, the text doesn't say); runs found by the pieces'
+shared ends alone (a continuation's end parts a run where its width changes,
+which the lowering's runs hold and the expansion's wouldn't, so a landing, a pin
+or an order would name a run that the lowering doesn't have).
 
 **Everything in a stick diagram is written out, with no shorthand for a mirrored
 half or a crossing; a symmetry is a statement, which `resolve` checks, and a
@@ -6828,20 +6931,27 @@ that the lowering's reasons quote. A name that two things would share is
 refused, as a fault of the rule. The rows' contacts, rails and objects keep the
 rows' names, the request's pins and objects, which the expansion selects by row,
 kind, net and order, never by their spelling, as the lowering reads none
-(proposals/lowering.md, "Names are the clients' keys"). The graph lists its
-nodes and segments in the order of the text, as the solve breaks its ties in the
-graph's order ("The metric solve breaks its ties in the graph's order"). The
-provenance gives each name its entry's text range and what it is in the
-diagram's words, which the diagnostics at the diagram's places and the reports
-in its names read (proposals/stick_blocks.md, steps 3 and 6). A procedural
-layout's script writes the same message (proposals/done/procedural_layouts.md,
-"The output's contract (3a)"), each place with its callers (`Origin.callers`),
-the text ranges of the calls of the script's own functions through which the
-word's call was made, the innermost first, which a diagram's places, having no
-functions, leave empty. *Rejected:* a picture's fall-back to a count (`N+3`,
-`.2`, a collector's `bus0`), which an edit elsewhere moves, so that a statement
-or a report can't name its thing for good; the provenance in graph.proto (the IR
-keeps no client's syntax, proposals/lowering.md, "A program on a general IR").
+(proposals/lowering.md, "Names are the clients' keys"), but a contact's support,
+the object named after its contact, `native.<contact>`, as the rows' crate names
+it and the lowering reads it (`Contact::obstacle`): two of a cell's pins of one
+port may stand at one place on two metals, on one net
+(`<row>.<instance>.<port>.0` and `.1`), and their supports differ in their names
+alone. The graph lists its nodes and segments in the order of the text, as the
+solve breaks its ties in the graph's order ("The metric solve breaks its ties in
+the graph's order"). The provenance gives each name its entry's text range and
+what it is in the diagram's words, which the diagnostics at the diagram's places
+and the reports in its names read (proposals/stick_blocks.md, steps 3 and 6). A
+procedural layout's script writes the same message
+(proposals/done/procedural_layouts.md, "The output's contract (3a)"), each place
+with its callers (`Origin.callers`), the text ranges of the calls of the
+script's own functions through which the word's call was made, the innermost
+first, which a diagram's places, having no functions, leave empty. *Rejected:* a
+picture's fall-back to a count (`N+3`, `.2`, a collector's `bus0`), which an
+edit elsewhere moves, so that a statement or a report can't name its thing for
+good; the provenance in graph.proto (the IR keeps no client's syntax,
+proposals/lowering.md, "A program on a general IR"); a contact's support by its
+row, net and rectangle (each of two pins of one port at one place on two metals
+would match both supports, and be refused).
 
 **The expansion takes the front end's judgements of the text from the `Variant`,
 the images of the symmetry statements' points and the pairs that the written

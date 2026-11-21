@@ -22,7 +22,8 @@
 //!   and the gate straps and joints by one bus on metal 1, left to right
 //!   (`_diode`).
 //! - **A pin**: `pin = True` exports the whole straight run of a column or
-//!   a wire, or each of a rail's pieces to an edge, or the rail itself
+//!   a wire, each of a wire's runs either side of a cell's rail pin that it
+//!   continues, or each of a rail's pieces to an edge, or the rail itself
 //!   where it runs to none; `pin = edge` the piece that ends at that edge;
 //!   and `pin = [a, b]` each piece between the two things
 //!   (`Design.export`, `_exports`, `_rail_exports`).
@@ -94,6 +95,7 @@ impl<'a> Expander<'a> {
         let run = Run {
             name,
             layer: wire.layer.clone(),
+            net: wire.net.clone(),
             track: Some(wire.track),
             wire: Some(id),
             line: wire.track,
@@ -111,18 +113,28 @@ impl<'a> Expander<'a> {
         self.wires_made.insert(id, made);
     }
 
-    /// Exports the piece of a wire's run, `made`, that `pin` makes its pin.
+    /// Exports the piece of a wire's run, `made`, that `pin` makes its pin:
+    /// `pin = True` each of its straight runs whole, as the lowering finds
+    /// them, one where it continues no cell's rail pin, and on each side of
+    /// one that it continues, and past a continuation's end, as a rail's two
+    /// sides taken on are two (`Made.runs`).
     fn run_pin(&mut self, id: Id, net: &str, pin: &Pin, run: &Run, made: &Made) {
         let range = self.variant.thing(id).range;
         let pieces = match pin {
-            Pin::Whole => match made.pieces.first() {
-                Some((piece, ..)) => {
-                    let piece = piece.clone();
-                    self.export(net, &piece, true);
+            Pin::Whole => {
+                let runs: Vec<String> = made
+                    .runs
+                    .iter()
+                    .map(|run| made.pieces[run[0]].0.clone())
+                    .collect();
+                for piece in &runs {
+                    self.export(net, piece, true);
+                }
+                if !runs.is_empty() {
                     return;
                 }
-                None => Vec::new(),
-            },
+                Vec::new()
+            }
             Pin::Edge(edge) => {
                 let end = format!("{}.{edge}", run.name);
                 made.pieces
@@ -566,6 +578,7 @@ impl<'a> Expander<'a> {
                 let run = Run {
                     name: name.clone(),
                     layer: strap.layer.clone(),
+                    net: strap.net.clone(),
                     track: None,
                     wire: None,
                     line,
@@ -621,7 +634,9 @@ impl<'a> Expander<'a> {
     }
 
     /// The node of `taken` on a strap of `layer`: its pin where it is on
-    /// that metal, else a via from its metal up to it at the pin, made once.
+    /// that metal, else a via from its metal up to it at the pin, made once;
+    /// never a via down to it, which the front end relies on, as a run's
+    /// landing (`super::run`'s documentation).
     fn strap_end(&mut self, strap: &str, layer: &str, taken: &Taken) -> Option<String> {
         self.pin(taken);
         let contact = &taken.contact.name;
