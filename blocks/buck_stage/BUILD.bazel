@@ -221,6 +221,16 @@ alias(
     visibility = ["//framework_tests:__pkg__"],
 )
 
+# The cells that the layout's action drew from the diagram on each PDK, with
+# which buck_stage_stick_test in framework_tests compares its draws in the
+# test's process.
+filegroup(
+    name = "buck_stage_cells_for_framework_tests",
+    testonly = True,
+    srcs = [":buck_stage_%s_cells.binpb" % pdk for pdk in _PARAMETERS_FILES],
+    visibility = ["//framework_tests:__pkg__"],
+)
+
 # The diagram, which Ledare's tests in framework_tests take as a specimen:
 # the stick harness draws it, and pins the points that its symmetry
 # statements leave without an image (framework_tests/README.md).

@@ -13,6 +13,16 @@ test's process as a tool draws the block (ledare/layout/stick/diagram.py,
 - its labels renamed, so that their names sort the other way round, which
   draws the same cell, its widths included.
 
+The test draws four times, the diagram and the relabelled copy on each
+PDK, and each Bazel shard draws one of them (`golden.Shard`), so that no
+shard draws on sky130A twice. The two are compared through the cell that
+the block's layout action drew from the diagram on the PDK
+(`buck_stage_<pdk>_cells.binpb`): the diagram's draw in the test's process
+draws that cell, and so does the relabelled copy's, so the copy draws what
+the diagram draws, as when the two were compared in one process, and a
+built cell drawn otherwise, at other parameters or by another lowering,
+fails rather than passing.
+
 What it says elsewhere is held elsewhere: its routing as expanded by
 stick_expansions_golden, the cells that the harness lowers, with DRC and
 LVS, by stick_buck_stage_check_test_<pdk>, the expansions and declarations
@@ -24,7 +34,7 @@ MN's drain by buck_stage_forward_bias_test.
 
     buck_stage_stick_test --diagram=<rlocation> --descriptors=<rlocation>
         --stick-declarations=<rlocation> --stick-expand=<rlocation>
-        --pdk-descriptors=<rlocation>
+        --pdk-descriptors=<rlocation> --built-cells <rlocation> ...
 """
 
 from __future__ import annotations
@@ -42,6 +52,8 @@ from python.runfiles import runfiles
 from blocks.buck_stage import buck_stage_parameters
 from blocks.buck_stage.buck_stage import buck_stage
 from blocks.buck_stage.buck_stage_pb2 import BuckStageParameters
+from ledare.layout import cell_pb2, golden
+from ledare.layout.cell import from_library
 from ledare.layout.layout import Layout
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
@@ -65,6 +77,26 @@ class _Files:
     descriptors: Path
     programs: diagram.Programs
     copies: Path
+    # The cells that the block's layout action drew, by PDK.
+    built: dict[str, Path]
+    # This shard's draws (`_DRAWS`).
+    draws: tuple[tuple[str, str], ...]
+
+
+# The test's draws, each a kind, the diagram's or the relabelled copy's, on
+# a PDK, which the shards take round robin, one each.
+_DIAGRAM = "diagram"
+_RELABELLED = "relabelled"
+_DRAWS = tuple(
+    (kind, name)
+    for kind in (_DIAGRAM, _RELABELLED)
+    for name in buck_stage_parameters.PROCESSES
+)
+
+
+def _drawing(kind: str) -> tuple[str, ...]:
+    """The PDKs that this shard draws `kind` on."""
+    return tuple(name for k, name in _Files.draws if k == kind)
 
 
 def params(name: str) -> BuckStageParameters:
@@ -99,6 +131,13 @@ def _drawn(name: str) -> Layout:
     return _layout().draw(params(name), pdks.load(name))
 
 
+def _built(name: str) -> str:
+    """The fingerprint of the cell that the block's layout action drew on
+    `name`."""
+    library = cell_pb2.Library.FromString(_Files.built[name].read_bytes())
+    return from_library(library).fingerprint()
+
+
 class RingsTest(unittest.TestCase):
     def test_mn_in_its_rings(self) -> None:
         # MN's row in a guard ring of vss's substrate taps, which its top
@@ -113,14 +152,25 @@ class RingsTest(unittest.TestCase):
             },
             "sky130A": {("ringtop", "vss", False, ("MN",), "")},
         }
-        for name, rings in expected.items():
+        self.assertEqual(set(expected), set(buck_stage_parameters.PROCESSES))
+        for name in _drawing(_DIAGRAM):
             with self.subTest(pdk=name):
                 self.assertEqual(params(name).second_ring, name == "gf180mcuD")
                 found = {
                     (r.name, r.net, r.well, r.devices, r.around)
                     for r in _drawn(name).cell.guard_rings
                 }
-                self.assertEqual(found, rings)
+                self.assertEqual(found, expected[name])
+
+
+class BuiltTest(unittest.TestCase):
+    def test_diagram_draws_the_built_cell(self) -> None:
+        # The diagram drawn in the test's process draws the cell that the
+        # block's layout action drew, which the relabelled copy's draw is
+        # compared with.
+        for name in _drawing(_DIAGRAM):
+            with self.subTest(pdk=name):
+                self.assertEqual(_drawn(name).cell.fingerprint(), _built(name))
 
 
 # A label, `name :=`, outside the diagram's strings.
@@ -151,15 +201,14 @@ class NamesTest(unittest.TestCase):
         # The diagram's labels renamed so that their names sort the other
         # way round, which names every object of the graph otherwise, its
         # rows, rails and rings, draw the same cell, the widths that its
-        # statements give the nets included.
+        # statements give the nets included: the cell that the block's
+        # layout action drew, which the diagram draws (`BuiltTest`).
         relabelled = _relabelled(_text())
         self.assertNotEqual(relabelled, _text())
-        for name in buck_stage_parameters.PROCESSES:
+        for name in _drawing(_RELABELLED):
             with self.subTest(pdk=name):
                 layout = _layout(relabelled).draw(params(name), pdks.load(name))
-                self.assertEqual(
-                    layout.cell.fingerprint(), _drawn(name).cell.fingerprint()
-                )
+                self.assertEqual(layout.cell.fingerprint(), _built(name))
 
 
 def main(argv: list[str]) -> None:
@@ -169,6 +218,8 @@ def main(argv: list[str]) -> None:
     p.add_argument("--stick-declarations", required=True)
     p.add_argument("--stick-expand", required=True)
     p.add_argument("--pdk-descriptors", required=True)
+    # Each `<block>_<pdk>_cells.binpb`.
+    p.add_argument("--built-cells", nargs="+", required=True)
     args, rest = p.parse_known_args(argv[1:])
     _Files.diagram = _runfile(args.diagram)
     _Files.descriptors = _runfile(args.descriptors)
@@ -177,6 +228,17 @@ def main(argv: list[str]) -> None:
         _runfile(args.stick_expand),
         _runfile(args.pdk_descriptors),
     )
+    _Files.built = {
+        name: _runfile(
+            next(
+                path
+                for path in args.built_cells
+                if path.endswith(f"_{name}_cells.binpb")
+            )
+        )
+        for name in buck_stage_parameters.PROCESSES
+    }
+    _Files.draws = tuple(golden.Shard.from_env().select(_DRAWS))
     with tempfile.TemporaryDirectory() as copies:
         _Files.copies = Path(copies)
         ran = unittest.main(argv=[argv[0], *rest], exit=False)
