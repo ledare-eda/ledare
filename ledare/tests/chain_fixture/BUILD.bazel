@@ -1,0 +1,152 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "spec_of_data")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+
+package(default_testonly = True)
+
+_PDKS = ("gf180mcuD", "sky130A")
+
+# The checks that have nothing to read in it: its spec declares no DC state
+# and no activity.
+_UNCHECKED = {
+    check: "a fixture of Ledare's tests, which simulates nothing: its spec declares no DC state and no activity"
+    for check in ("electromigration", "hot_carriers", "narrow_poly", "poly_currents", "voltages")
+}
+
+proto_library(
+    name = "chain_fixture_proto",
+    srcs = ["chain_fixture.proto"],
+    deps = ["//ledare:units_proto"],
+)
+
+py_proto_library(
+    name = "chain_fixture_py_pb2",
+    visibility = ["//ledare:__subpackages__"],
+    deps = [":chain_fixture_proto"],
+)
+
+descriptor_set(
+    name = "fixture_descriptors",
+    deps = [
+        ":chain_fixture_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+ledare_block(
+    name = "stage",
+    srcs = ["stage.py"],
+    generator = "stage:stage",
+    layout = "stage.stk",
+    parameters = {pdk: {"w": {"um": 1}} for pdk in _PDKS},
+    spec = spec_of_data(
+        bench = "fixture.bench",
+        descriptors = ":fixture_descriptors",
+        parameters_type = "ledare.tests.chain_fixture.StageParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "stage.spec",
+        types = [],
+    ),
+    unchecked = _UNCHECKED,
+    visibility = ["//ledare:__subpackages__"],
+    deps = [":chain_fixture_py_pb2"],
+)
+
+ledare_variant(
+    name = "stage_x2",
+    block = ":stage",
+    parameters = {pdk: {"w": {"um": 2}} for pdk in _PDKS},
+    unchecked = _UNCHECKED,
+)
+
+ledare_block(
+    name = "chain",
+    srcs = ["chain.py"],
+    # The first stage the taller, so that X1's output's pin, from its drain
+    # up to its top edge, and X2's input's, from its bottom edge up to its
+    # gate, overlap over less than either.
+    children = {
+        "first": ":stage_x2",
+        "second": ":stage",
+    },
+    generator = "chain:chain",
+    layout = "chain.stk",
+    parameters = {pdk: {} for pdk in _PDKS},
+    spec = spec_of_data(
+        bench = "fixture.bench",
+        descriptors = ":fixture_descriptors",
+        parameters_type = "ledare.tests.chain_fixture.ChainParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "chain.spec",
+        types = [],
+    ),
+    unchecked = _UNCHECKED,
+    visibility = ["//ledare:__subpackages__"],
+    deps = [":chain_fixture_py_pb2"],
+)
+
+# What the build wrote of the fixture's blocks on each process, which
+# testing.py reads: each layout action's cells, circuit and Drawing, the
+# filled GDS and the schematic's circuit.
+_BUILT = [
+    "%s_%s_%s" % (block, pdk, output)
+    for block in ("chain", "stage", "stage_x2")
+    for pdk in _PDKS
+    for output in ("cells.binpb", "circuit.binpb", "drawing.binpb", "schematic_circuit.binpb")
+] + [
+    "%s_%s.gds" % (block, pdk)
+    for block in ("chain", "stage", "stage_x2")
+    for pdk in _PDKS
+]
+
+# The arguments that the build writes for the chain's and the stage's
+# profilers, whose `--layout=` is the reference of each one's layout, its
+# diagram and Stick's programs, as a tool draws it in its process.
+_PROFILED = {
+    "CHAIN_LAYOUT": ":chain_gf180mcuD_profile_arguments",
+    "STAGE_LAYOUT": ":stage_gf180mcuD_profile_arguments",
+}
+
+# testing.py's module of the paths that Bazel gives those files in the
+# runfiles, by each file's name, and of the two layouts' references.
+genrule(
+    name = "built_files",
+    srcs = [":" + name for name in _BUILT] + _PROFILED.values(),
+    outs = ["built_files.py"],
+    cmd = " && ".join([
+        "echo '\"\"\"The runfiles paths of what the build wrote of the chain fixture, and its layouts.\"\"\"' > $@",
+        "echo 'FILES = {' >> $@",
+    ] + [
+        "echo '    \"%s\": \"$(rlocationpath :%s)\",' >> $@" % (name, name)
+        for name in _BUILT
+    ] + ["echo '}' >> $@"] + [
+        "echo \"%s = '$$(sed -n 's/^--layout=//p' $(execpath %s))'\" >> $@" % (constant, target)
+        for constant, target in _PROFILED.items()
+    ]),
+)
+
+# The chain as Ledare's tests read it (testing.py): what its build wrote
+# on each process, its built parameters, and its diagram and its stage's,
+# drawn in a test's process from the references that the build writes.
+py_library(
+    name = "testing",
+    srcs = [
+        "testing.py",
+        ":built_files",
+    ],
+    data = [":" + name for name in _BUILT] + _PROFILED.values(),
+    visibility = ["//ledare:__subpackages__"],
+    deps = [
+        ":chain",
+        ":chain_fixture_py_pb2",
+        ":chain_parameters",
+        ":stage",
+        "//ledare/layout",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "@rules_python//python/runfiles",
+    ],
+)

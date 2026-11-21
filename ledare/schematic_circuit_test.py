@@ -1,8 +1,10 @@
 """A block's circuit on a process from its schematic alone: the Package
 that its generator builds from its parameters, and the same bytes as the
-circuit that its layout's action writes (layout/generate.py), for a block
-and for a parent that places others; and a schematic that can't be built
-fails the action, saying whose."""
+circuit that its layout's action writes, for a block drawn by Python
+(layout/generate.py) and for a parent that places others, Ledare's shared
+chain, drawn from its stick diagram (layout/stick/stick_layout.py), as its
+build wrote both; and a schematic that can't be built fails the action,
+saying whose."""
 
 from __future__ import annotations
 
@@ -11,6 +13,8 @@ import io
 import tempfile
 import unittest
 from pathlib import Path
+
+from google.protobuf import text_format
 
 from ledare import schematic_circuit, units, units_pb2
 from ledare.circuit import circuit_pb2, net_images_pb2
@@ -28,6 +32,8 @@ from ledare.schematic.schematic import (
     out,
     supply,
 )
+from ledare.tests.chain_fixture import testing
+from ledare.tests.chain_fixture.chain import chain
 
 _PDKS = ("gf180mcuD", "sky130A")
 _PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
@@ -45,24 +51,6 @@ def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 @layout(schematic=inverter)
 def inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
     draw_inverter(layout)
-
-
-@generator(parameters=units_pb2.Length, ports=_PORTS)
-def chain(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """Two inverters in a chain, the first 1 um wide and the second `p`."""
-    netlist.add("X1", inverter(units.um(1), pdk), a="a", y="mid", vdd="vdd", vss="vss")
-    netlist.add("X2", inverter(p, pdk), a="mid", y="y", vdd="vdd", vss="vss")
-
-
-@layout(schematic=chain)
-def chain_layout(p: units_pb2.Length, layout: Layout) -> None:
-    first = layout.instance("X1")
-    second = layout.instance("X2")
-    layout.side_by_side(first, second)
-    layout.connect("vss")
-    layout.connect("vdd", width=1000)
-    for net in ("a", "mid", "y"):
-        layout.connect(net)
 
 
 @generator(
@@ -84,47 +72,24 @@ def unbuildable(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None
     raise SchematicError("the test's schematic can't be built")
 
 
-def _main(directory: Path, reference: str, pdk: str) -> Path:
-    """Runs the action on `reference`, a generator in this module, at 2 um
-    on `pdk`: the circuit's path."""
-    parameters = directory / "parameters.txtpb"
-    parameters.write_text("um: 2")
+def _main(directory: Path, reference: str, pdk: str, parameters: str = "um: 2") -> Path:
+    """Runs the action on `reference`, a generator in this module or
+    "module:function" elsewhere, at `parameters`, 2 um by default, on
+    `pdk`: the circuit's path."""
+    (directory / "parameters.txtpb").write_text(parameters)
     written = directory / f"{pdk}_schematic_circuit.binpb"
+    name = reference.rpartition(":")[2]
     schematic_circuit.main(
         [
-            f"--generator={__name__}:{reference}",
-            f"--parameters-file={parameters}",
+            f"--generator={reference if ':' in reference else f'{__name__}:{name}'}",
+            f"--parameters-file={directory / 'parameters.txtpb'}",
             f"--pdk={pdk}",
-            f"--block=//test:{reference}",
+            f"--block=//test:{name}",
             f"--circuit={written}",
             f"--images={directory / f'{pdk}_net_images.binpb'}",
         ]
     )
     return written
-
-
-def _children(directory: Path, reference: str, pdk: str) -> list[str]:
-    """The arguments that give the layout action of `reference` its
-    children's cells, as the build gives a parent's: the chain's inverters,
-    1 and 2 um wide, each drawn by its own layout here, as its own action
-    would draw it; none for the inverter."""
-    if reference != "chain_layout":
-        return []
-    arguments = []
-    for field, um in (("first", 1), ("second", 2)):
-        parameters = directory / f"{field}.txtpb"
-        parameters.write_text(f"um: {um}")
-        cells = directory / f"{field}_cells.binpb"
-        cells.write_bytes(
-            inverter_layout(units.um(um), pdk_lib.load(pdk))
-            .library(pdk)
-            .SerializeToString(deterministic=True)
-        )
-        arguments += [
-            f"--child={field}|//test:{field}|{__name__}:inverter|{parameters}",
-            f"--child-cells={field}|{cells}",
-        ]
-    return arguments
 
 
 def _layout_circuit(directory: Path, reference: str, pdk: str) -> Path:
@@ -141,7 +106,6 @@ def _layout_circuit(directory: Path, reference: str, pdk: str) -> Path:
             f"--pdk={pdk}",
             f"--block=//test:{reference}",
             *(f"--{flag}={path}" for flag, path in outputs.items()),
-            *_children(directory, reference, pdk),
         ]
     )
     return outputs["circuit"]
@@ -149,29 +113,47 @@ def _layout_circuit(directory: Path, reference: str, pdk: str) -> Path:
 
 class SchematicCircuitTest(unittest.TestCase):
     def test_the_generators_package(self) -> None:
+        """The shared chain's, at its built parameters, which its build
+        wrote too."""
         for pdk in _PDKS:
             with self.subTest(pdk=pdk), tempfile.TemporaryDirectory() as d:
-                written = _main(Path(d), "chain", pdk)
-                block = chain(units.um(2), pdk_lib.load(pdk))
+                p = testing.parameters(pdk)
+                written = _main(
+                    Path(d),
+                    "ledare.tests.chain_fixture.chain:chain",
+                    pdk,
+                    text_format.MessageToString(p),
+                )
+                block = chain(p, pdk_lib.load(pdk))
                 self.assertEqual(
                     block.package.SerializeToString(deterministic=True),
                     written.read_bytes(),
                 )
-                # The chain's module and its two inverters'.
+                self.assertEqual(
+                    testing.built("chain", pdk).schematic_circuit.read_bytes(),
+                    written.read_bytes(),
+                )
+                # The chain's module and its two stages'.
                 self.assertEqual(3, len(block.package.modules))
 
     def test_the_layouts_circuit(self) -> None:
-        """The same bytes as the layout's action writes, also of a parent,
-        whose children's modules its own layout doesn't draw."""
+        """The same bytes as the layout's action writes: of an inverter
+        drawn by Python here, and of a parent, whose children's modules its
+        own layout doesn't draw, the shared chain, whose diagram's draw
+        step wrote its circuit in its build."""
         for pdk in _PDKS:
-            for reference in ("inverter", "chain"):
-                with (
-                    self.subTest(pdk=pdk, block=reference),
-                    tempfile.TemporaryDirectory() as d,
-                ):
-                    written = _main(Path(d), reference, pdk)
-                    drawn = _layout_circuit(Path(d), reference + "_layout", pdk)
-                    self.assertEqual(drawn.read_bytes(), written.read_bytes())
+            with (
+                self.subTest(pdk=pdk, block="inverter"),
+                tempfile.TemporaryDirectory() as d,
+            ):
+                written = _main(Path(d), "inverter", pdk)
+                drawn = _layout_circuit(Path(d), "inverter_layout", pdk)
+                self.assertEqual(drawn.read_bytes(), written.read_bytes())
+            with self.subTest(pdk=pdk, block="chain"):
+                built = testing.built("chain", pdk)
+                self.assertEqual(
+                    built.circuit.read_bytes(), built.schematic_circuit.read_bytes()
+                )
 
     def test_the_images_of_the_nets(self) -> None:
         """The nets' images under the schematic's pairs, as

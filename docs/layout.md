@@ -124,7 +124,15 @@ layouts of the children that its target declares, and gives their cells to the
 parent's drawing (`DiagramLayout`'s `children`, as `child_cells.drawn` draws
 them), which refuses a parent drawn without them; `parent_drawn_drawn_golden`,
 `grandparent_drawn_drawn_golden` and `placing_drawn_golden` hold such drawings
-to the cells that the build drew.
+to the cells that the build drew. Ledare's tests that need a parent of blocks
+share `ledare/tests/chain_fixture`'s `chain`, a diagram that places two stages,
+each a diagram of two NMOS joined by an internal net, 2 and 1 µm wide, the
+second mirrored: their ground rails continued on m1, and a track on m4 over them
+for each other net, mid's where the first's output's pin, from its drain up to
+its top edge, and the second's input's, from its bottom edge up to its gate,
+overlap (`cell_rows_test`). Its `testing` library gives a test what the chain's
+build wrote and draws the chain in the test's process, at its parameters or at
+others.
 
 The framework draws the diagram on each of the block's processes, and each
 variant's at the variant's own parameters, in four build actions

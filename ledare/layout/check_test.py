@@ -27,6 +27,7 @@ from drc.resources import configuration
 from ledare import units, units_pb2
 from ledare.circuit import circuit_pb2, external_spice
 from ledare.layout import (
+    cell_pb2,
     child_cells,
     connectivity,
     eda,
@@ -38,7 +39,7 @@ from ledare.layout import (
     places,
     verified,
 )
-from ledare.layout.cell import Cell
+from ledare.layout.cell import Cell, from_library
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout, Native, layout, row, tap
 from ledare.layout.routing import graph_texts
@@ -65,6 +66,9 @@ from ledare.sim import netlister
 from ledare.spec import spec as spec_lib
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.spec import Spec
+from ledare.tests.chain_fixture import testing
+from ledare.tests.chain_fixture.chain import chain
+from ledare.tests.chain_fixture.stage import stage as chain_stage
 
 PDK = ""
 MAGIC = ""
@@ -224,7 +228,7 @@ def _pair_layout(block: Block, pdk: pdk_lib.Pdk, stub_nm: int = 0) -> Cell:
 
 @generator(parameters=units_pb2.Length, ports=[inout("d"), inp("g"), ground("s")])
 def transistor(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """A transistor `p` wide, as a block for others to instantiate."""
+    """A transistor `p` wide, whose cell a test places twice, dirtied."""
     core = pdk.device_class("core")
     nmos = core.nmos(w=p, l=2 * core.min_length_nm)
     netlist.add("M1", nmos, d="d", g="g", s="s", b="s")
@@ -232,35 +236,11 @@ def transistor(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=transistor)
 def transistor_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """The transistor, leaving m3 and m4 open to its parent's connect."""
+    """The transistor, of one finger."""
     _one(layout, ONE_FINGER)
-    layout.leave_open("m3", "m4", why="its parent joins its pins from m4, over it")
 
 
 _CHAIN_PORTS = [inp("g"), out("y"), ground("s")]
-
-
-def _add_chain(pdk: pdk_lib.Pdk, netlist: Netlist, x2_gate: str = "x") -> None:
-    """Two `transistor`s: X1's drain drives X2's gate, or X2's gate is
-    `x2_gate`, X1's drain left open."""
-    block = transistor(units.um(4), pdk)
-    netlist.add("X1", block, d="x" if x2_gate == "x" else no_connect("x"), g="g", s="s")
-    netlist.add("X2", block, d="y", g=x2_gate, s="s")
-
-
-@generator(parameters=NoParameters, ports=_CHAIN_PORTS)
-def chain(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    _add_chain(pdk, netlist)
-
-
-@layout(schematic=chain)
-def chain_layout(p: NoParameters, layout: Layout) -> None:
-    """X2 to the right of X1, joined by wires across both."""
-    x1 = layout.instance("X1")
-    x2 = layout.instance("X2")
-    x2.place(left=x1.bbox.x1 + 2000)
-    for net in ("x", "s", "g", "y"):
-        layout.connect(net)
 
 
 # Fingers, multipliers and whether the gates are as short as they can be, of
@@ -270,7 +250,7 @@ _SIZES = ((1, 1, True), (2, 1, True), (3, 1, False), (2, 2, False))
 
 @generator(parameters=NoParameters, ports=_CHAIN_PORTS)
 def stage(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """`chain` in one cell: M1's drain drives M2's gate, by net x."""
+    """Two transistors in one cell: M1's drain drives M2's gate, by net x."""
     core = pdk.device_class("core")
     nmos = core.nmos(w=units.um(4), l=2 * core.min_length_nm)
     netlist.add("M1", nmos, d="x", g="g", s="s", b="s")
@@ -1057,23 +1037,25 @@ ext2spice -o small.spice small
         networks = {_net(a) for a, _, _ in _resistors(spice)}
         self.assertIn(_net(gate), networks, spice)
 
-    def _chain_gds(self) -> Path:
-        return self._write(
-            child_cells.draw(
-                chain_layout, NoParameters(), self.pdk, [transistor_layout]
-            ).cell,
-            "chain_hierarchy.gds",
+    def _chain(self) -> tuple[Block, Path]:
+        """Ledare's shared chain of two stages, a parent of two blocks,
+        and its GDS before fill, written from the cells that its build
+        drew."""
+        block = chain(testing.parameters(self.pdk.name), self.pdk)
+        library = cell_pb2.Library.FromString(
+            testing.built("chain", self.pdk.name).cells.read_bytes()
         )
+        return block, self._write(from_library(library), "chain_hierarchy.gds")
 
     def test_lvs_compares_the_hierarchy(self) -> None:
         """The layout's cells are the schematic's modules, so LVS compares
-        X1 and X2's cell with its subcircuit, and then the chain with that
-        cell as a black box."""
-        block = chain(NoParameters(), self.pdk)
-        gds = self._chain_gds()
+        each stage's cell with its subcircuit, and then the chain with
+        those cells as black boxes."""
+        block, gds = self._chain()
+        modules = [block.instance(name).name for name in ("X1", "X2")]
         self.assertEqual(
             sorted(cell.name for cell in gdstk.read_gds(str(gds)).cells),
-            sorted([block.name, block.instance("X1").name]),
+            sorted([block.name, *modules]),
         )
         cell, layout_netlist = eda.extract(
             self.magic, self.pdk, gds, self.directory / "ext"
@@ -1091,12 +1073,16 @@ ext2spice -o small.spice small
         self.assertTrue(result.netlists_match, result.result)
         self.assertTrue(result.properties_match)
         report = (self.directory / "lvs" / "lvs.report").read_text()
-        self.assertIn(f"Circuit 2: {block.instance('X1').name}", report)
+        for module in modules:
+            self.assertIn(f"Circuit 2: {module}", report)
 
-        # X2's gate on the chain's input instead of X1's drain.
+        # X2's input on the chain's input instead of X1's output.
         netlist = Netlist()
-        _add_chain(self.pdk, netlist, x2_gate="g")
-        wrong = netlist.build("chain", _CHAIN_PORTS)
+        p = testing.parameters(self.pdk.name)
+        x1, x2 = chain_stage(p.first, self.pdk), chain_stage(p.second, self.pdk)
+        netlist.add("X1", x1, a="a", y=no_connect("mid"), vss="vss")
+        netlist.add("X2", x2, a="a", y="y", vss="vss")
+        wrong = netlist.build("chain", [inp("a"), out("y"), ground("vss")])
         reference.write_text(
             netlister.subcircuits(wrong.package, self.pdk.descriptor).replace(
                 wrong.name, block.name
@@ -1133,27 +1119,56 @@ ext2spice -o small.spice small
         )
 
     def test_hierarchical_layout_is_extracted_flat(self) -> None:
-        """One subcircuit, with the chain's ports and all of its
-        capacitance."""
-        block = chain(NoParameters(), self.pdk)
-        gds = self._chain_gds()
+        """One subcircuit, with the chain's ports and the capacitance between
+        each two of its nets, those inside its blocks named by their
+        instances, each within 0.1 % of Magic's lumped extraction, without
+        resistance, of the same layout flattened as the extraction flattens
+        it (`extraction._flat`). Not of the hierarchy, which counts a net
+        inside a block's capacitance to the substrate twice where the
+        blocks meet (decisions/verification.md, "Post-layout netlists of
+        hierarchical layouts are extracted flat")."""
+        block, gds = self._chain()
         post_layout = verified.extract_verified(
             self.magic, self.netgen, self.pdk, gds, block, self.directory
         )
         spice, dut = post_layout.netlist, post_layout.block
-        self.assertEqual(sorted(dut.pins), ["g", "s", "y"])
-        total = sum(_capacitances(spice.read_text()).values())
-        # Without resistor networks, Magic extracts the hierarchy as it is.
-        without = _capacitances(self._lumped(gds, self.directory / "c"))
-        self.assertGreater(total, 1.0)
-        self.assertAlmostEqual(total, sum(without.values()), delta=1e-3 * total)
+        self.assertEqual(sorted(dut.pins), ["a", "vss", "y"])
+        flat = _capacitances(spice.read_text())
+        self.assertGreater(sum(flat.values()), 1.0)
+        flattened = extraction._flat(
+            gds,
+            self.directory / "flattened",
+            nets=True,
+            pin_layers=extraction._pin_layers(self.pdk),
+            fill=extraction._fill_layers(self.pdk),
+        )
+        # A net inside a block by its instance's path, X1/x, where the
+        # netlist with networks names it XX1.x.
+        lumped = {
+            frozenset(
+                "X" + net.replace("/", ".") if "/" in net else net for net in nets
+            ): value
+            for nets, value in _capacitances(
+                self._lumped(flattened, self.directory / "c")
+            ).items()
+        }
+        self.assertEqual(sorted(map(sorted, flat)), sorted(map(sorted, lumped)))
+        # The nets inside the blocks are among them, to ground too.
+        self.assertLessEqual(
+            {frozenset((x, "vss")) for x in ("XX1.x", "XX2.x")}, set(lumped)
+        )
+        for nets, value in lumped.items():
+            with self.subTest(nets=sorted(nets)):
+                self.assertAlmostEqual(flat[nets], value, delta=1e-3 * value)
 
     def test_extraction_gives_the_same_files_every_time(self) -> None:
         """Magic writes the same files from the same layout in every run,
-        though where its data is in memory differs from one run to the next
-        (unpatched, three runs of this layout differed most of the time on
-        SKY130, and sometimes on GF180MCU), and in every time zone."""
-        gds = self._chain_gds()
+        though where its data is in memory differs from one run to the next,
+        and in every time zone: here the shared chain's, a parent of two
+        blocks. (Unpatched, three runs of the test's earlier specimen, two
+        blocks of a transistor joined by a parent, differed most of the time
+        on SKY130, and sometimes on GF180MCU.)"""
+        _, gds = self._chain()
         runs = []
         # POSIX time zones, which need no time zone database.
         for k, zone in enumerate(["UTC0", "JST-9", "EST5"]):

@@ -4,7 +4,12 @@ golden test's Drawing of the layout as the golden test would draw it, the
 cells and the circuit; that the golden test's entry read from those files
 is the one that it would draw, and the matching test's report from the
 cells the one from the drawn cell; and that a layout that can't be drawn
-fails the action, saying whose."""
+fails the action, saying whose. A parent in Python places the cells given
+to it, and fails without them, naming the instance. Of Ledare's shared
+chain, a parent drawn from its stick diagram, the same: what its build's
+draw step wrote (layout/stick/stick_layout.py, which writes as
+`generate.write` does) and how it placed its children's cells, against the
+diagram drawn here."""
 
 from __future__ import annotations
 
@@ -12,6 +17,7 @@ import contextlib
 import io
 import tempfile
 import unittest
+from collections.abc import Sequence
 from pathlib import Path
 from typing import cast
 from unittest import mock
@@ -23,12 +29,12 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import (
     block_golden,
     cell_pb2,
-    child_cells,
     generate,
     golden,
     golden_pb2,
 )
-from ledare.layout.cell import from_library
+from ledare.layout.cell import Cell, from_library
+from ledare.layout.child_cells import Drawer
 from ledare.layout.inverter_case import draw_inverter
 from ledare.layout.layout import (
     Layout,
@@ -42,7 +48,12 @@ from ledare.layout.routing import graph_texts
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.intents import moderate_match
 from ledare.schematic.schematic import Netlist, generator, ground, inp, out, supply
-from ledare.signoff.matching import matching
+from ledare.signoff.matching import matching, matching_report_pb2
+from ledare.tests.chain_fixture import testing
+from ledare.tests.chain_fixture.chain_fixture_pb2 import (
+    ChainParameters,
+    StageParameters,
+)
 
 _PDKS = ("gf180mcuD", "sky130A")
 _PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
@@ -90,24 +101,6 @@ def pair_layout(p: units_pb2.Length, layout: Layout) -> None:
     graph_texts.drawn(layout, PAIR)
 
 
-@generator(parameters=units_pb2.Length, ports=_PORTS)
-def chain(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """Two inverters in a chain, the first 1 um wide and the second `p`."""
-    netlist.add("X1", inverter(units.um(1), pdk), a="a", y="mid", vdd="vdd", vss="vss")
-    netlist.add("X2", inverter(p, pdk), a="mid", y="y", vdd="vdd", vss="vss")
-
-
-@layout(schematic=chain)
-def chain_layout(p: units_pb2.Length, layout: Layout) -> None:
-    first = layout.instance("X1")
-    second = layout.instance("X2")
-    layout.side_by_side(first, second)
-    layout.connect("vss")
-    layout.connect("vdd", width=1000)
-    for net in ("a", "mid", "y"):
-        layout.connect(net)
-
-
 @layout(schematic=inverter)
 def broken_layout(p: units_pb2.Length, layout: Layout) -> None:
     """The inverter without the tap of its NMOS's bulk, which `place_rows`
@@ -119,34 +112,50 @@ def broken_layout(p: units_pb2.Length, layout: Layout) -> None:
     )
 
 
+@generator(parameters=units_pb2.Length, ports=_PORTS)
+def placed(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """The inverter `p` wide, placed by a parent."""
+    netlist.add("X1", inverter(p, pdk), a="a", y="y", vdd="vdd", vss="vss")
+
+
+@layout(schematic=placed)
+def placed_layout(p: units_pb2.Length, layout: Layout) -> None:
+    """The cell that the inverter's own layout drew, given to the parent,
+    placed by `Cell.place`, its pins the parent's."""
+    x1 = layout.cell.place(
+        "X1", layout.children.cell("X1", layout.schematic.instance("X1"), layout.pdk)
+    )
+    for pin in x1.pins():
+        layout.add(pin.layer, pin.rect, pin.net)
+        layout.pin(pin.net, pin.layer, pin.rect)
+
+
 def _children(directory: Path, pdk: str) -> list[str]:
-    """The arguments that give the chain's layout action its children's
-    cells, as the build gives a parent's: its inverters, 1 and 2 um wide,
-    each drawn by its own layout here, as its own action would draw it."""
-    arguments = []
-    for field, um in (("first", 1), ("second", 2)):
-        parameters = directory / f"{field}.txtpb"
-        parameters.write_text(f"um: {um}")
-        cells = directory / f"{field}_cells.binpb"
-        cells.write_bytes(
-            inverter_layout(units.um(um), pdk_lib.load(pdk))
-            .library(pdk)
-            .SerializeToString(deterministic=True)
-        )
-        arguments += [
-            f"--child={field}|//test:{field}|{__name__}:inverter|{parameters}",
-            f"--child-cells={field}|{cells}",
-        ]
-    return arguments
+    """The arguments that give `placed_layout`'s action its child's cells,
+    as the build gives a parent's: the inverter's at 2 um, drawn by its own
+    layout here, as its own action would draw it, written into
+    `directory` as `child_cells.binpb`."""
+    parameters = directory / "child.txtpb"
+    parameters.write_text("um: 2")
+    cells = directory / "child_cells.binpb"
+    cells.write_bytes(
+        inverter_layout(units.um(2), pdk_lib.load(pdk))
+        .library(pdk)
+        .SerializeToString(deterministic=True)
+    )
+    return [
+        f"--child=child|//test:inverter|{__name__}:inverter|{parameters}",
+        f"--child-cells=child|{cells}",
+    ]
 
 
 def _generate(
-    directory: Path, pdk: str, reference: str, children: bool = True
+    directory: Path, pdk: str, reference: str, children: Sequence[str] = ()
 ) -> dict[str, Path]:
     """Runs the layout action of `reference`, a layout generator in this
-    module, at 2 um on `pdk`, writing into `directory`: the files that it
-    writes, by flag. The chain's is given its inverters' cells, unless
-    `children` is false."""
+    module, at 2 um on `pdk`, writing into `directory`, given `children`,
+    the arguments of a parent's children: the files that it writes, by
+    flag."""
     (directory / "parameters.txtpb").write_text("um: 2")
     outputs = {
         flag: directory / f"{pdk}_{flag}"
@@ -157,55 +166,78 @@ def _generate(
             f"--layout={__name__}:{reference}",
             f"--parameters-file={directory / 'parameters.txtpb'}",
             f"--pdk={pdk}",
-            "--block=//test:chain",
+            "--block=//test:inverter",
             *(f"--{flag}={path}" for flag, path in outputs.items()),
-            *(
-                _children(directory, pdk)
-                if children and reference == "chain_layout"
-                else []
-            ),
+            *children,
         ]
     )
     return outputs
 
 
-def _chain(pdk: pdk_lib.Pdk) -> Layout:
-    """The chain's layout at 2 um, drawn in process, its inverters drawn
-    first by their own layout."""
-    return child_cells.draw(chain_layout, units.um(2), pdk, [inverter_layout])
+def _library(path: Path) -> cell_pb2.Library:
+    """The cells, a binary Library, at `path`."""
+    return cell_pb2.Library.FromString(path.read_bytes())
 
 
 class GenerateTest(unittest.TestCase):
+    def _written(
+        self, written: block_golden.Drawn, drawn: Layout, pdk: pdk_lib.Pdk
+    ) -> golden_pb2.Drawing:
+        """The Drawing `written`, which a layout action wrote with its cells
+        and circuit, asserting that they are `drawn`'s."""
+        drawing = golden_pb2.Drawing.FromString(written.drawing.read_bytes())
+        self.assertEqual(
+            drawing,
+            golden.cell_drawing(
+                drawn.cell, drawn.drawn, drawn.describe(), drawn.completed
+            ),
+        )
+        self.assertEqual(_library(written.cells), drawn.cell.library(pdk.name))
+        self.assertEqual(
+            circuit_pb2.Package.FromString(written.circuit.read_bytes()),
+            drawn.schematic.package,
+        )
+        return drawing
+
     def test_what_the_checks_read_is_what_they_drew(self) -> None:
-        """The layout action's Drawing is the golden test's of the layout
+        """A layout action's Drawing is the golden test's of the layout
         drawn in process, and its cells and circuit the layout's, so that
-        the checks that read them measure what they measured drawing it."""
+        the checks that read them measure what they measured drawing it:
+        of the inverter, drawn by Python, its action run here; of the
+        shared chain, a parent drawn from its stick diagram, its draw
+        step's, as its build ran it."""
         for pdk_name in _PDKS:
-            with self.subTest(pdk=pdk_name), tempfile.TemporaryDirectory() as d:
-                files = _generate(Path(d), pdk_name, "chain_layout")
-                pdk = pdk_lib.load(pdk_name)
-                drawn = _chain(pdk)
-                drawing = golden_pb2.Drawing.FromString(files["drawing"].read_bytes())
-                self.assertEqual(
-                    drawing,
-                    golden.cell_drawing(
-                        drawn.cell, drawn.drawn, drawn.describe(), drawn.completed
+            pdk = pdk_lib.load(pdk_name)
+            with (
+                self.subTest(pdk=pdk_name, block="inverter"),
+                tempfile.TemporaryDirectory() as d,
+            ):
+                files = _generate(Path(d), pdk_name, "inverter_layout")
+                self._written(
+                    block_golden.Drawn(
+                        pdk_name, files["drawing"], files["cells"], files["circuit"]
                     ),
-                )
-                # The rows' description and the devices drawn, which only a
-                # layout being drawn knows, of the inverters it places.
-                self.assertTrue(drawing.cells)
-                library = cell_pb2.Library.FromString(files["cells"].read_bytes())
-                self.assertEqual(library, drawn.cell.library(pdk.name))
-                self.assertEqual(
-                    circuit_pb2.Package.FromString(files["circuit"].read_bytes()),
-                    drawn.schematic.package,
+                    inverter_layout.draw(units.um(2), pdk),
+                    pdk,
                 )
                 self.assertTrue(files["gds"].stat().st_size)
+            with self.subTest(pdk=pdk_name, block="chain"):
+                built = testing.built("chain", pdk_name)
+                drawing = self._written(
+                    block_golden.Drawn(
+                        pdk_name, built.drawing, built.cells, built.circuit
+                    ),
+                    testing.draw(pdk),
+                    pdk,
+                )
+                # The rows' description and the devices drawn, which only a
+                # layout being drawn knows, of the stages it places.
+                self.assertTrue(drawing.cells)
+                self.assertTrue(built.gds.stat().st_size)
 
     def test_the_drawing_has_the_orders_that_draw_completed(self) -> None:
-        """The layout's (Layout.completed), which the chain's own layout,
-        drawing no picture, has none of: as if it had."""
+        """The layout's (Layout.completed), which the inverter's own
+        layout, drawing no picture, has none of: as if it had."""
         completed = mock.patch.object(
             Layout,
             "completed",
@@ -213,7 +245,7 @@ class GenerateTest(unittest.TestCase):
             return_value=("b below a", "a left of b"),
         )
         with tempfile.TemporaryDirectory() as d, completed:
-            files = _generate(Path(d), "sky130A", "chain_layout")
+            files = _generate(Path(d), "sky130A", "inverter_layout")
             drawing = golden_pb2.Drawing.FromString(files["drawing"].read_bytes())
         self.assertEqual(list(drawing.completed), ["a left of b", "b below a"])
 
@@ -253,82 +285,120 @@ class GenerateTest(unittest.TestCase):
 
     def test_the_matching_report_from_the_cells_read(self) -> None:
         """The matching test measures the cells that the layout action drew
-        as it measures the cell drawn in process: a pair's group, and the
-        inverters that a chain places, which it compares with the cells
-        that their own tests check."""
+        as it measures the cell drawn in process: a pair's group, its
+        action run here, and the stages that the shared chain places, its
+        build's, which it compares with the cells that their own tests
+        check, the stages' built cells."""
         for pdk_name in _PDKS:
             pdk = pdk_lib.load(pdk_name)
-            for reference, generator_, tested in (
-                ("pair_layout", pair_layout, []),
-                ("chain_layout", chain_layout, [inverter_layout(units.um(1), pdk)]),
+            with (
+                self.subTest(pdk=pdk_name, layout="pair_layout"),
+                tempfile.TemporaryDirectory() as d,
             ):
-                with (
-                    self.subTest(pdk=pdk_name, layout=reference),
-                    tempfile.TemporaryDirectory() as d,
-                ):
-                    files = _generate(Path(d), pdk.name, reference)
-                    cell, schematic = matching.layout_of(
-                        generator_, units.um(2), pdk, str(files["cells"])
-                    )
-                    drawn = child_cells.draw(
-                        generator_, units.um(2), pdk, [inverter_layout]
-                    )
-                    self.assertEqual(cell.fingerprint(), drawn.cell.fingerprint())
-                    self.assertIs(schematic, drawn.schematic)
-                    read = matching.report(cell, schematic.package, pdk.name, tested)
-                    self.assertEqual(
-                        read,
-                        matching.report(
-                            drawn.cell, drawn.schematic.package, pdk.name, tested
-                        ),
-                    )
-                    if reference == "pair_layout":
-                        (group,) = read.groups
-                        self.assertTrue(group.rules)
-                    # The cells of another module than the one that the
-                    # layout generator lays out from the parameters are an
-                    # error.
-                    with self.assertRaisesRegex(
-                        ValueError,
-                        r"has the cells of \w+, not of the module that ",
-                    ):
-                        matching.layout_of(
-                            generator_, units.um(3), pdk, str(files["cells"])
-                        )
+                files = _generate(Path(d), pdk.name, "pair_layout")
+                read = self._report(
+                    pair_layout,
+                    units.um(2),
+                    pdk,
+                    files["cells"],
+                    pair_layout.draw(units.um(2), pdk),
+                    units.um(3),
+                )
+                (group,) = read.groups
+                self.assertTrue(group.rules)
+            with self.subTest(pdk=pdk_name, layout="chain"):
+                p = testing.parameters(pdk_name)
+                self._report(
+                    testing.chain_layout(),
+                    p,
+                    pdk,
+                    testing.built("chain", pdk_name).cells,
+                    testing.draw(pdk),
+                    ChainParameters(
+                        first=p.first, second=StageParameters(w=units.um(3))
+                    ),
+                    [
+                        from_library(_library(testing.built(stage, pdk_name).cells))
+                        for stage in ("stage", "stage_x2")
+                    ],
+                )
+
+    def _report(
+        self,
+        generator_: Drawer,
+        params: Message,
+        pdk: pdk_lib.Pdk,
+        cells: Path,
+        drawn: Layout,
+        other: Message,
+        tested: list[Cell] | None = None,
+    ) -> matching_report_pb2.MatchingReport:
+        """The matching report of `cells`, which `generator_`'s action
+        drew from `params`, asserting that it is the report of `drawn`, the
+        same layout drawn here, and that the cells aren't of the module
+        that `other`, other parameters, make."""
+        cell, schematic = matching.layout_of(generator_, params, pdk, str(cells))
+        self.assertEqual(cell.fingerprint(), drawn.cell.fingerprint())
+        self.assertIs(schematic, drawn.schematic)
+        read = matching.report(cell, schematic.package, pdk.name, tested or [])
+        self.assertEqual(
+            read,
+            matching.report(
+                drawn.cell, drawn.schematic.package, pdk.name, tested or []
+            ),
+        )
+        # The cells of another module than the one that the layout
+        # generator lays out from the parameters are an error.
+        with self.assertRaisesRegex(
+            ValueError, r"has the cells of \w+, not of the module that "
+        ):
+            matching.layout_of(generator_, other, pdk, str(cells))
+        return read
 
     def test_cells_read_are_the_cells_drawn(self) -> None:
+        """The shared chain's cells that its build wrote, read, are the
+        cells that its diagram draws here."""
         pdk = pdk_lib.load("sky130A")
-        with tempfile.TemporaryDirectory() as d:
-            files = _generate(Path(d), pdk.name, "chain_layout")
-            read = from_library(
-                cell_pb2.Library.FromString(files["cells"].read_bytes())
-            )
-        drawn = _chain(pdk).cell
+        read = from_library(_library(testing.built("chain", pdk.name).cells))
+        drawn = testing.draw(pdk).cell
         self.assertEqual(read.name, drawn.name)
         self.assertEqual(read.bbox, drawn.bbox)
         self.assertEqual(set(read.cells()), set(drawn.cells()))
 
     def test_a_parent_places_the_cells_that_it_is_given(self) -> None:
         """A parent's action places its children as the cells given to it,
-        those that their own actions drew, byte for byte; without them, it
-        fails, naming the instance."""
+        those that their own actions drew, byte for byte: a Python layout's
+        action, of a parent that places its child by `Cell.place`, run
+        here, which fails without them, naming the instance; and the shared
+        chain's draw step, its stages' cells as their builds wrote them,
+        whose diagram, drawn here without them, is refused, naming their
+        modules and what to pass."""
         pdk = pdk_lib.load("gf180mcuD")
         with tempfile.TemporaryDirectory() as d:
-            files = _generate(Path(d), pdk.name, "chain_layout")
-            library = cell_pb2.Library.FromString(files["cells"].read_bytes())
-            for field in ("first", "second"):
-                given = cell_pb2.Library.FromString(
-                    (Path(d) / f"{field}_cells.binpb").read_bytes()
-                )
-                (cell,) = [c for c in library.cells if c.name == given.top]
-                self.assertEqual(cell, given.cells[0])
+            directory = Path(d)
+            files = _generate(
+                directory, pdk.name, "placed_layout", _children(directory, pdk.name)
+            )
+            given = _library(directory / "child_cells.binpb")
+            (cell,) = [c for c in _library(files["cells"]).cells if c.name == given.top]
+            self.assertEqual(cell, given.cells[0])
             with (
                 contextlib.redirect_stderr(io.StringIO()),
                 self.assertRaisesRegex(
                     LayoutError, r"X1 \(inverter_\w+\) is a block of inverter's"
                 ),
             ):
-                _generate(Path(d), pdk.name, "chain_layout", children=False)
+                _generate(directory, pdk.name, "placed_layout")
+        library = _library(testing.built("chain", pdk.name).cells)
+        for child in ("stage", "stage_x2"):
+            given = _library(testing.built(child, pdk.name).cells)
+            (cell,) = [c for c in library.cells if c.name == given.top]
+            self.assertEqual(cell, given.cells[0])
+        with self.assertRaisesRegex(
+            LayoutError,
+            r"chain_\w+ places stage_\w+, stage_\w+, whose cells .* pass `children`",
+        ):
+            testing.chain_layout().draw(testing.parameters(pdk.name), pdk)
 
     def test_a_layout_that_cant_be_drawn_fails_the_action(self) -> None:
         """It says whose layout it is and what can't be built, before the
@@ -341,7 +411,7 @@ class GenerateTest(unittest.TestCase):
         ):
             _generate(Path(d), "gf180mcuD", "broken_layout")
         self.assertIn(
-            "The layout of //test:chain on gf180mcuD can't be drawn: building its "
+            "The layout of //test:inverter on gf180mcuD can't be drawn: building its "
             "schematic or drawing its layout failed (below). Nothing that reads "
             "the layout can be built until it can",
             printed.getvalue(),

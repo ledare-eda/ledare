@@ -1,6 +1,6 @@
 """Tests that rows of transistors, as native placement places them, pass
 DRC on a PDK, over the range of devices that blocks use, and that via
-stacks and wires between blocks pass DRC and LVS.
+stacks pass DRC and LVS.
 
 Each case of rows (`_Rows`) is a block's picture of rows placed in a
 layout of the block as `Layout.place_rows` places them (`_placed`), with
@@ -9,13 +9,14 @@ transistor's terminals apart, so that it can't match its schematic: it is
 checked with the PDK's DRC decks alone, against every rule but the least
 area of "m1", which a contact's "m1" has only once routing lands on it.
 The routing pictures' check tests (routing/pictures) and the blocks' own
-check routed rows with LVS. The other cases, an inverter with via stacks
-and two chains of two inverters joined by `Layout.connect`, one with its
-pins at the top edge, the other with an output's pin over its whole
-column, are finished layouts, each inverter routed from a graph kept as
-text (`inverter_case`), checked with the DRC decks and with LVS against
-their schematics. The cases run in parallel; their GDS files are in the
-test's outputs, and the tools' reports too for a case that fails.
+check routed rows with LVS. The case of an inverter with via stacks is a
+finished layout, the inverter routed from a graph kept as text
+(`inverter_case`), checked with the DRC decks and with LVS against its
+schematic. Wires between blocks are Ledare's shared chain's, a stick
+diagram's tracks over a row of two stages' cells
+(ledare/tests/chain_fixture), which its own DRC and LVS check. The cases
+run in parallel; their GDS files are in the test's outputs, and the
+tools' reports too for a case that fails.
 
 Usage: rows_check_test.py <pdk> <magic rlocation> <netgen rlocation>
 """
@@ -1050,7 +1051,7 @@ def _strongarm(n: _Kind, p: _Kind) -> _Rows:
     return _Rows(block, picture)
 
 
-# --- Via stacks, and wires between blocks ----------------------------------
+# --- Via stacks -------------------------------------------------------------
 
 
 _STAGE_PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
@@ -1069,77 +1070,6 @@ def stage(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     _inverter(p, pdk, netlist)
 
 
-@layout(schematic=stage)
-def stage_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """The inverter, routed from its graph kept as text
-    (`inverter_case.draw_inverter`): its input's and output's pins at the
-    top edge, and its supplies' from the bottom edge to the top."""
-    inverter_case.draw_inverter(layout)
-
-
-@generator(parameters=NoParameters, ports=_STAGE_PORTS)
-def chain(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """Two stages, one driving the other."""
-    block = stage(units.um(1), pdk)
-    netlist.add("X1", block, a="a", y="mid", vdd="vdd", vss="vss")
-    netlist.add("X2", block, a="mid", y="y", vdd="vdd", vss="vss")
-
-
-@layout(schematic=chain)
-def chain_layout(p: NoParameters, layout: Layout) -> None:
-    """The stages side by side, their wells apart, joined by "m4" wires."""
-    x1 = layout.instance("X1")
-    x2 = layout.instance("X2")
-    x2.place(left=x1.bbox.x1 + layout.tech.space("nwell"), bottom=x1.bbox.y0)
-    for net in ("a", "mid", "y", "vdd", "vss"):
-        layout.connect(net)
-
-
-# A stage whose parent joins its input at its bottom edge and its output
-# at its top, as one stage of a chain drives the next beside it.
-_EDGE_PORTS = [
-    inp("a", edge="bottom"),
-    out("y", edge="top"),
-    supply("vdd"),
-    ground("vss"),
-]
-
-
-@generator(parameters=units_pb2.Length, ports=_EDGE_PORTS)
-def edged(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """The inverter, joined at its bottom and top edges."""
-    _inverter(p, pdk, netlist)
-
-
-@layout(schematic=edged)
-def edged_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """The inverter, routed from `inverter_case.draw_stage`: its input's pin
-    from the gates down to the bottom edge, its output's the whole of its
-    column, from the NMOS's drain up to the top edge (`@y↕`)."""
-    inverter_case.draw_stage(layout)
-
-
-@generator(parameters=NoParameters, ports=_STAGE_PORTS)
-def stages(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """Two stages, one driving the other, joined at their edges."""
-    block = edged(units.um(1), pdk)
-    netlist.add("X1", block, a="a", y="mid", vdd="vdd", vss="vss")
-    netlist.add("X2", block, a="mid", y="y", vdd="vdd", vss="vss")
-
-
-@layout(schematic=stages)
-def stages_layout(p: NoParameters, layout: Layout) -> None:
-    """The stages side by side, their wells apart, joined by "m4" wires:
-    `mid`'s across the first's output's pin and the second's input's, which
-    overlap only as the first's runs from its NMOS's drain, below the
-    second's gates."""
-    x1 = layout.instance("X1")
-    x2 = layout.instance("X2")
-    x2.place(left=x1.bbox.x1 + layout.tech.space("nwell"), bottom=x1.bbox.y0)
-    for net in ("a", "mid", "y", "vdd", "vss"):
-        layout.connect(net)
-
-
 @generator(parameters=NoParameters, ports=_STAGE_PORTS)
 def vias(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     """A stage, whose parent draws via stacks to its pins (`vias_layout`)."""
@@ -1148,8 +1078,11 @@ def vias(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=stage)
 def railed_stage_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """`stage_layout`'s, leaving m1 open too, where `vias_layout` draws
-    the stage's ground rail out across its edge."""
+    """The inverter, routed from its graph kept as text
+    (`inverter_case.draw_inverter`): its input's and output's pins at the
+    top edge, and its supplies' from the bottom edge to the top; leaving m1
+    open too, where `vias_layout` draws the stage's ground rail out across
+    its edge."""
     layout.leave_open("m1", why="its parent draws its ground rail out across its edge")
     inverter_case.draw_inverter(layout)
 
@@ -1272,14 +1205,6 @@ def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], _Case]]:
         ).cell
         return _Case(vias(NoParameters(), pdk), cell, routed=True)
 
-    def chained() -> _Case:
-        cell = child_cells.draw(chain_layout, NoParameters(), pdk, [stage_layout]).cell
-        return _Case(chain(NoParameters(), pdk), cell, routed=True)
-
-    def staged() -> _Case:
-        cell = child_cells.draw(stages_layout, NoParameters(), pdk, [edged_layout]).cell
-        return _Case(stages(NoParameters(), pdk), cell, routed=True)
-
     cases: dict[str, Callable[[], _Case]] = {}
     for name, one in _ONE.items():
         for t in (n, p):
@@ -1298,8 +1223,6 @@ def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], _Case]]:
 
     cases["rings_in_frames"] = framed
     cases["vias"] = stacked
-    cases["chain"] = chained
-    cases["stages"] = staged
     return cases
 
 
@@ -1541,15 +1464,6 @@ class RowsCheckTest(unittest.TestCase):
 
     def test_via_stacks(self) -> None:
         self._passes("vias")
-
-    def test_wires_between_blocks(self) -> None:
-        self._passes("chain")
-
-    def test_wires_between_whole_columns(self) -> None:
-        """A stage's output's pin, a column marked ↕ from its NMOS's drain
-        to the top edge, overlaps the next stage's input's, from the bottom
-        edge to its gates, so that one "m4" wire joins them."""
-        self._passes("stages")
 
     def test_nitride_poly_cuts_are_apart(self) -> None:
         """SKY130's npc, which Magic's DRC ignores, is merged or apart
