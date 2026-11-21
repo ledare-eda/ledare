@@ -42,7 +42,13 @@ from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.statements_messages import statement_of_message
 from ledare.layout.statements_pb2 import Statements
 from ledare.layout.stick import diagram
-from ledare.layout.stick.cases import dummies, dummy_switches, landings, resistors
+from ledare.layout.stick.cases import (
+    capacitors,
+    dummies,
+    dummy_switches,
+    landings,
+    resistors,
+)
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.taps.tap_distance_testing import fixture_pdk
@@ -51,7 +57,7 @@ from ledare.schematic.schematic import Block, Generator
 
 # The families that have cases on Stick so far, in the pictures' order;
 # each MR of step 7d adds one.
-FAMILIES = ("dummies", "dummy_switches", "landings", "resistors")
+FAMILIES = ("capacitors", "dummies", "dummy_switches", "landings", "resistors")
 PDKS = ("gf180mcuD", "sky130A")
 
 # The package, which the cases' labels name.
@@ -310,9 +316,32 @@ class Fixture:
         return placed, Drawn(**fields, gaps=gaps, apart=apart)
 
 
+# The capacitors' `guarded`, apart from `fixtures`, as the pictures' GUARDED
+# is apart from their CASES: its check test alone draws it. Its subject is
+# GF180MCU's DCF.11b, and its 85 um capacitor breaks SKY130's capm.12, so it
+# draws on gf180mcuD alone, as its picture's does.
+GUARDED = Fixture(
+    "guarded",
+    "capacitors_guarded.stk",
+    capacitors.guarded_input,
+    CaseParameters(),
+    ("gf180mcuD",),
+)
+
+
 def fixtures(family: str) -> Iterator[Fixture]:
     """Every case in a family, in its picture's order."""
-    if family == "dummies":
+    if family == "capacitors":
+        yield Fixture(
+            "over", "capacitors_over.stk", capacitors.capacitor_over, CaseParameters()
+        )
+        yield Fixture(
+            "among",
+            "capacitors_among.stk",
+            capacitors.capacitor_among,
+            CaseParameters(),
+        )
+    elif family == "dummies":
         yield Fixture(
             "two", "dummies_two.stk", dummies.dummies_two, CaseParameters(dummies=2)
         )

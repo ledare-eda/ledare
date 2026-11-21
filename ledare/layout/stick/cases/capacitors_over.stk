@@ -1,0 +1,23 @@
+top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                out_pin := column("out", to = "top", pin = True),
+                left_end(cc, rz, body),
+                right_end(cc, rz, body),
+                x_pin := column("x", to = "top", pin = True),
+            ],
+            rows = [
+                cc := capacitors("CC", contacts = "left"),
+                rz := resistors("RZ", body := rail("vss", pin = True), turned = ["RZ"]),
+            ],
+            straps = [
+                strap("out", out_pin, contacts(cc, "out"), layer = top),
+                strap("z", contacts(cc, "z"), contacts(rz, "z"), layer = top),
+                strap("x", contacts(rz, "x"), x_pin),
+            ],
+        ),
+    ],
+)
