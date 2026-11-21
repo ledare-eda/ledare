@@ -1,0 +1,43 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(tail, taps),
+                a_pin := column("tail", to = "top", pin = True),
+                v_pin := column("vss", to = "top", pin = True),
+                w_pin := column("vss", to = "top", pin = True),
+                b_pin := column("tail", to = "top", pin = True),
+                right_end(tail, taps),
+            ],
+            rows = [
+                tail := row(
+                    "M5 M0 | M0 M5",
+                    above = [
+                        t_ibias := track(
+                            wire(
+                                "ibias",
+                                end(),
+                                gate(tail, "ibias"),
+                                end(),
+                                pin = True,
+                                why = """
+                                    ibias's pin over the diode's gate strap, where the picture's is
+                                    its strap: a strap takes no pin
+                                """,
+                            ),
+                        ),
+                    ],
+                    below = [t_tail := track(wire("tail", a_pin, contacts(tail, "tail"), b_pin))],
+                    sd = "down",
+                ),
+                taps := rail("vss", contacts(tail, "vss"), v_pin, w_pin),
+            ],
+            straps = [
+                strap("ibias", contacts(tail, "ibias"), gate(tail, "ibias")),
+            ],
+            symmetry = [
+                mirror_x(columns = {a_pin: b_pin, v_pin: w_pin}),
+            ],
+        ),
+    ],
+)

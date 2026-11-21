@@ -1,0 +1,65 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, tail, taps),
+                l_col := column("tail"),
+                r_col := column("tail"),
+                right_end(upper, tail, taps),
+            ],
+            rows = [
+                upper := row(
+                    "M1 | M1",
+                    below = [
+                        t_x := track(
+                            wire(
+                                "x",
+                                contacts(upper, "x"),
+                                pin = True,
+                                why = """
+                                    x's pin, from the diode's drain in one half to the other's,
+                                    where the picture's is its strap: a strap takes no pin, and one
+                                    over its gate meets the diode's strap on m1
+                                """,
+                            ),
+                        ),
+                    ],
+                    sd = "down",
+                ),
+                t_upper := track(wire("tail", l_col, contacts(upper, "tail"), r_col)),
+                tail := row(
+                    "M5 M0 | M0 M5",
+                    below = [
+                        t_ibias := track(
+                            wire(
+                                "ibias",
+                                contacts(tail, "ibias"),
+                                pin = True,
+                                why = """
+                                    ibias's pin, from the diode's drain at one end of the row to the
+                                    other's, where the picture's is its strap: a strap takes no pin,
+                                    and the gap that the case states above the row leaves no room
+                                    for one over its gate
+                                """,
+                            ),
+                        ),
+                    ],
+                    sd = "down",
+                ),
+                t_tail := track(wire("tail", [contacts(tail, "tail"), l_col, r_col])),
+                taps := rail("vss", contacts(tail, "vss"), pin = True),
+            ],
+            straps = [
+                strap("x", contacts(upper, "x"), gate(upper, "x")),
+                strap("ibias", contacts(tail, "ibias"), gate(tail, "ibias")),
+            ],
+            symmetry = [
+                mirror_x(columns = {l_col: r_col}),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(upper, tail, 600),
+        exact_gap(tail, taps, 600),
+    ],
+)

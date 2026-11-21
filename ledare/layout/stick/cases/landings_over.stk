@@ -1,0 +1,57 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, taps, lower),
+                t_col := column("vss"),
+                right_end(upper, taps, lower),
+            ],
+            rows = [
+                upper := row(
+                    "M0 | M0",
+                    below = [
+                        t_x := track(
+                            wire(
+                                "x",
+                                contacts(upper, "x"),
+                                pin = True,
+                                why = """
+                                    x's pin, from the diode's drain in one half to the other's,
+                                    where the picture's is its strap: a strap takes no pin
+                                """,
+                            ),
+                        ),
+                    ],
+                    sd = "down",
+                ),
+                taps := rail("vss", contacts(upper, "vss"), t_col, pin = True),
+                t_lower := track(wire("vss", [contacts(lower, "vss"), t_col])),
+                lower := row(
+                    "M1 | M1",
+                    above = [
+                        t_y := track(
+                            wire(
+                                "y",
+                                contacts(lower, "y"),
+                                pin = True,
+                                why = """
+                                    y's pin, from the diode's drain in one half to the other's,
+                                    where the picture's is its strap: a strap takes no pin
+                                """,
+                            ),
+                        ),
+                    ],
+                    sd = "up",
+                ),
+            ],
+            straps = [
+                strap("x", contacts(upper, "x"), gate(upper, "x")),
+                strap("y", contacts(lower, "y"), gate(lower, "y")),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(upper, taps, 0),
+        exact_gap(taps, lower, 800),
+    ],
+)

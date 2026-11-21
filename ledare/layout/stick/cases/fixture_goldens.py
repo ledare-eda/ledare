@@ -42,7 +42,7 @@ from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.statements_messages import statement_of_message
 from ledare.layout.statements_pb2 import Statements
 from ledare.layout.stick import diagram
-from ledare.layout.stick.cases import dummies, dummy_switches, resistors
+from ledare.layout.stick.cases import dummies, dummy_switches, landings, resistors
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.taps.tap_distance_testing import fixture_pdk
@@ -51,7 +51,7 @@ from ledare.schematic.schematic import Block, Generator
 
 # The families that have cases on Stick so far, in the pictures' order;
 # each MR of step 7d adds one.
-FAMILIES = ("dummies", "dummy_switches", "resistors")
+FAMILIES = ("dummies", "dummy_switches", "landings", "resistors")
 PDKS = ("gf180mcuD", "sky130A")
 
 # The package, which the cases' labels name.
@@ -341,6 +341,15 @@ def fixtures(family: str) -> Iterator[Fixture]:
             dummy_switches.dummy_switch,
             CaseParameters(stepped=True),
         )
+    elif family == "landings":
+        for name, schematic in (
+            ("between", landings.landing_tail),
+            ("over", landings.landing_over),
+            ("near", landings.landing_near),
+            ("beyond", landings.landing_tail),
+            ("track", landings.landing_track),
+        ):
+            yield Fixture(name, f"landings_{name}.stk", schematic, CaseParameters())
     elif family == "resistors":
         for name, schematic in (
             ("pair", resistors.resistor_pair),
