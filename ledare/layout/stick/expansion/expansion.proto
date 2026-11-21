@@ -88,6 +88,36 @@ message Expanded {
   // The diagram's `exclude_fill`s, in the order of the text, which the
   // caller states as `Layout.exclude_fill`, one call each.
   repeated FillExclusion fill_exclusions = 12;
+  // The pins of rows of cells' cells that a symmetry statement compares,
+  // taken by a join or passed through by a `pass_through`, at whose mirror
+  // place no pin of the partner net stands on their layer as placed, and
+  // under `mirror_x` at their height: the pins' points that the front end
+  // can't judge, as it knows no child's pins, listed, never refused, as the
+  // front end lists the points that no statement gives an image
+  // (stick_format.md, "The symmetry statements and their listed points");
+  // the joins' pins in the order of the statements, then the pins passed
+  // through, each pin once for each statement.
+  repeated UnpairedPin unpaired = 13;
+}
+
+// A pin of a row of cells' cell that a symmetry statement compares and
+// gives no image as placed.
+message UnpairedPin {
+  // The rows' contact, by its name in the placed rows (`Contact.name`).
+  string contact = 1;
+  // The statement, by its correspondence's name: its text as the front end
+  // prints it, after its frame's name where the layout has several.
+  string statement = 2;
+  // What takes the pin, a join or the `pass_through`, by its text range in
+  // bytes of the diagram's file.
+  uint32 start = 3;
+  uint32 end = 4;
+  // The pin in the diagram's words: its instance's port, its net and its
+  // row, as `stick_expand` prints it.
+  string pin = 5;
+  // Where the statement's text starts, in bytes of the diagram's file,
+  // whose line names it, as `stick_check` names a statement.
+  uint32 statement_start = 6;
 }
 
 // A port of this cell that a `pass_through` passes, and the rows' contacts

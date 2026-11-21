@@ -10,8 +10,10 @@
 //! which `stick_declarations` writes, before any lowering widens a gap. Where the
 //! diagram fails in the variant, or the expansion refuses it on the rows,
 //! prints each diagnostic at its place and exits 1, writing nothing; exits
-//! 2 where its inputs don't read. It is a step with protobuf in and out, as
-//! the lowering's program is.
+//! 2 where its inputs don't read. Where it expands, it prints the cells'
+//! pins that no symmetry statement gives an image as placed
+//! (`Expanded.unpaired`), each at what takes it, and exits 0. It is a step
+//! with protobuf in and out, as the lowering's program is.
 //!
 //! Usage:
 //!
@@ -42,9 +44,18 @@ use std::sync::Arc;
 use buffa::Message;
 use placed_rust_proto::ledare::rows::Rows;
 use stick_frontend::{
-    DescriptorPool, Diagnostic, DynamicMessage, Facts, Pdk, PdkLayers, Schema, evaluate, read,
-    resolve, switches,
+    DescriptorPool, Diagnostic, DynamicMessage, Facts, Pdk, PdkLayers, Schema, Span, evaluate,
+    read, resolve, switches,
 };
+
+/// The line, from 1, of the byte `at` of `text`.
+fn line_of(text: &str, at: u32) -> usize {
+    text.as_bytes()[..(at as usize).min(text.len())]
+        .iter()
+        .filter(|&&b| b == b'\n')
+        .count()
+        + 1
+}
 
 struct Args {
     diagram: String,
@@ -175,6 +186,25 @@ fn run() -> Result<bool, String> {
             if let Some(path) = &args.text {
                 let described = expanded_text::describe(&expanded, name, &text);
                 std::fs::write(path, described).map_err(|e| format!("{path}: {e}"))?;
+            }
+            // The cells' pins that no symmetry statement gives an image,
+            // listed and never refused, in the words and the form in which
+            // `stick_check` lists the points that the front end finds so.
+            if !expanded.unpaired.is_empty() {
+                println!("The cells' pins that no symmetry statement gives an image:");
+                for unpaired in &expanded.unpaired {
+                    let line = line_of(&text, unpaired.statement_start);
+                    let listed = Diagnostic::new(
+                        Span::new(unpaired.start, unpaired.end),
+                        format!(
+                            "{} has no image under the symmetry statement at line {line} that \
+                             compares it, as the rows place it",
+                            unpaired.pin
+                        ),
+                    )
+                    .in_variant(&label);
+                    print!("{}", listed.render(name, &text));
+                }
             }
             Ok(true)
         }

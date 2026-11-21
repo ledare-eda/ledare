@@ -12,7 +12,12 @@
 # places. Instances of child blocks, which the rows of cells' fixtures
 # (cells_*.stk) place as library.txtpb's cells: two of stage, of ports a, y,
 # vdd and vss, X1 from bias to mid and X2 from mid to tail; X3 of plug, X4 of
-# bar and X6 of tab, each of a port vss; and X5 of big, of a port p, on bias.
+# bar and X6 of tab, each of a port vss; X5 of big, of a port p, on bias;
+# XP and XN of stage, a pair of the schematic's, XP from inp to outp and XN
+# from inn to outn, the paired nets; X7 and X9 of twin, of ports l, r, p and
+# q, on outp, outn, inp and inn; XA and XB of twin, a mirrored pair whose
+# inn and inp stand on q and on p; X8 of turn, of ports u and w, on inp
+# and inn; and XT of tie, of a port c, on bias.
 # net_images.txtpb pairs the pair's and the loads' nets.
 top: "fixture"
 modules {
@@ -278,6 +283,66 @@ modules {
       module: "tab"
       connections { port: "vss" net: "vss" }
     }
+    instances {
+      name: "XP"
+      module: "stage"
+      connections { port: "a" net: "inp" }
+      connections { port: "vdd" net: "vdd" }
+      connections { port: "vss" net: "vss" }
+      connections { port: "y" net: "outp" }
+    }
+    instances {
+      name: "XN"
+      module: "stage"
+      connections { port: "a" net: "inn" }
+      connections { port: "vdd" net: "vdd" }
+      connections { port: "vss" net: "vss" }
+      connections { port: "y" net: "outn" }
+    }
+    instances {
+      name: "X7"
+      module: "twin"
+      connections { port: "l" net: "outp" }
+      connections { port: "p" net: "inp" }
+      connections { port: "q" net: "inn" }
+      connections { port: "r" net: "outn" }
+    }
+    instances {
+      name: "X9"
+      module: "twin"
+      connections { port: "l" net: "outp" }
+      connections { port: "p" net: "inp" }
+      connections { port: "q" net: "inn" }
+      connections { port: "r" net: "outn" }
+    }
+    instances {
+      name: "XA"
+      module: "twin"
+      connections { port: "l" net: "mid" }
+      connections { port: "p" net: "tail" }
+      connections { port: "q" net: "inn" }
+      connections { port: "r" net: "bias" }
+    }
+    instances {
+      name: "XB"
+      module: "twin"
+      connections { port: "l" net: "bias" }
+      connections { port: "p" net: "inp" }
+      connections { port: "q" net: "tail" }
+      connections { port: "r" net: "mid" }
+    }
+    instances {
+      name: "X8"
+      module: "turn"
+      connections { port: "u" net: "inp" }
+      connections { port: "w" net: "inn" }
+    }
+    instances {
+      name: "XT"
+      module: "tie"
+      connections { port: "c" net: "bias" }
+    }
+    intents { symmetry { a: "XP" b: "XN" } }
     intents {
       match {
         members: [ "MA", "MB" ]
@@ -342,4 +407,26 @@ modules {
   kind: MANUFACTURABLE
   ports { name: "vss" direction: INOUT role: GROUND }
   netlist { nets: [ "vss" ] }
+}
+modules {
+  name: "twin"
+  kind: MANUFACTURABLE
+  ports { name: "l" direction: INPUT role: SIGNAL }
+  ports { name: "r" direction: INPUT role: SIGNAL }
+  ports { name: "p" direction: OUTPUT role: SIGNAL }
+  ports { name: "q" direction: OUTPUT role: SIGNAL }
+  netlist { nets: [ "l", "p", "q", "r" ] }
+}
+modules {
+  name: "turn"
+  kind: MANUFACTURABLE
+  ports { name: "u" direction: INPUT role: SIGNAL }
+  ports { name: "w" direction: INPUT role: SIGNAL }
+  netlist { nets: [ "u", "w" ] }
+}
+modules {
+  name: "tie"
+  kind: MANUFACTURABLE
+  ports { name: "c" direction: INPUT role: SIGNAL }
+  netlist { nets: [ "c" ] }
 }

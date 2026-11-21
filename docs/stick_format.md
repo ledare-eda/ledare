@@ -1529,8 +1529,11 @@ along the line:
   as a written pair would. It is written, never a default: a net that the
   schematic's pairs give no other image is its own partner, as without `nets`,
   so a `mirror_y()` in a block that declares pairs keeps its meaning. Each
-  variant refuses a `schematic()` that gives its frame no pair. `nets` is either
-  the dict or `schematic()`, not both.
+  variant refuses a `schematic()` that gives its frame no pair. The expansion
+  pairs its pairs' contacts on the placed rows, as a written pair's: a mirrored
+  row of cells' pins, each with the partner net's at its mirror place on its
+  layer, the DAC comparator's bottom plates among them. `nets` is either the
+  dict or `schematic()`, not both.
 
 - The image of `end()` is `end()`, or a join with a column that the statement
   doesn't pair (the end then stands at that column's mirror place), and the
@@ -1588,7 +1591,25 @@ distances:
 
 - A net's contacts and gate straps that a wire or strap names one after another,
   with no column between, are one run, whose order the rows decide: the run is
-  compared, not its sets' places in it.
+  compared, not its sets' places in it. The joins in brackets stand among each
+  other, a strap's as a wire's, so their order there says nothing: the bracket
+  is compared, as written with its sets first and its columns after. Empty
+  brackets count as none.
+- A row of cells' pins are a set's contacts, its instances' pins of a net: the
+  front end compares them by their row, half and net, on the route's layer
+  alone, as it doesn't know on which layer a child's pin stands; the expansion
+  pairs them on the placed rows, each pin with the partner net's at its mirror
+  place on its own layer, and under `mirror_x`, which keeps each line's height,
+  at its own height: two joins on m4 whose pins stand at each other's mirror
+  places on m2 and on m3, whose vias differ, aren't images, nor two pins that a
+  quarter-turned cell stands mirrored across x at two heights. A strap between
+  rows lands on their pins as a wire does, and is paired so too, on its own
+  layer: two such straps on m4 and on m5 aren't images. A pin that has no image
+  as placed, of a set that a statement compares, is listed with the statement,
+  not refused, and so is a pin that `pass_through` passes, in a row that a
+  statement compares, that no other pin is the image of, a lone pin on the axis
+  too (see
+  [The symmetry statements and their listed points](#the-symmetry-statements-and-their-listed-points)).
 - A strap that joins a row's contacts to its own gate straps (a diode
   connection) gives no direction of metal to compare.
 
@@ -1963,7 +1984,21 @@ today. `stick_check` prints the list, the routing view shows it
 ([proposals/routing_view.md](proposals/routing_view.md)), and a block's test in
 `framework_tests` pins it, as `<block>_picture_test` pins a picture's, so that a
 new asymmetry is a test's failure. A listed point isn't refused, as a point
-without an image is the construction's, not an intent's shortfall.
+without an image is the construction's, not an intent's shortfall. A row of
+cells' pin that a statement gives no image as the rows place it, which the front
+end can't see, is listed so by the expansion, by the pin and the statement, at
+the join or `pass_through` that takes it (`Expanded.unpaired`).
+
+The two lists are seen in different places, as the front end places no rows:
+
+- The front end's points: `stick_check` prints them, and
+  `//framework_tests:stick_diagrams_test` pins each block's. The build doesn't
+  show them.
+- The cells' pins: the build's expand step prints them, in the words in which
+  `stick_check` lists a point, at their places and with the variant, which Bazel
+  shows as that action's output whenever it runs, and
+  `<block>_<pdk>_stick_expanded.txt` holds them. `stick_check` doesn't show
+  them.
 
 The expansion makes each statement a correspondence of the nodes of its pairs,
 two sets' contacts each with the one at its mirror place, its centre a written

@@ -240,6 +240,7 @@ pub fn expand_freeing(
         join_vias: BTreeMap::new(),
         statement_origins: Vec::new(),
         withins: Vec::new(),
+        unpaired: Vec::new(),
         free,
         diagnostics: Vec::new(),
     };
@@ -276,6 +277,7 @@ pub fn expand_freeing(
         return Err(expander.diagnostics);
     }
     written.statements.extend(expander.alike());
+    expander.unpaired_passed(rows, &written.passed);
     let frames = expander.index();
     let provenance = [
         expander.nodes,
@@ -300,6 +302,7 @@ pub fn expand_freeing(
         passed: written.passed,
         meets: written.meets,
         fill_exclusions: written.fill_exclusions,
+        unpaired: expander.unpaired,
         freed: match free {
             Free::Nothing => MessageField::none(),
             Free::Tracks(labels) => MessageField::some(Freed {
@@ -430,6 +433,9 @@ pub(crate) struct Expander<'a> {
     statement_origins: Vec<Origin>,
     /// The provenance of the withins, in the graph's order.
     withins: Vec<Origin>,
+    /// The rows of cells' pins that a symmetry statement gives no image,
+    /// listed (`Expanded.unpaired`).
+    unpaired: Vec<expansion_rust_proto::ledare::stick::UnpairedPin>,
     diagnostics: Vec<Diagnostic>,
 }
 

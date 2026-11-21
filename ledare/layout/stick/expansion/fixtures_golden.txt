@@ -310,6 +310,11 @@ provenance:
   above(t_outp, pair)/t_outp.outp/pair.outp.sd.3-cc.C1.a/row.pair: capacitor.stk:9:17: the order of `t_outp` above `pair`, the nearest band below it in `rows`
   row.pair: capacitor.stk:12:17: the bound of `pair`, as the rows place it
 
+== cells_half_turn_layers.stk
+refused: cells_half_turn_layers.stk:14:28: `c_up` and `c_down` are images under this half_turn, whose centre its `about` gives, but the contacts that their `over` names don't stand at each other's mirror places as the rows place them
+                    over = inner(contact_set(right(pair), "inp")),
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == cells_landing_split.stk
 refused: cells_landing_split.stk:12:83: `lift` lands on the wire of "vss" on `t_vss` among the sets in its brackets, between t_vss.vss/stages.X1.vss.via and t_vss.vss/stages.X2.vss.via, but no straight run of it holds both, as the lowering finds them: a cell's rail pin that it continues parts it between them, or its continuation of one ends between them, where the run goes on at its own width: bracket the column with sets that one run holds
                     below = [t_vss := track(wire("vss", [contacts(stages, "vss"), lift]))],
@@ -358,6 +363,145 @@ provenance:
   width(["vss"], 400, layers = ["m2"]): cells_landing_straddle_wide.stk:23:9: the statement width(["vss"], 400, layers = ["m2"])
   left_end(stages), lift, right_end(stages)/lift/bottom-t_vss: cells_landing_straddle_wide.stk:6:17: the hold of `lift` within the width of `stages`, as `columns` writes it between the band's ends
   row.stages: cells_landing_straddle_wide.stk:11:17: the bound of `stages`, as the rows place it
+
+== cells_layers.stk
+nodes:
+  boundary ci.top on m5 side TOP
+  boundary co.top on m5 side TOP
+  boundary cn.top on m5 side TOP
+  boundary cq.top on m5 side TOP
+  pin lone.X7.p source lone.X7.p native_area off
+  via strap.inp.ci-lone/lone.X7.p.via m2 to m4 at lone.X7.p
+  via ci@strap.inp.ci-lone m4 to m5
+  pin lone.X7.l source lone.X7.l native_area off
+  via strap.outp.co-lone/lone.X7.l.via m3 to m4 at lone.X7.l
+  via co@strap.outp.co-lone m4 to m5
+  pin lone.X7.r source lone.X7.r native_area off
+  via strap.outn.lone-cn/lone.X7.r.via m3 to m4 at lone.X7.r
+  via cn@strap.outn.lone-cn m4 to m5
+  pin lone.X7.q source lone.X7.q native_area off
+  via strap.inn.lone-cq/lone.X7.q.via m3 to m4 at lone.X7.q
+  via cq@strap.inn.lone-cq m4 to m5
+segments:
+  ci/lone-top on m5: ci@strap.inp.ci-lone up to ci.top
+  co/lone-top on m5: co@strap.outp.co-lone up to co.top
+  cn/lone-top on m5: cn@strap.outn.lone-cn up to cn.top
+  cq/lone-top on m5: cq@strap.inn.lone-cq up to cq.top
+  strap.inp.ci-lone/ci-lone.X7.p on m4: ci@strap.inp.ci-lone right to strap.inp.ci-lone/lone.X7.p.via
+  strap.outp.co-lone/co-lone.X7.l on m4: co@strap.outp.co-lone right to strap.outp.co-lone/lone.X7.l.via
+  strap.outn.lone-cn/lone.X7.r-cn on m4: strap.outn.lone-cn/lone.X7.r.via right to cn@strap.outn.lone-cn
+  strap.inn.lone-cq/lone.X7.q-cq on m4: strap.inn.lone-cq/lone.X7.q.via right to cq@strap.inn.lone-cq
+accesses:
+orders:
+  left_of(ci, co)/ci/lone-top/co/lone-top: ci/lone-top left of co/lone-top on m5, own, labelled left_of(ci, co)
+  left_of(ci, co)/ci@strap.inp.ci-lone/co@strap.outp.co-lone: ci@strap.inp.ci-lone left of co@strap.outp.co-lone on m4, own, labelled left_of(ci, co)
+  left_of(ci, cn)/ci/lone-top/cn/lone-top: ci/lone-top left of cn/lone-top on m5, own, labelled left_of(ci, cn)
+  left_of(ci, cn)/ci@strap.inp.ci-lone/cn@strap.outn.lone-cn: ci@strap.inp.ci-lone left of cn@strap.outn.lone-cn on m4, own, labelled left_of(ci, cn)
+  left_of(ci, cq)/ci/lone-top/cq/lone-top: ci/lone-top left of cq/lone-top on m5, own, labelled left_of(ci, cq)
+  left_of(ci, cq)/ci@strap.inp.ci-lone/cq@strap.inn.lone-cq: ci@strap.inp.ci-lone left of cq@strap.inn.lone-cq on m4, own, labelled left_of(ci, cq)
+  left_of(co, cn)/co/lone-top/cn/lone-top: co/lone-top left of cn/lone-top on m5, own, labelled left_of(co, cn)
+  left_of(co, cn)/co@strap.outp.co-lone/cn@strap.outn.lone-cn: co@strap.outp.co-lone left of cn@strap.outn.lone-cn on m4, own, labelled left_of(co, cn)
+  left_of(co, cq)/co/lone-top/cq/lone-top: co/lone-top left of cq/lone-top on m5, own, labelled left_of(co, cq)
+  left_of(co, cq)/co@strap.outp.co-lone/cq@strap.inn.lone-cq: co@strap.outp.co-lone left of cq@strap.inn.lone-cq on m4, own, labelled left_of(co, cq)
+  left_of(cn, cq)/cn/lone-top/cq/lone-top: cn/lone-top left of cq/lone-top on m5, own, labelled left_of(cn, cq)
+  left_of(cn, cq)/cn@strap.outn.lone-cn/cq@strap.inn.lone-cq: cn@strap.outn.lone-cn left of cq@strap.inn.lone-cq on m4, own, labelled left_of(cn, cq)
+  left_of(ci, lone)/ci/lone-top/row.lone: ci/lone-top left of row.lone, own, labelled left_of(ci, lone)
+  left_of(co, lone)/co/lone-top/row.lone: co/lone-top left of row.lone, own, labelled left_of(co, lone)
+  left_of(lone, cn)/row.lone/cn/lone-top: row.lone left of cn/lone-top, own, labelled left_of(lone, cn)
+  left_of(lone, cq)/row.lone/cq/lone-top: row.lone left of cq/lone-top, own, labelled left_of(lone, cq)
+correspondences:
+  mirror_x(nets = {"inp": "inn", "outp": "outn"}, columns = {ci: cq, co: cn}): mirror_x about lone.X7.r, lone.X7.l
+    ci@strap.inp.ci-lone ~ cq@strap.inn.lone-cq
+    co@strap.outp.co-lone ~ cn@strap.outn.lone-cn
+    strap.outn.lone-cn/lone.X7.r.via ~ strap.outp.co-lone/lone.X7.l.via
+unpaired pins:
+  lone.X7.q under mirror_x(nets = {"inp": "inn", "outp": "outn"}, columns = {ci: cq, co: cn}), taken at cells_layers.stk:19:30
+  lone.X7.p under mirror_x(nets = {"inp": "inn", "outp": "outn"}, columns = {ci: cq, co: cn}), taken at cells_layers.stk:16:34
+provenance:
+  ci.top: cells_layers.stk:5:17: the end of `ci` at the cell's top edge
+  co.top: cells_layers.stk:6:17: the end of `co` at the cell's top edge
+  cn.top: cells_layers.stk:9:17: the end of `cn` at the cell's top edge
+  cq.top: cells_layers.stk:10:17: the end of `cq` at the cell's top edge
+  lone.X7.p: cells_layers.stk:16:34: one of `lone`'s pins of "inp"
+  strap.inp.ci-lone/lone.X7.p.via: cells_layers.stk:16:34: the via of the strap strap.inp.ci-lone on one of `lone`'s pins of "inp"
+  ci@strap.inp.ci-lone: cells_layers.stk:16:30: the via where `ci` joins the strap strap.inp.ci-lone
+  lone.X7.l: cells_layers.stk:17:35: one of `lone`'s pins of "outp"
+  strap.outp.co-lone/lone.X7.l.via: cells_layers.stk:17:35: the via of the strap strap.outp.co-lone on one of `lone`'s pins of "outp"
+  co@strap.outp.co-lone: cells_layers.stk:17:31: the via where `co` joins the strap strap.outp.co-lone
+  lone.X7.r: cells_layers.stk:18:31: one of `lone`'s pins of "outn"
+  strap.outn.lone-cn/lone.X7.r.via: cells_layers.stk:18:31: the via of the strap strap.outn.lone-cn on one of `lone`'s pins of "outn"
+  cn@strap.outn.lone-cn: cells_layers.stk:18:55: the via where `cn` joins the strap strap.outn.lone-cn
+  lone.X7.q: cells_layers.stk:19:30: one of `lone`'s pins of "inn"
+  strap.inn.lone-cq/lone.X7.q.via: cells_layers.stk:19:30: the via of the strap strap.inn.lone-cq on one of `lone`'s pins of "inn"
+  cq@strap.inn.lone-cq: cells_layers.stk:19:53: the via where `cq` joins the strap strap.inn.lone-cq
+  ci/lone-top: cells_layers.stk:5:17: a piece of `ci`
+  co/lone-top: cells_layers.stk:6:17: a piece of `co`
+  cn/lone-top: cells_layers.stk:9:17: a piece of `cn`
+  cq/lone-top: cells_layers.stk:10:17: a piece of `cq`
+  strap.inp.ci-lone/ci-lone.X7.p: cells_layers.stk:16:17: a piece of the strap strap.inp.ci-lone
+  strap.outp.co-lone/co-lone.X7.l: cells_layers.stk:17:17: a piece of the strap strap.outp.co-lone
+  strap.outn.lone-cn/lone.X7.r-cn: cells_layers.stk:18:17: a piece of the strap strap.outn.lone-cn
+  strap.inn.lone-cq/lone.X7.q-cq: cells_layers.stk:19:17: a piece of the strap strap.inn.lone-cq
+  left_of(ci, co)/ci/lone-top/co/lone-top: cells_layers.stk:6:17: the order of `ci` left of `co`, as `columns` writes them and their metal on m5 overlaps in height
+  left_of(ci, co)/ci@strap.inp.ci-lone/co@strap.outp.co-lone: cells_layers.stk:6:17: the order of `ci` left of `co`, as `columns` writes them and their metal on m4 overlaps in height
+  left_of(ci, cn)/ci/lone-top/cn/lone-top: cells_layers.stk:9:17: the order of `ci` left of `cn`, as `columns` writes them and their metal on m5 overlaps in height
+  left_of(ci, cn)/ci@strap.inp.ci-lone/cn@strap.outn.lone-cn: cells_layers.stk:9:17: the order of `ci` left of `cn`, as `columns` writes them and their metal on m4 overlaps in height
+  left_of(ci, cq)/ci/lone-top/cq/lone-top: cells_layers.stk:10:17: the order of `ci` left of `cq`, as `columns` writes them and their metal on m5 overlaps in height
+  left_of(ci, cq)/ci@strap.inp.ci-lone/cq@strap.inn.lone-cq: cells_layers.stk:10:17: the order of `ci` left of `cq`, as `columns` writes them and their metal on m4 overlaps in height
+  left_of(co, cn)/co/lone-top/cn/lone-top: cells_layers.stk:9:17: the order of `co` left of `cn`, as `columns` writes them and their metal on m5 overlaps in height
+  left_of(co, cn)/co@strap.outp.co-lone/cn@strap.outn.lone-cn: cells_layers.stk:9:17: the order of `co` left of `cn`, as `columns` writes them and their metal on m4 overlaps in height
+  left_of(co, cq)/co/lone-top/cq/lone-top: cells_layers.stk:10:17: the order of `co` left of `cq`, as `columns` writes them and their metal on m5 overlaps in height
+  left_of(co, cq)/co@strap.outp.co-lone/cq@strap.inn.lone-cq: cells_layers.stk:10:17: the order of `co` left of `cq`, as `columns` writes them and their metal on m4 overlaps in height
+  left_of(cn, cq)/cn/lone-top/cq/lone-top: cells_layers.stk:10:17: the order of `cn` left of `cq`, as `columns` writes them and their metal on m5 overlaps in height
+  left_of(cn, cq)/cn@strap.outn.lone-cn/cq@strap.inn.lone-cq: cells_layers.stk:10:17: the order of `cn` left of `cq`, as `columns` writes them and their metal on m4 overlaps in height
+  left_of(ci, lone)/ci/lone-top/row.lone: cells_layers.stk:5:17: the order of `ci` left of the left end of `lone`, as `columns` writes them
+  left_of(co, lone)/co/lone-top/row.lone: cells_layers.stk:6:17: the order of `co` left of the left end of `lone`, as `columns` writes them
+  left_of(lone, cn)/row.lone/cn/lone-top: cells_layers.stk:9:17: the order of `cn` right of the right end of `lone`, as `columns` writes them
+  left_of(lone, cq)/row.lone/cq/lone-top: cells_layers.stk:10:17: the order of `cq` right of the right end of `lone`, as `columns` writes them
+  mirror_x(nets = {"inp": "inn", "outp": "outn"}, columns = {ci: cq, co: cn}): cells_layers.stk:22:17: the correspondence of a mirror_x
+  row.lone: cells_layers.stk:13:17: the bound of `lone`, as the rows place it
+
+== cells_lone_centre.stk
+nodes:
+  boundary cl.top on m3 side TOP
+  boundary cr.top on m3 side TOP
+  pin lone.X7.l source lone.X7.l native_area off
+  via t.outp/lone.X7.l.via m3 to m4 at lone.X7.l
+  boundary t.outp.left on m4 side LEFT
+  pin lone.X7.r source lone.X7.r native_area off
+  via t.outn/lone.X7.r.via m3 to m4 at lone.X7.r
+  via cl@t_b m2 to m3
+  via cr@t_b m2 to m3
+segments:
+  cl/t_b-top on m3: cl@t_b up to cl.top
+  cr/t_b-top on m3: cr@t_b up to cr.top
+  t.outp/left-lone.X7.l on m4: t.outp.left right to t.outp/lone.X7.l.via
+  t_b.bias/cl-cr on m2: cl@t_b right to cr@t_b
+accesses:
+orders:
+  left_of(cl, cr)/cl/t_b-top/cr/t_b-top: cl/t_b-top left of cr/t_b-top on m3, own, labelled left_of(cl, cr)
+  above(t_b, lone)/t_b.bias/cl-cr/row.lone: t_b.bias/cl-cr above row.lone on m2, own, labelled above(t_b, lone)
+correspondences:
+  mirror_x(nets = {"outp": "outn"}, columns = {cl: cr}): mirror_x about lone.X7.r, lone.X7.l
+    cl@t_b ~ cr@t_b
+provenance:
+  cl.top: cells_lone_centre.stk:6:17: the end of `cl` at the cell's top edge
+  cr.top: cells_lone_centre.stk:7:17: the end of `cr` at the cell's top edge
+  lone.X7.l: cells_lone_centre.stk:15:42: one of `lone`'s pins of "outp"
+  t.outp/lone.X7.l.via: cells_lone_centre.stk:15:42: the via of the wire of "outp" on `t` on one of `lone`'s pins of "outp"
+  t.outp.left: cells_lone_centre.stk:15:29: the end of the wire of "outp" on `t` at the cell's left edge
+  lone.X7.r: cells_lone_centre.stk:16:42: one of `lone`'s pins of "outn"
+  t.outn/lone.X7.r.via: cells_lone_centre.stk:16:42: the via of the wire of "outn" on `t` on one of `lone`'s pins of "outn"
+  cl@t_b: cells_lone_centre.stk:18:51: the via where `cl` joins the wire of "bias" on `t_b`
+  cr@t_b: cells_lone_centre.stk:18:55: the via where `cr` joins the wire of "bias" on `t_b`
+  cl/t_b-top: cells_lone_centre.stk:6:17: a piece of `cl`
+  cr/t_b-top: cells_lone_centre.stk:7:17: a piece of `cr`
+  t.outp/left-lone.X7.l: cells_lone_centre.stk:15:29: a piece of the wire of "outp" on `t`
+  t_b.bias/cl-cr: cells_lone_centre.stk:18:38: a piece of the wire of "bias" on `t_b`
+  left_of(cl, cr)/cl/t_b-top/cr/t_b-top: cells_lone_centre.stk:7:17: the order of `cl` left of `cr`, as `columns` writes them and their metal on m3 overlaps in height
+  above(t_b, lone)/t_b.bias/cl-cr/row.lone: cells_lone_centre.stk:18:25: the order of `t_b` above its own row `lone` on m2, which a cell of the row fills
+  mirror_x(nets = {"outp": "outn"}, columns = {cl: cr}): cells_lone_centre.stk:23:17: the correspondence of a mirror_x
+  row.lone: cells_lone_centre.stk:11:17: the bound of `lone`, as the rows place it
 
 == cells_lowered.stk
 nodes:
@@ -443,6 +587,71 @@ provenance:
   above(t_vdd, t_vss)/t_vdd.vdd/stages.X2.vdd.right_end-right/t_vss.vss/stages.X1.vss.right_end-stages.X2.vss.left_end: cells_lowered.stk:24:25: the order of `t_vdd` above `t_vss`, as the frame's lines write them and both have wires on m1
   above(t_vdd, t_vss)/t_vdd.vdd/stages.X2.vdd.right_end-right/t_vss.vss/stages.X2.vss.right_end-right: cells_lowered.stk:24:25: the order of `t_vdd` above `t_vss`, as the frame's lines write them and both have wires on m1
 
+== cells_mirror.stk
+nodes:
+  pin pair.XP.a source pair.XP.a native_area off
+  via t_in.inp/pair.XP.a.via m3 to m4 at pair.XP.a
+  boundary t_in.inp.left on m4 side LEFT
+  pin pair.XN.a source pair.XN.a native_area off
+  via t_in.inn/pair.XN.a.via m3 to m4 at pair.XN.a
+  boundary t_in.inn.right on m4 side RIGHT
+  pin pair.XP.y.1 source pair.XP.y.1 native_area off
+  via t_out.outp/pair.XP.y.1.via m3 to m4 at pair.XP.y.1
+  pin pair.XP.y.0 source pair.XP.y.0 native_area off
+  via t_out.outp/pair.XP.y.0.via m3 to m4 at pair.XP.y.0
+  boundary t_out.outp.left on m4 side LEFT
+  pin pair.XN.y.0 source pair.XN.y.0 native_area off
+  via t_out.outn/pair.XN.y.0.via m3 to m4 at pair.XN.y.0
+  pin pair.XN.y.1 source pair.XN.y.1 native_area off
+  via t_out.outn/pair.XN.y.1.via m3 to m4 at pair.XN.y.1
+  boundary t_out.outn.right on m4 side RIGHT
+segments:
+  t_in.inp/left-pair.XP.a on m4: t_in.inp.left right to t_in.inp/pair.XP.a.via
+  t_in.inn/pair.XN.a-right on m4: t_in.inn/pair.XN.a.via right to t_in.inn.right
+  t_out.outp/left-pair.XP.y.1 on m4: t_out.outp.left right to t_out.outp/pair.XP.y.1.via
+  t_out.outp/pair.XP.y.1-pair.XP.y.0 on m4: t_out.outp/pair.XP.y.1.via right to t_out.outp/pair.XP.y.0.via
+  t_out.outn/pair.XN.y.0-pair.XN.y.1 on m4: t_out.outn/pair.XN.y.0.via right to t_out.outn/pair.XN.y.1.via
+  t_out.outn/pair.XN.y.1-right on m4: t_out.outn/pair.XN.y.1.via right to t_out.outn.right
+accesses:
+orders:
+  above(t_in, t_out)/t_in.inp/left-pair.XP.a/t_out.outp/left-pair.XP.y.1: t_in.inp/left-pair.XP.a above t_out.outp/left-pair.XP.y.1 on m4, own, labelled above(t_in, t_out)
+  above(t_in, t_out)/t_in.inp/left-pair.XP.a/t_out.outn/pair.XN.y.0-pair.XN.y.1: t_in.inp/left-pair.XP.a above t_out.outn/pair.XN.y.0-pair.XN.y.1 on m4, own, labelled above(t_in, t_out)
+  above(t_in, t_out)/t_in.inn/pair.XN.a-right/t_out.outp/left-pair.XP.y.1: t_in.inn/pair.XN.a-right above t_out.outp/left-pair.XP.y.1 on m4, own, labelled above(t_in, t_out)
+  above(t_in, t_out)/t_in.inn/pair.XN.a-right/t_out.outn/pair.XN.y.0-pair.XN.y.1: t_in.inn/pair.XN.a-right above t_out.outn/pair.XN.y.0-pair.XN.y.1 on m4, own, labelled above(t_in, t_out)
+correspondences:
+  mirror_x(nets = schematic()): mirror_x about pair.XP.a, pair.XN.a
+    t_in.inn/pair.XN.a.via ~ t_in.inp/pair.XP.a.via
+    t_out.outn/pair.XN.y.0.via ~ t_out.outp/pair.XP.y.0.via
+    t_out.outn/pair.XN.y.1.via ~ t_out.outp/pair.XP.y.1.via
+provenance:
+  pair.XP.a: cells_mirror.stk:14:41: one of `pair`'s pins of "inp"
+  t_in.inp/pair.XP.a.via: cells_mirror.stk:14:41: the via of the wire of "inp" on `t_in` on one of `pair`'s pins of "inp"
+  t_in.inp.left: cells_mirror.stk:14:29: the end of the wire of "inp" on `t_in` at the cell's left edge
+  pair.XN.a: cells_mirror.stk:15:41: one of `pair`'s pins of "inn"
+  t_in.inn/pair.XN.a.via: cells_mirror.stk:15:41: the via of the wire of "inn" on `t_in` on one of `pair`'s pins of "inn"
+  t_in.inn.right: cells_mirror.stk:15:29: the end of the wire of "inn" on `t_in` at the cell's right edge
+  pair.XP.y.1: cells_mirror.stk:20:42: one of `pair`'s pins of "outp"
+  t_out.outp/pair.XP.y.1.via: cells_mirror.stk:20:42: the via of the wire of "outp" on `t_out` on one of `pair`'s pins of "outp"
+  pair.XP.y.0: cells_mirror.stk:20:42: one of `pair`'s pins of "outp"
+  t_out.outp/pair.XP.y.0.via: cells_mirror.stk:20:42: the via of the wire of "outp" on `t_out` on one of `pair`'s pins of "outp"
+  t_out.outp.left: cells_mirror.stk:20:29: the end of the wire of "outp" on `t_out` at the cell's left edge
+  pair.XN.y.0: cells_mirror.stk:21:42: one of `pair`'s pins of "outn"
+  t_out.outn/pair.XN.y.0.via: cells_mirror.stk:21:42: the via of the wire of "outn" on `t_out` on one of `pair`'s pins of "outn"
+  pair.XN.y.1: cells_mirror.stk:21:42: one of `pair`'s pins of "outn"
+  t_out.outn/pair.XN.y.1.via: cells_mirror.stk:21:42: the via of the wire of "outn" on `t_out` on one of `pair`'s pins of "outn"
+  t_out.outn.right: cells_mirror.stk:21:29: the end of the wire of "outn" on `t_out` at the cell's right edge
+  t_in.inp/left-pair.XP.a: cells_mirror.stk:14:29: a piece of the wire of "inp" on `t_in`
+  t_in.inn/pair.XN.a-right: cells_mirror.stk:15:29: a piece of the wire of "inn" on `t_in`
+  t_out.outp/left-pair.XP.y.1: cells_mirror.stk:20:29: a piece of the wire of "outp" on `t_out`
+  t_out.outp/pair.XP.y.1-pair.XP.y.0: cells_mirror.stk:20:29: a piece of the wire of "outp" on `t_out`
+  t_out.outn/pair.XN.y.0-pair.XN.y.1: cells_mirror.stk:21:29: a piece of the wire of "outn" on `t_out`
+  t_out.outn/pair.XN.y.1-right: cells_mirror.stk:21:29: a piece of the wire of "outn" on `t_out`
+  above(t_in, t_out)/t_in.inp/left-pair.XP.a/t_out.outp/left-pair.XP.y.1: cells_mirror.stk:19:25: the order of `t_in` above `t_out`, as the frame's lines write them and both have wires on m4
+  above(t_in, t_out)/t_in.inp/left-pair.XP.a/t_out.outn/pair.XN.y.0-pair.XN.y.1: cells_mirror.stk:19:25: the order of `t_in` above `t_out`, as the frame's lines write them and both have wires on m4
+  above(t_in, t_out)/t_in.inn/pair.XN.a-right/t_out.outp/left-pair.XP.y.1: cells_mirror.stk:19:25: the order of `t_in` above `t_out`, as the frame's lines write them and both have wires on m4
+  above(t_in, t_out)/t_in.inn/pair.XN.a-right/t_out.outn/pair.XN.y.0-pair.XN.y.1: cells_mirror.stk:19:25: the order of `t_in` above `t_out`, as the frame's lines write them and both have wires on m4
+  mirror_x(nets = schematic()): cells_mirror.stk:27:17: the correspondence of a mirror_x
+
 == cells_over_lone.stk
 nodes:
   boundary up.bottom on m2 side BOTTOM
@@ -474,6 +683,28 @@ provenance:
   t_vss.vss.right: cells_over_terminal.stk:14:29: the end of the wire of "vss" on `t_vss` at the cell's right edge
   up/bottom-t_vss: cells_over_terminal.stk:6:17: a piece of `up`
   t_vss.vss/stages.X3.vss-right: cells_over_terminal.stk:14:29: a piece of the wire of "vss" on `t_vss`
+
+== cells_passed.stk
+nodes:
+segments:
+accesses:
+passes through:
+  inn: lone.X7.q
+  inp: lone.X7.p
+  outn: lone.X7.r
+  outp: lone.X7.l
+  inn: other.X9.q
+  inp: other.X9.p
+  outn: other.X9.r
+  outp: other.X9.l
+  bias: axis.XT.c
+unpaired pins:
+  lone.X7.q under mirror_x(nets = {"inp": "inn", "outp": "outn"}), taken at cells_passed.stk:19:9
+  lone.X7.p under mirror_x(nets = {"inp": "inn", "outp": "outn"}), taken at cells_passed.stk:19:9
+  other.X9.q under mirror_x(nets = {"inp": "inn", "outp": "outn"}), taken at cells_passed.stk:20:9
+  other.X9.p under mirror_x(nets = {"inp": "inn", "outp": "outn"}), taken at cells_passed.stk:20:9
+  axis.XT.c under mirror_x(nets = {"inp": "inn", "outp": "outn"}), taken at cells_passed.stk:21:9
+provenance:
 
 == cells_rail_alone.stk
 refused: cells_rail_alone.stk:11:57: the wire of "vss" on `t_vss` takes one of `stages`'s pins of "vss", a cell's rail pin, alone, on its own metal, m1, so it continues the rail nowhere: a wire that continues a rail runs on from it to a column or to an edge in its `to`
@@ -730,6 +961,143 @@ provenance:
   row.pair: cells_tracks.stk:10:17: the bound of `pair`, as the rows place it
   row.stages: cells_tracks.stk:11:17: the bound of `stages`, as the rows place it
   row.ground: cells_tracks.stk:29:17: the bound of `ground`, as the rows place it
+
+== cells_turned.stk
+nodes:
+  pin lone.X8.u source lone.X8.u native_area off
+  via t.inp/lone.X8.u.via m3 to m4 at lone.X8.u
+  boundary t.inp.left on m4 side LEFT
+  pin lone.X8.w source lone.X8.w native_area off
+  via t.inn/lone.X8.w.via m3 to m4 at lone.X8.w
+  boundary t.inn.right on m4 side RIGHT
+segments:
+  t.inp/left-lone.X8.u on m4: t.inp.left right to t.inp/lone.X8.u.via
+  t.inn/lone.X8.w-right on m4: t.inn/lone.X8.w.via right to t.inn.right
+accesses:
+unpaired pins:
+  lone.X8.w under mirror_x(nets = {"inp": "inn"}), taken at cells_turned.stk:15:41
+  lone.X8.u under mirror_x(nets = {"inp": "inn"}), taken at cells_turned.stk:14:41
+provenance:
+  lone.X8.u: cells_turned.stk:14:41: one of `lone`'s pins of "inp"
+  t.inp/lone.X8.u.via: cells_turned.stk:14:41: the via of the wire of "inp" on `t` on one of `lone`'s pins of "inp"
+  t.inp.left: cells_turned.stk:14:29: the end of the wire of "inp" on `t` at the cell's left edge
+  lone.X8.w: cells_turned.stk:15:41: one of `lone`'s pins of "inn"
+  t.inn/lone.X8.w.via: cells_turned.stk:15:41: the via of the wire of "inn" on `t` on one of `lone`'s pins of "inn"
+  t.inn.right: cells_turned.stk:15:29: the end of the wire of "inn" on `t` at the cell's right edge
+  t.inp/left-lone.X8.u: cells_turned.stk:14:29: a piece of the wire of "inp" on `t`
+  t.inn/lone.X8.w-right: cells_turned.stk:15:29: a piece of the wire of "inn" on `t`
+
+== cells_turned_centre.stk
+refused: cells_turned_centre.stk:24:17: this mirror_x pairs points but has no centre, which two contacts that stand at each other's mirror places give, of sets that are each other's images, where the graph takes both: its points hold none, nor its frame's rows' halves
+                mirror_x(nets = {"inp": "inn"}, columns = {cl: cr}),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_vertical.stk
+nodes:
+  pin top.X7.l source top.X7.l native_area off
+  via strap.outp.top-bottom/top.X7.l.via m3 to m4 at top.X7.l
+  pin bottom.X9.l source bottom.X9.l native_area off
+  via strap.outp.top-bottom/bottom.X9.l.via m3 to m4 at bottom.X9.l
+  pin top.X7.r source top.X7.r native_area off
+  via strap.outn.top-bottom/top.X7.r.via m3 to m4 at top.X7.r
+  pin bottom.X9.r source bottom.X9.r native_area off
+  via strap.outn.top-bottom/bottom.X9.r.via m3 to m4 at bottom.X9.r
+  pin top.X7.p source top.X7.p native_area off
+  via strap.inp.top-bottom/top.X7.p.via m2 to m4 at top.X7.p
+  pin bottom.X9.p source bottom.X9.p native_area off
+  via strap.inp.top-bottom/bottom.X9.p.via m2 to m4 at bottom.X9.p
+  pin top.X7.q source top.X7.q native_area off
+  via strap.inn.top-bottom/top.X7.q.via m3 to m4 at top.X7.q
+  pin bottom.X9.q source bottom.X9.q native_area off
+  via strap.inn.top-bottom/bottom.X9.q.via m3 to m4 at bottom.X9.q
+segments:
+  strap.outp.top-bottom/bottom.X9.l-top.X7.l on m4: strap.outp.top-bottom/bottom.X9.l.via up to strap.outp.top-bottom/top.X7.l.via
+  strap.outn.top-bottom/bottom.X9.r-top.X7.r on m4: strap.outn.top-bottom/bottom.X9.r.via up to strap.outn.top-bottom/top.X7.r.via
+  strap.inp.top-bottom/bottom.X9.p-top.X7.p on m4: strap.inp.top-bottom/bottom.X9.p.via up to strap.inp.top-bottom/top.X7.p.via
+  strap.inn.top-bottom/bottom.X9.q-top.X7.q on m4: strap.inn.top-bottom/bottom.X9.q.via up to strap.inn.top-bottom/top.X7.q.via
+accesses:
+correspondences:
+  mirror_x(nets = {"inp": "inn", "outp": "outn"}): mirror_x about top.X7.r, top.X7.l
+    strap.outn.top-bottom/top.X7.r.via ~ strap.outp.top-bottom/top.X7.l.via
+    strap.outn.top-bottom/bottom.X9.r.via ~ strap.outp.top-bottom/bottom.X9.l.via
+unpaired pins:
+  top.X7.q under mirror_x(nets = {"inp": "inn", "outp": "outn"}), taken at cells_vertical.stk:16:30
+  top.X7.p under mirror_x(nets = {"inp": "inn", "outp": "outn"}), taken at cells_vertical.stk:15:30
+  bottom.X9.q under mirror_x(nets = {"inp": "inn", "outp": "outn"}), taken at cells_vertical.stk:16:52
+  bottom.X9.p under mirror_x(nets = {"inp": "inn", "outp": "outn"}), taken at cells_vertical.stk:15:52
+provenance:
+  top.X7.l: cells_vertical.stk:13:31: one of `top`'s pins of "outp"
+  strap.outp.top-bottom/top.X7.l.via: cells_vertical.stk:13:31: the via of the strap strap.outp.top-bottom on one of `top`'s pins of "outp"
+  bottom.X9.l: cells_vertical.stk:13:54: one of `bottom`'s pins of "outp"
+  strap.outp.top-bottom/bottom.X9.l.via: cells_vertical.stk:13:54: the via of the strap strap.outp.top-bottom on one of `bottom`'s pins of "outp"
+  top.X7.r: cells_vertical.stk:14:31: one of `top`'s pins of "outn"
+  strap.outn.top-bottom/top.X7.r.via: cells_vertical.stk:14:31: the via of the strap strap.outn.top-bottom on one of `top`'s pins of "outn"
+  bottom.X9.r: cells_vertical.stk:14:54: one of `bottom`'s pins of "outn"
+  strap.outn.top-bottom/bottom.X9.r.via: cells_vertical.stk:14:54: the via of the strap strap.outn.top-bottom on one of `bottom`'s pins of "outn"
+  top.X7.p: cells_vertical.stk:15:30: one of `top`'s pins of "inp"
+  strap.inp.top-bottom/top.X7.p.via: cells_vertical.stk:15:30: the via of the strap strap.inp.top-bottom on one of `top`'s pins of "inp"
+  bottom.X9.p: cells_vertical.stk:15:52: one of `bottom`'s pins of "inp"
+  strap.inp.top-bottom/bottom.X9.p.via: cells_vertical.stk:15:52: the via of the strap strap.inp.top-bottom on one of `bottom`'s pins of "inp"
+  top.X7.q: cells_vertical.stk:16:30: one of `top`'s pins of "inn"
+  strap.inn.top-bottom/top.X7.q.via: cells_vertical.stk:16:30: the via of the strap strap.inn.top-bottom on one of `top`'s pins of "inn"
+  bottom.X9.q: cells_vertical.stk:16:52: one of `bottom`'s pins of "inn"
+  strap.inn.top-bottom/bottom.X9.q.via: cells_vertical.stk:16:52: the via of the strap strap.inn.top-bottom on one of `bottom`'s pins of "inn"
+  strap.outp.top-bottom/bottom.X9.l-top.X7.l: cells_vertical.stk:13:17: the piece of the strap strap.outp.top-bottom from one of `bottom`'s pins of "outp" up to the one of `top`'s pins of "outp" that faces it
+  strap.outn.top-bottom/bottom.X9.r-top.X7.r: cells_vertical.stk:14:17: the piece of the strap strap.outn.top-bottom from one of `bottom`'s pins of "outn" up to the one of `top`'s pins of "outn" that faces it
+  strap.inp.top-bottom/bottom.X9.p-top.X7.p: cells_vertical.stk:15:17: the piece of the strap strap.inp.top-bottom from one of `bottom`'s pins of "inp" up to the one of `top`'s pins of "inp" that faces it
+  strap.inn.top-bottom/bottom.X9.q-top.X7.q: cells_vertical.stk:16:17: the piece of the strap strap.inn.top-bottom from one of `bottom`'s pins of "inn" up to the one of `top`'s pins of "inn" that faces it
+  mirror_x(nets = {"inp": "inn", "outp": "outn"}): cells_vertical.stk:19:17: the correspondence of a mirror_x
+
+== cells_vertical_layers.stk
+nodes:
+  pin top.X7.l source top.X7.l native_area off
+  via strap.outp.top-bottom/top.X7.l.via m3 to m4 at top.X7.l
+  pin bottom.X9.l source bottom.X9.l native_area off
+  via strap.outp.top-bottom/bottom.X9.l.via m3 to m4 at bottom.X9.l
+  pin top.X7.r source top.X7.r native_area off
+  via strap.outn.top-bottom/top.X7.r.via m3 to m5 at top.X7.r
+  pin bottom.X9.r source bottom.X9.r native_area off
+  via strap.outn.top-bottom/bottom.X9.r.via m3 to m5 at bottom.X9.r
+  pin top.X7.p source top.X7.p native_area off
+  via strap.inp.top-bottom/top.X7.p.via m2 to m4 at top.X7.p
+  pin bottom.X9.p source bottom.X9.p native_area off
+  via strap.inp.top-bottom/bottom.X9.p.via m2 to m4 at bottom.X9.p
+  pin top.X7.q source top.X7.q native_area off
+  via strap.inn.top-bottom/top.X7.q.via m3 to m4 at top.X7.q
+  pin bottom.X9.q source bottom.X9.q native_area off
+  via strap.inn.top-bottom/bottom.X9.q.via m3 to m4 at bottom.X9.q
+segments:
+  strap.outp.top-bottom/bottom.X9.l-top.X7.l on m4: strap.outp.top-bottom/bottom.X9.l.via up to strap.outp.top-bottom/top.X7.l.via
+  strap.outn.top-bottom/bottom.X9.r-top.X7.r on m5: strap.outn.top-bottom/bottom.X9.r.via up to strap.outn.top-bottom/top.X7.r.via
+  strap.inp.top-bottom/bottom.X9.p-top.X7.p on m4: strap.inp.top-bottom/bottom.X9.p.via up to strap.inp.top-bottom/top.X7.p.via
+  strap.inn.top-bottom/bottom.X9.q-top.X7.q on m4: strap.inn.top-bottom/bottom.X9.q.via up to strap.inn.top-bottom/top.X7.q.via
+accesses:
+unpaired pins:
+  top.X7.q under mirror_x(nets = {"inp": "inn", "outp": "outn"}), taken at cells_vertical_layers.stk:16:30
+  top.X7.p under mirror_x(nets = {"inp": "inn", "outp": "outn"}), taken at cells_vertical_layers.stk:15:30
+  bottom.X9.q under mirror_x(nets = {"inp": "inn", "outp": "outn"}), taken at cells_vertical_layers.stk:16:52
+  bottom.X9.p under mirror_x(nets = {"inp": "inn", "outp": "outn"}), taken at cells_vertical_layers.stk:15:52
+provenance:
+  top.X7.l: cells_vertical_layers.stk:13:31: one of `top`'s pins of "outp"
+  strap.outp.top-bottom/top.X7.l.via: cells_vertical_layers.stk:13:31: the via of the strap strap.outp.top-bottom on one of `top`'s pins of "outp"
+  bottom.X9.l: cells_vertical_layers.stk:13:54: one of `bottom`'s pins of "outp"
+  strap.outp.top-bottom/bottom.X9.l.via: cells_vertical_layers.stk:13:54: the via of the strap strap.outp.top-bottom on one of `bottom`'s pins of "outp"
+  top.X7.r: cells_vertical_layers.stk:14:31: one of `top`'s pins of "outn"
+  strap.outn.top-bottom/top.X7.r.via: cells_vertical_layers.stk:14:31: the via of the strap strap.outn.top-bottom on one of `top`'s pins of "outn"
+  bottom.X9.r: cells_vertical_layers.stk:14:54: one of `bottom`'s pins of "outn"
+  strap.outn.top-bottom/bottom.X9.r.via: cells_vertical_layers.stk:14:54: the via of the strap strap.outn.top-bottom on one of `bottom`'s pins of "outn"
+  top.X7.p: cells_vertical_layers.stk:15:30: one of `top`'s pins of "inp"
+  strap.inp.top-bottom/top.X7.p.via: cells_vertical_layers.stk:15:30: the via of the strap strap.inp.top-bottom on one of `top`'s pins of "inp"
+  bottom.X9.p: cells_vertical_layers.stk:15:52: one of `bottom`'s pins of "inp"
+  strap.inp.top-bottom/bottom.X9.p.via: cells_vertical_layers.stk:15:52: the via of the strap strap.inp.top-bottom on one of `bottom`'s pins of "inp"
+  top.X7.q: cells_vertical_layers.stk:16:30: one of `top`'s pins of "inn"
+  strap.inn.top-bottom/top.X7.q.via: cells_vertical_layers.stk:16:30: the via of the strap strap.inn.top-bottom on one of `top`'s pins of "inn"
+  bottom.X9.q: cells_vertical_layers.stk:16:52: one of `bottom`'s pins of "inn"
+  strap.inn.top-bottom/bottom.X9.q.via: cells_vertical_layers.stk:16:52: the via of the strap strap.inn.top-bottom on one of `bottom`'s pins of "inn"
+  strap.outp.top-bottom/bottom.X9.l-top.X7.l: cells_vertical_layers.stk:13:17: the piece of the strap strap.outp.top-bottom from one of `bottom`'s pins of "outp" up to the one of `top`'s pins of "outp" that faces it
+  strap.outn.top-bottom/bottom.X9.r-top.X7.r: cells_vertical_layers.stk:14:17: the piece of the strap strap.outn.top-bottom from one of `bottom`'s pins of "outn" up to the one of `top`'s pins of "outn" that faces it
+  strap.inp.top-bottom/bottom.X9.p-top.X7.p: cells_vertical_layers.stk:15:17: the piece of the strap strap.inp.top-bottom from one of `bottom`'s pins of "inp" up to the one of `top`'s pins of "inp" that faces it
+  strap.inn.top-bottom/bottom.X9.q-top.X7.q: cells_vertical_layers.stk:16:17: the piece of the strap strap.inn.top-bottom from one of `bottom`'s pins of "inn" up to the one of `top`'s pins of "inn" that faces it
 
 == centroids_common.stk
 refused: centroids_common.stk:9:17: MA/MB stand in rows `upper` to `lower` in unequal shares, and the lowering derives the gap upper to lower, which could move the members' centroids apart, as no symmetry statement pairs each with an image that moves them back: state that gap (`exact_gap`), or place each member alike in each row and its image and state `mirror_y` (or `half_turn`) within [upper, lower] over points drawn alike, which keeps the gaps that it derives each other's images

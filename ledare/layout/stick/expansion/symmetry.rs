@@ -10,14 +10,19 @@
 //! made of them, as a picture's `_correspond` pairs its points:
 //!
 //! - two sets of contacts or gate straps that a wire, a rail or a strap
-//!   takes, by where the rows place their contacts: a contact's image is
-//!   the image set's contact at its mirror place, its window (placed.proto's
-//!   `Contact.shape`) the same across x under `mirror_y`, and mirrored about
-//!   the statement's centre under `mirror_x` and `half_turn`, the frame's
-//!   axis, the rows' `|`, or a written `about`'s; each contact's via, or its
-//!   pin on a rail, pairs with its image's (stick_format.md, "Symmetry"). A
-//!   contact with no image there pairs with nothing, as the statement
-//!   doesn't hold it. So a set that is its own image pairs its contacts
+//!   takes, a row of cells' pins among them, by where the rows place their
+//!   contacts: a contact's image is the image set's contact at its mirror
+//!   place on its layer, its window (placed.proto's `Contact.shape`) the
+//!   same across x under `mirror_y`, and mirrored about the statement's
+//!   centre under `mirror_x` and `half_turn`, the frame's axis, the rows'
+//!   `|`, or a written `about`'s; each contact's via, or its pin on a rail,
+//!   pairs with its image's (stick_format.md, "Symmetry"). The layers count
+//!   as the front end can't judge them: a cell's pins are on its child's
+//!   layers, which it doesn't know, so two joins on a wire's layer whose
+//!   pins stand at each other's mirror places on m2 and on m3, whose vias
+//!   differ, are no images (proposals/stick_hierarchy.md, "Symmetry over
+//!   cells"). A contact with no image there pairs with nothing, as the
+//!   statement doesn't hold it. So a set that is its own image pairs its contacts
 //!   that stand at each other's mirror places, and one that stands on the
 //!   axis with itself, which the lowering holds there. A row's own
 //!   contacts, which the rows place, pair with nothing, as a picture's
@@ -30,7 +35,10 @@
 //!
 //! A statement's `about` is two contacts that are each other's images,
 //! which the graph holds as pins, as the lowering reads the centre from the
-//! pins of its graph, which a picture's bundles' contacts are. A written
+//! pins of its graph, which a picture's bundles' contacts are: of a row of
+//! cells, two pins of its halves, or two of a lone cell, a pin of a net
+//! and one of its partner net's at each other's mirror places, which the
+//! front end offers where nothing else gives the centre. A written
 //! `about` on a `half_turn` binds: its sets' first contacts, whatever their
 //! numbers, refused at its place where the rows place none or the graph
 //! takes one as no pin, and no other centre is searched. Else it is of the
@@ -44,6 +52,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::{EnumValue, MessageField};
 use cell_rust_proto::ledare::Rect;
+use expansion_rust_proto::ledare::stick::{PassedPin, UnpairedPin};
 use graph_rust_proto::ledare::routing::{
     Correspondence, Pair,
     correspondence::{Axis, Transform},
@@ -61,21 +70,91 @@ use crate::contacts::{self, window};
 use crate::gaps;
 
 /// What a join made of a point of the symmetry statements: of each contact
-/// or gate strap of a set, left to right as placed, its node, `None` where
-/// it made a pin on the contact's own metal, which pairs with nothing, and
-/// its window as placed; and where it is written.
+/// or gate strap of a set, left to right as placed, what it made there
+/// ([`Landed`]); and where it is written.
 pub(super) struct Made {
-    pub nodes: Vec<(Option<String>, Rect)>,
+    pub nodes: Vec<Landed>,
     pub range: Span,
 }
 
+/// What a join made of one contact of a point: its node, `None` where it
+/// made a pin on the contact's own metal, which pairs with nothing; the
+/// contact's window and layer as placed, a cell's pin's its child's; and
+/// the contact's name in the placed rows, "" for a point of no contact.
+#[derive(Clone)]
+pub(super) struct Landed {
+    pub node: Option<String>,
+    pub window: Rect,
+    pub layer: String,
+    pub contact: String,
+}
+
+/// What a join made of `contact`, its node `node`, as placed.
+pub(super) fn landed(node: Option<String>, contact: &Contact) -> Landed {
+    Landed {
+        node,
+        window: window(contact),
+        layer: contacts::layer_of(contact).to_string(),
+        contact: contact.name.clone(),
+    }
+}
+
+/// What a join made of a point of no contact, an end, its node `node`.
+pub(super) fn nowhere(node: String) -> Landed {
+    Landed {
+        node: Some(node),
+        window: Rect::default(),
+        layer: String::new(),
+        contact: String::new(),
+    }
+}
+
+/// How a statement's image of a window stands: about the centre whose x,
+/// four times over, is `centre`, at the same height where `level`, as
+/// `mirror_x` keeps each line's height, so that a rigid cell's pin, which a
+/// quarter turn may stand at another height than the pin mirrored across
+/// from it, has as image a window of its own height alone; with the same x
+/// under `mirror_y`, where `centre` is `None`; and under `mirror_y` and
+/// `half_turn` at any height, their centre's y being no expansion's.
+#[derive(Clone, Copy)]
+struct Mirror {
+    centre: Option<i64>,
+    level: bool,
+}
+
+/// Whether two contacts, their windows `a` and `b` on layers `x` and `y`,
+/// are each other's images under `mirror`: on one layer, as a via from a
+/// pin on m2 and one from a pin on m3 are no images however their windows
+/// stand, which the front end, knowing no cell's pins' layers, can't tell;
+/// and at each other's mirror places ([`mirrored`]).
+fn images(a: &Rect, x: &str, b: &Rect, y: &str, mirror: Mirror) -> bool {
+    x == y && mirrored(a, b, mirror)
+}
+
 /// Whether two contacts' windows `a` and `b` stand at each other's mirror
-/// places: across x the same under `mirror_y`, where `centre` is `None`,
-/// else mirrored about the centre whose x, four times over, is `centre`.
-fn mirrored(a: &Rect, b: &Rect, centre: Option<i64>) -> bool {
-    match centre {
+/// places under `mirror`: across x the same under `mirror_y`, else mirrored
+/// about its centre, and at the same height where it is level.
+fn mirrored(a: &Rect, b: &Rect, mirror: Mirror) -> bool {
+    match mirror.centre {
         None => a.x0 == b.x0 && a.x1 == b.x1,
-        Some(four) => 2 * (a.x0 + b.x1) == four && 2 * (a.x1 + b.x0) == four,
+        Some(four) => {
+            2 * (a.x0 + b.x1) == four
+                && 2 * (a.x1 + b.x0) == four
+                && (!mirror.level || (a.y0 == b.y0 && a.y1 == b.y1))
+        }
+    }
+}
+
+/// A row of cells' pin, `contact` by its name in the placed rows
+/// (`<row>.<instance>.<port>`, its port's pin `.k` among several), of
+/// `net`, in the diagram's words: its instance's port, its net and its row.
+fn pin_words(contact: &str, net: &str) -> String {
+    let mut parts = contact.splitn(3, '.');
+    match (parts.next(), parts.next(), parts.next()) {
+        (Some(row), Some(instance), Some(port)) => {
+            format!("{instance}'s pin {port}, of {net:?}, in `{row}`")
+        }
+        _ => format!("{contact}, of {net:?}"),
     }
 }
 
@@ -105,19 +184,13 @@ const ALIKE_WHY: &str = "the diagram's symmetry statements keep the gaps each ot
 impl Expander<'_> {
     /// Records what a join made of `point`, a node for each of its contacts
     /// in turn; the first join that makes it holds it.
-    pub(super) fn made_point(
-        &mut self,
-        point: Point,
-        node: Option<String>,
-        window: Rect,
-        range: Span,
-    ) {
+    pub(super) fn made_point(&mut self, point: Point, landed: Landed, range: Span) {
         let made = self.points.entry(point).or_insert_with(|| Made {
             nodes: Vec::new(),
             range,
         });
         if made.range == range {
-            made.nodes.push((node, window));
+            made.nodes.push(landed);
         }
     }
 
@@ -130,7 +203,7 @@ impl Expander<'_> {
                 self.made.contains(name).then(|| name.clone())
             }
             (Line::Edge(_), _) | (_, Place::Edge(_)) => None,
-            _ => self.points.get(point)?.nodes.first()?.0.clone(),
+            _ => self.points.get(point)?.nodes.first()?.node.clone(),
         }
     }
 
@@ -172,7 +245,7 @@ impl Expander<'_> {
                 if let Some(centre) = centre {
                     self.over_images(s, centre);
                 }
-                let pairs = self.pairs(s, centre);
+                let pairs = self.pairs(s, centre, &name);
                 if pairs.is_empty() {
                     continue;
                 }
@@ -244,8 +317,11 @@ impl Expander<'_> {
     /// The nodes that `s` pairs, each pair once, in the order of its
     /// points, two sets' contacts by where they stand: mirrored about
     /// `centre`, a written `about`'s x four times over, or else its frame's
-    /// axis, under `mirror_x` and `half_turn`.
-    fn pairs(&mut self, s: &Symmetry, centre: Option<i64>) -> Vec<(String, String)> {
+    /// axis, under `mirror_x` and `half_turn`. A row of cells' pin of such a
+    /// set that has no image there is listed under `name`, the statement's
+    /// correspondence's (`Expanded.unpaired`), as the front end, which
+    /// pairs the sets, can't see it.
+    fn pairs(&mut self, s: &Symmetry, centre: Option<i64>, name: &str) -> Vec<(String, String)> {
         let mut pairs: Vec<(String, String)> = Vec::new();
         let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
         let mut push = |a: String, b: String| {
@@ -258,21 +334,55 @@ impl Expander<'_> {
                 pairs.push((a, b));
             }
         };
+        // Each pin without an image, its net and what takes it.
+        let mut unpaired: Vec<(String, String, Span)> = Vec::new();
         for (a, b) in &s.judged.images {
             match (&a.place, &b.place) {
-                (Place::Set(set), Place::Set(_)) => {
+                (Place::Set(set), Place::Set(other)) => {
                     let (Some(x), Some(y)) = (self.points.get(a), self.points.get(b)) else {
                         continue;
                     };
-                    let centre = if s.kind.swaps_x() {
-                        centre.or_else(|| self.axis(set).map(|axis| 4 * axis))
-                    } else {
-                        None
+                    let mirror = Mirror {
+                        centre: if s.kind.swaps_x() {
+                            centre.or_else(|| self.axis(set).map(|axis| 4 * axis))
+                        } else {
+                            None
+                        },
+                        level: s.kind == SymmetryKind::MirrorX,
                     };
-                    for (p, w) in &x.nodes {
-                        let image = y.nodes.iter().find(|(_, v)| mirrored(w, v, centre));
-                        if let (Some(p), Some((Some(q), _))) = (p, image) {
-                            push(p.clone(), q.clone());
+                    let cells = |set: &Set| {
+                        matches!(
+                            self.variant.thing(self.lines.band(set.of.band)).def,
+                            Def::Cells(_)
+                        )
+                    };
+                    for p in &x.nodes {
+                        let image = y
+                            .nodes
+                            .iter()
+                            .find(|q| images(&p.window, &p.layer, &q.window, &q.layer, mirror));
+                        match (&p.node, image) {
+                            (Some(n), Some(Landed { node: Some(m), .. })) => {
+                                push(n.clone(), m.clone());
+                            }
+                            (_, None) if cells(set) => {
+                                unpaired.push((p.contact.clone(), set.net.clone(), x.range));
+                            }
+                            _ => {}
+                        }
+                    }
+                    // A pin of the image set that has none in the first is
+                    // listed as well, as the front end lists each two sets
+                    // once.
+                    if cells(other) {
+                        for q in &y.nodes {
+                            let image = x
+                                .nodes
+                                .iter()
+                                .any(|p| images(&q.window, &q.layer, &p.window, &p.layer, mirror));
+                            if !image {
+                                unpaired.push((q.contact.clone(), other.net.clone(), y.range));
+                            }
                         }
                     }
                 }
@@ -285,7 +395,133 @@ impl Expander<'_> {
                 }
             }
         }
+        for (contact, net, range) in unpaired {
+            self.list_unpaired(&contact, &net, (name, s.range), range);
+        }
         pairs
+    }
+
+    /// Lists `contact`, a row of cells' pin of `net` that `statement`, the
+    /// statement's correspondence's name and its place, gives no image,
+    /// taken at `range`, once for each statement (`Expanded.unpaired`).
+    fn list_unpaired(&mut self, contact: &str, net: &str, statement: (&str, Span), range: Span) {
+        let (name, at) = statement;
+        if self
+            .unpaired
+            .iter()
+            .any(|u| u.contact == contact && u.statement == name)
+        {
+            return;
+        }
+        self.unpaired.push(UnpairedPin {
+            contact: contact.to_string(),
+            statement: name.to_string(),
+            start: range.start,
+            end: range.end,
+            pin: pin_words(contact, net),
+            statement_start: at.start,
+            ..Default::default()
+        });
+    }
+
+    /// Lists each pin that a `pass_through` passes (`passed`) that a
+    /// symmetry statement compares, its row among the statement's lines,
+    /// and gives no other pin as image: no pin of the partner net at its
+    /// mirror place on its layer, in the row that the statement takes its
+    /// row to, as the rows place them, but the pin itself where it stands
+    /// on the axis. A pin passed through is the cell's pin, whose place the
+    /// symmetry test reads, and a lone one is listed wherever it stands
+    /// (proposals/stick_hierarchy.md, "Symmetry over cells": the DAC
+    /// comparator's one `clk` pin is listed, not refused). Each is taken at
+    /// the `pass_through` whose rows hold it.
+    pub(super) fn unpaired_passed(&mut self, rows: &Rows, passed: &[PassedPin]) {
+        let variant = self.variant;
+        let several = variant.frames.len() > 1;
+        // Each passed pin's contact and band, and the `pass_through` of its
+        // row that passes it.
+        let mut found: Vec<(&Contact, Id, Span)> = Vec::new();
+        for st in &variant.statements {
+            let StatementKind::PassThrough {
+                rows: passing,
+                ports,
+            } = &st.kind
+            else {
+                continue;
+            };
+            for pin in passed.iter().filter(|pin| ports.contains(&pin.port)) {
+                for name in &pin.contacts {
+                    let placed = rows.rows.iter().find_map(|row| {
+                        let contact = row.contacts.iter().find(|c| c.name == *name)?;
+                        let band = variant.things.iter().position(|t| {
+                            matches!(t.def, Def::Cells(_))
+                                && t.label.as_deref() == Some(row.name.as_str())
+                        })?;
+                        Some((contact, Id(band as u32)))
+                    });
+                    if let Some((contact, band)) = placed
+                        && passing.contains(&band)
+                    {
+                        found.push((contact, band, st.range));
+                    }
+                }
+            }
+        }
+        for &frame in &variant.frames {
+            for s in &variant.frame(frame).symmetry {
+                let name = if several {
+                    format!("{}.{}", self.frame_name(frame), s.text)
+                } else {
+                    s.text.clone()
+                };
+                let written = self
+                    .written_about(s)
+                    .map(|(p, q)| window(p).x0 + window(p).x1 + window(q).x0 + window(q).x1);
+                for &(contact, band, range) in &found {
+                    // The row that the statement takes the pin's row to,
+                    // where it compares it.
+                    let Some(&(a, b)) = s
+                        .judged
+                        .lines
+                        .iter()
+                        .find(|(a, b)| *a == band || *b == band)
+                    else {
+                        continue;
+                    };
+                    let image = if a == band { b } else { a };
+                    let label = |id: Id| variant.thing(id).label.clone().unwrap_or_default();
+                    let (Some(own), Some(row)) = (
+                        self.placed.row(&label(band)),
+                        self.placed.row(&label(image)),
+                    ) else {
+                        continue;
+                    };
+                    let mirror = Mirror {
+                        centre: if s.kind.swaps_x() {
+                            written.or(Some(4 * self.placed.axis(own)))
+                        } else {
+                            None
+                        },
+                        level: s.kind == SymmetryKind::MirrorX,
+                    };
+                    let partner = s.partner(contacts::net_of(contact));
+                    let imaged = row.contacts.iter().any(|c| {
+                        c.name != contact.name
+                            && contacts::net_of(c) == partner
+                            && images(
+                                &window(contact),
+                                contacts::layer_of(contact),
+                                &window(c),
+                                contacts::layer_of(c),
+                                mirror,
+                            )
+                    });
+                    if !imaged {
+                        let net = contacts::net_of(contact);
+                        self.list_unpaired(&contact.name, net, (&name, s.range), range);
+                    }
+                }
+            }
+        }
     }
 
     /// `s`'s centre: two contacts that are each other's images. A written
@@ -308,18 +544,27 @@ impl Expander<'_> {
                 self.contacts_of(&candidate.a),
                 self.contacts_of(&candidate.b),
             );
-            let centre = if s.kind.swaps_x() {
-                self.axis(&candidate.a).map(|axis| 4 * axis)
-            } else {
-                None
+            let mirror = Mirror {
+                centre: if s.kind.swaps_x() {
+                    self.axis(&candidate.a).map(|axis| 4 * axis)
+                } else {
+                    None
+                },
+                level: s.kind == SymmetryKind::MirrorX,
             };
             // The first contact of the one that has an image in the other,
             // both pins of the graph, from which the lowering finds the
-            // centre.
+            // centre, each of the one's contacts tried in turn.
             let found = a.iter().find_map(|c| {
-                let image = b
-                    .iter()
-                    .find(|d| mirrored(&window(c), &window(d), centre))?;
+                let image = b.iter().find(|d| {
+                    images(
+                        &window(c),
+                        contacts::layer_of(c),
+                        &window(d),
+                        contacts::layer_of(d),
+                        mirror,
+                    )
+                })?;
                 (self.pins.contains(&c.name) && self.pins.contains(&image.name))
                     .then(|| (c.name.clone(), image.name.clone()))
             });
@@ -415,8 +660,18 @@ impl Expander<'_> {
             let images = found.is_some_and(|(p, q)| {
                 p.len() == q.len()
                     && p.iter().all(|c| {
-                        q.iter()
-                            .any(|d| mirrored(&window(c), &window(d), Some(centre)))
+                        q.iter().any(|d| {
+                            images(
+                                &window(c),
+                                contacts::layer_of(c),
+                                &window(d),
+                                contacts::layer_of(d),
+                                Mirror {
+                                    centre: Some(centre),
+                                    level: false,
+                                },
+                            )
+                        })
                     })
             });
             if !images {

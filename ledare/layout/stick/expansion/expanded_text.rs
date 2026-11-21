@@ -2,8 +2,10 @@
 //! node, segment, access, order, correspondence and its pairs, spacing,
 //! width, same metal, within, statement, pin's place, layers left open and
 //! name's provenance, with a line for each of its callers where a script's
-//! place has any, the abutting edges, and whether the drawing is its own
-//! image top to bottom as a whole, which the fixtures' golden file holds
+//! place has any, the abutting edges, the pins passed through, the meets,
+//! the fill's exclusions, the cells' pins that no symmetry statement gives
+//! an image, and whether the drawing is its own image top to bottom as a
+//! whole, which the fixtures' golden file holds
 //! (proposals/stick_blocks.md, "Where the tests go"). Each field is
 //! written out, a pin's native area, an access's envelope and an order's
 //! layers and label among them, so that the golden pins them explicitly;
@@ -280,6 +282,18 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
         out.push_str("excluded from the fill:\n");
         for excluded in &expanded.fill_exclusions {
             let _ = writeln!(out, "  {}: {}", excluded.members.join(", "), excluded.why);
+        }
+    }
+    if !expanded.unpaired.is_empty() {
+        out.push_str("unpaired pins:\n");
+        for unpaired in &expanded.unpaired {
+            let _ = writeln!(
+                out,
+                "  {} under {}, taken at {}",
+                unpaired.contact,
+                unpaired.statement,
+                place(file, text, unpaired.start)
+            );
         }
     }
     if expanded.top_to_bottom {

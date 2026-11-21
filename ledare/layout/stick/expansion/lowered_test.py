@@ -97,6 +97,10 @@ converted by graph_messages.py and lowered by routing/lowered.py, as
 - order_landings.stk: two columns whose runs meet at one line alone, both
   landed among the contacts in a wire's brackets there, which no piece
   orders, so that their order is stated;
+- cells_layers.stk: a mirror_x over a lone cell whose pins of a pair stand
+  at each other's mirror places, two of them on m2 and m3, whose straps'
+  vias aren't images and give no centre, and two on m3, which give it,
+  about which the lowering stands the columns that it pairs;
 - cells_lowered.stk: a row of cells, two instances of a child block placed
   as the cell that the child drew (fixtures/library.txtpb), given to the
   layout by its module, a track over the row landed on their pins by via3,
@@ -176,6 +180,8 @@ the test holds.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import io
 import subprocess
 import sys
 import tempfile
@@ -209,6 +215,7 @@ from ledare.layout.statements import (
     Widened,
 )
 from ledare.layout.statements_messages import statement_of_message
+from ledare.layout.stick import diagram
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.intents import Mirrored
@@ -292,7 +299,13 @@ def block(
 
 # The fixtures whose rows of cells place the child block `stage`, of
 # `cells_block`'s layout.
-_CELLS = ("cells_lowered", "cells_through", "cells_reserved", "cells_over_terminal")
+_CELLS = (
+    "cells_layers",
+    "cells_lowered",
+    "cells_through",
+    "cells_reserved",
+    "cells_over_terminal",
+)
 
 
 def cells_block(pdk: pdk_lib.Pdk) -> tuple[Block, dict[str, str]]:
@@ -301,8 +314,11 @@ def cells_block(pdk: pdk_lib.Pdk) -> tuple[Block, dict[str, str]]:
     digests name, by their names in fixtures/library.txtpb: `stage`, an
     inverter of ports a, y, vdd and vss, placed as X1 from bias to mid and
     as X2 from mid to tail; `plug`, `bar` and `tab`, of a port vss, placed
-    as X3, X4 and X6; and `big`, of a port p, placed as X5 on bias. Each
-    child's devices are its own business: the parent's rows place its
+    as X3, X4 and X6; `big`, of a port p, placed as X5 on bias; `twin`, of
+    ports l, r, p and q, placed as X7 on outp, outn, inp and inn; and
+    `turn`, of ports u and w, and `tie`, of a port c, which the expansion's
+    fixtures alone place.
+    Each child's devices are its own business: the parent's rows place its
     cell."""
     core = pdk.device_class("core")
     nmos = core.nmos(w=units.um(1), l=units.nm(500))
@@ -326,6 +342,15 @@ def cells_block(pdk: pdk_lib.Pdk) -> tuple[Block, dict[str, str]]:
         net = port.name
         one.add("MN", nmos, d=net, g=net, s=net, b=net)
         blocks[name] = one.build(name, [port])
+    twin = Netlist()
+    twin.add("MN", nmos, d="p", g="l", s="q", b="r")
+    blocks["twin"] = twin.build("twin", [inp("l"), inp("r"), out("p"), out("q")])
+    turn = Netlist()
+    turn.add("MN", nmos, d="u", g="w", s="u", b="u")
+    blocks["turn"] = turn.build("turn", [inp("u"), out("w")])
+    tie = Netlist()
+    tie.add("MN", nmos, d="c", g="c", s="c", b="c")
+    blocks["tie"] = tie.build("tie", [inp("c")])
     netlist = Netlist()
     netlist.add("X1", blocks["stage"], a="bias", y="mid", vdd="vdd", vss="vss")
     netlist.add("X2", blocks["stage"], a="mid", y="tail", vdd="vdd", vss="vss")
@@ -333,9 +358,20 @@ def cells_block(pdk: pdk_lib.Pdk) -> tuple[Block, dict[str, str]]:
     netlist.add("X4", blocks["bar"], vss="vss")
     netlist.add("X5", blocks["big"], p="bias")
     netlist.add("X6", blocks["tab"], vss="vss")
+    netlist.add("X7", blocks["twin"], l="outp", r="outn", p="inp", q="inn")
     parent = netlist.build(
         "stick_lowered_cells",
-        [bias("bias"), out("mid"), out("tail"), supply("vdd"), ground("vss")],
+        [
+            bias("bias"),
+            inp("inp"),
+            inp("inn"),
+            out("outp"),
+            out("outn"),
+            out("mid"),
+            out("tail"),
+            supply("vdd"),
+            ground("vss"),
+        ],
     )
     return parent, {name: b.name for name, b in blocks.items()}
 
@@ -1344,6 +1380,81 @@ class LoweredTest(unittest.TestCase):
         self.assertIn(2, counts)
         self.assertTrue(any(s.continues for s in graph.segments))
 
+    def test_a_mirror_x_pairs_a_lone_cells_pins_on_one_layer_alone(self) -> None:
+        # X7's p pin on m2 and q pin on m3, of inp and inn, stand at each
+        # other's mirror places about its middle, which the rows put on the
+        # axis, but aren't images, as their straps' vias differ: the first
+        # candidate for the centre, they don't give it, nor does the
+        # correspondence pair their vias, but the columns that their straps
+        # run to, ci and cq. Its l and r pins, of outp and outn, on m3, give
+        # the centre, and their straps' vias pair. The lowering stands the
+        # columns at each other's mirror places.
+        graph, _, at = self.lowered("cells_layers", "gf180mcuD")
+        [held] = graph.correspondences
+        self.assertEqual(set(held.about), {"lone.X7.l", "lone.X7.r"})
+        paired = {name for pair in held.pairs for name in pair}
+        self.assertFalse(
+            [n for n in paired if n.startswith(("strap.inp", "strap.inn"))]
+        )
+        self.assertIn("strap.outp.co-lone/lone.X7.l.via", paired)
+        l, r = self.rows.pins["lone.X7.l"].rect, self.rows.pins["lone.X7.r"].rect
+        ci, cq = at["ci@strap.inp.ci-lone"], at["cq@strap.inn.lone-cq"]
+        self.assertEqual(ci[0] + cq[0], l.x0 + r.x1)
+        self.assertEqual(ci[1], cq[1])
+
+    def test_the_expand_step_prints_the_cells_pins_that_have_no_image(self) -> None:
+        # X7's p pin on m2 and q pin on m3, which the mirror_x pairs as sets
+        # but which aren't images as placed: the build's expand step
+        # (diagram.py) writes the expansion and prints each, in the words in
+        # which stick_check lists a point, at the strap that takes it, as
+        # the action's output.
+        layout, native = self.placed("cells_layers", "gf180mcuD")
+        assert native.placed is not None
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            _variant(work, "gf180mcuD", layout)
+            rows = work / "rows.binpb"
+            rows.write_bytes(native.placed.rows.SerializeToString())
+            printed = io.StringIO()
+            with contextlib.redirect_stdout(printed):
+                diagram.expand(
+                    diagram.Programs(
+                        Path(),
+                        Path(_file("--stick_expand")),
+                        Path(_file("--pdk-descriptors")),
+                    ),
+                    diagram.Diagram(
+                        Path(_file("--cells_layers")),
+                        Path(_file("--descriptors")),
+                        ("gf180mcuD", "sky130A"),
+                        "//fixture",
+                    ),
+                    diagram.Variant(
+                        name="fixture",
+                        pdk="gf180mcuD",
+                        message=PARAMETERS,
+                        parameters=work / "parameters.binpb",
+                        circuit=work / "circuit.binpb",
+                        images=work / "images.binpb",
+                        descriptor=Path(_file("--gf180mcuD")),
+                    ),
+                    rows,
+                    work / "expanded.binpb",
+                )
+        out = printed.getvalue()
+        self.assertIn("The cells' pins that no symmetry statement gives an image:", out)
+        # The statement by its line in the diagram.
+        text = Path(_file("--cells_layers")).read_text().splitlines()
+        [line] = [i + 1 for i, t in enumerate(text) if "mirror_x(" in t]
+        for pin in ('X7\'s pin p, of "inp"', 'X7\'s pin q, of "inn"'):
+            self.assertIn(
+                f"{pin}, in `lone` has no image under the symmetry statement at "
+                f"line {line} that compares it, as the rows place it",
+                out,
+            )
+        self.assertIn("(in fixture on gf180mcuD)", out)
+        self.assertNotIn("pin l,", out)
+
     def test_a_rails_continuation_stops_at_a_terminal_on_its_metal(self) -> None:
         # X1's vss rail continued on m1 to X3's vss pin, a terminal on the
         # same metal, as wide as the rail; the piece from the terminal on to
@@ -1485,6 +1596,7 @@ def main() -> None:
         "--single_cuts",
         "--abut",
         "--cells_lowered",
+        "--cells_layers",
         "--cells_through",
         "--cells_reserved",
         "--cells_over_terminal",

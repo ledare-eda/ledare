@@ -1,0 +1,23 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, bottom),
+                right_end(top, bottom),
+            ],
+            rows = [
+                top := cells("X7"),
+                bottom := cells("X9"),
+            ],
+            straps = [
+                strap("outp", contacts(top, "outp"), contacts(bottom, "outp"), layer = "m4"),
+                strap("outn", contacts(top, "outn"), contacts(bottom, "outn"), layer = "m5"),
+                strap("inp", contacts(top, "inp"), contacts(bottom, "inp"), layer = "m4"),
+                strap("inn", contacts(top, "inn"), contacts(bottom, "inn"), layer = "m4"),
+            ],
+            symmetry = [
+                mirror_x(nets = {"inp": "inn", "outp": "outn"}),
+            ],
+        ),
+    ],
+)

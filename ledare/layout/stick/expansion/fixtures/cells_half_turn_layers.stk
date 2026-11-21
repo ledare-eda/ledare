@@ -1,0 +1,35 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair),
+                c_up := column(
+                    "inn",
+                    over = outer(contact_set(left(pair), "inn")),
+                    layer = "m5",
+                    to = "top",
+                ),
+                c_down := column(
+                    "inp",
+                    over = inner(contact_set(right(pair), "inp")),
+                    layer = "m5",
+                    to = "bottom",
+                ),
+                right_end(pair),
+            ],
+            rows = [
+                t_upper := track(wire("inn", [contacts(left(pair), "inn"), c_up], layer = "m4")),
+                pair := cells("XA | XB", mirrored = ["XA"]),
+                t_lower := track(wire("inp", [contacts(right(pair), "inp"), c_down], layer = "m4")),
+            ],
+            symmetry = [
+                half_turn(
+                    nets = {"inn": "inp"},
+                    columns = {c_up: c_down},
+                    within = [t_upper, t_lower],
+                    about = [contact_set(left(pair), "inn"), contact_set(right(pair), "inp")],
+                ),
+            ],
+        ),
+    ],
+)

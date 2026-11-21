@@ -6981,54 +6981,89 @@ expansion takes the front end's judgements of the text from the `Variant`,
 ...").
 
 **A contact's image under a symmetry statement is the partner net's contact at
-its mirror place as the rows place them, its window the same across x under
-`mirror_y` and mirrored about the statement's centre under `mirror_x` and
-`half_turn`; one with none there has no image, which the statement doesn't
-hold.** It is the principle of stick_format.md's "Symmetry", "A point has an
-image when, at its mirror place, there is a point of the partner net", taken to
-the contacts of a set, whose places the front end, which knows no distance,
-can't see: it pairs the sets by their rows or halves and nets, and the expansion
-pairs their contacts on the placed rows (placed.proto's `Contact.shape`), about
-the frame's axis, the rows' `|`, or a written `about`'s midpoint. It needs
-nothing of the lowering's. *Rejected:* pairing by order, the leftmost contact of
-one set with the rightmost of the other under `mirror_x` and `half_turn`, and in
-their order under `mirror_y` (it pairs contacts that stand apart where a row's
-pattern repeats rather than mirrors, as the Miller OTA's `M3 M4 | M3 M4`, or
-image rows place a device on opposite sides, as the mirror bank's `r3` and `r2`
-under `mirror_y()`, which the lowering finds contradictory); refusing two sets
-whose numbers of contacts differ as placed (some of their contacts still stand
-at mirror places, which the statement holds); a parameter on a statement that
-leaves out sets of contacts (new syntax for what the contacts' places already
-say); refusing such a diagram (it turns away a correct symmetric layout, as the
-mirror bank's, whose other points the statement holds); pairing by the patterns'
-places in the front end (a pattern's place isn't a contact's, as fingers split
-and share diffusion, which only the rows' placement knows).
+its mirror place as the rows place them, on its layer, its window the same
+across x under `mirror_y` and mirrored about the statement's centre under
+`mirror_x` and `half_turn`; one with none there has no image, which the
+statement doesn't hold.** It is the principle of stick_format.md's "Symmetry",
+"A point has an image when, at its mirror place, there is a point of the partner
+net, on the same layers", taken to the contacts of a set, whose places the front
+end, which knows no distance, can't see: it pairs the sets by their rows or
+halves and nets, and the expansion pairs their contacts on the placed rows
+(placed.proto's `Contact.shape`), about the frame's axis, the rows' `|`, or a
+written `about`'s midpoint. A row of cells' pins are such contacts, a child's
+pins of a net (proposals/stick_hierarchy.md, "Symmetry over cells"), whose
+layers the front end doesn't know either: it compares a join on them on the
+route's layer alone, so the expansion compares the placed layers too, and two
+joins on m4 whose pins stand at each other's mirror places on m2 and on m3,
+whose vias differ, aren't images; and under `mirror_x`, which keeps each line's
+height, the heights too, as a quarter-turned cell stands two pins mirrored
+across x at two heights. A strap between rows lands on the pins as a wire does
+and is paired so, its layer compared as a wire's is. A pin of a set that a
+statement compares that has no image as placed is listed with the statement
+(`Expanded.unpaired`), not refused, as the front end lists a point without an
+image; so is a pin that `pass_through` passes, in a row that a statement
+compares, that no other pin is the image of, as the proposal lists the DAC
+comparator's one `clk` pin wherever it stands, on the axis too. The build's
+expand step prints the list in `stick_check`'s words, which Bazel shows as the
+action's output; `stick_check`, which places no rows, can't, and the front end
+stays free of the expansion. It needs nothing of the lowering's. *Rejected:*
+pairing by order, the leftmost contact of one set with the rightmost of the
+other under `mirror_x` and `half_turn`, and in their order under `mirror_y` (it
+pairs contacts that stand apart where a row's pattern repeats rather than
+mirrors, as the Miller OTA's `M3 M4 | M3 M4`, or image rows place a device on
+opposite sides, as the mirror bank's `r3` and `r2` under `mirror_y()`, which the
+lowering finds contradictory); refusing two sets whose numbers of contacts
+differ as placed (some of their contacts still stand at mirror places, which the
+statement holds); a parameter on a statement that leaves out sets of contacts
+(new syntax for what the contacts' places already say); refusing such a diagram
+(it turns away a correct symmetric layout, as the mirror bank's, whose other
+points the statement holds); pairing by the patterns' places in the front end (a
+pattern's place isn't a contact's, as fingers split and share diffusion, which
+only the rows' placement knows); pairing a cell's pins by their windows alone (a
+via from m2 and one from m3 at mirror places would be held as images, which they
+aren't), or by their x alone under `mirror_x` (a turned cell's pins at two
+heights would be); dropping a pin without an image from the report (a child's
+asymmetry would go unseen); the build printing the front end's points too (a
+block's list, the Miller OTA's 27 points, printed whenever its declarations
+rerun, where `stick_check` and the framework's golden show them); the cells'
+pins' layers in the front end (the children's cells as inputs to it, which the
+user's choice for Phase 1 defers: "A row of cells is a word of its own, ...").
 
 **A symmetry statement's correspondence takes its centre from two contacts that
 the graph holds as pins: a written `about`'s, which binds; else of the first set
 and its image that the front end lists for it that hold a contact and its image
 as placed; a statement that needs its centre across the columns alone, a
 `mirror_x` or one free across its lines, may take them from a half of its
-frame's rows and the other half.** The lowering reads `about` from its graph's
-pins, as a picture's are its drawn bundles' contacts. A written `about` on a
-`half_turn` is its sets' first contacts, or its parts' (stick_format.md,
-"Halves"), refused at its place where the graph doesn't take one, and no other
-centre is searched: a centre that the text states, about a point off the rows'
-middle, isn't replaced by one that the expansion finds, which a probe showed
-lowering at x = 0 where `about` asked for x = -1020 nm. Else the front end lists
-each set and its image among the statement's points, two before one that is its
-own image, contacts before gate straps (`Judged::centres`), and where its points
-hold none and only the centre across the columns is needed, each set of a left
-half and the right half's of the partner net, whose rows' placement mirrors them
-about the frame's axis, as a picture's `_about` takes a bundle anywhere in its
-frame: the StrongARM's half turn of four tracks and the folded cascode's three
-of channels hold no set. A statement that pairs nodes and has none is refused at
-its place. *Rejected:* a pin added for the centre alone (the lowering refuses a
-pin that nothing meets); a written `about` that falls back to another centre
-(above); refusing a turn over tracks alone (the four would be); a set of a row
-without halves as its own image across the columns (its contacts needn't stand
-about the axis); the axis's x from the placed rows (the IR states no coordinate,
-"The routing IR states no coordinate; typed objects place what is given").
+frame's rows and the other half, or from two pins of a lone cell.** The lowering
+reads `about` from its graph's pins, as a picture's are its drawn bundles'
+contacts. A written `about` on a `half_turn` is its sets' first contacts, or its
+parts' (stick_format.md, "Halves"), refused at its place where the graph doesn't
+take one, and no other centre is searched: a centre that the text states, about
+a point off the rows' middle, isn't replaced by one that the expansion finds,
+which a probe showed lowering at x = 0 where `about` asked for x = -1020 nm.
+Else the front end lists each set and its image among the statement's points,
+two before one that is its own image, contacts before gate straps
+(`Judged::centres`), and where its points hold none and only the centre across
+the columns is needed, each set of a left half and the right half's of the
+partner net, whose rows' placement mirrors them about the frame's axis, as a
+picture's `_about` takes a bundle anywhere in its frame: the StrongARM's half
+turn of four tracks and the folded cascode's three of channels hold no set; and
+each set of a row of cells of one instance, a lone cell, and the same row's of
+the partner net, or the set itself where the net is its own partner, two pins of
+the cell that may stand at each other's mirror places, which the expansion takes
+where they do, as the rows' placement stands a lone cell with its own axis, or
+its box's middle, on the frame's (proposals/stick_hierarchy.md, "Symmetry over
+cells"). Each pair is judged on the placed layers too, and under `mirror_x` on
+the heights. A statement that pairs nodes and has none is refused at its place.
+*Rejected:* a pin added for the centre alone (the lowering refuses a pin that
+nothing meets); a written `about` that falls back to another centre (above);
+refusing a turn over tracks alone (the four would be); a set of a row of
+transistors or of resistors without halves as its own image across the columns
+(its contacts needn't stand about the axis, where a lone cell is stood on it and
+the expansion takes only two pins that stand at mirror places); a row of several
+cells without `|` taken as a lone cell (its instances' pins needn't stand about
+the axis); the axis's x from the placed rows (the IR states no coordinate, "The
+routing IR states no coordinate; typed objects place what is given").
 
 **The front end's results are typed by stage: `read` gives a `Document`,
 `switches` and `evaluate` a variant's `Switches` and `Values`, and `resolve` a
