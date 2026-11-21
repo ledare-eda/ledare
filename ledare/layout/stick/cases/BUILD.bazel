@@ -1,0 +1,215 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+
+# Ledare's cases on Stick: the pictures' fixture families as stick diagrams,
+# drawn in a test's process as a tool draws a block's diagram
+# (proposals/stick_blocks.md, "The fixtures that replace the pictures'").
+package(
+    default_testonly = True,
+    default_visibility = ["//ledare:users"],
+)
+
+# The cases' parameters, which their diagrams and schematics read.
+proto_library(
+    name = "cases_proto",
+    srcs = ["cases.proto"],
+)
+
+py_proto_library(
+    name = "cases_py_pb2",
+    deps = [":cases_proto"],
+)
+
+# Their descriptor set, by which Stick's front end types a diagram's
+# formulas, as a block on a diagram gets its code's.
+descriptor_set(
+    name = "cases_descriptors",
+    deps = [":cases_proto"],
+)
+
+# Every case's diagram.
+filegroup(
+    name = "diagrams",
+    srcs = glob(["*.stk"]),
+)
+
+# What a test that draws a case is given, by its arguments, as
+# //framework_tests:derived_gaps_test is given a block's diagram: each
+# diagram, the cases' descriptor set and Stick's programs, each by its
+# rlocation path (fixture_goldens.configured).
+_STICK_ARGS = [
+    "--diagram=$(rlocationpath %s)" % f
+    for f in glob(["*.stk"])
+] + [
+    "--descriptors=$(rlocationpath :cases_descriptors)",
+    "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+    "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+    "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+]
+
+_STICK_DATA = glob(["*.stk"]) + [
+    ":cases_descriptors",
+    "//ledare/layout/stick:stick_declarations",
+    "//ledare/layout/stick:stick_expand",
+    "//ledare/layout/stick/frontend:pdk_descriptors",
+]
+
+# The dummies' schematics, moved from the pictures' dummy_cases.py.
+py_library(
+    name = "dummies",
+    srcs = ["dummies.py"],
+    deps = [
+        ":cases_py_pb2",
+        "//ledare:units",
+        "//ledare/pdk",
+        "//ledare/schematic",
+    ],
+)
+
+# The cases, with the pictures' fixture_goldens.py's interface, and their
+# finished drawings through the shared golden format.
+py_library(
+    name = "fixture_goldens",
+    srcs = ["fixture_goldens.py"],
+    deps = [
+        ":cases_py_pb2",
+        ":dummies",
+        "//ledare/layout",
+        "//ledare/layout:abutment",
+        "//ledare/layout:golden",
+        "//ledare/layout:statements",
+        "//ledare/layout:statements_py_pb2",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:renaming",
+        "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick/expansion:expansion_py_pb2",
+        "//ledare/layout/taps:tap_distance_testing",
+        "//ledare/pdk",
+        "//ledare/schematic",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The library's names, PDKs and shards, drawing nothing. Small: it mocks
+# every draw.
+py_test(
+    name = "fixture_goldens_test",
+    size = "small",
+    srcs = ["fixture_goldens_test.py"],
+    deps = [
+        ":fixture_goldens",
+        "//ledare/layout:golden",
+    ],
+)
+
+# Each family's cases' finished drawings, on their PDKs. Small: the
+# dummies' six draws, each a row and a lowering, took 3 s.
+[
+    py_test(
+        name = family + "_golden_test",
+        size = "small",
+        srcs = ["fixture_golden_test.py"],
+        args = [
+            "--family=" + family,
+            "--golden=$(rlocationpath " + family + "_golden.txtpb)",
+            "--source=ledare/layout/stick/cases/" + family + "_golden.txtpb",
+            "--target=//ledare/layout/stick/cases:" + family + "_golden_test",
+        ] + _STICK_ARGS,
+        data = [family + "_golden.txtpb"] + _STICK_DATA,
+        main = "fixture_golden_test.py",
+        tags = ["layout_golden"],
+        deps = [
+            ":fixture_goldens",
+            "//ledare/layout:golden",
+            "//ledare/pdk:gf180mcuD",
+            "//ledare/pdk:sky130A",
+        ],
+    )
+    for family in [
+        "dummies",
+    ]
+]
+
+# DRC and LVS of the dummies' cases, on each PDK, the dummies among the
+# devices that LVS compares, and their names reversed. Small: gf180mcuD's
+# three cases' DRC, LVS and two lowerings each took 11 s, sky130A's 8 s
+# (2026-11-21).
+[
+    py_test(
+        name = "dummies_check_test_" + pdk,
+        size = "small",
+        srcs = ["dummies_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath //tools/netgen)",
+        ] + _STICK_ARGS,
+        data = [
+            "//tools/magic",
+            "//tools/netgen",
+        ] + _STICK_DATA,
+        main = "dummies_check_test.py",
+        deps = [
+            ":fixture_goldens",
+            "//ledare/layout",
+            "//ledare/layout:dummies",
+            "//ledare/layout:gds",
+            "//ledare/layout/routing:renaming",
+            "//ledare/pdk:" + pdk + "_verification",
+            "//ledare/signoff/drc:drc_check",
+            "//ledare/signoff/lvs:lvs_check",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
+
+# The cases whose rows leave a gap to the lowering drawn, then again at
+# their derived gaps stated, pinned and at least, a class a family; and
+# every case's first draw at its decide passes' wire length and bounded
+# edges, and its nodes at their points, as the pictures'
+# derived_gaps_test holds the pictures' fixtures. Small: the dummies'
+# 30 draws took 7 s (2026-11-21); each family that its MR adds says what
+# its draws take.
+py_test(
+    name = "derived_gaps_test",
+    size = "small",
+    srcs = ["derived_gaps_test.py"],
+    args = _STICK_ARGS,
+    data = _STICK_DATA,
+    deps = [
+        ":fixture_goldens",
+        "//ledare/layout",
+        "//ledare/layout/routing/pictures:derived_gaps",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:sky130A",
+        "//tools/python:sharded_unittest",
+    ],
+)
+
+# A case drawn on a PDK at another tap distance than its descriptor's
+# (`fixture_pdk`, which three crossings and every width draw on) takes the
+# copy's figure through `DiagramLayout` as it stands: the rows refuse it at a
+# distance that they can't meet, and draw at the tests' own.
+# Small: three draws of one row, about a second.
+py_test(
+    name = "tap_distance_test",
+    size = "small",
+    srcs = ["tap_distance_test.py"],
+    args = _STICK_ARGS,
+    data = _STICK_DATA,
+    deps = [
+        ":fixture_goldens",
+        "//ledare/layout/stick:diagram",
+        "//ledare/layout/taps:tap_distance_testing",
+        "//ledare/pdk",
+        "//ledare/pdk:sky130A",
+    ],
+)

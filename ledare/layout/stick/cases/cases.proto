@@ -1,0 +1,15 @@
+// The parameters of Ledare's cases on Stick (fixture_goldens.py): what a
+// case's diagram reads where one diagram draws several cases, and what its
+// schematic generator reads. Each family adds the fields that its diagrams
+// read; a case leaves the others unset.
+
+edition = "2023";
+
+package ledare.layout.stick.cases;
+
+message CaseParameters {
+  // The dummy fingers at each end of the dummies' row (`row(dummies =)`).
+  int32 dummies = 1;
+  // Whether taps butt the dummies' row's end sources (`row(butted =)`).
+  bool butted = 2;
+}

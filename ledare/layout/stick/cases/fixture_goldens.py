@@ -1,0 +1,297 @@
+"""Ledare's cases on Stick: each of the pictures' fixture families as stick
+diagrams, drawn in a test's process as a tool draws a block's diagram
+(ledare/layout/stick/diagram.py, `DiagramLayout`), through the same golden
+format (proposals/stick_blocks.md, "The fixtures that replace the
+pictures'").
+
+A case is a diagram of this package, the schematic generator that its
+picture's `*_cases.py` had, moved here, and its parameters, a
+`CaseParameters` (cases.proto), on the PDKs that its picture's case draws
+on (`Fixture.pdks`), which no test draws it beside. The library keeps the
+pictures' fixture_goldens.py's interface, `FAMILIES`, `PDKS`,
+`fixtures(family)`, `Fixture.drawn(pdk)` and `Fixture.entry(pdk)`, so that
+the tests of the lowering's invariants read either set alike.
+
+A test gets the diagrams, their descriptor set and Stick's programs by its
+arguments, as //framework_tests:derived_gaps_test gets a block's diagram,
+each file by its rlocation path (`ARGUMENTS`, `configured`): its BUILD
+gives them as the package's `_STICK_ARGS` and `_STICK_DATA` do."""
+
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import tempfile
+from collections.abc import Callable, Iterator, Sequence
+from dataclasses import dataclass, field
+from functools import partial
+from pathlib import Path
+
+from python.runfiles import runfiles
+
+from ledare.layout import golden
+from ledare.layout.abutment import SIDES
+from ledare.layout.layout import Layout, NativeRows
+from ledare.layout.routing.graph import Graph
+from ledare.layout.routing.graph_messages import graph_of_message
+from ledare.layout.routing.renaming import Drawn
+from ledare.layout.rows.declarations_pb2 import Declarations
+from ledare.layout.statements_messages import statement_of_message
+from ledare.layout.statements_pb2 import Statements
+from ledare.layout.stick import diagram
+from ledare.layout.stick.cases import dummies
+from ledare.layout.stick.cases.cases_pb2 import CaseParameters
+from ledare.layout.stick.expansion import expansion_pb2
+from ledare.layout.taps.tap_distance_testing import fixture_pdk
+from ledare.pdk import pdk as pdk_lib
+from ledare.schematic.schematic import Block, Generator
+
+# The families that have cases on Stick so far, in the pictures' order;
+# each MR of step 7d adds one.
+FAMILIES = ("dummies",)
+PDKS = ("gf180mcuD", "sky130A")
+
+# The package, which the cases' labels name.
+PACKAGE = "//ledare/layout/stick/cases"
+
+
+@dataclass
+class _Files:
+    """What a test's arguments give: each diagram by its file's name, the
+    descriptor set of cases.proto, and Stick's programs."""
+
+    diagrams: dict[str, Path] = field(default_factory=dict)
+    descriptors: Path | None = None
+    programs: diagram.Programs | None = None
+
+
+_FILES = _Files()
+
+# The arguments that `configured` reads, each an rlocation path.
+ARGUMENTS = (
+    "--diagram",
+    "--descriptors",
+    "--stick-declarations",
+    "--stick-expand",
+    "--pdk-descriptors",
+)
+
+
+def _runfile(rlocation: str) -> Path:
+    files = runfiles.Create()
+    located = files.Rlocation(rlocation) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(f"{rlocation} is not in the runfiles")
+    return Path(located)
+
+
+def configured(argv: Sequence[str]) -> list[str]:
+    """The cases' files read from `argv`'s `ARGUMENTS`, `--diagram` once a
+    diagram, each an rlocation path; the rest of `argv` given back, for the
+    test's own parser."""
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument("--diagram", action="append", default=[])
+    for flag in ARGUMENTS[1:]:
+        parser.add_argument(flag, required=True)
+    args, rest = parser.parse_known_args(argv)
+    for rlocation in args.diagram:
+        path = _runfile(rlocation)
+        _FILES.diagrams[path.name] = path
+    _FILES.descriptors = _runfile(args.descriptors)
+    _FILES.programs = diagram.Programs(
+        _runfile(args.stick_declarations),
+        _runfile(args.stick_expand),
+        _runfile(args.pdk_descriptors),
+    )
+    return rest
+
+
+@dataclass(frozen=True)
+class Steps:
+    """A case's first three steps on a PDK, as `diagram.drawn` runs them:
+    its rows' declarations, the statements that they draw by, and the
+    expansion on the rows that they placed."""
+
+    declared: Declarations
+    statements: Statements
+    expanded: expansion_pb2.Expanded
+
+
+@dataclass(frozen=True)
+class Fixture:
+    """One case: its name, its diagram's file, its schematic and its
+    parameters, on the PDKs that its picture's case draws on, at the tests'
+    tap distance (`fixture_pdk`) where its picture's is."""
+
+    name: str
+    diagram: str
+    schematic: Generator[CaseParameters]
+    parameters: CaseParameters
+    pdks: tuple[str, ...] = PDKS
+    at_fixture_tap_distance: bool = False
+
+    def pdk(self, pdk_name: str) -> pdk_lib.Pdk:
+        """`pdk_name` as the case draws on it: a ValueError where its
+        picture's case draws on no such PDK."""
+        if pdk_name not in self.pdks:
+            raise ValueError(f"{self.name} draws on {', '.join(self.pdks)} alone")
+        if self.at_fixture_tap_distance:
+            return fixture_pdk(pdk_name)
+        return pdk_lib.load(pdk_name)
+
+    def block(self, pdk_name: str) -> Block:
+        """The case's schematic on `pdk_name`."""
+        return self.schematic(self.parameters, self.pdk(pdk_name))
+
+    @property
+    def label(self) -> str:
+        """The label that its errors name."""
+        return f"{PACKAGE}:{self.diagram.removesuffix('.stk')}"
+
+    def stick(self) -> diagram.Diagram:
+        """Its diagram, as `DiagramLayout` reads it."""
+        found = _FILES.diagrams.get(self.diagram)
+        if found is None or _FILES.descriptors is None:
+            raise RuntimeError(
+                f"{self.diagram} is not among the test's arguments "
+                "(fixture_goldens.configured)"
+            )
+        return diagram.Diagram(found, _FILES.descriptors, self.pdks, self.label)
+
+    def layout(self) -> diagram.DiagramLayout:
+        """The case's layout, drawn as a tool draws a block's diagram."""
+        assert _FILES.programs is not None, "fixture_goldens.configured first"
+        return diagram.DiagramLayout(self.schematic, self.stick(), _FILES.programs)
+
+    def entry(self, pdk_name: str) -> golden.Entry:
+        layout = self.drawn(pdk_name)
+        return golden.drawn(
+            f"{pdk_name} {self.name}",
+            golden.cell_drawing(
+                layout.cell, layout.drawn, layout.describe(), layout.completed
+            ),
+        )
+
+    def drawn(self, pdk_name: str) -> Layout:
+        """The case drawn on ``pdk_name`` and finished: the four steps of
+        `diagram.drawn`, through `Layout.place_declarations`, so that
+        derived_gaps.py's `stated` pins its rows' gaps, and the lowering
+        through `lowered.lower`, which its `lowerings` records."""
+        pdk = self.pdk(pdk_name)
+        return self.layout().draw(self.parameters, pdk)
+
+    def steps(self, pdk_name: str) -> Steps:
+        """The case's first three steps on ``pdk_name``, as the drawing
+        step is given them: its declarations, its rows placed on a layout
+        of its own, and its expansion on them."""
+        pdk = self.pdk(pdk_name)
+        programs = _FILES.programs
+        assert programs is not None, "fixture_goldens.configured first"
+        stick = self.stick()
+        block = self.schematic(self.parameters, pdk)
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            variant = diagram.variant_files(
+                block, pdk, self.parameters, work, self.schematic.name
+            )
+            declared, statements = (
+                work / "declarations.binpb",
+                work / "statements.binpb",
+            )
+            diagram.declarations(programs, stick, variant, declared, statements)
+            found = Steps(
+                Declarations.FromString(declared.read_bytes()),
+                Statements.FromString(statements.read_bytes()),
+                expansion_pb2.Expanded(),
+            )
+            rows = work / "rows.binpb"
+            rows.write_bytes(diagram.rows_of(self._placed(Layout(block, pdk), found)))
+            output = work / "expanded.binpb"
+            diagram.expand(programs, stick, variant, rows, output)
+            expanded = expansion_pb2.Expanded.FromString(output.read_bytes())
+        return dataclasses.replace(found, expanded=expanded)
+
+    def _placed(self, layout: Layout, steps: Steps) -> NativeRows:
+        """``steps``' rows placed on ``layout``, as the drawing step places
+        them (`diagram.place`)."""
+        return diagram.place(
+            layout, self.parameters, steps.declared, steps.statements, self.label
+        )
+
+    def renaming(
+        self, pdk_name: str
+    ) -> tuple[Callable[[], tuple[Layout, NativeRows]], Graph]:
+        """What `renaming.fingerprints` lowers again of the case on
+        ``pdk_name``: its rows placed afresh, with what the drawing step
+        states before it lowers (its edges, its pins' places and its
+        statements), and the graph that it lowers, with the gaps of the
+        rows that its drawing placed again (`renaming.Drawn`): the case's
+        steps (`steps`), drawn once as `diagram.draw` draws them."""
+        pdk = self.pdk(pdk_name)
+        steps = self.steps(pdk_name)
+        expanded = steps.expanded
+
+        def placed() -> tuple[Layout, NativeRows]:
+            layout = Layout(self.schematic(self.parameters, pdk), pdk)
+            native = self._placed(layout, steps)
+            if expanded.abut:
+                layout.abut(*(e for w in expanded.abut for e in SIDES if e == w))
+            if expanded.pins_at:
+                layout.pins_at(expanded.pins_at)
+            layout.state(*(statement_of_message(m) for m in expanded.statements))
+            return layout, native
+
+        layout = Layout(self.schematic(self.parameters, pdk), pdk)
+        native = self._placed(layout, steps)
+        diagram.draw(layout, self.parameters, native, expanded, self.stick())
+        graph = graph_of_message(expanded.graph)
+        fields = {f.name: getattr(graph, f.name) for f in dataclasses.fields(Graph)}
+        final = layout.native_rows
+        if final is None or final is native:
+            return placed, Drawn(**fields)
+        gaps = tuple(
+            final.rows[i].envelope.y0 - final.rows[j].envelope.y1
+            for i, j in final.adjacent
+        )
+        apart = tuple(
+            final.frames[k].envelope.x0 - final.frames[k - 1].envelope.x1
+            for k in range(1, len(final.frames))
+        )
+        return placed, Drawn(**fields, gaps=gaps, apart=apart)
+
+
+def fixtures(family: str) -> Iterator[Fixture]:
+    """Every case in a family, in its picture's order."""
+    if family == "dummies":
+        yield Fixture(
+            "two", "dummies_two.stk", dummies.dummies_two, CaseParameters(dummies=2)
+        )
+        yield Fixture(
+            "one_finger",
+            "dummies_one_finger.stk",
+            dummies.dummies_one_finger,
+            CaseParameters(dummies=1),
+        )
+        yield Fixture(
+            "butted",
+            "dummies_two.stk",
+            dummies.dummies_two,
+            CaseParameters(dummies=0, butted=True),
+        )
+    else:
+        raise ValueError(f"unknown stick case family: {family}")
+
+
+def entries(
+    family: str, *, shard: golden.Shard = golden.Shard()
+) -> Iterator[golden.Entry]:
+    """Select the shard before drawing, each case on its PDKs alone, in
+    the pictures' entries' order."""
+    pending = [
+        partial(fixture.entry, pdk)
+        for pdk in PDKS
+        for fixture in fixtures(family)
+        if pdk in fixture.pdks
+    ]
+    for entry in shard.select(pending):
+        yield entry()

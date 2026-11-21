@@ -1,0 +1,24 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                vss_pin := column("vss", to = "top", pin = True),
+                left_end(m1, taps),
+                g_pin := column("g", to = "top", pin = True),
+                a_pin := column("a", to = "top", pin = True),
+                right_end(m1, taps),
+            ],
+            rows = [
+                m1 := row(
+                    "M1",
+                    above = [t_g := track(wire("g", g_pin, gate(m1, "g")))],
+                    sd = "down",
+                    dummies = p().dummies,
+                    butted = p().butted,
+                ),
+                t_a := track(wire("a", contacts(m1, "a"), a_pin)),
+                taps := rail("vss", contacts(m1, "vss"), vss_pin),
+            ],
+        ),
+    ],
+)
