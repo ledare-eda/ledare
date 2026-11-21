@@ -79,9 +79,10 @@ class DoubleTailLayoutTest(unittest.TestCase):
     def test_draws_without_the_dummy_switches(self) -> None:
         # As a sweep's variant that clears `dummy_switches` draws it: the
         # diagram's plain construction, the pictures LATCH, INPUT and
-        # FEEDBACK's, with a pin of each port, the clock's a stub on m2
-        # over the via that the input pair's and the precharge's clk gate
-        # straps share, at its single cuts, the outputs', and tail2's on
+        # FEEDBACK's, with a pin of each port, the clock's the m1 strap
+        # that joins the input pair's and the precharge's clk gate straps
+        # (`strap(..., pin = True)`), and only on m1, as the pictures' was,
+        # at its single cuts, the outputs', and tail2's on
         # gf180mcuD. Its cells measured on 2026-11-20 (the pictures' were
         # 280.13 and 166.67 um^2), and on sky130A again on 2026-11-21, 3.1 %
         # smaller than its 146.72 um^2 then, since the lowering's lengths
@@ -97,6 +98,9 @@ class DoubleTailLayoutTest(unittest.TestCase):
                 self.assertEqual(
                     {pin.net for pin in cell.pins},
                     {"inp", "inn", "outp", "outn", "clk", "clkb", "vdd", "vss"},
+                )
+                self.assertEqual(
+                    {pin.layer for pin in cell.pins if pin.net == "clk"}, {"m1"}
                 )
                 box = cell.bbox
                 self.assertAlmostEqual(

@@ -1,6 +1,5 @@
 dummies = p().dummy_switches != None
 gf180 = pdk() == "gf180mcuD"
-sky130 = pdk() == "sky130A"
 plain = not dummies
 vss_width = {"gf180mcuD": 700, "sky130A": 450}[pdk()]
 
@@ -12,10 +11,9 @@ layout(
                 o := column("outp", pin = [low, t_latch_n]),
                 f := column("fn"),
                 left_end(vdd_top, latch_p, vss, precharge, vdd_bottom),
-                c := column("clk", when = dummies and sky130),
                 t := column("outp", layer = "m4"),
                 left_end(input),
-                c := column("clk", when = dummies and gf180),
+                c := column("clk", unordered = [latch_n, input], when = dummies),
                 k := column("clkb"),
                 left_end(latch_n),
                 e := column("clkb", when = dummies),
@@ -24,10 +22,9 @@ layout(
                 h := column("clkb", when = dummies),
                 right_end(latch_n),
                 l := column("clkb"),
-                d := column("clk", when = dummies and gf180),
+                d := column("clk", unordered = [latch_n, input], when = dummies),
                 right_end(input),
                 u := column("outn", layer = "m4"),
-                d := column("clk", when = dummies and sky130),
                 right_end(vdd_top, latch_p, vss, precharge, vdd_bottom),
                 g := column("fp"),
                 q := column("outn", pin = [low, t_latch_n]),
@@ -48,27 +45,10 @@ layout(
                     sd = "up",
                 ),
                 t_gates := track(
-                    wire("clk", [gate(left(latch_p), "clk"), c], when = dummies and gf180),
-                    wire(
-                        "clk",
-                        c,
-                        gate(left(latch_p), "clk"),
-                        why = """
-                            beside its gate's via, not on it: there it would stand within 0.155 um
-                            of the input row's end on sky130A, neither within the row nor outside it
-                        """,
-                        when = dummies and sky130,
-                    ),
+                    wire("clk", [gate(left(latch_p), "clk"), c], when = dummies),
                     wire("clkb", [gate(left(latch_p), "clkb"), k]),
                     wire("clkb", [gate(right(latch_p), "clkb"), l]),
-                    wire("clk", [gate(right(latch_p), "clk"), d], when = dummies and gf180),
-                    wire(
-                        "clk",
-                        gate(right(latch_p), "clk"),
-                        d,
-                        why = "beside its gate's via, as its image on the left",
-                        when = dummies and sky130,
-                    ),
+                    wire("clk", [gate(right(latch_p), "clk"), d], when = dummies),
                 ),
                 high := track(
                     wire("outp", o, t, end(), layer = "m4"),
@@ -122,19 +102,6 @@ layout(
                 ),
                 t_inputs := track(
                     wire("inp", end(), gate(input, "inp"), pin = True),
-                    wire(
-                        "clk",
-                        end(),
-                        gate(input, "clk"),
-                        gate(precharge, "clk"),
-                        end(),
-                        pin = True,
-                        why = """
-                            clk's pin, on the axis over the via that the two rows' clk gate straps
-                            share, where the picture's is their m1 strap: a strap takes no pin
-                        """,
-                        when = plain,
-                    ),
                     wire("inn", gate(input, "inn"), end(), pin = True),
                 ),
                 t_dummy_gates := track(
@@ -171,6 +138,7 @@ layout(
                 strap("vdd", vdd_top, w, layer = "m2"),
                 strap("vdd", v, vdd_bottom, layer = "m2"),
                 strap("vdd", vdd_bottom, w, layer = "m2"),
+                strap("clk", gate(input, "clk"), gate(precharge, "clk"), pin = True, when = plain),
             ],
             symmetry = [
                 mirror_x(

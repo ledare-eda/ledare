@@ -477,21 +477,21 @@ dummy switches' under `when = dummies`, and keeps the pictures' column names
   MD11's gates.
 - Each input leaves its gate on an `m2` track below the input row, outwards.
 
-The pins are `inp`'s and `inn`'s tracks, on `m2`; `clk`'s wire, on `m1`, or with
-the dummy switches its `m4` run, and a `vss` strap, on `m1`; and on `m3` the
-`clkb` bar, W for `vdd`, and O and Q for the outputs. No port declares an edge.
-As the diagram draws it, the cell is 15.31 × 17.98 µm (275.3 µm²) on gf180mcuD
-and 10.39 × 16.565 µm (172.1 µm²) on sky130A, 430 nm narrower and 200 nm taller
-there since the lowering's lengths are one level
-([lowering_objective.md](../../docs/proposals/lowering_objective.md), step 7).
-It passes DRC and LVS on both, the symmetry test, which compares 160 (gf180mcuD)
-and 186 (sky130A) parasitics with their mirror images', the nearest its
-tolerance the outputs' capacitances to `clkb`, 0.47 of it on gf180mcuD and 0.79
-on sky130A (see "The stick diagram"), and the matching test with the shortfalls
-that [Matching](#matching) lists. The historical results below are of an earlier
-cell, 14.53 × 17.15 µm (249.2 µm²) and 10.40 × 16.51 µm (171.7 µm²), whose
-nearest were the outputs' capacitances to `tail2` on gf180mcuD, 0.49, and to
-`vss` on sky130A, 0.60.
+The pins are `inp`'s and `inn`'s tracks, on `m2`; `clk`'s strap between its two
+rows' gates, on `m1`, or with the dummy switches its `m4` run, and a `vss`
+strap, on `m1`; and on `m3` the `clkb` bar, W for `vdd`, and O and Q for the
+outputs. No port declares an edge. As the diagram draws it, the cell is 15.31 ×
+17.98 µm (275.3 µm²) on gf180mcuD and 10.39 × 16.565 µm (172.1 µm²) on sky130A,
+430 nm narrower and 200 nm taller there since the lowering's lengths are one
+level ([lowering_objective.md](../../docs/proposals/lowering_objective.md), step
+7). It passes DRC and LVS on both, the symmetry test, which compares 160
+(gf180mcuD) and 186 (sky130A) parasitics with their mirror images', the nearest
+its tolerance the outputs' capacitances to `clkb`, 0.47 of it on gf180mcuD and
+0.79 on sky130A (see "The stick diagram"), and the matching test with the
+shortfalls that [Matching](#matching) lists. The historical results below are of
+an earlier cell, 14.53 × 17.15 µm (249.2 µm²) and 10.40 × 16.51 µm (171.7 µm²),
+whose nearest were the outputs' capacitances to `tail2` on gf180mcuD, 0.49, and
+to `vss` on sky130A, 0.60.
 
 Historical results before and after layout, the worst over each test's
 conditions, with SKY130 at 2 ns, a 500 ps decision limit and 1.33 pJ budget:
@@ -617,10 +617,6 @@ say what they drew:
 
 - `vss`'s pin is the ground rail, where the pictures' was the input pair's strap
   to it: a rail strap takes no pin.
-- On sky130A, MD11's `clk` risers C and D stand beside their gates' vias, joined
-  by `m2`, where the pictures stood them on the vias, 0.115 µm outside the input
-  row's ends: a column that passes a row stands within its ends or clear of them
-  by half its width, 0.155 µm.
 - The ground rail is 700 nm tall on gf180mcuD and 450 nm on sky130A, where the
   PDK's tap rail was: Stick's expansion straps each contact that a rail takes to
   a pin of its own, where a picture's rail straps share one at each place, and
@@ -649,12 +645,36 @@ between MD3's and MD4's gates; below the NMOS latch it balanced `clkb` but left
 After layout, against the pictures' cells: on gf180mcuD the slowest decision
 702.6 ps (694.8), the energy budget's worst 3.275 pJ of 3.688 (3.214), the
 offset without mismatch 0.786 mV of 1 mV (0.584); on sky130A 601.0 ps of 750 ps
-(587.6), 1.453 pJ of 1.6 (1.423) and 0.095 mV (0.084). The diagram draws 19 of
-the 42 size variants that framework_tests pins, where the pictures drew 21:
-gf180mcuD's switches, NMOS latch, PMOS latch and tail2 at twice their fingers
-stand MD11's `clk` riser, on its gate's via, past the input row's end or within
-the NMOS latch's, and it draws two that the pictures didn't, gf180mcuD's NMOS
-latch at one more finger and sky130A's tail1 at twice its length.
+(587.6), 1.453 pJ of 1.6 (1.423) and 0.095 mV (0.084). The diagram draws 22 of
+the 42 size variants that framework_tests pins: every one of the 21 that the
+pictures drew, and gf180mcuD's NMOS latch at one more finger, which they didn't.
+
+MD11's `clk` risers C and D stand on their gates' vias on both PDKs, each in
+brackets with its via and `unordered` against the NMOS latch and the input row
+(stick_format.md, "Row ends"), as the pictures stood them. Until the diagram
+adopted the word (proposals/stick_column_places.md, step 2) a column that passed
+a row stood within its ends or clear of them by half its width: on sky130A the
+vias stand 0.115 µm outside the input row's ends, and the risers stood beside
+them, joined by `m2`, while gf180mcuD's switches, NMOS latch, PMOS latch and
+tail2 at twice their fingers stood a riser past the input row's end or within
+the NMOS latch's, which the diagram refused. Freed, sky130A's cell is the same
+size with two `m2` shapes fewer, gf180mcuD's the same, byte for byte, and those
+four size variants draw; sky130A's tail1 at twice its length, which drew with
+the risers beside their vias, doesn't: its via there falls over M1's gate.
+`clk`'s pin without the dummy switches is the `m1` strap that joins the two
+rows' gates, `pin = True`, as the pictures' was, where the diagram wrote an `m2`
+stub on the axis over their shared via until a strap could take a pin.
+
+The crossing's free ends, `outp`'s on `high` and `outn`'s on `low`, and the
+inputs' on their tracks, stay listed as ends that no statement places
+(`framework_tests/stick/double_tail_unpaired.txt`). The crossings cases place
+theirs by a `mirror_x` of each end line's own that leaves the steps unpaired,
+each end at the other net's step's mirror place; here each step stands on the
+other output's side, N carrying outn left of the axis and P outp right of it, so
+that place lies within the other output's own `m4` run on the same line, and the
+lowering refuses it (decisions/blocks.md, "The double tail's layout is its stick
+diagram, ..."). The inputs' ends face only each other's, on tracks with no
+column to give them a place.
 
 ### The procedural layout
 

@@ -8098,7 +8098,7 @@ doesn't know: the Miller OTA drew 3 of its 24 size variants, 8 of the others
 refused for a column between two ends that a wider row placed the other way, and
 the double tail's clk risers, on gate vias 0.115 µm outside the input row's end
 on sky130A, could be written neither within, its centre line held inside, nor
-outside, its wire held clear by its half width, so its diagram defines each
+outside, its wire held clear by its half width, so its diagram defined each
 twice under `when`, an m2 jog between
 ([proposals/stick_column_places.md](../proposals/stick_column_places.md), gaps 2
 and 3). Freed against the bands that they only pass, the Miller OTA's probe drew

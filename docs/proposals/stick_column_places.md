@@ -1,11 +1,12 @@
 # Proposal: where a column stands, stated
 
-Status: decided by the user on 2026-11-21 ([Decided](#decided)). Step 3, the
+Status: decided by the user on 2026-11-21 ([Decided](#decided)). Step 1,
+`unordered`, is built, and of step 2 the double tail has adopted it; step 3, the
 IR's distance, is built, and the conflict for two items that no order can keep
-apart within the bound is deferred to [step 9](#steps); step 6, a pin piece a
-pad long, is built; the other steps aren't built. Written from a study of the
-four gaps below at a9eb436f8, with probes that drew the blocks that found them
-with each candidate statement, published on a branch that
+apart within the bound is deferred to [step 9](#steps); step 4, `most_gap`, and
+step 6, a pin piece a pad long, are built; the other steps aren't built. Written
+from a study of the four gaps below at a9eb436f8, with probes that drew the
+blocks that found them with each candidate statement, published on a branch that
 [the appendix](#appendix-the-measurements) names. It changes no code. It was
 revised twice before the decisions. The thread "Hierarchical Stick", which owns
 Stick's front end and expansion and builds steps 1 and 4, asked for what it says
@@ -649,7 +650,13 @@ or proves, and wait for it to land.
    - **The double tail:** one definition of each riser, on its via on both PDKs.
      *Expected:* sky130A's cell the same size, two m2 shapes fewer, DRC and LVS
      passing, the symmetry test's nearest point 78.9 % where it is 78.8 %;
-     gf180mcuD's cell the same; 22 of 42 size variants where 19 draw.
+     gf180mcuD's cell the same; 22 of 42 size variants where 19 draw. *Built:* C
+     and D each one column, `unordered = [latch_n, input]`, in brackets with
+     MD11's gate via on both PDKs: sky130A's cell the same size, two m2 shapes
+     fewer, DRC and LVS passing, the symmetry test's nearest point 78.8 % where
+     it was 78.7 %; gf180mcuD's cell the same, byte for byte; 22 of 42 size
+     variants where 19 drew, sky130A's first tail at twice its length lost and
+     gf180mcuD's four returned, as measured above.
    - **The Miller OTA:** *Expected:* 11 of 24 size variants where 3 draw;
      gf180mcuD's cell the same; sky130A's the same but `y_lane`, 45 nm away at
      equal levels.
