@@ -1359,6 +1359,36 @@ fn pieces(shapes: &[Shape]) -> Vec<usize> {
     first
 }
 
+/// The piece of merged metal that each pin's terminal is of (`pin_pieces`),
+/// by the pin's name, and that a shape at each of `extra` is of, by its
+/// place among them: the terminal's metal, `terminals`, with the shapes
+/// drawn before the routing, `base_shapes`, of its net on its layer that
+/// touch it in turn ([`pieces`]). One piece is one conductor, the one
+/// notion of it that the separation proof reads of the metal drawn before
+/// the routing: [`one_conductor`] takes two shapes as one where they meet
+/// pins of one piece on its layer, as two columns on one cell's pin do, and
+/// [`object_joints`] an object with each pin of its piece, as a via that
+/// lands on a bottom plate's pin is with the plate's metal.
+pub fn pin_pieces(
+    terminals: &Ordered<String, Shape>,
+    base_shapes: &[Shape],
+    extra: &[Shape],
+) -> (Ordered<String, usize>, Vec<usize>) {
+    let mut shapes: Vec<Shape> = base_shapes.to_vec();
+    shapes.extend(extra.iter().cloned());
+    let first = shapes.len();
+    shapes.extend(terminals.iter().map(|(_, t)| t.clone()));
+    let piece = pieces(&shapes);
+    let mut of_pin = Ordered::new();
+    for (k, (pin, _)) in terminals.iter().enumerate() {
+        of_pin.insert(pin.clone(), piece[first + k]);
+    }
+    let of_extra = (0..extra.len())
+        .map(|k| piece[base_shapes.len() + k])
+        .collect();
+    (of_pin, of_extra)
+}
+
 /// What [`held`] reads (`holding`): the vias at a pin of a rail, a tap
 /// row's or a row of cells' rail pin (`Rows::rails`), or of a passive
 /// row's or a cell's terminal, whatever their pads, with the rail's or the
@@ -1503,17 +1533,20 @@ fn joined_sources<'a>(
 /// that meet at a point of the graph (their joins); and of one net, what
 /// touches a native terminal and a wire that continues it, a via's pad
 /// that a rail holds within it and what else of its net touches the rail
-/// on that layer, and two shapes on a native terminal's layer that each
-/// meet a pin of the terminal, or a via at one, whose ends its window holds
-/// within its metal, which joins them, as two columns that stand on one
-/// cell's pin do. `sources` are the graph's pins' sources, `held` the vias
-/// whose pads a rail holds and the terminals' pins ([`held`]).
+/// on that layer, and two shapes on a layer that each meet a pin of a
+/// native terminal on it, or a via at one, whose ends the pin's window
+/// holds within the terminal's metal, where the two pins are of one piece
+/// of merged metal (`pieces`, [`pin_pieces`]), which joins them, as two
+/// columns that stand on one cell's pin are. `sources` are the graph's
+/// pins' sources, `held` the vias whose pads a rail holds and the
+/// terminals' pins ([`held`]).
 pub fn one_conductor(
     a: &Footprint,
     b: &Footprint,
     continued: &Ordered<String, String>,
     sources: &Ordered<String, String>,
     held: &Ordered<String, (String, String)>,
+    pieces: &Ordered<String, usize>,
 ) -> bool {
     if a.owner == b.owner || a.joins.intersection(&b.joins).next().is_some() {
         return true;
@@ -1533,16 +1566,18 @@ pub fn one_conductor(
     if a.layer != b.layer {
         return false;
     }
-    // Two shapes that each meet a pin of one native terminal on its layer
-    // stand on its metal, the pin's window holding each end within it: the
-    // terminal joins them.
-    let on = |f: &Footprint| -> BTreeSet<&str> {
+    // Two shapes that each meet a pin of a native terminal on its layer
+    // stand on its metal, the pin's window holding each end within it: where
+    // the pins are of one piece of merged metal, that piece joins them.
+    let on = |f: &Footprint| -> BTreeSet<usize> {
         f.joins
             .iter()
             .filter(|j| sources.contains_key(j.as_str()))
-            .filter_map(|j| held.get(j.as_str()))
-            .filter(|(_, layer)| *layer == f.layer)
-            .map(|(source, _)| source.as_str())
+            .filter(|j| {
+                held.get(j.as_str())
+                    .is_some_and(|(_, layer)| *layer == f.layer)
+            })
+            .filter_map(|j| pieces.get(j.as_str()).copied())
             .collect()
     };
     if !on(a).is_disjoint(&on(b)) {
@@ -1644,10 +1679,8 @@ pub type One<'a> = &'a dyn Fn(&Footprint, &Footprint) -> bool;
 /// The joints of each object of a net that keeps a space of its own
 /// (`Object::spaces`), by its name (`object_joints`): of the one piece of
 /// merged metal that a shape at its rectangle on its own layer, its first,
-/// is of, with the shapes drawn before the routing, `base_shapes`, of its net
-/// on that layer that touch in turn ([`pieces`]), each pin whose metal,
-/// `terminals`, overlaps a shape of that piece, by its point's alias, and
-/// the landing of each access from such a pin. So an object joined to a pin
+/// is of ([`pin_pieces`]), each pin of that piece, by its point's alias,
+/// and the landing of each access from such a pin. So an object joined to a pin
 /// through metal drawn before, a bar of the pin's net that touches both,
 /// has the pin's joints, and one of the pin's net on another piece none of
 /// them, which [`native_joints`] would give it for an access's landing of
@@ -1681,24 +1714,13 @@ pub fn object_joints(
         })
         .collect();
     let alias_of = |n: &str| -> String { (*alias.get(n).unwrap_or(&n)).to_string() };
-    let mut shapes: Vec<Shape> = base_shapes.to_vec();
-    shapes.extend(netted.iter().map(|(_, s)| s.clone()));
-    let piece = pieces(&shapes);
-    for (k, (object, shape)) in netted.iter().enumerate() {
-        let own = piece[base_shapes.len() + k];
-        let metal: Vec<&Rect> = shapes
-            .iter()
-            .zip(&piece)
-            .filter(|(s, p)| **p == own && s.layer == shape.layer)
-            .map(|(s, _)| &s.rect)
-            .collect();
+    let shapes: Vec<Shape> = netted.iter().map(|(_, s)| s.clone()).collect();
+    let (of_pin, of_object) = pin_pieces(terminals, base_shapes, &shapes);
+    for (k, (object, _)) in netted.iter().enumerate() {
         let mut joints = BTreeSet::new();
         let mut pins: BTreeSet<&str> = BTreeSet::new();
-        for (pin, t) in terminals.iter() {
-            if t.layer == shape.layer
-                && t.net == shape.net
-                && metal.iter().any(|m| m.overlaps(&t.rect))
-            {
+        for (pin, piece) in of_pin.iter() {
+            if *piece == of_object[k] {
                 joints.insert(alias_of(pin));
                 pins.insert(pin.as_str());
             }

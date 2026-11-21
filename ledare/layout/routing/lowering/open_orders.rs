@@ -1439,8 +1439,10 @@ pub fn opened_orders<S: Solver + Clone>(
             ..(given.moving)(&holder(given.objects, shape, given.places), shape)
         })
         .collect();
-    let one =
-        |a: &Footprint, b: &Footprint| one_conductor(a, b, given.continued, &sources_of, &held_by);
+    let pieces = proofs::pin_pieces(given.terminals, given.base_shapes, &[]).0;
+    let one = |a: &Footprint, b: &Footprint| {
+        one_conductor(a, b, given.continued, &sources_of, &held_by, &pieces)
+    };
     let others: Vec<SpatialOrder> = graph
         .orders
         .iter()

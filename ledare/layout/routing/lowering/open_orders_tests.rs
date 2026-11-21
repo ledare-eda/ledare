@@ -1139,7 +1139,8 @@ fn a_disconnected_native_piece_gets_a_holder_order_and_unheld_geometry_gets_none
     let a = Shape::new("m1", Rect::new(0, 0, 1000, 400), "n");
     let none = Ordered::new();
     let held = Ordered::new();
-    let one = |a: &Footprint, b: &Footprint| one_conductor(a, b, &none, &none, &held);
+    let pieces = Ordered::new();
+    let one = |a: &Footprint, b: &Footprint| one_conductor(a, b, &none, &none, &held, &pieces);
     let relation = |lack: &Lack| {
         Ok(vec![order(
             Direction::LEFT_TO_RIGHT,

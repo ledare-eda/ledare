@@ -252,6 +252,7 @@ pub struct Near<'a> {
     pub continued: &'a Ordered<String, String>,
     pub sources: &'a Ordered<String, String>,
     pub holding: &'a Holding,
+    pub pieces: &'a Ordered<String, usize>,
 }
 
 /// The pads of the vias whose cuts the solve chooses, each with the ways of
@@ -367,6 +368,7 @@ fn near_pair<S: Solver + Clone>(
                     given.continued,
                     given.sources,
                     pad.way_held.get(w).expect("a way's rails"),
+                    given.pieces,
                 )
             })
             .collect();

@@ -1504,6 +1504,7 @@ fn near_pairs<S: Solver + Clone>(
         &sources,
         &read.continued,
     );
+    let pieces = proofs::pin_pieces(&read.terminals, &read.base_shapes, &[]).0;
     let given = sides::Near {
         tech: read.tech,
         ways: &assembled.pad_sets.kind_pads,
@@ -1512,6 +1513,7 @@ fn near_pairs<S: Solver + Clone>(
         continued: &read.continued,
         sources: &sources,
         holding: &holding,
+        pieces: &pieces,
     };
     let mut found = sides::near_sides(
         &mut assembled.constraints,

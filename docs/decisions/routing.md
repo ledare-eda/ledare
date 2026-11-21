@@ -3202,25 +3202,38 @@ doesn't take as one conductor, of one net as of two, a routed shape and one
 drawn before the routing (a native row's metal, a placed child's, an earlier
 lowering's) as two routed shapes, and takes as one those of one object, those
 that meet at a point of the graph and, of one net, those that a native terminal
-or a rail joins (`one_conductor`). A shape drawn before the routing meets the
-graph at its joints (`native_joints`): the pins whose terminals, of its net on
-its layer, lie on its native piece, the shapes drawn before of its net and layer
-that touch it, joined in turn, as `finish`'s connectivity reads them; one hop,
-the joints of each of the routing's own footprints on its layer that stands at
-one of those pins, at it or at an access's landing from it; and the landing of
-every access from a pin of its net on its layer. The first two are connections
-that the graph states on the shape's layer; the last isn't: an access's landing
-pad and escape are joined to every piece of their net on the landing's layer,
-not only to the piece that holds the access's pin, so a fill there may join on
-that layer pieces that the graph joins only through another layer. It is one
-net, never a short, and it is what the fill between an access's pad and other
-native metal of its net (`native_notches`) already joins. The hop reads no fill:
-a fill joins what both its shapes join, so one beside the piece would carry to
-it the joints of the shape that it stands beside, a second hop, and the proof
-would take as one with the piece a shape at that shape's far end, which the
-fills, reading the joints without it, leave unfilled beside the piece. The rule
-reads no coordinate, so the lowering finds the joints once, before the solve
-(`graph_footprints::assembled`), and the order completion's candidates
+or a rail joins (`one_conductor`). Of the metal drawn before the routing it
+reads one notion of the same conductor, a piece of merged metal: a terminal's
+metal with what of its net on its layer touches it in turn
+(`proofs::pin_pieces`). Two shapes on a layer that each meet a pin of a native
+terminal on it, or a via at one, whose window holds each end within the
+terminal's metal, are one conductor where the two pins are of one piece, as two
+columns that stand on one cell's pin are, or on two pins that a bar of their net
+joins; and an object of a net that keeps a space of its own is one conductor
+with a route that joins a pin of the piece that a shape at its rectangle is of,
+or an access's landing from one (`proofs::object_joints`), as a via that lands
+on a cell's pin is with the pin's metal, and not with an object of its net on
+another piece. *Rejected:* the terminal's source as the conductor of two columns
+on its pin, beside the piece for an object (two notions of one conductor, which
+disagreed where a bar joins two pins). A shape drawn before the routing meets
+the graph at its joints (`native_joints`): the pins whose terminals, of its net
+on its layer, lie on its native piece, the shapes drawn before of its net and
+layer that touch it, joined in turn, as `finish`'s connectivity reads them; one
+hop, the joints of each of the routing's own footprints on its layer that stands
+at one of those pins, at it or at an access's landing from it; and the landing
+of every access from a pin of its net on its layer. The first two are
+connections that the graph states on the shape's layer; the last isn't: an
+access's landing pad and escape are joined to every piece of their net on the
+landing's layer, not only to the piece that holds the access's pin, so a fill
+there may join on that layer pieces that the graph joins only through another
+layer. It is one net, never a short, and it is what the fill between an access's
+pad and other native metal of its net (`native_notches`) already joins. The hop
+reads no fill: a fill joins what both its shapes join, so one beside the piece
+would carry to it the joints of the shape that it stands beside, a second hop,
+and the proof would take as one with the piece a shape at that shape's far end,
+which the fills, reading the joints without it, leave unfilled beside the piece.
+The rule reads no coordinate, so the lowering finds the joints once, before the
+solve (`graph_footprints::assembled`), and the order completion's candidates
 (`order_candidates`), the sides of a via's pads by its rooms (`near_sides`), the
 fills and the proof all read them; the candidates and the sides relate a routed
 shape and its net's metal that the proof doesn't take as one as they relate two
@@ -3829,78 +3842,79 @@ object that keeps a space of its own on the shape's layer, at that space from
 the object's rectangle, where the differences prove it on none of its sides,
 with the relations that the completion offers between the shape's item and the
 object on that layer, but of an object that the proof takes the shape as one
-conductor with, by the joints of the one piece of merged metal drawn before the
-routing that a shape at the object's rectangle is of: each pin whose metal
-overlaps that piece, and the landing of each access from such a pin
-(`proofs::object_joints`), as a via that lands on a cell's pin is with the pin's
-metal on a layer that the cell leaves open, through a bar of its net too, and
-not an object of the net on another piece; an object of the route's own net that
-it doesn't join keeps its space as another's does. And it pairs each of the
-routing's shapes with a shape drawn before it on another layer of the same GDS
-layer, where the object that holds that shape stands for the routing's layer
-too, at the larger of the two layers' own spaces, as two shapes of one layer
-(open_orders.rs's `order_candidates`): no rule between via3 and the plate's
-layer, or between via3 and `capm_via` by name, asks anything of the two shapes,
-which the completion's pairs of shapes alone would leave unordered, the via over
-the bound or the cut. Where the differences rule out every order of such a pair,
-as of a via pinned within 0.2 um of a cell's `capm_via`, the completion leaves
-it unordered, and the separation proof refuses the drawing, naming the pair: it
-measures each of the routing's shapes where the solve put it at each space of
-its own that an object declares on the shape's layer, from the object's
-rectangle, but of an object that it takes the shape as one conductor with, and
-of a shape that overlaps a row's bound, whose inside the cells' own shapes
-answer; each against each cell's shape of a row of cells, a shape drawn before
-the routing that the row owns (the lowering's rows own a placed cell's shapes),
-as drawn, at the seam's space between their two layers that the bound gives
-(`Object.crosses`: of a layer that its cells draw and one of the routing, where
-the seam asks more than the rules, as a top plate asks via3 0.4 um on sky130A),
-but a routing metal that merges, as drawn, with metal of its net and layer that
-overlaps the cell's shape, the metal that encloses it, as a landing's pad on a
-bottom plate's metal is under its top plate, which capm.11's 0.5 um, of
-unrelated m3, doesn't ask; so that a landing on a cell's pin or a wire between
-two cells passes where it keeps what the decks ask of the cells' shapes, and a
-cut that straddles the bound's edge, lands too near a cell's top plate, or an
-island of m3 near it, is refused; and each at the two layers' own spaces from a
-shape drawn before it on another layer of its GDS layer, held by an object that
-stands for the shape's layer (`proofs::declared`). The drawing checks the same
-again on its final geometry, the cuts that it fills at a via's first cut after
-the solve and its proof among it (`cuts::contact_cuts`), which look a shape
-drawn before up by its layer's name: a via4 filled 0.1 um from a gf180mcuD
-cell's `capm_via`, whose one cut the solve stood 0.78 um away, is refused, as
-the proof refuses (assembly.rs's `declared_checked`). The promise is the refusal
-of what will be drawn, not a clearance that the solve always finds. Where a
-child's plate is enclosed, as the decks hold it, a via's pads keep more from the
-plate's metal than its cut asks of the plate, and the bound's spaces between
-layers bind where the child leaves the plate's metals open. A cut of the routing
-takes nothing here from the cells' cuts of its own layer: the proof keeps the
-two the cut's space, and the arrays' rule the arrays' (gf180mcuD's V\*.2b, 0.36
-um on via1 to via4, or past the decks' reach, 0.4), as both read a placed cell's
-shapes among those drawn before the routing (passes_tests.rs's `cell_spaces`);
-the seam's space of via4 against itself on gf180mcuD, 0.5 um by the top plate's
-cuts on its GDS layer, would hold every ordinary via4 that far. A via's cut on a
-cell's pin, inside the bound, no order keeps from the cell's shapes: the pin
-refuses it ("A via joined to a cell's pin on the pin's layer draws no cut that
-the pin refuses, ..."). The proof measures a placed cell's shapes among those
-drawn before the routing, by the rules' spaces between their layers, and refuses
-what they don't hold, but steers nothing: so the orders against a row of cells'
-objects keep the routing from them, and without these, a parent's wide wire
-beside a child's narrow shape, or a narrow wire beside a child's wide shape at
-its bound's edge on a layer that the child fills, would keep only the layer's
-space, less than the wide metal asks. *Rejected:* the wide space from an object
-of every layer (it stands for no metal of any width, and its rows' shapes, which
-the proof measures, are the metal there); a bound's space from its rectangle's
-width (a bound is a name for what it holds, no metal); each shape's space by its
-own width or its piece's (a narrow stub of a wide plate at the edge would ask
-the layer's space, where MT.2b holds the stub as wide, and the seam's table
-already holds the largest that any rule asks, which a cell beside the row keeps
-too); a cutoff at the layer's drawn space (a relaxed drawn space past the least,
-as gf180mcuD's m5 at 510 nm over its least 460, would drop a space between the
-two, which no order keeps from a layerless bound: a 12 um plate 100 nm within
-asks 500); the table's space whatever the metal's place (a wide shape deep
-inside a cell would keep the routing off at every edge); a space for each side
-of the bound (`Object` holds one space for each layer, and the nearest edge's is
-the most that any side asks); the bound's spaces for the orders by each pair of
-a cell's layer and the routing's (the space by the routing's layer holds what an
+conductor with, by the pins of the one piece of merged metal that a shape at the
+object's rectangle is of and their accesses' landings (`proofs::object_joints`;
+the piece is the proof's one notion of a conductor, "The lowering fills the gap
+between two shapes of one net that its proof takes as one conductor, ..."), as a
+via that lands on a cell's pin is with the pin's metal on a layer that the cell
+leaves open, through a bar of its net too, and not an object of the net on
+another piece; an object of the route's own net that it doesn't join keeps its
+space as another's does. And it pairs each of the routing's shapes with a shape
+drawn before it on another layer of the same GDS layer, where the object that
+holds that shape stands for the routing's layer too, at the larger of the two
+layers' own spaces, as two shapes of one layer (open_orders.rs's
+`order_candidates`): no rule between via3 and the plate's layer, or between via3
+and `capm_via` by name, asks anything of the two shapes, which the completion's
+pairs of shapes alone would leave unordered, the via over the bound or the cut.
+Where the differences rule out every order of such a pair, as of a via pinned
+within 0.2 um of a cell's `capm_via`, the completion leaves it unordered, and
+the separation proof refuses the drawing, naming the pair: it measures each of
+the routing's shapes where the solve put it at each space of its own that an
+object declares on the shape's layer, from the object's rectangle, but of an
+object that it takes the shape as one conductor with, and of a shape that
+overlaps a row's bound, whose inside the cells' own shapes answer; each against
+each cell's shape of a row of cells, a shape drawn before the routing that the
+row owns (the lowering's rows own a placed cell's shapes), as drawn, at the
+seam's space between their two layers that the bound gives (`Object.crosses`: of
+a layer that its cells draw and one of the routing, where the seam asks more
+than the rules, as a top plate asks via3 0.4 um on sky130A), but a routing metal
+that merges, as drawn, with metal of its net and layer that overlaps the cell's
+shape, the metal that encloses it, as a landing's pad on a bottom plate's metal
+is under its top plate, which capm.11's 0.5 um, of unrelated m3, doesn't ask; so
+that a landing on a cell's pin or a wire between two cells passes where it keeps
+what the decks ask of the cells' shapes, and a cut that straddles the bound's
+edge, lands too near a cell's top plate, or an island of m3 near it, is refused;
+and each at the two layers' own spaces from a shape drawn before it on another
+layer of its GDS layer, held by an object that stands for the shape's layer
+(`proofs::declared`). The drawing checks the same again on its final geometry,
+the cuts that it fills at a via's first cut after the solve and its proof among
+it (`cuts::contact_cuts`), which look a shape drawn before up by its layer's
+name: a via4 filled 0.1 um from a gf180mcuD cell's `capm_via`, whose one cut the
+solve stood 0.78 um away, is refused, as the proof refuses (assembly.rs's
+`declared_checked`). The promise is the refusal of what will be drawn, not a
+clearance that the solve always finds. Where a child's plate is enclosed, as the
+decks hold it, a via's pads keep more from the plate's metal than its cut asks
+of the plate, and the bound's spaces between layers bind where the child leaves
+the plate's metals open. A cut of the routing takes nothing here from the cells'
+cuts of its own layer: the proof keeps the two the cut's space, and the arrays'
+rule the arrays' (gf180mcuD's V\*.2b, 0.36 um on via1 to via4, or past the
+decks' reach, 0.4), as both read a placed cell's shapes among those drawn before
+the routing (passes_tests.rs's `cell_spaces`); the seam's space of via4 against
+itself on gf180mcuD, 0.5 um by the top plate's cuts on its GDS layer, would hold
+every ordinary via4 that far. A via's cut on a cell's pin, inside the bound, no
+order keeps from the cell's shapes: the pin refuses it ("A via joined to a
+cell's pin on the pin's layer draws no cut that the pin refuses, ..."). The
+proof measures a placed cell's shapes among those drawn before the routing, by
+the rules' spaces between their layers, and refuses what they don't hold, but
+steers nothing: so the orders against a row of cells' objects keep the routing
+from them, and without these, a parent's wide wire beside a child's narrow
+shape, or a narrow wire beside a child's wide shape at its bound's edge on a
+layer that the child fills, would keep only the layer's space, less than the
+wide metal asks. *Rejected:* the wide space from an object of every layer (it
+stands for no metal of any width, and its rows' shapes, which the proof
+measures, are the metal there); a bound's space from its rectangle's width (a
+bound is a name for what it holds, no metal); each shape's space by its own
+width or its piece's (a narrow stub of a wide plate at the edge would ask the
+layer's space, where MT.2b holds the stub as wide, and the seam's table already
+holds the largest that any rule asks, which a cell beside the row keeps too); a
+cutoff at the layer's drawn space (a relaxed drawn space past the least, as
+gf180mcuD's m5 at 510 nm over its least 460, would drop a space between the two,
+which no order keeps from a layerless bound: a 12 um plate 100 nm within asks
+500); the table's space whatever the metal's place (a wide shape deep inside a
+cell would keep the routing off at every edge); a space for each side of the
+bound (`Object` holds one space for each layer, and the nearest edge's is the
+most that any side asks); the bound's spaces for the orders by each pair of a
+cell's layer and the routing's (the space by the routing's layer holds what an
 order keeps from the bound's edge, the largest over the cells' layers
 over-spacing a route by what a layer further in would allow, which is safe; the
 pairs themselves, the bound's `crosses`, serve the proof, which measures the
@@ -6711,23 +6725,26 @@ rows place no cell's own box, which refuses a pin that reaches a shorter cell's
 edge in a row of taller cells too. A piece of the column between two of its
 stations on one pin needs no edge, as both its ends stand within the pin; two
 columns on one pin each have their station there, joined by the pin's metal, and
-take no order between them where they meet only there, while over a pin below
-them a via rises to one column alone and a second is refused. The check runs
-once every column is made, whatever order the frame's keywords are written in. A
-pin stands for its contact in the centre's search under the station's name, so
-that a statement that pairs two such columns takes its centre from their pins.
-*Rejected:* m4 straps on the arrays' pins under m5 columns (on sky130A m4 is the
-CDAC's own channel metal, where `finish` refuses a parent's, and m5's 1.6 um
-width puts its via 2.4 um above the arrays, which pinned rows can't give); a
-keyword that asks for the join (a column on a pin's own layer over the pin
-touches it, which means nothing else); a within of the pin's object to hold the
-column (the pin's window holds its end, and the column is straight); the cell's
-fill ring as the edge, as `finish` takes metal within it (the ring is the PDK's,
-5 nm on sky130A and 6 um on gf180mcuD, and the expansion reads no PDK; the edge
-is simpler and never more than the check allows); leaving a pin short of the
-edge to `finish` (refused after the lowering, at no line of the diagram); a
-column standing between two pins of its brackets (the run's metal between them
-would lie over the cells, on their layer).
+take no order between them where they meet only there, the proof taking them as
+one conductor by the pin's piece of merged metal ("The lowering fills the gap
+between two shapes of one net that its proof takes as one conductor, ..."),
+while over a pin below them a via rises to one column alone and a second is
+refused. The check runs once every column is made, whatever order the frame's
+keywords are written in. A pin stands for its contact in the centre's search
+under the station's name, so that a statement that pairs two such columns takes
+its centre from their pins. *Rejected:* m4 straps on the arrays' pins under m5
+columns (on sky130A m4 is the CDAC's own channel metal, where `finish` refuses a
+parent's, and m5's 1.6 um width puts its via 2.4 um above the arrays, which
+pinned rows can't give); a keyword that asks for the join (a column on a pin's
+own layer over the pin touches it, which means nothing else); a within of the
+pin's object to hold the column (the pin's window holds its end, and the column
+is straight); the cell's fill ring as the edge, as `finish` takes metal within
+it (the ring is the PDK's, 5 nm on sky130A and 6 um on gf180mcuD, and the
+expansion reads no PDK; the edge is simpler and never more than the check
+allows); leaving a pin short of the edge to `finish` (refused after the
+lowering, at no line of the diagram); a column standing between two pins of its
+brackets (the run's metal between them would lie over the cells, on their
+layer).
 
 **A wire or a strap on a cell's rail pin's own layer continues the rail from its
 ends, each piece on either side of it marked `continues`, as far as the route's
