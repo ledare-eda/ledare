@@ -1,0 +1,22 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(strips),
+                up_left := column("vss", over = contact_set(left(strips), "vss"), to = "top"),
+                up_right := column("vss", over = contact_set(right(strips), "vss"), to = "top"),
+                right_end(strips),
+            ],
+            rows = [
+                strips := cells("XS | XU", mirrored = ["XS"]),
+            ],
+            straps = [
+                strap("vss", [contacts(left(strips), "vss"), up_left], layer = "m3"),
+                strap("vss", [contacts(right(strips), "vss"), up_right], layer = "m3"),
+            ],
+            symmetry = [
+                mirror_x(columns = {up_left: up_right}),
+            ],
+        ),
+    ],
+)

@@ -1,0 +1,18 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stages, inverter),
+                lift := column("y", to = "top"),
+                right_end(stages, inverter),
+            ],
+            rows = [
+                stages := cells("X1 X2"),
+                t_y := track(
+                    wire("y", [contacts(stages, "y"), contacts(inverter, "y"), lift], layer = "m3"),
+                ),
+                inverter := row("M1", sd = "up"),
+            ],
+        ),
+    ],
+)

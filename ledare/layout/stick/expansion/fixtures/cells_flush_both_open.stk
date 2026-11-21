@@ -1,0 +1,18 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(lone),
+                up := column("outp", over = contact_set(lone, "outp"), to = "top"),
+                down := column("outp", over = contact_set(lone, "outp"), to = "bottom"),
+                right_end(lone),
+            ],
+            rows = [
+                lone := cells("X7"),
+            ],
+            straps = [
+                strap("outp", [contacts(lone, "outp"), up, down], layer = "m3"),
+            ],
+        ),
+    ],
+)

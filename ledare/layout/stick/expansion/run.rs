@@ -46,12 +46,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::EnumValue;
+use cell_rust_proto::ledare::Rect;
 use graph_rust_proto::ledare::routing::within::End;
 use graph_rust_proto::ledare::routing::{
     Landing, NativeAccess, Segment, Via, Width, Within, native_access, node, segment,
 };
 use placed_rust_proto::ledare::rows::Contact;
 use placed_rust_proto::ledare::rows::contact::Kind;
+use placed_rust_proto::ledare::rows::object::Role;
 use stick_frontend::Span;
 use stick_frontend::variant::{
     Def, Edge, Half, Id, Line, Of, Part as SetPart, Place, Point, Set, Side, StatementKind,
@@ -193,6 +195,19 @@ impl Made {
     }
 }
 
+/// A column that stands on a cell's pin on its own metal, which
+/// [`Expander::check_flush`] checks once every column is made: its station,
+/// the pin's contact and window as placed, the pin's row and its set in the
+/// diagram's words.
+pub(super) struct Flush {
+    column: Id,
+    station: String,
+    contact: String,
+    window: Rect,
+    row: Id,
+    set: String,
+}
+
 /// A column over a set of the run: its via, and its middle contact, or its
 /// middle two, by their indices among what the run takes.
 enum Spine {
@@ -305,27 +320,44 @@ impl<'a> Expander<'a> {
             for part in parts {
                 let Part::Column(via) = part else { continue };
                 let column = self.variant.via(*via).column;
-                let Some(over) = &self.variant.column(column).over else {
+                // A column on the run's own layer, which `resolve` allows on
+                // a row of cells' pins alone, stands on one of the pins in
+                // its brackets, on its metal, or rises from the via at it
+                // where the pin is below: of the set that its `over` names,
+                // or with none, of every set in its brackets.
+                let flush = self.metal(&self.variant.column(column).layer) == top;
+                let over = self.variant.column(column).over.as_ref();
+                if over.is_none() && !flush {
                     continue;
-                };
+                }
                 // The joins in the brackets of the set, or of parts of it.
                 let sets: Vec<usize> = (0..parts.len())
-                    .filter(|&j| {
-                        matches!(&parts[j], Part::Set { of, net, gate: false, .. }
-                            if *of == over.of && *net == over.net)
+                    .filter(|&j| match (&parts[j], over) {
+                        (
+                            Part::Set {
+                                of,
+                                net,
+                                gate: false,
+                                ..
+                            },
+                            Some(over),
+                        ) => *of == over.of && *net == over.net,
+                        (Part::Set { gate: false, .. }, None) => true,
+                        _ => false,
                     })
                     .collect();
                 if sets.is_empty() {
                     continue;
                 }
                 // Of a part, its contacts alone, which the spine stands over.
-                let chosen = if over.parts.is_empty() {
-                    None
-                } else {
-                    let Some(chosen) = self.contact_set(over) else {
-                        continue;
-                    };
-                    Some(chosen)
+                let chosen = match over {
+                    Some(over) if !over.parts.is_empty() => {
+                        let Some(chosen) = self.contact_set(over) else {
+                            continue;
+                        };
+                        Some(chosen)
+                    }
+                    _ => None,
                 };
                 // The set's contacts that the joins in the brackets take,
                 // left to right, each with its set in the diagram's words: a
@@ -345,7 +377,7 @@ impl<'a> Expander<'a> {
                 // A part's contacts that the brackets don't take, as
                 // another of the set's joins does, where the column can't
                 // stand: `resolve` refuses a whole set's on the text.
-                if let Some(chosen) = &chosen {
+                if let (Some(chosen), Some(over)) = (&chosen, over) {
                     let outside: Vec<&str> = chosen
                         .iter()
                         .filter(|c| {
@@ -376,6 +408,21 @@ impl<'a> Expander<'a> {
                     continue;
                 }
                 let n = members.len();
+                // On its run's own layer it stands on one pin, as no metal of
+                // the run's joins it between two.
+                if flush && n != 1 {
+                    spined.insert(*via);
+                    self.fail(
+                        self.variant.thing(*via).range,
+                        format!(
+                            "{} is on {wire_layer}, the layer of {words}, so it stands on one of \
+                             the pins in its brackets, on its metal, but they are {n} as placed: \
+                             name the one that it stands on by a part of its set in `over`",
+                            self.variant.name(column)
+                        ),
+                    );
+                    continue;
+                }
                 spines.push(if n % 2 == 1 {
                     let (k, set) = members[n / 2];
                     if set != taken[k].set {
@@ -405,13 +452,20 @@ impl<'a> Expander<'a> {
             })
             .map(|(_, k)| k)
             .collect();
-        let mut rises: BTreeMap<usize, Id> = spines
-            .iter()
-            .filter_map(|s| match s {
-                Spine::Contact(via, k) => Some((*k, *via)),
-                Spine::Gap(..) => None,
-            })
-            .collect();
+        // The column that rises from each contact, the first over it, and
+        // the others over it too, each of which stands on its pin where all
+        // of them are on its layer.
+        let mut rises: BTreeMap<usize, Id> = BTreeMap::new();
+        let mut also: BTreeMap<usize, Vec<Id>> = BTreeMap::new();
+        for spine in &spines {
+            if let Spine::Contact(via, k) = spine {
+                if rises.contains_key(k) {
+                    also.entry(*k).or_default().push(*via);
+                } else {
+                    rises.insert(*k, *via);
+                }
+            }
+        }
         // Each contact of the row below that faces one of the row above,
         // with no column between them: its via is the upper one's. So too
         // each gate strap of the row below that faces one of the row above:
@@ -443,6 +497,10 @@ impl<'a> Expander<'a> {
             .into_iter()
             .map(|(k, via)| (shared.get(&k).copied().unwrap_or(k), via))
             .collect();
+        also = also
+            .into_iter()
+            .map(|(k, vias)| (shared.get(&k).copied().unwrap_or(k), vias))
+            .collect();
         let parted: BTreeSet<usize> = parted
             .into_iter()
             .map(|k| shared.get(&k).copied().unwrap_or(k))
@@ -472,21 +530,53 @@ impl<'a> Expander<'a> {
                 && !rises.contains_key(&k)
                 && top.is_some()
                 && top == self.metal(&layer);
-            if !continued {
-                self.pin(t);
-            }
             // The column that rises from it, and the layer it rises to.
+            // `resolve` refuses a column over a set that is below its run's
+            // layer, and on it but over a row of cells' pins.
             let rise = match rises.get(&k) {
                 Some(&via) => {
-                    // `resolve` refuses a column over a set that isn't above
-                    // its run's layer.
                     let (column, _, column_layer) = self.column_of(via);
                     let station = self.station_name(column, run.line)?;
                     self.made.insert(station.clone());
-                    Some((station, column_layer, self.variant.name(column)))
+                    Some((station, column_layer, self.variant.name(column), column))
                 }
                 None => None,
             };
+            // A column on the pin's own layer stands on it: its station is
+            // the pin, which the contact's own would be.
+            let flush = rise.as_ref().is_some_and(|(_, column_layer, ..)| {
+                self.metal(column_layer) == self.metal(&layer)
+            });
+            if !continued && !flush {
+                self.pin(t);
+            }
+            // Every other column over the contact stands on its pin too, its
+            // station a pin of its own on the contact, joined to the others by
+            // the pin's metal, where it and the first are on the pin's layer:
+            // a via at the pin rises to one column alone.
+            for &via in also.get(&k).into_iter().flatten() {
+                let (column, _, column_layer) = self.column_of(via);
+                let Some(station) = self.station_name(column, run.line) else {
+                    continue;
+                };
+                self.made.insert(station.clone());
+                if flush && self.metal(&column_layer) == self.metal(&layer) {
+                    self.flush_station(column, &station, t);
+                    continue;
+                }
+                let first = rise.as_ref().map_or(String::new(), |r| r.2.clone());
+                self.fail(
+                    self.variant.thing(via).range,
+                    format!(
+                        "{} stands over {contact}, one of {}, as {first} does, but a via at a \
+                         contact rises to one column alone, and only on the pin's own layer, \
+                         {layer}, does each of two stand on the pin: join it to {first}, or \
+                         put both on {layer}",
+                        self.variant.name(column),
+                        t.set
+                    ),
+                );
+            }
             if t.side.is_some() {
                 if top.is_none_or(|top| Some(top) <= self.metal(&layer)) {
                     vias[k] = None;
@@ -515,7 +605,7 @@ impl<'a> Expander<'a> {
                     continue;
                 }
                 let (via, via_top) = match &rise {
-                    Some((station, column_layer, _)) => (station.clone(), column_layer.clone()),
+                    Some((station, column_layer, ..)) => (station.clone(), column_layer.clone()),
                     None => (format!("{base}.via"), wire_layer.clone()),
                 };
                 if !self.claim(&via, t.range) {
@@ -524,7 +614,7 @@ impl<'a> Expander<'a> {
                     continue;
                 }
                 let what = match (&rise, shared.iter().find(|&(_, &u)| u == k)) {
-                    (Some((_, _, column)), _) => format!(
+                    (Some((_, _, column, _)), _) => format!(
                         "the via of {words} over the middle one of {}{}, which {column} rises \
                          from",
                         if parted.contains(&k) {
@@ -613,8 +703,26 @@ impl<'a> Expander<'a> {
                     });
                     continue;
                 }
+                // A column on the pin's own layer, the run's, stands on the
+                // pin, its station the pin itself, which the run stops on.
+                if let (true, Some((station, _, _, column))) = (flush, &rise) {
+                    if !self.flush_station(*column, station, t) {
+                        stop_of[k] = None;
+                        continue;
+                    }
+                    stop_of[k] = Some(Stop {
+                        node: station.clone(),
+                        key: contact.clone(),
+                        x,
+                        range: t.range,
+                        rail: None,
+                        lands: Some(t.band),
+                        pin: true,
+                    });
+                    continue;
+                }
                 let (via, via_top, what) = match &rise {
-                    Some((station, column_layer, column)) => (
+                    Some((station, column_layer, column, _)) => (
                         station.clone(),
                         column_layer.clone(),
                         format!(
@@ -1288,6 +1396,105 @@ impl<'a> Expander<'a> {
         self.rail_pin(&pin, &t.contact.name, t.range, what);
         ends.insert((at, edge), pin.clone());
         (pin, key)
+    }
+
+    /// Makes `station`, where `column` stands on `t`'s pin on its own metal,
+    /// a pin of the graph's on the contact ([`Expander::station_pin`]), and
+    /// keeps what [`Expander::check_flush`] checks of it once every column
+    /// is made. Whether it made it.
+    fn flush_station(&mut self, column: Id, station: &str, t: &Taken) -> bool {
+        let layer = self.variant.column(column).layer.clone();
+        let what = format!(
+            "the pin of {} on one of {}, which it stands on on its own metal, {layer}",
+            self.variant.name(column),
+            t.set
+        );
+        if !self.station_pin(station, t.contact, t.range, what) {
+            return false;
+        }
+        self.flush_stations
+            .insert(station.to_string(), t.contact.name.clone());
+        self.flush.push(Flush {
+            column,
+            station: station.to_string(),
+            contact: t.contact.name.clone(),
+            window: window(t.contact),
+            row: self.lines.band(t.band),
+            set: t.set.clone(),
+        });
+        true
+    }
+
+    /// Refuses at the column each column that stands on a cell's pin on its
+    /// own metal ([`Flush`]) and goes on from it where it can't be drawn:
+    /// on a layer that a cell of the pin's row fills, toward a side, up or
+    /// down, where the column goes on from the pin, the pin doesn't reach
+    /// the row's edge, as over a cell a parent's metal on such a layer
+    /// stands within the cell's own metal alone (fill_exclusion.py's
+    /// `over_reserved`), which the pin is, and the lowering holds the
+    /// column within the pin across, its end on the pin. A side where the
+    /// column's next node is another station of it on the same pin needs
+    /// no edge: the piece between them, both its ends held within the pin,
+    /// stands on the pin. The row's bound, the box of its cells, gives the
+    /// edge, which the rows place no cell's box of: a pin that reaches its
+    /// own cell's edge in a row of taller cells is refused too. Checked
+    /// once every column is made, in whatever order the text writes the
+    /// frame's keywords.
+    pub(super) fn check_flush(&mut self) {
+        let variant = self.variant;
+        for flush in std::mem::take(&mut self.flush) {
+            let layer = variant.column(flush.column).layer.clone();
+            let name = variant.thing(flush.row).label.clone().unwrap_or_default();
+            let Some(bound) = self.placed.object(&name, Role::BOUND) else {
+                continue;
+            };
+            let fills =
+                !bound.no_layers && (bound.layers.is_empty() || bound.layers.contains(&layer));
+            if !fills {
+                continue;
+            }
+            let (top, bottom) = (bound.rect.y1, bound.rect.y0);
+            let Some(made) = self.columns_made.get(&flush.column) else {
+                continue;
+            };
+            let chain: Vec<&String> = made.chain.iter().map(|(node, _)| node).collect();
+            let Some(at) = chain.iter().position(|node| **node == flush.station) else {
+                continue;
+            };
+            // Whether the node next to it on a side, if any, leaves the pin.
+            let leaves = |next: Option<&&String>| {
+                next.is_some_and(|node| {
+                    self.flush_stations.get(node.as_str()) != Some(&flush.contact)
+                })
+            };
+            let pin = flush.window;
+            let mut short = Vec::new();
+            if leaves(at.checked_sub(1).and_then(|i| chain.get(i))) && pin.y1 < top {
+                short.push("up to its top edge");
+            }
+            if leaves(chain.get(at + 1)) && pin.y0 > bottom {
+                short.push("down to its bottom edge");
+            }
+            if short.is_empty() {
+                continue;
+            }
+            self.fail(
+                variant.thing(flush.column).range,
+                format!(
+                    "{} stands on one of {}, {}, on its own metal, {layer}, which a cell of {} \
+                     fills, and goes on from it {}, where the pin doesn't reach: over a cell, \
+                     a parent's metal on a layer that the cell fills stands on the cell's own \
+                     metal alone, as `finish` checks, so stand it on a pin that reaches the \
+                     row's edge where the column goes on, or land on the pin from a layer that \
+                     the cells leave open",
+                    variant.name(flush.column),
+                    flush.set,
+                    flush.contact,
+                    variant.name(flush.row),
+                    short.join(" and ")
+                ),
+            );
+        }
     }
 
     /// The name of the station where `column` joins `line`.

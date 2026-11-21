@@ -228,6 +228,9 @@ pub fn expand_freeing(
         accesses: Vec::new(),
         names: BTreeMap::new(),
         pins: BTreeSet::new(),
+        pin_nodes: BTreeMap::new(),
+        flush: Vec::new(),
+        flush_stations: BTreeMap::new(),
         columns_made: BTreeMap::new(),
         wires_made: BTreeMap::new(),
         straps_made: Vec::new(),
@@ -259,6 +262,7 @@ pub fn expand_freeing(
             Entry::Strap(strap) => expander.strap(strap),
         }
     }
+    expander.check_flush();
     if !expander.diagnostics.is_empty() {
         return Err(expander.diagnostics);
     }
@@ -401,8 +405,18 @@ pub(crate) struct Expander<'a> {
     accesses: Vec<Origin>,
     /// Every name made, with the place of what made it.
     names: BTreeMap<String, Span>,
-    /// The rows' contacts whose pins the graph holds.
+    /// The rows' contacts whose pins the graph holds by their names.
     pins: BTreeSet<String>,
+    /// Each rows' contact that the graph holds a pin of, and that pin's
+    /// node: its own name, or a column's station where the column stands on
+    /// a cell's pin on its own metal ([`Expander::station_pin`]), which the
+    /// centre's search names (`Correspondence.about`).
+    pin_nodes: BTreeMap<String, String>,
+    /// The columns that stand on a cell's pin on their own metal, which
+    /// [`Expander::check_flush`] checks once every column is made.
+    flush: Vec<run::Flush>,
+    /// Each station that is a cell's pin, by the pin's contact.
+    flush_stations: BTreeMap<String, String>,
     /// What each column made, which its orders name.
     columns_made: BTreeMap<Id, ColumnMade>,
     /// What each wire's run made, which its orders name.
@@ -959,6 +973,7 @@ impl<'a> Expander<'a> {
         if !self.pins.insert(name.clone()) {
             return;
         }
+        self.pin_nodes.insert(name.clone(), name.clone());
         if !self.claim(name, range) {
             return;
         }
@@ -979,6 +994,34 @@ impl<'a> Expander<'a> {
     /// The pin of `taken`'s contact, once in the graph.
     fn pin(&mut self, taken: &Taken) {
         self.contact_pin(taken.contact, taken.transistor, taken.range, &taken.set);
+    }
+
+    /// A pin named `name`, a column's station, on `contact`, a cell's pin
+    /// that the column stands on on its own metal: the pin of the graph's
+    /// that the contact's own pin would be, its native area off, as a cell's
+    /// pin takes no access. The contact's pin node unless the graph holds
+    /// one by the contact's own name.
+    pub(super) fn station_pin(
+        &mut self,
+        name: &str,
+        contact: &Contact,
+        range: Span,
+        what: String,
+    ) -> bool {
+        if !self.claim(name, range) {
+            return false;
+        }
+        let kind = node::Kind::Pin(Box::new(Pin {
+            name: name.to_string(),
+            source: contact.name.clone(),
+            native_area: EnumValue::from(pin::NativeArea::OFF),
+            ..Default::default()
+        }));
+        self.node(kind, name, range, what);
+        self.pin_nodes
+            .entry(contact.name.clone())
+            .or_insert_with(|| name.to_string());
+        true
     }
 
     /// A pin named `name` on the rows' `source`, a rail, whose native area

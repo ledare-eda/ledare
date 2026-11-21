@@ -1091,9 +1091,11 @@ fn pieces(shapes: &[Shape]) -> Vec<usize> {
 /// What [`held`] reads (`holding`): the vias at a pin of a rail, a tap
 /// row's or a row of cells' rail pin (`Rows::rails`), or of a passive
 /// row's or a cell's terminal, whatever their pads, with the rail's or the
-/// terminal's source and layer; and the vias that a wire continuing a rail
-/// ends at, with the rail's source, its layer and the half width within
-/// which the wire covers a pad centred on its end.
+/// terminal's source and layer, and the pins of such a terminal, whose
+/// window holds within its metal the end of each wire on its layer that
+/// meets it; and the vias that a wire continuing a rail ends at, with the
+/// rail's source, its layer and the half width within which the wire
+/// covers a pad centred on its end.
 #[allow(clippy::type_complexity)]
 pub fn holding(
     request: &Request,
@@ -1142,6 +1144,18 @@ pub fn holding(
         {
             let terminal = terminals.get(at).expect("the pin's terminal");
             found.insert(via.name.clone(), (source.clone(), terminal.layer.clone()));
+        }
+    }
+    for n in &graph.nodes {
+        let Some(Kind::Pin(pin)) = &n.kind else {
+            continue;
+        };
+        if let Some(source) = sources.get(&pin.name)
+            && holding.contains_key(source)
+            && !rails.contains_key(source)
+            && let Some(terminal) = terminals.get(&pin.name)
+        {
+            found.insert(pin.name.clone(), (source.clone(), terminal.layer.clone()));
         }
     }
     let mut covered: Ordered<String, (String, String, i64)> = Ordered::new();
@@ -1216,10 +1230,13 @@ fn joined_sources<'a>(
 /// Whether the separation proof takes `a` and `b` as one conductor, and
 /// so doesn't hold them apart (`one_conductor`): shapes of one object, or
 /// that meet at a point of the graph (their joins); and of one net, what
-/// touches a native terminal and a wire that continues it, and a via's
-/// pad that a rail holds within it and what else of its net touches the
-/// rail on that layer. `sources` are the graph's pins' sources, `held` the
-/// vias whose pads a rail holds ([`held`]).
+/// touches a native terminal and a wire that continues it, a via's pad
+/// that a rail holds within it and what else of its net touches the rail
+/// on that layer, and two shapes on a native terminal's layer that each
+/// meet a pin of the terminal, or a via at one, whose ends its window holds
+/// within its metal, which joins them, as two columns that stand on one
+/// cell's pin do. `sources` are the graph's pins' sources, `held` the vias
+/// whose pads a rail holds and the terminals' pins ([`held`]).
 pub fn one_conductor(
     a: &Footprint,
     b: &Footprint,
@@ -1242,15 +1259,32 @@ pub fn one_conductor(
             return true;
         }
     }
+    if a.layer != b.layer {
+        return false;
+    }
+    // Two shapes that each meet a pin of one native terminal on its layer
+    // stand on its metal, the pin's window holding each end within it: the
+    // terminal joins them.
+    let on = |f: &Footprint| -> BTreeSet<&str> {
+        f.joins
+            .iter()
+            .filter(|j| sources.contains_key(j.as_str()))
+            .filter_map(|j| held.get(j.as_str()))
+            .filter(|(_, layer)| *layer == f.layer)
+            .map(|(source, _)| source.as_str())
+            .collect()
+    };
+    if !on(a).is_disjoint(&on(b)) {
+        return true;
+    }
     // A via's pad that a rail holds within it adds no metal to the rail, so
     // it needs no space from what else of its net touches the rail on that
     // layer.
-    a.layer == b.layer
-        && [(a, b), (b, a)].into_iter().any(|(f, g)| {
-            held.get(&f.owner).is_some_and(|(source, layer)| {
-                layer == &f.layer && joined_sources(&g.joins, sources).contains(source.as_str())
-            })
+    [(a, b), (b, a)].into_iter().any(|(f, g)| {
+        held.get(&f.owner).is_some_and(|(source, layer)| {
+            layer == &f.layer && joined_sources(&g.joins, sources).contains(source.as_str())
         })
+    })
 }
 
 /// The pairs of shapes that the separation proof keeps apart, in the

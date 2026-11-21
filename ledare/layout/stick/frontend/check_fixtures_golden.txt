@@ -45,6 +45,15 @@ cells_checks.stk:23:9: a `clear` keeps a row of transistors clear, and names non
         clear(arrays),
         ^^^^^^^^^^^^^
 
+== cells_flush.stk
+passes on: gf180mcuD, sky130A
+
+== cells_flush_mixed.stk
+passes on: 
+cells_flush_mixed.stk:12:80: `lift` lands on the run among the sets in its brackets, from the run's layer, m3, up to its own, m3, which isn't above it: a column on its run's own layer stands on a pin of a row of cells alone, on its metal (in gf180mcuD, sky130A)
+                    wire("y", [contacts(stages, "y"), contacts(inverter, "y"), lift], layer = "m3"),
+                                                                               ^^^^
+
 == cells_layers.stk
 passes on: 
 cells_layers.stk:26:9: a list of this `spacing` has no metal from m2 up in the diagram, which it would keep apart (in gf180mcuD, sky130A)
@@ -989,7 +998,7 @@ schematic.stk:20:9: "nowhere" is no net of the schematic (in gf180mcuD, sky130A)
 
 == shields.stk
 passes on: 
-shields.stk:33:59: `inp_col` lands on the run among the sets in its brackets, from the run's layer, m2, up to its own, m2, which isn't above it (in gf180mcuD, sky130A)
+shields.stk:33:59: `inp_col` lands on the run among the sets in its brackets, from the run's layer, m2, up to its own, m2, which isn't above it: a column on its run's own layer stands on a pin of a row of cells alone, on its metal (in gf180mcuD, sky130A)
                     wire("inp", [gate(left(pair), "inp"), inp_col]),
                                                           ^^^^^^^
 shields.stk:41:9: "vss" doesn't shield `outp_col`: `loose` at its right at `t1` joins no rail of "vss" and isn't its pin (in gf180mcuD, sky130A)

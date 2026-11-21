@@ -199,6 +199,8 @@ from ledare import units
 from ledare.layout import abutment, cell_pb2, statements_pb2
 from ledare.layout.cell import Edge, Shape
 from ledare.layout.child_cells import ChildCell, ChildCells
+from ledare.layout.fill import fill_exclusion
+from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout, NativeRows
 from ledare.layout.routing.graph import Graph, Pin, Via
 from ledare.layout.routing.graph_messages import graph_of_message
@@ -221,7 +223,7 @@ from ledare.layout.statements_messages import statement_of_message
 from ledare.layout.stick import diagram
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.pdk import pdk as pdk_lib
-from ledare.schematic.intents import Mirrored
+from ledare.schematic.intents import Mirrored, Symmetric
 from ledare.schematic.schematic import (
     Block,
     Netlist,
@@ -303,6 +305,11 @@ def block(
 # The fixtures whose rows of cells place the child block `stage`, of
 # `cells_block`'s layout.
 _CELLS = (
+    "cells_flush",
+    "cells_flush_both",
+    "cells_flush_both_open",
+    "cells_flush_pair",
+    "cells_flush_wide",
     "cells_layers",
     "cells_lowered",
     "cells_through",
@@ -319,7 +326,9 @@ def cells_block(pdk: pdk_lib.Pdk) -> tuple[Block, dict[str, str]]:
     inverter of ports a, y, vdd and vss, placed as X1 from bias to mid and
     as X2 from mid to tail; `plug`, `bar` and `tab`, of a port vss, placed
     as X3, X4 and X6; `big`, of a port p, placed as X5 on bias; `twin`, of
-    ports l, r, p and q, placed as X7 on outp, outn, inp and inn; and
+    ports l, r, p and q, placed as X7 on outp, outn, inp and inn; `strip`,
+    of ports s, h, d and o, placed as XS, XU and XV on vss, mid, tail and
+    bias, XS and XU a pair; and
     `turn`, of ports u and w, and `tie`, of a port c, which the expansion's
     fixtures alone place.
     Each child's devices are its own business: the parent's rows place its
@@ -355,6 +364,9 @@ def cells_block(pdk: pdk_lib.Pdk) -> tuple[Block, dict[str, str]]:
     tie = Netlist()
     tie.add("MN", nmos, d="c", g="c", s="c", b="c")
     blocks["tie"] = tie.build("tie", [inp("c")])
+    strip = Netlist()
+    strip.add("MN", nmos, d="s", g="h", s="o", b="d")
+    blocks["strip"] = strip.build("strip", [inp("d"), inp("h"), inp("o"), inp("s")])
     netlist = Netlist()
     netlist.add("X1", blocks["stage"], a="bias", y="mid", vdd="vdd", vss="vss")
     netlist.add("X2", blocks["stage"], a="mid", y="tail", vdd="vdd", vss="vss")
@@ -363,6 +375,11 @@ def cells_block(pdk: pdk_lib.Pdk) -> tuple[Block, dict[str, str]]:
     netlist.add("X5", blocks["big"], p="bias")
     netlist.add("X6", blocks["tab"], vss="vss")
     netlist.add("X7", blocks["twin"], l="outp", r="outn", p="inp", q="inn")
+    netlist.add("XS", blocks["strip"], d="tail", h="mid", o="bias", s="vss")
+    netlist.add("XU", blocks["strip"], d="tail", h="mid", o="bias", s="vss")
+    netlist.add("XV", blocks["strip"], d="tail", h="mid", o="bias", s="vss")
+    # The two strips a pair of the schematic's, which a row mirrors.
+    netlist.add_intents(Symmetric(("XS", "XU")))
     parent = netlist.build(
         "stick_lowered_cells",
         [
@@ -380,17 +397,18 @@ def cells_block(pdk: pdk_lib.Pdk) -> tuple[Block, dict[str, str]]:
     return parent, {name: b.name for name, b in blocks.items()}
 
 
-def children(modules: dict[str, str]) -> ChildCells:
+def children(modules: dict[str, str], pdk: str) -> ChildCells:
     """The children's cells, fixtures/library.txtpb's, drawn on gf180mcuD,
     each as a Library of its own of its module of `modules`, by its name
     there, given by its module alone, as a diagram parent's draw step is
-    given it."""
+    given it, on `pdk`: on sky130A the same shapes, which its rules take
+    too."""
     library = cell_pb2.Library()
     with open(_file("--library")) as f:
         text_format.Parse(f.read(), library)
     found = []
     for cell in library.cells:
-        alone = cell_pb2.Library(pdk=library.pdk, top=modules[cell.name])
+        alone = cell_pb2.Library(pdk=pdk, top=modules[cell.name])
         alone.cells.add().CopyFrom(cell)
         alone.cells[0].name = modules[cell.name]
         found.append(
@@ -504,7 +522,7 @@ class LoweredTest(unittest.TestCase):
         pdk = pdk_lib.load(pdk_name)
         if fixture in _CELLS:
             parent, modules = cells_block(pdk)
-            layout = Layout(parent, pdk, children(modules))
+            layout = Layout(parent, pdk, children(modules, pdk_name))
         else:
             layout = Layout(
                 block(pdk, mirrored=mirrored, pairs=_PAIRS.get(fixture, ())), pdk
@@ -1459,6 +1477,95 @@ class LoweredTest(unittest.TestCase):
         self.assertIn("(in fixture on gf180mcuD)", out)
         self.assertNotIn("pin l,", out)
 
+    def test_a_column_on_a_cells_pin_on_its_own_metal_lowers_within_the_pin(
+        self,
+    ) -> None:
+        # XV's s pin, on m3 from its bottom edge to its top, a layer that XV
+        # fills, as the CDAC's columns: `up`, on m3, stands on it, its
+        # station the pin itself, and runs up to the top edge. The lowering
+        # holds the column's end within the pin, and so the whole column
+        # across x, and the pin reaches XV's top edge, so the column's metal
+        # over XV stands on XV's own m3 alone, which `finish` takes; off the
+        # pin it refuses it. On sky130A, whose fill keeps 5 nm from a cell's
+        # edge, where gf180mcuD's 6 um would leave XV no fill to keep a
+        # parent's metal off.
+        graph, layout, _ = self.lowered("cells_flush", "sky130A")
+        self.assertFalse([o for o in graph.orders if "row.strips" in o.items])
+        pin = self.rows.pins["strips.XV.s"].rect
+        x0, y0, x1, y1 = self.box("up/strips-top", "m3")
+        self.assertTrue(pin.x0 <= x0 and x1 <= pin.x1, (x0, x1, pin))
+        self.assertLess(y0, pin.y1)
+        rings = {
+            f.layer: f.edge_nm for f in layout.pdk.descriptor.verification.fill.layers
+        }
+        self.assertIn("m3", rings)
+        self.assertEqual(fill_exclusion.over_reserved(layout.cell, rings), [])
+        # The same column beside the pin, over XV's inside.
+        beside = Rect(pin.x1, y0, pin.x1 + x1 - x0, y1)
+        layout.cell.shapes.append(Shape("m3", beside, "vss"))
+        [refused] = fill_exclusion.over_reserved(layout.cell, rings)
+        self.assertIn("is over XV", refused)
+
+    def test_two_columns_on_one_cells_pin_lower_within_it(self) -> None:
+        # `up` to the top edge and `down` to the bottom, both on XV's s pin
+        # on m3, each its station a pin of its own on the pin, which the
+        # pin's metal joins: no order keeps them apart, and the lowering
+        # stands both within the pin, which `finish` takes.
+        _, layout, _ = self.lowered("cells_flush_both", "sky130A")
+        pin = self.rows.pins["strips.XV.s"].rect
+        for piece in ("up/strips-top", "down/bottom-strips"):
+            x0, _, x1, _ = self.box(piece, "m3")
+            self.assertTrue(pin.x0 <= x0 and x1 <= pin.x1, (piece, x0, x1, pin))
+        rings = {
+            f.layer: f.edge_nm for f in layout.pdk.descriptor.verification.fill.layers
+        }
+        self.assertEqual(fill_exclusion.over_reserved(layout.cell, rings), [])
+
+    def test_two_columns_on_a_short_cells_pin_lower_as_one_conductor(self) -> None:
+        # `up` and `down`, each 300 nm wide on sky130A, on X7's l pin, on m3,
+        # which X7 leaves open, 400 nm wide and 600 nm tall: each column's
+        # end stands within the pin, so their ends can't stand a space apart
+        # along it nor beside each other across it. The pin's metal joins
+        # them, as the separation proof takes it (proofs.rs `one_conductor`),
+        # and the lowering stands both within the pin.
+        self.lowered("cells_flush_both_open", "sky130A")
+        pin = self.rows.pins["lone.X7.l"].rect
+        ends = []
+        for piece in ("up/lone-top", "down/bottom-lone"):
+            x0, y0, x1, y1 = self.box(piece, "m3")
+            self.assertTrue(pin.x0 <= x0 and x1 <= pin.x1, (piece, x0, x1, pin))
+            ends.append((y0, y1))
+        (up_bottom, _), (_, down_top) = ends
+        self.assertLess(up_bottom - down_top, 300)
+
+    def test_columns_on_mirrored_cells_pins_lower_at_mirror_places(self) -> None:
+        # XS and XU, XS mirrored, each a column on its s pin on m3: the
+        # correspondence pairs the two stations, the pins themselves, and
+        # takes its centre from them, and the lowering stands them at mirror
+        # places about the row's axis, each column within its pin.
+        graph, layout, at = self.lowered("cells_flush_pair", "sky130A")
+        left = "up_left@strap.vss.strips.left-up_left"
+        right = "up_right@strap.vss.strips.right-up_right"
+        [held] = graph.correspondences
+        self.assertEqual(set(held.about), {left, right})
+        a, b = self.rows.pins["strips.XS.s"].rect, self.rows.pins["strips.XU.s"].rect
+        self.assertEqual(at[left][0] + at[right][0], a.x0 + b.x1)
+        self.assertEqual(at[left][1], at[right][1])
+        rings = {
+            f.layer: f.edge_nm for f in layout.pdk.descriptor.verification.fill.layers
+        }
+        self.assertEqual(fill_exclusion.over_reserved(layout.cell, rings), [])
+
+    def test_a_column_wider_than_the_pin_that_it_stands_on_is_refused(self) -> None:
+        # `up`, 600 nm wide, on XV's s pin, 400 nm wide: the lowering holds
+        # the column's end within the pin, which can't hold it, and names
+        # the pin's window and both widths.
+        with self.assertRaisesRegex(
+            Exception,
+            r"native m3 pin window .*0\.6 um wide, is wider than the window, 0\.4 um",
+        ):
+            self.lowered("cells_flush_wide", "sky130A")
+
     def test_a_rails_continuation_stops_at_a_terminal_on_its_metal(self) -> None:
         # X1's vss rail continued on m1 to X3's vss pin, a terminal on the
         # same metal, as wide as the rail; the piece from the terminal on to
@@ -1628,6 +1735,11 @@ def main() -> None:
         "--single_cuts",
         "--abut",
         "--cells_lowered",
+        "--cells_flush",
+        "--cells_flush_both",
+        "--cells_flush_both_open",
+        "--cells_flush_pair",
+        "--cells_flush_wide",
         "--cells_layers",
         "--cells_through",
         "--cells_reserved",

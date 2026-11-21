@@ -310,6 +310,214 @@ provenance:
   above(t_outp, pair)/t_outp.outp/pair.outp.sd.3-cc.C1.a/row.pair: capacitor.stk:9:17: the order of `t_outp` above `pair`, the nearest band below it in `rows`
   row.pair: capacitor.stk:12:17: the bound of `pair`, as the rows place it
 
+== cells_flush.stk
+nodes:
+  boundary up.top on m3 side TOP
+  pin up@strap.vss.strips-up source strips.XV.s native_area off
+segments:
+  up/strips-top on m3: up@strap.vss.strips-up up to up.top
+accesses:
+withins:
+  left_end(strips), up, right_end(strips)/up/strips-top: up/strips-top within row.strips, by its points, labelled left_end(strips), up, right_end(strips)
+provenance:
+  up.top: cells_flush.stk:6:17: the end of `up` at the cell's top edge
+  up@strap.vss.strips-up: cells_flush.stk:13:31: the pin of `up` on one of `strips`'s pins of "vss", which it stands on on its own metal, m3
+  up/strips-top: cells_flush.stk:6:17: a piece of `up`
+  left_end(strips), up, right_end(strips)/up/strips-top: cells_flush.stk:6:17: the hold of `up` within the width of `strips`, as `columns` writes it between the band's ends
+  row.strips: cells_flush.stk:10:17: the bound of `strips`, as the rows place it
+
+== cells_flush_below.stk
+nodes:
+  boundary up.top on m4 side TOP
+  pin strips.XV.h source strips.XV.h native_area off
+  via up@strap.mid.strips-up m3 to m4 at strips.XV.h
+segments:
+  up/strips-top on m4: up@strap.mid.strips-up up to up.top
+accesses:
+withins:
+  left_end(strips), up, right_end(strips)/up/strips-top: up/strips-top within row.strips, by its points, labelled left_end(strips), up, right_end(strips)
+provenance:
+  up.top: cells_flush_below.stk:6:17: the end of `up` at the cell's top edge
+  strips.XV.h: cells_flush_below.stk:13:31: one of `strips`'s pins of "mid"
+  up@strap.mid.strips-up: cells_flush_below.stk:13:31: the via of the strap strap.mid.strips-up on the middle one of `strips`'s pins of "mid", which `up` rises from
+  up/strips-top: cells_flush_below.stk:6:17: a piece of `up`
+  left_end(strips), up, right_end(strips)/up/strips-top: cells_flush_below.stk:6:17: the hold of `up` within the width of `strips`, as `columns` writes it between the band's ends
+  row.strips: cells_flush_below.stk:10:17: the bound of `strips`, as the rows place it
+
+== cells_flush_both.stk
+nodes:
+  boundary up.top on m3 side TOP
+  boundary down.bottom on m3 side BOTTOM
+  pin down@strap.vss.strips-down source strips.XV.s native_area off
+  pin up@strap.vss.strips-down source strips.XV.s native_area off
+segments:
+  up/strips-top on m3: up@strap.vss.strips-down up to up.top
+  down/bottom-strips on m3: down.bottom up to down@strap.vss.strips-down
+accesses:
+withins:
+  left_end(strips), up, right_end(strips)/up/strips-top: up/strips-top within row.strips, by its points, labelled left_end(strips), up, right_end(strips)
+  left_end(strips), down, right_end(strips)/down/bottom-strips: down/bottom-strips within row.strips, by its points, labelled left_end(strips), down, right_end(strips)
+provenance:
+  up.top: cells_flush_both.stk:6:17: the end of `up` at the cell's top edge
+  down.bottom: cells_flush_both.stk:7:17: the end of `down` at the cell's bottom edge
+  down@strap.vss.strips-down: cells_flush_both.stk:14:31: the pin of `down` on one of `strips`'s pins of "vss", which it stands on on its own metal, m3
+  up@strap.vss.strips-down: cells_flush_both.stk:14:31: the pin of `up` on one of `strips`'s pins of "vss", which it stands on on its own metal, m3
+  up/strips-top: cells_flush_both.stk:6:17: a piece of `up`
+  down/bottom-strips: cells_flush_both.stk:7:17: a piece of `down`
+  left_end(strips), up, right_end(strips)/up/strips-top: cells_flush_both.stk:6:17: the hold of `up` within the width of `strips`, as `columns` writes it between the band's ends
+  left_end(strips), down, right_end(strips)/down/bottom-strips: cells_flush_both.stk:7:17: the hold of `down` within the width of `strips`, as `columns` writes it between the band's ends
+  row.strips: cells_flush_both.stk:11:17: the bound of `strips`, as the rows place it
+
+== cells_flush_both_open.stk
+nodes:
+  boundary up.top on m3 side TOP
+  boundary down.bottom on m3 side BOTTOM
+  pin down@strap.outp.lone-down source lone.X7.l native_area off
+  pin up@strap.outp.lone-down source lone.X7.l native_area off
+segments:
+  up/lone-top on m3: up@strap.outp.lone-down up to up.top
+  down/bottom-lone on m3: down.bottom up to down@strap.outp.lone-down
+accesses:
+withins:
+  left_end(lone), up, right_end(lone)/up/lone-top: up/lone-top within row.lone, by its points, labelled left_end(lone), up, right_end(lone)
+  left_end(lone), down, right_end(lone)/down/bottom-lone: down/bottom-lone within row.lone, by its points, labelled left_end(lone), down, right_end(lone)
+provenance:
+  up.top: cells_flush_both_open.stk:6:17: the end of `up` at the cell's top edge
+  down.bottom: cells_flush_both_open.stk:7:17: the end of `down` at the cell's bottom edge
+  down@strap.outp.lone-down: cells_flush_both_open.stk:14:32: the pin of `down` on one of `lone`'s pins of "outp", which it stands on on its own metal, m3
+  up@strap.outp.lone-down: cells_flush_both_open.stk:14:32: the pin of `up` on one of `lone`'s pins of "outp", which it stands on on its own metal, m3
+  up/lone-top: cells_flush_both_open.stk:6:17: a piece of `up`
+  down/bottom-lone: cells_flush_both_open.stk:7:17: a piece of `down`
+  left_end(lone), up, right_end(lone)/up/lone-top: cells_flush_both_open.stk:6:17: the hold of `up` within the width of `lone`, as `columns` writes it between the band's ends
+  left_end(lone), down, right_end(lone)/down/bottom-lone: cells_flush_both_open.stk:7:17: the hold of `down` within the width of `lone`, as `columns` writes it between the band's ends
+  row.lone: cells_flush_both_open.stk:11:17: the bound of `lone`, as the rows place it
+
+== cells_flush_both_via.stk
+refused: cells_flush_both_via.stk:19:60: `down` stands over strips.XV.h, one of `strips`'s pins of "mid", as `up` does, but a via at a contact rises to one column alone, and only on the pin's own layer, m3, does each of two stand on the pin: join it to `up`, or put both on m3
+                strap("mid", [contacts(strips, "mid"), up, down], layer = "m4"),
+                                                           ^^^^
+
+== cells_flush_bottom.stk
+refused: cells_flush_bottom.stk:6:17: `down` stands on one of `strips`'s pins of "tail", strips.XV.d, on its own metal, m3, which a cell of `strips` fills, and goes on from it down to its bottom edge, where the pin doesn't reach: over a cell, a parent's metal on a layer that the cell fills stands on the cell's own metal alone, as `finish` checks, so stand it on a pin that reaches the row's edge where the column goes on, or land on the pin from a layer that the cells leave open
+                down := column("tail", over = contact_set(strips, "tail"), to = "bottom"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_flush_open.stk
+nodes:
+  boundary up.top on m3 side TOP
+  pin up@strap.outp.lone-up source lone.X7.l native_area off
+segments:
+  up/lone-top on m3: up@strap.outp.lone-up up to up.top
+accesses:
+withins:
+  left_end(lone), up, right_end(lone)/up/lone-top: up/lone-top within row.lone, by its points, labelled left_end(lone), up, right_end(lone)
+provenance:
+  up.top: cells_flush_open.stk:6:17: the end of `up` at the cell's top edge
+  up@strap.outp.lone-up: cells_flush_open.stk:13:32: the pin of `up` on one of `lone`'s pins of "outp", which it stands on on its own metal, m3
+  up/lone-top: cells_flush_open.stk:6:17: a piece of `up`
+  left_end(lone), up, right_end(lone)/up/lone-top: cells_flush_open.stk:6:17: the hold of `up` within the width of `lone`, as `columns` writes it between the band's ends
+  row.lone: cells_flush_open.stk:10:17: the bound of `lone`, as the rows place it
+
+== cells_flush_pair.stk
+nodes:
+  boundary up_left.top on m3 side TOP
+  boundary up_right.top on m3 side TOP
+  pin up_left@strap.vss.strips.left-up_left source strips.XS.s native_area off
+  pin up_right@strap.vss.strips.right-up_right source strips.XU.s native_area off
+segments:
+  up_left/strips-top on m3: up_left@strap.vss.strips.left-up_left up to up_left.top
+  up_right/strips-top on m3: up_right@strap.vss.strips.right-up_right up to up_right.top
+accesses:
+orders:
+  left_of(up_left, up_right)/up_left/strips-top/up_right/strips-top: up_left/strips-top left of up_right/strips-top on m3, own, labelled left_of(up_left, up_right)
+correspondences:
+  mirror_x(columns = {up_left: up_right}): mirror_x about up_left@strap.vss.strips.left-up_left, up_right@strap.vss.strips.right-up_right
+    up_left@strap.vss.strips.left-up_left ~ up_right@strap.vss.strips.right-up_right
+withins:
+  left_end(strips), up_left, right_end(strips)/up_left/strips-top: up_left/strips-top within row.strips, by its points, labelled left_end(strips), up_left, right_end(strips)
+  left_end(strips), up_right, right_end(strips)/up_right/strips-top: up_right/strips-top within row.strips, by its points, labelled left_end(strips), up_right, right_end(strips)
+provenance:
+  up_left.top: cells_flush_pair.stk:6:17: the end of `up_left` at the cell's top edge
+  up_right.top: cells_flush_pair.stk:7:17: the end of `up_right` at the cell's top edge
+  up_left@strap.vss.strips.left-up_left: cells_flush_pair.stk:14:31: the pin of `up_left` on one of `strips`'s pins of "vss" in its left half, which it stands on on its own metal, m3
+  up_right@strap.vss.strips.right-up_right: cells_flush_pair.stk:15:31: the pin of `up_right` on one of `strips`'s pins of "vss" in its right half, which it stands on on its own metal, m3
+  up_left/strips-top: cells_flush_pair.stk:6:17: a piece of `up_left`
+  up_right/strips-top: cells_flush_pair.stk:7:17: a piece of `up_right`
+  left_of(up_left, up_right)/up_left/strips-top/up_right/strips-top: cells_flush_pair.stk:7:17: the order of `up_left` left of `up_right`, as `columns` writes them and their metal on m3 overlaps in height
+  mirror_x(columns = {up_left: up_right}): cells_flush_pair.stk:18:17: the correspondence of a mirror_x
+  left_end(strips), up_left, right_end(strips)/up_left/strips-top: cells_flush_pair.stk:6:17: the hold of `up_left` within the width of `strips`, as `columns` writes it between the band's ends
+  left_end(strips), up_right, right_end(strips)/up_right/strips-top: cells_flush_pair.stk:7:17: the hold of `up_right` within the width of `strips`, as `columns` writes it between the band's ends
+  row.strips: cells_flush_pair.stk:11:17: the bound of `strips`, as the rows place it
+
+== cells_flush_short.stk
+refused: cells_flush_short.stk:6:17: `up` stands on one of `strips`'s pins of "mid", strips.XV.h, on its own metal, m3, which a cell of `strips` fills, and goes on from it up to its top edge, where the pin doesn't reach: over a cell, a parent's metal on a layer that the cell fills stands on the cell's own metal alone, as `finish` checks, so stand it on a pin that reaches the row's edge where the column goes on, or land on the pin from a layer that the cells leave open
+                up := column("mid", over = contact_set(strips, "mid"), to = "top"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_flush_top.stk
+nodes:
+  boundary up.top on m3 side TOP
+  pin up@strap.tail.strips-up source strips.XV.d native_area off
+segments:
+  up/strips-top on m3: up@strap.tail.strips-up up to up.top
+accesses:
+withins:
+  left_end(strips), up, right_end(strips)/up/strips-top: up/strips-top within row.strips, by its points, labelled left_end(strips), up, right_end(strips)
+provenance:
+  up.top: cells_flush_top.stk:6:17: the end of `up` at the cell's top edge
+  up@strap.tail.strips-up: cells_flush_top.stk:13:32: the pin of `up` on one of `strips`'s pins of "tail", which it stands on on its own metal, m3
+  up/strips-top: cells_flush_top.stk:6:17: a piece of `up`
+  left_end(strips), up, right_end(strips)/up/strips-top: cells_flush_top.stk:6:17: the hold of `up` within the width of `strips`, as `columns` writes it between the band's ends
+  row.strips: cells_flush_top.stk:10:17: the bound of `strips`, as the rows place it
+
+== cells_flush_track.stk
+nodes:
+  boundary up.top on m3 side TOP
+  pin up@t source strips.XV.s native_area off
+segments:
+  up/t-top on m3: up@t up to up.top
+accesses:
+provenance:
+  up.top: cells_flush_track.stk:6:17: the end of `up` at the cell's top edge
+  up@t: cells_flush_track.stk:12:54: the pin of `up` on one of `strips`'s pins of "vss", which it stands on on its own metal, m3
+  up/t-top: cells_flush_track.stk:6:17: a piece of `up`
+
+== cells_flush_two.stk
+refused: cells_flush_two.stk:13:56: `up` is on m3, the layer of the strap strap.vss.strips-up, so it stands on one of the pins in its brackets, on its metal, but they are 2 as placed: name the one that it stands on by a part of its set in `over`
+                strap("vss", [contacts(strips, "vss"), up], layer = "m3"),
+                                                       ^^
+
+== cells_flush_wide.stk
+nodes:
+  boundary up.top on m3 side TOP
+  pin up@strap.vss.strips-up source strips.XV.s native_area off
+segments:
+  up/strips-top on m3: up@strap.vss.strips-up up to up.top, 600 nm wide
+accesses:
+withins:
+  left_end(strips), up, right_end(strips)/up/strips-top: up/strips-top within row.strips, by its points, labelled left_end(strips), up, right_end(strips)
+provenance:
+  up.top: cells_flush_wide.stk:6:17: the end of `up` at the cell's top edge
+  up@strap.vss.strips-up: cells_flush_wide.stk:13:31: the pin of `up` on one of `strips`'s pins of "vss", which it stands on on its own metal, m3
+  up/strips-top: cells_flush_wide.stk:6:17: a piece of `up`
+  left_end(strips), up, right_end(strips)/up/strips-top: cells_flush_wide.stk:6:17: the hold of `up` within the width of `strips`, as `columns` writes it between the band's ends
+  row.strips: cells_flush_wide.stk:10:17: the bound of `strips`, as the rows place it
+
+== cells_flush_within.stk
+nodes:
+  pin c@t_upper source strips.XV.h native_area off
+  pin c@t_lower source strips.XV.h native_area off
+segments:
+  c/t_lower-t_upper on m3: c@t_lower up to c@t_upper
+accesses:
+orders:
+  above(t_upper, t_lower)/c@t_upper/c@t_lower: c@t_upper above c@t_lower on m3, own, labelled above(t_upper, t_lower)
+provenance:
+  c@t_upper: cells_flush_within.stk:13:55: the pin of `c` on one of `strips`'s pins of "mid", which it stands on on its own metal, m3
+  c@t_lower: cells_flush_within.stk:14:55: the pin of `c` on one of `strips`'s pins of "mid", which it stands on on its own metal, m3
+  c/t_lower-t_upper: cells_flush_within.stk:6:17: a piece of `c`
+  above(t_upper, t_lower)/c@t_upper/c@t_lower: cells_flush_within.stk:14:25: the order of `t_upper` above `t_lower`, as the frame's lines write them and both have wires on m3
+
 == cells_half_turn_layers.stk
 refused: cells_half_turn_layers.stk:14:28: `c_up` and `c_down` are images under this half_turn, whose centre its `about` gives, but the contacts that their `over` names don't stand at each other's mirror places as the rows place them
                     over = inner(contact_set(right(pair), "inp")),

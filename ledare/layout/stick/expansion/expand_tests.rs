@@ -1260,3 +1260,39 @@ fn a_transistor_rows_track_or_a_channel_track_keeps_its_order_against_the_cells_
         assert_eq!(orders_naming(&found, "row.top"), ["above(top, t)"], "{track}");
     }
 }
+
+#[test]
+fn a_column_on_a_short_pin_on_its_own_metal_is_refused_whatever_the_keywords_order() {
+    // `up`, on m3, stands on XV's h pin, on m3, which XV fills, short of
+    // its top edge, and runs up to the top edge: refused at the column
+    // whether the frame writes its columns before its straps or after,
+    // as the edge is checked once every column is made.
+    let columns = "columns = [
+                left_end(strips),
+                up := column(\"mid\", over = contact_set(strips, \"mid\"), to = \"top\"),
+                right_end(strips),
+            ],";
+    let rows = "rows = [strips := cells(\"XV\")],";
+    let straps = "straps = [strap(\"mid\", [contacts(strips, \"mid\"), up], layer = \"m3\")],";
+    for (first, last) in [(columns, straps), (straps, columns)] {
+        let text = format!(
+            "layout(
+    frames = [
+        frame(
+            {first}
+            {rows}
+            {last}
+        ),
+    ],
+)
+"
+        );
+        let refused = expanded(&text).unwrap_err();
+        assert!(
+            refused
+                .iter()
+                .any(|m| m.contains("up to its top edge, where the pin doesn't reach")),
+            "{refused:?}"
+        );
+    }
+}

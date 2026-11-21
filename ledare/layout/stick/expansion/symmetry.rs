@@ -565,8 +565,10 @@ impl Expander<'_> {
                         mirror,
                     )
                 })?;
-                (self.pins.contains(&c.name) && self.pins.contains(&image.name))
-                    .then(|| (c.name.clone(), image.name.clone()))
+                match (self.pin_nodes.get(&c.name), self.pin_nodes.get(&image.name)) {
+                    (Some(a), Some(b)) => Some((a.clone(), b.clone())),
+                    _ => None,
+                }
             });
             if found.is_some() {
                 return found;
@@ -719,7 +721,7 @@ impl Expander<'_> {
             );
             return None;
         };
-        if !self.pins.contains(&first) {
+        let Some(node) = self.pin_nodes.get(&first).cloned() else {
             self.fail(
                 written.range,
                 format!(
@@ -730,8 +732,8 @@ impl Expander<'_> {
                 ),
             );
             return None;
-        }
-        Some(first)
+        };
+        Some(node)
     }
 
     /// The contacts of `set` as placed, left to right; none where its row

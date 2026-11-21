@@ -840,6 +840,40 @@ route never lands on a pin above its layer, by a via down, which the expansion
 refuses at the join: so a landing gives its net metal on its route's layer and
 maybe on those below it, as the front end reads it (above).
 
+A column in brackets with a row of cells' set may be on its run's own layer,
+where elsewhere it lands on the run from above it: it stands on one of the pins
+in its brackets, the one that a part in its `over` names, or the only one, on
+the pin's metal where the pin is on that layer, as the run stops on it there,
+and rises from the via at the pin where the pin is below. So the DAC
+comparator's arrays' `vss` pins, columns on m3 from each array's bottom edge to
+its top, take the comparator's ground by columns on m3:
+
+```python
+vss_left := column("vss", over = contact_set(left(arrays), "vss"), layer = "m3"),
+```
+
+with `strap("vss", [contacts(left(arrays), "vss"), vss_left], layer = "m3")` on
+the arrays' line, which draws nothing of its own: its one pin is the column's
+station. Where a cell fills the column's layer, a parent's metal over the cell
+stands on the cell's own metal alone, which `finish` checks: the lowering holds
+the column's end within the pin, and so the column across, as it holds a via's
+pad there, and refuses a column wider than the pin, naming the pin's window and
+both widths; and the column leaves the row only where the pin reaches the row's
+edge, toward each side where it goes on from the pin, which the expansion
+checks, refusing the column otherwise. The row's edge is its bound's, the box of
+its cells, as the rows place no cell's own box: a pin that reaches a shorter
+cell's edge in a row of taller cells is refused too. A pin short of the edge is
+landed on from a layer that the cells leave open, by a via up from it. On a
+layer that every cell leaves open, the column passes over the row as anything
+does there. With two pins or more in its brackets and no part to choose one, it
+is refused, as no metal of the run's joins it between two. Two columns may stand
+on one pin on its layer, each on the pin's metal, which joins them, and so need
+no order between them where they meet there, one going up and the other down;
+over a pin below their layer, a via at the pin rises to one column alone, and a
+second is refused. A piece of a column between two of its stations on one pin,
+as where two tracks over the row take the pin, stands on the pin, both its ends
+held within it, and needs no edge.
+
 A via's pad on the pin's layer stands within the pin, across it and along it
 both: a pin narrower or shorter than the pad can't take the via. The front end
 and the expansion read no pad, so the lowering refuses it: as a conflict of its
@@ -1721,10 +1755,13 @@ between two things is a statement that names both.
 `cuts` is the room in one via, on each of its via layers, with the metal between
 the layers wide enough to hold it, not how many cuts are drawn: where wider
 metal holds more cuts, more are drawn, as today. Where a wire and a column are
-on one layer there is no via, and `cuts` says nothing. Without any `cuts` the
-lowering chooses the room and its axis, and takes two cuts wherever they fit.
-`cuts = None` leaves it to the lowering, as any keyword that is `None` does, so
-a formula states it for some variants:
+on one layer, the column's join makes no via between them: on a row of cells'
+pin below that layer, the column rises from the via at the pin, which its `cuts`
+states, and where it stands on the pin on the pin's own layer, or meets the wire
+at a junction, no via is made and its `cuts` has no effect, as a join that makes
+no via. Without any `cuts` the lowering chooses the room and its axis, and takes
+two cuts wherever they fit. `cuts = None` leaves it to the lowering, as any
+keyword that is `None` does, so a formula states it for some variants:
 `via(inp_left, cuts = "one" if p().single_input_cuts else None)`.
 
 Every `cuts` becomes one of today's statements. A join of a net that
@@ -2173,7 +2210,8 @@ These need the variant's parameters, its PDK and its schematic:
   and that doesn't run from one edge to the other; a column whose `pin = True`
   has no height, as it joins one line and runs to no edge; a column in brackets
   with contacts or gate straps that something else joins at that height, or that
-  isn't above its run's layer, as it lands on the run by a via up from it; an
+  isn't above its run's layer, as it lands on the run by a via up from it, but
+  on it where its sets are a row of cells' pins alone, as it stands on one; an
   `over` that no wire or strap places, by listing the column in brackets with
   the contacts that it names, or that names a whole set that the run joins some
   parts of outside those brackets; a column on m1 that lands on a rail within
@@ -2194,16 +2232,21 @@ These need the variant's parameters, its PDK and its schematic:
   layer, which a via up from it can't reach, a wire that takes a cell's rail pin
   alone on its own layer, which continues it nowhere, a column in brackets with
   sets whose first and last contacts a continued rail pin stands between, and a
-  column `over` a transistor's contacts that a strap takes where they are odd in
-  number as placed, as it would rise from a via on the middle one, which its
-  window can't hold; over an even number, it rises from a via of the strap
-  between the middle two. And of the parts of sets, a part that takes more
-  contacts than its set has as placed, or with `n` negative as many, and two
-  columns that a `half_turn` with `about` pairs, one of them over a part, whose
-  `over`s don't name contacts at each other's mirror places; a part's join that
-  takes more contacts or gate straps than its set has as placed, or with `n`
-  negative as many; and an `over` of a part that names contacts that the joins
-  in the column's brackets don't take as placed.
+  column on its run's own layer with two pins or more in its brackets and no
+  part of its `over` to choose one, a column that stands on a pin of its own
+  layer, which a cell of the row fills, that doesn't reach the row's edge where
+  the column goes on from it, a second column over a contact below their layer,
+  as a via at the contact rises to one alone, and a column `over` a transistor's
+  contacts that a strap takes where they are odd in number as placed, as it
+  would rise from a via on the middle one, which its window can't hold; over an
+  even number, it rises from a via of the strap between the middle two. And of
+  the parts of sets, a part that takes more contacts than its set has as placed,
+  or with `n` negative as many, and two columns that a `half_turn` with `about`
+  pairs, one of them over a part, whose `over`s don't name contacts at each
+  other's mirror places; a part's join that takes more contacts or gate straps
+  than its set has as placed, or with `n` negative as many; and an `over` of a
+  part that names contacts that the joins in the column's brackets don't take as
+  placed.
 - **Parts:** a part's `n` isn't 0; the parts of one set that a wire joins cover
   it exactly once, each beside its complement (see
   [Joins on parts](#joins-on-parts)).

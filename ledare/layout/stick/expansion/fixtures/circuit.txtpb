@@ -17,7 +17,9 @@
 # from inn to outn, the paired nets; X7 and X9 of twin, of ports l, r, p and
 # q, on outp, outn, inp and inn; XA and XB of twin, a mirrored pair whose
 # inn and inp stand on q and on p; X8 of turn, of ports u and w, on inp
-# and inn; and XT of tie, of a port c, on bias.
+# and inn; XT of tie, of a port c, on bias; and XS, XU, XV and XW of
+# strip, of ports s, h, d and o, on vss, mid, tail and bias, XS and XU a
+# pair of the schematic's.
 # net_images.txtpb pairs the pair's and the loads' nets.
 top: "fixture"
 modules {
@@ -342,7 +344,40 @@ modules {
       module: "tie"
       connections { port: "c" net: "bias" }
     }
+    instances {
+      name: "XS"
+      module: "strip"
+      connections { port: "d" net: "tail" }
+      connections { port: "h" net: "mid" }
+      connections { port: "o" net: "bias" }
+      connections { port: "s" net: "vss" }
+    }
+    instances {
+      name: "XU"
+      module: "strip"
+      connections { port: "d" net: "tail" }
+      connections { port: "h" net: "mid" }
+      connections { port: "o" net: "bias" }
+      connections { port: "s" net: "vss" }
+    }
+    instances {
+      name: "XV"
+      module: "strip"
+      connections { port: "d" net: "tail" }
+      connections { port: "h" net: "mid" }
+      connections { port: "o" net: "bias" }
+      connections { port: "s" net: "vss" }
+    }
+    instances {
+      name: "XW"
+      module: "strip"
+      connections { port: "d" net: "tail" }
+      connections { port: "h" net: "mid" }
+      connections { port: "o" net: "bias" }
+      connections { port: "s" net: "vss" }
+    }
     intents { symmetry { a: "XP" b: "XN" } }
+    intents { symmetry { a: "XS" b: "XU" } }
     intents {
       match {
         members: [ "MA", "MB" ]
@@ -429,4 +464,13 @@ modules {
   kind: MANUFACTURABLE
   ports { name: "c" direction: INPUT role: SIGNAL }
   netlist { nets: [ "c" ] }
+}
+modules {
+  name: "strip"
+  kind: MANUFACTURABLE
+  ports { name: "d" direction: INPUT role: SIGNAL }
+  ports { name: "h" direction: INPUT role: SIGNAL }
+  ports { name: "o" direction: INPUT role: SIGNAL }
+  ports { name: "s" direction: INPUT role: SIGNAL }
+  netlist { nets: [ "d", "h", "o", "s" ] }
 }

@@ -1,0 +1,23 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(strips),
+                up := column("mid", over = contact_set(strips, "mid"), layer = "m4", to = "top"),
+                down := column(
+                    "mid",
+                    over = contact_set(strips, "mid"),
+                    layer = "m4",
+                    to = "bottom",
+                ),
+                right_end(strips),
+            ],
+            rows = [
+                strips := cells("XV"),
+            ],
+            straps = [
+                strap("mid", [contacts(strips, "mid"), up, down], layer = "m4"),
+            ],
+        ),
+    ],
+)

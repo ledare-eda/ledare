@@ -1,0 +1,36 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(comparator, arrays),
+                vss_left := column("vss", over = contact_set(left(arrays), "vss")),
+                vss_right := column("vss", over = contact_set(right(arrays), "vss")),
+                right_end(comparator, arrays),
+            ],
+            rows = [
+                comparator := cells(
+                    "XC",
+                    below = [
+                        t_vss := track(
+                            wire(
+                                "vss",
+                                vss_left,
+                                contacts(comparator, "vss"),
+                                vss_right,
+                                layer = "m1",
+                            ),
+                        ),
+                    ],
+                ),
+                arrays := cells("XP | XN", mirrored = ["XP"]),
+            ],
+            straps = [
+                strap("vss", [contacts(left(arrays), "vss"), vss_left], layer = "m3"),
+                strap("vss", [contacts(right(arrays), "vss"), vss_right], layer = "m3"),
+            ],
+            symmetry = [
+                mirror_x(nets = {"topp": "topn", "bp0": "bn0"}, columns = {vss_left: vss_right}),
+            ],
+        ),
+    ],
+)

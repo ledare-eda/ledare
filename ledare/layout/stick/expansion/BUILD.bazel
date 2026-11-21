@@ -430,13 +430,19 @@ rust_test(
 # a part's supports; the cuts of a wire's joins on parts of a set; and
 # the cuts of straps' landings on rails; and step 4's row of cells, a track
 # over it, its rails continued, a continuation stopped at a terminal, a
-# track kept off a child's reserved metal and columns beyond rows of cells'
-# ends. Small: its 45 lowerings of 2d took 5.0 s in all, at a load average
+# track kept off a child's reserved metal, columns beyond rows of cells'
+# ends and columns standing on a cell's pin on their own metal. Small: its
+# 45 lowerings of 2d took 5.0 s in all, at a load average
 # of 19 on 32 cores (2026-11-15), and 2e's 31 took 3.0 s.
 _LOWERED = [
     "abut",
     "above",
     "capacitor",
+    "cells_flush",
+    "cells_flush_both",
+    "cells_flush_both_open",
+    "cells_flush_pair",
+    "cells_flush_wide",
     "cells_layers",
     "cells_lowered",
     "cells_outside_ends",
@@ -634,6 +640,7 @@ py_test(
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:statements_py_pb2",
+        "//ledare/layout/fill:fill_exclusion",
         "//ledare/layout/routing",
         "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/stick:diagram",

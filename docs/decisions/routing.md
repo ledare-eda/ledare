@@ -6181,6 +6181,49 @@ pin that holds it, as a rail continued on a layer that its cell fills); the
 first piece of a wire alone in its orders (a continued rail parts a wire into
 runs, each where its rail stands, and the others would be ordered by nothing).
 
+**A column on its run's own layer stands on a row of cells' pin, its station the
+pin itself where the pin is on that layer; on a layer that a cell of the row
+fills, it goes on from the pin only where the pin reaches the row's edge, which
+the expansion checks at the column, and the lowering holds it within the pin
+across.** A column in brackets with a row of cells' set may be on the run's
+layer, which `resolve` allows on a row of cells' pins alone, whose layers it
+doesn't know: of the pins in its brackets, the one that a part in its `over`
+names, or the only one, its station is a pin of the graph's on the contact,
+named as the station is, which the run stops on as on any pin of its own layer,
+and where the pin is below, the via at it, up to the column's layer
+(stick_format.md, "Rows of cells"). The DAC comparator joins its arrays' `vss`
+pins, columns on m3 from edge to edge, to its ground so on sky130A
+(proposals/stick_hierarchy.md). Over a cell, a parent's metal on a layer that
+the cell fills stands on the cell's own metal alone, which `finish` checks
+(fill_exclusion.py's `over_reserved`): the lowering holds a pin's window shrunk
+by the square of each segment's end at it, so the column's end, and the straight
+column across, stands within the pin, and a column wider than the pin is a
+conflict that names the pin's window and both widths; along it, the pin holds
+the column up to the edge where it reaches it, so the expansion refuses at the
+column one that goes on from the pin toward an edge that the pin doesn't reach,
+on such a layer. The row's bound gives the edge, the box of its cells, as the
+rows place no cell's own box, which refuses a pin that reaches a shorter cell's
+edge in a row of taller cells too. A piece of the column between two of its
+stations on one pin needs no edge, as both its ends stand within the pin; two
+columns on one pin each have their station there, joined by the pin's metal, and
+take no order between them where they meet only there, while over a pin below
+them a via rises to one column alone and a second is refused. The check runs
+once every column is made, whatever order the frame's keywords are written in. A
+pin stands for its contact in the centre's search under the station's name, so
+that a statement that pairs two such columns takes its centre from their pins.
+*Rejected:* m4 straps on the arrays' pins under m5 columns (on sky130A m4 is the
+CDAC's own channel metal, where `finish` refuses a parent's, and m5's 1.6 um
+width puts its via 2.4 um above the arrays, which pinned rows can't give); a
+keyword that asks for the join (a column on a pin's own layer over the pin
+touches it, which means nothing else); a within of the pin's object to hold the
+column (the pin's window holds its end, and the column is straight); the cell's
+fill ring as the edge, as `finish` takes metal within it (the ring is the PDK's,
+5 nm on sky130A and 6 um on gf180mcuD, and the expansion reads no PDK; the edge
+is simpler and never more than the check allows); leaving a pin short of the
+edge to `finish` (refused after the lowering, at no line of the diagram); a
+column standing between two pins of its brackets (the run's metal between them
+would lie over the cells, on their layer).
+
 **A wire or a strap on a cell's rail pin's own layer continues the rail from its
 ends, each piece on either side of it marked `continues`, as far as the route's
 end, the next rail pin that it takes, or a pin on its own layer that it doesn't
