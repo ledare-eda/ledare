@@ -844,8 +844,11 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
     }
     let Some(library) = children.cells.get(module) else {
         return Err(format!(
-            "no cells are given of {name}'s module, {module}: the request's cells are the \
-             children's, each the Library that its block's own layout drew"
+            "no cells are given of {name}'s module, {module}: a row of cells places a block \
+             as the cell that the block's own layout drew, given as data and found by its \
+             module's name; name the block's target in the parent's `children` \
+             (ledare_block), whose layout's cells the build then gives the rows' placement \
+             and the drawing"
         ));
     };
     if library.pdk != tech.name() {

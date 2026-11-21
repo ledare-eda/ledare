@@ -352,6 +352,34 @@ class Block(Part):
         """The blocks placed in this block's module, by instance name."""
         return MappingProxyType(dict(self._blocks))
 
+    @staticmethod
+    def of_package(package: circuit_pb2.Package) -> Block:
+        """The block of `package`, a circuit as the build writes it, with
+        the block of each instance in it placed, at any depth: each of its
+        module's closure in `package` (`canonical.closure`), one block for
+        each module, which its instances share. What a program that reads a
+        circuit, rather than running the generators that made it, gives a
+        layout of a block of blocks, which finds its instances' modules
+        through it (`instance`), as a stick diagram's drawing step does.
+        `package` stays the block's own, unchanged, and no block made here
+        has an origin, as no generator made it."""
+        made: dict[str, Block] = {}
+
+        def placed(module: circuit_pb2.Module) -> dict[str, Block]:
+            return {i.name: of(i.module) for i in module.netlist.instances}
+
+        def of(name: str) -> Block:
+            found = made.get(name)
+            if found is None:
+                closure = canonical.closure(package, name)
+                module = next(m for m in closure.modules if m.name == name)
+                found = Block(closure, _blocks=placed(module))
+                made[name] = found
+            return found
+
+        top = next(m for m in package.modules if m.name == package.top)
+        return Block(package, _blocks=placed(top))
+
     @property
     def module(self) -> circuit_pb2.Module:
         return next(m for m in self.package.modules if m.name == self.package.top)

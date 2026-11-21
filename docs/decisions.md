@@ -331,9 +331,12 @@ verification. [Details](decisions/layout_library.md#the-layout-library).
 **A child's layout never depends on its parent.** The parent places the cell
 that the child's own layout drew, given to it as data, never drawn in its
 process, and connects the child's fixed pins; a different arrangement is a
-variant. Nothing is solved across that hierarchy.
+variant. Nothing is solved across that hierarchy. A parent's stick diagram
+places its children in rows of cells, each found by its module's name, which its
+rows' step and its drawing are given, never its front end or expansion.
 [Details](decisions/layout_library.md#composition);
-[cells as data](decisions/layout_library.md#hierarchy-and-pins).
+[cells as data](decisions/layout_library.md#hierarchy-and-pins);
+[a diagram's](decisions/routing.md#stick-diagrams).
 
 **A block carries its own fill, and a parent routes over a block only on the
 layers that the block leaves open.** The PDK's own generator fills each block's
@@ -345,16 +348,16 @@ fails `finish`, which names both.
 
 **Routing is authored on placed terminals, and automatic routing is to be
 rebuilt on top of it.** Pictures are the default where they can state the
-construction. Stick diagrams, texts of a leaf block's rows and routing, which
-its BUILD names as its layout and the framework's build actions draw, are to
-replace the pictures as the blocks are ported; a procedural layout, a script
-that builds the same IR by a program, which the same actions draw, complements
-them where a diagram can't state a construction; a block's layout is a diagram,
-a script or Python, one of them. The lowering sizes and places it by the PDK's
-rules without choosing a topology, layer or detour. It preserves stated orders
-and moves only within the placement freedoms that the layout declares. A block
-adopts it once qualified against its unchanged spec.
-[Details](decisions/routing.md#routing-on-placed-terminals);
+construction. Stick diagrams, texts of a block's rows and routing, a parent's
+children placed as cells in its rows, which its BUILD names as its layout and
+the framework's build actions draw, are to replace the pictures as the blocks
+are ported; a procedural layout, a script that builds the same IR by a program,
+which the same actions draw, complements them where a diagram can't state a
+construction; a block's layout is a diagram, a script or Python, one of them.
+The lowering sizes and places it by the PDK's rules without choosing a topology,
+layer or detour. It preserves stated orders and moves only within the placement
+freedoms that the layout declares. A block adopts it once qualified against its
+unchanged spec. [Details](decisions/routing.md#routing-on-placed-terminals);
 [stick diagrams](decisions/routing.md#stick-diagrams);
 [procedural layouts](decisions/routing.md#procedural-layouts).
 

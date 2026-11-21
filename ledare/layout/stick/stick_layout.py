@@ -11,6 +11,7 @@ place_rows.rs), which runs no Python:
         --rows=<rows.binpb> --expanded=<expanded.binpb>
         --gds=<out.gds> --cells=<out.binpb> --drawing=<out.binpb>
         --spice=<out.spice> --circuit=<out.binpb>
+        [--child-cells=<a child's target>|<its cells.binpb> ...]
 
 where COMMON is what every step reads of the diagram and the variant:
 
@@ -24,7 +25,13 @@ where COMMON is what every step reads of the diagram and the variant:
 `draw` writes what a Python layout's action writes (generate.py, `write`).
 `place_rows` and `draw` place the rows alike, through the same Rust, and
 `draw` fails where they differ, as the expansion read the rows that
-`place_rows` wrote. A step that fails prints
+`place_rows` wrote. A parent's `draw` is given each child's cells, a
+`--child-cells` each, the binary Library that the child's own layout
+action drew, which `place_rows` is given too (`--cells`): its rows of
+cells place them, each found by its module's name (`Library.top`;
+ledare/layout/child_cells.py, `ChildCell.of_library`), as instances of the
+layout's cell, of the block that the circuit places there
+(`Block.of_package`). A step that fails prints
 why, at the diagram's places, saying which block's layout on which process
 fails, and exits 1; nothing that reads the layout can then be built.
 
@@ -44,7 +51,8 @@ from pathlib import Path
 from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
-from ledare.layout import generate
+from ledare.layout import cell_pb2, generate
+from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.errors import LayoutError
 from ledare.layout.layout import Layout
 from ledare.layout.procedural import script_layout
@@ -97,7 +105,33 @@ def _parser() -> argparse.ArgumentParser:
         "--circuit",
     ):
         parser.add_argument(flag)
+    # A child's cells, "<target>|<path>", for each child of a parent: what
+    # `draw` of a diagram's rows of cells places.
+    parser.add_argument("--child-cells", action="append", default=[])
     return parser
+
+
+def children_of(arguments: Sequence[str]) -> ChildCells:
+    """The children's cells that `--child-cells` arguments give, each
+    "<target>|<path>", the child's target and the binary Library that its
+    own layout action drew: each given by its module alone
+    (`ChildCell.of_library`), from "<target>'s layout", as a row of cells
+    finds it. A ValueError for an argument of no target or no path."""
+    found: list[ChildCell] = []
+    for argument in arguments:
+        target, bar, path = argument.partition("|")
+        if not bar or not target or not path:
+            raise ValueError(
+                f"--child-cells={argument}: give a child's target and its cells, "
+                "<target>|<path>"
+            )
+        found.append(
+            ChildCell.of_library(
+                cell_pb2.Library.FromString(Path(path).read_bytes()),
+                f"{target}'s layout",
+            )
+        )
+    return ChildCells(found)
 
 
 def _required(args: argparse.Namespace, *names: str) -> list[str]:
@@ -116,7 +150,9 @@ def _placed(
 ) -> tuple[Layout, Message, NativeRows]:
     """The variant's layout, of its circuit, with its rows placed again
     (`draw`), and its parameters, decoded by the descriptors of the block's
-    protos."""
+    protos. A parent's layout is of its circuit's blocks, each instance's
+    its module's (`Block.of_package`), and given its children's cells
+    (`children_of`), which its rows of cells place."""
     declared, statements = _required(args, "declarations", "statements")
     parameters = diagram.parameters_of(
         diagram_.descriptors, variant.message, variant.parameters.read_bytes()
@@ -125,7 +161,7 @@ def _placed(
     # needs nothing else of the PDK's.
     pdk = Pdk(pdk_pb2.Pdk.FromString(variant.descriptor.read_bytes()))
     package = circuit_pb2.Package.FromString(variant.circuit.read_bytes())
-    layout = Layout(Block(package), pdk)
+    layout = Layout(Block.of_package(package), pdk, children_of(args.child_cells))
     native = diagram.place(
         layout,
         parameters,
@@ -142,6 +178,11 @@ def _script(args: argparse.Namespace) -> None:
         raise SystemExit(
             f"stick_layout {args.step}: a procedural layout's host writes what "
             "this step writes of a diagram: give --diagram"
+        )
+    if args.child_cells:
+        raise SystemExit(
+            "stick_layout draw: a procedural layout draws a leaf block, which "
+            "places no child's cells: give no --child-cells with --script"
         )
     declared, statements, rows, expanded, gds, cells, drawing, spice, circuit = (
         _required(
@@ -182,6 +223,13 @@ def run(args: argparse.Namespace) -> None:
         _script(args)
         return
     _required(args, "diagram", "pdk_descriptors", "images")
+    if args.child_cells and args.step != "draw":
+        # The placed rows carry the cells' pins, which is all that the
+        # front end and the expansion read of them.
+        raise SystemExit(
+            f"stick_layout {args.step}: only `draw` places the children's "
+            "cells: give --child-cells to it alone"
+        )
     diagram_ = diagram.Diagram(
         Path(args.diagram),
         Path(args.descriptors),

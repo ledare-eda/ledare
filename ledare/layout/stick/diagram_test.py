@@ -18,7 +18,8 @@ source, which copies no block, and its diagram's copy
   (fixtures/mirrored.stk) marks its cell so, for its fill, and the same
   one whose `mirror_y` has `within` (fixtures/mirrored_within.stk), or
   one with no `mirror_y`, doesn't;
-- a schematic that places blocks is refused, as a diagram draws a leaf;
+- a schematic that places blocks is refused, as a tool's process draws a
+  diagram's leaf alone;
 - the layout drawn with what the lowering drew, on the rows that it drew
   on, for a tool that inspects the routes (`DiagramLayout.drawn`);
 - a reference reads as the build writes it, and fails naming what it
@@ -304,7 +305,9 @@ class DrawTest(unittest.TestCase):
 
     def test_a_diagram_draws_a_leaf(self) -> None:
         with self.assertRaisesRegex(
-            LayoutError, "a stick diagram draws a leaf block, which places no other"
+            LayoutError,
+            "in a tool's process, a stick diagram draws a leaf block alone, which "
+            "places no other",
         ):
             _layout("transistor", placing).draw(NoParameters(), _gf180())
 

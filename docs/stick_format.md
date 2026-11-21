@@ -840,6 +840,20 @@ route never lands on a pin above its layer, by a via down, which the expansion
 refuses at the join: so a landing gives its net metal on its route's layer and
 maybe on those below it, as the front end reads it (above).
 
+A via's pad on the pin's layer stands within the pin, across it and along it
+both: a pin narrower or shorter than the pad can't take the via. The front end
+and the expansion read no pad, so the lowering refuses it: as a conflict of its
+solve that names the pin's window and the pad, at the join's place, as on
+sky130A, where a via3's pad on m3 is 320 nm across a column and 380 nm along it,
+which a pin column at m3's least width, or a piece of one between its edge and a
+join 335 nm away, can't hold; or, where a statement requires a via's two cuts
+whose pad the pin can't hold, as geometry that it can't draw, which names the
+via but no line of the diagram. A child whose pins a parent lands on draws them
+a pad wide and long (a pin column's `width`, see [Columns](#columns)). The other
+joins that a cell can't take are refused sooner: a cell that no child gives, by
+the rows' placement, and a join's net with no pin in the row and a landing from
+below, by the expansion (see [Each variant checks](#each-variant-checks)).
+
 A pin that spans its cell from edge to edge, a rail as the rows read it, the vss
 and vdd rails along a cell's bottom and top, is continued by a wire or a strap
 on its own layer: each piece of the route left of the rail runs on from the
@@ -940,14 +954,16 @@ exclude_fill(*rows: Ref<Cells>, why: Text) -> Statement
 | `pass_through(comparator, arrays)` | Every port that the diagram doesn't pin takes its pins in those rows' cells. |
 | `exclude_fill(arrays, why = "...")` | The arrays' areas, merged over the gap between them, kept from the fill. |
 
+The block's BUILD names the blocks that its rows of cells place in `children`,
+as a Python parent's names them, and the build gives each one's cells, as its
+own layout action drew them, to the diagram's rows' step and its drawing
+([layout.md, Drawing a block from its stick diagram](layout.md#drawing-a-block-from-its-stick-diagram)).
+
 Not drawn yet: the expansion doesn't write yet the pins that a `pass_through`
 passes or the cells that an `exclude_fill` names, so it refuses each at its
-place; and the build gives a diagram no children's cells yet (`children` beside
-a diagram is refused), so a diagram with a row of cells is checked, declared,
-placed, expanded and lowered, as `Layout` draws it in a test's process, given
-the children's cells, but no build draws it
-([proposals/stick_hierarchy.md](proposals/stick_hierarchy.md), "Steps", steps 4
-and 5).
+place; and a tool that draws a diagram in its process, as a sweep does, draws a
+leaf alone ([proposals/stick_hierarchy.md](proposals/stick_hierarchy.md),
+"Steps", steps 4 and 5).
 
 #### Rails
 

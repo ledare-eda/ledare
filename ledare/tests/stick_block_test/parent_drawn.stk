@@ -1,0 +1,47 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(x1),
+                right_end(x1),
+            ],
+            rows = [
+                x1 := cells(
+                    "X1",
+                    above = [
+                        t_d := track(
+                            wire(
+                                "d",
+                                contacts(x1, "d"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                        t_s := track(
+                            wire(
+                                "s",
+                                contacts(x1, "s"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                        t_g := track(
+                            wire(
+                                "g",
+                                contacts(x1, "g"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                    ],
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        single_cuts(["d", "g", "s"]),
+    ],
+)
