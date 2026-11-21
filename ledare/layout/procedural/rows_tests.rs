@@ -84,10 +84,17 @@ fn the_rows_words_refuse_their_arguments_in_their_words() {
             "`resistors`' `turned` turns R1 twice; name each unit once",
         ),
         (
-            "resistors(\"divider\", \"R0\", turned = {\"R0\": 270})",
-            "`resistors`' `turned` turns R0 270 degrees, a quarter turn; a row of resistors' unit \
-             stands upright, its ends at its top and its bottom, so it turns only a half, 180, \
-             which stands it upside down, and a diagram doesn't lay a unit across yet",
+            "resistors(\"divider\", \"R0\", turned = {\"R0\": 45})",
+            "`resistors`' `turned` turns R0 45 degrees; a turn is counterclockwise, 90, 180 or 270",
+        ),
+        (
+            "resistors(\"divider\", \"R0\", turned = {\"R1\": 90})",
+            "resistors('R0', name='divider', turned={'R1': 90}): turns R1, which it doesn't name",
+        ),
+        (
+            "resistors(\"divider\", \"R0 | R1\", turned = {\"R0\": 90})",
+            "resistors('R0 | R1', name='divider', turned={'R0': 90}): turns R0 a quarter, but not \
+             R1, its mirror image; turn both of a pair alike",
         ),
         (
             "capacitors(\"cap\", \"C0\", contacts = 1)",
@@ -96,13 +103,17 @@ fn the_rows_words_refuse_their_arguments_in_their_words() {
         ),
         (
             "capacitors(\"cap\", \"C0\", side = \"left\")",
-            "`capacitors` takes no `side`: its keyword is `contacts`",
+            "`capacitors` takes no `side`: its keywords are `contacts` and `turned`",
         ),
-        // `turned` is refused even as None, which a diagram refuses too.
         (
-            "capacitors(\"cap\", \"C0\", contacts = \"left\", turned = None)",
-            "`capacitors` takes no `turned`: a row of capacitors chooses the side of its bottom \
-             plate's cuts by `contacts`, and a diagram doesn't turn its unit yet",
+            "capacitors(\"cap\", \"C0\", contacts = \"left\", turned = {\"C9\": 90})",
+            "capacitors('C0', name='cap', contacts='left', turned={'C9': 90}): turns C9, which it \
+             doesn't name",
+        ),
+        (
+            "capacitors(\"cap\", \"C0\", contacts = \"left\", turned = {\"C0\": 45})",
+            "capacitors('C0', name='cap', contacts='left', turned={'C0': 45}): turns C0 45 \
+             degrees; a turn is counterclockwise, 90, 180 or 270",
         ),
         // A keyword given None is as if left out, as a diagram reads it.
         (

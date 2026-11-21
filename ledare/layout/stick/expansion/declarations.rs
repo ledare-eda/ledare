@@ -13,12 +13,12 @@
 //! - A frame's rows are its bands from the top down: a `row` is a row of
 //!   transistors (`row(...)`), a `rail` a row of taps (`tap(...)`), whose
 //!   `width` is the tap's `rail_width`, a `resistors` a row of resistors
-//!   (`resistors(...)`), whose `turned`, half turns only, is its
-//!   `flipped` and whose `body` is its own tap, which is no row of its own
-//!   and states none of a tap row's options, as the front end refuses
-//!   them, and a `capacitors` a row
-//!   of one capacitor (`capacitors(...)`), with the side of its contacts
-//!   and no turning, which the front end refuses, and a `cells` a row of
+//!   (`resistors(...)`), whose `turned`'s half turns are its `flipped`
+//!   and its quarter turns its `turned`, and whose `body` is its own tap,
+//!   which is no row of its own and states none of a tap row's options, as
+//!   the front end refuses them, and a `capacitors` a row of one capacitor
+//!   (`capacitors(...)`), with the side of its contacts and its turn, and
+//!   a `cells` a row of
 //!   cells (`instances(...)`, declarations.proto's `Instances`: Stick's
 //!   word is `cells`, the crates' `CellRow` being a row of transistors or
 //!   of taps), its halves, the instances that it mirrors and each turn,
@@ -303,7 +303,8 @@ impl Expansion<'_> {
     }
 
     /// `resistors(...)`: its sides as `resistors` reads them, the units that
-    /// `turned` turns a half its `flipped`, a tuple, as `Resistors` holds it.
+    /// `turned` turns a half its `flipped`, a tuple, and those that it turns
+    /// a quarter its `turned`, as `Resistors` holds them.
     fn resistors(&mut self, id: Id, row: &stick_frontend::variant::Resistors) -> Native {
         // Its body is its own tap, which the row draws: a tap row's own
         // options on it, which the front end refuses, have nowhere to go.
@@ -322,22 +323,28 @@ impl Expansion<'_> {
             self.refused(id, &rows_declarations::resistors_call(text, &name), wrong);
             (row.pattern.left.clone(), row.pattern.right.clone())
         });
-        // Its units' half turns are its `flipped`; the front end refuses
-        // any other turn of a resistor.
-        let flipped = rows_declarations::resistors_turned(&row.turned).unwrap_or_else(|wrong| {
+        // Its units' half turns are its `flipped`, and its quarter turns
+        // its `turned`, as the front end checked them.
+        let turns = rows_declarations::resistors_turns(&row.turned).unwrap_or_else(|wrong| {
             self.fail(
                 self.variant.thing(id).range,
                 format!("`resistors`' `turned` {wrong}"),
             );
-            Vec::new()
+            rows_declarations::ResistorTurns::default()
         });
         let found = Resistors {
             left,
             right,
             name,
-            flipped: Value::Tuple(flipped.iter().map(|n| Value::from(n.as_str())).collect()),
-            flipped_names: flipped,
-            turned: Vec::new(),
+            flipped: Value::Tuple(
+                turns
+                    .flipped
+                    .iter()
+                    .map(|n| Value::from(n.as_str()))
+                    .collect(),
+            ),
+            flipped_names: turns.flipped,
+            turned: turns.turned,
             source: self.source(id),
         };
         if let Err(wrong) = rows_declarations::check_resistors(&found) {
@@ -346,8 +353,8 @@ impl Expansion<'_> {
         Native::Resistors(found)
     }
 
-    /// `capacitors(...)`: its capacitor and the side of its contacts as
-    /// `capacitors` reads them.
+    /// `capacitors(...)`: its capacitor, the side of its contacts and its
+    /// turn as `capacitors` reads them.
     fn capacitors(&mut self, id: Id, row: &stick_frontend::variant::Capacitors) -> Native {
         let name = Value::Str(self.label(id));
         let contacts = Value::from(row.contacts.as_str());
@@ -361,7 +368,7 @@ impl Expansion<'_> {
             names,
             name,
             contacts,
-            turned: Vec::new(),
+            turned: row.turned.clone(),
             source: self.source(id),
         };
         if let Err(wrong) = rows_declarations::check_capacitors(&found) {

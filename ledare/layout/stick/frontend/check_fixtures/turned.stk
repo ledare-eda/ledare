@@ -2,12 +2,13 @@ layout(
     frames = [
         frame(
             columns = [
-                left_end(listed, body1, angles, body2),
-                right_end(listed, body1, angles, body2),
+                left_end(listed, body1, across, body2, cap),
+                right_end(listed, body1, across, body2, cap),
             ],
             rows = [
                 listed := resistors("R1", body1 := rail("vss"), turned = ["R1"]),
-                angles := resistors("R2", body2 := rail("vss"), turned = {"R2": 180}),
+                across := resistors("R2", body2 := rail("vss"), turned = {"R2": 90}),
+                cap := capacitors("C1", contacts = "left", turned = {"C1": 270}),
             ],
         ),
     ],

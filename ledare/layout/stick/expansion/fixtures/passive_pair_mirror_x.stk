@@ -1,0 +1,29 @@
+"""
+    A mirrored pair of resistors laid across, R1 turned 90 and R3 270, under `mirror_x`: R1's end on
+    outp at the row's left and R3's on outn at its right are each other's images, and their ends on
+    mid face each other at the axis.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                outp_col := column("outp", to = "top", pin = "top"),
+                left_end(pair, body),
+                right_end(pair, body),
+                outn_col := column("outn", to = "top", pin = "top"),
+            ],
+            rows = [
+                pair := resistors("R1 | R3", body := rail("vss"), turned = {"R1": 90, "R3": 270}),
+            ],
+            straps = [
+                strap("outp", outp_col, contacts(pair, "outp"), layer = "m2"),
+                strap("mid", contacts(pair, "mid")),
+                strap("outn", contacts(pair, "outn"), outn_col, layer = "m2"),
+            ],
+            symmetry = [
+                mirror_x(nets = schematic()),
+            ],
+        ),
+    ],
+)

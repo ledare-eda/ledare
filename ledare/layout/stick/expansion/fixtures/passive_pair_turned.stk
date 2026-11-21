@@ -1,0 +1,26 @@
+"""
+    A mirrored pair of resistors laid across, each turned 90: R1's end on mid at its right, R2's at
+    its left, facing each other at the axis, which a strap joins.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                outp_col := column("outp", to = "top", pin = "top"),
+                left_end(chain, body),
+                right_end(chain, body),
+                vss_col := column("vss", to = "bottom", pin = "bottom"),
+            ],
+            rows = [
+                chain := resistors("R1 | R2", body := rail("vss"), turned = {"R1": 90, "R2": 90}),
+            ],
+            straps = [
+                strap("outp", outp_col, contacts(chain, "outp"), layer = "m2"),
+                strap("mid", contacts(chain, "mid")),
+                strap("vss", contacts(chain, "vss"), vss_col, layer = "m2"),
+                strap("vss", body, vss_col, layer = "m2"),
+            ],
+        ),
+    ],
+)

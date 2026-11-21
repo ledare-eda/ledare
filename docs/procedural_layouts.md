@@ -107,16 +107,22 @@ comes first, as Starlark can't see the name of the variable that holds it:
 | `row` | the row's name, its pattern | `sd`, `dummies = 0`, `butted = False` |
 | `rail` | the row's name, its net | `contact_rows = 1`, `width = None`, `ring = None` |
 | `resistors` | the row's name, its pattern | `turned = []` |
-| `capacitors` | the row's name, its pattern | `contacts` |
+| `capacitors` | the row's name, its pattern | `contacts`, `turned = []` |
 | `least_gap`, `exact_gap` | two neighbouring rows' names, nm or None |  |
 | `place_rows` | a list of the rows, from the top down | `gaps = []` |
 
 A pattern is the rows' own, `"M1 | M2"`, `|` the axis, as Python's and a
 diagram's; a row's name is a name as Python reads one. `turned` is a diagram's:
 a dict of each unit to its counterclockwise turn, `{"R0": 180}`, or a list of
-units each turned a half, and a row of resistors takes half turns only
-([stick_format.md, Passive rows](stick_format.md#passive-rows)). **The rows are
-placed once:** `place_rows` places them by the rows' own placement, with the
+units each turned a half. A resistor turned a half stands upside down, and one
+turned a quarter, 90 or 270, lies across, its ends at its left and its right; a
+mirrored row's pair is turned a quarter both or neither. A capacitor turns 90,
+180 or 270, the side of its cuts that `contacts` states turning with it
+([stick_format.md, Passive rows](stick_format.md#passive-rows)):
+`resistors("loads", "R1 | R2", turned = {"R1": 90, "R2": 270})`,
+`capacitors("cap", "C1", contacts = "left", turned = {"C1": 90})`, as
+`ledare/tests/turned_passives_test`'s `turned_rc_script` draws them. **The rows
+are placed once:** `place_rows` places them by the rows' own placement, with the
 inputs that the schematic's intents and the statements before it give, checks
 their pairs against the schematic's, and gives the placed rows, whose `pins` are
 every pin of them by name, a contact's (`pair.outn.sd.2`), a tap row's rail

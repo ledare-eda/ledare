@@ -1034,6 +1034,40 @@ impl<'a> Builder<'a> {
     /// each its own, which is one of [`declarations::TURNS`]. That they are
     /// the row's own, and the turns that its kind takes, the rows' crate
     /// checks where the row is read.
+    /// A row of resistors' turns, `turned`, of its `pattern`, as the rows'
+    /// crate checks them, refused at `range`, its `turned`: each name the
+    /// row's, once, and a mirrored row's pairs both turned a quarter or
+    /// neither, as each lies as its image does.
+    fn resistor_turns(&mut self, pattern: &Pattern, turned: &Turned, range: Span) {
+        let turns = match declarations::resistors_turns(turned) {
+            Ok(turns) => turns,
+            Err(wrong) => {
+                self.fail(range, format!("`resistors`' `turned` {wrong}"));
+                return;
+            }
+        };
+        let names: Vec<String> = pattern.devices().cloned().collect();
+        if let Err(wrong) = declarations::resistors_flipped(&names, &turns.flipped) {
+            self.fail(
+                range,
+                format!("a row of resistors' pattern {:?}: {wrong}", pattern.text),
+            );
+            return;
+        }
+        let row = declarations::Resistors {
+            left: pattern.left.clone(),
+            right: pattern.right.clone(),
+            name: Value::None,
+            flipped: Value::None,
+            flipped_names: turns.flipped,
+            turned: turns.turned,
+            source: None,
+        };
+        if let Err(wrong) = declarations::check_turned_resistors(&row) {
+            self.fail(range, format!("`resistors`' `turned` {wrong}"));
+        }
+    }
+
     fn turns(&mut self, turned: &Option<doc::Turned>, word: &str) -> Vec<(String, i64, Span)> {
         let mut found: Vec<(String, i64, Span)> = Vec::new();
         match turned {
@@ -1329,30 +1363,18 @@ impl<'a> Builder<'a> {
                     let id = self.defined(row.range);
                     let r = &row.thing;
                     let pattern = self.pattern(&r.pattern, DeviceKind::Resistor);
-                    // A row of resistors turns its units a half each:
-                    // the rows' crate says why it takes no quarter turn.
-                    let mut turned: Turned = Vec::new();
-                    for (name, angle, range) in self.turns(&r.turned, "resistors") {
-                        let turn = [(name, angle)];
-                        match declarations::resistors_turned(&turn) {
-                            Ok(_) => turned.extend(turn),
-                            Err(wrong) => {
-                                self.fail(range, format!("`resistors`' `turned` {wrong}"))
-                            }
-                        }
-                    }
-                    let flipped: Vec<String> = turned.iter().map(|(n, _)| n.clone()).collect();
-                    if let (Some(written), Err(wrong)) = (
-                        &r.turned,
-                        declarations::resistors_flipped(
-                            &pattern.devices().cloned().collect::<Vec<_>>(),
-                            &flipped,
-                        ),
-                    ) {
-                        self.fail(
-                            written.range(),
-                            format!("a row of resistors' pattern {:?}: {wrong}", pattern.text),
-                        );
+                    // A row of resistors turns its units a half, which
+                    // stands one upside down, its `flipped`, or a quarter,
+                    // which lays one across, each angle checked at its place
+                    // (`turns`); the rows' crate checks the row's turns
+                    // whole, at its `turned`.
+                    let turned: Turned = self
+                        .turns(&r.turned, "resistors")
+                        .into_iter()
+                        .map(|(name, angle, _)| (name, angle))
+                        .collect();
+                    if let Some(written) = &r.turned {
+                        self.resistor_turns(&pattern, &turned, written.range());
                     }
                     self.body_options(&r.body.thing);
                     self.body_net(&pattern, &r.body.thing.net);
@@ -1388,7 +1410,34 @@ impl<'a> Builder<'a> {
                         Some("right") => Edge::Right,
                         _ => Edge::Left,
                     };
-                    self.define(id, Def::Capacitors(Capacitors { pattern, contacts }));
+                    // Its capacitor's turn, each angle checked at its place
+                    // (`turns`); the rows' crate checks that it turns its
+                    // own capacitor, once, at its `turned`.
+                    let turned: Turned = self
+                        .turns(&row.thing.turned, "capacitors")
+                        .into_iter()
+                        .map(|(name, angle, _)| (name, angle))
+                        .collect();
+                    if let Some(written) = &row.thing.turned {
+                        let row = declarations::Capacitors {
+                            names: pattern.left.clone(),
+                            name: Value::None,
+                            contacts: Value::from(contacts.as_str()),
+                            turned: turned.clone(),
+                            source: None,
+                        };
+                        if let Err(wrong) = declarations::check_turned_capacitors(&row) {
+                            self.fail(written.range(), format!("`capacitors`' `turned` {wrong}"));
+                        }
+                    }
+                    self.define(
+                        id,
+                        Def::Capacitors(Capacitors {
+                            pattern,
+                            contacts,
+                            turned,
+                        }),
+                    );
                     rows.push(id);
                 }
                 doc::RowsEntry::Cells(row) => {

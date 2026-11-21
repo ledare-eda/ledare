@@ -1,0 +1,16 @@
+"""A row of resistors that lays across a resistor of another row."""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(first, body1, second, body2),
+                right_end(first, body1, second, body2),
+            ],
+            rows = [
+                first := resistors("R1", body1 := rail("vss"), turned = {"R2": 90}),
+                second := resistors("R2", body2 := rail("vss")),
+            ],
+        ),
+    ],
+)

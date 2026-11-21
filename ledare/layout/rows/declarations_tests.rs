@@ -287,25 +287,33 @@ fn resistors_and_capacitors() {
         pairs.iter().map(|(n, a)| (n.to_string(), *a)).collect()
     };
     assert_eq!(
-        resistors_turned(&turns(&[("R2", 180), ("R1", 180)])),
-        Ok(strs(&["R2", "R1"]))
+        resistors_turns(&turns(&[("R2", 180), ("R1", 180)])),
+        Ok(ResistorTurns {
+            flipped: strs(&["R2", "R1"]),
+            turned: Vec::new()
+        })
     );
+    // Half turns are its `flipped`, quarter turns its `turned`, each in
+    // the order written.
     assert_eq!(
-        resistors_turned(&turns(&[("R2", 180), ("R1", 180), ("R2", 180)]))
-            .unwrap_err()
-            .0,
-        "turns R2 twice; name each unit once"
+        resistors_turns(&turns(&[("R3", 270), ("R1", 180), ("R2", 90)])),
+        Ok(ResistorTurns {
+            flipped: strs(&["R1"]),
+            turned: turns(&[("R3", 270), ("R2", 90)])
+        })
     );
+    for twice in [
+        turns(&[("R2", 180), ("R1", 180), ("R2", 180)]),
+        turns(&[("R2", 90), ("R2", 180)]),
+        turns(&[("R2", 90), ("R2", 270)]),
+    ] {
+        assert_eq!(
+            resistors_turns(&twice).unwrap_err().0,
+            "turns R2 twice; name each unit once"
+        );
+    }
     assert_eq!(
-        resistors_turned(&turns(&[("R1", 180), ("R2", 90)]))
-            .unwrap_err()
-            .0,
-        "turns R2 90 degrees, a quarter turn; a row of resistors' unit stands upright, its ends \
-         at its top and its bottom, so it turns only a half, 180, which stands it upside down, \
-         and a diagram doesn't lay a unit across yet"
-    );
-    assert_eq!(
-        resistors_turned(&turns(&[("R1", 45)])).unwrap_err().0,
+        resistors_turns(&turns(&[("R1", 45)])).unwrap_err().0,
         "turns R1 45 degrees; a turn is counterclockwise, 90, 180 or 270"
     );
     assert_eq!(check_turn("X1", 270), Ok(()));

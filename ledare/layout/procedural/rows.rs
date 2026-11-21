@@ -423,8 +423,9 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
     }
 
     /// A row of resistors named `name`, of the units of `pattern`, left to
-    /// right, `|` its axis where it is mirrored, those of `turned` turned a
-    /// half, counterclockwise, as Stick's `turned` says.
+    /// right, `|` its axis where it is mirrored, those of `turned` turned
+    /// counterclockwise, as Stick's `turned` says: a half, 180, stands a
+    /// unit upside down, and a quarter, 90 or 270, lays it across.
     fn resistors<'v>(
         #[starlark(require = pos)] name: Value<'v>,
         #[starlark(require = pos)] pattern: Value<'v>,
@@ -446,9 +447,9 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
             None => Vec::new(),
             Some(value) => turns(&call, value)?,
         };
-        // Its units' half turns are its `flipped`; the rows' crate says
-        // why it takes no other turn, as a diagram's `resistors` does.
-        let flipped = declared::resistors_turned(&turned)
+        // Its units' half turns are its `flipped`, and its quarter turns
+        // its `turned`, as a diagram's `resistors` reads them.
+        let turns = declared::resistors_turns(&turned)
             .map_err(|wrong| call.fail(format!("`resistors`' `turned` {wrong}")))?;
         let named = Given::Str(name.clone());
         let (left, right) = declared::resistors(text, None)
@@ -457,9 +458,15 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
             left,
             right,
             name: named,
-            flipped: Given::Tuple(flipped.iter().map(|n| Given::from(n.as_str())).collect()),
-            flipped_names: flipped,
-            turned: Vec::new(),
+            flipped: Given::Tuple(
+                turns
+                    .flipped
+                    .iter()
+                    .map(|n| Given::from(n.as_str()))
+                    .collect(),
+            ),
+            flipped_names: turns.flipped,
+            turned: turns.turned,
             source: Some(source(&call)),
         };
         declared::check_resistors(&found)
@@ -475,7 +482,9 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
     }
 
     /// A row of one capacitor named `name`, the capacitor of `pattern`, its
-    /// bottom plate's cuts `contacts` of its top plates, "left" or "right".
+    /// bottom plate's cuts `contacts` of its top plates, "left" or "right",
+    /// as drawn, and `turned` its turn, counterclockwise, 90, 180 or 270,
+    /// the side of its cuts turning with it, as Stick's `turned` says.
     fn capacitors<'v>(
         #[starlark(require = pos)] name: Value<'v>,
         #[starlark(require = pos)] pattern: Value<'v>,
@@ -485,17 +494,15 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
         let call = Call::new(eval);
         row_before_placement(&call, "capacitors")?;
         let keywords = Keywords::new(kwargs);
-        // `turned` is refused whatever it holds, None too, as a diagram's
-        // `capacitors` refuses it, and why; any other keyword but
-        // `contacts` is refused as `known_keywords` words it.
-        if keywords.get("turned").is_some() {
-            return Err(call.fail(declared::CAPACITORS_TURNED));
-        }
-        if let Some(unknown) = keywords.unknown(&["contacts"]) {
+        if let Some(unknown) = keywords.unknown(&["contacts", "turned"]) {
             return Err(call.fail(format!(
-                "`capacitors` takes no `{unknown}`: its keyword is `contacts`"
+                "`capacitors` takes no `{unknown}`: its keywords are `contacts` and `turned`"
             )));
         }
+        let turned = match keywords.given("turned") {
+            None => Vec::new(),
+            Some(value) => turns(&call, value)?,
+        };
         let name = new_row_name(&call, name)?;
         let text = str_of(
             &call,
@@ -525,7 +532,7 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
             names,
             name: named,
             contacts,
-            turned: Vec::new(),
+            turned,
             source: Some(source(&call)),
         };
         declared::check_capacitors(&found)

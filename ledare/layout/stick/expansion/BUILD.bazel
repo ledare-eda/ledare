@@ -378,16 +378,22 @@ rust_test(
         "--descriptors=$(rlocationpath :expansion_test_descriptors)",
         "--parameters=$(rlocationpath fixtures/contacts.binpb)",
         "--ota_circuit=$(rlocationpath fixtures/ota_circuit.binpb)",
+        "--rc_circuit=$(rlocationpath //ledare/layout/stick/frontend:check_fixtures/rc_circuit.binpb)",
+        "--empty_images=$(rlocationpath //ledare/layout/stick/frontend:check_fixtures/empty_net_images.binpb)",
     ] + _BLOCK_ARGS,
     data = [
         "fixtures/contacts.binpb",
         "fixtures/ota_circuit.binpb",
         ":expansion_test_descriptors",
         ":stick_declarations",
+        "//ledare/layout/stick/frontend:check_fixtures/empty_net_images.binpb",
+        "//ledare/layout/stick/frontend:check_fixtures/rc_circuit.binpb",
     ] + _BLOCK,
     use_libtest_harness = False,
     deps = [
+        "//ledare/layout/rows:placement_rust_proto",
         "//ledare/layout/stick/frontend:stick_frontend",
+        "@crates//:buffa",
         "@rules_rust//rust/runfiles",
     ],
 )

@@ -321,8 +321,9 @@ pub struct Resistors {
     pub pattern: Pattern,
     /// The rail of its own tap, below it.
     pub body: Id,
-    /// The units that it turns, each a half turn, as a row of resistors
-    /// takes no other.
+    /// The units that it turns, each in the order written: a half turn,
+    /// 180, stands a unit upside down, and a quarter turn, 90 or 270, lays
+    /// it across.
     pub turned: Turned,
 }
 
@@ -337,8 +338,11 @@ pub struct Capacitors {
     /// Its pattern.
     pub pattern: Pattern,
     /// The side of its top plates on which its bottom plate's cuts stand,
-    /// `Edge::Left` or `Edge::Right`.
+    /// `Edge::Left` or `Edge::Right`, as drawn before it is turned.
     pub contacts: Edge,
+    /// Its capacitor's turn, once at most, 90, 180 or 270, the side of its
+    /// cuts turning with it.
+    pub turned: Turned,
 }
 
 /// `cells(...)`: a row of cells, the schematic's instances, each placed as

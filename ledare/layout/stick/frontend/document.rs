@@ -282,8 +282,11 @@ impl Turned {
 pub struct Capacitors {
     /// The row's pattern.
     pub pattern: Formula<types::Pattern>,
-    /// The side of its top plates on which its bottom plate's cuts stand.
+    /// The side of its top plates on which its bottom plate's cuts stand,
+    /// as drawn before it is turned.
     pub contacts: Formula<types::HEdge>,
+    /// Its capacitor's turn.
+    pub turned: Option<Turned>,
     /// Its `why` and `when`.
     pub entry: Entry,
     /// The call.

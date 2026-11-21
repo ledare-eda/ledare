@@ -1,0 +1,28 @@
+"""
+    passive_mirror.stk's two rows of a resistor, each laid across, under `mirror_y`: R1 turned 90
+    above, its end on mid at its right, and R2 turned 270 below, its end on mid at its right too,
+    each other's images.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, upper_body, lower, lower_body),
+                right_end(upper, upper_body, lower, lower_body),
+                mid_col := column("mid"),
+            ],
+            rows = [
+                upper := resistors("R1", upper_body := rail("vss"), turned = {"R1": 90}),
+                lower := resistors("R2", lower_body := rail("vss"), turned = {"R2": 270}),
+            ],
+            straps = [
+                strap("mid", contacts(upper, "mid"), mid_col, layer = "m2"),
+                strap("mid", contacts(lower, "mid"), mid_col, layer = "m2"),
+            ],
+            symmetry = [
+                mirror_y(within = [upper, lower]),
+            ],
+        ),
+    ],
+)

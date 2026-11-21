@@ -1738,42 +1738,42 @@ stands at the top (passives_test.py's rotation test). A quarter turn stands the
 cuts above or below and the marker on a vertical edge, and swaps the width and
 the length that Magic reads, which the cell records and LVS and the extraction
 answer (layout_library.md, "A cell records each MIM capacitor and resistor that
-it turns a quarter, ..."); `turned_rc` (ledare/tests/turned_passives_test) holds
-a row turned 90 through DRC, LVS and post-layout simulation on both PDKs.
-Stick's `capacitors` and a procedural layout's still refuse `turned` where it is
-written, in the rows' crate's words (`CAPACITORS_TURNED`), until their front
-ends read it (proposals/stick_hierarchy.md). The middle of its top plates' span
-stands at x = 0, on the grid, as a row of resistors centres its strips: the top
-plates are where its capacitance is, and the bottom plate reaches past them on
-its contacts' side. Its terminals are the rows' contacts of the terminal kind,
-`{row}.{device}.{a or b}`, their windows its metal above the bottom plate as
-drawn (`m4` on SKY130, `m5` on GF180MCU), a over the top plates and b over the
-cuts; it has no rail. It stacks as a row of resistors does ("A row of resistors
-is centred on the axis, ..."), its drawing's clearance the space that the
-capacitor rules ask between its bottom plate and other metal (`space_nm`:
-MIMTM.1, capm.11), which every other row's shapes keep from its box, as
-`Devices.clearance` asks of other devices: more than the rows' diffusion, poly
-and `m1` need, but the descriptors give no rules between the capacitor's layers
-and theirs, which the clearance stands for; `capacitor_cases.py`'s fixtures pass
-DRC and LVS so. `NativeRows.plates` gives each capacitor's top plates, which
-`finish` counts. *Rejected:* `capacitor(...)`, proposals/done/composition.md's
-sketch, which `layout.py` exported as the rows engine's passive
-(`passive_stack`) until step 9 deleted it, where `capacitors`, the devices that
-the row draws, reads as `resistors` does; several capacitors in a row (no
-drawing of capacitors side by side is a matched one: `Layout.capacitor` draws
-one, and arrays place their units one by one, layout_library.md, "Capacitor
-arrays place their units one at a time"); a default side, as `Layout.capacitor`
-has; centring its box (its capacitance would stand off the axis by half the
-cuts' reach); `flipped` (a half turn drawn as a flip would say one thing and
-draw another); `contacts` stating the side as turned (a row's `sd` states its
-side as drawn too, and a turn would then change what `contacts` means); and
-Stick's `turned` read and dropped before the placement, as its expansion dropped
-it (a written option whose effect disappears is worse than a refusal); growing
-terminal b's metal to hold any via's pad, as a row of resistors' heads are (it
-would reach towards the top plate's, which the cuts' space keeps apart, and a
-via lands on a capacitor's terminal from above only, "A passive row's labels are
-its devices' terminals, ..."; so no via lands on terminal b, which `expand`
-refuses, and a picture runs from it on its metal).
+it turns a quarter, ..."). Stick's `capacitors` and a procedural layout's take
+`turned` as Python's does, which each front end checks with the rows' crate
+(`check_turned_capacitors`): `turned_rc` (ledare/tests/turned_passives_test),
+drawn by Python, `turned_rc_drawn` by a diagram and `turned_rc_script` by a
+script, each hold a row turned 90 through DRC, LVS and post-layout simulation on
+both PDKs. The middle of its top plates' span stands at x = 0, on the grid, as a
+row of resistors centres its strips: the top plates are where its capacitance
+is, and the bottom plate reaches past them on its contacts' side. Its terminals
+are the rows' contacts of the terminal kind, `{row}.{device}.{a or b}`, their
+windows its metal above the bottom plate as drawn (`m4` on SKY130, `m5` on
+GF180MCU), a over the top plates and b over the cuts; it has no rail. It stacks
+as a row of resistors does ("A row of resistors is centred on the axis, ..."),
+its drawing's clearance the space that the capacitor rules ask between its
+bottom plate and other metal (`space_nm`: MIMTM.1, capm.11), which every other
+row's shapes keep from its box, as `Devices.clearance` asks of other devices:
+more than the rows' diffusion, poly and `m1` need, but the descriptors give no
+rules between the capacitor's layers and theirs, which the clearance stands for;
+`capacitor_cases.py`'s fixtures pass DRC and LVS so. `NativeRows.plates` gives
+each capacitor's top plates, which `finish` counts. *Rejected:*
+`capacitor(...)`, proposals/done/composition.md's sketch, which `layout.py`
+exported as the rows engine's passive (`passive_stack`) until step 9 deleted it,
+where `capacitors`, the devices that the row draws, reads as `resistors` does;
+several capacitors in a row (no drawing of capacitors side by side is a matched
+one: `Layout.capacitor` draws one, and arrays place their units one by one,
+layout_library.md, "Capacitor arrays place their units one at a time"); a
+default side, as `Layout.capacitor` has; centring its box (its capacitance would
+stand off the axis by half the cuts' reach); `flipped` (a half turn drawn as a
+flip would say one thing and draw another); `contacts` stating the side as
+turned (a row's `sd` states its side as drawn too, and a turn would then change
+what `contacts` means); and Stick's `turned` read and dropped before the
+placement, as its expansion dropped it (a written option whose effect disappears
+is worse than a refusal); growing terminal b's metal to hold any via's pad, as a
+row of resistors' heads are (it would reach towards the top plate's, which the
+cuts' space keeps apart, and a via lands on a capacitor's terminal from above
+only, "A passive row's labels are its devices' terminals, ..."; so no via lands
+on terminal b, which `expand` refuses, and a picture runs from it on its metal).
 
 **A row of a capacitor's bound keeps other metal of its bottom plate's layer the
 plate's space, and the proof keeps unrelated metal that far from the plate.**
@@ -6622,10 +6622,10 @@ two keywords, which a signature can't say); `row` for passive rows, with
 constrain each other); labels as values (a thing could stand in two places).
 
 **`turned` turns a row's units counterclockwise, by a dict of each name's angle,
-90, 180 or 270, or a list whose names each turn a half; a diagram's row of
-resistors takes half turns only, and its row of capacitors no `turned`, which
-the rows' own declarations take.** It is one word with one meaning for every row
-kind, so that a row of cells
+90, 180 or 270, or a list whose names each turn a half, in a diagram, a script
+and Python alike: a row of resistors' half turns stand a unit upside down and
+its quarter turns lay it across, and a row of a capacitor turns its capacitor.**
+It is one word with one meaning for every row kind, so that a row of cells
 ([proposals/stick_hierarchy.md](../proposals/stick_hierarchy.md)) takes the word
 and the evaluated type of a row of resistors (`variant::Turned`, each name and
 its angle, in the order written, each once). A list stays valid, `["R1"]`
@@ -6633,26 +6633,33 @@ meaning `{"R1": 180}`, so that every diagram keeps its meaning, and the
 formatter keeps a list a list. A dict's keys are string literals, each once, as
 `nets`' are, and its values formulas; a list names each unit once too, and a
 name written twice is refused, never merged, so that what is declared is what is
-written. A diagram's row of resistors refuses a quarter turn, saying why: its
-unit stands upright, its ends at its top and its bottom, and a diagram doesn't
-lay a unit across yet. The rows' own declarations do: Python's
-`resistors(..., turned={"R1": 90, "R2": 270})` lays each named unit across, its
+written. A row of resistors' quarter turn,
+`resistors("R1 | R2", body, turned = {"R1": 90, "R2": 270})` in a diagram, its
+script's `resistors("loads", "R1 | R2", turned = ...)` and Python's
+`resistors(..., turned={"R1": 90, "R2": 270})`, lays each named unit across, its
 box, its ends at its left and its right (turned 90, terminal a at its left), and
 so the row's height and its clearance, `passives.resistors` drawing each unit in
 its own frame and turning it; a unit is turned or flipped, not both; a mirrored
 row's pair is both turned a quarter or neither, and the nets' check of a pair
-compares a turned pair's left end with its image's right end (rows/inputs.rs).
-Python's `capacitors(..., turned={"CC": 90})` turns its capacitor ("A row of a
-capacitor is drawn as `Layout.capacitor` draws one, ..."). Stick's and a
-procedural script's front ends read neither yet (proposals/stick_hierarchy.md).
-A diagram's half turns are its declaration's `flipped`, unchanged: a resistor's
-half turn is the same geometry as its flip top to bottom only because its strip
-is symmetric left to right, and for a cell, whose shapes needn't be, the two
-differ, which is why the word names the turn. A diagram's row of capacitors
-refuses `turned` in any form ("A row of a capacitor is drawn as
-`Layout.capacitor` draws one, ..."). The angles and the resistors' refusal are
-the rows' crate's (`check_turn`, `resistors_turned`), which a procedural
-script's `resistors` calls too, so that both formats read the word alike.
+compares a turned pair's left end with its image's right end (rows/inputs.rs). A
+row of a capacitor's `turned`,
+`capacitors("CC", contacts = "left", turned = {"CC": 90})`, turns its capacitor
+("A row of a capacitor is drawn as `Layout.capacitor` draws one, ..."). A
+diagram's and a script's turns reach the rows' declaration as Python's do, the
+expansion writing a row of resistors' half turns as its `flipped` and its
+quarter turns as its `turned`, and a strap or a wire lands on a turned unit's
+terminal where the placed row has it, at an end of a unit that lies across. Each
+front end checks the angles at their places and the row's turns whole at its
+`turned`, in the rows' crate's words (`resistors_turns`,
+`check_turned_resistors`, `check_turned_capacitors`): a name that isn't the
+row's, and a mirrored row's pair turned a quarter unalike. A capacitor's units
+that a row turns all turn alike, so a diagram can't turn a capacitor's units
+unalike, which `finish` refuses of one that isn't square drawn otherwise. A half
+turn is its declaration's `flipped`, unchanged: a resistor's half turn is the
+same geometry as its flip top to bottom only because its strip is symmetric left
+to right, and for a cell, whose shapes needn't be, the two differ, which is why
+the word names the turn. The angles are the rows' crate's (`check_turn`), which
+a procedural script's words call too, so that both formats read the word alike.
 *Rejected:* a second keyword for quarter turns, or `rotated` beside `turned`
 (two words for one transform, which a reader would have to combine); a list that
 means a flip, top to bottom (it is a turn only for a unit symmetric left to
@@ -6660,7 +6667,10 @@ right); refusing a list (every diagram would change for no new meaning);
 clockwise angles (GDS's rotations are counterclockwise); a map sorted by name
 (the declaration's `flipped` keeps the order written, so that no golden moves);
 merging a name written twice in a list into one (it would change what a list
-declared before, which named it in `flipped` twice, and hide a slip).
+declared before, which named it in `flipped` twice, and hide a slip); refusing a
+diagram's quarter turns of resistors and a capacitor's `turned` once the rows
+draw them (a diagram would say less than the Python it replaces, and a block
+ported to a diagram would lose a drawing it had).
 
 **A row of cells is a word of its own,
 `cells(pattern, mirrored = [...], turned = {...}, above = [...], below = [...])`,
@@ -6673,43 +6683,42 @@ drew, ..."), whose name is the crates', as their `CellRow` is a row of
 transistors or of taps; only Stick's word is `cells`
 (proposals/stick_hierarchy.md, "The words"). It shares `turned` with a row of
 resistors, in its forms and its evaluated type ("`turned` turns a row's units
-counterclockwise, ..."), and takes quarter turns too, where a row of resistors
-takes half turns only and a row of capacitors refuses the word; `mirrored` lists
-the instances mirrored before they are turned, each the row's own and once, as
-the rows' crate checks (`instances_mirrored`, `instances_turned`).
-`contacts(row, net)`, `contact_set`, the halves and their parts take a row of
-cells as a row of transistors: a pin is named by the net that the parent joins
-it to, whatever its port, as a diagram names every other contact, so that
-`contacts(stages, "mid")` is one stage's output and the next's input; `left` and
-`right` take a row of transistors or of cells, and no passive row, as before. A
-row of cells has no gate straps, and a rail joins none, as a rail's joins are a
-row of transistors' contacts on m1, where no cell's pins need be. Unlike a
-passive row, it has tracks of its own, which lie over it as a row of
-transistors' do, as the buffer's lie over its stages, and a track in `rows`
-names it as it names a row of transistors. The front end reads the schematic's
-instances and their connections, which `Facts` holds, and not the children's
-cells: a join on a net that no pin of the net can reach is refused where the
-cells are, by the rows' placement or the expansion, at the diagram's place (the
-user's choice for Phase 1, deferring the proposal's front end that knows each
-cell's pins). So a landing on a cell's pin gives its net metal on the route's
-own layer for certain and maybe on each layer below it, as the expansion lands a
-route on a pin by a via up from the pin, never down: a `width`'s checks, that a
-net and a partner have metal from m2 up, are settled by the route's layers, as
-before, and a `spacing` whose lists share a layer only maybe isn't refused, the
-pin's layer deciding whether they share one, which the lowering, counting each
-via stack's metal, refuses where the drawn metal shares none. An expansion that
-lands a route on a pin above it must check widths on the placed pins' layers,
-which no stage after the front end checks today. *Rejected:* `row` for a row of
-cells (the schematic would decide which keywords it takes, "Each thing is
-defined in one place ..."); a pin named by its instance and port, `"X1.y"` (a
-diagram joins nets, and the parent's net is what two pins of one share); the
-children's pins in the front end now (the cells as inputs to the front end's
-three programs and the editor's targets, for refusals that the placement and the
-expansion make anyway); a row of cells without tracks of its own, as a passive
-row (the buffer's tracks lie over its cells, where their pins are); `gate` on
-its pins (a cell has none of a transistor's gate straps); a cell's pin read as
-on m1, as a row's contact is (a `spacing` would be held or refused on layers
-that its net may not have).
+counterclockwise, ..."), and takes quarter turns, as a row of resistors and a
+row of a capacitor do; `mirrored` lists the instances mirrored before they are
+turned, each the row's own and once, as the rows' crate checks
+(`instances_mirrored`, `instances_turned`). `contacts(row, net)`, `contact_set`,
+the halves and their parts take a row of cells as a row of transistors: a pin is
+named by the net that the parent joins it to, whatever its port, as a diagram
+names every other contact, so that `contacts(stages, "mid")` is one stage's
+output and the next's input; `left` and `right` take a row of transistors or of
+cells, and no passive row, as before. A row of cells has no gate straps, and a
+rail joins none, as a rail's joins are a row of transistors' contacts on m1,
+where no cell's pins need be. Unlike a passive row, it has tracks of its own,
+which lie over it as a row of transistors' do, as the buffer's lie over its
+stages, and a track in `rows` names it as it names a row of transistors. The
+front end reads the schematic's instances and their connections, which `Facts`
+holds, and not the children's cells: a join on a net that no pin of the net can
+reach is refused where the cells are, by the rows' placement or the expansion,
+at the diagram's place (the user's choice for Phase 1, deferring the proposal's
+front end that knows each cell's pins). So a landing on a cell's pin gives its
+net metal on the route's own layer for certain and maybe on each layer below it,
+as the expansion lands a route on a pin by a via up from the pin, never down: a
+`width`'s checks, that a net and a partner have metal from m2 up, are settled by
+the route's layers, as before, and a `spacing` whose lists share a layer only
+maybe isn't refused, the pin's layer deciding whether they share one, which the
+lowering, counting each via stack's metal, refuses where the drawn metal shares
+none. An expansion that lands a route on a pin above it must check widths on the
+placed pins' layers, which no stage after the front end checks today.
+*Rejected:* `row` for a row of cells (the schematic would decide which keywords
+it takes, "Each thing is defined in one place ..."); a pin named by its instance
+and port, `"X1.y"` (a diagram joins nets, and the parent's net is what two pins
+of one share); the children's pins in the front end now (the cells as inputs to
+the front end's three programs and the editor's targets, for refusals that the
+placement and the expansion make anyway); a row of cells without tracks of its
+own, as a passive row (the buffer's tracks lie over its cells, where their pins
+are); `gate` on its pins (a cell has none of a transistor's gate straps); a
+cell's pin read as on m1, as a row's contact is (a `spacing` would be held or
+refused on layers that its net may not have).
 
 **A row of cells has three statements of its own: `meet(a, b)` joins two whole
 sets of pins of one net by touching, `a`'s row right above `b`'s and the two

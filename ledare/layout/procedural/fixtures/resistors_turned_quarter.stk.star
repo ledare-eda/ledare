@@ -1,3 +1,3 @@
-"""A row of resistors that turns a unit a quarter, which it can't."""
+"""A mirrored row of resistors that lays one of a pair across and not its mirror image."""
 
-resistors("divider", "R0 R1", turned = {"R0": 180, "R1": 90})
+resistors("divider", "R0 | R1", turned = {"R0": 90})

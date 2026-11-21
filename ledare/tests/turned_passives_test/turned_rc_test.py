@@ -1,8 +1,15 @@
 """What the checks make of `turned_rc`'s passives, which its rows turn, on
-its outputs as its actions wrote them, on both PDKs.
+its outputs as its actions wrote them, drawn by its Python layout, its stick
+diagram (`turned_rc_drawn`) and its procedural layout (`turned_rc_script`),
+the capacitor turned 90, and by the diagram and the script again with the
+capacitor turned 270 (`turned_rc_drawn_270`, `turned_rc_script_270`), on
+both PDKs.
 
-Its cell records the devices that it turns a quarter: C1 and R1 turned 90,
-R2 270 (`Geometry.turned`). Magic reads a MIM capacitor's width along x, so
+Its cell records the devices that it turns a quarter: C1, 90 or 270, R1
+turned 90 and R2 270 (`Geometry.turned`). The capacitor's bottom plate's
+cuts, terminal b, on the left of its top plates as drawn, stand below them
+turned 90 and above them turned 270, on the metal of its terminals, above
+its bottom plate, as each path's row declaration states its turn. Magic reads a MIM capacitor's width along x, so
 it reads C1, 5 um wide and 8 um long, as 8 by 5: the netlist that LVS
 compares the layout with states C1 so, and LVS matches, properties too,
 Ledare's own comparison of the MIM capacitors' sizes included
@@ -11,7 +18,7 @@ doesn't compare. The extraction that post-layout simulation reads gives C1
 back its own 5 by 8 (layout/turned.py). The resistors, which Magic reads
 along their strips whatever their turn, are the schematic's in both.
 
-    turned_rc_test <pdk>|<cells>|<lvs reference>|<lvs report>|<extracted> ...
+    turned_rc_test <block>|<pdk>|<cells>|<lvs reference>|<lvs report>|<extracted> ...
 """
 
 from __future__ import annotations
@@ -35,6 +42,17 @@ _CELLS = {
     "gf180mcuD": ("cap_mim_2f0fF", "cap_mim_2f0_m4m5_noshield"),
     "sky130A": ("sky130_fd_pr__cap_mim_m3_1", "sky130_fd_pr__cap_mim_m3_1"),
 }
+# The capacitor's top plate's layer, and the metal of its terminals.
+_PLATE = "capm"
+_TERMINALS = {"gf180mcuD": "m5", "sky130A": "m4"}
+# Each block's capacitor's turn.
+_TURNS = {
+    "turned_rc": 90,
+    "turned_rc_drawn": 90,
+    "turned_rc_drawn_270": 270,
+    "turned_rc_script": 90,
+    "turned_rc_script_270": 270,
+}
 
 
 def _runfile(rlocation: str) -> Path:
@@ -43,6 +61,30 @@ def _runfile(rlocation: str) -> Path:
     if located is None or not Path(located).exists():
         raise FileNotFoundError(f"{rlocation} is not in the runfiles")
     return Path(located)
+
+
+def _terminals(pdk: str, top: cell_pb2.Cell) -> tuple[float, float]:
+    """The heights of the middles of the capacitor's terminals a, on out,
+    and b, on vss: each net's metal of its terminals over the top plate's
+    span along x."""
+    geometry = top.geometry
+    (plate,) = [s.rect for s in geometry.shapes if s.layer == _PLATE]
+
+    def middle(net: str) -> float:
+        found = [
+            s.rect
+            for s in geometry.shapes
+            if s.layer == _TERMINALS[pdk]
+            and s.net == net
+            and s.rect.x0 < plate.x1
+            and plate.x0 < s.rect.x1
+            and s.rect.y0 < plate.y1 + 5000
+            and plate.y0 - 5000 < s.rect.y1
+        ]
+        assert found, (pdk, net)
+        return (min(r.y0 for r in found) + max(r.y1 for r in found)) / 2
+
+    return middle("out"), middle("vss")
 
 
 def _capacitor(pdk: str, cell: str, spice: str) -> tuple[float, float]:
@@ -59,15 +101,21 @@ class TurnedRcTest(unittest.TestCase):
     ) -> None:
         seen = []
         for argument in sys.argv[1:]:
-            pdk, cells, reference, report, extracted = argument.split("|")
-            seen.append(pdk)
-            with self.subTest(pdk=pdk):
+            block, pdk, cells, reference, report, extracted = argument.split("|")
+            seen.append((block, pdk))
+            with self.subTest(block=block, pdk=pdk):
                 library = cell_pb2.Library.FromString(_runfile(cells).read_bytes())
                 (top,) = [c for c in library.cells if c.name == library.top]
+                turn = _TURNS[block]
                 self.assertEqual(
                     sorted((t.device, t.rotation) for t in top.geometry.turned),
-                    [("C1", 90), ("R1", 90), ("R2", 270)],
+                    [("C1", turn), ("R1", 90), ("R2", 270)],
                 )
+                a, b = _terminals(pdk, top)
+                if turn == 90:
+                    self.assertLess(b, a)
+                else:
+                    self.assertGreater(b, a)
                 schematic, magic = _CELLS[pdk]
                 self.assertEqual(
                     _capacitor(pdk, schematic, _runfile(reference).read_text()),
@@ -81,7 +129,14 @@ class TurnedRcTest(unittest.TestCase):
                     _capacitor(pdk, magic, _runfile(extracted).read_text()),
                     (5.0, 8.0),
                 )
-        self.assertEqual(sorted(seen), ["gf180mcuD", "sky130A"])
+        self.assertEqual(
+            sorted(seen),
+            [
+                (block, pdk)
+                for block in sorted(_TURNS)
+                for pdk in ("gf180mcuD", "sky130A")
+            ],
+        )
 
 
 if __name__ == "__main__":

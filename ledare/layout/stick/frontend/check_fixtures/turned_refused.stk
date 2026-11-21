@@ -2,16 +2,16 @@ layout(
     frames = [
         frame(
             columns = [
-                left_end(quarter, body1, angle, body2),
-                right_end(quarter, body1, angle, body2),
+                left_end(pair, body1, cap),
+                right_end(pair, body1, cap),
             ],
             rows = [
-                quarter := resistors("R1", body1 := rail("vss"), turned = {"R1": 90}),
-                angle := resistors(
-                    "R2",
-                    body2 := rail("vss"),
-                    turned = {"R2": 45 if p().doubled else 360, "R9": 270},
+                pair := resistors(
+                    "R1 | R2",
+                    body1 := rail("vss"),
+                    turned = {"R1": 90, "R2": 45 if p().doubled else 360},
                 ),
+                cap := capacitors("C1", contacts = "left", turned = {"C1": 45, "C9": 90}),
             ],
         ),
     ],

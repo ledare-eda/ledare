@@ -1,0 +1,45 @@
+"""
+    A subcell whose row of resistors lays one of a mirrored pair across and not its mirror image,
+    and turns the other 45 degrees.
+"""
+
+
+def chain():
+    """R1 and R2, a mirrored pair: outp and vss their pins."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(loads, body),
+                    right_end(loads, body),
+                ],
+                rows = [
+                    loads := resistors(
+                        "R1 | R2",
+                        body := rail("vss"),
+                        turned = {"R1": 90, "R2": 45},
+                    ),
+                ],
+                straps = [
+                    strap("outp", contacts(loads, "outp"), pin = True),
+                    strap("mid", contacts(loads, "mid")),
+                    strap("vss", contacts(loads, "vss"), pin = True),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(c),
+                right_end(c),
+            ],
+            rows = [
+                c := cells(chain()),
+            ],
+        ),
+    ],
+)
