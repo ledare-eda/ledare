@@ -9,8 +9,14 @@
 //! The descriptor's own figures give most of them: a layer's least space,
 //! its wide metal's (whatever the metal's width), the relaxed space at
 //! which the layout draws metal, a cut's and its arrays' space, a rule's
-//! space between two layers, and a MIM capacitor's spaces where a side
-//! draws its top plate. [`extras`] gives what the decks ask beyond those,
+//! space between two layers, and a MIM capacitor's top plate's spaces. A
+//! MIM capacitor's bottom plate's space from other metal of its layer is
+//! the one rule that the table reads by the shapes, not their layers
+//! alone: it holds of a shape of a piece of metal that holds a shape under
+//! a top plate, the plate as the decks merge it, and of no other metal of
+//! the layer, though its cell draws a capacitor (`stacking::bottom_plates`,
+//! read as `spacing::capacitor_spaces` reads a plate, [`apart`], [`reach`]).
+//! [`extras`] gives what the decks ask beyond those,
 //! each with the rules that ask it, read from the decks and the rule
 //! ledgers (drc/sky130A/rules.txtpb, drc/gf180mcuD/rules.txtpb). A rule
 //! that measures a shape within a layer, as a gate within poly or a poly
@@ -29,7 +35,7 @@
 //! Rows one above the other, where a row of cells is one of them or stands
 //! between them, keep the same spaces between their shapes where they face
 //! ([`clearance_above`]), a row of transistors' or taps' implant and well
-//! among them as drawn, but the metal within a meet's pins, which joins.
+//! among them as drawn, but the metal of a meet's pins, which joins.
 //!
 //! The via arrays' reach is the cuts' own fixed point
 //! (`stacking::clear_of_arrays`), past these. A row of cells' bound keeps
@@ -250,18 +256,11 @@ pub fn aliases<'a>(tech: &'a Tech, layer: &'a str) -> Vec<&'a str> {
 
 /// The descriptor's space between shapes on `layer` itself: its least
 /// space, its wide metal's, the relaxed space at which the layout draws it
-/// as metal, a cut's and its arrays' space, and, as a MIM capacitor's
-/// bottom plate metal, the capacitor's space from it where a side draws
-/// the capacitor's top plate (one of `present`). Where `by_pieces`, not the
-/// wide metal's, the arrays' or the bottom plate's, which a shape's piece
-/// or its cuts' arrays decide ([`beyond_pieces`]).
-fn own(
-    tech: &Tech,
-    least: LeastRows,
-    layer: &str,
-    present: &BTreeSet<&str>,
-    by_pieces: bool,
-) -> Result<i64> {
+/// as metal, a cut's and its arrays' space, and a MIM capacitor's top
+/// plate's. Where `by_pieces`, not the wide metal's or the arrays', which a
+/// shape's piece or its cuts' arrays decide ([`beyond_pieces`]). Not a
+/// bottom plate's, which its piece decides ([`apart`]).
+fn own(tech: &Tech, least: LeastRows, layer: &str, by_pieces: bool) -> Result<i64> {
     let mut best = 0;
     if let Ok(rule) = tech.layer(layer) {
         best = best.max(rule.min_space_nm);
@@ -282,9 +281,6 @@ fn own(
     for c in &tech.pdk().layout.capacitors {
         if c.plate == layer {
             best = best.max(c.plate_space_nm);
-        }
-        if !by_pieces && c.bottom == layer && present.contains(c.plate.as_str()) {
-            best = best.max(c.space_nm);
         }
     }
     Ok(best)
@@ -340,7 +336,7 @@ fn space_of(
     let mut best = 0;
     if one {
         for l in &here {
-            best = best.max(own(tech, least, l, present, by_pieces)?);
+            best = best.max(own(tech, least, l, by_pieces)?);
         }
     }
     for a in &here {
@@ -385,7 +381,7 @@ pub fn clearance(tech: &Tech, least: LeastRows, left: &[Shape], right: &[Shape])
 /// implant and well as drawn, so that the layers that either draws are
 /// those present. But a shape of `below` and one of `above` that `joined`
 /// takes for one conductor, by their indices, keep none, as the metal
-/// within a meet's pins, which the meet's own check holds where the rows
+/// of a meet's pins, which the meet's own check holds where the rows
 /// meet (`native::touching`). 0 where none asks for more; refused past
 /// [`crate::stacking::REACH`].
 pub fn clearance_above(
@@ -422,14 +418,32 @@ fn spaces<'a>(
     Ok(found)
 }
 
-/// The largest [`space`] between a layer of `first` and one of `second`:
-/// two of their shapes that stand that far apart or more keep every rule
-/// between them. 0 where either draws nothing.
+/// The largest [`space`] between a layer of `first` and one of `second`,
+/// and a MIM capacitor's bottom plate's space where either side's bottom
+/// plate metal ([`plates`]) is on a layer that the other draws: two of
+/// their shapes that stand that far apart or more keep every rule between
+/// them. 0 where either draws nothing.
 pub fn reach(tech: &Tech, least: LeastRows, first: &[Shape], second: &[Shape]) -> Result<i64> {
-    Ok(spaces(tech, least, first, second)?
+    let mut most = spaces(tech, least, first, second)?
         .into_values()
         .max()
-        .unwrap_or(0))
+        .unwrap_or(0);
+    for (side, other) in [(first, second), (second, first)] {
+        for (s, space) in side.iter().zip(plates(tech, side)) {
+            if space > most && other.iter().any(|t| t.layer == s.layer) {
+                most = space;
+            }
+        }
+    }
+    Ok(most)
+}
+
+/// Of `shapes`, each one's space as a MIM capacitor's bottom plate metal
+/// from other metal of its layer, 0 where it is none: a shape of a piece of
+/// its layer's metal that holds a shape under a top plate, as the decks
+/// merge the plate, and no other ([`crate::stacking::bottom_plates`]).
+fn plates(tech: &Tech, shapes: &[Shape]) -> Vec<i64> {
+    crate::stacking::bottom_plates(tech, shapes)
 }
 
 /// How far `second` must move right, or where `up`, up, from where it
@@ -448,6 +462,16 @@ pub(crate) fn apart(
     joined: &dyn Fn(usize, usize) -> bool,
 ) -> Result<i64> {
     let spaces = spaces(tech, least, first, second)?;
+    // A MIM capacitor's bottom plate's space from other metal of its layer,
+    // which a shape of the plate's piece of metal keeps, and no other.
+    let (first_plates, second_plates) = (plates(tech, first), plates(tech, second));
+    let plate = |i: usize, a: &Shape, j: usize, b: &Shape| -> i64 {
+        if a.layer == b.layer {
+            first_plates[i].max(second_plates[j])
+        } else {
+            0
+        }
+    };
     let w = i128::from;
     // A rectangle's ends along the way that `second` moves, and across it.
     let along = |r: &Rect| {
@@ -464,7 +488,13 @@ pub(crate) fn apart(
             (w(r.y0), w(r.y1))
         }
     };
-    let most = w(spaces.values().copied().max().unwrap_or(0));
+    let most = w(spaces
+        .values()
+        .chain(&first_plates)
+        .chain(&second_plates)
+        .copied()
+        .max()
+        .unwrap_or(0));
     let (Some(edge), Some(start)) = (
         first.iter().map(|s| along(&s.rect).1).max(),
         second.iter().map(|s| along(&s.rect).0).min(),
@@ -484,7 +514,7 @@ pub(crate) fn apart(
     let mut need: i128 = 0;
     for &(i, a) in &near_first {
         for &(j, b) in &near_second {
-            let s = w(spaces[&(a.layer.as_str(), b.layer.as_str())]);
+            let s = w(spaces[&(a.layer.as_str(), b.layer.as_str())].max(plate(i, a, j, b)));
             if s == 0 || joined(i, j) {
                 continue;
             }

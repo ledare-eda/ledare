@@ -374,10 +374,11 @@ fn a_row_of_cells_declares_its_instances_halves_mirrors_and_turns() {
 
 /// A row of cells' statements: each `meet` is the layout's `Meet`, in the
 /// order written, its sets their rows' labels, halves and nets, its source
-/// its line; and `pass_through` and `exclude_fill`, which the rows don't
-/// read, change no declaration.
+/// its line; each `exclude_fill` the layout's `FillGroup`, the instances of
+/// its rows of cells; and `pass_through`, which the rows don't read,
+/// changes no declaration.
 #[test]
-fn a_meet_is_the_layouts_and_the_other_statements_declare_nothing() {
+fn a_meet_and_an_exclude_fill_are_the_layouts_and_the_other_statements_declare_nothing() {
     let cells = frame(
         "",
         "stages, arrays",
@@ -397,7 +398,15 @@ fn a_meet_is_the_layouts_and_the_other_statements_declare_nothing() {
 ",
     ))
     .unwrap();
-    assert_eq!(plain, stated);
+    let groups: Vec<Vec<String>> = stated
+        .fill_groups
+        .iter()
+        .map(|g| g.instances.clone())
+        .collect();
+    assert_eq!(groups, [["XP", "XN"].map(String::from).to_vec()]);
+    let mut ungrouped = stated.clone();
+    ungrouped.fill_groups.clear();
+    assert_eq!(plain, ungrouped);
     let met = expanded(&layout(
         &[cells],
         "    statements = [

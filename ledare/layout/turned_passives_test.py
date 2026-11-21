@@ -235,16 +235,22 @@ class TurnedPassivesTest(unittest.TestCase):
         """`layout` finished: its resistor R1 at the origin, the column of a
         at its right, `capacitors` stacked above one another right of that,
         the column of b at their right, their terminals a and b routed to
-        their columns, and R1's terminals pinned."""
+        their columns, and R1's terminals pinned. The capacitors stand as
+        far apart as their own rules ask and the PDK's fill exclusion's
+        space, which their bottom plates' own exclusions keep where no
+        statement merges them (GF180MCU's DE.4, 20 um), as `finish`
+        holds them."""
         r = layout.resistors("R1")
         pitch = layout.column_pitch()
         clearance = max(c.clearance for c in capacitors)
+        exclusion = layout.tech.rules.fill_exclusion
+        apart = layout.tech.layer(exclusion).min_space_nm if exclusion else 0
         x_a = layout.tech.snap_up(r.bbox.x1 + max(r.clearance, clearance) + pitch)
         left = x_a + pitch + clearance
         bottom = r.bbox.y0
         for c in capacitors:
             c.place(left=left, bottom=bottom)
-            bottom = c.bbox.y1 + c.clearance
+            bottom = layout.tech.snap_up(c.bbox.y1 + max(c.clearance, apart))
         x_b = layout.tech.snap_up(
             max(c.bbox.x1 for c in capacitors) + clearance + pitch
         )

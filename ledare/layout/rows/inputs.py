@@ -114,6 +114,7 @@ def place(
     cells: Sequence[cell_pb2.Library] = (),
     children: Sequence[circuit_pb2.Module] = (),
     meets: Sequence[declarations_pb2.Meet] = (),
+    fill_groups: Sequence[declarations_pb2.FillGroup] = (),
 ) -> NativeRows:
     """The rows that `place_rows` places, ``rows`` with ``gaps`` between
     them, or else ``frames`` side by side as `place_frames` places them,
@@ -126,7 +127,9 @@ def place(
     blocks' own layouts drew, of ``children``, the modules below
     ``module`` (`modules`), which the request carries as given, and the
     meets between them, ``meets``, which only a stick diagram states, in
-    the request's declarations (`Declarations.meets`)."""
+    the request's declarations (`Declarations.meets`), as its groups of
+    their instances whose fill exclusions merge, ``fill_groups``
+    (`Declarations.fill_groups`)."""
     declared = native.declared(
         rows=rows,
         frames=frames,
@@ -147,6 +150,7 @@ def place(
     found.cells.extend(cells)
     found.modules.extend(children)
     found.declarations.meets.extend(meets)
+    found.declarations.fill_groups.extend(fill_groups)
     return native.placed(
         found,
         rows=rows,

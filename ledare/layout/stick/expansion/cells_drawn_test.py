@@ -30,12 +30,15 @@ import unittest
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
+from typing import cast
 
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, statements_pb2
+from ledare.layout.cell import Pin, Shape
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.fill import fill_exclusion
 from ledare.layout.geometry import Rect
@@ -43,6 +46,7 @@ from ledare.layout.layout import Layout, LayoutError
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.stick import diagram
 from ledare.layout.stick.expansion import expansion_pb2
+from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block
 
@@ -168,6 +172,20 @@ def chain(
         )
 
 
+def placed(block: Block, libraries: Sequence[cell_pb2.Library], found: Chain) -> Layout:
+    """`found`'s rows placed again in a layout of `block` given the
+    children's cells `libraries`, as the drawing step places them, nothing
+    else drawn."""
+    layout = Layout(
+        block,
+        pdk_lib.load(PDK),
+        ChildCells(ChildCell.of_library(c, f"//test:{c.top}") for c in libraries),
+    )
+    parameters = diagram.parameters_of(Path(_file("--descriptors")), PARAMETERS, b"")
+    diagram.place(layout, parameters, found.declared, found.statements, "fixture")
+    return layout
+
+
 def drawn(
     text: str,
     block: Block,
@@ -289,6 +307,99 @@ def _dac(*, clean: bool = False) -> tuple[Block, list[cell_pb2.Library]]:
     return block, libraries
 
 
+class _Drawn:
+    """What `diagram.met` reads of a drawn layout, given: its rows' pins by
+    name, its shapes on its nets, and gf180mcuD's rules."""
+
+    def __init__(self, pins: dict[str, Pin], shapes: list[Shape]) -> None:
+        self.native_rows = SimpleNamespace(pins=pins)
+        self.tech = Tech(pdk_lib.load(PDK))
+        self._shapes = shapes
+
+    def flat_shapes(self) -> list[Shape]:
+        return self._shapes
+
+
+class NeckTest(unittest.TestCase):
+    def _met(self, shapes: list[Shape]) -> None:
+        """`diagram.met` of a meet of topp's pins on m3, a comparator's over
+        an array's, each from x = 200 to 300 nm, meeting at y = 1000, the
+        drawn cell's metal `shapes`."""
+        expanded = expansion_pb2.Expanded()
+        meet = expanded.meets.add(
+            net="topp", name="meet(topp)", start=0, end=4, a=["c.inp"], b=["a.top"]
+        )
+        assert meet.name
+        pins = {
+            "c.inp": Pin("topp", "m3", Rect(200, 1000, 300, 1400)),
+            "a.top": Pin("topp", "m3", Rect(200, 600, 300, 1000)),
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "diagram.stk"
+            path.write_text("meet\n")
+            stick = diagram.Diagram(
+                path, Path(_file("--descriptors")), (PDK,), "fixture"
+            )
+            diagram.met(cast(Layout, _Drawn(pins, shapes)), expanded, stick)
+
+    def test_met_reads_the_nets_merged_metal_across_the_seam(self) -> None:
+        # A route of topp 1.1 um wide across the seam, over the pins, and a
+        # pad of it ending at the seam from below within the route, under
+        # one starting there above, 100 nm of edge between them: the merged
+        # metal crosses the seam 1.1 um wide, and the pads add no neck.
+        m3 = lambda x0, y0, x1, y1, net="topp": Shape("m3", Rect(x0, y0, x1, y1), net)  # noqa: E731
+        self._met(
+            [
+                m3(-400, 500, 700, 1500),
+                m3(200, 800, 300, 1000),
+                m3(150, 1000, 350, 1100),
+                # Another net's bar across the seam beside it is no metal
+                # of the meet's.
+                m3(900, 900, 1000, 1100, "x"),
+            ]
+        )
+        # Two bars offset so that they share the pins' 100 nm, below from
+        # -700 and above to 1200: a neck under M3.1's 280 nm, which another
+        # net's bar across the seam beside it, read as the meet's metal,
+        # would hide.
+        with self.assertRaisesRegex(
+            LayoutError,
+            r"fixture: diagram\.stk:1:1: meet\(topp\): its pins' metal joins in a "
+            r"neck in the drawn cell: c\.inp and a\.top meet on m3 only from x = 200 "
+            r"to 300 nm at y = 1000 nm, 100 nm, under its least width of 280 nm",
+        ):
+            self._met(
+                [
+                    m3(-700, 600, 300, 1000),
+                    m3(200, 1000, 1200, 1400),
+                    m3(300, 900, 600, 1100, "x"),
+                ]
+            )
+
+    def test_metal_that_meets_across_a_seam_under_the_width_is_a_neck(self) -> None:
+        # The drawing step's check of a meet's join (`diagram.necks`): an m3
+        # bar below the seam from 0 to 1000 nm and one above it from 900 to
+        # 1900 share 100 nm, under gf180mcuD's M3.1 of 280; sharing 280, or
+        # more over two bars below that meet edge to edge, none.
+        def bars(*rects: tuple[int, int, int, int]) -> list[Rect]:
+            return [Rect(*r) for r in rects]
+
+        self.assertEqual(
+            diagram.necks(bars((0, 0, 1000, 400), (900, 400, 1900, 800)), 400, 280),
+            [(900, 1000)],
+        )
+        self.assertEqual(
+            diagram.necks(bars((0, 0, 1000, 400), (720, 400, 1720, 800)), 400, 280),
+            [],
+        )
+        self.assertEqual(
+            diagram.necks(
+                bars((0, 0, 200, 400), (200, 0, 500, 400), (0, 400, 500, 800)), 400, 280
+            ),
+            [],
+        )
+
+
 class DacTest(unittest.TestCase):
     def test_its_meets_are_checked_on_the_drawn_cell(self) -> None:
         block, libraries = _dac(clean=True)
@@ -334,25 +445,56 @@ class DacTest(unittest.TestCase):
 
     def test_its_arrays_are_kept_from_the_fill_together(self) -> None:
         # Each array states its box fill-sensitive (PMNDMY), as an array of
-        # capacitors states its own; the two areas, nearer each other than
-        # the exclusion's space, merge over the gap between them.
+        # capacitors states its own, and draws NDMY over it, the diffusion
+        # fill's exclusion, which keeps 20 um from another's (DE.4): the two
+        # areas, nearer each other than the exclusion's space, merge over
+        # the gap between them, and the rows' placement, grouping the
+        # arrays (`Declarations.fill_groups`), keeps no NDMY space between
+        # them, which the drawing step's places them by too.
         block, libraries = _dac(clean=True)
         for library in libraries:
             if library.top != "half":
                 continue
             (cell,) = library.cells
             rects = [s.rect for s in cell.geometry.shapes]
-            area = cell.geometry.shapes.add(layer="pmndmy")
-            area.rect.x0 = min(r.x0 for r in rects)
-            area.rect.y0 = min(r.y0 for r in rects)
-            area.rect.x1 = max(r.x1 for r in rects)
-            area.rect.y1 = max(r.y1 for r in rects)
+            for layer in ("pmndmy", "ndmy"):
+                area = cell.geometry.shapes.add(layer=layer)
+                area.rect.x0 = min(r.x0 for r in rects)
+                area.rect.y0 = min(r.y0 for r in rects)
+                area.rect.x1 = max(r.x1 for r in rects)
+                area.rect.y1 = max(r.y1 for r in rects)
         text = _with(_DAC, 'exclude_fill(arrays, why = "the arrays keep the fill out")')
         found = chain(text, block, libraries)
         self.assertEqual(
             [(list(f.members), f.why) for f in found.expanded.fill_exclusions],
             [(["XP", "XN"], "the arrays keep the fill out")],
         )
+        self.assertEqual(
+            [list(g.instances) for g in found.declared.fill_groups], [["XP", "XN"]]
+        )
+        # Placed again alike: by the drawing step, by the snapshot that a
+        # lowering reads, and in the layout.
+        again = placed(block, libraries, found)
+        native = again.native_rows
+        assert native is not None
+        self.assertEqual(diagram.rows_of(native), found.rows)
+        widened = again.snapshot().widened([0])
+        assert widened.native_rows is not None
+        self.assertEqual(diagram.rows_of(widened.native_rows), found.rows)
+        self.assertEqual(diagram.rows_of(again._widened([0])), found.rows)
+        # Without the group, the arrays' NDMY keeps its space, which the
+        # meets can't give them: refused, or placed otherwise.
+        ungrouped = Chain(Declarations(), found.statements, found.rows, found.expanded)
+        ungrouped.declared.CopyFrom(found.declared)
+        del ungrouped.declared.fill_groups[:]
+        other: bytes | None = None
+        try:
+            redrawn = placed(block, libraries, ungrouped).native_rows
+            if redrawn is not None:
+                other = diagram.rows_of(redrawn)
+        except LayoutError:
+            pass
+        self.assertNotEqual(other, found.rows)
         layout = drawn(text, block, libraries, found)
         rules = pdk_lib.load(PDK).descriptor.layout
         areas = [

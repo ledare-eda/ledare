@@ -187,7 +187,9 @@ impl Side {
 /// ([`open_layers`]); and the edges of its box, where it stands, at which
 /// its cell states that it abuts its neighbours (`Geometry.abutting`, its
 /// own edges where its placement puts them), at which a neighbour that
-/// abuts it too stands edge to edge with it.
+/// abuts it too stands edge to edge with it; and the `exclude_fill` group
+/// of its instance, by its index among the layout's (`fill_groups`), whose
+/// cells' fill markers the layout merges over the gaps between them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Placed {
     pub instance: String,
@@ -199,6 +201,7 @@ pub struct Placed {
     pub open: Vec<Open>,
     pub opened: BTreeSet<String>,
     pub abutting: BTreeSet<Side>,
+    pub fill: Option<usize>,
 }
 
 impl Placed {
@@ -254,47 +257,44 @@ pub struct Drawn {
     pub crosses: Vec<(String, String, i64)>,
 }
 
-/// The part of `a` within `b`, which overlaps it.
-fn within(a: &Rect, b: &Rect) -> Rect {
-    Rect::new(
-        a.x0.max(b.x0),
-        a.y0.max(b.y0),
-        a.x1.min(b.x1),
-        a.y1.min(b.y1),
-    )
-}
-
-/// The pieces of `r` outside `cut`: below and above it, then left and
-/// right of it between; `r` itself where they don't overlap.
-fn minus(r: &Rect, cut: &Rect) -> Vec<Rect> {
-    if !r.overlaps(cut) {
-        return vec![*r];
-    }
-    let mut found = Vec::new();
-    if cut.y0 > r.y0 {
-        found.push(Rect::new(r.x0, r.y0, r.x1, cut.y0));
-    }
-    if cut.y1 < r.y1 {
-        found.push(Rect::new(r.x0, cut.y1, r.x1, r.y1));
-    }
-    let (y0, y1) = (r.y0.max(cut.y0), r.y1.min(cut.y1));
-    if cut.x0 > r.x0 {
-        found.push(Rect::new(r.x0, y0, cut.x0, y1));
-    }
-    if cut.x1 < r.x1 {
-        found.push(Rect::new(cut.x1, y0, r.x1, y1));
-    }
-    found
-}
-
-/// A part of a row of cells' metal within one of its pins that a meet
-/// joins: the part, the meets that join it, and the space that other shapes
-/// of its layer keep from its whole shape (`spacing::obstacles_of`).
+/// A part of a row of cells' metal of one of its pins that a meet joins
+/// ([`pin_metal`]): the shape, the meets that join it, and the space that
+/// other shapes of its layer keep from it (`spacing::obstacles_of`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Part {
     pub shape: Shape,
     pub meets: BTreeSet<usize>,
     pub space: i64,
+}
+
+/// Of `cell`'s shapes, each one's meets, of `pins`', whose pins hold it as
+/// their metal, empty where none does: a shape on a pin's layer and net
+/// that the pin overlaps, and every shape of that layer and net merged with
+/// one ([`stacking::pieces`]), touching or overlapping it, as the decks
+/// merge them into one conductor, such as the strips that the cell's own
+/// lowering draws beside a line that it widens under gf180mcuD's G13, a
+/// CDAC's top-plate column 280 nm wide and its pin to 310 nm. So the
+/// metal that the meet joins is all of the pin's conductor on its layer,
+/// whose notches the meet's own check finds ([`seam`]).
+fn pin_metal(cell: &Placed, pins: &[(Shape, BTreeSet<usize>)]) -> Vec<BTreeSet<usize>> {
+    let mut found = vec![BTreeSet::new(); cell.shapes.len()];
+    for (p, at) in pins {
+        let on: Vec<usize> = (0..cell.shapes.len())
+            .filter(|&i| cell.shapes[i].layer == p.layer && cell.shapes[i].net == p.net)
+            .collect();
+        let rects: Vec<Rect> = on.iter().map(|&i| cell.shapes[i].rect).collect();
+        let piece = stacking::pieces(&rects);
+        let held: BTreeSet<usize> = (0..on.len())
+            .filter(|&k| rects[k].overlaps(&p.rect))
+            .map(|k| piece[k])
+            .collect();
+        for (k, &i) in on.iter().enumerate() {
+            if held.contains(&piece[k]) {
+                found[i].extend(at.iter().copied());
+            }
+        }
+    }
+    found
 }
 
 impl Drawn {
@@ -324,56 +324,28 @@ impl Drawn {
     }
 
     /// The row's shapes as the stacking reads them ([`stacking::Cells`]),
-    /// on `tech`'s rules at the figures that `least` keeps at the least,
     /// with `meets`' pins of it, each by its meet's index: every shape of
-    /// its cells, but one that such a pin overlaps, on the pin's layer and
-    /// net, cut into its parts within those pins ([`Drawn::parts`]), which
-    /// the meets join, and the pieces outside them, each piece keeping the
-    /// space that the whole shape asked (`Cells::floors`), as a piece of
-    /// wide metal keeps the whole's; its box; and, by the index of each
-    /// part, its meets. So a meet's exception from the rules is the pins'
-    /// metal alone, and the rest of a pin's shape keeps its space from the
-    /// other row.
-    pub fn stacked(
-        &self,
-        tech: &Tech,
-        least: LeastRows,
-        meets: &[(usize, Vec<PinAt>)],
-    ) -> Result<stacking::Cells> {
+    /// its cells; its box; by the index of each shape of a pin's metal
+    /// ([`pin_metal`]), its meets, which join it; and by the index of each
+    /// fill marker of a cell of an `exclude_fill` group, on `tech`'s rules,
+    /// its group ([`Placed::fill`]). So a meet's exception from the rules is
+    /// its pins' conductors' metal alone, a group's its markers', and the
+    /// rest of the row's shapes keep their spaces from the other row.
+    pub fn stacked(&self, tech: &Tech, meets: &[(usize, Vec<PinAt>)]) -> Result<stacking::Cells> {
         let mut shapes = Vec::new();
-        let mut floors = Vec::new();
         let mut joins: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
+        let mut fills: BTreeMap<usize, usize> = BTreeMap::new();
         for (k, cell) in self.cells.iter().enumerate() {
-            let pins = met_pins(cell, k, meets);
-            let spaces = spacing::obstacles_of(tech, &spacing_shapes(&cell.shapes), least)?;
-            for (s, o) in cell.shapes.iter().zip(&spaces) {
-                let on: Vec<&(Shape, BTreeSet<usize>)> = pins
-                    .iter()
-                    .filter(|(p, _)| {
-                        p.layer == s.layer && p.net == s.net && p.rect.overlaps(&s.rect)
-                    })
-                    .collect();
-                if on.is_empty() {
-                    shapes.push(s.clone());
-                    floors.push(0);
-                    continue;
+            let metal = pin_metal(cell, &met_pins(cell, k, meets));
+            let tags = fill_tags(tech, &[cell]);
+            for ((s, at), tag) in cell.shapes.iter().zip(metal).zip(tags) {
+                if !at.is_empty() {
+                    joins.insert(shapes.len(), at);
                 }
-                let mut rest = vec![s.rect];
-                for (p, _) in &on {
-                    rest = rest.iter().flat_map(|r| minus(r, &p.rect)).collect();
+                if let Some(group) = tag {
+                    fills.insert(shapes.len(), group);
                 }
-                for r in rest {
-                    shapes.push(Shape::new(&s.layer, r, &s.net));
-                    floors.push(o.space);
-                }
-                for (p, at) in &on {
-                    joins
-                        .entry(shapes.len())
-                        .or_default()
-                        .extend(at.iter().copied());
-                    shapes.push(Shape::new(&s.layer, within(&s.rect, &p.rect), &s.net));
-                    floors.push(o.space);
-                }
+                shapes.push(s.clone());
             }
         }
         let boxes = self
@@ -388,17 +360,16 @@ impl Drawn {
             .collect();
         Ok(stacking::Cells {
             shapes,
-            floors,
             bbox: self.bbox()?,
             joins,
+            fills,
             boxes,
         })
     }
 
-    /// Its metal within `meets`' pins of it, each by its meet's index: the
-    /// part of each shape on a pin's layer and net within the pin, with its
-    /// meets and its whole shape's space, which the seam's check reads where
-    /// the rows stand.
+    /// Its metal of `meets`' pins of it, each by its meet's index: each
+    /// shape of a pin's metal ([`pin_metal`]), with its meets and its space,
+    /// which the seam's check reads where the rows stand.
     pub fn parts(
         &self,
         tech: &Tech,
@@ -411,16 +382,15 @@ impl Drawn {
             if pins.is_empty() {
                 continue;
             }
+            let metal = pin_metal(cell, &pins);
             let spaces = spacing::obstacles_of(tech, &spacing_shapes(&cell.shapes), least)?;
-            for (s, o) in cell.shapes.iter().zip(&spaces) {
-                for (p, at) in &pins {
-                    if p.layer == s.layer && p.net == s.net && p.rect.overlaps(&s.rect) {
-                        found.push(Part {
-                            shape: Shape::new(&s.layer, within(&s.rect, &p.rect), &s.net),
-                            meets: at.clone(),
-                            space: o.space,
-                        });
-                    }
+            for ((s, o), at) in cell.shapes.iter().zip(&spaces).zip(metal) {
+                if !at.is_empty() {
+                    found.push(Part {
+                        shape: s.clone(),
+                        meets: at,
+                        space: o.space,
+                    });
                 }
             }
         }
@@ -433,7 +403,7 @@ impl Drawn {
     }
 }
 
-/// How one layer's metal within a meet's pins stands where the two rows
+/// How one layer's metal of a meet's pins stands where the two rows
 /// meet, merged ([`seam`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Seam {
@@ -452,6 +422,14 @@ pub enum Seam {
     /// The two rows' metal doesn't join, and no gap under the space stands
     /// between them.
     Apart,
+    /// The two rows' metal joins, but over a stretch of edge shorter than
+    /// the layer's least width, `width`, from `from` to `to`: a neck of the
+    /// merged metal between two inner corners.
+    Neck {
+        from: (i64, i64),
+        to: (i64, i64),
+        width: i64,
+    },
 }
 
 /// How `first`'s and `second`'s metal of one layer, the two rows' within
@@ -470,8 +448,14 @@ pub enum Seam {
 /// nothing, and metal that joins at one place but leaves a gap under the
 /// space at another, a notch, is a gap. The gaps between a side's own
 /// metal are its cells' to keep, as they keep their own rules. The least
-/// gap, by its distance, then by where its cells stand.
-pub fn seam(first: &[(Rect, i64)], second: &[(Rect, i64)]) -> Seam {
+/// gap, by its distance, then by where its cells stand. Where the two
+/// join and no gap stands, each stretch of edge that a cell of each shares,
+/// merged with the stretches beside it on its line, is at least `width`,
+/// the layer's least, else the shortest is a neck: an m3 bar of each row
+/// offset so that they share 100 nm of edge would join in a neck that
+/// gf180mcuD's M3.1 refuses at 280. Where one cell is both's, they share
+/// area, which no stretch measures.
+pub fn seam(first: &[(Rect, i64)], second: &[(Rect, i64)], width: i64) -> Seam {
     let edges = |of: &dyn Fn(&Rect) -> [i64; 2]| -> Vec<i64> {
         let mut found: Vec<i64> = first
             .iter()
@@ -532,6 +516,9 @@ pub fn seam(first: &[(Rect, i64)], second: &[(Rect, i64)]) -> Seam {
         }
     };
     let mut joined = false;
+    // The stretches of edge that a cell of each shares, by the line that
+    // they stand on: along y at an x, or along x at a y.
+    let mut shared: BTreeMap<(bool, i64), Vec<(i64, i64)>> = BTreeMap::new();
     let mut least: Option<(u128, [usize; 4], Seam)> = None;
     let theirs = of(1);
     for (i, j, a, space_a) in of(0) {
@@ -539,6 +526,17 @@ pub fn seam(first: &[(Rect, i64)], second: &[(Rect, i64)]) -> Seam {
             let (di, dj) = (i.abs_diff(k), j.abs_diff(l));
             if di + dj <= 1 {
                 joined = true;
+                if di == 1 {
+                    shared
+                        .entry((true, xs[i.max(k)]))
+                        .or_default()
+                        .push((ys[j], ys[j + 1]));
+                } else if dj == 1 {
+                    shared
+                        .entry((false, ys[j.max(l)]))
+                        .or_default()
+                        .push((xs[i], xs[i + 1]));
+                }
                 continue;
             }
             let (dx, dy) = (apart(&xs, i, k), apart(&ys, j, l));
@@ -567,20 +565,48 @@ pub fn seam(first: &[(Rect, i64)], second: &[(Rect, i64)]) -> Seam {
             }
         }
     }
-    match least {
-        Some((_, _, gap)) => gap,
-        None if joined => Seam::Joined,
-        None => Seam::Apart,
+    if let Some((_, _, gap)) = least {
+        return gap;
     }
+    if !joined {
+        return Seam::Apart;
+    }
+    // The shortest merged stretch under the width.
+    let mut neck: Option<(i64, Seam)> = None;
+    for ((upright, at), mut stretches) in shared {
+        stretches.sort_unstable();
+        let mut merged: Vec<(i64, i64)> = Vec::new();
+        for (from, to) in stretches {
+            match merged.last_mut() {
+                Some(last) if from <= last.1 => last.1 = last.1.max(to),
+                _ => merged.push((from, to)),
+            }
+        }
+        for (from, to) in merged {
+            let length = to - from;
+            if length >= width || neck.as_ref().is_some_and(|(l, _)| *l <= length) {
+                continue;
+            }
+            let (from, to) = if upright {
+                ((at, from), (at, to))
+            } else {
+                ((from, at), (to, at))
+            };
+            neck = Some((length, Seam::Neck { from, to, width }));
+        }
+    }
+    neck.map_or(Seam::Joined, |(_, found)| found)
 }
 
-/// Of the two rows' metal within a meet's pins, `first`'s and `second`'s,
+/// Of the two rows' metal of a meet's pins, `first`'s and `second`'s,
 /// the first of `layers`, the meet's pins' layers, by name, on which it
 /// doesn't join where the rows meet, merged on that layer alone
-/// ([`seam`]), and how it stands there: a layer on which only one row, or
-/// neither, has such metal joins nothing, as pins that no metal backs join
-/// nothing by touching. Metal of two layers keeps no space between them.
+/// ([`seam`]), its least width `tech`'s, and how it stands there: a layer
+/// on which only one row, or neither, has such metal joins nothing, as pins
+/// that no metal backs join nothing by touching. Metal of two layers keeps
+/// no space between them.
 pub fn unjoined(
+    tech: &Tech,
     first: &[Part],
     second: &[Part],
     layers: &BTreeSet<String>,
@@ -598,7 +624,8 @@ pub fn unjoined(
                 .map(|p| (p.shape.rect, p.space))
                 .collect()
         };
-        match seam(&on(first), &on(second)) {
+        let width = tech.layer(layer).map_or(0, |l| l.min_width_nm);
+        match seam(&on(first), &on(second), width) {
             Seam::Joined => None,
             found => Some((layer.to_string(), found)),
         }
@@ -944,7 +971,8 @@ fn declares_pairs(module: &Module) -> bool {
 /// instance, its cell in its own coordinates, the layers that it leaves
 /// open ([`open_layers`]), the space that other shapes keep from each of its
 /// shapes (`spacing::obstacles_of`), whether the row mirrors it and how far
-/// it turns it, and that orientation at the origin.
+/// it turns it, that orientation at the origin, and its instance's
+/// `exclude_fill` group (`Placed::fill`).
 struct Standing {
     name: String,
     own: Own,
@@ -952,6 +980,7 @@ struct Standing {
     mirrored: bool,
     turn: i64,
     orientation: Transform,
+    fill: Option<usize>,
 }
 
 impl Standing {
@@ -1000,6 +1029,7 @@ impl Standing {
             open,
             opened: own.opened.clone(),
             abutting: own.abutting.iter().map(|s| s.placed(&transform)).collect(),
+            fill: self.fill,
         }
     }
 
@@ -1017,22 +1047,284 @@ impl Standing {
 
 /// How far shapes `right` must move right to stand beside `left` as cells
 /// of a row do, on the grid: as near as the rules between their shapes
-/// allow (`spacing::clearance`), a top plate's no-straddle layers among
-/// them, and each pair of their shapes the largest space that any rule
-/// asks between their layers ([`seams::clearance`]), then further where
+/// allow (`spacing::clearance_joined`), a top plate's no-straddle layers
+/// among them, and each pair of their shapes the largest space that any
+/// rule asks between their layers ([`seams::apart`]), then further where
 /// the cuts that would join across the seam there could make an array,
-/// every cut layer checked again at each move ([`clear_of_arrays`]).
-fn beside(tech: &Tech, least: LeastRows, left: &[Shape], right: &[Shape]) -> Result<i64> {
+/// every cut layer checked again at each move ([`clear_of_arrays`]); but
+/// no space between a shape of `left` and one of `right` that `joined`
+/// takes for one, by their indices.
+fn beside_except(
+    tech: &Tech,
+    least: LeastRows,
+    left: &[Shape],
+    right: &[Shape],
+    joined: &dyn Fn(usize, usize) -> bool,
+) -> Result<i64> {
     let ordinary = tech.snap_up(
-        spacing::clearance(tech, &spacing_shapes(left), &spacing_shapes(right), least)?
-            .max(seams::clearance(tech, least, left, right)?),
+        spacing::clearance_joined(
+            tech,
+            &spacing_shapes(left),
+            &spacing_shapes(right),
+            least,
+            joined,
+        )?
+        .max(seams::apart(tech, least, left, right, false, joined)?),
     )?;
     clear_of_arrays(tech, left, right, ordinary, false, true)
 }
 
+/// Each of `cells`, by reference.
+fn refs(cells: &[Placed]) -> Vec<&Placed> {
+    cells.iter().collect()
+}
+
+/// The PDK's fill markers: its fill exclusion (`LayoutRules.fill_exclusion`,
+/// GF180MCU's NDMY) and the layers that keep its fill out of an area that a
+/// block states fill-sensitive (`stated_fill_exclusions`, GF180MCU's PMNDMY,
+/// SKY130's waffle drops), which `Layout.exclude_fill` draws over the box of
+/// a statement's members.
+fn fill_markers(tech: &Tech) -> BTreeSet<&str> {
+    let layout = &tech.pdk().layout;
+    std::iter::once(layout.fill_exclusion.as_str())
+        .chain(layout.stated_fill_exclusions.iter().map(String::as_str))
+        .filter(|l| !l.is_empty())
+        .collect()
+}
+
+/// Of `cells`' shapes, cell by cell, each fill marker's `exclude_fill`
+/// group, of a cell in one ([`Placed::fill`]), where its cell's stated
+/// areas cover it, the shapes of the PDK's first stated fill exclusion
+/// (`stated_fill_exclusions`, GF180MCU's PMNDMY), as
+/// `fill_exclusion.stated_areas` reads a placed block's; None for every
+/// other shape. A group's statement draws the PDK's fill exclusions over the box of its
+/// members' stated areas wherever two of them stand nearer than the fill
+/// exclusion's space (`Layout._excluded_areas`): two markers that the
+/// stated areas cover, nearer than the space, have their areas nearer too,
+/// so the statement draws the box, which covers them both, and their
+/// markers merge. A marker that no stated area of its cell covers, as a
+/// MIM capacitor's own NDMY beyond them, has no such box.
+fn fill_tags(tech: &Tech, cells: &[&Placed]) -> Vec<Option<usize>> {
+    let markers = fill_markers(tech);
+    let stated = tech.pdk().layout.stated_fill_exclusions.first();
+    cells
+        .iter()
+        .flat_map(|c| {
+            let areas: Vec<Rect> = match (c.fill, stated) {
+                (Some(_), Some(layer)) => c
+                    .shapes
+                    .iter()
+                    .filter(|s| &s.layer == layer)
+                    .map(|s| s.rect)
+                    .collect(),
+                _ => Vec::new(),
+            };
+            c.shapes
+                .iter()
+                .map(|s| {
+                    c.fill
+                        .filter(|_| markers.contains(s.layer.as_str()) && covered(&s.rect, &areas))
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// Whether `by` cover `rect`, every point of it, together.
+fn covered(rect: &Rect, by: &[Rect]) -> bool {
+    let mut left = vec![*rect];
+    for cut in by {
+        left = left.iter().flat_map(|r| outside(r, cut)).collect();
+        if left.is_empty() {
+            return true;
+        }
+    }
+    left.is_empty()
+}
+
+/// The pieces of `r` outside `cut`: below and above it, then left and
+/// right of it between; `r` itself where they don't overlap.
+fn outside(r: &Rect, cut: &Rect) -> Vec<Rect> {
+    if !r.overlaps(cut) {
+        return vec![*r];
+    }
+    let mut found = Vec::new();
+    if cut.y0 > r.y0 {
+        found.push(Rect::new(r.x0, r.y0, r.x1, cut.y0));
+    }
+    if cut.y1 < r.y1 {
+        found.push(Rect::new(r.x0, cut.y1, r.x1, r.y1));
+    }
+    let (y0, y1) = (r.y0.max(cut.y0), r.y1.min(cut.y1));
+    if cut.x0 > r.x0 {
+        found.push(Rect::new(r.x0, y0, cut.x0, y1));
+    }
+    if cut.x1 < r.x1 {
+        found.push(Rect::new(cut.x1, y0, r.x1, y1));
+    }
+    found
+}
+
+/// [`beside_except`] of the cells `left` and `right`, their shapes cell by cell,
+/// but no space between two fill markers on one layer of two cells of one
+/// `exclude_fill` group, each within its cell's stated areas
+/// ([`fill_tags`]), which the layout merges over the gap between them
+/// (`Layout.exclude_fill`): gf180mcuD's NDMY keeps 20 um from another's
+/// (DE.4), which the DAC comparator's arrays, a group, merge instead. A
+/// cell in no group, or in another, and a marker beyond its cell's stated
+/// areas, keep the whole space; and so does a cell of a group where the
+/// waiver would bring the box that its group's statement draws too near
+/// another marker ([`waiver_holds`]).
+fn beside_cells(tech: &Tech, least: LeastRows, left: &[&Placed], right: &[&Placed]) -> Result<i64> {
+    let shapes = |cells: &[&Placed]| -> Vec<Shape> {
+        cells
+            .iter()
+            .flat_map(|c| c.shapes.iter().cloned())
+            .collect()
+    };
+    let (mut first, second) = (shapes(left), shapes(right));
+    let (mut here, there) = (fill_tags(tech, left), fill_tags(tech, right));
+    // Where a group's statement will draw the PDK's fill exclusion over the
+    // box of its cells' stated areas that stand near each other, as `left`
+    // stands, a marker of `right` keeps the space from the box, but one of
+    // the group's own that its stated areas cover.
+    let exclusion = &tech.pdk().layout.fill_exclusion;
+    for (group, bridge) in bridges(tech, left) {
+        first.push(Shape::new(exclusion, bridge, ""));
+        here.push(Some(group));
+    }
+    let need = beside_except(tech, least, &first, &second, &|i, j| {
+        here[i].is_some() && here[i] == there[j] && first[i].layer == second[j].layer
+    })?;
+    if there.iter().any(Option::is_some) && !waiver_holds(tech, left, right, tech.snap_up(need)?)? {
+        return beside_except(tech, least, &first, &second, &|_, _| false);
+    }
+    Ok(need)
+}
+
+/// Whether `right`'s cells, moved `dx` across beside `left`'s where
+/// [`beside_cells`] waives the fill markers' space between cells of one
+/// group, are shown to leave the PDK's fill exclusion its space: each box
+/// that a group of theirs then forms or grows over its cells' stated areas
+/// ([`bridges`]), which its statement draws, stands at least the fill
+/// exclusion's space (GF180MCU's DE.4, 20 um) from every other shape of the
+/// fill exclusion that the placement knows: every one among the cells that
+/// its group's stated areas don't cover, of a cell of no group, of another,
+/// or beyond its own cell's areas, and every other group's box. One that
+/// touches or overlaps it counts as nearer: the two would merge, and a
+/// merge alone doesn't show the merged outline free of notches, which
+/// this doesn't measure. Else the cell keeps the whole space: the placement
+/// may leave a cell further than it need be, never nearer than it shows
+/// the layer stands. Every cell here is wholly in the request, as
+/// [`flat`] refuses one drawn elsewhere, an external GDS. What this doesn't
+/// see, as a box that a stacked row's cells grow, or where stated areas
+/// stand nearer each other than their markers, `Layout.finish` measures,
+/// on the fill exclusion of the cell and its blocks, merged.
+fn waiver_holds(tech: &Tech, left: &[&Placed], right: &[&Placed], dx: i64) -> Result<bool> {
+    let layout = &tech.pdk().layout;
+    let (Some(stated), Ok(space)) = (
+        layout.stated_fill_exclusions.first(),
+        tech.layer(&layout.fill_exclusion).map(|l| l.min_space_nm),
+    ) else {
+        return Ok(true);
+    };
+    let moved: Vec<Placed> = right.iter().map(|c| c.across(dx)).collect::<Result<_>>()?;
+    let mut all: Vec<&Placed> = left.to_vec();
+    all.extend(moved.iter());
+    // The stated areas of `right`'s cells of a group, by which a box is
+    // one that they form or grow.
+    let theirs: Vec<(usize, Rect)> = moved
+        .iter()
+        .filter_map(|c| c.fill.map(|g| (g, c)))
+        .flat_map(|(g, c)| {
+            c.shapes
+                .iter()
+                .filter(|s| &s.layer == stated)
+                .map(move |s| (g, s.rect))
+        })
+        .collect();
+    let others: Vec<(Rect, Option<usize>)> = all
+        .iter()
+        .flat_map(|c| c.shapes.iter())
+        .zip(fill_tags(tech, &all))
+        .filter(|(s, _)| s.layer == layout.fill_exclusion)
+        .map(|(s, tag)| (s.rect, tag))
+        .collect();
+    let square = u128::from(space.unsigned_abs()).pow(2);
+    let near = |a: &Rect, b: &Rect| a.squared_distance(b).is_some_and(|d| d < square);
+    let boxes = bridges(tech, &all);
+    Ok(boxes.iter().enumerate().all(|(k, (group, bridge))| {
+        !theirs.iter().any(|(g, a)| g == group && bridge.contains(a))
+            || (!others
+                .iter()
+                .any(|(r, tag)| *tag != Some(*group) && near(bridge, r))
+                && !boxes
+                    .iter()
+                    .enumerate()
+                    .any(|(m, (_, other))| m != k && near(bridge, other)))
+    }))
+}
+
+/// Of `cells`, the box of each cluster of the stated areas of an
+/// `exclude_fill` group's cells among them, a cluster or a lone area
+/// joining another where its box stands nearer the other's than the fill
+/// exclusion's space, transitively, with its group, over which the group's
+/// statement draws the PDK's fill exclusion (`fill_exclusion.bridges`);
+/// none on a PDK without one.
+fn bridges(tech: &Tech, cells: &[&Placed]) -> Vec<(usize, Rect)> {
+    let layout = &tech.pdk().layout;
+    let (Some(stated), Ok(space)) = (
+        layout.stated_fill_exclusions.first(),
+        tech.layer(&layout.fill_exclusion).map(|l| l.min_space_nm),
+    ) else {
+        return Vec::new();
+    };
+    let mut by_group: BTreeMap<usize, Vec<Rect>> = BTreeMap::new();
+    for c in cells {
+        if let Some(group) = c.fill {
+            let areas = c
+                .shapes
+                .iter()
+                .filter(|s| &s.layer == stated)
+                .map(|s| s.rect);
+            by_group.entry(group).or_default().extend(areas);
+        }
+    }
+    // A cluster, or a lone area, joins another where its box stands nearer
+    // the other's than the space, as `fill_exclusion.bridges` joins them.
+    let square = u128::from(space.unsigned_abs()).pow(2);
+    let near = |a: &[Rect], b: &[Rect]| {
+        let (x, y) = (
+            Rect::bounding(a.iter().copied()).expect("a box"),
+            Rect::bounding(b.iter().copied()).expect("a box"),
+        );
+        x.squared_distance(&y).is_some_and(|d| d < square)
+    };
+    let mut found = Vec::new();
+    for (group, areas) in by_group {
+        let mut clusters: Vec<Vec<Rect>> = areas.into_iter().map(|a| vec![a]).collect();
+        'merge: loop {
+            for i in 0..clusters.len() {
+                for j in i + 1..clusters.len() {
+                    if near(&clusters[i], &clusters[j]) {
+                        let joined = clusters.remove(j);
+                        clusters[i].extend(joined);
+                        continue 'merge;
+                    }
+                }
+            }
+            break;
+        }
+        for cluster in clusters.into_iter().filter(|c| c.len() > 1) {
+            found.push((group, Rect::bounding(cluster).expect("a box")));
+        }
+    }
+    found
+}
+
 /// `cells` side by side from left to right, the first's box's left edge at
 /// x = 0, their boxes' bottoms at y = 0, each as near the cells before it
-/// as the rules between their shapes allow ([`beside`]), snapped to the
+/// as the rules between their shapes allow ([`beside_cells`]), snapped to the
 /// grid; but edge to edge with the cell before it where both abut there
 /// ([`abutted`]).
 fn side_by_side(tech: &Tech, least: LeastRows, cells: &[Standing]) -> Result<Vec<Placed>> {
@@ -1043,8 +1335,8 @@ fn side_by_side(tech: &Tech, least: LeastRows, cells: &[Standing]) -> Result<Vec
         if let Some(neighbour) = placed.last() {
             let others: Vec<&Placed> = placed[..placed.len() - 1].iter().collect();
             if !abutted(tech, least, neighbour, &found, &others)? {
-                let before: Vec<Shape> = placed.iter().flat_map(|p| p.shapes.clone()).collect();
-                let need = beside(tech, least, &before, &found.shapes)?;
+                let before: Vec<&Placed> = placed.iter().collect();
+                let need = beside_cells(tech, least, &before, &[&found])?;
                 found = found.across(tech.snap_up(need)?)?;
             }
         }
@@ -1059,7 +1351,7 @@ fn side_by_side(tech: &Tech, least: LeastRows, cells: &[Standing]) -> Result<Vec
 /// edges at which their cells state that they abut, the seam between them
 /// holding as an abutting one ([`facing_abut`]);
 /// `others`, every other cell that stands so far, stand as far from it as
-/// the rules ask ([`beside`] asks for no move); no cluster of cuts that the
+/// the rules ask ([`beside_cells`] asks for no move); no cluster of cuts that the
 /// cell's and every other's, the neighbour's among them, would make across
 /// the seam is an array ([`array_clearance`]); and no metal that joins
 /// across this seam and the others makes more of a cell's metal than its
@@ -1082,7 +1374,7 @@ fn abutted(
 ) -> Result<bool> {
     let edge_to_edge = facing_abut(tech, least, neighbour, cell)?;
     let mut every: Vec<Shape> = others.iter().flat_map(|p| p.shapes.clone()).collect();
-    if !edge_to_edge || (!every.is_empty() && beside(tech, least, &every, &cell.shapes)? != 0) {
+    if !edge_to_edge || (!every.is_empty() && beside_cells(tech, least, others, &[cell])? != 0) {
         return Ok(false);
     }
     every.extend(neighbour.shapes.iter().cloned());
@@ -1114,7 +1406,7 @@ fn facing_abut(tech: &Tech, least: LeastRows, left: &Placed, right: &Placed) -> 
 
 /// Whether a mirrored row's halves, `lefts` and `rights`, each left to
 /// right, keep the rules between them where they stand: their boxes apart
-/// as near as the rules between their shapes allow ([`beside`]); or edge
+/// as near as the rules between their shapes allow ([`beside_cells`]); or edge
 /// to edge at the axis, its innermost two cells abutting there, every other
 /// two of the halves as the rules ask, no array that every cut of the two
 /// halves would make across the axis, and no metal joined across the
@@ -1133,13 +1425,13 @@ fn halves_clear(
         return Ok(true);
     };
     if !facing_abut(tech, least, inner, first)? {
-        return Ok(beside(tech, least, &shapes(lefts), &shapes(rights))? == 0);
+        return Ok(beside_cells(tech, least, &refs(lefts), &refs(rights))? == 0);
     }
     for (left, right) in [
-        (shapes(outer_lefts), shapes(rights)),
-        (inner.shapes.clone(), shapes(outer_rights)),
+        (refs(outer_lefts), refs(rights)),
+        (vec![inner], refs(outer_rights)),
     ] {
-        if !left.is_empty() && !right.is_empty() && beside(tech, least, &left, &right)? != 0 {
+        if !left.is_empty() && !right.is_empty() && beside_cells(tech, least, &left, &right)? != 0 {
             return Ok(false);
         }
     }
@@ -1167,7 +1459,10 @@ fn halves_clear(
 /// and any other with the cell before it, where both abut there
 /// ([`abutted`]). A cell moved right stands further from those before it,
 /// and its image further from theirs, so that each step keeps what the ones
-/// before it found. Refused, after
+/// before it found. Where two cells at mirrored places are of different
+/// `exclude_fill` groups, each check also runs with every cell taking its
+/// image's group, the left half's check reflected, so that a cell stands
+/// as far as either half asks. Refused, after
 /// `code`, where two cells at mirrored places can't be mirror images: of
 /// two cells, both or neither mirrored, or turned other than each the
 /// other's way.
@@ -1213,16 +1508,60 @@ fn mirrored(
             )));
         }
     }
+    // Each two cells at mirrored places are each other's images, but their
+    // instances may be of different `exclude_fill` groups (`Placed::fill`),
+    // which waive the fill markers' space in one half and not the other
+    // ([`beside_cells`]). Where they are, each check of a right cell runs
+    // again with every cell taking its image's group: the left half's
+    // check, reflected, which the image's own shapes would face. A cell
+    // then stands as far as either half asks, so that no waiver holds in
+    // one half that the other doesn't show too.
+    let partners: BTreeMap<&str, Option<usize>> = left
+        .iter()
+        .rev()
+        .zip(right)
+        .flat_map(|(l, r)| [(l.name.as_str(), r.fill), (r.name.as_str(), l.fill)])
+        .collect();
+    let differ = left.iter().rev().zip(right).any(|(l, r)| l.fill != r.fill);
+    let swapped = |p: &Placed| Placed {
+        fill: partners.get(p.instance.as_str()).copied().flatten(),
+        ..p.clone()
+    };
+    let beside_both = |others: &[&Placed], cell: &Placed| -> Result<i64> {
+        let mine = beside_cells(tech, least, others, &[cell])?;
+        if !differ {
+            return Ok(mine);
+        }
+        let theirs: Vec<Placed> = others.iter().map(|p| swapped(p)).collect();
+        Ok(mine.max(beside_cells(
+            tech,
+            least,
+            &refs(&theirs),
+            &[&swapped(cell)],
+        )?))
+    };
+    let abutted_both = |neighbour: &Placed, cell: &Placed, others: &[&Placed]| -> Result<bool> {
+        if !abutted(tech, least, neighbour, cell, others)? {
+            return Ok(false);
+        }
+        if !differ {
+            return Ok(true);
+        }
+        let theirs: Vec<Placed> = others.iter().map(|p| swapped(p)).collect();
+        abutted(
+            tech,
+            least,
+            &swapped(neighbour),
+            &swapped(cell),
+            &refs(&theirs),
+        )
+    };
     let mut rights: Vec<Placed> = Vec::with_capacity(n);
     let mut lefts: Vec<Placed> = Vec::with_capacity(n);
     for (l, r) in left.iter().rev().zip(right) {
         let start = rights.last().map_or(0, |p| p.bbox.x1);
         let mut found = r.at(start)?;
-        let before: Vec<Shape> = rights
-            .iter()
-            .chain(&lefts)
-            .flat_map(|p| p.shapes.clone())
-            .collect();
+        let before: Vec<&Placed> = rights.iter().chain(&lefts).collect();
         let image = |placed: &Placed| {
             let t = placed.transform;
             l.placed(l.orientation.moved(-t.x, t.y))
@@ -1236,7 +1575,7 @@ fn mirrored(
         let abuts = match rights.last() {
             None => {
                 let others: Vec<&Placed> = rights.iter().chain(&lefts).collect();
-                abutted(tech, least, &image(&found), &found, &others)?
+                abutted_both(&image(&found), &found, &others)?
             }
             Some(neighbour) => {
                 let k = rights.len() - 1;
@@ -1247,7 +1586,7 @@ fn mirrored(
                     .chain([&reflected])
                     .collect();
                 let inner = lefts.last().expect("the image of the cell before it");
-                abutted(tech, least, neighbour, &found, &others)?
+                abutted_both(neighbour, &found, &others)?
                     && facing_abut(tech, least, &reflected, inner)?
             }
         };
@@ -1256,10 +1595,10 @@ fn mirrored(
                 break;
             }
             if !before.is_empty() {
-                let need = beside(tech, least, &before, &found.shapes)?;
+                let need = beside_both(&before, &found)?;
                 found = found.across(tech.snap_up(need)?)?;
             }
-            let need = beside(tech, least, &image(&found).shapes, &found.shapes)?;
+            let need = beside_both(&[&image(&found)], &found)?;
             if need > 0 {
                 found = found.across(tech.snap_up(devices::ceil(need, 2)?)?)?;
             }
@@ -1267,9 +1606,10 @@ fn mirrored(
             // once, as the finished row stands: cuts that only all of them
             // together make an array of keep its reach, a whole move, as
             // the image moves away too.
+            let reflected = image(&found);
             let mut all = before.clone();
-            all.extend(image(&found).shapes);
-            let extra = beside(tech, least, &all, &found.shapes)?;
+            all.push(&reflected);
+            let extra = beside_both(&all, &found)?;
             if extra == 0 {
                 break;
             }
@@ -1297,6 +1637,20 @@ pub fn drawn(
     least: LeastRows,
     children: &Children<'_>,
     row: &Instances,
+) -> Result<Drawn> {
+    drawn_in(tech, least, children, row, &[])
+}
+
+/// [`drawn`], each cell of an instance of one of `fill_groups`, the
+/// layout's `exclude_fill` groups (`Declarations.fill_groups`), of that
+/// group by its index ([`Placed::fill`]), whose fill markers keep no space
+/// from each other's ([`beside_cells`]).
+pub fn drawn_in(
+    tech: &Tech,
+    least: LeastRows,
+    children: &Children<'_>,
+    row: &Instances,
+    fill_groups: &[Vec<String>],
 ) -> Result<Drawn> {
     let code = located(&row.source, &instances_repr(row));
     let refused = |words: String| Error::Rows(format!("{code}: {words}"));
@@ -1342,6 +1696,7 @@ pub fn drawn(
             mirrored,
             turn,
             orientation: oriented(mirrored, turn),
+            fill: fill_groups.iter().position(|g| g.contains(name)),
         });
     }
     if row.right.is_some() {
@@ -1392,11 +1747,14 @@ fn route_layers(tech: &Tech) -> Result<Vec<&str>> {
 /// shapes, by the routing's layer, sorted (`bound_spaces`): on each metal
 /// and each cut of the routing ([`route_layers`]) that the bound stands for
 /// (`stands`, [`bound_stands`]), the largest, over the layers that the
-/// cells fill (`filled`, their shapes on those), of the seam's space
-/// between that layer and the routing's ([`seams::space`]), the largest
-/// that any rule asks between them, whatever widths, nets or merging, with
-/// `drawn` the layers that the row's cells draw, less how far within the
-/// bound the cells' shapes on that layer come nearest an edge: so that a
+/// cells fill (`filled`, their shapes on those, each with its space as a
+/// MIM capacitor's bottom plate metal, `stacking::bottom_plates`), of the
+/// seam's space between that layer and the routing's ([`seams::space`]),
+/// the largest that any rule asks between them, whatever widths, nets or
+/// merging, with `drawn` the layers that the row's cells draw, less how far
+/// within the bound the cells' shapes on that layer come nearest an edge,
+/// and of a bottom plate's space on its layer, less how far within the
+/// bound its metal comes nearest an edge: so that a
 /// route outside the bound keeps from each of the cells' shapes what any
 /// rule may ask between their layers, as a cell beside the row would, a
 /// stub of a wide plate too, a MIM top plate's 0.5 um from m3 on sky130A
@@ -1413,13 +1771,16 @@ fn route_layers(tech: &Tech) -> Result<Vec<&str>> {
 fn bound_spaces(
     tech: &Tech,
     least: LeastRows,
-    filled: &[Shape],
+    filled: &[(Shape, i64)],
     drawn: &BTreeSet<&str>,
     bbox: &Rect,
     stands: &[String],
 ) -> Result<Vec<(String, i64)>> {
     let mut nearest: BTreeMap<&str, i64> = BTreeMap::new();
-    for s in filled {
+    // On each layer, the most that its bottom plate metal asks of other
+    // metal past the bound's edge.
+    let mut plates: BTreeMap<&str, i64> = BTreeMap::new();
+    for (s, plate) in filled {
         let r = &s.rect;
         let within = (r.x0 - bbox.x0)
             .min(bbox.x1 - r.x1)
@@ -1428,6 +1789,10 @@ fn bound_spaces(
             .max(0);
         let at = nearest.entry(s.layer.as_str()).or_insert(within);
         *at = (*at).min(within);
+        if *plate > 0 {
+            let asked = plates.entry(s.layer.as_str()).or_insert(0);
+            *asked = (*asked).max(plate.saturating_sub(within));
+        }
     }
     let mut found: BTreeMap<&str, i64> = BTreeMap::new();
     for route in route_layers(tech)? {
@@ -1442,6 +1807,7 @@ fn bound_spaces(
             let space = seams::space(tech, least, layer, route, drawn)?;
             asked = asked.max(space.saturating_sub(within));
         }
+        asked = asked.max(plates.get(route).copied().unwrap_or(0));
         if asked > spacing::layer_space(tech, route, route)? {
             found.insert(route, asked);
         }
@@ -1685,12 +2051,21 @@ fn open_also(
 /// they stand, which a meet that moves a mirrored row's halves apart gives
 /// again (`met`).
 fn bounded(tech: &Tech, least: LeastRows, mut cells: Vec<Placed>) -> Result<Drawn> {
-    let filled: Vec<Shape> = cells
-        .iter()
-        .flat_map(|c| c.shapes.iter().filter(|s| !c.opened.contains(&s.layer)))
-        .cloned()
-        .collect();
     let shapes: Vec<Shape> = cells.iter().flat_map(|c| c.shapes.clone()).collect();
+    // Each shape on a layer that its cell fills, with its space as a MIM
+    // capacitor's bottom plate metal, of every shape of the row's cells.
+    let plates = stacking::bottom_plates(tech, &shapes);
+    let opened = cells
+        .iter()
+        .flat_map(|c| std::iter::repeat_n(&c.opened, c.shapes.len()));
+    let with_plates: Vec<(Shape, i64)> = shapes
+        .iter()
+        .zip(plates)
+        .zip(opened)
+        .filter(|((s, _), opened)| !opened.contains(&s.layer))
+        .map(|((s, plate), _)| (s.clone(), plate))
+        .collect();
+    let filled: Vec<Shape> = with_plates.iter().map(|(s, _)| s.clone()).collect();
     let owners: Vec<String> = cells
         .iter()
         .flat_map(|c| std::iter::repeat_n(c.instance.clone(), c.shapes.len()))
@@ -1699,7 +2074,7 @@ fn bounded(tech: &Tech, least: LeastRows, mut cells: Vec<Placed>) -> Result<Draw
     let drawn: BTreeSet<&str> = shapes.iter().map(|s| s.layer.as_str()).collect();
     let bbox = devices::bounding(cells.iter().map(|c| c.bbox))?;
     let layers = bound_stands(tech, &cells, &filled);
-    let bound_spaces = bound_spaces(tech, least, &filled, &drawn, &bbox, &layers)?;
+    let bound_spaces = bound_spaces(tech, least, &with_plates, &drawn, &bbox, &layers)?;
     let asks = cut_asks(tech, least, &drawn)?;
     let crosses = crosses(tech, least, &drawn)?;
     for cell in &mut cells {
@@ -2025,9 +2400,6 @@ pub fn met(
                     }
                 };
                 let (inside, outside) = (inner(lefts, false)?, inner(rights, true)?);
-                let shapes = |c: &[Placed]| -> Vec<Shape> {
-                    c.iter().flat_map(|p| p.shapes.clone()).collect()
-                };
                 // As the halves stand once moved: edge to edge at the axis
                 // where their innermost cells abut there, else by the rules.
                 let need = if inside > outside {
@@ -2037,7 +2409,7 @@ pub fn met(
                 } else {
                     // What the rules ask of every two cells, which asks more
                     // wherever `halves_clear` finds a pair that doesn't hold.
-                    Some(beside(tech, least, &shapes(lefts), &shapes(rights))?)
+                    Some(beside_cells(tech, least, &refs(lefts), &refs(rights))?)
                 };
                 if need != Some(0) {
                     let how = match need {

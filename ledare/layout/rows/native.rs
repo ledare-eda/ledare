@@ -210,6 +210,10 @@ pub struct Given<'a> {
     /// request, its gaps and the gaps found left out
     /// (`messages::rows_digest`).
     pub rows: (u64, u64),
+    /// The `exclude_fill` groups of rows of cells' instances
+    /// (`Declarations.fill_groups`), whose cells' fill markers keep no space
+    /// from each other's (`instances::drawn_in`).
+    pub fill_groups: &'a [Vec<String>],
 }
 
 /// Why the rows can't be placed: the rows' own problems of one frame's
@@ -2176,7 +2180,13 @@ fn place_frame(
             instance_rows.push(Named {
                 name: r.name(),
                 declared,
-                drawn: cells::drawn(tech, given.least, &given.children, declared)?,
+                drawn: cells::drawn_in(
+                    tech,
+                    given.least,
+                    &given.children,
+                    declared,
+                    given.fill_groups,
+                )?,
             });
         }
     }
@@ -2308,7 +2318,7 @@ fn place_frame(
     let met_pins = met_pins(meets, &pairs, &instance_rows);
     let mut stacked_cells: Vec<(String, Stacked)> = Vec::with_capacity(instance_rows.len());
     for (r, pins) in instance_rows.iter().zip(&met_pins) {
-        let found = r.drawn.stacked(tech, given.least, pins)?;
+        let found = r.drawn.stacked(tech, pins)?;
         stacked_cells.push((r.name.clone(), Stacked::Cells(found)));
     }
     let mut cell_rows = built_cells.into_iter();
@@ -2918,7 +2928,7 @@ fn touching(
             .iter()
             .flat_map(|(x, y)| [a.pin(*x).shape.layer.clone(), b.pin(*y).shape.layer.clone()])
             .collect();
-        let Some((layer, seam)) = cells::unjoined(&ours, &theirs, &layers) else {
+        let Some((layer, seam)) = cells::unjoined(given.tech, &ours, &theirs, &layers) else {
             // What the meet joins, the metal of its pins, asks no more than
             // its cells drew for; a piece that another meet of the rows
             // joins is that meet's.
@@ -2954,7 +2964,7 @@ fn touching(
             continue;
         };
         let opening = format!(
-            "{code}: the metal of {} on {layer} within the pins of rows {} and {} doesn't join \
+            "{code}: the metal of {} on {layer} at the pins of rows {} and {} doesn't join \
              where they meet",
             meet.a.net, meet.a.row, meet.b.row
         );
@@ -2976,18 +2986,27 @@ fn touching(
                 };
                 format!("{opening}: {ra}'s at {first} and {rb}'s at {second} {how}")
             }
+            cells::Seam::Neck { from, to, width } => format!(
+                "{opening}: {ra}'s and {rb}'s meet only from ({}, {}) to ({}, {}), {} nm, \
+                 under {layer}'s least width of {width} nm, a neck of the joined metal",
+                from.0,
+                from.1,
+                to.0,
+                to.1,
+                (to.0 - from.0) + (to.1 - from.1)
+            ),
             _ => {
                 let drawn = |parts: &[cells::Part]| parts.iter().any(|p| p.shape.layer == layer);
                 match (drawn(&ours), drawn(&theirs)) {
                     (false, false) => format!(
-                        "{opening}: neither row's cells draw metal of it within the pins there, \
+                        "{opening}: neither row's cells draw metal of it at the pins there, \
                          and pins join only by their metal"
                     ),
                     (false, true) => {
-                        format!("{opening}: {ra}'s cells draw no metal of it within the pins there")
+                        format!("{opening}: {ra}'s cells draw no metal of it at the pins there")
                     }
                     (true, false) => {
-                        format!("{opening}: {rb}'s cells draw no metal of it within the pins there")
+                        format!("{opening}: {rb}'s cells draw no metal of it at the pins there")
                     }
                     (true, true) => format!("{opening}: none of {ra}'s there touches {rb}'s"),
                 }

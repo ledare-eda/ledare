@@ -171,6 +171,7 @@ mod rows_of_cells {
             current: &[],
             single: &[],
             rows: (0xce11, PLACED.fetch_add(1, Ordering::Relaxed)),
+            fill_groups: &[],
         };
         place(&given)
     }
@@ -1188,9 +1189,9 @@ mod rows_of_cells {
         assert_eq!(
             words,
             "dac.stk:9: meet(contact_set(comparator, \"topp\"), \
-             contact_set(left(arrays), \"topp\")): the metal of topp on m3 within the pins of \
+             contact_set(left(arrays), \"topp\")): the metal of topp on m3 at the pins of \
              rows comparator and arrays doesn't join where they meet: neither row's cells draw \
-             metal of it within the pins there, and pins join only by their metal"
+             metal of it at the pins there, and pins join only by their metal"
         );
     }
 
@@ -1254,7 +1255,7 @@ mod rows_of_cells {
             column.rect.get_or_insert_default().y1 = 1000;
         });
         let unjoined = format!(
-            "{opening}the metal of topp on m3 within the pins of rows comparator and arrays \
+            "{opening}the metal of topp on m3 at the pins of rows comparator and arrays \
              doesn't join where they meet: comparator's at "
         );
         assert!(words.starts_with(&unjoined), "{words}");
@@ -1318,8 +1319,9 @@ mod rows_of_cells {
         assert!(placed.is_ok(), "{placed:?}");
         // A bar on each array's top stem, within its pin but past it either
         // side, stopping 200 nm short of the seam, under the comparator's
-        // inputs' wider metal: the exception is the pins' metal alone, so
-        // the rest of the bar keeps its space, and the pins can't touch.
+        // inputs' wider metal: the bar is of the pin's conductor, which the
+        // meet joins, and the meet's own check finds the notch between it
+        // and the comparator's metal, 200 nm under m3's space.
         let words = refusal(&|libraries| {
             geometry_of(libraries, "half")
                 .shapes
@@ -1328,10 +1330,120 @@ mod rows_of_cells {
             latch.shapes.push(m3("inp", -900, 0, -200, 300));
             latch.shapes.push(m3("inn", 200, 0, 900, 300));
         });
-        assert!(words.starts_with(opening), "{words}");
+        assert!(words.starts_with(&unjoined), "{words}");
         assert!(
-            words.contains("don't touch: rows comparator and arrays stand"),
+            words.contains("stand 200 nm apart, under m3's space of"),
             "{words}"
         );
+    }
+
+    #[test]
+    fn a_meet_whose_metal_joins_in_a_neck_is_refused() {
+        // gf180mcuD: each input of the comparator an m3 bar 1 um long away
+        // from the axis, each array's top an m3 bar 1 um long towards it,
+        // their pins the 100 nm where the bars' ends stand one over the
+        // other. Each pin is backed by its bar, the pins touch and the
+        // bars meet edge to edge with no notch, but over 100 nm: the joined
+        // metal crosses the seam in a neck under M3.1's least width, 280 nm.
+        let bar = |net: &str, r: cell_rust_proto::ledare::Rect| cell_rust_proto::ledare::Shape {
+            layer: "m3".to_string(),
+            net: net.to_string(),
+            rect: buffa::MessageField::some(r),
+            ..Default::default()
+        };
+        let pin = |net: &str, r: cell_rust_proto::ledare::Rect| cell_rust_proto::ledare::Pin {
+            layer: "m3".to_string(),
+            net: net.to_string(),
+            rect: buffa::MessageField::some(r),
+            ..Default::default()
+        };
+        let found = given_changed(
+            "gf180mcuD",
+            "dac",
+            |libraries: &mut BTreeMap<String, cell_rust_proto::ledare::Library>| {
+                let latch = geometry_of(libraries, "latch");
+                latch.shapes.retain(|s| s.layer != "m3");
+                latch.pins.retain(|p| p.layer != "m3");
+                for (net, metal, at) in [
+                    (
+                        "inp",
+                        rect(-2450, 0, -1450, 400),
+                        rect(-1550, 0, -1450, 400),
+                    ),
+                    ("inn", rect(1450, 0, 2450, 400), rect(1450, 0, 1550, 400)),
+                ] {
+                    latch.shapes.push(bar(net, metal));
+                    latch.pins.push(pin(net, at));
+                }
+                let half = geometry_of(libraries, "half");
+                half.shapes.retain(|s| s.layer != "m3");
+                half.pins.retain(|p| p.layer != "m3");
+                half.shapes.push(bar("top", rect(200, 800, 1200, 1200)));
+                half.pins.push(pin("top", rect(1100, 800, 1200, 1200)));
+            },
+            |given| {
+                super::place(
+                    given,
+                    &dac_rows(),
+                    &[StatedGap::Nm(0)],
+                    None,
+                    &[],
+                    &dac_meets(),
+                )
+            },
+        );
+        let Err(Failure::Error(Error::Rows(words))) = found else {
+            panic!("a neck is refused: {found:?}");
+        };
+        assert!(
+            words.starts_with(
+                "dac.stk:9: meet(contact_set(comparator, \"topp\"), contact_set(left(arrays), \
+                 \"topp\")): the metal of topp on m3 at the pins of rows comparator and arrays \
+                 doesn't join where they meet: comparator's and arrays's meet only from"
+            ),
+            "{words}"
+        );
+        assert!(
+            words.ends_with("100 nm, under m3's least width of 280 nm, a neck of the joined metal"),
+            "{words}"
+        );
+    }
+
+    #[test]
+    fn a_meet_joins_the_metal_merged_with_its_pins_as_theirs() {
+        // gf180mcuD: each array's top column with two strips of its net
+        // 15 nm wide beside it, outside its pin, from the rail up to its top
+        // edge, as the cell's own lowering widens a long line under G13
+        // (the CDAC's top-plate column, 280 nm to 310). The strips are of
+        // the pin's conductor, merged with its column, so the meet joins
+        // them with the comparator's input as its pin's metal: the rows
+        // stand edge to edge, the pins touching. Held as other metal, the
+        // strips would keep m3's relaxed 310 nm from the comparator's pin of
+        // their net, which faces them, and the rows would stand that far
+        // apart, the pins not touching.
+        let found = given_changed(
+            "gf180mcuD",
+            "dac",
+            |libraries: &mut BTreeMap<String, cell_rust_proto::ledare::Library>| {
+                let half = geometry_of(libraries, "half");
+                half.shapes.push(m3("top", 185, 300, 200, 1200));
+                half.shapes.push(m3("top", 500, 300, 515, 1200));
+            },
+            |given| {
+                super::place(
+                    given,
+                    &dac_rows(),
+                    &[StatedGap::Nm(0)],
+                    None,
+                    &[],
+                    &dac_meets(),
+                )
+            },
+        )
+        .expect("placed");
+        let [comparator, arrays] = found.rows.as_slice() else {
+            panic!("two rows");
+        };
+        assert_eq!(arrays.envelope.y1, comparator.envelope.y0);
     }
 }

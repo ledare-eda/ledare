@@ -781,19 +781,25 @@ span alone, which spaces some that the decks wouldn't read as one: more than
 they ask, never less. Each pair of shapes across a seam keeps the largest space
 that any rule asks between their layers, whatever their widths, nets or merging
 (`rows/seams.rs`: the descriptor's figures and a table of what the decks ask
-beyond them, `licon.9`'s poly contact to p+ implant among them), and a marker
-keeps the other cell's shapes that it could mark at the marked rule's space, so
-that it marks none of them; a parent draws no marker over its cells. Rows of
-cells one above the other, and a row of cells and another row, keep the same
-table between their shapes where they face, the other row's implants and wells
-among them, but the metal within a meet's pins. What no seam can promise, other
-checks catch: the block's DRC of the composed cell, a dummy row needed beside a
-large resistor marker (gf180mcuD's DCF.8b) and notches that the parent's wires
-make between two cells; Ledare's own flat tap-distance check (`tap_distance`),
-the latch-up tap distances that another cell's well can shorten (gf180mcuD's
-LU.3, LU.4); and the whole die's verification, gf180mcuD's density, which the
-block's DRC leaves out. No shape of its cells is among `native.shapes`. A row of
-cells in frames side by side or in a guard ring isn't placed
+beyond them, `licon.9`'s poly contact to p+ implant among them), but a MIM
+capacitor's bottom plate's space, which only the plate's own metal keeps, and
+none between two fill markers of cells that one `exclude_fill` groups, each
+within its cell's stated areas, whose markers the layout merges over the box of
+those areas, where that box is shown to stand the space from every other marker
+and every other group's box, a touching one counting as nearer, else the whole
+space; and a marker keeps the other cell's shapes that it could mark at the
+marked rule's space, so that it marks none of them; a parent draws no marker
+over its cells. Rows of cells one above the other, and a row of cells and
+another row, keep the same table between their shapes where they face, the other
+row's implants and wells among them, but the metal of a meet's pins. What no
+seam can promise, other checks catch: the block's DRC of the composed cell, a
+dummy row needed beside a large resistor marker (gf180mcuD's DCF.8b) and notches
+that the parent's wires make between two cells; Ledare's own flat tap-distance
+check (`tap_distance`), the latch-up tap distances that another cell's well can
+shorten (gf180mcuD's LU.3, LU.4); and the whole die's verification, gf180mcuD's
+density, which the block's DRC leaves out. No shape of its cells is among
+`native.shapes`. A row of cells in frames side by side or in a guard ring isn't
+placed
 ([decisions/routing.md, Native rows and frames](decisions/routing.md#native-rows-and-frames),
 "A row of cells places the schematic's instances ..." and the entries after it).
 
@@ -1499,11 +1505,17 @@ necessary" (DE.1).
 
 A block placed with `instance` states its own areas. A parent names blocks in a
 statement where the PDK asks areas nearer each other than its exclusion's space
-to merge (GF180MCU's DE.4, 20 µm): the statement draws the bounding box of the
-blocks' own areas, over the gaps between them and the strips between their areas
-and their edges, where their fill doesn't stand, and nothing where no two of
-them are that near, as on SKY130. `finish` refuses one that reaches further into
-a block, or that names a block that states no area.
+to merge (GF180MCU's DE.4, 20 µm): the statement draws the bounding box of each
+cluster of the blocks' own areas, an area or a cluster joining another whose box
+stands nearer than that, over the gaps between them and the strips between their
+areas and their edges, where their fill doesn't stand, and nothing where no two
+of them are that near, as on SKY130. `finish` refuses one that reaches further
+into a block or that names a block that states no area, as a block drawn
+elsewhere, and holds the fill exclusion that the cell and its blocks draw,
+merged, the blocks', the boxes and its own devices', to the space, notches
+within one piece included: a box near the cell's own MIM's NDMY is refused, and
+a statement that names the MIM too joins them. A block drawn elsewhere's own
+exclusion is the block's DRC's to hold, at sign-off.
 
 #### For an integrator
 

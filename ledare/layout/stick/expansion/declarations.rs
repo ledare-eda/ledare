@@ -49,6 +49,11 @@
 //!   in the order written: each set its row's label, its half and its net,
 //!   and the meet's source the line where it starts. The rows' placement
 //!   moves `b`'s row, or its half with its image, under `a`'s pins.
+//! - Each `exclude_fill(rows, why)` is a `FillGroup` of the layout's
+//!   (`Declarations.fill_groups`), in the order written: the instances of
+//!   its rows of cells, which the rows' placement keeps no fill marker's
+//!   space between, as the drawing merges their fill exclusions over the
+//!   gaps between them (`Expanded.fill_exclusions`).
 //!
 //! Each declaration is made by the rows' crate's own parsers and checked
 //! by its own checks (rows/declarations.rs), as Python's constructors make
@@ -174,6 +179,7 @@ impl Expansion<'_> {
             });
         }
         declared.meets = self.meets();
+        declared.fill_groups = self.fill_groups();
         if several {
             declared.gaps = between.iter().map(gap_message).collect();
             declared.align = MessageField::some(value_message(&self.align(&frames)));
@@ -460,6 +466,32 @@ impl Expansion<'_> {
                     b: pins(b),
                     source: Some(self.line(statement.range)),
                 })),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Each `exclude_fill`, in the order written, as declarations.proto's
+    /// `FillGroup` (`Declarations.fill_groups`): the instances of its rows
+    /// of cells, row by row, as the drawing's `Expanded.fill_exclusions`
+    /// names them (written.rs).
+    fn fill_groups(&self) -> Vec<message::FillGroup> {
+        let variant = self.variant;
+        variant
+            .statements
+            .iter()
+            .filter_map(|statement| match &statement.kind {
+                StatementKind::ExcludeFill { rows } => Some(message::FillGroup {
+                    instances: rows
+                        .iter()
+                        .filter_map(|&row| match &variant.thing(row).def {
+                            Def::Cells(cells) => Some(cells.pattern.devices().cloned()),
+                            _ => None,
+                        })
+                        .flatten()
+                        .collect(),
+                    ..Default::default()
+                }),
                 _ => None,
             })
             .collect()

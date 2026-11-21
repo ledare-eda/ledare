@@ -70,6 +70,7 @@ from ledare.layout import abutment
 from ledare.layout.cell import Cell, Edge
 from ledare.layout.child_cells import ChildCells
 from ledare.layout.errors import LayoutError
+from ledare.layout.geometry import Rect
 from ledare.layout.layout import (
     Layout,
     NativeRows,
@@ -445,14 +446,20 @@ def met(layout: Layout, expanded: expansion_pb2.Expanded, diagram: Diagram) -> N
     """Each `meet` of `expanded` (`Expanded.meets`) on the cell drawn on
     `layout`, where its rows stand (`Layout.native_rows`): its two sets'
     pins on the meet's net, each pin of one touching a pin of the other on
-    its layer, as the rows' placement placed them to. A LayoutError at the
-    meet's place where they don't, as a lowering that placed the rows again
-    could leave them, naming the pins that touch none."""
+    its layer, as the rows' placement placed them to, and the drawn metal
+    of the meet's net on that layer, merged, every shape of it, those that
+    cross the seam among them, crossing the seam at each two that touch
+    over stretches each at least the layer's least width (`necks`), as the
+    rows' placement holds it (rows/instances.rs's `seam`). A LayoutError at
+    the meet's place
+    where they don't, as a lowering that placed the rows again could leave
+    them, naming the pins that touch none, or the neck."""
     native = layout.native_rows
     if not expanded.meets:
         return
     assert native is not None, "a meet's pins are its rows'"
     text = diagram.path.read_bytes()
+    flat = layout.flat_shapes()
     for meet in expanded.meets:
         a = [(name, native.pins[name]) for name in meet.a]
         b = [(name, native.pins[name]) for name in meet.b]
@@ -471,6 +478,71 @@ def met(layout: Layout, expanded: expansion_pb2.Expanded, diagram: Diagram) -> N
                 f"{diagram.block}: {place}: {meet.name}: its pins don't meet on "
                 f"{meet.net!r} in the drawn cell: {'; '.join(wrong)}"
             )
+        narrow: list[str] = []
+        for name, pin in a:
+            for other, there in b:
+                if there.layer != pin.layer or not pin.rect.touches(there.rect):
+                    continue
+                if pin.rect.y0 == there.rect.y1:
+                    seam = pin.rect.y0
+                elif pin.rect.y1 == there.rect.y0:
+                    seam = pin.rect.y1
+                else:
+                    continue
+                on = [
+                    s.rect for s in flat if s.layer == pin.layer and s.net == meet.net
+                ]
+                width = layout.tech.layer(pin.layer).min_width_nm
+                reach = (
+                    min(pin.rect.x0, there.rect.x0),
+                    max(pin.rect.x1, there.rect.x1),
+                )
+                narrow += [
+                    f"{name} and {other} meet on {pin.layer} only from x = {x0} to "
+                    f"{x1} nm at y = {seam} nm, {x1 - x0} nm, under its least width "
+                    f"of {width} nm"
+                    for x0, x1 in necks(on, seam, width)
+                    if x0 < reach[1] and reach[0] < x1
+                ]
+        if narrow:
+            place = _at(diagram.name, text, Place(meet.start, meet.end, ""))
+            raise LayoutError(
+                f"{diagram.block}: {place}: {meet.name}: its pins' metal joins in a "
+                f"neck in the drawn cell: {'; '.join(sorted(set(narrow)))}"
+            )
+
+
+def necks(rects: Sequence[Rect], seam: int, width: int) -> list[tuple[int, int]]:
+    """Where the merged metal of `rects`, one net's on one layer, crosses
+    the line y = `seam` over a stretch shorter than `width`, the layer's
+    least, each stretch from x to x: of the rectangles that hold the line
+    from just below it, those that end at it and those that cross it, and
+    of those that hold it from just above, those that start at it and those
+    that cross it, each side's stretches along it merged, and each stretch
+    of both, which the merged metal crosses the line by, a neck between two
+    inner corners where it is shorter than the width (an m3 bar below from
+    0 to 1000 nm and one above from 900 to 1900, which share 100, under
+    gf180mcuD's M3.1 of 280). A pad that ends at the line within a wider
+    rectangle that crosses it adds no stretch of its own."""
+
+    def merged(spans: list[tuple[int, int]]) -> list[tuple[int, int]]:
+        found: list[tuple[int, int]] = []
+        for x0, x1 in sorted(spans):
+            if found and x0 <= found[-1][1]:
+                found[-1] = (found[-1][0], max(found[-1][1], x1))
+            else:
+                found.append((x0, x1))
+        return found
+
+    below = merged([(r.x0, r.x1) for r in rects if r.y0 < seam <= r.y1])
+    above = merged([(r.x0, r.x1) for r in rects if r.y0 <= seam < r.y1])
+    shared = [
+        (max(a0, b0), min(a1, b1))
+        for a0, a1 in below
+        for b0, b1 in above
+        if max(a0, b0) < min(a1, b1)
+    ]
+    return [(x0, x1) for x0, x1 in merged(shared) if x1 - x0 < width]
 
 
 def mark(layout: Layout, expanded: expansion_pb2.Expanded) -> None:

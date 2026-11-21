@@ -56,11 +56,11 @@
 //! their layers, as cells keep it at a seam (`seams::clearance_above`);
 //! and cuts that face across the seam, on a layer whose PDK holds an
 //! array's further apart, keep the array's reach, every layer checked
-//! again at each move ([`clear_of_arrays`]). The metal within the pins
-//! that a meet joins, in the two rows, keeps no space from each other, so
-//! that two rows of cells stand edge to edge where only those face; the
-//! rest of a shape that such a pin overlaps keeps its whole shape's space
-//! (`Cells::floors`). Two rows of cells stand edge to edge, across a gap
+//! again at each move ([`clear_of_arrays`]). The metal of the pins that a
+//! meet joins, in the two rows, each pin's conductor on its layer, keeps
+//! no space from each other, so that two rows of cells stand edge to edge
+//! where only those face (`Cells::joins`). Two rows of cells stand edge to
+//! edge, across a gap
 //! that a statement pins at 0, where every two of their cells that face
 //! abut there ([`native_offsets_abutting`]).
 //!
@@ -109,21 +109,22 @@ pub enum Stacked {
 }
 
 /// A row of cells as stacking reads it (rows/instances.rs): its cells'
-/// shapes, every one at every depth, on the layout's nets, a shape that a
-/// meet's pin overlaps cut into the part within the pin and the rest; the
-/// least space that each keeps from other shapes of its layer, its whole
-/// shape's (`floors`, 0 for none of its own); its box, its cells' boxes',
-/// which is its envelope; of its shapes by index, the meets that join
-/// each, the parts within the meets' pins, to those of the same meets in a
-/// neighbouring row of cells, which keep no space between them; and its
-/// cells' boxes, each with whether its cell abuts its neighbours at its
-/// top and at its bottom where it stands ([`CellBox`]).
+/// shapes, every one at every depth, on the layout's nets; its box, its
+/// cells' boxes', which is its envelope; of its shapes by index, the meets
+/// that join each, the metal of the meets' pins (`instances::pin_metal`),
+/// to that of the same meets in a neighbouring row of cells, which keep no
+/// space between them; of its shapes by index, the `exclude_fill` group of
+/// each fill marker of a cell in one (`instances::Fills`), which keeps no
+/// space from another cell's of its group and layer, as the layout merges
+/// them over the gap between them; and its cells' boxes, each with whether
+/// its cell abuts its neighbours at its top and at its bottom where it
+/// stands ([`CellBox`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cells {
     pub shapes: Vec<Shape>,
-    pub floors: Vec<i64>,
     pub bbox: Rect,
     pub joins: BTreeMap<usize, BTreeSet<usize>>,
+    pub fills: BTreeMap<usize, usize>,
     pub boxes: Vec<CellBox>,
 }
 
@@ -654,9 +655,9 @@ impl Cells {
                 .iter()
                 .map(|s| Shape::new(&s.layer, s.rect.moved(0, dy), &s.net))
                 .collect(),
-            floors: self.floors.clone(),
             bbox: self.bbox.moved(0, dy),
             joins: self.joins.clone(),
+            fills: self.fills.clone(),
             boxes: self
                 .boxes
                 .iter()
@@ -671,16 +672,21 @@ impl Cells {
 
     /// Whether its shape `i` and the shape `j` of `other` join: parts of a
     /// meet's pins of both, on one layer, as touching joins one layer's
-    /// metal alone. Two parts of one meet on two layers keep the rules
-    /// between those layers, as a pin on m2 and another's on m3 keep any
-    /// space that a rule asks between m2 and m3.
+    /// metal alone; or fill markers of cells of one `exclude_fill` group,
+    /// on one layer, which the layout merges. Two parts of one meet on two
+    /// layers keep the rules between those layers, as a pin on m2 and
+    /// another's on m3 keep any space that a rule asks between m2 and m3.
     fn joined(&self, i: usize, other: &Cells, j: usize) -> bool {
-        match (self.joins.get(&i), other.joins.get(&j)) {
-            (Some(here), Some(there)) => {
-                !here.is_disjoint(there) && self.shapes[i].layer == other.shapes[j].layer
-            }
+        let one_layer = self.shapes[i].layer == other.shapes[j].layer;
+        let met = match (self.joins.get(&i), other.joins.get(&j)) {
+            (Some(here), Some(there)) => !here.is_disjoint(there),
             _ => false,
-        }
+        };
+        let filled = matches!(
+            (self.fills.get(&i), other.fills.get(&j)),
+            (Some(here), Some(there)) if here == there
+        );
+        one_layer && (met || filled)
     }
 }
 
@@ -1254,10 +1260,9 @@ fn passive_gap(tech: &Tech, a: Of<'_>, b: Of<'_>) -> Result<i64> {
 /// between their shapes allow where they stand across
 /// (`spacing::clearance_above`, as rows of cells' cells stand side by side
 /// by `spacing::clearance`), a row of transistors' or taps' implant and
-/// well among them as `across` says they are drawn ([`drawn_reach`]), each
-/// piece of a row of cells' shape keeping its whole shape's space
-/// (`Cells::floors`), but no space between two parts within a meet's pins
-/// (`Cells::joins`); each pair of their shapes where they face the largest
+/// well among them as `across` says they are drawn ([`drawn_reach`]), but
+/// no space between two shapes of a meet's pins' metal (`Cells::joins`);
+/// each pair of their shapes where they face the largest
 /// space that any rule asks between their layers, as cells side by side
 /// keep it at a seam ([`seams::clearance_above`]), the implant and well
 /// among them, but those parts; a row of transistors' or taps' implant and
@@ -1284,19 +1289,13 @@ fn cells_gap(
         (Of::Cells(below), Of::Cells(above)) => below.joined(i, above, j),
         _ => false,
     };
-    let floors = |row: Of<'_>| -> Vec<i64> {
-        match row {
-            Of::Cells(c) => c.floors.clone(),
-            _ => Vec::new(),
-        }
-    };
     let mut gap = spacing::clearance_above(
         tech,
         &spacing_shapes(&lower),
         &spacing_shapes(&raised),
         least_rows,
         &joined,
-        (&floors(a), &floors(b)),
+        (&[], &[]),
     )?
     .max(seams::clearance_above(
         tech, least_rows, &lower, &raised, &joined,

@@ -228,6 +228,37 @@ const AUDITED: &[Audited] = &[
 fn the_seam_keeps_every_audited_rule_s_space() {
     for (pdk, rule, layer, other, figure, when) in AUDITED {
         let tech = tech(pdk);
+        // A MIM capacitor's bottom plate's space from other metal of its
+        // layer, which the seam holds of the plate's metal by its shapes
+        // (`plates`): its plate's metal under the top plate, and another
+        // cell's metal of the layer beside it, edge to edge, moved apart.
+        let plate = tech
+            .pdk()
+            .layout
+            .capacitors
+            .iter()
+            .find(|c| c.bottom == *layer && layer == other && when.contains(&c.plate.as_str()));
+        if let Some(c) = plate {
+            let first = [
+                Shape::new(&c.plate, Rect::new(0, 0, 4000, 4000), "t"),
+                Shape::new(layer, Rect::new(-1000, -1000, 5000, 5000), "b"),
+            ];
+            let second = [Shape::new(layer, Rect::new(5000, 0, 5500, 4000), "n")];
+            let found = apart(
+                &tech,
+                LeastRows::default(),
+                &first,
+                &second,
+                false,
+                &|_, _| false,
+            )
+            .expect("a space");
+            assert!(
+                found >= *figure,
+                "{pdk} {rule}: {layer} keeps {found} nm, under {figure}"
+            );
+            continue;
+        }
         let mut present: BTreeSet<&str> = [*layer, *other].into();
         present.extend(when.iter().copied());
         for (a, b) in [(layer, other), (other, layer)] {
@@ -252,15 +283,37 @@ fn a_rule_of_a_marker_holds_where_a_side_draws_it_and_the_marker_keeps_off() {
     assert_eq!(space(&sky, least, "poly", "poly", &marked), Ok(480));
     // A resistor's body is poly to the decks, its own name aside.
     assert_eq!(space(&sky, least, "resistor", "poly", &marked), Ok(480));
-    // A MIM capacitor's bottom plate metal keeps 1.2 um where a side draws
-    // the top plate (capm.2b_a; MIMTM.1); m3's wide space otherwise.
+    // A MIM capacitor's bottom plate keeps 1.2 um from other metal of its
+    // layer (capm.2b_a; MIMTM.1), which the seam holds of the plate's metal
+    // by its shapes, a piece of metal that holds a shape under a top plate
+    // (`plates`), and of no other metal of the layer, though its side draws
+    // the top plate: m3's wide space between their layers either way.
     let m3: BTreeSet<&str> = ["m3"].into();
     let capm: BTreeSet<&str> = ["m3", "capm"].into();
     assert_eq!(space(&sky, least, "m3", "m3", &m3), Ok(400));
-    assert_eq!(space(&sky, least, "m3", "m3", &capm), Ok(1200));
+    assert_eq!(space(&sky, least, "m3", "m3", &capm), Ok(400));
     let gf = tech("gf180mcuD");
-    let m4: BTreeSet<&str> = ["m4", "capm"].into();
-    assert_eq!(space(&gf, least, "m4", "m4", &m4), Ok(1200));
+    for (tech, metal) in [(&sky, "m3"), (&gf, "m4")] {
+        let plate = |joined: bool| {
+            let mut shapes = vec![
+                Shape::new("capm", Rect::new(0, 0, 4000, 4000), "t"),
+                Shape::new(metal, Rect::new(-1000, -1000, 5000, 5000), "b"),
+                Shape::new(metal, Rect::new(5600, 0, 6000, 4000), "c"),
+            ];
+            if joined {
+                shapes.push(Shape::new(metal, Rect::new(5000, 1000, 5600, 1500), "b"));
+            }
+            shapes
+        };
+        let other = [Shape::new(metal, Rect::new(6000, 0, 6400, 4000), "n")];
+        let apart = |first: &[Shape]| apart(tech, least, first, &other, false, &|_, _| false);
+        // The other cell's metal edge to edge with the first's own strip,
+        // which joins no plate: 400 nm on sky130A, gf180mcuD's m4 its own.
+        let narrow = space(tech, least, metal, metal, &capm).expect("a space");
+        assert_eq!(apart(&plate(false)), Ok(narrow), "{metal}");
+        // The strip joined to the plate's metal: of the plate, 1.2 um.
+        assert_eq!(apart(&plate(true)), Ok(1200), "{metal}");
+    }
     // A marker that makes resistor poly of what it touches keeps the other
     // cell's poly the resistor's space, though no poly of its own cell
     // stands there: poly.9's 0.48 um from poly.res, PRES.4's 0.6 um from

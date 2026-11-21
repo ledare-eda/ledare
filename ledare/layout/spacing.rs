@@ -206,6 +206,20 @@ pub fn clearance(
     apart(tech, left, right, least, false, &|_, _| false, &[], &[])
 }
 
+/// [`clearance`], but no space between a shape of `left` and one of
+/// `right` that `joined` takes for one, by their indices among those given,
+/// as two fill markers that the layout merges over the gap between them
+/// (the rows' placement's `exclude_fill` groups).
+pub fn clearance_joined(
+    tech: &Tech,
+    left: &[Shape<'_>],
+    right: &[Shape<'_>],
+    least: LeastRows,
+    joined: &dyn Fn(usize, usize) -> bool,
+) -> Result<i64, Error> {
+    apart(tech, left, right, least, false, joined, &[], &[])
+}
+
 /// How far `above` must move up for its shapes to keep the rules' space
 /// from those of `below`, as [`clearance`] keeps them across: shapes closer
 /// together across than a rule's space keep it upwards. But a shape of

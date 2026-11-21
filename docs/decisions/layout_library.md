@@ -1015,13 +1015,38 @@ placed with `instance` is filled on its own and states its own areas ("A block
 carries its own fill, ..."); a parent names blocks only to merge their areas
 where the PDK asks areas nearer each other than its exclusion's space to merge
 (DE.4's 20 µm), as the DAC comparator's arrays on gf180mcuD: the statement draws
-the bounding box of their areas, over the gaps between them and the strips
-between their areas and their edges, no wider than their fill's least ring,
-where their own fill doesn't stand, and nothing where no two are that near;
-`finish` refuses one that reaches further. The descriptor names the layers:
-`fill_exclusion`, NDMY, the dummy COMP's exclusion, and
-`stated_fill_exclusions`, the others that cover the stated areas alone: on
-GF180MCU PMNDMY, 152/5, "Dummy Poly & Metal Exclude Mark"
+the bounding box of each cluster of their areas, an area or a cluster joining
+another where its box stands nearer the other's than the space, transitively
+(`fill_exclusion.bridges`), as two boxes, or a box and an area, so near would
+break the rule between them, over the gaps between them and the strips between
+their areas and their edges, no wider than their fill's least ring, where their
+own fill doesn't stand, and nothing where no two are that near; `finish` refuses
+one that reaches further. Not one box over every member: one far from the others
+would stretch it over what stands between, another block's exclusion among it,
+which the box then stands too near (Sol's review of !947: areas at 0 to 5, 10 to
+15 and 75 to 80 um, another block's NDMY at 40 to 45 um 5 um above them).
+`finish` checks the exclusion's space on every shape of it that the cell and the
+blocks that it places draw, its placed blocks', the statements' boxes and its
+own devices', so that no break of DE.4 among them is drawn without a refusal,
+before the block's DRC, its backstop, would find it: merged and netless as the
+decks read the layer, they keep the space, measured as the deck measures it,
+Euclidean, notches within one piece included: two shapes facing across a gap
+under the space that the layer doesn't cover (`connectivity.facing_gap`) and
+corners under it (`connectivity.cornered`), `finish`'s own notch checks of a
+net, read on the layer (`fill_exclusion.crowded`), naming the statement whose
+box is one of the two or the instance whose marker it is. It doesn't read a
+block drawn elsewhere, an external GDS, whose shapes `Cell.flat` doesn't give:
+its markers are left to the block's DRC at sign-off, which runs DE.4 on the
+written GDS, the external cell's geometry in it. Such a block states no area, so
+no statement draws a box over it, and the rows' placement refuses one, so it
+waives no space beside it. The placement waives the space only where it shows
+that the layer keeps it, else keeping the whole space (routing.md, "At a seam
+between two cells, ..."). A statement whose box would stand near its own cell's
+devices' exclusion names those devices too, as layout/fill's fixture of a MIM
+capacitor 1.2 um over a resistor (testdata/capacitor_over.txtpb) states both
+rows. The descriptor names the layers: `fill_exclusion`, NDMY, the dummy COMP's
+exclusion, and `stated_fill_exclusions`, the others that cover the stated areas
+alone: on GF180MCU PMNDMY, 152/5, "Dummy Poly & Metal Exclude Mark"
 (06_Drawn_layer10.csv), which drm_13.rst's items c and e use for dummy poly2 and
 dummy metal; on SKY130 SkyWater's waffle drops of diffusion, poly and every
 metal (cfom 22:24, cp1m 33:24, cmm1 to cmm5's), which x.15a's exception allows
@@ -1063,7 +1088,15 @@ blocks' whole boxes, as the DAC comparator stated before its blocks carried fill
 (its fill style's own blocks, datatype 98, are a tool's convention, which the
 PDK's KLayout density deck counts as metal); a check action with a sign-off line
 (the check reads nothing but the cell and its statements, and fails as the rows'
-techniques do).
+techniques do); the space between the pieces that don't merge alone, of the
+placed blocks' markers and the boxes (it missed a notch within one piece, as the
+deck fixture's U whose mouth is 19.995 um, and a box near the cell's own MIM's
+NDMY, Sol's re-check of !947); the deck's own DE.4, run on the drawn layer (a
+KLayout run in every `finish`, where `finish`'s notch checks measure as it
+does); an external block's NDMY read from its GDS in `finish` (gdstk reads a
+file, so a temporary one in every generator's `finish`, and its polygons need
+cutting into rectangles, for blocks that none of today's places; DRC at sign-off
+reads it already).
 
 **A diode is drawn as the PDK's own generators draw it, with what each LVS takes
 it by: its diffusion under the class's marker, and a tap of the other implant

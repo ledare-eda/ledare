@@ -890,6 +890,7 @@ def request(
     cells: Sequence[cell_pb2.Library] = (),
     modules: Sequence[circuit_pb2.Module] = (),
     meets: Sequence[declarations_pb2.Meet] = (),
+    fill_groups: Sequence[declarations_pb2.FillGroup] = (),
 ) -> placement_pb2.PlaceRequest:
     """The request that places the declarations of `declared` with the
     inputs that a test gives (rows/testing.py): ``circuit`` the module whose
@@ -900,7 +901,8 @@ def request(
     statements (rows/inputs.py's `place`); the children's ``cells`` and
     ``modules``, as given (`PlaceRequest.cells`, `modules`); and the meets
     between rows of cells, ``meets``, which only a stick diagram states, as
-    their messages (`Declarations.meets`)."""
+    their messages (`Declarations.meets`), as the groups of their instances
+    whose fill exclusions merge, ``fill_groups`` (`Declarations.fill_groups`)."""
     found = declared(
         rows=rows,
         frames=frames,
@@ -920,6 +922,7 @@ def request(
     found.cells.extend(cells)
     found.modules.extend(modules)
     found.declarations.meets.extend(meets)
+    found.declarations.fill_groups.extend(fill_groups)
     return found
 
 
