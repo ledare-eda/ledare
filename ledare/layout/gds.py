@@ -38,10 +38,20 @@ def _um(nm: int) -> float:
 
 
 def library(top: Cell, tech: Tech) -> gdstk.Library:
-    """`top` and the cells it places, as a gdstk library."""
+    """`top` and the cells it places, as a gdstk library: a ValueError where
+    one is a subcell's (`Cell.subcell`)."""
     result = gdstk.Library(unit=UNIT, precision=PRECISION)
     made: dict[str, gdstk.Cell] = {}
     cells = top.cells()
+    # A subcell's cell is a cut of its placer's block, which its placer
+    # flattens; no GDS holds it, alone or placed (stick_format.md,
+    # "Subcells").
+    subcells = sorted(name for name, cell in cells.items() if cell.subcell)
+    if subcells:
+        raise ValueError(
+            f"{top.name}: the subcell's cell {', '.join(subcells)}, a cut of its "
+            "block, which no GDS holds: its placer flattens it"
+        )
     # External cells first, with the cells they contain.
     for name in sorted(cells):
         cell = cells[name]

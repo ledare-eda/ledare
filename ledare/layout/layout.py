@@ -178,6 +178,7 @@ from ledare.layout.statements import generated_problem as _generated_problem
 from ledare.layout.statements import mosfets as _mosfets
 from ledare.layout.statements import single_nets as _single_nets
 from ledare.layout.statements import single_vias as _single_vias
+from ledare.layout.stick.frontend import part_pb2
 from ledare.layout.tech import Tech, TechError
 from ledare.layout.techniques import (
     Alike,
@@ -1020,6 +1021,11 @@ class Snapshot:
     again: _Again
     origin: _Origin
     staged: tuple[Stated, ...] = ()
+    # The ports of the subcell whose own drawing it is, if it is one
+    # (`Layout.part`), the nets that cross its cut, as the layout took them:
+    # the lowering exports them, at no edge of the block's; None for the
+    # block's ports.
+    ports: tuple[str, ...] | None = None
 
     def single_nets(self) -> frozenset[str]:
         """As `Layout._single_nets`."""
@@ -1179,7 +1185,15 @@ class Routed:
 class Layout:
     """A block's layout while its generator draws it: of `schematic` on
     `pdk`, given `children`, the cells that the blocks that the schematic
-    instantiates drew, which `instance` places (see child_cells.py)."""
+    instantiates drew, which `instance` places (see child_cells.py).
+
+    Given `part`, it is a subcell's own drawing (stick_format.md,
+    "Subcells"): of the block's whole circuit, masked by the part, a cut of
+    it, its cell named `<block>/<def>`. Its ports are the part's, the nets
+    that cross its cut; `finish` counts the devices and instances that the
+    part owns alone, reads no edges, places no pins (`pins_at`), and takes a
+    port's net in pieces where each piece reaches a pin of it, as its
+    placer joins them (`connectivity.check`'s `exports`)."""
 
     def __init__(
         self,
@@ -1187,6 +1201,7 @@ class Layout:
         pdk: Pdk,
         children: ChildCells | None = None,
         subcells: Sequence[rows_placement_pb2.Subcell] = (),
+        part: part_pb2.Part | None = None,
     ) -> None:
         self.schematic = schematic
         self.pdk = pdk
@@ -1202,15 +1217,30 @@ class Layout:
         # made once.
         self.subcells = tuple(sorted(subcells, key=lambda s: s.part.name))
         self._subcell_cells: dict[str, Cell] = {}
+        # The part of the subcell whose own drawing this is, if it is one, as
+        # given, which a later change of the caller's doesn't change.
+        self.part: part_pb2.Part | None = None
+        if part is not None:
+            self.part = part_pb2.Part()
+            self.part.CopyFrom(part)
         try:
             self.tech = Tech(pdk)
         except TechError as error:
             raise LayoutError(str(error)) from error
-        self.cell = Cell(schematic.name)
+        self.cell = Cell(
+            schematic.name if part is None else f"{schematic.name}/{part.name}"
+        )
+        # A subcell's own drawing's cell, a cut of its block, which its placer
+        # places and flattens, and no GDS holds (`gds.library`).
+        self.cell.subcell = part is not None
         # This layout's identity, which a snapshot of it keeps, so that `apply`
         # takes what a lowering drew on a snapshot of this layout alone.
         self._identity = object()
-        self._ports = [port.name for port in schematic.module.ports]
+        self._ports = (
+            tuple(port.name for port in schematic.module.ports)
+            if part is None
+            else tuple(part.ports)
+        )
         # Fingers drawn of each device; 1 for a drawn passive device.
         self._drawn: dict[str, int] = {}
         self._descriptions: list[str] = []
@@ -1357,7 +1387,14 @@ class Layout:
         neighbour's. The lowering of authored routing puts the end of each
         such port's exported wire at its edge there, in its own solve (it
         reads `pin_positions`), and `finish` checks that a pin of each port
-        is centred there."""
+        is centred there. A subcell's drawing (`part`) has none."""
+        # A subcell's pins are its placer's to join, at no edge of the
+        # block's (stick_format.md, "Subcells").
+        if self.part is not None:
+            raise LayoutError(
+                f"{self.cell.name}: pins_at in a subcell's drawing: a subcell's pins "
+                "are its placer's to join, at no edge of the block's"
+            )
         # The checks are the statements crate's (`statements::pin_problem`,
         # `pin_grid_problem`), which a procedural layout's host asks at its
         # `pins_at`'s call too; the place is read in nm between them, as
@@ -1380,6 +1417,13 @@ class Layout:
             positions[pin.port] = value
         self._positions = positions
         self._pins_stated = [_copied(pin) for pin in stated]
+
+    @property
+    def edges(self) -> Mapping[str, Edge]:
+        """The edges that the block's ports declare, by port, where a parent
+        joins them (`Block.edges`); none in a subcell's own drawing
+        (`part`), whose pins its placer joins, at no edge of the block's."""
+        return self.schematic.edges if self.part is None else {}
 
     @property
     def pin_positions(self) -> Mapping[str, int]:
@@ -1764,6 +1808,7 @@ class Layout:
         made = self._subcell_cells.get(name)
         if made is None:
             made = from_library(subcell.cells)
+            made.subcell = True
             self._subcell_cells[name] = made
         return made
 
@@ -1860,6 +1905,7 @@ class Layout:
             lowerings=self._lowerings,
             again=self._again(tech),
             origin=self._origin(),
+            ports=None if self.part is None else self._ports,
         )
 
     def _origin(self) -> _Origin:
@@ -2536,7 +2582,11 @@ class Layout:
         return trunk
 
     def _ports_on(self, instance: Instance, net: str) -> list[str]:
-        """The ports of `instance` connected to `net`."""
+        """The ports of `instance` connected to `net`: of a subcell, whose
+        nets are the block's own (`_flattened`), its pins of `net`, named
+        `net`."""
+        if instance.cell.subcell:
+            return [net] if any(p.net == net for p in instance.cell.pins) else []
         for proto in self.schematic.module.netlist.instances:
             if proto.name == instance.name:
                 return [c.port for c in proto.connections if c.net == net]
@@ -3268,7 +3318,10 @@ class Layout:
             raise LayoutError(f"{name}: {wrong}")
         netlist = self.schematic.module.netlist
         kinds = {d.name: circuit_devices.which(d) for d in netlist.devices}
+        # A subcell of the block's stick diagram is a member as a block is:
+        # the areas that its drawing states, where it stands.
         blocks = {i.name for i in netlist.instances}
+        blocks |= {s.part.name for s in self.subcells}
         for member in members:
             if member not in blocks and not _fill_sensitive(kinds.get(member)):
                 raise LayoutError(
@@ -3419,13 +3472,66 @@ class Layout:
     # --- Finishing ---------------------------------------------------------
 
     def _row_of(self, box: Rect) -> str:
-        """The name of the native row whose diffusion holds `box`, or ""."""
+        """The name of the native row whose diffusion holds `box`, or "": of
+        the cell's own rows, not the row of cells that places a subcell,
+        whose own drawing names its rows (stick_format.md, "Subcells")."""
         if self._native_rows is None:
             return ""
+        subcells = {s.part.name for s in self._row_subcells}
         for placed in self._native_rows.rows:
+            if any(p.name in subcells for p in placed.placements):
+                continue
             if placed.active.contains(box):
                 return placed.declaration.name
         return ""
+
+    def _owns(self, name: str) -> bool:
+        """Whether the layout draws or places the device or instance `name`
+        of the schematic: every one, but in a subcell's own drawing those
+        that its part owns."""
+        part = self.part
+        return part is None or name in part.devices or name in part.instances
+
+    def _owned_by_subcells(self) -> dict[str, str]:
+        """Each device and instance that a subcell that the cell places owns,
+        by its name, and the subcell's: drawn by the subcell's own drawing,
+        which its part says."""
+        parts = {s.part.name: s.part for s in self.subcells}
+        return {
+            owned: instance.name
+            for instance in self.cell.instances
+            if instance.cell.subcell and instance.name in parts
+            for owned in (
+                *parts[instance.name].devices,
+                *parts[instance.name].instances,
+            )
+        }
+
+    def _assembled(self) -> Cell:
+        """The cell assembled with the subcells that it places, as their
+        flatten will stand them: an unfinished copy of the cell, its own
+        shapes and each subcell's where it stands, its own blocks and the
+        blocks that each subcell places, their transforms composed, and its
+        pins and layers left open; the cell itself where it places none."""
+        subcells = [i for i in self.cell.instances if i.cell.subcell]
+        if not subcells:
+            return self.cell
+        view = Cell(self.cell.name)
+        view.shapes = list(self.cell.shapes)
+        view.pins = list(self.cell.pins)
+        view.open_layers = list(self.cell.open_layers)
+        for instance in self.cell.instances:
+            if not instance.cell.subcell:
+                view.instances.append(instance)
+                continue
+            view.shapes += [
+                shape.transformed(instance.transform) for shape in instance.cell.shapes
+            ]
+            for child in instance.cell.instances:
+                placed = Instance(child.name, child.cell, view)
+                placed.transform = child.transform.then(instance.transform)
+                view.instances.append(placed)
+        return view
 
     def finish(self) -> Cell:
         """The finished layout, after checking that it has every device,
@@ -3444,18 +3550,23 @@ class Layout:
         reaching a device's terminal or a pin; with the dummies that its
         rows drew reported in it (`Cell.dummies`), each named `dummy1`,
         `dummy2`, ..., by a number that no device or instance of the module
-        has as its name."""
+        has as its name.
+
+        A subcell that the cell places (`subcells`) stays placed through the
+        checks, transparent (`_flattened`): its nets the block's own, the
+        blocks that it places at their own paths, its devices and instances
+        counted as drawn and placed as its part says, as its own drawing
+        drew and checked them; the fill's checks of the blocks placed read
+        the cell assembled with it (`_assembled`); the techniques of the
+        cell's native rows leave it out, as they leave out passive rows,
+        and `_row_of` names none of its rows, but the intervening rows' and
+        the dummy switches' checks read it, across its cut; and the block's
+        connectivity is strict (stick_format.md, "Subcells")."""
         name = self.schematic.name
-        placed = sorted(
-            {s.part.name for s in self.subcells} & {i.name for i in self.cell.instances}
-        )
-        if placed:
-            raise LayoutError(
-                f"{name}: its rows of cells place the subcell "
-                f"{', '.join(placed)}, which `finish` doesn't take yet: a layout "
-                "holds a subcell through its checks and then flattens it, which "
-                'isn\'t built yet (stick_format.md, "Subcells")'
-            )
+        # What the subcells that the cell places own, each drawn and checked
+        # by its own drawing (`part`), which this layout holds placed through
+        # its checks, transparent (`_flattened`).
+        elsewhere = self._owned_by_subcells()
         try:
             cells = self.cell.cells()
         except CellError as error:
@@ -3495,7 +3606,11 @@ class Layout:
         # The junctions that the block states forward-biased: the PDK's
         # marker over their diffusion, and a guard ring around their rows,
         # in a second ring where the PDK gives its figures.
-        stated = {d for d, _ in circuit_intents.forward_biased(self.schematic.module)}
+        stated = {
+            d
+            for d, _ in circuit_intents.forward_biased(self.schematic.module)
+            if d not in elsewhere and self._owns(d)
+        }
         if stated:
             problems += latchup.unringed(self._native_rows, stated)
             if self.tech.rules.latchup_mark:
@@ -3532,16 +3647,46 @@ class Layout:
         if missing:
             problems.append(f"port {', '.join(missing)} has no pin")
         netlist = self.schematic.module.netlist
-        placed = {i.name for i in self.cell.instances}
-        unplaced = sorted({i.name for i in netlist.instances} - placed)
+        # A subcell that the cell places places what its part owns, and
+        # draws what it owns, as its own drawing checked. An instance is
+        # placed once, by the cell or by a subcell, and a subcell's own
+        # drawing places only what its part owns.
+        direct = {i.name for i in self.cell.instances if not i.cell.subcell}
+        twice = sorted(direct & set(elsewhere))
+        if twice:
+            owners = ", ".join(sorted({elsewhere[n] for n in twice}))
+            problems.append(
+                f"instance {', '.join(twice)} is placed both by the cell and by "
+                f"the subcell {owners}, whose part owns it"
+            )
+        unowned = sorted(n for n in direct if not self._owns(n))
+        if unowned:
+            problems.append(
+                f"instance {', '.join(unowned)} is placed, but the part of the "
+                f"subcell {self.cell.name} doesn't own it"
+            )
+        unplaced = sorted(
+            {i.name for i in netlist.instances if self._owns(i.name)}
+            - direct
+            - set(elsewhere)
+        )
         if unplaced:
             problems.append(
                 f"instance {', '.join(unplaced)} is not placed (with "
                 "Cell.place or Layout.instance, or in a row of cells)"
             )
         for device in netlist.devices:
-            expected = _fingers(device)
             drawn = self._drawn.get(device.name, 0)
+            if not self._owns(device.name):
+                if drawn:
+                    problems.append(
+                        f"{device.name} is drawn, but the part of the subcell "
+                        f"{self.cell.name} doesn't own it"
+                    )
+                continue
+            expected = _fingers(device)
+            if device.name in elsewhere:
+                drawn += expected
             if drawn != expected:
                 what = "fingers" if device.WhichOneof("kind") == "mosfet" else "devices"
                 problems.append(
@@ -3571,12 +3716,20 @@ class Layout:
         rings = {
             f.layer: f.edge_nm for f in self.pdk.descriptor.verification.fill.layers
         }
-        problems += fill_exclusion.over_reserved(self.cell, rings)
-        problems += fill_exclusion.open_over_blocks(self.cell, rings)
+        # The fill's checks of the blocks placed, over the cell assembled with
+        # the subcells that it places: a subcell has no fill of its own, as
+        # its shapes are the block's, and the blocks that it places are the
+        # block's, which its shapes and the cell's must leave alone.
+        assembled = self._assembled()
+        problems += fill_exclusion.over_reserved(assembled, rings)
+        problems += fill_exclusion.open_over_blocks(assembled, rings)
         problems += fill_exclusion.reaching_fill(
-            areas, self.cell.instances, self.tech.rules, rings
+            areas, assembled.instances, self.tech.rules, rings
         )
         if self.tech.rules.intervening_rows.markers:
+            # Every channel, a subcell's among them (`_flattened`), as a
+            # marker of the cell's own may stand near one across its cut;
+            # `_row_of` names the cell's own rows.
             problems += intervening_rows.unprotected(
                 name,
                 list(_flat(self.cell, self.schematic, "", {})),
@@ -3588,19 +3741,16 @@ class Layout:
                 self.tech, list(_flat(self.cell, self.schematic, "", {}))
             )
         problems += self._unfound_names()
-        problems += pinning.unreached(
-            self.cell.pins, self.cell.bbox, self.schematic.edges
-        )
+        # A subcell's pins stand at no edge of the block's.
+        if self.part is None:
+            problems += pinning.unreached(self.cell.pins, self.cell.bbox, self.edges)
         problems += self._short_of_edges()
-        problems += pinning.misplaced(
-            self.cell.pins, self.cell.bbox, self.schematic.edges, self._positions
-        )
-        if self._abutting:
-            allowed = abutment.edge_shapes(
-                self._meeting,
-                self.cell.pins,
-                self.schematic.edges,
+        if self.part is None:
+            problems += pinning.misplaced(
+                self.cell.pins, self.cell.bbox, self.edges, self._positions
             )
+        if self._abutting:
+            allowed = abutment.edge_shapes(self._meeting, self.cell.pins, self.edges)
             problems += abutment.crowded(
                 self.tech,
                 list(_flat(self.cell, self.schematic, "", {})),
@@ -3742,21 +3892,31 @@ class Layout:
                 self.cell.shapes, drawn, covered, self._mosfets()
             )
         # The dummy switches that the schematic states, each beside its
-        # switch, whatever drew them.
+        # switch, whatever drew them, across a subcell's cut too, on the cell
+        # assembled with its subcells; of a subcell's own drawing, those
+        # whose dummy and switch it both owns.
         switches = [
             intent.dummy_switch
             for intent in self.schematic.module.netlist.intents
             if intent.HasField("dummy_switch")
+            and self._owns(intent.dummy_switch.dummy)
+            and self._owns(intent.dummy_switch.switch)
         ]
         if switches:
             problems += techniques.stray_dummy_switches(
-                self.cell.shapes, switches, self._mosfets()
+                assembled.shapes, switches, self._mosfets()
             )
         if not problems:
             flat = list(_flattened(self.cell, self.schematic, "", {}))
             shapes = [s for s in flat if isinstance(s, Shape)]
             placed = [p for p in flat if isinstance(p, PlacedPin)]
-            problems += [p.message for p in connectivity.check(shapes, self.tech)]
+            # A subcell's port in pieces is joined by its placer, where each
+            # piece reaches a pin of it; the block's own connectivity is
+            # strict.
+            exports = self.cell.pins if self.part is not None else ()
+            problems += [
+                p.message for p in connectivity.check(shapes, self.tech, exports)
+            ]
             problems += [
                 p.message
                 for p in connectivity.floating(
@@ -3874,9 +4034,7 @@ class Layout:
             for intent in self.schematic.module.netlist.intents
             if intent.WhichOneof("kind") == "match"
         ]
-        allowed = abutment.edge_shapes(
-            self._meeting, self.cell.pins, self.schematic.edges
-        )
+        allowed = abutment.edge_shapes(self._meeting, self.cell.pins, self.edges)
         separations: dict[tuple[str, str, str], int] = {}
         for statement in self._stated:
             if not isinstance(statement, Spaced):
@@ -4532,7 +4690,13 @@ def _flattened(
     cell: Cell, block: Block, prefix: str, outer: Mapping[str, str]
 ) -> Iterator[Shape | PlacedPin]:
     """`_flat`'s shapes, and the pins of the cells placed in `cell`, at any
-    depth, where they are in it and named as `_flat` names their nets."""
+    depth, where they are in it and named as `_flat` names their nets.
+
+    A subcell placed in `cell` (`Cell.subcell`) is transparent, the one rule
+    that the rows' placement reads too (rows/instances.rs's `own`): its
+    shapes are `cell`'s module's, on its nets, named as `cell`'s own are,
+    the blocks that it places at their own paths in it, and its pins are
+    claims to its placer, no block's pins."""
 
     def name(net: str) -> str:
         return outer.get(net, prefix + net) if net else ""
@@ -4561,6 +4725,10 @@ def _flattened(
         for i in block.module.netlist.instances
     }
     for instance in cell.instances:
+        if instance.cell.subcell:
+            for item in _flattened(instance.cell, block, prefix, outer):
+                yield item.transformed(instance.transform)
+            continue
         child = block.instance(instance.name)
         for item in _flattened(
             instance.cell,
@@ -4580,13 +4748,21 @@ def _placements(native: NativeRows) -> dict[str, Transform]:
 def _flat_by_instance(cell: Cell, block: Block) -> list[tuple[str, Shape]]:
     """`_flat`'s shapes of `cell`, each with the instance of `cell` that it
     is in ("" for the cell's own), so that a check of pairs across them
-    can leave a child's own pairs to that child's."""
+    can leave a child's own pairs to that child's. A subcell placed in it is
+    transparent (`_flattened`): its own shapes are the cell's, and the
+    blocks that it places are each its own instance."""
     found: list[tuple[str, Shape]] = [("", shape) for shape in cell.shapes]
     connections = {
         i.name: {c.port: c.net for c in i.connections}
         for i in block.module.netlist.instances
     }
     for instance in cell.instances:
+        if instance.cell.subcell:
+            found += [
+                (path, shape.transformed(instance.transform))
+                for path, shape in _flat_by_instance(instance.cell, block)
+            ]
+            continue
         child = block.instance(instance.name)
         for shape in _flat(
             instance.cell, child, f"{instance.name}/", connections[instance.name]

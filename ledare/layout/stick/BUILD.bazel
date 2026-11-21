@@ -126,7 +126,7 @@ descriptor_set(
 # schematic of Ledare's own block drawn from its diagram, fixtures/
 # transistor.stk a copy of its diagram: the failing fixtures' messages at
 # the diagram's places, the refusals, the pins' places and the references
-# (diagram_test.py). Small: its nine draws take about a second.
+# (diagram_test.py). Small: its thirteen draws take about a second.
 py_test(
     name = "diagram_test",
     size = "small",
@@ -157,7 +157,10 @@ py_test(
         "//ledare/layout:cells",
         "//ledare/layout:errors",
         "//ledare/layout:layout_test_py_pb2",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:ir",
         "//ledare/layout/routing/lowering",
+        "//ledare/layout/stick/frontend:part_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/schematic",

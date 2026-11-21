@@ -36,19 +36,26 @@ from __future__ import annotations
 
 import argparse
 import sys
+import tempfile
 import unittest
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ledare.layout import cell_pb2
 from ledare.layout.cell import from_library
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.errors import LayoutError
+from ledare.layout.layout import Layout
 from ledare.layout.layout_test_pb2 import Pinned, Stated, TwicePinned
+from ledare.layout.routing import lowered
+from ledare.layout.routing.graph import Graph
 from ledare.layout.routing.lowering.metric import ConstraintError
 from ledare.layout.stick import diagram
+from ledare.layout.stick.frontend.part_pb2 import Part
 from ledare.parameters_pb2 import EdgePin, NoParameters, SingleCuts
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
@@ -138,13 +145,24 @@ def placing(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
     netlist.add("X1", drawn(_DRAWN, pdk), d="d", g="g", s="s")
 
 
+@generator(parameters=Stated, ports=[inout("d"), inp("g"), ground("s")])
+def cut(p: Stated, pdk: Pdk, netlist: Netlist) -> None:
+    """Two of the block's transistors in a chain, M1's drain on mid, a net
+    inside the block, M2's gate: a subcell that draws M1 alone pins mid,
+    which crosses its cut."""
+    core = pdk.device_class("core")
+    nmos = core.nmos(w=2 * core.min_length_nm, l=core.min_length_nm)
+    netlist.add("M1", nmos, d="mid", g="g", s="s", b="s")
+    netlist.add("M2", nmos, d="d", g="mid", s="s", b="s")
+
+
 def _layout(name: str, schematic: Generator[Any] = drawn) -> diagram.DiagramLayout:
     """The fixture `name`.stk as the block's diagram, laying out
     `schematic`, typed by its parameters' protos."""
     path = _Files.fixtures[name]
     descriptors = (
         _Files.stated
-        if schematic in (stated, mirrored, pinned, twice_pinned)
+        if schematic in (stated, mirrored, pinned, twice_pinned, cut)
         else _Files.parameters
     )
     return diagram.DiagramLayout(
@@ -152,6 +170,34 @@ def _layout(name: str, schematic: Generator[Any] = drawn) -> diagram.DiagramLayo
         diagram.Diagram(path, descriptors, ("gf180mcuD",), _BLOCK),
         _Files.programs,
     )
+
+
+def _subcell_drawn(
+    name: str,
+    schematic: Generator[Any],
+    parameters: Message,
+    pdk: Pdk,
+    ports: Sequence[str] = ("d", "g", "s"),
+) -> Layout:
+    """The fixture `name`.stk drawn and finished at `parameters` on `pdk` as
+    a subcell's own drawing of `schematic`, as the build's draw step draws a
+    subcell (stick_layout.py): its part, "half", owns the transistor M1, and
+    `ports` cross its cut."""
+    block = schematic(parameters, pdk)
+    part = Part(name="half", devices=["M1"], ports=ports)
+    layout = Layout(block, pdk, part=part)
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        variant = diagram.variant_files(block, pdk, parameters, work, schematic.name)
+        diagram.drawn(
+            _Files.programs,
+            _layout(name, schematic).diagram,
+            variant,
+            layout,
+            parameters,
+            work,
+        )
+    return layout
 
 
 def _gf180() -> Pdk:
@@ -277,6 +323,66 @@ class DrawTest(unittest.TestCase):
             r"stated pins \(first, second\)",
         ):
             _layout("transistor", twice_pinned).draw(given, _gf180())
+
+    def test_a_subcells_drawing_reads_none_of_the_blocks_pins_places(self) -> None:
+        """A subcell's own drawing (`Layout.part`) reads none of the
+        parameters' pins' places, which stand at the block's edges and at
+        none of its subcell's: parameters whose pins the block's placement
+        refuses, stated in two fields, and whose pin its drawing refuses,
+        at a place off the grid, draw the subcell whose part owns the
+        transistor alike, and as the block draws without pins stated."""
+        pdk = _gf180()
+        twice = TwicePinned(
+            first=[EdgePin(port="d", at=nm(_PIN_NM))],
+            second=[EdgePin(port="d", at=nm(_PIN_NM))],
+        )
+        off_grid = Pinned(pins=[EdgePin(port="d", at=nm(_PIN_NM + 1))])
+        with self.assertRaisesRegex(LayoutError, r"2 fields of stated pins"):
+            _layout("transistor", twice_pinned).draw(twice, pdk)
+        with self.assertRaisesRegex(
+            LayoutError, r"d's pin is stated at 561 nm, off the \d+ nm grid"
+        ):
+            _layout("pinned", pinned).draw(off_grid, pdk)
+        unpinned = _layout("transistor", pinned).draw(Pinned(), pdk).cell.proto()
+        for schematic, parameters in ((twice_pinned, twice), (pinned, off_grid)):
+            drawing = _subcell_drawn("transistor", schematic, parameters, pdk)
+            self.assertTrue(drawing.cell.name.endswith("/half"), drawing.cell.name)
+            self.assertCountEqual(
+                drawing.cell.proto().geometry.shapes, unpinned.geometry.shapes
+            )
+
+    def test_a_subcell_pins_a_net_inside_the_block_that_crosses_its_cut(
+        self,
+    ) -> None:
+        """The lowering takes a subcell's exports against its part's ports,
+        the nets that cross its cut, not the block's (`Layout.part`):
+        fixtures/cut.stk pins mid, a net inside the block, which the block's
+        own drawing refuses to export, and the subcell that owns M1
+        draws."""
+        pdk = _gf180()
+        with self.assertRaisesRegex(LayoutError, r"export .*mid.*module port"):
+            _layout("cut", cut).draw(Stated(), pdk)
+        drawing = _subcell_drawn("cut", cut, Stated(), pdk, ("mid", "g", "s"))
+        self.assertIn("mid", {p.net for p in drawing.cell.pins})
+
+    def test_a_subcells_drawing_reads_no_edges(self) -> None:
+        """A subcell's own drawing reads none of the edges that the block's
+        ports declare, at which its pins don't stand: neither its checks
+        (`Layout.edges`) nor its lowering's request, whose module's ports
+        are its part's, the nets that cross its cut, and whose netlist
+        stays whole, for the pairs' checks."""
+        pdk = _gf180()
+        block = pinned(Pinned(), pdk)
+        self.assertEqual(dict(Layout(block, pdk).edges), {"d": "top", "g": "bottom"})
+        layout = Layout(block, pdk, part=Part(name="half", devices=["M1"], ports=["d"]))
+        self.assertEqual(dict(layout.edges), {})
+        request = lowered.request_of(
+            layout.snapshot(), Graph(nodes=(), segments=()), {}
+        )
+        self.assertEqual(dict(request.circuit.edges), {})
+        self.assertEqual([p.name for p in request.circuit.module.ports], ["d"])
+        self.assertEqual(request.circuit.module.ports[0].edge, 0)
+        self.assertEqual(request.circuit.module.netlist, block.module.netlist)
 
     def test_a_whole_frames_mirror_y_marks_the_cell_top_to_bottom(self) -> None:
         """A diagram whose one frame is its own image top to bottom as a

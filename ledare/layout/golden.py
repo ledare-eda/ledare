@@ -133,7 +133,22 @@ def cell_drawing(
 ) -> golden_pb2.Drawing:
     """The canonical form of a finished layout: `cell` and the cells below
     it, what was drawn of each device of `cell`, its rows' description, and
-    the orders that its pictures' draw `completed` (Layout.completed)."""
+    the orders that its pictures' draw `completed` (Layout.completed). A
+    ValueError for a cell that places a subcell's cell (`Cell.subcell`),
+    which its `finish` holds placed and no file holds; a subcell's own
+    drawing's cell, a cut, is drawn as any cell is."""
+    placed = sorted(
+        f"{path}/{i.name}" if path else i.name
+        for path, c in cell.walk()
+        for i in c.instances
+        if i.cell.subcell
+    )
+    if placed:
+        raise ValueError(
+            f"{cell.name}: it places the subcell {', '.join(placed)}, which its "
+            "finished cell holds placed until its flatten, which isn't built yet, "
+            'so no golden drawing holds it (stick_format.md, "Subcells")'
+        )
     cells = cell.cells()
     return golden_pb2.Drawing(
         cells=canonical_cells(cells[name].proto() for name in cells),
