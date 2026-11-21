@@ -1,0 +1,45 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, taps, lower),
+                x_pin := column("x", to = "top", pin = True),
+                t_col := column("vss"),
+                right_end(upper, taps, lower),
+            ],
+            rows = [
+                upper := row(
+                    "M0",
+                    above = [t_x := track(wire("x", [gate(upper, "x"), x_pin]))],
+                    sd = "down",
+                ),
+                taps := rail("vss", contacts(upper, "vss"), t_col, pin = True),
+                t_lower := track(wire("vss", [contacts(lower, "vss"), t_col])),
+                lower := row(
+                    "M1 | M1",
+                    above = [
+                        t_y := track(
+                            wire(
+                                "y",
+                                contacts(lower, "y"),
+                                pin = True,
+                                why = """
+                                    y's pin, from the diode's drain in one half to the other's,
+                                    where the picture's is its strap: a strap takes no pin
+                                """,
+                            ),
+                        ),
+                    ],
+                    sd = "up",
+                ),
+            ],
+            straps = [
+                strap("y", contacts(lower, "y"), gate(lower, "y")),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(upper, taps, 0),
+        exact_gap(taps, lower, 800),
+    ],
+)

@@ -83,6 +83,18 @@ py_library(
     ],
 )
 
+# The landings' schematics, moved from the pictures' landing_cases.py.
+py_library(
+    name = "landings",
+    srcs = ["landings.py"],
+    deps = [
+        ":cases_py_pb2",
+        "//ledare:units",
+        "//ledare/pdk",
+        "//ledare/schematic",
+    ],
+)
+
 # The resistors' schematics, moved from the pictures' resistor_cases.py.
 py_library(
     name = "resistors",
@@ -104,6 +116,7 @@ py_library(
         ":cases_py_pb2",
         ":dummies",
         ":dummy_switches",
+        ":landings",
         ":resistors",
         "//ledare/layout",
         "//ledare/layout:abutment",
@@ -136,8 +149,8 @@ py_test(
 
 # Each family's cases' finished drawings, on their PDKs. Small: the
 # dummies' six draws, each a row and a lowering, took 3 s, the dummy
-# switches' four 3 s at a load near 40 and the resistors' six 3 s at a load
-# near 30 (2026-11-21).
+# switches' four 3 s at a load near 40, the resistors' six 3 s at a load
+# near 30 and the landings' ten 4 s at a load near 40 (2026-11-21).
 [
     py_test(
         name = family + "_golden_test",
@@ -162,18 +175,22 @@ py_test(
     for family in [
         "dummies",
         "dummy_switches",
+        "landings",
         "resistors",
     ]
 ]
 
 # DRC and LVS of the dummies' cases, on each PDK, the dummies among the
-# devices that LVS compares, and their names reversed. Small: gf180mcuD's
-# three cases' DRC, LVS and two lowerings each took 11 s, sky130A's 8 s
-# (2026-11-21).
+# devices that LVS compares, and their names reversed. Medium: alone,
+# gf180mcuD's three cases' DRC, LVS and two lowerings each took 11.1 s and
+# sky130A's 7.9 s at a 1-minute load near 40 on 32 cores (2026-11-21),
+# which didn't fall below 12; by the decision's rule for a run alone, up to
+# 22 s in a run of many, four times which, 89 s, is past small's 60 s.
+# The two PDKs' tests share the slower's size.
 [
     py_test(
         name = "dummies_check_test_" + pdk,
-        size = "small",
+        size = "medium",
         srcs = ["dummies_check_test.py"],
         args = [
             pdk,
@@ -208,12 +225,13 @@ py_test(
 # every case's first draw at its decide passes' wire length and bounded
 # edges, and its nodes at their points, as the pictures'
 # derived_gaps_test holds the pictures' fixtures. Medium: alone, the
-# dummies', the dummy switches' and the resistors' 74 draws took 10.4 s at a
-# 1-minute load of 18 on 32 cores (2026-11-21), which didn't fall below 12;
-# by the decision's rule that a run alone takes a half to two thirds of a
-# test's time in a run of many, that is up to 21 s there, four times which,
-# 83 s, is past small's 60 s. See decisions/netlists_and_simulation.md, "A
-# test's size is the least whose timeout ...".
+# dummies', the dummy switches', the landings' and the resistors' 106 draws
+# took 29.7 s at a 1-minute load of 43 on 32 cores (2026-11-21), which didn't
+# fall below 12; by the decision's rule that a run alone takes a half to two
+# thirds of a test's time in a run of many, that is up to 59 s there, four
+# times which, 238 s, medium's 300 s holds. See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
 py_test(
     name = "derived_gaps_test",
     size = "medium",
@@ -255,14 +273,17 @@ py_test(
 # extraction, each side of the dummy switch a node of its own with its own
 # diffusion, drawn, mirrored and turned, and a transistor whose sides one
 # diffusion joins, or whose gate bends, one terminal, as the pictures'
-# dummy_switches_check_test holds the pictures. Small: the cases' draws,
-# DRC, LVS, names reversed and ten extractions took 15 s on sky130A and 19 s
-# on gf180mcuD at a load near 40 on 32 cores (2026-11-21), where the
-# pictures' took 19 to 22 s, and 7 to 9 s at a low load.
+# dummy_switches_check_test holds the pictures. Medium: alone, the cases'
+# draws, DRC, LVS, names reversed and ten extractions took 18.8 s on
+# gf180mcuD and 15.6 s on sky130A at a 1-minute load near 50 on 32 cores
+# (2026-11-21), which didn't fall below 12; by the decision's rule for a
+# run alone, up to 38 s in a run of many, four times which, 150 s, is past
+# small's 60 s. The pictures' took 7 to 9 s at a low load.
+# The two PDKs' tests share the slower's size.
 [
     py_test(
         name = "dummy_switches_check_test_" + pdk,
-        size = "small",
+        size = "medium",
         srcs = ["dummy_switches_check_test.py"],
         args = [
             pdk,
@@ -299,13 +320,16 @@ py_test(
 
 # DRC and LVS of the resistors' cases, on each PDK, their symmetry
 # statements' points each with its image, and their names reversed, as the
-# pictures' resistors_check_test holds the pictures. Small: the three
-# cases' DRC, LVS, check and lowerings took 9 s on gf180mcuD and 6 s on
-# sky130A at a load near 30 on 32 cores (2026-11-21).
+# pictures' resistors_check_test holds the pictures. Medium: alone, the
+# three cases' DRC, LVS, check and lowerings took 14.3 s on gf180mcuD and
+# 8.8 s on sky130A at a 1-minute load near 45 on 32 cores (2026-11-21),
+# which didn't fall below 12; by the decision's rule for a run alone, up to
+# 29 s in a run of many, four times which, 114 s, is past small's 60 s.
+# The two PDKs' tests share the slower's size.
 [
     py_test(
         name = "resistors_check_test_" + pdk,
-        size = "small",
+        size = "medium",
         srcs = ["resistors_check_test.py"],
         args = [
             pdk,
@@ -317,6 +341,47 @@ py_test(
             "//tools/netgen",
         ] + _STICK_DATA,
         main = "resistors_check_test.py",
+        deps = [
+            ":fixture_goldens",
+            "//ledare/layout",
+            "//ledare/layout:dummies",
+            "//ledare/layout:gds",
+            "//ledare/layout/routing:renaming",
+            "//ledare/pdk:" + pdk + "_verification",
+            "//ledare/signoff/drc:drc_check",
+            "//ledare/signoff/lvs:lvs_check",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
+
+# DRC and LVS of the landings' cases, on each PDK, their symmetry
+# statements' points each with its image, and their names reversed, as the
+# pictures' landings_check_test holds the pictures. Medium: alone, the five
+# cases' draws, DRC, LVS, check and lowerings took 19.1 s on gf180mcuD and
+# 13.1 s on sky130A at a 1-minute load near 50 on 32 cores (2026-11-21),
+# which didn't fall below 12; by the decision's rule for a run alone, up to
+# 38 s in a run of many, four times which, 153 s, is past small's 60 s. The
+# two PDKs' tests share the slower's size.
+[
+    py_test(
+        name = "landings_check_test_" + pdk,
+        size = "medium",
+        srcs = ["landings_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath //tools/netgen)",
+        ] + _STICK_ARGS,
+        data = [
+            "//tools/magic",
+            "//tools/netgen",
+        ] + _STICK_DATA,
+        main = "landings_check_test.py",
         deps = [
             ":fixture_goldens",
             "//ledare/layout",
