@@ -669,6 +669,9 @@ class PinnedTest(unittest.TestCase):
             self.assertLessEqual(alone["vss"], alone["top"])
             with derived_gaps.discovered() as found:
                 drawn = _draw_between_taps(pdk, given, _CASE.block)
+            # What it compares is not empty, so that a recording that lists
+            # nothing fails.
+            self.assertGreater(derived_gaps.candidates_found(found), 0)
             assert drawn.native_rows is not None
             solved = _gaps(drawn.native_rows)
             for i in (1, 2):

@@ -28,6 +28,7 @@ from dataclasses import replace
 from ledare.layout.layout import Layout
 from ledare.layout.routing.pictures import fixture_goldens
 from ledare.layout.routing.pictures.derived_gaps import (
+    candidates_found,
     chosen,
     compared,
     discovered,
@@ -38,6 +39,7 @@ from ledare.layout.routing.pictures.derived_gaps import (
     points_decided,
     points_unlike,
     stated,
+    vias_held,
     ways_taken,
 )
 from tools.python import sharded_unittest
@@ -126,6 +128,8 @@ class DerivedGapsTest(unittest.TestCase):
         if self.family not in FAMILIES:
             self.skipTest("every fixture of the family pins its gaps")
         checked = 0
+        # The orders' candidates in the discoveries that it compares.
+        listed = 0
         for fixture in fixture_goldens.fixtures(self.family):
             for pdk in fixture_goldens.PDKS:
                 derived, found = self.baselines[fixture.name, pdk]
@@ -145,6 +149,7 @@ class DerivedGapsTest(unittest.TestCase):
                     self.assertTrue(result.same_cells, f"at {gaps}: {result.unlike}")
                     # The discovery is the statements' to leave alone.
                     self.assertEqual(found_pinned, found)
+                    listed += candidates_found(found)
                     with stated(gaps, least=True), discovered() as found_least:
                         fixture.drawn(pdk)
                     self.assertEqual(found_least, found)
@@ -157,8 +162,11 @@ class DerivedGapsTest(unittest.TestCase):
                         f"with the cuts stated too, at {gaps}: {result.unlike}",
                     )
                     self.assertEqual(ways_taken(fixed), ways_taken(derived))
-        # Each family has fixtures whose rows leave a gap to the lowering.
+        # Each family has fixtures whose rows leave a gap to the lowering,
+        # and what it compares of their discoveries is not empty, so that a
+        # recording that lists nothing fails.
         self.assertGreater(checked, 0)
+        self.assertGreater(listed, 0)
 
     def test_the_arrays_rule_selects_its_vias_whatever_the_gaps_stated(
         self,
@@ -180,11 +188,7 @@ class DerivedGapsTest(unittest.TestCase):
                     with stated(gaps, least=True), discovered() as freed:
                         fixture.drawn(pdk)
                     self.assertEqual(freed, found)
-                    held += sum(
-                        len(getattr(f, "pairs", ()))
-                        for kind, f in found
-                        if kind == "arrays"
-                    )
+                    held += vias_held(found)
         self.assertGreater(held, 0)
 
     def test_fixtures_draw_the_cells_that_their_cuts_draw_stated(self) -> None:

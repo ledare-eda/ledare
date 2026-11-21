@@ -1915,7 +1915,7 @@ through 31 that name it:
 | Three fixture blocks | `//ledare/tests/known_failure_test:mismatched`, `//ledare/tests/layout_size_test:measured`, `//ledare/tests/variant_test:sized` with its variants there and in `elsewhere`: 1,100 of the 1,183 targets | their `layout_py` draws a picture |
 | Every fixture as a corpus | `//ledare/layout/routing:graph_messages_test`, `//ledare/layout:statements_messages_test`, the lowering's `messages_test`, `rows_messages_test` (`ring_cases` too) and `results_messages_test` | `fixture_goldens`: each fixture's graph, statements, rows, first request and results through their messages and back |
 | Some fixtures by name | the lowering's `requests_test` | `fixture_goldens`: frames, widths, landings and capacitors, for the two requests, the rows' objects and the choices stated back |
-| The derived gaps' helper | `//framework_tests:derived_gaps_test` | `pictures/derived_gaps.py`, whose `lowerings` patches `expansion.lower` and `lowered.lower`, and whose `discovered` patches `expansion.lower` alone |
+| The derived gaps' helper | `//framework_tests:derived_gaps_test` | `pictures/derived_gaps.py`, whose `lowerings` patches `expansion.lower` and `lowered.lower`, and whose `discovered` reads what `lowerings` records (7d's first MR; it read `expansion.lower` alone before) |
 | Names reversed | `//ledare/layout/routing:renaming`, so `renaming_test` and `//framework_tests:double_tail_procedural_test`; five of the pictures' check tests | renaming.py imports `Expansion`, `Symmetry`, `draw`, `parse` |
 | The recorder | `//framework_tests:lowering_requests_record` | `pictures:tests`, every test of the package as a library |
 | The formatter | `//tools/format:ruff_format`, so `//:format` and `//:format.check` | `pictures:formatting`, on `*_picture.py` and `*_layout.py` files, of which none holds a picture |
@@ -1975,14 +1975,15 @@ ledare/layout/stick/diagram.py), which is how
 `//framework_tests:derived_gaps_test` draws the blocks' today: the rows are
 placed by `Layout.place_rows` or `place_frames`, so `derived_gaps.py`'s `stated`
 pins them as it does a picture's, and the lowering runs through `lowered.lower`,
-which `lowerings` records already. `discovered` does not: it records what a
-picture's `expansion.lower` returns and nothing else (`_discoveries`). On a
-diagram it would list nothing, so `derived_gaps_test` would hold an empty
+which `lowerings` records. `discovered` recorded what a picture's
+`expansion.lower` returned and nothing else (`_discoveries`), so on a diagram it
+would have listed nothing: `derived_gaps_test` would have held an empty
 discovery equal to an empty one, with the gaps pinned and at least their values,
 and its check of the arrays' rule on the widths, which asserts that the rule
-held vias, would fail. So the helper records the discovery on both paths before
-any case is added, 7d's first MR ([Step 7's MRs](#step-7s-mrs)), and each
-family's tests assert that what they compare is not empty. The library keeps
+held vias, would have failed. So 7d's first MR ([Step 7's MRs](#step-7s-mrs)),
+before any case, made `discovered` read what `lowerings` records, both paths,
+and each test that compares a discovery asserts that what it compares is not
+empty (`candidates_found`, `vias_held`). The library keeps
 `fixture_goldens.py`'s interface (`FAMILIES`, `PDKS`, `fixtures(family)`,
 `Fixture.drawn(pdk)`, `Fixture.entry(pdk)`), so that, with that change to the
 helper, the three tests change their imports and their lists of cases.
@@ -2220,38 +2221,50 @@ invariants read, and may start now; 7d to 7h wait for the lowering's steps 3 and
 
 - **7d. Ledare's cases on Stick,** an MR a family, in [the cases](#the-cases)'
   order, the two that the invariants name most last, after one MR of the
-  helper's. *The helper first:* `derived_gaps.py`'s `_discoveries` records what
-  each lowering found on both paths, a picture's `expansion.lower` and
-  `lowered.lower`, as `lowerings` does, each lowering once and in the order
-  lowered; and the helper gets a test of its own in its package, of a graph of
-  `segment_cases` lowered through `lowered.apply_lowering` and of a picture
-  fixture, each of whose discoveries `discovered` lists. No case is added before
-  it merges. *Acceptance:* that test; the pictures' `derived_gaps_test` passes
-  unchanged, its discoveries the same. *Then the families:* the first adds the
-  package, its library with `fixture_goldens.py`'s interface and each case's
-  PDKs, the parameters' message and the dummies; each adds its family's diagrams
-  and schematics, its golden, its `<family>_check_test_<pdk>` with the names
-  reversed, and its cases in the three invariants' tests there, which import
-  `derived_gaps.py` from where it is. The pictures' tests are untouched: both
-  sets run. *Acceptance, each:* every case passes `resolve` and has, on each PDK
-  that its picture's case draws on, its picture's outcome: drawn, and passing
-  `finish`, DRC and LVS, or refused as its picture's is
-  ([The cases](#the-cases)); no case is drawn on a PDK that its picture's isn't;
-  the invariants pass on it, or its failure is in a list that is strict both
-  ways, as `LEVELS_UNLIKE` is, with the lowering's fault named; the discovery
-  that `derived_gaps_test` compares is not empty, which the test asserts by
-  family as it asserts `checked > 0`, the orders' candidates wherever its
-  pictures' lowerings found any and on the widths the vias that the arrays' rule
-  holds (`held > 0`), so that a recording that lists nothing fails; and the MR
-  gives, for each case, its rooms, open orders, free gaps and discovered
-  candidates and clusters beside its picture's. Where a case has none of a kind
-  that a test reads on its picture, the MR adds one that has. *Acceptance, the
-  last:* the faults that these tests caught, replayed on both sets in a scratch
-  worktree and never committed, each failing at least the tests on the cases
-  that it fails on the pictures: the sides' first repair (lowering_objective.md,
-  step 3, "the fixtures' six tests that the first repair broke"), a tie broken
-  by the order in which the layout drew its shapes, and a derivation that reads
-  a stated gap. The MR gives the two lists of failing tests for each.
+  helper's. *The helper first,* done: `derived_gaps.py`'s `discovered` reads
+  what each lowering found from what `lowerings` records on both paths, a
+  picture's `expansion.lower` and `lowered.lower`, each lowering once and in the
+  order lowered, and `_discoveries` is gone; `candidates_found` and `vias_held`
+  count what a listed discovery holds. Its test in its package,
+  `discovered_test`, draws Ledare's own block drawn from its diagram
+  (`//ledare/tests/stick_block_test:drawn`'s drawn.stk, through `DiagramLayout`,
+  which lowers through `lowered.apply_lowering`) and a picture fixture (the
+  widths' `square_small`), on both PDKs: `discovered` lists each lowering's
+  discovery once and in order, against what `lowered.lower_with` returns, which
+  both paths call once a lowering; what it lists holds orders' candidates, and
+  on the picture vias that the arrays' rule holds; and it lists the same with
+  the gaps pinned and at least their values. A graph of `segment_cases`, which
+  the plan named, isn't drawn: the diagram goes through the same
+  `apply_lowering` and is the path that the cases take. The pictures'
+  `derived_gaps_test`, `choices_alone_test` and `shapes_before_test` pass,
+  recording as before, and the comparisons of the discovery in
+  `derived_gaps_test` and `room_test` assert that the orders' candidates that
+  they compare are not empty, as the widths' check asserts `held > 0`. *Then the
+  families:* the first adds the package, its library with `fixture_goldens.py`'s
+  interface and each case's PDKs, the parameters' message and the dummies; each
+  adds its family's diagrams and schematics, its golden, its
+  `<family>_check_test_<pdk>` with the names reversed, and its cases in the
+  three invariants' tests there, which import `derived_gaps.py` from where it
+  is. The pictures' tests are untouched: both sets run. *Acceptance, each:*
+  every case passes `resolve` and has, on each PDK that its picture's case draws
+  on, its picture's outcome: drawn, and passing `finish`, DRC and LVS, or
+  refused as its picture's is ([The cases](#the-cases)); no case is drawn on a
+  PDK that its picture's isn't; the invariants pass on it, or its failure is in
+  a list that is strict both ways, as `LEVELS_UNLIKE` is, with the lowering's
+  fault named; the discovery that `derived_gaps_test` compares is not empty,
+  which the test asserts by family as it asserts `checked > 0`, the orders'
+  candidates wherever its pictures' lowerings found any and on the widths the
+  vias that the arrays' rule holds (`held > 0`), so that a recording that lists
+  nothing fails; and the MR gives, for each case, its rooms, open orders, free
+  gaps and discovered candidates and clusters beside its picture's. Where a case
+  has none of a kind that a test reads on its picture, the MR adds one that has.
+  *Acceptance, the last:* the faults that these tests caught, replayed on both
+  sets in a scratch worktree and never committed, each failing at least the
+  tests on the cases that it fails on the pictures: the sides' first repair
+  (lowering_objective.md, step 3, "the fixtures' six tests that the first repair
+  broke"), a tie broken by the order in which the layout drew its shapes, and a
+  derivation that reads a stated gap. The MR gives the two lists of failing
+  tests for each.
 
 - **7e. The counterparts,** three MRs by subject: the statements (`statements`,
   `same_metal`, `unrelated_conductors`, `widths`, with the 12 cases of the
@@ -2438,7 +2451,7 @@ plan, each checked against the code and fixed above:
   picture's `expansion.lower` alone, so the plan's "imports and lists of cases
   and nothing else" was wrong: on a diagram the comparisons of the discovery
   would have held an empty list equal to an empty one, and the widths' check
-  failed its `held > 0`. The helper now records both paths in an MR of its own
+  failed its `held > 0`. The helper records both paths since an MR of its own
   before any case, with a test in its package, and each family's tests assert
   that the discovery compared is not empty
   ([The fixtures that replace the pictures'](#the-fixtures-that-replace-the-pictures),

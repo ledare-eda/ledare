@@ -78,8 +78,20 @@ proto_library(
 
 py_proto_library(
     name = "drawn_py_pb2",
-    visibility = ["//ledare/layout/stick:__pkg__"],
+    visibility = [
+        "//ledare/layout/routing/pictures:__pkg__",
+        "//ledare/layout/stick:__pkg__",
+    ],
     deps = [":drawn_proto"],
+)
+
+# The block's diagram, which //ledare/layout/routing/pictures:discovered_test
+# draws in its process, as a tool draws it, to hold derived_gaps.py's
+# recording of a stick diagram's discovery.
+filegroup(
+    name = "drawn_diagram",
+    srcs = ["drawn.stk"],
+    visibility = ["//ledare/layout/routing/pictures:__pkg__"],
 )
 
 # A block drawn from its stick diagram, drawn.stk, which its BUILD names
@@ -110,6 +122,7 @@ ledare_block(
     unchecked = _UNCHECKED,
     visibility = [
         "//framework_tests:__pkg__",
+        "//ledare/layout/routing/pictures:__pkg__",
         "//ledare/layout/stick:__pkg__",
     ],
     deps = [":drawn_py_pb2"],
