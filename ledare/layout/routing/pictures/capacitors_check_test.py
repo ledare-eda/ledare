@@ -40,7 +40,8 @@ from ledare.layout.routing.pictures.capacitor_cases import (
     Case,
     guarded,
 )
-from ledare.layout.routing.renaming import drawn, fingerprints
+from ledare.layout.routing.pictures.drawn import drawn
+from ledare.layout.routing.renaming import fingerprints
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out

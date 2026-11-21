@@ -18,8 +18,9 @@ from python.runfiles import runfiles
 from ledare.layout import dummies, gds
 from ledare.layout.layout import Layout, NativeRows
 from ledare.layout.routing.pictures import draw, expand, parse
+from ledare.layout.routing.pictures.drawn import drawn
 from ledare.layout.routing.pictures.resistor_cases import CASES, Case
-from ledare.layout.routing.renaming import drawn, fingerprints
+from ledare.layout.routing.renaming import fingerprints
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
 from ledare.signoff.drc import drc_check
