@@ -172,6 +172,18 @@ message Decision {
   // bring near other shapes, each key once, in the graph's order of the pads
   // and the shapes, which the drawing request holds, choosing none.
   repeated SideDecided sides = 17;
+  // The decide pass's point: the value of each coordinate of its solve, in
+  // nm, by its variable's name, sorted, but the rows' and the frames'
+  // offsets and the rows' span's, which the offsets and the gaps give, and
+  // the binaries and the solve's own variables that place a coordinate,
+  // which the coordinates determine. The drawing request draws it, checking
+  // it against every row of its model, and solves nothing.
+  repeated Coordinate point = 18;
+}
+
+message Coordinate {
+  string variable = 1;
+  int64 value = 2;
 }
 
 message Chosen {
@@ -544,6 +556,10 @@ message Drawn {
   // after its decide pass; unset where nothing was open and the decide pass
   // drew.
   DecidedLevels decided = 22;
+  // Its decide pass's point of each node, by name, as `points` gives its
+  // own, which it draws; empty where nothing was open and the decide pass
+  // drew.
+  repeated DrawnPoint decided_points = 23;
 }
 
 message DrawnPoint {

@@ -271,7 +271,12 @@ entering the solve as a linear constraint, as a disjunction, or as a realization
 after it from which nothing feeds back (proposals/lowering.md, "The rules in one
 solve"). The solve runs to an optimum that its bound proves, its ties broken in
 the graph's order, the open choices' variables among them, and its result is
-checked in exact integers. Its limits count work, never time: CP-SAT's
+checked in exact integers. It is one solve on one model: the decide pass's
+breaks the rooms', the orders', the gaps' and the sides' ties and then every
+coordinate's, nothing settled or reduced before its point is final, and the
+drawing draws that point, solving nothing ("The lowering is a pure function
+...", proposals/lowering_objective.md, Decided, 1), so that no later solve
+chooses again what it chose. Its limits count work, never time: CP-SAT's
 deterministic time and conflicts, a solve's and a metric's, on one worker at a
 pinned commit ("The metric solve runs CP-SAT, ..." and "Budget the metric
 solve's work in CP-SAT's deterministic time and its conflicts, ..."), so that
@@ -326,41 +331,70 @@ bounded edges' reach at its point, which the drawing reports beside its own, and
 the bounds that the decide pass read before its solve, at the options that it
 took, which the drawing holds as read (`DecidedBounds`): each access's landing's
 by native metal in its lane, with the offsets of the row and the frame that its
-obstacle moves with there, and each via's rooms of its end pads; and the sides
-that its solve took of the pads that their rooms bring near other shapes, which
-the drawing holds as statements of them would, choosing none (`SideDecided`);
-the caller places the rows at those gaps, as `Layout` does, and asks for the
-drawing, a second request that holds the first whole, the decision and the rows
-as placed, and solves the draw pass alone. Where the decide pass leaves every
-row where it stands, the first request draws, holding the same bounds and sides.
-The draw pass is the lowering with every choice stated on the rows pinned, its
-sides among them, which holds those bounds as the decide pass read them, each
-landing's moved by as much as its obstacle's row and frame moved, rather than
-reading them again, so pinned equals derived holds across the two requests as
-across the passes ("The lowering's input, the IR and the statements, ..."). The
-transaction is the caller's: it keeps the snapshot that it built the requests
-from (`Layout.snapshot`), places the rows again on it, not in the layout, and
-applies the drawing, the rows and the statements that it staged only once both
-requests succeed, refused where the layout has changed since (`Layout.apply`); a
-drawing that fails leaves the layout as it was, and a trial's result is
-discarded, with nothing to undo. Names are the clients' keys: the lowering
-reports in its result each open choice's value, by the graph's names of what it
-is about, its objective's levels at what it drew, two of them at its decide
-pass's point too, and the CP-SAT work of its passes, and reads nothing from a
-name's spelling; and it states none of them back into a layout file: the
-lowering reports, its clients state, each pinning a choice by the statement that
-lowering.md gives for its kind, in its own form, a block's author in Python,
-Stick's search in a diagram's text, a lockfile's search should
-proposals/lowering.md's step 7 come (its step 6). Protobuf messages are the
-boundary (the proposal's step 11). The program reads the PDK's descriptor, the
-schematic's module and the graph as their messages, and decodes the rest into
-records of its own, refusing what they can't hold (the crate `messages`), so
-that its code reads typed values, not the wire's form; the caller's side keeps
-frozen dataclasses (request.py, results.py), as a message's class isn't hashable
-and the code tells the IR's kinds apart by their types; an order that the
-solve's tie-breaks read, the graph's or the netlist's, a message keeps in a
-repeated field. The program on the messages (`lower`, lower.rs) is the
-lowering's interface for every caller, the layout's own process among them,
+obstacle moves with there, and each via's rooms of its end pads; the sides that
+its solve took of the pads that their rooms bring near other shapes, which the
+drawing holds as statements of them would, choosing none (`SideDecided`); and
+its point, each coordinate of its solve by its variable's name, but the rows'
+and the frames' offsets and the rows' span's, which the offsets and the gaps
+give, and the binaries and the solve's own variables, which the coordinates
+determine (`Decision.point`); the caller places the rows at those gaps, as
+`Layout` does, and asks for the drawing, a second request that holds the first
+whole, the decision and the rows as placed. Its draw pass assembles the
+constraints on the rows as placed, each choice at its decided option, the
+decided orders stated and those bounds and sides held, and draws the decided
+point: it checks the point against every row in exact integers, each choice's
+binary 1 where the coordinates hold its option, each variable of equal
+coverage's places what the coordinates make it, and each of the keep-off's
+crossings of a matched gate's edge, which each pass numbers as it makes them and
+so no decision carries, at its edge, or where its choice takes it, where its
+budget asks of the range that its option leaves it, the option that holds the
+least deep by the budgets' weights; where several alternatives hold, a choice's
+options or a placing's two places, by a complete search: an option dropped that
+an earlier one of its group holds every row as well as, the groups that no row
+joins searched apart, and each group's options tried depth first, a branch
+pruned where a row can't hold whatever the rest take (`Constraints::held`). Past
+2^20 options tried (`MOST_TRIALS`), a limit of the check's, the drawing is
+refused, in words that say that it proves nothing of the point, where a search
+that stopped at a bound and called the point broken would claim that the models
+differ when they don't (the review of !946: thirteen choices of two options
+each, whose valid point is past 4,096 combinations); and then it realizes the
+fills and the cuts and proves the separations, as before; it minimizes nothing,
+breaks no tie and calls the solver for nothing but a proof. A row that the point
+breaks, and a coordinate of its model that the point lacks, is a `Fault` that
+names it: the decide pass's model missed what placing the rows again changed,
+which is mended in the model, never solved around. Where the decide pass leaves
+every row where it stands, the first request's draw pass draws its point so, on
+the same rows. Decided is drawn: every point and every reported value of a
+drawing is the decide pass's, and the drawing reports that pass's point of each
+node beside its own (`Drawn.decided_points`), which the tests hold node by node
+on Ledare's fixtures and the blocks' layouts (proposals/lowering_objective.md,
+"The invariant"). The draw pass holds those bounds as the decide pass read them,
+each landing's moved by as much as its obstacle's row and frame moved, rather
+than reading them again, so that its model holds no row that the decide pass's
+model didn't, but what placing the rows again draws ("The lowering's input, the
+IR and the statements, ..."). The transaction is the caller's: it keeps the
+snapshot that it built the requests from (`Layout.snapshot`), places the rows
+again on it, not in the layout, and applies the drawing, the rows and the
+statements that it staged only once both requests succeed, refused where the
+layout has changed since (`Layout.apply`); a drawing that fails leaves the
+layout as it was, and a trial's result is discarded, with nothing to undo. Names
+are the clients' keys: the lowering reports in its result each open choice's
+value, by the graph's names of what it is about, its objective's levels at what
+it drew, two of them at its decide pass's point too, and the CP-SAT work of its
+passes, and reads nothing from a name's spelling; and it states none of them
+back into a layout file: the lowering reports, its clients state, each pinning a
+choice by the statement that lowering.md gives for its kind, in its own form, a
+block's author in Python, Stick's search in a diagram's text, a lockfile's
+search should proposals/lowering.md's step 7 come (its step 6). Protobuf
+messages are the boundary (the proposal's step 11). The program reads the PDK's
+descriptor, the schematic's module and the graph as their messages, and decodes
+the rest into records of its own, refusing what they can't hold (the crate
+`messages`), so that its code reads typed values, not the wire's form; the
+caller's side keeps frozen dataclasses (request.py, results.py), as a message's
+class isn't hashable and the code tells the IR's kinds apart by their types; an
+order that the solve's tie-breaks read, the graph's or the netlist's, a message
+keeps in a repeated field. The program on the messages (`lower`, lower.rs) is
+the lowering's interface for every caller, the layout's own process among them,
 which runs it as a process of its own on each request, the request on its stdin
 and the result on its stdout (`routing/lowered.py`'s `result_of`): a layout runs
 the very program that users run, no extension carries the lowering, so that a
@@ -426,10 +460,24 @@ seven of Ledare's picture fixtures, by 60 nm to 13.1 µm, the landings' bounds
 the current DAC's on gf180mcuD, inverter x3's and the procedural double tail's
 on sky130A and the fixtures', the rooms the folded cascode's, and the folded
 cascode's six sides that didn't reproduce were its own:
-proposals/lowering_objective.md, "What the passes disagree on", step 2); and
-reading them again by the same code from the decide pass's inputs (its rows are
-pinned, which proves more, and a room read in each pass is two derivations that
-a change to one would part).
+proposals/lowering_objective.md, "What the passes disagree on", step 2); reading
+them again by the same code from the decide pass's inputs (its rows are pinned,
+which proves more, and a room read in each pass is two derivations that a change
+to one would part); the draw pass solving its own model again, its ties after
+the wire length (two solves of one problem agree only where every coordinate
+ties completely, as "The lowering's objective is lexicographic: ..." shows of
+the differences, so that a decide pass's optimum could be another problem's than
+the one drawn: step 4 of proposals/lowering_objective.md ended it); the
+coordinates solved on the decide pass's model reduced by its decision, each tied
+binary and each row's offset held (the same point in each of the 45 layouts that
+the proposal measured, for no less work, and a reduction that keeps what the
+decision met may drop no row); the choices settled before the coordinates' ties
+(`Constraints::settle` drops the rows of the cuts' options, the open orders'
+rows, equal coverage's rows with its places' variables and the gates' budgets,
+so that the coordinates could break a statement that the decision met: a
+transient `x >= 10` gave x = 10 before it and x = 0 after); and the decision
+carrying the decide pass's constraints (tens of thousands of rows a layout,
+where the point and the choices say the same).
 
 **Reuse a first request's encoding only within its unhooked caller's
 transaction.** `lower_with` retains a private copy of what the normal `first`
@@ -1326,13 +1374,17 @@ defined here, not by the code that computes it:
   bottom, left, right, top; then the reaching ends' pulls, by their
   correspondence's place in the graph and their pair's place in it; then each
   node's x and then its y, by place ("The metric solve breaks its ties in the
-  graph's order"), which the draw pass breaks, on the decided rooms, orders,
-  gaps and sides, until step 4 of proposals/lowering_objective.md makes them the
-  decide pass's. A variable that the others fix, as a pad's edge that its via's
-  point and room fix, isn't broken; the binaries that place a coordinate among
-  the regions that a statement allows, as the same metal's, and those of the
-  choices of sides between frames' shapes, break no tie, the coordinates
-  deciding them.
+  graph's order"); then the rest by name. The decide pass breaks them all, the
+  coordinates' after the sides', in its one solve, so that its point is final
+  and is the drawing's, which draws it, breaking none
+  (proposals/lowering_objective.md, "The decide pass decides everything"). A
+  variable that the others fix, as a pad's edge that its via's point and room
+  fix, isn't broken; the binaries that place a coordinate, as a latch-up step's,
+  the same metal's among the regions that a statement allows, equal coverage's
+  places and those of the choices of sides between frames' shapes, break no tie,
+  the coordinates deciding them: tied before the coordinates, they gave the same
+  coordinates in each of the 45 layouts that the proposal measured, for 2 % more
+  work.
 
 A drawing reports each level as this defines it, evaluated at what it drew
 (`Drawn.objective`, proposals/lowering.md, step 6), not taken from a solve's
@@ -1377,38 +1429,42 @@ turn as low as it can be: both give the least, coordinate by coordinate, of the
 wire length's optima (constraints_tests'
 `where_every_coordinate_ties_both_solves_take_the_least_of_the_optima`). A
 decide pass's solve breaks the ties of its rooms, orders, gaps and sides first,
-and may keep another point at the same cost: on a 5 nm grid, with q from 0 to 50
-and p at most q - 5, the least q - p holds from (-5, 0) to (45, 50), and the
-drawing takes (-5, 0). The drawing reaches the decide pass's levels at such a
-point (passes_tests'
-`a_point_that_only_the_wire_length_places_draws_at_the_decide_passs_levels`);
-that the decide pass's point is the drawing's is for step 4 of
-[lowering_objective.md](../proposals/lowering_objective.md#steps) to hold. Such
-a problem is the current mirrors' draw pass but on sky130A's ratio1, whose
-boundary gives it an extent, and the authored voltage dividers' decide pass,
-which draws, as nothing is open: those 15 of the 59 block layouts draw what the
-metric's solve of the same problem draws, byte for byte, their wires 150 to 2720
-nm shorter than at the differences' least point, their cells' boxes the same,
-and their checks hold. Its terms are wires' lengths alone, each bounded by its
-wire's own difference, so that its least always exists; one that didn't would be
-the lowering's fault (`Fault`). *Rejected:* the differences' least point, each
-coordinate at its least, which minimizes an objective of no negative coefficient
-alone, where a wire's length has -1 at its start, so that a via free in its
-window stood at the edge farthest from its partner (passes_tests' program_wiring
-wire, two vias at 800 nm windows joined on m2, 2000 nm long where its least is
-1460); the metric's solve, exact within its box alone, which would answer a
-request whose coordinates pass the box, which the decks' 32 bits or 64 bits
-refuse in its own words, with a conflict with the box, and calls CP-SAT where
-integers suffice; the metric's solve where every coordinate stands within half
-its box, the differences' least point beyond (two solves of one problem, the
-second not at the objective's least); a unit of flow a search (successive
-shortest paths), whose searches each read the whole system, one a wire: 29 s for
-16,000 wires that each join a fixed terminal to a window, where the metric's
-solve takes 2.5 s and the phases 0.12 s; reading the objective only where the
-differences alone anchor every coordinate, which called such a column
-`Unanchored`, and a run's end at a port alone that its run's shortening places,
-so that whether a diagram lowered turned on whether anything in it reached the
-cell's edge, which makes the solve the metric's.
+and then each coordinate's, as low as it can be in the graph's order, which
+among a system of differences is the least of its optima: on a 5 nm grid, with q
+from 0 to 50 and p at most q - 5, the least q - p holds from (-5, 0) to (45,
+50), and the decide pass takes (-5, 0), which the drawing draws, as a stub's
+free end, which only its wire's length places, stands the grid from its via, at
+the least of its optima, in passes_tests'
+`a_point_that_only_the_wire_length_places_draws_at_the_decide_passs_point`.
+Before step 4 of
+[lowering_objective.md](../proposals/lowering_objective.md#steps) the decide
+pass broke no coordinate's tie and could keep (45, 50), which its drawing,
+solving its differences again, didn't draw: the decide pass's point is the
+drawing's since that step. Such a problem is the current mirrors' draw pass but
+on sky130A's ratio1, whose boundary gives it an extent, and the authored voltage
+dividers' decide pass, which draws, as nothing is open: those 15 of the 59 block
+layouts draw what the metric's solve of the same problem draws, byte for byte,
+their wires 150 to 2720 nm shorter than at the differences' least point, their
+cells' boxes the same, and their checks hold. Its terms are wires' lengths
+alone, each bounded by its wire's own difference, so that its least always
+exists; one that didn't would be the lowering's fault (`Fault`). *Rejected:* the
+differences' least point, each coordinate at its least, which minimizes an
+objective of no negative coefficient alone, where a wire's length has -1 at its
+start, so that a via free in its window stood at the edge farthest from its
+partner (passes_tests' program_wiring wire, two vias at 800 nm windows joined on
+m2, 2000 nm long where its least is 1460); the metric's solve, exact within its
+box alone, which would answer a request whose coordinates pass the box, which
+the decks' 32 bits or 64 bits refuse in its own words, with a conflict with the
+box, and calls CP-SAT where integers suffice; the metric's solve where every
+coordinate stands within half its box, the differences' least point beyond (two
+solves of one problem, the second not at the objective's least); a unit of flow
+a search (successive shortest paths), whose searches each read the whole system,
+one a wire: 29 s for 16,000 wires that each join a fixed terminal to a window,
+where the metric's solve takes 2.5 s and the phases 0.12 s; reading the
+objective only where the differences alone anchor every coordinate, which called
+such a column `Unanchored`, and a run's end at a port alone that its run's
+shortening places, so that whether a diagram lowered turned on whether anything
+in it reached the cell's edge, which makes the solve the metric's.
 
 The single cuts come before the span, as every connection is to have two cuts,
 and step 3's probe found the rooms chosen on rows placed outside the solve
@@ -2828,10 +2884,17 @@ stick diagram since !782: 13.5 units before the rooms of the end pads, and 28.9
 with them ("The lowering keeps the room of the end pad ..."), 3.8 times below
 the budget (its picture's layout before the port, 17.8 and 36.4); the folded
 cascode's 2.6 and 9.3, the mirror bank's 2.0 and 3.5, every other layout's under
-1.2. What doubles it is the completion: a room at the bound of its via's rooms
-for its cuts comes near more shapes than the via's pads at one cut, and each
-such pair is a candidate whose relations are binaries of the solve, with the
-option rows of the rooms' edges. Every limit's failure propagates
+1.2. With every coordinate's tie in the decide pass's one solve and the draw
+pass drawing its point (proposals/lowering_objective.md, step 4), the most is
+the folded cascode's decide pass, 50.5 units, 2.2 times below the budget, where
+it took 35.2 before, and the current DAC's on gf180mcuD 32.8, where it took
+30.3; the 45 layouts' decide passes take 137.7 units in all, where they took
+105.2, and their draw passes none, as they solve nothing and prove each side by
+the differences; every solve stays under its 10, as each layout draws at a
+build's limits. What doubles it is the completion: a room at the bound of its
+via's rooms for its cuts comes near more shapes than the via's pads at one cut,
+and each such pair is a candidate whose relations are binaries of the solve,
+with the option rows of the rooms' edges. Every limit's failure propagates
 (`metric.WorkLimit`): nothing recovers from it by drawing other geometry, as the
 second cuts' recovery did before step 3, and the layout states choices where it
 says so. The 60 CPU-second and 300 wall-second budgets that these replace
@@ -3556,7 +3619,11 @@ keep the shapes apart, and holds by the differences' longest path, else by the
 exact minimum of the last solve's metric, which a point that an earlier minimum
 of that metric stood at refutes without a solve.** The pass that draws proves
 what it draws: the draw pass, and the decide pass where it draws, nothing being
-open. The single-cut pass draws nothing and proves nothing
+open. The draw pass calls the solver for its proof alone: it draws the decide
+pass's point, which it checks against its rows in exact integers, and builds the
+metric of its relations, unsolved, as a solve would leave it, for the proof's
+minima ("The lowering is a pure function from data to data, ..."). The
+single-cut pass draws nothing and proves nothing
 (`assembly::filled_and_proven`): it finds the vias whose connections may be by
 one cut from the cuts of its rooms as it would draw them, and reads no verdict
 of a proof, as the pass that draws proves its own drawing: a proof there would

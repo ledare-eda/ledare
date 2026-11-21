@@ -1228,6 +1228,7 @@ pub fn drawn_graph(given: &Drawing<'_>) -> Result<Drawn, Error> {
         // values, the orders' and the gaps' (the crate `passes`).
         objective: Objective::default(),
         decided: None,
+        decided_points: Vec::new(),
         work: Work::default(),
         choices: Choices {
             rooms: rooms_taken(given, option),

@@ -195,6 +195,13 @@ class DrawnGraph:
     # are, as a lowering with every choice stated decides nothing and draws
     # the same.
     decided: DecidedLevels | None = field(default=None, kw_only=True, compare=False)
+    # Its decide pass's point of each node, by name, as `points` gives its
+    # own, which it draws (docs/proposals/lowering_objective.md, "The
+    # invariant"); none where nothing was open and the decide pass drew, or
+    # where no lowering made it. Of the solve, as `decided` is.
+    decided_points: tuple[tuple[str, int, int], ...] = field(
+        default=(), kw_only=True, compare=False
+    )
     # The CP-SAT work of the passes that drew it, the first request's
     # before the drawing request's (`Work`): of the solve, not of what it
     # drew, so two drawings alike compare equal whatever their work, as a
@@ -532,6 +539,7 @@ def _drawn_graph(drawn: Drawn, snapshot: Snapshot) -> DrawnGraph:
         limits=drawn.limits,
         objective=drawn.objective,
         decided=drawn.decided,
+        decided_points=drawn.decided_points,
         work=drawn.work,
         choices=drawn.choices,
         end_rooms=drawn.end_rooms,

@@ -12,7 +12,9 @@
 //! one cut and their choices (`choices_of`), and its decide pass, which
 //! decides them or, where it leaves every row where it stands or nothing is
 //! open, draws, through its draw pass; a drawing request its draw pass
-//! alone; each drawing with its check of single cuts (`drew_checked`) and
+//! alone, each draw pass drawing the decide pass's point, which it checks
+//! against its rows, solving nothing; each drawing with its check of single
+//! cuts (`drew_checked`) and
 //! its choices' values, the orders' and the gaps' beside the rooms'
 //! (`with_choices`), and each drawing and decision with the CP-SAT work of
 //! its passes, which the recorder adds up as each begins (`Recorder::pass`,
@@ -281,8 +283,9 @@ enum Decided {
 /// finds; where it leaves every row where it stands, the draw pass on the
 /// rows, each choice, order, finding and bound as decided (`draw_pass`),
 /// with what
-/// the decide pass found and its levels of the objective at its point
-/// (`Drawn.decided`), the vias that statements of single cuts name
+/// the decide pass found, its levels of the objective at its point
+/// (`Drawn.decided`) and its point of each node (`Drawn.decided_points`),
+/// which the draw pass draws, the vias that statements of single cuts name
 /// (`single`) left out of the connections by one cut that it reports; else
 /// what the decide pass decided, for the decision. Where nothing is open,
 /// the decide pass draws, and reports no levels of its own. Each pass's
@@ -335,7 +338,7 @@ fn lower_decided<'e, S: Solver + Clone>(
         &found.clusters,
         &found.crossings,
         ruled_out(std::slice::from_ref(&found.found)),
-        (&found.bounds, &found.sides),
+        (&found.bounds, &found.sides, &found.point),
         (&every, single),
         alike,
         tech,
@@ -345,8 +348,29 @@ fn lower_decided<'e, S: Solver + Clone>(
     Ok(Decided::Drawn(Box::new(Drawn {
         discovery: Discovery::default().then(std::slice::from_ref(&found.found)),
         decided: Some(found.levels),
+        decided_points: decided_points(graph, &found.point),
         ..drawn
     })))
+}
+
+/// Each node's point of `graph` in the decide pass's `point`, by the node's
+/// name, sorted, as a drawing gives its own (`Drawn.points`,
+/// `decided_points`): what the drawing draws, which it reports beside its
+/// own (docs/proposals/lowering_objective.md, "The invariant"). A node that
+/// no relation names, of no coordinate of the solve's, has none.
+fn decided_points(graph: &Graph, point: &Ordered<String, i64>) -> Vec<(String, i64, i64)> {
+    let mut found: Vec<(String, i64, i64)> = graph
+        .nodes
+        .iter()
+        .filter_map(|n| {
+            let name = proofs::name(n);
+            let x = point.get(format!("{name}.x").as_str())?;
+            let y = point.get(format!("{name}.y").as_str())?;
+            Some((name.to_string(), *x, *y))
+        })
+        .collect();
+    found.sort();
+    found
 }
 
 /// The pairs whose every relation the differences ruled out in the last
@@ -368,7 +392,9 @@ fn ruled_out(passes: &[Found]) -> &[RuledOut] {
 /// bounds that it read before its solve, held as it read them (`bounds`:
 /// the accesses' landings' and the rooms of the vias' end pads), and the
 /// sides that it took, held as statements of them would hold them
-/// (`sides`), so that it chooses none; what it drew, with those orders, the
+/// (`sides`), so that it chooses none, and its `point`, which it checks
+/// against every row of its model and draws, minimising nothing and
+/// breaking no tie (`Constraints::check`); what it drew, with those orders, the
 /// sides that the decide pass chose among two or more, and its objective's
 /// levels, the vias
 /// that statements of single cuts name (`single`) left out of its
@@ -384,7 +410,7 @@ fn draw_pass<'e, S: Solver + Clone>(
     clusters: &Clusters,
     crossings: &BTreeSet<Crossing>,
     ruled: &[RuledOut],
-    (bounds, sides): (&DecidedBounds, &[SideDecided]),
+    (bounds, sides, point): (&DecidedBounds, &[SideDecided], &Ordered<String, i64>),
     (every, single): (&[CutChoice], &BTreeSet<String>),
     alike: &[Vec<usize>],
     tech: &Tech,
@@ -417,6 +443,7 @@ fn draw_pass<'e, S: Solver + Clone>(
         single_cuts: Some(single),
         bounds: Some(bounds),
         sides,
+        point: Some(point),
         ..How::default()
     };
     match lowered(request, &graph, pins, objects, &how, tech, recorder)? {
@@ -488,6 +515,7 @@ fn decision(decided: assembly::Decided, found: &Choices, work: Work) -> Result<D
         levels: decided.levels,
         bounds: decided.bounds,
         sides: decided.sides,
+        point: decided.point,
     })
 }
 
@@ -501,7 +529,8 @@ fn decision(decided: assembly::Decided, found: &Choices, work: Work) -> Result<D
 /// no via of the graph refused (`members_checked`), as a room of the
 /// decision's bounds is (`rooms_checked`) and a side of its sides
 /// (`sides_checked`); and the draw pass alone on those rows (`draw_pass`),
-/// every choice, order, finding, bound and side as decided,
+/// every choice, order, finding, bound and side as decided, drawing the
+/// decision's point, with each node's beside its own (`decided_points`),
 /// a bound of an access of none of the graph's or of a row or a frame of
 /// none of the rows' refused where the draw pass holds it
 /// (`graph_rows::held_bounds`),
@@ -564,7 +593,7 @@ pub fn drawing(
         &decision.clusters,
         &decision.crossings,
         ruled_out(&decision.discovery.passes),
-        (&decision.bounds, &decision.sides),
+        (&decision.bounds, &decision.sides, &decision.point),
         (&every, &decision.stated),
         &alike,
         &tech,
@@ -590,6 +619,7 @@ pub fn drawing(
         orders_found: used,
         discovery: decision.discovery.clone(),
         decided: Some(decision.levels),
+        decided_points: decided_points(&stated, &decision.point),
         work: Work::of(passes),
         ..drawn
     };

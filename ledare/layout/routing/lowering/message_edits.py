@@ -594,6 +594,11 @@ def refused(first: str, decision: str) -> list[tuple[Edit, str]]:
             f"{decision}.bounds.rooms[0].shape: unset",
         ),
         (
+            # A coordinate of its point twice, whatever its value.
+            lambda m: m.decision.point.add(variable="u.x", value=0),
+            f"{decision}.point: 'u.x' comes twice",
+        ),
+        (
             lambda m: m.shapes[0].ClearField("rect"),
             "drawing.shapes[0].rect: unset",
         ),

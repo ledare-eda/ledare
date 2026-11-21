@@ -473,7 +473,7 @@ fn unequal_connection_and_line_end_costs_choose_the_cheaper_group() {
                 .map(|(n, c)| (n.clone(), *c))
                 .collect();
             let solved: std::collections::HashMap<_, _> = cs
-                .decide(&levels, &preference, &decision.ties)
+                .decide(&levels, &preference, &decision.ties, false)
                 .unwrap()
                 .into_iter()
                 .collect();
@@ -650,7 +650,7 @@ fn line_ends_precede_axis_preference_and_graph_order_breaks_the_remaining_tie() 
                 .map(|(n, c)| (n.clone(), *c))
                 .collect();
             let solved: std::collections::HashMap<_, _> = cs
-                .decide(&levels, &preference, &decision.ties)
+                .decide(&levels, &preference, &decision.ties, false)
                 .unwrap()
                 .into_iter()
                 .collect();

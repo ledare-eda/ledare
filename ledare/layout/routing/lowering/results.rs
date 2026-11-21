@@ -382,9 +382,17 @@ impl Discovery {
 /// reports before its own; the decide pass's levels of the objective at its
 /// point, which the drawing request reports beside its own; the bounds
 /// that the decide pass read before its solve, which the drawing request
-/// holds as it read them (`DecidedBounds`); and the sides that the decide
+/// holds as it read them (`DecidedBounds`); the sides that the decide
 /// pass's solve took of the pads that their rooms bring near other shapes,
-/// which the drawing request holds (`SideDecided`).
+/// which the drawing request holds (`SideDecided`); and the decide pass's
+/// point (`point`): the value of each coordinate of its solve, in nm, by
+/// its variable's name, sorted, but the rows' and the frames' offsets and
+/// the rows' span's, which the offsets and the gaps give, and the binaries
+/// and the solve's own variables that place a coordinate, which the
+/// coordinates determine. The drawing request draws that point, checking it
+/// against every row of its model, and solves nothing
+/// (docs/proposals/lowering_objective.md, "The drawing request draws the
+/// decided point").
 #[derive(Clone, Debug)]
 pub struct Decision {
     pub chosen: Ordered<String, i64>,
@@ -403,6 +411,7 @@ pub struct Decision {
     pub levels: DecidedLevels,
     pub bounds: DecidedBounds,
     pub sides: Vec<SideDecided>,
+    pub point: Ordered<String, i64>,
 }
 
 /// The bounds that a decide pass read before its solve, at the options
@@ -781,10 +790,12 @@ impl Choices {
 /// held, with the cuts that the single ones drew; the statements of orders
 /// whose two objects it held; what its discovery problem found; its
 /// objective's levels at what it drew, and its decide pass's two at that
-/// pass's point, None where nothing was open and the decide pass drew; the
-/// CP-SAT work of the passes that drew it; and each open choice's value as
-/// it drew it, the way of each via's cuts and the orders that it took
-/// among them.
+/// pass's point, None where nothing was open and the decide pass drew; its
+/// decide pass's point of each node, by name, as `points` gives its own,
+/// which it draws, empty where nothing was open and the
+/// decide pass drew (`decided_points`); the CP-SAT work of the passes that
+/// drew it; and each open choice's value as it drew it, the way of each
+/// via's cuts and the orders that it took among them.
 #[derive(Clone, Debug)]
 pub struct Drawn {
     pub points: Vec<(String, i64, i64)>,
@@ -808,6 +819,7 @@ pub struct Drawn {
     pub discovery: Discovery,
     pub objective: Objective,
     pub decided: Option<DecidedLevels>,
+    pub decided_points: Vec<(String, i64, i64)>,
     pub work: Work,
     pub choices: Choices,
 }

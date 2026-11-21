@@ -2616,3 +2616,351 @@ fn a_cycle_through_the_least_difference_is_found() {
     );
     assert_eq!(conflict.factors, ones(3));
 }
+
+/// `values` as a decided point, each coordinate in nm by its name.
+fn point(values: &[(&str, i64)]) -> Ordered<String, i64> {
+    let mut found = Ordered::new();
+    for &(n, v) in values {
+        found.insert(n.to_string(), v);
+    }
+    found
+}
+
+#[test]
+fn a_decided_point_that_meets_every_row_is_drawn_as_it_is() {
+    // `mirrored`'s rows and a choice of a up to 100 or from 300: at a =
+    // 400, b = 500 and c = 600, the second option holds, whose binary is 1,
+    // the first's 0, the weakest that its rows ask; the coordinates are the
+    // point's, in nm, the binaries in grid steps times the grid, as `solve`
+    // gives them. No solver is called, but the metric that a proof asks is
+    // built, as a solve leaves it.
+    let mut c = mirrored();
+    let binaries = c
+        .one_of(
+            "side",
+            Chooses::FrameSide,
+            &[
+                vec![Wide::new("a", "$zero", -100, "a up to 100", &[])],
+                vec![Wide::new("$zero", "a", 300, "a from 300", &[])],
+            ],
+            "a off the middle",
+            &[],
+            10_000,
+            None,
+        )
+        .expect("a choice of 64 bits");
+    assert!(c.metric.is_none());
+    let found = c
+        .check(&point(&[("a", 400), ("b", 500), ("c", 600)]))
+        .expect("a point that holds");
+    let at: HashMap<&str, i128> = found.iter().map(|(n, v)| (n.as_str(), *v)).collect();
+    assert_eq!((at["a"], at["b"], at["c"]), (400, 500, 600));
+    assert_eq!((at[binaries[0].as_str()], at[binaries[1].as_str()]), (0, 5));
+    assert_eq!(solves(&c), 0);
+    // Settled at it, the choice stands in its second option.
+    c.settle(&found).expect("settled");
+    assert_eq!(c.proves("$zero", "a", 300), Ok(true));
+}
+
+#[test]
+fn a_decided_point_that_breaks_a_row_is_a_fault_that_names_it() {
+    // A difference that the point breaks, its words and its values; a sum
+    // that it breaks; a coordinate that it lacks; and one off the grid.
+    let mut c = constraints(5, &[]);
+    add(&mut c, "p", "q", 100, "q right of p");
+    let broken = c.check(&point(&[("p", 0), ("q", 50)]));
+    assert_eq!(
+        broken,
+        Err(Error::Fault(
+            "q right of p: the decision's point breaks it on the rows as placed, q - p = 50 \
+             nm, where it holds at least 100 nm: the decide pass's model held otherwise what \
+             the drawing's holds, a fault of the lowering's model, not of the request"
+                .into()
+        ))
+    );
+    let lacked = c.check(&point(&[("p", 0)]));
+    assert_eq!(
+        lacked,
+        Err(Error::Fault(
+            "the decision gives no value of q, a variable of the drawing's model: the decide \
+             pass's model has none, a fault of the lowering's model, not of the request"
+                .into()
+        ))
+    );
+    let off = c.check(&point(&[("p", 0), ("q", 102)]));
+    assert!(
+        matches!(&off, Err(Error::Fault(text)) if text.contains("q at 102 nm, off the 5 nm grid")),
+        "{off:?}"
+    );
+    c.summed(
+        &terms(&[("p", 1), ("q", 1)]),
+        1000,
+        "p and q about 500",
+        &[],
+    )
+    .expect("a sum");
+    let summed = c.check(&point(&[("p", 0), ("q", 500)]));
+    assert!(
+        matches!(&summed, Err(Error::Fault(text)) if text.starts_with("p and q about 500: \
+             the decision's point breaks it on the rows as placed, its sum is 100 grid steps, \
+             where it holds 200")),
+        "{summed:?}"
+    );
+    assert!(c.check(&point(&[("p", 0), ("q", 1000)])).is_ok());
+}
+
+#[test]
+fn a_placings_variables_are_what_the_point_makes_them() {
+    // A shape at x from 0 to 300, in two places, 0 to 100 and 100 to 300
+    // (5 nm grid): its variables, inside and past, and the row that holds
+    // where it stands, as keep_off's `crossing_stated` writes them, and a
+    // row that asks it past 150 nm in its second place. At x = 200 it
+    // stands in the second, 20 steps past its start; at x = 100, the end
+    // of the first and the start of the second, the first breaks that
+    // row, so the check takes the second; at x = 50 neither holds it.
+    let placed = || {
+        let mut c = constraints(5, &[]);
+        add(&mut c, "$zero", "x", 0, "x from 0");
+        add(&mut c, "x", "$zero", -300, "x up to 300");
+        let (inside, past) = (names(&["$in.0", "$in.1"]), names(&["$past.0", "$past.1"]));
+        c.transient(
+            vec![
+                Row::new(
+                    &[("x", 1), ("$past.0", -1), ("$past.1", -1), ("$in.1", -20)],
+                    0,
+                    Some(0),
+                    "x where it stands",
+                ),
+                Row::new(&[("$in.0", 1), ("$in.1", 1)], 1, Some(1), "x in one place"),
+                Row::new(&[("$past.0", 1)], 0, None, "past 0"),
+                Row::new(
+                    &[("$in.0", 20), ("$past.0", -1)],
+                    0,
+                    None,
+                    "past 0, at most 20",
+                ),
+                Row::new(&[("$past.1", 1)], 0, None, "past 1"),
+                Row::new(
+                    &[("$in.1", 40), ("$past.1", -1)],
+                    0,
+                    None,
+                    "past 1, at most 40",
+                ),
+                Row::new(&[("$in.1", 1)], 1, None, "x in the second place"),
+            ],
+            &[inside.clone(), past.clone()].concat(),
+            &[(names(&["x"]), [inside.clone(), past.clone()].concat())],
+        );
+        c.placings.push(Placing {
+            at: s("x"),
+            reference: s("$zero"),
+            first: 0,
+            points: vec![0, 100, 300],
+            inside,
+            past,
+        });
+        c
+    };
+    let values = |x: i64| {
+        placed().check(&point(&[("x", x)])).map(|found| {
+            found
+                .into_iter()
+                .filter(|(n, _)| n.starts_with('$'))
+                .collect::<Vec<_>>()
+        })
+    };
+    assert_eq!(
+        values(200),
+        Ok(wide(&[
+            ("$in.0", 0),
+            ("$in.1", 5),
+            ("$past.0", 0),
+            ("$past.1", 100),
+            ("$zero", 0)
+        ]))
+    );
+    assert_eq!(
+        values(100),
+        Ok(wide(&[
+            ("$in.0", 0),
+            ("$in.1", 5),
+            ("$past.0", 0),
+            ("$past.1", 0),
+            ("$zero", 0)
+        ]))
+    );
+    assert!(
+        matches!(&values(50), Err(Error::Fault(text)) if text.starts_with("x in the second place")),
+        "{:?}",
+        values(50)
+    );
+}
+
+#[test]
+fn a_slack_variable_stands_at_the_end_of_its_range_that_its_rows_ask() {
+    // A crossing's variable k, as the keep-off makes one: from the gate's
+    // edge at 100 to its depth at 150, the shape's edge x short of it, and
+    // a budget that holds k at most 130, a row of its sum at least a bound
+    // that has it by a negative coefficient, which asks it low. The point
+    // gives x alone: at x = 120, k stands at 120, the least that its
+    // differences let it; at x = 140, at 140, which the budget refuses.
+    let crossing = || {
+        let mut c = constraints(5, &[]);
+        add(&mut c, "$zero", "k", 100, "k from the edge");
+        add(&mut c, "k", "$zero", -150, "k up to its depth");
+        add(&mut c, "x", "k", 0, "x short of k");
+        c.transient(
+            vec![Row::new(&[("k", -1)], -26, None, "k at most 130")],
+            &[],
+            &[],
+        );
+        c.slack.insert(s("k"));
+        c
+    };
+    let found = crossing().check(&point(&[("x", 120)]));
+    assert_eq!(found, Ok(wide(&[("$zero", 0), ("k", 120), ("x", 120)])));
+    let broken = crossing().check(&point(&[("x", 140)]));
+    assert!(
+        matches!(&broken, Err(Error::Fault(text)) if text.starts_with("k at most 130")),
+        "{broken:?}"
+    );
+}
+
+/// The point that `decide` gives `c`, every coordinate but the origin's,
+/// the binaries' and the solve's own, as a decision carries it.
+fn decided_point(c: &mut Constraints<Native>) -> Ordered<String, i64> {
+    let solved = c.decide(&[], &[], &[], true).expect("a point");
+    let mut found = Ordered::new();
+    for (n, v) in solved {
+        if !n.starts_with('$') {
+            found.insert(n, i64::try_from(v).expect("a value of 64 bits"));
+        }
+    }
+    found
+}
+
+/// x and m held at 1, and `count` choices, each of a crossing on either
+/// side, a and b, each from 0 to 1 and the first or the second side
+/// holding x short of it; the last's a under a budget that m fills, so
+/// that it takes b, the others' two under one budget of 2 each
+/// (the review of !946's model).
+fn crossings(count: usize) -> Constraints<Native> {
+    let mut c = constraints(1, &[]);
+    for v in ["x", "m"] {
+        add(&mut c, "$zero", v, 1, "held at 1");
+        add(&mut c, v, "$zero", -1, "held at 1");
+    }
+    for i in 0..count {
+        let (a, b) = (format!("$crossing.{i}.a"), format!("$crossing.{i}.b"));
+        for n in [&a, &b] {
+            c.slack.insert(n.clone());
+            add(&mut c, "$zero", n, 0, "the gate's edge");
+            add(&mut c, n, "$zero", -1, "the deepest");
+        }
+        c.one_of(
+            &format!("choice{i}"),
+            Chooses::SameMetal,
+            &[
+                vec![Wide::new("x", &a, 0, "the first side", &[])],
+                vec![Wide::new("x", &b, 0, "the second side", &[])],
+            ],
+            "off the gates",
+            &[],
+            100,
+            None,
+        )
+        .expect("a choice");
+        let rows = if i + 1 == count {
+            vec![
+                Row::new(&[(&a, -1), ("m", -1)], -1, None, "a's budget"),
+                Row::new(&[(&b, -1)], -1, None, "b's budget"),
+            ]
+        } else {
+            vec![Row::new(&[(&a, -1), (&b, -1)], -2, None, "a budget")]
+        };
+        c.transient(rows, &[], &[]);
+    }
+    c
+}
+
+#[test]
+fn a_decided_point_is_drawn_however_many_choices_its_crossings_take() {
+    // The point that `decide` gives `crossings` holds every row with the
+    // last choice's second side, whatever comes before it: the check finds
+    // it at 12 choices, at 13, past the 4,096 combinations that a bounded
+    // enumeration of two options each would try first, and at 20, each
+    // other choice's two sides alike in every row that they are in.
+    for count in [12, 13, 20] {
+        let mut c = crossings(count);
+        let point = decided_point(&mut c);
+        let found = c.check(&point);
+        assert!(found.is_ok(), "{count} choices: {found:?}");
+        let at: HashMap<String, i128> = found.expect("checked").into_iter().collect();
+        let last = count - 1;
+        assert_eq!(
+            (
+                at[&format!("$crossing.{last}.a")],
+                at[&format!("$crossing.{last}.b")]
+            ),
+            (0, 1),
+            "{count} choices"
+        );
+    }
+}
+
+#[test]
+fn a_decided_point_is_drawn_where_its_choices_share_budgets_that_no_option_dominates() {
+    // 16 choices, each of a crossing on either side, a and b, each from 0 to
+    // 1, the first or the second side holding x, at 1, short of it; the a's
+    // under one budget of 8 and the b's under another: no option holds a row
+    // as well as the other, so the search takes the first side of the first
+    // 8 and the second of the rest, the 65,281st of the 65,536 combinations
+    // in the options' order, which a bounded enumeration would never reach.
+    let mut c = constraints(1, &[]);
+    add(&mut c, "$zero", "x", 1, "x at 1");
+    add(&mut c, "x", "$zero", -1, "x at 1");
+    let (mut firsts, mut seconds) = (Vec::new(), Vec::new());
+    for i in 0..16 {
+        let (a, b) = (format!("$crossing.{i}.a"), format!("$crossing.{i}.b"));
+        for n in [&a, &b] {
+            c.slack.insert(n.clone());
+            add(&mut c, "$zero", n, 0, "the gate's edge");
+            add(&mut c, n, "$zero", -1, "the deepest");
+        }
+        c.one_of(
+            &format!("choice{i}"),
+            Chooses::SameMetal,
+            &[
+                vec![Wide::new("x", &a, 0, "the first side", &[])],
+                vec![Wide::new("x", &b, 0, "the second side", &[])],
+            ],
+            "off the gates",
+            &[],
+            100,
+            None,
+        )
+        .expect("a choice");
+        firsts.push(a);
+        seconds.push(b);
+    }
+    let budget = |names: &[String], why: &str| {
+        let terms: Vec<(&str, i64)> = names.iter().map(|n| (n.as_str(), -1)).collect();
+        Row::new(&terms, -8, None, why)
+    };
+    c.transient(
+        vec![
+            budget(&firsts, "the first sides' budget"),
+            budget(&seconds, "the second sides' budget"),
+        ],
+        &[],
+        &[],
+    );
+    let point = decided_point(&mut c);
+    let found = c.check(&point).expect("a point that holds");
+    let at: HashMap<String, i128> = found.into_iter().collect();
+    let taken: Vec<(i128, i128)> = (0..16).map(|i| (at[&firsts[i]], at[&seconds[i]])).collect();
+    let expected: Vec<(i128, i128)> = (0..16)
+        .map(|i| if i < 8 { (1, 0) } else { (0, 1) })
+        .collect();
+    assert_eq!(taken, expected);
+}

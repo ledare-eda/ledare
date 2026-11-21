@@ -382,6 +382,14 @@ fn decision_of(message: &lowering::Decision, field: &str) -> Result<Decision, St
     let work = work_of(work, &format!("{field}.work"))?;
     let bounds = bounds_of(bounds, &format!("{field}.bounds"))?;
     let sides = sides_decided_of(&message.sides, &format!("{field}.sides"))?;
+    let point = unique(
+        &format!("{field}.point"),
+        message
+            .point
+            .iter()
+            .map(|c| Ok((c.variable.clone(), c.value))),
+        |k| repr(k),
+    )?;
     Ok(Decision {
         chosen,
         row_offsets,
@@ -399,6 +407,7 @@ fn decision_of(message: &lowering::Decision, field: &str) -> Result<Decision, St
         levels: levels_of(levels),
         bounds,
         sides,
+        point,
     })
 }
 
@@ -1298,6 +1307,11 @@ fn drawn_of(message: &lowering::Drawn, field: &str) -> Result<Drawn, String> {
         discovery,
         objective: objective_of(objective),
         decided: message.decided.as_option().map(levels_of),
+        decided_points: message
+            .decided_points
+            .iter()
+            .map(|p| (p.name.clone(), p.x, p.y))
+            .collect(),
         work,
         choices,
     })

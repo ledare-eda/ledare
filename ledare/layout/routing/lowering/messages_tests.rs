@@ -978,6 +978,15 @@ fn the_drawing_request_refuses_what_its_decision_cant_hold() {
             }),
             "drawing.decision.bounds.rooms[0].shape: unset",
         ),
+        (
+            // A coordinate of its point twice, whatever its value.
+            Box::new(|m| {
+                let mut again = decision(m).point[1].clone();
+                again.value = 0;
+                decision(m).point.push(again);
+            }),
+            "drawing.decision.point: 'u.x' comes twice",
+        ),
     ];
     assert_refused(&written(), drawing_of_message, cases);
 }
@@ -1875,6 +1884,9 @@ fn the_written_drawing_request_gives_its_every_value() {
             bounded_edges: -678,
         }
     );
+    // Its point, each coordinate by its variable's name, in its order.
+    let point: Vec<(&str, i64)> = c.point.iter().map(|(n, v)| (n.as_str(), *v)).collect();
+    assert_eq!(point, [("$top", 2600), ("u.x", -150), ("u.y", 1800)]);
     // The bounds that it read, each its own value.
     let generated = |layer: &str, rect: Rect, net: &str| Shape {
         source: 1,
@@ -2776,6 +2788,11 @@ fn what_a_drawing_drew_gives_its_every_value() {
     drop(undecided.decided.take());
     let taken = drawn_of_message(&undecided).expect("a drawing whose decide pass drew");
     assert_eq!(taken.decided, None);
+    // Its decide pass's point of each node, by name, each its own value.
+    assert_eq!(
+        d.decided_points,
+        [("u".to_string(), -150, 1800), ("v".to_string(), 250, 1850)]
+    );
     assert_eq!(
         d.work,
         Work {

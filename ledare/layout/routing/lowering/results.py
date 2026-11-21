@@ -376,7 +376,9 @@ class Drawn:
     pad ..."); and what its discovery problem found
     (`Discovery`); its objective's levels at what it drew (`Objective`);
     its decide pass's two at that pass's point (`DecidedLevels`), None
-    where nothing was open and the decide pass drew; the CP-SAT work of
+    where nothing was open and the decide pass drew, and that pass's point
+    of each node, by name, as ``points`` gives its own, which it draws, none where nothing was open (``decided_points``); the CP-SAT
+    work of
     the passes that drew it, a drawing request's first request's before
     its own (`Work`); and each open choice's value as it drew it
     (`Choices`). And the limits that the request
@@ -407,6 +409,7 @@ class Drawn:
     discovery: Discovery = field(default_factory=Discovery)
     objective: Objective = field(default_factory=Objective)
     decided: DecidedLevels | None = field(default=None, compare=False)
+    decided_points: tuple[tuple[str, int, int], ...] = field(default=(), compare=False)
     work: Work = field(default_factory=Work, compare=False)
     limits: Limits | None = field(default=None, compare=False)
     choices: Choices = field(default_factory=Choices)
@@ -568,8 +571,15 @@ class Decision:
     (``levels``, `Drawn.decided`), the bounds that it read before its
     solve, which the drawing holds as it read them (``bounds``), and the
     sides that its solve took, each key once, in the graph's order, which
-    the drawing holds, choosing none (``sides``, `SideDecided`). Its
-    mappings are read-only copies, its sequences tuples."""
+    the drawing holds, choosing none (``sides``, `SideDecided`); and its
+    point, the value of each coordinate of its solve in nm by its
+    variable's name, sorted, but the rows' and the frames' offsets and the
+    rows' span's, which the offsets and the gaps give, and the binaries and
+    the solve's own variables, which the coordinates determine (``point``),
+    which the drawing request draws, checking it against every row of its
+    model, solving nothing (docs/proposals/lowering_objective.md, "The
+    drawing request draws the decided point"). Its mappings are read-only
+    copies, its sequences tuples."""
 
     chosen: Mapping[str, int]
     row_offsets: Mapping[str, int]
@@ -587,3 +597,4 @@ class Decision:
     levels: DecidedLevels = field(default_factory=DecidedLevels)
     bounds: DecidedBounds = field(default_factory=DecidedBounds)
     sides: tuple[SideDecided, ...] = ()
+    point: Mapping[str, int] = field(default_factory=dict)

@@ -182,6 +182,13 @@ class MessagesTest(unittest.TestCase):
         self.assertNotEqual(
             decision, dataclasses.replace(decision, levels=DecidedLevels())
         )
+        # Its point as written, each coordinate by its variable's name, in
+        # its order, and within the decision's equality.
+        self.assertEqual(
+            list(decision.point.items()),
+            [("$top", 2600), ("u.x", -150), ("u.y", 1800)],
+        )
+        self.assertNotEqual(decision, dataclasses.replace(decision, point={}))
 
     def test_every_picture_fixtures_first_request_goes_both_ways(self) -> None:
         # Each fixture's first request as its lowering asks it, on both

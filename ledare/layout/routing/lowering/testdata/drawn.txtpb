@@ -113,6 +113,8 @@ objective {
   choices_not_preferred: 7
 }
 decided { wire_length: 5060 bounded_edges: -610 }
+decided_points { name: "u" x: -150 y: 1800 }
+decided_points { name: "v" x: 250 y: 1850 }
 work {
   passes {
     pass: DRAW

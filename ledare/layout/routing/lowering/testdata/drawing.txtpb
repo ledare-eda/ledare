@@ -296,6 +296,9 @@ decision {
     open: true
   }
   sides { side { via: "v" layer: "m2" other: "w" relation: LEFT_OF } }
+  point { variable: "$top" value: 2600 }
+  point { variable: "u.x" value: -150 }
+  point { variable: "u.y" value: 1800 }
 }
 native_rows {
   rows {

@@ -307,8 +307,113 @@ fn drawn_where_they_stand(m: lowering::Request) -> Result<Lowered, Stopped> {
         first: buffa::MessageField::some(m),
         ..Default::default()
     };
-    let asked = messages::drawing_of_message(&message).expect("a drawing request");
+    let asked = messages::drawing_of_message(&pointed(message)).expect("a drawing request");
     drawing(&asked, Limits::DEFAULT, &mut traces::Untraced)
+}
+
+/// `given`, a drawing request whose decision a test writes, with the point
+/// that a first request's decision carries (`Decision.point`), which no
+/// test writes by hand: a decide pass's on the drawing's rows as they
+/// stand, each choice at its chosen option, the decision's orders stated
+/// and its bounds and sides held, whose point holds every row of the draw
+/// pass's model, as that model holds no more; or, where nothing is open
+/// there, as where the decision has no choice, the point of the pass's
+/// constraints as built (`build_only`), solved, which are every row of a
+/// request that has no choice, access or side. Where that pass fails, as
+/// on a request that the drawing refuses, `given` as it is.
+fn pointed(given: lowering::Drawing) -> lowering::Drawing {
+    let Some(point) = point_of(&given) else {
+        return given;
+    };
+    let mut given = given;
+    given.decision.get_or_insert_default().point = point
+        .into_iter()
+        .map(|(variable, value)| lowering::Coordinate {
+            variable,
+            value,
+            ..Default::default()
+        })
+        .collect();
+    given
+}
+
+/// The point that `pointed` gives `given`, None where its pass fails.
+fn point_of(given: &lowering::Drawing) -> Option<Vec<(String, i64)>> {
+    let request = messages::drawing_of_message(given).ok()?;
+    let (first, decision) = (&request.first, &request.decision);
+    let mut placed = first.clone();
+    placed.placed.native_rows = Some(request.native_rows.clone());
+    placed.placed.shapes = request.shapes.clone();
+    placed.placed.extent = request.extent;
+    let tech = rules(first).ok()?;
+    let objects = first.objects.clone().unwrap_or_default();
+    let (mut graph, _) = open_orders::stated_orders(first, &first.graph, &objects);
+    graph.orders.extend(decision.orders.iter().cloned());
+    let rows = first.placed.native_rows.as_ref()?;
+    let (pins, objects) = row_places::moved_again(
+        rows,
+        &request.native_rows,
+        (&decision.row_offsets, &decision.frame_offsets),
+        &first.pins,
+        &objects,
+        &first.circuit.name,
+    )
+    .ok()?;
+    let alike = least_gaps::stated_alike(Some(rows), &first.stated).ok()?;
+    let mut choices: Vec<CutChoice> = Vec::new();
+    for c in &decision.choices {
+        let c = CutChoice::every_way(c);
+        let k = usize::try_from(*decision.chosen.get(c.name.as_str())?).ok()?;
+        choices.push(CutChoice {
+            options: vec![c.options.get(k)?.clone()],
+            ..c
+        });
+    }
+    let mut how = How {
+        clustered: Some(&decision.clusters),
+        crossings: Some(&decision.crossings),
+        choices: &choices,
+        alike: &alike,
+        ruled_out: Some(ruled_out(&decision.discovery.passes)),
+        single_cuts: Some(&decision.stated),
+        bounds: Some(&decision.bounds),
+        sides: &decision.sides,
+        ..How::default()
+    };
+    let mut events = traces::Untraced;
+    let recorder = Recorder::limited(metric::Native, Limits::DEFAULT, &mut events);
+    let lowering = |how: &How<'_>| {
+        lowered(
+            &placed,
+            &graph,
+            &pins,
+            Some(&objects),
+            how,
+            &tech,
+            &recorder,
+        )
+    };
+    // A pass with no choice and nothing open draws, which a proof may
+    // refuse: its constraints as built are its rows.
+    let built = choices.is_empty();
+    how.build_only = built;
+    match lowering(&how).ok()? {
+        assembly::Lowered::Decided(decided) => {
+            Some(decided.point.iter().map(|(n, v)| (n.clone(), *v)).collect())
+        }
+        assembly::Lowered::Built(mut built) => {
+            let solved = built.constraints.solve().ok()?;
+            let own = &built.constraints.auxiliary;
+            Some(
+                solved
+                    .into_iter()
+                    .filter(|(n, _)| n != "$zero" && !metric::binary(n) && !own.contains(n))
+                    .map(|(n, v)| (n, i64::try_from(v).expect("a solve's value")))
+                    .collect(),
+            )
+        }
+        _ => None,
+    }
 }
 
 /// Offsets by name, sorted.
@@ -895,6 +1000,7 @@ fn a_failure_or_a_decision_that_its_message_cant_hold_is_refused() {
         crossings,
         found: Found::of(Pass::Decide),
         sides: Vec::new(),
+        point: Ordered::new(),
     };
     let found = Choices {
         nodes: Ordered::new(),
@@ -1246,6 +1352,71 @@ mod rooms {
         assert_eq!(
             (decision.levels.wire_length, decision.levels.bounded_edges),
             (drawn.objective.wire_length, drawn.objective.bounded_edges)
+        );
+    }
+
+    #[test]
+    fn a_decision_carries_its_point_which_its_drawing_checks_and_draws() {
+        // The gap free, the first request decides: its decision carries the
+        // decide pass's point, each node's coordinates among it, which the
+        // drawing draws, node by node, and reports beside its own
+        // (`Drawn.decided_points`), its draw pass calling no solver
+        // (docs/proposals/lowering_objective.md, "The drawing request draws
+        // the decided point"). A coordinate moved so that the point breaks
+        // a row of the drawing's model, and one taken out of the point, are
+        // each a fault that names it: the drawing solves nothing to mend
+        // either.
+        let m = stacked_request(600);
+        let (decision, drawn) = decided_and_drawn(&m);
+        assert!(!drawn.points.is_empty());
+        for (n, x, y) in &drawn.points {
+            assert_eq!(
+                decision.point.get(format!("{n}.x").as_str()),
+                Some(x),
+                "{n}"
+            );
+            assert_eq!(
+                decision.point.get(format!("{n}.y").as_str()),
+                Some(y),
+                "{n}"
+            );
+        }
+        assert_eq!(drawn.decided_points, drawn.points);
+        let draw = drawn.work.passes.last().expect("the draw pass");
+        assert_eq!(draw.pass, Pass::Draw);
+        assert!(!draw.spent.iter().any(|s| s.call == work::Call::Solve));
+        let (name, x, _) = drawn.points[0].clone();
+        let variable = format!("{name}.x");
+        let fault = |found: Result<Lowered, Stopped>| match found {
+            Err(Stopped::Failed(f)) => match *f {
+                Failure::Refused {
+                    kind: RefusedKind::Fault,
+                    text,
+                } => text,
+                other => panic!("a fault: {other:?}"),
+            },
+            other => panic!("a fault: {other:?}"),
+        };
+        let (_, moved) = drawing_edited(&m, |d| d.point.insert(variable.clone(), x + 1_000_000));
+        let said = fault(moved);
+        assert!(
+            said.contains(": the decision's point breaks it on the rows as placed, "),
+            "{said}"
+        );
+        let (_, lacked) = drawing_edited(&m, |d| {
+            let mut kept = exact::Ordered::new();
+            for (n, v) in d.point.iter().filter(|(n, _)| **n != variable) {
+                kept.insert(n.clone(), *v);
+            }
+            d.point = kept;
+        });
+        assert_eq!(
+            fault(lacked),
+            format!(
+                "the decision gives no value of {variable}, a variable of the drawing's model: \
+                 the decide pass's model has none, a fault of the lowering's model, not of the \
+                 request"
+            )
         );
     }
 
@@ -2373,6 +2544,7 @@ fn a_drawings_single_cuts_are_held_to_the_single_cut_pass() {
         discovery: Discovery::default(),
         objective: Default::default(),
         decided: None,
+        decided_points: Vec::new(),
         work: Default::default(),
         choices: Default::default(),
     };
@@ -2847,17 +3019,18 @@ mod program_wiring {
     }
 
     #[test]
-    fn a_point_that_only_the_wire_length_places_draws_at_the_decide_passs_levels() {
+    fn a_point_that_only_the_wire_length_places_draws_at_the_decide_passs_point() {
         // A stub on m2 from j to vp, j left of it: j's wire bounds it from
         // the right alone, and no difference leads to it from the origin,
         // as a column written left of a row (decisions/routing.md, "The
         // lowering's objective is lexicographic: ..."). The vias' cuts open,
-        // the decide pass solves by the metric; the draw pass's problem
-        // holds differences alone, whose least now places j, where it was
-        // Unanchored before: the drawing reaches the decide pass's levels,
-        // and j stands the grid, 5 nm, left of vp, on its line. That the
-        // decide pass's point is the drawing's, which its ties decide, this
-        // doesn't check.
+        // the decide pass solves by the metric, its ties the coordinates'
+        // too, each as low as it can be: j stands the grid, 5 nm, left of
+        // vp, on its line, the least of the wire length's optima, where a
+        // decide pass that broke no coordinate's tie could keep j anywhere
+        // left of vp at the same wire length. The draw pass's problem holds
+        // differences alone, which it doesn't solve: the drawing draws the
+        // decide pass's point, node by node, at its levels.
         let mut m = wire();
         let g = graph(&mut m);
         g.nodes.push(junction("j", "m2", false));
@@ -2881,6 +3054,7 @@ mod program_wiring {
         };
         let ((jx, jy), (vx, vy)) = (at("j"), at("vp"));
         assert_eq!((jx, jy), (vx - 5, vy));
+        assert_eq!(d.decided_points, d.points);
     }
 
     #[test]
@@ -3132,7 +3306,7 @@ mod program_wiring {
         // to the limits that the entry is given (`RAISED`), as each `model`
         // event says, and draws as at a build's.
         let m = to_the_edge();
-        let given = messages::drawing_of_message(&replay(&m)).expect("a drawing request");
+        let given = messages::drawing_of_message(&pointed(replay(&m))).expect("a drawing request");
         let mut events = Vec::new();
         let raised = super::drawing(&given, RAISED, &mut events);
         let held = models_held(&events);
@@ -3154,8 +3328,10 @@ mod program_wiring {
         // after that one call, a solve; each in the pass that made it:
         // - the wire to the edge (`to_the_edge`), whose single-cut pass
         //   solves with the metric: its first request's single-cut pass;
-        //   its drawing request's draw pass, which is all that it runs; and
-        //   the room that it needs, whose builds solve so, the room's;
+        //   and the room that it needs, whose builds solve so, the room's;
+        //   its drawing request's draw pass, which is all that it runs,
+        //   draws its decision's point, calling no solver, so at that
+        //   budget too;
         // - one via between two pins (as
         //   `two_pins_and_one_via_draw_pads_and_a_run_from_the_rules`),
         //   whose single-cut pass solves by its differences alone, with
@@ -3173,13 +3349,15 @@ mod program_wiring {
         graph(&mut one_via).nodes.pop();
         graph(&mut one_via).segments[0].end = "q".into();
         one_via.pins[1].shape.get_or_insert_default().layer = "m2".into();
-        let drawing = messages::drawing_of_message(&replay(&edge)).expect("a drawing request");
+        let drawing =
+            messages::drawing_of_message(&pointed(replay(&edge))).expect("a drawing request");
+        let drawn = super::drawing(&drawing, tiny, &mut Vec::new());
+        assert!(matches!(drawn, Ok(Lowered::Drawn(_))), "{drawn:?}");
         for (found, pass) in [
             (
                 first(&request(&edge), tiny, &mut Vec::new()),
                 Pass::SingleCut,
             ),
-            (super::drawing(&drawing, tiny, &mut Vec::new()), Pass::Draw),
             (
                 needed_room(&request(&edge), tiny, &mut Vec::new()),
                 Pass::Room,
@@ -3214,10 +3392,10 @@ mod program_wiring {
     }
 
     /// The native solver, but that a solve of a model with no binary, every
-    /// column unbounded, stops at its work limit after the limit's units: the
-    /// draw pass's, which holds each choice at its one option, where the
-    /// decide pass's holds its open choice's binaries, columns from 0 to 1,
-    /// which it solves as the native solver does.
+    /// column unbounded, stops at its work limit after the limit's units: a
+    /// draw pass's would, which holds each choice at its one option, where
+    /// the decide pass's holds its open choice's binaries, columns from 0 to
+    /// 1, which it solves as the native solver does.
     #[derive(Clone, Copy, Default)]
     struct Unchosen;
 
@@ -3265,21 +3443,19 @@ mod program_wiring {
     }
 
     #[test]
-    fn a_first_requests_draw_pass_names_its_own_work_limit() {
+    fn a_first_requests_draw_pass_calls_no_solver() {
         // A via at the pin, its m2 wire up to the cell's top edge: the
         // single-cut pass leaves the via's cuts open, the decide pass chooses
-        // them in a solve that holds the choice's binaries, and, as no row
-        // moves, the first request's draw pass draws, in a solve of the
-        // metric, as the edge's reach is the extent's, with the via at its
-        // way. At a build's limits it draws. Where that solve, which holds no
-        // binary, stops at its work limit (`Unchosen`), the failure is the
-        // draw pass's, of its first level, the wire length, at a build's 10
-        // units; and what its metric spent is that solve alone, 10 units, as
-        // each pass's metrics are its own: the decide pass's solve, which the
-        // native solver finished, isn't among them. A first request that
-        // named every failure after its single-cut pass the decide pass's,
-        // or carried the decide pass's work into the draw pass, names it
-        // otherwise.
+        // them in a solve that holds the choice's binaries and breaks the
+        // coordinates' ties too, and, as no row moves, the first request's
+        // draw pass draws that point. Where every solve that holds no
+        // binary stops at its work limit (`Unchosen`), as a draw pass's
+        // would, the via's cuts held at their one way, it draws all the
+        // same, at the decide pass's levels, and its work holds no solve:
+        // it checks the decided point against its rows, calling no solver
+        // (docs/proposals/lowering_objective.md, "The drawing request draws
+        // the decided point"). A draw pass that solved again would fail, at
+        // its first level, the wire length, at a build's 10 units.
         let mut m = wire();
         m.pins.truncate(1);
         let g = graph(&mut m);
@@ -3297,10 +3473,9 @@ mod program_wiring {
         m.placed.get_or_insert_default().extent =
             buffa::MessageField::some(rect(-1500, -1700, 1300, 1900));
         let req = request(&m);
-        assert!(matches!(
-            first(&req, Limits::DEFAULT, &mut Vec::new()),
-            Ok(Lowered::Drawn(_))
-        ));
+        let Ok(Lowered::Drawn(built)) = first(&req, Limits::DEFAULT, &mut Vec::new()) else {
+            panic!("a drawing");
+        };
         let tech = rules(&req).expect("the rules");
         let objects = req.objects.clone().unwrap_or_default();
         let (stated, _) = open_orders::stated_orders(&req, &req.graph, &objects);
@@ -3318,6 +3493,7 @@ mod program_wiring {
         assert_eq!(found.choices.len(), 1);
         assert!(found.choices[0].options.len() > 1);
         let mut events = Vec::new();
+        let recorder = Recorder::new(Unchosen, &mut events);
         let drawn = lower_decided(
             &req,
             &stated,
@@ -3326,30 +3502,29 @@ mod program_wiring {
             (&found.choices, &found.stated),
             &[],
             &tech,
-            &Recorder::new(Unchosen, &mut events),
+            &recorder,
         );
-        let Err(Stopped::Failed(failure)) = drawn else {
-            panic!("a failure");
+        let Ok(Decided::Drawn(d)) = drawn else {
+            panic!("a drawing");
         };
+        assert_eq!(d.shapes, built.shapes);
         assert_eq!(
-            *failure,
-            Failure::WorkLimit {
-                pass: Pass::Draw,
-                limited: Limited {
-                    what: "the wire length".into(),
-                    limit: Limit::Work(10.0),
-                    spent: vec![Spent {
-                        call: work::Call::Solve,
-                        calls: 1,
-                        units: 10.0,
-                    }],
-                },
-                // The draw pass holds the via's cuts at their one way,
-                // completes no order and frees no gap, and nothing comes
-                // near its pad: it leaves its solve nothing to choose.
-                open: Some(failures::OpenChoices::default()),
-            }
+            d.decided.map(|l| (l.wire_length, l.bounded_edges)),
+            Some((d.objective.wire_length, d.objective.bounded_edges))
         );
+        let spent = recorder.work();
+        let solves = |pass: Pass| {
+            spent
+                .passes
+                .iter()
+                .filter(|p| p.pass == pass)
+                .flat_map(|p| &p.spent)
+                .filter(|s| s.call == work::Call::Solve)
+                .map(|s| s.calls)
+                .sum::<i64>()
+        };
+        assert!(solves(Pass::Decide) > 0);
+        assert_eq!(solves(Pass::Draw), 0);
     }
 
     /// The native solver, but that a solve of a model with a binary, a
@@ -3783,7 +3958,7 @@ mod program_wiring {
 
     fn drawing_of(m: &lowering::Drawing) -> Result<Lowered, Stopped> {
         super::drawing(
-            &messages::drawing_of_message(m).expect("valid drawing request"),
+            &messages::drawing_of_message(&pointed(m.clone())).expect("valid drawing request"),
             Limits::DEFAULT,
             &mut Vec::new(),
         )
@@ -7704,7 +7879,7 @@ mod reports {
                 offset: 500,
                 ..Default::default()
             });
-        let request = messages::drawing_of_message(&given).expect("a drawing request");
+        let request = messages::drawing_of_message(&pointed(given)).expect("a drawing request");
         let Ok(Lowered::Drawn(d)) = drawing(&request, Limits::DEFAULT, &mut Vec::new()) else {
             panic!("a drawing");
         };
@@ -7901,23 +8076,24 @@ mod reports {
     #[test]
     fn the_levels_are_the_decide_passs_optima_where_the_rows_dont_move() {
         // Of each request, whose rows the decide pass leaves where they
-        // stand, so that the draw pass draws on them by what it decided:
-        // whether its draw pass solves by the metric, as a sum or a
-        // boundary's extent makes it, which its work says. None holds a
-        // choice to one option, by a statement or by its windows, which the
-        // solve's terms leave out as a constant and the report counts.
+        // stand, so that the draw pass draws on them its decided point:
+        // whether or not its model needs the metric, as a sum or a
+        // boundary's extent makes it, its draw pass solves nothing, which
+        // its work says. None holds a choice to one option, by a statement
+        // or by its windows, which the solve's terms leave out as a
+        // constant and the report counts.
         let wire_on = |pdk: &str| {
             let mut m = program_wiring::wire();
             m.rules = buffa::MessageField::some(descriptor(pdk));
             m
         };
         let cases = [
-            ("the wire, sky130A", wire_on("sky130A"), false),
-            ("the wire, gf180mcuD", wire_on("gf180mcuD"), false),
-            ("the wire to both edges", edges(), true),
-            ("the frames pinned", pinned_frames(), false),
+            ("the wire, sky130A", wire_on("sky130A")),
+            ("the wire, gf180mcuD", wire_on("gf180mcuD")),
+            ("the wire to both edges", edges()),
+            ("the frames pinned", pinned_frames()),
         ];
-        for (name, m, metric) in cases {
+        for (name, m) in cases {
             let (d, events) = drawn_with(&m);
             let optima = decided_optima(&events);
             let level = |lead: &str| {
@@ -7965,14 +8141,13 @@ mod reports {
             }
             // The extent, a boundary's, makes the solve the metric's.
             assert_eq!(o.bounded_edges, level("the cell's extent") * grid, "{name}");
-            // The wire length: the optimum, whether the draw pass solves
-            // by the metric or, of differences alone, exactly, without a
-            // solver.
+            // The wire length: the decide pass's optimum, whose point the
+            // draw pass draws, calling no solver, whether its model would
+            // need the metric or, of differences alone, none.
             let draw = d.work.passes.last().expect("the draw pass");
             assert_eq!(draw.pass, Pass::Draw, "{name}");
-            assert_eq!(
-                draw.spent.iter().any(|s| s.call == NativeCall::Solve),
-                metric,
+            assert!(
+                !draw.spent.iter().any(|s| s.call == NativeCall::Solve),
                 "{name}"
             );
             assert_eq!(o.wire_length, level("the wire length") * grid, "{name}");
@@ -8131,7 +8306,7 @@ mod reports {
             units: 7.0,
             ..Default::default()
         });
-        let request = messages::drawing_of_message(&given).expect("a drawing request");
+        let request = messages::drawing_of_message(&pointed(given)).expect("a drawing request");
         let mut events = Vec::new();
         let Ok(Lowered::Drawn(d)) = drawing(&request, Limits::DEFAULT, &mut events) else {
             panic!("a drawing");
@@ -8139,7 +8314,8 @@ mod reports {
         let [own] = traced_work(&events, &[Pass::Draw])
             .try_into()
             .expect("the draw pass");
-        assert!(own.spent.iter().any(|s| s.call == NativeCall::Solve));
+        // It draws its decision's point, calling no solver.
+        assert!(!own.spent.iter().any(|s| s.call == NativeCall::Solve));
         let mut passes = request.decision.work.passes.clone();
         passes.push(own.clone());
         assert_eq!(d.work.passes, passes);
@@ -8359,7 +8535,7 @@ mod reports {
                 ..Default::default()
             })
             .collect();
-        let request = messages::drawing_of_message(&given).expect("a drawing request");
+        let request = messages::drawing_of_message(&pointed(given)).expect("a drawing request");
         let found = drawing(&request, Limits::DEFAULT, &mut Vec::new());
         let Ok(Lowered::Drawn(d)) = found else {
             panic!("a drawing: {found:?}");
@@ -8419,7 +8595,7 @@ mod reports {
                 ..Default::default()
             })
             .collect();
-        let request = messages::drawing_of_message(&given).expect("a drawing request");
+        let request = messages::drawing_of_message(&pointed(given)).expect("a drawing request");
         let found = drawing(&request, Limits::DEFAULT, &mut Vec::new());
         let Ok(Lowered::Drawn(d)) = found else {
             panic!("a drawing: {found:?}");
@@ -8735,7 +8911,7 @@ mod reports {
                 offset: 500,
                 ..Default::default()
             });
-        let request = messages::drawing_of_message(&given).expect("a drawing request");
+        let request = messages::drawing_of_message(&pointed(given)).expect("a drawing request");
         let Ok(Lowered::Drawn(d)) = drawing(&request, Limits::DEFAULT, &mut Vec::new()) else {
             panic!("a drawing");
         };
@@ -9074,7 +9250,7 @@ mod ruled_out {
             ..Default::default()
         };
         super::drawing(
-            &messages::drawing_of_message(&request).expect("a drawing request"),
+            &messages::drawing_of_message(&pointed(request)).expect("a drawing request"),
             Limits::DEFAULT,
             &mut Vec::new(),
         )

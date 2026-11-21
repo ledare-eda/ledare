@@ -2,17 +2,23 @@
 
 Status: decided by the user on 2026-11-20 ([Decided](#decided)), but for two
 questions of the objective, which stay open until step 6 measures them
-([Open questions](#open-questions)). Steps 1 to 3 are built ([Steps](#steps)):
-step 1 by 010cff90c, step 2 by ccd2bffc9 and step 3 by !936. Step 4 is next;
-steps 5 to 8 remain, and questions 4 and 5 with them. Written on 2026-11-20 from
-a study of the lowering's code at c5894ed1b and from measurements on the 45
-block layouts that lower, which [the appendix](#appendix-the-measurements) gives
-with their commands, and revised after !914's review: the decide pass's one
-complete solve in place of a settled second stage, the guard rings investigated,
-and the probes published. It follows [lowering.md](lowering.md), whose steps
-made the lowering one pure solve with open choices, and it answers what that
-proposal left: the solve is run in stages whose models differ, and its objective
-was never examined.
+([Open questions](#open-questions)). Steps 1 to 4 are built ([Steps](#steps)):
+step 1 by 010cff90c, step 2 by ccd2bffc9, step 3 by !936 and step 4 by !946,
+whose drawing request checks and draws the decided point, which moved no block's
+layout and two of Ledare's fixtures among equal optima, its costliest decide
+pass the folded cascode's, 50.5 units. Of Part 1, the first request whose decide
+pass leaves every row where it stands still assembles its draw pass again on
+those rows, which checks and draws the point as a drawing request's does, rather
+than drawing from the decide pass's own model, whose rows stand free. Steps 5 to
+8 remain, and questions 4 and 5 with them. Written on 2026-11-20 from a study of
+the lowering's code at c5894ed1b and from measurements on the 45 block layouts
+that lower, which [the appendix](#appendix-the-measurements) gives with their
+commands, and revised after !914's review: the decide pass's one complete solve
+in place of a settled second stage, the guard rings investigated, and the probes
+published. It follows [lowering.md](lowering.md), whose steps made the lowering
+one pure solve with open choices, and it answers what that proposal left: the
+solve is run in stages whose models differ, and its objective was never
+examined.
 
 ## The premises
 

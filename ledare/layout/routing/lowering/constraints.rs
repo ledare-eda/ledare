@@ -158,6 +158,178 @@ pub struct Choice {
     pub rows: Vec<usize>,
 }
 
+/// Where a shape that crosses a matched group's gates under equal coverage
+/// stands among the places that the solve's own variables hold it in
+/// (`Placing`, keep_off.rs's `crossing_stated`): its variable `at` stands
+/// from `reference`, its band's frame's or row's, each at a pinned
+/// variable's value where it is pinned, in nm, at least `first`, in one of
+/// the places from `points[j]` to `points[j + 1]`, whose variables are
+/// `inside[j]`, 1 where it stands there and else 0, and `past[j]`, the
+/// grid steps that it stands past the place's start, the rows of the place
+/// holding it from 0 to the place's width in whole grid steps. Its point
+/// determines them, but where it stands at the end of one place and the
+/// start of the next, which both hold (`options`); the drawing's check
+/// reads them so (`Constraints::check`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Placing {
+    pub at: String,
+    pub reference: String,
+    pub first: i128,
+    pub points: Vec<i128>,
+    pub inside: Vec<String>,
+    pub past: Vec<String>,
+}
+
+impl Placing {
+    /// The values of its variables, in grid steps, with which its places'
+    /// rows hold where `at` stands `from` nm from `reference`, one set for
+    /// each place that holds it there, in the places' order (`options`):
+    /// none where it stands in no place, or off the grid steps that its
+    /// rows count from `first`.
+    fn options(&self, from: i128, grid: i128) -> Vec<Vec<(String, i128)>> {
+        if (from - self.first).rem_euclid(grid) != 0 {
+            return Vec::new();
+        }
+        let steps = (from - self.first) / grid;
+        let mut found = Vec::new();
+        for (j, pair) in self.points.windows(2).enumerate() {
+            let start = floor_div_wide(pair[0] - self.first, grid);
+            let width = floor_div_wide(pair[1] - pair[0], grid);
+            let past = steps - start;
+            if (0..=width).contains(&past) {
+                let mut values: Vec<(String, i128)> = Vec::new();
+                for (k, (inside, beyond)) in self.inside.iter().zip(&self.past).enumerate() {
+                    let here = k == j;
+                    values.push((inside.clone(), i128::from(here)));
+                    values.push((beyond.clone(), if here { past } else { 0 }));
+                }
+                found.push(values);
+            }
+        }
+        found
+    }
+}
+
+/// The least and the most that `bounds`, each `(before, after, distance)`
+/// for `after >= before + distance` in nm, let `v` be where `at` gives the
+/// other variable of each (`range_of`), None where none bounds it so.
+fn range_of(
+    v: &str,
+    bounds: &[(&str, &str, i128)],
+    at: &HashMap<&str, i128>,
+) -> (Option<i128>, Option<i128>) {
+    let (mut low, mut high): (Option<i128>, Option<i128>) = (None, None);
+    for &(before, after, d) in bounds {
+        if after == v
+            && let Some(&a) = at.get(before)
+        {
+            low = Some(low.map_or(a + d, |l| l.max(a + d)));
+        }
+        if before == v
+            && let Some(&b) = at.get(after)
+        {
+            high = Some(high.map_or(b - d, |h| h.min(b - d)));
+        }
+    }
+    (low, high)
+}
+
+/// The most options that a drawing's check tries, of the groups of the
+/// solve's own variables that the coordinates leave several of
+/// (`Constraints::held`): a choice's options that hold, as a crossing's
+/// sides of a matched gate, and a placing's places at the end of one and
+/// the start of the next. The search is complete within it: past it, the
+/// check refuses the drawing, a limit of its own that proves nothing of the
+/// point. A drawing tries few, as most groups hold one option that no
+/// other is as good as.
+const MOST_TRIALS: u64 = 1 << 20;
+
+/// A row that a group of the solve's own variables is in (`Meet`, of
+/// `Constraints::held`): its bounds, the sum of its other terms, and what
+/// each option of each group that it holds adds to its sum.
+struct Meet {
+    lower: Option<i128>,
+    upper: Option<i128>,
+    base: i128,
+    adds: Vec<(usize, Vec<i128>)>,
+}
+
+/// The depth-first search of `Constraints::held`: each row's sum of the
+/// groups taken so far, with the least and the most that the groups not
+/// yet taken can add (`least`, `most`); each group's option taken; and how
+/// many options it has tried.
+struct Search<'a> {
+    meets: &'a [Meet],
+    rows_of: &'a [Vec<(usize, usize)>],
+    kept: &'a [Vec<usize>],
+    sum: Vec<i128>,
+    least: Vec<i128>,
+    most: Vec<i128>,
+    chosen: Vec<usize>,
+    tried: u64,
+}
+
+impl Search<'_> {
+    /// Whether row `j` can still hold, whatever the groups not yet taken
+    /// take (`holds`).
+    fn holds(&self, j: usize) -> bool {
+        let m = &self.meets[j];
+        m.lower.is_none_or(|l| self.sum[j] + self.most[j] >= l)
+            && m.upper.is_none_or(|u| self.sum[j] + self.least[j] <= u)
+    }
+
+    /// Whether `component`'s groups from its `at`th on can take options with
+    /// which each of their rows holds (`first`), taking the first such, by
+    /// their order; refused past `MOST_TRIALS` options tried.
+    fn first(&mut self, component: &[usize], at: usize) -> Result<bool, Error> {
+        let Some(&g) = component.get(at) else {
+            return Ok(true);
+        };
+        let kept = self.kept[g].clone();
+        // Of each of its rows, the least and the most that it adds.
+        let bounds: Vec<(usize, i128, i128, Vec<i128>)> = self.rows_of[g]
+            .iter()
+            .map(|&(j, i)| {
+                let by = &self.meets[j].adds[i].1;
+                let options: Vec<i128> = kept.iter().map(|&k| by[k]).collect();
+                let least = options.iter().copied().min().unwrap_or(0);
+                let most = options.iter().copied().max().unwrap_or(0);
+                (j, least, most, options)
+            })
+            .collect();
+        for (j, least, most, _) in &bounds {
+            self.least[*j] -= least;
+            self.most[*j] -= most;
+        }
+        for (n, &k) in kept.iter().enumerate() {
+            self.tried += 1;
+            if self.tried > MOST_TRIALS {
+                return Err(Error::Refused(format!(
+                    "the drawing's check of its decided point tried {MOST_TRIALS} options of the \
+                     matched groups' sides and places that its coordinates leave open, without \
+                     finding those with which every row holds or showing that none do: a limit \
+                     of the check's, which proves nothing of the point"
+                )));
+            }
+            for (j, _, _, options) in &bounds {
+                self.sum[*j] += options[n];
+            }
+            if bounds.iter().all(|(j, ..)| self.holds(*j)) && self.first(component, at + 1)? {
+                self.chosen[g] = k;
+                return Ok(true);
+            }
+            for (j, _, _, options) in &bounds {
+                self.sum[*j] -= options[n];
+            }
+        }
+        for (j, least, most, _) in &bounds {
+            self.least[*j] += least;
+            self.most[*j] += most;
+        }
+        Ok(false)
+    }
+}
+
 /// The terms of a + b: 2 a where they are one.
 fn sum(a: &str, b: &str) -> Vec<(String, i64)> {
     if a == b {
@@ -283,6 +455,17 @@ pub struct Constraints<S: Solver + Clone> {
     /// gates under equal coverage (`keep_off`): what a failure at a limit
     /// counts of them. `settle` drops them with those rows.
     pub row_choices: Vec<Chooses>,
+    /// Where each shape that crosses a matched group's gates under equal
+    /// coverage stands among its places, by the transient rows' variables
+    /// (`Placing`), which `settle` drops with those rows.
+    pub placings: Vec<Placing>,
+    /// The solve's own variables that place no shape, each between the
+    /// differences that bound it from the coordinates and in rows that ask
+    /// it one way: the keep-off's crossings of a matched group's gates'
+    /// edges (keep_off.rs's `kept_beyond`), each numbered as a pass makes
+    /// it. A decision carries none of them, and the drawing's check stands
+    /// each at the end of its range that its rows ask (`check`).
+    pub slack: BTreeSet<String>,
     transient: Vec<usize>,
     determined: Vec<Determined>,
     solver: S,
@@ -314,6 +497,8 @@ impl<S: Solver + Clone> Constraints<S> {
             choices: Vec::new(),
             auxiliary: BTreeSet::new(),
             row_choices: Vec::new(),
+            placings: Vec::new(),
+            slack: BTreeSet::new(),
             transient: Vec::new(),
             determined: Vec::new(),
             solver,
@@ -870,6 +1055,7 @@ impl<S: Solver + Clone> Constraints<S> {
         self.determined.clear();
         self.auxiliary.clear();
         self.row_choices.clear();
+        self.placings.clear();
         self.retain_sums(|id| !rows.contains(&id));
         for b in &binaries {
             self.variables.remove(b);
@@ -917,25 +1103,537 @@ impl<S: Solver + Clone> Constraints<S> {
 
     /// The point at which the metric solve decides `ties`: `levels`, the
     /// objective, the extent and `preference`, then `ties` in turn
-    /// (`decide`), each coordinate exact.
+    /// (`decide`), each coordinate exact. Where `whole`, the coordinates'
+    /// ties follow, as `solve` breaks them: in the graph's order (`ties`,
+    /// its own), then the rest by name, each as low as it can be, so that
+    /// every variable's value is the solve's but the binaries' and the
+    /// solve's own variables' that place a coordinate, which no tie breaks.
     pub fn decide(
         &mut self,
         levels: &[(String, Vec<(String, i64)>)],
         preference: &[(String, i64)],
         ties: &[String],
+        whole: bool,
     ) -> Result<Vec<(String, i128)>, Error> {
         self.check_differences()?;
         let (objective, extent) = (terms_of(&self.objective), terms_of(&self.extent));
+        let mut ties = ties.to_vec();
+        if whole {
+            ties.extend(self.ties.iter().cloned());
+        }
         let solved = self.metric_of().solve(
             &objective,
             Some(&extent),
-            ties,
-            false,
+            &ties,
+            whole,
             true,
             levels,
             Some(preference),
         )?;
         Ok(self.scaled(solved))
+    }
+
+    /// The values that `point` gives each variable, a decide pass's point,
+    /// the value of each of its coordinates in nm by its variable's name,
+    /// checked against every row in exact integers (`check`): the drawing's
+    /// check (docs/proposals/lowering_objective.md, "The drawing request
+    /// draws the decided point"), which minimises nothing, breaks no tie and
+    /// calls no solver. Each coordinate's value is the point's; each of the
+    /// solve's own variables that place no shape, a crossing (`slack`), at
+    /// the end of its range that its rows ask (`asked`), its edge, but where
+    /// an option of a choice that holds takes it; each variable of a placing
+    /// what the coordinates make it (`Placing::options`); and each choice's
+    /// binary 1 where the values hold its option's differences, else 0, the
+    /// weakest that its rows ask. Where the coordinates leave several, of a
+    /// choice's options that hold, the least deep first by the rows' weights
+    /// (`weight`), or of a placing's places, as a shape at the end of one and
+    /// the start of the next, the first options with which every row holds,
+    /// by a complete search (`held`), refused past `MOST_TRIALS` options
+    /// tried, a limit of the check's that proves nothing of the point. A
+    /// coordinate that the point lacks or gives off the grid, a variable of
+    /// the solve's own that the coordinates don't determine, and a row that the point
+    /// breaks are each a fault of the lowering's model, which names it: the
+    /// decide pass's model held otherwise what the drawing's holds. The
+    /// values in the order of the variables, by name, as `solve` gives them:
+    /// a coordinate's in nm, the solve's own in grid steps times the grid.
+    pub fn check(&mut self, point: &Ordered<String, i64>) -> Result<Vec<(String, i128)>, Error> {
+        self.check_differences()?;
+        let grid = i128::from(self.grid);
+        let mut own: BTreeSet<&str> = self
+            .choices
+            .iter()
+            .flat_map(|c| c.options.iter().map(|(_, b)| b.as_str()))
+            .collect();
+        own.extend(self.auxiliary.iter().map(String::as_str));
+        // Each coordinate in nm, each of the solve's own in grid steps.
+        let mut at: HashMap<&str, i128> = HashMap::from([("$zero", 0)]);
+        for v in &self.variables {
+            if v == "$zero" || own.contains(v.as_str()) || self.slack.contains(v) {
+                continue;
+            }
+            let Some(&value) = point.get(v.as_str()) else {
+                return Err(Error::Fault(format!(
+                    "the decision gives no value of {v}, a variable of the drawing's model: the \
+                     decide pass's model has none, a fault of the lowering's model, not of the \
+                     request"
+                )));
+            };
+            let value = i128::from(value);
+            if value.rem_euclid(grid) != 0 {
+                return Err(Error::Fault(format!(
+                    "the decision gives {v} at {value} nm, off the {grid} nm grid on which the \
+                     solve stands it: a fault of the lowering's, not of the request"
+                )));
+            }
+            at.insert(v.as_str(), value);
+        }
+        // Each of the solve's own variables that place no shape, a
+        // crossing, at the end of the range that its differences give it,
+        // the coordinates fixed, that its rows ask (`asked`): its edge, as a
+        // crossing's budget asks it no deeper than it must stand, a crossing
+        // of an option that a choice doesn't take there.
+        let edges: Vec<(&str, &str, i128)> = self
+            .edges
+            .iter()
+            .map(|e| (e.before.as_str(), e.after.as_str(), i128::from(e.distance)))
+            .collect();
+        let slack: Vec<&str> = self
+            .slack
+            .iter()
+            .filter(|v| self.variables.contains(*v))
+            .map(String::as_str)
+            .collect();
+        for &v in &slack {
+            let (low, high) = range_of(v, &edges, &at);
+            at.insert(v, self.asked(v, low, high));
+        }
+        // The groups of the solve's own variables that the coordinates leave
+        // to choose among, each option assigning every variable of its group:
+        // of each choice whose options hold a crossing, each option that
+        // holds, its crossings at the end that their rows ask of the range
+        // that its differences leave them, the choice's other crossings at
+        // their edges and its binaries as its options then hold, the least
+        // deep first, by the weights of the rows that ask them (`weight`); and
+        // of each placing, each place that holds its shape
+        // (`Placing::options`), one that stands in none all 0, whose rows
+        // then say so. A choice of no crossing, or none of whose options
+        // holds, takes its binaries as the coordinates hold its options.
+        let holds = |option: &[Difference], at: &HashMap<&str, i128>| {
+            option.iter().all(|d| {
+                at[d.after.as_str()] - at[d.before.as_str()] >= i128::from(d.distance) * grid
+            })
+        };
+        let mut groups: Vec<Vec<Vec<(&str, i128)>>> = Vec::new();
+        let mut grouped: BTreeSet<usize> = BTreeSet::new();
+        if !slack.is_empty() {
+            for (c, choice) in self.choices.iter().enumerate() {
+                let meets = |option: &[Difference], v: &str| {
+                    option.iter().any(|d| d.before == v || d.after == v)
+                };
+                let crossed: Vec<&str> = slack
+                    .iter()
+                    .copied()
+                    .filter(|v| choice.options.iter().any(|(o, _)| meets(o, v)))
+                    .collect();
+                if crossed.is_empty() {
+                    continue;
+                }
+                let mut holding: Vec<(i128, Vec<(&str, i128)>)> = Vec::new();
+                for (option, _) in &choice.options {
+                    let mut bounds = edges.clone();
+                    bounds.extend(option.iter().map(|d| {
+                        (
+                            d.before.as_str(),
+                            d.after.as_str(),
+                            i128::from(d.distance) * grid,
+                        )
+                    }));
+                    let mut trial = at.clone();
+                    let mut depth = 0;
+                    for &v in crossed.iter().filter(|v| meets(option, v)) {
+                        let (low, high) = range_of(v, &bounds, &at);
+                        let x = self.asked(v, low, high);
+                        depth += self.weight(v) * (x - at[v]).abs();
+                        trial.insert(v, x);
+                    }
+                    if !holds(option, &trial) {
+                        continue;
+                    }
+                    let mut values: Vec<(&str, i128)> =
+                        crossed.iter().map(|v| (*v, trial[v])).collect();
+                    for (o, binary) in &choice.options {
+                        values.push((binary.as_str(), i128::from(holds(o, &trial))));
+                    }
+                    holding.push((depth, values));
+                }
+                if !holding.is_empty() {
+                    // Stable: options as deep in their order.
+                    holding.sort_by_key(|(depth, _)| *depth);
+                    groups.push(holding.into_iter().map(|(_, v)| v).collect());
+                    grouped.insert(c);
+                }
+            }
+        }
+        for (c, choice) in self.choices.iter().enumerate() {
+            if !grouped.contains(&c) {
+                for (option, binary) in &choice.options {
+                    let held = holds(option, &at);
+                    at.insert(binary.as_str(), i128::from(held));
+                }
+            }
+        }
+        let value = |at: &HashMap<&str, i128>, v: &str| -> i128 {
+            match self.pinned.get(v) {
+                Some(&pinned) => i128::from(pinned),
+                None => at[v],
+            }
+        };
+        for p in &self.placings {
+            let options = p.options(value(&at, &p.at) - value(&at, &p.reference), grid);
+            if options.is_empty() {
+                for v in p.inside.iter().chain(&p.past) {
+                    at.insert(v.as_str(), 0);
+                }
+                continue;
+            }
+            let options: Vec<Vec<(&str, i128)>> = options
+                .into_iter()
+                .map(|values| {
+                    values
+                        .into_iter()
+                        .map(|(v, x)| {
+                            let name = p
+                                .inside
+                                .iter()
+                                .chain(&p.past)
+                                .find(|n| **n == v)
+                                .expect("a placing's variable");
+                            (name.as_str(), x)
+                        })
+                        .collect()
+                })
+                .collect();
+            groups.push(options);
+        }
+        let assigned: BTreeSet<&str> = groups
+            .iter()
+            .flat_map(|options| options[0].iter().map(|(v, _)| *v))
+            .collect();
+        if let Some(v) = own
+            .iter()
+            .find(|v| !at.contains_key(**v) && !assigned.contains(**v))
+        {
+            return Err(Error::Fault(format!(
+                "the drawing's check determines no value of {v}, a variable of the solve's own \
+                 that the drawing's model holds: a fault of the lowering's, not of the request"
+            )));
+        }
+        // An option of each group with which every row holds, the first by
+        // the groups' and the options' orders (`held`); where none is, the
+        // first row that the first option of each breaks.
+        let chosen = self.held(&at, &own, &groups)?;
+        let mut values = at.clone();
+        for (g, options) in groups.iter().enumerate() {
+            let k = chosen.as_ref().map_or(0, |chosen| chosen[g]);
+            values.extend(options[k].iter().copied());
+        }
+        if let Some(said) = self.broken(&values, &own) {
+            return Err(Error::Fault(said));
+        }
+        let mut found: Vec<(String, i128)> = Vec::new();
+        for v in &self.variables {
+            let x = values[v.as_str()];
+            found.push((
+                v.clone(),
+                if own.contains(v.as_str()) {
+                    x * grid
+                } else {
+                    x
+                },
+            ));
+        }
+        // The metric that a proof asks of the relations, as `solve` leaves
+        // it, which `settle` carries: built, never solved.
+        if !self.sums.is_empty() || !self.extent.is_empty() {
+            self.metric = Some(self.metric_of());
+        }
+        Ok(found)
+    }
+
+    /// Of `groups`, each a list of options that assign its variables, the
+    /// option of each with which every row holds, the others standing at
+    /// `at` (`held`), the first such by the groups' and the options' orders;
+    /// None where no such options are. A complete search: each row that a
+    /// group's variable is in, by what each option of each group adds to
+    /// its sum (a difference in nm, a sum in grid steps, a coordinate's
+    /// value in nm over the grid, one of the solve's own of `own` as it
+    /// is); an option dropped that an earlier one of its group holds every
+    /// such row at least as well as; the groups that no row joins searched
+    /// apart; and each group's options tried in turn, depth first, a branch
+    /// pruned where a row of its can't hold whatever the groups after it
+    /// take. Refused, a limit of the check's that proves nothing of the
+    /// point, past `MOST_TRIALS` options tried.
+    fn held(
+        &self,
+        at: &HashMap<&str, i128>,
+        own: &BTreeSet<&str>,
+        groups: &[Vec<Vec<(&str, i128)>>],
+    ) -> Result<Option<Vec<usize>>, Error> {
+        if groups.is_empty() {
+            return Ok(Some(Vec::new()));
+        }
+        let grid = i128::from(self.grid);
+        let mut owner: HashMap<&str, usize> = HashMap::new();
+        for (g, options) in groups.iter().enumerate() {
+            for (v, _) in &options[0] {
+                owner.insert(v, g);
+            }
+        }
+        let assigned: Vec<Vec<HashMap<&str, i128>>> = groups
+            .iter()
+            .map(|options| {
+                options
+                    .iter()
+                    .map(|o| o.iter().copied().collect())
+                    .collect()
+            })
+            .collect();
+        let unit = |v: &str, x: i128| if own.contains(v) { x } else { x / grid };
+        // Each row that a group's variable is in (`Meet`).
+        let mut meets: Vec<Meet> = Vec::new();
+        let mut meet =
+            |terms: Vec<(&str, i128)>, lower: Option<i128>, upper: Option<i128>, nm: bool| {
+                let mut base = 0;
+                let mut adds: Vec<(usize, Vec<i128>)> = Vec::new();
+                for (v, k) in terms {
+                    match owner.get(v) {
+                        None => base += k * if nm { at[v] } else { unit(v, at[v]) },
+                        Some(&g) => {
+                            let at_option = |a: &HashMap<&str, i128>| {
+                                let x = a[v];
+                                k * if nm { x } else { unit(v, x) }
+                            };
+                            let by: Vec<i128> = assigned[g].iter().map(at_option).collect();
+                            match adds.iter_mut().find(|(h, _)| *h == g) {
+                                Some((_, sums)) => {
+                                    for (s, x) in sums.iter_mut().zip(by) {
+                                        *s += x;
+                                    }
+                                }
+                                None => adds.push((g, by)),
+                            }
+                        }
+                    }
+                }
+                if !adds.is_empty() {
+                    meets.push(Meet {
+                        lower,
+                        upper,
+                        base,
+                        adds,
+                    });
+                }
+            };
+        for e in &self.edges {
+            meet(
+                vec![(e.after.as_str(), 1), (e.before.as_str(), -1)],
+                Some(i128::from(e.distance)),
+                None,
+                true,
+            );
+        }
+        for row in &self.sums {
+            meet(
+                row.terms
+                    .iter()
+                    .map(|(v, k)| (v.as_str(), i128::from(*k)))
+                    .collect(),
+                Some(i128::from(row.lower)),
+                row.upper.map(i128::from),
+                false,
+            );
+        }
+        // Each group's rows, and its options that no earlier one dominates:
+        // at least as much where a row holds its sum at least a bound, at
+        // most as much where at most one, as much where both.
+        let mut rows_of: Vec<Vec<(usize, usize)>> = vec![Vec::new(); groups.len()];
+        for (j, m) in meets.iter().enumerate() {
+            for (at_add, (g, _)) in m.adds.iter().enumerate() {
+                rows_of[*g].push((j, at_add));
+            }
+        }
+        let add = |j: usize, i: usize, k: usize| meets[j].adds[i].1[k];
+        let mut kept: Vec<Vec<usize>> = Vec::new();
+        for (g, options) in groups.iter().enumerate() {
+            let mut mine: Vec<usize> = Vec::new();
+            for k in 0..options.len() {
+                let dominated = mine.iter().any(|&e| {
+                    rows_of[g].iter().all(|&(j, i)| {
+                        let (a, b) = (add(j, i, e), add(j, i, k));
+                        match (meets[j].lower.is_some(), meets[j].upper.is_some()) {
+                            (true, false) => a >= b,
+                            (false, true) => a <= b,
+                            (true, true) => a == b,
+                            (false, false) => true,
+                        }
+                    })
+                });
+                if !dominated {
+                    mine.push(k);
+                }
+            }
+            kept.push(mine);
+        }
+        // The groups that rows join, each component searched apart.
+        let mut parent: Vec<usize> = (0..groups.len()).collect();
+        fn root(parent: &mut [usize], g: usize) -> usize {
+            let mut r = g;
+            while parent[r] != r {
+                r = parent[r];
+            }
+            parent[g] = r;
+            r
+        }
+        for m in &meets {
+            if let Some(((first, _), rest)) = m.adds.split_first() {
+                for (g, _) in rest {
+                    let (a, b) = (root(&mut parent, *first), root(&mut parent, *g));
+                    parent[a.max(b)] = a.min(b);
+                }
+            }
+        }
+        let mut components: Vec<Vec<usize>> = Vec::new();
+        let mut of: HashMap<usize, usize> = HashMap::new();
+        for g in 0..groups.len() {
+            let r = root(&mut parent, g);
+            let c = *of.entry(r).or_insert_with(|| {
+                components.push(Vec::new());
+                components.len() - 1
+            });
+            components[c].push(g);
+        }
+        let mut search = Search {
+            meets: &meets,
+            rows_of: &rows_of,
+            kept: &kept,
+            sum: meets.iter().map(|m| m.base).collect(),
+            least: vec![0; meets.len()],
+            most: vec![0; meets.len()],
+            chosen: vec![0; groups.len()],
+            tried: 0,
+        };
+        for (j, m) in meets.iter().enumerate() {
+            for (g, by) in &m.adds {
+                let options = kept[*g].iter().map(|&k| by[k]);
+                search.least[j] += options.clone().min().unwrap_or(0);
+                search.most[j] += options.max().unwrap_or(0);
+            }
+        }
+        if !(0..meets.len()).all(|j| search.holds(j)) {
+            return Ok(None);
+        }
+        for component in &components {
+            if !search.first(component, 0)? {
+                return Ok(None);
+            }
+        }
+        Ok(Some(search.chosen))
+    }
+
+    /// How much a unit of the solve's own variable `v` that places no shape
+    /// counts in the rows of no binary that hold it (`weight`): its
+    /// coefficients' magnitudes, added, as a crossing's in its members'
+    /// budgets.
+    fn weight(&self, v: &str) -> i128 {
+        self.sums
+            .iter()
+            .filter(|row| !row.terms.iter().any(|(n, _)| metric::binary(n)))
+            .flat_map(|row| row.terms.iter())
+            .filter(|(n, _)| n == v)
+            .map(|(_, k)| i128::from(*k).abs())
+            .sum()
+    }
+
+    /// Where of `low` to `high`, its range, the solve's own variable `v`
+    /// that places no shape stands as the rows that hold it ask
+    /// (`asked`): the higher where a row of no binary that holds its sum at
+    /// least a bound has it by a positive coefficient, or one that holds it
+    /// at most a bound by a negative, else the lower; the one that bounds it
+    /// where the other doesn't, and 0 where neither does. A choice's rows,
+    /// which hold its binaries, bound it as its option's differences do,
+    /// which its range reads, and ask nothing of it.
+    fn asked(&self, v: &str, low: Option<i128>, high: Option<i128>) -> i128 {
+        let up = self.sums.iter().any(|row| {
+            !row.terms.iter().any(|(n, _)| metric::binary(n))
+                && row
+                    .terms
+                    .iter()
+                    .any(|(n, k)| n == v && (*k > 0) == row.upper.is_none())
+        });
+        match (low, high, up) {
+            (_, Some(h), true) | (None, Some(h), false) => h,
+            (Some(l), _, _) => l,
+            (None, None, _) => 0,
+        }
+    }
+
+    /// The first row, a difference and then a sum, in the order added, that
+    /// `at` breaks, in words (`broken`): `at` a coordinate's value in nm and
+    /// one of the solve's own variables', `own`, in grid steps.
+    fn broken(&self, at: &HashMap<&str, i128>, own: &BTreeSet<&str>) -> Option<String> {
+        let grid = i128::from(self.grid);
+        let named = |reason: &str, names: &[String]| {
+            if names.is_empty() {
+                reason.to_string()
+            } else {
+                format!("{reason} ({})", names.join(", "))
+            }
+        };
+        let fault = |row: String, stands: String| {
+            format!(
+                "{row}: the decision's point breaks it on the rows as placed, {stands}: the \
+                 decide pass's model held otherwise what the drawing's holds, a fault of the \
+                 lowering's model, not of the request"
+            )
+        };
+        for e in &self.edges {
+            let apart = at[e.after.as_str()] - at[e.before.as_str()];
+            if apart < i128::from(e.distance) {
+                return Some(fault(
+                    named(&e.reason, &e.names),
+                    format!(
+                        "{} - {} = {apart} nm, where it holds at least {} nm",
+                        e.after, e.before, e.distance
+                    ),
+                ));
+            }
+        }
+        for row in &self.sums {
+            let mut total = BigInt::from(0);
+            for (v, k) in &row.terms {
+                let x = at[v.as_str()];
+                let units = if own.contains(v.as_str()) {
+                    x
+                } else {
+                    x / grid
+                };
+                total += BigInt::from(*k) * BigInt::from(units);
+            }
+            let low = total < BigInt::from(row.lower);
+            let high = row.upper.is_some_and(|u| total > BigInt::from(u));
+            if low || high {
+                let bound = match row.upper {
+                    Some(u) if u == row.lower => format!("{u}"),
+                    Some(u) => format!("from {} to {u}", row.lower),
+                    None => format!("at least {}", row.lower),
+                };
+                return Some(fault(
+                    named(&row.reason, &row.names),
+                    format!("its sum is {total} grid steps, where it holds {bound}"),
+                ));
+            }
+        }
+        None
     }
 
     /// `solved`, in grid units, in nm, exact.
@@ -965,6 +1663,8 @@ impl<S: Solver + Clone> Constraints<S> {
         }
         self.determined
             .retain(|(before, _)| !before.iter().any(|n| gone.contains(n)));
+        self.placings
+            .retain(|p| !p.inside.iter().chain(&p.past).any(|n| gone.contains(n)));
         for d in held {
             self.add(&d.before, &d.after, d.distance, &d.reason, &d.names, "")?;
         }

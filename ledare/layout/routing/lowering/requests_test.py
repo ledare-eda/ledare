@@ -91,7 +91,7 @@ from ledare.layout.routing.orders import SpatialOrder
 from ledare.layout.routing.pictures import fixture_goldens
 from ledare.layout.routing.pins import pinning
 from ledare.layout.rows.placed import Gap
-from ledare.layout.statements import Ordered
+from ledare.layout.statements import Ordered, TwoCuts
 from ledare.pdk import pdk as pdks
 from ledare.schematic.intents import moderate_match
 from ledare.schematic.schematic import Block, Netlist, ground, inout
@@ -383,6 +383,7 @@ def _rebuilt(decision: Decision) -> Decision:
         levels=copy.deepcopy(decision.levels),
         bounds=copy.deepcopy(decision.bounds),
         sides=copy.deepcopy(decision.sides),
+        point=dict(decision.point),
     )
 
 
@@ -982,26 +983,35 @@ class StatedBackTest(unittest.TestCase):
         # False). Stated back, `pinning` states it, and the lowering draws
         # the same points and shapes, u's stated now. A pinning that took a
         # room of one way for the layout's own would leave u to the solve,
-        # which takes y, its cuts other rectangles.
+        # which takes y, its cuts other rectangles. The decision is the
+        # first request's with u stated so, whose point, which the drawing
+        # draws, is its decide pass's with u at x; its first request is
+        # then the layout's, which states nothing.
         layout, native = _rows()
         given = _on(layout, native, VIAS, VIAS_PINS)
         derived = lowered.lower(given.snapshot, given.graph, given.pins, given.objects)
         self.assertEqual(derived.choices.ways()["u"], "y")
-        written = _drawing_message(given)
+        (taken,) = (r for r in derived.choices.rooms if r.choice == "u")
+        at_x = TwoCuts(at=tuple(v.via for v in taken.vias), along="x")
+        written = _drawing_message(
+            dataclasses.replace(given, snapshot=given.snapshot.state(at_x))
+        )
+        written.first.CopyFrom(
+            messages.message_of(
+                lowered.request_of(
+                    given.snapshot, given.graph, given.pins, given.objects
+                )
+            )
+        )
         decision = written.decision
         (u,) = (c for c in decision.choices if c.name == "u")
-        (along_x,) = (
-            o
-            for o in u.options
-            if all(w.way == lowering_pb2.CutChoice.X for w in o.ways)
+        self.assertEqual(
+            [[w.way for w in o.ways] for o in u.options],
+            [[lowering_pb2.CutChoice.X] * len(u.options[0].ways)],
         )
-        kept = lowering_pb2.CutOption()
-        kept.CopyFrom(along_x)
-        del u.options[:]
-        u.options.add().CopyFrom(kept)
         # By its place among its every way: x, y and one cut.
         (chosen,) = (c for c in decision.chosen if c.choice == "u")
-        chosen.option = 0
+        self.assertEqual(chosen.option, 0)
         drawn = lowered.drawing(messages.drawing_of_message(written))
         assert isinstance(drawn, Drawn)
         (room,) = (r for r in drawn.choices.rooms if r.choice == "u")

@@ -29,7 +29,8 @@ byte for byte as the action writes them, the gaps where each placed the
 rows, and the orders that `draw` completed. And it holds each lowering of
 the first draw to the wire length and the bounded edges' reach that its
 decide pass reached at its own point, but for the layouts that
-`LEVELS_UNLIKE` lists, which it holds to the list both ways.
+`LEVELS_UNLIKE` lists, which it holds to the list both ways, and each
+node to that pass's point, with no exception.
 
 It and that package's derived_gaps_test, on Ledare's picture fixtures,
 complement each other, and `//ledare/...` doesn't run this one: an
@@ -65,6 +66,8 @@ from ledare.layout.routing.pictures.derived_gaps import (
     lowerings,
     orders_taken,
     pinned_gaps,
+    points_decided,
+    points_unlike,
     stated,
     ways_taken,
 )
@@ -321,6 +324,15 @@ class DerivedGapsTest(unittest.TestCase):
             f"{target.name} on {target.pdk}: its drawings' wire length and "
             "bounded edges less its decide passes', where they differ: update "
             "LEVELS_UNLIKE",
+        )
+        # And draws each node at its decide pass's point, with no exception
+        # (docs/proposals/lowering_objective.md, "The invariant").
+        self.assertGreater(points_decided(drawn), 0, target.name)
+        self.assertEqual(
+            points_unlike(drawn),
+            (),
+            f"{target.name} on {target.pdk}: nodes drawn elsewhere than at "
+            "their decide passes' points",
         )
         native = derived.native_rows
         assert native is not None, f"{target.name} places no native rows"

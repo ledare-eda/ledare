@@ -1298,7 +1298,7 @@ fn larger_pad_position(
         .map(|(n, c)| (n.clone(), *c))
         .collect();
     let solved: HashMap<_, _> = cs
-        .decide(&levels, &preference, &ties)?
+        .decide(&levels, &preference, &ties, false)?
         .into_iter()
         .collect();
     // The first objective selects two cuts whenever feasible, including

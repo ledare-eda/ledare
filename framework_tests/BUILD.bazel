@@ -568,6 +568,46 @@ py_test(
     ],
 )
 
+# That the buffer's lowering draws each node at its decide pass's point,
+# the one block lowering that neither the stick diagrams' check tests nor
+# derived_gaps_test draws (decided_points_test.py says how the others are
+# held). Small: it draws the buffer once on each PDK, with its inverters'
+# cells, in the test's process, which buffer_layout_test does eleven times
+# in about three seconds.
+py_test(
+    name = "decided_points_test",
+    size = "small",
+    srcs = ["decided_points_test.py"],
+    args = [
+        "--diagram=buffer:$(rlocationpath //blocks/buffer:buffer_diagram):$(rlocationpath :buffer_code_descriptors)",
+        "--diagram=inverter:$(rlocationpath //blocks/inverter:inverter_diagram):$(rlocationpath :inverter_code_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = [
+        ":buffer_code_descriptors",
+        ":inverter_code_descriptors",
+        "//blocks/buffer:buffer_diagram",
+        "//blocks/inverter:inverter_diagram",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
+    deps = [
+        "//blocks/buffer",
+        "//blocks/buffer:buffer_parameters",
+        "//blocks/inverter",
+        "//ledare/layout",
+        "//ledare/layout/routing/pictures:derived_gaps",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:sky130A",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # That real blocks' Monte Carlo samples deal the same units before and
 # after layout, the buffer's inverters, the buffer drawn from its stick
 # diagram and the inverters from theirs, and the preamplifier's quads, drawn from its stick diagram, in
@@ -2387,6 +2427,8 @@ _STICK_CHECK_SIZES = {
             "//ledare/layout:block_golden",
             "//ledare/layout:fingers",
             "//ledare/layout:golden",
+            "//ledare/layout/routing",
+            "//ledare/layout/routing/pictures:derived_gaps",
             "//ledare/pdk:%s_verification" % pdk,
             "@rules_python//python/runfiles",
         ] + _STICK_BLOCK_DEPS[block],

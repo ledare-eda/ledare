@@ -214,6 +214,33 @@ def levels_unlike(drawn: Sequence[DrawnGraph]) -> tuple[tuple[int, int], ...]:
     )
 
 
+def points_unlike(
+    drawn: Sequence[DrawnGraph],
+) -> tuple[tuple[str, tuple[int, int] | None, tuple[int, int] | None], ...]:
+    """Of each of ``drawn`` whose decide pass solved, in their order, each
+    node that it drew elsewhere than at its decide pass's point
+    (`DrawnGraph.decided_points`), by name, with where it drew it and where
+    that pass put it, None where one of the two has no point of it. The
+    drawing draws the decided point (docs/proposals/lowering_objective.md,
+    "The invariant"), so each is a place where it doesn't."""
+    found: list[tuple[str, tuple[int, int] | None, tuple[int, int] | None]] = []
+    for d in drawn:
+        if d.decided is None:
+            continue
+        at = {n: (x, y) for n, x, y in d.points}
+        decided = {n: (x, y) for n, x, y in d.decided_points}
+        for name in sorted(at.keys() | decided.keys()):
+            if at.get(name) != decided.get(name):
+                found.append((name, at.get(name), decided.get(name)))
+    return tuple(found)
+
+
+def points_decided(drawn: Sequence[DrawnGraph]) -> int:
+    """How many nodes' points the decide passes of ``drawn`` report, which
+    `points_unlike` compares."""
+    return sum(len(d.decided_points) for d in drawn if d.decided is not None)
+
+
 @contextmanager
 def discovered() -> Iterator[list[tuple[str, object]]]:
     """What the lowerings drawn within it found in their discovery problems

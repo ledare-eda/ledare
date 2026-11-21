@@ -15,7 +15,8 @@ their cuts stated alone, the gaps and the orders left to the lowering,
 which takes the orders that it took. And each lowering of every family's
 fixtures, as first drawn, draws at the wire length and the bounded edges'
 reach that its decide pass reached at its own point, but for the fixtures
-that `LEVELS_UNLIKE` lists, which it holds to the list both ways.
+that `LEVELS_UNLIKE` lists, which it holds to the list both ways, and
+draws each node at that pass's point, with no exception.
 framework_tests/derived_gaps_test.py holds the blocks' layouts to the
 same, and the two complement each other (derived_gaps.py says how)."""
 
@@ -34,6 +35,8 @@ from ledare.layout.routing.pictures.derived_gaps import (
     lowerings,
     orders_taken,
     pinned_gaps,
+    points_decided,
+    points_unlike,
     stated,
     ways_taken,
 )
@@ -50,6 +53,9 @@ class DerivedGapsTest(unittest.TestCase):
     # passes' (`levels_unlike`), and how many of its lowerings' decide
     # passes solved.
     levels: dict[tuple[str, str], tuple[tuple[tuple[int, int], ...], int]]
+    # Each baseline's nodes drawn elsewhere than at their decide passes'
+    # points (`points_unlike`), and how many nodes those passes placed.
+    points: dict[tuple[str, str], tuple[tuple[object, ...], int]]
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -57,6 +63,7 @@ class DerivedGapsTest(unittest.TestCase):
         # run afresh, even for the same fixture and PDK.
         cls.baselines = {}
         cls.levels = {}
+        cls.points = {}
         for fixture in fixture_goldens.fixtures(cls.family):
             for pdk in fixture_goldens.PDKS:
                 with discovered() as found, lowerings() as drawn:
@@ -65,6 +72,10 @@ class DerivedGapsTest(unittest.TestCase):
                 cls.levels[fixture.name, pdk] = (
                     levels_unlike(drawn),
                     sum(d.decided is not None for d in drawn),
+                )
+                cls.points[fixture.name, pdk] = (
+                    points_unlike(drawn),
+                    points_decided(drawn),
                 )
 
     def test_each_drawing_reaches_its_decide_passs_levels(self) -> None:
@@ -90,6 +101,26 @@ class DerivedGapsTest(unittest.TestCase):
                     )
         # Each family has fixtures whose decide pass solves.
         self.assertGreater(solved, 0)
+
+    def test_each_drawing_draws_its_decide_passs_point(self) -> None:
+        # Each lowering draws each node where its decide pass's point puts
+        # it (docs/proposals/lowering_objective.md, "The invariant"), with
+        # no list of exceptions: the drawing request checks that point and
+        # draws it, solving nothing.
+        decided = 0
+        for fixture in fixture_goldens.fixtures(self.family):
+            for pdk in fixture_goldens.PDKS:
+                with self.subTest(fixture=fixture.name, pdk=pdk):
+                    unlike, placed = self.points[fixture.name, pdk]
+                    decided += placed
+                    self.assertEqual(
+                        unlike,
+                        (),
+                        f"{fixture.name} on {pdk}: nodes drawn elsewhere than at "
+                        "their decide passes' points",
+                    )
+        # Each family has fixtures whose decide pass places nodes.
+        self.assertGreater(decided, 0)
 
     def test_fixtures_draw_the_cells_that_their_gaps_draw_stated(self) -> None:
         if self.family not in FAMILIES:
