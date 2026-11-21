@@ -190,7 +190,7 @@ class ResistorPreampRowsTest(unittest.TestCase):
 
 
 # The rows' gaps, top to bottom, drawn from the diagram.
-_GAPS: tuple[int, ...] = (3040, 1355, 550, 1355, 550, 95, 750, 95, 405, 200, 200, 405)
+_GAPS: tuple[int, ...] = (3240, 1355, 550, 1355, 550, 95, 750, 95, 405, 200, 200, 405)
 
 
 class ResistorPreampGapsTest(unittest.TestCase):
@@ -204,7 +204,10 @@ class ResistorPreampGapsTest(unittest.TestCase):
         # replica and the reference its drains', its sources' and the
         # reference's sources' tracks; and below the reference, each gap with
         # one track or none. The picture's came to 3410, 1760, 620, 1760,
-        # 620, 95, 1000, 95, 500, 205, 205 and 500 nm.
+        # 620, 95, 1000, 95, 500, 205, 205 and 500 nm. The first is 3240 nm,
+        # where the rows' span's strict order took 3040: the lowering's
+        # lengths trade 200 nm of height for 1.2 um of the cell's width and
+        # 3.4 um of wire (proposals/lowering_objective.md, step 7).
         self.assertEqual(_gaps(_drawn()), _GAPS)
 
 

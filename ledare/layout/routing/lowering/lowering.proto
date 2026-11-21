@@ -604,18 +604,21 @@ message CutKept {
 // lexicographic: ..."), evaluated at the drawing, not taken from a solve's
 // optima: the connections that the vias' rooms make by one cut, but those
 // that statements of single cuts name; the cuts of rooms of two that stand
-// across the line that they land on; the rows' span, in height from the
-// lowest of the native rows' envelopes' bottoms to the highest of their
-// tops, unset without native rows, and, where frames stand side by side, in
-// width from the first frame's envelope's left edge to the last's right
-// edge, unset without frames; the wire length, in nm; the reach of the
-// cell's bounded edges, in nm; and the choices of vias' rooms other than
-// their preferred options.
+// across the line that they land on; the lengths' terms, the cell's box's
+// height and width, in nm, as the lowering holds the box, unset where the
+// request has none, and the wire length, in nm, which the lengths' level
+// adds as K times the box's height and width and the wire length; the
+// reach of the cell's bounded edges, in nm; and the choices of vias' rooms
+// other than their preferred options. The rows' span, a level before the
+// lengths' replaced it (docs/proposals/lowering_objective.md, step 7), was
+// fields 3 and 4.
 message Objective {
+  reserved 3, 4;
+  reserved "rows_span_height", "rows_span_width";
   int64 connections_by_one_cut = 1;
   int64 line_ends = 2;
-  optional int64 rows_span_height = 3;
-  optional int64 rows_span_width = 4;
+  optional int64 box_height = 8;
+  optional int64 box_width = 9;
   int64 wire_length = 5;
   int64 bounded_edges = 6;
   int64 choices_not_preferred = 7;

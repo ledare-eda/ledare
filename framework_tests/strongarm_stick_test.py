@@ -298,9 +298,12 @@ class FourTracksTest(unittest.TestCase):
 
 
 # The gaps across the axis between the outputs' m2 that face each other on
-# the crossing's outer tracks, by PDK, in nm.
+# the crossing's outer tracks, by PDK, in nm. On gf180mcuD the outputs' m2
+# is 310 nm wide (decisions/blocks.md, "On GF180MCU the StrongARM with four
+# tracks draws its outputs' `m2` 310 nm wide, ..."), which takes one gap from
+# 530 to 500.
 _CROSSING_GAPS: dict[str, list[int]] = {
-    "gf180mcuD": [310, 530, 1110],
+    "gf180mcuD": [310, 500, 1110],
     "sky130A": [200, 220, 380, 400],
 }
 

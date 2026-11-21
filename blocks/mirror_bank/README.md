@@ -284,7 +284,7 @@ excursion and a persistent error that must never count as recovered.
 
 The schematic classifies all four outputs as `Aggressor` in `intents=`; `ibias`
 is sensitive by its bias-port role. `test_coupling` sums their extracted wiring
-capacitances to `ibias`: 7.94 fF on gf180mcuD and 8.83 fF on sky130A. Its fixed
+capacitances to `ibias`: 7.94 fF on gf180mcuD and 8.82 fF on sky130A. Its fixed
 limits, 13.8 and 24.1 fF, are about a quarter more than the rows engine's layout
 of the bank, without a shield, took when they were set (11.05 and 19.28 fF).
 Before layout the query records zero, excluding intrinsic MOS capacitance. This
@@ -491,21 +491,24 @@ of the cell; `ibias`'s, `vss`'s, `outc`'s and `outd`'s are lengths of their
 columns, on `m3` at its right edge. A parent uses authored routing to join the
 `m4` outputs: `Layout.connect` currently accepts child pins below `m4` only. The
 cell is 73.955 × 28.76 µm (2127 µm²) on gf180mcuD, 130 nm wider than at the port
-since the lowering keeps the room of DMF.5's end pads, and 70.505 × 20.875 µm
-(1472 µm²) on sky130A, and passes DRC and LVS on both, LVS comparing it with the
-schematic and the dummies that its cell reports. When the bank drew its routing
-picture, the cell was 75.175 × 28.96 µm (2177 µm²) and 71.74 × 21.68 µm (1555
-µm²): the diagram binds less than the picture's drawing did, and the lowering
-packs the outer pairs' channels tighter, 1150 and 350 nm against 1250 and 710,
-and on sky130A the middle one, 675 against 760 nm. On sky130A the middle tap
-rows, `tap1` and `tap2`, each other's images, hold two rows of contacts each
-(`contact_rows`, a table by PDK): with one row in every tap, the substrate's 780
-contacts were 2.94 % of its channels' 768 µm², short of Ledare's rough estimate
-of more than 3 % (GF180MCU's LU.7, as SkyWater's latch-up rules are under NDA),
-a shortfall that the block listed; two hold 4.40 %. gf180mcuD's taps keep one
-row. The members' centroids are within 10 nm of each other. The symmetry test
-compares 266 parasitics on each PDK with their mirror images' (by the symmetric
-pair, `outa`'s with `outb`'s), and none differ beyond its limits.
+since the lowering keeps the room of DMF.5's end pads, and 70.105 × 21.055 µm
+(1476 µm²) on sky130A, 400 nm narrower and 180 nm taller, 0.3 % larger, since
+the lowering's lengths are one level
+([lowering_objective.md](../../docs/proposals/lowering_objective.md), step 7),
+and passes DRC and LVS on both, LVS comparing it with the schematic and the
+dummies that its cell reports. When the bank drew its routing picture, the cell
+was 75.175 × 28.96 µm (2177 µm²) and 71.74 × 21.68 µm (1555 µm²): the diagram
+binds less than the picture's drawing did, and the lowering packs the outer
+pairs' channels tighter, 1150 and 350 nm against 1250 and 710, and on sky130A
+the middle one, 675 against 760 nm. On sky130A the middle tap rows, `tap1` and
+`tap2`, each other's images, hold two rows of contacts each (`contact_rows`, a
+table by PDK): with one row in every tap, the substrate's 780 contacts were 2.94
+% of its channels' 768 µm², short of Ledare's rough estimate of more than 3 %
+(GF180MCU's LU.7, as SkyWater's latch-up rules are under NDA), a shortfall that
+the block listed; two hold 4.40 %. gf180mcuD's taps keep one row. The members'
+centroids are within 10 nm of each other. The symmetry test compares 266
+parasitics on each PDK with their mirror images' (by the symmetric pair,
+`outa`'s with `outb`'s), and none differ beyond its limits.
 
 Before and after layout, the range over each test's conditions:
 
@@ -522,8 +525,8 @@ Before and after layout, the range over each test's conditions:
 | `outb` | 2.30 % (2.61) | 2.28 % (2.58) | 2.96 % (3.35) | 2.97 % (3.37) | 3.5 % |
 | `outc` | 1.91 % (2.16) | 1.89 % (2.14) | 2.32 % (2.63) | 2.32 % (2.63) | 3.5 % |
 | `outd` | 1.83 % (2.07) | 1.81 % (2.05) | 1.97 % (2.24) | 1.97 % (2.24) | 3.5 % |
-| Coupling of the outputs to `ibias` |  | 7.94 fF |  | 8.83 fF | at most 13.8 fF, 24.1 fF |
-| Area | 2127 µm² | 2127 µm² | 1472 µm² | 1472 µm² | at most 2709 µm², 2240 µm² |
+| Coupling of the outputs to `ibias` |  | 7.94 fF |  | 8.82 fF | at most 13.8 fF, 24.1 fF |
+| Area | 2127 µm² | 2127 µm² | 1476 µm² | 1476 µm² | at most 2709 µm², 2240 µm² |
 
 The compliance's worst after layout is the qualification table's today: on
 sky130A 0.291 V, 90 % of its 0.324 V limit at 0.9 of the supply, moved from

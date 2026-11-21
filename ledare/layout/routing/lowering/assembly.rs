@@ -685,6 +685,7 @@ pub struct Solved {
     access_bounds: Vec<AccessBound>,
     wire_length: Option<i128>,
     bounded_edges: Option<i128>,
+    cell_box: Option<(i128, i128)>,
     open: OpenChoices,
     sides: Vec<SideTaken>,
 }
@@ -699,6 +700,17 @@ pub fn at_point(terms: &Ordered<String, i64>, point: &HashMap<&str, i128>) -> Op
             .unwrap_or_else(|| panic!("the objective's variable {name}, which the solve gives"));
         sum.checked_add(i128::from(*k).checked_mul(value)?)
     })
+}
+
+/// The cell's box's height and width at `point`, in nm, exact
+/// (`cell_box_at`): its top less its bottom and its right less its left
+/// (`CELL_BOX`); None where the point gives no box.
+fn cell_box_at(point: &HashMap<&str, i128>) -> Option<(i128, i128)> {
+    let at = |name: &str| point.get(name).copied();
+    Some((
+        at("$box.top")? - at("$box.bottom")?,
+        at("$box.right")? - at("$box.left")?,
+    ))
 }
 
 /// `value`, the drawing's `what` in nm (`held_nm`), as the drawing's
@@ -745,24 +757,27 @@ fn decided_levels<S: Solver + Clone>(
 /// `solved` chose, the connections by one cut, but at the vias that
 /// statements of single cuts name, the line ends and the choices other than
 /// their preferred options (`via_rows::levels_at`), by the definition that
-/// the solve's terms are of; the span of `request`'s native rows, as they
-/// stand where the pass drew (`row_places::span`); and the wire length and
-/// the reach of the cell's bounded edges at the solve's point. Each refused
-/// where it passes the 64 bits in which the drawing's message holds it.
-fn objective_at(request: &Request, how: &How<'_>, solved: &Solved) -> Result<Objective, Error> {
+/// the solve's terms are of; and the cell's box's height and width, the
+/// wire length and the reach of the cell's bounded edges at the solve's
+/// point. Each refused where it passes the 64 bits in which the drawing's
+/// message holds it.
+fn objective_at(how: &How<'_>, solved: &Solved) -> Result<Objective, Error> {
     static NONE: BTreeSet<String> = BTreeSet::new();
     let levels = via_rows::levels_at(
         how.choices,
         &solved.chosen,
         how.single_cuts.unwrap_or(&NONE),
     );
-    let (height, width) = row_places::span(request.placed.native_rows.as_ref());
-    let span = |what: &str, value: Option<i128>| value.map(|v| held_nm(what, Some(v))).transpose();
+    let (height, width) = match solved.cell_box {
+        Some((h, w)) => (Some(h), Some(w)),
+        None => (None, None),
+    };
+    let side = |what: &str, value: Option<i128>| value.map(|v| held_nm(what, Some(v))).transpose();
     Ok(Objective {
         connections_by_one_cut: levels.singles,
         line_ends: levels.line_ends,
-        rows_span_height: span("rows' span in height", height)?,
-        rows_span_width: span("rows' span in width", width)?,
+        box_height: side("box's height", height)?,
+        box_width: side("box's width", width)?,
         wire_length: held_nm("wire length", solved.wire_length)?,
         bounded_edges: held_nm("reach of the cell's bounded edges", solved.bounded_edges)?,
         choices_not_preferred: levels.not_preferred,
@@ -984,10 +999,12 @@ fn solve_choices(
 
 /// The option that the solve takes of each of `choices`: where any choice,
 /// gap or order is open, or a decide pass has choices, of their every way,
-/// the solve under the objective's terms in their order, which in the
-/// single-cut pass (`dry`) fixes the rows where it put them, with the
-/// variables of its own that place them (`own_variables`); else each
-/// choice's one option. A decide pass ends at its solve, which breaks the
+/// the solve under the objective's terms in their order; in a decide pass
+/// the lengths' level, the cell's box K times with the wire length, in
+/// place of the rows' span (`spans`), which the single-cut pass (`dry`)
+/// keeps before the wire length and which then fixes the rows where it put
+/// them, with the variables of its own that place them (`own_variables`);
+/// else each choice's one option. A decide pass ends at its solve, which breaks the
 /// coordinates' ties too, after the sides', so that its point is final,
 /// with what it decided and that point (`Chosen::Decided`, `decided_pass`,
 /// `decided_point`); nothing is settled before it. Refused where the rows'
@@ -1045,7 +1062,26 @@ fn decide<S: Solver + Clone>(
             )
         })
         .collect();
-    levels.extend(spans.iter().cloned());
+    if dry {
+        // The single-cut pass keeps the rows' span, a level of its own
+        // before the wire length, which places the rows whose drawing
+        // gives the rooms' targets and chooses nothing that a later pass
+        // reads.
+        levels.extend(spans.iter().cloned());
+    } else if !constraints.cell_box.is_empty() && own_variables.iter().any(|v| v == "$floor") {
+        // A decide pass reads the cell's box in the lengths' level in place
+        // of the rows' span (`Constraints::lengths`), and the frames'
+        // floor, which only the span held from below, stands at least at
+        // the box's bottom, which holds it anchored.
+        constraints.add(
+            "$box.bottom",
+            "$floor",
+            0,
+            "the frames' floor within the cell's box",
+            &[],
+            "",
+        )?;
+    }
     let preference: Vec<(String, i64)> = decision
         .preference
         .iter()
@@ -1418,14 +1454,20 @@ fn solved<S: Solver + Clone>(
     // row of its model, a row that it breaks a fault that names it: it
     // minimises nothing, breaks no tie and calls no solver
     // (`Constraints::check`). The single-cut pass solves the rest with the
-    // rows fixed, and a decide pass where nothing is open draws its own.
+    // rows fixed, by the wire length, and a decide pass where nothing is
+    // open draws its own, by the lengths' level.
     let solution = if how.drawing {
         let point = how.point.expect("a draw pass's decided point");
         assembled.constraints.check(point).map_err(Error::from)?
-    } else {
+    } else if how.dry {
         assembled
             .constraints
             .solve()
+            .map_err(|error| limited(Error::from(error), || open.clone()))?
+    } else {
+        assembled
+            .constraints
+            .solve_lengths()
             .map_err(|error| limited(Error::from(error), || open.clone()))?
     };
     // The objective's levels of the coordinates, at its point, which a
@@ -1433,6 +1475,13 @@ fn solved<S: Solver + Clone>(
     let point: HashMap<&str, i128> = solution.iter().map(|(n, v)| (n.as_str(), *v)).collect();
     let wire_length = at_point(&assembled.constraints.objective, &point);
     let bounded_edges = at_point(&assembled.constraints.extent, &point);
+    // The cell's box at the point, the decided point that the drawing
+    // request checked, or the solve's; none where the pass has no box.
+    let cell_box = if assembled.constraints.cell_box.is_empty() {
+        None
+    } else {
+        cell_box_at(&point)
+    };
     // The sides that the decide pass chose among two or more, each key
     // once, which the drawing reports.
     let sides = how
@@ -1448,6 +1497,7 @@ fn solved<S: Solver + Clone>(
         access_bounds,
         wire_length,
         bounded_edges,
+        cell_box,
         open,
         sides,
     }))
@@ -2492,6 +2542,12 @@ pub fn lower<S: Solver + Clone>(
         how.clustered,
         how.completing,
         how.dry,
+        // The cell's box, of the lengths' level, in every pass but the
+        // single-cut pass, which doesn't read it: a decide pass's solve
+        // pulls it in, and the drawing request checks the decided point's
+        // box against its rows as every coordinate, so that decided is
+        // drawn; a room's builds hold it unread.
+        !how.dry,
         how.bounds.map(|b| b.rooms.as_slice()),
         solver,
     )?;
@@ -2577,7 +2633,7 @@ pub fn lower<S: Solver + Clone>(
             Realized::Dried(first) => Ok(Ok(Outcome::Dried(Box::new((*first, orders.found))))),
             Realized::Drawn(drawn) => Ok(Ok(Outcome::Drawn(Box::new(Drawn {
                 discovery: results::Discovery::default().then(std::slice::from_ref(&orders.found)),
-                objective: objective_at(read.request, how, &solution)?,
+                objective: objective_at(how, &solution)?,
                 ..*drawn
             })))),
         }

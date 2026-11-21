@@ -50,13 +50,16 @@ chains follow from the parameters
   parent reaches from outside the cell (`decisions/blocks.md`, "The divider's
   pins are m3, at the cell's edges, ..."). They took the cells from 43.49 to
   49.15 µm² on GF180MCU at 2 + 1 (55.87 to 61.53 at 2 + 2) and from 76.75 to
-  85.44 µm² on SKY130 (76.73 to 83.62), within the spec's 67 and 93 µm². After
-  layout the ratio, its spread, the current and the total resistance stay within
-  their limits, moving in their last digit: at 2 + 1 SKY130's total resistance
-  from 64.99 to 65.00 kΩ and its ratio from 0.3333 to 0.3334 V/V, and GF180MCU's
-  current from 187.3 to 187.2 µA (140.5 to 140.4 at 2 + 2) and its spread from
-  0.03551 to 0.0355 V/V (0.02491 to 0.0249); the electromigration ratios are as
-  they were.
+  85.44 µm² on SKY130 (76.73 to 83.62), within the spec's 67 and 93 µm². Since
+  the lowering's lengths are one level
+  ([lowering_objective.md](../../docs/proposals/lowering_objective.md), step 7)
+  the GF180MCU cells are 30 nm narrower, 48.8852 and 61.2612 µm², their left
+  edge as far from the axis as their right. After layout the ratio, its spread,
+  the current and the total resistance stay within their limits, moving in their
+  last digit: at 2 + 1 SKY130's total resistance from 64.99 to 65.00 kΩ and its
+  ratio from 0.3333 to 0.3334 V/V, and GF180MCU's current from 187.3 to 187.2 µA
+  (140.5 to 140.4 at 2 + 2) and its spread from 0.03551 to 0.0355 V/V (0.02491
+  to 0.0249); the electromigration ratios are as they were.
 - The authored construction in Python, `voltage_divider_authored_layout.py`, was
   the layout until the pictures (step 3 of
   [proposals/done/composition.md](../../docs/proposals/done/composition.md)),

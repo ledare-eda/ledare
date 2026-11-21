@@ -33,7 +33,10 @@ layout(
                 t_o2 := track(wire("o2", o2_left, o2_step), wire("o1", end(), o1_right)),
                 t_o1 := track(wire("o2", o2_left, end()), wire("o1", o1_step, o1_right)),
                 o0 := track(wire("o1", o1_pin, o1_step), wire("o2", end(), o2_pin)),
-                i3 := track(wire("i1", i1_pin, end()), wire("i2", i2_step, i2_pin)),
+                i3 := track(
+                    wire("i1", i1_top := via(i1_pin), end()),
+                    wire("i2", i2_step, i2_top := via(i2_pin)),
+                ),
                 t_i2 := track(wire("i2", i2_left, i2_step), wire("i1", end(), i1_right)),
                 t_i1 := track(wire("i2", i2_left, end()), wire("i1", i1_step, i1_right)),
                 i0 := track(wire("i1", i1_pin, i1_step), wire("i2", end(), i2_pin)),
@@ -156,5 +159,7 @@ layout(
         exact_gap(quad1, quad2, 2670),
         exact_gap(quad2, tail, 1450),
         exact_gap(tail, vss, 840),
+        above(o0, i1_top, layers = ["m2"]),
+        above(o0, i2_top, layers = ["m2"]),
     ],
 )

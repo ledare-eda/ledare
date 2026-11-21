@@ -939,6 +939,9 @@ fn the_cells_edges_hold_the_pads_and_what_is_drawn_and_refuse_what_they_cant_rea
                 } else {
                     None
                 },
+                // The edges that the boundaries reach; the box is
+                // `the_cells_box_...`'s.
+                false,
                 &tech,
             ) {
                 lines.push(failure(&e));
@@ -952,6 +955,192 @@ fn the_cells_edges_hold_the_pads_and_what_is_drawn_and_refuse_what_they_cant_rea
         }
     }
     check(&lines, EDGES);
+}
+
+#[test]
+fn the_cells_box_holds_the_pads_and_what_is_drawn_beyond_the_reached_edges() {
+    // The cell's box (`CELL_BOX`), the lengths' level's: at or beyond every
+    // node's pads, by option where a choice gives them, and every shape
+    // drawn before, the rows' moving with their rows; beyond each edge that
+    // a boundary reaches, with no margin where the cell abuts, as that edge
+    // keeps it; where nothing is drawn, the rows' envelopes; none where
+    // nothing bounds it, nor in a pass that doesn't read it (`boxed`).
+    use circuit_rust_proto::ledare::port::Edge::{LEFT as AT_LEFT, TOP as AT_TOP};
+    let pad = |name: &str| (name.to_string(), vec![s("m2", -70, -70, 70, 70)]);
+    let caps = ordered(vec![
+        pad("bt"),
+        (
+            "x".to_string(),
+            vec![s("m1", -100, -100, 100, 100), s("m2", -50, -200, 50, 200)],
+        ),
+        ("y".to_string(), vec![]),
+        pad("bl"),
+    ]);
+    let options = ordered(vec![(
+        "x".to_string(),
+        vec![
+            vec![s("m1", -150, -100, 150, 100)],
+            vec![s("m2", -50, -300, 50, 300)],
+        ],
+    )]);
+    let both = [AT_TOP, AT_LEFT];
+    let nothing: Ordered<String, Vec<Shape>> = Ordered::new();
+    let mut lines = Vec::new();
+    let tech = tech("gf180mcuD");
+    // Name, the pads, frames, shapes drawn, abutting, the boundaries, with
+    // rows, with options, boxed.
+    type Case<'a> = (
+        &'a str,
+        &'a Ordered<String, Vec<Shape>>,
+        bool,
+        bool,
+        &'a [circuit_rust_proto::ledare::port::Edge],
+        &'a [&'a str],
+        bool,
+        bool,
+        bool,
+    );
+    let cases: [Case; 8] = [
+        (
+            "pads alone",
+            &caps,
+            false,
+            false,
+            &[],
+            &[],
+            false,
+            false,
+            true,
+        ),
+        (
+            "pads by option",
+            &caps,
+            false,
+            false,
+            &[],
+            &[],
+            false,
+            true,
+            true,
+        ),
+        (
+            "beyond the reached edges, abutting there",
+            &caps,
+            false,
+            true,
+            &both,
+            &["bt", "bl"],
+            true,
+            false,
+            true,
+        ),
+        ("frames", &caps, true, true, &[], &[], true, false, true),
+        (
+            "frames undrawn",
+            &nothing,
+            true,
+            false,
+            &[],
+            &[],
+            true,
+            false,
+            true,
+        ),
+        (
+            "drawn alone",
+            &nothing,
+            false,
+            true,
+            &[],
+            &[],
+            false,
+            false,
+            true,
+        ),
+        (
+            "nothing",
+            &nothing,
+            false,
+            false,
+            &[],
+            &[],
+            false,
+            false,
+            true,
+        ),
+        (
+            "not boxed",
+            &caps,
+            false,
+            true,
+            &both,
+            &["bt"],
+            true,
+            false,
+            false,
+        ),
+    ];
+    for (name, pads, frames, shapes, abutting, sides, with_rows, with_options, boxed) in cases {
+        let mut m = edges_request("gf180mcuD", frames, shapes, abutting, false, false);
+        if !shapes {
+            m.placed.get_or_insert_default().extent = buffa::MessageField::none();
+        }
+        let r = request(&m);
+        let nodes = nodes_of(&r);
+        let bounds: Vec<&Boundary> = sides
+            .iter()
+            .map(|b| match &nodes.get(*b).expect("a boundary").kind {
+                Some(Kind::Boundary(b)) => &**b,
+                _ => unreachable!(),
+            })
+            .collect();
+        let rows = if with_rows {
+            r.placed.native_rows.as_ref()
+        } else {
+            None
+        };
+        let rows_at = rows.map(|rows| {
+            let mut at = Ordered::new();
+            for x in &rows.rows {
+                at.insert(format!("$row.{}", x.name), x.offset);
+            }
+            for f in &rows.frames {
+                at.insert(format!("$frame.{}", f.name), f.offset);
+            }
+            at
+        });
+        let mut calls: Vec<(String, usize, Wide)> = Vec::new();
+        let mut record = |n: &str, k: usize, d: Wide| calls.push((n.to_string(), k, d));
+        let mut cs = constraints(&[]);
+        lines.push(format!("-- {name}"));
+        edges(
+            &r,
+            &mut cs,
+            pads,
+            &bounds,
+            rows,
+            rows_at.as_ref(),
+            with_options.then_some(&options),
+            if with_options {
+                Some(&mut record)
+            } else {
+                None
+            },
+            boxed,
+            &tech,
+        )
+        .expect("the edges");
+        let of_box = |d: &Wide| d.before.starts_with("$box.") || d.after.starts_with("$box.");
+        lines.push(format!("cell_box: {}", terms_text(&cs.cell_box)));
+        lines.extend(state(&cs).into_iter().filter(|l| l.contains("$box.")));
+        lines.extend(
+            calls
+                .iter()
+                .filter(|(_, _, d)| of_box(d))
+                .map(|(n, k, d)| format!("option {n} {k}: {}", w(d))),
+        );
+    }
+    check(&lines, BOX);
 }
 
 /// Native rows of two rows, upper at offset 1600 above lower at 400, the
@@ -1047,12 +1236,19 @@ fn the_cells_top_edge_moves_with_the_top_row_and_its_bottom_edge_with_the_bottom
             Some(&rows_at),
             None,
             None,
+            true,
             &tech,
         )
         .expect("the edges");
+        // The box's top and bottom move with the rows as the cell's edges
+        // do; its sides stay where they are.
         let stated: Vec<(&str, &str, i64, &str)> = cs
             .edges
             .iter()
+            .filter(|e| {
+                e.reason.starts_with(what)
+                    && (e.reason.ends_with("top edge") || e.reason.ends_with("bottom edge"))
+            })
             .map(|e| {
                 (
                     e.before.as_str(),
@@ -1062,13 +1258,20 @@ fn the_cells_top_edge_moves_with_the_top_row_and_its_bottom_edge_with_the_bottom
                 )
             })
             .collect();
-        let reason = |side: &str| format!("{what} drawn before within the cell's {side} edge");
-        let (below, above) = (reason("bottom"), reason("top"));
+        let reason =
+            |whose: &str, side: &str| format!("{what} drawn before within the {whose} {side} edge");
+        let (below, above) = (reason("cell's", "bottom"), reason("cell's", "top"));
+        let (box_below, box_above) = (
+            reason("cell's box's", "bottom"),
+            reason("cell's box's", "top"),
+        );
         assert_eq!(
             stated,
             vec![
                 ("$bottom", "$row.lower", 350, below.as_str()),
                 ("$row.upper", "$top", 850, above.as_str()),
+                ("$box.bottom", "$row.lower", 350, box_below.as_str()),
+                ("$row.upper", "$box.top", 850, box_above.as_str()),
             ],
             "{what}"
         );
@@ -1636,6 +1839,101 @@ gf180mcuD m3 True 300: 15
 gf180mcuD m2 True 280: 5"#;
 
 /// What `edges` gives on these cases, recorded.
+const BOX: &str = r#"-- pads alone
+cell_box: $box.bottom=-1, $box.left=-1, $box.right=1, $box.top=1
+  $box.bottom -> bl.y 70 "bl within the cell's box's bottom edge" [bl] ''
+  $box.bottom -> bt.y 70 "bt within the cell's box's bottom edge" [bt] ''
+  $box.bottom -> x.y 200 "x within the cell's box's bottom edge" [x] ''
+  $box.left -> bl.x 70 "bl within the cell's box's left edge" [bl] ''
+  $box.left -> bt.x 70 "bt within the cell's box's left edge" [bt] ''
+  $box.left -> x.x 100 "x within the cell's box's left edge" [x] ''
+  bl.x -> $box.right 70 "bl within the cell's box's right edge" [bl] ''
+  bt.x -> $box.right 70 "bt within the cell's box's right edge" [bt] ''
+  x.x -> $box.right 100 "x within the cell's box's right edge" [x] ''
+  bl.y -> $box.top 70 "bl within the cell's box's top edge" [bl] ''
+  bt.y -> $box.top 70 "bt within the cell's box's top edge" [bt] ''
+  x.y -> $box.top 200 "x within the cell's box's top edge" [x] ''
+-- pads by option
+cell_box: $box.bottom=-1, $box.left=-1, $box.right=1, $box.top=1
+  $box.bottom -> bl.y 70 "bl within the cell's box's bottom edge" [bl] ''
+  $box.bottom -> bt.y 70 "bt within the cell's box's bottom edge" [bt] ''
+  $box.left -> bl.x 70 "bl within the cell's box's left edge" [bl] ''
+  $box.left -> bt.x 70 "bt within the cell's box's left edge" [bt] ''
+  bl.x -> $box.right 70 "bl within the cell's box's right edge" [bl] ''
+  bt.x -> $box.right 70 "bt within the cell's box's right edge" [bt] ''
+  bl.y -> $box.top 70 "bl within the cell's box's top edge" [bl] ''
+  bt.y -> $box.top 70 "bt within the cell's box's top edge" [bt] ''
+option x 0: $box.bottom -> x.y 100 "x within the cell's box's bottom edge" [x]
+option x 1: $box.bottom -> x.y 300 "x within the cell's box's bottom edge" [x]
+option x 0: $box.left -> x.x 150 "x within the cell's box's left edge" [x]
+option x 1: $box.left -> x.x 50 "x within the cell's box's left edge" [x]
+option x 0: x.x -> $box.right 150 "x within the cell's box's right edge" [x]
+option x 1: x.x -> $box.right 50 "x within the cell's box's right edge" [x]
+option x 0: x.y -> $box.top 100 "x within the cell's box's top edge" [x]
+option x 1: x.y -> $box.top 300 "x within the cell's box's top edge" [x]
+-- beyond the reached edges, abutting there
+cell_box: $box.bottom=-1, $box.left=-1, $box.right=1, $box.top=1
+  $box.bottom -> bl.y 70 "bl within the cell's box's bottom edge" [bl] ''
+  $box.bottom -> bt.y 70 "bt within the cell's box's bottom edge" [bt] ''
+  $box.bottom -> x.y 200 "x within the cell's box's bottom edge" [x] ''
+  $box.bottom -> $row.upper 70 "shapes drawn before within the cell's box's bottom edge" [] ''
+  $box.left -> $left 0 "the cell's box's left edge beyond the cell's" [] ''
+  $box.left -> bl.x 70 "bl within the cell's box's left edge" [bl] ''
+  $box.left -> bt.x 70 "bt within the cell's box's left edge" [bt] ''
+  $box.left -> x.x 100 "x within the cell's box's left edge" [x] ''
+  $box.left -> $zero 700 "shapes drawn before within the cell's box's left edge" [] ''
+  bl.x -> $box.right 70 "bl within the cell's box's right edge" [bl] ''
+  bt.x -> $box.right 70 "bt within the cell's box's right edge" [bt] ''
+  x.x -> $box.right 100 "x within the cell's box's right edge" [x] ''
+  $zero -> $box.right 700 "shapes drawn before within the cell's box's right edge" [] ''
+  $top -> $box.top 0 "the cell's box's top edge beyond the cell's" [] ''
+  bl.y -> $box.top 70 "bl within the cell's box's top edge" [bl] ''
+  bt.y -> $box.top 70 "bt within the cell's box's top edge" [bt] ''
+  x.y -> $box.top 200 "x within the cell's box's top edge" [x] ''
+  $row.upper -> $box.top 830 "shapes drawn before within the cell's box's top edge" [] ''
+-- frames
+cell_box: $box.bottom=-1, $box.left=-1, $box.right=1, $box.top=1
+  $box.bottom -> bl.y 70 "bl within the cell's box's bottom edge" [bl] ''
+  $box.bottom -> bt.y 70 "bt within the cell's box's bottom edge" [bt] ''
+  $box.bottom -> x.y 200 "x within the cell's box's bottom edge" [x] ''
+  $box.bottom -> $row.upper 70 "frame left's shapes drawn before within the cell's box's bottom edge" [] ''
+  $box.bottom -> $row.cc 1960 "frame right's shapes drawn before within the cell's box's bottom edge" [] ''
+  $box.left -> bl.x 70 "bl within the cell's box's left edge" [bl] ''
+  $box.left -> bt.x 70 "bt within the cell's box's left edge" [bt] ''
+  $box.left -> x.x 100 "x within the cell's box's left edge" [x] ''
+  $box.left -> $frame.left -3300 "frame left's shapes drawn before within the cell's box's left edge" [] ''
+  $box.left -> $frame.right 5500 "frame right's shapes drawn before within the cell's box's left edge" [] ''
+  bl.x -> $box.right 70 "bl within the cell's box's right edge" [bl] ''
+  bt.x -> $box.right 70 "bt within the cell's box's right edge" [bt] ''
+  x.x -> $box.right 100 "x within the cell's box's right edge" [x] ''
+  $frame.left -> $box.right 4700 "frame left's shapes drawn before within the cell's box's right edge" [] ''
+  $frame.right -> $box.right 500 "frame right's shapes drawn before within the cell's box's right edge" [] ''
+  bl.y -> $box.top 70 "bl within the cell's box's top edge" [bl] ''
+  bt.y -> $box.top 70 "bt within the cell's box's top edge" [bt] ''
+  x.y -> $box.top 200 "x within the cell's box's top edge" [x] ''
+  $row.upper -> $box.top 830 "frame left's shapes drawn before within the cell's box's top edge" [] ''
+  $row.cc -> $box.top 90 "frame right's shapes drawn before within the cell's box's top edge" [] ''
+-- frames undrawn
+cell_box: $box.bottom=-1, $box.left=-1, $box.right=1, $box.top=1
+  $box.bottom -> $row.upper 70 "frame left's shapes drawn before within the cell's box's bottom edge" [] ''
+  $box.bottom -> $row.cc 1960 "frame right's shapes drawn before within the cell's box's bottom edge" [] ''
+  $box.left -> $frame.left -3300 "frame left's shapes drawn before within the cell's box's left edge" [] ''
+  $box.left -> $frame.right 5500 "frame right's shapes drawn before within the cell's box's left edge" [] ''
+  $frame.left -> $box.right 4700 "frame left's shapes drawn before within the cell's box's right edge" [] ''
+  $frame.right -> $box.right 500 "frame right's shapes drawn before within the cell's box's right edge" [] ''
+  $row.upper -> $box.top 830 "frame left's shapes drawn before within the cell's box's top edge" [] ''
+  $row.cc -> $box.top 90 "frame right's shapes drawn before within the cell's box's top edge" [] ''
+-- drawn alone
+cell_box: $box.bottom=-1, $box.left=-1, $box.right=1, $box.top=1
+  $box.bottom -> $zero -50 "shapes drawn before within the cell's box's bottom edge" [] ''
+  $box.left -> $zero 700 "shapes drawn before within the cell's box's left edge" [] ''
+  $zero -> $box.right 700 "shapes drawn before within the cell's box's right edge" [] ''
+  $zero -> $box.top 950 "shapes drawn before within the cell's box's top edge" [] ''
+-- nothing
+cell_box: 
+-- not boxed
+cell_box: "#;
+
 const EDGES: &str = r#"--
 edges:
   bb.x -> $right 70 "bb within the cell's right edge" [bb] ''

@@ -653,6 +653,7 @@ fn a_wholly_stated_collectors_option_and_joint_contributions_grow_affinely() {
             None,
             false,
             false,
+            false,
             None,
             metric::Native,
         )
@@ -914,6 +915,7 @@ fn independent_pin_model(n: usize) -> [usize; 4] {
         &req.pins,
         &choices,
         None,
+        false,
         false,
         false,
         None,
@@ -2017,6 +2019,7 @@ fn a_pin_wider_than_64_bits_holds_its_vias_pads_without_a_fault() {
         &req.pins,
         &[],
         None,
+        false,
         false,
         false,
         None,

@@ -102,18 +102,15 @@ class Objective:
     lexicographic: ..."), evaluated at the drawing, not taken from a solve's
     optima: the connections that the vias' rooms make by one cut, but those
     that statements of single cuts name; the cuts of rooms of two that stand
-    across the line that they land on; the rows' span, in height from the
-    lowest of the native rows' envelopes' bottoms to the highest of their
-    tops, None without native rows, and, where frames stand side by side, in
-    width from the first frame's envelope's left edge to the last's right
-    edge, None without frames; the wire length and the reach of the cell's
-    bounded edges, in nm; and the choices of vias' rooms other than their
-    preferred options."""
+    across the line that they land on; the lengths' terms, the cell's box's
+    height and width, in nm, None where the request has none, and the wire
+    length, in nm; the reach of the cell's bounded edges, in nm; and the
+    choices of vias' rooms other than their preferred options."""
 
     connections_by_one_cut: int = 0
     line_ends: int = 0
-    rows_span_height: int | None = None
-    rows_span_width: int | None = None
+    box_height: int | None = None
+    box_width: int | None = None
     wire_length: int = 0
     bounded_edges: int = 0
     choices_not_preferred: int = 0

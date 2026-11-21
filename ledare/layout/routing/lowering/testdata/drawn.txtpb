@@ -106,8 +106,8 @@ discovery {
 objective {
   connections_by_one_cut: 1
   line_ends: 2
-  rows_span_height: 3000
-  rows_span_width: 4000
+  box_height: 3000
+  box_width: 4000
   wire_length: 5000
   bounded_edges: -600
   choices_not_preferred: 7

@@ -199,8 +199,8 @@ class FramesTest(unittest.TestCase):
 class LoweredTest(unittest.TestCase):
     def test_the_levels_are_the_lowerings_field_for_field(self) -> None:
         # Each level its own value, so that two read in each other's
-        # places show; a span that the lowering leaves None, as without
-        # frames, unset, where one of 0 is set.
+        # places show; a side of the box that the lowering leaves None, as
+        # without a box, unset, where one of 0 is set.
         found = report.objective(Objective(1, 2, 0, None, 5, -6, 7))
         self.assertEqual(
             text_format.MessageToString(found),
@@ -208,15 +208,15 @@ class LoweredTest(unittest.TestCase):
                 pb.Objective(
                     connections_by_one_cut=1,
                     line_ends=2,
-                    rows_span_height=0,
+                    box_height=0,
                     wire_length=5,
                     bounded_edges=-6,
                     choices_not_preferred=7,
                 )
             ),
         )
-        self.assertTrue(found.HasField("rows_span_height"))
-        self.assertFalse(found.HasField("rows_span_width"))
+        self.assertTrue(found.HasField("box_height"))
+        self.assertFalse(found.HasField("box_width"))
 
     def test_each_discovery_pass_has_the_work_of_its_pass(self) -> None:
         # The single-cut pass found nothing, so the discovery holds the

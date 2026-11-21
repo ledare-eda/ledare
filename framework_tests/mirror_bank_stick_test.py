@@ -235,10 +235,13 @@ class BankSymmetryTest(unittest.TestCase):
         # picture's 3.6 um units on gf180mcuD once derived the middle pair
         # 35 nm nearer one tap row without it, and the matching test's
         # common centroid failed. On sky130A the middle tap rows hold two
-        # rows of contacts each, which the channels beside them widen for.
+        # rows of contacts each, which the channels beside them widen for;
+        # and the second gap from each end is 440 nm, where the rows' span's
+        # strict order took 350, as the lowering's lengths trade height for
+        # the cell's width (proposals/lowering_objective.md, step 7).
         derived = {
             "gf180mcuD": (925, 1150, 925, 480, 2600, 480, 925, 1150, 925),
-            "sky130A": (200, 350, 170, 170, 675, 170, 170, 350, 200),
+            "sky130A": (200, 440, 170, 170, 675, 170, 170, 440, 200),
         }
         for name, gaps in derived.items():
             with self.subTest(pdk=name):

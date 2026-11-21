@@ -1021,11 +1021,14 @@ py_test(
 # counterparts on Stick of what its pictures' test held
 # (double_tail_stick_test.py), each draw in the test's process, of its
 # diagram or of a copy changed in memory, on both PDKs, with the dummy
-# switches and without. Small: its eight draws took 18 s at a load average
-# of 11 (2026-11-20).
+# switches and without. Medium: its eight draws took 18 s at a load average
+# of 11 (2026-11-20); with the lowering's lengths one level, whose decide
+# passes take more than twice the work (proposals/lowering_objective.md,
+# step 7), they took 47 s alone at a load average of 31 and timed out at
+# small's 60 s in a run of //framework_tests/... at about 36 (2026-11-21).
 py_test(
     name = "double_tail_stick_test",
-    size = "small",
+    size = "medium",
     srcs = ["double_tail_stick_test.py"],
     args = [
         "--diagram=$(rlocationpath //blocks/double_tail:double_tail_diagram)",

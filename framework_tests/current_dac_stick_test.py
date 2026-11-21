@@ -155,14 +155,18 @@ class DacSymmetryTest(unittest.TestCase):
         # mirror_y), so that the gaps that the lowering derives between
         # the array's rows read the same from the top as from the bottom,
         # the members' centroids at the array's middle. The gaps from the
-        # top tap row down: the switches' six, then the array's nine.
+        # top tap row down: the switches' six, then the array's nine. On
+        # sky130A the switches' last gap is 795 nm, where the rows' span's
+        # strict order took 395: the lowering's lengths trade 400 nm of
+        # height for 1 um of the cell's width and 1.8 um of wire
+        # (proposals/lowering_objective.md, step 7).
         derived = {
             "gf180mcuD": (
                 *(2665, 1885, 2665, 1885, 3625, 2375),
                 *(910, 1325, 925, 925, 1770, 925, 925, 1325, 910),
             ),
             "sky130A": (
-                *(925, 390, 925, 390, 1275, 395),
+                *(925, 390, 925, 390, 1275, 795),
                 *(200, 240, 200, 200, 590, 200, 200, 240, 200),
             ),
         }

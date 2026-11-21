@@ -27,7 +27,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use buffa::EnumValue;
-use constraints::Constraints;
+use constraints::{CELL_BOX, Constraints};
 use exact::{Ordered, floor_div_wide};
 use geometry::{Rect, Side as Reaching, union_area};
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
@@ -1937,13 +1937,22 @@ fn reach_with(side: &str, sign: i128, shapes: &[(&Rect, i64)]) -> Option<i128> {
 }
 
 /// The cell's edges that `boundaries` reach, a variable for each side
-/// ($top, $bottom, $left, $right) (`edges`): at or beyond every node's pads
-/// and every shape drawn so far, of any layer, wells included, and exactly
-/// where each boundary on that side ends its wire. The objective pulls each
-/// edge in. Where the cell abuts its neighbours, everything but the
-/// boundaries' own wires keeps its margin from the edge. A node of
-/// `options` holds each of its pads by option, as a choice of its vias'
-/// cuts gives them, which `option` states as that option's.
+/// ($top, $bottom, $left, $right), and the cell's box, a variable for each
+/// of its four edges (`CELL_BOX`) (`edges`). An edge that a boundary
+/// reaches is at or beyond every node's pads and every shape drawn so far,
+/// of any layer, wells included, and exactly where each boundary on that
+/// side ends its wire; the wire length and the bounded edges' level pull
+/// it in. Where the cell abuts its neighbours, everything but the
+/// boundaries' own wires keeps its margin from the edge. The box's edges
+/// are at or beyond every node's pads, by option, and every shape drawn so
+/// far, the rows' moving with their rows, and beyond each edge that a
+/// boundary reaches, with no margin, where nothing else is drawn the rows'
+/// envelopes, which then stand for the shapes drawn; the lengths' level
+/// pulls them in (`Constraints::lengths`), and the drawing request checks
+/// the decided point's box against these rows. Only where `boxed`, every
+/// pass but the single-cut pass, which doesn't read it, and no box where
+/// nothing bounds it, no pad, nothing drawn and no row. A node of `options` holds each of its pads by option, as a choice
+/// of its vias' cuts gives them, which `option` states as that option's.
 #[allow(clippy::too_many_arguments)]
 pub fn edges<S: Solver + Clone>(
     request: &Request,
@@ -1954,18 +1963,25 @@ pub fn edges<S: Solver + Clone>(
     rows_at: Option<&Ordered<String, i64>>,
     options: Option<&Ordered<String, Vec<Vec<Shape>>>>,
     mut option: Option<EdgeOption>,
+    boxed: bool,
     tech: &Tech,
 ) -> Result<(), Error> {
     let mut placed: Ordered<&str, &'static str> = Ordered::new();
     for b in boundaries {
         placed.insert(&b.name, side_name(&b.side));
     }
-    if placed.is_empty() {
+    // None where nothing is drawn yet: only the routing bounds the edges.
+    let drawn = request.placed.extent;
+    // The rows' envelopes, which the box reads where nothing is drawn.
+    let enveloped = rows.and_then(|r| Rect::bounding(r.rows.iter().map(|row| row.envelope)));
+    let boxed = boxed
+        && (drawn.is_some()
+            || enveloped.is_some()
+            || caps.iter().any(|(_, pads)| !pads.is_empty()));
+    if placed.is_empty() && !boxed {
         return Ok(());
     }
     let sides: BTreeSet<&'static str> = placed.iter().map(|(_, &side)| side).collect();
-    // None where nothing is drawn yet: only the routing bounds the edges.
-    let drawn = request.placed.extent;
     let abutting: BTreeSet<&str> = request.placed.abutting.iter().map(|e| e.name()).collect();
     let abuts = abutting.iter().any(|side| sides.contains(side));
     let shapes: &[Shape] = if drawn.is_some() && abuts {
@@ -1977,8 +1993,19 @@ pub fn edges<S: Solver + Clone>(
     let mut names: Vec<&String> = caps.iter().map(|(n, _)| n).collect();
     names.sort();
     let rows_at = rows_at.filter(|r| !r.is_empty());
-    for side in sides {
-        let edge = format!("${side}");
+    // The edges that the boundaries reach, then the box's.
+    let mut runs: Vec<(&'static str, String, bool)> = sides
+        .iter()
+        .map(|&side| (side, format!("${side}"), false))
+        .collect();
+    if boxed {
+        runs.extend(
+            CELL_BOX
+                .iter()
+                .map(|&(side, edge)| (side, edge.to_string(), true)),
+        );
+    }
+    for (side, edge, is_box) in runs {
         let outward = matches!(side, "top" | "right");
         let axis = if matches!(side, "top" | "bottom") {
             "y"
@@ -1986,14 +2013,28 @@ pub fn edges<S: Solver + Clone>(
             "x"
         };
         let sign: i128 = if outward { 1 } else { -1 };
-        let keep = abutting.contains(side);
-        constraints.objective.insert(edge.clone(), sign as i64);
-        constraints.extent.insert(edge.clone(), sign as i64);
+        let keep = !is_box && abutting.contains(side);
+        let whose = if is_box { "cell's box's" } else { "cell's" };
+        if is_box {
+            constraints.cell_box.insert(edge.clone(), sign as i64);
+            if sides.contains(side) {
+                let reached = format!("${side}");
+                let reason = format!("the {whose} {side} edge beyond the cell's");
+                if outward {
+                    constraints.add(&reached, &edge, 0, &reason, &[], "")?;
+                } else {
+                    constraints.add(&edge, &reached, 0, &reason, &[], "")?;
+                }
+            }
+        } else {
+            constraints.objective.insert(edge.clone(), sign as i64);
+            constraints.extent.insert(edge.clone(), sign as i64);
+        }
         for name in &names {
             let pads = caps.get(name.as_str()).expect("a node's pads");
             let point = format!("{name}.{axis}");
-            let reason = format!("{name} within the cell's {side} edge");
-            let ends = placed.get(name.as_str()) == Some(&side);
+            let reason = format!("{name} within the {whose} {side} edge");
+            let ends = !is_box && placed.get(name.as_str()) == Some(&side);
             let given = options.and_then(|o| o.get(name.as_str()));
             let ways: Vec<&Vec<Shape>> = match given {
                 Some(ways) => ways.iter().collect(),
@@ -2039,6 +2080,7 @@ pub fn edges<S: Solver + Clone>(
                 }
             }
         }
+        let drawn = if is_box { drawn.or(enveloped) } else { drawn };
         let Some(drawn) = drawn else {
             continue;
         };
@@ -2051,13 +2093,14 @@ pub fn edges<S: Solver + Clone>(
                 rows,
                 rows_at,
                 side,
+                &edge,
                 keep,
                 shapes,
                 &margins,
             )?;
             continue;
         }
-        let mut reason = format!("shapes drawn before within the cell's {side} edge");
+        let mut reason = format!("shapes drawn before within the {whose} {side} edge");
         let mut native = reach_of(&drawn, side);
         if keep {
             let paired: Vec<(&Rect, i64)> = shapes
@@ -2101,8 +2144,8 @@ pub fn edges<S: Solver + Clone>(
     Ok(())
 }
 
-/// The cell's `side` edge beyond what is drawn before the routing, where
-/// frames stand side by side: each frame's shapes, its implants and wells
+/// The cell's `side` edge, or its box's, the variable `edge`, beyond what
+/// is drawn before the routing, where frames stand side by side: each frame's shapes, its implants and wells
 /// among them, moving with its top row or its bottom one (top and bottom)
 /// or across with it (left and right), and what else is drawn where it is;
 /// with their margins where the cell abuts there (`keep`, `shapes` and
@@ -2117,11 +2160,16 @@ fn frames_edge<S: Solver + Clone>(
     rows: &Rows,
     rows_at: &Ordered<String, i64>,
     side: &str,
+    edge: &str,
     keep: bool,
     shapes: &[Shape],
     margins: &[i64],
 ) -> Result<(), Error> {
-    let edge = format!("${side}");
+    let whose = if edge.starts_with("$box.") {
+        "cell's box's"
+    } else {
+        "cell's"
+    };
     let outward = matches!(side, "top" | "right");
     let sign: i128 = if outward { 1 } else { -1 };
     let abuts = if keep {
@@ -2173,7 +2221,7 @@ fn frames_edge<S: Solver + Clone>(
             reach = most;
         }
         let reason = format!(
-            "frame {}'s shapes drawn before within the cell's {side} edge{abuts}",
+            "frame {}'s shapes drawn before within the {whose} {side} edge{abuts}",
             f.name
         );
         // `rows_at` holds the frame's top and bottom rows and the frame: it
@@ -2181,9 +2229,9 @@ fn frames_edge<S: Solver + Clone>(
         // frame's top or bottom row that names no row.
         let value = reach - i128::from(*rows_at.get(base.as_str()).expect("an offset"));
         if outward {
-            constraints.add(&base, &edge, value, &reason, &[], "")?;
+            constraints.add(&base, edge, value, &reason, &[], "")?;
         } else {
-            constraints.add(&edge, &base, -value, &reason, &[], "")?;
+            constraints.add(edge, &base, -value, &reason, &[], "")?;
         }
     }
     if !others.is_empty() {
@@ -2202,11 +2250,11 @@ fn frames_edge<S: Solver + Clone>(
             // which `others` are some.
             reach = reach_with(side, sign, &paired).expect("the other shapes");
         }
-        let reason = format!("shapes drawn before within the cell's {side} edge{abuts}");
+        let reason = format!("shapes drawn before within the {whose} {side} edge{abuts}");
         if outward {
-            constraints.add("$zero", &edge, reach, &reason, &[], "")?;
+            constraints.add("$zero", edge, reach, &reason, &[], "")?;
         } else {
-            constraints.add(&edge, "$zero", -reach, &reason, &[], "")?;
+            constraints.add(edge, "$zero", -reach, &reason, &[], "")?;
         }
     }
     Ok(())

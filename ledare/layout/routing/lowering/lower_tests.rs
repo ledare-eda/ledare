@@ -336,12 +336,26 @@ fn two_rows_drawn(names: [&str; 2], frames: [&str; 2], least: &[i64]) -> Vec<u8>
         .expect("placed")
         .native_rows
         .clone();
+    // The decided point: the cell's box alone, the rows' envelopes, 0 to
+    // 100 nm across and 0 to 300 up, as nothing else is drawn.
+    let point = [
+        ("$box.bottom", 0),
+        ("$box.left", 0),
+        ("$box.right", 100),
+        ("$box.top", 300),
+    ]
+    .map(|(variable, value)| lowering::Coordinate {
+        variable: variable.into(),
+        value,
+        ..Default::default()
+    });
     let decision = lowering::Decision {
         clusters: buffa::MessageField::some(lowering::Clusters::default()),
         discovery: buffa::MessageField::some(lowering::Discovery::default()),
         work: buffa::MessageField::some(lowering::Work::default()),
         levels: buffa::MessageField::some(lowering::DecidedLevels::default()),
         bounds: buffa::MessageField::some(lowering::DecidedBounds::default()),
+        point: point.to_vec(),
         ..Default::default()
     };
     lowering::LoweringRequest {
@@ -386,10 +400,11 @@ fn rows_of_two_frames_where_none_stand_are_refused_where_the_solve_moves_them() 
     );
     // The same rows drawn as they stand, and two rows of one name, each
     // where it stands: a drawing that moves no row optimizes no span and
-    // moves no row by its name, so it draws them, the rows' span from the
-    // lower's bottom, 0, to the upper's top, 300 nm. A refusal of such rows
-    // in the decoding (exit 1), or wherever the rows are read rather than
-    // where the solve moves them, would refuse either.
+    // moves no row by its name, so it draws them, the cell's box from the
+    // lower's bottom, 0, to the upper's top, 300 nm, which its decision
+    // gives and the drawing checks. A refusal of such rows in the decoding
+    // (exit 1), or wherever the rows are read rather than where the solve
+    // moves them, would refuse either.
     for (names, frames, least) in [
         (["upper", "lower"], ["left", "right"], &[][..]),
         (["same", "same"], ["", ""], &[0][..]),
@@ -401,7 +416,7 @@ fn rows_of_two_frames_where_none_stand_are_refused_where_the_solve_moves_them() 
             panic!("a drawing: {result:?}");
         };
         assert_eq!(
-            drawn.objective.as_option().and_then(|o| o.rows_span_height),
+            drawn.objective.as_option().and_then(|o| o.box_height),
             Some(300),
             "{names:?} {frames:?}"
         );

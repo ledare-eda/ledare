@@ -229,8 +229,8 @@ fn objective_message(objective: &Objective) -> lowering::Objective {
     lowering::Objective {
         connections_by_one_cut: objective.connections_by_one_cut,
         line_ends: objective.line_ends,
-        rows_span_height: objective.rows_span_height,
-        rows_span_width: objective.rows_span_width,
+        box_height: objective.box_height,
+        box_width: objective.box_width,
         wire_length: objective.wire_length,
         bounded_edges: objective.bounded_edges,
         choices_not_preferred: objective.choices_not_preferred,

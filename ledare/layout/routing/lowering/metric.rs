@@ -1060,7 +1060,18 @@ impl<S: Solver> IntegerMetric<S> {
             }
         }
         leads.push(objective.to_vec());
-        what.push("the wire length".into());
+        // The lengths' level where the objective holds the cell's box's
+        // terms (constraints.rs's `lengths`), a decide pass's, else the
+        // wire length alone.
+        let lengths = objective.iter().any(|(n, _)| n.starts_with("$box."));
+        what.push(
+            if lengths {
+                "the lengths"
+            } else {
+                "the wire length"
+            }
+            .into(),
+        );
         if let Some(extent) = extent.filter(|e| !e.is_empty()) {
             leads.push(extent.to_vec());
             what.push("the cell's extent".into());

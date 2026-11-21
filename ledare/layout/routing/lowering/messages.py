@@ -1042,8 +1042,8 @@ def _objective_message(objective: Objective) -> lowering_pb2.Objective:
     return lowering_pb2.Objective(
         connections_by_one_cut=objective.connections_by_one_cut,
         line_ends=objective.line_ends,
-        rows_span_height=objective.rows_span_height,
-        rows_span_width=objective.rows_span_width,
+        box_height=objective.box_height,
+        box_width=objective.box_width,
         wire_length=objective.wire_length,
         bounded_edges=objective.bounded_edges,
         choices_not_preferred=objective.choices_not_preferred,
@@ -1054,12 +1054,8 @@ def _objective_of(message: lowering_pb2.Objective) -> Objective:
     return Objective(
         connections_by_one_cut=message.connections_by_one_cut,
         line_ends=message.line_ends,
-        rows_span_height=(
-            message.rows_span_height if message.HasField("rows_span_height") else None
-        ),
-        rows_span_width=(
-            message.rows_span_width if message.HasField("rows_span_width") else None
-        ),
+        box_height=message.box_height if message.HasField("box_height") else None,
+        box_width=message.box_width if message.HasField("box_width") else None,
         wire_length=message.wire_length,
         bounded_edges=message.bounded_edges,
         choices_not_preferred=message.choices_not_preferred,

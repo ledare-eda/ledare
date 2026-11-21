@@ -2681,6 +2681,17 @@ which kept the inverter on Python until a diagram could say it). What it can't
 is what a diagram's block can't have: children, passives drawn directly, other
 direct drawing, and routing lowered together with the diagram's (Decided, 7).
 
+Some of what a picture's expansion holds by default a diagram doesn't, and the
+diagram states it where the design needs it: a missing default, which a
+statement says, not a limit of the language. A picture's expansion orders each
+item below what faces it in its columns on the nearest line above, its pads too,
+so that a via stands below the run that passes over it on the next line; a
+frame's tracks keep their wires apart and not their joins' pads, so a via whose
+pad rises past its track may stand beside the next track's wire, short of its
+end. The diagram writes `above(track, via, layers = ["m2"])`, as each crossing's
+lowest track above the vias just below it (decisions/routing.md, "Nets that
+cross the axis cross on four `m2` tracks, ...").
+
 ### From a picture to a stick diagram
 
 | In a picture | In a stick diagram |
