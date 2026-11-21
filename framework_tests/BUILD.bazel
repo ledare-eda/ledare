@@ -531,6 +531,43 @@ py_test(
     ],
 )
 
+# How the rows' placement reads the inverter's `abut("left", "right")`, in a
+# row of cells: the buffer's two inverters, of two heights, stand by the
+# rules, and two of one size edge to edge, their rails meeting. Small: three
+# drawings of the inverter on each PDK, in the test's process.
+py_test(
+    name = "buffer_cells_abut_test",
+    size = "small",
+    srcs = ["buffer_cells_abut_test.py"],
+    args = [
+        "--diagram=$(rlocationpath //blocks/inverter:inverter_diagram)",
+        "--descriptors=$(rlocationpath :inverter_code_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = [
+        ":inverter_code_descriptors",
+        "//blocks/inverter:inverter_diagram",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
+    deps = [
+        "//blocks/buffer",
+        "//blocks/buffer:buffer_parameters",
+        "//blocks/buffer:buffer_py_pb2",
+        "//blocks/inverter",
+        "//ledare/layout",
+        "//ledare/layout/rows:placement",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:sky130A",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # That real blocks' Monte Carlo samples deal the same units before and
 # after layout, the buffer's inverters, the buffer drawn from its stick
 # diagram and the inverters from theirs, and the preamplifier's quads, drawn from its stick diagram, in

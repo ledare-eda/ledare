@@ -473,6 +473,36 @@ fn each_gaps_least_as_placed_holds_a_pinned_gap_and_every_sum_of_gaps() {
 }
 
 #[test]
+fn an_abutting_seam_stays_as_placed_in_the_decision_while_a_free_gap_widens() {
+    // Two rows of cells that abut, edge to edge across a gap pinned at 0,
+    // the top gap here, their least as placed (rows/stacking.rs's
+    // `least_apart`), and a free gap below them. The decision, whose
+    // drawing places the rows again at its gaps, holds the pinned gap at
+    // its place both ways, so that the seam stays closed in the drawing,
+    // and leaves the free gap at least its least, unbounded, so that it
+    // widens where the routing asks. The single-cut pass frees every
+    // statement (`stated_gaps`' `dry`), the pin among them, but draws
+    // nothing: it only finds the vias whose connections may be by one cut.
+    let mut given = three_rows();
+    given.stated = vec![gap(0, false), gap(0, true)];
+    let at: Vec<i64> = given.rows.iter().map(|r| r.offset).collect();
+    given.least = vec![at[0] - at[1], at[1] - at[2]];
+    let (mut decision, _) = placed_constraints(given.clone(), &[], false).expect("constraints");
+    let seam = i128::from(at[0] - at[1]);
+    assert_eq!(
+        decision.between("$row.cc", "$row.upper"),
+        Ok((Some(seam), Some(seam)))
+    );
+    let free = decision.between("$zero", "$row.cc").expect("a bound");
+    assert_eq!(free, (Some(i128::from(at[1])), None));
+    let (mut dry, _) = placed_constraints(given, &[], true).expect("constraints");
+    assert_eq!(
+        dry.between("$row.cc", "$row.upper").expect("a bound").0,
+        Some(seam)
+    );
+}
+
+#[test]
 fn the_span_is_held_of_one_stack_or_of_two_frames_or_more() {
     // Rows that the discovery's relations, the span and what joins the
     // solve after it all build (`placed_constraints`, as a room's

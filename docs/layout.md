@@ -653,20 +653,47 @@ the cell that its block's own layout drew, which the placement's request carries
 `modules`). The rows' placement puts each cell mirrored left to right where
 `mirrored` names it, then turned counterclockwise by `turned`'s 90, 180 or 270
 degrees, the cells side by side from left to right as near as the rules between
-their shapes allow, their boxes' bottoms level, the row's middle on the axis. A
-lone cell whose module declares pairs stands with its own x = 0, its axis, on
-the row's instead, unless it is turned a quarter. A mirrored row,
-`instances("XP | XN", name="arrays", mirrored=("XP",))`, has halves that are
-mirror images about the axis: each two cells at mirrored places one cell, one of
-them in `mirrored`, the left one turned the other way (`turned={"XP": 270}`
-where XN turns by 90), each pair as near the axis as the rules between a cell
-and its image allow. A stick diagram's `meet` moves a row, or a mirrored row's
-half with its image, across so that its pins on a net stand at a neighbouring
-row's, which the rows' placement refuses where it can't (`Declarations.meets`;
-Python has no meet of its own, and `Layout.place_declarations` sends a diagram's
-meets to the placement with its rows, as `place_rows` does). The row stacks
-among the others by the rules between its cells' shapes and theirs where they
-face, a meet's pins' metal keeping no space, and is outside wells, as a passive
+their shapes allow, their boxes' bottoms level, the row's middle on the axis;
+two neighbouring cells stand edge to edge where both cells state `abut` at the
+edges that face, after their mirror and turn, and the seam between the two
+holds, each two cells that face on their own: every shape of either that reaches
+the edge, the metal that it exports there, touches one of the other's; any two
+of theirs that touch are of one parent net and aligned edge for edge along the
+seam; and any two that don't, one of them at the edge, keep the seam's space for
+their layers, but two of one merged piece of metal across the seam, through any
+number of others, two shapes both within their edges keeping their cells'
+margins instead, unless either asks more than its layer's ordinary space, which
+a margin sized by its rectangle may not keep (a piece of wide metal, a stub of
+it too; a MIM capacitor's bottom plate; a layer that the seam's table holds
+further for every shape), each such shape against every layer (the inverter's
+`abut("left", "right")` stands two inverters of one size edge to edge, their
+rails meeting, and the buffer's two, of two heights, by the rules). Their `abut`
+is their authors' promise that each keeps its margins from the edge but for that
+metal, whose meeting `finish` checks for shorts and opens and DRC for notches;
+where the edges don't match, or another cell, or an array that every cut across
+the seam would make, or metal that joins across every seam so far into more than
+a cell held its piece of it to (a wide plate of narrow ones), needs more, the
+two stand by the rules between their shapes instead; and once the rows stand, a
+check of the final geometry refuses a placement whose metal, merged across every
+seam that stands closed, asks more than a cell's own piece of it, at a meet's
+source for a meet's join. A lone cell whose module declares pairs stands with
+its own x = 0, its axis, on the row's instead, unless it is turned a quarter. A
+mirrored row, `instances("XP | XN", name="arrays", mirrored=("XP",))`, has
+halves that are mirror images about the axis: each two cells at mirrored places
+one cell, one of them in `mirrored`, the left one turned the other way
+(`turned={"XP": 270}` where XN turns by 90), each pair as near the axis as the
+rules between a cell and its image allow. A stick diagram's `meet` moves a row,
+or a mirrored row's half with its image, across so that its pins on a net stand
+at a neighbouring row's, which the rows' placement refuses where it can't
+(`Declarations.meets`; Python has no meet of its own, and
+`Layout.place_declarations` sends a diagram's meets to the placement with its
+rows, as `place_rows` does). The row stacks among the others by the rules
+between its cells' shapes and theirs where they face, a meet's pins' metal
+keeping no space, and edge to edge with a row of cells below it across a gap
+pinned at 0 (`exact_gap`) where every two of their cells that face, within the
+rules' and the cuts' reach, stand flush with their rows' facing edges and abut
+there, the seam of each such pair holding, and no array or joined metal through
+every row below asks more, else by the rules; it is outside wells, as a passive
 row is; a frame of rows of cells may hold tap rows and no transistors, each a
 substrate tie spanning the cells. Its contacts are its cells' pins,
 `stages.X1.y`, on the layout's nets, each a `rail` where it spans its cell edge

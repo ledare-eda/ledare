@@ -56,10 +56,13 @@
 //! their layers, as cells keep it at a seam (`seams::clearance_above`);
 //! and cuts that face across the seam, on a layer whose PDK holds an
 //! array's further apart, keep the array's reach, every layer checked
-//! again at each move ([`clear_of_arrays`]). The metal within the pins that a meet joins, in
-//! the two rows, keeps no space from each other, so that two rows of cells
-//! stand edge to edge where only those face; the rest of a shape that such
-//! a pin overlaps keeps its whole shape's space (`Cells::floors`).
+//! again at each move ([`clear_of_arrays`]). The metal within the pins
+//! that a meet joins, in the two rows, keeps no space from each other, so
+//! that two rows of cells stand edge to edge where only those face; the
+//! rest of a shape that such a pin overlaps keeps its whole shape's space
+//! (`Cells::floors`). Two rows of cells stand edge to edge, across a gap
+//! that a statement pins at 0, where every two of their cells that face
+//! abut there ([`native_offsets_abutting`]).
 //!
 //! A row's kind (`mos::Row::kind`) says what it needs: NMOS rows and well
 //! taps are on n+ implant ("nplus") and the others on p+ ("pplus"), taps'
@@ -110,15 +113,536 @@ pub enum Stacked {
 /// meet's pin overlaps cut into the part within the pin and the rest; the
 /// least space that each keeps from other shapes of its layer, its whole
 /// shape's (`floors`, 0 for none of its own); its box, its cells' boxes',
-/// which is its envelope; and, of its shapes by index, the meets that join
+/// which is its envelope; of its shapes by index, the meets that join
 /// each, the parts within the meets' pins, to those of the same meets in a
-/// neighbouring row of cells, which keep no space between them.
+/// neighbouring row of cells, which keep no space between them; and its
+/// cells' boxes, each with whether its cell abuts its neighbours at its
+/// top and at its bottom where it stands ([`CellBox`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cells {
     pub shapes: Vec<Shape>,
     pub floors: Vec<i64>,
     pub bbox: Rect,
     pub joins: BTreeMap<usize, BTreeSet<usize>>,
+    pub boxes: Vec<CellBox>,
+}
+
+/// A cell of a row of cells as stacking reads it: its box, whether its
+/// cell states that it abuts its neighbours at the box's top and at its
+/// bottom, its own edges where its placement puts them
+/// (`instances::Placed::abutting`), and its shapes, which a seam between
+/// it and a cell that abuts it reads ([`seam_holds`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CellBox {
+    pub bbox: Rect,
+    pub top: bool,
+    pub bottom: bool,
+    pub shapes: Vec<Shape>,
+}
+
+/// Of `rects`, each one's piece, by the index of one rectangle of it: the
+/// rectangles that touch or overlap, at an edge or a corner, join, as do
+/// those that join one of a piece.
+pub(crate) fn pieces(rects: &[Rect]) -> Vec<usize> {
+    fn root(parent: &mut [usize], mut i: usize) -> usize {
+        while parent[i] != i {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+        i
+    }
+    let mut parent: Vec<usize> = (0..rects.len()).collect();
+    let mut order: Vec<usize> = (0..rects.len()).collect();
+    order.sort_by_key(|&i| rects[i].x0);
+    for (k, &i) in order.iter().enumerate() {
+        for &j in &order[k + 1..] {
+            if rects[j].x0 > rects[i].x1 {
+                break;
+            }
+            if rects[j].y0 <= rects[i].y1 && rects[i].y0 <= rects[j].y1 {
+                let (a, b) = (root(&mut parent, i), root(&mut parent, j));
+                parent[a] = b;
+            }
+        }
+    }
+    (0..rects.len()).map(|i| root(&mut parent, i)).collect()
+}
+
+/// Of `shapes`, each one's wide space, 0 where it is of no wide metal, the
+/// space that its object keeps on its layer where its cell leaves the layer
+/// open ([`crate::instances::Open`]): on a layer with a
+/// wide-metal rule (`Layer.wide_width_nm`), a piece of the shapes, those
+/// that touch or overlap one another, corner to corner too, is wide metal
+/// where its box spans [`wide_from`] or more both ways, and each of its
+/// shapes keeps other metal on its layer the rule's `wide_space_nm`. The
+/// box of a piece spans at least as much as any part of the merged metal
+/// that the decks measure, so that a piece that holds a wide part is wide,
+/// a stub of it too, as gf180mcuD's MT.2b holds a wide plate wide where a
+/// short stub leaves it (drc/gf180mcuD/sections/metal.drc), though
+/// `spacing::obstacles_of` sizes each rectangle by its own width; and a
+/// piece that holds none, an L of narrow wires, is taken for wide metal
+/// too where its box spans so much: more than the decks ask, never less.
+pub(crate) fn wide_metal(tech: &Tech, shapes: &[Shape]) -> Result<Vec<i64>> {
+    let mut spaces = vec![0; shapes.len()];
+    let mut by_layer: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    for (i, s) in shapes.iter().enumerate() {
+        by_layer.entry(s.layer.as_str()).or_default().push(i);
+    }
+    for (layer, at) in by_layer {
+        let Some(least) = wide_from(tech, layer)? else {
+            continue;
+        };
+        let space = tech.layer(layer)?.wide_space_nm;
+        let rects: Vec<Rect> = at.iter().map(|&i| shapes[i].rect).collect();
+        let piece = pieces(&rects);
+        let mut boxes: BTreeMap<usize, Rect> = BTreeMap::new();
+        for (k, rect) in rects.iter().enumerate() {
+            let found = boxes.entry(piece[k]).or_insert(*rect);
+            *found = Rect::bounding([*found, *rect]).expect("two rectangles' box");
+        }
+        let w = i128::from;
+        for (k, &i) in at.iter().enumerate() {
+            let b = boxes[&piece[k]];
+            if w(b.x1) - w(b.x0) >= w(least) && w(b.y1) - w(b.y0) >= w(least) {
+                spaces[i] = space;
+            }
+        }
+    }
+    Ok(spaces)
+}
+
+/// The least width, both ways, at which a row of cells takes `layer`'s
+/// metal for wide ([`wide_metal`]): a grid step under the descriptor's
+/// `wide_width_nm`, the least on the grid past the rule's "wider than", as
+/// Magic's deck holds sky130A's metal of exactly 3.000 um wide
+/// (drc/sky130A/sections/magic_metal.drc), and gf180mcuD's of exactly
+/// 10 um, which its decks hold narrow, so too: more than they ask, never
+/// less. None for a layer that isn't metal or has no wide-metal rule.
+pub(crate) fn wide_from(tech: &Tech, layer: &str) -> Result<Option<i64>> {
+    if !tech.is_metal(layer) {
+        return Ok(None);
+    }
+    let width = tech.layer(layer)?.wide_width_nm;
+    Ok((width > 0).then_some(width - tech.grid()))
+}
+
+/// Of `shapes`, a cell's, the space that other shapes keep from each one,
+/// which no turn changes: its layer's drawn space and more for wide metal
+/// as `spacing::obstacles_of` sizes each rectangle; a piece of wide metal's
+/// wide space, whichever way the cell turns ([`wide_metal`]); and a MIM
+/// capacitor's bottom plate's space from other metal, every shape of the
+/// plate's piece ([`bottom_plates`]).
+pub(crate) fn own_spaces(tech: &Tech, least_rows: LeastRows, shapes: &[Shape]) -> Result<Vec<i64>> {
+    let wide = wide_metal(tech, shapes)?;
+    let bottom = bottom_plates(tech, shapes);
+    Ok(
+        spacing::obstacles_of(tech, &spacing_shapes(shapes), least_rows)?
+            .into_iter()
+            .take(shapes.len())
+            .zip(wide)
+            .zip(bottom)
+            .map(|((o, wide), bottom)| o.space.max(wide).max(bottom))
+            .collect(),
+    )
+}
+
+/// Of `shapes`, a cell's or several cells' where they stand, the space
+/// that a MIM capacitor's bottom plate keeps from other metal of its layer
+/// for each shape of the plate, 0 for any other: a piece of the shapes on a
+/// capacitor's bottom layer ([`pieces`]) that holds a shape under one of
+/// its top plates is its bottom plate, every shape of it, as the decks
+/// measure the plate merged (`spacing::capacitor_spaces` gives the space
+/// only where a shape overlaps the top plate); other metal of the layer,
+/// which joins no top plate's, isn't, though its cell draws a capacitor.
+pub(crate) fn bottom_plates(tech: &Tech, shapes: &[Shape]) -> Vec<i64> {
+    let mut spaces = vec![0; shapes.len()];
+    for c in &tech.pdk().layout.capacitors {
+        let plates: Vec<Rect> = shapes
+            .iter()
+            .filter(|s| s.layer == c.plate)
+            .map(|s| s.rect)
+            .collect();
+        if plates.is_empty() {
+            continue;
+        }
+        let at: Vec<usize> = (0..shapes.len())
+            .filter(|&i| shapes[i].layer == c.bottom)
+            .collect();
+        let rects: Vec<Rect> = at.iter().map(|&i| shapes[i].rect).collect();
+        let piece = pieces(&rects);
+        let under: BTreeSet<usize> = (0..at.len())
+            .filter(|&k| plates.iter().any(|p| rects[k].overlaps(p)))
+            .map(|k| piece[k])
+            .collect();
+        for (k, &i) in at.iter().enumerate() {
+            if under.contains(&piece[k]) {
+                spaces[i] = spaces[i].max(c.space_nm);
+            }
+        }
+    }
+    spaces
+}
+
+/// The ordinary space of `layer`, of which a margin from an abutting edge
+/// keeps half: its least (`spacing::layer_space`), on a metal the drawn
+/// space (`Tech::drawn_space`).
+fn ordinary(tech: &Tech, least_rows: LeastRows, layer: &str) -> Result<i64> {
+    if tech.is_metal(layer) {
+        return Ok(tech.drawn_space(layer, None, least_rows)?);
+    }
+    Ok(spacing::layer_space(tech, layer, layer)?)
+}
+
+/// Of `shapes`, a cell's, whether each asks more of another cell's shapes
+/// than its layer's ordinary space, the least (`spacing::layer_space`), on
+/// a metal the drawn space (`Tech::drawn_space`), of which its margin from
+/// an abutting edge keeps half: where the space that its object keeps
+/// ([`own_spaces`]) is more, as a piece of wide metal's, a stub of it too,
+/// or a MIM capacitor's bottom plate's; or where the seam's table holds its
+/// layer more from itself, `present` the layers that either cell draws,
+/// beyond what its pieces decide ([`seams::beyond_pieces`]), as a slotted
+/// contact's, or a marked resistor's poly's. Not a cut that an array would
+/// hold further, whose arrays across the seam the cuts' pass checks, every
+/// cut of both counted (`array_pass`).
+pub(crate) fn asking_more(
+    tech: &Tech,
+    least_rows: LeastRows,
+    shapes: &[Shape],
+    present: &BTreeSet<&str>,
+) -> Result<Vec<bool>> {
+    let spaces = own_spaces(tech, least_rows, shapes)?;
+    let mut by_layer: BTreeMap<&str, (i64, i64)> = BTreeMap::new();
+    let mut found = Vec::with_capacity(shapes.len());
+    for (s, space) in shapes.iter().zip(spaces) {
+        let layer = s.layer.as_str();
+        let (least, held) = match by_layer.get(layer) {
+            Some(&known) => known,
+            None => {
+                let known = (
+                    ordinary(tech, least_rows, layer)?,
+                    seams::beyond_pieces(tech, least_rows, layer, present)?,
+                );
+                by_layer.insert(layer, known);
+                known
+            }
+        };
+        found.push(space > least || held > least);
+    }
+    Ok(found)
+}
+
+/// Whether two cells that stand edge to edge, `first`'s shapes and box and
+/// `second`'s beyond it, right of it or, where `up`, above it, hold the
+/// seam between them as two cells that abut there, on each layer:
+///
+/// - (a) every shape of either that reaches the edge, within the stretch
+///   of it that the two share, the metal that it exports there, as every
+///   other keeps its margin from it, touches a shape of the other's;
+/// - (b) any two shapes of the two that touch are of one net, the layout's
+///   through the instances' connections, the netless wells and implants
+///   alike, and stand edge for edge along the seam within the stretch that
+///   the two share, aligned, as layout_library.md's promise asks of the
+///   metal exported there: a join that overlaps in part would leave a
+///   step at the seam, a notch or a corner under the layer's width or
+///   space, which `finish` refuses;
+/// - (c) any two shapes of the two keep the space between their layers
+///   that the seam's table asks, as they stand ([`seams::space`]), along
+///   the edge and to the shapes behind it, but two of one piece of metal
+///   across the seam, and two that each cell's margins hold. Each cell's
+///   shapes of a layer that touch or overlap make its pieces ([`pieces`]),
+///   as the decks merge them, and pieces that touch at the seam make one,
+///   through any number of others, of either cell. So a rail that meets
+///   the other's in part, which keeps no margin, keeps the whole space from
+///   the other's metal of another piece within its margin, not half, and a
+///   cell's shape that overlaps its own rail is of the rail's metal, which
+///   joins the other's. Two shapes both within their edges keep each
+///   cell's margin from the edge, which `finish` checks of each cell drawn
+///   (`abutment.crowded`; layout_library.md, "A cell states that it abuts
+///   its neighbours, ..."): half its layer's ordinary space, so that their
+///   sum meets it, which the seam's table, the most of any rule whatever
+///   the shapes' widths, would ask more of, defeating `abut` for cells
+///   drawn to their margins. But a margin is sized by its rectangle alone,
+///   so a pair of which either asks more than its layer's ordinary space
+///   as its piece or its layer stands ([`asking_more`]), as a narrow stub of
+///   a wide plate, keeps the table's space.
+///
+/// A shape exported at an edge is exempt from its margin only because it
+/// meets the neighbour's: one that meets nothing would face the
+/// neighbour's ordinary shapes, which keep only half a space from the
+/// edge. Whether a join across this seam and others makes more of a
+/// cell's metal than its cell held it to, the seam's callers check, with
+/// every cell that stands so far ([`joins_more`]).
+pub(crate) fn seam_holds(
+    tech: &Tech,
+    least_rows: LeastRows,
+    first: (&[Shape], &Rect),
+    second: (&[Shape], &Rect),
+    up: bool,
+) -> Result<bool> {
+    let ((a, a_box), (b, b_box)) = (first, second);
+    let along = |r: &Rect| if up { (r.x0, r.x1) } else { (r.y0, r.y1) };
+    let (shared_from, shared_to) = (
+        along(a_box).0.max(along(b_box).0),
+        along(a_box).1.min(along(b_box).1),
+    );
+    let at_a = |r: &Rect| {
+        if up {
+            r.y1 == a_box.y1
+        } else {
+            r.x1 == a_box.x1
+        }
+    };
+    let at_b = |r: &Rect| {
+        if up {
+            r.y0 == b_box.y0
+        } else {
+            r.x0 == b_box.x0
+        }
+    };
+    // A shape's extent along the edge within the stretch that the two
+    // share.
+    let clipped = |r: &Rect| {
+        let (from, to) = along(r);
+        (from.max(shared_from), to.min(shared_to))
+    };
+    // Only shapes at the edge reach the other cell, within its box beyond.
+    let edge_a: Vec<usize> = (0..a.len()).filter(|&i| at_a(&a[i].rect)).collect();
+    let edge_b: Vec<usize> = (0..b.len()).filter(|&j| at_b(&b[j].rect)).collect();
+    // Each shape's piece of its cell's metal on its layer, by the index of
+    // one shape of it: the shapes that touch or overlap join, as the decks
+    // merge them.
+    let piece_of = |shapes: &[Shape]| -> Vec<usize> {
+        let mut by_layer: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+        for (i, s) in shapes.iter().enumerate() {
+            by_layer.entry(s.layer.as_str()).or_default().push(i);
+        }
+        let mut found = vec![0; shapes.len()];
+        for at in by_layer.values() {
+            let rects: Vec<Rect> = at.iter().map(|&i| shapes[i].rect).collect();
+            for (k, root) in pieces(&rects).into_iter().enumerate() {
+                found[at[k]] = at[root];
+            }
+        }
+        found
+    };
+    let (piece_a, piece_b) = (piece_of(a), piece_of(b));
+    // The pieces of the two cells that join across the seam, transitively:
+    // a's piece by its index, b's past a's, by one shape's of it.
+    fn root(parent: &mut [usize], mut i: usize) -> usize {
+        while parent[i] != i {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+        i
+    }
+    let mut parent: Vec<usize> = (0..a.len() + b.len()).collect();
+    let mut touching: BTreeSet<(usize, usize)> = BTreeSet::new();
+    for &i in &edge_a {
+        for &j in &edge_b {
+            let (s, t) = (&a[i], &b[j]);
+            if s.layer == t.layer && s.rect.touches(&t.rect) {
+                if s.net != t.net || clipped(&s.rect) != clipped(&t.rect) {
+                    return Ok(false);
+                }
+                touching.insert((i, j));
+                let (x, y) = (
+                    root(&mut parent, piece_a[i]),
+                    root(&mut parent, a.len() + piece_b[j]),
+                );
+                parent[x] = y;
+            }
+        }
+    }
+    let union_a: Vec<usize> = piece_a.iter().map(|&p| root(&mut parent, p)).collect();
+    let union_b: Vec<usize> = piece_b
+        .iter()
+        .map(|&p| root(&mut parent, a.len() + p))
+        .collect();
+    let shared = |r: &Rect| {
+        let (from, to) = along(r);
+        from.max(shared_from) < to.min(shared_to)
+    };
+    let met_a = |i: usize| touching.iter().any(|&(k, _)| k == i);
+    let met_b = |j: usize| touching.iter().any(|&(_, k)| k == j);
+    if edge_a.iter().any(|&i| shared(&a[i].rect) && !met_a(i))
+        || edge_b.iter().any(|&j| shared(&b[j].rect) && !met_b(j))
+    {
+        return Ok(false);
+    }
+    // Two pieces that join across the seam, directly or through others, are
+    // one piece of metal, which keeps no space within it. Two shapes both
+    // within their edges keep their cells' margins, which make the layer's
+    // ordinary space between them, unless either asks more, which a margin
+    // sized by its rectangle may not keep. Every other two keep the seam's.
+    let present: BTreeSet<&str> = a.iter().chain(b).map(|s| s.layer.as_str()).collect();
+    let (more_a, more_b) = (
+        asking_more(tech, least_rows, a, &present)?,
+        asking_more(tech, least_rows, b, &present)?,
+    );
+    let exempt = |i: usize, j: usize| {
+        (a[i].layer == b[j].layer && union_a[i] == union_b[j])
+            || (!at_a(&a[i].rect) && !at_b(&b[j].rect) && !more_a[i] && !more_b[j])
+    };
+    Ok(seams::apart(tech, least_rows, a, b, up, &exempt)? == 0)
+}
+
+/// What metal joined across seams asks beyond what its cells' own pieces
+/// of it ask ([`joined_pieces`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Joined {
+    /// Its layer.
+    pub layer: String,
+    /// The cells that it joins, by their indices.
+    pub cells: Vec<usize>,
+    /// Those of them whose own pieces of it don't ask it.
+    pub short: Vec<usize>,
+    /// What it is, in a diagram's words.
+    pub what: &'static str,
+    /// Its rectangles, where they stand.
+    pub rects: Vec<Rect>,
+}
+
+impl Joined {
+    /// Whether any of `pins`, each a layer and its rectangle where it
+    /// stands, is of this piece's metal: on its layer, touching a rectangle
+    /// of it.
+    pub(crate) fn holds_any(&self, pins: &[(&str, Rect)]) -> bool {
+        pins.iter()
+            .any(|(layer, pin)| *layer == self.layer && self.rects.iter().any(|r| r.touches(pin)))
+    }
+}
+
+/// Each piece of metal that joins across the seams between `cells`, each a
+/// cell's shapes where it stands, that asks more of other shapes than a
+/// piece of one cell's within it asks alone, by layer, then as the pieces
+/// fall: the shapes of a layer that touch or overlap, of any of the cells,
+/// make the pieces of their metal as the decks merge them, across every
+/// seam ([`pieces`]); and a piece of several cells' asks more where it is
+/// wide metal by its box ([`wide_from`]) and a shape of it isn't of wide
+/// metal by its own cell's ([`wide_metal`]); where it is a MIM capacitor's
+/// bottom plate and a shape of it isn't by its own cell's
+/// ([`bottom_plates`]); or where the seam's table holds its layer further,
+/// the layers that its cells draw present, than with a cell's own alone,
+/// each the most of that and the layer's ordinary space
+/// ([`seams::beyond_pieces`]), as gf180mcuD's poly of a cell that draws
+/// `hres`, 400 nm, joined to one that draws `res_mk`, 600 together. Each
+/// cell kept from its other metal only what its own pieces ask, and its
+/// margins are sized by its own shapes. So three plates of gf180mcuD's m5,
+/// each 3.5 um across, join into a wide plate 10.5 um across, which no two
+/// of them make.
+pub(crate) fn joined_pieces(
+    tech: &Tech,
+    least_rows: LeastRows,
+    cells: &[&[Shape]],
+) -> Result<Vec<Joined>> {
+    // Each shape of every cell, its cell's index, and what its own cell
+    // holds it to: wide metal, a bottom plate.
+    let mut all: Vec<Shape> = Vec::new();
+    let mut of: Vec<(usize, bool, bool)> = Vec::new();
+    let mut present: Vec<BTreeSet<&str>> = Vec::with_capacity(cells.len());
+    for (k, shapes) in cells.iter().enumerate() {
+        let wide = wide_metal(tech, shapes)?;
+        let bottom = bottom_plates(tech, shapes);
+        for (s, (wide, bottom)) in shapes.iter().zip(wide.into_iter().zip(bottom)) {
+            all.push(s.clone());
+            of.push((k, wide > 0, bottom > 0));
+        }
+        present.push(shapes.iter().map(|s| s.layer.as_str()).collect());
+    }
+    let merged_bottom = bottom_plates(tech, &all);
+    let mut by_layer: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    for (i, s) in all.iter().enumerate() {
+        by_layer.entry(s.layer.as_str()).or_default().push(i);
+    }
+    let w = i128::from;
+    let mut found: Vec<Joined> = Vec::new();
+    for (layer, at) in by_layer {
+        let rects: Vec<Rect> = at.iter().map(|&i| all[i].rect).collect();
+        let mut joined: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        for (k, root) in pieces(&rects).into_iter().enumerate() {
+            joined.entry(root).or_default().push(at[k]);
+        }
+        for members in joined.values() {
+            let cells_of: BTreeSet<usize> = members.iter().map(|&i| of[i].0).collect();
+            if cells_of.len() < 2 {
+                continue;
+            }
+            // The cells of a shape of the piece that its own cell doesn't
+            // hold as `held` does.
+            let short_of = |held: &dyn Fn(usize) -> bool| -> Vec<usize> {
+                let short: BTreeSet<usize> = members
+                    .iter()
+                    .filter(|&&i| !held(i))
+                    .map(|&i| of[i].0)
+                    .collect();
+                short.into_iter().collect()
+            };
+            let piece = |short: Vec<usize>, what: &'static str| Joined {
+                layer: layer.to_string(),
+                cells: cells_of.iter().copied().collect(),
+                short,
+                what,
+                rects: members.iter().map(|&i| all[i].rect).collect(),
+            };
+            if let Some(least) = wide_from(tech, layer)? {
+                let bbox = Rect::bounding(members.iter().map(|&i| all[i].rect)).expect("a box");
+                if w(bbox.x1) - w(bbox.x0) >= w(least) && w(bbox.y1) - w(bbox.y0) >= w(least) {
+                    let short = short_of(&|i| of[i].1);
+                    if !short.is_empty() {
+                        found.push(piece(short, "wide metal"));
+                        continue;
+                    }
+                }
+            }
+            if members.iter().any(|&i| merged_bottom[i] > 0) {
+                let short = short_of(&|i| of[i].2);
+                if !short.is_empty() {
+                    found.push(piece(short, "a MIM capacitor's bottom plate"));
+                    continue;
+                }
+            }
+            // The table's space for the layer, the most of it and the
+            // layer's ordinary space, with the cells' layers together and
+            // with each cell's alone.
+            let space = ordinary(tech, least_rows, layer)?;
+            let held = |drawn: &BTreeSet<&str>| -> Result<i64> {
+                Ok(seams::beyond_pieces(tech, least_rows, layer, drawn)?.max(space))
+            };
+            let together: BTreeSet<&str> = cells_of
+                .iter()
+                .flat_map(|&k| present[k].iter().copied())
+                .collect();
+            let merged = held(&together)?;
+            let mut short = Vec::new();
+            for &k in &cells_of {
+                if held(&present[k])? < merged {
+                    short.push(k);
+                }
+            }
+            if !short.is_empty() {
+                found.push(piece(
+                    short,
+                    "metal that the seam's table holds further from other shapes",
+                ));
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// The first of [`joined_pieces`], None where none asks more.
+pub(crate) fn joined_more(
+    tech: &Tech,
+    least_rows: LeastRows,
+    cells: &[&[Shape]],
+) -> Result<Option<Joined>> {
+    Ok(joined_pieces(tech, least_rows, cells)?.into_iter().next())
+}
+
+/// Whether metal joined across the seams between `cells` asks more than
+/// its cells' own pieces of it ([`joined_pieces`]).
+pub(crate) fn joins_more(tech: &Tech, least_rows: LeastRows, cells: &[&[Shape]]) -> Result<bool> {
+    Ok(joined_more(tech, least_rows, cells)?.is_some())
 }
 
 impl Cells {
@@ -133,6 +657,15 @@ impl Cells {
             floors: self.floors.clone(),
             bbox: self.bbox.moved(0, dy),
             joins: self.joins.clone(),
+            boxes: self
+                .boxes
+                .iter()
+                .map(|b| CellBox {
+                    bbox: b.bbox.moved(0, dy),
+                    shapes: raised_shapes(&b.shapes, dy),
+                    ..b.clone()
+                })
+                .collect(),
         }
     }
 
@@ -234,6 +767,31 @@ pub fn native_offsets(
     built: &[Stacked],
     gaps: &[i64],
 ) -> Result<Vec<i64>> {
+    Ok(native_offsets_abutting(tech, least_rows, built, gaps, &[])?.0)
+}
+
+/// The rows' offsets as [`native_offsets`] places them, but two rows of
+/// cells edge to edge, across a gap that a statement pins at 0 (`pinned`,
+/// by gap, bottom up; none where it holds no more), where they abut
+/// ([`abut`]), every row below the lower one keeps the rules from the
+/// upper there ([`faced`] with the lower one aside), no array that every
+/// cut of the upper and of every row below would make across the seam
+/// stands there ([`array_pass`] gated), and no metal joined across the
+/// seams of every row of cells so far asks more than its cells held it to
+/// ([`joins_more`]); and which gaps so abut. Edge to edge, the two
+/// keep no other rule between them, as their cells' `abut` is their
+/// authors' promise that each keeps its margins from the edge but for its
+/// metal exported there; across a gap that a lowering may widen, they
+/// would stand apart by less than the rules ask, which that promise
+/// doesn't hold, so they keep the rules between their shapes there, as
+/// they do anywhere else.
+pub fn native_offsets_abutting(
+    tech: &Tech,
+    least_rows: LeastRows,
+    built: &[Stacked],
+    gaps: &[i64],
+    pinned: &[bool],
+) -> Result<(Vec<i64>, Vec<bool>)> {
     if gaps.len() as i128 != built.len() as i128 - 1 {
         return Err(Error::value(
             "one gap is required between each pair of native rows",
@@ -251,8 +809,64 @@ pub fn native_offsets(
     } else {
         None
     };
+    let mut abutted = Vec::with_capacity(gaps.len());
     for i in 1..built.len() {
         let (a, b) = (&built[i - 1], &built[i]);
+        let wide = i128::from;
+        if let (Stacked::Cells(lower), Stacked::Cells(upper), Some(true), 0) =
+            (a, b, pinned.get(i - 1).copied(), gaps[i - 1])
+        {
+            let offset = reached(
+                wide(offsets[i - 1]) + wide(lower.bbox.y1) - wide(upper.bbox.y0),
+                "a row",
+            )?;
+            // Every cut of every row below and of the upper where they would
+            // stand: an array that they make across the seam, with any
+            // cell's cuts, a row's that abuts the lower one below it among
+            // them, is no promise of two abutting cells'.
+            let arrays = |offset: i64| -> Result<i64> {
+                let mut below = Vec::new();
+                for j in 0..i {
+                    let shapes = stacked_shapes(tech, of(&built[j]), across.as_ref())?;
+                    below.extend(raised_shapes(&shapes, offsets[j]));
+                }
+                array_pass(tech, &below, &upper.raised(offset).shapes, true, true)
+            };
+            // Every cell of the rows of cells below and of the upper where
+            // they would stand: metal that joins across their seams, side
+            // by side and up, asks no more than their cells held it to.
+            let joined_more = |offset: i64| -> Result<bool> {
+                let mut cells: Vec<Vec<Shape>> = Vec::new();
+                for (j, row) in built[..i].iter().enumerate() {
+                    if let Stacked::Cells(c) = row {
+                        cells.extend(c.raised(offsets[j]).boxes.into_iter().map(|b| b.shapes));
+                    }
+                }
+                cells.extend(upper.raised(offset).boxes.into_iter().map(|b| b.shapes));
+                let cells: Vec<&[Shape]> = cells.iter().map(Vec::as_slice).collect();
+                joins_more(tech, least_rows, &cells)
+            };
+            if abut(tech, least_rows, lower, upper)?
+                && tech.snap_up(offset)? == offset
+                && arrays(offset)? == 0
+                && !joined_more(offset)?
+                && faced(
+                    tech,
+                    least_rows,
+                    built,
+                    &offsets,
+                    offset,
+                    across.as_ref(),
+                    true,
+                )? == offset
+            {
+                reached(wide(offset) + wide(upper.bbox.y1), "a row's top")?;
+                offsets.push(offset);
+                abutted.push(true);
+                continue;
+            }
+        }
+        abutted.push(false);
         let mut gap = gaps[i - 1];
         match (a, b) {
             (Stacked::Row(a), Stacked::Row(b)) => {
@@ -267,7 +881,6 @@ pub fn native_offsets(
                 gap = gap.max(passive).max(tap_array_gap(tech, of(a), of(b))?);
             }
         }
-        let wide = i128::from;
         let mut offset = reached(
             wide(offsets[offsets.len() - 1]) + wide(top(of(a))?) + wide(gap) - wide(bottom(of(b))?),
             "a row",
@@ -283,12 +896,90 @@ pub fn native_offsets(
         }
         let mut offset = tech.snap_up(offset)?;
         if built[..=i].iter().any(|r| matches!(r, Stacked::Cells(_))) {
-            offset = faced(tech, least_rows, built, &offsets, offset, across.as_ref())?;
+            offset = faced(
+                tech,
+                least_rows,
+                built,
+                &offsets,
+                offset,
+                across.as_ref(),
+                false,
+            )?;
         }
         reached(wide(offset) + wide(top(of(b))?), "a row's top")?;
         offsets.push(offset);
     }
-    Ok(offsets)
+    Ok((offsets, abutted))
+}
+
+/// Whether rows of cells `lower` and `upper` above it, edge to edge,
+/// abut where they face: every two cells of theirs, one of each, whose
+/// boxes come nearer across than the largest space that any rule asks
+/// between a layer of one row and a layer of the other ([`seams::reach`])
+/// or than the reach that cuts of one layer keep across a seam between
+/// rows ([`cuts_reach`]), stand with the lower's box's top at its row's
+/// top and the upper's box's bottom at its row's bottom, each at an edge
+/// at which its cell abuts its neighbours ([`CellBox`]), and the seam
+/// between the two holds as an abutting one where they would stand
+/// ([`seam_holds`]), each such pair on its own; and two such cells face at
+/// least. Two cells farther apart across than that keep every rule however
+/// near their rows stand, the cuts' reach among them.
+fn abut(tech: &Tech, least_rows: LeastRows, lower: &Cells, upper: &Cells) -> Result<bool> {
+    let rules = seams::reach(tech, least_rows, &lower.shapes, &upper.shapes)?;
+    let reach = i128::from(rules.max(cuts_reach(tech, &lower.shapes, &upper.shapes)));
+    let w = i128::from;
+    // The upper row standing on the lower, edge to edge.
+    let dy = lower.bbox.y1 - upper.bbox.y0;
+    let mut facing = false;
+    for l in &lower.boxes {
+        for u in &upper.boxes {
+            let apart = (w(u.bbox.x0) - w(l.bbox.x1)).max(w(l.bbox.x0) - w(u.bbox.x1));
+            if apart >= reach {
+                continue;
+            }
+            facing = true;
+            let flush = l.bbox.y1 == lower.bbox.y1 && u.bbox.y0 == upper.bbox.y0;
+            if !(flush && l.top && u.bottom) {
+                return Ok(false);
+            }
+            let raised = raised_shapes(&u.shapes, dy);
+            let above = u.bbox.moved(0, dy);
+            if !seam_holds(
+                tech,
+                least_rows,
+                (&l.shapes, &l.bbox),
+                (&raised, &above),
+                true,
+            )? {
+                return Ok(false);
+            }
+        }
+    }
+    Ok(facing)
+}
+
+/// The distance past which cuts of `first` and `second` on one layer
+/// whose PDK holds an array's cuts further apart stand clear of each other
+/// across a seam between rows, as [`array_pass`] ungated keeps every two
+/// that face: the array's reach and a grid step, or its space where the
+/// descriptor gives no reach; the most of the layers that both draw, 0
+/// where they draw no such layer.
+fn cuts_reach(tech: &Tech, first: &[Shape], second: &[Shape]) -> i64 {
+    let drawn = |shapes: &[Shape], layer: &str| shapes.iter().any(|s| s.layer == layer);
+    tech.pdk()
+        .layout
+        .cuts
+        .iter()
+        .filter(|c| c.array_space_nm > 0 && drawn(first, &c.name) && drawn(second, &c.name))
+        .map(|c| {
+            if c.array_reach_nm > 0 {
+                c.array_reach_nm + tech.grid()
+            } else {
+                c.array_space_nm
+            }
+        })
+        .max()
+        .unwrap_or(0)
 }
 
 /// Where the rows of transistors and taps of a frame draw their implants
@@ -339,11 +1030,12 @@ impl Across {
 /// an array's cuts further apart, past an array's reach wherever they face
 /// across the seam, whether or not they would join into an array, every cut
 /// layer checked again at each move, on the grid, until none asks for more
-/// ([`clear_of_arrays`] ungated, from the rules' place). Each such gap is a least that the
-/// stacking keeps of the row's neighbour, which the lowering widens and
-/// never narrows, so that what held here holds there: wider, the rules
-/// hold, and cuts already past the reach of each other stay parted, where
-/// a cluster that the array gate passed could widen into an array.
+/// ([`clear_of_arrays`] ungated, from the rules' place); but none of the
+/// row's neighbour where the two abut (`abutting`), edge to edge. The
+/// lowering never narrows a gap below its least ([`least_apart`]), so that
+/// what held here holds there: wider, the rules hold, and cuts already past
+/// the reach of each other stay parted, where a cluster that the array
+/// gate passed could widen into an array.
 fn faced(
     tech: &Tech,
     least_rows: LeastRows,
@@ -351,13 +1043,16 @@ fn faced(
     offsets: &[i64],
     offset: i64,
     across: Option<&Across>,
+    abutting: bool,
 ) -> Result<i64> {
     let i = offsets.len();
     let b = of(&built[i]);
     let wide = i128::from;
-    // The rows below that the row keeps the rules from, by index.
+    // The rows below that the row keeps the rules from, by index: but its
+    // neighbour where it abuts it.
     let below: Vec<usize> = (0..i)
         .filter(|&j| built[j..=i].iter().any(|r| matches!(r, Stacked::Cells(_))))
+        .filter(|&j| !(abutting && j + 1 == i))
         .collect();
     let mut offset = offset;
     for &j in &below {
@@ -393,8 +1088,11 @@ fn raised_shapes(shapes: &[Shape], dy: i64) -> Vec<Shape> {
 /// stands at least, which the lowering keeps of each gap as it widens them
 /// (placed.proto's `Rows.least`): as [`native_offsets`] places them with
 /// no gap asked for; but where a row keeps the rules from a row beyond its
-/// neighbour ([`beyond_neighbours`]), each gap as placed (`placed`, the
-/// rows' offsets where they stand, bottom up). A bound between two rows
+/// neighbour ([`beyond_neighbours`]), or two rows of cells abut, edge to
+/// edge (`abutted`, by gap, bottom up, as [`native_offsets_abutting`]
+/// gives it), each gap as placed (`placed`, the rows' offsets where they
+/// stand, bottom up): an abutting gap is pinned at 0, which the rules
+/// between the two rows' shapes, kept with no gap asked for, would charge. A bound between two rows
 /// that aren't neighbours bounds a sum of gaps, which no least of one gap
 /// holds: the stacking, placing each row as low as it can, folds it into
 /// the gap below the upper row, which a meet may pin at 0 where a gap
@@ -409,8 +1107,9 @@ pub fn least_apart(
     least_rows: LeastRows,
     built: &[Stacked],
     placed: &[i64],
+    abutted: &[bool],
 ) -> Result<Vec<i64>> {
-    if beyond_neighbours(built) {
+    if beyond_neighbours(built) || abutted.contains(&true) {
         return Ok(placed.windows(2).map(|w| w[1] - w[0]).collect());
     }
     // As Python's `(0,) * (len(built) - 1)`: no gap for no rows, which

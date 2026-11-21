@@ -18,10 +18,11 @@
 //! cuts further apart, where the cuts that would join across the seam could
 //! make an array, further than its decks join two cuts into one cluster
 //! ([`array_clearance`]), snapped to the grid, and its box's middle then on
-//! the axis, x = 0, as a row of resistors' strips' is; but a lone cell whose module declares pairs, a
-//! cell with an axis of its own at its x = 0, where the fill takes a
-//! block's axis to be, stands with that axis on the row's, unless it is
-//! turned a quarter, which lays its axis across. A mirrored row's halves
+//! the axis, x = 0, as a row of resistors' strips' is; but a lone cell
+//! whose module declares pairs, a cell with an axis of its own at its
+//! x = 0, where the fill takes a block's axis to be, stands with that axis
+//! on the row's, unless it is turned a quarter, which lays its axis
+//! across. A mirrored row's halves
 //! are mirror images about the axis: each cell of the right half, from the
 //! axis out, as near the cells before it as the rules allow and as near
 //! the axis as the rules between it and its image allow, its image the
@@ -50,21 +51,30 @@
 //! ([`Drawn::stacked`]), and no message carries them: they are the
 //! instances'.
 //!
-//! Not here yet (proposals/stick_hierarchy.md, step 2): cells edge to edge
-//! where both state that they abut there, which a follow-up reads from the
-//! edges that a cell records (`Geometry.abutting`).
+//! Two cells stand edge to edge where both abut at the edges that face and
+//! the seam between them holds ([`abutted`]): the edges that each cell
+//! records (`Geometry.abutting`) where its placement puts them
+//! ([`Side::placed`]); each shape of either at the edge touching one of the
+//! other's, any two that touch of one net, and any two that don't the
+//! seam's space apart ([`stacking::seam_holds`]); side by side, a mirrored
+//! row's first two with each other's images at the axis and every seam of
+//! its halves on its own instances' nets, as their cells' `abut` is their
+//! authors' promise that each keeps its margins from the edge but for its
+//! metal exported there; and only where every other shape that the cell
+//! then faces keeps the rules from it, and no array that every cut would
+//! make across the seam stands there.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use cell_rust_proto::ledare::{Library, cell};
-use circuit_rust_proto::ledare::{Instance, Module, intent, module};
+use circuit_rust_proto::ledare::{Instance, Module, intent, module, port};
 use devices::{Rect, Shape};
 use geometry::Transform;
 use python_format::repr;
 use tech::{LeastRows, Tech};
 
 use crate::declarations::{Half, Instances, Meet, Pins, instances_repr, located, meet_repr};
-use crate::stacking::{self, clear_of_arrays, reached};
+use crate::stacking::{self, clear_of_arrays, own_spaces, reached};
 use crate::{Error, Result, seams};
 
 /// What the placement is given of the blocks that rows of cells place: the
@@ -98,7 +108,7 @@ pub struct Pin {
 /// it, on the layout's net, and the space that other shapes on its layer
 /// keep from it (`spacing::obstacles_of`): its layer's drawn space, a wide
 /// metal's at its width, or a MIM capacitor's bottom plate's; a wide
-/// metal's where it is of a piece of wide metal ([`wide_metal`]), as a stub
+/// metal's where it is of a piece of wide metal ([`stacking::wide_metal`]), as a stub
 /// of a wide plate is, or of one exactly as wide as sky130A's rule; and a
 /// bottom plate's on the bottom plate's metal of a cell that draws a top
 /// plate, a strip beside the plate's too.
@@ -108,12 +118,64 @@ pub struct Open {
     pub space: i64,
 }
 
+/// An edge of a cell's box.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Side {
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+impl Side {
+    /// Of a cell's message's edge (circuit.proto's `Port.Edge`), none for
+    /// an edge unspecified or unknown.
+    fn of(edge: port::Edge) -> Option<Side> {
+        match edge {
+            port::Edge::TOP => Some(Side::Top),
+            port::Edge::BOTTOM => Some(Side::Bottom),
+            port::Edge::LEFT => Some(Side::Left),
+            port::Edge::RIGHT => Some(Side::Right),
+            _ => None,
+        }
+    }
+
+    /// The edge, of a cell's own box, where `transform` puts it, by its
+    /// outward normal: cell.proto's mirror, about the x axis, takes the top
+    /// to the bottom, and its turn counterclockwise then the right to the
+    /// top by a quarter, as [`Transform::rect`] moves the cell's points.
+    pub fn placed(self, transform: &Transform) -> Side {
+        let (x, y) = match self {
+            Side::Right => (1, 0),
+            Side::Top => (0, 1),
+            Side::Left => (-1, 0),
+            Side::Bottom => (0, -1),
+        };
+        let y = if transform.mirror { -y } else { y };
+        let (x, y) = match transform.rotation.rem_euclid(360) {
+            90 => (-y, x),
+            180 => (-x, -y),
+            270 => (y, -x),
+            _ => (x, y),
+        };
+        match (x, y) {
+            (1, 0) => Side::Right,
+            (0, 1) => Side::Top,
+            (-1, 0) => Side::Left,
+            _ => Side::Bottom,
+        }
+    }
+}
+
 /// A cell of a row of cells as placed: its instance, its cell (its
 /// module's name), its placement, its box, its pins in its cell's order,
 /// its shapes at every depth on the layout's nets, in the order of its
 /// cell's shapes and placements, those on the layers that it leaves open,
 /// in that order, and those layers, cuts between two of them among them
-/// ([`open_layers`]).
+/// ([`open_layers`]); and the edges of its box, where it stands, at which
+/// its cell states that it abuts its neighbours (`Geometry.abutting`, its
+/// own edges where its placement puts them), at which a neighbour that
+/// abuts it too stands edge to edge with it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Placed {
     pub instance: String,
@@ -124,6 +186,7 @@ pub struct Placed {
     pub shapes: Vec<Shape>,
     pub open: Vec<Open>,
     pub opened: BTreeSet<String>,
+    pub abutting: BTreeSet<Side>,
 }
 
 impl Placed {
@@ -294,11 +357,22 @@ impl Drawn {
                 }
             }
         }
+        let boxes = self
+            .cells
+            .iter()
+            .map(|c| stacking::CellBox {
+                bbox: c.bbox,
+                top: c.abutting.contains(&Side::Top),
+                bottom: c.abutting.contains(&Side::Bottom),
+                shapes: c.shapes.clone(),
+            })
+            .collect();
         Ok(stacking::Cells {
             shapes,
             floors,
             bbox: self.bbox()?,
             joins,
+            boxes,
         })
     }
 
@@ -590,92 +664,6 @@ pub fn array_clearance(tech: &Tech, left: &[Shape], right: &[Shape]) -> Result<i
     stacking::array_pass(tech, left, right, false, true)
 }
 
-/// Of `shapes`, each one's wide space, 0 where it is of no wide metal, the
-/// space that its object keeps on its layer where its cell leaves the layer
-/// open ([`Open`]): on a layer with a
-/// wide-metal rule (`Layer.wide_width_nm`), a piece of the shapes, those
-/// that touch or overlap one another, corner to corner too, is wide metal
-/// where its box spans [`wide_from`] or more both ways, and each of its
-/// shapes keeps other metal on its layer the rule's `wide_space_nm`. The
-/// box of a piece spans at least as much as any part of the merged metal
-/// that the decks measure, so that a piece that holds a wide part is wide,
-/// a stub of it too, as gf180mcuD's MT.2b holds a wide plate wide where a
-/// short stub leaves it (drc/gf180mcuD/sections/metal.drc), though
-/// `spacing::obstacles_of` sizes each rectangle by its own width; and a
-/// piece that holds none, an L of narrow wires, is taken for wide metal
-/// too where its box spans so much: more than the decks ask, never less.
-fn wide_metal(tech: &Tech, shapes: &[Shape]) -> Result<Vec<i64>> {
-    let mut spaces = vec![0; shapes.len()];
-    let mut by_layer: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
-    for (i, s) in shapes.iter().enumerate() {
-        by_layer.entry(s.layer.as_str()).or_default().push(i);
-    }
-    for (layer, at) in by_layer {
-        let Some(least) = wide_from(tech, layer)? else {
-            continue;
-        };
-        let space = tech.layer(layer)?.wide_space_nm;
-        let rects: Vec<Rect> = at.iter().map(|&i| shapes[i].rect).collect();
-        let piece = pieces(&rects);
-        let mut boxes: BTreeMap<usize, Rect> = BTreeMap::new();
-        for (k, rect) in rects.iter().enumerate() {
-            let found = boxes.entry(piece[k]).or_insert(*rect);
-            *found = Rect::bounding([*found, *rect]).expect("two rectangles' box");
-        }
-        let w = i128::from;
-        for (k, &i) in at.iter().enumerate() {
-            let b = boxes[&piece[k]];
-            if w(b.x1) - w(b.x0) >= w(least) && w(b.y1) - w(b.y0) >= w(least) {
-                spaces[i] = space;
-            }
-        }
-    }
-    Ok(spaces)
-}
-
-/// The least width, both ways, at which a row of cells takes `layer`'s
-/// metal for wide ([`wide_metal`]): a grid step under the descriptor's
-/// `wide_width_nm`, the least on the grid past the rule's "wider than", as
-/// Magic's deck holds sky130A's metal of exactly 3.000 um wide
-/// (drc/sky130A/sections/magic_metal.drc), and gf180mcuD's of exactly
-/// 10 um, which its decks hold narrow, so too: more than they ask, never
-/// less. None for a layer that isn't metal or has no wide-metal rule.
-fn wide_from(tech: &Tech, layer: &str) -> Result<Option<i64>> {
-    if !tech.is_metal(layer) {
-        return Ok(None);
-    }
-    let width = tech.layer(layer)?.wide_width_nm;
-    Ok((width > 0).then_some(width - tech.grid()))
-}
-
-/// Of `rects`, each one's piece, by the index of one rectangle of it: the
-/// rectangles that touch or overlap, at an edge or a corner, join, as do
-/// those that join one of a piece.
-fn pieces(rects: &[Rect]) -> Vec<usize> {
-    fn root(parent: &mut [usize], mut i: usize) -> usize {
-        while parent[i] != i {
-            parent[i] = parent[parent[i]];
-            i = parent[i];
-        }
-        i
-    }
-    let mut parent: Vec<usize> = (0..rects.len()).collect();
-    let mut order: Vec<usize> = (0..rects.len()).collect();
-    order.sort_by_key(|&i| rects[i].x0);
-    for (k, &i) in order.iter().enumerate() {
-        for &j in &order[k + 1..] {
-            if rects[j].x0 > rects[i].x1 {
-                break;
-            }
-            if rects[j].y0 <= rects[i].y1 && rects[i].y0 <= rects[j].y1 {
-                let (a, b) = (root(&mut parent, i), root(&mut parent, j));
-                parent[a] = b;
-            }
-        }
-    }
-    (0..rects.len()).map(|i| root(&mut parent, i)).collect()
-}
-
 /// The placement that mirrors a cell left to right where `mirrored`, then
 /// turns it counterclockwise by `turn` degrees, at the origin: of
 /// cell.proto's, which mirrors about the x axis and then turns, a mirror
@@ -699,6 +687,7 @@ struct Own {
     pins: Vec<(String, Shape)>,
     bbox: Rect,
     opened: BTreeSet<String>,
+    abutting: BTreeSet<Side>,
 }
 
 /// A rectangle of a cell's message, or what is wrong with it: unset or
@@ -902,12 +891,18 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
         .iter()
         .flat_map(|o| o.layers.iter().cloned())
         .collect();
+    let abutting = geometry
+        .abutting
+        .iter()
+        .filter_map(|e| e.as_known().and_then(Side::of))
+        .collect();
     Ok(Own {
         cell: module.clone(),
         shapes: found.shapes,
         pins,
         bbox,
         opened,
+        abutting,
     })
 }
 
@@ -983,6 +978,7 @@ impl Standing {
             shapes,
             open,
             opened: own.opened.clone(),
+            abutting: own.abutting.iter().map(|s| s.placed(&transform)).collect(),
         }
     }
 
@@ -1016,20 +1012,125 @@ fn beside(tech: &Tech, least: LeastRows, left: &[Shape], right: &[Shape]) -> Res
 /// `cells` side by side from left to right, the first's box's left edge at
 /// x = 0, their boxes' bottoms at y = 0, each as near the cells before it
 /// as the rules between their shapes allow ([`beside`]), snapped to the
-/// grid.
+/// grid; but edge to edge with the cell before it where both abut there
+/// ([`abutted`]).
 fn side_by_side(tech: &Tech, least: LeastRows, cells: &[Standing]) -> Result<Vec<Placed>> {
     let mut placed: Vec<Placed> = Vec::with_capacity(cells.len());
     for cell in cells {
         let left = placed.last().map_or(0, |p| p.bbox.x1);
         let mut found = cell.at(left)?;
-        if !placed.is_empty() {
-            let before: Vec<Shape> = placed.iter().flat_map(|p| p.shapes.clone()).collect();
-            let need = beside(tech, least, &before, &found.shapes)?;
-            found = found.across(tech.snap_up(need)?)?;
+        if let Some(neighbour) = placed.last() {
+            let others: Vec<&Placed> = placed[..placed.len() - 1].iter().collect();
+            if !abutted(tech, least, neighbour, &found, &others)? {
+                let before: Vec<Shape> = placed.iter().flat_map(|p| p.shapes.clone()).collect();
+                let need = beside(tech, least, &before, &found.shapes)?;
+                found = found.across(tech.snap_up(need)?)?;
+            }
         }
         placed.push(found);
     }
     Ok(placed)
+}
+
+/// Whether `cell`, standing edge to edge with `neighbour` on its left, its
+/// box's left edge at the neighbour's right, may stand there: where the
+/// neighbour's right edge and the cell's left, where they stand, are both
+/// edges at which their cells state that they abut, the seam between them
+/// holding as an abutting one ([`facing_abut`]);
+/// `others`, every other cell that stands so far, stand as far from it as
+/// the rules ask ([`beside`] asks for no move); no cluster of cuts that the
+/// cell's and every other's, the neighbour's among them, would make across
+/// the seam is an array ([`array_clearance`]); and no metal that joins
+/// across this seam and the others makes more of a cell's metal than its
+/// cell held it to ([`stacking::joins_more`]), as a wide plate of three
+/// cells' narrow ones. Two
+/// cells that abut each other keep no other rule between them, as their
+/// cells' `abut` is their authors' promise that each keeps its margins
+/// from the edge but for its metal exported there, which joins the other's
+/// on one net (layout_library.md, "A cell states that it abuts its
+/// neighbours, ..."); an array that a third cell's cuts complete through
+/// the two is no promise of theirs. Standing apart by less than the rules
+/// ask, they would keep none, so anything else stands them as near as the
+/// rules between their shapes allow.
+fn abutted(
+    tech: &Tech,
+    least: LeastRows,
+    neighbour: &Placed,
+    cell: &Placed,
+    others: &[&Placed],
+) -> Result<bool> {
+    let edge_to_edge = facing_abut(tech, least, neighbour, cell)?;
+    let mut every: Vec<Shape> = others.iter().flat_map(|p| p.shapes.clone()).collect();
+    if !edge_to_edge || (!every.is_empty() && beside(tech, least, &every, &cell.shapes)? != 0) {
+        return Ok(false);
+    }
+    every.extend(neighbour.shapes.iter().cloned());
+    if array_clearance(tech, &every, &cell.shapes)? != 0 {
+        return Ok(false);
+    }
+    let mut cells: Vec<&[Shape]> = others.iter().map(|p| p.shapes.as_slice()).collect();
+    cells.extend([neighbour.shapes.as_slice(), cell.shapes.as_slice()]);
+    Ok(!stacking::joins_more(tech, least, &cells)?)
+}
+
+/// Whether `left` and `right`, side by side, stand edge to edge and abut
+/// there: the left's box's right edge at the right's left, both edges at
+/// which their cells abut (`Placed::abutting`), and the seam between them
+/// holding as an abutting one ([`stacking::seam_holds`]), their shapes on
+/// the layout's nets, which the instances' connections give them.
+fn facing_abut(tech: &Tech, least: LeastRows, left: &Placed, right: &Placed) -> Result<bool> {
+    Ok(left.bbox.x1 == right.bbox.x0
+        && left.abutting.contains(&Side::Right)
+        && right.abutting.contains(&Side::Left)
+        && stacking::seam_holds(
+            tech,
+            least,
+            (&left.shapes, &left.bbox),
+            (&right.shapes, &right.bbox),
+            false,
+        )?)
+}
+
+/// Whether a mirrored row's halves, `lefts` and `rights`, each left to
+/// right, keep the rules between them where they stand: their boxes apart
+/// as near as the rules between their shapes allow ([`beside`]); or edge
+/// to edge at the axis, its innermost two cells abutting there, every other
+/// two of the halves as the rules ask, no array that every cut of the two
+/// halves would make across the axis, and no metal joined across the
+/// halves' seams that asks more than its cells held it to, as [`abutted`]
+/// holds two cells.
+fn halves_clear(
+    tech: &Tech,
+    least: LeastRows,
+    lefts: &[Placed],
+    rights: &[Placed],
+) -> Result<bool> {
+    let shapes = |c: &[Placed]| -> Vec<Shape> { c.iter().flat_map(|p| p.shapes.clone()).collect() };
+    let (Some((inner, outer_lefts)), Some((first, outer_rights))) =
+        (lefts.split_last(), rights.split_first())
+    else {
+        return Ok(true);
+    };
+    if !facing_abut(tech, least, inner, first)? {
+        return Ok(beside(tech, least, &shapes(lefts), &shapes(rights))? == 0);
+    }
+    for (left, right) in [
+        (shapes(outer_lefts), shapes(rights)),
+        (inner.shapes.clone(), shapes(outer_rights)),
+    ] {
+        if !left.is_empty() && !right.is_empty() && beside(tech, least, &left, &right)? != 0 {
+            return Ok(false);
+        }
+    }
+    if array_clearance(tech, &shapes(lefts), &shapes(rights))? != 0 {
+        return Ok(false);
+    }
+    let cells: Vec<&[Shape]> = lefts
+        .iter()
+        .chain(rights)
+        .map(|p| p.shapes.as_slice())
+        .collect();
+    Ok(!stacking::joins_more(tech, least, &cells)?)
 }
 
 /// A mirrored row's halves, `left` and `right`, as mirror images about
@@ -1041,7 +1142,9 @@ fn side_by_side(tech: &Tech, least: LeastRows, cells: &[Standing]) -> Result<Vec
 /// orientation, which is the right's mirrored; and then, against the cells
 /// before it and its image together, as the finished row has them, further
 /// where their cuts would only then join into an array, again until none
-/// asks for more. A cell moved right stands further from those before it,
+/// asks for more; but edge to edge, the first with its image at the axis
+/// and any other with the cell before it, where both abut there
+/// ([`abutted`]). A cell moved right stands further from those before it,
 /// and its image further from theirs, so that each step keeps what the ones
 /// before it found. Refused, after
 /// `code`, where two cells at mirrored places can't be mirror images: of
@@ -1103,7 +1206,34 @@ fn mirrored(
             let t = placed.transform;
             l.placed(l.orientation.moved(-t.x, t.y))
         };
+        // Edge to edge with its neighbour where both abut there: the first
+        // with its own image at the axis, any other with the cell before
+        // it, and its image with that cell's, each seam on its own cells'
+        // nets, which the left half's instances may join otherwise; every
+        // other shape of the row as it then stands as far from it as the
+        // rules ask.
+        let abuts = match rights.last() {
+            None => {
+                let others: Vec<&Placed> = rights.iter().chain(&lefts).collect();
+                abutted(tech, least, &image(&found), &found, &others)?
+            }
+            Some(neighbour) => {
+                let k = rights.len() - 1;
+                let reflected = image(&found);
+                let others: Vec<&Placed> = rights[..k]
+                    .iter()
+                    .chain(&lefts)
+                    .chain([&reflected])
+                    .collect();
+                let inner = lefts.last().expect("the image of the cell before it");
+                abutted(tech, least, neighbour, &found, &others)?
+                    && facing_abut(tech, least, &reflected, inner)?
+            }
+        };
         loop {
+            if abuts {
+                break;
+            }
             if !before.is_empty() {
                 let need = beside(tech, least, &before, &found.shapes)?;
                 found = found.across(tech.snap_up(need)?)?;
@@ -1180,33 +1310,10 @@ pub fn drawn(
             .map_or(0, |(_, d)| *d);
         // The layers that it leaves open, cuts between two of them among
         // them, and the space that other shapes keep from each of its
-        // shapes, which no turn changes: a piece of wide metal's wide space,
-        // whichever way the cell turns ([`wide_metal`]); and a MIM
-        // capacitor's bottom plate metal, in a cell that draws its top
-        // plate, the capacitor's space from other metal, every shape of it,
-        // as the decks measure the plate merged (`capacitor_spaces` gives it
-        // only where a shape overlaps the top plate).
+        // shapes, which no turn changes ([`own_spaces`]).
         let mut own = own;
         own.opened = open_layers(tech, &own.opened);
-        let wide = wide_metal(tech, &own.shapes)?;
-        let drawn_layers: BTreeSet<&str> = own.shapes.iter().map(|s| s.layer.as_str()).collect();
-        let bottom = |layer: &str| -> i64 {
-            tech.pdk()
-                .layout
-                .capacitors
-                .iter()
-                .filter(|c| c.bottom == layer && drawn_layers.contains(c.plate.as_str()))
-                .map(|c| c.space_nm)
-                .max()
-                .unwrap_or(0)
-        };
-        let spaces = spacing::obstacles_of(tech, &spacing_shapes(&own.shapes), least)?
-            .into_iter()
-            .take(own.shapes.len())
-            .zip(wide)
-            .zip(&own.shapes)
-            .map(|((o, wide), s)| o.space.max(wide).max(bottom(&s.layer)))
-            .collect();
+        let spaces = own_spaces(tech, least, &own.shapes)?;
         standing.push(Standing {
             name: name.clone(),
             own,
@@ -1625,9 +1732,15 @@ pub fn met(
                 let shapes = |c: &[Placed]| -> Vec<Shape> {
                     c.iter().flat_map(|p| p.shapes.clone()).collect()
                 };
+                // As the halves stand once moved: edge to edge at the axis
+                // where their innermost cells abut there, else by the rules.
                 let need = if inside > outside {
                     None
+                } else if halves_clear(tech, least, lefts, rights)? {
+                    Some(0)
                 } else {
+                    // What the rules ask of every two cells, which asks more
+                    // wherever `halves_clear` finds a pair that doesn't hold.
                     Some(beside(tech, least, &shapes(lefts), &shapes(rights))?)
                 };
                 if need != Some(0) {

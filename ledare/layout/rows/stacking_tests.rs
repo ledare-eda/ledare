@@ -505,14 +505,17 @@ fn no_rows_need_a_gap_none_has() {
     let refused = Err(Error::value(
         "one gap is required between each pair of native rows",
     ));
-    assert_eq!(least_apart(&tech, LeastRows::default(), &[], &[]), refused);
+    assert_eq!(
+        least_apart(&tech, LeastRows::default(), &[], &[], &[]),
+        refused
+    );
     assert_eq!(
         native_offsets(&tech, LeastRows::default(), &[], &[]),
         refused
     );
     let one = [Stacked::Row(bare("nmos", r(0, 0, 1000, 1000)))];
     assert_eq!(
-        least_apart(&tech, LeastRows::default(), &one, &[0]),
+        least_apart(&tech, LeastRows::default(), &one, &[0], &[]),
         Ok(Vec::new())
     );
 }
@@ -1075,6 +1078,12 @@ fn cells(shapes: Vec<Shape>, bbox: Rect, joins: &[(usize, usize)]) -> Stacked {
         shapes,
         bbox,
         joins: joined,
+        boxes: vec![CellBox {
+            bbox,
+            top: false,
+            bottom: false,
+            shapes: Vec::new(),
+        }],
     })
 }
 
@@ -1375,6 +1384,267 @@ fn rows_of_transistors_alone_read_no_implants_enclosures_of_taps_they_don_t_draw
     assert!(native_offsets(&tech, LeastRows::default(), &built, &[0, 0]).is_err());
 }
 
+/// [`native_offsets_abutting`]'s placement of `built`, the backstop over
+/// its final geometry holding where it places them (`native::joined`): no
+/// metal that joins across its seams, every cell of its rows of cells
+/// where it stands, asks more than its cells' own pieces of it.
+fn abutted_rows(
+    tech: &Tech,
+    least: LeastRows,
+    built: &[Stacked],
+    gaps: &[i64],
+    pinned: &[bool],
+) -> Result<(Vec<i64>, Vec<bool>)> {
+    let found = native_offsets_abutting(tech, least, built, gaps, pinned)?;
+    let mut cells: Vec<Vec<Shape>> = Vec::new();
+    for (row, &dy) in built.iter().zip(&found.0) {
+        if let Stacked::Cells(c) = row {
+            cells.extend(c.raised(dy).boxes.into_iter().map(|b| b.shapes));
+        }
+    }
+    let cells: Vec<&[Shape]> = cells.iter().map(Vec::as_slice).collect();
+    assert_eq!(joined_more(tech, least, &cells), Ok(None));
+    Ok(found)
+}
+
+/// A row of cells of `shapes` and of cells of `boxes`, each its box and
+/// whether it abuts at its top and its bottom, each cell's shapes those
+/// within its box.
+fn abutting(shapes: Vec<Shape>, boxes: &[(Rect, bool, bool)]) -> Stacked {
+    let bbox = Rect::bounding(boxes.iter().map(|b| b.0)).expect("a box");
+    let boxes = boxes
+        .iter()
+        .map(|&(bbox, top, bottom)| CellBox {
+            bbox,
+            top,
+            bottom,
+            shapes: shapes
+                .iter()
+                .filter(|s| bbox.contains(&s.rect))
+                .cloned()
+                .collect(),
+        })
+        .collect();
+    Stacked::Cells(Cells {
+        floors: vec![0; shapes.len()],
+        shapes,
+        bbox,
+        joins: BTreeMap::new(),
+        boxes,
+    })
+}
+
+#[test]
+fn rows_of_cells_that_abut_where_they_face_stand_edge_to_edge_across_a_pinned_gap() {
+    // sky130A: a row of cells with m3 at its top, and one above with m3 at
+    // its bottom, facing it, 400 nm apart by the seam's table where they
+    // don't abut.
+    let sky = tech("sky130A");
+    let least = LeastRows::default();
+    let cell = r(0, 0, 2000, 1000);
+    let lower = |boxes: &[(Rect, bool, bool)]| {
+        abutting(vec![Shape::new("m3", r(0, 700, 300, 1000), "n")], boxes)
+    };
+    let upper = |boxes: &[(Rect, bool, bool)]| {
+        abutting(vec![Shape::new("m3", r(0, 0, 300, 300), "n")], boxes)
+    };
+    let place = |built: &[Stacked], pinned: &[bool]| {
+        abutted_rows(&sky, least, built, &vec![0; built.len() - 1], pinned).expect("placed")
+    };
+    let both = [lower(&[(cell, true, false)]), upper(&[(cell, false, true)])];
+    // Pinned at 0, they abut, edge to edge.
+    assert_eq!(place(&both, &[true]), (vec![0, 1000], vec![true]));
+    // Across a gap that a lowering may widen, the rules: the promise holds
+    // edge to edge alone.
+    assert_eq!(place(&both, &[false]), (vec![0, 1400], vec![false]));
+    assert_eq!(native_offsets(&sky, least, &both, &[0]), Ok(vec![0, 1400]));
+    // Where one of the two doesn't abut there, the rules.
+    let one = [
+        lower(&[(cell, false, false)]),
+        upper(&[(cell, false, true)]),
+    ];
+    assert_eq!(place(&one, &[true]).0, [0, 1400]);
+    // A cell of the lower row far across, past every rule's space, doesn't
+    // face the upper row, whatever it states; one within reach whose top
+    // stands below its row's, short of the upper, keeps the rules.
+    let far = [
+        lower(&[(cell, true, false), (r(9000, 0, 11000, 1000), false, false)]),
+        upper(&[(cell, false, true)]),
+    ];
+    assert_eq!(place(&far, &[true]).0, [0, 1000]);
+    let short = [
+        lower(&[(cell, true, false), (r(2100, 0, 3000, 600), true, false)]),
+        upper(&[(r(0, 0, 3000, 1000), false, true)]),
+    ];
+    assert_eq!(place(&short, &[true]).0, [0, 1400]);
+    // A row below the lower one, its m3 at its top, keeps its rules from
+    // the upper, which stands 100 nm above it edge to edge with the thin
+    // row between: the rules then, for both.
+    let thin = r(0, 0, 2000, 100);
+    let three = [
+        lower(&[(cell, false, false)]),
+        abutting(Vec::new(), &[(thin, true, false)]),
+        upper(&[(cell, false, true)]),
+    ];
+    let (offsets, abutted) = place(&three, &[false, true]);
+    assert_eq!(abutted, [false, false]);
+    assert!(offsets[2] - 1000 >= 400, "{offsets:?}");
+    // What the lowering keeps of each gap: an abutting one as placed.
+    let (offsets, abutted) = place(&both, &[true]);
+    assert_eq!(
+        least_apart(&sky, least, &both, &offsets, &abutted),
+        Ok(vec![1000])
+    );
+    assert_eq!(
+        least_apart(&sky, least, &both, &offsets, &[false]),
+        Ok(vec![1400])
+    );
+}
+
+#[test]
+fn a_cell_within_the_cuts_reach_that_doesnt_abut_keeps_rows_of_cells_apart() {
+    // gf180mcuD: a lower row of a cell that abuts at its top, flush under
+    // the upper row's cell, which abuts at its bottom, and of a cell that
+    // doesn't abut, 370 nm across from the upper cell: past the seam's
+    // table's 360 for via2, but within the 405 that via2 cuts keep across a
+    // seam between rows, as its cut stands 390 nm across from the upper
+    // cell's. So the rows don't abut, and the cuts stand 405 nm apart up.
+    // The upper cell's cut stands 50 nm within its edge, so that the seam's
+    // own check finds nothing of it to fault: the cuts' reach alone parts
+    // the rows.
+    let gf = tech("gf180mcuD");
+    let least = LeastRows::default();
+    let via2 = gf.cut("via2").expect("via2").clone();
+    assert_eq!((via2.array_space_nm, via2.array_reach_nm), (360, 400));
+    assert_eq!(
+        seams::reach(
+            &gf,
+            least,
+            &[Shape::new("via2", r(0, 0, 260, 260), "n")],
+            &[Shape::new("via2", r(0, 0, 260, 260), "n")]
+        ),
+        Ok(360)
+    );
+    let lower = abutting(
+        vec![Shape::new("via2", r(2390, 740, 2650, 1000), "n")],
+        &[
+            (r(0, 0, 2000, 1000), true, false),
+            (r(2370, 0, 4000, 1000), false, false),
+        ],
+    );
+    let upper = abutting(
+        vec![Shape::new("via2", r(1740, 50, 2000, 310), "n")],
+        &[(r(0, 0, 2000, 1000), false, true)],
+    );
+    let (offsets, abutted) =
+        abutted_rows(&gf, least, &[lower, upper], &[0], &[true]).expect("placed");
+    assert_eq!(abutted, [false]);
+    assert_eq!(offsets, [0, 1000 + 405 - 50]);
+}
+
+#[test]
+fn each_facing_pair_of_cells_holds_its_own_seam() {
+    // sky130A: a lower row of two cells, each abutting at its top, under one
+    // upper cell abutting at its bottom, whose m1 rail of n spans both. The
+    // first lower cell's rail meets it; the second has none at its top, and
+    // its m1 of m stands 400 nm within its edge, under the upper rail, past
+    // m1's 280 across a seam, which nothing else asks more of. One pair's
+    // match doesn't excuse the other's: the upper rail meets nothing of the
+    // second cell where it faces it. The rules.
+    let sky = tech("sky130A");
+    let least = LeastRows::default();
+    let lower = |second: Vec<Shape>| {
+        let mut shapes = vec![Shape::new("m1", r(0, 700, 2000, 1000), "n")];
+        shapes.extend(second);
+        abutting(
+            shapes,
+            &[
+                (r(0, 0, 2000, 1000), true, false),
+                (r(2000, 0, 4000, 1000), true, false),
+            ],
+        )
+    };
+    let upper = abutting(
+        vec![Shape::new("m1", r(0, 0, 4000, 300), "n")],
+        &[(r(0, 0, 4000, 1000), false, true)],
+    );
+    let place = |lower: Stacked| {
+        abutted_rows(&sky, least, &[lower, upper.clone()], &[0], &[true]).expect("placed")
+    };
+    let inset = vec![Shape::new("m1", r(2500, 300, 3500, 600), "m")];
+    assert_eq!(
+        seams::space(&sky, least, "m1", "m1", &["m1"].into()),
+        Ok(280)
+    );
+    assert_eq!(place(lower(inset)).1, [false]);
+    // Where the second cell's rail meets the upper's too, each pair holds.
+    let rail = vec![Shape::new("m1", r(2000, 700, 4000, 1000), "n")];
+    assert_eq!(place(lower(rail)), (vec![0, 1000], vec![true]));
+}
+
+#[test]
+fn rows_of_cells_abut_only_where_no_array_forms_through_every_row_below() {
+    // gf180mcuD: rows of one cell each, 600 nm tall, abutting at its top and
+    // its bottom, of four via2 cuts in a row, 340 nm apart and 170 nm within
+    // the cell's top and bottom, so that rows edge to edge stand their cuts
+    // 340 nm apart up too, under the 360 that via2's arrays keep. Two rows,
+    // or three, make no array, and abut; a fourth makes a 4 by 4 array with
+    // the three below it, though with its neighbour alone it makes eight
+    // cuts: it keeps the rules, its cuts past the cuts' reach between rows,
+    // 405 nm, from the third's.
+    let gf = tech("gf180mcuD");
+    let least = LeastRows::default();
+    let via2 = gf.cut("via2").expect("via2").clone();
+    assert_eq!(
+        (via2.size_nm, via2.array_space_nm, via2.array_reach_nm),
+        (260, 360, 400)
+    );
+    let row = || {
+        abutting(
+            (0..4)
+                .map(|k| Shape::new("via2", r(100 + k * 600, 170, 360 + k * 600, 430), "n"))
+                .collect(),
+            &[(r(0, 0, 2400, 600), true, true)],
+        )
+    };
+    let place = |count: usize| {
+        let rows: Vec<Stacked> = (0..count).map(|_| row()).collect();
+        let pinned = vec![true; count - 1];
+        abutted_rows(&gf, least, &rows, &vec![0; count - 1], &pinned).expect("placed")
+    };
+    assert_eq!(place(3), (vec![0, 600, 1200], vec![true, true]));
+    let (offsets, abutted) = place(4);
+    assert_eq!(abutted, [true, true, false]);
+    assert_eq!(offsets[..3], [0, 600, 1200]);
+    assert_eq!(offsets[3] + 170 - (1200 + 430), 405);
+}
+
+#[test]
+fn rows_of_cells_abut_only_where_their_joined_metal_asks_no_more_than_their_cells_held_it_to() {
+    // gf180mcuD's m5, wide from 10 um both ways: rows of one cell each,
+    // 11 um across and 3.5 um tall, abutting at its top and its bottom, an
+    // m5 plate filling it. Two rows join their plates 7 um tall, narrow, and
+    // abut; a third would join the three 10.5 um tall, wide metal, which no
+    // cell of theirs held its metal to: it keeps the rules, the seam's
+    // 600 nm for m5.
+    let gf = tech("gf180mcuD");
+    let least = LeastRows::default();
+    let space = m5_at_a_seam(&gf);
+    let row = || {
+        abutting(
+            vec![Shape::new("m5", r(0, 0, 11000, 3500), "n")],
+            &[(r(0, 0, 11000, 3500), true, true)],
+        )
+    };
+    let place = |count: usize| {
+        let rows: Vec<Stacked> = (0..count).map(|_| row()).collect();
+        let pinned = vec![true; count - 1];
+        abutted_rows(&gf, least, &rows, &vec![0; count - 1], &pinned).expect("placed")
+    };
+    assert_eq!(place(2), (vec![0, 3500], vec![true]));
+    assert_eq!(place(3), (vec![0, 3500, 7000 + space], vec![true, false]));
+}
+
 /// The space that gf180mcuD's m5 keeps across a seam between two cells'
 /// shapes, whatever their widths: MT.2b's 0.600 um for wide metal
 /// (drc/gf180mcuD/sections/metal.drc), more than MT.2a's 0.460.
@@ -1440,7 +1710,7 @@ fn bounds_beyond_neighbours_hold_where_the_lowering_moves_the_rows() {
     assert_eq!(folded, [0, 440, 1040]);
     // The least of each gap is as placed: the pinned gap's is its own, and
     // every sum of them holds the bound.
-    let least = least_apart(&tech, least_rows, &built, &placed).expect("the least");
+    let least = least_apart(&tech, least_rows, &built, &placed, &[]).expect("the least");
     assert_eq!(least, [600, 440]);
     assert!(least[0] + least[1] - 440 >= space);
     // Placed again at the least, the narrowest that a lowering's pass may
@@ -1457,7 +1727,7 @@ fn bounds_beyond_neighbours_hold_where_the_lowering_moves_the_rows() {
     // for, whatever their places.
     assert!(!beyond_neighbours(&built[..2]));
     assert_eq!(
-        least_apart(&tech, least_rows, &built[..2], &[0, 700]),
+        least_apart(&tech, least_rows, &built[..2], &[0, 700], &[]),
         Ok(vec![440])
     );
 }
@@ -1553,4 +1823,52 @@ fn rows_of_cells_keep_every_cut_layer_clear_of_an_array_where_they_stand() {
     // 0.20 um); the via3 cuts, 30 nm further apart, keep it then too.
     assert_eq!((via2.array_reach_nm, via3.array_reach_nm), (400, 400));
     assert_eq!(found[1] - 3000, 405, "{found:?}");
+}
+
+#[test]
+fn a_piece_of_metal_is_wide_by_its_box_corner_to_corner_too() {
+    // sky130A's m3 is wide from 3.000 um, as Magic's deck holds it
+    // (magic_metal.drc), though its descriptor gives the least on the grid
+    // past "wider than 3 um", 3005 nm: a grid step under that is wide.
+    let sky = tech("sky130A");
+    let m3 = sky.layer("m3").expect("m3");
+    assert_eq!((m3.wide_width_nm, m3.wide_space_nm), (3005, 400));
+    assert_eq!(wide_from(&sky, "m3"), Ok(Some(3000)));
+    assert_eq!(wide_from(&sky, "li"), Ok(None));
+    assert_eq!(wide_from(&sky, "via3"), Ok(None));
+    let of = |shapes: &[(&str, Rect)]| {
+        let shapes: Vec<Shape> = shapes
+            .iter()
+            .map(|(layer, rect)| Shape::new(layer, *rect, "n"))
+            .collect();
+        wide_metal(&sky, &shapes).expect("pieces")
+    };
+    // A plate exactly 3 um square, its stub and a pad apart: the plate and
+    // its stub are wide metal, the pad isn't.
+    let plate = [
+        ("m3", r(0, 0, 3000, 3000)),
+        ("m3", r(3000, 1000, 4000, 1300)),
+        ("m3", r(5000, 0, 5300, 300)),
+    ];
+    assert_eq!(of(&plate), [400, 400, 0]);
+    // Two grid steps under: narrow.
+    assert_eq!(of(&[("m3", r(0, 0, 2990, 3000))]), [0]);
+    // An L of narrow wires whose box spans 3 um both ways is taken for wide
+    // metal, more than the decks ask; joined at a corner too.
+    let l = [("m3", r(0, 0, 300, 3000)), ("m3", r(300, 3000, 3000, 3300))];
+    assert_eq!(of(&l), [400, 400]);
+    // Apart, each piece is narrow; on m2, each is m2's.
+    let apart = [("m3", r(0, 0, 300, 3000)), ("m3", r(305, 3000, 3000, 3300))];
+    assert_eq!(of(&apart), [0, 0]);
+    let m2 = [("m2", r(0, 0, 3000, 3000))];
+    assert_eq!(of(&m2), [280]);
+    // Pieces: three joined through the middle one, one apart.
+    let rects = [
+        r(0, 0, 10, 10),
+        r(10, 5, 20, 15),
+        r(20, 15, 30, 30),
+        r(31, 0, 40, 10),
+    ];
+    let found = pieces(&rects);
+    assert!(found[0] == found[1] && found[1] == found[2] && found[3] != found[0]);
 }
