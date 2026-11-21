@@ -1,0 +1,30 @@
+gap = 1600 if pdk() == "gf180mcuD" else 1000
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(a, b, ground, c, d),
+                vss_col := column("vss", to = "bottom"),
+                out_col := column("outp"),
+                right_end(a, b, ground, c, d),
+            ],
+            rows = [
+                a := row("MA", sd = "down"),
+                t_out_a := track(wire("outp", [contacts(a, "outp"), out_col])),
+                t_vss_a := track(wire("vss", [contacts(a, "vss"), vss_col])),
+                b := row("MB", sd = "up"),
+                ground := rail("vss"),
+                c := row("MB", sd = "down"),
+                t_out_d := track(wire("outp", [contacts(d, "outp"), out_col])),
+                d := row("MA", sd = "up"),
+            ],
+            symmetry = [
+                mirror_y(),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(a, b, gap),
+    ],
+)

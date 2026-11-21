@@ -166,7 +166,20 @@ picture's:
 - pinned_images.stk: two pinned gaps that are images, stated 0 nm and 1 nm,
   which the rows place alike;
 - ends.stk: two free ends, each the other's image, which only their
-  correspondence holds (stick_blocks.md, "Contacts").
+  correspondence holds (stick_blocks.md, "Contacts"), each wire reaching
+  towards the other's as near as the layout draws two nets apart;
+- own_image_set.stk: a column paired with itself and a set's middle
+  contact, each its own image, on the rows' axis;
+- frames_mirrored.stk: two frames side by side, each with its own
+  mirror_x, each pairing its own frame's points about its own axis;
+- frames_mirror_y.stk: a mirror_y in the second of two frames, which holds
+  its own rows' gaps equal and not the first frame's.
+- image_gaps.stk: a mirror_y over rows whose channels need unlike room,
+  two tracks against one, its derived gaps held equal in the room and
+  drawn so; image_gaps_pinned.stk, the wider one pinned, its free image as
+  wide; image_gaps_pinned_short.stk, the narrower one pinned, which the
+  lowering refuses; image_gaps_apart.stk, both at least a width, the
+  narrower placed as wide as the wider.
 
 And 2f's statements, each stated on the layout as `draw` states a
 picture's, those that the rows draw by before the rows are placed, as
@@ -226,10 +239,11 @@ from ledare.layout.cell import Edge, Shape
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.fill import fill_exclusion
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, NativeRows
+from ledare.layout.layout import Layout, NativeRows, _gaps_alike
 from ledare.layout.routing.graph import Graph, Pin, Via
 from ledare.layout.routing.graph_messages import graph_of_message
-from ledare.layout.routing.lowered import DrawnGraph, apply_lowering, objects_of
+from ledare.layout.routing.lowered import DrawnGraph, apply_lowering, objects_of, room
+from ledare.layout.routing.lowering.metric import ConstraintError
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.statements import (
     Alike,
@@ -277,6 +291,7 @@ def _file(flag: str) -> str:
 # pair's, by fixture, which the test's block declares for it alone.
 _PAIRS: dict[str, tuple[tuple[str, str], ...]] = {
     "gates_facing_mirrored": (("MA", "MB"), ("MC", "MD")),
+    "frames_mirrored": (("MA", "MB"),),
 }
 
 
@@ -1191,6 +1206,231 @@ class LoweredTest(unittest.TestCase):
                 (mirror,) = graph.correspondences
                 self.assertIn(("t_in.inp.right", "t_in.inn.left"), mirror.pairs)
 
+    def test_a_column_that_is_its_own_image_lowers_on_the_axis(self) -> None:
+        # The tail's column, paired with itself, and the set's middle
+        # contact, its own image, stand on the rows' axis, x = 0, which
+        # nothing but the statement puts the column at.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, points = self.lowered("own_image_set", pdk, mirrored=True)
+                (mirror,) = graph.correspondences
+                for own in ("tail_col@t_tail", "t_tail.tail/pair.tail.sd.5.via"):
+                    self.assertIn((own, own), mirror.pairs)
+                    self.assertEqual(points[own][0], 0)
+                self.assertEqual(points["tail_col.bottom"][0], 0)
+
+    def test_free_ends_reach_towards_their_images(self) -> None:
+        # Each free end's wire reaches towards the other's, its image, as
+        # near it as the layout draws two nets' m2 apart, about the axis
+        # where the gates' vias are each other's images.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                _, layout, points = self.lowered("ends", pdk, mirrored=True)
+                shapes = dict(self.drawn.shapes)
+                left = shapes["t_in.inp/inp_col-right"].rect
+                right = shapes["t_in.inn/left-inn_col"].rect
+                tech = layout.tech
+                gap = right.x0 - left.x1
+                self.assertGreaterEqual(gap, tech.drawn_space("m2"))
+                self.assertLess(gap, tech.drawn_space("m2") + 2 * tech.grid)
+                self.assertEqual(
+                    left.x0 + right.x1,
+                    points["t_gates.inp/pair.inp.gate.1.via"][0]
+                    + points["t_gates.inn/pair.inn.gate.0.via"][0],
+                )
+
+    def test_each_frames_statement_lowers_about_its_own_frames_axis(self) -> None:
+        # Two frames side by side, each with its own mirror_x: each pairs
+        # its own frame's points alone, takes its centre from its own
+        # frame's rows, and stands its pairs mirrored about its frame's
+        # axis, where the frames are placed (`NativeFrame.offset`), not
+        # about x = 0.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, points = self.lowered("frames_mirrored", pdk, mirrored=True)
+                axes = {f.name: f.offset for f in self.rows.frames}
+                self.assertGreater(axes["loads"], axes["pair"])
+                rows = {
+                    "pair": ("pair.", "t_gates.", "inp_col", "inn_col"),
+                    "loads": ("loads.", "t_out.", "outp_col", "outn_col"),
+                }
+                for correspondence, frame in zip(
+                    graph.correspondences, ("pair", "loads"), strict=True
+                ):
+                    self.assertTrue(
+                        all(a.startswith(f"{frame}.") for a in correspondence.about),
+                        correspondence.about,
+                    )
+                    for a, b in correspondence.pairs:
+                        self.assertTrue(a.startswith(rows[frame]), a)
+                        self.assertTrue(b.startswith(rows[frame]), b)
+                        (xa, ya), (xb, yb) = points[a], points[b]
+                        self.assertEqual((xa + xb, ya), (2 * axes[frame], yb), (a, b))
+
+    def test_a_frames_mirror_y_holds_its_own_rows_gaps_alone(self) -> None:
+        # The second frame's mirror_y holds the gaps between its rows that
+        # are each other's images equal; the first frame's gap, which no
+        # statement of its own pairs, it leaves alone.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                self.lowered("frames_mirror_y", pdk)
+                self.assertEqual(
+                    [a.gaps for a in self.statements if isinstance(a, Alike)],
+                    [(("top", "upper"), ("lower", "bottom"))],
+                )
+
+    def centroids(self, native: NativeRows) -> set[float]:
+        """MA's and MB's centroids across y, nm, in the image gaps'
+        fixtures, whose rows a and d hold MA and b and c MB: each its
+        channels', poly over diffusion within its rows, weighted by
+        area."""
+        polys = [s.rect for s in native.shapes if s.layer == "poly"]
+        diffs = [s.rect for s in native.shapes if s.layer == "diff"]
+        moments: dict[str, list[float]] = {}
+        for placed in native.rows:
+            member = {"a": "MA", "d": "MA", "b": "MB", "c": "MB"}.get(
+                placed.declaration.name
+            )
+            if member is None:
+                continue
+            envelope = placed.envelope
+            for p in polys:
+                for d in diffs:
+                    x0, y0 = max(p.x0, d.x0), max(p.y0, d.y0)
+                    x1, y1 = min(p.x1, d.x1), min(p.y1, d.y1)
+                    if x0 >= x1 or y0 >= y1 or not envelope.y0 <= y0 < envelope.y1:
+                        continue
+                    area = (x1 - x0) * (y1 - y0)
+                    total = moments.setdefault(member, [0.0, 0.0])
+                    total[0] += area
+                    total[1] += area * (y0 + y1) / 2
+        self.assertEqual(set(moments), {"MA", "MB"})
+        # To the half nm, as channels on the grid stand.
+        return {round(2 * moment / area) / 2 for area, moment in moments.values()}
+
+    def gaps(self, native: NativeRows) -> list[int]:
+        """The gaps between `native`'s rows, top to bottom, between their
+        envelopes."""
+        rows = native.rows
+        return [u.envelope.y0 - v.envelope.y1 for u, v in zip(rows, rows[1:])]
+
+    def test_the_room_holds_image_gaps_equal_where_alone_it_is_one_sides(
+        self,
+    ) -> None:
+        # On the rows as their auto gaps place them, the least room for the
+        # orders is wider between a and b, which hold two tracks, than
+        # between their images, c and d, which hold one; with the gaps that
+        # mirror_y pairs held equal, as the expansion states them, the two
+        # are one width, as are b to ground and ground to c.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                layout, native = self.placed("image_gaps", pdk)
+                with tempfile.TemporaryDirectory() as work:
+                    ran = expand("image_gaps", pdk, layout, native, Path(work))
+                    self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+                    expanded = expansion_pb2.Expanded.FromString(
+                        (Path(work) / "expanded.binpb").read_bytes()
+                    )
+                graph = graph_of_message(expanded.graph)
+                alike = [statement_of_message(m) for m in expanded.statements]
+                least = {}
+                for held, snapshot in (
+                    (False, layout.snapshot()),
+                    (True, layout.snapshot().state(*alike)),
+                ):
+                    fit = room(snapshot, graph, native.pins, objects_of(native))
+                    assert fit is not None and fit.gaps is not None
+                    least[held] = [g.least for g in fit.gaps]
+                self.assertGreater(least[False][0], least[False][3])
+                self.assertEqual(least[True][0], least[True][3])
+                self.assertEqual(least[True][1], least[True][2])
+
+    def test_derived_image_gaps_lower_held_equal_and_are_recorded(self) -> None:
+        # The gaps that mirror_y pairs, a to b with c to d and b to ground
+        # with ground to c, stated equal (`Alike`); the rows placed again
+        # wider, as a to b's two tracks need, c to d as wide as it, its
+        # image; and the cell's record of the gaps held equal, each at its
+        # width as the rows stand.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                _, first = self.placed("image_gaps", pdk)
+                _, layout, _ = self.lowered("image_gaps", pdk)
+                self.assertEqual(
+                    sorted(a.gaps for a in self.statements if isinstance(a, Alike)),
+                    [(("a", "b"), ("c", "d")), (("b", "ground"), ("ground", "c"))],
+                )
+                gaps = self.gaps(self.rows)
+                self.assertEqual(gaps, gaps[::-1])
+                self.assertGreater(gaps[0], self.gaps(first)[0])
+                # MA's and MB's channels, as drawn, keep one centroid.
+                self.assertEqual(len(self.centroids(self.rows)), 1)
+                recorded = sorted(
+                    _gaps_alike(layout.native_rows, layout._stated),
+                    key=lambda s: s.gaps,
+                )
+                self.assertEqual(
+                    [tuple(w for _, _, w in s.gaps) for s in recorded],
+                    [(gaps[0], gaps[3]), (gaps[1], gaps[2])],
+                )
+
+    def test_a_free_image_gap_stands_as_wide_as_its_pinned_one(self) -> None:
+        # a to b pinned (`exact_gap`), c to d free: c to d as wide.
+        for pdk, pinned in (("gf180mcuD", 1600), ("sky130A", 1000)):
+            with self.subTest(pdk=pdk):
+                self.lowered("image_gaps_pinned", pdk)
+                gaps = self.gaps(self.rows)
+                self.assertEqual((gaps[0], gaps[3]), (pinned, pinned))
+                self.assertEqual(len(self.centroids(self.rows)), 1)
+
+    def test_a_free_image_gap_that_needs_more_than_its_pinned_one_is_refused(
+        self,
+    ) -> None:
+        # c to d pinned at 600 nm, where its one track fits; a to b's two
+        # need more, but the lowering holds it as wide as its pinned image,
+        # so nothing fits: the conflict says so, and how wide both would
+        # need to be.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                with self.assertRaisesRegex(
+                    ConstraintError,
+                    r"(?s)the gap a to b as wide as c to d, its image.*"
+                    r"c to d \d+ nm \(placed 600, pinned\)",
+                ):
+                    self.lowered("image_gaps_pinned_short", pdk)
+
+    def test_free_image_gaps_placed_apart_stand_as_wide_as_the_widest(self) -> None:
+        # a to b at least 2.5 um and c to d at least 0.7 um, each wide
+        # enough for its tracks: c to d stands as wide as a to b.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                self.lowered("image_gaps_apart", pdk)
+                gaps = self.gaps(self.rows)
+                self.assertEqual((gaps[0], gaps[3]), (2500, 2500))
+                self.assertEqual(len(self.centroids(self.rows)), 1)
+
+    def test_the_centroids_refusals_pair_points_of_their_rows(self) -> None:
+        # The expansion refuses each of these fixtures where the group asks
+        # for a common centroid (fixtures_golden.txt), though its mirror_y
+        # pairs points of its rows about a centre that they give: on the
+        # test's block, which declares no group, the expansion takes it and
+        # its correspondence pairs them. So the refusal is of the centroids,
+        # not of a statement that pairs nothing.
+        for fixture in ("centroids_off_middle", "centroids_unlike"):
+            for pdk in ("gf180mcuD", "sky130A"):
+                with self.subTest(fixture=fixture, pdk=pdk):
+                    layout, native = self.placed(fixture, pdk)
+                    with tempfile.TemporaryDirectory() as work:
+                        ran = expand(fixture, pdk, layout, native, Path(work))
+                        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+                        expanded = expansion_pb2.Expanded.FromString(
+                            (Path(work) / "expanded.binpb").read_bytes()
+                        )
+                    (mirror,) = graph_of_message(expanded.graph).correspondences
+                    self.assertEqual(mirror.transform, "mirror_y")
+                    self.assertTrue(
+                        [(a, b) for a, b in mirror.pairs if a != b], mirror.pairs
+                    )
+
     def test_the_joins_cuts_lower_at_their_vias(self) -> None:
         for pdk in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=pdk):
@@ -1947,6 +2187,15 @@ def main() -> None:
         "--passive_mirror",
         "--pinned_images",
         "--ends",
+        "--own_image_set",
+        "--frames_mirrored",
+        "--frames_mirror_y",
+        "--image_gaps",
+        "--centroids_off_middle",
+        "--centroids_unlike",
+        "--image_gaps_pinned",
+        "--image_gaps_pinned_short",
+        "--image_gaps_apart",
         "--cuts",
         "--cuts_shared",
         "--via_cuts",

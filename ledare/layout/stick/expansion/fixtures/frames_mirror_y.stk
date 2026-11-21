@@ -1,0 +1,35 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                tail_up := column("tail", to = "top"),
+                right_end(pair, ground),
+            ],
+            rows = [
+                pair := row("M1 M2", sd = "up"),
+                t_pair := track(wire("tail", [contacts(pair, "tail"), tail_up])),
+                ground := rail("vss"),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(top, upper, lower, bottom),
+                tail_col := column("tail"),
+                right_end(top, upper, lower, bottom),
+            ],
+            rows = [
+                top := rail("vss"),
+                t_upper := track(wire("tail", [contacts(upper, "tail"), tail_col])),
+                upper := row("M0", sd = "up"),
+                lower := row("M0", sd = "down"),
+                t_lower := track(wire("tail", [contacts(lower, "tail"), tail_col])),
+                bottom := rail("vss"),
+            ],
+            symmetry = [
+                mirror_y(),
+            ],
+        ),
+    ],
+    align = "bottom",
+)
