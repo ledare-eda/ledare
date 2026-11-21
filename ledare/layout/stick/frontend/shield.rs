@@ -273,7 +273,10 @@ fn sets(ix: &Index, of: Of, gate: bool) -> Vec<Node> {
 
 /// The columns and wires of `by` that join a rail of `by`, through what the
 /// diagram joins, columns, wires, straps and the contacts and gate straps
-/// that they take, or are its pins, or join such a pin.
+/// that they take, or are its pins, or join such a pin: a wire, column or
+/// rail that pins `by`, or the contacts of `by` of a row of cells that a
+/// `pass_through` passes as the cell's pin of `by`, its cells' own, a row
+/// of instances or a subcell's.
 fn grounded(ix: &Index, by: &str) -> BTreeSet<Id> {
     let v = ix.variant;
     let mut edges: BTreeMap<Node, BTreeSet<Node>> = BTreeMap::new();
@@ -348,6 +351,22 @@ fn grounded(ix: &Index, by: &str) -> BTreeSet<Id> {
             .collect();
         for pair in nodes.windows(2) {
             link(pair[0], pair[1]);
+        }
+    }
+    for statement in &v.statements {
+        if let StatementKind::PassThrough { rows, ports } = &statement.kind
+            && ports.iter().any(|port| port == by)
+        {
+            for &row in rows {
+                roots.extend(sets(
+                    ix,
+                    Of {
+                        band: row,
+                        half: None,
+                    },
+                    false,
+                ));
+            }
         }
     }
     let mut reached = roots.clone();

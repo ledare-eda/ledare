@@ -1,0 +1,29 @@
+"""
+    A clk column shielded by two vss columns that join the comparator's vss pins alone, which
+    `pass_through` passes as the block's vss pin: they are grounded through it.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(comparator),
+                sl := column("vss", layer = "m3"),
+                clk_col := column("clk", layer = "m3"),
+                sr := column("vss", layer = "m3"),
+                right_end(comparator),
+            ],
+            rows = [
+                comparator := cells("XC"),
+                t := track(
+                    wire("vss", sl, contacts(comparator, "vss"), sr),
+                    wire("clk", [contacts(comparator, "clk"), clk_col]),
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        pass_through(comparator),
+        shield("clk", by = "vss"),
+    ],
+)

@@ -153,6 +153,12 @@ cells_schematic_nets_refused.stk:15:33: `schematic()` gives no pair here: the sc
                 mirror_x(nets = schematic()),
                                 ^^^^^^^^^^^
 
+== cells_shield_pass_through.stk
+passes on: gf180mcuD, sky130A
+
+== cells_shield_subcell.stk
+passes on: gf180mcuD, sky130A
+
 == cells_statements.stk
 passes on: gf180mcuD, sky130A
 
@@ -188,6 +194,9 @@ cells_statements_refused.stk:42:9: `comparator` is passed through twice: name ea
 cells_statements_refused.stk:43:9: `arrays` is excluded from the fill twice: name each row of cells once, in one `exclude_fill` (in gf180mcuD, sky130A)
         exclude_fill(arrays, arrays, why = "the arrays keep the fill out"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_subcell_pass_through.stk
+passes on: gf180mcuD, sky130A
 
 == cells_widths.stk
 passes on: 
@@ -1061,6 +1070,33 @@ strap_ends.stk:22:17: this strap lists `top` between joins written before it and
 strap_ends.stk:23:17: this strap lists `top` alone, but lands on a rail's end on the one side where its other joins stand: list what it joins the rail to (in gf180mcuD, sky130A)
                 strap("vdd", top, layer = "m2"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells.stk
+passes on: gf180mcuD, sky130A
+
+== subcells_contacts_refused.stk
+passes on: 
+subcells_contacts_refused.stk:48:52: `loads` has no contact of "bias" (in gf180mcuD, sky130A)
+                t_load_bias := track(wire("bias", [contacts(loads, "bias"), bias_col])),
+                                                   ^^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_mirror_x.stk
+passes on: gf180mcuD, sky130A
+
+== subcells_refused.stk
+passes on: 
+subcells_refused.stk:10:34: "M9" in a row's pattern "M3 | M9" is no device of the schematic (in gf180mcuD, sky130A)
+                    row_m := row("M3 | M9", sd = "down"),
+                                 ^^^^^^^^^
+subcells_refused.stk:25:51: "other" isn't the subcell that this row of cells places, `load`, which it names alone (in gf180mcuD, sky130A)
+                loads := cells(load(), mirrored = ["other"], turned = ["load", "M0"]),
+                                                  ^^^^^^^^^
+subcells_refused.stk:25:71: "M0" isn't the subcell that this row of cells places, `load`, which it names alone (in gf180mcuD, sky130A)
+                loads := cells(load(), mirrored = ["other"], turned = ["load", "M0"]),
+                                                                      ^^^^^^^^^^^^^^
+
+== subcells_switches.stk
+passes on: gf180mcuD, sky130A
 
 == substrate_tie.stk
 passes on: gf180mcuD, sky130A

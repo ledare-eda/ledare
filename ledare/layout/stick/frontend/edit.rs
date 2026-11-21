@@ -30,8 +30,8 @@ use crate::evaluate::{evaluate, switches};
 use crate::print::print;
 use crate::read::{self, read, read_shape};
 use crate::report::VariantFacts;
-use crate::resolve::{build, resolve};
-use crate::variant::Id;
+use crate::resolve::{self, build, resolve};
+use crate::variant::{Id, Unpaired, Variant};
 
 /// One of two neighbouring tracks: the upper or the lower.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -226,11 +226,98 @@ impl fmt::Display for Edit {
     }
 }
 
-/// The edit made on `document`, with every check that the text alone
-/// shows; or each that it fails, at its place in the text that the document
-/// was read from. A move or a split never needs a variant's checks of its
-/// own; [`edit`] adds a merge's, and `resolve`'s of the result.
+/// The edit made on `document`, of a track of the block's own layout, with
+/// every check that the text alone shows; or each that it fails, at its
+/// place in the text that the document was read from. A move or a split
+/// never needs a variant's checks of its own; [`edit`] adds a merge's, and
+/// `resolve`'s of the result.
 pub fn apply(document: &Document, edit: &Edit) -> Result<Document, Vec<Diagnostic>> {
+    apply_in(document, None, edit)
+}
+
+/// The edit made on `document` as [`apply`] makes it, of a track of the
+/// subcell `subcell`, or of the block's own layout where it is `None`: the
+/// edit names the scope's tracks, and rewrites the references within it, as
+/// a name means one thing in one scope (stick_format.md, "Subcells").
+pub fn apply_in(
+    document: &Document,
+    subcell: Option<&str>,
+    edit: &Edit,
+) -> Result<Document, Vec<Diagnostic>> {
+    let view = scope(document, subcell)?;
+    let edited = apply_one(&view, edit)?;
+    Ok(with_scope(document, subcell, edited))
+}
+
+/// A document of one scope of `document`, which an edit reads and makes: the
+/// block's own, `document` itself, where `subcell` is `None`; else the
+/// subcell's layout, with its formulas and then the file's that it doesn't
+/// shadow, which its names may name.
+fn scope(document: &Document, subcell: Option<&str>) -> Result<Document, Vec<Diagnostic>> {
+    let Some(name) = subcell else {
+        return Ok(document.clone());
+    };
+    // The name as the reader reads a `def`'s, as an edit reads a track's.
+    let name = &read::name(name).unwrap_or_else(|| name.to_string());
+    let Some(found) = document.subcell(name) else {
+        let names: Vec<String> = document
+            .subcells
+            .iter()
+            .map(|s| format!("`{}`", s.name.value))
+            .collect();
+        return Err(vec![Diagnostic::new(
+            Span::default(),
+            if names.is_empty() {
+                format!("no subcell is named `{name}`: the diagram has none")
+            } else {
+                format!(
+                    "no subcell is named `{name}`: the diagram's are {}",
+                    names.join(", ")
+                )
+            },
+        )]);
+    };
+    let own: BTreeSet<&str> = found
+        .formulas
+        .iter()
+        .map(|b| b.name.value.as_str())
+        .collect();
+    let formulas = found
+        .formulas
+        .iter()
+        .chain(
+            document
+                .formulas
+                .iter()
+                .filter(|b| !own.contains(b.name.value.as_str())),
+        )
+        .cloned()
+        .collect();
+    Ok(Document {
+        schema: document.schema.clone(),
+        note: None,
+        formulas,
+        subcells: Vec::new(),
+        layout: found.layout.clone(),
+    })
+}
+
+/// `document` with the layout of its scope `subcell` that `edited`, a
+/// [`scope`] of it, holds.
+fn with_scope(document: &Document, subcell: Option<&str>, edited: Document) -> Document {
+    let Some(name) = subcell else {
+        return edited;
+    };
+    let name = &read::name(name).unwrap_or_else(|| name.to_string());
+    let mut document = document.clone();
+    if let Some(found) = document.subcells.iter_mut().find(|s| s.name.value == *name) {
+        found.layout = edited.layout;
+    }
+    document
+}
+
+/// The edit made on `document`, one scope's document.
+fn apply_one(document: &Document, edit: &Edit) -> Result<Document, Vec<Diagnostic>> {
     // Each label that the edit names as the reader reads it, as a label
     // that the text writes is read so.
     let read = |name: &String| read::name(name).unwrap_or_else(|| name.clone());
@@ -261,8 +348,18 @@ pub fn apply(document: &Document, edit: &Edit) -> Result<Document, Vec<Diagnosti
 /// `stick_edit` prints, as it knows no block. Or the diagnostics of why the
 /// text's shape doesn't read, or why the edit is refused.
 pub fn edit_text(text: &str, edit: &Edit) -> Result<String, Vec<Diagnostic>> {
+    edit_text_in(text, None, edit)
+}
+
+/// [`edit_text`] of a track of the subcell `subcell`, or of the block's own
+/// layout where it is `None`.
+pub fn edit_text_in(
+    text: &str,
+    subcell: Option<&str>,
+    edit: &Edit,
+) -> Result<String, Vec<Diagnostic>> {
     let document = read_shape(text)?;
-    apply(&document, edit).map(|edited| print(&edited))
+    apply_in(&document, subcell, edit).map(|edited| print(&edited))
 }
 
 /// Why [`edit`] refuses a sequence of edits: each diagnostic, at its place in
@@ -301,6 +398,19 @@ pub fn edit(
     edits: &[Edit],
     variants: &[VariantFacts],
 ) -> Result<(String, Document), Refusal> {
+    edit_in(text, document, None, edits, variants)
+}
+
+/// [`edit`] of tracks of the subcell `subcell`, or of the block's own
+/// layout where it is `None`: each edit is made in that scope, and the
+/// points that the result leaves without an image are the scope's.
+pub fn edit_in(
+    text: &str,
+    document: &Document,
+    subcell: Option<&str>,
+    edits: &[Edit],
+    variants: &[VariantFacts],
+) -> Result<(String, Document), Refusal> {
     // The variants that the document passes in, and the points that it
     // leaves without an image in each.
     let mut passed: Vec<(&VariantFacts, Vec<(Span, String)>)> = Vec::new();
@@ -310,8 +420,7 @@ pub fn edit(
         };
         let switches = switches(document, variant.parameters, variant.pdk.clone());
         if let Ok(resolved) = resolve(document, &switches, &values, variant.facts) {
-            let points = resolved
-                .unpaired
+            let points = unpaired_in(&resolved, subcell)
                 .iter()
                 .map(|p| (p.range, p.point.clone()))
                 .collect();
@@ -324,9 +433,12 @@ pub fn edit(
     // Of each range of the current text that makes a point, the range of the
     // given text that made it, so that a point is known by what makes it,
     // whatever track its words name.
-    let mut origin: BTreeMap<Span, Span> = ranges(document).into_iter().map(|r| (r, r)).collect();
+    let mut origin: BTreeMap<Span, Span> = ranges_in(document, subcell)
+        .into_iter()
+        .map(|r| (r, r))
+        .collect();
     for one in edits {
-        let next = match apply(&current, one) {
+        let next = match apply_in(&current, subcell, one) {
             Ok(next) => next,
             Err(diagnostics) => {
                 return Err(Refusal {
@@ -344,7 +456,7 @@ pub fn edit(
                 let mut found = Vec::new();
                 for (variant, _) in &passed {
                     found.extend(
-                        judge_merge(&current, variant, upper, lower, order)
+                        judge_merge(&current, subcell, variant, upper, lower, order)
                             .into_iter()
                             .map(|d| d.in_variant(&variant.name)),
                     );
@@ -376,7 +488,7 @@ pub fn edit(
                 });
             }
         };
-        origin = carried(&origin, &next, &reread);
+        origin = carried(&origin, subcell, &next, &reread);
         current = reread;
         current_text = printed;
     }
@@ -393,8 +505,7 @@ pub fn edit(
         match resolve(&current, &switches, &values, variant.facts) {
             Err(failed) => found.extend(failed.into_iter().map(|d| d.in_variant(&variant.name))),
             Ok(resolved) => {
-                let after: Vec<(Span, String)> = resolved
-                    .unpaired
+                let after: Vec<(Span, String)> = unpaired_in(&resolved, subcell)
                     .iter()
                     .map(|p| (p.range, p.point.clone()))
                     .collect();
@@ -462,6 +573,25 @@ fn newly_unpaired(
         }
     }
     new
+}
+
+/// The points that the scope `subcell` of `resolved`, or the block's own
+/// layout, leaves without an image.
+fn unpaired_in<'v>(resolved: &'v Variant, subcell: Option<&str>) -> &'v [Unpaired] {
+    match subcell.map(|name| read::name(name).unwrap_or_else(|| name.to_string())) {
+        None => &resolved.unpaired,
+        Some(name) => resolved
+            .subcells
+            .iter()
+            .find(|s| s.name == name)
+            .map_or(&[], |s| &s.variant.unpaired),
+    }
+}
+
+/// The ranges of `document`'s scope `subcell`, or of its own layout, that
+/// may make a point, as [`ranges`] lists a document's.
+fn ranges_in(document: &Document, subcell: Option<&str>) -> Vec<Span> {
+    scope(document, subcell).map_or_else(|_| Vec::new(), |view| ranges(&view))
 }
 
 /// The ranges of `document` that may make a point of the symmetry
@@ -564,10 +694,11 @@ fn ranges(document: &Document) -> Vec<Span> {
 /// makes no point, and a point without an origin counts as new.
 fn carried(
     origin: &BTreeMap<Span, Span>,
+    subcell: Option<&str>,
     edited: &Document,
     reread: &Document,
 ) -> BTreeMap<Span, Span> {
-    let (from, to) = (ranges(edited), ranges(reread));
+    let (from, to) = (ranges_in(edited, subcell), ranges_in(reread, subcell));
     if from.len() != to.len() {
         return BTreeMap::new();
     }
@@ -585,21 +716,42 @@ fn carried(
         .collect()
 }
 
-/// A merge's checks in a variant (see [`edit`]), on `document` built there.
+/// A merge's checks in a variant (see [`edit`]), on `document`'s scope
+/// `subcell`, or its own layout, built there.
 fn judge_merge(
-    document: &Document,
+    whole: &Document,
+    subcell: Option<&str>,
     variant: &VariantFacts,
     upper: &str,
     lower: &str,
     order: &[Which],
 ) -> Vec<Diagnostic> {
-    let Ok(values) = evaluate(document, variant.parameters, variant.pdk.clone()) else {
+    let Ok(values) = evaluate(whole, variant.parameters, variant.pdk.clone()) else {
         return Vec::new();
     };
-    let switches = switches(document, variant.parameters, variant.pdk.clone());
-    let Ok(built) = build(document, &switches, &values, variant.facts) else {
+    let switches = switches(whole, variant.parameters, variant.pdk.clone());
+    let index = subcell
+        .map(|name| read::name(name).unwrap_or_else(|| name.to_string()))
+        .and_then(|name| whole.subcells.iter().position(|s| s.name.value == name));
+    let (Ok(document), scoped) = (
+        scope(whole, subcell),
+        match index {
+            Some(index) => switches.subcell(index),
+            None => switches.block(),
+        },
+    ) else {
         return Vec::new();
     };
+    // The block's rows of cells that call subcells take their pins as their
+    // contacts, as `resolve` gives them.
+    let exports = match index {
+        Some(_) => BTreeMap::new(),
+        None => resolve::exports(whole, &switches, &values, variant.facts),
+    };
+    let Ok(built) = build(&document.layout, scoped, &values, variant.facts, &exports) else {
+        return Vec::new();
+    };
+    let document = &document;
     let (upper, lower) = (
         &read::name(upper).unwrap_or_else(|| upper.to_string()),
         &read::name(lower).unwrap_or_else(|| lower.to_string()),
@@ -720,14 +872,15 @@ fn label(labelled: &Option<Spanned<String>>) -> &str {
     labelled.as_ref().map_or("", |l| l.value.as_str())
 }
 
-/// Every name that `document` binds: its labels, of every kind and
-/// alternative, and its formulas' names. A new label, as a split's, is
-/// free where it is none of these.
+/// Every name that `document` binds in the block's own scope: its labels, of
+/// every kind and alternative, its formulas' names and its subcells'. A new
+/// label, as a split's, is free where it is none of these.
 pub fn bound_names(document: &Document) -> BTreeSet<String> {
     definitions(document)
         .into_iter()
         .map(|(name, ..)| name)
         .chain(document.formulas.iter().map(|b| b.name.value.clone()))
+        .chain(document.subcells.iter().map(|s| s.name.value.clone()))
         .collect()
 }
 
@@ -1475,7 +1628,8 @@ fn split(
         )),
         Some(label)
             if definitions(document).iter().any(|(l, ..)| l == label)
-                || document.formulas.iter().any(|b| b.name.value == *label) =>
+                || document.formulas.iter().any(|b| b.name.value == *label)
+                || document.subcells.iter().any(|s| s.name.value == *label) =>
         {
             let reads = if label == written {
                 String::new()

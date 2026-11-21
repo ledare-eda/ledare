@@ -6443,7 +6443,10 @@ that knows it. *Rejected:* a parser of the project's own (one more to keep,
 where Ruff's parses Python's expressions exactly, with exact ranges); Python
 code that builds the diagram (it would be a program, which a view or an editor
 can't write back; a procedural layout is the program that writes the IR); a
-syntax of its own (a language to learn, rows.md).
+syntax of its own (a language to learn, rows.md). Beyond expressions and `=`,
+its one statement is a subcell's `def`, whose names are read by Python's
+function scope ("A subcell is a top-level `def name():` of its block's diagram,
+...").
 
 **Each thing is defined in one place and labelled there: `n := word(...)` labels
 it, `=` binds formulas only, no position takes a thing as a value, and no
@@ -6846,7 +6849,75 @@ note is a `why`, which stays with its entry through the formatter, and a blank
 one is refused, as `Layout.state` refuses it. *Rejected:* a `Document` that
 holds any text that parses, with dangling names and wrong kinds for later checks
 (every function would handle broken trees, for an editor that need not make
-them); `#` comments (`print` couldn't keep them in place).
+them); `#` comments (`print` couldn't keep them in place). A diagram's and a
+subcell's notes are their docstrings ("A subcell is a top-level `def name():` of
+its block's diagram, ...").
+
+**A subcell is a top-level `def name():` of its block's diagram, of no
+arguments, whose body is its docstring, its formulas, then `return layout(...)`,
+called exactly once as a row of cells' pattern, `cells(name())`, and read by
+Python's function scope; the file's and a subcell's notes are their
+docstrings.** The user's decisions 05 and 18 to 23 of 2026-11-21
+([proposals/stick_hierarchy.md](../proposals/stick_hierarchy.md), "The user's
+decisions"), whose rules
+[stick_format.md, Subcells](../stick_format.md#subcells) states. One file keeps
+a block's layout one document, which an editor edits without BUILD files, which
+are Starlark rather than data and can't be edited in every case; and `def` is
+Python's own way to write a scope, which every reader knows.
+
+- **Scopes are Python's.** A subcell's formulas and labels are its own, and its
+  names, its `when`s' included, name its own formulas first, else the file's
+  top-level ones, wherever the file binds them; a top-level formula that it
+  names reads the top's names alone. So the reader resolves each name by its
+  binding (`read`; `Subcell.globals` lists the top-level formulas that a subcell
+  reads, transitively, in the file's order), and the evaluator by its scope
+  (`formulas::Evaluator::enter`), and each variant's switches are per scope
+  (`Switches::subcell`). A name may shadow one of the top's, as Python allows;
+  within one scope a formula and a label may not share a name, and a formula is
+  used below its binding, as at the top. A subcell's name shares the top's
+  namespace.
+- **The call is a subcell's one place:** a row of cells' whole pattern, its
+  `mirrored` and `turned` naming the subcell, which stands alone in its row.
+  Each subcell is called once, from the block's own `layout(...)`; one called
+  twice, or never, a call of no `def`, and a cycle are refused. A call inside a
+  `def` is refused, naming `ledare_block`'s `subcell_depth`, until nesting is
+  built.
+- **Until the parts,** each variant checks a subcell's layout in its own scope
+  against the block's circuit, as the block's own layout is checked, and a row
+  of cells that calls one places no instance: its contacts are the subcell's
+  pins by net, those that it makes and the ports that its `pass_through` passes,
+  in `resolve` and in the build that judges a merge alike. The parts, the nets
+  that cross a cut and the tree's checks are the next change's
+  (stick_hierarchy.md, step 10).
+- **Not drawn yet:** `stick_declarations`, a block's first Stick action, refuses
+  a diagram with a subcell at each `def`, until the build draws subcells (step
+  11). The refusal stands there, and not in the front end, so that
+  `stick_check`, the formatter, the track edits and the front end's own fixtures
+  read and check a diagram with subcells whole.
+- **The printer** prints the file's note, the formulas, the subcells, each with
+  two blank lines around it, then the layout; a note as `"""..."""` where that
+  reads back as itself, else by the prose rule of a `why` ("A long `why` is
+  printed as a wrapped `"""` block where that is lossless, ..."). **A track edit
+  names its scope** (`stick_edit --subcell=`) and rewrites references within it
+  alone.
+
+*Rejected:* separate files with `ledare_subcell` targets that the block lists
+(an editor of a block's layout would edit BUILD files; and Bazel needn't know
+the subcells before it reads the file, as `map_directory` expands their chains
+at execution time); separate files named by `subcell("x.stk")`, listed or
+globbed in the BUILD (a file to create and list per cut, each repeating the
+formulas that it uses); labelled sections with local labels,
+`comp := subcell(...)` (Python's `:=` binds in the enclosing scope, so local
+labels would read against Python), or with one namespace (every label in the
+file would collide); nested defs (Python lets an inner function read its
+parent's locals, which a subcell, solved alone, can't); a schematic of a
+subcell's own (moving a cut would change the netlist, the device names, the
+simulations and the spec); the file's order as the subcells' order (the calls
+say it, and defs come in any order, as Python's functions do); a local name that
+may not shadow a top-level one (Python allows it, and resolving by binding keeps
+each name one thing in its scope); `#` comments as notes (`print` couldn't keep
+them in place). A def in another file, `load("x.stk", "name")`, is a later
+extension.
 
 **A diagram's formulas are typed once, from its block's parameters' descriptors
 and PDKs, without any variant's values, and a test of `== None` narrows a
@@ -8024,9 +8095,11 @@ set, which the build writes).
 
 **A long `why` is printed as a wrapped `"""` block where that is lossless, by
 the prose rule of benches and specs, as the user decided on 2026-11-19, so that
-the formats agree.** A `why` is Stick's one free text, `Text`; every other
-string, a net, a pattern, a layer, a PDK, a mode or a table's key, stays a
-`"..."` string, and a triple-quoted one is refused there in words. The rule,
+the formats agree.** A `why` and a note, the file's or a subcell's docstring,
+are Stick's free text; every other string, a net, a pattern, a layer, a PDK, a
+mode or a table's key, stays a `"..."` string, and a triple-quoted one is
+refused there in words. A note that fits on its line is printed `"""..."""`
+there, as a docstring is written, where that reads back as itself. The rule,
 when a block is written and how it reads, with its reasons and rejected
 alternatives, is [specs.md](specs.md#the-format-of-benches-and-specs)'s "A long
 prose string is printed as a `"""` block, ...". Its code, how a block reads,

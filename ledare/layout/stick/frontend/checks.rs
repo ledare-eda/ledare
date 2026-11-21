@@ -1174,7 +1174,8 @@ impl<'a> Checker<'a> {
     /// pattern has a `|`, and a net that the devices there have such a
     /// terminal on (`gate`: gates, and the row's bulk where it has dummies).
     /// A row of cells' contacts are its instances' pins, on the nets of
-    /// their connections, whatever the port, and it has no gate straps.
+    /// their connections, whatever the port, or a subcell's row's its
+    /// subcell's pins, on their nets, and it has no gate straps.
     fn set(&mut self, of: Of, net: &str, gate: bool, range: Span) {
         let (pattern, dummies) = match &self.v.thing(of.band).def {
             Def::Row(row) => (&row.pattern, row.dummies),
@@ -1211,13 +1212,16 @@ impl<'a> Checker<'a> {
             (false, _) => &["a", "b"],
         };
         let cells = matches!(self.v.thing(of.band).def, Def::Cells(_));
-        let found = pattern.half(of.half).iter().any(|device| {
-            self.facts.devices.get(device.as_str()).is_some_and(|d| {
-                (cells && d.nets().contains(&net))
-                    || terminals.iter().any(|t| d.net(t) == Some(net))
-                    || (gate && dummies > 0 && d.net("b") == Some(net))
-            })
-        });
+        let exported = matches!(&self.v.thing(of.band).def,
+            Def::Cells(c) if c.exports.iter().any(|n| n == net));
+        let found = exported
+            || pattern.half(of.half).iter().any(|device| {
+                self.facts.devices.get(device.as_str()).is_some_and(|d| {
+                    (cells && d.nets().contains(&net))
+                        || terminals.iter().any(|t| d.net(t) == Some(net))
+                        || (gate && dummies > 0 && d.net("b") == Some(net))
+                })
+            });
         if !found {
             let whose = self.whose(of);
             let what = if gate { "gate strap" } else { "contact" };

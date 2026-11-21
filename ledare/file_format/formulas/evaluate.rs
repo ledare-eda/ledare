@@ -173,8 +173,22 @@ pub enum Mismatch {
 /// the formulas at the positions that the front end gives it, of the entries
 /// that exist in the variant. A formula that fails is a diagnostic at its
 /// place, which [`finish`](Evaluator::finish) gives.
+///
+/// A file may hold scopes of its own, as a stick diagram's subcells, each
+/// with formulas local to it: [`enter`](Evaluator::enter) gives the
+/// evaluator a scope's formulas, which its names then name before the
+/// file's, by Python's lexical rule. A formula of the file's top that it
+/// evaluates names the top's alone, whatever the scope that names it binds.
 pub struct Evaluator<'a> {
     bindings: &'a [Binding],
+    /// The formulas of the scope entered, if any, which a name in it names
+    /// before the file's.
+    locals: &'a [Binding],
+    /// The scope's formulas evaluated so far; `None` for one that failed.
+    local_bound: BTreeMap<String, Option<Bound>>,
+    /// Whether a formula of the file's top is being evaluated, whose names
+    /// name the top's formulas alone.
+    global: bool,
     schema: &'a Schema,
     parameters: &'a DynamicMessage,
     /// The variant's PDK; none for a format that reads no PDK.
@@ -244,6 +258,9 @@ impl<'a> Evaluator<'a> {
     ) -> Evaluator<'a> {
         Evaluator {
             bindings,
+            locals: &[],
+            local_bound: BTreeMap::new(),
+            global: false,
             schema,
             parameters,
             pdk,
@@ -289,23 +306,55 @@ impl<'a> Evaluator<'a> {
         }
     }
 
+    /// Enters a scope whose formulas are `locals`, as a stick diagram's
+    /// subcell's, leaving the one entered before: a name in a formula that
+    /// it evaluates next names a formula of `locals` where one is bound to
+    /// it, else the file's. The file's formulas keep their values; the
+    /// scope's are evaluated each once while it is entered, and the
+    /// [`Values`] that [`finish`](Evaluator::finish) gives hold the file's
+    /// alone, and every position's.
+    pub fn enter(&mut self, locals: &'a [Binding]) {
+        self.locals = locals;
+        self.local_bound.clear();
+    }
+
+    /// Leaves the scope entered, if any: names name the file's formulas
+    /// alone again.
+    pub fn leave(&mut self) {
+        self.enter(&[]);
+    }
+
     /// The value of the formula named `name`, evaluated once; `None` if it
-    /// failed, or no formula is bound to `name`.
+    /// failed, or no formula is bound to `name`. In a scope that
+    /// [`enter`](Evaluator::enter) entered, a formula of its own named
+    /// `name` comes first, but in a formula of the file's top.
     pub fn named(&mut self, name: &str) -> Option<Evaluated> {
-        if let Some(bound) = self.bound.get(name) {
+        let local = !self.global && self.locals.iter().any(|b| b.name.value == name);
+        let cached = if local {
+            self.local_bound.get(name)
+        } else {
+            self.bound.get(name)
+        };
+        if let Some(bound) = cached {
             let bound = bound.clone()?;
             for (written, value) in &bound.reads {
                 self.read(written.clone(), value);
             }
             return Some(bound.evaluated);
         }
-        let bindings = self.bindings;
+        let bindings = if local { self.locals } else { self.bindings };
         let binding = bindings.iter().find(|binding| binding.name.value == name)?;
         let outer = std::mem::take(&mut self.reads);
+        let was_global = std::mem::replace(&mut self.global, !local);
         let result = self.node(&binding.value);
+        self.global = was_global;
         let reads = std::mem::replace(&mut self.reads, outer);
         let bound = result.ok().map(|evaluated| Bound { evaluated, reads });
-        self.bound.insert(name.to_string(), bound);
+        if local {
+            self.local_bound.insert(name.to_string(), bound);
+        } else {
+            self.bound.insert(name.to_string(), bound);
+        }
         self.named(name)
     }
 

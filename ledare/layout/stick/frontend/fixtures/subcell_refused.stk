@@ -1,0 +1,71 @@
+"""A diagram whose subcells' defs break the rules of their form."""
+
+x = p().count
+"a string standing alone"
+
+
+@decorated
+def decorated_def():
+    return layout(frames = [])
+
+
+def arguments(a, b = 1, *rest):
+    return layout(frames = [])
+
+
+async def asynchronous():
+    return layout(frames = [])
+
+
+def annotated() -> int:
+    return layout(frames = [])
+
+
+def parent():
+    def nested():
+        return layout(frames = [])
+
+    return layout(frames = [])
+
+
+def statements():
+    y = x
+    y += 1
+    "a string after the note's place"
+    return layout(frames = [])
+
+
+def no_return():
+    y = x
+
+
+def returns_other():
+    return x
+
+
+def after_return():
+    return layout(frames = [])
+    y = 1
+
+
+def row():
+    return layout(frames = [])
+
+
+def x():
+    return layout(frames = [])
+
+
+def twice():
+    return layout(frames = [])
+
+
+def twice():
+    return layout(frames = [])
+
+
+layout(frames = [])
+
+
+def after_layout():
+    return layout(frames = [])

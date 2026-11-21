@@ -10,7 +10,9 @@
 //! formula's value, and checks what it reads against the schematic: nets,
 //! devices, patterns, and the counted references. The checks of
 //! [`crate::checks`] and [`crate::symmetry`] read the `Variant` that it
-//! builds.
+//! builds. A subcell's layout is built and checked so too, in its own
+//! scope, with its own switches, as a `Variant` of its own in
+//! [`Variant::subcells`].
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -27,9 +29,10 @@ use crate::facts::{DeviceKind, Facts};
 use crate::symmetry;
 use crate::variant::*;
 
-/// The document in the variant of `switches` and `values`, which
-/// [`crate::switches`] and [`crate::evaluate`] give for one variant, its
-/// parameters and its PDK, and whose schematic and PDK `facts` hold. Or
+/// The document in the variant of `switches` and `values`, the block's own
+/// layout and each subcell's, which [`crate::switches`] and
+/// [`crate::evaluate`] give for one variant, its parameters and its PDK, and
+/// whose schematic and PDK `facts` hold. Or
 /// every check that it fails there, each a diagnostic at its place.
 ///
 /// A diagnostic doesn't know the variant's name, which the caller gives it:
@@ -40,7 +43,78 @@ pub fn resolve(
     values: &Values,
     facts: &Facts,
 ) -> Result<Variant, Vec<Diagnostic>> {
-    let (mut variant, mut diagnostics) = built(document, switches, values, facts);
+    // Each subcell's layout in its own scope, its labels its own, checked
+    // against the block's circuit as the block's own layout is; then the
+    // block's, whose rows of cells that call them take their exports as
+    // their contacts.
+    let none = BTreeMap::new();
+    let mut subcells = Vec::new();
+    let mut exports: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut diagnostics = Vec::new();
+    for (index, subcell) in document.subcells.iter().enumerate() {
+        let (resolved, found) = checked(
+            &subcell.layout,
+            switches.subcell(index),
+            values,
+            facts,
+            &none,
+        );
+        diagnostics.extend(found);
+        exports.insert(subcell.name.value.clone(), resolved.exports());
+        subcells.push(Subcell {
+            name: subcell.name.value.clone(),
+            variant: resolved,
+        });
+    }
+    let (mut variant, found) = checked(&document.layout, switches.block(), values, facts, &exports);
+    diagnostics.extend(found);
+    variant.subcells = subcells;
+    if diagnostics.is_empty() {
+        return Ok(variant);
+    }
+    Err(sorted(diagnostics))
+}
+
+/// The nets of each of `document`'s subcells' pins in the variant of
+/// `switches` and `values`, by its name, as `resolve` gives them to the rows
+/// of cells that call them: each subcell's layout built in its own scope,
+/// whatever its checks say.
+pub(crate) fn exports(
+    document: &Document,
+    switches: &Switches,
+    values: &Values,
+    facts: &Facts,
+) -> BTreeMap<String, Vec<String>> {
+    document
+        .subcells
+        .iter()
+        .enumerate()
+        .map(|(index, subcell)| {
+            let none = BTreeMap::new();
+            let (variant, _) = built(
+                &subcell.layout,
+                switches.subcell(index),
+                values,
+                facts,
+                &none,
+            );
+            (subcell.name.value.clone(), variant.exports())
+        })
+        .collect()
+}
+
+/// The variant of `layout`, of one scope, built and checked, and what its
+/// building and its checks refuse: `exports` are the nets of each
+/// subcell's pins, by its name, which the rows of cells that call it take as
+/// their contacts.
+fn checked(
+    layout: &doc::Layout,
+    switches: &formulas::Switches,
+    values: &Values,
+    facts: &Facts,
+    exports: &BTreeMap<String, Vec<String>>,
+) -> (Variant, Vec<Diagnostic>) {
+    let (mut variant, mut diagnostics) = built(layout, switches, values, facts, exports);
     if diagnostics.is_empty() {
         diagnostics.extend(checks::check(&variant, facts));
         let checked = symmetry::check(&variant, facts);
@@ -58,10 +132,7 @@ pub fn resolve(
     if diagnostics.is_empty() {
         variant.bound = checks::bound(&variant, facts);
     }
-    if diagnostics.is_empty() {
-        return Ok(variant);
-    }
-    Err(sorted(diagnostics))
+    (variant, diagnostics)
 }
 
 /// The document's entries that exist in the variant of `switches` and
@@ -71,13 +142,18 @@ pub fn resolve(
 /// it refuses: what doesn't exist, or is counted otherwise than once. The
 /// track edits judge a merge on it (`edit`), on a document that an earlier
 /// edit of their sequence may have left asymmetric.
+///
+/// `exports` are the nets of each subcell's pins, by its name, as
+/// [`exports`] gives them, which a row of cells that calls it takes as its
+/// contacts.
 pub(crate) fn build(
-    document: &Document,
-    switches: &Switches,
+    layout: &doc::Layout,
+    switches: &formulas::Switches,
     values: &Values,
     facts: &Facts,
+    exports: &BTreeMap<String, Vec<String>>,
 ) -> Result<Variant, Vec<Diagnostic>> {
-    let (variant, diagnostics) = built(document, switches, values, facts);
+    let (variant, diagnostics) = built(layout, switches, values, facts, exports);
     if diagnostics.is_empty() {
         Ok(variant)
     } else {
@@ -87,13 +163,15 @@ pub(crate) fn build(
 
 /// The variant built, and what building it refuses.
 fn built(
-    document: &Document,
-    switches: &Switches,
+    layout: &doc::Layout,
+    switches: &formulas::Switches,
     values: &Values,
     facts: &Facts,
+    exports: &BTreeMap<String, Vec<String>>,
 ) -> (Variant, Vec<Diagnostic>) {
     let mut builder = Builder {
         switches,
+        exports,
         values,
         facts,
         slots: Vec::new(),
@@ -104,11 +182,12 @@ fn built(
         rings: Vec::new(),
         bodies: BTreeSet::new(),
         placed: BTreeMap::new(),
+        placing: None,
         frame_exists: true,
         diagnostics: Vec::new(),
     };
-    builder.collect(document);
-    let variant = builder.build(document);
+    builder.collect(layout);
+    let variant = builder.build(layout);
     (variant, std::mem::take(&mut builder.diagnostics))
 }
 
@@ -134,7 +213,9 @@ struct Slot {
 type Pending = (Option<String>, Span, Option<usize>, Option<Def>);
 
 struct Builder<'a> {
-    switches: &'a Switches,
+    switches: &'a formulas::Switches,
+    /// The nets of each subcell's pins, by its name.
+    exports: &'a BTreeMap<String, Vec<String>>,
     values: &'a Values,
     facts: &'a Facts,
     slots: Vec<Slot>,
@@ -158,6 +239,9 @@ struct Builder<'a> {
     /// The instances that the rows of cells built so far place, each with
     /// its row's pattern's place.
     placed: BTreeMap<String, Span>,
+    /// The subcell that the row of cells being built places, which its
+    /// `mirrored` and `turned` name as they would its instances.
+    placing: Option<String>,
     /// Whether the frame that the first pass is in exists: one that
     /// doesn't takes every entry of its lists with it.
     frame_exists: bool,
@@ -216,10 +300,9 @@ impl<'a> Builder<'a> {
         }
     }
 
-    fn collect(&mut self, document: &Document) {
+    fn collect(&mut self, layout: &doc::Layout) {
         // The rails' labels, which a strap's `via` may name.
-        let rails: BTreeSet<&str> = document
-            .layout
+        let rails: BTreeSet<&str> = layout
             .frames
             .iter()
             .flat_map(|frame| &frame.thing.rows)
@@ -233,7 +316,7 @@ impl<'a> Builder<'a> {
         // A frame's index is its place among the frames that exist, as
         // `Variant::frames` holds them.
         let mut index = 0;
-        for frame in &document.layout.frames {
+        for frame in &layout.frames {
             self.frame_exists = true;
             self.frame_exists = self.exists(&frame.thing.entry);
             self.slot(
@@ -308,7 +391,7 @@ impl<'a> Builder<'a> {
             }
         }
         self.frame_exists = true;
-        for strap in &document.layout.straps {
+        for strap in &layout.straps {
             self.collect_strap_vias(strap, None, &rails);
         }
         // At most one of a label's definitions exists, a join's too.
@@ -569,7 +652,15 @@ impl<'a> Builder<'a> {
 
     fn devices(&mut self, devices: Vec<String>, range: Span) -> Vec<String> {
         for device in &devices {
-            if !self.facts.devices.contains_key(device) {
+            if let Some(subcell) = &self.placing {
+                if device != subcell {
+                    let message = format!(
+                        "{device:?} isn't the subcell that this row of cells places, \
+                         `{subcell}`, which it names alone"
+                    );
+                    self.fail(range, message);
+                }
+            } else if !self.facts.devices.contains_key(device) {
                 self.fail(range, format!("{device:?} is no device of the schematic"));
             }
         }
@@ -776,8 +867,12 @@ impl<'a> Builder<'a> {
     /// (`instances_mirrored`, `instances_turned`), a turn's angle at its
     /// place.
     fn cells(&mut self, r: &doc::Cells, id: Id, index: usize) -> Cells {
-        let pattern = self.pattern(&r.pattern, DeviceKind::Instance);
-        let range = r.pattern.node.range;
+        let formula = match &r.of {
+            doc::CellsOf::Pattern(formula) => formula,
+            doc::CellsOf::Subcell(name) => return self.subcell_row(r, name, id, index),
+        };
+        let pattern = self.pattern(formula, DeviceKind::Instance);
+        let range = formula.node.range;
         for name in pattern.devices() {
             if !matches!(
                 self.facts.devices.get(name.as_str()),
@@ -850,6 +945,8 @@ impl<'a> Builder<'a> {
         }
         Cells {
             pattern,
+            subcell: None,
+            exports: Vec::new(),
             above,
             below,
             mirrored,
@@ -857,8 +954,68 @@ impl<'a> Builder<'a> {
         }
     }
 
-    fn build(&mut self, document: &Document) -> Variant {
-        let layout = &document.layout;
+    /// A row of cells, `id`, in frame `index`, that places the subcell
+    /// `name` alone: its own tracks, and its `mirrored` and `turned`, which
+    /// name the subcell, each once.
+    fn subcell_row(
+        &mut self,
+        r: &doc::Cells,
+        name: &Spanned<String>,
+        id: Id,
+        index: usize,
+    ) -> Cells {
+        let above = r
+            .above
+            .iter()
+            .filter_map(|t| self.track(t, index, Some((id, Side::Up))))
+            .collect();
+        let below = r
+            .below
+            .iter()
+            .filter_map(|t| self.track(t, index, Some((id, Side::Down))))
+            .collect();
+        self.placing = Some(name.value.clone());
+        let mut mirrored: Vec<String> = Vec::new();
+        if let Some(formula) = &r.mirrored {
+            let range = formula.node.range;
+            let written = self.value(formula).flatten().unwrap_or_default();
+            for name in self.devices(written, range) {
+                // Only a computed list gets here with a name twice:
+                // reading refuses a literal one's at the repeat.
+                if mirrored.contains(&name) {
+                    self.fail(
+                        range,
+                        format!(
+                            "`cells`' `mirrored` names {name:?} twice: it mirrors each name once"
+                        ),
+                    );
+                    continue;
+                }
+                mirrored.push(name);
+            }
+        }
+        let turned: Turned = self
+            .turns(&r.turned, "cells")
+            .into_iter()
+            .map(|(name, angle, _)| (name, angle))
+            .collect();
+        self.placing = None;
+        Cells {
+            pattern: Pattern {
+                text: String::new(),
+                left: Vec::new(),
+                right: None,
+            },
+            subcell: Some(name.value.clone()),
+            exports: self.exports.get(&name.value).cloned().unwrap_or_default(),
+            above,
+            below,
+            mirrored,
+            turned,
+        }
+    }
+
+    fn build(&mut self, layout: &doc::Layout) -> Variant {
         let mut frames = Vec::new();
         for frame in &layout.frames {
             if !self.exists(&frame.thing.entry) {
@@ -905,6 +1062,7 @@ impl<'a> Builder<'a> {
             statements,
             unpaired: Vec::new(),
             bound: Vec::new(),
+            subcells: Vec::new(),
         }
     }
 
@@ -1095,8 +1253,8 @@ impl<'a> Builder<'a> {
 
     /// The nets of frame `index`, whose things the second pass has built,
     /// and of its `straps`: those of its rows' devices' terminals, a row of
-    /// cells' instances' connections among them, and of its rails, tracks'
-    /// wires and columns.
+    /// cells' instances' connections among them, a subcell's row's exports,
+    /// and of its rails, tracks' wires and columns.
     fn frame_nets(&self, index: usize, straps: &[Strap]) -> BTreeSet<String> {
         let mut nets: BTreeSet<String> = straps.iter().map(|s| s.net.clone()).collect();
         let devices = |pattern: &Pattern| -> Vec<String> {
@@ -1113,8 +1271,13 @@ impl<'a> Builder<'a> {
             match def {
                 Some(Def::Row(Row { pattern, .. }))
                 | Some(Def::Resistors(Resistors { pattern, .. }))
-                | Some(Def::Capacitors(Capacitors { pattern, .. }))
-                | Some(Def::Cells(Cells { pattern, .. })) => nets.extend(devices(pattern)),
+                | Some(Def::Capacitors(Capacitors { pattern, .. })) => {
+                    nets.extend(devices(pattern))
+                }
+                Some(Def::Cells(cells)) => {
+                    nets.extend(devices(&cells.pattern));
+                    nets.extend(cells.exports.iter().cloned());
+                }
                 Some(Def::Rail(Rail { net, .. }))
                 | Some(Def::Wire(Wire { net, .. }))
                 | Some(Def::Column(Column { net, .. })) => {
@@ -1818,6 +1981,7 @@ impl<'a> Builder<'a> {
         let mut joined: BTreeSet<&str> = BTreeSet::new();
         for &row in rows {
             if let Some(Def::Cells(cells)) = &self.things[row.index()].3 {
+                joined.extend(cells.exports.iter().map(String::as_str));
                 for name in cells.pattern.devices() {
                     if let Some(device) = self.facts.devices.get(name.as_str()) {
                         joined.extend(device.nets());

@@ -32,10 +32,10 @@ a = b = p().count
 assignment_forms.stk:2:1: `=` binds one name to a formula: `name = formula`
 c, d = 1, 2
 ^^^^^^^^^^^
-assignment_forms.stk:3:1: a stick diagram is named formulas, `name = formula`, then `layout(...)`, and nothing else: it has no other Python statement
+assignment_forms.stk:3:1: a stick diagram is its note, named formulas, `name = formula`, and subcells, `def name():`, then `layout(...)`, and nothing else: it has no other Python statement
 e: int = 1
 ^^^^^^^^^^
-assignment_forms.stk:4:1: a stick diagram is named formulas, `name = formula`, then `layout(...)`, and nothing else: it has no other Python statement
+assignment_forms.stk:4:1: a stick diagram is its note, named formulas, `name = formula`, and subcells, `def name():`, then `layout(...)`, and nothing else: it has no other Python statement
 f += 1
 ^^^^^^
 
@@ -104,7 +104,7 @@ cells_statements_refused.stk:24:22: `exclude_fill`'s `rows` is a reference, a na
                      ^^^^^^^^^^^^^^^^^^^^^^^
 
 == comment.stk
-comment.stk:1:18: a comment: a stick diagram has none, as the formatter couldn't keep it in place; a note is a `why`, which stays with its entry
+comment.stk:1:18: a comment: a stick diagram has none, as the formatter couldn't keep it in place; a note is a `why`, which stays with its entry, or a docstring, the file's or a subcell's
 x = p().doubled  # a note
                  ^^^^^^^^
 
@@ -475,6 +475,17 @@ layout(
     ],
 )
 
+== note_blank.stk
+note_blank.stk:1:1: a blank note: a docstring says what its diagram, or its subcell, is
+"""   """
+^^^^^^^^^
+note_blank.stk:5:5: a blank note: a docstring says what its diagram, or its subcell, is
+    ""
+    ^^
+
+== note_exact.stk
+reads, and prints back to itself
+
 == parameters_that_do_not_read.stk
 parameters_that_do_not_read.stk:1:9: `p()`, a `ledare.stick_test.StickTestParameters`, has no field `missing`
 a = p().missing
@@ -739,10 +750,10 @@ reference_to_nothing.stk:16:15: `missing` is bound nowhere: no label names a Ban
               ^^^^^^^
 
 == statements_outside_the_format.stk
-statements_outside_the_format.stk:1:1: a stick diagram is named formulas, `name = formula`, then `layout(...)`, and nothing else: it has no other Python statement
+statements_outside_the_format.stk:1:1: a stick diagram is its note, named formulas, `name = formula`, and subcells, `def name():`, then `layout(...)`, and nothing else: it has no other Python statement
 import os
 ^^^^^^^^^
-statements_outside_the_format.stk:2:1: a stick diagram is named formulas, `name = formula`, then `layout(...)`, and nothing else: it has no other Python statement
+statements_outside_the_format.stk:2:1: a stick diagram is its note, named formulas, `name = formula`, and subcells, `def name():`, then `layout(...)`, and nothing else: it has no other Python statement
 if True:
 ^^^^^^^^
 
@@ -756,6 +767,211 @@ string_escapes.stk:15:29: an escape of a lone surrogate, `\ud800` to `\udfff`, w
 string_escapes.stk:16:29: an escape of a lone surrogate, `\ud800` to `\udfff`, which a string can't hold
         require(True, why = "\U0000dc00"),
                             ^^^^^^^^^^^^
+
+== subcell_calls.stk
+subcell_calls.stk:1:1: the formula `n` is used nowhere
+n = p().count
+^
+subcell_calls.stk:2:1: the formula `named` is used nowhere
+named = once
+^^^^^
+subcell_calls.stk:2:9: `once` is a subcell: a formula names formulas, and a row of cells calls a subcell, `cells(once())`
+named = once
+        ^^^^
+subcell_calls.stk:3:10: `once()` in a formula: a subcell is called as a row of cells' pattern alone, `cells(once())`
+called = once()
+         ^^^^^^
+subcell_calls.stk:11:36: `second()` is called from the subcell `once`: a subcell places no subcell, as nesting needs `ledare_block`'s `subcell_depth` above 1, which isn't built yet; call `second()` from the block's own `layout(...)`
+                rows = [c := cells(second())],
+                                   ^^^^^^^^
+subcell_calls.stk:11:36: a cycle of calls, `once` → `second` → `once`: a subcell can't place itself
+                rows = [c := cells(second())],
+                                   ^^^^^^^^
+subcell_calls.stk:22:36: `once()` is called from the subcell `second`: a subcell places no subcell, as nesting needs `ledare_block`'s `subcell_depth` above 1, which isn't built yet; call `once()` from the block's own `layout(...)`
+                rows = [c := cells(once())],
+                                   ^^^^^^
+subcell_calls.stk:22:36: a cycle of calls, `second` → `once` → `second`: a subcell can't place itself
+                rows = [c := cells(once())],
+                                   ^^^^^^
+subcell_calls.stk:28:5: the subcell `never` is called from nowhere: a row of cells places it, `cells(never())`
+def never():
+    ^^^^^
+subcell_calls.stk:40:28: `once()` is called a second time: a subcell is placed exactly once, by one row of cells
+                a := cells(once()),
+                           ^^^^^^
+subcell_calls.stk:41:28: `once()` is called a second time: a subcell is placed exactly once, by one row of cells
+                b := cells(once()),
+                           ^^^^^^
+subcell_calls.stk:42:28: `nothing()` calls no subcell of the file: a row of cells calls a subcell, `def nothing():` at the file's top
+                c := cells(nothing()),
+                           ^^^^^^^^^
+subcell_calls.stk:43:28: `n()` calls a formula: a row of cells calls a subcell, `def n():` at the file's top, and a formula is no subcell
+                d := cells(n()),
+                           ^^^
+subcell_calls.stk:44:32: `once(...)` takes arguments: a subcell takes none, `cells(once())`; it reads the file's top-level formulas and its own
+                e := cells(once(1), when = once),
+                               ^^^
+subcell_calls.stk:44:44: `once` is a subcell: a formula names formulas, and a row of cells calls a subcell, `cells(once())`
+                e := cells(once(1), when = once),
+                                           ^^^^
+subcell_calls.stk:47:37: `once` is a subcell, and this position takes a reference to a Row | Resistors | Capacitors | Cells: name the row of cells that calls it by its label
+                strap("y", contacts(once, "y")),
+                                    ^^^^
+
+== subcell_refused.stk
+subcell_refused.stk:4:1: a string standing alone: a note is the file's docstring, its first statement, or a subcell's, its body's first
+"a string standing alone"
+^^^^^^^^^^^^^^^^^^^^^^^^^
+subcell_refused.stk:7:1: a decorator: a subcell is a `def` of no arguments, which nothing wraps
+@decorated
+^^^^^^^^^^
+subcell_refused.stk:12:14: `arguments` takes arguments: a subcell takes none, as its row of cells calls it, `cells(arguments())`; it reads the file's top-level formulas and its own
+def arguments(a, b = 1, *rest):
+             ^^^^^^^^^^^^^^^^^
+subcell_refused.stk:16:1: `async def`: a subcell is a `def` of no arguments
+async def asynchronous():
+^^^^^^^^^^^^^^^^^^^^^^^^^
+subcell_refused.stk:20:20: an annotation: a subcell's `def` writes none, as it returns `layout(...)`
+def annotated() -> int:
+                   ^^^
+subcell_refused.stk:24:5: the subcell `parent` is called from nowhere: a row of cells places it, `cells(parent())`
+def parent():
+    ^^^^^^
+subcell_refused.stk:25:9: a `def` inside a `def`: define it at the top level and call it from `parent`
+    def nested():
+        ^^^^^^
+subcell_refused.stk:31:5: the subcell `statements` is called from nowhere: a row of cells places it, `cells(statements())`
+def statements():
+    ^^^^^^^^^^
+subcell_refused.stk:32:5: the formula `y` is used nowhere
+    y = x
+    ^
+subcell_refused.stk:33:5: a subcell's body is its note, its formulas, `name = formula`, then `return layout(...)`, and nothing else
+    y += 1
+    ^^^^^^
+subcell_refused.stk:34:5: a string standing alone: a subcell's note is its docstring, its body's first statement
+    "a string after the note's place"
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcell_refused.stk:38:5: the subcell `no_return` ends in `return layout(...)`, which it lacks
+def no_return():
+    ^^^^^^^^^
+subcell_refused.stk:39:5: the formula `y` is used nowhere
+    y = x
+    ^
+subcell_refused.stk:42:5: the subcell `returns_other` is called from nowhere: a row of cells places it, `cells(returns_other())`
+def returns_other():
+    ^^^^^^^^^^^^^
+subcell_refused.stk:43:5: a subcell returns `layout(...)`, its layout
+    return x
+    ^^^^^^^^
+subcell_refused.stk:46:5: the subcell `after_return` is called from nowhere: a row of cells places it, `cells(after_return())`
+def after_return():
+    ^^^^^^^^^^^^
+subcell_refused.stk:48:5: a statement after `return layout(...)`, which ends a subcell's body
+    y = 1
+    ^^^^^
+subcell_refused.stk:51:5: `row` is a word of the format: a subcell takes a name of its own
+def row():
+    ^^^
+subcell_refused.stk:55:5: `x` is bound as a formula, and subcells share one namespace with the top-level formulas
+def x():
+    ^
+subcell_refused.stk:59:5: the subcell `twice` is called from nowhere: a row of cells places it, `cells(twice())`
+def twice():
+    ^^^^^
+subcell_refused.stk:63:5: the subcell `twice` is defined twice: a subcell is defined once
+def twice():
+    ^^^^^
+subcell_refused.stk:70:5: a `def` comes before `layout(...)`, which ends the file
+def after_layout():
+    ^^^^^^^^^^^^
+
+== subcell_scopes.stk
+subcell_scopes.stk:8:13: `late` is used above its binding: a formula names formulas bound above it, and `late` is its subcell's own
+    early = late
+            ^^^^
+subcell_scopes.stk:10:5: the formula `unused` is used nowhere
+    unused = 3
+    ^^^^^^
+subcell_scopes.stk:11:5: the formula `clash` is used nowhere
+    clash = 4
+    ^^^^^
+subcell_scopes.stk:22:21: `clash` is bound as a formula, and labels share one namespace with formulas
+                    clash := rail("vss", c),
+                    ^^^^^
+subcell_scopes.stk:26:41: `m_block` is bound nowhere: no label names a Row | Resistors | Capacitors | Cells
+                    strap("a", contacts(m_block, "a")),
+                                        ^^^^^^^
+subcell_scopes.stk:41:17: `stage` is a subcell's name, and the block's labels share one namespace with its subcells and formulas
+                stage := cells(stage(), when = early),
+                ^^^^^
+subcell_scopes.stk:41:48: `early` is bound nowhere
+                stage := cells(stage(), when = early),
+                                               ^^^^^
+subcell_scopes.stk:42:59: `late` is bound nowhere
+                m_block := row("M2", sd = "up", dummies = late),
+                                                          ^^^^
+
+== subcells.stk
+reads, and prints back to itself
+
+== subcells_formatting.stk
+reads, and prints:
+"""The diagram's note, written untidily, which the formatter wraps."""
+
+wide = p().count > 2
+
+
+def stage():
+    """A stage."""
+    count = p().count
+    spare = count * 2
+
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(m),
+                    right_end(m),
+                ],
+                rows = [
+                    m := row("M1", sd = "up", dummies = spare, when = wide),
+                ],
+            ),
+        ],
+    )
+
+
+def second():
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(m),
+                    right_end(m),
+                ],
+                rows = [
+                    m := row("M2", sd = "up"),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(s, t),
+                right_end(s, t),
+            ],
+            rows = [
+                s := cells(stage()),
+                t := cells(second()),
+            ],
+        ),
+    ],
+)
 
 == syntax_error.stk
 syntax_error.stk:15:29: Python syntax error: Expected an expression

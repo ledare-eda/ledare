@@ -286,6 +286,32 @@ fn formulas_read_type_and_evaluate_as_python_would() {
 }
 
 #[test]
+fn a_scope_names_its_own_formulas_first_and_the_files_formulas_their_own() {
+    let schema = schema();
+    // `n` at the file's top, and `twice`, which names it.
+    let (top, messages) = bindings("n = p().count\ntwice = n * 2\n", &schema);
+    assert_eq!(messages, Vec::<String>::new());
+    // A scope that binds a `n` of its own, and names `twice`.
+    let (locals, messages) = bindings("n = 100\nmore = twice + n\n", &schema);
+    assert_eq!(messages, Vec::<String>::new());
+    let pdk = Pdk::new("sky130A");
+    let parameters = parameters(&[0x08, 5]);
+    let mut evaluator = Evaluator::new(&top, &schema, &parameters, &pdk).unwrap();
+    let value = |evaluated: Option<Evaluated>| evaluated.map(|e| e.value);
+    evaluator.enter(&locals);
+    // `twice` is the top's, so its `n` is the top's: 5 * 2, then + 100.
+    assert_eq!(value(evaluator.named("more")), Some(Value::Int(110)));
+    assert_eq!(value(evaluator.named("n")), Some(Value::Int(100)));
+    evaluator.leave();
+    assert_eq!(value(evaluator.named("n")), Some(Value::Int(5)));
+    assert_eq!(value(evaluator.named("more")), None);
+    // The values hold the top's formulas alone.
+    let values = evaluator.finish().unwrap();
+    let names: Vec<&str> = values.formulas().map(|(name, _)| name).collect();
+    assert_eq!(names, ["n", "twice"]);
+}
+
+#[test]
 fn a_formula_that_fails_is_a_diagnostic_in_its_variant() {
     let schema = schema();
     let (bindings, messages) = bindings("x = p().count // (p().count - 2)\n", &schema);

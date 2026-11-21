@@ -1,0 +1,48 @@
+"""
+    A track-only `mirror_x`, which joins no set of the frame's rows, over a subcell's row whose pins
+    give `schematic()` its pair; the centre that they give is tests.rs's to check.
+"""
+
+
+def load():
+    """The load, which pins outn and outp."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(row_m),
+                    outn_col := column("outn", to = "top", pin = "top"),
+                    outp_col := column("outp", to = "top", pin = "top"),
+                    right_end(row_m),
+                ],
+                rows = [
+                    row_m := row("M3 | M4", sd = "down"),
+                    t := track(
+                        wire("outn", [contacts(row_m, "outn"), outn_col]),
+                        wire("outp", [contacts(row_m, "outp"), outp_col]),
+                    ),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(loads),
+                a := column("vss"),
+                b := column("vss"),
+                right_end(loads),
+            ],
+            rows = [
+                loads := cells(load()),
+                t := track(wire("vss", a, b)),
+            ],
+            symmetry = [
+                mirror_x(nets = schematic(), columns = {a: b}),
+            ],
+        ),
+    ],
+)

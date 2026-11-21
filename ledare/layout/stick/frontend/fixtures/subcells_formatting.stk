@@ -1,0 +1,13 @@
+'''
+    The diagram's note,   written untidily,
+    which the formatter wraps.
+'''
+def stage():
+    "A stage."
+    count = p().count
+    spare = count * 2
+    return layout(frames = [frame(columns = [left_end(m), right_end(m)], rows = [m := row("M1", sd = "up", dummies = spare, when = wide)])])
+wide = p().count > 2
+def second():
+    return layout(frames = [frame(columns = [left_end(m), right_end(m)], rows = [m := row("M2", sd = "up")])])
+layout(frames = [frame(columns = [left_end(s, t), right_end(s, t)], rows = [s := cells(stage()), t := cells(second())])])

@@ -1,0 +1,36 @@
+"A note  whose two spaces no block of prose reads back, so it stays a string."
+
+
+def stage():
+    """
+        A note that ends in a quote, which three quotes on its one line couldn't close: "so"
+    """
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(top),
+                    vss := column("vss"),
+                    right_end(top),
+                ],
+                rows = [
+                    top := rail("vss", vss),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(s),
+                right_end(s),
+            ],
+            rows = [
+                s := cells(stage()),
+            ],
+        ),
+    ],
+)

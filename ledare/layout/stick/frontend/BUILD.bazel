@@ -423,9 +423,24 @@ _EDIT_CASES = {
         "move t_b2 --above=t_a",
         "split t_out t_out_p --below --wires=2",
     ],
+    # A diagram with a subcell, whose tracks an edit names by its scope,
+    # `--subcell=load`, and whose references it rewrites within that scope
+    # alone: the block's own `t_outp` keeps its name and its statement.
+    "subcell": [
+        "--subcell=load merge t_drains t_outp --order=upper,lower",
+        "--subcell=load move t_gate --below=t_drains",
+        "move t_outp --above=t_drains",
+        "--subcell=nowhere move t_gate --below=t_drains",
+    ],
     # `t2`'s joins have no image before the merge, and `t1`'s have one; after
     # it, the same joins of `t2`'s have none, and `t1`'s keep theirs, which
     # the points' identity, not their words, shows.
+    # The mirror fixture's merges where a subcell's pins give `schematic()`
+    # its one pair: the merge's order is judged on the frame built with
+    # them, and refused.
+    "subcell_mirror": [
+        "merge t1 t2 --order=lower,upper; merge t3 t4 --order=upper,lower",
+    ],
     "unpaired_before": [
         "merge t1 t2 --order=upper,lower",
     ],
@@ -481,6 +496,7 @@ rust_test(
     args = [
         "--stick_edit=$(rlocationpath :stick_edit)",
         "--fixture=$(rlocationpath edit_fixtures/channel.stk)",
+        "--subcell_fixture=$(rlocationpath edit_fixtures/subcell.stk)",
         "--descriptors=$(rlocationpath :stick_test_descriptors)",
         "--pdk-descriptors=$(rlocationpath :pdk_descriptors)",
         "--parameters=$(rlocationpath edit_fixtures/parameters.binpb)",
@@ -494,6 +510,7 @@ rust_test(
         "check_fixtures/pdk.binpb",
         "edit_fixtures/channel.stk",
         "edit_fixtures/parameters.binpb",
+        "edit_fixtures/subcell.stk",
         ":pdk_descriptors",
         ":stick_edit",
         ":stick_test_descriptors",

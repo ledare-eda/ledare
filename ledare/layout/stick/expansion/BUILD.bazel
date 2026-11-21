@@ -353,6 +353,26 @@ rust_binary(
     ],
 )
 
+# stick_declarations on a diagram with a subcell, which it refuses at the
+# subcell's `def`: subcells aren't drawn yet (stick_declarations_test.rs).
+rust_test(
+    name = "stick_declarations_test",
+    size = "small",
+    srcs = ["stick_declarations_test.rs"],
+    args = [
+        "--stick_declarations=$(rlocationpath :stick_declarations)",
+        "--descriptors=$(rlocationpath :expansion_test_descriptors)",
+        "--parameters=$(rlocationpath fixtures/contacts.binpb)",
+    ] + _BLOCK_ARGS,
+    data = [
+        "fixtures/contacts.binpb",
+        ":expansion_test_descriptors",
+        ":stick_declarations",
+    ] + _BLOCK,
+    use_libtest_harness = False,
+    deps = ["@rules_rust//rust/runfiles"],
+)
+
 # Expands a diagram in one variant of its block on its placed rows, a
 # binary ledare.rows.Rows, and writes the graph with each name's
 # provenance and the statements that the caller states, a binary
