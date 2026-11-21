@@ -256,10 +256,11 @@ class Distance:
     """The items ``first`` and ``second`` held at most ``most`` nm apart
     across x, by their points: each point's x at most ``most`` past the
     other's, ``most`` rounded down to the grid, on which the points stand.
-    An item is a via or a junction, whose point it holds, or a vertical
+    An item is a via, a junction or a pin, whose point it holds, a pin's
+    where the graph's segments meet it, within its terminal, or a vertical
     segment, whose two ends' points share an x; a horizontal segment's
-    points span x, and a pin's and a boundary's points stand on their
-    terminal and at the cell's edge. It holds points, not shapes, so it
+    points span x, and a boundary's point stands at the cell's edge. It
+    holds points, not shapes, so it
     depends on no width and no room for a via's cuts, and it keeps nothing
     apart, so it is no order (decisions/routing.md, "Two items of the graph
     are held at most a distance apart across x by the IR's own relation,

@@ -7715,6 +7715,98 @@ mod distances {
         }
     }
 
+    /// two_columns with a via v of m1 to m2 at b's upper pin, b1, made
+    /// 540 nm tall to hold v's m1, so that a distance holds a pin, a0,
+    /// whose point the solve places within its window, against a via. Free,
+    /// a stands where it did, at 2070, and b, v with it, at -2710, as low
+    /// as v's m1 stands within b1's window.
+    fn pin_and_via() -> lowering::Request {
+        let mut m = two_columns();
+        for pin in m.pins.iter_mut().filter(|p| p.name == "b1") {
+            let r = pin
+                .shape
+                .get_or_insert_default()
+                .rect
+                .get_or_insert_default();
+            r.y1 += 400;
+        }
+        graph(&mut m)
+            .nodes
+            .push(request_testing::via("v", "m1", "m2", Some("b1"), None));
+        m
+    }
+
+    #[test]
+    fn a_distance_holds_a_pin_within_it_of_a_via_either_way_round() {
+        // A pin's point, where the graph's segments meet it, is a variable
+        // of the solve within its window, as a via's is: held at most 1500
+        // nm from a0, v's point stands at or right of 2070 - 1500 = 570,
+        // which b1's window allows, and the graph's order takes it as low
+        // as it can be, b's column with it; a0 where it stood. Named either
+        // way round, the same.
+        let m = pin_and_via();
+        let points = |d: &lowering::Drawn| ["a0", "a1", "b0", "b1", "v"].map(|n| x_of(d, n));
+        assert_eq!(points(&drawn(&m)), [2070, 2070, -2710, -2710, -2710]);
+        for (first, second) in [("a0", "v"), ("v", "a0")] {
+            let d = drawn(&with(&m, vec![distance(first, second, 1500)]));
+            assert_eq!(
+                points(&d),
+                [2070, 2070, 570, 570, 570],
+                "{first} and {second}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_distance_of_a_pin_the_free_drawing_meets_draws_the_same_cell() {
+        // pin_and_via's a0 and v, 4780 nm apart free, held at most that far
+        // apart, or further, either way round: every point and shape where
+        // it stands free.
+        let m = pin_and_via();
+        let free = drawn(&m);
+        assert_eq!(x_of(&free, "a0") - x_of(&free, "v"), 4780);
+        for most in [4780, 4783, 6000, 1_000_000] {
+            for (first, second) in [("a0", "v"), ("v", "a0")] {
+                let d = drawn(&with(&m, vec![distance(first, second, most)]));
+                assert_eq!(d.points, free.points, "{most}: {first} and {second}");
+                assert_eq!(d.shapes, free.shapes, "{most}: {first} and {second}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_distance_of_a_pin_that_cant_hold_is_the_solves_conflict_naming_it() {
+        // Held at most 1000 nm from a0, v's point would stand at or right of
+        // 1070, past where b1's window holds v's m1: the solve's conflict,
+        // the distance's row among its rows, of the pin's point, a0.x, and
+        // the via's, v.x, naming both items in the distance's order, its
+        // source the distance by its name.
+        for (first, second) in [("a0", "v"), ("v", "a0")] {
+            let m = with(&pin_and_via(), vec![distance(first, second, 1000)]);
+            let found = conflict(first_of(&m));
+            let named: Vec<_> = found.rows.iter().filter(|r| r.source == "d").collect();
+            assert_eq!(named.len(), 1, "{found:?}");
+            // v.x - a0.x >= -1000, in the conflict's 5 nm grid steps.
+            assert_eq!(
+                (
+                    named[0].reason.as_str(),
+                    named[0].names.clone(),
+                    named[0].lower,
+                    found.grid
+                ),
+                (
+                    "distance d: v at most 1000 nm left of a0, by their points",
+                    vec![first.to_string(), second.to_string()],
+                    -200,
+                    5
+                )
+            );
+            let mut terms = named[0].terms.clone();
+            terms.sort();
+            assert_eq!(terms, [("a0.x".to_string(), -1), ("v.x".to_string(), 1)]);
+        }
+    }
+
     /// `m`'s first request's decision, and the drawing request of it, on
     /// the rows placed again at its gap (`rooms::stacked_request`'s),
     /// whose first request is `drawn_by`.
@@ -7795,6 +7887,55 @@ mod distances {
                 && text.contains(": the decision's point breaks it on the rows as placed, "),
             "{text}"
         );
+    }
+
+    #[test]
+    fn the_decided_point_holds_a_distance_of_a_pin_which_the_drawing_request_checks() {
+        // stacked_request's pin p0, at which the via p stands, and the via
+        // q, held at most their decided distance apart, either way round:
+        // the same decision, which its drawing checks and draws; held nearer
+        // than the decision stood them, a fault of the drawing request that
+        // names the distance's row, which reads the pin's point as the
+        // model does.
+        let m = stacked_request(600);
+        let (decision, _) = decided_then_drawn(&m, &m);
+        let x = |d: &Decision, node: &str| *d.point.get(format!("{node}.x").as_str()).expect("x");
+        let apart = (x(&decision, "q") - x(&decision, "p0")).abs();
+        let decided = |d: &Decision| {
+            let mut m = messages::decision_message(d);
+            m.discovery = Default::default();
+            m
+        };
+        for (first, second) in [("p0", "q"), ("q", "p0")] {
+            let held = with(&m, vec![distance(first, second, apart)]);
+            let (again, found) = decided_then_drawn(&held, &held);
+            assert_eq!(decided(&again), decided(&decision), "{first} and {second}");
+            let Ok(Lowered::Drawn(d)) = found else {
+                panic!("a drawing: {found:?}")
+            };
+            let d = messages::drawn_message(&d);
+            assert_eq!(
+                x_of(&d, "q") - x_of(&d, "p0"),
+                x(&decision, "q") - x(&decision, "p0")
+            );
+            let nearer = with(&m, vec![distance(first, second, apart - 5)]);
+            let (_, found) = decided_then_drawn(&m, &nearer);
+            let Err(Stopped::Failed(f)) = found else {
+                panic!("a fault: {found:?}")
+            };
+            let Failure::Refused {
+                kind: RefusedKind::Fault,
+                text,
+            } = *f
+            else {
+                panic!("a fault: {f:?}")
+            };
+            assert!(
+                text.contains("distance d: ")
+                    && text.contains(": the decision's point breaks it on the rows as placed, "),
+                "{text}"
+            );
+        }
     }
 }
 
