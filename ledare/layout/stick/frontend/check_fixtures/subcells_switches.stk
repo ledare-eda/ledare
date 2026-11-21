@@ -1,0 +1,42 @@
+"""
+    The file's `wide` is false and the subcell's own true: each scope's `when` reads its own, or a
+    row of M9 or M8, which the schematic hasn't, would exist.
+"""
+
+wide = p().count > 99
+
+
+def load():
+    wide = True
+
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(loads, missing),
+                    right_end(loads, missing),
+                ],
+                rows = [
+                    loads := row("M3 | M4", sd = "down", when = wide),
+                    missing := row("M9", sd = "down", when = not wide),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(cells_row, tail, missing),
+                right_end(cells_row, tail, missing),
+            ],
+            rows = [
+                cells_row := cells(load()),
+                tail := row("M0", sd = "up", when = not wide),
+                missing := row("M8", sd = "up", when = wide),
+            ],
+        ),
+    ],
+)

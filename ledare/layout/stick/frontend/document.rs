@@ -29,15 +29,51 @@ pub use formulas::{
     ArithOp, Binding, CompareOp, Expr, Formula, LogicOp, Node, Span, Spanned, When, WhenTerm,
 };
 
-/// A stick diagram that reads: its named formulas, in order, and its layout.
+/// A stick diagram that reads: its note, its named formulas, in order, its
+/// subcells, and its layout.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Document {
     /// The schema that typed its formulas: what `p()` and `pdk()` read.
     pub schema: Arc<Schema>,
+    /// The diagram's note: the module docstring, the file's first statement.
+    pub note: Option<Spanned<String>>,
     /// `n = formula`, at the top of the file, in order.
     pub formulas: Vec<Binding>,
+    /// `def name(): ...`, at the top of the file, in order.
+    pub subcells: Vec<Subcell>,
     /// `layout(...)`, the file's last statement.
     pub layout: Layout,
+}
+
+impl Document {
+    /// The subcell `name`, if the file defines one.
+    pub fn subcell(&self, name: &str) -> Option<&Subcell> {
+        self.subcells.iter().find(|s| s.name.value == name)
+    }
+}
+
+/// A subcell: `def name():`, a function of no arguments at the file's top,
+/// whose body is its note, its formulas, then `return layout(...)`
+/// (stick_format.md, "Subcells"). Its formulas and labels are its own, as a
+/// Python function's are, and the file's top-level formulas are visible in
+/// it, where a name of its own doesn't shadow them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Subcell {
+    /// Its name, which a row of cells' call, `cells(name())`, names.
+    pub name: Spanned<String>,
+    /// Its note: its docstring, its body's first statement.
+    pub note: Option<Spanned<String>>,
+    /// Its own formulas, `n = formula`, in order.
+    pub formulas: Vec<Binding>,
+    /// The layout that it returns.
+    pub layout: Layout,
+    /// The file's top-level formulas that it reads, by name, in the order of
+    /// the file: those that a formula or a `when` of it names where it binds
+    /// no name of its own, and those that they name, transitively. With its
+    /// own formulas and layout, they are all that it reads of the file.
+    pub globals: Vec<String>,
+    /// The `def`, its body included.
+    pub range: Span,
 }
 
 /// A thing at its definition, and its label: `name := word(...)`.
@@ -248,14 +284,15 @@ pub struct Capacitors {
 }
 
 /// `cells(...)`: a row of cells, the schematic's instances, each placed as
-/// the cell that its block's own target drew.
+/// the cell that its block's own target drew, or one subcell of the file.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Cells {
-    /// The row's pattern: the instances, left to right, `|` the axis.
-    pub pattern: Formula<types::Pattern>,
-    /// The instances that it mirrors left to right, before it turns them.
+    /// What the row places: the instances of a pattern, or a subcell.
+    pub of: CellsOf,
+    /// The instances that it mirrors left to right, before it turns them,
+    /// or its subcell, by its name.
     pub mirrored: Option<Formula<Option<types::List<types::Device>>>>,
-    /// The instances that it turns.
+    /// The instances that it turns, or its subcell, by its name.
     pub turned: Option<Turned>,
     /// Tracks that may lie over the row, above its middle, top to bottom.
     pub above: Vec<Labelled<Track>>,
@@ -265,6 +302,16 @@ pub struct Cells {
     pub entry: Entry,
     /// The call.
     pub range: Span,
+}
+
+/// What a row of cells places.
+#[derive(Clone, Debug, PartialEq)]
+pub enum CellsOf {
+    /// The row's pattern: the instances, left to right, `|` the axis.
+    Pattern(Formula<types::Pattern>),
+    /// `name()`: the subcell `name`, alone in the row. The call is a
+    /// subcell's one place.
+    Subcell(Spanned<String>),
 }
 
 /// `rail(...)`: a row of taps and its metal 1 rail.

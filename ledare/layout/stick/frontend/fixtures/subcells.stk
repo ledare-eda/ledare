@@ -1,0 +1,60 @@
+"""A pair and its load, the load drawn apart as a subcell."""
+
+doubled = p().doubled
+layer = "m3" if doubled else "m2"
+
+
+def load():
+    """The load, M3 and M4, with its rail; its `layer` is its own."""
+    layer = "m4"
+
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(top, row_m),
+                    out := column("out", layer = layer, to = "top", pin = "top"),
+                    right_end(top, row_m),
+                ],
+                rows = [
+                    top := rail("vdd", contacts(row_m, "vdd")),
+                    row_m := row("M3 | M4", sd = "down", when = doubled),
+                ],
+            ),
+        ],
+    )
+
+
+def tail():
+    """The tail, whose labels are its own, as its sibling's are."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(row_m),
+                    out := column("tail", layer = layer),
+                    right_end(row_m),
+                ],
+                rows = [
+                    row_m := row("M0", sd = "up"),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(loads, pair, tails),
+                right_end(loads, pair, tails),
+            ],
+            rows = [
+                loads := cells(load(), mirrored = ["load"]),
+                pair := row("M1 | M2", sd = "up"),
+                tails := cells(tail(), turned = {"tail": 180}),
+            ],
+        ),
+    ],
+)

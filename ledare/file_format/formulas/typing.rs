@@ -335,7 +335,10 @@ fn not_none(node: &Node, truth: bool) -> Vec<Key> {
 
 /// Types formulas against a schema and the formulas bound above: a front end
 /// gives it each binding at the top of its file, in order, then each formula
-/// at a position, and takes the diagnostics of those that don't type.
+/// at a position, and takes the diagnostics of those that don't type. A
+/// copy of it types a scope of the file's own, as a stick diagram's
+/// subcell, whose formulas' types it binds over the file's.
+#[derive(Clone)]
 pub struct Typer<'a> {
     schema: &'a Schema,
     /// The types of the formulas bound so far; `None` for one that failed.

@@ -123,8 +123,8 @@ value, a `why`.
 
 `=` and `:=` look like Python's assignments, but only `=` binds a value:
 
-- `n = formula` names a formula, at the top of the file, which any formula below
-  it may use.
+- `n = formula` names a formula, at the top of the file or of a subcell, which
+  any formula below it in its scope may use (see [Subcells](#subcells)).
 - `n := word(...)` is a **label**: it names the thing at its definition, so that
   references can name it. A label is never a value: it can't be passed, stored
   or placed elsewhere, as a Rust loop label is used only by `break 'label`. A
@@ -137,10 +137,11 @@ argument, so the signatures put every labelled definition there.
 ## The file
 
 ```
-file := formula_binding* layout(...)
+file := note? (formula_binding | subcell)* layout(...)
+subcell := def name(): note? formula_binding* return layout(...)
 ```
 
-Zero or more named formulas, then the layout:
+An optional note, zero or more named formulas and subcells, then the layout:
 
 ```python
 gf180 = pdk() == "gf180mcuD"
@@ -161,8 +162,107 @@ layout(
 )
 ```
 
-There are no loops, no `if` blocks and no functions. Where a value depends on a
-parameter it is a formula. A list that would be empty is left out.
+There are no loops and no `if` blocks, and the one function is a subcell's,
+`def name():`, of no arguments (see [Subcells](#subcells)). Where a value
+depends on a parameter it is a formula. A list that would be empty is left out.
+
+## Subcells
+
+A **subcell** is a top-level `def` of the block's own diagram: a part of the
+block's layout drawn apart, which a row of cells of the block's `layout(...)`
+places by a call, `cells(name())`
+([proposals/stick_hierarchy.md](proposals/stick_hierarchy.md), "Phase 2"). It
+has no schematic, module or target of its own: its devices and nets are its
+block's.
+
+```python
+"""The Miller OTA, its compensation drawn apart."""
+
+layer = "m4"
+
+
+def compensation():
+    """CC and RZ, between out and y."""
+    width = 2 * p().unit.w
+
+    return layout(
+        frames = [
+            frame(
+                columns = [...],
+                rows = [
+                    cc := capacitors("CC", contacts = "left"),
+                    rz := resistors("RZ", ground := rail("vss"), turned = ["RZ"]),
+                ],
+                straps = [strap("n", contacts(cc, "n"), contacts(rz, "n"), layer = layer)],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [left_end(network), right_end(network), ...],
+            rows = [..., network := cells(compensation(), mirrored = ["compensation"]), ...],
+        ),
+    ],
+)
+```
+
+- **Its form.** `def name():` takes no arguments, defaults, decorators,
+  annotations or type parameters, and isn't `async`. Its body is an optional
+  note, its docstring (see [Notes](#notes)), then optional formulas,
+  `n = formula`, then `return layout(...)`, which ends it. A subcell's name is
+  no word of the format, and shares the top-level namespace with the formulas
+  and the block's labels.
+- **Where it stands.** Defs stand only at the top level, in any order, all
+  before the final `layout(...)`, and a formula may stand between two. A def
+  inside a def is refused: define it at the top level and call it from its
+  parent.
+- **Its names are a Python function's.** Its formulas and labels are its own:
+  its labels name its own things, its formulas and `when`s name its own formulas
+  first, and the file's top-level formulas are visible in it, wherever the file
+  binds them, as a function sees every global bound by the time it is called. It
+  sees no label of the block's layout or of another subcell. A name of its own
+  may shadow a top-level formula, as Python allows, and a top-level formula that
+  it names keeps its own names, the top's. Within one scope, the file's top or
+  one subcell, a formula and a label may not share a name, as at the top today,
+  and a formula is used below its binding.
+- **Its call.** A row of cells' pattern may be a call, `cells(name())`, which
+  places the subcell alone in its row; `mirrored` and `turned` name it by its
+  name, `mirrored = ["compensation"]`. A call stands nowhere else: not in a
+  formula, nor in a `when`, nor at a reference position, where the row of cells
+  that calls it is named by its label. Each subcell is called exactly once in
+  the file: a subcell that nothing calls is refused, and so is a second call,
+  and a call of a name that no `def` binds. Where a variant's `when` drops the
+  row that calls it, it isn't drawn.
+- **Its depth.** Only the block's own `layout(...)` calls a subcell: a call
+  inside a def is refused, as nesting needs `ledare_block`'s `subcell_depth`
+  above 1, which a later change builds. A cycle of calls is refused too.
+- **One subcell stands alone in its row of cells,** as the call is its row's
+  whole pattern: a rule that a later change lifts where a block needs it.
+- **In each variant** ([Each variant checks](#each-variant-checks)), each
+  subcell's layout is resolved in its own scope, its `when`s by its own
+  formulas, and checked against the block's circuit as the block's own layout
+  is. The row of cells that calls it takes the subcell's pins as its contacts,
+  by net: those that its wires, columns and rails pin, and the ports that its
+  `pass_through` passes. They are its contacts for every check and for the
+  symmetry statements, where a lone subcell, as a lone cell, may give a
+  `mirror_x` its centre; where they stand is the placement's to check. Its part
+  of the circuit, and the nets that cross it, are a later change's.
+- **Not drawn yet.** A block's build refuses a diagram with a subcell at its
+  first action, `stick_declarations`, at each `def`: subcells aren't drawn yet.
+  `stick_check`, the formatter and the track edits read and check such a diagram
+  whole.
+
+## Notes
+
+A **note** is a docstring: the file's, its first statement, is the diagram's
+note, and a subcell's, its body's first, is the subcell's. Both are optional,
+and a blank one is refused. A note is prose, as a `why` is (see
+[Formatting](#formatting)), and the formatter keeps it in place. A string
+standing anywhere else is refused, and so are comments: an entry's note is its
+`why`, which stays with it.
 
 ## Types
 
@@ -422,10 +522,14 @@ A switch is a formula of type `Bool`. `when` names switches and nothing else.
 
 | Form | Binds | Where | Known | Bound | Used |
 | -- | -- | -- | -- | -- | -- |
-| `n = formula` | a formula | at the top of the file | below its binding | once | at least once |
-| `n := row(...)`, `resistors`, `capacitors`, `rail`, `track`, `column` | a thing | at its definition | in the whole file | always | any number of times |
-| `n := wire(...)`, `via`, `frame` | a thing | at its definition | in the whole file | only where a statement names it | at least once |
-| `n := contacts(...)`, `gate`, `inner`, `outer`, as a wire's or a strap's join | a join | at its definition | in the whole file | only where a statement names it | at least once |
+| `n = formula` | a formula | at the top of the file or of a subcell | below its binding in its scope, and a top-level one in every subcell | once | at least once |
+| `def n():` | a subcell | at the top of the file | in the block's `layout(...)` | once | exactly once |
+| `n := row(...)`, `resistors`, `capacitors`, `cells`, `rail`, `track`, `column` | a thing | at its definition | in its scope | always | any number of times |
+| `n := wire(...)`, `via`, `frame` | a thing | at its definition | in its scope | only where a statement names it | at least once |
+| `n := contacts(...)`, `gate`, `inner`, `outer`, as a wire's or a strap's join | a join | at its definition | in its scope | only where a statement names it | at least once |
+
+A **scope** is the file's top, with the block's own `layout(...)`, or one
+subcell's body (see [Subcells](#subcells)).
 
 Nothing else is bound: not statements, straps, `left_end` or `right_end`
 entries, sets of contacts, a rail's `contacts` or `gate` joins. A join's label
@@ -433,8 +537,9 @@ names the vias that it makes, and only `no_end_pads`' `at` names one (see
 [Other statements](#other-statements)); on a part of a set it stands on the
 outermost word, `m1d_inner := inner(inner(contacts(left(pair), "M1.d"), -1))`.
 
-- All bound names share one namespace, so a name's kind follows from its
-  binding. A thing is known above its label too: `left_end(pair)` in `columns`
+- All bound names of a scope share one namespace, so a name's kind follows from
+  its binding, and the top's names are a subcell's too where it binds none of
+  its own. A thing is known above its label too: `left_end(pair)` in `columns`
   stands before `pair := row(...)` in `rows`, and a track in a row's `above`
   names the row that it is written in.
 - **Alternatives.** A label may stand on several definitions of one kind, if in
@@ -786,11 +891,12 @@ A row of cells: the schematic's instances by name, left to right, each placed as
 the cell that its block's own target drew
 ([proposals/stick_hierarchy.md](proposals/stick_hierarchy.md), "Phase 1").
 `pattern` is written as a row's, `|` the axis, `"XP | XN"`, and names instances
-only, each once; an instance stands in one row of cells at most in a variant.
-The rows' declaration that it writes is declarations.proto's `Instances`,
-Python's `instances(...)`: the crates call it a row of instances, as their
-`CellRow` names a row of transistors or of taps already, and only Stick's word
-is `cells`.
+only, each once; an instance stands in one row of cells at most in a variant. Or
+it is a subcell's call, `cells(name())`, which places the subcell alone (see
+[Subcells](#subcells)). The rows' declaration that it writes is
+declarations.proto's `Instances`, Python's `instances(...)`: the crates call it
+a row of instances, as their `CellRow` names a row of transistors or of taps
+already, and only Stick's word is `cells`.
 
 `mirrored` lists the instances mirrored left to right, each about its cell's own
 y axis, and `turned` turns an instance counterclockwise about its cell's origin,
@@ -1712,7 +1818,7 @@ exclude_fill(*rows: Ref<Cells>, why: Text) -> Statement
 | `clear(row)`, `clear(first, last)` | No wire or column passes over the row except those of nets that its own transistors (dummies too) are on. With two names: over everything from `first` to `last` in `rows`, rails and channels too, except those of nets that the transistors and rails from `first` to `last` are on. |
 | `same_metal(devices, coverage = "none")` | Today's technique of that name, for the members of one matched group of the schematic's that asks for the same metal (`EqualMetalCoverage`): no metal over their gates (`"none"`), or the same share of each one's gates under each metal, within 1 % (`"equal"`). |
 | `width(nets, value, layers = [...])` | Wires, columns and straps of those nets have that width, more than 0 nm, on the metals from m2 up that `layers` names, or without `layers` on all of them. |
-| `shield(net, by = net)` | Today's technique of that name: along each column of `net` on m3 or above, at every height, the nearest metal of the column's layer on each side that isn't `net`'s (a column, a wire or a via) is of the `by` net, a supply or ground, and lands on a rail of `by` or is its pin, with no other net's column on a neighbouring metal over the column or between them. |
+| `shield(net, by = net)` | Today's technique of that name: along each column of `net` on m3 or above, at every height, the nearest metal of the column's layer on each side that isn't `net`'s (a column, a wire or a via) is of the `by` net, a supply or ground, and lands on a rail of `by` or is its pin, or a cell's pin of it that `pass_through` passes, with no other net's column on a neighbouring metal over the column or between them. |
 | `allow_unrelated_conductors(devices, why = "...")` | Today's technique of that name: the lowering doesn't keep other nets' routing off the gates of the matched group that asks for no unrelated conductors, named by all its members; one statement for each group. |
 | `abut(edge, ...)` | Today's `layout.abut`: the cell abuts its neighbours on those edges. |
 | `pins_at(p().pins)` | Today's `layout.pins_at`: the parameters say where each pin stands along its edge. |
@@ -2076,23 +2182,36 @@ those checks in some variants.
 ### Reading refuses
 
 - Python syntax errors, and any syntax outside the format's;
-- a comment: a note is a `why`, which stays with its entry;
+- a comment: a note is a `why`, which stays with its entry, or a docstring (see
+  [Notes](#notes)); a string standing alone anywhere but at a note's place, and
+  a blank note;
+- of a subcell (see [Subcells](#subcells)): a `def` inside a `def`, which is
+  defined at the top level and called from its parent; arguments, a decorator,
+  an annotation, type parameters or `async`; a body that isn't its note, its
+  formulas, then `return layout(...)`; a `def` after the layout; a subcell
+  defined twice, named as a word of the format, or as a top-level formula or a
+  label of the block's;
+- of a subcell's call: a call of a name that no `def` binds; a call with
+  arguments; a call anywhere but as a row of cells' pattern, and a subcell's
+  name in a formula, a `when` or at a reference position; a subcell called
+  twice, or from nowhere; a call inside a `def`, until `subcell_depth`; a cycle
+  of calls;
 - an unknown word or keyword, a keyword written twice, a required argument left
   out, a literal of the wrong kind;
 - a bare name at a definition position, `:=` anywhere but a definition position,
-  `=` anywhere but the top of the file;
-- a reference to no binding, or to a binding of a kind that its position doesn't
-  allow; a label whose definitions differ in kind; a formula's name bound twice,
-  or used above its binding;
+  `=` anywhere but the top of the file or of a subcell's body;
+- a reference to no binding in its scope, or to a binding of a kind that its
+  position doesn't allow; a label whose definitions differ in kind; a formula's
+  name bound twice in its scope, or used above its binding there;
 - a formula that doesn't type at its position; a table whose key isn't of a
   string type with fixed values, or whose keys aren't exactly the key's values;
 - a formula, or a label that is bound only where a statement names its thing,
   that nothing uses;
 - a `when` that isn't a conjunction of switches;
 - a `why` that is empty or blank;
-- a triple-quoted string anywhere but at a `why`, whose block alone is prose; a
-  `why`'s block that holds a `\`, or is raw, `r"""` (see
-  [Formatting](#formatting));
+- a triple-quoted string anywhere but at a `why` or a note, whose blocks alone
+  are prose; a `why`'s or a note's block that holds a `\`, or is raw, `r"""`
+  (see [Formatting](#formatting));
 - what the signatures exclude: a row, passive row, rail, track or column without
   its label; a label on what makes no thing (a strap, a statement, a rail's
   `contacts`, `left_end`, ...); `end()` inside brackets; brackets inside
@@ -2120,7 +2239,10 @@ those checks in some variants.
 
 ### Each variant checks
 
-These need the variant's parameters, its PDK and its schematic:
+These need the variant's parameters, its PDK and its schematic. Each subcell's
+layout is checked as the block's own is, in its own scope, against the block's
+schematic; a row of cells that calls a subcell places no instance, and its
+`mirrored` and `turned` name the subcell alone.
 
 - **Formulas:** each evaluates (see [Evaluation](#evaluation)); each `require`
   holds; each turn of a `turned` dict is 90, 180 or 270.
@@ -2271,10 +2393,12 @@ These need the variant's parameters, its PDK and its schematic:
   on each layer from the lowest that it joins to the highest, or a wire's run of
   the layer whose end on the column's side is a column), is `by`'s, and joins a
   rail of `by`, through what the diagram joins (the contacts and gate straps
-  that a wire, rail or strap takes included), or is `by`'s pin; no column of
-  another net than `net` and `by` on a neighbouring metal is written between the
-  column and that metal. Metal of `net`'s own is passed over, and metal whose
-  side the written order doesn't bind is `finish`'s.
+  that a wire, rail or strap takes included), or is `by`'s pin, or joins the
+  contacts of `by` of a row of cells that a `pass_through` passes as `by`'s pin,
+  its instances' or its subcell's; no column of another net than `net` and `by`
+  on a neighbouring metal is written between the column and that metal. Metal of
+  `net`'s own is passed over, and metal whose side the written order doesn't
+  bind is `finish`'s.
 - **Clears:** a `clear`'s bands are of one frame; a row of transistors is among
   them, and no row of resistors, capacitors or cells; no column, wire, strap or
   join of a net that isn't theirs (their devices' terminals and bulks, and their
@@ -2373,7 +2497,15 @@ as it is, and its diagnostics fail both.
 - A string but a `why` is never broken, and a line may be longer for it. A
   formula that does not fit stands in parentheses, broken before `if` and before
   `else`, or before each `and` or each `or`.
-- Named formulas come first, one per line, then a blank line, then the layout.
+- The file's note comes first, then a blank line; then the named formulas, one
+  per line, then a blank line; then the subcells, each with two blank lines
+  before it and after it; then the layout. A subcell's body is indented one
+  level: its note, its formulas, a blank line where it has any, then
+  `return layout(...)`. A formula written below a subcell is printed above it,
+  which doesn't change what either names.
+- A note is printed as `"""..."""` on its line where it fits and reads back as
+  itself, else as a `why`'s block, else, where no block reads back as it, a
+  `"..."` string.
 - A `why` is prose, which benches and specs share the rule of
   ([bench_format.md, Prose](bench_format.md#prose)): it is a `"""` block,
   wrapped at its words, where `why = "...",` would stand past 100 columns or the
@@ -2491,13 +2623,23 @@ pair, `within` and `about`, and the caller reads it in each `Variant`'s symmetry
 statements' judged lines (decisions/routing.md, "A track edit is one operation
 on the text, ...").
 
+An edit is of one scope's tracks (see [Subcells](#subcells)): the block's own
+layout's, or a subcell's, which the edit names (`apply_in`, `edit_in`,
+`stick_edit --subcell=NAME`). It finds its tracks by their labels in that scope,
+and rewrites the references in that scope alone, as a name means one thing in a
+scope: a merge in a subcell renames its lower track's references there, and a
+track of the block's of the same label keeps its references. A split's new label
+is free in its scope: none of its labels and formulas, nor a top-level formula,
+which the scope may name.
+
 `stick_edit` (`//ledare/layout/stick/frontend:stick_edit`) makes one edit on a
-`.stk` file, in place with `--in-place` or to stdout:
+`.stk` file, in place with `--in-place` or to stdout, of the subcell's tracks
+with `--subcell=NAME`:
 
 ```text
-bazel run //ledare/layout/stick/frontend:stick_edit -- [--in-place] FILE move TRACK --above=OTHER
-bazel run //ledare/layout/stick/frontend:stick_edit -- [--in-place] FILE merge UPPER LOWER --order=upper,lower,...
-bazel run //ledare/layout/stick/frontend:stick_edit -- [--in-place] FILE split TRACK NEW --below --wires=2,3
+bazel run //ledare/layout/stick/frontend:stick_edit -- [--in-place] [--subcell=NAME] FILE move TRACK --above=OTHER
+bazel run //ledare/layout/stick/frontend:stick_edit -- [--in-place] [--subcell=NAME] FILE merge UPPER LOWER --order=upper,lower,...
+bazel run //ledare/layout/stick/frontend:stick_edit -- [--in-place] [--subcell=NAME] FILE split TRACK NEW --below --wires=2,3
 ```
 
 Given a file alone, it reads the file's shape, as the formatter does, and knows

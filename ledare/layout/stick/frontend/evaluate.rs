@@ -10,28 +10,105 @@
 use std::collections::BTreeSet;
 
 use buffa_descriptor::reflect::DynamicMessage;
-pub use formulas::Switches;
-use formulas::{Diagnostic, Evaluator, Mismatch, Pdk, Values};
+use formulas::{Diagnostic, Evaluator, Mismatch, Pdk, Values, When};
 
 use crate::document::*;
 
-/// Each switch's value in the variant of `parameters` on `pdk`: what `when`s
-/// name, so whether each entry exists. It never fails: a switch that fails to
-/// evaluate is unknown, and [`evaluate`] says why.
-pub fn switches(document: &Document, parameters: &DynamicMessage, pdk: Pdk) -> Switches {
+/// Each switch's value in a variant, in each scope of the diagram: the
+/// block's own layout's, and each subcell's, whose `when`s may name formulas
+/// of its own (stick_format.md, "Subcells"). Where it is asked of an entry
+/// without a scope, it answers for the block's.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Switches {
+    /// The block's own layout's.
+    block: formulas::Switches,
+    /// Each subcell's, in the order of [`Document::subcells`].
+    subcells: Vec<formulas::Switches>,
+}
+
+impl Switches {
+    /// The block's own layout's switches.
+    pub fn block(&self) -> &formulas::Switches {
+        &self.block
+    }
+
+    /// The switches of the subcell at `index` in [`Document::subcells`].
+    pub fn subcell(&self, index: usize) -> &formulas::Switches {
+        &self.subcells[index]
+    }
+
+    /// The block's switch `name`'s value: `None` where it is unknown, or
+    /// isn't a switch.
+    pub fn get(&self, name: &str) -> Option<bool> {
+        self.block.get(name)
+    }
+
+    /// Each of the block's switches, by name, and its value: `None` where it
+    /// is unknown.
+    pub fn iter(&self) -> impl Iterator<Item = (&str, Option<bool>)> {
+        self.block.iter()
+    }
+
+    /// Whether `when`, of the block's own layout, holds.
+    pub fn holds(&self, when: &When) -> Option<bool> {
+        self.block.holds(when)
+    }
+
+    /// Whether an entry of the block's own layout whose own `when` is `when`
+    /// exists.
+    pub fn exists(&self, when: Option<&When>) -> Option<bool> {
+        self.block.exists(when)
+    }
+}
+
+/// The switches that `layout`'s `when`s name.
+fn names(layout: &Layout) -> BTreeSet<String> {
     let mut names = BTreeSet::new();
-    walk_whens(&document.layout, &mut |when| {
+    walk_whens(layout, &mut |when| {
         names.extend(when.terms.iter().map(|term| term.switch.value.clone()));
     });
+    names
+}
+
+/// Each switch's value in the variant of `parameters` on `pdk`, in each
+/// scope: what `when`s name, so whether each entry exists. It never fails:
+/// a switch that fails to evaluate is unknown, and [`evaluate`] says why.
+/// A subcell's `when` names its own formula where it binds one, else the
+/// file's.
+pub fn switches(document: &Document, parameters: &DynamicMessage, pdk: Pdk) -> Switches {
     let Ok(mut evaluator) = Evaluator::new(&document.formulas, &document.schema, parameters, &pdk)
     else {
-        return Switches::unknown(names);
+        return Switches {
+            block: formulas::Switches::unknown(names(&document.layout)),
+            subcells: document
+                .subcells
+                .iter()
+                .map(|subcell| formulas::Switches::unknown(names(&subcell.layout)))
+                .collect(),
+        };
     };
-    Switches::evaluate(&mut evaluator, names)
+    scoped_switches(document, &mut evaluator)
+}
+
+/// Each scope's switches, evaluated by `evaluator`, which it leaves in no
+/// scope.
+fn scoped_switches<'a>(document: &'a Document, evaluator: &mut Evaluator<'a>) -> Switches {
+    let block = formulas::Switches::evaluate(evaluator, names(&document.layout));
+    let mut subcells = Vec::new();
+    for subcell in &document.subcells {
+        evaluator.enter(&subcell.formulas);
+        subcells.push(formulas::Switches::evaluate(
+            evaluator,
+            names(&subcell.layout),
+        ));
+    }
+    evaluator.leave();
+    Switches { block, subcells }
 }
 
 /// Every formula's value in the variant of `parameters` on `pdk`: each named
-/// formula's, and each formula's of the entries that exist there. Or every
+/// formula's of the file's top, and each formula's of the entries that exist
+/// there, the block's own layout's and each subcell's, in its own scope. Or every
 /// formula that fails in it, each a diagnostic at its place: a `require`
 /// that doesn't hold, with its `why` and the values of the parameters that
 /// it reads; `//` or `%` by zero; a result beyond 64-bit integers; a length
@@ -51,17 +128,33 @@ pub fn evaluate(
     parameters: &DynamicMessage,
     pdk: Pdk,
 ) -> Result<Values, Vec<Diagnostic>> {
-    let switches = switches(document, parameters, pdk.clone());
     let mut evaluator = Evaluator::new(&document.formulas, &document.schema, parameters, &pdk)
         .map_err(|mismatch| vec![refusal(document, mismatch)])?;
+    let block = formulas::Switches::evaluate(&mut evaluator, names(&document.layout));
     for binding in &document.formulas {
         evaluator.named(&binding.name.value);
     }
-    let mut walker = Walker {
+    Walker {
         evaluator: &mut evaluator,
-        switches: &switches,
-    };
-    walker.layout(&document.layout);
+        switches: &block,
+    }
+    .layout(&document.layout);
+    // Each subcell in one entry of its own scope, whose formulas shadow the
+    // file's: its switches, its formulas and its layout's, so that each of
+    // its formulas is evaluated, and fails, once.
+    for subcell in &document.subcells {
+        evaluator.enter(&subcell.formulas);
+        let switches = formulas::Switches::evaluate(&mut evaluator, names(&subcell.layout));
+        for binding in &subcell.formulas {
+            evaluator.named(&binding.name.value);
+        }
+        Walker {
+            evaluator: &mut evaluator,
+            switches: &switches,
+        }
+        .layout(&subcell.layout);
+    }
+    evaluator.leave();
     evaluator.finish()
 }
 
@@ -88,7 +181,7 @@ fn refusal(document: &Document, mismatch: Mismatch) -> Diagnostic {
 /// Visits each formula of the entries that exist.
 struct Walker<'e, 'a> {
     evaluator: &'e mut Evaluator<'a>,
-    switches: &'e Switches,
+    switches: &'e formulas::Switches,
 }
 
 impl Walker<'_, '_> {
@@ -169,7 +262,9 @@ impl Walker<'_, '_> {
                 RowsEntry::Cells(row) => {
                     let row = &row.thing;
                     if self.exists(&row.entry) {
-                        self.formula(&row.pattern);
+                        if let CellsOf::Pattern(pattern) = &row.of {
+                            self.formula(pattern);
+                        }
                         self.optional(&row.mirrored);
                         self.turned(&row.turned);
                         for track in row.above.iter().chain(&row.below) {

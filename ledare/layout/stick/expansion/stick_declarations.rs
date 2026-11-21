@@ -10,6 +10,11 @@
 //! the rows' crate refuses its declarations, prints each diagnostic at its
 //! place and exits 1, writing nothing; exits 2 where its inputs don't read.
 //!
+//! A diagram with subcells, `def name():` (stick_format.md, "Subcells"), is
+//! refused at each `def`: subcells aren't drawn yet, so their build stops
+//! here, at its first action. `stick_check` and the other tools read and
+//! check such a diagram whole.
+//!
 //! Usage:
 //!
 //! ```text
@@ -30,8 +35,8 @@ use std::sync::Arc;
 use buffa::Message;
 use statements_rust_proto::ledare::Statements;
 use stick_frontend::{
-    DescriptorPool, Diagnostic, DynamicMessage, Facts, Pdk, PdkLayers, Schema, evaluate, read,
-    resolve, switches,
+    DescriptorPool, Diagnostic, Document, DynamicMessage, Facts, Pdk, PdkLayers, Schema, evaluate,
+    read, resolve, switches,
 };
 
 struct Args {
@@ -124,6 +129,9 @@ fn run() -> Result<bool, String> {
         .map_err(|e| format!("{circuit}: {e}"))?;
     let label = format!("{variant} on {pdk}");
     let found = read(&text, &schema).and_then(|document| {
+        if !document.subcells.is_empty() {
+            return Err(not_drawn(&document));
+        }
         let pdk = Pdk::new(pdk);
         let evaluated = evaluate(&document, &values, pdk.clone())?;
         let switches = switches(&document, &values, pdk);
@@ -151,4 +159,22 @@ fn run() -> Result<bool, String> {
             Ok(false)
         }
     }
+}
+
+/// Why a diagram with subcells isn't drawn: a diagnostic at each `def`.
+fn not_drawn(document: &Document) -> Vec<Diagnostic> {
+    document
+        .subcells
+        .iter()
+        .map(|subcell| {
+            Diagnostic::new(
+                subcell.name.range,
+                format!(
+                    "the subcell `{}`: subcells aren't drawn yet, so a block's build stops at \
+                     a diagram that has one; `stick_check` reads and checks it",
+                    subcell.name.value
+                ),
+            )
+        })
+        .collect()
 }

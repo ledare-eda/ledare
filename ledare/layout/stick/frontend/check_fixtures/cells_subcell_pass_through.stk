@@ -1,0 +1,38 @@
+"""A subcell that passes its child's pins through, and its block, which joins its clk."""
+
+
+def comparator():
+    """The comparator XC, whose pins `pass_through` passes as the subcell's."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(cmp),
+                    right_end(cmp),
+                ],
+                rows = [
+                    cmp := cells("XC"),
+                ],
+            ),
+        ],
+        statements = [
+            pass_through(cmp),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(c),
+                clk_col := column("clk"),
+                right_end(c),
+            ],
+            rows = [
+                c := cells(comparator()),
+                t_clk := track(wire("clk", [contacts(c, "clk"), clk_col])),
+            ],
+        ),
+    ],
+)

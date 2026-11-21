@@ -286,8 +286,8 @@ fn points<'a>(ix: &'a Index<'a>, facts: &'a Facts) -> Points<'a> {
         metals,
     };
     // Every row's contacts and gate straps, by net and half: a row of
-    // cells' contacts its instances' pins, of every port, on no layer that
-    // the front end knows.
+    // cells' contacts its instances' pins, of every port, or its subcell's
+    // pins, on no layer that the front end knows.
     for (f, lines) in ix.lines.iter().enumerate() {
         for &line in lines {
             let (pattern, contacts, dummies): (&Pattern, &[&str], i64) = match &v.thing(line).def {
@@ -328,6 +328,9 @@ fn points<'a>(ix: &'a Index<'a>, facts: &'a Facts) -> Points<'a> {
                             sets.insert((net.clone(), true));
                         }
                     }
+                }
+                if let Def::Cells(c) = &v.thing(line).def {
+                    sets.extend(c.exports.iter().map(|net| (net.clone(), false)));
                 }
                 for (net, gate) in sets {
                     let of = Of { band: line, half };
@@ -1470,12 +1473,14 @@ fn judge(
                     gate: set.gate,
                 },
                 Some(Half::Right) => continue,
-                // A lone cell's pins, of a row of one cell: a pin and its
+                // A lone cell's pins, of a row of one cell or of a subcell: a pin and its
                 // partner net's pin of the same row, which may stand at
                 // each other's mirror places, as the expansion judges on
                 // the placed rows. Of a row of several cells without an
                 // axis, two pins needn't stand about the frame's axis.
-                None if matches!(&v.thing(set.of.band).def, Def::Cells(c) if c.pattern.devices().count() == 1) => {
+                None if matches!(&v.thing(set.of.band).def,
+                    Def::Cells(c) if c.pattern.devices().count() == 1 || c.subcell.is_some()) =>
+                {
                     Set {
                         of: set.of,
                         net: s.partner(&set.net).to_string(),

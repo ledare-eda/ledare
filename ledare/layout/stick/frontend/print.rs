@@ -37,26 +37,72 @@ const PAGE: Page = Page {
     step: INDENT,
 };
 
-/// The canonical text of `document`.
+/// The canonical text of `document`: its note, its formulas, its subcells,
+/// each with two blank lines around it, then its layout.
 pub fn print(document: &Document) -> String {
     let mut lines = Vec::new();
-    for binding in &document.formulas {
-        let prefix = format!("{} = ", binding.name.value);
-        lines.extend(fmt(
-            &P::Formula(binding.value.clone()),
-            "",
-            &prefix,
-            "",
-            false,
-        ));
+    if let Some(note) = &document.note {
+        lines.extend(note_lines(&note.value, ""));
+        lines.push(String::new());
     }
+    lines.extend(bindings(&document.formulas, ""));
     if !document.formulas.is_empty() {
         lines.push(String::new());
+    }
+    for subcell in &document.subcells {
+        // Two blank lines before a `def`, and after it.
+        while lines.last().is_some_and(String::is_empty) {
+            lines.pop();
+        }
+        if !lines.is_empty() {
+            lines.extend([String::new(), String::new()]);
+        }
+        lines.push(format!("def {}():", subcell.name.value));
+        if let Some(note) = &subcell.note {
+            lines.extend(note_lines(&note.value, INDENT));
+        }
+        lines.extend(bindings(&subcell.formulas, INDENT));
+        if !subcell.formulas.is_empty() {
+            lines.push(String::new());
+        }
+        lines.extend(fmt(&layout(&subcell.layout), INDENT, "return ", "", true));
+        lines.extend([String::new(), String::new()]);
     }
     lines.extend(fmt(&layout(&document.layout), "", "", "", true));
     let mut text = lines.join("\n");
     text.push('\n');
     text
+}
+
+/// A note's lines, a docstring's, at `indent`: `"""..."""` on one line
+/// where it fits and reads back as itself, else a block of prose as a
+/// `why`'s, else, where no block reads back as it, `"..."`.
+fn note_lines(value: &str, indent: &str) -> Vec<String> {
+    let quotes = "\"\"\"";
+    if !wrap_safe(value) {
+        return vec![format!("{indent}{}", quote(value))];
+    }
+    let one = format!("{indent}{quotes}{value}{quotes}");
+    if !value.contains("\n\n") && !value.ends_with('"') && width(&one) <= WIDTH {
+        return vec![one];
+    }
+    LINES.block(value, indent, "", "")
+}
+
+/// The lines of `bindings`, `name = formula`, at `indent`.
+fn bindings(written: &[Binding], indent: &str) -> Vec<String> {
+    let mut lines = Vec::new();
+    for binding in written {
+        let prefix = format!("{} = ", binding.name.value);
+        lines.extend(fmt(
+            &P::Formula(binding.value.clone()),
+            indent,
+            &prefix,
+            "",
+            false,
+        ));
+    }
+    lines
 }
 
 /// What the printer lays out.
@@ -446,9 +492,13 @@ fn capacitors(row: &Capacitors) -> P {
 }
 
 fn cells(row: &Cells) -> P {
+    let of = match &row.of {
+        CellsOf::Pattern(pattern) => P::Formula(pattern.node.clone()),
+        CellsOf::Subcell(name) => P::Text(format!("{}()", name.value)),
+    };
     call(
         "cells",
-        vec![P::Formula(row.pattern.node.clone())],
+        vec![of],
         Keywords::new()
             .formula("mirrored", &row.mirrored)
             .p("turned", row.turned.as_ref().map(turned))

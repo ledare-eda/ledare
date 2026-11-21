@@ -1,0 +1,30 @@
+def load():
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(row_m),
+                    right_end(row_m),
+                ],
+                rows = [
+                    row_m := row("M3 | M9", sd = "down"),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(loads, tail),
+                right_end(loads, tail),
+            ],
+            rows = [
+                loads := cells(load(), mirrored = ["other"], turned = ["load", "M0"]),
+                tail := row("M0", sd = "up"),
+            ],
+        ),
+    ],
+)

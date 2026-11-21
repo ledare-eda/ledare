@@ -49,7 +49,13 @@
 //!   list, two neighbouring tracks merged, or one split, on a document,
 //!   with the checks that the text alone shows, and [`edit`] makes a
 //!   sequence of them, checked besides in each variant
-//!   (stick_format.md, "Editing tracks").
+//!   (stick_format.md, "Editing tracks"); [`apply_in`] and [`edit_in`] make
+//!   them on a subcell's tracks, in its scope.
+//!
+//! A diagram's subcells, `def name():` (stick_format.md, "Subcells"), are
+//! scopes of their own: [`read`] resolves each name by its binding in its
+//! scope, [`evaluate`] and [`switches`] evaluate each scope's formulas and
+//! `when`s, and [`resolve`] checks each subcell's layout as the block's own.
 
 #![deny(missing_docs)]
 
@@ -72,7 +78,10 @@ mod tests;
 pub use buffa_descriptor::DescriptorPool;
 pub use buffa_descriptor::reflect::DynamicMessage;
 pub use document::*;
-pub use edit::{Edit, Place, Refusal, Which, apply, bound_names, edit, edit_text};
+pub use edit::{
+    Edit, Place, Refusal, Which, apply, apply_in, bound_names, edit, edit_in, edit_text,
+    edit_text_in,
+};
 pub use evaluate::{Switches, evaluate, switches};
 pub use facts::{Device, DeviceKind, Facts, MatchGroup, PdkLayers, Port, Role};
 pub use formulas::{Diagnostic, EdgePin, Evaluated, Pdk, Schema, Source, Value, Values};

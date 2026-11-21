@@ -1,0 +1,51 @@
+n = p().count
+named = once
+called = once()
+
+
+def once():
+    return layout(
+        frames = [
+            frame(
+                columns = [left_end(c), right_end(c)],
+                rows = [c := cells(second())],
+            ),
+        ],
+    )
+
+
+def second():
+    return layout(
+        frames = [
+            frame(
+                columns = [left_end(c), right_end(c)],
+                rows = [c := cells(once())],
+            ),
+        ],
+    )
+
+
+def never():
+    return layout(frames = [])
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(a, b, c, d, e),
+                right_end(a, b, c, d, e),
+            ],
+            rows = [
+                a := cells(once()),
+                b := cells(once()),
+                c := cells(nothing()),
+                d := cells(n()),
+                e := cells(once(1), when = once),
+            ],
+            straps = [
+                strap("y", contacts(once, "y")),
+            ],
+        ),
+    ],
+)

@@ -10,7 +10,7 @@ use std::sync::Arc;
 use formulas::read::Host;
 use formulas::{Diagnostic, Schema, Type, Typer};
 use ruff_python_ast::token::TokenKind;
-use ruff_python_ast::{Expr as Py, ExprCall, PySourceType, Stmt, StringFlags};
+use ruff_python_ast::{Expr as Py, ExprCall, PySourceType, Stmt, StmtFunctionDef, StringFlags};
 use ruff_python_parser::parse_unchecked_source;
 use ruff_text_size::{Ranged, TextRange};
 
@@ -189,6 +189,35 @@ struct Reference {
     allowed: &'static str,
 }
 
+/// A subcell's scope, while the reader reads its `def`: its own formulas,
+/// and the names that its formulas and `when`s name, which it resolves once
+/// it knows the scope's labels too, as Python binds a name in a function's
+/// scope wherever the function binds it.
+struct Local {
+    /// The subcell's name.
+    name: String,
+    /// Its formulas, by name: the index of their statement in its body.
+    formulas: BTreeMap<String, usize>,
+    /// The index of the statement being read in its body; the number of its
+    /// statements while its layout is.
+    current: usize,
+    /// Each name that a formula or a `when` of it names, where, and the
+    /// statement read then.
+    named: Vec<(String, Span, usize)>,
+    /// Its formulas that something of it uses.
+    used: BTreeSet<String>,
+}
+
+/// A call of a subcell, `cells(name())`.
+struct Call {
+    /// The subcell that calls it, or `None` for the block's own layout.
+    caller: Option<String>,
+    /// The name that it calls.
+    name: String,
+    /// The call.
+    range: Span,
+}
+
 struct Reader<'t> {
     text: &'t str,
     schema: &'t Schema,
@@ -199,17 +228,31 @@ struct Reader<'t> {
     /// The formulas bound at the top of the file, by name: the index of
     /// their binding.
     top: BTreeMap<String, usize>,
+    /// The subcells that the file defines, by name: the index of their
+    /// `def`.
+    defs: BTreeMap<String, usize>,
     /// The index of the binding being read; the number of bindings while the
     /// layout is.
     current: usize,
-    /// The formulas that something uses.
+    /// The top-level formula being read, if one is.
+    reading: Option<String>,
+    /// The subcell whose `def` is being read, if one is: names in it are
+    /// its scope's first.
+    local: Option<Local>,
+    /// The top-level formulas that something uses, in any scope.
     used: BTreeSet<String>,
-    /// Each label's definitions: their kinds and places.
+    /// Of each top-level formula, the top-level formulas that it names.
+    names_of: BTreeMap<String, BTreeSet<String>>,
+    /// Each label's definitions in the scope being read: their kinds and
+    /// places.
     labels: BTreeMap<String, Vec<(Kind, Span)>>,
-    /// The references to labels.
+    /// The references to labels in the scope being read.
     references: Vec<Reference>,
-    /// The names that formulas and `when`s use and that no formula binds.
+    /// The names that formulas and `when`s of the scope being read use and
+    /// that no formula of it binds.
     unbound: Vec<(String, Span)>,
+    /// Every call of a subcell, in the order of the text.
+    calls: Vec<Call>,
 }
 
 impl<'t> Reader<'t> {
@@ -221,11 +264,16 @@ impl<'t> Reader<'t> {
             diagnostics: Vec::new(),
             typer: Typer::new(schema),
             top: BTreeMap::new(),
+            defs: BTreeMap::new(),
             current: 0,
+            reading: None,
+            local: None,
             used: BTreeSet::new(),
+            names_of: BTreeMap::new(),
             labels: BTreeMap::new(),
             references: Vec::new(),
             unbound: Vec::new(),
+            calls: Vec::new(),
         }
     }
 
@@ -245,7 +293,8 @@ impl<'t> Reader<'t> {
                 self.error(
                     span(token.range()),
                     "a comment: a stick diagram has none, as the formatter couldn't keep it \
-                     in place; a note is a `why`, which stays with its entry",
+                     in place; a note is a `why`, which stays with its entry, or a docstring, \
+                     the file's or a subcell's",
                 );
             }
         }
@@ -268,61 +317,104 @@ impl<'t> Reader<'t> {
         }
         let body = &parsed.syntax().body;
         for (index, statement) in body.iter().enumerate() {
-            if let Stmt::Assign(assign) = statement
-                && let [Py::Name(name)] = assign.targets.as_slice()
-            {
-                self.top.entry(name.id.to_string()).or_insert(index);
+            match statement {
+                Stmt::Assign(assign) => {
+                    if let [Py::Name(name)] = assign.targets.as_slice() {
+                        self.top.entry(name.id.to_string()).or_insert(index);
+                    }
+                }
+                Stmt::FunctionDef(def) => {
+                    self.defs.entry(def.name.id.to_string()).or_insert(index);
+                }
+                _ => {}
             }
         }
+        // The file's note, its docstring, is its first statement.
+        let note = match body.first() {
+            Some(Stmt::Expr(expression)) if matches!(&*expression.value, Py::StringLiteral(_)) => {
+                self.note(&expression.value)
+            }
+            _ => None,
+        };
+        let noted = usize::from(body.first().is_some_and(docstring));
+        // The top-level formulas first, each of which names those bound
+        // above it, then the subcells, which see them all, as a Python
+        // function sees every global bound when it is called, and then the
+        // layout, which calls them.
+        let last = body.iter().rposition(|statement| {
+            matches!(statement, Stmt::Expr(e) if matches!(&*e.value, Py::Call(call) if word(call) == Some("layout")))
+        });
         let mut formulas = Vec::new();
-        let mut layout: Option<Layout> = None;
-        for (index, statement) in body.iter().enumerate() {
+        let mut layouts = Vec::new();
+        let mut defs = Vec::new();
+        for (index, statement) in body.iter().enumerate().skip(noted) {
             self.current = index;
             match statement {
                 Stmt::Assign(assign) => {
-                    if layout.is_some() {
+                    if last.is_some_and(|last| index > last) {
                         self.error(
                             span(assign.range),
                             "`=` binds a formula at the top of the file, above the layout",
                         );
                         continue;
                     }
+                    self.reading = match assign.targets.as_slice() {
+                        [Py::Name(name)] => Some(name.id.to_string()),
+                        _ => None,
+                    };
                     if let Some(binding) =
                         self.binding(index, &assign.targets, &assign.value, span(assign.range))
                     {
                         formulas.push(binding);
                     }
+                    self.reading = None;
+                }
+                Stmt::FunctionDef(def) => {
+                    if last.is_some_and(|last| index > last) {
+                        self.error(
+                            span(def.name.range),
+                            "a `def` comes before `layout(...)`, which ends the file",
+                        );
+                        continue;
+                    }
+                    defs.push((index, def));
                 }
                 Stmt::Expr(expression) => match &*expression.value {
-                    Py::Call(call) if word(call) == Some("layout") => {
-                        if layout.is_some() {
-                            self.error(span(call.range()), "a file has one `layout(...)`");
-                            continue;
-                        }
-                        if let Some(read) = self.layout(call) {
-                            layout = Some(read);
-                        } else {
-                            layout = Some(Layout {
-                                frames: Vec::new(),
-                                align: None,
-                                straps: Vec::new(),
-                                statements: Vec::new(),
-                                range: span(call.range()),
-                            });
-                        }
-                    }
+                    Py::Call(call) if word(call) == Some("layout") => layouts.push((index, call)),
+                    Py::StringLiteral(literal) => self.error(
+                        span(literal.range),
+                        "a string standing alone: a note is the file's docstring, its first \
+                         statement, or a subcell's, its body's first",
+                    ),
                     other => self.error(
                         span(other.range()),
-                        "a stick diagram is named formulas, `name = formula`, then \
-                         `layout(...)`, and nothing else",
+                        "a stick diagram is its note, named formulas, `name = formula`, and \
+                         subcells, `def name():`, then `layout(...)`, and nothing else",
                     ),
                 },
                 other => self.error(
                     span(other.range()),
-                    "a stick diagram is named formulas, `name = formula`, then `layout(...)`, \
-                     and nothing else: it has no other Python statement",
+                    "a stick diagram is its note, named formulas, `name = formula`, and \
+                     subcells, `def name():`, then `layout(...)`, and nothing else: it has no \
+                     other Python statement",
                 ),
             }
+        }
+        let mut subcells = Vec::new();
+        for (index, def) in defs {
+            if let Some(subcell) = self.subcell(index, def) {
+                subcells.push(subcell);
+            }
+        }
+        self.current = body.len();
+        let mut layout: Option<Layout> = None;
+        for (index, call) in layouts {
+            self.current = index;
+            if layout.is_some() {
+                self.error(span(call.range()), "a file has one `layout(...)`");
+                continue;
+            }
+            layout = Some(self.layout(call).unwrap_or_else(|| empty_layout(call)));
         }
         let end = Span::new(self.text.len() as u32, self.text.len() as u32);
         let Some(layout) = layout else {
@@ -330,16 +422,406 @@ impl<'t> Reader<'t> {
             return Err(self.sorted());
         };
         if self.checking {
-            self.check_names(&formulas);
+            self.check_calls(&subcells);
+            let used = std::mem::take(&mut self.used);
+            self.check_names(&formulas, &used, &subcells);
         }
         if self.diagnostics.is_empty() {
             Ok(Document {
                 schema: Arc::new(self.schema.clone()),
+                note,
                 formulas,
+                subcells,
                 layout,
             })
         } else {
             Err(self.sorted())
+        }
+    }
+
+    // Notes and subcells.
+
+    /// A note: a docstring, prose as a `why` is.
+    fn note(&mut self, expr: &Py) -> Option<Spanned<String>> {
+        let note = self.prose_of(expr, "a note")?;
+        if self.checking && note.value.trim().is_empty() {
+            self.error(
+                note.range,
+                "a blank note: a docstring says what its diagram, or its subcell, is",
+            );
+        }
+        Some(note)
+    }
+
+    /// `def name(): ...`, a subcell: its name, its note, its formulas and
+    /// its layout, read in its own scope.
+    fn subcell(&mut self, index: usize, def: &StmtFunctionDef) -> Option<Subcell> {
+        let name = Spanned {
+            value: def.name.id.to_string(),
+            range: span(def.name.range),
+        };
+        let range = span(def.range);
+        let mut ok = true;
+        if def.is_async {
+            self.error(range, "`async def`: a subcell is a `def` of no arguments");
+            ok = false;
+        }
+        for decorator in &def.decorator_list {
+            self.error(
+                span(decorator.range),
+                "a decorator: a subcell is a `def` of no arguments, which nothing wraps",
+            );
+            ok = false;
+        }
+        if let Some(type_params) = &def.type_params {
+            self.error(
+                span(type_params.range),
+                "type parameters: a subcell is a `def` of no arguments",
+            );
+            ok = false;
+        }
+        if !def.parameters.is_empty() {
+            self.error(
+                span(def.parameters.range),
+                format!(
+                    "`{}` takes arguments: a subcell takes none, as its row of cells calls it, \
+                     `cells({}())`; it reads the file's top-level formulas and its own",
+                    name.value, name.value
+                ),
+            );
+            ok = false;
+        }
+        if let Some(returns) = &def.returns {
+            self.error(
+                span(returns.range()),
+                "an annotation: a subcell's `def` writes none, as it returns `layout(...)`",
+            );
+            ok = false;
+        }
+        if WORDS.contains(&name.value.as_str()) {
+            self.error(
+                name.range,
+                format!(
+                    "`{}` is a word of the format: a subcell takes a name of its own",
+                    name.value
+                ),
+            );
+            ok = false;
+        }
+        if self.defs.get(&name.value) != Some(&index) {
+            self.error(
+                name.range,
+                format!(
+                    "the subcell `{}` is defined twice: a subcell is defined once",
+                    name.value
+                ),
+            );
+            ok = false;
+        } else if self.top.contains_key(&name.value) {
+            self.error(
+                name.range,
+                format!(
+                    "`{}` is bound as a formula, and subcells share one namespace with the \
+                     top-level formulas",
+                    name.value
+                ),
+            );
+            ok = false;
+        }
+        // Its own scope: the top's labels, references and names put by, and
+        // a typer that knows every top-level formula, which its own
+        // formulas' types shadow.
+        let top_typer = self.typer.clone();
+        let top_labels = std::mem::take(&mut self.labels);
+        let top_references = std::mem::take(&mut self.references);
+        let top_unbound = std::mem::take(&mut self.unbound);
+        let mut local = Local {
+            name: name.value.clone(),
+            formulas: BTreeMap::new(),
+            current: 0,
+            named: Vec::new(),
+            used: BTreeSet::new(),
+        };
+        for (index, statement) in def.body.iter().enumerate() {
+            if let Stmt::Assign(assign) = statement
+                && let [Py::Name(target)] = assign.targets.as_slice()
+            {
+                local.formulas.entry(target.id.to_string()).or_insert(index);
+            }
+        }
+        self.local = Some(local);
+        let noted = usize::from(def.body.first().is_some_and(docstring));
+        let note = match def.body.first() {
+            Some(Stmt::Expr(expression)) if noted == 1 => self.note(&expression.value),
+            _ => None,
+        };
+        let mut formulas = Vec::new();
+        let mut layout: Option<Layout> = None;
+        let shape = "a subcell's body is its note, its formulas, `name = formula`, then `return \
+                     layout(...)`, and nothing else";
+        for (index, statement) in def.body.iter().enumerate().skip(noted) {
+            if let Some(local) = &mut self.local {
+                local.current = index;
+            }
+            if layout.is_some() {
+                self.error(
+                    span(statement.range()),
+                    "a statement after `return layout(...)`, which ends a subcell's body",
+                );
+                break;
+            }
+            match statement {
+                Stmt::Assign(assign) => {
+                    if let Some(binding) =
+                        self.binding(index, &assign.targets, &assign.value, span(assign.range))
+                    {
+                        formulas.push(binding);
+                    }
+                }
+                Stmt::Return(returned) => match returned.value.as_deref() {
+                    Some(Py::Call(call)) if word(call) == Some("layout") => {
+                        if let Some(local) = &mut self.local {
+                            local.current = def.body.len();
+                        }
+                        layout = Some(self.layout(call).unwrap_or_else(|| empty_layout(call)));
+                    }
+                    _ => {
+                        self.error(
+                            span(returned.range),
+                            "a subcell returns `layout(...)`, its layout",
+                        );
+                        layout = Some(Layout {
+                            frames: Vec::new(),
+                            align: None,
+                            straps: Vec::new(),
+                            statements: Vec::new(),
+                            range: span(returned.range),
+                        });
+                    }
+                },
+                Stmt::FunctionDef(inner) => self.error(
+                    span(inner.name.range),
+                    format!(
+                        "a `def` inside a `def`: define it at the top level and call it from \
+                         `{}`",
+                        name.value
+                    ),
+                ),
+                Stmt::Expr(expression) if matches!(&*expression.value, Py::StringLiteral(_)) => {
+                    self.error(
+                        span(expression.range),
+                        "a string standing alone: a subcell's note is its docstring, its body's \
+                         first statement",
+                    )
+                }
+                other => self.error(span(other.range()), shape),
+            }
+        }
+        if layout.is_none() {
+            self.error(
+                name.range,
+                format!(
+                    "the subcell `{}` ends in `return layout(...)`, which it lacks",
+                    name.value
+                ),
+            );
+        }
+        let local = self.local.take().expect("the subcell's scope");
+        let globals = self.resolve_local(local, &formulas);
+        self.typer = top_typer;
+        self.labels = top_labels;
+        self.references = top_references;
+        self.unbound = top_unbound;
+        (ok).then_some(Subcell {
+            name,
+            note,
+            formulas,
+            layout: layout?,
+            globals,
+            range,
+        })
+    }
+
+    /// Resolves each name that the subcell `local` names, as Python does in
+    /// a function's scope: its own formula where it binds one, a thing of
+    /// its own where it labels one, else a top-level formula; and checks
+    /// its scope's names. The top-level formulas that it reads, transitively
+    /// and in the order of the file.
+    fn resolve_local(&mut self, local: Local, formulas: &[Binding]) -> Vec<String> {
+        let Local {
+            formulas: own,
+            named,
+            mut used,
+            ..
+        } = local;
+        let mut direct: BTreeSet<String> = BTreeSet::new();
+        for (name, range, at) in named {
+            if let Some(&index) = own.get(&name) {
+                used.insert(name.clone());
+                if self.checking && index >= at {
+                    self.error(
+                        range,
+                        format!(
+                            "`{name}` is used above its binding: a formula names formulas bound \
+                             above it, and `{name}` is its subcell's own"
+                        ),
+                    );
+                }
+            } else if self.labels.contains_key(&name) {
+                self.unbound.push((name, range));
+            } else if self.top.contains_key(&name) {
+                self.used.insert(name.clone());
+                direct.insert(name);
+            } else if self.defs.contains_key(&name) {
+                if self.checking {
+                    self.error(range, subcell_named(&name));
+                }
+            } else {
+                self.unbound.push((name, range));
+            }
+        }
+        if self.checking {
+            self.check_names(formulas, &used, &[]);
+        }
+        // Transitively, through the top-level formulas that they name.
+        let mut globals = direct.clone();
+        let mut queue: Vec<String> = direct.into_iter().collect();
+        while let Some(name) = queue.pop() {
+            for named in self.names_of.get(&name).into_iter().flatten() {
+                if globals.insert(named.clone()) {
+                    queue.push(named.clone());
+                }
+            }
+        }
+        let mut globals: Vec<String> = globals.into_iter().collect();
+        globals.sort_by_key(|name| self.top.get(name).copied().unwrap_or(usize::MAX));
+        globals
+    }
+
+    /// Refuses each call that names no subcell, each call from a subcell,
+    /// each subcell called twice or never, and each cycle of calls.
+    fn check_calls(&mut self, subcells: &[Subcell]) {
+        let calls = std::mem::take(&mut self.calls);
+        let mut called: BTreeMap<&str, Span> = BTreeMap::new();
+        for call in &calls {
+            let name = call.name.as_str();
+            if !self.defs.contains_key(name) {
+                let message = if self.top.contains_key(name) {
+                    format!(
+                        "`{name}()` calls a formula: a row of cells calls a subcell, `def \
+                         {name}():` at the file's top, and a formula is no subcell"
+                    )
+                } else {
+                    format!(
+                        "`{name}()` calls no subcell of the file: a row of cells calls a \
+                         subcell, `def {name}():` at the file's top"
+                    )
+                };
+                self.error(call.range, message);
+                continue;
+            }
+            if let Some(caller) = &call.caller {
+                self.error(
+                    call.range,
+                    format!(
+                        "`{name}()` is called from the subcell `{caller}`: a subcell places no \
+                         subcell, as nesting needs `ledare_block`'s `subcell_depth` above 1, which \
+                         isn't built yet; call `{name}()` from the block's own `layout(...)`"
+                    ),
+                );
+            }
+            if called.contains_key(name) {
+                self.error(
+                    call.range,
+                    format!(
+                        "`{name}()` is called a second time: a subcell is placed exactly once, \
+                         by one row of cells"
+                    ),
+                );
+            } else {
+                called.insert(name, call.range);
+            }
+        }
+        for subcell in subcells {
+            if !called.contains_key(subcell.name.value.as_str()) {
+                self.error(
+                    subcell.name.range,
+                    format!(
+                        "the subcell `{0}` is called from nowhere: a row of cells places it, \
+                         `cells({0}())`",
+                        subcell.name.value
+                    ),
+                );
+            }
+        }
+        // The cycles among the calls from subcells: a call is on one where
+        // its caller and its callee are of one strongly connected component
+        // of the calls, which one pass finds, visiting each subcell and each
+        // pair of caller and callee once; only then is the cycle's path
+        // sought, within the component.
+        let names: Vec<String> = self.defs.keys().cloned().collect();
+        let index: BTreeMap<&str, usize> = names
+            .iter()
+            .enumerate()
+            .map(|(i, n)| (n.as_str(), i))
+            .collect();
+        let mut edges: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); names.len()];
+        for call in &calls {
+            if let (Some(caller), Some(&callee)) = (
+                call.caller.as_deref().and_then(|c| index.get(c)),
+                index.get(call.name.as_str()),
+            ) {
+                edges[*caller].insert(callee);
+            }
+        }
+        let component = components(&edges);
+        let mut cyclic: BTreeSet<Span> = BTreeSet::new();
+        let mut found: Vec<(Span, String)> = Vec::new();
+        for call in &calls {
+            let (Some(&caller), Some(&callee)) = (
+                call.caller.as_deref().and_then(|c| index.get(c)),
+                index.get(call.name.as_str()),
+            ) else {
+                continue;
+            };
+            if component[caller] != component[callee] || !cyclic.insert(call.range) {
+                continue;
+            }
+            // The shortest way back from the callee to the caller, within
+            // their component.
+            let mut from: BTreeMap<usize, usize> = BTreeMap::new();
+            let mut queue = std::collections::VecDeque::from([callee]);
+            let mut seen = BTreeSet::from([callee]);
+            while let Some(at) = queue.pop_front() {
+                if at == caller {
+                    break;
+                }
+                for &next in &edges[at] {
+                    if component[next] == component[caller] && seen.insert(next) {
+                        from.insert(next, at);
+                        queue.push_back(next);
+                    }
+                }
+            }
+            let mut path = vec![caller];
+            let mut at = caller;
+            while at != callee {
+                at = from[&at];
+                path.push(at);
+            }
+            path.push(caller);
+            path.reverse();
+            let path: Vec<String> = path.iter().map(|&i| format!("`{}`", names[i])).collect();
+            found.push((
+                call.range,
+                format!(
+                    "a cycle of calls, {}: a subcell can't place itself",
+                    path.join(" → ")
+                ),
+            ));
+        }
+        for (range, message) in found {
+            self.error(range, message);
         }
     }
 
@@ -365,7 +847,11 @@ impl<'t> Reader<'t> {
             value: name.id.to_string(),
             range: span(name.range),
         };
-        if self.top.get(&name.value) != Some(&index) {
+        let first = match &self.local {
+            Some(local) => local.formulas.get(&name.value),
+            None => self.top.get(&name.value),
+        };
+        if first != Some(&index) {
             self.error(
                 name.range,
                 format!(
@@ -431,9 +917,16 @@ impl<'t> Reader<'t> {
         Ref::new(name.to_string(), range)
     }
 
-    fn check_names(&mut self, formulas: &[Binding]) {
+    /// Checks the names of the scope read: its labels against its formulas,
+    /// `formulas`, and at the file's top against its subcells, `subcells`,
+    /// which share the top's namespace; its references and the names that
+    /// no formula of it binds; and its formulas, each of which something
+    /// uses (`used`).
+    fn check_names(&mut self, formulas: &[Binding], used: &BTreeSet<String>, subcells: &[Subcell]) {
         let formula_names: BTreeSet<&str> =
             formulas.iter().map(|b| b.name.value.as_str()).collect();
+        let subcell_names: BTreeSet<&str> =
+            subcells.iter().map(|s| s.name.value.as_str()).collect();
         let mut kinds: BTreeMap<String, Kind> = BTreeMap::new();
         let labels = std::mem::take(&mut self.labels);
         for (name, definitions) in &labels {
@@ -446,6 +939,16 @@ impl<'t> Reader<'t> {
                         format!(
                             "`{name}` is bound as a formula, and labels share one namespace \
                              with formulas"
+                        ),
+                    );
+                }
+            } else if subcell_names.contains(name.as_str()) {
+                for (_, range) in definitions {
+                    self.error(
+                        *range,
+                        format!(
+                            "`{name}` is a subcell's name, and the block's labels share one \
+                             namespace with its subcells and formulas"
                         ),
                     );
                 }
@@ -483,6 +986,14 @@ impl<'t> Reader<'t> {
                         reference.name, reference.allowed
                     ),
                 ),
+                None if self.defs.contains_key(&reference.name) => self.error(
+                    reference.range,
+                    format!(
+                        "`{}` is a subcell, and this position takes a reference to a {}: name \
+                         the row of cells that calls it by its label",
+                        reference.name, reference.allowed
+                    ),
+                ),
                 None => self.error(
                     reference.range,
                     format!(
@@ -502,7 +1013,7 @@ impl<'t> Reader<'t> {
             }
         }
         for binding in formulas {
-            if !self.used.contains(&binding.name.value) {
+            if !used.contains(&binding.name.value) {
                 self.error(
                     binding.name.range,
                     format!("the formula `{}` is used nowhere", binding.name.value),
@@ -594,19 +1105,24 @@ impl<'t> Reader<'t> {
     /// `"""..."""`, read as its words (ledare/file_format/prose), which holds no
     /// `\` and isn't raw (stick_format.md, "Formatting").
     fn prose(&mut self, expr: &Py) -> Option<Spanned<String>> {
-        const WHAT: &str = "`why`";
+        self.prose_of(expr, "`why`")
+    }
+
+    /// Prose at `what`, a `why` or a note, read as [`prose`](Reader::prose)
+    /// reads a `why`.
+    fn prose_of(&mut self, expr: &Py, what: &str) -> Option<Spanned<String>> {
         let Py::StringLiteral(literal) = expr else {
-            return self.string(expr, WHAT);
+            return self.string(expr, what);
         };
         let part = literal.value.iter().next().expect("a string has a part");
         if literal.value.is_implicit_concatenated() || !part.flags.is_triple_quoted() {
-            return self.string(expr, WHAT);
+            return self.string(expr, what);
         }
         if part.flags.prefix().is_raw() {
             return self.fail(
                 span(literal.range),
                 format!(
-                    "{WHAT} is prose, which r\"\"\"...\"\"\" doesn't write: write \"\"\"...\"\"\", \
+                    "{what} is prose, which r\"\"\"...\"\"\" doesn't write: write \"\"\"...\"\"\", \
                      which {}, or \"...\", whose whitespace is exact",
                     prose_blocks::IS
                 ),
@@ -621,7 +1137,7 @@ impl<'t> Reader<'t> {
                 Span::new(at, at + 1),
                 format!(
                     "a block of prose holds no `\\`, which a string reads as an escape: write \
-                     {WHAT} as \"...\", whose escapes are exact"
+                     {what} as \"...\", whose escapes are exact"
                 ),
             );
         }
@@ -1182,14 +1698,19 @@ impl<'t> Reader<'t> {
             true,
         );
         let args = self.bind(call, "cells", &SIG)?;
-        let pattern = self.formula(args.positional[0], "`cells`' `pattern`");
+        let of = match args.positional[0] {
+            Py::Call(called) if subcell_call(called) => self.call(called).map(CellsOf::Subcell),
+            pattern => self
+                .formula(pattern, "`cells`' `pattern`")
+                .map(CellsOf::Pattern),
+        };
         let mirrored = self.mirrored(&args);
         let turned = self.turned(&args);
         let above = self.tracks(args.keyword("above"), "`cells`' `above`");
         let below = self.tracks(args.keyword("below"), "`cells`' `below`");
         let entry = self.entry(&args);
         Some(Cells {
-            pattern: pattern?,
+            of: of?,
             mirrored,
             turned,
             above,
@@ -1197,6 +1718,28 @@ impl<'t> Reader<'t> {
             entry,
             range: args.range,
         })
+    }
+
+    /// `name()`, a subcell's call, in a row of cells: its name, at the
+    /// call's place.
+    fn call(&mut self, call: &ExprCall) -> Option<Spanned<String>> {
+        let name = word(call).expect("a subcell's call names it").to_string();
+        let range = span(call.range());
+        if !call.arguments.is_empty() {
+            return self.fail(
+                span(call.arguments.range),
+                format!(
+                    "`{name}(...)` takes arguments: a subcell takes none, `cells({name}())`; it \
+                     reads the file's top-level formulas and its own"
+                ),
+            );
+        }
+        self.calls.push(Call {
+            caller: self.local.as_ref().map(|local| local.name.clone()),
+            name: name.clone(),
+            range,
+        });
+        Some(Spanned { value: name, range })
     }
 
     /// A row of cells' `mirrored`: a formula of a list of names, a literal
@@ -2399,6 +2942,22 @@ impl Host for Reader<'_> {
     /// A formula's name in a formula or a `when`: bound above, or the
     /// diagnostic of why not.
     fn formula_name(&mut self, name: &str, range: Span) {
+        // In a subcell, the name is resolved once its scope's labels are
+        // known too (`resolve_local`).
+        if let Some(local) = &mut self.local {
+            local.named.push((name.to_string(), range, local.current));
+            return;
+        }
+        // What each top-level formula names, which a subcell that names it
+        // reads too, checked or not.
+        if let Some(reading) = &self.reading
+            && self.top.contains_key(name)
+        {
+            self.names_of
+                .entry(reading.clone())
+                .or_default()
+                .insert(name.to_string());
+        }
         if !self.checking {
             return;
         }
@@ -2413,6 +2972,7 @@ impl Host for Reader<'_> {
                     format!("`{name}` is used above its binding: a formula names formulas bound above it"),
                 );
             }
+            None if self.defs.contains_key(name) => self.error(range, subcell_named(name)),
             None => self.unbound.push((name.to_string(), range)),
         }
     }
@@ -2429,6 +2989,12 @@ impl Host for Reader<'_> {
     }
 
     fn call_refusal(&self, word: &str) -> String {
+        if self.defs.contains_key(word) {
+            return format!(
+                "`{word}()` in a formula: a subcell is called as a row of cells' pattern alone, \
+                 `cells({word}())`"
+            );
+        }
         format!(
             "`{word}(...)` in a formula: a formula calls `p()` and `pdk()` only, and a \
              definition stands where its thing does"
@@ -2466,6 +3032,92 @@ fn surrogate_escape(written: &str) -> bool {
         }
     }
     false
+}
+
+/// Of each node of the graph whose successors are `edges`, its strongly
+/// connected component, by Kosaraju's two passes, each a depth-first search
+/// on an explicit stack that visits each node and each edge once.
+fn components(edges: &[BTreeSet<usize>]) -> Vec<usize> {
+    let n = edges.len();
+    let mut reversed: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for (from, successors) in edges.iter().enumerate() {
+        for &to in successors {
+            reversed[to].push(from);
+        }
+    }
+    // The nodes in the order in which the first pass finishes them.
+    let mut finished: Vec<usize> = Vec::with_capacity(n);
+    let mut visited = vec![false; n];
+    for start in 0..n {
+        if visited[start] {
+            continue;
+        }
+        visited[start] = true;
+        let mut stack: Vec<(usize, Vec<usize>)> =
+            vec![(start, edges[start].iter().copied().collect())];
+        while let Some((node, pending)) = stack.last_mut() {
+            match pending.pop() {
+                Some(next) if !visited[next] => {
+                    visited[next] = true;
+                    let successors = edges[next].iter().copied().collect();
+                    stack.push((next, successors));
+                }
+                Some(_) => {}
+                None => {
+                    finished.push(*node);
+                    stack.pop();
+                }
+            }
+        }
+    }
+    let mut component = vec![usize::MAX; n];
+    for (count, &start) in finished.iter().rev().enumerate() {
+        if component[start] != usize::MAX {
+            continue;
+        }
+        component[start] = count;
+        let mut stack = vec![start];
+        while let Some(node) = stack.pop() {
+            for &next in &reversed[node] {
+                if component[next] == usize::MAX {
+                    component[next] = count;
+                    stack.push(next);
+                }
+            }
+        }
+    }
+    component
+}
+
+/// Whether `statement` is a docstring: a string literal standing alone.
+fn docstring(statement: &Stmt) -> bool {
+    matches!(statement, Stmt::Expr(e) if matches!(&*e.value, Py::StringLiteral(_)))
+}
+
+/// Whether `call`, a row of cells' pattern, calls a subcell: a name that is
+/// no word of the format, as `p()` and `pdk()` are, which a formula calls.
+fn subcell_call(call: &ExprCall) -> bool {
+    word(call).is_some_and(|name| !WORDS.contains(&name))
+}
+
+/// Why a formula, or a `when`, doesn't name the subcell `name`.
+fn subcell_named(name: &str) -> String {
+    format!(
+        "`{name}` is a subcell: a formula names formulas, and a row of cells calls a subcell, \
+         `cells({name}())`"
+    )
+}
+
+/// The layout that stands for a `layout(...)` that doesn't read, so that the
+/// reader goes on to say what else doesn't.
+fn empty_layout(call: &ExprCall) -> Layout {
+    Layout {
+        frames: Vec::new(),
+        align: None,
+        straps: Vec::new(),
+        statements: Vec::new(),
+        range: span(call.range()),
+    }
 }
 
 /// `expr`, unless it is `None`: a reference position of type `Ref<K>? = None`,

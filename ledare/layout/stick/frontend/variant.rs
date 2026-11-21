@@ -52,9 +52,54 @@ pub struct Variant {
     /// of `left_of` and `above` read the same rule, and the expansion
     /// states each as the graph's orders.
     pub bound: Vec<Bound>,
+    /// Each subcell of the diagram, resolved in its own scope, in the order
+    /// of the text: none of a subcell's own.
+    pub subcells: Vec<Subcell>,
+}
+
+/// A subcell of the diagram in the variant: its layout resolved in its own
+/// scope, its labels and formulas its own, and checked against the block's
+/// circuit, as the block's own layout is (stick_format.md, "Subcells").
+#[derive(Clone, Debug, PartialEq)]
+pub struct Subcell {
+    /// Its name, its `def`'s.
+    pub name: String,
+    /// Its layout, of its own things.
+    pub variant: Variant,
 }
 
 impl Variant {
+    /// The nets of the pins that this layout makes, each once, sorted: those
+    /// that a wire, a column or a rail pins, and the ports that a
+    /// `pass_through` passes, its rows' cells' pins; a subcell's exports,
+    /// which the row of cells that calls it takes as its contacts.
+    pub fn exports(&self) -> Vec<String> {
+        let mut nets: Vec<String> = self
+            .things
+            .iter()
+            .filter_map(|thing| match &thing.def {
+                Def::Wire(Wire {
+                    net, pin: Some(_), ..
+                })
+                | Def::Rail(Rail {
+                    net, pin: Some(_), ..
+                })
+                | Def::Column(Column {
+                    net, pin: Some(_), ..
+                }) => Some(net.clone()),
+                _ => None,
+            })
+            .collect();
+        for statement in &self.statements {
+            if let StatementKind::PassThrough { ports, .. } = &statement.kind {
+                nets.extend(ports.iter().cloned());
+            }
+        }
+        nets.sort();
+        nets.dedup();
+        nets
+    }
+
     /// The thing `id`.
     pub fn thing(&self, id: Id) -> &Thing {
         &self.things[id.index()]
@@ -282,16 +327,23 @@ pub struct Capacitors {
 /// the cell that its block's own target drew.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cells {
-    /// Its pattern: its instances, left to right, `|` the axis.
+    /// Its pattern: its instances, left to right, `|` the axis; empty where
+    /// it places a subcell.
     pub pattern: Pattern,
+    /// The subcell that it places alone, by name, if it places one.
+    pub subcell: Option<String>,
+    /// Of a subcell's row, the nets of the pins that its subcell makes, each
+    /// once, sorted: its contacts, as an instance's pins on its connections'
+    /// nets are a row of instances' (stick_format.md, "Subcells").
+    pub exports: Vec<String>,
     /// The tracks that may lie over it, above its middle, top to bottom.
     pub above: Vec<Id>,
     /// The tracks that may lie over it, below its middle, top to bottom.
     pub below: Vec<Id>,
     /// The instances that it mirrors left to right, before they are
-    /// turned, in the order written, each once.
+    /// turned, in the order written, each once, or its subcell.
     pub mirrored: Vec<String>,
-    /// The instances that it turns, each by 90, 180 or 270.
+    /// The instances that it turns, each by 90, 180 or 270, or its subcell.
     pub turned: Turned,
 }
 

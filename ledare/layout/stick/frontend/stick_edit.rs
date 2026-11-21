@@ -13,10 +13,14 @@
 //! read.
 //!
 //! ```text
-//! stick_edit [--in-place] [SCHEMA] FILE move TRACK --above=OTHER | --below=OTHER
-//! stick_edit [--in-place] [SCHEMA] FILE merge UPPER LOWER --order=upper,lower,...
-//! stick_edit [--in-place] [SCHEMA] FILE split TRACK NEW --above | --below --wires=N,...
+//! stick_edit [--in-place] [--subcell=DEF] [SCHEMA] FILE move TRACK --above=OTHER | --below=OTHER
+//! stick_edit [--in-place] [--subcell=DEF] [SCHEMA] FILE merge UPPER LOWER --order=upper,lower,...
+//! stick_edit [--in-place] [--subcell=DEF] [SCHEMA] FILE split TRACK NEW --above | --below --wires=N,...
 //! ```
+//!
+//! `--subcell=DEF` names the scope whose tracks the edit names, the subcell
+//! `def DEF():`'s; without it, the block's own layout's. The edit rewrites
+//! references within that scope alone (stick_format.md, "Subcells").
 //!
 //! where `SCHEMA` is, as `stick_check` takes them:
 //!
@@ -35,7 +39,7 @@ use std::sync::Arc;
 
 use stick_frontend::{
     DescriptorPool, Diagnostic, DynamicMessage, Edit, Facts, Pdk, PdkLayers, Schema, VariantFacts,
-    edit, edit_text, read,
+    edit_in, edit_text_in, read,
 };
 
 /// The flags that give the block's schema and its variants, which the edit's
@@ -121,15 +125,22 @@ fn run() -> Result<bool, String> {
     let in_place = args.iter().any(|a| a == "--in-place");
     let mut schema: Vec<(&str, &str)> = Vec::new();
     let mut words: Vec<&str> = Vec::new();
+    let mut subcell: Option<&str> = None;
     for arg in args.iter().filter(|a| *a != "--in-place") {
         match arg.split_once('=') {
             Some((flag, value)) if SCHEMA.contains(&flag) => schema.push((flag, value)),
+            Some(("--subcell", _)) if subcell.is_some() => {
+                return Err("--subcell is given twice".to_string());
+            }
+            Some(("--subcell", value)) => subcell = Some(value),
             _ => words.push(arg),
         }
     }
     let block = Block::of(&schema)?;
     let Some((file, words)) = words.split_first() else {
-        return Err("usage: stick_edit [--in-place] [SCHEMA] FILE EDIT...".to_string());
+        return Err(
+            "usage: stick_edit [--in-place] [--subcell=DEF] [SCHEMA] FILE EDIT...".to_string(),
+        );
     };
     let one = Edit::parse(words)?;
     let mut path = PathBuf::from(file);
@@ -140,7 +151,7 @@ fn run() -> Result<bool, String> {
     }
     let text = std::fs::read_to_string(&path).map_err(|error| format!("{file}: {error}"))?;
     let edited = match block {
-        None => match edit_text(&text, &one) {
+        None => match edit_text_in(&text, subcell, &one) {
             Ok(edited) => edited,
             Err(diagnostics) => {
                 print(file, &text, &diagnostics);
@@ -192,7 +203,7 @@ fn run() -> Result<bool, String> {
                     facts,
                 })
                 .collect();
-            match edit(&text, &document, &[one], &variants) {
+            match edit_in(&text, &document, subcell, &[one], &variants) {
                 Ok((edited, _)) => edited,
                 Err(refusal) => {
                     print(file, &refusal.text, &refusal.diagnostics);

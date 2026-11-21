@@ -1,0 +1,46 @@
+"""Names in a subcell's scope, and the block's, that collide or bind nowhere."""
+
+shared = p().count
+top_only = shared + 1
+
+
+def stage():
+    early = late
+    late = 2
+    unused = 3
+    clash = 4
+    shared = top_only
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(clash, m),
+                    c := column("a"),
+                    right_end(clash, m),
+                ],
+                rows = [
+                    clash := rail("vss", c),
+                    m := row("M1", sd = "up", dummies = shared + early),
+                ],
+                straps = [
+                    strap("a", contacts(m_block, "a")),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stage, m_block),
+                right_end(stage, m_block),
+            ],
+            rows = [
+                stage := cells(stage(), when = early),
+                m_block := row("M2", sd = "up", dummies = late),
+            ],
+        ),
+    ],
+)

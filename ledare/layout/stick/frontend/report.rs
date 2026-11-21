@@ -29,8 +29,9 @@ pub struct Report {
     /// order of the text.
     pub diagnostics: Vec<Diagnostic>,
     /// Each point that the symmetry statements that compare it give no image,
-    /// as a diagnostic at its place, merged across the variants that it is
-    /// listed in, in the order of the text. These aren't failures.
+    /// the block's own layout's and each subcell's, as a diagnostic at its
+    /// place, merged across the variants that it is listed in, in the order
+    /// of the text. These aren't failures.
     pub unpaired: Vec<Diagnostic>,
     /// The variants that pass every check.
     pub passed: Vec<String>,
@@ -54,7 +55,12 @@ pub fn check_variants(text: &str, document: &Document, variants: &[VariantFacts]
         match resolve(document, &switches, &values, variant.facts) {
             Ok(resolved) => {
                 report.passed.push(variant.name.clone());
-                for point in &resolved.unpaired {
+                // The block's own layout's points, and each subcell's.
+                let points = resolved
+                    .unpaired
+                    .iter()
+                    .chain(resolved.subcells.iter().flat_map(|s| &s.variant.unpaired));
+                for point in points {
                     let lines: Vec<String> = point
                         .statements
                         .iter()

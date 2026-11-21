@@ -1,0 +1,55 @@
+"""
+    The mirror fixture with a subcell's row between its tracks: the subcell's outn and outp pins are
+    the frame's one pair under `schematic()`.
+"""
+
+
+def load():
+    """The load, which pins outn and outp."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(row_m),
+                    outn_col := column("outn", to = "top", pin = "top"),
+                    outp_col := column("outp", to = "top", pin = "top"),
+                    right_end(row_m),
+                ],
+                rows = [
+                    row_m := row("M3 | M4", sd = "down"),
+                    t := track(
+                        wire("outn", [contacts(row_m, "outn"), outn_col]),
+                        wire("outp", [contacts(row_m, "outp"), outp_col]),
+                    ),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, loads, bottom),
+                a := column("vss"),
+                b := column("vss"),
+                c := column("vss"),
+                d := column("vss"),
+                right_end(top, loads, bottom),
+            ],
+            rows = [
+                top := rail("vss", a, b, c, d),
+                t1 := track(wire("vss", a, b)),
+                t2 := track(wire("vss", c, d)),
+                loads := cells(load()),
+                t3 := track(wire("vss", c, d)),
+                t4 := track(wire("vss", a, b)),
+                bottom := rail("vss", a, b, c, d),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic()),
+            ],
+        ),
+    ],
+)

@@ -1,6 +1,8 @@
 //! Runs `stick_edit` on an edit fixture: a move, which exits 0 and prints the
-//! edited text, and in place, which writes it into the file; a refused
-//! merge, which exits 1 and prints its diagnostic; and an edit that doesn't
+//! edited text, and in place, which writes it into the file; a move in a
+//! subcell named in its source spelling, `--subcell=ﬁx`, which reads as
+//! `fix`; a move in a subcell that the diagram hasn't, and a refused merge, which
+//! exit 1 and print their diagnostics; and an edit that doesn't
 //! parse, which exits 2. And with the fixtures' schema and variants, as a
 //! block's `<block>_stick_edit` gives them: a merge that the text alone
 //! passes, refused where the variants stand its wires passing each other,
@@ -40,6 +42,54 @@ fn main() {
     let out = run(&tool, &[&fixture, "move", "t_outp", "--above=t_outn"]);
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     assert_eq!(String::from_utf8_lossy(&out.stdout), moved);
+
+    // `--subcell` names the scope of the edit's tracks, which this diagram
+    // hasn't.
+    let out = run(
+        &tool,
+        &[
+            "--subcell=load",
+            &fixture,
+            "move",
+            "t_outp",
+            "--above=t_outn",
+        ],
+    );
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{err}");
+    assert!(
+        err.contains("no subcell is named `load`: the diagram has none"),
+        "{err}"
+    );
+
+    // A subcell's name in its source spelling, `ﬁx`, which reads as `fix`,
+    // as Python normalizes a name: the edit finds it and moves its track.
+    let subcell = std::fs::read_to_string(file("--subcell_fixture")).expect("the fixture");
+    let spelled = subcell
+        .replace("def load():", "def ﬁx():")
+        .replace("cells(load())", "cells(ﬁx())");
+    let written =
+        std::path::Path::new(&std::env::var("TEST_TMPDIR").expect("TEST_TMPDIR")).join("fix.stk");
+    std::fs::write(&written, &spelled).expect("the spelled fixture");
+    let written = written.to_string_lossy().into_owned();
+    let out = run(
+        &tool,
+        &[
+            "--subcell=ﬁx",
+            &written,
+            "move",
+            "t_gate",
+            "--below=t_drains",
+        ],
+    );
+    let printed = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let (gate, drains) = (
+        printed.find("t_gate := track").expect("t_gate"),
+        printed.find("t_drains := track").expect("t_drains"),
+    );
+    assert!(drains < gate, "{printed}");
+    assert!(printed.contains("def fix():"), "{printed}");
 
     let copy = std::path::Path::new(&std::env::var("TEST_TMPDIR").expect("TEST_TMPDIR"))
         .join("channel.stk");

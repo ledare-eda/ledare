@@ -1881,3 +1881,340 @@ fn a_pass_through_passes_the_ports_that_no_wire_column_or_rail_pins() {
         ],
     );
 }
+
+#[test]
+fn a_subcell_names_its_own_formulas_first_and_reads_the_files_that_it_names() {
+    let text = "\
+base = p().count
+wide = base > 99
+level = base + 1
+
+
+def stage():
+    wide = True
+    count = level * 2
+
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(top),
+                    vss := column(\"vss\"),
+                    right_end(top),
+                ],
+                rows = [
+                    top := rail(\"vss\", vss),
+                ],
+            ),
+        ],
+        statements = [
+            require(count > 0, why = \"a\", when = wide),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(s, top),
+                vss := column(\"vss\"),
+                right_end(s, top),
+            ],
+            rows = [
+                s := cells(stage()),
+                top := rail(\"vss\", vss),
+            ],
+        ),
+    ],
+    statements = [
+        require(True, why = \"b\", when = wide),
+    ],
+)
+";
+    let document = read(text, &schema()).unwrap();
+    assert_eq!(print(&document), text);
+    let [stage] = &document.subcells[..] else {
+        panic!("one subcell");
+    };
+    // Its own `wide` shadows the file's; `level`, which it names, names
+    // `base`.
+    assert_eq!(stage.globals, ["base", "level"]);
+    // Each scope's `when` names its own `wide`.
+    let switches = switches(&document, &unset(), Pdk::new("sky130A"));
+    assert_eq!(switches.get("wide"), Some(false));
+    assert_eq!(switches.subcell(0).get("wide"), Some(true));
+    // The subcell's `require` exists, and reads its `count`, 3 * 2.
+    let values = evaluate(&document, &unset(), Pdk::new("sky130A")).unwrap();
+    let StatementKind::Require { test, .. } = &stage.layout.statements[0].kind else {
+        panic!("a require");
+    };
+    assert_eq!(values.node(&test.node).unwrap().value, Value::Bool(true));
+    assert_eq!(values.formula("wide").unwrap().value, Value::Bool(false));
+    // The formatter reads its shape alone, to the same text.
+    assert_eq!(format(text).unwrap(), text);
+}
+
+#[test]
+fn each_scope_keeps_the_rows_that_its_own_switches_keep() {
+    // The file's `wide` is false, and the subcell's own true: each scope's
+    // `when` reads its own.
+    let text = "\
+wide = p().count > 99
+
+
+def stage():
+    wide = True
+
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(narrow_row, wide_row),
+                    right_end(narrow_row, wide_row),
+                ],
+                rows = [
+                    narrow_row := row(\"M1\", sd = \"up\", when = not wide),
+                    wide_row := row(\"M2\", sd = \"up\", when = wide),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(s, narrow_row, wide_row),
+                right_end(s, narrow_row, wide_row),
+            ],
+            rows = [
+                s := cells(stage()),
+                narrow_row := row(\"M1\", sd = \"up\", when = not wide),
+                wide_row := row(\"M2\", sd = \"up\", when = wide),
+            ],
+        ),
+    ],
+)
+";
+    let document = read(text, &schema()).unwrap();
+    let pdk = Pdk::new("gf180mcuD");
+    let values = evaluate(&document, &unset(), pdk.clone()).unwrap();
+    let switches = switches(&document, &unset(), pdk);
+    let variant = resolve(&document, &switches, &values, &pair_facts()).unwrap();
+    let rows = |v: &Variant| -> Vec<String> {
+        v.frame(v.frames[0])
+            .rows
+            .iter()
+            .filter_map(|&id| v.thing(id).label.clone())
+            .collect()
+    };
+    assert_eq!(rows(&variant), ["s", "narrow_row"]);
+    let [stage] = &variant.subcells[..] else {
+        panic!("one subcell");
+    };
+    assert_eq!(stage.name, "stage");
+    assert_eq!(rows(&stage.variant), ["wide_row"]);
+}
+
+/// A subcell `name` whose one row of cells calls `callee`, or a rail where
+/// it calls none.
+fn subcell_calling(name: &str, callee: Option<&str>) -> String {
+    let rows = match callee {
+        Some(callee) => format!(
+            "                    r1 := cells({callee}()),\n                    r2 := cells({callee}()),\n"
+        ),
+        None => {
+            "                    r1 := rail(\"vss\"),\n                    r2 := rail(\"vss\"),\n"
+                .to_string()
+        }
+    };
+    format!(
+        "def {name}():
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(r1, r2),
+                    right_end(r1, r2),
+                ],
+                rows = [
+{rows}                ],
+            ),
+        ],
+    )
+
+
+"
+    )
+}
+
+#[test]
+fn a_chain_of_subcells_each_calling_the_next_twice_reads_in_time() {
+    // Thirty subcells, each calling the next twice: refused at each call, as
+    // a subcell calls none and calls each once, and with no cycle, found in
+    // one pass, where every path through them would be 2^30.
+    let depth = 30;
+    let mut text = String::new();
+    for k in 0..depth {
+        let callee = (k + 1 < depth).then(|| format!("s{}", k + 1));
+        text.push_str(&subcell_calling(&format!("s{k}"), callee.as_deref()));
+    }
+    text.push_str(
+        "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(c),
+                right_end(c),
+            ],
+            rows = [
+                c := cells(s0()),
+            ],
+        ),
+    ],
+)
+",
+    );
+    let started = std::time::Instant::now();
+    let found = messages(&text);
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    assert!(found.iter().all(|m| !m.contains("cycle")), "{found:?}");
+    let nested = found.iter().filter(|m| m.contains("subcell_depth")).count();
+    assert_eq!(nested, 2 * (depth - 1));
+}
+
+#[test]
+fn a_cycle_of_subcells_is_refused_at_each_call_on_it() {
+    let mut text = subcell_calling("a", Some("b"));
+    text.push_str(&subcell_calling("b", Some("a")));
+    text.push_str(&file("", ""));
+    let cycles: Vec<String> = messages(&text)
+        .into_iter()
+        .filter(|m| m.contains("cycle"))
+        .collect();
+    assert_eq!(
+        cycles,
+        [
+            "a cycle of calls, `a` → `b` → `a`: a subcell can't place itself",
+            "a cycle of calls, `a` → `b` → `a`: a subcell can't place itself",
+            "a cycle of calls, `b` → `a` → `b`: a subcell can't place itself",
+            "a cycle of calls, `b` → `a` → `b`: a subcell can't place itself",
+        ]
+    );
+}
+
+#[test]
+fn a_subcells_switch_that_fails_is_diagnosed_once() {
+    let text = "\
+def stage():
+    on = 1 // 0 > 0
+
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(top),
+                    vss := column(\"vss\"),
+                    right_end(top),
+                ],
+                rows = [
+                    top := rail(\"vss\", vss, when = on),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(s),
+                right_end(s),
+            ],
+            rows = [
+                s := cells(stage()),
+            ],
+        ),
+    ],
+)
+";
+    let document = read(text, &schema()).unwrap();
+    let failed = evaluate(&document, &unset(), Pdk::new("sky130A")).unwrap_err();
+    let messages: Vec<&str> = failed.iter().map(|d| d.message.as_str()).collect();
+    assert_eq!(messages, ["`//` by zero: 1 // 0"]);
+}
+
+/// A `mirror_x` over a track alone takes its centre from a subcell's row as
+/// from a lone cell's: two of the subcell's pins, of a net and its partner,
+/// which the row's pattern of instances, empty, wouldn't give.
+#[test]
+fn a_track_alones_centre_is_a_subcells_pins_as_a_lone_cells() {
+    let text = "\
+def comparator():
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(cmp),
+                    tp := column(\"topp\", to = \"top\", pin = \"top\"),
+                    tn := column(\"topn\", to = \"top\", pin = \"top\"),
+                    right_end(cmp),
+                ],
+                rows = [
+                    cmp := cells(
+                        \"XC\",
+                        above = [
+                            t := track(
+                                wire(\"topp\", contacts(cmp, \"topp\"), tp),
+                                wire(\"topn\", contacts(cmp, \"topn\"), tn),
+                            ),
+                        ],
+                    ),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(row_c),
+                ca := column(\"vss\", to = \"top\"),
+                cb := column(\"vss\", to = \"top\"),
+                right_end(row_c),
+            ],
+            rows = [
+                row_c := cells(comparator(), above = [t := track(wire(\"vss\", ca, cb))]),
+            ],
+            symmetry = [mirror_x(nets = {\"topp\": \"topn\"}, columns = {ca: cb}, within = [t, t])],
+        ),
+    ],
+)
+";
+    let variant = cells_resolved(text).unwrap();
+    let variant::Def::Frame(frame) = &variant.thing(variant.frames[0]).def else {
+        panic!("a frame");
+    };
+    let row = labelled_id(&variant, "row_c");
+    let set = |net: &str| variant::Set {
+        of: variant::Of {
+            band: row,
+            half: None,
+        },
+        net: net.to_string(),
+        gate: false,
+    };
+    let centres = &frame.symmetry[0].judged.centres;
+    assert!(
+        centres
+            .iter()
+            .any(|c| (c.a == set("topp") && c.b == set("topn"))
+                || (c.a == set("topn") && c.b == set("topp"))),
+        "the subcell's pins of topp and topn give a centre: {centres:?}"
+    );
+}

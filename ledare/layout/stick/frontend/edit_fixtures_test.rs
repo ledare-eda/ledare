@@ -9,7 +9,9 @@
 //! any edit.
 //!
 //! Each case is an argument `diagram:parameters:edit;edit;...`, each edit in
-//! the words that `stick_edit` takes.
+//! the words that `stick_edit` takes; `diagram:parameters:--subcell=DEF
+//! edit;...` makes them in the subcell `DEF`'s scope, as `stick_edit`'s
+//! `--subcell` does.
 //!
 //! `bazel run //ledare/layout/stick/frontend:edit_fixtures_test -- --update`
 //! writes the golden file into the source tree.
@@ -21,7 +23,7 @@ use std::sync::Arc;
 
 use stick_frontend::{
     DescriptorPool, DynamicMessage, Edit, Facts, Pdk, PdkLayers, Schema, VariantFacts,
-    check_variants, edit, read,
+    check_variants, edit_in, read,
 };
 
 const PARAMETERS: &str = "ledare.stick_test.StickTestParameters";
@@ -67,10 +69,12 @@ fn diff(before: &str, after: &str) -> String {
     out
 }
 
-/// What making `edits` on `text` gives, as the golden file holds it.
+/// What making `edits` on `text`, in the scope of `subcell` or the block's own, gives, as
+/// the golden file holds it.
 fn outcome(
     name: &str,
     text: &str,
+    subcell: Option<&str>,
     edits: &[Edit],
     schema: &Schema,
     parameters: &DynamicMessage,
@@ -102,7 +106,7 @@ fn outcome(
         }
         return out;
     }
-    match edit(text, &document, edits, &variants) {
+    match edit_in(text, &document, subcell, edits, &variants) {
         Ok((edited, _)) => format!("edits:\n{}", diff(text, &edited)),
         Err(refusal) => {
             let mut out = if refusal.text == text {
@@ -173,6 +177,13 @@ fn main() -> ExitCode {
             .file_name()
             .and_then(|name| name.to_str())
             .expect("a fixture's name");
+        let (subcell, written) = match written.strip_prefix("--subcell=") {
+            Some(rest) => {
+                let (subcell, edits) = rest.split_once(' ').unwrap_or((rest, ""));
+                (Some(subcell), edits)
+            }
+            None => (None, written.as_str()),
+        };
         let edits: Result<Vec<Edit>, String> = written
             .split(';')
             .map(|one| Edit::parse(&one.split_whitespace().collect::<Vec<_>>()))
@@ -184,7 +195,10 @@ fn main() -> ExitCode {
                 return ExitCode::from(2);
             }
         };
-        let shown: Vec<String> = edits.iter().map(Edit::to_string).collect();
+        let mut shown: Vec<String> = edits.iter().map(Edit::to_string).collect();
+        if let (Some(subcell), Some(first)) = (subcell, shown.first_mut()) {
+            *first = format!("--subcell={subcell} {first}");
+        }
         let text = std::fs::read_to_string(runfile(&runfiles, fixture)).expect("the fixture");
         let bytes = std::fs::read(runfile(&runfiles, parameters)).expect("the parameters");
         let mut parameters =
@@ -194,7 +208,7 @@ fn main() -> ExitCode {
             actual,
             "\n== {name}: {}\n{}",
             shown.join("; "),
-            outcome(name, &text, &edits, &schema, &parameters, &facts)
+            outcome(name, &text, subcell, &edits, &schema, &parameters, &facts)
         );
     }
     let golden = &flags["--golden"];

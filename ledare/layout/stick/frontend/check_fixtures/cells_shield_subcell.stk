@@ -1,0 +1,51 @@
+"""
+    The shield of `cells_shield_pass_through` over a subcell's row: the subcell passes its
+    comparator's pins through, and the block's `pass_through` its row's, vss among them, which
+    grounds the two vss columns.
+"""
+
+
+def comparator():
+    """The comparator XC, whose pins `pass_through` passes as the subcell's."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(cmp),
+                    right_end(cmp),
+                ],
+                rows = [
+                    cmp := cells("XC"),
+                ],
+            ),
+        ],
+        statements = [
+            pass_through(cmp),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(c),
+                sl := column("vss", layer = "m3"),
+                clk_col := column("clk", layer = "m3"),
+                sr := column("vss", layer = "m3"),
+                right_end(c),
+            ],
+            rows = [
+                c := cells(comparator()),
+                t := track(
+                    wire("vss", sl, contacts(c, "vss"), sr),
+                    wire("clk", [contacts(c, "clk"), clk_col]),
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        pass_through(c),
+        shield("clk", by = "vss"),
+    ],
+)
