@@ -108,6 +108,9 @@ comment.stk:1:18: a comment: a stick diagram has none, as the formatter couldn't
 x = p().doubled  # a note
                  ^^^^^^^^
 
+== ends_when.stk
+reads, and prints back to itself
+
 == entries_that_are_formulas.stk
 entries_that_are_formulas.stk:1:1: the formula `x` is used nowhere
 x = p().doubled

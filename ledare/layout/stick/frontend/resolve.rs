@@ -1426,7 +1426,12 @@ impl<'a> Builder<'a> {
                     columns.push(ColumnsEntry::Column(id));
                 }
                 doc::ColumnsEntry::LeftEnd(ends) | doc::ColumnsEntry::RightEnd(ends) => {
-                    // A band that doesn't exist counts for nothing.
+                    // An entry that doesn't exist takes no part in the
+                    // order, and a band that doesn't exist counts for
+                    // nothing.
+                    if !self.exists(&ends.entry) {
+                        continue;
+                    }
                     let bands: Vec<Id> = ends
                         .bands
                         .iter()
@@ -1508,11 +1513,15 @@ impl<'a> Builder<'a> {
     /// that exists named in exactly one `left_end` and one `right_end`, its
     /// `left_end` before its `right_end`, no band of another frame named,
     /// the names of an entry in the order of `rows`, and no two entries of
-    /// one kind neighbours, of those that name a band that exists.
+    /// one kind neighbours, of those that exist and name a band that
+    /// exists.
     fn ends(&mut self, frame: &doc::Frame, rows: &[Id]) {
         let order: BTreeMap<Id, usize> = rows.iter().enumerate().map(|(i, &id)| (id, i)).collect();
         let mut lefts: BTreeMap<Id, (usize, Span)> = BTreeMap::new();
         let mut rights: BTreeMap<Id, (usize, Span)> = BTreeMap::new();
+        // The bands that an entry names which doesn't exist in the variant,
+        // by whether it is a `left_end`.
+        let mut dropped: BTreeSet<(bool, String)> = BTreeSet::new();
         // The kind of the last entry that names a band that exists, and
         // whether a column that exists stands between it and the next.
         let mut previous: Option<bool> = None;
@@ -1527,6 +1536,13 @@ impl<'a> Builder<'a> {
                 doc::ColumnsEntry::LeftEnd(ends) => (ends, true),
                 doc::ColumnsEntry::RightEnd(ends) => (ends, false),
             };
+            // An entry that doesn't exist in the variant is as if it weren't
+            // written: it counts for no band, and stands between no two
+            // entries.
+            if !self.exists(&ends.entry) {
+                dropped.extend(ends.bands.iter().map(|b| (left, b.name.clone())));
+                continue;
+            }
             let word = if left { "left_end" } else { "right_end" };
             let mut named = Vec::new();
             for band in &ends.bands {
@@ -1596,12 +1612,18 @@ impl<'a> Builder<'a> {
                 (Some(_), Some(_)) => {}
                 (l, _) => {
                     let word = if l.is_none() { "left_end" } else { "right_end" };
-                    self.fail(
-                        range,
+                    let message = if dropped.contains(&(l.is_none(), label.clone())) {
+                        format!(
+                            "`{label}` is named in no `{word}` of its frame that exists in this \
+                             variant, where a band is in one in each variant: its `when` drops \
+                             each `{word}` that names it here, so nothing places its end"
+                        )
+                    } else {
                         format!(
                             "`{label}` is named in no `{word}` of its frame, where a band is in one"
-                        ),
-                    );
+                        )
+                    };
+                    self.fail(range, message);
                 }
             }
         }

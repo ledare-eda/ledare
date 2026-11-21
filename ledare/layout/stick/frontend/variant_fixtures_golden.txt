@@ -40,6 +40,13 @@ evaluates on sky130A:
   16:32 "X1" = "X1", a literal
   16:47 ["X1"] if p().doubled else None = ["X1"], computed
 
+== ends_when.stk
+fails on gf180mcuD, where its switches are broken unknown, wide True
+fails on sky130A, where its switches are broken unknown, wide True
+ends_when.stk:2:10: `//` by zero: 2 // 0 (in gf180mcuD, sky130A)
+broken = p().count // 0 == 1
+         ^^^^^^^^^^^^^^
+
 == entries_that_do_not_exist.stk
 evaluates on gf180mcuD:
   gf180 = True, computed

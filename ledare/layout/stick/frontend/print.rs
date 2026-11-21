@@ -411,12 +411,12 @@ fn frame(frame: &Frame) -> P {
             ColumnsEntry::LeftEnd(ends) => call(
                 "left_end",
                 ends.bands.iter().map(name).collect(),
-                Vec::new(),
+                Keywords::new().entry(&ends.entry),
             ),
             ColumnsEntry::RightEnd(ends) => call(
                 "right_end",
                 ends.bands.iter().map(name).collect(),
-                Vec::new(),
+                Keywords::new().entry(&ends.entry),
             ),
         })
         .collect();

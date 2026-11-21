@@ -1,0 +1,26 @@
+"""
+    `top`'s right end stands between the two bands' left ends on gf180mcuD and after them on
+    sky130A, where its `when` drops it there: so the two left ends are neighbours on sky130A alone,
+    which is refused there.
+"""
+
+gf180 = pdk() == "gf180mcuD"
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top),
+                right_end(top, when = gf180),
+                left_end(bottom),
+                vss := column("vss"),
+                right_end(top, when = not gf180),
+                right_end(bottom),
+            ],
+            rows = [
+                top := rail("vss", vss),
+                bottom := rail("vss", vss),
+            ],
+        ),
+    ],
+)

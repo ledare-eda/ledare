@@ -616,8 +616,8 @@ Some references place or pair a thing, and those are counted in each variant:
 
 | Reference | Count |
 | -- | -- |
-| A band in its frame's `left_end` entries | exactly once |
-| A band in its frame's `right_end` entries | exactly once |
+| A band in its frame's `left_end` entries that exist | exactly once |
+| A band in its frame's `right_end` entries that exist | exactly once |
 | A rail in `ring = ` | at most once: a rail tops one ring |
 | A column in one symmetry statement's `columns` | in at most one pair (`{c: c}` is one pair) |
 
@@ -627,7 +627,8 @@ so it stands there once.
 ### In each variant
 
 - An entry that exists names only things that exist. `left_end` and `right_end`
-  are the exception: a name there whose thing doesn't exist counts for nothing.
+  are the exception: a name there whose thing doesn't exist counts for nothing,
+  and an entry that doesn't exist names nothing.
 - A reference to a label with alternatives is to the one that exists.
 
 ## Entries and conditions
@@ -641,9 +642,9 @@ so it stands there once.
   without meaning. A long one is a `"""` block of prose (see
   [Formatting](#formatting)). It must be written on `least_spaces`,
   `allow_unrelated_conductors`, `leave_open` and `require`.
-- These take `when` and `why`: `frame`, `column`, `row`, `resistors`,
-  `capacitors`, `rail`, `track`, `wire`, `strap`, and every statement.
-  `left_end`, `right_end`, joins and the layout take neither.
+- These take `when` and `why`: `frame`, `column`, `left_end`, `right_end`,
+  `row`, `resistors`, `capacitors`, `rail`, `track`, `wire`, `strap`, and every
+  statement. Joins and the layout take neither.
 - A frame that doesn't exist takes every entry of its lists with it, which don't
   exist either, whatever their own `when`, so their formulas aren't evaluated
   there. The frames that exist stand left to right in the order of `frames`, and
@@ -1417,8 +1418,8 @@ column(
     pin: F<Bool | VEdge>? | [Ref<Track | Rail>, Ref<Track | Rail>] = None,
 ) -> Column
 
-left_end(*bands: Ref<Band>) -> LeftEnd
-right_end(*bands: Ref<Band>) -> RightEnd
+left_end(*bands: Ref<Band>, why: Text? = None, when: Cond? = None) -> LeftEnd
+right_end(*bands: Ref<Band>, why: Text? = None, when: Cond? = None) -> RightEnd
 ```
 
 A column is one vertical wire. It runs from the highest thing that joins it to
@@ -1491,10 +1492,36 @@ agree: the lowering refuses a segment whose own width differs from its net's.
 #### Row ends
 
 `left_end` and `right_end` are the left or right ends of the named bands. Every
-band is named in exactly one `left_end` and one `right_end` of its frame. The
-names in one entry are in the order of `rows`; the entry does not order those
-ends against each other. Two entries of one kind are never neighbours (they
-would say no more than one).
+band is named in exactly one `left_end` and one `right_end` of its frame that
+exist in a variant. The names in one entry are in the order of `rows`; the entry
+does not order those ends against each other. Two entries of one kind are never
+neighbours (they would say no more than one).
+
+An end takes `when`, as a column does, so that where a band's end stands among
+the columns may differ by variant: a band named in two `left_end` entries, each
+under its own `when`, of which one exists in each variant, has its left end at
+that one's place there, and the other takes no part in that variant's order, as
+a column that doesn't exist takes none. A band whose ends are written once per
+PDK is so one diagram of both:
+
+```python
+gf180 = pdk() == "gf180mcuD"
+...
+            columns = [
+                left_end(top, pair, bottom, when = gf180),
+                a := column("outn", to = "top"),
+                left_end(top, pair, bottom, when = not gf180),
+                right_end(top, pair, bottom),
+            ],
+```
+
+`a` stands within the pair on gf180mcuD and left of it on sky130A. In each
+variant, the ends that exist are judged as if the others weren't written: a band
+that exists is named in exactly one of each kind, which refuses two that both
+exist and a band whose every end of a kind the variant drops, as nothing would
+place its end there; two entries of a kind are neighbours where no column or
+entry of the other kind that exists stands between them; and a column's
+`unordered` frees it against whichever of the band's ends exist.
 
 A column written after `left_end(r)` and before `right_end(r)` that reaches the
 height of `r` stands within `r`'s width: its centre line stands within it, and

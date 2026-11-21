@@ -7223,6 +7223,27 @@ between its neighbours for the gap statements and the placement, though the text
 means it absent); two diagrams of one block (a block has one diagram, which
 `stick_edit` and the search check in every variant at once).
 
+**`left_end` and `right_end` take `when`, as a column does: one that doesn't
+exist takes no part in the variant's order, and each band that exists is named
+in exactly one of each kind that exists.** A band's end may stand at another
+place among the columns on each PDK, as the crossings' quad needs (its rows'
+sizes differ, and with them which columns stand beside the rows), which one
+diagram writes as two entries, each under its `when`, where it needed one
+diagram per PDK. The checks are the variant's: the count refuses two ends of a
+kind that both exist and a band whose every end of a kind the variant drops
+(nothing would place it), whose message says that the `when` dropped it;
+neighbours are judged among the entries that exist; and `unordered` frees a
+column against whichever of the band's ends exist. An end's `when` is any
+switch, as an entry's is; what "A column's `unordered` names the bands that
+`columns` orders it on neither side, ..." rejects is a switch that computes a
+side from the sizes, the placement's arithmetic copied into the diagram, not a
+`when` on an end: the text still shows each variant's order, entry by entry.
+*Rejected:* a diagram per PDK (two files that drift, which the quad has); a band
+with no end in a variant taken as unordered against every column (silent where
+an end was dropped by mistake: `unordered` is the explicit word); an end's place
+chosen by a formula (`columns` is a literal list, whose entries come and go with
+`when`).
+
 **A rail takes a row's gate straps among its joins as it takes its contacts,
 each strapped on m1 to it.** sky130A's Miller OTA ties its input pair's dummies'
 gates to the well tap above them so, as its picture's rail straps did (`vdd.g↑`
@@ -8031,20 +8052,23 @@ for a side that a column left of the axis never meets, as the rows stand centred
 on it); "outside" meaning the column's centre line at or beyond the end, as
 "within" holds its centre line (it would close the half width unstated, but
 could move every block's columns that stand beside a row, and wouldn't serve a
-size that swaps two ends); a side chosen by a formula of the sizes under `when`
-(the diagram would repeat the rows' placement's arithmetic, per PDK); the
-expansion choosing each side from the placed rows where a column's joins place
-it (the text would no longer mean what it shows); a column bound only against
-the bands that it joins, by default (a supply column would be free to stand over
-the rows that it passes, and `clear` rests on those orders); a refusal of an
-unordered column that no join places (it wouldn't catch the resistor preamp's
-tail columns, which moved within their contacts' range on a tie, and one wide
-enough to would refuse the Miller OTA's `vdd` and `out` columns, which didn't
-move); a space of a row of cells' bound of its own on each layer that it stands
-for, in place of the refusal (!943's review: the completion can find each of the
-four relations between a column that `over` fixes and the bound contradicted,
-and leave the pair without one, and the proof of the objects' own spaces passes
-over a shape on a bound of no net, so the lowering returns the column across the
+size that swaps two ends); a side computed from the sizes, a switch whose
+formula repeats the rows' placement's arithmetic to say where a row's end falls
+(the diagram would keep a copy of the placement, per PDK, which drifts from it),
+which is no rejection of a `when` as such: an entry, a row's end too, may stand
+under any switch, one that names a variant or one of its sizes; the expansion
+choosing each side from the placed rows where a column's joins place it (the
+text would no longer mean what it shows); a column bound only against the bands
+that it joins, by default (a supply column would be free to stand over the rows
+that it passes, and `clear` rests on those orders); a refusal of an unordered
+column that no join places (it wouldn't catch the resistor preamp's tail
+columns, which moved within their contacts' range on a tie, and one wide enough
+to would refuse the Miller OTA's `vdd` and `out` columns, which didn't move); a
+space of a row of cells' bound of its own on each layer that it stands for, in
+place of the refusal (!943's review: the completion can find each of the four
+relations between a column that `over` fixes and the bound contradicted, and
+leave the pair without one, and the proof of the objects' own spaces passes over
+a shape on a bound of no net, so the lowering returns the column across the
 reserved interior and `finish` refuses it); the refusal in the front end (it
 doesn't read which layers a child fills, which the placed bound gives); the
 lowering holding the reserved layers now (it is the lowering's thread's, its
