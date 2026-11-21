@@ -40,7 +40,13 @@
 //!   row whose terminals it takes, which stands at the band's height
 //!   (stick_format.md, "Straps"), in the same order: of each straight run
 //!   of the strap, its first piece, or its one stop. A strap that joins two
-//!   rails end to end is on both rails' lines.
+//!   rails end to end is on both rails' lines. A straight run of a row of
+//!   cells' own track that lands on the pins of the row of cells beyond it
+//!   on its own layer takes none against that row's bound, as the pin holds
+//!   it within the row, as on its own row (below), though it keeps its
+//!   orders against the straps on that row's line; a row of transistors'
+//!   own track and a track in `rows`, which reach a row's contacts by
+//!   escapes outside its bound, keep theirs.
 //! - **A track of a row of cells** against the row's own bound too, above
 //!   it for a track of its `above` and below it for one of its `below`, on
 //!   the wire's layer where the bound stands for it, a layer that a cell of
@@ -922,14 +928,37 @@ impl<'a> Expander<'a> {
                 {
                     self.own_row_order(track, wire, &item, &run, row, side);
                 }
-                self.beyond_row(track, &item, above, below, row, range);
+                // A run of a row of cells' own track that lands on the pins
+                // of the row of cells beyond it, on its own layer, is held
+                // there by the pin, as on its own row's: no order against
+                // that row's bound, though against the straps on its line.
+                // A row of transistors' own track and a track in `rows`
+                // escape to a row's contacts outside its bound, and keep it.
+                let cells = |band: Id| matches!(variant.thing(band).def, Def::Cells(_));
+                let held = |band: Id| {
+                    row.is_some_and(cells)
+                        && cells(band)
+                        && self
+                            .wires_made
+                            .get(&wire)
+                            .is_some_and(|made| made.lands_on(&run, band))
+                };
+                let spared: Vec<Id> = above
+                    .into_iter()
+                    .chain(below)
+                    .filter(|&b| held(b))
+                    .collect();
+                self.beyond_row(track, &item, above, below, row, range, &spared);
             }
         }
     }
 
     /// Track `track`'s item `item` below band `above` and above band
     /// `below`, and the straps on their lines; `row` is the row whose
-    /// `above` or `below` holds it, beyond which the bands stand.
+    /// `above` or `below` holds it, beyond which the bands stand. Of a band
+    /// of `spared`, whose pins the item's run lands on, its caller judges,
+    /// the straps alone, not its bound.
+    #[allow(clippy::too_many_arguments)]
     fn beyond_row(
         &mut self,
         track: Id,
@@ -938,6 +967,7 @@ impl<'a> Expander<'a> {
         below: Option<Id>,
         row: Option<Id>,
         range: Span,
+        spared: &[Id],
     ) {
         let variant = self.variant;
         for (band, upper) in [(above, true), (below, false)] {
@@ -948,6 +978,9 @@ impl<'a> Expander<'a> {
                 None => format!("the nearest band {side} it in `rows`"),
             };
             self.strap_orders(track, item, band, upper, &nearest);
+            if spared.contains(&band) {
+                continue;
+            }
             let Some(object) = self.obstacle(band, item, range, "an order") else {
                 continue;
             };

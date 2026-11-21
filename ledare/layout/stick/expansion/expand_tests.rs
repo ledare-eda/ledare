@@ -1107,3 +1107,156 @@ fn an_exclude_fill_names_its_rows_instances_and_its_reason() {
     assert_eq!(excluded, [(vec!["X1", "X2"], "the test's")]);
     assert!(found.passed.is_empty());
 }
+
+/// A frame of the row of cells `top`, X4 (its vss rail on m2), above the
+/// row of cells `stages`, X1, with `track` in `stages`' `above`.
+fn two_rows(track: &str) -> String {
+    format!(
+        "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, stages),
+                right_end(top, stages),
+            ],
+            rows = [
+                top := cells(\"X4\"),
+                stages := cells(\"X1\", above = [{track}]),
+            ],
+        ),
+    ],
+)
+"
+    )
+}
+
+#[test]
+fn a_track_that_lands_on_the_row_above_on_its_layer_isnt_ordered_below_it() {
+    // A track of `stages`' `above` on m2 that continues X4's m2 rail, in
+    // the row above: held at that row's height by the rail, it takes no
+    // order below that row, which fills m2, as on its own row.
+    let held = expanded(&two_rows(
+        "t := track(wire(\"vss\", contacts(top, \"vss\"), layer = \"m2\", to = [\"right\"]))",
+    ))
+    .unwrap();
+    closed(&held);
+    let orders = |found: &Expanded| -> Vec<String> {
+        found
+            .graph
+            .as_option()
+            .unwrap()
+            .orders
+            .iter()
+            .filter(|o| o.items.contains(&"row.top".to_string()))
+            .map(|o| o.label.clone())
+            .collect()
+    };
+    assert_eq!(orders(&held), Vec::<String>::new());
+    // On m3, which X4 leaves open, landed on its rail by a via up, the
+    // track takes its order below the row above, as before.
+    let over = expanded(&two_rows(
+        "t := track(wire(\"vss\", contacts(top, \"vss\"), layer = \"m3\", to = [\"right\"]))",
+    ))
+    .unwrap();
+    closed(&over);
+    assert_eq!(orders(&over), ["above(top, t)"]);
+}
+
+/// The labels of `found`'s orders that name `item`.
+fn orders_naming(found: &Expanded, item: &str) -> Vec<String> {
+    found
+        .graph
+        .as_option()
+        .unwrap()
+        .orders
+        .iter()
+        .filter(|o| o.items.iter().any(|i| i == item))
+        .map(|o| o.label.clone())
+        .collect()
+}
+
+#[test]
+fn a_track_spared_the_row_above_keeps_its_order_against_the_straps_on_its_line() {
+    // A strap on m2 from X4's rail to a column left of the row above, on
+    // that row's line: the track below, which continues the rail rightward,
+    // is spared the row's bound and keeps its order against the strap.
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                lift := column(\"vss\", to = \"top\"),
+                left_end(top, stages),
+                right_end(top, stages),
+            ],
+            rows = [
+                top := cells(\"X4\"),
+                stages := cells(
+                    \"X1\",
+                    above = [t := track(wire(\"vss\", contacts(top, \"vss\"), layer = \"m2\", to = [\"right\"]))],
+                ),
+            ],
+            straps = [strap(\"vss\", lift, contacts(top, \"vss\"), layer = \"m2\")],
+        ),
+    ],
+)
+";
+    let found = expanded(text).unwrap();
+    closed(&found);
+    // The column's order against the row's end stays; the track's goes.
+    assert_eq!(orders_naming(&found, "row.top"), ["left_of(lift, top)"]);
+    let strap = found
+        .graph
+        .as_option()
+        .unwrap()
+        .segments
+        .iter()
+        .find(|s| s.name.starts_with("strap.vss."))
+        .map(|s| s.name.clone())
+        .expect("the strap's piece");
+    assert_eq!(orders_naming(&found, &strap), ["above(top, t)"]);
+}
+
+#[test]
+fn a_transistor_rows_track_or_a_channel_track_keeps_its_order_against_the_cells_above() {
+    // The same continuation of X4's rail on m2, on a row of transistors'
+    // own track and on a track in `rows`: they keep their order below the
+    // row of cells above, as the exemption is a row of cells' own track's.
+    for (rows, track) in [
+        (
+            "                pair := row(
+                    \"M1 M2\",
+                    above = [t := track(wire(\"vss\", contacts(top, \"vss\"), layer = \"m2\", to = [\"right\"]))],
+                    sd = \"down\",
+                ),
+",
+            "a transistor row's own track",
+        ),
+        (
+            "                t := track(wire(\"vss\", contacts(top, \"vss\"), layer = \"m2\", to = [\"right\"])),
+                pair := row(\"M1 M2\", sd = \"up\"),
+",
+            "a channel track",
+        ),
+    ] {
+        let text = format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, pair, ground),
+                right_end(top, pair, ground),
+            ],
+            rows = [
+                top := cells(\"X4\"),
+{rows}                ground := rail(\"vss\"),
+            ],
+        ),
+    ],
+)
+"
+        );
+        let found = expanded(&text).unwrap();
+        closed(&found);
+        assert_eq!(orders_naming(&found, "row.top"), ["above(top, t)"], "{track}");
+    }
+}

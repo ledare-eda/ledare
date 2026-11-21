@@ -1308,7 +1308,10 @@ Top to bottom, the lowering keeps the written order between
   `above` and `below` in place, give its tracks' order, strictly;
 - a track and every band, a track in a row's `above` or `below` among them, or a
   row of cells', which may lie over its own row but stands between the bands
-  beyond it, on each side;
+  beyond it, on each side, but a row of cells' own track and the row of cells
+  beyond its row whose pins it lands on, on its own layer, as on its own row
+  (see [Rows of cells](#rows-of-cells)), though it keeps its order against the
+  straps on that row's line;
 - a track in a row of cells' `above` or `below` and that row, above it or below
   it, on each layer that a cell of the row fills, but where the track lands on
   one of the row's pins of that layer (see [Rows of cells](#rows-of-cells));

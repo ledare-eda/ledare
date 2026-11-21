@@ -6151,30 +6151,37 @@ and the cells' shapes there are objects of their own, and a straight run of it
 that lands on a pin of the row's on its own layer takes none, on the pin itself
 or by a via at it whose bottom is its layer (`Via.at`), as the pin, the child's
 own metal, holds it there, as a continued rail's end does on m1 in a comparator
-that fills m1. That exemption is of a whole run: a run that lands on a pin at a
-cell's edge on a filled layer and goes on over the cell's inside isn't kept off
-it, as an order against the whole row can't spare the pin's part of it alone,
-which would need each child's geometry, and `finish` refuses it, so the author
-lands on such a pin from a layer that the cell leaves open (stick_format.md,
-"Rows of cells"). Each order is of each straight run of the track's wires, as
-the lowering finds them ("A wire or a strap on a cell's rail pin's own layer
-continues the rail from its ends, ..."), as each run stands where its rail does;
-so are the orders between two tracks and those against the straps on a band's
-line. *Rejected:* a via down to a pin above the route (a net's and its partner's
-widths would have metal on the pins' layers, which no stage after the front end
-checks); an escape and an access, as a transistor's contact takes (a cell's pin
-is metal that holds the via, as a terminal is, and has no fixed window); a
-join's pins of one kind, its terminals alone (a rail pin is a pin of the net,
-and a diagram names pins by net); no order against the row's own bound, as a row
-of transistors' own track takes none (on a layer that a child fills, nothing
-would keep a track off its reserved metal: the lowering completes orders from
-the shapes drawn alone, and a child's shapes are the instance's, so a track on
-m3 between two pins deep inside a child that fills m3 was drawn there and
-refused by `finish` after the lowering); the order on a run that lands on a pin
-of the row's on its own layer (it would keep the run off the pin that holds it,
-as a rail continued on a layer that its cell fills); the first piece of a wire
-alone in its orders (a continued rail parts a wire into runs, each where its
-rail stands, and the others would be ordered by nothing).
+that fills m1; and so it takes none against the bound of the row of cells beyond
+its row whose pins it lands on so, as a track of a row of cells' `above` may on
+the row of cells above it, as the pin holds it within that row, though it keeps
+its orders against the straps on that row's line, which stand beside its pins at
+their height. A row of transistors' own track and a track in `rows` keep their
+orders against a row of cells that they land on so, as they reach a row's
+contacts by escapes outside its bound and the rows of cells' own tracks are the
+ones that lie over cells. That exemption is of a whole run: a run that lands on
+a pin at a cell's edge on a filled layer and goes on over the cell's inside
+isn't kept off it, as an order against the whole row can't spare the pin's part
+of it alone, which would need each child's geometry, and `finish` refuses it, so
+the author lands on such a pin from a layer that the cell leaves open
+(stick_format.md, "Rows of cells"). Each order is of each straight run of the
+track's wires, as the lowering finds them ("A wire or a strap on a cell's rail
+pin's own layer continues the rail from its ends, ..."), as each run stands
+where its rail does; so are the orders between two tracks and those against the
+straps on a band's line. *Rejected:* a via down to a pin above the route (a
+net's and its partner's widths would have metal on the pins' layers, which no
+stage after the front end checks); an escape and an access, as a transistor's
+contact takes (a cell's pin is metal that holds the via, as a terminal is, and
+has no fixed window); a join's pins of one kind, its terminals alone (a rail pin
+is a pin of the net, and a diagram names pins by net); no order against the
+row's own bound, as a row of transistors' own track takes none (on a layer that
+a child fills, nothing would keep a track off its reserved metal: the lowering
+completes orders from the shapes drawn alone, and a child's shapes are the
+instance's, so a track on m3 between two pins deep inside a child that fills m3
+was drawn there and refused by `finish` after the lowering); the order on a run
+that lands on a pin of the row's on its own layer (it would keep the run off the
+pin that holds it, as a rail continued on a layer that its cell fills); the
+first piece of a wire alone in its orders (a continued rail parts a wire into
+runs, each where its rail stands, and the others would be ordered by nothing).
 
 **A wire or a strap on a cell's rail pin's own layer continues the rail from its
 ends, each piece on either side of it marked `continues`, as far as the route's
