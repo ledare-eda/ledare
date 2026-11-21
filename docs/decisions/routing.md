@@ -1351,31 +1351,51 @@ a system of differences again, whose least point, by its longest paths from the
 origin, has every coordinate as low as it can be at once: the point that the
 graph's order's ties, each as low as it can be in turn, give in that order or
 any. It is exact in 128 bits past the metric's box, as the differences' paths
-are, and calls no solver. It reads the objective only where the differences
-anchor every coordinate, a path of them leading to it from the origin; one that
-they don't is `Unanchored` whatever the objective, as a run's end at a port
-alone that nothing places ("A run may end at a port alone where the picture
-places its end"). Such a problem is the current mirrors' draw pass but on
-sky130A's ratio1, whose boundary gives it an extent, and the authored voltage
-dividers' decide pass, which draws, as nothing is open: those 15 of the 59 block
-layouts draw what the metric's solve of the same problem draws, byte for byte,
-their wires 150 to 2720 nm shorter than at the differences' least point, their
-cells' boxes the same, and their checks hold. Its terms are wires' lengths
-alone, each bounded by its wire's own difference, so that its least always
-exists; one that didn't would be the lowering's fault (`Fault`). *Rejected:* the
-differences' least point, each coordinate at its least, which minimizes an
-objective of no negative coefficient alone, where a wire's length has -1 at its
-start, so that a via free in its window stood at the edge farthest from its
-partner (passes_tests' program_wiring wire, two vias at 800 nm windows joined on
-m2, 2000 nm long where its least is 1460); the metric's solve, exact within its
-box alone, which would answer a request whose coordinates pass the box, which
-the decks' 32 bits or 64 bits refuse in its own words, with a conflict with the
-box, and calls CP-SAT where integers suffice; the metric's solve where every
-coordinate stands within half its box, the differences' least point beyond (two
-solves of one problem, the second not at the objective's least); a unit of flow
-a search (successive shortest paths), whose searches each read the whole system,
-one a wire: 29 s for 16,000 wires that each join a fixed terminal to a window,
-where the metric's solve takes 2.5 s and the phases 0.12 s.
+are, and calls no solver. A coordinate stands at the least where a path leads to
+it from the origin along the differences and the reverses of those that the
+least holds tight: one that the objective alone holds there stands where the
+metric's solve stands it, as a wire's length stands a column written left of a
+row, of transistors or of cells, which its order against the row and its wires
+bound from the right alone, against the row (the expansion's
+cells_outside_ends.stk), so that the two solves agree; one that no such path
+reaches is `Unanchored`, as the metric's solve leaves it at its box's edge. The
+two solves of one problem agree where its coordinates tie completely, each in
+turn as low as it can be: both give the least, coordinate by coordinate, of the
+wire length's optima (constraints_tests'
+`where_every_coordinate_ties_both_solves_take_the_least_of_the_optima`). A
+decide pass's solve breaks its choices', orders' and rows' ties first, and may
+keep another point at the same cost: on a 5 nm grid, with q from 0 to 50 and p
+at most q - 5, the least q - p holds from (-5, 0) to (45, 50), and the drawing
+takes (-5, 0). The drawing reaches the decide pass's levels at such a point
+(passes_tests'
+`a_point_that_only_the_wire_length_places_draws_at_the_decide_passs_levels`);
+that the decide pass's point is the drawing's is for step 4 of
+[lowering_objective.md](../proposals/lowering_objective.md#steps) to hold. Such
+a problem is the current mirrors' draw pass but on sky130A's ratio1, whose
+boundary gives it an extent, and the authored voltage dividers' decide pass,
+which draws, as nothing is open: those 15 of the 59 block layouts draw what the
+metric's solve of the same problem draws, byte for byte, their wires 150 to 2720
+nm shorter than at the differences' least point, their cells' boxes the same,
+and their checks hold. Its terms are wires' lengths alone, each bounded by its
+wire's own difference, so that its least always exists; one that didn't would be
+the lowering's fault (`Fault`). *Rejected:* the differences' least point, each
+coordinate at its least, which minimizes an objective of no negative coefficient
+alone, where a wire's length has -1 at its start, so that a via free in its
+window stood at the edge farthest from its partner (passes_tests' program_wiring
+wire, two vias at 800 nm windows joined on m2, 2000 nm long where its least is
+1460); the metric's solve, exact within its box alone, which would answer a
+request whose coordinates pass the box, which the decks' 32 bits or 64 bits
+refuse in its own words, with a conflict with the box, and calls CP-SAT where
+integers suffice; the metric's solve where every coordinate stands within half
+its box, the differences' least point beyond (two solves of one problem, the
+second not at the objective's least); a unit of flow a search (successive
+shortest paths), whose searches each read the whole system, one a wire: 29 s for
+16,000 wires that each join a fixed terminal to a window, where the metric's
+solve takes 2.5 s and the phases 0.12 s; reading the objective only where the
+differences alone anchor every coordinate, which called such a column
+`Unanchored`, and a run's end at a port alone that its run's shortening places,
+so that whether a diagram lowered turned on whether anything in it reached the
+cell's edge, which makes the solve the metric's.
 
 The single cuts come before the span, as every connection is to have two cuts,
 and step 3's probe found the rooms chosen on rows placed outside the solve
@@ -4831,17 +4851,17 @@ image is an end (the middle tracks' stubs have none other).
 **A run may end at a port alone where the picture places its end.** A port
 exports the wire that it touches and holds nothing in place: a run's end at a
 port alone (`@inp ━━•`) is a free point, which an order against what faces it
-places (the double tail's inputs' ends), or, where a symmetry declaration or an
-arrow makes the lowering's solve the metric's, the shortening of its run (the
-OTA's); a solve of differences alone places no point that they leave free. Where
-neither places it, `draw` names the end where the picture draws it, with its
-port and what would place it: an arrow to the cell's edge, a label, or a via
-that joins something placed. The lowering's error (`Unanchored`) carries the
-variables for it, each as its point and axis (`Unanchored.points`), and the
-expansion its free ends (`Expansion.free_ends`). *Rejected:* `expand` refusing
-every run that ends at a port alone (the OTA's and the double tail's inputs
-would need arrows or vias that they don't); `expand` deciding whether anything
-places the end (the lowering's solve decides it).
+places (the double tail's inputs' ends), or the shortening of its run, which the
+lowering's least wire length makes as short as the wire can be, in the metric's
+solve (the OTA's) and in one of differences alone alike ("The lowering's
+objective is lexicographic: ..."). Where nothing places it, `draw` names the end
+where the picture draws it, with its port and what would place it: an arrow to
+the cell's edge, a label, or a via that joins something placed. The lowering's
+error (`Unanchored`) carries the variables for it, each as its point and axis
+(`Unanchored.points`), and the expansion its free ends (`Expansion.free_ends`).
+*Rejected:* `expand` refusing every run that ends at a port alone (the OTA's and
+the double tail's inputs would need arrows or vias that they don't); `expand`
+deciding whether anything places the end (the lowering's solve decides it).
 
 **A picture's arrow on a rail takes the rail on to the cell's edge, as a wire
 that continues it.** `←` or `→` on a tap row's rail's line, at the picture's

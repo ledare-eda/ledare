@@ -652,6 +652,67 @@ provenance:
   above(t_in, t_out)/t_in.inn/pair.XN.a-right/t_out.outn/pair.XN.y.0-pair.XN.y.1: cells_mirror.stk:19:25: the order of `t_in` above `t_out`, as the frame's lines write them and both have wires on m4
   mirror_x(nets = schematic()): cells_mirror.stk:27:17: the correspondence of a mirror_x
 
+== cells_outside_ends.stk
+nodes:
+  pin upper.X1.y.0 source upper.X1.y.0 native_area off
+  via t_up.mid/upper.X1.y.0.via m3 to m4 at upper.X1.y.0
+  pin upper.X1.y.1 source upper.X1.y.1 native_area off
+  via t_up.mid/upper.X1.y.1.via m3 to m4 at upper.X1.y.1
+  via mid_left@t_up m3 to m4
+  via mid_right@t_up m3 to m4
+  pin lower.X2.a source lower.X2.a native_area off
+  via t_low.mid/lower.X2.a.via m3 to m4 at lower.X2.a
+  via mid_left@t_low m3 to m4
+  via mid_right@t_low m3 to m4
+segments:
+  mid_left/t_low-t_up on m3: mid_left@t_low up to mid_left@t_up
+  mid_right/t_low-t_up on m3: mid_right@t_low up to mid_right@t_up
+  t_up.mid/mid_left-upper.X1.y.0 on m4: mid_left@t_up right to t_up.mid/upper.X1.y.0.via
+  t_up.mid/upper.X1.y.0-upper.X1.y.1 on m4: t_up.mid/upper.X1.y.0.via right to t_up.mid/upper.X1.y.1.via
+  t_up.mid/upper.X1.y.1-mid_right on m4: t_up.mid/upper.X1.y.1.via right to mid_right@t_up
+  t_low.mid/mid_left-lower.X2.a on m4: mid_left@t_low right to t_low.mid/lower.X2.a.via
+  t_low.mid/lower.X2.a-mid_right on m4: t_low.mid/lower.X2.a.via right to mid_right@t_low
+accesses:
+exports:
+  mid at mid_left/t_low-t_up, its whole straight run
+orders:
+  left_of(mid_left, mid_right)/mid_left/t_low-t_up/mid_right/t_low-t_up: mid_left/t_low-t_up left of mid_right/t_low-t_up on m3, own, labelled left_of(mid_left, mid_right)
+  above(t_up, t_low)/t_up.mid/mid_left-upper.X1.y.0/t_low.mid/mid_left-lower.X2.a: t_up.mid/mid_left-upper.X1.y.0 above t_low.mid/mid_left-lower.X2.a on m4, own, labelled above(t_up, t_low)
+  left_of(mid_left, upper)/mid_left/t_low-t_up/row.upper: mid_left/t_low-t_up left of row.upper, own, labelled left_of(mid_left, upper)
+  left_of(mid_left, lower)/mid_left/t_low-t_up/row.lower: mid_left/t_low-t_up left of row.lower, own, labelled left_of(mid_left, lower)
+  left_of(upper, mid_right)/row.upper/mid_right/t_low-t_up: row.upper left of mid_right/t_low-t_up, own, labelled left_of(upper, mid_right)
+  left_of(lower, mid_right)/row.lower/mid_right/t_low-t_up: row.lower left of mid_right/t_low-t_up, own, labelled left_of(lower, mid_right)
+  above(t_up, lower)/t_up.mid/mid_left-upper.X1.y.0/row.lower: t_up.mid/mid_left-upper.X1.y.0 above row.lower, own, labelled above(t_up, lower)
+  above(upper, t_low)/row.upper/t_low.mid/mid_left-lower.X2.a: row.upper above t_low.mid/mid_left-lower.X2.a, own, labelled above(upper, t_low)
+provenance:
+  upper.X1.y.0: cells_outside_ends.stk:15:51: one of `upper`'s pins of "mid"
+  t_up.mid/upper.X1.y.0.via: cells_outside_ends.stk:15:51: the via of the wire of "mid" on `t_up` on one of `upper`'s pins of "mid"
+  upper.X1.y.1: cells_outside_ends.stk:15:51: one of `upper`'s pins of "mid"
+  t_up.mid/upper.X1.y.1.via: cells_outside_ends.stk:15:51: the via of the wire of "mid" on `t_up` on one of `upper`'s pins of "mid"
+  mid_left@t_up: cells_outside_ends.stk:15:41: the via where `mid_left` joins the wire of "mid" on `t_up`
+  mid_right@t_up: cells_outside_ends.stk:15:75: the via where `mid_right` joins the wire of "mid" on `t_up`
+  lower.X2.a: cells_outside_ends.stk:23:51: one of `lower`'s pins of "mid"
+  t_low.mid/lower.X2.a.via: cells_outside_ends.stk:23:51: the via of the wire of "mid" on `t_low` on one of `lower`'s pins of "mid"
+  mid_left@t_low: cells_outside_ends.stk:23:41: the via where `mid_left` joins the wire of "mid" on `t_low`
+  mid_right@t_low: cells_outside_ends.stk:23:75: the via where `mid_right` joins the wire of "mid" on `t_low`
+  mid_left/t_low-t_up: cells_outside_ends.stk:5:17: a piece of `mid_left`
+  mid_right/t_low-t_up: cells_outside_ends.stk:8:17: a piece of `mid_right`
+  t_up.mid/mid_left-upper.X1.y.0: cells_outside_ends.stk:15:29: a piece of the wire of "mid" on `t_up`
+  t_up.mid/upper.X1.y.0-upper.X1.y.1: cells_outside_ends.stk:15:29: a piece of the wire of "mid" on `t_up`
+  t_up.mid/upper.X1.y.1-mid_right: cells_outside_ends.stk:15:29: a piece of the wire of "mid" on `t_up`
+  t_low.mid/mid_left-lower.X2.a: cells_outside_ends.stk:23:29: a piece of the wire of "mid" on `t_low`
+  t_low.mid/lower.X2.a-mid_right: cells_outside_ends.stk:23:29: a piece of the wire of "mid" on `t_low`
+  left_of(mid_left, mid_right)/mid_left/t_low-t_up/mid_right/t_low-t_up: cells_outside_ends.stk:8:17: the order of `mid_left` left of `mid_right`, as `columns` writes them and their metal on m3 overlaps in height
+  above(t_up, t_low)/t_up.mid/mid_left-upper.X1.y.0/t_low.mid/mid_left-lower.X2.a: cells_outside_ends.stk:22:25: the order of `t_up` above `t_low`, as the frame's lines write them and both have wires on m4
+  left_of(mid_left, upper)/mid_left/t_low-t_up/row.upper: cells_outside_ends.stk:5:17: the order of `mid_left` left of the left end of `upper`, as `columns` writes them
+  left_of(mid_left, lower)/mid_left/t_low-t_up/row.lower: cells_outside_ends.stk:5:17: the order of `mid_left` left of the left end of `lower`, as `columns` writes them
+  left_of(upper, mid_right)/row.upper/mid_right/t_low-t_up: cells_outside_ends.stk:8:17: the order of `mid_right` right of the right end of `upper`, as `columns` writes them
+  left_of(lower, mid_right)/row.lower/mid_right/t_low-t_up: cells_outside_ends.stk:8:17: the order of `mid_right` right of the right end of `lower`, as `columns` writes them
+  above(t_up, lower)/t_up.mid/mid_left-upper.X1.y.0/row.lower: cells_outside_ends.stk:14:25: the order of `t_up` above `lower`, the nearest band below its row `upper`
+  above(upper, t_low)/row.upper/t_low.mid/mid_left-lower.X2.a: cells_outside_ends.stk:22:25: the order of `t_low` below `upper`, the nearest band above its row `lower`
+  row.upper: cells_outside_ends.stk:11:17: the bound of `upper`, as the rows place it
+  row.lower: cells_outside_ends.stk:19:17: the bound of `lower`, as the rows place it
+
 == cells_over_lone.stk
 nodes:
   boundary up.bottom on m2 side BOTTOM

@@ -2769,6 +2769,43 @@ mod program_wiring {
     }
 
     #[test]
+    fn a_point_that_only_the_wire_length_places_draws_at_the_decide_passs_levels() {
+        // A stub on m2 from j to vp, j left of it: j's wire bounds it from
+        // the right alone, and no difference leads to it from the origin,
+        // as a column written left of a row (decisions/routing.md, "The
+        // lowering's objective is lexicographic: ..."). The vias' cuts open,
+        // the decide pass solves by the metric; the draw pass's problem
+        // holds differences alone, whose least now places j, where it was
+        // Unanchored before: the drawing reaches the decide pass's levels,
+        // and j stands the grid, 5 nm, left of vp, on its line. That the
+        // decide pass's point is the drawing's, which its ties decide, this
+        // doesn't check.
+        let mut m = wire();
+        let g = graph(&mut m);
+        g.nodes.push(junction("j", "m2", false));
+        g.segments
+            .push(segment("stub", "m2", "j", "vp", RIGHT, 0, false));
+        let Ok(Lowered::Drawn(d)) = first_of(&m) else {
+            panic!("a drawing: {:?}", first_of(&m));
+        };
+        let decided = d.decided.expect("the decide pass's levels");
+        assert_eq!(
+            (decided.wire_length, decided.bounded_edges),
+            (d.objective.wire_length, d.objective.bounded_edges)
+        );
+        let at = |name: &str| {
+            let (_, x, y) = d
+                .points
+                .iter()
+                .find(|(n, ..)| n == name)
+                .unwrap_or_else(|| panic!("{name} drawn"));
+            (*x, *y)
+        };
+        let ((jx, jy), (vx, vy)) = (at("j"), at("vp"));
+        assert_eq!((jx, jy), (vx - 5, vy));
+    }
+
+    #[test]
     fn two_pins_and_one_via_draw_pads_and_a_run_from_the_rules() {
         let mut m = wire();
         graph(&mut m).nodes.pop();
