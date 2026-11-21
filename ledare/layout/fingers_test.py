@@ -19,9 +19,9 @@ from collections import defaultdict
 from collections.abc import Iterator, Mapping
 
 from ledare.circuit import circuit_pb2
-from ledare.layout import child_cells, rows_check_test
+from ledare.layout import cell_pb2, rows_check_test
 from ledare.layout import fingers as fingers_lib
-from ledare.layout.cell import Cell, Shape
+from ledare.layout.cell import Cell, Shape, from_library
 from ledare.layout.devices import mos
 from ledare.layout.fingers import Edge, Finger, FingerError, Side
 from ledare.layout.geometry import Rect, Transform
@@ -45,6 +45,8 @@ from ledare.schematic.schematic import (
     out,
     supply,
 )
+from ledare.tests.chain_fixture import testing as shared_chain
+from ledare.tests.chain_fixture.chain import chain
 
 # The side of a channel that each side is on in its mirror image across a
 # vertical axis.
@@ -407,9 +409,8 @@ class RowsTest(unittest.TestCase):
         one polarity and both, of fingers, widths, lengths and multipliers,
         interdigitated, mirrored and with dummies, as `_check` checks rows,
         each device's fingers the schematic's; and its other cases (an
-        inverter with via stacks, a chain of two stages, and any that it
-        adds to `_cases` alone), finished layouts, whose fingers must be
-        the schematic's."""
+        inverter with via stacks, and any that it adds to `_cases` alone),
+        finished layouts, whose fingers must be the schematic's."""
         for pdk_name in testing.PDKS:
             checked: set[str] = set()
             # Each case on the PDK that rows_check_test draws it on
@@ -432,7 +433,7 @@ class RowsTest(unittest.TestCase):
                         )
             pdk = pdk_lib.load(pdk_name)
             others = rows_check_test._cases(pdk)
-            self.assertLessEqual({"vias", "chain"}, set(others) - checked)
+            self.assertIn("vias", set(others) - checked)
             for name, make in others.items():
                 if name in checked:
                     continue
@@ -506,24 +507,26 @@ class RowsTest(unittest.TestCase):
                 self.assertEqual(first.sa, d.end)
 
     def test_blocks_of_blocks(self) -> None:
-        """rows_check_test's chain of two stages, each placed as it is:
-        each stage's fingers, by its path."""
+        """Ledare's shared chain of two stages, each placed as it is, the
+        second mirrored, as its build drew it: each stage's fingers, by its
+        path, of its module."""
         for pdk_name in testing.PDKS:
             pdk = pdk_lib.load(pdk_name)
-            block = rows_check_test.chain(NoParameters(), pdk)
-            cell = child_cells.draw(
-                rows_check_test.chain_layout,
-                NoParameters(),
-                pdk,
-                [rows_check_test.stage_layout],
-            ).cell
+            block = chain(shared_chain.parameters(pdk_name), pdk)
+            cell = from_library(
+                cell_pb2.Library.FromString(
+                    shared_chain.built("chain", pdk_name).cells.read_bytes()
+                )
+            )
             found = fingers_lib.fingers(cell, block.package)
-            stage = block.instance("X1")
             self.assertEqual(
                 _counts(found),
-                {"X1/MN": 1, "X1/MP": 1, "X2/MN": 1, "X2/MP": 1},
+                {"X1/M1": 1, "X1/M2": 1, "X2/M1": 1, "X2/M2": 1},
             )
-            self.assertEqual({f.module for f in found}, {stage.name})
+            self.assertEqual(
+                {(f.path, f.module) for f in found},
+                {(name, block.instance(name).name) for name in ("X1", "X2")},
+            )
 
 
 def _placed(pdk: Pdk, rows: rows_check_test._Rows) -> list[Finger]:

@@ -1062,10 +1062,19 @@ the capacitance and resistance of a wire don't depend on which cell it is in.
 The subcells' pins are labelled with their own nets' names, which would join
 nets of the same name in different blocks (Magic then makes pins `a_uq0`, ...),
 so they are left out; the nets inside the subcells keep their names with the
-path of their instances (see below). A test checks that a hierarchical layout
-extracted flat has the capacitance that Magic extracts hierarchically without
-resistance. *Rejected:* extracting with resistance hierarchically, cell by cell
-(not needed at these sizes, and not tested; see Deferred, below).
+path of their instances (see below). A test checks a hierarchical layout
+extracted flat against Magic's flat extraction without resistance of the same
+flattened GDS, each two nets' capacitance within 0.1 % (`check_test`'s
+`test_hierarchical_layout_is_extracted_flat`, on Ledare's chain fixture).
+*Rejected:* extracting with resistance hierarchically, cell by cell (not needed
+at these sizes, and not tested; see Deferred, below); the hierarchical
+extraction without resistance as the reference, as the test took it until the
+chain fixture had a net inside a block: it counts such a net's capacitance to
+the substrate twice where the children meet, as both the child's and the
+parent's (4 to 13 % more: the chain's stages' x, and the DAC comparator's
+XXC.M1.d), where a port's is corrected through its `merge` lines, and it misses
+some of the parent's (the DAC comparator's vdd to vss, 17 % less on sky130A and
+48 % less on gf180mcuD).
 
 **Extraction disables approximate resistor pruning and keeps small resistors.**
 Magic 8.3.703 defaults `extresist prune` to 1 %, removing weak alternate paths

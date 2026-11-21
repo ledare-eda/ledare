@@ -1,17 +1,11 @@
-// Parameters for child_cells_test's parent of two inverters, each of
-// whose widths is a field of its own, as a parent's children's
-// parameters are.
+// Parameters for child_cells_test's inverters of two styles and their
+// parent.
 
 edition = "2023";
 
 package ledare.child_cells_test;
 
 import "ledare/units.proto";
-
-message Pair {
-  ledare.Length first = 1;
-  ledare.Length second = 2;
-}
 
 // An inverter's parameters with a field of its layout's alone, `stage`,
 // which draws its cells otherwise and leaves its circuit as it is, as a

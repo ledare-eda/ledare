@@ -347,6 +347,9 @@ py_test(
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
+        "//ledare/tests/chain_fixture:chain",
+        "//ledare/tests/chain_fixture:testing",
+        "//tools/python:protobuf",
     ],
 )
 

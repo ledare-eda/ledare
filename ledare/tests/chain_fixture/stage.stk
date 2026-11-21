@@ -1,0 +1,37 @@
+pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                a_pin := column(
+                    "a",
+                    width = pin_width,
+                    to = "bottom",
+                    pin = True,
+                    why = """
+                        the chain's vias land on the pin columns from m4 by via3, and the lowering
+                        holds a via's pad within the pin: on sky130A 330 nm, via2's pad from m2
+                        (via3's is 320 nm, m3's least 300 nm); on gf180mcuD both pads are 280 nm
+                        across, m3's least
+                    """,
+                ),
+                left_end(pair, ground),
+                x_col := column("x"),
+                right_end(pair, ground),
+                y_pin := column("y", width = pin_width, to = "top", pin = True),
+            ],
+            rows = [
+                t_x := track(wire("x", gate(pair, "x"), x_col)),
+                t_a := track(wire("a", a_pin, gate(pair, "a"))),
+                pair := row("M1 M2", sd = "down", butted = pdk() == "gf180mcuD"),
+                t_drain := track(wire("x", contacts(pair, "x"), x_col)),
+                t_y := track(wire("y", contacts(pair, "y"), y_pin)),
+                ground := rail("vss", contacts(pair, "vss"), to = ["left", "right"], pin = True),
+            ],
+        ),
+    ],
+    statements = [
+        leave_open("m4", why = "the chain's tracks run over it on m4"),
+    ],
+)

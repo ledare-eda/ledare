@@ -1,0 +1,21 @@
+// The parameters of Ledare's shared chain of two stages: each stage's, the
+// width of its two NMOS; and the chain's, its two stages', which the build
+// fills in from their targets (`children` in BUILD.bazel).
+
+edition = "2023";
+
+package ledare.tests.chain_fixture;
+
+import "ledare/units.proto";
+
+message StageParameters {
+  // The width of each of the stage's two NMOS.
+  ledare.Length w = 1 [features.field_presence = LEGACY_REQUIRED];
+}
+
+message ChainParameters {
+  // The stage placed as X1, which drives X2 through mid.
+  StageParameters first = 1 [features.field_presence = LEGACY_REQUIRED];
+  // The stage placed as X2.
+  StageParameters second = 2 [features.field_presence = LEGACY_REQUIRED];
+}
